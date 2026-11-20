@@ -1248,6 +1248,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 02:41 JAVA-02 银行路径与图路由裁决｜A3 新银行根和同票数据/temp/封存路径核收，当前根不存在。固定余额 pipeline 在完成时同步进入 GraphPublisher，关闭 OTLP 或 graph worker 不能保证图 POST 为 0。A4 在新父入口按固定余额计划核图路由上限、独立原 ACK、已知拒绝及重试预算，未知路由继续拒绝。图结果单独记录，余额 Session 按自身首收、认证及冷读判定，不使用模拟 ACK。02:50 SGT 核父入口，03:00 冻结时仍不兼容即释放预留。无变更到实际运行状态。[银行路径回执](E:/worktree/1101/agent3/java02-bank-root-reservation-1121-01/delivery.md)
 
+1121 02:56 JAVA-02 组合窗口签票｜A4 父入口在 02:50 检查点前交离线终件，A1 核 24/24、复跑未签票预检并核 43 个输入，五口无监听、两运行根为空缺。核定图本地 403，转发 0，超预算中止，图结果独立。签一笔确定性只读余额、Session 202 首收、授权同轮查询和银行/平台冷读，A4 唯一操作员。03:10 SGT 可启动，03:24 业务截止、03:28 硬收尾、03:30 核实际原件，03:12 核领票。零业务重试、模型、资金与浏览器；本轮 Trace/Logs/指标另列。未启动时实跑 NOT_RUN，OBS-4SIG／B7-13／B7-14 PARTIAL。[签发回执](E:/worktree/1101/agent1/worktree-migration-1120/java02-session-1121-0310/issuance.json) · [父入口交付](E:/worktree/1101/agent4/java02-session-parent-1121-01/delivery.md)
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
