@@ -1276,6 +1276,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 04:46 JAVA-02 历史会话授权读回签票｜A4 提前交 DA18 专用入口、合成 H2 9/9、流程模拟 2/2、票据 13/13，A1 复跑未签预检核 35 输入，三口空、新根未建。仅新 C215/Redis 副本可为既有读用户重绑一行密码哈希，保持角色和系统域；一次 CSRF、表单登录、me 和同 0405 会话详情，原库只读复制。A4 05:00 SGT 启一次，05:02 核领用，05:09 读回截止、05:12 硬停止、05:15 核实际原件。零银行、业务、注册及 OTLP；只裁已持久历史事件在副本的授权可见性，0405 当窗 FAIL 与授权 NOT_RUN 保留。[授权补验票](E:/worktree/1101/agent1/worktree-migration-1120/java02-session-readback-1121-0500/issuance.json) · [离线候选](E:/worktree/1101/agent4/java02-c215-readback-candidate-1121-01/delivery.md)
 
+1121 05:00 JAVA-02 历史会话读回离场及 05:12 独核｜A4 05:00:14 领取单次票，05:00:39 实退 3。私有副本仅重绑读账号一行密码哈希，历史源和冷副本哈希不变。C215/Redis 清场，预留释放。两路健康请求后报 PropertyNotFoundException，原 HTTP、媒体类别和失败字段缺失。CSRF、登录、me、详情均 NOT_RUN，04:05 原结论保留。A3 同 C215 历史契约独核，05:10 候选健康解码离线 6/6，另复现旧认证解析器无法读取仅有 RawContentStream 的 CSRF 响应。A4 在同一私有候选复用安全解码覆盖认证四步、补 me 成功码和安全分步回执，保留表单、同 cookie、零重定向、原预算与详情原字节。05:20 SGT 核阶段回执，暂无新运行票，正式净变化 0。[05:00 实跑回执](E:/worktree/1101/agent4/java02-c215-readback-action-1121-0500-01/signed-readback-receipt.json) · [A3 独核](E:/worktree/1101/agent3/java02-c215-contract-audit-1121-0500/review.md)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
