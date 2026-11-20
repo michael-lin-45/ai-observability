@@ -1240,6 +1240,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 02:00 JAVA-02 固定会话 guard 核收｜A3 提前交私有 guard E54D，新入口用同一票据字节验 SHA 后解析，父入口传会话与票内 sessionId 严格相同才继续，URL 与唯一请求占用记录使用同值。A1 核差分和 6 次实际离线拒绝调用，另复跑 ValidateOnly 16/16、退出 0。固定 674D Boot 和 41 字节输入保持。当前仅接收银行侧离线入口，A4 采集/relay 准备继续，A2 待领接收交接。02:10 SGT 核同票接收条件，无启动票。实际余额请求、授权读回、页面 NOT_RUN，OBS-4SIG／B7-13／B7-14 PARTIAL。[固定会话 guard 交付](E:/worktree/1101/agent3/java02-balance-ticket-session-1121-01/delivery.md)
 
+1121 02:10 JAVA-02 接收离线包核收｜A4 02:04 终版执行原件核到 Collector 配置校验退出 0、13/13 离线合同通过、真实服务和调用 0。三路分别核 Trace 首跳和下游、治理日志配置及原实体会话首次 ACK。首跳采集入口、平台运行与授权、机器注册仍待绑定。A2 多次投递未达，本批接收准备改由 A4 唯一负责，复用 A2 已冻结平台制品。A3 负责 674D 银行启动与收尾准备。两线 02:30 SGT 交端点、隔离根、同票入口及缺件。暂留 02:45–03:05 SGT 一笔只读余额窗口，02:35 冻结检查，A1 签票后才可启动。缺独立首跳或源的子门分别留待验，可先过已就绪的兼容路径。无实际运行票，OBS-4SIG／B7-13／B7-14 PARTIAL，实跑和页面 NOT_RUN。[离线交付](E:/worktree/1101/agent4/java02-offline-receiver-binding-1121-01/handoff.md)
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
