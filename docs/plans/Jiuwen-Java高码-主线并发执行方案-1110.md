@@ -1302,6 +1302,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 06:46 JAVA-02 R3 独核、冻结并签票｜A3 实核 16 封存、53 输入，父／工作目录／Java helper／票与暂存 H2／Redis 均钉同一新根，旧引用移除；合成文件 H2 10/10、内存 9/9、票门 18/18、浏览器合同 16/16、清场 10/10。A1 独立预检退出 0，源 SHA 一致、18832–18835 无监听、新根未建。A4 唯一票 JAVA02-BROWSER-1119-HIST0405-1121-0652-R3，06:50 SGT 前冻结，06:52 开窗、06:54 核一次领用、07:02 停新、07:07 硬收尾、07:12 核结果。沿已签正向浏览器路径、25/90 秒与 57 请求上限，无新银行、采集或错域用例。R2 原失败保留，R3 真实浏览器 NOT_RUN。[独核](E:/worktree/1101/agent3/java02-session-browser-r3-audit-1121-01/r3-independent-review.md) · [签票](E:/worktree/1101/agent1/worktree-migration-1120/java02-session-browser-1121-0652-r3/issuance.json)。
 
+1121 06:52 JAVA-02 浏览器 R3 实际失败｜06:52:14 SGT 一次领用，R3 专用 helper 实际退出 0，新副本晋升，目标只读账号仅一行 password_hash 改动。C215/Redis 与同源转发正常，真实浏览器匿名 me 401，CSRF/表单登录/授权 me 200 且应用码 0，首次浏览器健康 200/UP。浏览器策略随后拒绝，原件未存首拒路径和分类，不能判是列表还是其他附加请求。转发器未拒，C215 首载列表、搜索、点击、详情、截图均 NOT_RUN。父和浏览器退出 3，06:53:00 清场、四口空、无补杀、源哈希不变，原预留已消费并释放。A4 07:08 交首拒安全分类和冻结前端/API 最小契约差额，未证不扩白名单；A3 同点独核实据和源码。暂无新票，05:40 授权 API 已收，母项 PARTIAL、正式净变化 0。[实际封存](E:/worktree/1101/agent4/java02-session-browser-action-1121-0652-r3/sealed-browser-action.json)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
