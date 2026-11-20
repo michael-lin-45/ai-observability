@@ -1286,6 +1286,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 05:50 JAVA-02 V2 读回独核收口与后继｜A3 实核新票、父入口、C215 与 40 项绑定，05:40 两健康和四步实际请求、唯一权限与系统范围、2444B 详情均与 04:05 同 event/session/turn/seq1 匹配，余额摘要与 relay 逐字一致。28 新、7 旧封存文件及 2 旧 H2 SHA 匹配。接收仅 04:05 历史会话授权可见性，保留 04:05／05:00 原失败及正式 0。并行到 06:05 SGT：A4 复用既有 UI、固定 C215 和关闭库，交授权会话页的实际点击路径、版本、隔离、预算、逐项失败判据与离场清单；A3 从原启动与冻结制品核 Trace、治理日志、指标同轮来源及第一条可独立验的信号。A1 核件后按最小已就绪批次再排窗。页面和各信号账目分别记，当前均无新启动票。[A3 实际原件独核](E:/worktree/1101/agent3/java02-c215-actual-audit-1121-0540-02/review.md)。
 
+1121 05:58 JAVA-02 信号来源裁决｜04:05 当窗 Trace 与治理日志关闭、无 traceId，原窗均 NOT_RUN。确定性余额走 pipeline.handle，未进入既有 Agent/GenAI 计量，适用指标 WAITING_SOURCE。采用 674D 已有标准 gRPC Trace 出口及现有 Collector/relay，先做限定接收，逐 RPC PB/ACK 原件未有受控接缝仍 WAITING_SOURCE。A3 06:18 SGT 交银行私有启动差额，精确钉既有 Boot/guard/lifecycle、隔离入参和验收。A2 当前交接不通，A1 06:05 核 A4 页面准备后定平台接线和操作顺序，A2 总表归属保留。独占回环入口实际计数、SSE traceId、真实 Root/graph.run/query_balance 父子关系、下游完整 ACK 与冷库一致才接限定 Trace。禁以 Session 补 request/trace 属性。治理日志待真实采样 Root 和显式 LoggerProvider，指标另选已适用计量的用例。会话页按独立批准备，暂无启动票。[银行来源独核](E:/worktree/1101/agent3/java02-signal-source-audit-1121-0605/review.md)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
