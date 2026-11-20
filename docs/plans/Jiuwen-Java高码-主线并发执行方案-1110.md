@@ -1292,6 +1292,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 06:09 JAVA-02 Trace 银行离线件核收｜A3 交 674D、EF3AF、E54D 的固定银行增量与新 session／隔离根，22 参数，28/28 离线实际退出 0。A1 核交付、命令与 stdout/stderr SHA。下一组合父对 Trace 回环 base 做精确绑定，先核 true/1.0 一次，保留 guard 自带 readiness 一次和唯一余额 POST；零日志、模型、资金和重试。A4 待当前浏览器单元完成后暂接 Collector/relay/C215 实际 ACK、排空与冷读接线，A1 06:18 核两边状态；组合父、受控端口/数据和新票仍缺，银行和限定接收实际 NOT_RUN，逐 RPC 首跳 WAITING_SOURCE。A3 同期独核会话浏览器路由预算及终版差额，06:18 交预核，06:30 冻结前核运行候选；窗口尚未签票。[Trace 银行交付](E:/worktree/1101/agent3/java02-trace-bank-launch-prep-1121-01/delivery.md)。
 
+1121 06:13 JAVA-02 会话页请求预算裁决｜A3 独核冻结桌面 UI：登录后导航仍为单文档；布局健康探针首发及每 15 秒请求同源 GET /health，会话每 30 秒及重见时自动刷新。A4 同候选修订浏览器、转发和票门：新增浏览器健康最多 2 次、首个实际响应成功；原文档 1、静态 47、认证/会话 API 7、父 HTTP 3 分项保留，浏览器总上限 57。第一条已登录布局健康或列表请求取较早发出时间，25 秒内完成操作并关页，外层仍 90 秒。单可见页，列表首载与显式查询各一次，额外列表或超限失败并留原件。维持当前桌面路径，验真实响应，不改前端。06:18 SGT 核进展，06:24 收候选，06:30 冻结前独核，无票与实际 NOT_RUN。[健康探针](../../observability/frontend/src/components/HealthBadge.jsx) · [列表刷新](../../observability/frontend/src/hooks/useRouteAutoRefresh.js)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
