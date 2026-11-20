@@ -1272,6 +1272,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 04:20 JAVA-02 银行冷副本核收｜A3 按独立批准只读查询 SQLite 三件副本，退出 0。同 event/session/turn 序号 1、SENT、attempt 1。A1 复算原三件 SHA，与 relay 原请求实做 779 字节逐 byte 比较一致。原库未连接未写，无服务和业务重发。此件仅补 0405 银行冷副本原字节；A4 平台 H2 副本待收，原窗登录 FAIL、授权详情和当窗冷读 NOT_RUN 保留。04:30 SGT 核平台与授权补验准备。[银行副本原件](E:/worktree/1101/agent3/java02-cold-clone-1121-0405-01/bank-cold-clone-receipt.json)
 
+1121 04:24 JAVA-02 平台 H2 冷副本与读回子批｜A4 固定 JDBC 只读退出 0，同 0405 event/turn 的 inbox PROCESSED、fact COMPLETED/TURN_COMPLETED，session、turn 各一，隔离 0，原库和副本 SHA 守恒。联同银行副本原字节已完成同事件持久冷证；0405 当窗仍 FAIL、原授权和冷读 NOT_RUN。A4 读回草案 13/13，仅离线，继续独占专用 C215/Redis 副本入口，现场只允许既有读账号在新副本单行密码哈希绑定及表单授权读回，不触发银行或新业务。04:45 SGT 核运行候选，04:52 冻结，暂留 05:00–05:15，未签票不启动。OBS-4SIG／B7-13／B7-14 PARTIAL。[H2 副本回执](E:/worktree/1101/agent4/java02-cold-clone-1121-0405-01/cold-receipt.json) · [读回草案](E:/worktree/1101/agent4/java02-readback-prep-1121-0405-01/delivery.md)
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
