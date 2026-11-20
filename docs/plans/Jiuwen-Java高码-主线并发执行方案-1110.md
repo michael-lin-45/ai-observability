@@ -1268,6 +1268,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 04:10 JAVA-02 第三窗独核｜A3 按固定 0405 原件独立核实余额 guard、完整原 SSE、同一 Session 上下游 202、原 ACK 与银行 SENT，A1 重算请求及 ACK SHA。CSRF HTTP 200 且 token 非空，父止于登录成功判据，原登录 HTTP/业务码缺失。auth/me、授权详情、银行冷快照和 H2 冷读 NOT_RUN。五口、子进程均已清场。A4 已离线核固定 C215 表单合同、准备最小传参/诊断差分，04:15 SGT 核候选和避免重跑银行的隔离补验路径。原组合 FAIL 与正式净变化 0 保持，暂无新票。[独核回执](E:/worktree/1101/agent3/java02-balance-audit-1121-0405/review.md)
 
+1121 04:15 JAVA-02 表单修复与关闭库补验｜A4 复用固定 C215 已证表单入参，保 CSRF 与角色/系统校验，六项离线通过；登录失败仅记 HTTP、受控应用码与分类。本轮没有实跑登录。A1 核 0405 已关闭四件 SHA 和五口空后给独立克隆只读票，A3 核银行 SQLite 三件副本与同事件原请求字节，A4 核平台 H2 副本的 inbox/fact/session/turn 与隔离状态。04:30 SGT 核结果与同事件的独立授权读回就绪。补验不给原窗改结论，不触发银行，不启动服务，不修改旧库。0405 组合 FAIL、原窗授权/冷读 NOT_RUN 仍保留。[表单离线交付](E:/worktree/1101/agent4/java02-session-auth-fix-1121-01/delivery.md) · [冷副本核准](E:/worktree/1101/agent1/worktree-migration-1120/java02-session-1121-0405/cold-clone-approval.json)
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
