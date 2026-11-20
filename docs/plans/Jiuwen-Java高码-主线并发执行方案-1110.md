@@ -1294,6 +1294,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 06:13 JAVA-02 会话页请求预算裁决｜A3 独核冻结桌面 UI：登录后导航仍为单文档；布局健康探针首发及每 15 秒请求同源 GET /health，会话每 30 秒及重见时自动刷新。A4 同候选修订浏览器、转发和票门：新增浏览器健康最多 2 次、首个实际响应成功；原文档 1、静态 47、认证/会话 API 7、父 HTTP 3 分项保留，浏览器总上限 57。第一条已登录布局健康或列表请求取较早发出时间，25 秒内完成操作并关页，外层仍 90 秒。单可见页，列表首载与显式查询各一次，额外列表或超限失败并留原件。维持当前桌面路径，验真实响应，不改前端。06:18 SGT 核进展，06:24 收候选，06:30 冻结前独核，无票与实际 NOT_RUN。[健康探针](../../observability/frontend/src/components/HealthBadge.jsx) · [列表刷新](../../observability/frontend/src/hooks/useRouteAutoRefresh.js)。
 
+1121 06:22 JAVA-02 会话页候选撤回｜A3 独核 A18D836A 旧封存的 16 封存、45 输入、48 前端、111 驱动及离线回执后，确认脚本按 button role 找目标行「查看」，冻结 UI 实际为 span，正向必停在详情 GET 前。撤回旧候选的签票资格，保留原件。A4 在新私有版本复用现有 E2E 的精确文本定位，仅于目标行唯一匹配时点击，重封浏览器脚本和绑定输入，离线核单一 span、缺失及重复。A3 复核替换版。06:30 SGT 冻结前须通过，否则释放 06:35–06:55；当前无票、真实浏览器 NOT_RUN。[原封存](E:/worktree/1101/agent4/java02-session-browser-prep-1121-01/candidate-final.md) · [既有定位](../../test/observability/e2e-auth-rbac.spec.mjs)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
