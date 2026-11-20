@@ -1308,6 +1308,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 07:06 JAVA-02 R4 离线核收及条件预留｜R4 07:05:59 冻结 91C0C618，归档 Axios 离线核四条来源/列表/查询/详情请求，路由 21、票门 20、清场 11、H2 19，A1 独立未签预检 57 输入、48 前端、111 驱动，退出 0。新增一次授权后无 query 的来源声明请求，首拒保脱敏分类，25/90 秒和 58 总上限。A3 07:12 SGT 核终版差额，A1 07:17 冻结，暂留 A4 07:20–07:40；07:22 领用截止、07:30 停新、07:35 硬收尾。须同 SHA 独核、新根 03 未建、四口无监听、保 05:40 与 R2/R3 原件及同一冷库、A1 新票后才启动。只测同一历史会话的真实正向浏览器，来源、首载、查询、详情、身份、余额或请求/时限不符均失败，无业务重发。当前仅预留，真实浏览器 NOT_RUN。[R4 封存](E:/worktree/1101/agent4/java02-session-browser-prep-1121-01/runner-r4/offline-seal.json)。
 
+1121 07:08 JAVA-02 R4 首拒回执冻结拦截｜A3 独核、A1 核实 91C0C618 的 24 秒关页定时器可在 firstDenied 为空时写首拒文件占位，后续真实拒绝分类会丢。当前封存停用签票。A4 07:14 SGT 交新私有封存，分开关页定时事件和真实拒绝，仅非空安全分类可写首拒，保留首次拒绝与关页的独立封存及离线并发负控。A3 复核差额，07:17 冻结未齐即释放 07:20–07:40。前端、范围、58 总请求和 25/90 秒保持，实际仍 NOT_RUN。[原候选](E:/worktree/1101/agent4/java02-session-browser-prep-1121-01/runner-r4/browser.mjs)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
