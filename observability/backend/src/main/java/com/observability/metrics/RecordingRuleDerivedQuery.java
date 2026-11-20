@@ -288,8 +288,9 @@ public final class RecordingRuleDerivedQuery {
             Function<MetricQuery, MetricQueryResult> sources,
             String leftId,
             String rightId) {
-        MetricQueryResult left = sources.apply(sourceQuery(target, leftId, Map.of()));
-        MetricQueryResult right = sources.apply(sourceQuery(target, rightId, Map.of()));
+        Map<String,String> tokenTags = "RUN-014".equals(target.metricId()) ? target.tags() : Map.of();
+        MetricQueryResult left = sources.apply(sourceQuery(target, leftId, tokenTags));
+        MetricQueryResult right = sources.apply(sourceQuery(target, rightId, tokenTags));
         if (!isUsable(left) || !isUsable(right)) {
             return MetricQueryResult.noData(target, sourceName(left, right));
         }
@@ -304,14 +305,24 @@ public final class RecordingRuleDerivedQuery {
                 .filter(java.util.Objects::nonNull)
                 .forEach(timestamps::add);
         List<MetricPoint> sums = new ArrayList<>();
+        boolean safeTokens = "RUN-014".equals(target.metricId()) && target.hasResolvedSystemScope()
+                && target.readableSystemKeys().contains("mobile-bank-jiuwen-java");
         for (Instant timestamp : timestamps) {
-            Double leftValue = valueAt(left, timestamp, false);
-            Double rightValue = valueAt(right, timestamp, false);
+            Double leftValue, rightValue;
+            try {
+                leftValue = safeTokens ? safeTokenValueAt(left, timestamp) : valueAt(left, timestamp, false);
+                rightValue = safeTokens ? safeTokenValueAt(right, timestamp) : valueAt(right, timestamp, false);
+            } catch (TokenSafeIntegerRangeExceeded unsupported) {
+                return MetricQueryResult.noData(target, "derived-token-safe-integer-range");
+            }
             if (!finite(leftValue) || !finite(rightValue)) {
                 continue;
             }
+            if (safeTokens && leftValue.longValue() > 9_007_199_254_740_991L - rightValue.longValue())
+                return MetricQueryResult.noData(target, "derived-token-safe-integer-range");
             double sum = leftValue + rightValue;
-            sums.add(new MetricPoint(timestamp, sum, null, sum, null, null, null, Map.of()));
+            sums.add(new MetricPoint(timestamp, sum, null, sum, null, null, null,
+                    "RUN-014".equals(target.metricId()) ? target.tags() : Map.of()));
         }
         if (sums.isEmpty()) {
             return MetricQueryResult.noData(target, sourceName(left, right));
@@ -360,6 +371,20 @@ public final class RecordingRuleDerivedQuery {
         return result.points().stream()
                 .map(MetricPoint::value)
                 .anyMatch(value -> finite(value) && value > 0.0);
+    }
+
+    private static final class TokenSafeIntegerRangeExceeded extends RuntimeException { }
+    private static Double safeTokenValueAt(MetricQueryResult result, Instant timestamp) {
+        long total = 0L; boolean found = false;
+        for (MetricPoint point : result.points()) {
+            if (!timestamp.equals(point.timestamp())) continue;
+            Double value = point.value();
+            if (value == null || !Double.isFinite(value) || value < 0d || value > 9_007_199_254_740_991d
+                    || Math.rint(value) != value || total > 9_007_199_254_740_991L - value.longValue())
+                throw new TokenSafeIntegerRangeExceeded();
+            total += value.longValue(); found = true;
+        }
+        return found ? (double) total : null;
     }
 
     private static Double valueAt(

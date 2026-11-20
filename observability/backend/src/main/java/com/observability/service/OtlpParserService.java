@@ -1551,6 +1551,10 @@ public class OtlpParserService {
         String target = profileFor(systemKey).resolve(metricName, attributeMap(point.getAttributes())).metricId();
         if ("AGT-020".equals(target) || "bank.jiuwen.tool.execution.count".equals(metricName)
                 || "ai.agent.tool.execution.count".equals(metricName)) return point.requireNativeLongCounterValue();
+        if ("mobile-bank-jiuwen-java".equals(systemKey) && ("RUN-011".equals(target) || "RUN-012".equals(target))) {
+            try { return point.requireNativeLongCounterValue(); }
+            catch (IllegalArgumentException invalid) { throw new IllegalArgumentException("GENAI_TOKEN_SAFE_INTEGER_REQUIRED", invalid); }
+        }
         return point.requireOtlpNumberValue();
     }
 
@@ -1589,6 +1593,32 @@ public class OtlpParserService {
                 || Math.rint(value) != value) {
             throw new IllegalArgumentException("NATIVE_TOOL_COUNTER_SHAPE_REQUIRED");
         }
+    }
+
+    /** R2 Java provider Token owner; preserve generic/non-Java and existing Tool contracts. */
+    private void requireGenAiTokenSource(String rawName, SemanticMappingProfile profile, String systemKey,
+            NativeToolSource source, MetricInstrument instrument, MetricAggregationTemporality temporality,
+            boolean monotonic, Double value) {
+        String producer = source == null ? null : source.resourceAttributes().get("producer.id");
+        if (!"gen_ai.client.token.usage".equals(rawName) || !"openjiuwen-v1".equals(profile.name())
+                || source == null || !"openjiuwen.gen_ai.model.v1".equals(source.scopeName())
+                || !systemKey.equals(source.resourceAttributes().get("system_key"))
+                || producer == null || producer.isBlank() || systemDirectory == null
+                || !systemDirectory.systemKeyForProducer(producer).filter(systemKey::equals).isPresent()
+                || systemDirectory.systems().stream().filter(system -> systemKey.equals(system.systemKey())
+                    && "ACTIVE".equals(system.status()) && "openjiuwen-v1".equals(system.mappingProfile())).count() != 1) {
+            throw new IllegalArgumentException("GENAI_TOKEN_SOURCE_OWNER_REQUIRED");
+        }
+        if (instrument != MetricInstrument.COUNTER || temporality != MetricAggregationTemporality.CUMULATIVE
+                || !monotonic || value == null || !Double.isFinite(value) || value < 0d
+                || value > 9_007_199_254_740_991d || Math.rint(value) != value) {
+            throw new IllegalArgumentException("GENAI_TOKEN_COUNTER_SHAPE_REQUIRED");
+        }
+    }
+
+    private static void requireGenAiTokenTime(String start, String end) {
+        try { requireNativeCounterTime(start, end); }
+        catch (IllegalArgumentException invalid) { throw new IllegalArgumentException("GENAI_TOKEN_COUNTER_TIME_REQUIRED", invalid); }
     }
 
     private static void requireNativeCounterTime(String start, String end) {
@@ -1632,6 +1662,10 @@ public class OtlpParserService {
         ResolvedMapping mapped = profile.resolve(metricName, attributeMap);
         String metricId = mapped.metricId();
         requireTruthMetricSource(metricName, metricId, systemKey, source);
+        if ("mobile-bank-jiuwen-java".equals(systemKey) && ("RUN-011".equals(metricId) || "RUN-012".equals(metricId))) {
+            requireGenAiTokenSource(metricName, profile, systemKey, source, instrument, temporality, monotonic, value);
+            requireGenAiTokenTime(startTimeUnixNano, timeUnixNano);
+        }
         if ("AGT-020".equals(metricId) || "ai.agent.tool.execution.count".equals(metricName)) {
             requireNativeToolSource(metricName, profile, systemKey, source, attributes, attributeMap,
                     instrument, temporality, monotonic, value);

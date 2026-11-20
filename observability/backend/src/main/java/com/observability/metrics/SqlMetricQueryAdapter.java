@@ -289,6 +289,9 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
                 }
             }
         }
+        if (decoded.invalidTokenSystems.contains(readable.get(0))) {
+            return MetricQueryResult.noData(query, "sql-token-safe-integer-range");
+        }
         // A partial cumulative difference cannot stand in for a complete window mean.
         // Keep the stored facts intact; the caller may request a window with a real baseline.
         if (decoded.incompleteTimerSystems.contains(readable.get(0))) {
@@ -457,8 +460,11 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
                     null, null, null, key.tags(), key.systemKey());
         }
 
-        RollingAggregate aggregate = new RollingAggregate(key.bounds());
+        boolean safeTokens = "mobile-bank-jiuwen-java".equals(key.systemKey())
+                && selected.stream().allMatch(f -> "RUN-011".equals(f.getMetricId()) || "RUN-012".equals(f.getMetricId()));
+        RollingAggregate aggregate = new RollingAggregate(key.bounds(), safeTokens);
         Map<String, MetricFact> previousBySource = new LinkedHashMap<>();
+        try {
         for (MetricFact current : selected) {
             String identity = sourceSeriesIdentity(current);
             MetricFact previous = previousBySource.get(identity);
@@ -488,6 +494,10 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
             previousBySource.put(identity, current);
         }
         return aggregate.freeze(evaluationTime, key.tags(), selected.get(selected.size() - 1));
+        } catch (TokenSafeIntegerRangeExceeded unsupported) {
+            decoded.invalidTokenSystems.add(key.systemKey());
+            return null;
+        }
     }
 
     private MetricQueryResult noData(MetricQuery query) {
@@ -498,6 +508,7 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
     private final class DecodedFacts {
         // Request-local, partitioned by authorized system: never poison another system's read.
         private final Set<String> incompleteTimerSystems = new java.util.HashSet<>();
+        private final Set<String> invalidTokenSystems = new java.util.HashSet<>();
         private final Map<MetricFact, Map<String, String>> tags = new IdentityHashMap<>();
         private final Map<MetricFact, List<Double>> bounds = new IdentityHashMap<>();
         private final Map<MetricFact, List<Long>> buckets = new IdentityHashMap<>();
@@ -695,8 +706,17 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
             MetricInstrument instrument,
             MetricAggregationTemporality temporality) { }
 
+    private static final class TokenSafeIntegerRangeExceeded extends RuntimeException { }
+    private static long requireSafeTokenValue(Double value) {
+        if (value == null || !Double.isFinite(value) || value < 0d || value > 9_007_199_254_740_991d
+                || Math.rint(value) != value) throw new TokenSafeIntegerRangeExceeded();
+        return value.longValue();
+    }
+
     private static final class RollingAggregate {
         private final List<Double> bounds;
+        private final boolean safeTokens;
+        private long safeTokenTotal;
         private final long[] buckets;
         private double value;
         private double count;
@@ -704,14 +724,17 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         private boolean hasValue;
         private boolean hasHistogram;
 
-        private RollingAggregate(List<Double> bounds) {
+        private RollingAggregate(List<Double> bounds) { this(bounds, false); }
+
+        private RollingAggregate(List<Double> bounds, boolean safeTokens) {
+            this.safeTokens = safeTokens;
             this.bounds = bounds;
             this.buckets = new long[bounds.isEmpty() ? 0 : bounds.size() + 1];
         }
 
         private void addRaw(MetricFact fact, List<Long> rawBuckets) {
             if (fact.getValue() != null) {
-                value += fact.getValue();
+                if (safeTokens) addSafeTokens(fact.getValue()); else value += fact.getValue();
                 hasValue = true;
             }
             if (fact.getSampleCount() != null) {
@@ -732,7 +755,11 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
             boolean sameEpoch = previous != null
                     && previous.getWindowStart().equals(current.getWindowStart());
             if (current.getValue() != null) {
-                value += delta(previous == null ? null : previous.getValue(), current.getValue(), sameEpoch);
+                if (safeTokens) {
+                    requireSafeTokenValue(current.getValue());
+                    if (previous != null) requireSafeTokenValue(previous.getValue());
+                    addSafeTokens(delta(previous == null ? null : previous.getValue(), current.getValue(), sameEpoch));
+                } else value += delta(previous == null ? null : previous.getValue(), current.getValue(), sameEpoch);
                 hasValue = true;
             }
             if (current.getSampleCount() != null) {
@@ -743,6 +770,13 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
                 sum += delta(previous == null ? null : previous.getSampleSum(), current.getSampleSum(), sameEpoch);
             }
             addBuckets(currentBuckets, sameEpoch ? previousBuckets : null);
+        }
+
+        private void addSafeTokens(Double addition) {
+            long increment = requireSafeTokenValue(addition);
+            if (safeTokenTotal > 9_007_199_254_740_991L - increment) throw new TokenSafeIntegerRangeExceeded();
+            safeTokenTotal += increment;
+            value = safeTokenTotal;
         }
 
         private void addBuckets(List<Long> current, List<Long> previous) {
