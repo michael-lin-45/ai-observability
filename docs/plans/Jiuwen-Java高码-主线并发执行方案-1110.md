@@ -1418,6 +1418,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 16:18 JAVA-02 日志执行接缝到期未齐｜A4 16:15 组合入口未交，unsigned shape mock 通过，未接实际银行入口或关库冷读；16:24 SGT 核可执行入口或缺件。A3 16:17 银行入口未交，已定位固定 674D 的 HTTP/Protobuf builder，默认 compressor 链和可调用启动/单笔入口待封存，16:26 核原件或 ETA。无服务、请求或真实冷读，真实 Logs NOT_RUN，无当前票或窗口。[离线 mock](E:/worktree/1101/agent4/java02-logs-parent-offline-prep-1121-01/evidence/unsigned-shape-mock-result.json)。
 
+1121 16:26 JAVA-02 两处逾期复核｜A4 16:24 仍只有离线结构模拟，无实际可执行组合父入口。旧 18795/18796 已排除，不另写说明替代交付；按 A3 实际 Start/Invoke/Stop、A2 recorder/冷读收敛组合入口，16:42 SGT 交离线结果或精确依赖。A3 16:26 已有私有 Java02LogsBalanceBank.psm1 草稿且修复启动目录与候选固定校验，尚无 manifest、离线退出和固定 674D 编码证明，16:35 核。无票、无服务请求，真实日志 NOT_RUN。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
