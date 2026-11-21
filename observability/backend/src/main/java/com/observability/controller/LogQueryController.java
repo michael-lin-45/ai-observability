@@ -36,6 +36,7 @@ public class LogQueryController {
      * @param traceId   traceId 搜索（可选，模糊匹配）
      * @param userId    用户ID筛选（可选）
      * @param sessionId 会话ID筛选（可选）
+     * @param turnId    轮次ID筛选（可选）
      * @param q         关键词搜索（可选）
      * @param page      页码（0-based，默认 0）
      * @param size      每页大小（默认 50，最大 200）
@@ -49,6 +50,7 @@ public class LogQueryController {
             @RequestParam(required = false) String traceId,
             @RequestParam(required = false) String userId,
             @RequestParam(required = false) String sessionId,
+            @RequestParam(required = false) String turnId,
             @RequestParam(required = false) String q,
             @RequestParam(required = false, defaultValue = "0") int page,
             @RequestParam(required = false, defaultValue = "50") int size,
@@ -58,7 +60,7 @@ public class LogQueryController {
         try {
             systemScopeService.requireReadableSystems(systemKey,principal);
             Map<String, Object> result = logQueryService.queryLogs(
-                    from, to, level, traceId, userId, sessionId, q, page, size,
+                    from, to, level, traceId, userId, sessionId, turnId, q, page, size,
                     new com.observability.security.SystemQueryScope(
                             systemKey, systemScopeService.visibleSystemKeys(principal)));
             return ApiResponse.ok(result);

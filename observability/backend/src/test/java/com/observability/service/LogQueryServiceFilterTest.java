@@ -80,6 +80,38 @@ class LogQueryServiceFilterTest {
     }
 
     @Test
+    void traceAndTurnFiltersSelectOneTurnAndExposeItsIdentity() {
+        LogEntity firstTurn = logWithAttributes(
+                "{\"session.id\":\"session-1\",\"turn.id\":\"turn-1\"}", "first turn");
+        firstTurn.setTraceId("trace-shared");
+        logRepository.save(firstTurn);
+
+        LogEntity secondTurn = logWithAttributes(
+                "{\"session.id\":\"session-1\",\"turn.id\":\"turn-2\"}", "second turn");
+        secondTurn.setTraceId("trace-shared");
+        logRepository.save(secondTurn);
+
+        LogEntity sameTurnDifferentTrace = logWithAttributes(
+                "{\"session.id\":\"session-1\",\"turn.id\":\"turn-2\"}", "different trace");
+        sameTurnDifferentTrace.setTraceId("trace-other");
+        logRepository.save(sameTurnDifferentTrace);
+
+        var result = logQueryService.queryLogs(null, null, null, "trace-shared", null, null,
+                "turn-2", null, 0, 50,
+                new SystemQueryScope("openjiuwen", Set.of("openjiuwen")));
+
+        assertThat(result.get("totalElements")).isEqualTo(1L);
+        assertThat(result.get("content")).asList().singleElement().satisfies(item -> {
+            LogEntryVO row = (LogEntryVO) item;
+            assertThat(row.getMessage()).isEqualTo("second turn");
+            assertThat(row.getTraceId()).isEqualTo("trace-shared");
+            assertThat(row.getTurnId()).isEqualTo("turn-2");
+        });
+        assertThat(result.get("applied_filters"))
+                .isEqualTo(Map.of("traceId", "trace-shared", "turnId", "turn-2"));
+    }
+
+    @Test
     void registeredAliasesAreOrAlternativesWithinUserAndSessionDimensions() {
         logRepository.save(logWithAttributes("{\"user.id\":\"alice\",\"session.id\":\"session-1\"}", "dot aliases"));
         logRepository.save(logWithAttributes("{\"user_id\":\"alice\",\"session_id\":\"session-1\"}", "snake aliases"));

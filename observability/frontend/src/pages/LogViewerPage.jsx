@@ -9,7 +9,7 @@ import { normalizeScopeMeta } from '../api/normalizers';
 import { buildTvdHash } from '../components/trace-detail/tvdModel';
 
 /**
- * 日志查询页 — 表格 + 级别筛选 + 全文搜索 + TraceID/UserID/SessionID 输入
+ * 日志查询页 — 表格 + 级别筛选 + 全文搜索 + TraceID/UserID/SessionID/TurnID 输入
  *
  * 日志条目格式：
  * [LEVEL]  时间戳  [模块] 消息  trace跳转链接
@@ -23,7 +23,7 @@ const LEVEL_CONFIG = {
   DEBUG: { color: '#8c8c8c', bg: '#f5f5f5', border: '#d9d9d9' },
 };
 const PAGE_SIZE = 50;
-const INITIAL_QUERY = { level: '', searchQ: '', searchTraceId: '', searchUserId: '', searchSessionId: '', page: 0 };
+const INITIAL_QUERY = { level: '', searchQ: '', searchTraceId: '', searchUserId: '', searchSessionId: '', searchTurnId: '', page: 0 };
 
 function LogViewerPage() {
   const navigate = useNavigate();
@@ -39,6 +39,7 @@ function LogViewerPage() {
   const [searchTraceId, setSearchTraceId] = useState('');
   const [searchUserId, setSearchUserId] = useState('');
   const [searchSessionId, setSearchSessionId] = useState('');
+  const [searchTurnId, setSearchTurnId] = useState('');
 
   // 刷新、分页和切换系统都沿用已提交的筛选条件。
   const [query, setQuery] = useState(INITIAL_QUERY);
@@ -81,6 +82,7 @@ function LogViewerPage() {
         traceId: requestedQuery.searchTraceId || undefined,
         userId: requestedQuery.searchUserId || undefined,
         sessionId: requestedQuery.searchSessionId || undefined,
+        turnId: requestedQuery.searchTurnId || undefined,
         page: requestedQuery.page,
         size: PAGE_SIZE,
         ...(sc.systemKey ? { systemKey: sc.systemKey } : {}),
@@ -138,7 +140,7 @@ function LogViewerPage() {
   };
 
   const handleSearch = () => {
-    loadLogs({ searchQ, searchTraceId, searchUserId, searchSessionId, page: 0 });
+    loadLogs({ searchQ, searchTraceId, searchUserId, searchSessionId, searchTurnId, page: 0 });
   };
 
   const handleLevelChange = (lvl) => {
@@ -204,6 +206,14 @@ function LogViewerPage() {
           placeholder="session.id"
           value={searchSessionId}
           onChange={(e) => setSearchSessionId(e.target.value)}
+          style={inputStyle}
+          onFocus={focusStyle}
+          onBlur={blurStyle}
+        />
+        <input
+          placeholder="turn.id"
+          value={searchTurnId}
+          onChange={(e) => setSearchTurnId(e.target.value)}
           style={inputStyle}
           onFocus={focusStyle}
           onBlur={blurStyle}
@@ -339,6 +349,11 @@ function LogViewerPage() {
                     style={{ border: 0, padding: 0, marginLeft: 8, background: 'transparent', color: '#1677ff', cursor: 'pointer', font: 'inherit' }}>
                     session {log.sessionId} ↗
                   </button>
+                )}
+                {log.turnId && (
+                  <span aria-label={`日志轮次 ${log.turnId}`} style={{ marginLeft: 8, color: '#595959' }}>
+                    turn {maskSensitiveText(log.turnId)}
+                  </span>
                 )}
               </span>
             </div>

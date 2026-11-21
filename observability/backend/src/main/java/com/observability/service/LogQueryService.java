@@ -41,6 +41,7 @@ public class LogQueryService {
     private static final List<String> USER_ID_KEYS = List.of("user.id", "user_id", "userId", "user.id.token");
     private static final List<String> SESSION_ID_KEYS =
             List.of("session.id", "session_id", "openjiuwen.session_id", "sessionId", "conversation_id");
+    private static final List<String> TURN_ID_KEYS = List.of("turn.id", "turn_id", "turnId");
     private static final String LOG_ATTRIBUTE_MATCH = """
             CASE ?
                 WHEN IS NULL, 'null' THEN 0
@@ -72,6 +73,7 @@ public class LogQueryService {
      * @param traceId   traceId 搜索（可选，模糊匹配）
      * @param userId    用户ID筛选（可选，从 attributes JSON 中匹配）
      * @param sessionId 会话ID筛选（可选，从 attributes JSON 中匹配）
+     * @param turnId    轮次ID筛选（可选，从 attributes JSON 中匹配）
      * @param q         关键词搜索（可选）
      * @param page      页码（0-based）
      * @param size      每页大小
@@ -79,6 +81,13 @@ public class LogQueryService {
      */
     public Map<String, Object> queryLogs(Instant from, Instant to, String level,
                                           String traceId, String userId, String sessionId,
+                                          String q, int page, int size,
+                                          com.observability.security.SystemQueryScope scope) {
+        return queryLogs(from, to, level, traceId, userId, sessionId, null, q, page, size, scope);
+    }
+
+    public Map<String, Object> queryLogs(Instant from, Instant to, String level,
+                                          String traceId, String userId, String sessionId, String turnId,
                                           String q, int page, int size,
                                           com.observability.security.SystemQueryScope scope) {
         if (size <= 0) size = 50;
@@ -109,6 +118,7 @@ public class LogQueryService {
         String traceIdParam = normalized(traceId);
         String userIdParam = normalized(userId);
         String sessionIdParam = normalized(sessionId);
+        String turnIdParam = normalized(turnId);
 
         Specification<LogEntity> specification = (root, query, criteriaBuilder) -> {
             List<Predicate> predicates = new ArrayList<>();
@@ -129,9 +139,9 @@ public class LogQueryService {
                         criteriaBuilder.lower(root.get("message")),
                         containsPattern(qParam.toLowerCase(Locale.ROOT)), '!'));
             }
-            if (userIdParam != null || sessionIdParam != null) {
+            if (userIdParam != null || sessionIdParam != null || turnIdParam != null) {
                 predicates.add(matchesLogIdentities((HibernateCriteriaBuilder) criteriaBuilder,
-                        root.get("attributes"), userIdParam, sessionIdParam));
+                        root.get("attributes"), userIdParam, sessionIdParam, turnIdParam));
             }
             predicates.add(root.get("systemKey").in(readable));
             // Logs in a batch may share a timestamp. Break ties before applying the page offset.
@@ -165,6 +175,7 @@ public class LogQueryService {
         if (traceIdParam != null) appliedFilters.put("traceId", traceIdParam);
         if (userIdParam != null) appliedFilters.put("userId", userIdParam);
         if (sessionIdParam != null) appliedFilters.put("sessionId", sessionIdParam);
+        if (turnIdParam != null) appliedFilters.put("turnId", turnIdParam);
         if (qParam != null) appliedFilters.put("q", qParam);
 
         return Map.of(
@@ -199,7 +210,7 @@ public class LogQueryService {
     }
 
     private static Predicate matchesLogIdentities(HibernateCriteriaBuilder builder, Expression<String> attributes,
-                                                  String userId, String sessionId) {
+                                                  String userId, String sessionId, String turnId) {
         List<Predicate> possible = new ArrayList<>();
         List<Predicate> verified = new ArrayList<>();
         if (userId != null) {
@@ -209,6 +220,10 @@ public class LogQueryService {
         if (sessionId != null) {
             possible.add(containsUnescapedIdentity(builder, attributes, sessionId));
             verified.add(matchesLogIdentity(builder, attributes, SESSION_ID_KEYS, sessionId));
+        }
+        if (turnId != null) {
+            possible.add(containsUnescapedIdentity(builder, attributes, turnId));
+            verified.add(matchesLogIdentity(builder, attributes, TURN_ID_KEYS, turnId));
         }
         // Unescaped JSON strings may only have plain spaces around the value. If the row
         // contains escapes, only the structured check can rule it out.
@@ -291,6 +306,7 @@ public class LogQueryService {
         );
         vo.setSystemKey(entity.getSystemKey());
         vo.setSessionId(masking.maskText(scalar(attrs, SESSION_ID_KEYS, true).value()));
+        vo.setTurnId(masking.maskText(scalar(attrs, TURN_ID_KEYS, true).value()));
         if (candidate != null && entity.getSystemKey() != null
                 && entity.getSystemKey().equals(registered.get(candidate))) vo.setProducer(candidate);
         Scalar code = scalar(attrs, List.of("response.code", "response_code", "responseCode"), false);

@@ -271,9 +271,9 @@ export function fetchSessionDetail(sessionIdOrRef, options = {}) {
 
 // ── Logs API ──
 
-export function fetchLogs({ from, to, level, traceId, q, userId, sessionId, page, size, systemKey, signal, includeMeta = false } = {}) {
+export function fetchLogs({ from, to, level, traceId, q, userId, sessionId, turnId, page, size, systemKey, signal, includeMeta = false } = {}) {
   return client.get('/logs', {
-    params: { from, to, level, traceId, q, userId, sessionId, page, size, systemKey },
+    params: { from, to, level, traceId, q, userId, sessionId, turnId, page, size, systemKey },
     signal,
     includeMeta,
   }).then((payload) => normalizeScopedPage(payload, includeMeta));

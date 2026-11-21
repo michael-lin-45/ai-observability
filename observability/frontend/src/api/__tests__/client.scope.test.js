@@ -170,12 +170,13 @@ describe('scoped API surface (L8 shared system scope)', () => {
   });
 
   test('fetchLogs sends systemKey and signal', async () => {
-    await fetchLogs({ level: 'WARN', systemKey: 'mbank-demo', signal: controller.signal });
+    await fetchLogs({ level: 'WARN', turnId: 'turn-42', systemKey: 'mbank-demo', signal: controller.signal });
 
     const config = lastCall();
     expect(config.url).toBe('/logs');
     expect(config.params.systemKey).toBe('mbank-demo');
     expect(config.params.level).toBe('WARN');
+    expect(config.params.turnId).toBe('turn-42');
     expect(config.signal).toBe(controller.signal);
   });
 

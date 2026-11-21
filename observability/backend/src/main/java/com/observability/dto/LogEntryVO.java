@@ -15,12 +15,15 @@ public class LogEntryVO {
     private Instant timestamp;
     private String systemKey;
     private String sessionId;
+    private String turnId;
     private String producer;
     private String responseCode;
     private String responseCodeStatus;
 
     public String getSessionId() { return sessionId; }
     public void setSessionId(String value) { sessionId = value; }
+    public String getTurnId() { return turnId; }
+    public void setTurnId(String value) { turnId = value; }
     public String getProducer() { return producer; }
     public void setProducer(String value) { producer = value; }
     public String getResponseCode() { return responseCode; }
