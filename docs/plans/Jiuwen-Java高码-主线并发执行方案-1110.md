@@ -1372,6 +1372,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 12:29 JAVA-02 认证独核与独立回放裁决｜A3 独核 21 封件、30 平台输入、10 JAR 条目，八组身份和 16 项合成反例复跑相符；应用管理员及请求隔离缺口成立。原 10:22 库无合格管理员来源，认证 WAITING_SOURCE，保全原库及全部历史副本。另由 A4 准备用同冻结 C215、新空私有 H2、标准管理员初始化与 RBAC、当次新权限值，经官方接收端一次回放原 776B3CD8… 字节，再核原 Trace 与八对 span/parent、同域 200、未登录 401、异域详情与缺失同形 404、显式越域列表 403。仅回放认证子案；浏览器、原运行认证和正式状态各守范围。回环专窗客户端限方法、路径和预算，两个公开业务 POST 实际调用须 0；冻结应用路由照旧，登记为操作者请求约束。模型、银行、Collector 均不启动。12:50 A4 交最小离线包，A3 独核，A1 视就绪另定运行票。无当前启动授权。[独核](E:/worktree/1101/agent3/java02-trace-auth-read-peer-1121-01/review-auth-1220.md)。
 
+1121 12:51 JAVA-02 回放离线核收与父入口接续｜A4 12:45 封存，A3 独核 20 封件／14 合同引用、原 8694 字节和八个父子键。独核实际退出 0，模拟 43 请求与 43 访问记录对齐，30 项反例拒绝。仅收 PREPARED_OFFLINE_ONLY。原始监听仍有两条公开 POST，本窗以回环、驱动白名单、同窗服务器访问日志核实际范围，外部调用者隔绝能力不申报。余缺为可签票的父入口与原句柄生命周期，A4 已领取窄差额，复用 10:22 平台/Redis 启停与一次领用，13:10 核原件或阻塞，A3 后续只核差额。新运行 NOT_RUN，原认证 WAITING_SOURCE、严格排空 FAIL，正式净变 0；无启动票。[封存](E:/worktree/1101/agent4/java02-trace-auth-replay-prep-1121-01/replay-preparation-sealed.json)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
