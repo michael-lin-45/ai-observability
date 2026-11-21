@@ -1396,6 +1396,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 15:15 JAVA-02 平台日志入口核收与裁决｜A2 交原始 source8/完整及部分 protobuf ACK 校验器、回执模板与 canonical9 冷读 SQL，A1 实际自测 exit 0，仅合成验证。FC062A68 平台 JAR 保留，裁定复用现有录制器的字节透传能力做私有回环采证，不加控制器 hook 或重编 JAR。真正平台处理原请求并校验凭据，完整 ACK 留原字节，拒绝请求只留摘要/长度/原因，凭据不落原件。A3 15:28 交实际银行 launcher 接线，A2 15:30 交采证接缝，A1 提供同票一次性私有测试凭据引用。条件预留 15:45–16:05，15:40 SGT 冻结、16:10 封存，A3 执行收尾/A2 核平台原件。任一候选、路由、隔离、身份、预算或安全采证未齐则释放窗。只验一笔只读余额 source8→原始完整 ACK→同请求冷 canonical9；模型/资金/重试为 0，混合批和页面各自保留。未签票，真实日志 NOT_RUN。[平台采证合同](E:/worktree/1101/agent2/java02-log-query-turn-1121-01/evidence/JAVA02-logs-capture-contract.json)。
 
+1121 15:28 JAVA-02 C215 仅清场试运行签票｜A4 15:20 到期未成，约 15:23 完成离线验证，15:26 交封存。A1 复核包引用、入口语法、三个私有端口无监听及新根未建。新票 DDAA60F7 仅 A4 一次运行 C215 与私有 Redis，health GET≤8、管理 shutdown POST≤1，Trace/银行/模型/业务/浏览器均 0。15:32 SGT 启、15:34 截止领用、15:36 停新、15:39 硬停止、15:43 封存。自然退出0与强制兜底分签，保实测时间、两个持有句柄和三口结论。旧 Trace 仍 FAIL，清场新票实际 NOT_RUN；15:45 日志条件窗仍需独立冻结。[启动票](E:/worktree/1101/agent1/worktree-migration-1120/java02-c215-shutdown-preflight-1121-1532-01/startup-ticket.json)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
