@@ -1342,6 +1342,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 09:33 JAVA-02 释放窗口并暂停重建｜A4 核未找到 0942-02 原封存同摘要副本，原 09:42–10:02 预留释放，未发票、未启动、NOT_RUN。A1 找到的主控历史预像最新为 11/18；09:32 尚能读取的迁移收尾原件 migration-closeout.json 到 09:33 也不在原路径，重建在写入前中止。三份缺件源因待核，现存的候选清单及 A3 独核 SHA 仍一致。A4 已收到暂停，撤销短暂预留的 10:12，停止重封与清理，保留当前文件。A1 09:44 复核原路径、可信实时副本和影响面，A4 回报已留存产物；发现删除来源或可核原件才安排下一处理点。无启动票，双根未建、九口无监听，正式状态无变化。[上一轮独核](E:/worktree/1101/agent3/java02-trace-0942-peer-1121-01/combination-delta.stdout.json)。
 
+1121 09:41 JAVA-02 只读巡检记录重建｜三份失踪原件尚未找回。A1 按 Git 现行方案、总表、四个迁移接收回执及 71 项候选引用重建最小巡检记录。A4 已停，09:33 私有重封索引仍可校验，作为离线证据保留。09:42、10:12 均已释放，无新预留、启动票或领用；九口空、双根未建。缺失成因待核，实跑和清理继续暂停，09:50 SGT 复核原件与新巡检记录是否稳定。正式状态无变化。[只读重建回执](E:/worktree/1101/agent1/worktree-migration-1120/management-state-readonly-rebaseline-1121-0941.json)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
