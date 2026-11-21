@@ -1358,6 +1358,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 11:20 JAVA-02 Collector 释放旧窗与修订收件｜A4 11:16 封存修订，HTTP 按余量约束，清场改持有句柄，迟到不得通过，严格唯一整数及端点样本，显式空 partial 拒绝。离线计数 21、时间 5、原生 7 项通过。11:19 仍缺独核、新票和冻结，释放 11:22–11:27，实际 NOT_RUN，四口空、根未建。A4 11:27 交新时点最小差额，A3 11:29 核修订、11:33 核组合，A1 11:35 核签。11:42–11:47 仅预留，11:39 冻结、11:43 截止领用、11:44 停新、11:46 硬收尾；两条合成、两 POST、最多五采样，零业务、零数据库。严格排空旧 FAIL，正式状态无变化。[修订封存](E:/worktree/1101/agent4/java02-collector-exporter-probe-prep-1121-02/revised-offline-sealed.json)。
 
+1121 11:30 JAVA-02 Collector 源码裁决与释放 11:42 窗｜固定 exporterhelper v0.156.0 仅在失败条数大于零调用 Add，成功分支没有写入 failed=0。缺样记录 NOT_EMITTED，原值 null。11:42–11:47 合成诊断预留释放，未签票、未启动、NOT_RUN，保留已完成的 A4 离线控件与 A3 独核。10:22 旧严格排空 FAIL，同窗冷读 NOT_RUN，独立闭库副本读回仅按原范围登记。A4 实作最小 Trace 投递离线验证，复用固定实例的计数和两 sink ACK，逐 span 身份精确对账，显式正失败、坏或缺 ACK、少/多 span、错实例、截止后数据拒绝；冷读另记。A3 独核负控，11:40 核离线产物或缺件，无运行票、无正式状态变化。[源码与裁决回执](E:/worktree/1101/agent1/worktree-migration-1120/java02-collector-v0156-source-failure-counter-1121.json)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
