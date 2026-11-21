@@ -1472,6 +1472,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1122 00:30 JAVA-02 运行器离线差额限定核收｜A3 00:28:18 完成五项假父入口验证，晚于 00:26，A1 实核 11 份引用与失败对象回执（父退出 0，运行器退出 36）。旧脚本/原回执 SHA 未变。仅收真实计数与失败返回落盘，不能签新窗：新版仍固定旧父 v3 和旧时段，且把 logs-window-result.json 查在银行根，实际产物在平台根。已给 A3 00:38 SGT 交按签票绑定的新后缀和平台根正控／放错根反控。A2 00:30 尚在平台回调作用域修复，未见新原件，A1 00:35 查差额；独核旧窗已收，释放单补落，原父阶段未知。没有新启动预留，真实子门仍 NOT_RUN，正式净变 0。[A3 定向原件](E:/worktree/1101/agent3/java02-balance-window-1122-0012/evidence-v2-repair-delta.json)。
 
+1122 00:34 JAVA-02 平台回调离线限收｜A2 06AAD838 私有回调、9D9D18D6 验证器、27C4C70B 回执三 SHA 核同。外部作用域下错票/过期拒绝，合法票只到一次注入的假启动边界，空状态关闭通过，0 服务／HTTP。A1 仅更换父 v5 E59F5B54 两个回调 pin，实际 CheckOnly 通过。A3 00:38 SGT 核新票运行器与正确平台路径正控；A4 00:40 独核父 v4 后续执行/清场与冷读调用绑定，复用过往首阶段错误证据。A2 已派等窗并行做 D03 私有映射与目录，00:45 核；联调独核原件到达时优先。当前无启动票/预留，真实子门 NOT_RUN，正式净变 0。[平台回调验证](E:/worktree/1101/agent2/java02-platform-child-scopefix-1122-01/scopefix-validation.json) · [父 v5 离线预检](E:/worktree/1101/agent1/worktree-migration-1120/java02-logs-combined-parent-1121-01/offline-parent-v5-scopefix-checkonly.json)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
