@@ -1488,6 +1488,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1122 01:22 JAVA-02 仅平台验证票签发｜A2 D0BC2999、78048974 及两份严格模式验证的脚本/回执 SHA 核同，旧首关缺 close 复现，新回调假 Redis 后两次关闭通过、实际 0 服务/HTTP。A1 固定仅平台入口 9A26B680，CheckOnly 核 12 份输入及未签拒绝，新票 D68647E6／签发 956AE09F 在实际三口空、根未建下过模拟时钟 pre-claim。已派 A2 唯一运行/清场，01:26–01:30 SGT 启动、01:34 正常关闭截止、01:37 硬窗；限 Redis 和固定 FC062A68 后端、三口和原健康/关闭预算，银行、Collector、会话、模型、业务、浏览器 0。只允许失败后对本票实际原句柄应急清场，独立记失败，不转正常通过。A4 01:40 独核，A1 01:30/01:37 核结果。平台实际 NOT_RUN，正式净变 0。[平台专用票预检](E:/worktree/1101/agent1/worktree-migration-1120/java02-logs-combined-parent-1121-01/java02-platform-only-1122-0126-ticket/preclaim-verification.json)。
 
+1122 01:27 JAVA-06 产品来源修复落在旧树｜A3 的 13 项定向通过实际 -f D:/1101 的 adapter POM，E:/1119 没有该改动。A1 核四个已跟踪文件的 D/E 提交前像相同，新增 KnowledgeEvidenceTest 未在 E，范围 3 生产＋2 测试，无动 POM。保 D 原件、禁续写／重跑，不能把这轮作为 1119。A3 01:35 SGT 交五文件私有 E 差额、SHA、实际 E POM 两类定向并在独占分支提交，A1 再单写接收。固定 674D 与当前平台验证不受影响，产品/RAG 正向实际源仍 WAITING_SOURCE，正式净变 0。[D 历史定向日志](E:/worktree/1101/agent3/product-source-guard-1122-01/test-02.log)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
