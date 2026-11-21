@@ -1348,6 +1348,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 10:05 JAVA-02 新回执独核与签票｜A3 确认 32DCC024… 重封、5CD48FC3… 外层及六时限，与保留候选 E8B412C5… 一致；额外差额为复用 1012 原检查器路径并在进入模式前核 E48D17B9…，A1 已按实际差额核收。新票 9F3D9E59… 10:19 前冻结，10:22–10:24 A4 单次领用，10:32 停新、10:36 硬收尾，10:42 封存。两次 readiness、一笔只读余额、零重试；双 ACK、严格九计数、冷库与清场须实证。A4 实际封存已核。实际仍 NOT_RUN，旧两窗仍关闭，三份失踪原件不补造。A3 后续独核，正式状态无变化。[新签票](E:/worktree/1101/agent1/worktree-migration-1120/java02-trace-1121-1022-01/startup-ticket.json) · [独核](E:/worktree/1101/agent3/java02-trace-1022-peer-1121-01/reseal-delta.stdout.json)。
 
+1121 10:30 JAVA-02 10:22 实跑终态｜单次领用，两次 readiness、一笔只读余额、零重试。父流程实过活文件和语义门，离场后 8 条治理后 span 的文件、下游请求和 SSE 另行对账通过；原双 ACK、Session 202 均在。父及外层 10:23:54 exit 3；24 次请求后观测中 accepted/batched/relaySent/fileSent 为 8，filtered/refused/receiveFailed 显式为 0，relayFailed/fileFailed 始终缺序列并记 null，12 次排空判据拒绝。排空 FAIL，冷库 NOT_RUN，逐 RPC/认证读 WAITING_SOURCE。A1 核 92 个封存摘要、8 个实际 PID 已离场、九口空，银行依票强停、Collector 排空未核即停止。旧票消费释放，无新运行授权。A3 10:38 独核；A4 10:40 提交计数来源及已关闭 H2 的最小只读复核方案，先用原件、零新服务与请求。正式状态无变化。[本次封存](E:/worktree/1101/agent4/java02-trace-action-1121-1022-01/run-evidence-sealed.json)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
