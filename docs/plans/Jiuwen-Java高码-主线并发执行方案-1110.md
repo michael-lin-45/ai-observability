@@ -1410,6 +1410,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 15:56 JAVA-02 日志启动条件核收与预留释放｜A2 实到 15:56（原 15:54），交 identity protobuf、只看 OS/句柄、上游 Bearer 与系统作用域、回执路径和 H2/API 条件。A3 15:52 实际 Logs argv 未交，组合父入口与可执行冷读未具备，16:05–16:25 SGT 预留释放、无签票、真实日志 NOT_RUN。A3 16:05 核实际 argv 或 ETA，A2 16:12 交固定 H2 只读命令/合成结果，A4 先封存 C215，再复用现有启动保护组合父入口，16:15 交预检或缺件。A1 负责同轮私有凭据及签票，齐件后再排。[A2 启动回执](E:/worktree/1101/agent2/java02-log-query-turn-1121-01/evidence/JAVA02-logs-launch-contract-readonly-2026-11-21.md)。
 
+1121 16:05 JAVA-02 日志银行启动参数核收｜A3 新 argv builder 最终 exit 0，启用 Logs、Trace gRPC 和 Session relay，绑定单笔只读余额、B7B7 Logs session、独立数据根和临时凭据引用。A1 回核三份原件，候选端口改用 18891–18897，复查无监听，尚未预留或签票。两次离线错误原件保留。实际执行入口仍缺，builder 不作为 bankRunner SHA。A3 16:17 交可调用银行入口和固定 exporter 的 identity 编码证据，A4 16:15 用新参数交组合预检，A2 16:12 交冷读。旧 H02 runner 原 SHA 副本未见，历史可重放性单列；本轮真实 Logs NOT_RUN。[argv 预检原件](E:/worktree/1101/agent3/java02-logs-bank-preflight-1121-02/candidate-manifest.json)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
