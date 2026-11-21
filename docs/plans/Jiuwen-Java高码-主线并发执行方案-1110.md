@@ -1364,6 +1364,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 11:41 JAVA-02 认证读复用预检｜A1 核 10:22 同 SHA 冻结平台 JAR 内查询与权限类，现成 Trace 列表、详情及页面 traceId 深链可复用。授权 GET 与机器摄取 POST 是两个身份。历史票 authQueriesAuthorized=false、0 次查询；00:15 旧认证由其独立私有凭据支撑，不作新窗凭据。平台专窗拟使用另一份已核冷库的私有物理副本，不重发银行请求；同域读精确 trace 及八条 span/parent，未登录 401，越域详情与不存在同形 404，显式越域列表按合同 403。两类受控只读身份、私有启动输入及签票待落实，11:50 A1 核就绪条件，认证 WAITING_SOURCE、浏览器 NOT_RUN。A3 补齐旧源码 SHA，A1 精确 diff 确认终版只拆分独立冷读异常和补 file sink 描述。无服务、查询或正式状态变化。[预检回执](E:\worktree\1101\agent1\worktree-migration-1120\java02-trace-auth-read-source-preflight-1121.json)。
 
+1121 11:53 JAVA-02 11:50 认证读检查点｜A1 复核原库和已签收关闭库副本均为 EC161B6F…，从后者另作 770048 字节 E 私有物理副本，复制后源、原库与暂存 SHA 一致。该副本可用于后续平台认证准备，未打开数据库、未导入或启动。现成角色、用户及系统授权入口已定位，仍缺两类隔离测试身份的实际配置、确定的私有启动输入及运行票。12:00 A1 复核能否直接复用授权夹具和启动入口，A2 未收到交接，无旧票复用；认证 WAITING_SOURCE、浏览器 NOT_RUN，正式净变 0。[暂存回执](E:\worktree\1101\agent1\java02-trace-auth-read-staging-1121-01\staging-receipt.json)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
