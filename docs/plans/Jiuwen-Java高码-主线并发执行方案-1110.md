@@ -1532,6 +1532,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1122 03:41 JAVA-02 同进程就绪标志离线差额延期｜A4 03:36 前回已领但未交私有后缀或自测；确认现有 OwnedProcess 只 ReadToEndAsync，运行中没有可消费的状态信号。A1 已发具名离线施工单，A4 在独立 E 副本只补同一子进程的有界 stdout 内存观察、原脱敏封存/关闭及一次探针前置，不猜等待时间。03:53 SGT 交后缀/SHA/离线正反控或具体缺件，原 03:36 点保留错过。若 03:56 之前核齐，再考虑 04:00–04:11 单次平台验证，未签启动票、无占用预留。A2 已承认旧 FC062 为历史失败，收尾原件翻查后专注 D03；A3 已有 POM 闭包纠正授权，03:49 核。正式净变 0。
 
+1122 03:45 JAVA-03 D03 现行目录消费者分类接收｜A2 两份回执 1BEB8F01/1023C963 核同，当前平台候选勘正为 9E06F736、FC062 只属历史失败。复核七处 97 是读取现行目录的断言，Legacy 双跑 CSV 来自当前目录，未发现冻结历史 97-ID 目录夹具；先前 10 项覆盖映射/边界，不覆盖七消费者。批准 A2 复用权威 98 项私有候选，仅修七现行断言和对应动态 CSV 命名/表头行数，AGT-021 保 WAITING_SOURCE；先定向五个非 RANDOM_PORT，另外两个按独立本地测试隔离条件后单签，不改主线 97 项运行候选或任务工作簿。04:02 SGT 交精确 diff 和测试原件或缺件。正式净变 0。[分类回执](E:/worktree/1101/agent2/java03-d03-e-mapping-1122-01/d03-agt021-97-98-consumer-fixture-classification-2026-11-22T0340SGT.md)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
