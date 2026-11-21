@@ -1392,6 +1392,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 15:04 JAVA-02 银行日志鉴权离线件核收｜A3 的私有 helper 在清空子进程环境后设置专用 Logs header，假值子进程探针 exit 0，未继承原 token 或其他信号 header。A1 核候选 manifest 与七个引用；按 manifest 实际回执 BF1D29B2 签离线范围。原银行 runner 未改。仍缺实际 runner 接入、同票凭据 resolver，以及平台同请求原始 protobuf ACK 捕获。A3 核银行接线位置，A2 交离线 ACK 校验器/冷读入口，A1 15:15 SGT 核组合缺件。未签启动，真实 bank、Logs、平台 ACK/冷读与页面均 NOT_RUN。[银行离线候选](E:/worktree/1101/agent3/java02-logs-bank-prep-1121-01/header-injection-v1/candidate-manifest.json)。
 
+1121 15:05 JAVA-02 Trace 清场差额核收｜管理 shutdown 返回 200，JVM 在旧父入口两秒上限后仍存活并走强制兜底。缺生命周期原件，无法确定自行退出所需时长。A4 私有候选只把等待延至清场软截止，A1 确认单行差分。离线进程三支通过，正常分支的夹具延迟 1.2 秒，尚无真实 C215 超过两秒后自然退出的证据。A4 15:20 SGT 交仅启动/健康/一次关闭的未签预检及两进程和监听的分段预算。无需重放 Trace。原票清场失败维持，新运行 NOT_RUN，正式净变 0。[离线结果](E:/worktree/1101/agent4/java02-trace-auth-replay-shutdown-closeout-1121-01/evidence/offline-validation.json)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
