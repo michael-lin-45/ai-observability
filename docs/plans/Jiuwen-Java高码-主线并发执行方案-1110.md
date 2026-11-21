@@ -1496,6 +1496,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1122 01:47 独立工作树及平台诊断检查点｜A1 创建 A3 独立 E:/worktree/1101/agent3/jiuwen-1119-private、codex/agent3-jiuwen-1119-private，基点 d97c66b 含产品修复，干净并与主线 worktree 分离；两旧专题私有线保留。A3 01:55 SGT 交固定 cwd/POM 的构建入口预检和错根拒绝，复用现有依赖，不重复已测 13 项。A4 01:40 独核尚缺 A2 封存，复核以 A1 已绑定的 claim/平台结果/生命周期回执/释放单为准，01:52 交；口头 13:28 不替代原始时区。A2 01:44 未封新版，已完成语法解析并进入假 JVM 早退测试，01:52 核受控输出与原因原件；旧票不重跑，暂无新窗口。
 
+1122 01:49 JAVA-02 后端早退取证离线限收｜A2 封 0126 归档 F87BB7C1，实际退出 36、SGT 01:28:29–38，后端 PID/退出码/stdout/stderr 均 NOT_CAPTURED；未找到同 SHA FC062A68 成功实跑，旧 8D2B15AD 不能比较。私有 DECC0EE7 与假 JVM 回执 7CA5798F 核同，子进程 exit 37、脱敏两流有原件、0 服务/HTTP/H2，现只签辅助函数。A1 核通用 Authorization 规则未遮 Basic 凭据剩余部分，且实际 ClosePlatform 失败链未验证；A2 01:56 SGT 给 Basic 反例、实际 Close 回执的假 Java 定向及关窗有界证明。A4 继续一次同票独核。旧实际故障根因未知、银行未运行，新诊断票未签，正式净变 0。[作者归档](E:/worktree/1101/agent2/java02-platform-strictmode-1122-01/platform-only-failure-reconciliation-1122-0126.json) · [假 JVM 回执](E:/worktree/1101/agent2/java02-platform-strictmode-1122-01/fake-jvm-early-exit-capture-receipt-1122-01.json)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
