@@ -1460,6 +1460,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 23:49 JAVA-02 银行截止修复待封存一致｜23:42 未齐，A3 23:43 私有初件后交 guard A83481F2、模块 7DFD54CB 和离线回执 C956708B。两命令 exit 0，32 项 guard、到期零 POST、38 秒边界与 8 秒收尾保留，未跑服务。A1 验 6C4354A1 清单 13 项，有 4 项（模块、guard、测试脚本、离线回执）新 SHA 指到旧目录，实际不一致，拒绝接入；已派 A3 23:54 只修路径并封存，无需复跑测试。旧 23:44–23:58 草案仍无预留/票据，A1 等一致后核父入口与具名候选。A2 当前唯一续作为 8dd 私有指标准入准备，已纠正回到现行 E 范围，23:55 查。真实未运行，正式净变 0。[银行离线回执](E:/worktree/1101/agent3/java02-logs-bank-exec-1121-02/post-cutoff-drain-1121-01/post-cutoff-drain-validation.json)。
 
+1121 23:53 D03 准入准备限定接收与映射基点纠正｜A2 私有片段 0B720B97、24E2 拒绝 A77AB002、回执 8241CF7D 核同。只收 8dd 正向来源、历史配对和跨候选拒绝。片段的 baseMapping 来自 D 历史树 C961EE42，不能据此确认现行 E。A1 检查 E:/1119 的 openjiuwen-v1.yaml EC79E5E7：已有 AGT-020，缺 D 历史稿的 AGT-021 精确映射五行。未改共享 YAML；A2 显式按 E 基点出最小差额及版本/目录门证据，1122 00:05 SGT 核更正。AGT-020/021 保持 WAITING_SOURCE，正式净变 0。[私有回执](E:/CodexScratch/1101/agent2/java03-scoped-admission-prep-1121-01/validation-receipt.json)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
