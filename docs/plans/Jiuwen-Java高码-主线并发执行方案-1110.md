@@ -1520,6 +1520,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1122 03:13 JAVA-06 H07 真实双用例准备核收｜A3 清单 E0D0CC35 已核，旧余额候选 674D4348 及旧 runtime-spec 的 4 关键类同字节，不能用于新 H07。批准 A3 在私有 E tree 用既有缓存和入口只构建一次已接收 34df861 差额的银行 JAR，03:28 SGT 交制品或准确缺件；保持旧余额候选。正向 WLB-WJ 需真实 HIT 同码引用，负向活钱A ETF 需真实 EMPTY/EMPTY/NONE、知识版本、无引用；共享真实索引/运行身份和新银行 JAR 待齐。只许可离线产物准备，实际 H07 独立签票，余额与正式状态不变。[准备清单](E:/worktree/1101/agent3/h07-route-fix-20261122-0230/h07-real-rag-acceptance-plan-1122.md)。
 
+1122 03:15 JAVA-02 诊断替补单次正式签发｜A4 已确认可承担本地诊断执行与清场，A2 至 03:13 仍未确认 0307，过期释放不复用；A2 保持平台源码与 AGT-021 归属。A1 只重绑执行者 A4、独立根及票据，解析、配置、JAR 9E06F736、隔离端口和预算复用；12 输入与 CheckOnly、旧释放证据、空三口、未领根、新票模拟时钟 pre-claim 均核齐。新票 70ED3647／签发 FE2A79D9，03:20 起且 03:24 前 A4 单次启动，03:28 正常关闭截止、03:31 硬窗，A1 03:34 独核。管理 GET 1，实测 200/根及 readinessState/db/redis 均 UP、正常清场才过，其他情况如实封存；银行/业务/模型/Collector/浏览器 0。运行 NOT_RUN，正式净变 0。[新票预检](E:/worktree/1101/agent1/worktree-migration-1120/java02-logs-combined-parent-1121-01/java02-platform-readiness-a4-1122-0320-ticket/preclaim-verification.json)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
