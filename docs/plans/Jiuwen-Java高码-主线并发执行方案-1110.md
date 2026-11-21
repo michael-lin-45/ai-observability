@@ -1540,6 +1540,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1122 03:56 JAVA-02 04:00 候选窗释放｜03:53 前无封存，到 03:56 有 A4 私有回调、进程 helper、C# stdout tap 三份在途文件，未见最终 SHA 与离线正反控回执，无法签发；04:00–04:11 候选窗释放，NOT_RUN、无票/服务/银行。A4 保留唯一实现归属，04:03 SGT 核实际回调测试、无标志/错 PID/截止不请求与安全关闭；交齐才签新具名窗，避免无条件顺延。正式净变 0。
 
+1122 04:01 JAVA-03 D03 五类测试核收与两类本地票｜A2 7 文件 patch 6A5DBEB3 与回执 0B4D0A78 已核，首轮四个旧版本/计数断言失败保留；第二轮 5 个非 RANDOM_PORT 的 5 份 XML 实查 23/23、0 失败/错误/跳过，覆盖现行 98 和 AGT-021 WAITING_SOURCE。余 InsightReadonlyHttpAcceptanceTest、LegacyMetricDualRunAcceptanceTest 只签同一离线 Maven 组件票 7C1D6BE9；仅两类、UUID 内存 H2、主和管理随机端口均只绑 127.0.0.1，Redis/推理替身，0 外部/银行/模型。04:04 起且 04:07 前单次，04:13 硬窗，A2 执行并交 exact argv、XML、端口与收尾原件，A1 核退出与持久影响。当前两类 NOT_RUN，未接共享 98 YAML，正式净变 0。[组件票](E:/worktree/1101/agent2/java03-d03-e-mapping-1122-01/d03-randomport-1122-0404-ticket/startup-ticket.json) · [定向日志](E:/worktree/1101/agent2/java03-d03-e-mapping-1122-01/maven-d03-agt021-98-nonrandom-2026-11-22T0357SGT.log)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
