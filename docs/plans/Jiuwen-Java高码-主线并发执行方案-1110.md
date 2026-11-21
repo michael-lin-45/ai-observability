@@ -1380,6 +1380,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 13:38 JAVA-02 监听预检拒绝与 A2 恢复｜A4 13:32 票实际 Run 一次，原工具墙钟 6.602 秒，exit 1／LISTENER_QUERY_DEADLINE，未知精确命令起点不补造。A1 原件确认第 50 行拒绝，未写 claim、未建运行根、三口空。旧票释放，零重试／服务／回放，原认证 WAITING_SOURCE、当前回放及浏览器 NOT_RUN。A3 13:45 独核终态；A4 13:55 交本机监听读取窄修及同入口实测速率，保截止/PID/忙口拒绝，无新票。A2 已进入新轮并明确领取 13:15 治理日志平台任务，正在按已核 A3 银行包验证原候选差额。A2 不接 A4 当前修订，两线并行。正式净变 0。[失败核收原件](E:\worktree\1101\agent1\worktree-migration-1120\java02-trace-auth-replay-1121-1332-01\a1-preclaim-failure-receipt.json)。
 
+1121 14:05 JAVA-02 治理日志按轮次查询源码核收｜A2 补 Trace 与 turnId 交集筛选、DTO 回传、前端参数与展示，保留既有授权及旧调用。A1 复核共享、私有源码七文件 SHA 一致，单写提交 b91f315d。私有 H2 8/8、前端 API 18/18，前端 build 与后端 package 均 exit 0。首次错跑 D 根项目 exit 1 保留，目标用例已在私有 E 正跑。实际 source8→canonical9、真实采集/认证读/页面与原生合案继续待证。A2 后续只处理同轮治理日志验收剩余差额，复用 A3 已交供源，14:20 核最小运行输入或具体缺件，现无新票，正式净变 0。[源码与证据回执](E:/worktree/1101/agent1/worktree-migration-1120/java02-log-turn-filter-source-intake-1121.json)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
