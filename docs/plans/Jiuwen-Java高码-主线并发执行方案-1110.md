@@ -1322,6 +1322,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 07:59 JAVA-02 Trace 计数判据裁决｜A3 终版独核发现 EE99E8EF 将缺失 filtered 序列当作 0 带入排空守恒，部分 exporter 失败序列缺测也可通过。A1 核实并暂停此版本签票。A4 离线重封，要求稳定窗口内 accepted/filtered/batched/relaySent/fileSent 及接收端拒绝/失败、relay/file 发送失败计数显式出现，缺系列如实记缺测，本子门不签 PASS；已禁用队列/重试的队列观测另记缺测或实测 0，不纳入守恒。补缺 filtered/failed 负控，08:06 SGT 核替换和独核，08:09 冻结未齐即释放原 08:12 窗。此裁决只涉及 Trace 传输证据，业务指标另案。当前无运行票。[原计数核验](E:/worktree/1101/agent4/java02-trace-combination-prep-1121-01/trace_evidence.py)。
 
+1121 08:10 JAVA-02 严格计数候选核收与旧窗释放｜A4 替换清单 A0E55C16…，父 694C0361…、配置 115EAF34…；Collector 校验退出 0，Python 离线 14/14、H2 内存 3/3，A3 独立去除两时点九种必需计数的 18/18 负控均被拒绝。旧 08:09 冻结截止无 A1 当前票或封存，释放 08:12–08:32，实际 NOT_RUN，原因归 A1 准入未在截止前完成。后继 08:27–08:47 SGT 仅预留，A4 08:16 回交只改时段的入口，A1 08:20 核签，08:24 冻结、08:29 领用截止、08:37 停新、08:41 硬收尾，A3 复核实际原件。沿用原两未使用运行根与 18791–18799，签票和领用时复核。只验两次 readiness、一笔只读余额、零重试及同请求 Trace 实收、原 ACK、稳定计数与冷库一致；逐 RPC 首跳与认证 Trace 查读 WAITING_SOURCE。正式状态无变化。[严格计数独核](E:/worktree/1101/agent4/java02-trace-action-1121-0812-01/peer-review-intake.md)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
