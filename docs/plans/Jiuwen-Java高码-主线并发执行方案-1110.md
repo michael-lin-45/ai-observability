@@ -1466,6 +1466,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1122 00:05 JAVA-02 只读余额单次窗签发｜A3 按时确认唯一运行及清场。A1 00:05 复核 v3、银行清单、guard、十口无监听及两运行根未建；正式票 19A98DD9 与发行单 EF39B997 读取至 claim 之前通过，时间窗口用模拟时钟；没有 claim、服务或请求。A3 已收到正式票；11/22 00:12–00:17 SGT 单次启动，实际 POST 截止 00:19、银行 00:23 清场、整栈 00:26 清场目标及 00:28 硬窗。限一次只读余额、零重试／模型／资金／浏览器／额外鉴权查询；A2 已收到独核交办，逐件核整批 Logs ACK、冷 H2 与 Session ACK，失败或缺源分别记。A1 00:17 核实际启动或拒绝，00:28 核结果与清场。真实运行未执行，正式净变 0。[票前原件](E:/worktree/1101/agent1/worktree-migration-1120/java02-logs-combined-parent-1121-01/java02-logs-balance-1122-0012-ticket/preclaim-verification.json)。
 
+1122 00:08 D03 基线更正核收｜A2 更正回执 8AD2596D 于 00:01 生成，A1 00:07 核 10 份引用原件并复核当前 E:/1119：映射只有 AGT-020，目录与 disposition 均缺 AGT-021；D 历史映射五行只作待移植差分。限定接收版本边界，映射合同测试、事实入库和查询未运行，AGT-020/021 保持 WAITING_SOURCE。A2 当前先完成签票余额窗的平台独核；之后续一个私有 1119 候选，复用 BankNativeMeterMappingTest／OpenJiuwenCatalogBoundaryTest 补 AGT-021 精确映射和目录一致性测试，保 WAITING_SOURCE，未获单写接收前不改共享 YAML。00:35 SGT 核达到该前置或用具名缺件接续。正式净变 0。[更正回执](E:/CodexScratch/1101/agent2/java03-scoped-admission-prep-1121-01/mapping-version-correction-receipt.json)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
