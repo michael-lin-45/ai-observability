@@ -1326,6 +1326,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 08:20 JAVA-02 限定 Trace 后继签票｜A4 新外层私有 CheckOnly 退出 0，A1 复核仅收紧时段和封存差额，九口空、双运行根未建，签票检查器退出 0。票 74415D45… 仅限 08:24 SGT 前封存、08:27–08:29 A4 单次领用、08:37 停新、08:41 硬收尾、08:47 封存，复用 A0E55C16… 严格计数候选。两次 readiness、一笔只读余额、无重试；A3 独核。签票时真实 Trace 接收仍 NOT_RUN，逐 RPC 首跳及人态 Trace 读回仍 WAITING_SOURCE。[签票原件](E:/worktree/1101/agent1/worktree-migration-1120/java02-trace-1121-0827-01/startup-ticket.json)。
 
+1121 08:22 JAVA-02 Trace 冻结实跑失败与撤票｜A4 08:21:17 SGT 冻结退出 1，动态复用的 Write-New 中脚本根为空，封存无法写出；签票校验与先前 CheckOnly 未覆盖真实封存写入。74415D45… 已撤销，08:27–08:47 释放，未领用、未启动、银行请求 0，限定 Trace 实际 NOT_RUN。A4 保留原件并只修外层文件路径，在私有夹具实证同一 CreateNew 函数首写回读与重复写拒绝，再跑 CheckOnly，08:31 交付，A1 08:33 核签。严格候选 A0E55C16…、双根九口及预算沿用。08:42–09:02 仅条件预留，08:39 冻结、08:44 领用截至、08:52 停新、08:56 硬收尾。无新票，首跳和认证查读保持 WAITING_SOURCE。[冻结命令与退出](E:/worktree/1101/agent4/java02-trace-action-1121-0827-01/freeze.command.json) · [撤票](E:/worktree/1101/agent1/worktree-migration-1120/java02-trace-1121-0827-01/revocation.json)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
