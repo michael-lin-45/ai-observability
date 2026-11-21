@@ -1528,6 +1528,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1122 03:32 JAVA-06 H07 依赖来源裁定｜A3 实查同 GAV 的新包 D4BA 来自 Maven repo tail 优先命中的旧 jm1-query-sdk-1107 私仓，A1 实核该原 JAR SHA；导出源码无 Git 身份和 D4BA 绑定的构建回执，不能接为授权现行依赖。批准 A3 在 E 私有仓固定从 674D 提取的 8D36 JAR 与可信同坐标 POM，仅按原入口离线重包一次，03:43 SGT 交实际 resolver/私仓与嵌套 8D36 SHA、4 H07 类与其余依赖差额、构建日志或准确缺件。保 62CDD 和旧 674D，不改共享仓。真实 H07 仍待独立票。A4 已认领 JAVA-02 同进程就绪时序离线差额，03:36 核；A2 继续平台既有证据/D03 分类，无新运行授权，正式净变 0。[本次追溯脚本](E:/worktree/1101/agent3/h07-route-fix-20261122-0230/find-intent-suite-maven-origin-01.ps1)。
 
+1122 03:39 JAVA-06 H07 离线重包缺 POM 后裁决｜A3 package-02 exit 1，A1 核失败日志 35354B52，Maven offline 在依赖描述阶段缺 agent-core-ext-java:pom:0.1.2，未产新 JAR；62CDD 已逐 SHA 恢复，旧 674D 受保护。A1 核本线 P05 私有仓的父 POM 307CABA7 及上层 1B02602F，批准只补可核的描述闭包（含明确引用的 BOM），保 8D36 JAR 固定、E-only、无共享仓写入，在新后缀做一次纠正 package。A3 03:49 SGT 交实件或具体缺件，核最终嵌套实际数据、4 类及其余依赖差额；真实 H07 无票、NOT_RUN。[失败原件](E:/worktree/1101/agent3/h07-route-fix-20261122-0230/package-02.log)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
