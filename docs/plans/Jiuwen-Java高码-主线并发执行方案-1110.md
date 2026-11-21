@@ -1534,6 +1534,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1122 03:45 JAVA-03 D03 现行目录消费者分类接收｜A2 两份回执 1BEB8F01/1023C963 核同，当前平台候选勘正为 9E06F736、FC062 只属历史失败。复核七处 97 是读取现行目录的断言，Legacy 双跑 CSV 来自当前目录，未发现冻结历史 97-ID 目录夹具；先前 10 项覆盖映射/边界，不覆盖七消费者。批准 A2 复用权威 98 项私有候选，仅修七现行断言和对应动态 CSV 命名/表头行数，AGT-021 保 WAITING_SOURCE；先定向五个非 RANDOM_PORT，另外两个按独立本地测试隔离条件后单签，不改主线 97 项运行候选或任务工作簿。04:02 SGT 交精确 diff 和测试原件或缺件。正式净变 0。[分类回执](E:/worktree/1101/agent2/java03-d03-e-mapping-1122-01/d03-agt021-97-98-consumer-fixture-classification-2026-11-22T0340SGT.md)。
 
+1122 03:47 JAVA-06 H07 纠正重包仍缺既有编译依赖｜A3 把 66 项描述闭包固定于私有仓，65 项仅 POM、0 P05 JAR；A1 核 package-03 退出1，core 0.1.16、error_prone 2.41.0、OTel API 1.55.0、service-spec 0.1.3、servlet 6.1.0 在 E-only 尾仓未解析，无新制品。裁定停止逐件试 package，回到已成功的 package-01 完整只读尾仓，所有可写路径仍 E、8D36 私有首位固定；静态核原入口与五坐标后仅执行一次 package-04。最终按 8D36、其余基线库、common 内文件及 H07 关键类逐项验证，仍差即 HOLD；原两 JAR 保留。A3 04:00 SGT 交结果或准确缺件。正式及真运行仍 NOT_RUN。[失败日志](E:/worktree/1101/agent3/h07-route-fix-20261122-0230/package-03.log) · [描述清单](E:/worktree/1101/agent3/h07-route-fix-20261122-0230/intent-suite-pom-closure-pinned-01.json)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
