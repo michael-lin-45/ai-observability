@@ -1402,6 +1402,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 15:36 JAVA-02 C215 启停诊断启动前失败｜DDAA60F7 单次 Run exit 1，line 161 Verify-Ancestors 拒绝不存在的上级 runs。A1 签发前漏核上级目录。未领用运行根，C215／Redis／请求皆 0，三口无监听；票消费并释放，JVM 自然退出仍 NOT_RUN。A4 15:42 SGT 准备私有 runs 容器并用实际祖先校验核新叶未建，旧票不重试。暂留独立 15:49–15:58，15:47 冻结、16:01 封存，待新票。A2 已报日志截断与部分回执离线负例修复，待集成回执，正式净变0。[失败回执](E:/worktree/1101/agent4/java02-c215-shutdown-preflight-1121-01/evidence/attempt-result-1532.json)。
 
+1121 15:45 JAVA-02 银行接缝核收与 C215 新票｜A3 交 parent 4983EDDD，A1 回核当前 manifest 八个引用。实际 New-Child 假凭据接缝 exit 0。入口仍锁旧 JAVA06 时间、端口和根，实际 argv 禁用 OTLP，不能按 Logs 启动；A3 15:52 交应用 prep-01 日志 delta 的实际参数预检或具体缺件，A2 15:50 交原始回执联验。C215 的 runs 容器已就位，A4 15:39 离线过实际祖先校验，A1 独立核空叶和三口，15:45:41 新签 86420655。A4 15:49 SGT 单次启停、15:51 截止领用、15:54 停新、15:58 硬停止、16:01 封存，零 Trace/银行/模型/业务；旧票已消费，新票实际 NOT_RUN。[银行接缝](E:/worktree/1101/agent3/java06-runner-1121-0055/logs-parent-hook-v1/candidate-manifest.json) · [C215 新票](E:/worktree/1101/agent1/worktree-migration-1120/java02-c215-shutdown-preflight-1121-1549-02/startup-ticket.json)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
