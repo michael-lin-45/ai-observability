@@ -1430,6 +1430,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 17:00 JAVA-02 平台绑定与初始化离线验证｜A2 核 FC062A68 暂无现成启停入口，交 C215 旧启停与 18795 Session relay 机制作为已知输入。A1 复用平台 env helper，固定新 backend/Redis/management 18892/18893/18894、loopback 与私有 H2。用 FC062A68 内嵌 H2/schema 与既有注册种子在独立本地合成库执行，两命令 exit 0；无服务、网络和业务请求。仍缺重新绑定 Session/Trace 组件、实际进程启停和签票入口，17:05 SGT 核差额。真实 Logs NOT_RUN。[合成初始化回执](E:/worktree/1101/agent1/worktree-migration-1120/java02-logs-combined-parent-1121-01/offline-h2-1701/offline-schema-registration-check.json)。
 
+1121 17:07 JAVA-02 组合采证离线核验｜A1 用固定 A2 录制器生成合成 exchange，核错 session 拒绝、完整 ACK 字节、关库行同键和原 exchange SHA 不改。首次联验发现 recorder 原回执没有 verifier 所需的 expected canonical9；补成独立已知预期后同一 verifier exit 0。真实第九字段须按包内归一规则和记录来源推导，不从待验库回填期望。组合父尚需实际进程夹具；A4 17:15 核 10:22 Collector 原件与新端口，A2 17:22 补 18895→18892 的现有 Session relay 私有调用。无服务/HTTP/真实银行，无启动票。[合成联验](E:/worktree/1101/agent1/worktree-migration-1120/java02-logs-combined-parent-1121-01/offline-recorder-evidence-1707/receipt.json)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
