@@ -1408,6 +1408,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 15:49 JAVA-02 C215 启停诊断实跑失败｜86420655 于 15:49:21 领用并启动 C215/私有 Redis，15:49:37 两监听就绪后，首个 readiness 请求约 1044ms 遇 transport failure（status 0，无 HTTP 状态）。入口设 1000ms 且只接 200/503，随即退出，管理 shutdown 实际 0；两持有进程已兜底退出、三口为空，本票消费并释放。C215 自然退出仍 NOT_RUN，原 Trace 回放失败不改。A4 15:58 SGT 封存并比对同 C215 14:30 已实跑 503→200 的旧驱动/限时，不重启或占日志窗。日志仍待 A3 参数及 A2 上游/冷读绑定。[诊断原件](E:/worktree/1101/agent4/java02-c215-shutdown-preflight-1121-01/runs/JAVA02-C215-SHUTDOWN-PREFLIGHT-NEXT-1546-01/evidence/preflight-result.json)。
 
+1121 15:56 JAVA-02 日志启动条件核收与预留释放｜A2 实到 15:56（原 15:54），交 identity protobuf、只看 OS/句柄、上游 Bearer 与系统作用域、回执路径和 H2/API 条件。A3 15:52 实际 Logs argv 未交，组合父入口与可执行冷读未具备，16:05–16:25 SGT 预留释放、无签票、真实日志 NOT_RUN。A3 16:05 核实际 argv 或 ETA，A2 16:12 交固定 H2 只读命令/合成结果，A4 先封存 C215，再复用现有启动保护组合父入口，16:15 交预检或缺件。A1 负责同轮私有凭据及签票，齐件后再排。[A2 启动回执](E:/worktree/1101/agent2/java02-log-query-turn-1121-01/evidence/JAVA02-logs-launch-contract-readonly-2026-11-21.md)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
