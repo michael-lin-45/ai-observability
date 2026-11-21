@@ -1388,6 +1388,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 14:47 JAVA-02 Trace 封存核收｜A4 14:42:06 封存 30 引用，A1 回核票、终态、清场、driver、ACK、查询、访问汇总和运行后进程/监听八件。45 HTTP／上限65、一次 Trace POST、业务公开 POST 0。功能响应保留，窗口仍因 backend 强制回退 exit -1 判失败，正式净变0。A4 15:05 SGT 交 shutdown ACK 至强制兜底的证据时间线及私有最小修正或平台缺件，仅离线，不复用旧票。日志准备仍由 A2/A3 各自推进，14:50 SGT 核收件。[封存原件](E:/worktree/1101/agent4/java02-trace-auth-replay-prep-1121-01/runtime/evidence/run-sealed.json)。
 
+1121 14:50 JAVA-02 日志准备到期复核｜A2 回执明确本轮只离线，仍缺四个签名端口、同票凭据引用、原始 protobuf ACK 留证和可执行冷读入口。A1 已把 ACK 与同请求 canonical9 冷读的独立准备直接派给 A2，15:15 SGT 交可执行路径与离线验证。A3 已确认 A2 绑定的 prep-01 源仍为 631BAD，A88A71 是另一会话 prep-02，15:05 SGT 核私有注入器。A1 负责组合、环回端口与凭据引用。先按单笔真实 source8→完整 ACK→同键冷库/API 排准备，混合批拒绝和页面另验。无启动票，真实日志 NOT_RUN。Trace 的管理关闭 HTTP 200 后父入口仅等 JVM 2 秒，A4 15:05 交离线补强，旧窗失败保留。[A2 回执](E:/worktree/1101/agent2/java02-log-query-turn-1121-01/evidence/JAVA02-13-15-platform-checkpoint-2026-11-21.json)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
