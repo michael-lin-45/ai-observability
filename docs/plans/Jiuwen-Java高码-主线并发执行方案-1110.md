@@ -1336,6 +1336,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1121 09:10 JAVA-02 投影修复限定接收与后继排期｜A4 私有 8CAFF6D6… 对真实 08:42 八个脱敏 span 离线重放，按固定字段和父子键识别 root/run/query，保留 bank.telemetry；持写共享、缺尾、超限、重复键和串键负控等共 37 项实测通过，71 输入摘要一致；旧根预检实际拒绝。旧实跑 FAIL 保留，新实跑 NOT_RUN。A3 09:19 交未用银行根的合同，09:25 独核离线差额；A4 09:27 交组合与外层，A3 09:32 复核，A1 09:34 核签。新根均为各线 trace run -02，九口仍 18791–18799，09:42–10:02 条件预留，09:39 冻结、09:44 领用截止、09:52 停新、09:56 硬收尾。仅两次 readiness、一笔只读余额、无重试，继承严格计数、双 ACK、冷库、清场；首跳和人态认证查读保 WAITING_SOURCE。未授权启动。[真实原件离线组件封存](E:/worktree/1101/agent4/java02-trace-combination-prep-1121-03/component-sealed.json)。
 
+1121 09:14 JAVA-02 离线独核补门｜A3 新银行根合同提前交付并复核，22 参数只改私有 TEMP 与数据目录，银行制品沿用。A3 重跑已有 37 项通过，新反例发现 parentSpanId 与大小写别名并存会通过，顺序和同值均可复现。新票暂缓，A4 在 09:27 组合前补任意层大小写碰撞及投影父键唯一正名拒绝，保留真实重放正控；A3 09:32 对最终组合同 SHA 独核。09:42 窗口仍仅预留。[实际反例](E:/worktree/1101/agent3/java02-trace-0942-peer-1121-01/parent-key-alias.stdout.json)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
