@@ -1480,6 +1480,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1122 00:49 JAVA-02 第二张单次票签发｜A4 窄独核 59122F5F 收，合成非空已退句柄后进入冷读一次；v4 先 claim 后解析函数的缺口已在 v6 修正并离线核对绑定。A3 确认唯一运行。A1 00:48 核十口空和两新运行根未建，实际签票 EACE5616/签发 F0B06C8F 通过至 claim 前的模拟时钟校验。已派 A3 固定 v3 包装器和父 v6，00:57–01:02 SGT 单次启动，01:04 实际 POST 截止，01:08 银行清场、01:11 全栈目标、01:13 硬窗。限一笔只读余额，无重试、模型、资金、浏览器或附加查询。A2 已派独核同票原件，A1 核启动与结束。当前真实运行 NOT_RUN，原失败票保留，正式净变 0。[新票预检](E:/worktree/1101/agent1/worktree-migration-1120/java02-logs-combined-parent-1121-01/java02-logs-balance-1122-0057-ticket/preclaim-verification.json)。
 
+1122 00:56 D03 权威目录私有迁移核收｜A2 复用 1115 接收的 7 项 98 条目录原件，未重做工作簿。A1 核原始与私有候选对位 SHA 全同、3 份历史接收证据和两份实际 Surefire XML，定向 10 项 0 失败/错误/跳过。E 现行 97 条中无定义差异，私有目录只增 AGT-021 并保 WAITING_SOURCE。共享接收尚缺现行目录回归：主线有应用/平台目录列表、存储和查询等消费者测试仍固定 97。A2 01:05 SGT 交现行消费者与冻结历史夹具分类及最小差额；只改实际加载现行目录的合同，历史和旧分母保留。治理可用、指标实际入库/查询仍未验；JAVA-02 单次窗按票独立。正式净变 0。[私有 7 件清单](E:/worktree/1101/agent2/java03-d03-e-mapping-1122-01/authoritative-reuse-manifest.json) · [定向回执](E:/worktree/1101/agent2/java03-d03-e-mapping-1122-01/d03-targeted-test-authoritative-final.json)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
