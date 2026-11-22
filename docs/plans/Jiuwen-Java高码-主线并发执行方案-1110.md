@@ -1630,6 +1630,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1122 13:59 REASON-02 本机组合入口 CHECK_ONLY 通过｜A1 单入口使用 A3 现有 CWD、合成请求和本机模型夹具，复用冻结 Spring、UI dist 与既有 Edge 核验。A3 已补冻结源码的两份推荐技能；A1 逐项核对 48 个 UI 文件、3 个银行输入和两份技能，19111–19116 空。静态 OTel agent 仅从旧证据区复制一次到 E，原件与副本 SHA 相同。入口 CEF735CFC77C 已核 PowerShell 解析，进程、银行 POST、外部模型请求仍为 0，当前唯一缺件为 A2 已定向通过后的最终平台 JAR 与实效参数。A1 收件后跑一次本机组合；不再单建审批流程。[本机入口](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/Invoke-LocalRecommendationDemo.ps1)。
 
+1122 14:03 REASON-02 首次组合启动结果｜A1 核 A2 制品 962CB762 和源码清单 ECC916F6，签一次本机 TEST_ONLY 窗。14:01:51 平台 Spring Boot 启动实际失败，BackendMetricCatalog 缺 classpath observability/metric-catalog-v1.yaml。对照同线既有平台 JAR，常用资源清单仅缺该一项。夹具和平台 PID 已退出，6 个监听口释放，银行 POST 0、模型供应商请求 0、浏览器 NOT_RUN。原制品和失败原件保留，A2 补同源生成资源并封新 SHA，A1 入口已有缺该资源拒绝的预检。恢复点 14:07 SGT，仅在新制品通过时重启，单次合成业务输入额度尚未消耗。[首次运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-7f27e4a9376e42998191fba3dd065741/run-receipt.json)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
