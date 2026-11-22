@@ -1602,6 +1602,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1122 12:36 JAVA-02 银行启动补丁组件核收与两个接入差额｜A4 私有清单 8AC99AD9。A1 核原始回执及实际代码，正常、启动后异常、未启动三条无害子进程分支均有通过记录，未启银行。签票前仍有两项：guard 期望 A4 新根却同时要求 A3 私有根，且新父目录未建。裁定使用 A3 未使用的银行运行根，并离线实核生产 guard 的新/旧/域外路径。现父入口把 NO_BANK_HANDLE 记作 bank=true，A4 补未启动、已核退出和清场未知三态，A1 负责父入口按实际状态记录，保留旧包。A4 12:50 SGT 交接件。A3 停止同块重复修复，保留私有草稿，继续 H07 12:45 检查点。A2 正复核 0065 封存原件。无新票，余额与正式状态未运行/未变。[A4 三态离线原件](E:/worktree/1101/agent4/java02-bank-launch-ownership-fix-0065-1122-01/ownership-offline-test-result.json)。
 
+1122 12:39 JAVA-02 0065 独立原件核收｜A1 核收 A2 回执 C614BD22。原件支持父启动阶段失败，入口调用 1 次，银行 POST 0，source8/完整 Logs ACK/canonical9 冷库/会话 ACK 均 NOT_RUN，可信 Root NOT_SENT。平台子门生命周期 PASS，Collector 强退 -1、监听归零，银行既有 bank=true 由独立的实际停进程更正回执限定，原件保留。H2 只核文件 SHA，未查内容。候选原始清单、启动模块、请求 guard 及 JAR 同票匹配，清单中的未授权是签发前快照，独立签发仅对 0065 已消耗窗口有效。正式净变 0，下一银行候选仍由 A4 修复、A1 核父清场合同再排窗。[0065 独立原件核收](E:/worktree/1101/agent2/java02-log-query-turn-1121-01/evidence/JAVA02-LOGS-0065-independent-review-2026-11-22T1239SGT.md)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
