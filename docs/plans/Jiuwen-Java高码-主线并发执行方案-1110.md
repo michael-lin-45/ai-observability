@@ -1638,6 +1638,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1122 14:28 JAVA-02 父接线责任收敛｜14:07 到点未接父入口，实际因 A1 优先完成 REASON-02 本机运行，原组件 55189DCC 限收保持。A4 已接独占私有父接线差额，复用已有组件及反例，直接证明 EXIT_VERIFIED、NOT_STARTED、UNKNOWN/CLEANUP_FAILED 分开，旧票和运行根不写。A1 只复核与单写，14:40 SGT 核新交件；本轮无启动票。
 
+1122 14:37 REASON-02 同 Trace 冷库门已证｜A2 使用 H2 2.3.232 对独立只读副本查询，退出 0；A1 复核副本 SHA 9125131F 与源库交接一致、SQL 只统计键与行。Trace e634f7f6ab06420dad245a7083e13eef 实际 17 个 Span，其中 3 个带 model_name，3 个 CLIENT，obs.process.* 记录 0。限收 Trace 持久化及模型 Span，原文入口与浏览器仍未验。14:35 A3 夹具已补流式工具帧/续轮代码，正在定向自测；下个 14:40 SGT 核发布的夹具 SHA 与子测，旧运行保持已释放。[限读查询](E:/worktree/1101/agent2/java02-log-query-turn-1121-01/tmp/readonly-trace-e634f7f6/TraceSummaryReadOnlyH2.ps1)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
