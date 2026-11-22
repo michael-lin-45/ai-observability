@@ -515,7 +515,7 @@ R1后续唯一只读业务窗仍待实际候选/必要自测/平台与银行入�
 
 剩余交付（正式专项）：供应商公开字段与同调用原件、实际具名授权/issuer/HTTP 来源。
 
-本机 Demo 以合成理财推荐和一个显式开启的进程内窗口验证接线，复用现有模型 Span、测试账号和 Trace 页面。本机无需正式授权组织、发布索引或双侧审批回执。1122 本机 TEST_ONLY 组合已通过，单次真实模型请求收到 SenseNova HTTP 401。[本机 Demo 验收](../tests/observability/Jiuwen-Java高码-主线并发准出测试用例-1110.md#reason-02-local-demo)
+本机 Demo 以合成理财推荐和一个显式开启的进程内窗口验证接线，复用现有模型 Span、测试账号和 Trace 页面。本机无需正式授权组织、发布索引或双侧审批回执。1122 本机 TEST_ONLY 组合已通过。真实模型先用旧 D 盘配置、再用用户指定 E/1119 配置各试一次，SenseNova 均返回 HTTP 401。[本机 Demo 验收](../tests/observability/Jiuwen-Java高码-主线并发准出测试用例-1110.md#reason-02-local-demo)
 
 必要交互：一次交来源/字段/权限合同给消费方，缺源停真实正控；专属复核只针对本包，不参与普通四信号的默认接力。
 
@@ -1661,6 +1661,10 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 1122 15:46 JAVA-02 旧预留释放与 runner 格式修正｜A3 15:35:44 交新 session/根及 H2、SQLite 种子绑定；A2 15:37 交旧窗零输入与制品/分析入口复核。冻结到点未形成与 v15 同候选的运行入口和签票，释放 15:45–16:05 SGT 预留。A1 核旧 v6 runner 固定旧 overlay 且仅读 candidateFiles 列表，55189DCC 实为 candidateFileSha256 映射，直接换哈希会漏验。当前 18891–18900 实查空，延期归因入口绑定，未启动、未发余额、正式净变 0。A4 已领私有 runner 最小映射适配与无网络正反例，15:55 SGT 交件或具体缺件。A1 16:00 核清单、argv、票字段、候选身份、各根端口；暂留 16:10–16:30 SGT，条件齐另签。A3 唯一执行一笔只读余额、模型 0，负责清场与运行采集；A2 独核同请求 source8/ACK、会话 relay 与冷 H2。任一身份/启动失败停发，业务响应或各原件缺失按实际逐项记；可信 Root 与 UI 分开。
 
 1122 15:59 JAVA-02 单笔只读余额签发 0067｜A4 88AC3759 runner 用 55189DCC 映射逐项核实际 12/12，旧格式、空映射及单项篡改均按预期拒绝。A1 复跑 ManifestPreflight 同为 12/12、零进程零请求，实核 18891–18900 为空、新平台和银行根不存在。A3 已确认本窗独占执行和清场；现签 0A19AEBB，仅 16:10–16:16 SGT 领用，16:18 前最多一次隔离只读余额 POST，16:23 停银行、16:27 清场目标、16:30 硬截止。身份或启动失败即停，模型、外部、购买、转账、浏览器皆 0；A2 独核同请求 source8/ACK、会话及冷 H2，缺项逐案记。入口已向 A3 发出，运行仍 NOT_RUN，正式净变 0。[签票](E:/worktree/1101/agent1/worktree-migration-1120/java02-logs-combined-parent-1121-01/java02-logs-balance-1122-0067-ticket/startup-ticket.json)。
+
+1122 16:12 JAVA-02 0067 入口拒绝并释放｜A3 只调用一次签发入口，退出 1，A1_DISPATCH_FILE_PIN 发生在 runner 前。A1 实核票、签发、父与入口四份匹配，runner 同路径从签发 88AC3759 变为 0940324C，请 A4 16:25 SGT 给末次差额与最终 SHA 对应定向回执。两个执行根和 claim 不存在、18891–18900 空，余额 POST 0、同轮采集 NOT_RUN，旧票关闭且保留证据。A1 下次须在独占目录封存已核 runner 并核完整实际入口再排票，本轮未重试。[释放回执](E:/worktree/1101/agent1/worktree-migration-1120/java02-logs-combined-parent-1121-01/java02-logs-balance-1122-0067-ticket/a1-window-release.json)。
+
+1122 16:14 REASON-02 用户指定 E/1119 凭据复跑｜A1 核 models.wealth-interpret 对应 SenseNova，E 源与此前 D 源的值不同。复用 ui18 48 文件与已有夹具，旧运行和 marker 保留；16:12:33 SGT 签发后一笔合成推荐，出站 1/1、重试 0。SenseNova 仍返回 HTTP 401，银行外层 HTTP 200，Trace 6a5867b42a2f45cb986f22e708bd2c2b 仅证明银行这一笔关联。真实原文、Edge、截图均 NOT_RUN。实核 5 个独占进程已退、7 口空，第二次额度关闭；本机合成 Demo TEST_ONLY 结果有效。下一步核对指定凭据能否访问 token.sensenova.cn 的目标模型，当前记录不足以区分凭据鉴权和模型访问范围。正式净变 0。[运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-d16549591df34dd89f1b9df91192f3be/run-receipt.json)。
 
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
