@@ -1825,6 +1825,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1123 04:14:40 REASON-02 Edge 路径定向验证及原材料界限｜思维链在与 R4 相同的 Node/Playwright 和环境白名单下复现 Edge channel 找错应用目录，显式使用实机已装 Edge 绝对路径，about:blank 启动通过、外部页面请求 0。R4 原始 H2 仍保存 Trace 元数据；原文窗口仅进程内 buffer，关闭即清零，不能用历史原件补同 Trace 原文截图。此轮不重跑业务。思维链 04:18 SGT 交 R5 私有浏览器路径差额和 R4 可复用原件界限，保持前次合成闭环原件，暂无新业务票。 [Edge 正反控实测](E:/worktree/1101/codex-private/openjiuwen-raw-demo-bridge-20261123/browser-probe-20261123-01/about-blank-probe-receipt.json)。
 
+1123 04:18:23 JAVA-02 实际父入口初稿与三处前置差额｜A3 实际 -Run 脚本及 relay grant 模板已出现，04:16 未达可签。A1 源码核出 detached 当前与冻结 Tee 状态枚举不相容；原始 SSE 不在阶段回执而在 guard 唯一运行目录；Tee 停止顺序早于银行 drain。A3 按 A1_BOUND、同轮确定原件、先收银行再收 Tee 修并补必要的无启动测试，04:24 SGT 核最终 SHA 和 grant 字段，仍无实际票。REASON-02 继续 R5 浏览器最小差额，新增一笔合成推荐授权尚待用户，未签票。 [A3 实际入口](E:/worktree/1101/agent3/java02-single-balance-diagnostic-a3-1123-01/Invoke-Java02SingleBalanceDiagnostic.ps1)。
+
 
 1122 16:14 REASON-02 用户指定 E/1119 凭据复跑｜A1 核 models.wealth-interpret 对应 SenseNova，E 源与此前 D 源的值不同。复用 ui18 48 文件与已有夹具，旧运行和 marker 保留；16:12:33 SGT 签发后一笔合成推荐，出站 1/1、重试 0。SenseNova 仍返回 HTTP 401，银行外层 HTTP 200，Trace 6a5867b42a2f45cb986f22e708bd2c2b 仅证明银行这一笔关联。真实原文、Edge、截图均 NOT_RUN。实核 5 个独占进程已退、7 口空，第二次额度关闭；本机合成 Demo TEST_ONLY 结果有效。下一步核对指定凭据能否访问 token.sensenova.cn 的目标模型，当前记录不足以区分凭据鉴权和模型访问范围。正式净变 0。[运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-d16549591df34dd89f1b9df91192f3be/run-receipt.json)。
 
