@@ -1813,6 +1813,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1123 03:36:58 R3 和 JAVA-02 开服前阻断｜思维链 R3 03:33:15 共用准备正例、03:33:50 缺 Redis 负例均已收，前一 profile epoch 占位失败另保。A1 核真实 runner line 93 写 prepared，却在 line 183 及后续读取未赋值的 _prepared，确定会在报告初始化报 NameError，故未签 R3 票。思维链最小统一变量及共享实际消费者，03:41 SGT 核新版回执。A3 新 detached 双票由实际 Tee no-start 消费通过，relay/collector 来源已钉住；仍待 A3-owned relay stage，并已指出 collector 放 bankRunRoot 下会抢先创建银行必须不存在的根。A3 将 relay/Trace/Tee 绑定到另一个独占父运行根，03:37 SGT 原检查点继续，暂无实际票。 [R3 正例](E:/worktree/1101/codex-private/openjiuwen-raw-demo-bridge-20261123/revision-03/launcher-checkonly-20261123T033315935+0800.json) [两票实际 Tee 无启动](E:/worktree/1101/agent3/java02-single-balance-diagnostic-a3-1123-01/checkonly/assembly-result.json)。
 
+1123 03:46:46 JAVA-02 独立父运行根和 R3 到期核对｜A3 的同一父根两票已核；A1 按原 fixture 命令在绑定 Tee 的 CheckOnly 根内重作合成票摘要，当前 Tee 实跑 exit 0，银行、平台、父三根均未创建，实际银行票仍未签。03:44 可运行入口未齐，A3 03:51 SGT 核实际父入口和 relay 运行期授权差额。思维链 03:41 检查点未齐，03:45 CheckOnly 通过但实际 runner 仍读未赋值的 _prepared；03:50 SGT 由思维链交同一对象实际消费的最小修复。另行报告的 API HTTP 200 仅作外部诊断信息，未计入本机 Demo，启动票仍未发。 [独立三根合成票核验](E:/worktree/1101/agent1/worktree-migration-1120/java02-logs-diagnostic-parent-1123-01/tee-1b339a-bound/checkonly/a3-parent-root-0344/receipt.json)。
+
 
 1122 16:14 REASON-02 用户指定 E/1119 凭据复跑｜A1 核 models.wealth-interpret 对应 SenseNova，E 源与此前 D 源的值不同。复用 ui18 48 文件与已有夹具，旧运行和 marker 保留；16:12:33 SGT 签发后一笔合成推荐，出站 1/1、重试 0。SenseNova 仍返回 HTTP 401，银行外层 HTTP 200，Trace 6a5867b42a2f45cb986f22e708bd2c2b 仅证明银行这一笔关联。真实原文、Edge、截图均 NOT_RUN。实核 5 个独占进程已退、7 口空，第二次额度关闭；本机合成 Demo TEST_ONLY 结果有效。下一步核对指定凭据能否访问 token.sensenova.cn 的目标模型，当前记录不足以区分凭据鉴权和模型访问范围。正式净变 0。[运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-d16549591df34dd89f1b9df91192f3be/run-receipt.json)。
 
