@@ -1632,6 +1632,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1122 14:03 REASON-02 首次组合启动结果｜A1 核 A2 制品 962CB762 和源码清单 ECC916F6，签一次本机 TEST_ONLY 窗。14:01:51 平台 Spring Boot 启动实际失败，BackendMetricCatalog 缺 classpath observability/metric-catalog-v1.yaml。对照同线既有平台 JAR，常用资源清单仅缺该一项。夹具和平台 PID 已退出，6 个监听口释放，银行 POST 0、模型供应商请求 0、浏览器 NOT_RUN。原制品和失败原件保留，A2 补同源生成资源并封新 SHA，A1 入口已有缺该资源拒绝的预检。恢复点 14:07 SGT，仅在新制品通过时重启，单次合成业务输入额度尚未消耗。[首次运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-7f27e4a9376e42998191fba3dd065741/run-receipt.json)。
 
+1122 14:10 REASON-02 二次启动结果｜平台新 JAR 946306CC 内的 generated catalog 已按条目字节和 E141D347 核收，第一次包装缺项已消除。实跑下一处 `LocalDemoRawReasoningCapture` 的 Clock 注入同时命中 processRetentionClock、cleanupCalendarClock，平台未就绪。A2 修正构造注入明确使用 processRetentionClock，并交含相同目录的新 JAR。平台和夹具 PID 均退出、6 口空、银行 POST 0、外部模型调用 0、浏览器 NOT_RUN；第二窗已释放，等新制品，14:17 SGT 核。H2 仍由 A1 按新运行目录隔离，故障库保留，Redis 指定已核空的回环端口避免共享写。[第二次运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-54fb7c4f25f445088ce30c5083e10461/run-receipt.json)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
