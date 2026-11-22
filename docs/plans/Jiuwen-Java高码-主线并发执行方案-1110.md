@@ -1614,6 +1614,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1122 13:01 JAVA-02 Logs 认证读回草稿核收｜A1 核 A2 68CAEF1C，候选对沿用 FD8C52F1 前端与 9E06F736 后端。静态备选 API 19092、UI 18765、按需私有 Redis 16381，未预留，签票前核资源。A2 已列同请求 source8/完整 ACK/银行回执/闭库原件、原库只留、限定冷读在私有副本、既有 OBS_LOG_READ 和系统授权、401/403/200空与首错判定。实际前端须托管清单的冻结 dist 并保同源 API 代理，草稿 Vite dev 源码入口不作该候选证据。待同源原件、实账号授权和冻结 dist 启动入口齐后才另签，A2 继续既定 13:20 RAW 差额。真实 API、浏览器和正式验收仍 NOT_RUN。[读回准备单](E:/worktree/1101/agent2/java02-log-query-turn-1121-01/evidence/JAVA02-LOGS-platform-readback-ticket-prep-2026-11-22.md)。
 
+1122 13:10 REASON-02 本机隔离 Demo 优先｜用户已明确简化本机验收。本轮只走一次合成理财推荐，复用 Spring 同调用采集、现有 Trace 登录与权限和现有原文读取接口。A1 建立单次本机启动记录，含冻结制品、固定输入、隔离端口、测试账号/系统、期限与调用上限。同一入口向提供端和接收端注入临时回环凭据。按真实 traceId/modelSpanId/invocationId 关联并只开一个有界内存窗口，完整接收后仅当前测试会话可读。成功、失败、退出及到期清除原文。独立组织审批、发布服务、索引和双 ACK 移出本机 Demo 前置，旧生产合同保留。A2 独占平台接收/读取，思维链独占 Spring 同调用桥及 Trace 前端，A3 独占已有推荐制品、模型配置、启动和清场。13:25 SGT 查组件接线与候选，A1 按本地实控验证后安排一次真实合成推荐。当前实跑 NOT_RUN。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
