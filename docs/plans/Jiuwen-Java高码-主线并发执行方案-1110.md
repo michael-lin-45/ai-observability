@@ -515,7 +515,7 @@ R1后续唯一只读业务窗仍待实际候选/必要自测/平台与银行入�
 
 剩余交付（正式专项）：供应商公开字段与同调用原件、实际具名授权/issuer/HTTP 来源。
 
-本机 Demo 以合成理财推荐和一个显式开启的进程内窗口验证接线，复用现有模型 Span、测试账号和 Trace 页面。本机无需正式授权组织、发布索引或双侧审批回执。1122 本机 TEST_ONLY 组合已通过。真实模型先用旧 D 盘配置、再用用户指定 E/1119 配置各试一次，SenseNova 均返回 HTTP 401。[本机 Demo 验收](../tests/observability/Jiuwen-Java高码-主线并发准出测试用例-1110.md#reason-02-local-demo)
+本机 Demo 以合成理财推荐和一个显式开启的进程内窗口验证接线，复用现有模型 Span、测试账号和 Trace 页面。本机无需正式授权组织、发布索引或双侧审批回执。1122 本机 TEST_ONLY 组合已通过。两次真实模型整栈均返回 HTTP 401。用户指定的 E/1119 凭据直连 curl 为 HTTP 200，已定位整栈默认转发把 options 对象当作 Bearer 密钥。[本机 Demo 验收](../tests/observability/Jiuwen-Java高码-主线并发准出测试用例-1110.md#reason-02-local-demo)
 
 必要交互：一次交来源/字段/权限合同给消费方，缺源停真实正控；专属复核只针对本包，不参与普通四信号的默认接力。
 
@@ -1667,6 +1667,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 1122 16:18 JAVA-02 0068 固定入口预检通过并签发｜A4 最终 0940324C 与定向回执 DEB6E5B8 一致，最后新增严格父路径判定。A1 另存独占只读 99986162，仅重绑真实 v15 父路径，父 SHA 747AC0BA 不变。新签实际入口 F58BE9E5 的 CheckOnly exit 0，同一入口核 ticket/issuance/runner/parent 四 pin 与 12/12 清单，零进程零请求。A3 已确认并派执行，票 0A0C5242，仅 16:32–16:38 SGT 领用、16:40 前单笔只读余额、16:45 停银行、16:49 目标清场、16:52 硬截止。未启动。模型、外部、资金、转账、购买及浏览器为 0；A2 独核同轮 source8/ACK/会话与冷 H2，可信 Root/UI 另记。身份、启动或余额失败即停，缺原件逐项记，正式净变 0。[固定入口](E:/worktree/1101/agent1/worktree-migration-1120/java02-logs-combined-parent-1121-01/java02-logs-balance-1122-0068-ticket/Invoke-A3-0068.ps1)。
 
 1122 16:14 REASON-02 用户指定 E/1119 凭据复跑｜A1 核 models.wealth-interpret 对应 SenseNova，E 源与此前 D 源的值不同。复用 ui18 48 文件与已有夹具，旧运行和 marker 保留；16:12:33 SGT 签发后一笔合成推荐，出站 1/1、重试 0。SenseNova 仍返回 HTTP 401，银行外层 HTTP 200，Trace 6a5867b42a2f45cb986f22e708bd2c2b 仅证明银行这一笔关联。真实原文、Edge、截图均 NOT_RUN。实核 5 个独占进程已退、7 口空，第二次额度关闭；本机合成 Demo TEST_ONLY 结果有效。下一步核对指定凭据能否访问 token.sensenova.cn 的目标模型，当前记录不足以区分凭据鉴权和模型访问范围。正式净变 0。[运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-d16549591df34dd89f1b9df91192f3be/run-receipt.json)。
+
+1122 16:29 REASON-02 直接认证通过，转发缺陷已定位｜思维链按用户要求以 E/1119 配置和同实际 URL/模型直连 curl 一次，HTTP 200、约 1.2 秒。A1 核冻结整栈转发 3F7CE4F3：第 528 行交 {endpoint, apiKey} 对象，默认传输第 337 行把第二参当字符串，第 344 行生成 Bearer [object Object]。提取同冻结函数用合成密钥及 HTTPS stub 验证对象负控和字符串正控，实际外发 0，定位为本机 Demo 转发缺陷。两次整栈 401 原件保留，真实原文和 Edge 均仍 NOT_RUN。下步 A1 对齐默认传输 options 签名，以模拟 HTTPS 的默认路径验证真实拼头；本轮只读定位，转发未改，未补发整栈。正式净变 0。[离线诊断](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/auth-header-signature-offline-1122.json)。
 
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
