@@ -133,6 +133,30 @@ class OtlpMetricProtocolOutcomeTest {
         assertThat(rejected(response)).isEqualTo(1);
     }
 
+    @Test void nonTextLogIdentityMustReachActualProtobufPartialSuccessAndQuarantine() throws Exception {
+        var record = io.opentelemetry.proto.logs.v1.LogRecord.newBuilder()
+                .setTimeUnixNano(nanos(END))
+                .addAttributes(KeyValue.newBuilder().setKey("session.id")
+                        .setValue(AnyValue.newBuilder().setIntValue(42)).build())
+                .build();
+        var request = io.opentelemetry.proto.collector.logs.v1.ExportLogsServiceRequest.newBuilder()
+                .addResourceLogs(io.opentelemetry.proto.logs.v1.ResourceLogs.newBuilder()
+                        .setResource(Resource.newBuilder().addAttributes(text("service.name", SERVICE)))
+                        .addScopeLogs(io.opentelemetry.proto.logs.v1.ScopeLogs.newBuilder()
+                                .setScope(InstrumentationScope.newBuilder().setName("raw-protocol-fixture"))
+                                .addLogRecords(record)))
+                .build();
+
+        var response = protobuf.ingest("logs", request.toByteArray());
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        var ack = io.opentelemetry.proto.collector.logs.v1.ExportLogsServiceResponse.parseFrom(response.getBody());
+        assertThat(ack.hasPartialSuccess()).isTrue();
+        assertThat(ack.getPartialSuccess().getRejectedLogRecords()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM observation_identity_quarantine "
+                + "WHERE reason_code='INVALID_SESSION_ALIAS'", Long.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM logs", Long.class)).isZero();
+    }
+
     @Test void identityAndNumericRejectionsMustAddWhileFractionAndExplicitZeroPersist() throws Exception {
         var badIdentity = point("bad-identity").setAsInt(1)
                 .addAttributes(KeyValue.newBuilder().setKey("session.id")
