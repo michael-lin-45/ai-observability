@@ -1654,6 +1654,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1122 15:19 JAVA-02 首次父入口 CheckOnly 拒绝｜A4 私有新组装已执行原入口，平台回调构造拒绝合成 runtimeRoot 不在允许的父侧 runs 前缀。没有启动服务或业务 POST。A4 保留失败回执，仅更正合成目录且先核未存在，15:24 SGT 核定向重试；旧父候选和运行票维持原状。
 
+1122 15:27 JAVA-02 新父组合预检通过｜A4 更正合成根后实际 CheckOnly 0，A1 将同一 747AC0BA 父脚本放入私有同级目录，再用实际入口跑一次 CheckOnly 0，9/5 引用、DDAB38C7 模块、55189DCC manifest、48144374 plan、A3 新根和对应 session 已绑定。探测 18891–18900 无监听、双方新根不存在。具名暂留 15:45–16:05 SGT，15:35 A3/独核 A2 交最小绑定，15:37 冻结，A1 条件齐签一次；目前无票。A3 执行单个只读余额 POST、模型预算 0，A3 清场，A2 独核同请求 source8、ACK、冷 H2 与会话读回；身份/启动/余额响应不符立即失败停发，任一原件缺项单记，可信 Root 和 UI 另验。尚未启动，正式净变 0。[A1 实际 CheckOnly 回执](E:/worktree/1101/agent1/worktree-migration-1120/java02-logs-combined-parent-1121-01/offline-parent-v15-bank-ownership-rebound-checkonly.json)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
