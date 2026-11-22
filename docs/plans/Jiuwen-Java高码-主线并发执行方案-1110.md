@@ -1819,6 +1819,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1123 03:53:59 REASON-02 R3 已启动到理财叶并在就绪失败；JAVA-02 授权负控收件｜03:51:21 R3 结束，实际 runner 原件有 Redis、平台 JVM、reranker、理财叶 4 次进程启动，理财叶 premain 报 invalid local token；launcher 的服务数默认值不用于此结论。已核启动器用带 ! 的 token，冻结 agent 只收 [A-Za-z0-9_-]。未到网关业务输入，合成模型数 0，Trace/UI NOT_RUN。20 端口复核无监听，提前释放 04:03:54 预留并保消费票和完整失败现场。思维链仍唯一负责人，04:05 SGT 核本机随机 token 格式及实际 premain/配置预检，不重复签旧票。A3 父入口无启动原件 BD93FC22 证银行/relay 两种未授权拒绝、三根未建；实际可执行父入口仍未交，A3 一次完成 relay/Trace/Tee/银行及收尾编排，04:05 SGT 核正式入口与 relay grant 字段，未签银行票。 [R3 运行原件](E:/worktree/1101/codex-private/openjiuwen-raw-demo-bridge-20261123/runs/oj-raw-local-synth-20261123-03/receipt.json) [银行无启动原件](E:/worktree/1101/agent3/java02-single-balance-diagnostic-a3-1123-01/checkonly/parent-check-result.json)。
 
+1123 04:02:44 REASON-02 理财叶令牌修复和 R4 单次票｜R4 单独随机 32 字节 hex 令牌与 UTC Z 到期，固定 raw agent 的真实 premain config-only JVM exit 0；launcher CheckOnly exit 0。A1 回核 7 个 SHA、候选独立目录未建和目标端口空闲，新票 04:02:44–04:16:44 SGT，由思维链单独执行 1 笔本机合成推荐，0 真实模型／外部请求／外部密钥，结果按实际同 Trace 页面、截图及所属 PID 收尾。R3 已消费票与失败原件保留；银行只做离线装配。 [R4 票](E:/worktree/1101/codex-private/openjiuwen-raw-demo-bridge-20261123/revision-04/a1-ticket-oj-raw-local-synth-20261123-04.json)。
+
 
 1122 16:14 REASON-02 用户指定 E/1119 凭据复跑｜A1 核 models.wealth-interpret 对应 SenseNova，E 源与此前 D 源的值不同。复用 ui18 48 文件与已有夹具，旧运行和 marker 保留；16:12:33 SGT 签发后一笔合成推荐，出站 1/1、重试 0。SenseNova 仍返回 HTTP 401，银行外层 HTTP 200，Trace 6a5867b42a2f45cb986f22e708bd2c2b 仅证明银行这一笔关联。真实原文、Edge、截图均 NOT_RUN。实核 5 个独占进程已退、7 口空，第二次额度关闭；本机合成 Demo TEST_ONLY 结果有效。下一步核对指定凭据能否访问 token.sensenova.cn 的目标模型，当前记录不足以区分凭据鉴权和模型访问范围。正式净变 0。[运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-d16549591df34dd89f1b9df91192f3be/run-receipt.json)。
 
