@@ -1650,6 +1650,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1122 15:06 JAVA-02 父收尾定向限收｜A4 实际 14:40:40 SGT 完成离线 7/7，A1 核回执 2378AB9F 六份引用 SHA 和候选 PowerShell AST。只接受带真实 PID/启动时刻与布尔证明的 EXIT_VERIFIED；NOT_STARTED、UNKNOWN、旧无句柄和异常均单列。本项仅签父 CloseOwned 定向，整段 CheckOnly、新根和线上均 NOT_RUN。A4 接私有新 bank module/manifest 的完整绑定与一次原入口 CheckOnly，15:18 SGT 核；A1 单写，旧票未恢复、无新窗。[父接线回执](E:/worktree/1101/agent4/java02-bank-launch-ownership-fix-0065-1122-01/parent-close-outcome-1140-01/parent-wiring-receipt.json)。
 
+1122 15:18 REASON-02 SenseNova 单次实跑结果｜15:17 SGT 在本机隔离组合签当前票，A1 使用已核 3F7CE4F3 转发器，仅向 SenseNova 发送一条目标推荐流。上游 HTTP 401；外部请求 1/硬上限 1、重试 0，意图和提参各走本机。银行 HTTP 200 属上层响应，真实原文、Edge 与同 Trace 真实截图均 NOT_RUN。唯一 marker 已保留并关闭本轮额度，所有进程退出、7 口空。使用已有本机受控凭据的实际拒绝已证，需本机修正凭据或模型访问权限，再有新单次授权才出站。本机 TEST_ONLY 已验原文和合成截图保持，独立过程正式净变 0。[真实单次回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-aaad8600177748ff8cdda23b5875fa10/run-receipt.json)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
