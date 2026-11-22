@@ -1795,6 +1795,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1123 02:58 JAVA-02 和 REASON-02 到期复核。A3 02:54:46 原 Guard AST 新端口正例通过、旧端口拒绝，范围为合成票、旧根形状。实际 Guard 仍锁定 1122-04 根，而本轮候选用新独占 E 根，真实银行 POST 将被前置拒绝。原 02:55 检查点期满，A3 正在私有归一根目录及新 A2 bridge SHA，03:03 SGT 交整组 guard/runner/argv/manifest；截至 02:58 仍未封包。A1 已准备私有 Tee 重绑工具，针对未完成 manifest 的实际校验退出 1，未生成 Tee 输出；最终同批 SHA 就绪再跑定向无启动验证。REASON-02 原 02:50 检查点期满，新 runner 源码已出现，可执行入口和当前 CheckOnly 回执仍缺；已按单 owner 续作，思维链 03:08 SGT 核可执行 launcher/拒启回执。两线均未获启动票。 [Tee 工具](E:/worktree/1101/agent1/worktree-migration-1120/java02-logs-diagnostic-parent-1123-01/Bind-Java02DiagnosticTee.py)。
 
+1123 03:07:52 REASON-02 本机合成单次验收票｜思维链的新 PowerShell 入口、固定计划、私有 runner 和两回执实核 5 SHA。CheckOnly exit 0、无票拒启 exit 2，run 目录未创建；本轮再次快照两候选端口无占用。A1 签本地 TEST_ONLY 票，03:07:52–03:21:52 SGT，思维链独自启动、发一笔合成理财业务请求、同一 Trace 浏览器采集、收尾并核端口。realModelCalls=0、externalRequests=0，不重试，不使用外部凭据。成功须页面显示同一调用的推理内容并保存截图，阶段失败按实际记录，不代签 H02。JAVA-02 仅继续私有无启动装配，等思维链确认收尾和端口释放后才能签银行运行票。 [当前票](E:/worktree/1101/codex-private/openjiuwen-raw-demo-bridge-20261123/a1-ticket-oj-raw-local-synth-20261123-01.json)。
+
 
 1122 16:14 REASON-02 用户指定 E/1119 凭据复跑｜A1 核 models.wealth-interpret 对应 SenseNova，E 源与此前 D 源的值不同。复用 ui18 48 文件与已有夹具，旧运行和 marker 保留；16:12:33 SGT 签发后一笔合成推荐，出站 1/1、重试 0。SenseNova 仍返回 HTTP 401，银行外层 HTTP 200，Trace 6a5867b42a2f45cb986f22e708bd2c2b 仅证明银行这一笔关联。真实原文、Edge、截图均 NOT_RUN。实核 5 个独占进程已退、7 口空，第二次额度关闭；本机合成 Demo TEST_ONLY 结果有效。下一步核对指定凭据能否访问 token.sensenova.cn 的目标模型，当前记录不足以区分凭据鉴权和模型访问范围。正式净变 0。[运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-d16549591df34dd89f1b9df91192f3be/run-receipt.json)。
 
