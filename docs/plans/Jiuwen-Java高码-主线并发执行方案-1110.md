@@ -1590,6 +1590,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1122 11:42 JAVA-02 0064 单笔余额启动票｜A3 修正启动 plan 状态、余额 guard 旧根和相关哈希。A1 核 13 个清单文件、v13 `CheckOnly`、签票字节模拟时钟 preclaim、新 bank/runtime 根未领、10 端口无监听。A3 具名独跑与清场 12:00–12:20 SGT，冻结已在 11:56 截止前完成。使用签票目录内机器入口 B6C59778，票 SHA 9326F201，签发 SHA 64A9BDCC。12:06 前银行启动，同票平台/采集就绪后方可于 12:08 前发一次只读余额，12:13 停银行，12:17 目标清场，12:20 硬截止。逐项保留实际 POST、source8、完整 Logs ACK、canonical9 冷库、会话 ACK 以及实发可信 Root，任何无法证明的项留待源或按实际失败登记。A2 12:25 独核原件，A1 复核清场和范围。禁重试、模型、认证查询、浏览器及资金操作，签发时实际服务和银行请求均为零，正式净变 0。[0064 票前预检](E:/worktree/1101/agent1/worktree-migration-1120/java02-logs-combined-parent-1121-01/java02-logs-balance-1122-0064-ticket/preclaim-verification.json)。
 
+1122 11:45 JAVA-02 0064 冻结输入漂移暂停｜A3 回报签发后在同一候选目录改了封装工具并重算清单。A1 实核清单预期 2E87B2B7、现场 9E09C490，入口未领、运行与 POST 0。已将同字节签发原件移到同票目录的暂停文件，机器入口暂不可用。A3 负责只恢复原始字节，A1 独立核清单精确 SHA 及 13 项大小/摘要。11:50 SGT 检查恢复，11:56 前核齐才恢复同票授权，否则释放 12:00–12:20。后续工具改动另用私有兄弟目录。正式净变 0。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
