@@ -1801,6 +1801,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1123 03:11:05 REASON-02 第一次本机票运行前失败｜03:08:49 票只消费一次。Python runner line 71 对同一 SHA 的大小写敏感比较误拒，实物与冻结值同为 C99F4261…3128；平台 JAR pin 另有同类比较，须一并定向修。launcher 调用 runner 后 exit 1，服务、模型、外部请求为 0，无业务 POST、Trace、截图，20 目标端口已复核无监听。保留本次回执、票和已创建的空失败目录，提前释放 03:21:52 运行预留，旧票不可复用。思维链独自用新私有 revision 和新 runId 修摘要格式、把实际 Python 文件核对接入无启动预检；03:17 SGT 核一致正例和一位错摘要拒绝。当前暂无新票、正式 H02 不升。 [启动前失败原件](E:/worktree/1101/codex-private/openjiuwen-raw-demo-bridge-20261123/launcher-run-attempt-20261123T030849772+0800.json)。
 
+1123 03:15:41 JAVA-02 组合运行入口单负责人｜A3 银行侧冻结已核收，A3 空闲且可启动私有装配，现把可运行余额组合入口与后续本地执行统一给 A3；A1 保留共享单写、票据核发和结果接收。复用已接 guard、被动 receiver B497F684、绑定 Tee BB17E463 及可复用的 v17 relay/Trace/归属收尾，不重做原回执和业务。03:27 SGT 交当前可执行入口、用到的精确票字段、实际无启动装配结果，或具体差额；同一阶段暂无启动票。思维链仍单负责人修 SHA 预检，03:17 点照原登记复核。
+
 
 1122 16:14 REASON-02 用户指定 E/1119 凭据复跑｜A1 核 models.wealth-interpret 对应 SenseNova，E 源与此前 D 源的值不同。复用 ui18 48 文件与已有夹具，旧运行和 marker 保留；16:12:33 SGT 签发后一笔合成推荐，出站 1/1、重试 0。SenseNova 仍返回 HTTP 401，银行外层 HTTP 200，Trace 6a5867b42a2f45cb986f22e708bd2c2b 仅证明银行这一笔关联。真实原文、Edge、截图均 NOT_RUN。实核 5 个独占进程已退、7 口空，第二次额度关闭；本机合成 Demo TEST_ONLY 结果有效。下一步核对指定凭据能否访问 token.sensenova.cn 的目标模型，当前记录不足以区分凭据鉴权和模型访问范围。正式净变 0。[运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-d16549591df34dd89f1b9df91192f3be/run-receipt.json)。
 
