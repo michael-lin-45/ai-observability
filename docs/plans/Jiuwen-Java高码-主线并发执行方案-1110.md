@@ -1584,6 +1584,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1122 11:14 JAVA-06 H07 最小采集范围裁决｜A4 已只读核定，原始文件采集可由一个 file-only Collector 接收 Bank OTLP gRPC Trace 与 Spring OTLP HTTP metrics；原始采集不依赖平台后端、Redis 或 session relay，平台持久化/会话回放另门。仓内通用 Collector 走平台转发，复用 A4 已有私有 file-only 白名单与落文件设计。沿 A3 私有 H07 端口段，候选 18914 回环 gRPC、18915 回环 HTTP，18916 仅按实际需要作 Collector 健康口，内部 listener 单核。A4 11:29 SGT 交独立配置、冻结 otelcol 校验、路径/协议与启停引用。银行 exporter 和 Spring metrics URL 的实际装配仍待 A3 同票核，不影响 JAVA-02。56 是应用侧许可上限；缺逐次证据时实际 embedding 次数记 NOT_EVALUABLE。两案、索引与平台签收均未运行，无 H07 启动票。
 
+1122 11:17 JAVA-02 0063 独立平台子门核收｜A2 2D478B19 原件已核，9E06 同票生命周期和 relay 受控关闭按实际限定收，父仍 RUNTIME_PHASE_INCOMPLETE，银行 POST 0，同请求 source8/ACK/H2/认证查/浏览器 NOT_RUN；不读旧库补证。下一票准入确认沿用 11:25 SGT A3 新私有模块/未使用银行根/精确 manifest SHA、AST、目录片段的实验证据。A1 复核调用链的实际绑定及自动生成的入口、端口和操作者时段后才签新一次只读来源；原 0063 不补跑。正式净变 0。[独立平台核对](E:/worktree/1101/agent2/java02-log-query-turn-1121-01/evidence/JAVA02-LOGS-platform-subgate-0063-2026-11-22T1115SGT.md)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
