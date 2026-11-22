@@ -8,6 +8,8 @@ import io.opentelemetry.proto.collector.metrics.v1.ExportMetricsServiceResponse;
 import io.opentelemetry.proto.collector.metrics.v1.ExportMetricsPartialSuccess;
 import io.opentelemetry.proto.collector.trace.v1.ExportTraceServiceResponse;
 import io.opentelemetry.proto.collector.trace.v1.ExportTracePartialSuccess;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
@@ -18,6 +20,7 @@ import java.util.Map;
 /** Shared transport adapter for both route prefixes; governance remains in NormalizedOtlpIngest. */
 @Component
 public final class OtlpProtobufIngest {
+    private static final Logger LOGGER = LoggerFactory.getLogger(OtlpProtobufIngest.class);
     public static final String CONTENT_TYPE = "application/x-protobuf";
     private final OtlpProtobufDecoder decoder;
     private final NormalizedOtlpIngest ingest;
@@ -40,6 +43,15 @@ public final class OtlpProtobufIngest {
                         ? number(outcome, "failed") + number(outcome, "quarantined")
                         : Math.max(count - number(outcome, "parsed"), number(outcome, "quarantined"));
             rejected = Math.min(count, Math.max(0, rejected));
+            if ("logs".equals(signal) && rejected > 0) {
+                Map<String, Long> counts = LogRejectionDiagnostics.summarize(count, rejected, outcome);
+            LOGGER.info("OTLP_LOG_REJECTION request_sha256={} category_count protected_identity_preflight={} normalization_quarantine={} parser_unmaterialized={} other={}",
+                        LogRejectionDiagnostics.sha256(body),
+                        counts.get(LogRejectionDiagnostics.PROTECTED_IDENTITY_PREFLIGHT),
+                        counts.get(LogRejectionDiagnostics.NORMALIZATION_QUARANTINE),
+                        counts.get(LogRejectionDiagnostics.PARSER_UNMATERIALIZED),
+                        counts.get(LogRejectionDiagnostics.OTHER));
+            }
             return ResponseEntity.ok().contentType(MediaType.parseMediaType(CONTENT_TYPE))
                     .body(response(signal, rejected));
         } catch (ResponseStatusException invalid) {

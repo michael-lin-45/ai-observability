@@ -77,7 +77,10 @@ public class NormalizedOtlpIngest {
             if(!executionValidator.normalizerMatches(normalizer,mapper))throw com.observability.ingest.BankInputExecutionIdentity.error("INPUT_EXECUTION_NORMALIZER_UNAVAILABLE");
             var normalized=executionValidator.normalizeOwnedLogs(executionPreflight);
             var decoded=executionValidator.decodeNormalizedLogs(normalized);
-            return Map.of("parsed",parser.parseLogs(decoded.payload(),decoded.projection()),"quarantined",decoded.quarantined()+executionPreflight.rejected());
+            long parsed = parser.parseLogs(decoded.payload(), decoded.projection());
+            long normalizedQuarantined = decoded.quarantined();
+            long preflightRejected = executionPreflight.rejected();
+            return logOutcome(parsed, normalizedQuarantined, preflightRejected);
         }
         var result = normalizer.normalize(signal, payload);
         return switch (signal) {
@@ -86,7 +89,10 @@ public class NormalizedOtlpIngest {
                 yield Map.of("parsed", outcome.traversed() + result.metricTraversalQuarantined(),
                         "accepted", outcome.accepted(), "quarantined", result.quarantined()+executionPreflight.rejected());
             }
-            case "logs" -> Map.of("parsed",parser.parseLogs(decode(result.payload(),OtlpLogPayload.class)),"quarantined",result.quarantined()+executionPreflight.rejected());
+            case "logs" -> {
+                long parsed = parser.parseLogs(decode(result.payload(), OtlpLogPayload.class));
+                yield logOutcome(parsed, result.quarantined(), executionPreflight.rejected());
+            }
             case "traces" -> {
                 var bundle=context==null?null:context.materialize(mapper,result.payload());
                 var outcome = bundle==null?parser.parseTracesOutcome(decode(result.payload(), OtlpTracePayload.class)):parser.parseDiagnosticTraces(bundle);
@@ -95,6 +101,13 @@ public class NormalizedOtlpIngest {
             }
             default -> throw new IllegalArgumentException("unsupported signal");
         };
+    }
+
+    private static Map<String, Object> logOutcome(long parsed, long normalizationQuarantined,
+                                                    long preflightRejected) {
+        return LogRejectionDiagnostics.outcome(parsed,
+                normalizationQuarantined + preflightRejected,
+                preflightRejected, normalizationQuarantined);
     }
 
     private <T> T decode(JsonNode payload, Class<T> type) {
