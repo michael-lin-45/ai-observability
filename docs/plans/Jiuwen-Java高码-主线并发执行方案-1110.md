@@ -1624,6 +1624,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1122 13:31 REASON-02 核收合成请求准备件｜A1 独立核对 A3 启动说明、loopback 配置、单次合成请求和准备回执四份 SHA 一致，限收静态准备。固定 Spring 19111、模型夹具 19114，外部供应商请求为 0。当前缺可覆盖推荐整条路径的本机模型夹具，A3 直接复用 SenseNova SSE 样例补各角色返回和 HTTP 独立计数，13:40 SGT 交已完成的自测或具体失败角色。A2 继续真实平台接线。两项可独立验证，组合仍 NOT_RUN。[A3 准备回执](E:/worktree/1101/agent3/reason02-local-demo-prep-1122-01/prep-receipt.json)。
 
+1122 13:39 JAVA-02 启动恢复组件限收｜补核 A4 13:30 到期交件：更新清单 55189DCC 的 12 个文件逐一 SHA 一致，5 个进程生命周期用例及 4 个 guard 路径用例原件为绿，其中新 A3 私有根准入，旧根与域外拒绝。整段 guard NOT_RUN；银行未启动，POST 0，新 A3 根未创建。A1 确认父 v14 第 184 行仍按旧状态处理，其中 NO_BANK_HANDLE 会写成 bank=true。A1 13:50 SGT 核新父入口三态接入及离线反例，EXIT_VERIFIED 必须有进程身份与实际退出；NOT_STARTED 与 UNKNOWN 单记。无需占用 Demo 联调，暂无新票。[A4 组件清单](E:/worktree/1101/agent4/java02-bank-launch-ownership-fix-0065-1122-01/candidate-manifest.json)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
