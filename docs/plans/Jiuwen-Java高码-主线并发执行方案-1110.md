@@ -1620,6 +1620,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1122 13:19 REASON-02 Spring 制品封存及平台差额｜额外验证实际 ReasoningCapture 拦截器携真实 OTel 模型 Span 向回环发送 1/1，Maven 退出 0。已用 052eec0 打包并封存 Spring JAR SHA 987FBA4559E2，A3 复用该制品准备 TEST_ONLY 合成推荐。现有 Trace 客户端与 1117 wire 可复用，1119 平台候选仍缺对应 GET/POST controller，A2 负责补回环接收与这两条读取路由。先做一次合成链路，13:25 SGT 核平台制品和 A3 组合就绪，实际推荐、原文同 Trace 页面及正式验收均 NOT_RUN。[Spring 封存](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/producer-artifact-freeze.json) · [拦截器验证](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/producer-hook-maven.log)。
 
+1122 13:25 REASON-02 组合检查｜A2 平台接收与读取仍在实现，Trace 详情还需按同 Run/Trace、现有测试权限从内存附 `rawReasoningSelection`。A3 已核单个银行 POST 可触发多个模型角色，端到端分别记录银行 POST、模型 HTTP、原文窗口，先用本机模型夹具同时核真实 Trace 和 `MODEL_STAGE/SPRING_MODEL` 过程记录。Edge 制品已齐，浏览器只读 A3 的那条 Trace。13:40 SGT 主 Agent 核平台实物和最短启动方法，届时先做可运行的组合腿。当前无组合运行、无真实供应商请求，无窗口预留。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
