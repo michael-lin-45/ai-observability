@@ -1628,6 +1628,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1122 13:43 REASON-02 本机模型夹具限收｜A1 独立核最终夹具 36C14F88、README C0B09126、准备回执 9D1E988B 三份 SHA。A3 实际在 127.0.0.1:19114 通过 7 个合成模型 HTTP 请求，覆盖意图、提参、工具往返、完整推荐 SSE、Embedding 及未知模型 501，随后端口释放。A1 核定现有 Vite preview 可直接托管冻结 dist 并走同源 API。A3 准备组合入口，A2 定向首轮 9/10 正修编码断言，待绿测和 JAR。组合 NOT_RUN，银行 POST 0，真实供应商调用 0，13:47 SGT 核交件。[模型夹具回执](E:/worktree/1101/agent3/reason02-local-demo-prep-1122-01/prep-receipt.json)。
 
+1122 13:59 REASON-02 本机组合入口 CHECK_ONLY 通过｜A1 单入口使用 A3 现有 CWD、合成请求和本机模型夹具，复用冻结 Spring、UI dist 与既有 Edge 核验。A3 已补冻结源码的两份推荐技能；A1 逐项核对 48 个 UI 文件、3 个银行输入和两份技能，19111–19116 空。静态 OTel agent 仅从旧证据区复制一次到 E，原件与副本 SHA 相同。入口 CEF735CFC77C 已核 PowerShell 解析，进程、银行 POST、外部模型请求仍为 0，当前唯一缺件为 A2 已定向通过后的最终平台 JAR 与实效参数。A1 收件后跑一次本机组合；不再单建审批流程。[本机入口](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/Invoke-LocalRecommendationDemo.ps1)。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
