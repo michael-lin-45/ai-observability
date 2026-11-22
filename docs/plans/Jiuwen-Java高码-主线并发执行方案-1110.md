@@ -1636,6 +1636,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1122 14:26 REASON-02 首笔本机推荐已执行｜A2 修复双 Clock 注入的 87E91642 已真实启动平台，原 catalog 保留。A1 补原过程 profile schema 与模型实际请求路径，启动银行 JVM 的真正失败经 JFR 定位为发送端 JAR SHA 启动值大写；统一为小写后，同一冻结 JAR 实际启动。五个隔离进程及测试账号已就绪，一笔合成推荐 POST=1、HTTP 200，Trace e634f7f6ab06420dad245a7083e13eef，夹具计数 intent1/提参1/推荐 stream1，外部供应商0。夹具没走流式工具往返，银行 source guard 记录 NO_VERIFIED_PRODUCTS，同 Trace RAW locator 门失败，Edge 原文 NOT_RUN。五进程均退、7 口空。A3 补流式 tool_calls 与续轮定向证据，A2 只读核此次 Trace 冷库。A1 等两项增量，14:35 SGT 核 fixtures，正式净变0。[单次运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-c1d544144849436ca55d77aed218c872/run-receipt.json)。
 
+1122 14:28 JAVA-02 父接线责任收敛｜14:07 到点未接父入口，实际因 A1 优先完成 REASON-02 本机运行，原组件 55189DCC 限收保持。A4 已接独占私有父接线差额，复用已有组件及反例，直接证明 EXIT_VERIFIED、NOT_STARTED、UNKNOWN/CLEANUP_FAILED 分开，旧票和运行根不写。A1 只复核与单写，14:40 SGT 核新交件；本轮无启动票。
+
 1118 15:00首个组件实际运行已收：javac03/04退出0，component-test-01真实JUnit1例FAIL/exit1（原expected3、实际error/cancelled2），不是继续NOT_RUN。真实注册工具ENTER/THROW有rail BOUND身份，但其native终态FORCE_FINISH不合格、result=null；先核测试oracle是否错误计入该终态，不先签生产漏记。原RED输出和三JSON已保，实际retry pair及真实provider仍NOT_RUN；A4修正测试须列判据理由/前后源身份并用新run保原件。SDK默认日志误写D盘已移存并清空，前像/唯一占用未证时不得仅凭时间戳归属，后继日志限定E。15:05核当前结果，formalDelta0。
 
 1118 14:32依赖裁决：A4已交三次离线Maven解析失败，测试体NOT_RUN，原14:35包点按明确失败收件而非成功。A1核原compile05实际-cp的167条路径全在，所报genai/rxjava/YAML/Core/adapters/okio六JAR均已有；故阻塞是私有坐标/classpath绑定，不能写成依赖物理缺失或由此判原生身份缺源。A4已重新active，直接复用该原-cp与私有-d/测试源，停止继续同类Maven解析/复制仓；14:40实javac、14:50实用例或具体失败。原真实rail retry来源与正式门仍各保原状态，0新整栈/GUI/模型。
