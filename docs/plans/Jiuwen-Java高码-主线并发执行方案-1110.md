@@ -1833,6 +1833,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1123 04:56:31 JAVA-02 新 relay 匹配及单次余额诊断启动票｜A3 私有 adapter 两处改绑到当前 1B339A/28397，同工厂合成正例通过、旧端口拒绝，入口 8EFCA87D 回核。A1 构造独立银行票与 Tee outer，另外绑定被动平台子票及会话 relay grant；实际冻结 Tee 对当前票 preflight exit 0、未监听、三新根未创建。04:56:31–05:10:31 SGT 由 A3 独自执行一次本机余额查询，模型/转账/购买 0；实际银行 SSE、OTLP Logs 请求与 ACK、同轮 Trace/只读 H2、关闭后的进程端口分别验，未齐记缺件或失败，不重试。思维链 R5 仍待用户额外启动授权。 [启动票索引](E:/worktree/1101/agent1/worktree-migration-1120/java02-logs-diagnostic-parent-1123-01/issued-java02-bank-logs-1123-01/a1-issuance-manifest.json)。
 
+1123 05:04:33 JAVA-02 首窗到期零请求并重签｜A3 05:02:02 核票时超过原 A2 05:01:31.877 截止，未调用父入口、未生成临时值、HTTP/余额/模型/资金 0，9 个目标端口空闲、三私有根未建。原预留已取消并保零运行回执。仍原授权一笔本机只读余额，A1 重签 05:04:48–05:22:48 SGT、A2 启动截止 05:12:48，给足执行接手时间。同一已核私有入口与银行根，新的父/平台根和新票 ID。实际 Tee 新票无启动 exit 0；A3 只执行一次，不重做已核验收。 [原失期回执](E:/worktree/1101/agent3/java02-single-balance-diagnostic-a3-1123-01/checkonly/a1-window-expiry-receipt.json) [新票索引](E:/worktree/1101/agent1/worktree-migration-1120/java02-logs-diagnostic-parent-1123-01/issued-java02-bank-logs-1123-02/a1-issuance-manifest.json)。
+
 
 1122 16:14 REASON-02 用户指定 E/1119 凭据复跑｜A1 核 models.wealth-interpret 对应 SenseNova，E 源与此前 D 源的值不同。复用 ui18 48 文件与已有夹具，旧运行和 marker 保留；16:12:33 SGT 签发后一笔合成推荐，出站 1/1、重试 0。SenseNova 仍返回 HTTP 401，银行外层 HTTP 200，Trace 6a5867b42a2f45cb986f22e708bd2c2b 仅证明银行这一笔关联。真实原文、Edge、截图均 NOT_RUN。实核 5 个独占进程已退、7 口空，第二次额度关闭；本机合成 Demo TEST_ONLY 结果有效。下一步核对指定凭据能否访问 token.sensenova.cn 的目标模型，当前记录不足以区分凭据鉴权和模型访问范围。正式净变 0。[运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-d16549591df34dd89f1b9df91192f3be/run-receipt.json)。
 
