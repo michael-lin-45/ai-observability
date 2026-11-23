@@ -1993,6 +1993,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1124 04:18 JAVA-02 银行默认回调 R2 限定核收｜04:15 前后 A3 出 r2，A1 定版核 runner F6D53128、helper 6AA00A3B、测试 BD4C1E9C 和终版回执 5C4D8EE6。原 59A4A2E8 r1 另存且 SHA 一致。R2 默认回调先捕获明确 exe 路径和模块函数，测试实际通过默认回调进入假的低层 HTTP／process，验证先 drain、核 journal 与同请求，再按原句柄回收。5 项通过，真实 HTTP、银行进程及原生 drain NOT_RUN；DRAINED_THEN_FORCED_STOP 保留强制退语义。A3 04:30 SGT 单线完成父入口组合 no-start，复用 Collector V2，按 ready→before→唯一业务→drain→after→close 的顺序及实际 ID 绑定，未达则交精确缺件；A1 待组合后才冻结新票。0234 父案 PARTIAL，Trace 未归因，无重发。[R2 回执](E:/worktree/1101/agent1/java02-bank-drain-intake-1124-r2/runner-offline-test-results-r2.json)。
 
+1124 04:37 JAVA-02 父组合 04:30 到期复核｜A3 已在私有目录复制冻结的银行 R2 与 Collector V2，最小组合脚本尚未落盘，无入口 no-start 回执。A1 定位 0234 父入口已有 Tee 对 source8/ACK 的 SHA 与同轮 turn/execution/trace/span 回读，后续组合应在银行 drain 完成且 Collector 退出前复用实际身份；workflowRunId 未见具备该时点的来源，按缺证分记。A3 04:45 SGT 交入口和顺序正反控或准确缺件。如某身份只在后续原件出现，保留实际值的后置关联，不回填 before、不用夹具代替。无新票，0234 Trace 仍未归因。
+
 
 1122 16:14 REASON-02 用户指定 E/1119 凭据复跑｜A1 核 models.wealth-interpret 对应 SenseNova，E 源与此前 D 源的值不同。复用 ui18 48 文件与已有夹具，旧运行和 marker 保留；16:12:33 SGT 签发后一笔合成推荐，出站 1/1、重试 0。SenseNova 仍返回 HTTP 401，银行外层 HTTP 200，Trace 6a5867b42a2f45cb986f22e708bd2c2b 仅证明银行这一笔关联。真实原文、Edge、截图均 NOT_RUN。实核 5 个独占进程已退、7 口空，第二次额度关闭；本机合成 Demo TEST_ONLY 结果有效。下一步核对指定凭据能否访问 token.sensenova.cn 的目标模型，当前记录不足以区分凭据鉴权和模型访问范围。正式净变 0。[运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-d16549591df34dd89f1b9df91192f3be/run-receipt.json)。
 
