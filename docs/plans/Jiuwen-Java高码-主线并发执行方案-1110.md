@@ -1845,6 +1845,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1123 05:50:41 JAVA-02 原始日志与 SSE 离线对齐｜A3 同一笔 608B 原始 OTLP 与银行 SSE 的请求、会话、轮次、Trace 四键一致，日志另含原生执行 ID 与 Span ID。`source8` 的直接拒因是数值 INFO=9 已在 protobuf、严重级别文本 `severity_text` 未发，现行 Tee 原件验证器要求两者；674D 冻结 `WorkflowTurnLog` 类已核含 `setSeverity`，未调用 `setSeverityText`。平台原 ACK 拒 1 与 Tee 校验分别记，平台具体拒绝点待追。SSE 有终态帧但未带真实 route/tool，银行仍 WAITING_SOURCE；Trace 文件 0B，原运行冷读 NOT_RUN。A3 继续用停机 H2 副本离线核相关行和实际 relay ACK，并保留原件。此项不开服、不发新请求，正式状态不变。 [原件关联](E:/worktree/1101/agent3/java02-single-balance-diagnostic-a3-1123-01/checkonly/a3-04-business-evidence-join.json) · [原始日志校验](E:/worktree/1101/agent3/java02-single-balance-diagnostic-a3-1123-01/checkonly/a3-04-offline-review.json)。
 
+1123 13:10:46 JAVA-02 平台拒收归因分派｜05:50 后登记的 06:00 收件检查点已过，本轮 -04 冷读/会话回执仍未收齐，A3 已定位并继续离线复核。A1 核 38B 原平台 ACK 仅有拒 1 及 `Rejected by ingestion governance`，还不能与 Tee 的严重级别文本校验合并归因。A2 已认领 1B339A 平台具体拒绝层定位，仅用原文协议字节、同候选运行日志及真实组件离线入口，若确定平台小缺陷则交私有差额与证据；A3 专注原 SSE、会话、停机 H2 与父入口收尾，双方不重做。13:25 SGT 核两线结果或具体缺件，原余额票已消费，实跑与正式状态不变。 [原平台 ACK](E:/worktree/1101/agent3/java02-single-balance-diagnostic-a3-1123-01/runs/java02-logs-one-balance-1123-04/tee/A1-JAVA02-BANK-LOGS-1123-04/ack.pb)。
+
 
 1122 16:14 REASON-02 用户指定 E/1119 凭据复跑｜A1 核 models.wealth-interpret 对应 SenseNova，E 源与此前 D 源的值不同。复用 ui18 48 文件与已有夹具，旧运行和 marker 保留；16:12:33 SGT 签发后一笔合成推荐，出站 1/1、重试 0。SenseNova 仍返回 HTTP 401，银行外层 HTTP 200，Trace 6a5867b42a2f45cb986f22e708bd2c2b 仅证明银行这一笔关联。真实原文、Edge、截图均 NOT_RUN。实核 5 个独占进程已退、7 口空，第二次额度关闭；本机合成 Demo TEST_ONLY 结果有效。下一步核对指定凭据能否访问 token.sensenova.cn 的目标模型，当前记录不足以区分凭据鉴权和模型访问范围。正式净变 0。[运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-d16549591df34dd89f1b9df91192f3be/run-receipt.json)。
 
