@@ -59,15 +59,34 @@ public final class OtlpProtobufDecoder {
     }
 
     private ObjectNode project(Message message) {
+        if (isLogRecord(message) && message.getUnknownFields().hasField(3)) {
+            // Field 3 is the known string severity_text; a different wire type is malformed, not absent.
+            throw failure(HttpStatus.BAD_REQUEST, "INVALID_OTLP_PROTOBUF");
+        }
         ObjectNode node = mapper.createObjectNode();
         for (FieldDescriptor field : message.getDescriptorForType().getFields()) {
             if (field.hasPresence() && !message.hasField(field)) continue;
+            if (implicitEmptyLogSeverityText(message, field)) continue;
             if (field.isRepeated()) {
                 ArrayNode values = node.putArray(field.getJsonName());
                 for (Object item : (List<?>) message.getField(field)) values.add(value(field, item));
             } else node.set(field.getJsonName(), value(field, message.getField(field)));
         }
         return node;
+    }
+
+    private static boolean isLogRecord(Message message) {
+        return "opentelemetry.proto.logs.v1.LogRecord".equals(message.getDescriptorForType().getFullName());
+    }
+
+    private static boolean implicitEmptyLogSeverityText(Message message, FieldDescriptor field) {
+        // In proto3 this scalar has no presence. Empty is the wire-level default and means omitted.
+        return isLogRecord(message)
+                && field.getNumber() == 3
+                && "severity_text".equals(field.getName())
+                && !field.hasPresence()
+                && field.getType() == FieldDescriptor.Type.STRING
+                && "".equals(message.getField(field));
     }
 
     private com.fasterxml.jackson.databind.JsonNode value(FieldDescriptor field, Object value) {
