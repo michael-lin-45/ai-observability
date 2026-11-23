@@ -1927,6 +1927,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1124 04:48 REASON-DEC-01 当前 1119 私有银行包核收｜04:45 前思维链用已成功的本地依赖闭包打包，日志 Maven exit 0、53 个生产源，Tests SKIPPED；既有 11/11 定向继续引用原回执。A1 实核 0F18DF81 全 JAR、7051E181 回执，当前 1119 与打包源的 54 个生产文本含 POM 逐文本一致；ZIP 实含 210 个嵌套 JAR、开关默认 false 和 enable_thinking 字节码常量。仅收制品，银行启动／实际原文流／页面 NOT_RUN，无外部调用。思维链 05:00 SGT 只核既有 ui17/R5 银行端发射器或 Java-agent 能否复用与精确缺件，不重建银行。A2 04:45 尚无平台终稿，已初核 ui17 真实同 Trace 证据；正在对旧新 JAR 的实际读取路由与权限差分，04:55 SGT 交最小复用方案或缺件。未签票。[当前打包回执](E:/worktree/1101/codex-private/openjiuwen-real-thinking-20261124/bank-package-current/package-receipt.json)。
 
+1124 04:58 REASON-DEC-01 本机 Demo 平台复用裁决与银行侧改派｜A2 04:55:56 的 6518CB88 审计到件，现行平台缺 private 读取闭包；旧 87E91642 有原文路由及 ACL，但与当前 1119 制品的认证类存在差分。A1 复算 UI17 首页和 Edge 旧原件哈希，已核旧冻结 48 文件可复用。A2 在私有 1119 只移植旧 default-off local controller／capture／selection 与必要 Trace 附件，保留现行安全、同源 CSRF、RAW 权限、no-store，05:20 SGT 交现行差分与定向正反控，不替换旧整 JAR。思维链在本机复用任务再次提出厂商直连，A1 已叫停并改派 A4 单独只读核银行端 R5 发射器、依赖与 0F18DF81 兼容及最小输入，05:15 SGT 核。此次未见新增独立厂商回执，是否执行待核。后续方案参考 R5，候选变化后须新票；银行/UI 现行同轮未验。[A2 审计](E:/worktree/1101/agent2/reason02-reuse-audit-1124-01/REASON-02-private-reuse-audit-1124.md)。
+
 1123 19:30 JAVA-02 F433/r9 组合就绪并签单次票｜A3 交 520A3C55 驱动、FF6951B8 合成清单及子入口链，A1 核实包并用新票验证 Tee 实际预检、F433 bridge 工厂和银行 Startup 断言，三个运行根未建、9 口空。签 OUTER-1123-f433-r9-192927（签发清单 628101FB），本轮唯一整栈 19:29:27–19:52:27 SGT，最迟 19:38:27 开始，19:43:27 前至多一笔本机合成余额，19:48:27 前停止。A3 唯一执行/收尾，A2 接收端所有者，岔开执行避免重复启停。余额应为 CNY 41.20；同请求日志/会话/Trace/ACK/冷库逐案留证，缺门按实记，重试/模型/外网/资金/浏览器 0，待实跑原件。[签发清单](E:/worktree/1101/agent1/worktree-migration-1120/java02-logs-diagnostic-parent-1123-01/issued-java02-bank-logs-1123-f433-r9-192927/a1-issuance-manifest.json)。
 
 1123 19:41 JAVA-02 192927 窗口到期未运行｜原 19:38:27 启动截止。执行包装器 19:39:35 核窗退出 1（ISSUED_WINDOW_NOT_RUNNABLE），发生在 driver、凭据和 POST 之前。A1 及 A3 分别核三根未建、9 口空，旧票余时释放并停止复用，原窗 NOT_RUN。[A1 关窗凭据](E:/worktree/1101/agent1/worktree-migration-1120/java02-logs-diagnostic-parent-1123-01/issued-java02-bank-logs-1123-f433-r9-192927/a1-closeout-expired-before-driver.json)。
@@ -1998,6 +2000,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 1124 04:37 JAVA-02 父组合 04:30 到期复核｜A3 已在私有目录复制冻结的银行 R2 与 Collector V2，最小组合脚本尚未落盘，无入口 no-start 回执。A1 定位 0234 父入口已有 Tee 对 source8/ACK 的 SHA 与同轮 turn/execution/trace/span 回读，后续组合应在银行 drain 完成且 Collector 退出前复用实际身份；workflowRunId 未见具备该时点的来源，按缺证分记。A3 04:45 SGT 交入口和顺序正反控或准确缺件。如某身份只在后续原件出现，保留实际值的后置关联，不回填 before、不用夹具代替。无新票，0234 Trace 仍未归因。
 
 1124 04:48 JAVA-02 父组合 04:45 到期复核｜A3 私有目录已复制组件，仍无可执行父组合脚本或 no-start 回执。当前核对真实接口与身份读取时机，按 04:37 已登记最小链处理，04:55 SGT 交入口及正负控，不能按期则交阻断接口、具体原件和最小改法。0234 既有银行与日志／会话证据保留，Trace 未归因；无启动票。
+
+1124 04:58 JAVA-02 父组合首份脚本到件｜04:55 截止前未有终版回执，A3 随后落盘 04:55:28 入口并启动无网络的合成夹具。已见成功 drain 后仍缺指标但有目标 Trace 的正控准备，503 drain 应禁止 After 的负控结果尚未交。05:05 SGT 核实际出参、身份关联、顺序与退出结果；只收脚本进展，真实组合未跑，0234 PARTIAL，无新票。[私有组合入口](E:/worktree/1101/agent3/java02-single-balance-diagnostic-a3-1123-01/checkonly/a3-06-parent-collector-composite-no-start-r1/Invoke-Java02TraceDrainCollectorCompositeNoStart.ps1)。
 
 
 1122 16:14 REASON-02 用户指定 E/1119 凭据复跑｜A1 核 models.wealth-interpret 对应 SenseNova，E 源与此前 D 源的值不同。复用 ui18 48 文件与已有夹具，旧运行和 marker 保留；16:12:33 SGT 签发后一笔合成推荐，出站 1/1、重试 0。SenseNova 仍返回 HTTP 401，银行外层 HTTP 200，Trace 6a5867b42a2f45cb986f22e708bd2c2b 仅证明银行这一笔关联。真实原文、Edge、截图均 NOT_RUN。实核 5 个独占进程已退、7 口空，第二次额度关闭；本机合成 Demo TEST_ONLY 结果有效。下一步核对指定凭据能否访问 token.sensenova.cn 的目标模型，当前记录不足以区分凭据鉴权和模型访问范围。正式净变 0。[运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-d16549591df34dd89f1b9df91192f3be/run-receipt.json)。
