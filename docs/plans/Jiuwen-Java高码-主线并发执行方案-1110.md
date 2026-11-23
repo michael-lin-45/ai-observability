@@ -1879,6 +1879,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1123 18:11 JAVA-02 外层预检通过，运行票绑定退回修正｜A1 独核 3A07AC34 及 A3 回执 SHA，外层 -CheckOnly 退出 0，0 服务/HTTP。复核 Run 入口发现 GRANT_CANDIDATE_BINDING 仍校验旧 3D3A/FE18/1B339A，且 relay 运行绑定写旧平台 SHA；按当前材料生成新票会拒绝或记错实际平台身份。A3 私有修这处并核剩余 Run 门，18:25 SGT 交新 driver、合成票正负控和九端口检查。18:15 窗口已释放，目前未签票，整栈 NOT_RUN。[外层预检原件](E:/worktree/1101/agent3/java02-single-balance-diagnostic-a3-1123-01/checkonly/a3-04-artifact-rebind-r1/exact-7529-clean-build/composition-f433/checkonly/a3-driver-checkonly.receipt.json)。
 
+1123 18:24 JAVA-02 外层票契约核收，实际子入口差额分工｜A1 核 13677387 与对应回执，实际两项无启动命令均退出 0，新 F433 grant accepted、旧 grant rejected、9 口空、0 服务/HTTP。实际呼叫的 relay adapter 仍强制平台 1B339A，旧 Tee 入口和 recorder 仍强制 674D/1B339A、旧计划及 bridge。二者都将在当前票拒绝，暂不签票，整栈 NOT_RUN。A3 只修私有 relay 并核实际 loader 正负控；A2 只修私有 Tee 入口与 recorder，验同版 severity-B 及真实预检正负控；A1 单次合并引用、核完整当前票。18:40 SGT 核两腿原件或精确缺件，有件再定运行窗。[外层正负控回执](E:/worktree/1101/agent3/java02-single-balance-diagnostic-a3-1123-01/checkonly/a3-04-artifact-rebind-r1/exact-7529-clean-build/composition-f433/checkonly/a3-f433-outer-driver-checkonly.final.json)。
+
 
 1122 16:14 REASON-02 用户指定 E/1119 凭据复跑｜A1 核 models.wealth-interpret 对应 SenseNova，E 源与此前 D 源的值不同。复用 ui18 48 文件与已有夹具，旧运行和 marker 保留；16:12:33 SGT 签发后一笔合成推荐，出站 1/1、重试 0。SenseNova 仍返回 HTTP 401，银行外层 HTTP 200，Trace 6a5867b42a2f45cb986f22e708bd2c2b 仅证明银行这一笔关联。真实原文、Edge、截图均 NOT_RUN。实核 5 个独占进程已退、7 口空，第二次额度关闭；本机合成 Demo TEST_ONLY 结果有效。下一步核对指定凭据能否访问 token.sensenova.cn 的目标模型，当前记录不足以区分凭据鉴权和模型访问范围。正式净变 0。[运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-d16549591df34dd89f1b9df91192f3be/run-receipt.json)。
 
