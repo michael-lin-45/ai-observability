@@ -2019,6 +2019,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1124 05:31 JAVA-02 05:30 冻结截止释放旧预约｜05:25 未收实际父入口，05:30:07 SGT 复核依旧无最终脚本、有效 CheckOnly 或新根／端口／票绑定。已释放 05:40–05:55 SGT，未签票、无启动。原因是原父入口停 Collector 早于同轮身份读取，待新入口合并；现有私有组合 2/2 仅 no-start 合成，不能替代。A3 05:45 SGT 交已落盘的最终入口与 CheckOnly 或最小确切缺件，再按就绪另排。0234 关窗不重发，PARTIAL。
 
+1124 05:45 JAVA-02 静态 CheckOnly 核收及新输入草案｜A3 实际父入口脚本的静态构造回执 PASS，锁定 CAF9109F、Bank R2 和 Collector V2，只证模块装载及钩子构造。Before／After 均未调用，进程和 HTTP 为 0。A1 已交新只读余额请求、独立会话／E 盘目录及九口草案，预算本机一笔，重试／资金／真实模型／浏览器／外部为 0。A3 06:00 SGT 交绑定新候选的父入口、guard／plan／manifest 与拒绝 Run 的 TEST_ONLY CheckOnly，实际 workflowRunId 等同轮原件。05:40–05:55 仍释放，无新预留或启动票，0234 保持 PARTIAL。[静态回执](E:/worktree/1101/agent3/java02-single-balance-diagnostic-a3-1123-01/checkonly/a3-07-parent-collector-v2-entry-r1/evidence/parent-entry-checkonly-receipt.json) · [未签输入草案](E:/worktree/1101/agent1/java02-trace-1124-0542-5b5fe0ba-input-draft/candidate-inputs-draft.json)。
+
 
 1122 16:14 REASON-02 用户指定 E/1119 凭据复跑｜A1 核 models.wealth-interpret 对应 SenseNova，E 源与此前 D 源的值不同。复用 ui18 48 文件与已有夹具，旧运行和 marker 保留；16:12:33 SGT 签发后一笔合成推荐，出站 1/1、重试 0。SenseNova 仍返回 HTTP 401，银行外层 HTTP 200，Trace 6a5867b42a2f45cb986f22e708bd2c2b 仅证明银行这一笔关联。真实原文、Edge、截图均 NOT_RUN。实核 5 个独占进程已退、7 口空，第二次额度关闭；本机合成 Demo TEST_ONLY 结果有效。下一步核对指定凭据能否访问 token.sensenova.cn 的目标模型，当前记录不足以区分凭据鉴权和模型访问范围。正式净变 0。[运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-d16549591df34dd89f1b9df91192f3be/run-receipt.json)。
 
