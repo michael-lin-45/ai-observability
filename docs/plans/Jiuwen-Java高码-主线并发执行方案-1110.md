@@ -1925,6 +1925,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1124 00:12 JAVA-02 20:50 到期核对｜A2 于 1123 20:42:33 SGT 定稿，A1 回核终版清单 6A23D1FE、无启动收据 89043BAD 及其 21 个证据文件的路径、大小和 SHA；替代 20:39 条中的中间版引用，三件执行脚本和 0/1/2 定向结果均一致。20:50 整组交付未到，A3 已确认接上终版，当前仍在绑定外层 driver 与补新根/旧根/缺身份控，未见最终组合或精确票路径无启动回执。由 A3 继续完成，1124 00:20 SGT 核交件或具体缺口；无现行启动票/预留，未批准重试，修复后整栈 NOT_RUN。[A2 终版清单](E:/worktree/1101/agent2/java02-tee-f433-a3bank-37217ccd-rebind-1123-01/package-manifest.json)。
 
+1124 00:22 JAVA-02 00:20 到期核对｜A3 已核 A2 终版 6A23D1FE/89043BAD，发现历史外层 SyntheticTicketCheckOnly 只覆盖授权绑定，未单独覆盖新会话、父子运行目录与缺身份拒绝。00:20 尚未收到新外层 driver 和整组预检回执。A3 在私有副本把会话及目录校验与实际入口复用，正补上述正负控、组合 CheckOnly 和 PARTIAL 隔离复核；00:30 SGT 核实物或具体剩余缺项。无现行启动票，旧窗已释放，整栈 NOT_RUN。
+
 
 1122 16:14 REASON-02 用户指定 E/1119 凭据复跑｜A1 核 models.wealth-interpret 对应 SenseNova，E 源与此前 D 源的值不同。复用 ui18 48 文件与已有夹具，旧运行和 marker 保留；16:12:33 SGT 签发后一笔合成推荐，出站 1/1、重试 0。SenseNova 仍返回 HTTP 401，银行外层 HTTP 200，Trace 6a5867b42a2f45cb986f22e708bd2c2b 仅证明银行这一笔关联。真实原文、Edge、截图均 NOT_RUN。实核 5 个独占进程已退、7 口空，第二次额度关闭；本机合成 Demo TEST_ONLY 结果有效。下一步核对指定凭据能否访问 token.sensenova.cn 的目标模型，当前记录不足以区分凭据鉴权和模型访问范围。正式净变 0。[运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-d16549591df34dd89f1b9df91192f3be/run-receipt.json)。
 
