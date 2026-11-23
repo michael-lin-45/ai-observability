@@ -1891,6 +1891,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1123 18:40 H02 双载体包格式退回｜思维链 18:36 交双包 25619FC1/91DB3FC6，Binder 加载字段与嵌入 emitter SHA 有原件。A1 独核两外层 SHA 并打开 ZIP，原 R6 嵌套 emitter 均原长等于存储长 460997，新包均从 458685 压缩到 414257，Boot 嵌套加载要求未过。建议 18:45 不开窗。思维链 18:50 SGT 交新 STORED 双包、全部嵌套库 ZIP 格式及条目 SHA，纠正 README 基线，并绑定实际 R6 OTLP 转换前取证 runner、合成输入与无启动预检。仍保留发射器组件证据，整链 NOT_RUN，无启动票。[首次打包预检](E:/worktree/1101/agent1/h02-resource-scope-1123-02/r6-source-backport-1123-01/two-carrier-candidates/checkonly-receipt.json)。
 
+1123 18:43 JAVA-02 Tee 收件延期｜18:40 未交最终包。A2 初轮实际入口 CheckOnly 正向退出 0、旧负控退出 1，尚未证明新银行策略被实际执行。A2 核 recorder 策略仍钉旧 674D；A1 核 severity-B verifier 第 491 行也独立钉旧 674D。A2 同时修两处，并在真实入口验证 82C9/F433 策略接受、旧身份拒绝及 verifier 回读，18:50 SGT 交最终 SHA 与原件。A3 中继已核，不重做。未开运行窗，整栈 NOT_RUN。
+
 
 1122 16:14 REASON-02 用户指定 E/1119 凭据复跑｜A1 核 models.wealth-interpret 对应 SenseNova，E 源与此前 D 源的值不同。复用 ui18 48 文件与已有夹具，旧运行和 marker 保留；16:12:33 SGT 签发后一笔合成推荐，出站 1/1、重试 0。SenseNova 仍返回 HTTP 401，银行外层 HTTP 200，Trace 6a5867b42a2f45cb986f22e708bd2c2b 仅证明银行这一笔关联。真实原文、Edge、截图均 NOT_RUN。实核 5 个独占进程已退、7 口空，第二次额度关闭；本机合成 Demo TEST_ONLY 结果有效。下一步核对指定凭据能否访问 token.sensenova.cn 的目标模型，当前记录不足以区分凭据鉴权和模型访问范围。正式净变 0。[运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-d16549591df34dd89f1b9df91192f3be/run-receipt.json)。
 
