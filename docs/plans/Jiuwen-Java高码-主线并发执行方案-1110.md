@@ -2035,6 +2035,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1124 06:47 JAVA-02 Tee 固定候选冲突已定位｜A3 与 A1 复核 r9 wrapper 0D363558 固定旧请求 79274ADC、计划 837F9BF、旧银行 runner/guard 与旧端口 28397/18897；0542 为请求 55307597、计划 116621A4 及新独立端口，沿用 r9 原封不动会拒绝。F433 JAR SHA 不变；A2 独占新私有 Tee 启动/录制绑定，保摘要和同请求身份校验，交 0542 正向 no-start 及旧请求/错 SHA 拒绝。A3 只接实际父入口。07:00 SGT 核新 Tee 和整组就绪，缺件即释放 07:05–07:20，未签票、无运行。[旧 r9 清单](E:/worktree/1101/agent2/java02-tee-f433-checkonly-1123-01-r9/package-manifest.json) · [0542 依赖锁](E:/worktree/1101/agent3/java02-single-balance-diagnostic-a3-1123-01/checkonly/a3-08-java02-trace-1124-input-bound-r1/dependency-lock.json)。
 
+1124 06:59 JAVA-02 新 Tee 静态绑定核收及接口裁决｜E6CEB5C5 的 15 项锁定引用与新 F433/0542 绑定通过；旧请求/错 SHA 拒绝，实际运行 NOT_RUN。A3 独占实际父入口，按当前签发对象给 A2 starter 显式传银行票、既有 child issuance、detached binding 各路径和 SHA，以及新根、运行/会话/端口；A2 独占 Tee starter 和所属清场。复用既有签发验证，不从票对象猜源或新增授权层。尚无实际 starter、正向整组入口和启动票；07:00 到点裁决原预留，07:20 SGT 核两线实现和无启动回执，不自动延续预留。[静态回执](E:/worktree/1101/agent2/java02-tee-f433-input-bound-1124-r1/checkonly/private-binding-manifest.json)。
+
 
 1122 16:14 REASON-02 用户指定 E/1119 凭据复跑｜A1 核 models.wealth-interpret 对应 SenseNova，E 源与此前 D 源的值不同。复用 ui18 48 文件与已有夹具，旧运行和 marker 保留；16:12:33 SGT 签发后一笔合成推荐，出站 1/1、重试 0。SenseNova 仍返回 HTTP 401，银行外层 HTTP 200，Trace 6a5867b42a2f45cb986f22e708bd2c2b 仅证明银行这一笔关联。真实原文、Edge、截图均 NOT_RUN。实核 5 个独占进程已退、7 口空，第二次额度关闭；本机合成 Demo TEST_ONLY 结果有效。下一步核对指定凭据能否访问 token.sensenova.cn 的目标模型，当前记录不足以区分凭据鉴权和模型访问范围。正式净变 0。[运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-d16549591df34dd89f1b9df91192f3be/run-receipt.json)。
 
