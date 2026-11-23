@@ -1881,6 +1881,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1123 18:24 JAVA-02 外层票契约核收，实际子入口差额分工｜A1 核 13677387 与对应回执，实际两项无启动命令均退出 0，新 F433 grant accepted、旧 grant rejected、9 口空、0 服务/HTTP。实际呼叫的 relay adapter 仍强制平台 1B339A，旧 Tee 入口和 recorder 仍强制 674D/1B339A、旧计划及 bridge。二者都将在当前票拒绝，暂不签票，整栈 NOT_RUN。A3 只修私有 relay 并核实际 loader 正负控；A2 只修私有 Tee 入口与 recorder，验同版 severity-B 及真实预检正负控；A1 单次合并引用、核完整当前票。18:40 SGT 核两腿原件或精确缺件，有件再定运行窗。[外层正负控回执](E:/worktree/1101/agent3/java02-single-balance-diagnostic-a3-1123-01/checkonly/a3-04-artifact-rebind-r1/exact-7529-clean-build/composition-f433/checkonly/a3-f433-outer-driver-checkonly.final.json)。
 
+1123 18:28 H02 R6 兼容发射器组件核收｜18:25 检查点后补交，18:25:46 已有私有 0.1.2-h02-r6compat-1123-01 JAR 407F2E64，配 R6 原 142 个依赖的出口探针实际捕获一条 span，核 service.version、system_key、scope name/version 均有值。A1 独核两份 JAR 各 193 条文件，只有 H02 三个源码类及内类共 6 个 class 字节变更，其他文件 SHA 一致。思维链 18:40 SGT 核 Root/理财叶私有双包、嵌入 SHA、实际配置与 no-start 入口。旧冻结包与原 FAIL 保留，新候选整链 NOT_RUN，无启动票。[出口探针原件](E:/worktree/1101/agent1/h02-resource-scope-1123-02/r6-source-backport-1123-01/candidate-probe.stdout.log)。
+
 
 1122 16:14 REASON-02 用户指定 E/1119 凭据复跑｜A1 核 models.wealth-interpret 对应 SenseNova，E 源与此前 D 源的值不同。复用 ui18 48 文件与已有夹具，旧运行和 marker 保留；16:12:33 SGT 签发后一笔合成推荐，出站 1/1、重试 0。SenseNova 仍返回 HTTP 401，银行外层 HTTP 200，Trace 6a5867b42a2f45cb986f22e708bd2c2b 仅证明银行这一笔关联。真实原文、Edge、截图均 NOT_RUN。实核 5 个独占进程已退、7 口空，第二次额度关闭；本机合成 Demo TEST_ONLY 结果有效。下一步核对指定凭据能否访问 token.sensenova.cn 的目标模型，当前记录不足以区分凭据鉴权和模型访问范围。正式净变 0。[运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-d16549591df34dd89f1b9df91192f3be/run-receipt.json)。
 
