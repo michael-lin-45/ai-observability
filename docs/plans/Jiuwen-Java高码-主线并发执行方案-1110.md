@@ -1919,6 +1919,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1123 20:12 JAVA-02 守卫私有修复定向核收｜A3 交 35D80948 guard、A18B5860 runner 及 76F6BC33 回执。正确根通过、旧根/错根拒绝；41 个 ValidateOnly 夹具与父早拒关联定向验证通过，完整早拒被接收为 0，缺身份仍保守。0 服务/请求。A18B 的 RunRoot/SessionId 尚钉 b744，旧会话及现场不复用。A3 20:25 SGT 先冻新银行 guard/runner/argv plan/manifest 的路径与 SHA；A1 单次交 A2 适配 r9 后由 A3 更新外层引用。旧 194156 关闭，改后整栈 NOT_RUN。[离线修复核验](E:/worktree/1101/agent3/java02-single-balance-diagnostic-a3-1123-01/checkonly/a3-04-artifact-rebind-r1/exact-7529-clean-build/composition-f433/checkonly/a3-f433-r9-194156-child-guard-repair-offline.final.json)。
 
+1123 20:19 JAVA-02 新会话银行四件冻结核收｜A3 的新 session 37217ccd 和 bank/parent 根已绑定；A1 独核 D45876E9 manifest、27E2F83E runner、35D80948 guard、CCD1B6DF argv、原 82C9/夹具及 EBC35A32 无启动回执。新根/旧根/错根控与父早拒绑定均有证，根不存在、0 服务/HTTP。A1 已一次性把固定组交 A2，只更新 r9 的新银行绑定、保持 F433 接收侧；20:35 SGT 核 A2 原件，然后由 A3 最终一次合并引用。旧票与原场保留，修复后整栈 NOT_RUN。[银行清单](E:/worktree/1101/agent3/java02-single-balance-diagnostic-a3-1123-01/checkonly/a3-04-artifact-rebind-r1/exact-7529-clean-build/composition-f433-a3bank-37217ccd/candidate-manifest.json)。
+
 
 1122 16:14 REASON-02 用户指定 E/1119 凭据复跑｜A1 核 models.wealth-interpret 对应 SenseNova，E 源与此前 D 源的值不同。复用 ui18 48 文件与已有夹具，旧运行和 marker 保留；16:12:33 SGT 签发后一笔合成推荐，出站 1/1、重试 0。SenseNova 仍返回 HTTP 401，银行外层 HTTP 200，Trace 6a5867b42a2f45cb986f22e708bd2c2b 仅证明银行这一笔关联。真实原文、Edge、截图均 NOT_RUN。实核 5 个独占进程已退、7 口空，第二次额度关闭；本机合成 Demo TEST_ONLY 结果有效。下一步核对指定凭据能否访问 token.sensenova.cn 的目标模型，当前记录不足以区分凭据鉴权和模型访问范围。正式净变 0。[运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-d16549591df34dd89f1b9df91192f3be/run-receipt.json)。
 
