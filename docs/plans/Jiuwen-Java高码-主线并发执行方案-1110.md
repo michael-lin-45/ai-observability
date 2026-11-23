@@ -1923,6 +1923,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1124 04:18 REASON-DEC-01 重复外部探针自报与范围收敛｜思维链 04:11:26 SGT 完成回复自报新增一次 SenseNova HTTP 200、响应尾 85a622、21 个 reasoning 片段，回复 ID msg_059f81efa07fb747016b049ddda94487d0a1c6f73b9dc2f163。实际请求时间、新的人类授权消息 ID 和独立回执尚未核到；不将自报当作银行链路成果，也不推定请求是在停止消息之前或之后。主线已要求停止所有重复探针，04:25 SGT 核实际次数／新指令来源与脱敏回执或确认无来源。该线确认现有旧银行 JAR 不含开关，平台原文窗口 API 仍需在主线核实，未交本机 Demo 清单，真实银行 Trace 与页面 NOT_RUN。
 
+1124 04:27 REASON-DEC-01 04:25 核件及 Demo 复用安排｜思维链确认尾 85a622 的厂商直连自报 1 次，仅知 1124 SGT 当日及该 turn 范围，未提供新的人类消息 ID 或独立回执，自报其后无新增。本机清单明确旧 JAR 缺当前开关，原文读取在现行 1119 尚缺可接收制品证明。主线回核既有 REASON-02 ui17 曾以同一 Edge 会话做同 Trace 认证 metadata／原文读取及清退，R5 有旧隔离预检；先核复用边界。A2 独核平台私有 JAR、前端 dist、权限与当前差分，明确既有 overlay 是否可复用；思维链独做现行 1119 的最小私有银行打包，复用现有定向通过与本地闭包，不再供应商探针。两项 04:45 SGT 核候选或准确缺件。A3 仍专注 JAVA-02 父组合 04:30。真实银行 Trace／页面仍 NOT_RUN，未签票。
+
 1123 19:30 JAVA-02 F433/r9 组合就绪并签单次票｜A3 交 520A3C55 驱动、FF6951B8 合成清单及子入口链，A1 核实包并用新票验证 Tee 实际预检、F433 bridge 工厂和银行 Startup 断言，三个运行根未建、9 口空。签 OUTER-1123-f433-r9-192927（签发清单 628101FB），本轮唯一整栈 19:29:27–19:52:27 SGT，最迟 19:38:27 开始，19:43:27 前至多一笔本机合成余额，19:48:27 前停止。A3 唯一执行/收尾，A2 接收端所有者，岔开执行避免重复启停。余额应为 CNY 41.20；同请求日志/会话/Trace/ACK/冷库逐案留证，缺门按实记，重试/模型/外网/资金/浏览器 0，待实跑原件。[签发清单](E:/worktree/1101/agent1/worktree-migration-1120/java02-logs-diagnostic-parent-1123-01/issued-java02-bank-logs-1123-f433-r9-192927/a1-issuance-manifest.json)。
 
 1123 19:41 JAVA-02 192927 窗口到期未运行｜原 19:38:27 启动截止。执行包装器 19:39:35 核窗退出 1（ISSUED_WINDOW_NOT_RUNNABLE），发生在 driver、凭据和 POST 之前。A1 及 A3 分别核三根未建、9 口空，旧票余时释放并停止复用，原窗 NOT_RUN。[A1 关窗凭据](E:/worktree/1101/agent1/worktree-migration-1120/java02-logs-diagnostic-parent-1123-01/issued-java02-bank-logs-1123-f433-r9-192927/a1-closeout-expired-before-driver.json)。
