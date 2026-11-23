@@ -1923,6 +1923,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1123 20:39 JAVA-02 R9 转发绑定逾时到件并核收｜20:35 SGT 未交最终封件；A2 三项定向核验完成后补齐命令和输入 SHA，20:38:44 写定。A1 核 3141EDFC 清单、5FB52D11 入口、ADA4BC8B 转发记录器、77137C5C 校验器、937AE400 回执及原 D45876E9/F433/09522。新 session 37217ccd 预检退出 0，旧身份以 BANK_SESSION_BINDING_MISMATCH 退出 1，合成 PARTIAL 退出 2 且仍未作业务接收。A1 已交 A3 私有组装最终外层 driver，20:50 SGT 核完整组合与精确票路径的无启动预检。旧失败现场保留，暂无可启动的窗口，修复后整栈 NOT_RUN。[转发绑定清单](E:/worktree/1101/agent2/java02-tee-f433-a3bank-37217ccd-rebind-1123-01/package-manifest.json)。
 
+1124 00:12 JAVA-02 20:50 到期核对｜A2 于 1123 20:42:33 SGT 定稿，A1 回核终版清单 6A23D1FE、无启动收据 89043BAD 及其 21 个证据文件的路径、大小和 SHA；替代 20:39 条中的中间版引用，三件执行脚本和 0/1/2 定向结果均一致。20:50 整组交付未到，A3 已确认接上终版，当前仍在绑定外层 driver 与补新根/旧根/缺身份控，未见最终组合或精确票路径无启动回执。由 A3 继续完成，1124 00:20 SGT 核交件或具体缺口；无现行启动票/预留，未批准重试，修复后整栈 NOT_RUN。[A2 终版清单](E:/worktree/1101/agent2/java02-tee-f433-a3bank-37217ccd-rebind-1123-01/package-manifest.json)。
+
 
 1122 16:14 REASON-02 用户指定 E/1119 凭据复跑｜A1 核 models.wealth-interpret 对应 SenseNova，E 源与此前 D 源的值不同。复用 ui18 48 文件与已有夹具，旧运行和 marker 保留；16:12:33 SGT 签发后一笔合成推荐，出站 1/1、重试 0。SenseNova 仍返回 HTTP 401，银行外层 HTTP 200，Trace 6a5867b42a2f45cb986f22e708bd2c2b 仅证明银行这一笔关联。真实原文、Edge、截图均 NOT_RUN。实核 5 个独占进程已退、7 口空，第二次额度关闭；本机合成 Demo TEST_ONLY 结果有效。下一步核对指定凭据能否访问 token.sensenova.cn 的目标模型，当前记录不足以区分凭据鉴权和模型访问范围。正式净变 0。[运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-d16549591df34dd89f1b9df91192f3be/run-receipt.json)。
 
