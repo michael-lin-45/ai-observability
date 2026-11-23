@@ -1937,6 +1937,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1124 01:21 JAVA-02 新票输入提前冻结｜新 37217ccd 会话七件输入已于 01:19 冻结，清单 216E2460；已核 9 口空及三个新根未建。实际 Tee --preflight 退出 0（27A24EBD），未起监听。银行校验与接收工厂按票时钟只接收当窗输入，A1 于 01:25 开窗时以相同原件执行无启动激活检查，01:27 前失败或缺件即释放。当前未发票，A3 不得启动。01:32 启动截止及原预算继续。[未发放的冻结输入](E:/worktree/1101/agent1/java02-issued-input-staging-1124-0125-37217ccd/a1-staging-manifest.json)。
 
+1124 01:26 JAVA-02 37217ccd 单次票已签发｜A1 用同一冻结七件在当窗验证新 bank module、实际 Balance 守卫判断和接收工厂；01:25:51 全绿，9 口空，0 服务/HTTP，实际 Tee 已通过。01:26:24 发 21472BCF 唯一票清单给 A3。01:32 前启动，01:44 前最多一次本机合成余额，01:48 停止，01:53 关窗；0 业务重试/模型/资金/外网/浏览器。A3 执行与清场、A4 事后独读关闭库、A1 核验。签发时尚无实际业务结果，保留原失败及所有定向预检。[发放清单](E:/worktree/1101/agent1/java02-issued-input-staging-1124-0125-37217ccd/a1-issuance-manifest.json) · [激活预检原件](E:/worktree/1101/agent1/java02-issued-input-staging-1124-0125-37217ccd/activation-v2.stdout.json)。
+
 
 1122 16:14 REASON-02 用户指定 E/1119 凭据复跑｜A1 核 models.wealth-interpret 对应 SenseNova，E 源与此前 D 源的值不同。复用 ui18 48 文件与已有夹具，旧运行和 marker 保留；16:12:33 SGT 签发后一笔合成推荐，出站 1/1、重试 0。SenseNova 仍返回 HTTP 401，银行外层 HTTP 200，Trace 6a5867b42a2f45cb986f22e708bd2c2b 仅证明银行这一笔关联。真实原文、Edge、截图均 NOT_RUN。实核 5 个独占进程已退、7 口空，第二次额度关闭；本机合成 Demo TEST_ONLY 结果有效。下一步核对指定凭据能否访问 token.sensenova.cn 的目标模型，当前记录不足以区分凭据鉴权和模型访问范围。正式净变 0。[运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-d16549591df34dd89f1b9df91192f3be/run-receipt.json)。
 
