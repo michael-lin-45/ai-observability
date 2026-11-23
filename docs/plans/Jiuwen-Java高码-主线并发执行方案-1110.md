@@ -1949,6 +1949,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1124 07:00 REASON-DEC-01 本机计划核收及两类 ID 裁决｜A4 交 D86747B3 no-start 计划，列五件冻结输入，未开服务/HTTP。A1 核 R2 源与接收器，OJ_RAW_DEMO_RUN_ID 对应 receiver raw-demo.run-id，是启动前单次合成演示关联键；由当前票新签同值。workflowRunId 由真实业务运行后原件取得，按 trace/modelSpan/invocation 同轮关联，不填进 premain，因混用 ID 而报阻塞撤回。A4 07:20 SGT 核真实 provider-only 夹具入口、两端实际配置和其余票输入；未核齐前无新预留、签票或运行。[A4 原计划](E:/worktree/1101/agent4/java02-c215-auth-replay-integrated-1123-01/private/reason02-r5-raw-agent-1119-adapt-20261124/r2-inner-sse-20261124/no-start-checkonly-20261124-0651SGT/NO_START_PLAN.md)。
 
+1124 07:20 REASON-DEC-01 provider-only 夹具静态核收｜A4 私有 ED71A8D6 抽取固定合成 Handler，不运行旧 composite 顶层。A1 只调 --check-only，退出 0，规划 127.0.0.1:58136、上限 1 请求/30 秒、未建 socket/读票/生成 token。A4 07:35 SGT 交定稿与现行银行/平台启动配置、同轮业务身份取证计划及无启动正负控；没有实际监听、HTTP、浏览器或签票。[夹具入口](E:/worktree/1101/agent4/java02-c215-auth-replay-integrated-1123-01/private/reason02-r5-raw-agent-1119-adapt-20261124/r2-inner-sse-20261124/no-start-checkonly-20261124-0651SGT/provider-only-fixture.py)。
+
 1123 19:30 JAVA-02 F433/r9 组合就绪并签单次票｜A3 交 520A3C55 驱动、FF6951B8 合成清单及子入口链，A1 核实包并用新票验证 Tee 实际预检、F433 bridge 工厂和银行 Startup 断言，三个运行根未建、9 口空。签 OUTER-1123-f433-r9-192927（签发清单 628101FB），本轮唯一整栈 19:29:27–19:52:27 SGT，最迟 19:38:27 开始，19:43:27 前至多一笔本机合成余额，19:48:27 前停止。A3 唯一执行/收尾，A2 接收端所有者，岔开执行避免重复启停。余额应为 CNY 41.20；同请求日志/会话/Trace/ACK/冷库逐案留证，缺门按实记，重试/模型/外网/资金/浏览器 0，待实跑原件。[签发清单](E:/worktree/1101/agent1/worktree-migration-1120/java02-logs-diagnostic-parent-1123-01/issued-java02-bank-logs-1123-f433-r9-192927/a1-issuance-manifest.json)。
 
 1123 19:41 JAVA-02 192927 窗口到期未运行｜原 19:38:27 启动截止。执行包装器 19:39:35 核窗退出 1（ISSUED_WINDOW_NOT_RUNNABLE），发生在 driver、凭据和 POST 之前。A1 及 A3 分别核三根未建、9 口空，旧票余时释放并停止复用，原窗 NOT_RUN。[A1 关窗凭据](E:/worktree/1101/agent1/worktree-migration-1120/java02-logs-diagnostic-parent-1123-01/issued-java02-bank-logs-1123-f433-r9-192927/a1-closeout-expired-before-driver.json)。
@@ -2042,6 +2044,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 1124 07:00 JAVA-02 冻结未齐，释放 07:05–07:20｜到点 A2 仅静态绑定，A3 实际父接口正修改，未见可调用 F433 Tee starter／所属清场和整组正向无启动。05:42 私有运行根仍未创建，未签票，未启动，历史 0234 保持 PARTIAL。A2 交 starter，A3 接入并做整组预检，07:20 SGT 复核；齐后才另排。
 
 1124 07:02 JAVA-02 F433 接收端旧端口裁决｜A2 实核 Bridge、child ops 和启动 binding 均固定旧 28397/28398/28399。保留 0542 已锁 28421/28422/28423，由 A2 一次在私有 starter 组合内对齐实际启动、健康/关闭、监听归属及回执；保留 F433 JAR 和原 SHA/授权校验。A3 使用该组合固定引用，不切回旧端口。07:20 SGT 核私有差分、无启动新端口正控/旧端口拒绝与整组入口，未预留。
+
+1124 07:20 JAVA-02 组件核收，整组预检待件｜F433 新端口实际 factory 的 850485D9 无启动正负控已核。A2 的 54DD9DB8 绑定清单、6A952F93 PSM1、536DFFC7 Python launcher 与 AE0F8204 同版拒绝回执已核，旧请求、错误票 SHA、unsigned 均拒绝，未启动。父入口分别校验 PSM1 加载与 Python 实际启动制品，不相互代签。A3 07:35 SGT 交实际入口对这组冻结输入的正向无启动装配与错摘要拒绝；A2 完成同包交接，未另排未签票。[Tee 组件回执](E:/worktree/1101/agent2/java02-tee-f433-input-bound-1124-r1/checkonly/tee-starter-1124/tee-no-start-control-receipt.json)。
 
 
 1122 16:14 REASON-02 用户指定 E/1119 凭据复跑｜A1 核 models.wealth-interpret 对应 SenseNova，E 源与此前 D 源的值不同。复用 ui18 48 文件与已有夹具，旧运行和 marker 保留；16:12:33 SGT 签发后一笔合成推荐，出站 1/1、重试 0。SenseNova 仍返回 HTTP 401，银行外层 HTTP 200，Trace 6a5867b42a2f45cb986f22e708bd2c2b 仅证明银行这一笔关联。真实原文、Edge、截图均 NOT_RUN。实核 5 个独占进程已退、7 口空，第二次额度关闭；本机合成 Demo TEST_ONLY 结果有效。下一步核对指定凭据能否访问 token.sensenova.cn 的目标模型，当前记录不足以区分凭据鉴权和模型访问范围。正式净变 0。[运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-d16549591df34dd89f1b9df91192f3be/run-receipt.json)。
