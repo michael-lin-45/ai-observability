@@ -1929,6 +1929,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1124 00:41 JAVA-02 00:30 到期复核及裁决｜整组回执未齐。A3 初轮预检缺现成 relay adapter；补后 r2 到达合成正例但拒绝 POSITIVE_NEW_ROOT。A1 核 E3DA730A driver 第 63 行的父运行根仍为旧 b744，实际入口及目录存在检查同时残留旧银行根。已给 A3 最小修法，从 D45876E9 冻结清单/argv 统一校验新父子目录并复用到真实和预检入口，b744 仅作历史及负控。保留两次失败原件，00:45 SGT 核修订 driver、实际 CheckOnly、五案拒绝正负控及 PARTIAL 原件。未开服、无现行票，整栈 NOT_RUN。[r2 失败原件](E:/worktree/1101/agent3/java02-single-balance-diagnostic-a3-1123-01/checkonly/a3-04-artifact-rebind-r1/exact-7529-clean-build/composition-f433-a3bank-37217ccd/checkonly/final-outer-driver-37217ccd-r2/synthetic-checkonly.stdout.txt)。
 
+1124 00:51 JAVA-02 00:45 核对及父预检接合修复｜A3 r3 修正遗留 b744；实际 SyntheticTicketCheckOnly 退出 0，五案通过，PARTIAL 仍未作为业务接收。整组 -CheckOnly 退出 1，旧 A1 父入口按原候选状态拒绝 D458。A1 保留旧件，私有新 helper 3CE64846 同时校验 D458 银行、6A23 Tee、09522 接收桥及双方无启动原件。新组合退出 0、旧 Tee 3141 退出 1，0 服务/HTTP。已给 A3 固定路径/SHA 与新增实参，只重绑父预检并复跑组合，01:00 SGT 核整组或具体差额。未签实际运行票，整栈 NOT_RUN。[A1 父预检回执](E:/worktree/1101/agent1/java02-parent-checkonly-37217ccd-1124/receipt.json)。
+
 
 1122 16:14 REASON-02 用户指定 E/1119 凭据复跑｜A1 核 models.wealth-interpret 对应 SenseNova，E 源与此前 D 源的值不同。复用 ui18 48 文件与已有夹具，旧运行和 marker 保留；16:12:33 SGT 签发后一笔合成推荐，出站 1/1、重试 0。SenseNova 仍返回 HTTP 401，银行外层 HTTP 200，Trace 6a5867b42a2f45cb986f22e708bd2c2b 仅证明银行这一笔关联。真实原文、Edge、截图均 NOT_RUN。实核 5 个独占进程已退、7 口空，第二次额度关闭；本机合成 Demo TEST_ONLY 结果有效。下一步核对指定凭据能否访问 token.sensenova.cn 的目标模型，当前记录不足以区分凭据鉴权和模型访问范围。正式净变 0。[运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-d16549591df34dd89f1b9df91192f3be/run-receipt.json)。
 
