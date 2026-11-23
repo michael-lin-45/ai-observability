@@ -1947,6 +1947,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1124 06:40 REASON-DEC-01 R2 内存 SSE 实际绑定核收｜核 05CD9AC4 与 JAR D0199946；精确 1119 Core 的内层 reader 和双参数 parser 实际被 advice 命中，19 字节合成内容绑定同一迭代器。无凭据、空 wrapper 和错误 Core 负控过。探针直接调 StreamAdvice.exit，未调用实际 stream()，无 DONE，receiver 未运行；R1 失败仍保留。A4 单独复用 0F18DF81、R2、A2 2982BBCE 和本机夹具，07:00 SGT 交实际启动计划 no-start 或具体缺项，供应商、银行/平台服务、页面均未运行，无票。[R2 核收回执](E:/worktree/1101/agent4/java02-c215-auth-replay-integrated-1123-01/private/reason02-r5-raw-agent-1119-adapt-20261124/r2-inner-sse-20261124/r2-runtime-bytecode-binding-receipt.json)。
 
+1124 07:00 REASON-DEC-01 本机计划核收及两类 ID 裁决｜A4 交 D86747B3 no-start 计划，列五件冻结输入，未开服务/HTTP。A1 核 R2 源与接收器，OJ_RAW_DEMO_RUN_ID 对应 receiver raw-demo.run-id，是启动前单次合成演示关联键；由当前票新签同值。workflowRunId 由真实业务运行后原件取得，按 trace/modelSpan/invocation 同轮关联，不填进 premain，因混用 ID 而报阻塞撤回。A4 07:20 SGT 核真实 provider-only 夹具入口、两端实际配置和其余票输入；未核齐前无新预留、签票或运行。[A4 原计划](E:/worktree/1101/agent4/java02-c215-auth-replay-integrated-1123-01/private/reason02-r5-raw-agent-1119-adapt-20261124/r2-inner-sse-20261124/no-start-checkonly-20261124-0651SGT/NO_START_PLAN.md)。
+
 1123 19:30 JAVA-02 F433/r9 组合就绪并签单次票｜A3 交 520A3C55 驱动、FF6951B8 合成清单及子入口链，A1 核实包并用新票验证 Tee 实际预检、F433 bridge 工厂和银行 Startup 断言，三个运行根未建、9 口空。签 OUTER-1123-f433-r9-192927（签发清单 628101FB），本轮唯一整栈 19:29:27–19:52:27 SGT，最迟 19:38:27 开始，19:43:27 前至多一笔本机合成余额，19:48:27 前停止。A3 唯一执行/收尾，A2 接收端所有者，岔开执行避免重复启停。余额应为 CNY 41.20；同请求日志/会话/Trace/ACK/冷库逐案留证，缺门按实记，重试/模型/外网/资金/浏览器 0，待实跑原件。[签发清单](E:/worktree/1101/agent1/worktree-migration-1120/java02-logs-diagnostic-parent-1123-01/issued-java02-bank-logs-1123-f433-r9-192927/a1-issuance-manifest.json)。
 
 1123 19:41 JAVA-02 192927 窗口到期未运行｜原 19:38:27 启动截止。执行包装器 19:39:35 核窗退出 1（ISSUED_WINDOW_NOT_RUNNABLE），发生在 driver、凭据和 POST 之前。A1 及 A3 分别核三根未建、9 口空，旧票余时释放并停止复用，原窗 NOT_RUN。[A1 关窗凭据](E:/worktree/1101/agent1/worktree-migration-1120/java02-logs-diagnostic-parent-1123-01/issued-java02-bank-logs-1123-f433-r9-192927/a1-closeout-expired-before-driver.json)。
@@ -2036,6 +2038,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 1124 06:47 JAVA-02 Tee 固定候选冲突已定位｜A3 与 A1 复核 r9 wrapper 0D363558 固定旧请求 79274ADC、计划 837F9BF、旧银行 runner/guard 与旧端口 28397/18897；0542 为请求 55307597、计划 116621A4 及新独立端口，沿用 r9 原封不动会拒绝。F433 JAR SHA 不变；A2 独占新私有 Tee 启动/录制绑定，保摘要和同请求身份校验，交 0542 正向 no-start 及旧请求/错 SHA 拒绝。A3 只接实际父入口。07:00 SGT 核新 Tee 和整组就绪，缺件即释放 07:05–07:20，未签票、无运行。[旧 r9 清单](E:/worktree/1101/agent2/java02-tee-f433-checkonly-1123-01-r9/package-manifest.json) · [0542 依赖锁](E:/worktree/1101/agent3/java02-single-balance-diagnostic-a3-1123-01/checkonly/a3-08-java02-trace-1124-input-bound-r1/dependency-lock.json)。
 
 1124 06:59 JAVA-02 新 Tee 静态绑定核收及接口裁决｜E6CEB5C5 的 15 项锁定引用与新 F433/0542 绑定通过；旧请求/错 SHA 拒绝，实际运行 NOT_RUN。A3 独占实际父入口，按当前签发对象给 A2 starter 显式传银行票、既有 child issuance、detached binding 各路径和 SHA，以及新根、运行/会话/端口；A2 独占 Tee starter 和所属清场。复用既有签发验证，不从票对象猜源或新增授权层。尚无实际 starter、正向整组入口和启动票；07:00 到点裁决原预留，07:20 SGT 核两线实现和无启动回执，不自动延续预留。[静态回执](E:/worktree/1101/agent2/java02-tee-f433-input-bound-1124-r1/checkonly/private-binding-manifest.json)。
+
+1124 07:00 JAVA-02 冻结未齐，释放 07:05–07:20｜到点 A2 仅静态绑定，A3 实际父接口正修改，未见可调用 F433 Tee starter／所属清场和整组正向无启动。05:42 私有运行根仍未创建，未签票，未启动，历史 0234 保持 PARTIAL。A2 交 starter，A3 接入并做整组预检，07:20 SGT 复核；齐后才另排。
 
 
 1122 16:14 REASON-02 用户指定 E/1119 凭据复跑｜A1 核 models.wealth-interpret 对应 SenseNova，E 源与此前 D 源的值不同。复用 ui18 48 文件与已有夹具，旧运行和 marker 保留；16:12:33 SGT 签发后一笔合成推荐，出站 1/1、重试 0。SenseNova 仍返回 HTTP 401，银行外层 HTTP 200，Trace 6a5867b42a2f45cb986f22e708bd2c2b 仅证明银行这一笔关联。真实原文、Edge、截图均 NOT_RUN。实核 5 个独占进程已退、7 口空，第二次额度关闭；本机合成 Demo TEST_ONLY 结果有效。下一步核对指定凭据能否访问 token.sensenova.cn 的目标模型，当前记录不足以区分凭据鉴权和模型访问范围。正式净变 0。[运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-d16549591df34dd89f1b9df91192f3be/run-receipt.json)。
@@ -2825,6 +2829,8 @@ A4 EOF派生 `af0f5e2d` 已交3个定向用例actual exit 0，实际EOF按bool/n
 1124 05:31 JAVA-02 05:40–05:55 SGT 条件预留已释放｜实际入口、隔离绑定和 CheckOnly 在 05:30 冻结点未齐，未签启动。A3 05:45 核候选后另排。
 
 1124 06:40 JAVA-02 Trace 补验条件预留｜07:05–07:20 SGT，07:00 冻结，07:10 前启动，07:20 清场。A3 执行/采集/清场，A2 独核原件，A1 核票。复用 F433/r9、Bank R2、Collector V2；拟独占端口 18921–18926、28421–28423，06:40 均空，新私有 E 根未建。当前缺实际 Tee 接线及正向 no-start，未签票，到期不齐释放。仅一笔合成本机只读余额，零重试、资金、模型、浏览器、外部调用。Before 不就绪不得 POST；实际余额、同请求 Source8/ACK、drain、同 Trace 收/导计数与原件、进程清场有任一不符即按实记失败或缺源，不回签 0234。
+
+1124 07:00 JAVA-02 07:05–07:20 预留释放｜缺可调用的 F433 Tee 与父入口整组正向无启动回执，未签票、未启动。A2/A3 07:20 SGT 复核后按候选就绪另排。
 
 1119 当前检查点：01:35 A1已提前核到H02私有提交与终版定向日志，同请求银行到平台原件仍缺。01:45 A4缺件说明已收。02:00 OkHttp发布来源已提前核齐。01:51 A3交H02两项具体缺件。02:05 A1已完成H02历史制品源码内容复核。02:20 Maven testCompile归档已提前收，A1已裁定Workflow既有测试的Netty依赖修复。02:25 typed-time DTO来源已提前接收。02:40 H02准入核对提前收到，定位银行同请求序列化缺口。02:50 A4的POM预检到件，受j2objc缺件未跑。A1原件已补备，02:57已实收重试指标组件通过、Trace测试运行错误。02:58已收H02冻结SDK开关缺口。03:30 A4两类测试依赖复验已提前收件，独占提交6a207a4d可复用。03:35 H02未验完，03:40同请求投影回归1项失败。03:44 H02私有定向8/8原件已收。03:55候选源/制品/装载封件未齐，04:15 A3交隔离候选已提前收到。04:25已收-02定向8/8和精确配置。04:30 A1完成源文件单写接收7ae2c5fa，释放窗口。04:50 A1核A3生产者准备；05:05核冻结截止。05:05 H02银行包已冻结，收件端和测试授权隔离缺件，释放05:15–05:35原预留。05:30接收路线已提前收到。05:40后端制品与银行单请求清单已核；发现干净schema无H02注册，为新私有H2补一个系统/生产者的初始化输入，未执行。05:55–06:20旧预留释放；06:00 A2/A1核私有完整启动与收尾再排两端窗口。正式窗口继续等实际前置和新启动票。
 
