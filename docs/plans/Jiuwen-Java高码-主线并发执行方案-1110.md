@@ -1946,6 +1946,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1124 19:18 H02 闭包裁决｜A4 核现用 adapter 0.1.4 字节码与 runtime-bank-compat 源 5f0de182 对应，deadStepSweeper 依赖 StepJournal；bank common 的旧 RerankerConfig FQN 与 1119 Core 不兼容。A1 查 Root 实际 Core 0.1.17-bank-http-exchange-1120-04 内有 StepJournal 和 foundation.store.base_reranker.RerankerConfig，两类源已对齐到一个版本。裁定 A4 在 H02 私有候选将 bank-demo-common 消费侧最小迁移至新 API，逐调用核语义，保持现行 Root、Core、adapter、emitter。先做编译及真实 Boot/启用 Bean 离线自测，不修改共享代码、不启服；19:35 SGT 核实质结果。完整原生运行仍 BLOCKED/NOT_RUN，无新票。
 
+1124 21:10 H02 消费侧适配进度｜A4 私有编译、Spring Binder、真实 Intent bean factory、当前 Root adapter 装配及 maxRetries=0 到 1 的旧语义对照自报通过。现行 Core 保留，修复落在 bank common 两个生产类；两份使用旧 Reranker 类型的测试源码仍需在同批对齐。A4 21:25 SGT 交私有差分、定向原件和单版本理财叶装配清单，A1 据此核是否具备后续独立窗。无启动票，H02 原生 OTLP 字段 NOT_RUN。
+
 1124 00:57 REASON-DEC-01 真实模型 thinking 供应商探针｜按用户在思维链会话的本轮指令，一次合成短提示直连 sensesnova-6.8-flash-lite，stream=true、enable_thinking=true，HTTP 200、SSE DONE、finish=stop。choices[0].delta.reasoning 实得 3 个非空片段，19 字符/43 UTF-8 字节；正文 1 片段/2 字符，原文未落盘。A1 核回执 SHA D6204D6C。仅供应商直连探针 PASS；银行 SDK 对该返回字段的实际映射、平台同 Trace 入库及页面均 NOT_RUN。复用该字段形状做离线 SDK 验证，已完成的供应商探针不重复执行，既有 H02 合成运行及正常关闭 PARTIAL 照录。[直连探针回执](E:/worktree/1101/codex-private/openjiuwen-real-thinking-20261124/sensenova-thinking-direct-20261123T165727Z.json)。
 
 1124 09:41 REASON-DEC-01 凭据事件｜思维链报告在诊断检索时将商汤 API 密钥输出到工具记录。按已暴露处理，暂停使用该凭据的外部模型调用。A1 通知用户在商汤控制台撤销并重新签发、更新本地配置；轮换结果待确认。保留无密钥状态记录，不抄写凭据或引用包含其值的输出。1119 H02 离线适配和使用独立本机测试凭据的合成采集可继续；正式运行状态无变化。
@@ -2185,6 +2187,10 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 1124 18:22 JAVA-02 0542 18:20 检查点｜A3 新 run/session 草案到件，草案内部一致性通过。A1 给出待签 bank/outer ID，无启动授权；TEE 根按正式守卫用 parent/tee。A2 已接手当前 F433 绑定缺件，A3 继续离线整理，18:35 SGT 核同身份接收件和真实无启动预检。当前无新窗口票。 [私有待签输入](E:/worktree/1101/agent3/java02-0542-reissue-prep-1124-02)
 
 1124 18:44 JAVA-02 0542 F433 r3 接收端核收｜A2 静态实际 exit 0，A1 核 D7F62E5A binding、504E126F package、E8EBA1D4 原件，绑定 4C21EA83 当前拟运行身份、F1857231 TraceDrain、九端口及四个隔离路径；未签发、未启、未发请求。A3 按固定 SHA 接 ParentRun 并交完整待签组合，18:53 SGT 核；依赖现有银行/平台制品。 [接收端原件](E:/worktree/1101/agent2/java02-tee-f433-ticket-bound-0542-1124-r3/checkonly/r3-static-binding-no-start-receipt.json)
+
+1124 21:08 JAVA-02 4C21EA83 核收并签票｜A3 ParentRun BindingNoStart 实际 exit 0，四项绑定及错误票拒绝通过；接收端 F433 r3 现行 package 4EEC7685、adapter F3591DE5、binding D7F62E5A。旧 E8EBA1D4 原件已被覆盖，仅保留历史标识，新增 check-only 复跑 401B906E。首轮 1305 结果保留。新票 F497A0AA 仅限 21:25–21:55 SGT 本机只读诊断，21:20 冻结，21:34 启动截止、21:43 POST 截止、21:50 收尾。A3 独立启动和清场，A2 之后只核同轮原件。身份/端口/预检失败即停；最多一笔 41.20 合成余额，同请求响应、Trace/log、转发 ACK、关闭库关联与清场分别判定；缺任一原件记相应未通过，模型/外网/资金/浏览器/重试均 0。此刻实跑 NOT_RUN。 [启动票清单](E:/worktree/1101/agent1/java02-0542-issued-1124-4c21ea83/a1-issuance-manifest.json) · [父组合离线回执](E:/worktree/1101/agent3/java02-0542-reissue-prep-1124-02/evidence/binding-no-start-0542-4c21ea83.json)
+
+1124 21:10 B7-46 A3 组件收件｜定向 4/4 和余额等 31/31 均 exit 0，回执的主线 HEAD 字段均为 D 检查点 7ae2c5fa。按私有组件证据收存，待核用例涉及源码和 E:/1119 现行候选的同源范围；真实银行运行 NOT_RUN，正式 PARTIAL。 [31 项原件](E:/worktree/1101/agent3/b7-46-current-mainline-runonly-1124-04/workflow-bank-balance-currency-regression-receipt.json)
 
 1124 18:22 JAVA-02 平台定向测试核收｜A2 复用 1119 平台，修正 OTLP protobuf 测试三处 Mockito 桩为实际三参数重载；生产代码未改。私有 Maven exit 0，A1 独核 8 份 XML 76/76；A2 前端 Vitest exit 0，7 文件 111 项。共享三处 diff 归 A2，文件 SHA 与已测件一致，由 A1 单写接收。真实同轮银行/Collector/全 ACK→冷读 API→页面仍 WAITING_SOURCE / NOT_RUN，认证账号来源另列。 [平台原件](E:/worktree/1101/agent2/java02-platform-intake-query-page-1124-01/JAVA02-platform-receipt-1124.md)
 
@@ -2954,6 +2960,8 @@ A4 EOF派生 `af0f5e2d` 已交3个定向用例actual exit 0，实际EOF按bool/n
 此前10:35源包预留因A1未来路径及新peer契约缺件释放，不记SUT FAIL；A3新一致源/Prepare检查点10:50，A2最终独立peer检查点11:00。未完成时登记实际原因，不能自动滑期或凭静态测试签真实运行PASS。D89保持PARTIAL、formalDelta=0。
 
 ## 1111 具名验收排期
+
+1124 JAVA-02 4C21EA83｜21:25–21:55 SGT 已签 F497A0AA，21:20 冻结，A3 唯一执行/清场，A2 随后独核。21:34 启动截止、21:43 最多一笔、21:50 停止。PreflightOnly 成功后方可由 owner controller 运行；只读余额 41.20、同请求信号与 ACK、关闭库关联、清场分判。真实模型、外网、资金、浏览器与重试预算 0。当前 NOT_RUN。
 
 1124 JAVA-02｜01:22 SGT A1 核新会话七件票链和三处实际无启动预检。01:25–01:53 仅预留，A3 执行/收尾，A4 独读关闭库，A1 复核。若发票，01:32 前起、01:44 前一笔合成余额、01:48 停止；期望 41.20、同轮 SSE/session、日志原件与 ACK、Trace、已闭库查询及 9 口清空，按实物逐项记录。来源不齐、端口冲突、前置身份失败或缺启动票即停，真实模型/外网/资金/浏览器/重试 0。
 
