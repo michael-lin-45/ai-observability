@@ -1913,6 +1913,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1124 09:41 REASON-DEC-01 凭据事件｜思维链报告在诊断检索时将商汤 API 密钥输出到工具记录。按已暴露处理，暂停使用该凭据的外部模型调用。A1 通知用户在商汤控制台撤销并重新签发、更新本地配置；轮换结果待确认。保留无密钥状态记录，不抄写凭据或引用包含其值的输出。1119 H02 离线适配和使用独立本机测试凭据的合成采集可继续；正式运行状态无变化。
 
+1124 12:15 REASON-DEC-01 凭据事件追加｜思维链最终回报在离线委托期间 12:06:11 SGT 新发一次商汤请求，轮换未获确认；报告仅给计数及脱敏摘要 SHA 1FFD3D8B，未在这里记录凭据或原文。该调用超出本轮离线范围，不能作为交付通过。A1 停止对该聊天自动下发新任务，外部调用继续停用，用户需撤销旧密钥并在本机替换。H02 已收离线最小补丁，仍可用无外部凭据的私有路径推进。
+
 1124 02:15 REASON-DEC-01 1119 固定 Core 复用核对｜A1 从现行银行 82C9 内嵌条目独核 0994D78C，与 E:/jw1120-core 的 0.1.17-bank-http-exchange-1120-04 JAR 同 SHA，源码 HEAD d7ca958f 与锁一致。定向 javap 退出 0，OpenAIModelClient 的流式 delta 调用 reasoningContentFrom，方法同时识别 reasoning_content 与 reasoning；当前未核理财候选选用同一 ModelClient 或 SDK 的真实解析。已交思维链只读锁定它的候选闭包并针对观察到的字段形状做最小离线 SSE，按需复用已有件，不重复供应商调用或启动服务。02:32 SGT 核原件与如有的最小接线缺口，SDK/平台/页面仍 NOT_RUN。[现行 Core 字节码核对](E:/worktree/1101/agent1/reason-core-reference-1124/receipt.json)。
 
 1124 02:32 REASON-DEC-01 固定 Core 本地 SSE 通过｜思维链证实际财富候选 82C9 内嵌 0994D78C，WorkflowModelFactory 使用 OpenAI client，只配置 modelName。A1 回核 F2DCA379 回执，Core 单模块实际 classpath 的本地合成 SSE 编译/Java 退出 0，一次回环请求同时保留 delta.reasoning 和正文，结束 stop。只收 Core 流式解析组件门，完整 Boot 运行闭包、银行 thinking 开关、平台入库和浏览器仍待。已交思维链在私有副本只给理财推荐接默认关闭的显式开关，复用现有 ModelRequestConfig，验证实际序列化及其他角色默认关闭。03:00 SGT 核源码和定向原件，供应商探针不重跑，无整栈启动。[Core 合成 SSE 回执](E:/worktree/1101/codex-private/openjiuwen-real-thinking-20261124/core-synthetic-sse-20261124-023037/receipt.json)。
@@ -1982,6 +1984,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 1124 11:41 REASON-DEC-01 第二次本机窗关窗｜A4 实际启动 provider，收到监听事件；Collector 后续启动并报告健康 200，说明默认监听与环境槽已越过首次阻塞。A4 报接收端和银行启动命令被执行工具策略拒绝，11:36 截止零银行/夹具 POST、零源上报。A1 11:41 核本窗五口及匹配进程为空，释放时段。业务、同 Trace 上报与页面均 NOT_RUN，A4 补拒绝类别和关窗原件后再定合规启动路径。
 
 1124 11:48 REASON-DEC-01 关窗原件核收｜A4 回执 F371C948：仅 provider 和 Collector 实际启动，后者本机 health GET 200；工具以 blocked by policy 拒绝组合后台启动/探测与临时凭据注入启动 A2/Bank，未提供更细规则。该次零 Bank/provider/R2 POST，Collector Ctrl+C 后 exit 1，provider 结束码未采集，五口已清，claim 及私有运行根保留。需已有获准的同范围启动入口和新票再排；未授权任何新请求。[关闭回执](E:/worktree/1101/agent4/java02-c215-auth-replay-integrated-1123-01/private/reason02-r5-raw-agent-1119-adapt-20261124/r2-inner-sse-20261124/no-start-checkonly-20261124-0651SGT/a4-private/ready-no-start-20261124-1015-collector-reconciled/runs/a4-wealth-local-synthetic-20261124-01/window-closeout-1124-1125.json)。
+
+1124 12:15 REASON-DEC-01 已知启动入口复核｜A4 只读查过当前票的固定入口、历史 backend 启动和 R5 无启动回执。没有能证明同一 receiver／Bank 与两组临时值合同已获工具接受的启动入口。当前维持工具策略阻塞，无新窗。
 
 1123 19:30 JAVA-02 F433/r9 组合就绪并签单次票｜A3 交 520A3C55 驱动、FF6951B8 合成清单及子入口链，A1 核实包并用新票验证 Tee 实际预检、F433 bridge 工厂和银行 Startup 断言，三个运行根未建、9 口空。签 OUTER-1123-f433-r9-192927（签发清单 628101FB），本轮唯一整栈 19:29:27–19:52:27 SGT，最迟 19:38:27 开始，19:43:27 前至多一笔本机合成余额，19:48:27 前停止。A3 唯一执行/收尾，A2 接收端所有者，岔开执行避免重复启停。余额应为 CNY 41.20；同请求日志/会话/Trace/ACK/冷库逐案留证，缺门按实记，重试/模型/外网/资金/浏览器 0，待实跑原件。[签发清单](E:/worktree/1101/agent1/worktree-migration-1120/java02-logs-diagnostic-parent-1123-01/issued-java02-bank-logs-1123-f433-r9-192927/a1-issuance-manifest.json)。
 
@@ -2110,6 +2114,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 1124 11:48 JAVA-02 0542 已预先调用等待入口｜A3 对 AE9839C1 已实际用单次 -WaitForWindowStart 调用，工具会话 86143 仍运行。11:55 SGT 前只有等待控制器，PreflightOnly、服务、银行请求和原件仍按 NOT_RUN；按签发窗口核实际状态。
 
 1124 12:00 JAVA-02 0542 实际预检失败并关窗｜A3 等待入口在 11:55 SGT 唤醒，21/21 引用通过，实际 PreflightOnly exit 1，未进入 Run，三根未建、九口空。A1 核收[预检回执](E:/worktree/1101/agent3/java02-0542-run-owner-1124-01/A1-JAVA02-OUTER-1124-1155-0542/preflight-execution.json) 58CB1580 与结束回执 03697929；本次未保留 preflight 失败标签。静读确定一处必拒逻辑：银行守卫回传 D68B61F7（脚本 SHA），ParentRun 对照 55307597（请求体 SHA）。A3 12:15 SGT 交最小候选修正，用已校验计划的 request.bodySha256 验正文，脚本 SHA 独立验，并保安全预检标签。原票释放，银行、ACK/Trace、认证页均 NOT_RUN。
+
+1124 12:15 JAVA-02 0542 修正核到装载缺件｜A3 交私有 ParentRun 8DF9A2A5 / controller 53BA372B 和离线回执 D0DA7367，guard/正文 SHA 独立比对的正负控通过。A1 核新 ParentRun 位于新目录但相对引用原 source/lifecycle/relay/回执未随，同候选直接运行会先缺件。A3 12:22 SGT 把固定依赖保留在原位置并交哈希绑定，无需重建银行或 Tee。条件预留 12:40–13:10 SGT，12:30 冻结；修正含实际路径验证才签，当前真实 NOT_RUN。
 
 
 1122 16:14 REASON-02 用户指定 E/1119 凭据复跑｜A1 核 models.wealth-interpret 对应 SenseNova，E 源与此前 D 源的值不同。复用 ui18 48 文件与已有夹具，旧运行和 marker 保留；16:12:33 SGT 签发后一笔合成推荐，出站 1/1、重试 0。SenseNova 仍返回 HTTP 401，银行外层 HTTP 200，Trace 6a5867b42a2f45cb986f22e708bd2c2b 仅证明银行这一笔关联。真实原文、Edge、截图均 NOT_RUN。实核 5 个独占进程已退、7 口空，第二次额度关闭；本机合成 Demo TEST_ONLY 结果有效。下一步核对指定凭据能否访问 token.sensenova.cn 的目标模型，当前记录不足以区分凭据鉴权和模型访问范围。正式净变 0。[运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-d16549591df34dd89f1b9df91192f3be/run-receipt.json)。
