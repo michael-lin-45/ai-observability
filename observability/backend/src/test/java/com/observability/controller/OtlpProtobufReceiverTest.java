@@ -35,7 +35,7 @@ class OtlpProtobufReceiverTest {
 
     @BeforeEach void setup() {
         ingest = mock(NormalizedOtlpIngest.class);
-        when(ingest.ingest(anyString(), any())).thenAnswer(call -> Map.of("parsed",
+        when(ingest.ingest(anyString(), any(), isNull())).thenAnswer(call -> Map.of("parsed",
                 switch ((String) call.getArgument(0)) { case "logs" -> 1; case "metrics" -> 4; default -> 2; },
                 "accepted", switch ((String) call.getArgument(0)) { case "logs" -> 1; case "metrics" -> 4; default -> 2; },
                 "quarantined", 0));
@@ -70,7 +70,7 @@ class OtlpProtobufReceiverTest {
     }
 
     @Test void unexpectedPipelineFailureIsNotAFalseSuccessfulExportOrJsonWrapper() throws Exception {
-        when(ingest.ingest(anyString(), any())).thenThrow(new IllegalStateException("must not expose source details"));
+        when(ingest.ingest(anyString(), any(), isNull())).thenThrow(new IllegalStateException("must not expose source details"));
         byte[] input = Files.readAllBytes(Path.of("../../test/observability/fixtures/otlp-dual/traces.otlp.pb"));
         byte[] error = mvc.perform(post("/v1/traces").contentType("application/x-protobuf").content(input))
                 .andExpect(status().isInternalServerError()).andExpect(content().contentType("application/x-protobuf"))
@@ -111,7 +111,7 @@ class OtlpProtobufReceiverTest {
 
     @ParameterizedTest @CsvSource({"traces,2", "logs,1", "metrics,4"})
     void rejectedItemsReturnOfficialPartialSuccessInsteadOfAnEmptySuccess(String signal, long expected) throws Exception {
-        when(ingest.ingest(anyString(), any())).thenReturn(Map.of("parsed", 0, "accepted", 0, "quarantined", expected));
+        when(ingest.ingest(anyString(), any(), isNull())).thenReturn(Map.of("parsed", 0, "accepted", 0, "quarantined", expected));
         byte[] input = Files.readAllBytes(Path.of("../../test/observability/fixtures/otlp-dual/"+signal+".otlp.pb"));
         byte[] response = mvc.perform(post("/v1/"+signal).contentType("application/x-protobuf").content(input))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
