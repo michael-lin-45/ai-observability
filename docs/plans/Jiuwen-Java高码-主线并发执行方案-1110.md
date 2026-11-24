@@ -18,6 +18,8 @@
 
 **1125 构建和配置收敛。** 本阶段 A2、A3 均使用 canonical 1119 工作树里的锁定 POM，在各自代码域实施；先对齐已交付私有差分并保留其他在途改动。复用现有 Maven 仓和制品来源，不为每轮新建工作树、私仓或复制整仓；同一模块输出单写串行。上游 bank-demo-common 编译仍锁 0.1.16，workflow-bank 直接锁 0.1.17-bank-http-exchange-1120-04，两套精确坐标的 JAR/POM 已在本机核到。用户指定以本工作树 `src/main/resources/application.yml` 和 `config/application-local.yml` 提供真实模型与 Embedding；两组字段均已核到，按当前配置进行受控业务验收，已证实暴露的具体凭据继续排除。
 
+**1125 Jiuwen 日常构建收敛。** A3 在同一 1119 源树用 `workflow-bank/pom.xml` 做定向单模块验证，复用 `E:/worktree/1101/agent3/java06-art-1120/m2` 内 `bank-acceptance-demo-common:0.1.2`（JAR `10a7301b`，与已验银行包内 20 个文件条目内容全同）。1119 定制制品库 `E:/worktree/1101/jiuwen-upgrade-inputs-1120/repository` 作第一只读尾仓，标准用户 Maven 仓补普通依赖，禁止以同坐标异制品覆盖公共库。标准用户仓和 1125 私有仓的同坐标分别有 4 个和 1 个类文件与冻结包不同。上游公共库源码变化时才单独走 reactor 验证；工作流最终打包核同坐标 Core 只保留锁定 `0.1.17-bank-http-exchange-1120-04`（已验冻结包实测只有该版本）。本次单模块构建以 A3 实际命令和回执接收。
+
 当前简要状态：JAVA-03优先补实际MetricData，A4复用已证SDK retry轨，A2并行补推荐RAW既有POST/NDJSON写出组件。推荐银行基线、memory-starter、launcher夹具、Trace UI/ACL组件已核收。真实浏览器、实际RAW批准与候选注册仍未进入运行，正式净变化0。
 
 1118 用户裁决：本周转账成功笔数以实际转账 tool/Skill/目标接口声明的成功结果统计；只取既有协议结果和稳定操作身份，按结果返回时间归入原平台周期并去重。无需等待交易结算源。A3先核原返回映射和可复用测试，A2负责平台统计及验收，A1单写接收；本裁决不影响现有真实运行票及D89原可靠性口径。
