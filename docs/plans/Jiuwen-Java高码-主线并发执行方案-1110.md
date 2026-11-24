@@ -1905,6 +1905,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1123 H02 执行方收尾原件核收｜报告和复核 JSON 的 SHA 已核。确认单笔网关源与镜像同序，双方 HTTP 200。六进程尽退、19 口释放；终止期间五个子进程退出码 1、Redis 0，正常关闭单门 PARTIAL。H02 原始字段门同前，旧票已消费，不重跑。[执行方报告](E:/worktree/1101/agent1/h02-resource-scope-1123-02/r6-source-backport-1123-01/two-carrier-candidates-stored/r6-run-checkonly-stored-1123-01/h02-single-run-acceptance.md)。
 
+1124 10:34 H02 1119 私有发射器核收｜思维链完成三个改动类 javac exit 0、直调现有 exporter 测试方法 exit 0（非 Surefire）、双载体静态嵌入与 CRC 核验。新 emitter 33FBFE2A，Root 411272AF、理财叶 BE4470B0；Java-06 outbox/capture 类字节保持。Maven clean package 因离线依赖缺件 BLOCKED，动态装载、OTLP、平台展示和主线接收仍 NOT_RUN。思维链 10:50 SGT 交最小源码差分、复用发行依赖的复建结果及两载体有效配置入口。仅离线，不使用商用凭据。[私有原件](E:/worktree/1101/codex-private/openjiuwen-real-thinking-20261124/emitter-h02-1119-r1/README.md)。
+
 1124 00:57 REASON-DEC-01 真实模型 thinking 供应商探针｜按用户在思维链会话的本轮指令，一次合成短提示直连 sensesnova-6.8-flash-lite，stream=true、enable_thinking=true，HTTP 200、SSE DONE、finish=stop。choices[0].delta.reasoning 实得 3 个非空片段，19 字符/43 UTF-8 字节；正文 1 片段/2 字符，原文未落盘。A1 核回执 SHA D6204D6C。仅供应商直连探针 PASS；银行 SDK 对该返回字段的实际映射、平台同 Trace 入库及页面均 NOT_RUN。复用该字段形状做离线 SDK 验证，已完成的供应商探针不重复执行，既有 H02 合成运行及正常关闭 PARTIAL 照录。[直连探针回执](E:/worktree/1101/codex-private/openjiuwen-real-thinking-20261124/sensenova-thinking-direct-20261123T165727Z.json)。
 
 1124 09:41 REASON-DEC-01 凭据事件｜思维链报告在诊断检索时将商汤 API 密钥输出到工具记录。按已暴露处理，暂停使用该凭据的外部模型调用。A1 通知用户在商汤控制台撤销并重新签发、更新本地配置；轮换结果待确认。保留无密钥状态记录，不抄写凭据或引用包含其值的输出。1119 H02 离线适配和使用独立本机测试凭据的合成采集可继续；正式运行状态无变化。
@@ -1968,6 +1970,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 1124 09:54 REASON-DEC-01 采集首窗重新签发｜A4 已确认负责。09:50 旧预留缺正式票与本窗内存引用，10:00–10:20 SGT 已释放。A1 核最终包 EA71DCC3、计划和 runner、11 件引用 SHA、私有根未建、五口未占，于 09:54:25 签[当轮本机合成单次票](E:/worktree/1101/agent1/reason-dec01-capture-1124/capture-ticket-1124-1005.json) 36C228A7。新窗口 10:05–10:25 SGT，10:09 前启、10:16 前业务、10:19 测试凭据失效、10:25 清场。A4 执行并收尾，A1 复核。限一次只读理财 POST、一次工具、两次本机夹具、一次 R2 自动源上报；前置失败零业务请求，超预算、缺同 Trace/modelSpan 原件或清场按实记。两组本机测试值仅在本窗子进程内存配对注入。真实模型、外网、重试、资金、认证读和浏览器均零。尚未执行。
 
 1124 10:13 REASON-DEC-01 采集窗在业务前关闭｜A4 实际只启动本机 provider。核到 Collector 配置仍含未列入票的内部 Prometheus 监听，gRPC/证据变量与启动文档不一致，因此未启动 Collector、接收端或银行。A1 核[provider 摘要](E:/worktree/1101/agent4/java02-c215-auth-replay-integrated-1123-01/private/reason02-r5-raw-agent-1119-adapt-20261124/r2-inner-sse-20261124/no-start-checkonly-20261124-0651SGT/a4-private/ready-no-start-20261124-0900SGT/runs/a4-wealth-local-synthetic-20261124-01/provider-run-summary.json) 908F2778：NO_PROVIDER_REQUEST、TOTAL_TIMEOUT、0 请求、server_closed=true；五口无监听。该票关窗并释放，银行、R2 上报、Trace、认证读、浏览器均 NOT_RUN。A4 复用同一制品，去除不必要的内部监听或明确绑定实际端口，同步环境槽和私有清单，通过固定 binary 的静态 validate 后 10:25 SGT 核收。保留原现场，不重用本票。
+
+1124 10:34 REASON-DEC-01 Collector 修正再核｜A4 10:27 交私有 B694BA67，0.156.0 validate exit 0、对齐 A4 环境槽；A1 用固定 binary print-config 发现省略 readers 会补 localhost:8888 默认 Prometheus。临时仅用于解析的 level=none / readers=[] 参数实际 exit 0，解析后读器为空，保留 58233/58237 与 file/traces。A4 10:50 SGT 把显式禁用落进下一私有配置和包清单，并留同一 binary 的有效配置证据。旧窗关窗回执 3E71928C 只证 provider 尝试与五口释放，银行、上报和原始 Trace 均 NOT_RUN。未排下一窗。
 
 1123 19:30 JAVA-02 F433/r9 组合就绪并签单次票｜A3 交 520A3C55 驱动、FF6951B8 合成清单及子入口链，A1 核实包并用新票验证 Tee 实际预检、F433 bridge 工厂和银行 Startup 断言，三个运行根未建、9 口空。签 OUTER-1123-f433-r9-192927（签发清单 628101FB），本轮唯一整栈 19:29:27–19:52:27 SGT，最迟 19:38:27 开始，19:43:27 前至多一笔本机合成余额，19:48:27 前停止。A3 唯一执行/收尾，A2 接收端所有者，岔开执行避免重复启停。余额应为 CNY 41.20；同请求日志/会话/Trace/ACK/冷库逐案留证，缺门按实记，重试/模型/外网/资金/浏览器 0，待实跑原件。[签发清单](E:/worktree/1101/agent1/worktree-migration-1120/java02-logs-diagnostic-parent-1123-01/issued-java02-bank-logs-1123-f433-r9-192927/a1-issuance-manifest.json)。
 
