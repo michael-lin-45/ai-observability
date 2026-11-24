@@ -2055,6 +2055,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1124 08:05 JAVA-02 会话中继授权裁决｜当前 0542 尚无 18922→28421 可调用中继。沿用 0234 从属 relay grant/issuance，当前父、银行、F433 子票、child issuance、detached 的身份/SHA 与运行根交叉绑定。银行入站取当前 bank sessionRelay 引用，平台出站取同一父授权下 F433 child platformIngest 引用，均仅进程内传递。中继限定 loopback POST /api/v1/sessions/events、最多 1 入站/1 转发、有界清场，不增加独立 relay 子票。A3 独占新适配及父入口，08:20 SGT 交静态/无启动原件或精确缺件；原 08:05 未齐，未签票、未开服。[0234 合同样本](E:/worktree/1101/agent1/java02-issued-input-staging-1124-0234-f433-37217ccd/relay-grant-issuance.json)。
 
+1124 08:20 JAVA-02 F433／中继装配预检核收｜A3 的 relay 5D4CF0F0、父驱动 2A47D103 及 C88A060F 均核 SHA，BindingNoStart exit 0，当前端口/组件匹配，未授权 platform child、错 relay child/端口和缺 grant 均拒绝，启动/HTTP/余额均 0。实际 Run 仍未消费 platform 启停和中继 grant，签票并不能补该代码缺口。A3 08:35 SGT 在同一实际 Run 接上现成 F433/Redis/relay 的启动、就绪、所属清场，交同编排无启动演练或单一剩件；A1 待入口冻结才按既有合同签发。现无预留、无签票、实机 NOT_RUN。[装配回执](E:/worktree/1101/agent3/java02-single-balance-diagnostic-a3-1123-01/checkonly/a3-09-parent-lifecycle-r1/evidence/binding-no-start-bns-0542-platform.json)。
+
 
 1122 16:14 REASON-02 用户指定 E/1119 凭据复跑｜A1 核 models.wealth-interpret 对应 SenseNova，E 源与此前 D 源的值不同。复用 ui18 48 文件与已有夹具，旧运行和 marker 保留；16:12:33 SGT 签发后一笔合成推荐，出站 1/1、重试 0。SenseNova 仍返回 HTTP 401，银行外层 HTTP 200，Trace 6a5867b42a2f45cb986f22e708bd2c2b 仅证明银行这一笔关联。真实原文、Edge、截图均 NOT_RUN。实核 5 个独占进程已退、7 口空，第二次额度关闭；本机合成 Demo TEST_ONLY 结果有效。下一步核对指定凭据能否访问 token.sensenova.cn 的目标模型，当前记录不足以区分凭据鉴权和模型访问范围。正式净变 0。[运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-d16549591df34dd89f1b9df91192f3be/run-receipt.json)。
 
