@@ -2065,6 +2065,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1124 08:45 JAVA-02 历史读窗口冻结未齐，余额独立待核｜A2 已复制 902EA043 冷库，检查点仍缺最终浏览器启动编排/前端 SHA、账号引用和当前日志授权，后端拟从 F433 改 9E06 亦需同库验证边界。08:50–09:05 释放，未签票，A2 09:00 核私有克隆现有账号/范围及实际预检，不新增授权。A3 的 08:35 核点迟交实际 Run 1C04BB0B，已接 F433 启动及 relay grant；C8C3F2A1 同函数两项模拟不可就绪均零 bank POST 并清场。冻结仍缺同入口全就绪正向无启动、最终参数/SHA 与当前 A1 签发预检。09:00 冻结核齐后，0542 09:08–09:28 条件预留，尚无签票。[余额无启动原件](E:/worktree/1101/agent3/java02-single-balance-diagnostic-a3-1123-01/checkonly/a3-09-parent-lifecycle-r1/evidence/runtime-orchestration-fake-no-start-20261124.json)。
 
+1124 08:59 JAVA-02 0234 历史读最终 no-start 核收｜A2 回执 482465B6、候选 99FD0414。H2 源及私有副本 902EA043 守恒，只读 metadata exit 0；前端私有 build exit 0，48 项输出，拟 9E06 静态比对。库仅见一个必须改密的账号，页面会转 /change-password，未找到既有可用凭据引用。因此该窗继续 RELEASED，账号源 WAITING_SOURCE、认证 API/浏览器 NOT_RUN；有已批准可用引用才重排，不循环找源、不改历史 H2 或授权，也不挡 0542。[最终回执](E:/worktree/1101/agent2/java02-logs-auth-readonly-1124-01/no-start-window-2026-11-24.json)。
+
 
 1122 16:14 REASON-02 用户指定 E/1119 凭据复跑｜A1 核 models.wealth-interpret 对应 SenseNova，E 源与此前 D 源的值不同。复用 ui18 48 文件与已有夹具，旧运行和 marker 保留；16:12:33 SGT 签发后一笔合成推荐，出站 1/1、重试 0。SenseNova 仍返回 HTTP 401，银行外层 HTTP 200，Trace 6a5867b42a2f45cb986f22e708bd2c2b 仅证明银行这一笔关联。真实原文、Edge、截图均 NOT_RUN。实核 5 个独占进程已退、7 口空，第二次额度关闭；本机合成 Demo TEST_ONLY 结果有效。下一步核对指定凭据能否访问 token.sensenova.cn 的目标模型，当前记录不足以区分凭据鉴权和模型访问范围。正式净变 0。[运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-d16549591df34dd89f1b9df91192f3be/run-receipt.json)。
 
