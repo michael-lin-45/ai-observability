@@ -2190,6 +2190,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1124 21:08 JAVA-02 4C21EA83 核收并签票｜A3 ParentRun BindingNoStart 实际 exit 0，四项绑定及错误票拒绝通过；接收端 F433 r3 现行 package 4EEC7685、adapter F3591DE5、binding D7F62E5A。旧 E8EBA1D4 原件已被覆盖，仅保留历史标识，新增 check-only 复跑 401B906E。首轮 1305 结果保留。新票 F497A0AA 仅限 21:25–21:55 SGT 本机只读诊断，21:20 冻结，21:34 启动截止、21:43 POST 截止、21:50 收尾。A3 独立启动和清场，A2 之后只核同轮原件。身份/端口/预检失败即停；最多一笔 41.20 合成余额，同请求响应、Trace/log、转发 ACK、关闭库关联与清场分别判定；缺任一原件记相应未通过，模型/外网/资金/浏览器/重试均 0。此刻实跑 NOT_RUN。 [启动票清单](E:/worktree/1101/agent1/java02-0542-issued-1124-4c21ea83/a1-issuance-manifest.json) · [父组合离线回执](E:/worktree/1101/agent3/java02-0542-reissue-prep-1124-02/evidence/binding-no-start-0542-4c21ea83.json)
 
+1124 21:25 JAVA-02 4C21EA83 预检失败并释放｜实际 PreflightOnly exit 1，`JAVA02_INPUT_DRAFT_SHA`。银行模块内层守卫仍锁旧 E63B587E，内外两份本轮草案实际均 C43F7E58，外层 ParentRun 已使用本轮值。未进入 Run、银行请求 0、三个运行根未建、九端口无监听，银行与平台实跑 NOT_RUN。A1 接收时未覆盖这层预检，关闭旧票。A3 修私有启动件的摘要绑定，用实际银行模块验证新摘要通过、旧摘要拒绝，复用固定 JAR、Collector 和接收端。A1 用最终组合的同一无启动入口核后再排，当前无新票。 [预检回执](E:/worktree/1101/agent3/java02-0542-reissue-prep-1124-02/A1-JAVA02-OUTER-1124-0542-4C21EA83/preflight-execution.json)
+
 1124 21:10 B7-46 A3 组件收件｜定向 4/4 和余额等 31/31 均 exit 0，回执的主线 HEAD 字段均为 D 检查点 7ae2c5fa。按私有组件证据收存，待核用例涉及源码和 E:/1119 现行候选的同源范围；真实银行运行 NOT_RUN，正式 PARTIAL。 [31 项原件](E:/worktree/1101/agent3/b7-46-current-mainline-runonly-1124-04/workflow-bank-balance-currency-regression-receipt.json)
 
 1124 18:22 JAVA-02 平台定向测试核收｜A2 复用 1119 平台，修正 OTLP protobuf 测试三处 Mockito 桩为实际三参数重载；生产代码未改。私有 Maven exit 0，A1 独核 8 份 XML 76/76；A2 前端 Vitest exit 0，7 文件 111 项。共享三处 diff 归 A2，文件 SHA 与已测件一致，由 A1 单写接收。真实同轮银行/Collector/全 ACK→冷读 API→页面仍 WAITING_SOURCE / NOT_RUN，认证账号来源另列。 [平台原件](E:/worktree/1101/agent2/java02-platform-intake-query-page-1124-01/JAVA02-platform-receipt-1124.md)
@@ -2962,6 +2964,8 @@ A4 EOF派生 `af0f5e2d` 已交3个定向用例actual exit 0，实际EOF按bool/n
 ## 1111 具名验收排期
 
 1124 JAVA-02 4C21EA83｜21:25–21:55 SGT 已签 F497A0AA，21:20 冻结，A3 唯一执行/清场，A2 随后独核。21:34 启动截止、21:43 最多一笔、21:50 停止。PreflightOnly 成功后方可由 owner controller 运行；只读余额 41.20、同请求信号与 ACK、关闭库关联、清场分判。真实模型、外网、资金、浏览器与重试预算 0。当前 NOT_RUN。
+
+1124 JAVA-02 4C21EA83 结果｜21:25 SGT 预检因银行模块旧草案 SHA 校验失败，21:25–21:55 余窗已释放，银行 POST 0。A3 修该私有绑定，最终同入口无启动验证通过后才另排；不复用旧票、无需平台重构。
 
 1124 JAVA-02｜01:22 SGT A1 核新会话七件票链和三处实际无启动预检。01:25–01:53 仅预留，A3 执行/收尾，A4 独读关闭库，A1 复核。若发票，01:32 前起、01:44 前一笔合成余额、01:48 停止；期望 41.20、同轮 SSE/session、日志原件与 ACK、Trace、已闭库查询及 9 口清空，按实物逐项记录。来源不齐、端口冲突、前置身份失败或缺启动票即停，真实模型/外网/资金/浏览器/重试 0。
 
