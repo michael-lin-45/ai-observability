@@ -1915,6 +1915,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 
 1124 13:32 H02 窗口释放｜13:30 冻结后计划仍变更，13:31:58 有新同入口 CheckOnly 回执 D581270E，实际 runRoot 未建、无票消费。13:35–13:55 旧预留释放，未签票。A4 交稳定版 launcher/plan 与所有实际支持物绑定，A1 13:40 SGT 核。双包不重打，OTLP 仍 NOT_RUN。 [当前运行入口](E:/worktree/1101/codex-private/openjiuwen-real-thinking-20261124/h02-demo-prep-20261124-01/r6-aligned-current-20261124-01/run-h02-r6-current.ps1)
 
+1124 13:38 H02 最终入口预检核收并签票｜13:33 SGT 实际 CheckOnly exit 0，30 项 PASS；A1 核 ABDF7FB9 候选、39F36B2B 计划、D8CA1538 launcher、64E639E4 runner 及 E4C017BF 回执，19 回环口同时可绑定后释放。仍用 Root 411272AF、理财叶 BE4470B0；旧 D handoff/D64 输入已从运行入口移除，复用支持物 SHA 均核。13:37:54 签 AB5CB4A3，13:45–14:05 SGT；A4 唯一执行及清场，A1 独核，13:51 后不得启动。至多 1 笔合成理财、4 次本地夹具，真实模型、外网、浏览器、资金、重试均 0。当前候选运行 NOT_RUN。 [启动票](E:/worktree/1101/agent1/h02-1119-issued-1124-1345/single-use-ticket.json) · [冻结预检](E:/worktree/1101/agent1/h02-1119-issued-1124-1345/checkonly-1333.json)
+
 1124 00:57 REASON-DEC-01 真实模型 thinking 供应商探针｜按用户在思维链会话的本轮指令，一次合成短提示直连 sensesnova-6.8-flash-lite，stream=true、enable_thinking=true，HTTP 200、SSE DONE、finish=stop。choices[0].delta.reasoning 实得 3 个非空片段，19 字符/43 UTF-8 字节；正文 1 片段/2 字符，原文未落盘。A1 核回执 SHA D6204D6C。仅供应商直连探针 PASS；银行 SDK 对该返回字段的实际映射、平台同 Trace 入库及页面均 NOT_RUN。复用该字段形状做离线 SDK 验证，已完成的供应商探针不重复执行，既有 H02 合成运行及正常关闭 PARTIAL 照录。[直连探针回执](E:/worktree/1101/codex-private/openjiuwen-real-thinking-20261124/sensenova-thinking-direct-20261123T165727Z.json)。
 
 1124 09:41 REASON-DEC-01 凭据事件｜思维链报告在诊断检索时将商汤 API 密钥输出到工具记录。按已暴露处理，暂停使用该凭据的外部模型调用。A1 通知用户在商汤控制台撤销并重新签发、更新本地配置；轮换结果待确认。保留无密钥状态记录，不抄写凭据或引用包含其值的输出。1119 H02 离线适配和使用独立本机测试凭据的合成采集可继续；正式运行状态无变化。
@@ -2134,6 +2136,8 @@ Spring AI/SAA 和 OpenJiuwen 允许采用各自的银行执行引擎、业务工
 1124 13:16 JAVA-02 0542 1305 独立复核｜A2 独核三份源哈希，确认实际预检通过、Run-stage exit 1、无父回执。13:09 只能签清场快照，实际请求数仍 UNKNOWN。Logs、Trace、ACK、平台冷读、API、页面原件均缺，继续 NOT_RUN_NO_PARENT_ORIGINAL。 [独核回执](E:/worktree/1101/agent2/java02-0542-a2-independent-review-1305-1124/evidence/java02-0542-a2-independent-review.json)
 
 1124 13:32 JAVA-02 0542 离线定位检查｜13:25 未收到实跑定位原件。A3 静态缩到 stage 第 91 行向 ParentRun 传参，仍待真实无服务参数绑定及 Run 专有前置验证。A3 13:40 SGT 交回执，继续复用既有银行与接收制品，余额无新票。
+
+1124 13:38 JAVA-02 0542 离线诊断限定核收｜A3 实际 stage 到 stub 验 29 参数和 4 回调通过。再用真实 parent 私有副本执行至过期守卫，原 13:05 首因仍未知。A3 13:40 SGT 深入验证仅测试副本的时间固定/首次副作用前停点，生产票和正式守卫不变。余额暂无新票。 [参数回执](E:/worktree/1101/agent3/java02-0542-stage-diagnostic-1124-02/stage-stub-binding-receipt.json) · [过期负控](E:/worktree/1101/agent3/java02-0542-parent-checkonly-diagnostic-1124-03/parent-prefight-checkonly-receipt.json)
 
 
 1122 16:14 REASON-02 用户指定 E/1119 凭据复跑｜A1 核 models.wealth-interpret 对应 SenseNova，E 源与此前 D 源的值不同。复用 ui18 48 文件与已有夹具，旧运行和 marker 保留；16:12:33 SGT 签发后一笔合成推荐，出站 1/1、重试 0。SenseNova 仍返回 HTTP 401，银行外层 HTTP 200，Trace 6a5867b42a2f45cb986f22e708bd2c2b 仅证明银行这一笔关联。真实原文、Edge、截图均 NOT_RUN。实核 5 个独占进程已退、7 口空，第二次额度关闭；本机合成 Demo TEST_ONLY 结果有效。下一步核对指定凭据能否访问 token.sensenova.cn 的目标模型，当前记录不足以区分凭据鉴权和模型访问范围。正式净变 0。[运行回执](E:/worktree/1101/agent1/reason02-local-demo-producer-1122/tmp/test/reason02-local-demo/reason02-local-d16549591df34dd89f1b9df91192f3be/run-receipt.json)。
@@ -2961,6 +2965,8 @@ A4 EOF派生 `af0f5e2d` 已交3个定向用例actual exit 0，实际EOF按bool/n
 1124 13:16 窗口预留｜H02 1119 本机合成 13:35–13:55 SGT，A4 执行及清场，A1 独核原始 OTLP。13:30 冻结，13:41 前启动，13:49 前停止业务。只在真实 launcher CheckOnly、相关端口及根、候选绑定和清场条件齐并另签票后启动。限 1 笔本机合成理财，真实模型/外网/浏览器/资金/重试均 0；两载体非同 Trace、缺任一实际 Resource/Scope 值或转换前原件则该字段门失败，关闭异常单列。余额续窗待 A3 定位和复验，整栈串行。
 
 1124 13:32 窗口裁决｜H02 13:35–13:55 SGT 旧预留已释放。计划和真实入口在 13:30 冻结点后仍变更，未签票。下一候选条件预留 13:45–14:05 SGT，13:40 冻结、13:51 前启动、13:59 前停止业务。沿用 A4 执行清场/A1 独核、1 笔本机合成理财且最多 4 次本机合成夹具请求、零真实模型/外网/浏览器/资金/重试。稳定新 SHA、实际同入口 CheckOnly 与无冲突齐后才签。
+
+1124 13:38 窗口裁决｜H02 13:45–14:05 SGT 已在冻结点前签 AB5CB4A3。13:45 起、13:51 前单次启动、13:59 停业务、14:05 清场。A4 执行，A1 独核，余额继续离线。 [唯一票据](E:/worktree/1101/agent1/h02-1119-issued-1124-1345/single-use-ticket.json)
 
 1119 当前检查点：01:35 A1已提前核到H02私有提交与终版定向日志，同请求银行到平台原件仍缺。01:45 A4缺件说明已收。02:00 OkHttp发布来源已提前核齐。01:51 A3交H02两项具体缺件。02:05 A1已完成H02历史制品源码内容复核。02:20 Maven testCompile归档已提前收，A1已裁定Workflow既有测试的Netty依赖修复。02:25 typed-time DTO来源已提前接收。02:40 H02准入核对提前收到，定位银行同请求序列化缺口。02:50 A4的POM预检到件，受j2objc缺件未跑。A1原件已补备，02:57已实收重试指标组件通过、Trace测试运行错误。02:58已收H02冻结SDK开关缺口。03:30 A4两类测试依赖复验已提前收件，独占提交6a207a4d可复用。03:35 H02未验完，03:40同请求投影回归1项失败。03:44 H02私有定向8/8原件已收。03:55候选源/制品/装载封件未齐，04:15 A3交隔离候选已提前收到。04:25已收-02定向8/8和精确配置。04:30 A1完成源文件单写接收7ae2c5fa，释放窗口。04:50 A1核A3生产者准备；05:05核冻结截止。05:05 H02银行包已冻结，收件端和测试授权隔离缺件，释放05:15–05:35原预留。05:30接收路线已提前收到。05:40后端制品与银行单请求清单已核；发现干净schema无H02注册，为新私有H2补一个系统/生产者的初始化输入，未执行。05:55–06:20旧预留释放；06:00 A2/A1核私有完整启动与收尾再排两端窗口。正式窗口继续等实际前置和新启动票。
 
