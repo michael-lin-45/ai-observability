@@ -32,6 +32,79 @@ class BusinessResultProjectionValidatorTest {
     }
 
     @Test
+    void acceptsTheProductExplanationReceiptWithOnlyItsThreeBoundedTextFields() {
+        Map<String, Object> canonical = BusinessResultProjectionValidator.validate(Map.of(
+            "schema_version", "1", "scope", "DEMO", "summary", "COMPLETED",
+            "operations", List.of(explanationOperation(Map.of(
+                "product_code", "P-ALPHA", "document_id", "DOC-V1", "source_version", "2026.11")))));
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> operations = (List<Map<String, Object>>) canonical.get("operations");
+        assertThat(operations.get(0).get("receipt_kind")).isEqualTo("DEMO_PRODUCT_EXPLANATION_RESULT_V1");
+        assertThat(operations.get(0).get("receipt")).isEqualTo(Map.of(
+            "product_code", "P-ALPHA", "document_id", "DOC-V1", "source_version", "2026.11"));
+    }
+
+    @Test
+    void rejectsInvalidProductExplanationBindingAndReceiptShape() {
+        Map<String, Object> validReceipt = Map.of(
+            "product_code", "P-ALPHA", "document_id", "DOC-V1", "source_version", "2026.11");
+        assertInvalidExplanation("LIVE", explanationOperation(validReceipt));
+
+        Map<String, Object> wrongTool = explanationOperation(validReceipt);
+        wrongTool.put("tool_name", "recommend_wealth");
+        assertInvalidExplanation("DEMO", wrongTool);
+
+        Map<String, Object> wrongOutcome = explanationOperation(validReceipt);
+        wrongOutcome.put("outcome", "FAILED");
+        wrongOutcome.put("result_code", "TOOL_FAILED");
+        wrongOutcome.put("code_source", "TOOL_CODE");
+        assertInvalidExplanation("DEMO", wrongOutcome);
+
+        Map<String, Object> wrongCodeSource = explanationOperation(validReceipt);
+        wrongCodeSource.put("code_source", "TOOL_CODE");
+        wrongCodeSource.put("outcome", "FAILED");
+        wrongCodeSource.put("result_code", "TOOL_FAILED");
+        assertInvalidExplanation("DEMO", wrongCodeSource);
+
+        assertInvalidExplanation("DEMO", explanationOperation(Map.of(
+            "product_code", "P-ALPHA", "document_id", "DOC-V1")));
+        Map<String, Object> extra = new LinkedHashMap<>(validReceipt);
+        extra.put("recommendation_count", 1);
+        assertInvalidExplanation("DEMO", explanationOperation(extra));
+        assertInvalidExplanation("DEMO", explanationOperation(Map.of(
+            "product_code", 42, "document_id", "DOC-V1", "source_version", "2026.11")));
+    }
+
+    @Test
+    void rejectsBlankOversizedAndControlCharacterProductExplanationFields() {
+        for (String value : List.of("", "  ", "x".repeat(129), "line\nbreak", "control\u0085char")) {
+            assertInvalidExplanation("DEMO", explanationOperation(Map.of(
+                "product_code", value, "document_id", "DOC-V1", "source_version", "2026.11")));
+        }
+    }
+
+    @Test
+    void existingReceiptKindsRemainAcceptedAndUnknownKindsRemainUnsupported() {
+        for (Map<String, Object> op : List.of(
+                operation("query", "call-query", 1, "query_balance", "DEMO_QUERY_RESULT",
+                    Map.of("balance", 0, "currency", "CNY")),
+                operation("transfer", "call-transfer", 1, "transfer", "DEMO_SIMULATION_RESULT",
+                    Map.of("amount", 1, "currency", "CNY", "transferId", "TR-1")),
+                operation("recommend", "call-recommend", 1, "recommend_wealth", "DEMO_RECOMMENDATION_RESULT_V1",
+                    Map.of("recommendation_count", 2)))) {
+            BusinessResultProjectionValidator.validate(Map.of("schema_version", "1", "scope", "DEMO",
+                "summary", "COMPLETED", "operations", List.of(op)));
+        }
+
+        Map<String, Object> unknown = operation("unknown", "call-unknown", 1, "query_balance",
+            "FUTURE_V2", Map.of());
+        assertThatThrownBy(() -> BusinessResultProjectionValidator.validate(Map.of("schema_version", "1",
+            "scope", "DEMO", "summary", "COMPLETED", "operations", List.of(unknown))))
+            .hasMessage("UNSUPPORTED_RECEIPT_KIND");
+    }
+
+    @Test
     void normalizesOptionalResultReturnedAtUtcAndRejectsMalformedValues() {
         Map<String, Object> withTime = operation("op-1", "call-1", 1, "query_balance",
             "DEMO_QUERY_RESULT", Map.of("balance", 1, "currency", "CNY"));
@@ -227,5 +300,16 @@ class BusinessResultProjectionValidatorTest {
             operation.put("receipt", receipt);
         }
         return operation;
+    }
+
+    private static Map<String, Object> explanationOperation(Map<String, Object> receipt) {
+        return operation("explain-1", "call-explain-1", 1, "shared_product_knowledge",
+            "DEMO_PRODUCT_EXPLANATION_RESULT_V1", receipt);
+    }
+
+    private static void assertInvalidExplanation(String scope, Map<String, Object> operation) {
+        assertThatThrownBy(() -> BusinessResultProjectionValidator.validate(Map.of("schema_version", "1",
+            "scope", scope, "summary", "COMPLETED", "operations", List.of(operation))))
+            .hasMessage("BUSINESS_RESULT_INVALID");
     }
 }

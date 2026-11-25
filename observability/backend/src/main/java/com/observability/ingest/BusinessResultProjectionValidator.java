@@ -40,9 +40,11 @@ public final class BusinessResultProjectionValidator {
     private static final Set<String> SUMMARY = Set.of("COMPLETED", "FAILED", "CANCELLED", "MIXED");
     private static final Set<String> CODE_SOURCES = Set.of("TOOL_STATUS", "TOOL_CODE",
             "REMOTE_ERROR_CODE", "CONFIRMATION_STATUS");
-    private static final Set<String> RECEIPT_KINDS = Set.of("DEMO_QUERY_RESULT", "DEMO_SIMULATION_RESULT", "DEMO_RECOMMENDATION_RESULT_V1");
+    private static final Set<String> RECEIPT_KINDS = Set.of("DEMO_QUERY_RESULT", "DEMO_SIMULATION_RESULT",
+            "DEMO_RECOMMENDATION_RESULT_V1", "DEMO_PRODUCT_EXPLANATION_RESULT_V1");
     private static final Set<String> QUERY_RECEIPT = Set.of("balance", "currency");
     private static final Set<String> SIMULATION_RECEIPT = Set.of("amount", "currency", "transferId", "purchaseId");
+    private static final Set<String> PRODUCT_EXPLANATION_RECEIPT = Set.of("product_code", "document_id", "source_version");
     private static final Set<String> STATES = Set.of("AVAILABLE", "WAITING_SOURCE");
     private static final Set<String> REASONS = Set.of("NO_EXTENSION", "SIGNATURE_INVALID",
             "BINDING_INVALID", "UNSUPPORTED_VERSION", "INVALID_EXTENSION", "NOT_ENABLED", "UNSUPPORTED_RECEIPT_KIND");
@@ -118,9 +120,14 @@ public final class BusinessResultProjectionValidator {
                 if ("DEMO_RECOMMENDATION_RESULT_V1".equals(receiptKind)
                         && (!"DEMO".equals(scope) || !"recommend_wealth".equals(toolName)
                             || !"TOOL_STATUS".equals(codeSource))) throw invalid();
+                if ("DEMO_PRODUCT_EXPLANATION_RESULT_V1".equals(receiptKind)
+                        && (!"DEMO".equals(scope) || !"shared_product_knowledge".equals(toolName)
+                            || !"TOOL_STATUS".equals(codeSource))) throw invalid();
                 if (!"COMPLETED".equals(outcome)) throw invalid();
                 if ("recommend_wealth".equals(toolName)
                         && !"DEMO_RECOMMENDATION_RESULT_V1".equals(receiptKind)) throw invalid();
+                if ("shared_product_knowledge".equals(toolName) && "TOOL_STATUS".equals(codeSource)
+                        && !"DEMO_PRODUCT_EXPLANATION_RESULT_V1".equals(receiptKind)) throw invalid();
                 canonical.put("receipt_kind", receiptKind);
                 canonical.put("receipt", receipt(receiptKind, operation.get("receipt")));
             } else if (operation.containsKey("receipt")) {
@@ -170,6 +177,14 @@ public final class BusinessResultProjectionValidator {
 
     private static Map<String, Object> receipt(String kind, Object raw) {
         if (!(raw instanceof Map<?, ?> map)) throw invalid();
+        if ("DEMO_PRODUCT_EXPLANATION_RESULT_V1".equals(kind)) {
+            if (!map.keySet().equals(PRODUCT_EXPLANATION_RECEIPT)) throw invalid();
+            Map<String, Object> canonical = new LinkedHashMap<>();
+            for (String key : List.of("product_code", "document_id", "source_version")) {
+                canonical.put(key, receiptText(map.get(key)));
+            }
+            return canonical;
+        }
         if ("DEMO_RECOMMENDATION_RESULT_V1".equals(kind)) {
             if (!map.keySet().equals(Set.of("recommendation_count"))) throw invalid();
             Object rawCount = map.get("recommendation_count");
@@ -264,6 +279,12 @@ public final class BusinessResultProjectionValidator {
     private static String optionalText(Object value, int max) {
         if (value == null) return null;
         return text(value, max, true);
+    }
+
+    private static String receiptText(Object value) {
+        String text = text(value, MAX_ID, true);
+        if (text.codePoints().anyMatch(Character::isISOControl)) throw invalid();
+        return text;
     }
 
     private static IllegalArgumentException invalid() {

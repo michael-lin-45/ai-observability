@@ -128,3 +128,41 @@ test('recommendation cannot masquerade as old balance or omit its kind', () => {
     { ...operation, toolName: 'recommend_wealth', receiptKind: null, receipt: {} },
   ]) expect(normalizeSessionTurn({ ...turn, businessResult: { ...turn.businessResult, operations: [rec] } }).businessResultReason).toBe('INVALID_EXTENSION');
 });
+
+test('product explanation is labeled and exposes only its three governed receipt fields', () => {
+  const explanation = { ...operation, toolName: 'shared_product_knowledge',
+    receiptKind: 'DEMO_PRODUCT_EXPLANATION_RESULT_V1',
+    receipt: { product_code: 'P-ALPHA', document_id: 'DOC-V1', source_version: '2026.11' } };
+  render(<SessionDetailModal session={session({ ...turn,
+    businessResult: { ...turn.businessResult, operations: [explanation] } })} visible onClose={() => {}} />);
+
+  expect(screen.getAllByText('理财解读').length).toBeGreaterThan(0);
+  expect(screen.getByText('商品代码：P-ALPHA')).toBeInTheDocument();
+  expect(screen.getByText('文档 ID：DOC-V1')).toBeInTheDocument();
+  expect(screen.getByText('来源版本：2026.11')).toBeInTheDocument();
+  expect(screen.queryByText(/shared_product_knowledge|recommendation_count/)).toBeNull();
+});
+
+test('product explanation rejects bad binding, missing or extra fields, and unsafe text', () => {
+  const explanation = { ...operation, toolName: 'shared_product_knowledge',
+    receiptKind: 'DEMO_PRODUCT_EXPLANATION_RESULT_V1',
+    receipt: { product_code: 'P-ALPHA', document_id: 'DOC-V1', source_version: '2026.11' } };
+  const invalidResults = [
+    { scope: 'LIVE', operations: [explanation] },
+    { operations: [{ ...explanation, toolName: 'query_balance' }] },
+    { operations: [{ ...explanation, codeSource: 'TOOL_CODE', outcome: 'FAILED', resultCode: 'TOOL_FAILED' }] },
+    { operations: [{ ...explanation, outcome: 'FAILED' }] },
+    { operations: [{ ...explanation, receipt: { product_code: 'P-ALPHA', document_id: 'DOC-V1' } }] },
+    { operations: [{ ...explanation, receipt: { ...explanation.receipt, extra: 'x' } }] },
+    ...['product_code', 'document_id', 'source_version'].flatMap(field =>
+      ['', '   ', 'x'.repeat(129), 'line\nbreak', 'control\u0085char'].map(value => ({
+        operations: [{ ...explanation, receipt: { ...explanation.receipt, [field]: value } }],
+      }))),
+  ];
+  for (const result of invalidResults) {
+    const value = normalizeSessionTurn({ ...turn, businessResult: { ...turn.businessResult, ...result } });
+    expect(value.businessResultState).toBe('WAITING_SOURCE');
+    expect(value.businessResultReason).toBe('INVALID_EXTENSION');
+    expect(value.businessResult).toBeNull();
+  }
+});

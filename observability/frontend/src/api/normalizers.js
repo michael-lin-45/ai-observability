@@ -108,6 +108,8 @@ export function normalizeBusinessResult(turn = {}) {
       || !Array.isArray(raw.operations) || raw.operations.length < 1 || raw.operations.length > 16) return invalid();
   const operations = [];
   const attempts = new Set();
+  const validExplanationText = value => typeof value === 'string' && value.trim().length > 0
+    && value.length <= 128 && !/[\u0000-\u001f\u007f-\u009f]/u.test(value);
   for (const row of raw.operations) {
     if (!row || typeof row !== 'object') return invalid();
     const operation = {
@@ -135,13 +137,26 @@ export function normalizeBusinessResult(turn = {}) {
     if (operation.confirmationWaitMs != null && (!Number.isFinite(operation.confirmationWaitMs) || operation.confirmationWaitMs < 0)) return invalid();
     if (operation.toolName === 'recommend_wealth' && operation.codeSource === 'TOOL_STATUS'
         && (operation.receiptKind == null || ['DEMO_QUERY_RESULT', 'DEMO_SIMULATION_RESULT'].includes(operation.receiptKind))) return invalid();
+    if (operation.toolName === 'shared_product_knowledge' && operation.codeSource === 'TOOL_STATUS'
+        && operation.receiptKind !== 'DEMO_PRODUCT_EXPLANATION_RESULT_V1') return invalid();
     if (operation.receiptKind != null) {
-      if (!['DEMO_QUERY_RESULT', 'DEMO_SIMULATION_RESULT', 'DEMO_RECOMMENDATION_RESULT_V1'].includes(operation.receiptKind)) {
+      if (!['DEMO_QUERY_RESULT', 'DEMO_SIMULATION_RESULT', 'DEMO_RECOMMENDATION_RESULT_V1',
+        'DEMO_PRODUCT_EXPLANATION_RESULT_V1'].includes(operation.receiptKind)) {
         return { ...empty, businessResultState: 'WAITING_SOURCE', businessResultReason: 'UNSUPPORTED_RECEIPT_KIND' };
       }
       if (operation.outcome !== 'COMPLETED'
           || !row.receipt || typeof row.receipt !== 'object' || Array.isArray(row.receipt)) return invalid();
-      if (operation.receiptKind === 'DEMO_RECOMMENDATION_RESULT_V1') {
+      if (operation.receiptKind === 'DEMO_PRODUCT_EXPLANATION_RESULT_V1') {
+        const allowed = ['operationId', 'operation_id', 'toolCallId', 'tool_call_id', 'attempt', 'toolName', 'tool_name',
+          'outcome', 'resultCode', 'result_code', 'codeSource', 'code_source', 'confirmationDecision', 'confirmation_decision',
+          'confirmationWaitMs', 'confirmation_wait_ms', 'receiptKind', 'receipt_kind', 'receipt'];
+        const fields = ['product_code', 'document_id', 'source_version'];
+        if (Object.keys(row).some(key => !allowed.includes(key))) return invalid();
+        if (raw.scope !== 'DEMO' || operation.toolName !== 'shared_product_knowledge' || operation.codeSource !== 'TOOL_STATUS'
+            || Object.keys(row.receipt).length !== fields.length || fields.some(key => !Object.hasOwn(row.receipt, key))
+            || fields.some(key => !validExplanationText(row.receipt[key]))) return invalid();
+        operation.receipt = Object.fromEntries(fields.map(key => [key, row.receipt[key]]));
+      } else if (operation.receiptKind === 'DEMO_RECOMMENDATION_RESULT_V1') {
         const allowed = ['operationId', 'operation_id', 'toolCallId', 'tool_call_id', 'attempt', 'toolName', 'tool_name',
           'outcome', 'resultCode', 'result_code', 'codeSource', 'code_source', 'confirmationDecision', 'confirmation_decision',
           'confirmationWaitMs', 'confirmation_wait_ms', 'receiptKind', 'receipt_kind', 'receipt'];
