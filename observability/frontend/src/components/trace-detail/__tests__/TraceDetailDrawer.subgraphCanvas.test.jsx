@@ -2,6 +2,7 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, test } from 'vitest';
 import TraceDetailDrawer from '../TraceDetailDrawer';
+import { selectRunCanvas } from '../tvdModel';
 
 const SYSTEM_KEY = 'mobile-bank-jiuwen-java';
 const TRACE_ID = '69e0941eda812f35ba405eca4928b2d1';
@@ -26,7 +27,7 @@ const parentDefinition = {
 };
 
 const childDefinition = {
-  graphId: CHILD_GRAPH_ID,
+  graph_id: CHILD_GRAPH_ID,
   nodes: CHILD_NODE_IDS.map((id) => ({ id })),
   edges: [
     { from: 'catalog-start', to: 'recommend_wealth_tool' },
@@ -139,6 +140,24 @@ function selectSpan(spanId) {
 }
 
 describe('Trace detail selected nested graph canvas', () => {
+  test('graph_id resolves against the selected run and conflicting aliases are rejected', () => {
+    const source = traceWithChildDefinition();
+    const parentOnlyCollected = source.collectedSpans.filter((span) =>
+      span.spanId !== CHILD_GRAPH_SPAN_ID && !span.spanId.startsWith('child-node-'));
+    const rootDefinition = (fields) => JSON.stringify({
+      nodes: parentDefinition.nodes,
+      edges: parentDefinition.edges,
+      ...fields,
+    });
+
+    expect(selectRunCanvas({ ...source, collectedSpans: parentOnlyCollected,
+      graphDefinition: rootDefinition({ graph_id: PARENT_GRAPH_ID }) })).toBe('definition');
+    expect(selectRunCanvas({ ...source, collectedSpans: parentOnlyCollected,
+      graphDefinition: rootDefinition({ graph_id: 'bank.wealth.other.v1' }) })).toBe('collected');
+    expect(selectRunCanvas({ ...source, collectedSpans: parentOnlyCollected,
+      graphDefinition: rootDefinition({ graphId: PARENT_GRAPH_ID, graph_id: 'bank.wealth.other.v1' }) })).toBe('collected');
+  });
+
   test('selecting the catalog run switches to its four-node definition and exact run evidence, then restores the parent', async () => {
     render(<TraceDetailDrawer visible trace={traceWithChildDefinition()} onClose={() => {}} />);
     fireEvent.click(await screen.findByTestId('tvd-tabgraph'));
@@ -179,9 +198,13 @@ describe('Trace detail selected nested graph canvas', () => {
     expect(screen.getByTestId('tvd-gsvg').querySelector('[data-nodeid="recommend_catalog"]')).not.toBeNull();
   });
 
-  test('a missing or mismatched child definition shows only that run collected forest with a reason', async () => {
-    const mismatchedDefinition = { ...childDefinition, graphId: 'bank.wealth.other.v1' };
-    render(<TraceDetailDrawer visible trace={traceWithChildDefinition(mismatchedDefinition)} onClose={() => {}} />);
+  test.each([
+    ['missing', null],
+    ['mismatched graph_id', { ...childDefinition, graph_id: 'bank.wealth.other.v1' }],
+    ['conflicting graphId/graph_id aliases', { ...childDefinition, graphId: 'bank.wealth.other.v1' }],
+    ['conflicting graph run ID aliases', { ...childDefinition, graphRunId: CHILD_RUN_ID, runId: 'other-run' }],
+  ])('a %s child definition shows only that run collected forest with a reason', async (_kind, definition) => {
+    render(<TraceDetailDrawer visible trace={traceWithChildDefinition(definition)} onClose={() => {}} />);
     fireEvent.click(await screen.findByTestId('tvd-tabgraph'));
 
     selectSpan(CHILD_GRAPH_SPAN_ID);

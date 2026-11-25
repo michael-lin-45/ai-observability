@@ -647,16 +647,28 @@ export const BUSINESS_CHAIN_KINDS = ['graph', 'node', 'agent', 'llm', 'embedding
 /** 降级链/拓扑图上被折叠为父节点徽章的系统 kind */
 export const FOLDED_KINDS = ['http', 'db'];
 
+function readStringAliases(source, keys) {
+  const present = keys.filter((key) => Object.prototype.hasOwnProperty.call(source || {}, key) && source[key] != null);
+  if (present.some((key) => typeof source[key] !== 'string')) return { valid: false, value: null };
+  const values = [...new Set(present.map((key) => source[key]))];
+  return values.length > 1
+    ? { valid: false, value: null }
+    : { valid: true, value: values[0] ?? null };
+}
+
 /**
  * 解析 graph.definition（Agent 端 governed 属性，JSON 字符串）→ 严格校验，
  * 非法/截断返回 null（前端降级，绝不把半截图当拓扑）。
- * 形状：{"graphId","version"?,"nodes":[{"id"}],"edges":[{"from","to"}|{"from","cond":{"值":"目标节点"}}]}
+ * 标识支持 graphId / graph_id；若两者并存但冲突则拒用。
+ * 形状：{"graphId"|"graph_id","version"?,"nodes":[{"id"}],"edges":[{"from","to"}|{"from","cond":{"值":"目标节点"}}]}
  */
 export function parseGraphDefinition(raw) {
   if (!raw || typeof raw !== 'string') return null;
   try {
     const def = JSON.parse(raw);
     if (!def || !Array.isArray(def.nodes) || !Array.isArray(def.edges)) return null;
+    const graphIdAliases = readStringAliases(def, ['graphId', 'graph_id']);
+    if (!graphIdAliases.valid) return null;
     const nodes = def.nodes
       .filter((n) => n && typeof n.id === 'string' && n.id.trim() !== '')
       .map((n) => ({
@@ -684,7 +696,8 @@ export function parseGraphDefinition(raw) {
         if (Object.keys(cond).length > 0) edges.push({ from: e.from, to: null, cond });
       }
     }
-    return { graphId: def.graphId || null, nodes, edges };
+    const graphId = graphIdAliases.value;
+    return { graphId: graphId && graphId.trim() ? graphId : null, nodes, edges };
   } catch (e) {
     return null;
   }
@@ -706,7 +719,7 @@ function inlineDefinitionMatches(raw, graphRun) {
   const spanSystem = graphRun.systemKey;
   if (obj.system && spanSystem && obj.system !== spanSystem) return false;
   const spanGraph = graphRun.graphId || graphRun.attributes?.['graph.id'];
-  if (obj.graphId && spanGraph && obj.graphId !== spanGraph) return false;
+  if (parsed.graphId && spanGraph && parsed.graphId !== spanGraph) return false;
   return true;
 }
 
@@ -1304,10 +1317,10 @@ function graphDefinitionForRun(runSpan, tvd, graphId, graphRunId) {
   if (!parsed || !graphId || parsed.graphId !== graphId) return null;
   if (definitionObject.system != null
       && (!tvd.systemKey || String(definitionObject.system) !== String(tvd.systemKey))) return null;
-  const boundRunId = definitionObject.graphRunId
-    || definitionObject.runId
-    || definitionObject['graph.run.id'];
-  if (boundRunId != null && (!graphRunId || String(boundRunId) !== String(graphRunId))) return null;
+  const runIdAliases = readStringAliases(definitionObject, ['graphRunId', 'runId', 'graph.run.id']);
+  if (!runIdAliases.valid) return null;
+  const boundRunId = runIdAliases.value && runIdAliases.value.trim() ? runIdAliases.value : null;
+  if (boundRunId != null && (!graphRunId || boundRunId !== String(graphRunId))) return null;
   return parsed;
 }
 
