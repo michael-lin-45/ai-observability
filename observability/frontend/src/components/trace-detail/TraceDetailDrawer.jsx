@@ -2,7 +2,7 @@ import { useI18n } from '../../i18n/I18nProvider';
 import { phrase } from '../../i18n/phrases';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './drawer.css';
-import { buildTvdTrace, parseTvdHash, buildTvdHash, errorClosure, shouldCompactTree, collectedSpanRecord } from './tvdModel';
+import { buildTvdTrace, parseTvdHash, buildTvdHash, errorClosure, shouldCompactTree, collectedSpanRecord, selectGraphRunCanvas } from './tvdModel';
 import { getObsRedactUserData } from '../../lib/obsSettings';
 import { TVD_KIND, TVD_KIND_GROUPS, ic, fmtD } from './tvdTokens';
 import WaterfallView, { computeKindHidden, computeDimSets, computeSlowMarks, hoverCardModel } from './WaterfallView';
@@ -202,6 +202,7 @@ export default function TraceDetailDrawer({
     return map;
   }, [tvd]);
   const selectedSpan = tvd && selectedId ? (tvd.byId.get(selectedId) || collectedIndex.get(selectedId) || null) : null;
+  const graphCanvasTvd = useMemo(() => selectGraphRunCanvas(tvd, selectedId), [tvd, selectedId]);
   const rootSpan = tvd && tvd.rootId ? tvd.byId.get(tvd.rootId) : null;
   const inspectorSpan = selectedSpan || null;
 
@@ -793,7 +794,7 @@ export default function TraceDetailDrawer({
             />
           ) : (
             <GraphRunView
-              tvd={tvd}
+              tvd={graphCanvasTvd || tvd}
               selectedId={selectedId}
               onSelect={select}
               onHoverSpan={onHoverSpan}

@@ -1270,6 +1270,146 @@ export function nestedGraphRunsOf(nodeSpan, tvd) {
     .filter((run) => resolveGraphRunAttachment(tvd).attach.get(run.id)?.id === nodeSpan.id);
 }
 
+function nearestGraphRun(span, tvd) {
+  const seen = new Set();
+  let current = span;
+  while (current && !seen.has(current.id)) {
+    if (current.type === 'graph') return current;
+    seen.add(current.id);
+    current = current.parentId ? tvd?.byId?.get(current.parentId) : null;
+  }
+  return null;
+}
+
+function isWithinSpanTree(span, rootId, tvd) {
+  const seen = new Set();
+  let current = span;
+  while (current && !seen.has(current.id)) {
+    if (current.id === rootId) return true;
+    seen.add(current.id);
+    current = current.parentId ? tvd?.byId?.get(current.parentId) : null;
+  }
+  return false;
+}
+
+function graphDefinitionForRun(runSpan, tvd, graphId, graphRunId) {
+  const raw = runSpan?.attributes?.['graph.definition'];
+  if (!raw) return null;
+  let definitionObject = raw;
+  if (typeof raw === 'string') {
+    try { definitionObject = JSON.parse(raw); } catch { return null; }
+  }
+  if (!definitionObject || typeof definitionObject !== 'object' || Array.isArray(definitionObject)) return null;
+  const parsed = parseGraphDefinition(typeof raw === 'string' ? raw : JSON.stringify(raw));
+  if (!parsed || !graphId || parsed.graphId !== graphId) return null;
+  if (definitionObject.system != null
+      && (!tvd.systemKey || String(definitionObject.system) !== String(tvd.systemKey))) return null;
+  const boundRunId = definitionObject.graphRunId
+    || definitionObject.runId
+    || definitionObject['graph.run.id'];
+  if (boundRunId != null && (!graphRunId || String(boundRunId) !== String(graphRunId))) return null;
+  return parsed;
+}
+
+function rawCollectedRunSpans(tvd, runSpan, descendants) {
+  const rawSpans = Array.isArray(tvd?.collectedSpans) ? tvd.collectedSpans : [];
+  const childIds = new Set([runSpan.id]);
+  const children = new Map();
+  for (const raw of rawSpans) {
+    if (!raw?.spanId || String(raw.spanId).startsWith('virt:')) continue;
+    if (!children.has(raw.parentSpanId)) children.set(raw.parentSpanId, []);
+    children.get(raw.parentSpanId).push(raw.spanId);
+  }
+  const queue = [runSpan.id];
+  while (queue.length) {
+    const parentId = queue.shift();
+    for (const childId of children.get(parentId) || []) {
+      if (childIds.has(childId)) continue;
+      childIds.add(childId);
+      queue.push(childId);
+    }
+  }
+  const fromCollector = rawSpans.filter((raw) => childIds.has(raw?.spanId));
+  if (fromCollector.length) {
+    return fromCollector.map((raw) => ({
+      ...raw,
+      // The selected GRAPH_RUN becomes the local root; keep only actual parentSpanId edges.
+      parentSpanId: childIds.has(raw.parentSpanId) && raw.parentSpanId !== raw.spanId
+        ? raw.parentSpanId : null,
+    }));
+  }
+  const descendantIds = new Set(descendants.map((span) => span.id));
+  return descendants.map((span) => ({
+    spanId: span.id,
+    parentSpanId: descendantIds.has(span.parentId) && span.parentId !== span.id ? span.parentId : null,
+    operationName: span.operationName || span.name || span.id,
+    spanKind: span.rawKind || String(span.type || '').toUpperCase(),
+    durationMs: span.rawDurationMs ?? span.d ?? null,
+    statusCode: span.statusCode,
+    attributes: span.attributes || {},
+    nodeId: span.nodeId || undefined,
+    graphId: span.graphId || undefined,
+    graphRunId: span.graphRunId || undefined,
+    systemKey: tvd.systemKey || undefined,
+  }));
+}
+
+/**
+ * Bind the run canvas to the exact selected nested GRAPH_RUN. Its inline definition is
+ * accepted only when graph identity matches the selected run; no graphId/latest lookup
+ * is performed. Missing/mismatched definitions show this run's collected parent forest.
+ */
+export function selectGraphRunCanvas(tvd, selectedId) {
+  if (!tvd || !selectedId) return tvd;
+  const selectedSpan = tvd.byId?.get(selectedId);
+  const runSpan = selectedSpan && nearestGraphRun(selectedSpan, tvd);
+  if (!runSpan || !isNestedGraphRun(runSpan, tvd)) return tvd;
+
+  const graphIdValue = runSpan.graphId || runSpan.attributes?.['graph.id'];
+  const graphId = graphIdValue == null || String(graphIdValue).trim() === '' ? null : String(graphIdValue);
+  const graphRunValue = runSpan.graphRunId || runSpan.attributes?.['graph.run.id'];
+  const graphRunId = graphRunValue == null || String(graphRunValue).trim() === '' ? null : String(graphRunValue);
+  const parentGraphRun = runSpan.parentId
+    ? nearestGraphRun(tvd.byId?.get(runSpan.parentId), tvd)
+    : null;
+  const descendants = tvd.spans.filter((span) => isWithinSpanTree(span, runSpan.id, tvd));
+  const graphSpans = descendants.filter((span) => nearestGraphRun(span, tvd)?.id === runSpan.id);
+  const clonedSpans = graphSpans.map((span) => ({ ...span, parentId: span.id === runSpan.id ? null : span.parentId, children: [] }));
+  const byId = new Map(clonedSpans.map((span) => [span.id, span]));
+  const childrenOf = new Map();
+  for (const span of clonedSpans) {
+    if (!span.parentId || !byId.has(span.parentId)) continue;
+    const parent = byId.get(span.parentId);
+    parent.children.push(span);
+    if (!childrenOf.has(parent.id)) childrenOf.set(parent.id, []);
+    childrenOf.get(parent.id).push(span);
+  }
+  const graphDef = graphDefinitionForRun(runSpan, tvd, graphId, graphRunId);
+  const businessRuns = graphRunId && tvd.systemKey
+    ? (tvd.businessRuns || []).filter((run) => run?.systemKey === tvd.systemKey && run.runId === graphRunId)
+    : [];
+
+  return {
+    ...tvd,
+    rootId: runSpan.id,
+    totalMs: runSpan.rawDurationMs ?? runSpan.d ?? tvd.totalMs,
+    spans: clonedSpans,
+    byId,
+    order: clonedSpans.map((span) => span.id),
+    childrenOf,
+    graphDef,
+    graphDefinitionUnavailableReason: graphDef ? null : 'CHILD_GRAPH_DEFINITION_UNAVAILABLE',
+    collectedSpans: rawCollectedRunSpans(tvd, runSpan, descendants),
+    businessRuns,
+    runCanvas: graphDef ? null : 'collected',
+    occ: executedNodeSequence({ spans: clonedSpans }),
+    visits: executedNodeVisits({ spans: clonedSpans }),
+    canvasGraphId: graphId,
+    canvasGraphRunId: graphRunId,
+    canvasParentGraphRunId: parentGraphRun?.id || null,
+  };
+}
+
 /**
  * WF-14 shared ancestor classification: every GRAPH_RUN is either top-level (no graph
  * ancestor) or nested. The spawning node is the first node ancestor on the real span

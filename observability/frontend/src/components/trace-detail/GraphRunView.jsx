@@ -130,6 +130,14 @@ export default function GraphRunView({
   const collectedMode = tvd.runCanvas === 'collected';
   const composite = !collectedMode && isCompositeRunPath(tvd);
   const isDefinition = !collectedMode && !!tvd.graphDef && !composite;
+  const childGraphDefinitionUnavailable = tvd.graphDefinitionUnavailableReason === 'CHILD_GRAPH_DEFINITION_UNAVAILABLE';
+  const collectedStatusText = tvd.graphDefinitionUnavailableReason === 'SENSITIVE_ID_REDACTED'
+    ? '图标识已按隐私规则脱敏，无法精确关联定义；当前仅展示已采集调用'
+    : childGraphDefinitionUnavailable
+      ? '所选子图没有与本次运行身份匹配的图定义；当前仅展示已采集调用'
+      : '业务动态图 WAITING_SOURCE：未提供图定义';
+  const canvasGraphId = tvd.canvasGraphId || tvd.graphDef?.graphId || undefined;
+  const canvasGraphRunId = tvd.canvasGraphRunId || undefined;
   const [saveMenuOpen, setSaveMenuOpen] = useState(false);
   const [hiddenKinds, setHiddenKinds] = useState(() => new Set());
   const playTimers = useRef([]);
@@ -440,11 +448,15 @@ export default function GraphRunView({
 
   if (items.length === 0) {
     return (
-      <div className="tvd-gwrap" id="tvd-graphview" data-testid="tvd-graphview" style={{ display: 'flex' }}>
+      <div className="tvd-gwrap" id="tvd-graphview" data-testid="tvd-graphview"
+        data-graph-id={canvasGraphId} data-graph-run-id={canvasGraphRunId} style={{ display: 'flex' }}>
         <div className="tvd-gtools">运行视图</div>
         <div className="tvd-gbody">
+          {collectedMode && <span data-testid="tvd-business-graph-status">{collectedStatusText}</span>}
           <div className="tvd-empty" data-testid="tvd-graph-empty">
-            {missingDefinition ? '无图定义' : '该 Trace 无业务执行步骤（仅系统调用），请在瀑布分析查看'}
+            {childGraphDefinitionUnavailable
+              ? '所选子图没有可展示的图定义或采集调用'
+              : missingDefinition ? '无图定义' : '该 Trace 无业务执行步骤（仅系统调用），请在瀑布分析查看'}
           </div>
         </div>
       </div>
@@ -455,16 +467,15 @@ export default function GraphRunView({
     ...items.map((it) => nodeKind(it)),
     ...items.flatMap((it) => (it.llmBranches || []).map((s) => s.type)),
   ])];
-  const selIdx = selectedId ? items.findIndex((it) => it.span && it.span.id === selectedId) : -1;
+  const selIdx = selectedId ? items.findIndex((it) => (it.span?.id || it.span?.spanId) === selectedId) : -1;
 
   return (
-    <div className="tvd-gwrap" id="tvd-graphview" data-testid="tvd-graphview" style={{ display: 'flex' }}>
+    <div className="tvd-gwrap" id="tvd-graphview" data-testid="tvd-graphview"
+      data-graph-id={canvasGraphId} data-graph-run-id={canvasGraphRunId} style={{ display: 'flex' }}>
       <div className="tvd-gtools">
         {collectedMode && <span data-testid="tvd-collected-title">已采集调用</span>}
         {collectedMode && <span data-testid="tvd-business-graph-status" title="原始父调用关系不是业务执行路径">
-          {tvd.graphDefinitionUnavailableReason === 'SENSITIVE_ID_REDACTED'
-            ? '图标识已按隐私规则脱敏，无法精确关联定义；当前仅展示已采集调用'
-            : '业务动态图 WAITING_SOURCE：未提供图定义'}
+          {collectedStatusText}
         </span>}
         {missingDefinition && !collectedMode && <span data-testid="tvd-graph-no-definition">无图定义</span>}
         {composite && <span data-testid="tvd-inference-note">虚线为推断展示关系，不计事实路径</span>}
@@ -774,22 +785,25 @@ function GraphCanvas({
             </g>
           ))}
 
-          {/* START 桩（点击回整次图运行概览，§5.1） */}
+          {/* START 桩：子图返回父图；顶层图回到整次图运行概览，§5.1 */}
           {!collectedMode && items.length > 0 && (() => {
             const first = items.reduce((a, b) => ((a.x ?? 0) <= (b.x ?? 0) ? a : b));
             const midY = first.y + NODE_H / 2;
             const startY = midY - 18;
+            const returnSpanId = tvd.canvasParentGraphRunId || (graphOverviewSpan(tvd) || {}).id || tvd.rootId;
+            const returnLabel = tvd.canvasParentGraphRunId ? '返回父图运行' : '回到整次图运行概览';
             return (
               <g
                 className="g-gost gnodedata"
                 data-k="__start__"
                 role="button"
                 tabIndex={0}
-                aria-label="回到整次图运行概览"
-                onClick={() => onSelect((graphOverviewSpan(tvd) || {}).id || tvd.rootId)}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onSelect((graphOverviewSpan(tvd) || {}).id || tvd.rootId); }}
+                aria-label={returnLabel}
+                data-return-span-id={returnSpanId}
+                onClick={() => onSelect(returnSpanId)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onSelect(returnSpanId); }}
               >
-                <title>点击回到整次图运行概览</title>
+                <title>{`点击${returnLabel}`}</title>
                 <rect x={16} y={startY} width="64" height="36" rx="18" fill="none" stroke="#d9d9d9" strokeDasharray="4 3" />
                 <text className="g-elabel" textAnchor="middle" x={48} y={startY + 22}>START</text>
               </g>
