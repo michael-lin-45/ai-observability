@@ -218,7 +218,7 @@ function TraceExplorerPage() {
       const actualSystems = Array.isArray(detail?.systemKeys)
         ? detail.systemKeys : detail?.systemKey ? [detail.systemKey] : [];
       if (!detail || detail.traceId !== trace.traceId
-        // A source-scoped log link must resolve to that single system. This is
+        // A source-scoped link must resolve to that single system. This is
         // not a narrowing of the server's whole-trace object ACL: ordinary
         // list/detail navigation still permits fully authorized multi-system traces.
         || (trace.sourceSystemKey && (actualSystems.length !== 1 || actualSystems[0] !== trace.sourceSystemKey))
@@ -367,7 +367,11 @@ function TraceExplorerPage() {
       if (detail && detail.traceId) {
         const returnContext = detail.returnContext?.returnTo === 'session' ? detail.returnContext : null;
         returnContextRef.current = returnContext;
-        handleViewDetail({ traceId: detail.traceId, sessionSystemKey: sessionSourceSystem(returnContext) });
+        handleViewDetail({
+          traceId: detail.traceId,
+          sourceSystemKey: detail.returnContext?.sourceSystemKey,
+          sessionSystemKey: sessionSourceSystem(returnContext),
+        });
       }
     });
     return off;

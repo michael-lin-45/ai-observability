@@ -35,6 +35,15 @@ describe('openTraceDetail 身份保全（§N.7.1）', () => {
     );
   });
 
+  test('request attempt Trace URL keeps both source scope and return identity', () => {
+    openTraceDetail('shared-trace', {
+      returnTo: 'session', sessionId: 'sess-1', systemKey: 'crm', producer: 'producer-a', sourceSystemKey: 'crm',
+    });
+    expect(navigate).toHaveBeenCalledWith(
+      '/trace?traceId=shared-trace&systemKey=crm&returnTo=session&returnSessionId=sess-1&returnSystemKey=crm&returnProducer=producer-a',
+    );
+  });
+
   test('trace:open 事件广播完整 returnContext 三元组', () => {
     const handler = vi.fn();
     const off = on('trace:open', handler);

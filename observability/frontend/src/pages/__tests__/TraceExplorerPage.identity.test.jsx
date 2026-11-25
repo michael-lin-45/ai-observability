@@ -175,3 +175,15 @@ test.each(['/trace?traceId=trace-1&systemKey=b', '/trace?systemKey=b#trace=trace
   fireEvent.click(screen.getByRole('button', { name: '关闭 Trace' }));
   await waitFor(() => expect(window.location.search).toBe(''));
 });
+
+test('an attempt link already on the Trace page rejects a multi-system collision', async () => {
+  window.history.replaceState(null, '', '/trace');
+  api.fetchTraceDetail.mockResolvedValue({ traceId: 'shared', systemKeys: ['a', 'b'], spanTree: [] });
+  render(<TraceExplorerPage />);
+  const listener = navOn.mock.calls.find(([event]) => event === 'trace:open')[1];
+  await act(async () => listener({ detail: {
+    traceId: 'shared', returnContext: { returnTo: 'session', sessionId: 'same', systemKey: 'b', producer: 'bank', sourceSystemKey: 'b' },
+  } }));
+  expect(screen.getByText(/链路不存在或无权访问/)).toBeInTheDocument();
+  expect(screen.queryByTestId('trace-drawer')).toBeNull();
+});

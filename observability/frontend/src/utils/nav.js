@@ -62,13 +62,14 @@ export function itab(tabKey) {
 
 /**
  * 打开链路详情（TVD 抽屉）：切到链路追踪页并广播 trace:open（由页面监听打开抽屉）。
- * returnContext 只描述可恢复的来源上下文，不参与 Trace 列表筛选。
+ * returnContext 描述可恢复的来源上下文。显式 sourceSystemKey 还限定打开的链路身份。
  * T5-D（§N.7.1）：来源会话身份已知时保全三元组（systemKey/producer），
  * 无身份保持旧 URL 形态（兼容），不注入假身份。
  */
 export function openTraceDetail(traceId, returnContext = null) {
   const params = new URLSearchParams();
   params.set('traceId', traceId || '');
+  if (returnContext?.sourceSystemKey) params.set('systemKey', returnContext.sourceSystemKey);
   if (returnContext?.returnTo === 'session' && returnContext.sessionId) {
     params.set('returnTo', 'session');
     params.set('returnSessionId', returnContext.sessionId);
