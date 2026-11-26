@@ -232,7 +232,7 @@ public class SecurityConfig {
             PublicIngestRateLimiter publicIngestRateLimiter,
             PublicIngestRateLimiter loginAttemptRateLimiter,
             @Value("${OBS_INGEST_TOKEN:}") String ingestToken,
-            @Value("${OBS_INGEST_SYSTEMS:}") String ingestSystems,
+            @Value("${OBS_INGEST_SYSTEMS:ALL}") String ingestSystems,
             com.observability.ingest.NativeDiagnosticIngress nativeDiagnosticIngress,
             @Value("${server.servlet.session.timeout:30m}") java.time.Duration sessionTimeout) throws Exception {
         CookieCsrfTokenRepository csrfRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
@@ -441,14 +441,20 @@ public class SecurityConfig {
     static Set<String> parseIngestSystems(String raw) {
         Set<String> systems = new LinkedHashSet<>();
         if (raw == null || raw.isBlank()) {
-            return Set.of();
+            return Set.of(IngestServicePrincipal.ALL_SYSTEMS);
         }
+        if ("ALL".equalsIgnoreCase(raw.trim()) || "*".equals(raw.trim())) return Set.of(IngestServicePrincipal.ALL_SYSTEMS);
+        if ("NONE".equalsIgnoreCase(raw.trim())) return Set.of();
         for (String part : raw.split(",")) {
             String system = part.trim();
             if (!system.isEmpty()) {
+                if (!com.observability.ingest.SystemIdentifiers.system(system) || "ALL".equalsIgnoreCase(system) || "NONE".equalsIgnoreCase(system)) {
+                    throw new IllegalArgumentException("Invalid explicit ingest system scope");
+                }
                 systems.add(system);
             }
         }
+        if (systems.isEmpty()) throw new IllegalArgumentException("Empty explicit ingest system scope");
         return Set.copyOf(systems);
     }
 }

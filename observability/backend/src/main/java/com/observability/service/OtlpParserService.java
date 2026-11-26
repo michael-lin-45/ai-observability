@@ -976,7 +976,7 @@ public class OtlpParserService {
                 for (var record : scopeLog.getLogRecords()) {
                     try {
                         Map<String, String> identityAttributes = new LinkedHashMap<>(resourceAttributes);
-                        identityAttributes.putAll(attributeMap(record.getAttributes()));
+                        attributeMap(record.getAttributes()).forEach(identityAttributes::putIfAbsent);
                         SystemResolution resolution = resolutionFor(
                                 resourceLog.getServiceName(), identityAttributes);
                         var inputExecution=com.observability.ingest.BankInputExecutionIdentity.typedGroup(record.getAttributes());
@@ -1653,6 +1653,9 @@ public class OtlpParserService {
             Instant fallbackNow,
             String systemKey,
             String sourceSeriesKey, NativeToolSource source) {
+        if (instrument == MetricInstrument.COUNTER && monotonic && value != null && value < 0d) {
+            throw new IllegalArgumentException("MONOTONIC_COUNTER_NEGATIVE");
+        }
         // Bank model timing is a diagnostic observation, never a second RUN-005 truth owner.
         // Use the resolved system, not a resource attribute, and reject before legacy projection too.
         requireTruthMetricSource(metricName, null, systemKey, source);
@@ -1914,7 +1917,8 @@ public class OtlpParserService {
         SystemResolution resolution = systemResolver.resolveResource(serviceName, resourceAttributes);
         if (!resolution.matched()) {
             rejectionLedger.record(resolution.systemKey(),
-                    serviceName == null ? "" : serviceName, "UNREGISTERED_SYSTEM", null);
+                    serviceName == null ? "" : serviceName,
+                    SystemResolution.CONFLICTING_IDENTITY.equals(resolution.reasonCode()) ? resolution.reasonCode() : "UNREGISTERED_SYSTEM", null);
         }
         return resolution;
     }

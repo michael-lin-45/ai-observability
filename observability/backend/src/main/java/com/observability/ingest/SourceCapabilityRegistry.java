@@ -25,7 +25,7 @@ public final class SourceCapabilityRegistry {
             var entries = root.fields();
             while (entries.hasNext()) {
                 var system = entries.next();
-                if (!system.getKey().matches("[A-Za-z0-9][A-Za-z0-9-]{0,63}")
+                if (!SystemIdentifiers.system(system.getKey())
                         || !system.getValue().isObject() || system.getValue().size() > FEATURES.size()) throw invalid();
                 Map<String, Map<String, String>> features = new LinkedHashMap<>();
                 var rows = system.getValue().fields();

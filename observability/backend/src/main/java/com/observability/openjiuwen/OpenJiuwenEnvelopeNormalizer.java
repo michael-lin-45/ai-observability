@@ -99,14 +99,21 @@ public class OpenJiuwenEnvelopeNormalizer {
         collect(candidates, "item", item.path("attributes"));
         Map<String, String> resourceIdentity = textMap(resource.path("attributes"));
         String service = resourceIdentity.get("service.name");
-        if ("logs".equals(signal)) resourceIdentity.putAll(textMap(item.path("attributes")));
+        if ("logs".equals(signal)) textMap(item.path("attributes")).forEach(resourceIdentity::putIfAbsent);
         SystemResolution system = resolver.resolveResource(service, resourceIdentity);
         String profile = registered.stream().filter(row -> row.systemKey().equals(system.systemKey()))
                 .map(RegisteredSystem::mappingProfile).findFirst().orElse(null);
-        boolean jiuwen = "openjiuwen-v1".equals(profile) || candidates.stream().anyMatch(candidate ->
-                Set.of("producer_flavor", "service_language", "source_schema")
-                        .contains(candidate.key()));
-        if (!jiuwen) return true; // do not reinterpret other frameworks' sessions
+        boolean declaredFramework = candidates.stream().anyMatch(candidate ->
+                Set.of("producer_flavor", "service_language", "source_schema").contains(candidate.key()));
+        boolean jiuwen = "openjiuwen-v1".equals(profile);
+        if (!jiuwen) {
+            // Framework metadata is not a request to opt into the Jiuwen converter. Keep
+            // ordinary OTLP from other frameworks, including unfamiliar versions, intact.
+            if (declaredFramework && item instanceof ObjectNode object) {
+                upsert(object, "obs.identity.conversion_status", "GENERIC_OTLP");
+            }
+            return true;
+        }
 
         Declaration flavor = declaration(candidates, "producer_flavor");
         Declaration language = declaration(candidates, "service_language");
@@ -120,6 +127,26 @@ public class OpenJiuwenEnvelopeNormalizer {
         }
         if (reason == null) reason = compatibility.rejection(flavor.value(), language.value(), schema, profile);
         var session = aliases.resolve(candidates, compatibility.aliases(schema));
+        var authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (session.reason() == null && genericFallback(flavor.value(), language.value(), declaredProfile.value(), profile, reason)
+                && authentication != null && authentication.getPrincipal() instanceof com.observability.security.IngestServicePrincipal machine
+                && machine.allowsAllSystems()) {
+            if (item instanceof ObjectNode object) {
+                upsert(object, "obs.identity.conversion_status", "UNRECOGNIZED_FRAMEWORK_CONVERSION");
+                upsert(object, "obs.identity.conversion_reason", reason);
+            }
+            try {
+                ObjectNode envelope = mapper.createObjectNode();
+                envelope.set("resource", resource.deepCopy()); envelope.set("scope", scope.deepCopy());
+                envelope.set("item", rawItem.get().deepCopy());
+                quarantine.persist(system.systemKey(), "", signal, schema, flavor.value(), language.value(),
+                        "FRAMEWORK_CONVERSION_UNRECOGNIZED", envelope);
+            } catch (RuntimeException evidenceUnavailable) {
+                ledger.record(system.systemKey(), "identity." + signal, "FRAMEWORK_EVIDENCE_UNAVAILABLE", null);
+            }
+            ledger.record(system.systemKey(), "identity." + signal, "FRAMEWORK_CONVERSION_UNRECOGNIZED", null);
+            return true; // No alias expansion or framework-specific identity is asserted.
+        }
         if (reason == null) reason = session.reason();
         String trustedProducer = "";
         if (producer.value() != null) {
@@ -151,6 +178,18 @@ public class OpenJiuwenEnvelopeNormalizer {
             }
         }
         return true;
+    }
+
+    private static boolean genericFallback(String flavor, String language, String declaredProfile, String profile, String reason) {
+        if (declaredProfile != null && !declaredProfile.equals(profile)) return false;
+        boolean java = "oj-java-develop".equals(flavor), python = "oj-python-highcode".equals(flavor);
+        // A recognized protocol's contradictory fields stay invalid, even if a version is
+        // unfamiliar. Generic admission never repairs or guesses their framework identity.
+        if ((java && language != null && !"java".equals(language))
+                || (python && language != null && !"python".equals(language))) return false;
+        if ("UNSUPPORTED_SOURCE_SCHEMA".equals(reason)) return true;
+        return "UNSUPPORTED_PRODUCER_COMBINATION".equals(reason)
+                && ((!java && !python) || language == null);
     }
 
     /** Materialize evidence only on rejection; never copy every sibling for every metric point. */

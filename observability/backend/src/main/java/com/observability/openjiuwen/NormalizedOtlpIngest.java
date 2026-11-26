@@ -21,6 +21,8 @@ import java.io.IOException;
 public class NormalizedOtlpIngest {
     @org.springframework.beans.factory.annotation.Autowired(required=false)
     private com.observability.ingest.BankInputExecutionIdentity executionIdentity;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.observability.ingest.TelemetryIngestScope telemetryScope;
     private final OpenJiuwenEnvelopeNormalizer normalizer;
     private final ObjectMapper mapper;
     private final OtlpParserService parser;
@@ -73,6 +75,7 @@ public class NormalizedOtlpIngest {
         };
         // Shape preflight only. Never replace the authoritative raw tree with this lossy temporary DTO.
         decode(payload, type);
+        if (telemetryScope != null) telemetryScope.check(signal, payload);
         if("logs".equals(signal)&&executionPreflight.hasOwnedLogs()){
             if(!executionValidator.normalizerMatches(normalizer,mapper))throw com.observability.ingest.BankInputExecutionIdentity.error("INPUT_EXECUTION_NORMALIZER_UNAVAILABLE");
             var normalized=executionValidator.normalizeOwnedLogs(executionPreflight);

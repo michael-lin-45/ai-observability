@@ -4,6 +4,7 @@ import java.util.Set;
 
 /** Marker principal for the non-human telemetry ingestion security domain. */
 public record IngestServicePrincipal(String name, Set<String> allowedSystems) {
+    public static final String ALL_SYSTEMS = "*";
 
     public IngestServicePrincipal(String name) {
         this(name, Set.of());
@@ -11,5 +12,15 @@ public record IngestServicePrincipal(String name, Set<String> allowedSystems) {
 
     public IngestServicePrincipal {
         allowedSystems = allowedSystems == null ? Set.of() : Set.copyOf(allowedSystems);
+        if (allowedSystems.contains(ALL_SYSTEMS) && allowedSystems.size() != 1) {
+            throw new IllegalArgumentException("ALL ingest scope cannot be mixed with a restricted list");
+        }
+    }
+
+    public boolean allowsAllSystems() { return allowedSystems.equals(Set.of(ALL_SYSTEMS)); }
+
+    public boolean allowsSystem(String systemKey) {
+        return systemKey != null && !systemKey.isBlank()
+                && (allowsAllSystems() || allowedSystems.contains(systemKey));
     }
 }

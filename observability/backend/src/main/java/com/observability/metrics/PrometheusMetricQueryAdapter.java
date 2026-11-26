@@ -24,7 +24,7 @@ public class PrometheusMetricQueryAdapter implements MetricQueryPort {
     private static final Pattern METRIC_ID = Pattern.compile("[A-Z]{2,8}-[0-9]{3}");
     private static final Pattern WINDOW = Pattern.compile("[1-9][0-9]*[smhd]");
     private static final Pattern LABEL_NAME = Pattern.compile("[a-zA-Z_][a-zA-Z0-9_]*");
-    private static final Pattern SYSTEM_KEY = Pattern.compile("[A-Za-z0-9][A-Za-z0-9-]{0,63}");
+    private static final Pattern SYSTEM_KEY = Pattern.compile(com.observability.ingest.SystemIdentifiers.SYSTEM_PATTERN);
 
     private final PrometheusRangeClient client;
     private final Clock clock;
@@ -182,7 +182,8 @@ public class PrometheusMetricQueryAdapter implements MetricQueryPort {
 
     /**
      * {@code =~} alternation for a multi-system grant. Each key must match the registered-identifier
-     * shape, so no regex metacharacter and no label-value length limit can be reached by joining.
+     * shape. Dots in generic service/system identifiers must be literal in the RE2 matcher;
+     * escape that regex first, then escape backslashes for the PromQL string literal.
      */
     private static String regexSelector(String label, List<String> keys) {
         for (String key : keys) {
@@ -190,7 +191,9 @@ public class PrometheusMetricQueryAdapter implements MetricQueryPort {
                 throw new IllegalArgumentException("Invalid metric system key");
             }
         }
-        return label + "=~\"" + String.join("|", keys) + "\"";
+        String expression = keys.stream().map(key -> key.replace(".", "\\."))
+                .collect(java.util.stream.Collectors.joining("|"));
+        return label + "=~\"" + expression.replace("\\", "\\\\") + "\"";
     }
 
     private static String escapeLabelValue(String value) {

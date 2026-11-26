@@ -283,7 +283,7 @@ public class SessionEventIngestService {
             var authentication = SecurityContextHolder.getContext().getAuthentication();
             if (authentication == null || !authentication.isAuthenticated()
                     || !(authentication.getPrincipal() instanceof IngestServicePrincipal principal)
-                    || !principal.allowedSystems().contains(registeredOwnerSystem)) {
+                    || !principal.allowsSystem(registeredOwnerSystem)) {
                 throw new SpringAttemptScopeDenied();
             }
         }
@@ -304,6 +304,11 @@ public class SessionEventIngestService {
 
         Instant receivedAt = Instant.now();
         String systemKey = registeredOwnerSystem != null ? registeredOwnerSystem : stampSystem(request.producer());
+        var machineAuthentication = SecurityContextHolder.getContext().getAuthentication();
+        if (machineAuthentication != null && machineAuthentication.getPrincipal() instanceof IngestServicePrincipal machine
+                && !machine.allowsSystem(systemKey)) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "INGEST_SYSTEM_DENIED");
+        }
         if (isInputSchema(request) && (systemResolver == null || systemKey == null || systemKey.isBlank()
                 || SystemResolution.UNKNOWN.equalsIgnoreCase(systemKey))) {
             return SessionEventIngestResult.invalid(request.eventId(), "REGISTERED_OWNER_REQUIRED");

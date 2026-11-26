@@ -19,7 +19,7 @@ import com.observability.ingest.SystemDirectory;
  */
 public final class MetricSystemScopes {
 
-    private static final Pattern SYSTEM_KEY = Pattern.compile("[A-Za-z0-9][A-Za-z0-9-]{0,63}");
+    private static final Pattern SYSTEM_KEY = Pattern.compile(com.observability.ingest.SystemIdentifiers.SYSTEM_PATTERN);
 
     private MetricSystemScopes() {
     }

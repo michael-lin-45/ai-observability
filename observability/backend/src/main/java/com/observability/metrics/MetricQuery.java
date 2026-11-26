@@ -23,7 +23,7 @@ public record MetricQuery(
         List<String> grantedSystemKeys) {
 
     /** Same identifier shape the ingest side writes into {@code metric_fact.system_key}. */
-    private static final Pattern SYSTEM_KEY = Pattern.compile("[A-Za-z0-9][A-Za-z0-9-]{0,63}");
+    private static final Pattern SYSTEM_KEY = Pattern.compile(com.observability.ingest.SystemIdentifiers.SYSTEM_PATTERN);
 
     public MetricQuery(
             String metricId,

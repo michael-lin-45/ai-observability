@@ -41,7 +41,7 @@ public final class BankInputExecutionIdentity {
   boolean active=directory!=null&&SYSTEM.equals(directory.systemKeyForProducer(PRODUCER).orElse(null))&&
     systems.stream().filter(s->SYSTEM.equals(s.systemKey())).count()==1&&systems.stream().anyMatch(s->SYSTEM.equals(s.systemKey())&&"ACTIVE".equals(s.status()));
   if(!PRODUCER.equals(producer)||!active||auth==null||!auth.isAuthenticated()||
-    !(auth.getPrincipal() instanceof IngestServicePrincipal p)||!p.allowedSystems().contains(SYSTEM)||
+    !(auth.getPrincipal() instanceof IngestServicePrincipal p)||!p.allowsSystem(SYSTEM)||
     auth.getAuthorities().stream().noneMatch(a->IngestTokenFilter.INGEST_AUTHORITY.equals(a.getAuthority())))throw new ScopeDenied();
  }
  public static final class ScopeDenied extends ResponseStatusException{public ScopeDenied(){super(HttpStatus.FORBIDDEN,"INPUT_EXECUTION_SCOPE_DENIED");}}

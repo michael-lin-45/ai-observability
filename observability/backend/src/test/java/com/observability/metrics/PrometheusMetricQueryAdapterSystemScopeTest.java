@@ -136,6 +136,16 @@ class PrometheusMetricQueryAdapterSystemScopeTest {
         assertThat(issuedPromql).isEmpty();
     }
 
+    @Test
+    void dottedAndUnderscoredSystemGrantsAreLiteralAndCannotMatchAForeignSystem() {
+        var result = adapterReturning(series("inventory.api", 11), series("orders_api", 12), series("inventoryXapi", 99))
+                .query(query(List.of("orders_api", "inventory.api"), null));
+        assertThat(issuedPromql).hasSize(1);
+        assertThat(issuedPromql.get(0)).contains("system_key=~\"inventory\\\\.api|orders_api\"");
+        assertThat(result.points()).extracting(MetricPoint::systemKey).containsExactlyInAnyOrder("inventory.api", "orders_api");
+        assertThat(result.points()).extracting(MetricPoint::value).doesNotContain(99d);
+    }
+
     private PrometheusMetricQueryAdapter adapterReturning(
             PrometheusRangeClient.PrometheusSeries... series) {
         PrometheusRangeClient client = (promql, from, to, step) -> {

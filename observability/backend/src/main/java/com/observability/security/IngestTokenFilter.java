@@ -36,7 +36,7 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
     private final com.observability.ingest.NativeDiagnosticIngress diagnostics;
 
     public IngestTokenFilter(String configuredToken, JsonSecurityResponseWriter responseWriter) {
-        this(configuredToken, responseWriter, Set.of());
+        this(configuredToken, responseWriter, Set.of(IngestServicePrincipal.ALL_SYSTEMS));
     }
 
     public IngestTokenFilter(String configuredToken, JsonSecurityResponseWriter responseWriter,

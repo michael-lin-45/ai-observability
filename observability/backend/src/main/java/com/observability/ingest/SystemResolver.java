@@ -61,6 +61,28 @@ public class SystemResolver {
     }
 
     public SystemResolution resolveResource(String serviceName, Map<String, String> resourceAttributes) {
+        String explicit = resourceAttributes == null ? null : resourceAttributes.get("system_key");
+        String producer = resourceAttributes == null ? null : resourceAttributes.get("producer.id");
+        String code = resourceAttributes == null ? null : resourceAttributes.get("system_code");
+        boolean hasExplicit = explicit != null && !explicit.isBlank();
+        boolean hasProducer = producer != null && !producer.isBlank();
+        if (hasExplicit || hasProducer) {
+            var mapped = hasProducer ? resolveProducer(producer) : SystemResolution.unregistered();
+            var codeSystem = code == null || code.isBlank() ? java.util.Optional.<String>empty() : directory.systemKeyForUpstreamCode(code.trim());
+            if (hasExplicit) {
+                if (!TelemetrySystemDiscovery.identifier(explicit) || SystemResolution.UNKNOWN.equalsIgnoreCase(explicit)) return SystemResolution.unregistered();
+                if ((mapped.matched() && !explicit.equals(mapped.systemKey())) || codeSystem.filter(key -> !explicit.equals(key)).isPresent()) {
+                    return new SystemResolution(SystemResolution.UNKNOWN, SystemResolution.CONFLICTING_IDENTITY);
+                }
+                return directory.systems().stream().anyMatch(system -> explicit.equals(system.systemKey()))
+                        ? SystemResolution.matched(explicit) : SystemResolution.unregistered();
+            }
+            if (mapped.matched() && codeSystem.filter(key -> !mapped.systemKey().equals(key)).isPresent()) {
+                return new SystemResolution(SystemResolution.UNKNOWN, SystemResolution.CONFLICTING_IDENTITY);
+            }
+            // An unknown declared producer must never silently inherit a bank service-name alias.
+            return mapped;
+        }
         String upstreamSystemCode = resourceAttributes == null
                 ? null
                 : resourceAttributes.get("system_code");
