@@ -7,9 +7,9 @@ evaluation_interval: 1m
 tests:
   - interval: 1m
     input_series:
-      - series: 'workbuddy_gen_ai_client_operation_duration_seconds_count{ai_metric_id="RUN-005",ai_metric_kind="timer",model="demo"}'
+      - series: 'workbuddy_other_gen_ai_client_operation_duration_seconds_count{ai_metric_id="RUN-005",ai_metric_kind="timer",model="demo"}'
         values: '0+10x10'
-      - series: 'workbuddy_gen_ai_client_operation_duration_seconds_sum{ai_metric_id="RUN-005",ai_metric_kind="timer",model="demo"}'
+      - series: 'workbuddy_other_gen_ai_client_operation_duration_seconds_sum{ai_metric_id="RUN-005",ai_metric_kind="timer",model="demo"}'
         values: '0+1x10'
       - series: 'workbuddy_gen_ai_client_operation_duration_seconds_bucket{ai_metric_id="RUN-005",ai_metric_kind="timer",model="demo",le="0.05"}'
         values: '0+2x10'
@@ -19,9 +19,9 @@ tests:
         values: '0+10x10'
       - series: 'workbuddy_gen_ai_client_operation_duration_seconds_bucket{ai_metric_id="RUN-005",ai_metric_kind="timer",model="demo",le="+Inf"}'
         values: '0+10x10'
-      - series: 'workbuddy_gen_ai_client_operation_duration_seconds_count{ai_metric_id="RUN-005",ai_metric_kind="timer",model="demo",job="collector-b",service_name="agent-b"}'
+      - series: 'workbuddy_other_gen_ai_client_operation_duration_seconds_count{ai_metric_id="RUN-005",ai_metric_kind="timer",model="demo",job="collector-b",service_name="agent-b"}'
         values: '0+10x10'
-      - series: 'workbuddy_gen_ai_client_operation_duration_seconds_sum{ai_metric_id="RUN-005",ai_metric_kind="timer",model="demo",job="collector-b",service_name="agent-b"}'
+      - series: 'workbuddy_other_gen_ai_client_operation_duration_seconds_sum{ai_metric_id="RUN-005",ai_metric_kind="timer",model="demo",job="collector-b",service_name="agent-b"}'
         values: '0+1x10'
       - series: 'workbuddy_gen_ai_client_operation_duration_seconds_bucket{ai_metric_id="RUN-005",ai_metric_kind="timer",model="demo",job="collector-b",service_name="agent-b",le="0.05"}'
         values: '0+2x10'
@@ -278,5 +278,86 @@ tests:
         values: '0+1x40'
     promql_expr_test:
       - expr: 'workbuddy:metric:window_value{metric_id="AGT-002",window="5m",statistic="value",system_key="mobile-bank-jiuwen-java"}'
+        eval_time: 10m
+        exp_samples: []
+
+  - name: D64-RUN-004-005-source-union-keeps-system-and-dimensions
+    interval: 15s
+    input_series:
+      - series: 'workbuddy_llm_first_token_latency_milliseconds_count{system_key="mbank-demo",producer_id="spring-ai",endpoint="/chat",application="spring",model="spring-model",service="spring-service",telemetry_sdk_name="micrometer",platform="jvm"}'
+        values: '0+1x40'
+      - series: 'workbuddy_llm_first_token_latency_milliseconds_sum{system_key="mbank-demo",producer_id="spring-ai",endpoint="/chat",application="spring",model="spring-model",service="spring-service",telemetry_sdk_name="micrometer",platform="jvm"}'
+        values: '0+80x40'
+      - series: 'workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key="mobile-bank-jiuwen-java",producer_id="jiuwen-java-e2e",endpoint="/v1/chat",application="jiuwen",model="jiuwen-model",service_name="jiuwen-service",service_version="1.0",modality="stream",gen_ai_operation_name="chat"}'
+        values: '0+1x40'
+      - series: 'workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="jiuwen-java-e2e",endpoint="/v1/chat",application="jiuwen",model="jiuwen-model",service_name="jiuwen-service",service_version="1.0",modality="stream",gen_ai_operation_name="chat"}'
+        values: '0+0.125x40'
+      - series: 'workbuddy_llm_operation_duration_milliseconds_count{system_key="mbank-demo",producer_id="spring-ai",endpoint="/chat",application="spring",model="spring-model",service="spring-service",telemetry_sdk_name="micrometer",platform="jvm"}'
+        values: '0+1x40'
+      - series: 'workbuddy_llm_operation_duration_milliseconds_sum{system_key="mbank-demo",producer_id="spring-ai",endpoint="/chat",application="spring",model="spring-model",service="spring-service",telemetry_sdk_name="micrometer",platform="jvm"}'
+        values: '0+160x40'
+      - series: 'workbuddy_gen_ai_client_operation_duration_seconds_count{system_key="mobile-bank-jiuwen-java",producer_id="jiuwen-java-e2e",endpoint="/v1/chat",application="jiuwen",model="jiuwen-model",service_name="jiuwen-service",service_version="1.0",modality="stream",gen_ai_operation_name="chat"}'
+        values: '0+1x40'
+      - series: 'workbuddy_gen_ai_client_operation_duration_seconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="jiuwen-java-e2e",endpoint="/v1/chat",application="jiuwen",model="jiuwen-model",service_name="jiuwen-service",service_version="1.0",modality="stream",gen_ai_operation_name="chat"}'
+        values: '0+0.25x40'
+    promql_expr_test:
+      - expr: 'workbuddy:metric:window_value{metric_id=~"RUN-004|RUN-005",window="5m",statistic="value"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{endpoint="/chat",instrument="timer",metric_id="RUN-004",producer_id="spring-ai",statistic="value",system_key="mbank-demo",window="5m"}'
+            value: 80
+          - labels: 'workbuddy:metric:window_value{endpoint="/v1/chat",instrument="timer",metric_id="RUN-004",producer_id="jiuwen-java-e2e",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m"}'
+            value: 125
+          - labels: 'workbuddy:metric:window_value{endpoint="/chat",instrument="timer",metric_id="RUN-005",producer_id="spring-ai",statistic="value",system_key="mbank-demo",window="5m"}'
+            value: 160
+          - labels: 'workbuddy:metric:window_value{endpoint="/v1/chat",instrument="timer",metric_id="RUN-005",producer_id="jiuwen-java-e2e",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m"}'
+            value: 250
+
+  - name: D64-RUN-004-005-platform-ms-wins-on-same-system
+    interval: 15s
+    input_series:
+      - series: 'workbuddy_llm_first_token_latency_milliseconds_count{system_key="shared-system",producer_id="shared",endpoint="/chat",application="spring",model="legacy-model",service="legacy-service",telemetry_sdk_name="micrometer",platform="jvm"}'
+        values: '0+1x40'
+      - series: 'workbuddy_llm_first_token_latency_milliseconds_sum{system_key="shared-system",producer_id="shared",endpoint="/chat",application="spring",model="legacy-model",service="legacy-service",telemetry_sdk_name="micrometer",platform="jvm"}'
+        values: '0+80x40'
+      - series: 'workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key="shared-system",producer_id="shared",endpoint="/chat",application="jiuwen",model="genai-model",service_name="genai-service",service_version="1.0",modality="stream",gen_ai_operation_name="chat"}'
+        values: '0+1x40'
+      - series: 'workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key="shared-system",producer_id="shared",endpoint="/chat",application="jiuwen",model="genai-model",service_name="genai-service",service_version="1.0",modality="stream",gen_ai_operation_name="chat"}'
+        values: '0+0.25x40'
+      - series: 'workbuddy_llm_operation_duration_milliseconds_count{system_key="shared-system",producer_id="shared",endpoint="/chat",application="spring",model="legacy-model",service="legacy-service",telemetry_sdk_name="micrometer",platform="jvm"}'
+        values: '0+1x40'
+      - series: 'workbuddy_llm_operation_duration_milliseconds_sum{system_key="shared-system",producer_id="shared",endpoint="/chat",application="spring",model="legacy-model",service="legacy-service",telemetry_sdk_name="micrometer",platform="jvm"}'
+        values: '0+128x40'
+      - series: 'workbuddy_gen_ai_client_operation_duration_seconds_count{system_key="shared-system",producer_id="shared",endpoint="/chat",application="jiuwen",model="genai-model",service_name="genai-service",service_version="1.0",modality="stream",gen_ai_operation_name="chat"}'
+        values: '0+1x40'
+      - series: 'workbuddy_gen_ai_client_operation_duration_seconds_sum{system_key="shared-system",producer_id="shared",endpoint="/chat",application="jiuwen",model="genai-model",service_name="genai-service",service_version="1.0",modality="stream",gen_ai_operation_name="chat"}'
+        values: '0+0.5x40'
+    promql_expr_test:
+      - expr: 'workbuddy:metric:window_value{metric_id=~"RUN-004|RUN-005",window="5m",statistic="value",system_key="shared-system"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{endpoint="/chat",instrument="timer",metric_id="RUN-004",producer_id="shared",statistic="value",system_key="shared-system",window="5m"}'
+            value: 80
+          - labels: 'workbuddy:metric:window_value{endpoint="/chat",instrument="timer",metric_id="RUN-005",producer_id="shared",statistic="value",system_key="shared-system",window="5m"}'
+            value: 128
+      - expr: 'count(workbuddy:metric:window_value{metric_id=~"RUN-004|RUN-005",window="5m",statistic="value",system_key="shared-system"})'
+        eval_time: 10m
+        exp_samples:
+          - labels: '{}'
+            value: 2
+
+  - name: D64-RUN-004-005-zero-count-is-no-data
+    interval: 15s
+    input_series:
+      - series: 'workbuddy_llm_first_token_latency_milliseconds_count{system_key="empty-window",producer_id="shared",endpoint="/chat"}'
+        values: '0x40'
+      - series: 'workbuddy_llm_first_token_latency_milliseconds_sum{system_key="empty-window",producer_id="shared",endpoint="/chat"}'
+        values: '0x40'
+      - series: 'workbuddy_gen_ai_client_operation_duration_seconds_count{system_key="empty-window",producer_id="shared",endpoint="/chat"}'
+        values: '0x40'
+      - series: 'workbuddy_gen_ai_client_operation_duration_seconds_sum{system_key="empty-window",producer_id="shared",endpoint="/chat"}'
+        values: '0x40'
+    promql_expr_test:
+      - expr: 'workbuddy:metric:window_value{metric_id=~"RUN-004|RUN-005",window="5m",statistic="value",system_key="empty-window"}'
         eval_time: 10m
         exp_samples: []
