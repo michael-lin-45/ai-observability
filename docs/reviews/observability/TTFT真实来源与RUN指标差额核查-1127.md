@@ -63,3 +63,18 @@ A2按精确source/kind/实际模型Span及上述身份验证来源；epoch/elaps
 模型TTFT=dispatch→首有效输出；RUN004沿秒histogram，sum/value/分位换ms，count不换。Trace现有请求时间轴TTFT保持root→既有选择的最终实际模型首输出，明确起点/来源；不得把模型elapsed直接填为请求elapsed，最终模型缺证据不能借更早模型补。Session按同system/producer/session/turn/trace复用已验证Trace来源，无需改3E事件合同。Spring既有接法保留，不据此改写历史数值。
 
 银行/后端可独立做必要源码、制品及受控回环门；不启动被拒的私有前端/浏览器，不以现役页面替代绕过该拒绝。真实供应商/UI四案等固定候选与启动资源核齐后另排，使用正常预置、共用DB/产品/RAG；不要求无关RAW/性能先齐。当前14路径已先接后端7源f2523f9，前端7仍未应用，旧完整14补丁不得再整包叠加。
+
+
+<a id="server-turn-source-1127"></a>
+### 1127 RUN002/003 服务端业务轮次来源裁决（实施未运行）
+
+以当前Spring `TurnLifecycleMetrics.instrument` 的defer/doOnNext/doFinally及`BankController`内层订阅为业务对照。它在boundedElastic调度后的内层订阅开始，先于buildChatPipeline；不是Servlet HTTP受理时刻，也不是容器最终响应结束。此前建议的HTTP受理到容器完成、实际帧write/flush或浏览器收到属于更强且不同的观察层，本轮不加入RUN002/003准入。
+
+独立来源固定`WORKFLOW_SERVER_TURN_V1`，由唯一`WorkflowServerTurnMetricsOwner`持有，配置`workflow.bank.server-turn-metrics.enabled`默认false。优先复用3E身份封印/通用observer及现有metrics导出底座，不冒充受限ROOT来源`SDK_QUERY_HTTP_TURN_V1`、不复制SDK或引入service-app、不给Root/Agent补身份。新scope/导出资格及下游映射须按实际门验证，不能因为record调用存在就声称目录已收到。
+
+- RUN002沿`ai.agent.turn.server.duration`、ms，起点为已admit业务轮真实开始，终点为该业务流真实terminal；起点尽量对应Spring内层订阅：在worker启动执行时捕获本地单调时钟，原factory/request/boundary身份校验通过后才允许产点。校验/建边界的顺序差额必须披露，不扩大成包含Servlet前处理/调度排队的HTTP总时长。
+- RUN003沿`ai.agent.turn.first.visible.content.duration`、ms，同一起点到首次发布可见业务内容。分类与Spring相同：CHUNK/COMPLETE非blank content，INTERRUPTED/DISAMBIGUATION非blank question，ERROR非blank errorMessage；THINK/REROUTE、header、keepalive、空文本、[DONE]及provider metadata/usage不计。该源只证明服务端业务发布，不证明帧写出、浏览器接收或渲染。
+- logical ERROR锁存优先结果error；正常业务流结束为completed，真实producer/downstream取消才为cancelled。业务“取消转账”文本不等于流取消，IOException或异常文字不能推断用户abort。终态与取消/错误竞争至多一次；容器通知可作为真实终止的辅助来源，不能在已结算后重复记录或把较晚容器完成替代业务terminal。
+- 首内容至多一次，无内容不补0、不用总耗时补首出。先首出后失败保已发生事件，终结后拒绝迟到首出；缺/冲突身份省略观测而不改变原业务结果。只用现有治理低基数维度，不把session/turn/request/trace加入metric标签。
+
+A4仅私有准备新owner/事件分类/单结算及精准Controller接缝，必要组件门与审计归档独立交付；当前不改共享Controller/POM/GenAI源、不与A3同模块构建并行、不混入其TTFT候选，不启服务或发请求。3E已经有ServeInputBoundary.observe和TurnPresentationCapture，缺的是上述外层轮次source接线，不能再写“SDK完全没有首内容钩子”。源→导出→接收/查询/UI均分别NOT_RUN；D64-T01/OBS-4SIG保持PARTIAL。
