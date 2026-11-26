@@ -80,3 +80,10 @@ A2按精确source/kind/实际模型Span及上述身份验证来源；epoch/elaps
 A4仅私有准备新owner/事件分类/单结算及精准Controller接缝，必要组件门与审计归档独立交付；当前不改共享Controller/POM/GenAI源、不与A3同模块构建并行、不混入其TTFT候选，不启服务或发请求。3E已经有ServeInputBoundary.observe和TurnPresentationCapture，缺的是上述外层轮次source接线，不能再写“SDK完全没有首内容钩子”。源→导出→接收/查询/UI均分别NOT_RUN；D64-T01/OBS-4SIG保持PARTIAL。
 
 07:35导出接缝：A4仅私有准备OwnedSdkNativeMeterSource固定workflowServerTurnOtlp工厂，委托既有同scope/delta导出实现及原生命周期，不复制provider/reader。原带scope构造实际为package-private，早期private表述按javap更正。此源码不混A3当前03/TTFT候选，不并行安装冲突坐标，待其收口后单点整合；原31组件门不代表新scope或导出准入。A2仅私有核已有通用接收/映射/查询资格，ALL不收窄、不新增银行来源白名单，A4仍为接线/E2E唯一owner。
+
+RUN003标签裁决：保持现有目录allowed_tags，本轮不新增result/endpoint；新源RUN003不输出或按其过滤。RUN002可用其已有治理result/endpoint。两指标不为共用builder混带标签，resource系统归属仍保留；Prom与Fact必须按同一实际受支持维度比较，不把丢标签后的结果冒称同维度。A2已证的新scope入库/查询及规则组件均为合成输入，实际A4 MetricData、Collector转换与真实业务仍分别待核。
+
+
+07:45固定接收：03 producer `5B7BEEB37FF0A7102144E041AC21E30E497BA8FB38E4278F01F5DB0ED22E89F7`、银行BCD82A56…B3EC2E34，14文件已收649239c。新GAV为`0.1.2-bank-workflow-stream-ttft-20261127-03`；实际77生产源/216依赖及共享prompts核同。原Agent20组、Workflow21组、正常Maven28与实际包15方法各按本域通过，不相加为正式案数。02发现首次错误dispatch未消耗Admission，已撤回准出；03在首个实际dispatch先单次claim再核身份，无dispatch不造owner，旧569/02及首失败保留。
+
+此处只签源码/组件/制品。A3获07:50–08:30银行/手机最小替换及四案唯一执行窗口、07:58 READY检查点；原1BA/data回退保留，共享平台EA289/Prom5C6B不变。新包真实供应商/UI四案尚NOT_RUN，A4轮次source未并入，前端7与被拒页面动作仍未执行。
