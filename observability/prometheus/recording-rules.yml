@@ -11,19 +11,21 @@ groups:
   - name: workbuddy-governed-metrics-5m
     interval: 15s
     rules:
+      # RUN004 has a source-qualified six-statistic rule below; generic timer
+      # mapping must not bypass its streaming/scope contract or duplicate it.
       - record: workbuddy:metric:window_value
         expr: |
           (
             sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
               label_replace(
-                rate({__name__=~"workbuddy_.*_seconds_sum",ai_metric_kind="timer",ai_metric_id!=""}[5m]),
+                rate({__name__=~"workbuddy_.*_seconds_sum",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!="RUN-004"}[5m]),
                 "metric_id", "$1", "ai_metric_id", "(.+)"
               )
             )
             /
             sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
               label_replace(
-                rate({__name__=~"workbuddy_.*_seconds_count",ai_metric_kind="timer",ai_metric_id!=""}[5m]),
+                rate({__name__=~"workbuddy_.*_seconds_count",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!="RUN-004"}[5m]),
                 "metric_id", "$1", "ai_metric_id", "(.+)"
               )
             )
@@ -32,14 +34,14 @@ groups:
           (
             sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
               label_replace(
-                rate({__name__=~"workbuddy_.*_milliseconds_sum",ai_metric_kind="timer",ai_metric_id!=""}[5m]),
+                rate({__name__=~"workbuddy_.*_milliseconds_sum",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!="RUN-004"}[5m]),
                 "metric_id", "$1", "ai_metric_id", "(.+)"
               )
             )
             /
             sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
               label_replace(
-                rate({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_kind="timer",ai_metric_id!=""}[5m]),
+                rate({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!="RUN-004"}[5m]),
                 "metric_id", "$1", "ai_metric_id", "(.+)"
               )
             )
@@ -53,7 +55,7 @@ groups:
         expr: |
           sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
             label_replace(
-              increase({__name__=~"workbuddy_.*_(seconds|milliseconds)_count",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+              increase({__name__=~"workbuddy_.*_(seconds|milliseconds)_count",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!="RUN-004"}[5m])
               , "metric_id", "$1", "ai_metric_id", "(.+)"
             )
           )
@@ -66,14 +68,14 @@ groups:
         expr: |
           sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
             label_replace(
-              increase({__name__=~"workbuddy_.*_seconds_sum",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+              increase({__name__=~"workbuddy_.*_seconds_sum",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!="RUN-004"}[5m])
               , "metric_id", "$1", "ai_metric_id", "(.+)"
             )
           ) * 1000
           or
           sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
             label_replace(
-              increase({__name__=~"workbuddy_.*_milliseconds_sum",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+              increase({__name__=~"workbuddy_.*_milliseconds_sum",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!="RUN-004"}[5m])
               , "metric_id", "$1", "ai_metric_id", "(.+)"
             )
           )
@@ -88,7 +90,7 @@ groups:
             0.50,
             sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
               label_replace(
-                rate({__name__=~"workbuddy_.*_seconds_bucket",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+                rate({__name__=~"workbuddy_.*_seconds_bucket",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!="RUN-004"}[5m])
                 , "metric_id", "$1", "ai_metric_id", "(.+)"
               )
             )
@@ -98,7 +100,7 @@ groups:
             0.50,
             sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
               label_replace(
-                rate({__name__=~"workbuddy_.*_milliseconds_bucket",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+                rate({__name__=~"workbuddy_.*_milliseconds_bucket",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!="RUN-004"}[5m])
                 , "metric_id", "$1", "ai_metric_id", "(.+)"
               )
             )
@@ -114,7 +116,7 @@ groups:
             0.95,
             sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
               label_replace(
-                rate({__name__=~"workbuddy_.*_seconds_bucket",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+                rate({__name__=~"workbuddy_.*_seconds_bucket",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!="RUN-004"}[5m])
                 , "metric_id", "$1", "ai_metric_id", "(.+)"
               )
             )
@@ -124,7 +126,7 @@ groups:
             0.95,
             sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
               label_replace(
-                rate({__name__=~"workbuddy_.*_milliseconds_bucket",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+                rate({__name__=~"workbuddy_.*_milliseconds_bucket",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!="RUN-004"}[5m])
                 , "metric_id", "$1", "ai_metric_id", "(.+)"
               )
             )
@@ -140,7 +142,7 @@ groups:
             0.99,
             sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
               label_replace(
-                rate({__name__=~"workbuddy_.*_seconds_bucket",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+                rate({__name__=~"workbuddy_.*_seconds_bucket",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!="RUN-004"}[5m])
                 , "metric_id", "$1", "ai_metric_id", "(.+)"
               )
             )
@@ -150,7 +152,7 @@ groups:
             0.99,
             sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
               label_replace(
-                rate({__name__=~"workbuddy_.*_milliseconds_bucket",ai_metric_kind="timer",ai_metric_id!=""}[5m])
+                rate({__name__=~"workbuddy_.*_milliseconds_bucket",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!="RUN-004"}[5m])
                 , "metric_id", "$1", "ai_metric_id", "(.+)"
               )
             )
