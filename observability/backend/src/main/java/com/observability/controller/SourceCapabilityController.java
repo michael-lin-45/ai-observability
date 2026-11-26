@@ -16,9 +16,11 @@ public class SourceCapabilityController {
     private final SystemScopeService scopes;
     private final com.observability.ingest.SystemDirectory directory;
     private final com.observability.ingest.ProfileMetricDispositionView dispositions;
+    private final com.observability.metrics.NativeToolSourcePreview toolSource;
     public SourceCapabilityController(SourceCapabilityRegistry registry, SystemScopeService scopes,
-            com.observability.ingest.SystemDirectory directory, com.observability.ingest.ProfileMetricDispositionView dispositions) {
-        this.registry = registry; this.scopes = scopes; this.directory = directory; this.dispositions = dispositions;
+            com.observability.ingest.SystemDirectory directory, com.observability.ingest.ProfileMetricDispositionView dispositions,
+            com.observability.metrics.NativeToolSourcePreview toolSource) {
+        this.registry = registry; this.scopes = scopes; this.directory = directory; this.dispositions = dispositions; this.toolSource = toolSource;
     }
     @GetMapping
     @PreAuthorize("hasAnyAuthority('OBS_DASHBOARD_READ','OBS_METRICS_READ','OBS_SESSION_READ','OBS_TRACE_READ','OBS_LOG_READ','OBS_INSIGHT_READ')")
@@ -31,6 +33,33 @@ public class SourceCapabilityController {
                 .map(com.observability.ingest.RegisteredSystem::mappingProfile).filter(java.util.Objects::nonNull)
                 .collect(java.util.stream.Collectors.toSet());
         body.put("metric_dispositions", dispositions.forProfiles(profiles));
+        if (readable.contains(com.observability.metrics.NativeToolSourcePreview.SYSTEM)) {
+            body.put("native_tool_source_preview", com.observability.metrics.NativeToolSourcePreview.VERSION);
+        }
         return ApiResponse.ok(body);
+    }
+
+    @GetMapping("/native-tool-count")
+    @PreAuthorize("hasAuthority('OBS_METRICS_READ')")
+    public ApiResponse<com.observability.metrics.NativeToolSourcePreview.Preview> toolCount(
+            @RequestParam Map<String,String> params,
+            @AuthenticationPrincipal CurrentUserPrincipal principal) {
+        var scope = ScopedReadResponse.scope(scopes, params.get("systemKey"), principal);
+        if (!com.observability.metrics.NativeToolSourcePreview.SYSTEM.equals(params.get("systemKey"))) {
+            throw new org.springframework.security.access.AccessDeniedException("Explicit bank system required");
+        }
+        if (!params.keySet().equals(java.util.Set.of("systemKey", "toolName", "from", "to"))) {
+            throw new IllegalArgumentException("Only the fixed source filters are supported");
+        }
+        var query = com.observability.metrics.NativeToolSourcePreview.request(
+                java.time.Instant.parse(params.get("from")), java.time.Instant.parse(params.get("to")),
+                params.get("toolName"), scope.readableSystemKeys().stream().toList());
+        return ScopedReadResponse.withScope(ApiResponse.ok(toolSource.preview(query)), scope);
+    }
+
+    @ExceptionHandler({IllegalArgumentException.class, java.time.format.DateTimeParseException.class})
+    @ResponseStatus(org.springframework.http.HttpStatus.BAD_REQUEST)
+    public ApiResponse<Void> invalidToolSourceRequest() {
+        return ApiResponse.error(400, "Invalid native tool source request");
     }
 }

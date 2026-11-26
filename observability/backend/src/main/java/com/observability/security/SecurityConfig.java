@@ -300,6 +300,8 @@ public class SecurityConfig {
                         .hasAuthority(PermissionCodes.OBS_ADMIN_DIAGNOSTICS)
                         .requestMatchers(HttpMethod.GET, "/api/v1/traces/debug/**")
                         .hasAuthority(PermissionCodes.OBS_ADMIN_DIAGNOSTICS)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/source-capabilities/native-tool-count")
+                        .hasAuthority(PermissionCodes.OBS_METRICS_READ)
                         .requestMatchers(HttpMethod.GET, "/api/v1/source-capabilities")
                             .hasAnyAuthority(PermissionCodes.OBS_DASHBOARD_READ, PermissionCodes.OBS_METRICS_READ,
                                     PermissionCodes.OBS_SESSION_READ, PermissionCodes.OBS_TRACE_READ,

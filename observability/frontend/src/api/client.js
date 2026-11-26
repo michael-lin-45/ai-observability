@@ -73,7 +73,7 @@ function isBusinessQuery(config = {}) {
       || /^\/metrics\/(query|clock-skew-rejections)(\/|$)/.test(path)
       || /^\/ai\//.test(path)
       || /^\/(invocations|tool-stats|conversion-funnel)(\/|$)/.test(path)
-      || /^\/(alerts\/events|business-events\/count|source-capabilities|admin\/metric-rejections)$/.test(path);
+      || /^\/(alerts\/events|business-events\/count|source-capabilities(?:\/native-tool-count)?|admin\/metric-rejections)$/.test(path);
   }
   return path === '/metrics/query/batch' || path === '/ai/insights/v2/refresh';
 }
@@ -202,6 +202,12 @@ export function fetchTraceHealth() {
 
 export function fetchSourceCapabilities({ systemKey, signal } = {}) {
   return client.get('/source-capabilities', { params: compactQuery({ systemKey }), signal });
+}
+
+export function fetchNativeToolSource({ systemKey, toolName, from, to, signal }) {
+  return client.get('/source-capabilities/native-tool-count', {
+    params: compactQuery({ systemKey, toolName, from, to }), signal, includeMeta: true,
+  });
 }
 
 export function fetchMetricRejections({ systemKey, signal } = {}) {

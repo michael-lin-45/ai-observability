@@ -3,6 +3,7 @@ import { fetchSourceCapabilities, fetchMetricRejections } from '../api/client';
 import { useAuth } from '../security/AuthContext';
 import { useScopedQuery, fetchWithScopeValidation } from '../hooks/useScopedQuery';
 import UnknownDiagnostics from './UnknownDiagnostics';
+import NativeToolSourcePreview from './NativeToolSourcePreview';
 
 const READ = ['OBS_DASHBOARD_READ', 'OBS_METRICS_READ', 'OBS_SESSION_READ', 'OBS_TRACE_READ', 'OBS_LOG_READ', 'OBS_INSIGHT_READ'];
 const FEATURES = { metrics: '指标', logs: '日志', sessions: '会话', traces: '链路', topology: '业务拓扑', insights: '洞察' };
@@ -34,7 +35,8 @@ export default function SourceGovernancePanel() {
         if (!current()) return;
         const source = capability.result || {};
         setState({ generation: scopeGeneration, loading: false, rows: source.rows || [],
-          rejections: rejection.result?.rows || [], dispositions: source.metric_dispositions || {}, error: capability.error === true, rejectionError: rejection.error === true });
+          rejections: rejection.result?.rows || [], dispositions: source.metric_dispositions || {},
+          toolPreview: source.native_tool_source_preview === 'bank-native-tool-source-v1', error: capability.error === true, rejectionError: rejection.error === true });
       }).catch(() => {
         if (current()) setState({ generation: scopeGeneration, loading: false, rows: [], rejections: [], error: true, rejectionError: diagnostics });
       });
@@ -81,6 +83,7 @@ export default function SourceGovernancePanel() {
             </tr>)}</tbody>
           </table></div>}
       </section>}
+      {current && state.toolPreview && <NativeToolSourcePreview />}
     </details>
     <UnknownDiagnostics />
     </>

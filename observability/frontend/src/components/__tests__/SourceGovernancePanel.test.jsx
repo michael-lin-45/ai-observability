@@ -3,7 +3,7 @@ import { render, screen, waitFor, fireEvent, cleanup } from '@testing-library/re
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({ auth: null, scope: null }));
-const api = vi.hoisted(() => ({ fetchSourceCapabilities: vi.fn(), fetchMetricRejections: vi.fn(), fetchUnknownObservations: vi.fn() }));
+const api = vi.hoisted(() => ({ fetchSourceCapabilities: vi.fn(), fetchMetricRejections: vi.fn(), fetchUnknownObservations: vi.fn(), fetchNativeToolSource: vi.fn() }));
 vi.mock('../../api/client', () => api);
 vi.mock('../../security/AuthContext', () => ({ useAuth: () => state.auth }));
 vi.mock('../../hooks/useScopedQuery', async () => {
@@ -26,6 +26,23 @@ beforeEach(async () => {
   Panel = (await imported).default;
 });
 afterEach(cleanup);
+test('bank source preview is nested in existing capability panel and remains click-to-read', async () => {
+  const bank = 'mobile-bank-jiuwen-java';
+  state.scope = { ...state.scope, systemKey: bank, expectedSystems: [bank] };
+  api.fetchSourceCapabilities.mockResolvedValue({ applied_systems: [bank], rows: [],
+    native_tool_source_preview: 'bank-native-tool-source-v1' });
+  api.fetchNativeToolSource.mockImplementation(async request => ({ meta: { applied_systems: [bank] }, data: {
+    version: 'bank-native-tool-source-v1', systemKey: bank,
+    producer: 'mobile-bank-jiuwen-java-workflow', scopeName: 'bank.native-execution',
+    toolName: request.toolName, includedInFormalAggregation: false, status: 'NO_DATA', series: [],
+  } }));
+  render(<Panel />); fireEvent.click(screen.getByText('来源与能力状态'));
+  expect(await screen.findByRole('region', { name: 'Demo 工具计数来源' })).toBeVisible();
+  expect(api.fetchNativeToolSource).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '查询来源' }));
+  expect(await screen.findByText('本窗口没有来源样点')).toBeVisible();
+  expect(api.fetchNativeToolSource).toHaveBeenCalledTimes(1);
+});
 test('explicit source gap and topology reason are visible without fabricating a numeric zero', async () => {
   render(<Panel />);
   fireEvent.click(screen.getByText('来源与能力状态'));
