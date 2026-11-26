@@ -361,3 +361,102 @@ tests:
       - expr: 'workbuddy:metric:window_value{metric_id=~"RUN-004|RUN-005",window="5m",statistic="value",system_key="empty-window"}'
         eval_time: 10m
         exp_samples: []
+
+  - name: D64-native-token-input-output-and-total
+    interval: 15s
+    input_series:
+      - series: 'workbuddy_gen_ai_client_token_usage_total{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",gen_ai_token_type="input"}'
+        values: '0+5x40'
+      - series: 'workbuddy_gen_ai_client_token_usage_total{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",gen_ai_token_type="output"}'
+        values: '0+2x40'
+    promql_expr_test:
+      - expr: 'workbuddy:metric:window_value{metric_id="RUN-011",system_key="mobile-bank-jiuwen-java"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",gen_ai_request_model="model-a",gen_ai_token_type="input",metric_id="RUN-011",instrument="counter",statistic="value",window="5m"}'
+            value: 100
+      - expr: 'workbuddy:metric:window_value{metric_id="RUN-012",system_key="mobile-bank-jiuwen-java"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",gen_ai_request_model="model-a",gen_ai_token_type="output",metric_id="RUN-012",instrument="counter",statistic="value",window="5m"}'
+            value: 40
+      - expr: 'workbuddy:metric:window_value{metric_id="RUN-014",system_key="mobile-bank-jiuwen-java"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",gen_ai_request_model="model-a",metric_id="RUN-014",instrument="derived",statistic="value",window="5m"}'
+            value: 140
+
+  - name: D64-native-token-model-owner-isolation
+    interval: 15s
+    input_series:
+      - series: 'workbuddy_gen_ai_client_token_usage_total{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",agent_id="agent-a",gen_ai_token_type="input"}'
+        values: '0+5x40'
+      - series: 'workbuddy_gen_ai_client_token_usage_total{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-b",agent_id="agent-b",gen_ai_token_type="input"}'
+        values: '0+3x40'
+    promql_expr_test:
+      - expr: 'workbuddy:metric:window_value{metric_id="RUN-011",system_key="mobile-bank-jiuwen-java"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",gen_ai_request_model="model-a",agent_id="agent-a",gen_ai_token_type="input",metric_id="RUN-011",instrument="counter",statistic="value",window="5m"}'
+            value: 100
+          - labels: 'workbuddy:metric:window_value{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",gen_ai_request_model="model-b",agent_id="agent-b",gen_ai_token_type="input",metric_id="RUN-011",instrument="counter",statistic="value",window="5m"}'
+            value: 60
+
+  - name: D64-native-token-platform-source-wins-without-double-counting
+    interval: 15s
+    input_series:
+      - series: 'workbuddy_governed_tokens_total{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",gen_ai_request_model="model-a",agent_id="agent-a",application="preferred",ai_metric_id="RUN-011",ai_metric_kind="counter"}'
+        values: '0+5x40'
+      - series: 'workbuddy_gen_ai_client_token_usage_total{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",agent_id="agent-a",gen_ai_token_type="input"}'
+        values: '0+9x40'
+      - series: 'workbuddy_gen_ai_client_token_usage_total{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-b",agent_id="agent-b",gen_ai_token_type="input"}'
+        values: '0+3x40'
+    promql_expr_test:
+      - expr: 'workbuddy:metric:window_value{metric_id="RUN-011",system_key="mobile-bank-jiuwen-java"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",gen_ai_request_model="model-a",agent_id="agent-a",application="preferred",gen_ai_token_type="input",metric_id="RUN-011",instrument="counter",statistic="value",window="5m"}'
+            value: 100
+          - labels: 'workbuddy:metric:window_value{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",gen_ai_request_model="model-b",agent_id="agent-b",gen_ai_token_type="input",metric_id="RUN-011",instrument="counter",statistic="value",window="5m"}'
+            value: 60
+
+  - name: D64-native-token-rejects-unregistered-dimensions-and-token-types
+    interval: 15s
+    input_series:
+      - series: 'workbuddy_gen_ai_client_token_usage_total{system_key="foreign",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",gen_ai_token_type="input"}'
+        values: '0+5x40'
+      - series: 'workbuddy_gen_ai_client_token_usage_total{system_key="mobile-bank-jiuwen-java",producer_id="foreign",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",gen_ai_token_type="output"}'
+        values: '0+5x40'
+      - series: 'workbuddy_gen_ai_client_token_usage_total{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="unregistered",gen_ai_request_model="model-a",gen_ai_token_type="input"}'
+        values: '0+5x40'
+      - series: 'workbuddy_gen_ai_client_token_usage_total{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_token_type="input"}'
+        values: '0+5x40'
+      - series: 'workbuddy_gen_ai_client_token_usage_total{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",gen_ai_token_type="cache_read"}'
+        values: '0+5x40'
+    promql_expr_test:
+      - expr: 'workbuddy:metric:window_value{metric_id=~"RUN-011|RUN-012|RUN-014"}'
+        eval_time: 10m
+        exp_samples: []
+
+  - name: D64-native-token-counter-reset-and-incomplete-pair
+    interval: 1m
+    input_series:
+      - series: 'workbuddy_gen_ai_client_token_usage_total{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",gen_ai_token_type="input"}'
+        values: '0 10 20 30 40 0 10 20 30'
+    promql_expr_test:
+      - expr: 'workbuddy:metric:window_value{metric_id="RUN-011",system_key="mobile-bank-jiuwen-java"}'
+        eval_time: 8m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",gen_ai_request_model="model-a",gen_ai_token_type="input",metric_id="RUN-011",instrument="counter",statistic="value",window="5m"}'
+            value: 37.5
+      - expr: 'workbuddy:metric:window_value{metric_id=~"RUN-012|RUN-014",system_key="mobile-bank-jiuwen-java"}'
+        eval_time: 8m
+        exp_samples: []
+
+  - name: D64-native-token-no-source-is-no-data
+    interval: 15s
+    input_series: []
+    promql_expr_test:
+      - expr: 'workbuddy:metric:window_value{metric_id=~"RUN-011|RUN-012|RUN-014",system_key="mobile-bank-jiuwen-java"}'
+        eval_time: 10m
+        exp_samples: []

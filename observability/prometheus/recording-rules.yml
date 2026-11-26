@@ -164,7 +164,7 @@ groups:
         expr: |
           sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
             label_replace(
-              increase({__name__=~"workbuddy_.*_total",ai_metric_kind="counter",ai_metric_id!=""}[5m])
+              increase({__name__=~"workbuddy_.*_total",ai_metric_kind="counter",ai_metric_id!="",ai_metric_id!~"RUN-011|RUN-012"}[5m])
               , "metric_id", "$1", "ai_metric_id", "(.+)"
             )
           )
@@ -539,13 +539,18 @@ groups:
           window: 5m
           statistic: p99
           instrument: timer
-      # RUN-011 / RUN-012 token 用量（input / output）
+      # RUN-011 / RUN-012 token 用量（input / output）。优先受治理平台源；
+      # 已准入银行 Core 的原生 GenAI counter 可回退，按相同实际 owner 去重。
       - record: workbuddy:metric:window_value
         expr: |
           label_replace(
             label_replace(
               sum without (__name__, job, instance, agent_level, agent_name, intent, model, modality, ai_metric_id, ai_metric_kind, gen_ai_token_type, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
                 increase({ai_metric_id="RUN-011",ai_metric_kind="counter"}[5m])
+              )
+              or on (system_key, producer_id, gen_ai_request_model, agent_id)
+              sum without (__name__, job, instance, agent_level, agent_name, intent, model, modality, ai_metric_id, ai_metric_kind, gen_ai_token_type, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+                increase(workbuddy_gen_ai_client_token_usage_total{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model!="",gen_ai_token_type="input",ai_metric_id=""}[5m])
               ),
               "metric_id", "RUN-011", "application", ".*"
             ),
@@ -562,6 +567,10 @@ groups:
             label_replace(
               sum without (__name__, job, instance, agent_level, agent_name, intent, model, modality, ai_metric_id, ai_metric_kind, gen_ai_token_type, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
                 increase({ai_metric_id="RUN-012",ai_metric_kind="counter"}[5m])
+              )
+              or on (system_key, producer_id, gen_ai_request_model, agent_id)
+              sum without (__name__, job, instance, agent_level, agent_name, intent, model, modality, ai_metric_id, ai_metric_kind, gen_ai_token_type, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+                increase(workbuddy_gen_ai_client_token_usage_total{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model!="",gen_ai_token_type="output",ai_metric_id=""}[5m])
               ),
               "metric_id", "RUN-012", "application", ".*"
             ),
@@ -578,12 +587,12 @@ groups:
         expr: |
           label_replace(
             (
-              sum without (__name__, job, instance, agent_level, agent_name, intent, model, modality, gen_ai_token_type, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-                increase({ai_metric_id="RUN-011",ai_metric_kind="counter"}[5m])
+              sum without (__name__, metric_id, gen_ai_token_type, statistic, instrument, window) (
+                workbuddy:metric:window_value{metric_id="RUN-011",window="5m",statistic="value"}
               )
               +
-              sum without (__name__, job, instance, agent_level, agent_name, intent, model, modality, gen_ai_token_type, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-                increase({ai_metric_id="RUN-012",ai_metric_kind="counter"}[5m])
+              sum without (__name__, metric_id, gen_ai_token_type, statistic, instrument, window) (
+                workbuddy:metric:window_value{metric_id="RUN-012",window="5m",statistic="value"}
               )
             ),
             "metric_id", "RUN-014", "application", ".*"
