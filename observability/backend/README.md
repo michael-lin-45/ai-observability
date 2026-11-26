@@ -1,13 +1,29 @@
 # Observability ingest
 
-Collector 只走 **OTLP/HTTP JSON**：
+Collector 向后端转发使用 **OTLP/HTTP JSON**；其接入端保留 gRPC 4317 / HTTP 4318：
 
 - `POST /v1/traces`
 - `POST /v1/metrics`
 - `POST /v1/logs`
 
 `observability/otel-collector/config.yaml` 的 `otlp_http/json_backend` 已是 `encoding: json`。  
-`POST /api/v1/{traces,metrics,logs}` 已返回 HTTP 410，不要再配这条重复入口。
+`POST /api/v1/{traces,metrics,logs}` 保留为兼容别名，与标准 `/v1/*` 共用接收、Bearer 认证和来源范围检查。新配置优先使用 `/v1/*`；兼容别名不表示独立的第二条采集链路。
+
+### 业务来源范围与首次登记
+
+业务采集范围默认 `OBS_INGEST_SYSTEMS=ALL`，未设置或空值也按 ALL 处理，覆盖所有框架和系统。首次收到完整合法的 OTLP resource `system_key`、`producer.id`、`service.name` 时，平台在现有 `obs_system` / `obs_system_producer` 表中自动登记；重投不重复，已有管理员映射和属性保持原值。系统标识支持点、下划线和横杠，系统与 producer 各受现有主键列 64 字符限制。身份缺失留在通用 UNKNOWN 来源，冲突明确记录，不能归到手机银行。自动发现不授予平台用户权限，也不为未发出的业务指标造值。
+
+新业务在发射端配置以下 OTLP resource 字符串属性后即可首次发送；这里是字段示例，不是接入令牌：
+
+```text
+system_key=orders_api
+producer.id=inventory.api_worker
+service.name=inventory.api
+```
+
+服务名沿现有 Trace/Log 存储列限制为 64 字符。其他框架的合法普通 OTLP 字段直接保留；尚不能识别的框架版本标记为未转换，已识别协议的字段冲突、非法数值和银行专属身份仍按原规则检查。
+
+需要显式收窄某个接收实例时，设置逗号分隔的系统列表，例如 `OBS_INGEST_SYSTEMS=mbank-demo,orders_api`；该模式只接受名单内已登记来源。`NONE` 关闭此令牌的系统采集范围，Bearer 令牌认证仍单独生效。标准启动脚本显式传递该配置，默认 ALL；范围变化要按实际运行进程重启后核实。
 
 ## 本机 Demo 账号预置
 
