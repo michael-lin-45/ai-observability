@@ -30,7 +30,11 @@ A1已安排A3私有准备默认关的单请求provider stream聚合为原完整�
 
 - 唯一开关`bank.provider-stream-message.enabled`缺省false。on时内部一次provider stream聚合为原完整AssistantMessage，外部手机SSE/工具/Mock结果不变；不同步fallback重发。off保留原invoke/parser。on时非null parser请求前明确拒绝；当前四场景null。TRANSFER/WEALTH通用角色仅on时显式retry0，routing/product原0保持。
 - A3拥有银行owner/factory/Host/必要调用预算接线与genai依赖锁；A2拥有平台受控来源解析及Trace/Session投影。银行同1119源码、现有E侧Maven缓存，新唯一GAV可验证缺省不存在后单点安装；禁止新私仓/旧坐标覆写。共享Git索引由A1写，不回退他人dirty。
-- Engine由同一银行owner持有并有界关闭；每次调用取实际角色wall剩余预算，不把header timeout当wall预算、不缓存上一轮剩余值。保持同P05/Agent/OTel和真实modelExecutionId。释放/取消/物理关闭分层记录，不把线程cancel当任意供应商任务停止。
+- Engine由同一银行owner持有并有界关闭；每次调用取实际角色wall剩余预算，不把header timeout当wall预算、不缓存上一轮剩余值。保持同P05/OTel和真实modelExecutionId；Agent模式还必须保持真实Agent身份，Workflow模式按下述显式调用来源校验。释放/取消/物理关闭分层记录，不把线程cancel当任意供应商任务停止。
+
+07:12来源身份补充：569/E0BE组件只证明原Agent模式，不能证明当前独立Workflow L2；真实分级L2没有调用SDK Agent入口，缺Agent时不准补造Agent身份。保留原Agent模式及其全部校验，另准备显式Workflow来源模式：由银行owner在本次真实模型调用lease内选择，严格绑定原P05、实际正在记录的模型Span、真实dispatch及同一meter生成的modelExecutionId。模式不能由客户端metadata、自由属性或全局“允许空Agent”开启；现有Agent若冲突不能静默退到Workflow模式。缺少本轮lease/P05/Span或跨轮冲突均省略witness，业务结果保持。仅传播真实存在且同input的Agent，嵌套/并发/退出必须恢复原上下文；不为缺失Agent制造身份。
+
+新模式须用新唯一genai坐标，569与E0BE原件保留；九属性、首有效事件和时钟/平台投影语义不变。先以实际Core图及内存iterator验证无Agent的真实Workflow调用、meter同ID、缺失/冲突/跨轮及恢复，再冻结候选另排银行窗口。当前银行仍1BA，未替换、无新增真实输入；07:10–07:35未用输入预留释放，不把旧直调fixture Agent门扩成四场景READY。
 
 首有效输出合同为`PROVIDER_STREAM_FIRST_EFFECTIVE_OUTPUT_V1`。TEXT=非blank普通可见文本；TOOL_CALL=非blank工具名/参数片段。空/仅id-index/metadata/usage/reasoning不计。witness与native histogram用同事件同一时刻，不将工具输出标成文本Token。指标只保现有低基数维度。
 
