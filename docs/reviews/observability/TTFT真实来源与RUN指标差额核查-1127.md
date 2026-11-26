@@ -87,3 +87,5 @@ RUN003标签裁决：保持现有目录allowed_tags，本轮不新增result/endp
 07:45固定接收：03 producer `5B7BEEB37FF0A7102144E041AC21E30E497BA8FB38E4278F01F5DB0ED22E89F7`、银行BCD82A56…B3EC2E34，14文件已收649239c。新GAV为`0.1.2-bank-workflow-stream-ttft-20261127-03`；实际77生产源/216依赖及共享prompts核同。原Agent20组、Workflow21组、正常Maven28与实际包15方法各按本域通过，不相加为正式案数。02发现首次错误dispatch未消耗Admission，已撤回准出；03在首个实际dispatch先单次claim再核身份，无dispatch不造owner，旧569/02及首失败保留。
 
 此处只签源码/组件/制品。A3获07:50–08:30银行/手机最小替换及四案唯一执行窗口、07:58 READY检查点；原1BA/data回退保留，共享平台EA289/Prom5C6B不变。新包真实供应商/UI四案尚NOT_RUN，A4轮次source未并入，前端7与被拒页面动作仍未执行。
+
+治理属性补充：A4原两批实际组件MetricData无治理ID/kind，EA289可按canonical入库，但现Prom通用timer规则需要治理标签。本轮新源复用Spring MicrometerMetricRecorder的受控点属性`ai.metric.id=RUN-002`或`RUN-003`、`ai.metric.kind=timer`，各自固定匹配canonical；原键为点分形式，Prom转换后才下划线，不把二者当新业务过滤维度。RUN003仍无result/endpoint，原两批保留、新批另冻，不改Collector/规则/目录，不据组件推定Collector转换完成。
