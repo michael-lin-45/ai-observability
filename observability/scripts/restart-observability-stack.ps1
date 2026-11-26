@@ -91,6 +91,13 @@ try {
   }
 
   # 四个分发变量显式注入（父环境快照用于退出前精确还原）
+  if ($Profile -eq 'prom') {
+    . (Join-Path $here 'Resolve-ObservabilityExecutable.ps1')
+    Resolve-ObservabilityExecutable -RepoRoot $repoRoot `
+      -RelativePath 'observability/otelcol-contrib.exe' -OverrideVariable OBS_OTELCOL_EXE -Required | Out-Null
+    Resolve-ObservabilityExecutable -RepoRoot $repoRoot `
+      -RelativePath 'observability/prometheus-3.14.0.windows-386/prometheus.exe' -OverrideVariable OBS_PROMETHEUS_EXE -Required | Out-Null
+  }
   $envPrevious = Set-IngestTokenEnvironment -Token $context.TokenSnapshot.Value
 
   # stop/start 脚本末尾用 [Environment]::Exit 结束自身进程，必须以独立子进程方式调用

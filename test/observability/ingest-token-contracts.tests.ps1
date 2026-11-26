@@ -127,16 +127,21 @@ function New-FixtureRepo {
     foreach ($d in @('observability/scripts', 'observability/backend/data', 'scripts/observability', 'output')) {
         New-Item -ItemType Directory -Force -Path (Join-Path $root $d) | Out-Null
     }
-    foreach ($m in @('Resolve-IngestToken.ps1', 'IngestLaunchPreflight.ps1', 'initialize-ingest-token.ps1')) {
+    foreach ($m in @('Resolve-IngestToken.ps1', 'IngestLaunchPreflight.ps1', 'IngestStopDecision.ps1', 'initialize-ingest-token.ps1')) {
         $src = Join-Path $RepoRoot ("scripts/observability/$m")
         if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $root "scripts/observability/$m") }
     }
     if ($WithEntries) {
-        foreach ($entry in @('start-observability-stack.ps1', 'restart-observability-stack.ps1')) {
+        foreach ($entry in @('start-observability-stack.ps1', 'restart-observability-stack.ps1', 'Resolve-ObservabilityExecutable.ps1')) {
             Copy-Item -LiteralPath (Join-Path $RepoRoot "observability/scripts/$entry") -Destination (Join-Path $root "observability/scripts/$entry")
         }
     }
     if ($WithFakeStopStart) {
+        # These executables are only checked for presence. The fake start never launches them.
+        $promDir = Join-Path $root 'observability/prometheus-3.14.0.windows-386'
+        New-Item -ItemType Directory -Path $promDir -Force | Out-Null
+        New-Item -ItemType File -Path (Join-Path $promDir 'prometheus.exe') | Out-Null
+        New-Item -ItemType File -Path (Join-Path $root 'observability/otelcol-contrib.exe') | Out-Null
         Copy-Item -LiteralPath (Join-Path $fxDir 'fake-stop.ps1') -Destination (Join-Path $root 'observability/scripts/stop-observability-stack.ps1')
         Copy-Item -LiteralPath (Join-Path $fxDir 'fake-start.ps1') -Destination (Join-Path $root 'observability/scripts/start-observability-stack.ps1')
     }
@@ -637,7 +642,7 @@ Invoke-Case -Id 'TOK-S01' -Expected '标准 start 缺文件：失败且不 launc
     $entry = Join-Path $root 'observability/scripts/start-observability-stack.ps1'
     $sentinel = New-Sentinel
     try {
-        $r = Run-Entry -Script $entry -Arguments @('-Component', 'backend')
+        $r = Run-Entry -Script $entry -Arguments @('-Component', 'backend', '-BackendUri', "http://127.0.0.1:$(Get-FreePort)")
         Assert-True ($r.ExitCode -ne 0) "应失败（实际退出码 $($r.ExitCode)）"
         Assert-True (-not (Test-Path (Join-Path $root 'output/audit/observability/stack-logs/stack-pids.json'))) '不得写 PID 状态'
         Assert-True (Test-SentinelAlive $sentinel) '哨兵必须存活'
@@ -651,7 +656,7 @@ Invoke-Case -Id 'TOK-S02' -Expected '标准外层 restart 缺文件：外层 sto
     $f = New-RestartFixture -CaseRoot $cr -NoToken
     $sentinel = New-Sentinel
     try {
-        $r = Run-Entry -Script $f.Entry -Environment @{ INGEST_TEST_RECORD_DIR = $f.Rec }
+        $r = Run-Entry -Script $f.Entry -Environment @{ INGEST_TEST_RECORD_DIR = $f.Rec } -Arguments @('-BackendUri', "http://127.0.0.1:$(Get-FreePort)")
         Assert-True ($r.ExitCode -ne 0) "应失败（实际 $($r.ExitCode)）"
         Assert-Equal 0 (Get-Counter $f.Rec 'stop.count') '外层 stop 调用次数'
         Assert-Equal 0 (Get-Counter $f.Rec 'start.count') 'start 调用次数'
@@ -732,6 +737,12 @@ Invoke-Case -Id 'TOK-S06' -Expected '目标接受 A、文件 A、旧环境 B：�
         $live = Get-Process -Id $fake.Process.Id
         (@{ processes = @(@{ role = 'backend'; pid = $live.Id; path = $live.Path; startUtc = $live.StartTime.ToUniversalTime().ToString('o') }) } | ConvertTo-Json -Depth 5) | Set-Content -LiteralPath $idFile -Encoding utf8
         $envOld = 'obs_' + ('deadbeef' * 7)
+        $missingExe = Join-Path $f.Root 'missing-prometheus.exe'
+        $missing = Run-Entry -Script $f.Entry -Environment @{ INGEST_TEST_RECORD_DIR = $f.Rec; OBS_PROMETHEUS_EXE = $missingExe } -Arguments @('-BackendUri', "http://127.0.0.1:$port")
+        Assert-Equal 2 $missing.ExitCode 'Prometheus 缺失应在重启前拒绝'
+        Assert-True ($missing.StdOut -match 'OBS_PROMETHEUS_EXE') '应指出缺失的可执行文件配置'
+        Assert-Equal 0 (Get-Counter $f.Rec 'stop.count') 'Prometheus 缺失时不得 stop'
+        Assert-Equal 0 (Get-Counter $f.Rec 'start.count') 'Prometheus 缺失时不得 start'
         $r = Run-Entry -Script $f.Entry -Environment @{ INGEST_TEST_RECORD_DIR = $f.Rec; OBS_INGEST_TOKEN = $envOld } -Arguments @('-BackendUri', "http://127.0.0.1:$port")
         Assert-Equal 0 $r.ExitCode '应成功'
         Assert-Equal 1 (Get-Counter $f.Rec 'stop.count') 'stop 应调用一次'

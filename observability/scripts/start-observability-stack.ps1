@@ -95,6 +95,18 @@ try {
     # 只拉发送器却不启动后端：无法证明目标接受值 ⇒ 失败关闭（不能把事件发给未证明的目标）
     throw "INGEST_TARGET_UNVERIFIED (component=$Component 不启动后端，而后端端口 $($targetUri.Port) 未监听)"
   }
+
+  . (Join-Path $PSScriptRoot 'Resolve-ObservabilityExecutable.ps1')
+  $collectorExe = $null
+  $promExe = $null
+  if ($Component -in @('all', 'collector')) {
+    $collectorExe = Resolve-ObservabilityExecutable -RepoRoot $root `
+      -RelativePath 'observability/otelcol-contrib.exe' -OverrideVariable OBS_OTELCOL_EXE -Required:($Profile -eq 'prom')
+  }
+  if ($Component -eq 'prometheus' -or ($Component -eq 'all' -and $Profile -eq 'prom')) {
+    $promExe = Resolve-ObservabilityExecutable -RepoRoot $root `
+      -RelativePath 'observability/prometheus-3.14.0.windows-386/prometheus.exe' -OverrideVariable OBS_PROMETHEUS_EXE -Required
+  }
   $envPrevious = Set-IngestTokenEnvironment -Token $launchContext.TokenSnapshot.Value
 
   # -Force 只能处置本次预检核准过的实例：把已核验 PID 写入脚本作用域
@@ -523,31 +535,24 @@ if ($startsBackend) {
 }
 
 # ── 1. Collector ──
-$collectorExe = Join-Path $obs 'otelcol-contrib.exe'
 $collectorCfg = Join-Path $obs 'otel-collector\config-demo.yaml'
 Start-Component -Key 'collector' -Name 'otel-collector' -Probe $probes.collector -TimeoutSec 30 -Action {
-  if (Test-Path $collectorExe) {
-    Start-Bg -Name 'otel-collector' -FilePath $collectorExe -Arguments @('--config', $collectorCfg) -WorkingDirectory $obs
+  if ($collectorExe) {
+    Start-Bg -Name 'otel-collector' -FilePath $collectorExe -Arguments @('--config', ('"' + $collectorCfg + '"')) -WorkingDirectory $obs
   } else {
-    Write-Host "  [SKIP] Collector 二进制不存在: $collectorExe" -ForegroundColor Yellow
+    Write-Host '  [SKIP] Collector 二进制不存在' -ForegroundColor Yellow
     $script:componentSkip = $true
   }
 }
 
 # ── 2. Prometheus（仅 demo-prom） ──
-$promExe = Join-Path $obs 'prometheus-3.14.0.windows-386\prometheus.exe'
 $promCfg = Join-Path $obs 'prometheus\prometheus.yml'
 Start-Component -Key 'prometheus' -Name 'prometheus' -Probe $probes.prometheus -TimeoutSec 20 -Action {
-  if (Test-Path $promExe) {
-    Start-Bg -Name 'prometheus' -FilePath $promExe `
-      -Arguments @('--config.file', $promCfg, '--web.listen-address', '127.0.0.1:9091') -WorkingDirectory $obs
-    $env:OBS_METRIC_QUERY_SOURCE = 'prometheus'
-    $env:OBS_PROMETHEUS_ENABLED = 'true'
-    $env:OBS_PROMETHEUS_URL = 'http://127.0.0.1:9091'
-  } else {
-    Write-Host "  [SKIP] Prometheus 二进制不存在: $promExe" -ForegroundColor Yellow
-    $script:componentSkip = $true
-  }
+  Start-Bg -Name 'prometheus' -FilePath $promExe `
+    -Arguments @('--config.file', ('"' + $promCfg + '"'), '--web.listen-address', '127.0.0.1:9091') -WorkingDirectory $obs
+  $env:OBS_METRIC_QUERY_SOURCE = 'prometheus'
+  $env:OBS_PROMETHEUS_ENABLED = 'true'
+  $env:OBS_PROMETHEUS_URL = 'http://127.0.0.1:9091'
 }
 if ($Profile -eq 'sql') {
   $env:OBS_METRIC_QUERY_SOURCE = 'sql'
