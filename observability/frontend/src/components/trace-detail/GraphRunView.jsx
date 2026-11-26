@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { TVD_KIND, fmtD, ic } from './tvdTokens';
+import { snapshotGraphSvg } from './graphImageExport';
 import {
   buildBusinessChain, spanForNodeId, layoutDefinitionGraph,
   layoutCompositeRunPath, isCompositeRunPath, layoutCollectedForest,
@@ -418,8 +419,7 @@ export default function GraphRunView({
     const svg = svgRef.current;
     if (!svg || typeof document === 'undefined') return;
     try {
-      const clone = svg.cloneNode(true);
-      clone.querySelectorAll('.runedge,.pulse').forEach((x) => x.classList.remove('runedge', 'pulse'));
+      const clone = snapshotGraphSvg(svg);
       const xml = new XMLSerializer().serializeToString(clone);
       const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
       const url = URL.createObjectURL(blob);
@@ -432,13 +432,17 @@ export default function GraphRunView({
         if (ctx) {
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(0, 0, canvas.width, canvas.height);
-          ctx.drawImage(img, 0, 0);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
           const link = document.createElement('a');
           link.download = `trace-${tvd.traceId}-graph.${fmt === 'jpeg' ? 'jpg' : 'png'}`;
           link.href = canvas.toDataURL(`image/${fmt}`);
           link.click();
         }
         URL.revokeObjectURL(url);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        console.warn('[TVD] graph export image decode failed');
       };
       img.src = url;
     } catch (e) {
