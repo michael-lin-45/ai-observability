@@ -812,11 +812,15 @@ public class TraceQueryService {
                 continue;
             }
             String definitionJson = null;
+            String topologySource = null;
             if (graphTopologies != null) {
                 var topology = graphTopologies
                         .findBySystemKeyAndGraphIdAndContentHash(
                                 binding.get().getSystemKey(), binding.get().getGraphId(), binding.get().getContentHash());
                 definitionJson = topology.map(com.observability.ingest.GraphTopology::getDefinitionJson).orElse(null);
+                if (topology.isPresent() && topology.get().getRevision() == binding.get().getRevision()) {
+                    topologySource = topology.get().getTopologySource();
+                }
                 if (com.observability.ingest.GraphIdentitySafety.hasUnsafeDefinition(definitionJson, objectMapper)) {
                     vo.setGraphDefinitionUnavailableReason(
                             com.observability.ingest.GraphIdentitySafety.SENSITIVE_ID_REDACTED);
@@ -843,7 +847,7 @@ public class TraceQueryService {
                     binding.get(),
                     definitionJson,
                     executionRows,
-                    objectMapper));
+                    objectMapper, topologySource));
         }
         vo.setBusinessRuns(runs);
         if (vo.getGraphDefinition() == null && boundDefinition != null) {
