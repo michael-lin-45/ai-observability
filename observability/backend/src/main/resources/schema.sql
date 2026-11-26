@@ -843,6 +843,32 @@ INSERT INTO obs_system_producer (producer, system_key, created_at)
 SELECT 'credit-mall-lc-agent', 'credit-mall-lc', CURRENT_TIMESTAMP
 WHERE NOT EXISTS (SELECT 1 FROM obs_system_producer WHERE producer = 'credit-mall-lc-agent');
 
+-- Keep the high-code Java bank carrier registered in the default platform directory.
+-- The carrier's source-level SYSTEM_KEY is fixed to this same value; service aliases
+-- resolve OTLP resources, while producer rows resolve workflow/session ownership.
+INSERT INTO obs_system
+    (system_key, display_name, status, mapping_profile, resource_service_names,
+     deployment_environment, default_catalog_version, created_at, updated_at)
+SELECT 'mobile-bank-jiuwen-java', 'Jiuwen Java 高码银行载体', 'ACTIVE', 'openjiuwen-v1',
+       '["balance-agent","intent-bank-router","transfer-agent","mobile-bank-jiuwen-java-workflow"]',
+       'local-acceptance', NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM obs_system WHERE system_key = 'mobile-bank-jiuwen-java');
+
+-- Upgrade only the known three-name baseline; keep operator-owned directory values intact.
+UPDATE obs_system
+SET resource_service_names = '["balance-agent","intent-bank-router","transfer-agent","mobile-bank-jiuwen-java-workflow"]',
+    updated_at = CURRENT_TIMESTAMP
+WHERE system_key = 'mobile-bank-jiuwen-java'
+  AND resource_service_names = '["balance-agent","intent-bank-router","transfer-agent"]';
+
+INSERT INTO obs_system_producer (producer, system_key, created_at)
+SELECT 'mobile-bank-jiuwen-java-workflow', 'mobile-bank-jiuwen-java', CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM obs_system_producer WHERE producer = 'mobile-bank-jiuwen-java-workflow');
+
+INSERT INTO obs_system_producer (producer, system_key, created_at)
+SELECT 'mobile-bank-jiuwen-java-e2e', 'mobile-bank-jiuwen-java', CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM obs_system_producer WHERE producer = 'mobile-bank-jiuwen-java-e2e');
+
 ALTER TABLE metric_fact ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
 ALTER TABLE metrics_agg ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
 ALTER TABLE spans ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
