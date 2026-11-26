@@ -189,10 +189,14 @@ public final class BankInputExecutionIdentity {
   if(!"bank-workflow.turn".equals(sc.path("name").asText())||
      (sc.has("attributes")&&(!sc.path("attributes").isArray()||!sc.path("attributes").isEmpty())))throw invalid();
   JsonNode body=item.path("body");
-  if(!body.isObject()||body.size()!=1||!body.path("stringValue").isTextual()||!"workflow.turn.observed".equals(body.path("stringValue").asText()))throw invalid();
-  if(item.has("eventName")&&(!item.path("eventName").isTextual()||!"workflow.turn.observed".equals(item.path("eventName").asText())))throw invalid();
-  if(item.has("severityText")&&(!item.path("severityText").isTextual()||!"INFO".equals(item.path("severityText").asText())))throw invalid();
-  if(item.has("severityNumber")&&(!item.path("severityNumber").isIntegralNumber()||!item.path("severityNumber").bigIntegerValue().equals(java.math.BigInteger.valueOf(9))))throw invalid();
+  if(!body.isObject()||body.size()!=1||!body.path("stringValue").isTextual())throw invalid();
+  String event=body.path("stringValue").asText();
+  if(item.has("eventName")&&(!item.path("eventName").isTextual()||!event.equals(item.path("eventName").asText())))throw invalid();
+  if("workflow.turn.failed".equals(event)&&!item.has("eventName"))throw invalid();
+  if(item.has("severityText")&&!item.path("severityText").isTextual())throw invalid();
+  if(item.has("severityNumber")&&!item.path("severityNumber").isIntegralNumber())throw invalid();
+  if(!appLogEvent(event,item.has("severityText")?item.path("severityText").asText():null,
+      item.has("severityNumber")?item.path("severityNumber").bigIntegerValue().toString():null))throw invalid();
   if(!item.path("traceId").isTextual()||!item.path("spanId").isTextual())throw invalid();
   logClockAndIds(item.path("timeUnixNano").isTextual()?item.path("timeUnixNano").asText():null,item.path("traceId").asText(),item.path("spanId").asText());
   authorize(attrs.get("producer"));
@@ -220,11 +224,14 @@ public final class BankInputExecutionIdentity {
      (ra.containsKey("producer")&&!PRODUCER.equals(ra.get("producer")))||
      (ra.containsKey("system_key")&&!SYSTEM.equals(ra.get("system_key"))))throw invalid();
   if(scope==null||!"bank-workflow.turn".equals(scope.getName())||(scope.getAttributes()!=null&&!scope.getAttributes().isEmpty())||
-     !"workflow.turn.observed".equals(record.getMessage())||
-     (record.getSeverityText()!=null&&!"INFO".equals(record.getSeverityText()))||
-     (record.getSeverityNumber()!=null&&!"9".equals(record.getSeverityNumber())))throw invalid();
+     !appLogEvent(record.getMessage(),record.getSeverityText(),record.getSeverityNumber()))throw invalid();
   logClockAndIds(record.getTimeUnixNano(),record.getTraceId(),record.getSpanId());
   authorize(attrs.get("producer"));
+ }
+ private static boolean appLogEvent(String event,String severityText,String severityNumber){
+  if("workflow.turn.failed".equals(event))return "ERROR".equals(severityText)&&"17".equals(severityNumber);
+  return "workflow.turn.observed".equals(event)&&(severityText==null||"INFO".equals(severityText))&&
+    (severityNumber==null||"9".equals(severityNumber));
  }
 
 

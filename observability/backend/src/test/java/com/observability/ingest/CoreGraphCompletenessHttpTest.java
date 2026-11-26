@@ -105,5 +105,37 @@ class CoreGraphCompletenessHttpTest {
         String output=System.getProperty("core.final.evidence.dir","");
         if(!output.isBlank()){var dir=Path.of(output);Files.createDirectories(dir);Files.writeString(dir.resolve(scenario+".json"),detail.toPrettyString());}
     }
+    @ParameterizedTest @ValueSource(booleans={false,true})
+    void applicationLogCompatibilityTraversesRawNormalizerTypedStorageAndHumanRead(boolean failed)throws Exception{
+        var fixture=new BankFailedTurnLogContractTest();var payload=fixture.fixture(failed);var record=fixture.record(payload);
+        String trace=UUID.randomUUID().toString().replace("-","");record.put("traceId",trace);
+        record.put("timeUnixNano",String.valueOf(System.currentTimeMillis()*1_000_000L));
+        HttpClient machine=HttpClient.newHttpClient();post(machine,"/api/v1/logs",payload,true);
+        String name="log-contract-"+trace.substring(0,8),password="A-"+UUID.randomUUID()+"!9";
+        var user=users.saveAndFlush(AuthUser.builder().username(name).displayName(name).enabled(true)
+                .mustChangePassword(false).passwordHash(encoder.encode(password)).createdAt(Instant.now()).updatedAt(Instant.now())
+                .roles(Set.of(roles.findByCode("VIEWER").orElseThrow())).build());
+        jdbc.update("INSERT INTO obs_user_system_scope(user_id,system_key,granted_by,created_at) VALUES (?,?,?,?)",user.getId(),SYSTEM,"log-contract",Instant.now());
+        HttpClient human=HttpClient.newBuilder().cookieHandler(new CookieManager(null,CookiePolicy.ACCEPT_ALL)).build();
+        String csrf=mapper.readTree(human.send(HttpRequest.newBuilder(uri("/api/v1/auth/csrf")).GET().build(),HttpResponse.BodyHandlers.ofString()).body()).at("/data/token").asText();
+        var login=human.send(HttpRequest.newBuilder(uri("/api/v1/auth/login")).header("X-XSRF-TOKEN",csrf)
+                .header("Content-Type","application/x-www-form-urlencoded").POST(HttpRequest.BodyPublishers.ofString("username="+name+"&password="+URLEncoder.encode(password,StandardCharsets.UTF_8))).build(),HttpResponse.BodyHandlers.ofString());
+        assertThat(login.statusCode()).isEqualTo(200);
+        // A wrong event/severity pair and a foreign producer must not add records beside the accepted one.
+        var wrongPair=payload.deepCopy();fixture.record(wrongPair).put("severityText",failed?"INFO":"ERROR").put("severityNumber",failed?9:17);
+        post(machine,"/api/v1/logs",wrongPair,true);
+        var wrongOwner=payload.deepCopy();((com.fasterxml.jackson.databind.node.ObjectNode)fixture.record(wrongOwner).at("/attributes/0/value")).put("stringValue","foreign-producer");
+        post(machine,"/api/v1/logs",wrongOwner,true);
+        var response=human.send(HttpRequest.newBuilder(uri("/api/v1/logs?traceId="+trace+"&systemKey="+SYSTEM)).GET().build(),HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).isEqualTo(200);var detail=mapper.readTree(response.body());
+        assertThat(detail.at("/data/content").size()).isEqualTo(1);var log=detail.at("/data/content/0");
+        assertThat(log.path("message").asText()).isEqualTo(failed?"workflow.turn.failed":"workflow.turn.observed");
+        assertThat(log.path("level").asText()).isEqualTo(failed?"ERROR":"INFO");
+        assertThat(log.path("traceId").asText()).isEqualTo(trace);
+        assertThat(log.path("sessionId").asText()).isEqualTo("failed-log-contract-session");
+        assertThat(log.path("turnId").asText()).isEqualTo("22222222-2222-4222-8222-222222222222");
+        String output=System.getProperty("core.final.evidence.dir","");
+        if(!output.isBlank()){var dir=Path.of(output);Files.createDirectories(dir);Files.writeString(dir.resolve(failed?"failed-log.json":"observed-log.json"),detail.toPrettyString());}
+    }
     private Map<String,Object> attr(String key,String value){return Map.of("key",key,"value",Map.of("stringValue",value));}
 }
