@@ -281,6 +281,8 @@ tests:
         eval_time: 10m
         exp_samples: []
 
+  # Original unqualified GenAI TTFT fixture lacks registered owner/scope/model/streaming.
+  # RUN004 now rejects it; RUN005 keeps its independent duration contract.
   - name: D64-RUN-004-005-source-union-keeps-system-and-dimensions
     interval: 15s
     input_series:
@@ -306,8 +308,6 @@ tests:
         exp_samples:
           - labels: 'workbuddy:metric:window_value{endpoint="/chat",instrument="timer",metric_id="RUN-004",producer_id="spring-ai",statistic="value",system_key="mbank-demo",window="5m"}'
             value: 80
-          - labels: 'workbuddy:metric:window_value{endpoint="/v1/chat",instrument="timer",metric_id="RUN-004",producer_id="jiuwen-java-e2e",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m"}'
-            value: 125
           - labels: 'workbuddy:metric:window_value{endpoint="/chat",instrument="timer",metric_id="RUN-005",producer_id="spring-ai",statistic="value",system_key="mbank-demo",window="5m"}'
             value: 160
           - labels: 'workbuddy:metric:window_value{endpoint="/v1/chat",instrument="timer",metric_id="RUN-005",producer_id="jiuwen-java-e2e",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m"}'

@@ -1,0 +1,682 @@
+rule_files:
+- recording-rules.yml
+evaluation_interval: 1m
+fuzzy_compare: true
+tests:
+- name: D64-RUN004-native-all-six-seconds-to-ms-count-unscaled
+  interval: 15s
+  input_series:
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+0.25x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.1"}
+    values: 0+1x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.2"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="+Inf"}
+    values: 0+2x40
+  promql_expr_test:
+  - expr: workbuddy:metric:window_value{metric_id="RUN-004"}
+    eval_time: 10m
+    exp_samples:
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 125
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="count",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 40
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="sum",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 5000
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p50",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 100
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p95",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 190
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p99",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 198
+- name: D64-RUN004-reject-false
+  interval: 15s
+  input_series:
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="false"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="false"}
+    values: 0+0.25x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="false",le="0.1"}
+    values: 0+1x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="false",le="0.2"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="false",le="+Inf"}
+    values: 0+2x40
+  promql_expr_test:
+  - expr: workbuddy:metric:window_value{metric_id="RUN-004"}
+    eval_time: 10m
+    exp_samples: []
+- name: D64-RUN004-reject-missing
+  interval: 15s
+  input_series:
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a"}
+    values: 0+0.25x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",le="0.1"}
+    values: 0+1x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",le="0.2"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",le="+Inf"}
+    values: 0+2x40
+  promql_expr_test:
+  - expr: workbuddy:metric:window_value{metric_id="RUN-004"}
+    eval_time: 10m
+    exp_samples: []
+- name: D64-RUN004-reject-wrong-scope
+  interval: 15s
+  input_series:
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="other.scope",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="other.scope",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+0.25x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="other.scope",gen_ai_request_model="model-a",streaming="true",le="0.1"}
+    values: 0+1x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="other.scope",gen_ai_request_model="model-a",streaming="true",le="0.2"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="other.scope",gen_ai_request_model="model-a",streaming="true",le="+Inf"}
+    values: 0+2x40
+  promql_expr_test:
+  - expr: workbuddy:metric:window_value{metric_id="RUN-004"}
+    eval_time: 10m
+    exp_samples: []
+- name: D64-RUN004-reject-missing-model
+  interval: 15s
+  input_series:
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",streaming="true"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",streaming="true"}
+    values: 0+0.25x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",streaming="true",le="0.1"}
+    values: 0+1x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",streaming="true",le="0.2"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",streaming="true",le="+Inf"}
+    values: 0+2x40
+  promql_expr_test:
+  - expr: workbuddy:metric:window_value{metric_id="RUN-004"}
+    eval_time: 10m
+    exp_samples: []
+- name: D64-RUN004-reject-missing-producer
+  interval: 15s
+  input_series:
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key="mobile-bank-jiuwen-java",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key="mobile-bank-jiuwen-java",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+0.25x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.1"}
+    values: 0+1x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.2"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="+Inf"}
+    values: 0+2x40
+  promql_expr_test:
+  - expr: workbuddy:metric:window_value{metric_id="RUN-004"}
+    eval_time: 10m
+    exp_samples: []
+- name: D64-RUN004-reject-missing-system
+  interval: 15s
+  input_series:
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+0.25x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.1"}
+    values: 0+1x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.2"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="+Inf"}
+    values: 0+2x40
+  promql_expr_test:
+  - expr: workbuddy:metric:window_value{metric_id="RUN-004"}
+    eval_time: 10m
+    exp_samples: []
+- name: D64-RUN004-third-system-owner-same-qualified-scope
+  interval: 15s
+  input_series:
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key="inventory_service",producer_id="inventory.api",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key="inventory_service",producer_id="inventory.api",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+0.25x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="inventory_service",producer_id="inventory.api",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.1"}
+    values: 0+1x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="inventory_service",producer_id="inventory.api",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.2"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="inventory_service",producer_id="inventory.api",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="+Inf"}
+    values: 0+2x40
+  promql_expr_test:
+  - expr: workbuddy:metric:window_value{metric_id="RUN-004"}
+    eval_time: 10m
+    exp_samples:
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="inventory.api",statistic="value",system_key="inventory_service",window="5m"}
+      value: 125
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="inventory.api",statistic="count",system_key="inventory_service",window="5m"}
+      value: 40
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="inventory.api",statistic="sum",system_key="inventory_service",window="5m"}
+      value: 5000
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="inventory.api",statistic="p50",system_key="inventory_service",window="5m"}
+      value: 100
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="inventory.api",statistic="p95",system_key="inventory_service",window="5m"}
+      value: 190
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="inventory.api",statistic="p99",system_key="inventory_service",window="5m"}
+      value: 198
+- name: D64-RUN004-native-no-buckets-keeps-only-mean-count-sum
+  interval: 15s
+  input_series:
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+0.25x40
+  promql_expr_test:
+  - expr: workbuddy:metric:window_value{metric_id="RUN-004"}
+    eval_time: 10m
+    exp_samples:
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 125
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="count",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 40
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="sum",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 5000
+- name: D64-RUN004-zero-observation-no-data
+  interval: 15s
+  input_series:
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: '0x40'
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: '0x40'
+  promql_expr_test:
+  - expr: workbuddy:metric:window_value{metric_id="RUN-004"}
+    eval_time: 10m
+    exp_samples: []
+- name: D64-RUN004-legacy-wins-all-six-owner-not-double-counted
+  interval: 15s
+  input_series:
+  - series: workbuddy_llm_first_token_latency_milliseconds_count{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",application="spring",model="legacy-model"}
+    values: 0+2x40
+  - series: workbuddy_llm_first_token_latency_milliseconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",application="spring",model="legacy-model"}
+    values: 0+120x40
+  - series: workbuddy_llm_first_token_latency_milliseconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",application="spring",model="legacy-model",le="50.0"}
+    values: 0+1x40
+  - series: workbuddy_llm_first_token_latency_milliseconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",application="spring",model="legacy-model",le="100.0"}
+    values: 0+2x40
+  - series: workbuddy_llm_first_token_latency_milliseconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",application="spring",model="legacy-model",le="+Inf"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+0.25x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.1"}
+    values: 0+1x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.2"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="+Inf"}
+    values: 0+2x40
+  promql_expr_test:
+  - expr: workbuddy:metric:window_value{metric_id="RUN-004"}
+    eval_time: 10m
+    exp_samples:
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 60
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="count",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 40
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="sum",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 2400
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p50",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 50
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p95",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 95
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p99",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 99
+- name: D64-RUN004-legacy-missing-buckets-does-not-fill-from-native
+  interval: 15s
+  input_series:
+  - series: workbuddy_llm_first_token_latency_milliseconds_count{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",application="spring",model="legacy-model"}
+    values: 0+2x40
+  - series: workbuddy_llm_first_token_latency_milliseconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",application="spring",model="legacy-model"}
+    values: 0+120x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+0.25x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.1"}
+    values: 0+1x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.2"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="+Inf"}
+    values: 0+2x40
+  promql_expr_test:
+  - expr: workbuddy:metric:window_value{metric_id="RUN-004"}
+    eval_time: 10m
+    exp_samples:
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 60
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="count",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 40
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="sum",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 2400
+- name: D64-RUN004-separate-producer-not-suppressed
+  interval: 15s
+  input_series:
+  - series: workbuddy_llm_first_token_latency_milliseconds_count{system_key="mobile-bank-jiuwen-java",producer_id="spring-owner",application="spring",model="legacy-model"}
+    values: 0+2x40
+  - series: workbuddy_llm_first_token_latency_milliseconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="spring-owner",application="spring",model="legacy-model"}
+    values: 0+250.0x40
+  - series: workbuddy_llm_first_token_latency_milliseconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="spring-owner",application="spring",model="legacy-model",le="100.0"}
+    values: 0+1x40
+  - series: workbuddy_llm_first_token_latency_milliseconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="spring-owner",application="spring",model="legacy-model",le="200.0"}
+    values: 0+2x40
+  - series: workbuddy_llm_first_token_latency_milliseconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="spring-owner",application="spring",model="legacy-model",le="+Inf"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+0.25x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.1"}
+    values: 0+1x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.2"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="+Inf"}
+    values: 0+2x40
+  promql_expr_test:
+  - expr: workbuddy:metric:window_value{metric_id="RUN-004"}
+    eval_time: 10m
+    exp_samples:
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 125
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="count",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 40
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="sum",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 5000
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p50",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 100
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p95",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 190
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p99",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 198
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="spring-owner",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 125
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="spring-owner",statistic="count",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 40
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="spring-owner",statistic="sum",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 5000
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="spring-owner",statistic="p50",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 100
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="spring-owner",statistic="p95",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 190
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="spring-owner",statistic="p99",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 198
+- name: D64-RUN004-separate-system-not-suppressed
+  interval: 15s
+  input_series:
+  - series: workbuddy_llm_first_token_latency_milliseconds_count{system_key="mbank-demo",producer_id="mobile-bank-jiuwen-java-workflow",application="spring",model="legacy-model"}
+    values: 0+2x40
+  - series: workbuddy_llm_first_token_latency_milliseconds_sum{system_key="mbank-demo",producer_id="mobile-bank-jiuwen-java-workflow",application="spring",model="legacy-model"}
+    values: 0+250.0x40
+  - series: workbuddy_llm_first_token_latency_milliseconds_bucket{system_key="mbank-demo",producer_id="mobile-bank-jiuwen-java-workflow",application="spring",model="legacy-model",le="100.0"}
+    values: 0+1x40
+  - series: workbuddy_llm_first_token_latency_milliseconds_bucket{system_key="mbank-demo",producer_id="mobile-bank-jiuwen-java-workflow",application="spring",model="legacy-model",le="200.0"}
+    values: 0+2x40
+  - series: workbuddy_llm_first_token_latency_milliseconds_bucket{system_key="mbank-demo",producer_id="mobile-bank-jiuwen-java-workflow",application="spring",model="legacy-model",le="+Inf"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+0.25x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.1"}
+    values: 0+1x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.2"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="+Inf"}
+    values: 0+2x40
+  promql_expr_test:
+  - expr: workbuddy:metric:window_value{metric_id="RUN-004"}
+    eval_time: 10m
+    exp_samples:
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 125
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="count",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 40
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="sum",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 5000
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p50",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 100
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p95",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 190
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p99",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 198
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="value",system_key="mbank-demo",window="5m"}
+      value: 125
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="count",system_key="mbank-demo",window="5m"}
+      value: 40
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="sum",system_key="mbank-demo",window="5m"}
+      value: 5000
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p50",system_key="mbank-demo",window="5m"}
+      value: 100
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p95",system_key="mbank-demo",window="5m"}
+      value: 190
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p99",system_key="mbank-demo",window="5m"}
+      value: 198
+- name: D64-RUN004-model-dimensions-aggregate-once
+  interval: 15s
+  input_series:
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+0.25x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.1"}
+    values: 0+1x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.2"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="+Inf"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-b",streaming="true"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-b",streaming="true"}
+    values: 0+0.25x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-b",streaming="true",le="0.1"}
+    values: 0+1x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-b",streaming="true",le="0.2"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-b",streaming="true",le="+Inf"}
+    values: 0+2x40
+  promql_expr_test:
+  - expr: workbuddy:metric:window_value{metric_id="RUN-004"}
+    eval_time: 10m
+    exp_samples:
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 125
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="count",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 80
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="sum",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 10000
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p50",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 100
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p95",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 190
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p99",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 198
+- name: D64-RUN004-counter-reset-stays-finite
+  interval: 15s
+  input_series:
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+2x25 0+2x14
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+0.25x25 0+0.25x14
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.1"}
+    values: 0+1x25 0+1x14
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.2"}
+    values: 0+2x25 0+2x14
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="+Inf"}
+    values: 0+2x25 0+2x14
+  promql_expr_test:
+  - expr: count(workbuddy:metric:window_value{metric_id="RUN-004",statistic="value"}
+      >= 0)
+    eval_time: 10m
+    exp_samples:
+    - labels: '{}'
+      value: 1
+- name: D64-RUN004-unqualified-and-completion-cannot-contaminate-valid-native
+  interval: 15s
+  input_series:
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+0.25x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.1"}
+    values: 0+1x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.2"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="+Inf"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="false"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="false"}
+    values: 0+0.25x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="false",le="0.1"}
+    values: 0+1x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="false",le="0.2"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="false",le="+Inf"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="untrusted",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="untrusted",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+0.25x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="untrusted",gen_ai_request_model="model-a",streaming="true",le="0.1"}
+    values: 0+1x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="untrusted",gen_ai_request_model="model-a",streaming="true",le="0.2"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="untrusted",gen_ai_request_model="model-a",streaming="true",le="+Inf"}
+    values: 0+2x40
+  promql_expr_test:
+  - expr: workbuddy:metric:window_value{metric_id="RUN-004"}
+    eval_time: 10m
+    exp_samples:
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 125
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="count",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 40
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="sum",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 5000
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p50",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 100
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p95",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 190
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p99",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 198
+- name: D64-RUN004-legacy-historical-count-but-no-current-observations-allows-native
+  interval: 15s
+  input_series:
+  - series: workbuddy_llm_first_token_latency_milliseconds_count{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",application="spring",model="legacy-model"}
+    values: 100x40
+  - series: workbuddy_llm_first_token_latency_milliseconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",application="spring",model="legacy-model"}
+    values: 100x40
+  - series: workbuddy_llm_first_token_latency_milliseconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",application="spring",model="legacy-model",le="100.0"}
+    values: 100x40
+  - series: workbuddy_llm_first_token_latency_milliseconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",application="spring",model="legacy-model",le="200.0"}
+    values: 100x40
+  - series: workbuddy_llm_first_token_latency_milliseconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",application="spring",model="legacy-model",le="+Inf"}
+    values: 100x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+0.25x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.1"}
+    values: 0+1x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.2"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="+Inf"}
+    values: 0+2x40
+  promql_expr_test:
+  - expr: workbuddy:metric:window_value{metric_id="RUN-004"}
+    eval_time: 10m
+    exp_samples:
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 125
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="count",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 40
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="sum",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 5000
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p50",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 100
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p95",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 190
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p99",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 198
+- name: D64-RUN004-missing-infinite-bucket-keeps-only-mean-count-sum
+  interval: 15s
+  input_series:
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true"}
+    values: 0+0.25x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.1"}
+    values: 0+1x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.2"}
+    values: 0+2x40
+  promql_expr_test:
+  - expr: workbuddy:metric:window_value{metric_id="RUN-004"}
+    eval_time: 10m
+    exp_samples:
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 125
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="count",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 40
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="sum",system_key="mobile-bank-jiuwen-java",window="5m"}
+      value: 5000
+- name: D64-RUN004-agent-owner-boundary-kept
+  interval: 15s
+  input_series:
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",agent_id="a"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",agent_id="a"}
+    values: 0+0.25x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.1",agent_id="a"}
+    values: 0+1x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.2",agent_id="a"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="+Inf",agent_id="a"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",agent_id="b"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",agent_id="b"}
+    values: 0+0.25x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.1",agent_id="b"}
+    values: 0+1x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.2",agent_id="b"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="+Inf",agent_id="b"}
+    values: 0+2x40
+  promql_expr_test:
+  - expr: workbuddy:metric:window_value{metric_id="RUN-004"}
+    eval_time: 10m
+    exp_samples:
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m",agent_id="a"}
+      value: 125
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="count",system_key="mobile-bank-jiuwen-java",window="5m",agent_id="a"}
+      value: 40
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="sum",system_key="mobile-bank-jiuwen-java",window="5m",agent_id="a"}
+      value: 5000
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p50",system_key="mobile-bank-jiuwen-java",window="5m",agent_id="a"}
+      value: 100
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p95",system_key="mobile-bank-jiuwen-java",window="5m",agent_id="a"}
+      value: 190
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p99",system_key="mobile-bank-jiuwen-java",window="5m",agent_id="a"}
+      value: 198
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m",agent_id="b"}
+      value: 125
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="count",system_key="mobile-bank-jiuwen-java",window="5m",agent_id="b"}
+      value: 40
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="sum",system_key="mobile-bank-jiuwen-java",window="5m",agent_id="b"}
+      value: 5000
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p50",system_key="mobile-bank-jiuwen-java",window="5m",agent_id="b"}
+      value: 100
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p95",system_key="mobile-bank-jiuwen-java",window="5m",agent_id="b"}
+      value: 190
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p99",system_key="mobile-bank-jiuwen-java",window="5m",agent_id="b"}
+      value: 198
+- name: D64-RUN004-separate-endpoints-do-not-suppress-other-owner-view
+  interval: 15s
+  input_series:
+  - series: workbuddy_llm_first_token_latency_milliseconds_count{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",application="spring",model="legacy-model",endpoint="/spring"}
+    values: 0+2x40
+  - series: workbuddy_llm_first_token_latency_milliseconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",application="spring",model="legacy-model",endpoint="/spring"}
+    values: 0+120x40
+  - series: workbuddy_llm_first_token_latency_milliseconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",application="spring",model="legacy-model",le="50.0",endpoint="/spring"}
+    values: 0+1x40
+  - series: workbuddy_llm_first_token_latency_milliseconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",application="spring",model="legacy-model",le="100.0",endpoint="/spring"}
+    values: 0+2x40
+  - series: workbuddy_llm_first_token_latency_milliseconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",application="spring",model="legacy-model",le="+Inf",endpoint="/spring"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",endpoint="/native"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",endpoint="/native"}
+    values: 0+0.25x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.1",endpoint="/native"}
+    values: 0+1x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.2",endpoint="/native"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="+Inf",endpoint="/native"}
+    values: 0+2x40
+  promql_expr_test:
+  - expr: workbuddy:metric:window_value{metric_id="RUN-004"}
+    eval_time: 10m
+    exp_samples:
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m",endpoint="/spring"}
+      value: 60
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="count",system_key="mobile-bank-jiuwen-java",window="5m",endpoint="/spring"}
+      value: 40
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="sum",system_key="mobile-bank-jiuwen-java",window="5m",endpoint="/spring"}
+      value: 2400
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p50",system_key="mobile-bank-jiuwen-java",window="5m",endpoint="/spring"}
+      value: 50
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p95",system_key="mobile-bank-jiuwen-java",window="5m",endpoint="/spring"}
+      value: 95
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p99",system_key="mobile-bank-jiuwen-java",window="5m",endpoint="/spring"}
+      value: 99
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m",endpoint="/native"}
+      value: 125
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="count",system_key="mobile-bank-jiuwen-java",window="5m",endpoint="/native"}
+      value: 40
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="sum",system_key="mobile-bank-jiuwen-java",window="5m",endpoint="/native"}
+      value: 5000
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p50",system_key="mobile-bank-jiuwen-java",window="5m",endpoint="/native"}
+      value: 100
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p95",system_key="mobile-bank-jiuwen-java",window="5m",endpoint="/native"}
+      value: 190
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p99",system_key="mobile-bank-jiuwen-java",window="5m",endpoint="/native"}
+      value: 198
+- name: D64-RUN004-other-existing-business-dimension-kept
+  interval: 15s
+  input_series:
+  - series: workbuddy_llm_first_token_latency_milliseconds_count{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",application="spring",model="legacy-model",entrypoint="legacy-turn"}
+    values: 0+2x40
+  - series: workbuddy_llm_first_token_latency_milliseconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",application="spring",model="legacy-model",entrypoint="legacy-turn"}
+    values: 0+120x40
+  - series: workbuddy_llm_first_token_latency_milliseconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",application="spring",model="legacy-model",le="50.0",entrypoint="legacy-turn"}
+    values: 0+1x40
+  - series: workbuddy_llm_first_token_latency_milliseconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",application="spring",model="legacy-model",le="100.0",entrypoint="legacy-turn"}
+    values: 0+2x40
+  - series: workbuddy_llm_first_token_latency_milliseconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",application="spring",model="legacy-model",le="+Inf",entrypoint="legacy-turn"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",entrypoint="native-turn"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",entrypoint="native-turn"}
+    values: 0+0.25x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.1",entrypoint="native-turn"}
+    values: 0+1x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="0.2",entrypoint="native-turn"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key="mobile-bank-jiuwen-java",producer_id="mobile-bank-jiuwen-java-workflow",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model="model-a",streaming="true",le="+Inf",entrypoint="native-turn"}
+    values: 0+2x40
+  promql_expr_test:
+  - expr: workbuddy:metric:window_value{metric_id="RUN-004"}
+    eval_time: 10m
+    exp_samples:
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m",entrypoint="legacy-turn"}
+      value: 60
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="count",system_key="mobile-bank-jiuwen-java",window="5m",entrypoint="legacy-turn"}
+      value: 40
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="sum",system_key="mobile-bank-jiuwen-java",window="5m",entrypoint="legacy-turn"}
+      value: 2400
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p50",system_key="mobile-bank-jiuwen-java",window="5m",entrypoint="legacy-turn"}
+      value: 50
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p95",system_key="mobile-bank-jiuwen-java",window="5m",entrypoint="legacy-turn"}
+      value: 95
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p99",system_key="mobile-bank-jiuwen-java",window="5m",entrypoint="legacy-turn"}
+      value: 99
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m",entrypoint="native-turn"}
+      value: 125
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="count",system_key="mobile-bank-jiuwen-java",window="5m",entrypoint="native-turn"}
+      value: 40
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="sum",system_key="mobile-bank-jiuwen-java",window="5m",entrypoint="native-turn"}
+      value: 5000
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p50",system_key="mobile-bank-jiuwen-java",window="5m",entrypoint="native-turn"}
+      value: 100
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p95",system_key="mobile-bank-jiuwen-java",window="5m",entrypoint="native-turn"}
+      value: 190
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p99",system_key="mobile-bank-jiuwen-java",window="5m",entrypoint="native-turn"}
+      value: 198
