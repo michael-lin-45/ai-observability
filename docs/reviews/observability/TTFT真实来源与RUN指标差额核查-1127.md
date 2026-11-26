@@ -70,7 +70,7 @@ A2按精确source/kind/实际模型Span及上述身份验证来源；epoch/elaps
 
 以当前Spring `TurnLifecycleMetrics.instrument` 的defer/doOnNext/doFinally及`BankController`内层订阅为业务对照。它在boundedElastic调度后的内层订阅开始，先于buildChatPipeline；不是Servlet HTTP受理时刻，也不是容器最终响应结束。此前建议的HTTP受理到容器完成、实际帧write/flush或浏览器收到属于更强且不同的观察层，本轮不加入RUN002/003准入。
 
-独立来源固定`WORKFLOW_SERVER_TURN_V1`，由唯一`WorkflowServerTurnMetricsOwner`持有，配置`workflow.bank.server-turn-metrics.enabled`默认false。优先复用3E身份封印/通用observer及现有metrics导出底座，不冒充受限ROOT来源`SDK_QUERY_HTTP_TURN_V1`、不复制SDK或引入service-app、不给Root/Agent补身份。新scope/导出资格及下游映射须按实际门验证，不能因为record调用存在就声称目录已收到。
+独立来源固定`WORKFLOW_SERVER_TURN_V1`，OTel scope固定`openjiuwen.workflow.server.turn.v1`，delta histogram/ms；由唯一`WorkflowServerTurnMetricsOwner`持有，配置`workflow.bank.server-turn-metrics.enabled`默认false。优先复用3E身份封印/通用observer及现有metrics导出底座，不冒充受限ROOT来源`SDK_QUERY_HTTP_TURN_V1`、不复制SDK或引入service-app、不给Root/Agent补身份。新scope/导出资格及下游映射须按实际门验证，不能因为record调用存在就声称目录已收到。
 
 - RUN002沿`ai.agent.turn.server.duration`、ms，起点为已admit业务轮真实开始，终点为该业务流真实terminal；起点尽量对应Spring内层订阅：在worker启动执行时捕获本地单调时钟，原factory/request/boundary身份校验通过后才允许产点。校验/建边界的顺序差额必须披露，不扩大成包含Servlet前处理/调度排队的HTTP总时长。
 - RUN003沿`ai.agent.turn.first.visible.content.duration`、ms，同一起点到首次发布可见业务内容。分类与Spring相同：CHUNK/COMPLETE非blank content，INTERRUPTED/DISAMBIGUATION非blank question，ERROR非blank errorMessage；THINK/REROUTE、header、keepalive、空文本、[DONE]及provider metadata/usage不计。该源只证明服务端业务发布，不证明帧写出、浏览器接收或渲染。
@@ -78,3 +78,5 @@ A2按精确source/kind/实际模型Span及上述身份验证来源；epoch/elaps
 - 首内容至多一次，无内容不补0、不用总耗时补首出。先首出后失败保已发生事件，终结后拒绝迟到首出；缺/冲突身份省略观测而不改变原业务结果。只用现有治理低基数维度，不把session/turn/request/trace加入metric标签。
 
 A4仅私有准备新owner/事件分类/单结算及精准Controller接缝，必要组件门与审计归档独立交付；当前不改共享Controller/POM/GenAI源、不与A3同模块构建并行、不混入其TTFT候选，不启服务或发请求。3E已经有ServeInputBoundary.observe和TurnPresentationCapture，缺的是上述外层轮次source接线，不能再写“SDK完全没有首内容钩子”。源→导出→接收/查询/UI均分别NOT_RUN；D64-T01/OBS-4SIG保持PARTIAL。
+
+07:35导出接缝：A4仅私有准备OwnedSdkNativeMeterSource固定workflowServerTurnOtlp工厂，委托既有同scope/delta导出实现及原生命周期，不复制provider/reader。原带scope构造实际为package-private，早期private表述按javap更正。此源码不混A3当前03/TTFT候选，不并行安装冲突坐标，待其收口后单点整合；原31组件门不代表新scope或导出准入。A2仅私有核已有通用接收/映射/查询资格，ALL不收窄、不新增银行来源白名单，A4仍为接线/E2E唯一owner。
