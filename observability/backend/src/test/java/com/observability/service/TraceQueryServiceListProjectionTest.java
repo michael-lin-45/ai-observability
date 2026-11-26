@@ -191,7 +191,7 @@ class TraceQueryServiceListProjectionTest {
     }
 
     @Test
-    void listIntentJoinsRouterStepsInTimeOrder() throws Exception {
+    void firstContextSwitchWithinSameDomainDoesNotInventBusinessSwitch() throws Exception {
         long t0 = 1_000_000L;
         List<SpanEntity> spans = List.of(
                 span("http", null, "SERVER", "HTTP POST /api/bank/chat", t0, 1880),
@@ -203,7 +203,62 @@ class TraceQueryServiceListProjectionTest {
                         "{\"intent\":\"TRANSFER\",\"routing.mode\":\"llm\"}")
         );
         TraceListVO vo = listVo(spans);
-        assertEquals("TRANSFER->SWITCH->TRANSFER", vo.getIntent());
+        assertEquals("TRANSFER", vo.getIntent()); // first/same-domain Context control is not a domain transition
+    }
+
+    @Test
+    void actualDifferentDomainsKeepSwitchAndRepeatedRoutesStayOrdered() throws Exception {
+        long t0=1_000_000L;
+        var spans=List.of(
+            span("root",null,"SERVER","HTTP POST /api/bank/chat",t0,1000),
+            span("a","root","INTERNAL","L0-DomainRouter",t0+1,1,"{\"intent\":\"TRANSFER\"}"),
+            span("b","root","INTERNAL","L1-ContextRouter",t0+2,1,"{\"intent\":\"SWITCH\"}"),
+            span("c","root","INTERNAL","L1-SubGraphRouter",t0+3,1,"{\"intent\":\"WEALTH\"}"),
+            span("d","root","INTERNAL","L0-DomainRouter",t0+4,1,"{\"intent\":\"TRANSFER\"}"));
+        assertEquals("TRANSFER->SWITCH->WEALTH->TRANSFER",listVo(spans).getIntent());
+    }
+
+    @Test
+    void switchWithoutBusinessDomainEvidenceRemainsUnidentified() throws Exception {
+        long t0=1_000_000L;
+        assertEquals("未识别",listVo(List.of(
+            span("root",null,"SERVER","HTTP POST /api/bank/chat",t0,1000),
+            span("c","root","INTERNAL","L1-ContextRouter",t0+1,1,"{\"intent\":\"SWITCH\"}"))).getIntent());
+    }
+
+    @Test
+    void unknownNextIntentCannotProveACrossDomainSwitch() throws Exception {
+        long t0=1_000_000L;
+        assertEquals("TRANSFER->UNKNOWN",listVo(List.of(
+            span("root",null,"SERVER","HTTP POST /api/bank/chat",t0,1000),
+            span("a","root","INTERNAL","L0-DomainRouter",t0+1,1,"{\"intent\":\"TRANSFER\"}"),
+            span("b","root","INTERNAL","L1-ContextRouter",t0+2,1,"{\"intent\":\"SWITCH\"}"),
+            span("c","root","INTERNAL","L1-SubGraphRouter",t0+3,1,"{\"intent\":\"UNKNOWN\"}"))).getIntent());
+    }
+
+    @Test
+    void actualAccountAndSpringCapturedRoutingReplay() throws Exception {
+        String fixtures=System.getProperty("routing.fixture.root");
+        ObjectMapper mapper=new ObjectMapper();
+        var output=new java.util.LinkedHashMap<String,Object>();
+        for(String name:List.of("account","spring-account","spring")) {
+            var capture=mapper.readTree(getClass().getResourceAsStream("/routing-presentation/"+name+"-trace.json")).get("data");
+            var offsets=new java.util.HashMap<String,Long>();
+            for(var row:capture.get("waterfallSpans")) offsets.put(row.get("spanId").asText(),row.get("startOffsetMs").asLong());
+            var spans=new java.util.ArrayList<SpanEntity>();
+            for(var row:capture.get("collectedSpans")) {
+                String parent=row.path("parentSpanId").isNull()?null:row.path("parentSpanId").asText(null);
+                spans.add(span(row.get("spanId").asText(),parent,row.path("kind").asText("INTERNAL"),row.get("operationName").asText(),
+                    capture.get("traceStartEpochMs").asLong()+offsets.getOrDefault(row.get("spanId").asText(),0L),row.path("durationMs").asLong(),mapper.writeValueAsString(row.get("attributes"))));
+            }
+            Method summary=TraceQueryService.class.getDeclaredMethod("buildTraceSummaryFromSpans",List.class);summary.setAccessible(true);
+            String[] result=(String[])summary.invoke(svc,spans);
+            if(!name.equals("spring")) assertEquals("BILL_QUERY",result[0]);
+            else assertEquals(capture.get("intent").asText(),result[0]);
+            output.put(name,java.util.Map.of("traceId",capture.get("traceId").asText(),"intent",result[0],"agentChain",result[1]==null?"":result[1],
+                "source","EXISTING_CAPTURE_ROUTING_PROJECTION_ONLY_NOT_NATIVE_INGEST"));
+        }
+        if(fixtures!=null) java.nio.file.Files.writeString(java.nio.file.Path.of(fixtures,"actual-replay-output.json"),mapper.writerWithDefaultPrettyPrinter().writeValueAsString(output));
     }
 
     @Test

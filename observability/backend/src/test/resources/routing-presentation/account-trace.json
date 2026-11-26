@@ -1,0 +1,263 @@
+{
+  "data": {
+    "traceId": "db8b6d7855177294dce475492d33b222",
+    "traceStartEpochMs": 1795725628397,
+    "intent": "BILL_QUERY->SWITCH->BILL_QUERY",
+    "waterfallSpans": [
+      {
+        "spanId": "ea6e843393e58f0a",
+        "parentSpanId": "29852668414aa3a5",
+        "operationName": "L0-DomainRouter",
+        "label": "L0-DomainRouter",
+        "durationMs": 0,
+        "startOffsetMs": 1,
+        "layer": "L0",
+        "spanKind": "AGENT",
+        "color": "#1677ff",
+        "depth": 0
+      },
+      {
+        "spanId": "3135686d23c669d6",
+        "parentSpanId": "29852668414aa3a5",
+        "operationName": "L1-ContextRouter",
+        "label": "L1-ContextRouter",
+        "durationMs": 0,
+        "startOffsetMs": 1,
+        "layer": "L1",
+        "spanKind": "AGENT",
+        "color": "#722ed1",
+        "depth": 0
+      },
+      {
+        "spanId": "44ea195c611844a5",
+        "parentSpanId": "29852668414aa3a5",
+        "operationName": "L1-SubGraphRouter",
+        "label": "L1-SubGraphRouter",
+        "durationMs": 1786,
+        "startOffsetMs": 1,
+        "layer": "L1",
+        "spanKind": "AGENT",
+        "color": "#722ed1",
+        "depth": 0
+      },
+      {
+        "spanId": "f39efa0588618b4b",
+        "parentSpanId": "44ea195c611844a5",
+        "operationName": "layered-routing.model",
+        "label": "layered-routing.model",
+        "durationMs": 1786,
+        "startOffsetMs": 1,
+        "layer": "L0",
+        "spanKind": "GEN_AI",
+        "color": "#1677ff",
+        "depth": 1
+      },
+      {
+        "spanId": "5cfed584242f831e",
+        "parentSpanId": "29852668414aa3a5",
+        "operationName": "L2-BILL_ACCOUNT_QUERY",
+        "label": "L2-BILL_ACCOUNT_QUERY",
+        "durationMs": 61,
+        "startOffsetMs": 1788,
+        "layer": "L2",
+        "spanKind": "AGENT",
+        "color": "#52c41a",
+        "depth": 0
+      },
+      {
+        "spanId": "33f4af9e7b548404",
+        "parentSpanId": "5cfed584242f831e",
+        "operationName": "graph.run",
+        "label": "graph.run",
+        "durationMs": 56,
+        "startOffsetMs": 1793,
+        "layer": "L0",
+        "spanKind": "GRAPH_RUN",
+        "color": "#1677ff",
+        "depth": 1
+      },
+      {
+        "spanId": "a9791bc78463ed6c",
+        "parentSpanId": "33f4af9e7b548404",
+        "operationName": "graph.node.start",
+        "label": "graph.node.start",
+        "durationMs": 1,
+        "startOffsetMs": 1793,
+        "layer": "L0",
+        "spanKind": "GRAPH_NODE",
+        "color": "#1677ff",
+        "depth": 2
+      },
+      {
+        "spanId": "5165629c1d7adfc2",
+        "parentSpanId": "33f4af9e7b548404",
+        "operationName": "graph.node.query_balance",
+        "label": "graph.node.query_balance",
+        "durationMs": 2,
+        "startOffsetMs": 1793,
+        "layer": "L0",
+        "spanKind": "GRAPH_NODE",
+        "color": "#1677ff",
+        "depth": 2
+      },
+      {
+        "spanId": "d1b078f395023c36",
+        "parentSpanId": "33f4af9e7b548404",
+        "operationName": "graph.node.format_balance",
+        "label": "graph.node.format_balance",
+        "durationMs": 1,
+        "startOffsetMs": 1796,
+        "layer": "L0",
+        "spanKind": "GRAPH_NODE",
+        "color": "#1677ff",
+        "depth": 2
+      },
+      {
+        "spanId": "6c5322accf82dc7f",
+        "parentSpanId": "33f4af9e7b548404",
+        "operationName": "graph.node.end",
+        "label": "graph.node.end",
+        "durationMs": 1,
+        "startOffsetMs": 1797,
+        "layer": "L0",
+        "spanKind": "GRAPH_NODE",
+        "color": "#1677ff",
+        "depth": 2
+      }
+    ],
+    "collectedSpans": [
+      {
+        "spanId": "29852668414aa3a5",
+        "parentSpanId": null,
+        "operationName": "workflow.input",
+        "kind": "INTERNAL",
+        "durationMs": 1857,
+        "attributes": {
+          "intent": "BILL_ACCOUNT_QUERY"
+        }
+      },
+      {
+        "spanId": "ea6e843393e58f0a",
+        "parentSpanId": "29852668414aa3a5",
+        "operationName": "L0-DomainRouter",
+        "kind": "INTERNAL",
+        "durationMs": 0,
+        "attributes": {
+          "routing.mode": "deterministic",
+          "agent.name": "DomainRouter",
+          "routing.domain": "BILL",
+          "agent.layer": "L0",
+          "intent": "BILL"
+        }
+      },
+      {
+        "spanId": "3135686d23c669d6",
+        "parentSpanId": "29852668414aa3a5",
+        "operationName": "L1-ContextRouter",
+        "kind": "INTERNAL",
+        "durationMs": 0,
+        "attributes": {
+          "routing.decision": "SWITCH",
+          "routing.mode": "short_circuit",
+          "agent.name": "ContextRouter",
+          "agent.layer": "L1-LLM1",
+          "intent": "SWITCH"
+        }
+      },
+      {
+        "spanId": "44ea195c611844a5",
+        "parentSpanId": "29852668414aa3a5",
+        "operationName": "L1-SubGraphRouter",
+        "kind": "INTERNAL",
+        "durationMs": 1786,
+        "attributes": {
+          "routing.intent": "BILL_ACCOUNT_QUERY",
+          "routing.ambiguous": "false",
+          "agent.name": "SubGraphRouter",
+          "agent.layer": "L1-LLM2",
+          "routing.belongs_to_domain": "true",
+          "intent": "BILL_ACCOUNT_QUERY"
+        }
+      },
+      {
+        "spanId": "f39efa0588618b4b",
+        "parentSpanId": "44ea195c611844a5",
+        "operationName": "layered-routing.model",
+        "kind": "INTERNAL",
+        "durationMs": 1786,
+        "attributes": {
+          "agent.layer": "L1-LLM2",
+          "routing.model.stage": "PARSED",
+          "routing.parse.outcome": "OBJECT",
+          "routing.model.attempt": "1"
+        }
+      },
+      {
+        "spanId": "5cfed584242f831e",
+        "parentSpanId": "29852668414aa3a5",
+        "operationName": "L2-BILL_ACCOUNT_QUERY",
+        "kind": "INTERNAL",
+        "durationMs": 61,
+        "attributes": {
+          "agent.name": "BILL_ACCOUNT_QUERY",
+          "agent.layer": "L2",
+          "intent": "BILL_ACCOUNT_QUERY"
+        }
+      },
+      {
+        "spanId": "33f4af9e7b548404",
+        "parentSpanId": "5cfed584242f831e",
+        "operationName": "graph.run",
+        "kind": "INTERNAL",
+        "durationMs": 56,
+        "attributes": {
+          "agent.layer": "L2"
+        }
+      },
+      {
+        "spanId": "a9791bc78463ed6c",
+        "parentSpanId": "33f4af9e7b548404",
+        "operationName": "graph.node.start",
+        "kind": "INTERNAL",
+        "durationMs": 1,
+        "attributes": {
+          "agent.layer": "L2"
+        }
+      },
+      {
+        "spanId": "5165629c1d7adfc2",
+        "parentSpanId": "33f4af9e7b548404",
+        "operationName": "graph.node.query_balance",
+        "kind": "INTERNAL",
+        "durationMs": 2,
+        "attributes": {
+          "agent.layer": "L2"
+        }
+      },
+      {
+        "spanId": "d1b078f395023c36",
+        "parentSpanId": "33f4af9e7b548404",
+        "operationName": "graph.node.format_balance",
+        "kind": "INTERNAL",
+        "durationMs": 1,
+        "attributes": {
+          "agent.layer": "L2"
+        }
+      },
+      {
+        "spanId": "6c5322accf82dc7f",
+        "parentSpanId": "33f4af9e7b548404",
+        "operationName": "graph.node.end",
+        "kind": "INTERNAL",
+        "durationMs": 1,
+        "attributes": {
+          "agent.layer": "L2"
+        }
+      }
+    ]
+  },
+  "source": {
+    "kind": "FILTERED_EXISTING_ROUTING_ATTRIBUTES_ONLY",
+    "originalSha256": "049be07df8a424560453a977d16087589aedc7b5beeede8e6a1166c466d8f9e3"
+  }
+}

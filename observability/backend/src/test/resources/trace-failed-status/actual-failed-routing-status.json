@@ -1,0 +1,263 @@
+{
+  "source": "E:\\worktree\\1101\\agent4\\product-capture-1127-01\\platform-readback.json",
+  "sourceSha256": "5c3ec867672d4d5c5767b5662a6f2aa53e5a3d181e9779bf0073988783d0ddd9",
+  "traceId": "8ed643d07f2ba0028d5abf72cf0b6d0c",
+  "originalHeader": {
+    "status": "🟢正常",
+    "statusCode": "OK",
+    "businessStatus": "UNKNOWN",
+    "businessStatusSource": "WAITING_SOURCE",
+    "systemKey": null,
+    "systemKeys": [
+      "mbank-demo",
+      "mobile-bank-jiuwen-java"
+    ],
+    "durationMs": 61742
+  },
+  "spans": [
+    {
+      "spanId": "0df217bf7531da57",
+      "parentSpanId": "a5a5bd4ab3d0adde",
+      "operationName": "L0-DomainRouter",
+      "spanKind": "AGENT",
+      "statusCode": "UNSET",
+      "durationMs": 0,
+      "startOffsetMs": null,
+      "attributes": {}
+    },
+    {
+      "spanId": "f39817306c782297",
+      "parentSpanId": "a5a5bd4ab3d0adde",
+      "operationName": "L1-ContextRouter",
+      "spanKind": "AGENT",
+      "statusCode": "UNSET",
+      "durationMs": 0,
+      "startOffsetMs": null,
+      "attributes": {}
+    },
+    {
+      "spanId": "282dc2f366becd21",
+      "parentSpanId": "a5a5bd4ab3d0adde",
+      "operationName": "L1-SubGraphRouter",
+      "spanKind": "AGENT",
+      "statusCode": "UNSET",
+      "durationMs": 1641,
+      "startOffsetMs": null,
+      "attributes": {}
+    },
+    {
+      "spanId": "06d4d73b917fa3a7",
+      "parentSpanId": "282dc2f366becd21",
+      "operationName": "layered-routing.model",
+      "spanKind": "GEN_AI",
+      "statusCode": "UNSET",
+      "durationMs": 1641,
+      "startOffsetMs": null,
+      "attributes": {
+        "gen_ai.operation.name": "chat"
+      }
+    },
+    {
+      "spanId": "a5a5bd4ab3d0adde",
+      "parentSpanId": null,
+      "operationName": "workflow.input",
+      "spanKind": "OTHER",
+      "statusCode": "ERROR",
+      "durationMs": 61742,
+      "startOffsetMs": null,
+      "attributes": {}
+    },
+    {
+      "spanId": "3552f779ad6dce2c",
+      "parentSpanId": "a5a5bd4ab3d0adde",
+      "operationName": "L2-WEALTH_INTERPRET",
+      "spanKind": "AGENT",
+      "statusCode": "ERROR",
+      "durationMs": 60090,
+      "startOffsetMs": null,
+      "attributes": {}
+    },
+    {
+      "spanId": "df3f44d71fa4b2b4",
+      "parentSpanId": "aa266cd9db3715b5",
+      "operationName": "graph.node.start",
+      "spanKind": "GRAPH_NODE",
+      "statusCode": "OK",
+      "durationMs": 0,
+      "startOffsetMs": null,
+      "attributes": {
+        "graph.id": "bank.product.explain.v1",
+        "graph.run.id": "wfrun-ef9b6149-eec4-4179-a3de-5b9b8caf46bf"
+      }
+    },
+    {
+      "spanId": "aa266cd9db3715b5",
+      "parentSpanId": "3552f779ad6dce2c",
+      "operationName": "graph.run",
+      "spanKind": "GRAPH_RUN",
+      "statusCode": "ERROR",
+      "durationMs": 60082,
+      "startOffsetMs": null,
+      "attributes": {
+        "graph.id": "bank.product.explain.v1",
+        "graph.run.id": "wfrun-ef9b6149-eec4-4179-a3de-5b9b8caf46bf"
+      }
+    },
+    {
+      "spanId": "fafc00f1a9c7ca50",
+      "parentSpanId": "aa266cd9db3715b5",
+      "operationName": "graph.node.extractParams",
+      "spanKind": "GRAPH_NODE",
+      "statusCode": "OK",
+      "durationMs": 18643,
+      "startOffsetMs": null,
+      "attributes": {
+        "graph.id": "bank.product.explain.v1",
+        "graph.run.id": "wfrun-ef9b6149-eec4-4179-a3de-5b9b8caf46bf"
+      }
+    },
+    {
+      "spanId": "b85b5f96eb3a1f9f",
+      "parentSpanId": "fafc00f1a9c7ca50",
+      "operationName": "product.extract.model",
+      "spanKind": "GEN_AI",
+      "statusCode": "UNSET",
+      "durationMs": 18640,
+      "startOffsetMs": null,
+      "attributes": {
+        "gen_ai.operation.name": "chat"
+      }
+    },
+    {
+      "spanId": "1d419f89ed851eb7",
+      "parentSpanId": "aa266cd9db3715b5",
+      "operationName": "graph.node.paramRouter",
+      "spanKind": "GRAPH_NODE",
+      "statusCode": "OK",
+      "durationMs": 0,
+      "startOffsetMs": null,
+      "attributes": {
+        "graph.id": "bank.product.explain.v1",
+        "graph.run.id": "wfrun-ef9b6149-eec4-4179-a3de-5b9b8caf46bf"
+      }
+    },
+    {
+      "spanId": "32f58cb6e411c47d",
+      "parentSpanId": "aa266cd9db3715b5",
+      "operationName": "graph.node.select_product",
+      "spanKind": "GRAPH_NODE",
+      "statusCode": "OK",
+      "durationMs": 235,
+      "startOffsetMs": null,
+      "attributes": {
+        "graph.id": "bank.product.explain.v1",
+        "graph.run.id": "wfrun-ef9b6149-eec4-4179-a3de-5b9b8caf46bf"
+      }
+    },
+    {
+      "spanId": "4be5b8aac450359a",
+      "parentSpanId": "32f58cb6e411c47d",
+      "operationName": "RAG:shared_product_knowledge",
+      "spanKind": "RAG",
+      "statusCode": "UNSET",
+      "durationMs": 234,
+      "startOffsetMs": null,
+      "attributes": {}
+    },
+    {
+      "spanId": "01d9ed133135527d",
+      "parentSpanId": "4be5b8aac450359a",
+      "operationName": "POST /internal/bank/product-knowledge",
+      "spanKind": "HTTP",
+      "statusCode": "UNSET",
+      "durationMs": 212,
+      "startOffsetMs": null,
+      "attributes": {
+        "http.response.status_code": "200"
+      }
+    },
+    {
+      "spanId": "706eb11c6e9d25de",
+      "parentSpanId": "01d9ed133135527d",
+      "operationName": "RAG:retrieve",
+      "spanKind": "RAG",
+      "statusCode": "UNSET",
+      "durationMs": 207,
+      "startOffsetMs": null,
+      "attributes": {}
+    },
+    {
+      "spanId": "ae67e8eb34c19181",
+      "parentSpanId": "01d9ed133135527d",
+      "operationName": "POST",
+      "spanKind": "HTTP",
+      "statusCode": "UNSET",
+      "durationMs": 114,
+      "startOffsetMs": null,
+      "attributes": {
+        "error.type": "cancelled"
+      }
+    },
+    {
+      "spanId": "e69b13c91a277a08",
+      "parentSpanId": "01d9ed133135527d",
+      "operationName": "RAG:rerank",
+      "spanKind": "RAG",
+      "statusCode": "UNSET",
+      "durationMs": 1,
+      "startOffsetMs": null,
+      "attributes": {}
+    },
+    {
+      "spanId": "a9157745f7ef75c5",
+      "parentSpanId": "aa266cd9db3715b5",
+      "operationName": "graph.node.interpret_product",
+      "spanKind": "GRAPH_NODE",
+      "statusCode": "OK",
+      "durationMs": 44897,
+      "startOffsetMs": null,
+      "attributes": {
+        "graph.id": "bank.product.explain.v1",
+        "graph.run.id": "wfrun-ef9b6149-eec4-4179-a3de-5b9b8caf46bf"
+      }
+    },
+    {
+      "spanId": "c20c8bce1fc7ebdb",
+      "parentSpanId": "a9157745f7ef75c5",
+      "operationName": "product.interpret.model",
+      "spanKind": "GEN_AI",
+      "statusCode": "UNSET",
+      "durationMs": 44896,
+      "startOffsetMs": null,
+      "attributes": {
+        "gen_ai.operation.name": "chat"
+      }
+    },
+    {
+      "spanId": "56354d53ab59b96a",
+      "parentSpanId": "aa266cd9db3715b5",
+      "operationName": "graph.node.format_product",
+      "spanKind": "GRAPH_NODE",
+      "statusCode": "OK",
+      "durationMs": 0,
+      "startOffsetMs": null,
+      "attributes": {
+        "graph.id": "bank.product.explain.v1",
+        "graph.run.id": "wfrun-ef9b6149-eec4-4179-a3de-5b9b8caf46bf"
+      }
+    },
+    {
+      "spanId": "e11be2f97b49bd5b",
+      "parentSpanId": "aa266cd9db3715b5",
+      "operationName": "graph.node.end",
+      "spanKind": "GRAPH_NODE",
+      "statusCode": "OK",
+      "durationMs": 0,
+      "startOffsetMs": null,
+      "attributes": {
+        "graph.id": "bank.product.explain.v1",
+        "graph.run.id": "wfrun-ef9b6149-eec4-4179-a3de-5b9b8caf46bf"
+      }
+    }
+  ]
+}

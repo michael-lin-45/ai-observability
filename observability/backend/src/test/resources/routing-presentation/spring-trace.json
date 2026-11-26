@@ -1,0 +1,238 @@
+{
+  "data": {
+    "traceId": "7b93b8137eacf905d6359a6cea89b0bc",
+    "traceStartEpochMs": 1795688067985,
+    "intent": "WEALTH->FOLLOW",
+    "waterfallSpans": [
+      {
+        "spanId": "a53a67d8099fe745",
+        "parentSpanId": "0ec6138bb291955e",
+        "operationName": "L0-DomainRouter",
+        "label": "L0-DomainRouter",
+        "durationMs": 16,
+        "startOffsetMs": 2,
+        "layer": "L0",
+        "spanKind": "AGENT",
+        "color": "#1677ff",
+        "depth": 0
+      },
+      {
+        "spanId": "7dd5530baca1eb41",
+        "parentSpanId": "0ec6138bb291955e",
+        "operationName": "L1-ContextRouter",
+        "label": "L1-ContextRouter",
+        "durationMs": 3916,
+        "startOffsetMs": 19,
+        "layer": "L1",
+        "spanKind": "AGENT",
+        "color": "#722ed1",
+        "depth": 0
+      },
+      {
+        "spanId": "935379026adf1790",
+        "parentSpanId": "7dd5530baca1eb41",
+        "operationName": "ContextRouter-LLM:sensenova-6.8-flash-lite",
+        "label": "ContextRouter-LLM:sensenova-6.8-flash-lite",
+        "durationMs": 3912,
+        "startOffsetMs": 20,
+        "layer": "L0",
+        "spanKind": "GEN_AI",
+        "color": "#1677ff",
+        "depth": 1
+      },
+      {
+        "spanId": "a9b8405f13c052b8",
+        "parentSpanId": "0ec6138bb291955e",
+        "operationName": "L2-WEALTH_FILTER",
+        "label": "L2-WEALTH_FILTER",
+        "durationMs": 2042,
+        "startOffsetMs": 3937,
+        "layer": "L2",
+        "spanKind": "AGENT",
+        "color": "#52c41a",
+        "depth": 0
+      },
+      {
+        "spanId": "568ab8d29124b5bf",
+        "parentSpanId": "a9b8405f13c052b8",
+        "operationName": "agent.graph.run WealthFilterGraph",
+        "label": "WealthFilterGraph",
+        "durationMs": 2003,
+        "startOffsetMs": 3943,
+        "layer": "L2",
+        "spanKind": "GRAPH_RUN",
+        "color": "#52c41a",
+        "depth": 1
+      },
+      {
+        "spanId": "256b099337a39e21",
+        "parentSpanId": "568ab8d29124b5bf",
+        "operationName": "agent.graph.node askClarify",
+        "label": "askClarify",
+        "durationMs": 1959,
+        "startOffsetMs": 3944,
+        "layer": "L0",
+        "spanKind": "GRAPH_NODE",
+        "color": "#1677ff",
+        "depth": 2
+      },
+      {
+        "spanId": "7179d85e51b232ac",
+        "parentSpanId": "256b099337a39e21",
+        "operationName": "askClarify-LLM:sensenova-6.8-flash-lite",
+        "label": "askClarify-LLM:sensenova-6.8-flash-lite",
+        "durationMs": 1950,
+        "startOffsetMs": 3949,
+        "layer": "L0",
+        "spanKind": "GEN_AI",
+        "color": "#1677ff",
+        "depth": 3
+      },
+      {
+        "spanId": "29201d8132363da1",
+        "parentSpanId": "568ab8d29124b5bf",
+        "operationName": "agent.graph.node paramRouter",
+        "label": "paramRouter",
+        "durationMs": 8,
+        "startOffsetMs": 5903,
+        "layer": "L0",
+        "spanKind": "GRAPH_NODE",
+        "color": "#1677ff",
+        "depth": 2
+      },
+      {
+        "spanId": "366422096327f502",
+        "parentSpanId": "568ab8d29124b5bf",
+        "operationName": "agent.graph.node executeWealthFilter",
+        "label": "executeWealthFilter",
+        "durationMs": 35,
+        "startOffsetMs": 5911,
+        "layer": "L0",
+        "spanKind": "GRAPH_NODE",
+        "color": "#1677ff",
+        "depth": 2
+      }
+    ],
+    "collectedSpans": [
+      {
+        "spanId": "0ec6138bb291955e",
+        "parentSpanId": null,
+        "operationName": "POST /api/bank/chat",
+        "kind": "SERVER",
+        "durationMs": 5982,
+        "attributes": {}
+      },
+      {
+        "spanId": "a53a67d8099fe745",
+        "parentSpanId": "0ec6138bb291955e",
+        "operationName": "L0-DomainRouter",
+        "kind": "INTERNAL",
+        "durationMs": 16,
+        "attributes": {
+          "agent.name": "DomainRouter",
+          "intent": "WEALTH",
+          "agent.layer": "L0",
+          "routing.mode": "deterministic"
+        }
+      },
+      {
+        "spanId": "7dd5530baca1eb41",
+        "parentSpanId": "0ec6138bb291955e",
+        "operationName": "L1-ContextRouter",
+        "kind": "INTERNAL",
+        "durationMs": 3916,
+        "attributes": {
+          "agent.name": "ContextRouter",
+          "intent": "FOLLOW",
+          "agent.layer": "L1-LLM1",
+          "routing.mode": "llm"
+        }
+      },
+      {
+        "spanId": "935379026adf1790",
+        "parentSpanId": "7dd5530baca1eb41",
+        "operationName": "ContextRouter-LLM:sensenova-6.8-flash-lite",
+        "kind": "INTERNAL",
+        "durationMs": 3912,
+        "attributes": {
+          "agent.name": "ContextRouter",
+          "agent.layer": "L1-LLM1"
+        }
+      },
+      {
+        "spanId": "648ddccc211e20b9",
+        "parentSpanId": "935379026adf1790",
+        "operationName": "POST",
+        "kind": "CLIENT",
+        "durationMs": 3908,
+        "attributes": {}
+      },
+      {
+        "spanId": "a9b8405f13c052b8",
+        "parentSpanId": "0ec6138bb291955e",
+        "operationName": "L2-WEALTH_FILTER",
+        "kind": "INTERNAL",
+        "durationMs": 2042,
+        "attributes": {
+          "agent.name": "WEALTH_FILTER",
+          "agent.layer": "L2"
+        }
+      },
+      {
+        "spanId": "568ab8d29124b5bf",
+        "parentSpanId": "a9b8405f13c052b8",
+        "operationName": "agent.graph.run WealthFilterGraph",
+        "kind": "INTERNAL",
+        "durationMs": 2003,
+        "attributes": {}
+      },
+      {
+        "spanId": "256b099337a39e21",
+        "parentSpanId": "568ab8d29124b5bf",
+        "operationName": "agent.graph.node askClarify",
+        "kind": "INTERNAL",
+        "durationMs": 1959,
+        "attributes": {}
+      },
+      {
+        "spanId": "7179d85e51b232ac",
+        "parentSpanId": "256b099337a39e21",
+        "operationName": "askClarify-LLM:sensenova-6.8-flash-lite",
+        "kind": "INTERNAL",
+        "durationMs": 1950,
+        "attributes": {
+          "agent.name": "askClarify",
+          "agent.layer": "L2"
+        }
+      },
+      {
+        "spanId": "036edec47deb5c16",
+        "parentSpanId": "7179d85e51b232ac",
+        "operationName": "POST",
+        "kind": "CLIENT",
+        "durationMs": 1947,
+        "attributes": {}
+      },
+      {
+        "spanId": "29201d8132363da1",
+        "parentSpanId": "568ab8d29124b5bf",
+        "operationName": "agent.graph.node paramRouter",
+        "kind": "INTERNAL",
+        "durationMs": 8,
+        "attributes": {}
+      },
+      {
+        "spanId": "366422096327f502",
+        "parentSpanId": "568ab8d29124b5bf",
+        "operationName": "agent.graph.node executeWealthFilter",
+        "kind": "INTERNAL",
+        "durationMs": 35,
+        "attributes": {}
+      }
+    ]
+  },
+  "source": {
+    "kind": "FILTERED_EXISTING_ROUTING_ATTRIBUTES_ONLY",
+    "originalSha256": "643aa4cb945657f2748fdc427fb635684688e5c80149be15f0e8e7cb35611d53"
+  }
+}

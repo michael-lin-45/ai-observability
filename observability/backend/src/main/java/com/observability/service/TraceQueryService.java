@@ -577,14 +577,9 @@ public class TraceQueryService {
             }
         }
 
-        // 状态码规范化：UNSET → OK
-        String rawStatusCode = firstSpan.getStatusCode();
-        if ("UNSET".equalsIgnoreCase(rawStatusCode)) {
-            rawStatusCode = "OK";
-        }
-        if (rawStatusCode == null) {
-            rawStatusCode = "OK";
-        }
+        // Use the same root/HTTP/recovered-attempt policy as the list. The
+        // earliest sorted item can be a router, not the actual trace root.
+        String rawStatusCode = resolveTraceStatus(spans).statusCode();
         vo.setStatusCode(rawStatusCode);
         vo.setStatus("ERROR".equalsIgnoreCase(rawStatusCode) ? "🔴异常" : "🟢正常");
 
@@ -1275,31 +1270,30 @@ public class TraceQueryService {
         if (biz.isEmpty()) return new String[]{ "未识别", null };
         biz.sort(Comparator.comparing(s -> s.getStartTime() == null ? Instant.EPOCH : s.getStartTime()));
 
-        // 按 L0 边界切分为多段（reroute / 多轮复用）
-        List<List<SpanEntity>> segments = new ArrayList<>();
-        List<SpanEntity> cur = null;
-        for (var s : biz) {
-            String op = s.getOperationName();
-            boolean isL0 = op.startsWith("L0:") || op.contains("DomainRouter");
-            if (isL0 && cur != null && !cur.isEmpty()) {
-                segments.add(cur);
-                cur = new ArrayList<>();
-            }
-            if (cur == null) cur = new ArrayList<>();
-            cur.add(s);
-        }
-        if (cur != null && !cur.isEmpty()) segments.add(cur);
-        if (segments.isEmpty()) segments.add(biz);
-
-        // 取最后一段（最近一次用户请求）
-        List<SpanEntity> seg = segments.get(segments.size() - 1);
+        // A Trace can contain genuine repeated routes; retain every observed segment.
+        // Context's SWITCH is a control decision, not evidence of a changed business domain.
+        List<SpanEntity> seg = biz;
 
         // 意图：业务流里各层路由/识别结果按时序拼接，如 TRANSFER->SWITCH->TRANSFER
         List<String> intentSteps = new ArrayList<>();
-        for (var s : seg) {
-            String step = routerIntentStep(s);
+        for (int index = 0; index < seg.size(); index++) {
+            String step = routerIntentStep(seg.get(index));
             if (step == null || step.isBlank()) {
                 continue;
+            }
+            if ("SWITCH".equals(step)) {
+                String previous = null, next = null;
+                for (int p = intentSteps.size() - 1; p >= 0; p--) {
+                    String candidate = intentSteps.get(p);
+                    if (!Set.of("SWITCH", "FOLLOW", "CANCEL", "RESUME").contains(candidate)) { previous = candidate; break; }
+                }
+                for (int p = index + 1; p < seg.size(); p++) {
+                    String candidate = routerIntentStep(seg.get(p));
+                    if (candidate != null && !candidate.isBlank() && !Set.of("SWITCH", "FOLLOW", "CANCEL", "RESUME").contains(candidate)) { next = candidate; break; }
+                }
+                if (previous == null || next == null || previous.equals(next)
+                        || "未识别".equals(normalizeDomain(previous))
+                        || "未识别".equals(normalizeDomain(next))) continue;
             }
             if (intentSteps.isEmpty() || !step.equals(intentSteps.get(intentSteps.size() - 1))) {
                 intentSteps.add(step);
@@ -1314,7 +1308,7 @@ public class TraceQueryService {
             String op = s.getOperationName();
             if (op.startsWith("L0:") || op.contains("DomainRouter")) hasL0 = true;
             else if (op.startsWith("L1")) hasL1 = true;
-            else if (op.startsWith("L2:")) l2Biz = businessNameOf(s);
+            else if (op.startsWith("L2:") || op.startsWith("L2-")) l2Biz = businessNameOf(s);
         }
         List<String> chain = new ArrayList<>();
         if (hasL0) chain.add("L0");

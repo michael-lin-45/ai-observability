@@ -1,0 +1,192 @@
+{
+  "data": {
+    "traceId": "e1e72104095695c4bfce848005515921",
+    "traceStartEpochMs": 1795687699922,
+    "intent": "BILL_QUERY->SWITCH->BILL_QUERY",
+    "waterfallSpans": [
+      {
+        "spanId": "c339b173f9c33618",
+        "parentSpanId": "e4686354b255d343",
+        "operationName": "L0-DomainRouter",
+        "label": "L0-DomainRouter",
+        "durationMs": 44,
+        "startOffsetMs": 17,
+        "layer": "L0",
+        "spanKind": "AGENT",
+        "color": "#1677ff",
+        "depth": 0
+      },
+      {
+        "spanId": "e7aebb0b410e6156",
+        "parentSpanId": "e4686354b255d343",
+        "operationName": "L1-ContextRouter",
+        "label": "L1-ContextRouter",
+        "durationMs": 1,
+        "startOffsetMs": 66,
+        "layer": "L1",
+        "spanKind": "AGENT",
+        "color": "#722ed1",
+        "depth": 0
+      },
+      {
+        "spanId": "421ad21fc189817e",
+        "parentSpanId": "e4686354b255d343",
+        "operationName": "L1-SubGraphRouter",
+        "label": "L1-SubGraphRouter",
+        "durationMs": 4804,
+        "startOffsetMs": 70,
+        "layer": "L1",
+        "spanKind": "AGENT",
+        "color": "#722ed1",
+        "depth": 0
+      },
+      {
+        "spanId": "eec061a96da2d8ab",
+        "parentSpanId": "421ad21fc189817e",
+        "operationName": "SubGraphRouter-LLM:sensenova-6.8-flash-lite",
+        "label": "SubGraphRouter-LLM:sensenova-6.8-flash-lite",
+        "durationMs": 4802,
+        "startOffsetMs": 71,
+        "layer": "L2",
+        "spanKind": "GEN_AI",
+        "color": "#52c41a",
+        "depth": 1
+      },
+      {
+        "spanId": "81e37c29cb6ffebf",
+        "parentSpanId": "e4686354b255d343",
+        "operationName": "L2-BILL_ACCOUNT_QUERY",
+        "label": "L2-BILL_ACCOUNT_QUERY",
+        "durationMs": 114,
+        "startOffsetMs": 4891,
+        "layer": "L2",
+        "spanKind": "AGENT",
+        "color": "#52c41a",
+        "depth": 0
+      },
+      {
+        "spanId": "83a34226782d9a1a",
+        "parentSpanId": "81e37c29cb6ffebf",
+        "operationName": "agent.graph.run AccountBalanceGraph",
+        "label": "AccountBalanceGraph",
+        "durationMs": 34,
+        "startOffsetMs": 4894,
+        "layer": "L2",
+        "spanKind": "GRAPH_RUN",
+        "color": "#52c41a",
+        "depth": 1
+      },
+      {
+        "spanId": "055b381360f9ed1e",
+        "parentSpanId": "83a34226782d9a1a",
+        "operationName": "agent.graph.node executeBalanceQuery",
+        "label": "executeBalanceQuery",
+        "durationMs": 29,
+        "startOffsetMs": 4898,
+        "layer": "L0",
+        "spanKind": "GRAPH_NODE",
+        "color": "#1677ff",
+        "depth": 2
+      }
+    ],
+    "collectedSpans": [
+      {
+        "spanId": "e4686354b255d343",
+        "parentSpanId": null,
+        "operationName": "POST /api/bank/chat",
+        "kind": "SERVER",
+        "durationMs": 5011,
+        "attributes": {}
+      },
+      {
+        "spanId": "c339b173f9c33618",
+        "parentSpanId": "e4686354b255d343",
+        "operationName": "L0-DomainRouter",
+        "kind": "INTERNAL",
+        "durationMs": 44,
+        "attributes": {
+          "agent.name": "DomainRouter",
+          "intent": "BILL",
+          "agent.layer": "L0",
+          "routing.mode": "deterministic"
+        }
+      },
+      {
+        "spanId": "e7aebb0b410e6156",
+        "parentSpanId": "e4686354b255d343",
+        "operationName": "L1-ContextRouter",
+        "kind": "INTERNAL",
+        "durationMs": 1,
+        "attributes": {
+          "agent.name": "ContextRouter",
+          "intent": "SWITCH",
+          "agent.layer": "L1-LLM1",
+          "routing.mode": "short_circuit"
+        }
+      },
+      {
+        "spanId": "421ad21fc189817e",
+        "parentSpanId": "e4686354b255d343",
+        "operationName": "L1-SubGraphRouter",
+        "kind": "INTERNAL",
+        "durationMs": 4804,
+        "attributes": {
+          "agent.name": "SubGraphRouter",
+          "intent": "BILL_ACCOUNT_QUERY",
+          "agent.layer": "L1-LLM2",
+          "routing.mode": "llm"
+        }
+      },
+      {
+        "spanId": "eec061a96da2d8ab",
+        "parentSpanId": "421ad21fc189817e",
+        "operationName": "SubGraphRouter-LLM:sensenova-6.8-flash-lite",
+        "kind": "INTERNAL",
+        "durationMs": 4802,
+        "attributes": {
+          "agent.name": "SubGraphRouter",
+          "agent.layer": "L1-LLM2"
+        }
+      },
+      {
+        "spanId": "91aaca43b23a4b83",
+        "parentSpanId": "eec061a96da2d8ab",
+        "operationName": "POST",
+        "kind": "CLIENT",
+        "durationMs": 4791,
+        "attributes": {}
+      },
+      {
+        "spanId": "81e37c29cb6ffebf",
+        "parentSpanId": "e4686354b255d343",
+        "operationName": "L2-BILL_ACCOUNT_QUERY",
+        "kind": "INTERNAL",
+        "durationMs": 114,
+        "attributes": {
+          "agent.name": "BILL_ACCOUNT_QUERY",
+          "agent.layer": "L2"
+        }
+      },
+      {
+        "spanId": "83a34226782d9a1a",
+        "parentSpanId": "81e37c29cb6ffebf",
+        "operationName": "agent.graph.run AccountBalanceGraph",
+        "kind": "INTERNAL",
+        "durationMs": 34,
+        "attributes": {}
+      },
+      {
+        "spanId": "055b381360f9ed1e",
+        "parentSpanId": "83a34226782d9a1a",
+        "operationName": "agent.graph.node executeBalanceQuery",
+        "kind": "INTERNAL",
+        "durationMs": 29,
+        "attributes": {}
+      }
+    ]
+  },
+  "source": {
+    "kind": "FILTERED_EXISTING_ROUTING_ATTRIBUTES_ONLY",
+    "originalSha256": "df196ab0c61ae807904b2cbe5c1b8540feba9304368bc647820655e5a95f5bca"
+  }
+}
