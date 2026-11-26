@@ -219,3 +219,11 @@ A4 candidate5指纹为 `3C2A46737A0DC25B00180B31C75910F587B723F63817C02F8785CD94
 私有源码/制品、定向门、组件实页及实际包认证API在上述范围通过，**完整私有App联验、现役装载及修后现役账户图与列表复核仍NOT_RUN**。A1已核原拒绝记录并负责向用户说明、请求该具体动作的重试授权；当前不重试，也不以现役平台替代绕过拒绝。已准备的现役前向/回退入口只做静态预检，授权文件仍为 `PENDING_A1_RELEASE`，未执行、未apply canonical源码。首预检因交付DTO字段映射不符而失败的记录保留，修正后的只读预检退出0。
 
 OBS-4SIG父案与账户本轮原始PARTIAL不变，AGT-020、逐Fact事件ID关系、telemetryCompleteness不借此扩签。原账户数据/指标回执已由A1提交8b644be6，修复不回填它们。本阶段不暂存、不写共享总表，交A1单写接收；私有实例与浏览器均已关闭。
+
+### 与产品回执UI修复的私有组合（05:34 SGT）
+
+A1另交A4已核的 `SESSION-PRODUCT-RECEIPT-UI-01` 三路径，在同一未运行私有前端副本接收：仅normalizers产品分支允许并校验既有可选UTC返回时间戳，另含原认证Session夹具与定向测试。源交付patch SHA `5DB778395733E7A39A0FFC79E538D647DA3A7608E68177842C1F81C6DA34F236`，源/基线与A1复核记录均按SHA绑定。没有修改后端D813、GraphRunView或图片paint helper。
+
+组合后前端6文件**159/159**通过（原路由112、产品新13、既有回执23、normalizer11）；构建实际退出0。组合交付12路径、3份生产源，前端zip SHA `3386392EE05526B19DD2EE62D048A93788544D3DFFAB222B17ED0EFB44730CF9`，完整patch SHA `FA8B23A66BEE6AC6DC7C23F1FE5503650F8CC2B6D2ECD9F1D6E581AA54ADF033`，后端仍为原D813。仅做组合测试/构建及静态apply-check，不把新normalizer追签到旧112门或组件页面。[组合原件清单](../../tests/observability/evidence/account-l2-cohort-1127/routing-presentation/combined-ui/manifest.json)与私有 `routing-combined-ui-03/delivery/manifest.json` 分别保留证据和完整源码/制品绑定。
+
+本组合没有启动服务、浏览器或新增业务输入，没有apply canonical；完整App和现役复核仍NOT_RUN。先前9路径现役切换准备不适用于本12路径组合，后续执行前必须重新绑定清单与明确授权。完整观测父案仍PARTIAL。
