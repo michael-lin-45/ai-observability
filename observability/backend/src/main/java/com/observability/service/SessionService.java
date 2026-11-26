@@ -675,10 +675,14 @@ public class SessionService {
         // P0-2 整改：从 trace spans 解析真实 model 与 TTFT（替换原硬编码 0L / "qwen-plus"）
         String resolvedModel = null;
         Long resolvedTtft = null;
+        ProviderFirstOutputTiming.Verified firstOutput = null;
         try {
             if (t.getTraceId() != null && t.getSystemKey() != null) {
                 List<SpanEntity> spans = spanRepository.findByTraceIdAndSystemKeyOrderByStartTimeAsc(t.getTraceId(), t.getSystemKey());
                 if (spans != null && !spans.isEmpty()) {
+                    firstOutput = ProviderFirstOutputTiming.resolve(spans, new ProviderFirstOutputTiming.Identity(
+                            t.getSystemKey(),t.getProducer(),t.getSessionId(),t.getTurnId(),t.getTraceId())).orElse(null);
+                    if (firstOutput != null) resolvedTtft = firstOutput.requestMs();
                     for (SpanEntity s : spans) {
                         if (t.getSystemKey() != null && !t.getSystemKey().equals(s.getSystemKey())) continue;
                         try {
@@ -729,7 +733,12 @@ public class SessionService {
         vo.put("tokenInput", null);
         vo.put("tokenOutput", null);
         vo.put("tokens", t.getTokens());
-        vo.put("ttftMs", resolvedTtft); // No first-token source in the durable turn contract yet.
+        vo.put("ttftMs", resolvedTtft); // Exact Trace projection, never a durable-turn backfill.
+        if (firstOutput != null) {
+            vo.put("modelFirstOutputMs",firstOutput.modelMs());
+            vo.put("firstOutputTiming",firstOutput.timing());
+            resolvedModel = firstOutput.model();
+        }
         vo.put("rerouteTriggered", Boolean.TRUE.equals(t.getRerouteTriggered())); // 待定项 B：读真实字段，不再硬编码 false
         vo.put("businessOutcome", t.getStatus());
         vo.put("outcome", t.getStatus());
@@ -739,7 +748,13 @@ public class SessionService {
         vo.put("confidence", t.getConfidence());
         vo.put("model", resolvedModel);
         vo.put("params", null);
-        vo.put("fieldEvidence", fieldEvidence(t.getSystemKey(), vo));
+        var turnEvidence = new LinkedHashMap<>(fieldEvidence(t.getSystemKey(), vo));
+        if (firstOutput != null) {
+            turnEvidence.put("ttft",firstOutput.evidence());
+            turnEvidence.put("modelFirstOutput",Map.of("status","AVAILABLE","source",ProviderFirstOutputTiming.SOURCE,
+                    "basis","MODEL_DISPATCH_TO_FIRST_EFFECTIVE_OUTPUT"));
+        }
+        vo.put("fieldEvidence", turnEvidence);
         return vo;
     }
 

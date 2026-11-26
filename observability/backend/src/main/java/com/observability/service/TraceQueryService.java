@@ -755,6 +755,15 @@ public class TraceQueryService {
             evidence.put("businessStatus",traceRootFactBinding.evidence(projection));
             vo.setFieldEvidence(evidence);
         }
+        ProviderFirstOutputTiming.resolve(spans).ifPresent(first -> {
+            vo.setTtft(first.requestMs()); vo.setTtftMs(first.requestMs());
+            vo.setModelFirstOutputMs(first.modelMs()); vo.setFirstOutputTiming(first.timing());
+            var resolved = new LinkedHashMap<>(vo.getFieldEvidence());
+            resolved.put("ttft", first.evidence());
+            resolved.put("modelFirstOutput", Map.of("status", "AVAILABLE", "source", ProviderFirstOutputTiming.SOURCE,
+                    "basis", "MODEL_DISPATCH_TO_FIRST_EFFECTIVE_OUTPUT"));
+            vo.setFieldEvidence(resolved);
+        });
         return vo;
     }
 
@@ -1035,6 +1044,9 @@ public class TraceQueryService {
      */
     public Long computeTTFT(List<SpanEntity> spans) {
         if (spans == null || spans.isEmpty()) return null;
+        if (ProviderFirstOutputTiming.handles(spans)) {
+            return ProviderFirstOutputTiming.resolve(spans).map(ProviderFirstOutputTiming.Verified::requestMs).orElse(null);
+        }
 
         // 1) 请求时间基：HTTP 根 span
         SpanEntity rootSpan = null;

@@ -35,6 +35,13 @@ public class TraceDetailVO {
     private Long ttft;
     /** 与 ttft 同值，前端兼容 */
     private Long ttftMs;
+    /** Actual model dispatch to first effective output; distinct from request-root TTFT. */
+    private Long modelFirstOutputMs;
+    private java.util.Map<String,Object> firstOutputTiming;
+    public Long getModelFirstOutputMs() { return modelFirstOutputMs; }
+    public void setModelFirstOutputMs(Long value) { modelFirstOutputMs = value; }
+    public java.util.Map<String,Object> getFirstOutputTiming() { return firstOutputTiming; }
+    public void setFirstOutputTiming(java.util.Map<String,Object> value) { firstOutputTiming = value; }
 
     // ── 状态 ──
     /** 状态展示字符串："🟢正常" / "🔴异常" */
