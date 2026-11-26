@@ -21,3 +21,37 @@ RUN002的NO_DATA独立保留：SDK_QUERY_HTTP_TURN_V1现有接线是/query、/v1
 A1已安排A3私有准备默认关的单请求provider stream聚合为原完整响应，并核真实usage、分片JSON/工具调用、同P05/OTel、预算与取消；A2仅私有补RUN004完整统计/单位/有效streaming来源与去重规则。两项不等浏览器授权、不发真实模型/业务请求、不动现役；具体Span字段先交A1对齐后再接平台投影。
 
 [完整原始审计与接口建议](../../tests/observability/evidence/ttft-source-audit-1127/HANDOFF.md) · [逐文件SHA与原件索引](../../tests/observability/evidence/ttft-source-audit-1127/manifest.json)。源事实以固定候选及原HTTP为准，后续实施结果另记。
+
+
+<a id="ttft-source-1127"></a>
+### 1127 TTFT有效首输出源合同与接线
+
+本节限定D64-T01/TTFT-SOURCE-AUDIT本轮接线，不代表运行通过。Core0.1.17及Session3E不升级；genai新唯一坐标`0.1.2-bank-stream-ttft-20261127-01`、JAR56980889…62BD90，旧FF不覆盖。现役仍保持原配置。
+
+- 唯一开关`bank.provider-stream-message.enabled`缺省false。on时内部一次provider stream聚合为原完整AssistantMessage，外部手机SSE/工具/Mock结果不变；不同步fallback重发。off保留原invoke/parser。on时非null parser请求前明确拒绝；当前四场景null。TRANSFER/WEALTH通用角色仅on时显式retry0，routing/product原0保持。
+- A3拥有银行owner/factory/Host/必要调用预算接线与genai依赖锁；A2拥有平台受控来源解析及Trace/Session投影。银行同1119源码、现有E侧Maven缓存，新唯一GAV可验证缺省不存在后单点安装；禁止新私仓/旧坐标覆写。共享Git索引由A1写，不回退他人dirty。
+- Engine由同一银行owner持有并有界关闭；每次调用取实际角色wall剩余预算，不把header timeout当wall预算、不缓存上一轮剩余值。保持同P05/Agent/OTel和真实modelExecutionId。释放/取消/物理关闭分层记录，不把线程cancel当任意供应商任务停止。
+
+首有效输出合同为`PROVIDER_STREAM_FIRST_EFFECTIVE_OUTPUT_V1`。TEXT=非blank普通可见文本；TOOL_CALL=非blank工具名/参数片段。空/仅id-index/metadata/usage/reasoning不计。witness与native histogram用同事件同一时刻，不将工具输出标成文本Token。指标只保现有低基数维度。
+
+银行仅在有效、正在记录的**本次实际模型Span**写以下属性。typed witness中的SpanContext/P05必须与目标模型Span及本次session/turn/request一致；不写根/图Span替代。模型名沿实际gen_ai.request.model核同，缺身份或冲突只省略证据，不破坏业务。
+
+| Span属性 | 类型与含义 |
+| --- | --- |
+| bank.model.first_output.source | 固定源版本字符串 |
+| bank.model.first_output.kind | TEXT或TOOL_CALL |
+| bank.model.execution_id | 实际owner生成的modelExecutionId，不另造ID |
+| bank.model.dispatch.epoch_ns | 正整数long，真实dispatch时钟基点 |
+| bank.model.first_output.epoch_ns | 正整数long，dispatchEpoch+elapsed |
+| bank.model.time_to_first_output_ns | 非负整数long，firstMono-dispatchMono |
+| bank.model.first_output.session_id | 同本轮P05 session |
+| bank.model.first_output.turn_id | 同本轮P05 turn |
+| bank.model.first_output.request_id | 同本轮P05 request |
+
+不输出monotonic绝对值/模型正文/凭据；不写legacy llm.first_token_time或Session自由Map。若回调时目标Span已结束/身份不明，不回填其他Span，不伪造可用值。
+
+A2按精确source/kind/实际模型Span及上述身份验证来源；epoch/elapsed用整数精确解析，不以JS浮点修补，验证firstEpoch-dispatchEpoch=elapsed，坏单位/负数/缺项/未知版本不晋级证据。无效来源仍保普通OTLP及原图/Trace，缺数不补零。首输出后失败不抹已发生的首事件，状态另判。
+
+模型TTFT=dispatch→首有效输出；RUN004沿秒histogram，sum/value/分位换ms，count不换。Trace现有请求时间轴TTFT保持root→既有选择的最终实际模型首输出，明确起点/来源；不得把模型elapsed直接填为请求elapsed，最终模型缺证据不能借更早模型补。Session按同system/producer/session/turn/trace复用已验证Trace来源，无需改3E事件合同。Spring既有接法保留，不据此改写历史数值。
+
+银行/后端可独立做必要源码、制品及受控回环门；不启动被拒的私有前端/浏览器，不以现役页面替代绕过该拒绝。真实供应商/UI四案等固定候选与启动资源核齐后另排，使用正常预置、共用DB/产品/RAG；不要求无关RAW/性能先齐。当前14路径已先接后端7源f2523f9，前端7仍未应用，旧完整14补丁不得再整包叠加。
