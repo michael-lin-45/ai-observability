@@ -46,6 +46,26 @@ class PublicBusinessEventQuarantineTest {
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM "+table,Long.class)).as(table).isZero();
     }
 
+    @Test
+    void publicClientTimingProducesDiagnosticsWithoutRun001OrRun025Facts() throws Exception {
+        var mvc = MockMvcBuilders.standaloneSetup(new PublicBusinessEventController(ledger)).build();
+        mvc.perform(post("/api/v1/public/business-events").contentType("application/json").content("""
+                {"eventId":"client-turn-1","eventType":"mbank_turn_client_timing",
+                 "sessionId":"private-session","durationMs":321,"result":"completed",
+                 "endpoint":"/api/bank/chat"}
+                """))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.message").value("quarantined"));
+
+        assertThat(ledger.snapshot()).singleElement().satisfies(row -> {
+            assertThat(row.event_type()).isEqualTo("mbank_turn_client_timing");
+            assertThat(row.received_count()).isEqualTo(1);
+            assertThat(row.reason()).isEqualTo("NO_TRUSTED_BINDING");
+        });
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM business_events", Long.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM metric_fact", Long.class)).isZero();
+    }
+
     @Test void unknownEventAndForgedIdentityAreRejectedBeforeLedgerWrite() throws Exception {
         var mvc=MockMvcBuilders.standaloneSetup(new PublicBusinessEventController(ledger)).build();
         mvc.perform(post("/api/v1/public/business-events").contentType("application/json")

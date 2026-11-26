@@ -1,7 +1,9 @@
 package com.observability.metrics;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.observability.ingest.ClientTimingEventWriter;
 import com.observability.model.BusinessEvent;
+import com.observability.repository.BusinessEventRepository;
 import com.observability.repository.MetricFactRepository;
 import com.observability.service.BusinessEventMetricProjector;
 import org.junit.jupiter.api.Test;
@@ -15,6 +17,7 @@ import java.time.ZoneOffset;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DataJpaTest(showSql = false, properties = {
         "spring.jpa.hibernate.ddl-auto=create-drop",
@@ -27,6 +30,8 @@ class BusinessEventMetricQueryIntegrationTest {
 
     @Autowired
     private MetricFactRepository repository;
+    @Autowired
+    private BusinessEventRepository events;
 
     @Test
     void realClientTerminalTimingIsQueryableAsFreshRun001() {
@@ -51,13 +56,24 @@ class BusinessEventMetricQueryIntegrationTest {
         event.setAppVersion("0.1.0");
         projector.project(event);
 
-        MetricQueryResult run001 = adapter.query(catalog.governQuery(
-                "RUN-001",
-                null,
-                OBSERVED_AT.minusSeconds(300),
-                OBSERVED_AT,
-                "5m",
-                Map.of()).withGrantedSystemKeys(java.util.List.of("mbank-demo")));
+        for (long hours : new long[]{6, 24}) {
+            var query = catalog.governQuery("RUN-001", null,
+                    OBSERVED_AT.minus(Duration.ofHours(hours)), OBSERVED_AT, "5m", Map.of())
+                    .withGrantedSystemKeys(java.util.List.of("mbank-demo", "mobile-bank-jiuwen-java"));
+
+            MetricQueryResult spring = adapter.query(query.withSystemKey("mbank-demo"));
+            assertThat(spring.status()).isEqualTo(MetricDataStatus.FRESH);
+            assertThat(spring.source()).isEqualTo("sql");
+            assertThat(spring.sourceUpdatedAt()).isEqualTo(OBSERVED_AT);
+            assertThat(spring.points()).singleElement().satisfies(point -> {
+                assertThat(point.count()).isEqualTo(1.0);
+                assertThat(point.sum()).isEqualTo(321.0);
+            });
+
+            MetricQueryResult jiuwen = adapter.query(query.withSystemKey("mobile-bank-jiuwen-java"));
+            assertThat(jiuwen.status()).isEqualTo(MetricDataStatus.NO_DATA);
+            assertThat(jiuwen.points()).isEmpty();
+        }
         MetricQueryResult run025 = adapter.query(catalog.governQuery(
                 "RUN-025",
                 null,
@@ -68,12 +84,6 @@ class BusinessEventMetricQueryIntegrationTest {
 
         // RUN-025 reuses the same client terminal boundary, so one event persists two facts.
         assertThat(repository.count()).isEqualTo(2L);
-        assertThat(run001.status()).isEqualTo(MetricDataStatus.FRESH);
-        assertThat(run001.source()).isEqualTo("sql");
-        assertThat(run001.points()).singleElement().satisfies(point -> {
-            assertThat(point.count()).isEqualTo(1.0);
-            assertThat(point.sum()).isEqualTo(321.0);
-        });
         assertThat(run025.status()).isEqualTo(MetricDataStatus.FRESH);
         assertThat(run025.source()).isEqualTo("sql");
         assertThat(run025.points()).singleElement().satisfies(point -> {
@@ -120,6 +130,50 @@ class BusinessEventMetricQueryIntegrationTest {
             assertThat(point.count()).isEqualTo(2.0);
             assertThat(point.sum()).isEqualTo(642.0);
         });
+    }
+
+    @Test
+    void admittedTimingsStayInTheirOwningSystemsAcrossBothWindows() {
+        BackendMetricCatalog catalog = new BackendMetricCatalog();
+        SqlMetricQueryAdapter adapter = new SqlMetricQueryAdapter(repository, new ObjectMapper(),
+                Clock.fixed(OBSERVED_AT.plusSeconds(30), ZoneOffset.UTC), Duration.ofMinutes(10), catalog);
+        ClientTimingEventWriter writer = new ClientTimingEventWriter(events,
+                new BusinessEventMetricProjector(adapter, catalog));
+        Map<String, Long> durations = Map.of("mbank-demo", 321L, "mobile-bank-jiuwen-java", 654L);
+        durations.forEach((system, duration) -> {
+            String producer = system.equals("mbank-demo") ? "mobile-ai-demo" : "mobile-bank-jiuwen-java-workflow";
+            var turn = new ClientTimingEventWriter.VerifiedTurn(system, producer, "same-session", "same-turn", null);
+            var first = writer.write(turn, duration, OBSERVED_AT);
+            assertThat(first.replay()).isFalse();
+            assertThat(writer.write(turn, duration, OBSERVED_AT.plusSeconds(1)))
+                    .isEqualTo(new ClientTimingEventWriter.Receipt(first.eventId(), true));
+            assertThatThrownBy(() -> writer.write(turn, duration + 1, OBSERVED_AT.plusSeconds(1)))
+                    .isInstanceOf(ClientTimingEventWriter.ConflictingTiming.class);
+            assertThat(events.findByEventId(first.eventId())).hasValueSatisfying(event -> {
+                assertThat(event.getSystemKey()).isEqualTo(system);
+                assertThat(event.getProducer()).isEqualTo(producer);
+                assertThat(event.getSessionId()).isEqualTo(turn.sessionId());
+                assertThat(event.getTurnId()).isEqualTo(turn.turnId());
+                assertThat(event.getDurationMs()).isEqualTo(duration);
+            });
+        });
+
+        assertThat(events.count()).isEqualTo(2);
+        assertThat(repository.count()).isEqualTo(4);
+        for (long hours : new long[]{6, 24}) {
+            var query = catalog.governQuery("RUN-001", null,
+                    OBSERVED_AT.minus(Duration.ofHours(hours)), OBSERVED_AT, "5m", Map.of())
+                    .withGrantedSystemKeys(java.util.List.copyOf(durations.keySet()));
+            durations.forEach((system, duration) -> {
+                var result = adapter.query(query.withSystemKey(system));
+                assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+                assertThat(result.points()).singleElement().satisfies(point -> {
+                    assertThat(point.systemKey()).isEqualTo(system);
+                    assertThat(point.count()).isEqualTo(1.0);
+                    assertThat(point.sum()).isEqualTo(duration.doubleValue());
+                });
+            });
+        }
     }
 
     private static BusinessEvent clientTiming(String eventId, long durationMs) {
