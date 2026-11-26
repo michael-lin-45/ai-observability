@@ -50,6 +50,8 @@ A1已安排A3私有准备默认关的单请求provider stream聚合为原完整�
 
 不输出monotonic绝对值/模型正文/凭据；不写legacy llm.first_token_time或Session自由Map。若回调时目标Span已结束/身份不明，不回填其他Span，不伪造可用值。
 
+当前bank持久Span可能没有resource producer属性。本轮producer可复用BankInputExecutionIdentity受保护根与TraceRootFactBinding已批准system→producer映射，必须有完整受保护根、模型实际祖先链及根session.id/input.turn.id/input.request.id与9键相等，再与Session producer匹配。显式producer若冲突不覆盖；未知系统、缺/冲突根或映射、断链/循环均保持未知。仅此bank本域复用，不作ALL业务源的producer默认推断，也不改采集/schema。
+
 A2按精确source/kind/实际模型Span及上述身份验证来源；epoch/elapsed用整数精确解析，不以JS浮点修补，验证firstEpoch-dispatchEpoch=elapsed，坏单位/负数/缺项/未知版本不晋级证据。无效来源仍保普通OTLP及原图/Trace，缺数不补零。首输出后失败不抹已发生的首事件，状态另判。
 
 模型TTFT=dispatch→首有效输出；RUN004沿秒histogram，sum/value/分位换ms，count不换。Trace现有请求时间轴TTFT保持root→既有选择的最终实际模型首输出，明确起点/来源；不得把模型elapsed直接填为请求elapsed，最终模型缺证据不能借更早模型补。Session按同system/producer/session/turn/trace复用已验证Trace来源，无需改3E事件合同。Spring既有接法保留，不据此改写历史数值。
