@@ -595,7 +595,7 @@ A1实际批准记录/发布者与撤销源为独立运行前置，不从本设�
 | TTFT-P02 | metadata80/text300/complete900只认300；TOOL_CALL同witness/histogram事件；空/usage/reasoning不造0，原JSON/工具分片/usage/finish保真 | 用实际final JAR类，旧DC9 HTTP不代签新包 |
 | TTFT-P03 | 同P05/Agent/模型Span；真实executionId；角色剩余wall预算、并发与有界取消/实际close/晚到body关闭，owner生命周期无泄漏 | 底层物理停止只签实际可见边界 |
 | TTFT-Q01 | 9属性与整数时钟/同轮身份核对；无producer属性复用受保护银行根映射和实际祖先链，错producer/缺根/冲突根/断链不能晋级；坏版本/缺项/负数/单位/跨turn拒晋级 | 保普通OTLP；不污染原字段或补造0 |
-| TTFT-Q02 | 请求root→最终实际模型首输出与模型dispatch→首输出不同分母；最终模型缺源不借早模型；Session仅同system/producer/session/turn/trace join | 不改Session3E自由Map，不改Spring历史结论 |
+| TTFT-Q02 | Instant.now纳秒编码与OTel转换基点不做严格Span包含门、不加任意容差；请求root→最终实际模型首输出与模型dispatch→首输出不同分母；最终模型缺源不借早模型；Session仅同system/producer/session/turn/trace join | 不改Session3E自由Map，不改Spring历史结论 |
 | TTFT-M01 | 六统计整owner有效窗选源；秒→ms/count原数；缺bucket不跨源凑；通用timer带RUN004不能绕入，其他合法业务源可用 | 规则46门已证，装载与真实样本另验 |
 | TTFT-E01 | 固定同候选后从正常UI预置真实模型核四案最终结果、同轮Span/Session/日志与真实指标源；共用原DB/产品/RAG，转账末端仍Mock | 一案一负责人；先必要窄门，不为补计量重复执行Mock转账 |
 | TTFT-B01 | 被拒的私有前端/完整App浏览器动作维持NOT_RUN直到具体重试授权；不换现役绕过 | 银行/后端独立源码及组件工作继续，未跑页面不签页面 |
