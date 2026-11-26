@@ -187,3 +187,35 @@ A4 candidate5指纹为 `3C2A46737A0DC25B00180B31C75910F587B723F63817C02F8785CD94
 - `ACCOUNT-OBS-DISPLAY-02`：Trace列表/详情intent序列错误包含SWITCH，与同轮SDK/Session账户意图及domainSwitches=0不一致；平台A2登记给A1，需核既有Trace意图推导。
 
 两项展示差额尚未修复；不能因账户业务、Token和子图完成而签“全部与Spring AI一致”。本轮无共享表/索引写入，交A1单写汇总。
+
+## ROUTING-PRESENTATION-01：两项展示差额的私有修复（11-27）
+
+### 生产修复
+
+本节为A1交办的私有修复阶段，不改上节账户原图/原Trace快照，不新增银行或模型请求。现役尚未装载；账户原验收仍按原子门PARTIAL。
+
+前端源因：L0、Context、SubGraph在后端展示偏移中同为1ms，`tvdModel`却用随机Span ID字典序打破同毫秒，导致Context→SubGraph→L0。另复合anchors的同kind比较恒返回-1，不满足反对称。现在实际时间优先，同毫秒保留已有源顺序 `_ord`/稳定输入顺序；不按L0/L1名称硬排，保留真实重复层路由与图的交错。没有源序号时也不以随机ID伪装时序。A4图片paint helper与GraphRunView组件未改。
+
+同根问题还影响节点访问序：实际账户 `occ` 被排成query_balance→start→format_balance→end，使三条事实边中仅末边参与回放。首页面探针最初疑为采样漏边；MutationObserver复核及新增真实原件断言确认是真实访问序问题。已对executedNodeSequence/Visits使用同一源顺序规则；既有业务执行ID、前驱证据和回放动画逻辑不改，不能为动画连无证据边。
+
+后端源因：`TraceQueryService`把Context首次/同域的SWITCH直接拼成领域变化，并按最后L0段截断已观测重复路由。现在保留Trace内已观测各段；只有两侧都存在、属于已识别且不同业务领域时才保留SWITCH提示。同域、欠领域或UNKNOWN不猜切换，原始控制Span/属性不删；FOLLOW/CANCEL/RESUME保持兼容，不修改rerouted源标志。Trace领域标签仍为BILL_QUERY，Session具体意图仍为BILL_ACCOUNT_QUERY。
+
+冻结交付 [routing-delivery-02](../../../tmp/test/agent2-account-cohort-1127/routing-delivery-02/manifest.json)：仅2份生产源（TraceQueryService、tvdModel）和必要测试/过滤夹具，共9路径。JAR SHA `D81349B5DD9D3E31D8D731D1DAEB13766F915A33E0EEB3F03F6361C52E145664`，相对现役0DB只差TraceQueryService及其$1两个class，依赖/资源无额外差异；class与已测输出逐字节相同。前端zip及完整patch SHA在manifest。canonical未改，不提前触发现役Vite热加载。
+
+### 测试与证据补强
+
+后端最终43/43、package实际退出0；前端112/112、bundle实际退出0。覆盖同域首次SWITCH、不同领域、重复L0段、欠领域/UNKNOWN、原列表筛选/瀑布兼容；前端覆盖本轮db8、既有Spring样本、同毫秒循环、时间优先而非硬排L0、缺源序号不按ID排序、graph与重复层交错，以及实际账户节点访问序。旧测试TRANSFER→SWITCH→TRANSFER是原错误口径，已按用户/A1要求改为同域TRANSFER；真实不同领域SWITCH仍保留。测试夹具从原件过滤提取，只保路由/时序/图所需字段并列原件SHA，不复制模型prompt。
+
+实际Java投影回放另含原Spring账户trace `e1e72104095695c4bfce848005515921`、本轮Jiuwen db8及现存Spring FOLLOW样本；前两者均投影BILL_QUERY，FOLLOW兼容不变。自包含测试资源随源码交付，不依赖本机外部路径；未提供fixture属性的独立单门实际1/1通过。
+
+私有组件实页page-03已实际核L0→Context→SubGraph的x顺序，以及start→query_balance、query_balance→format_balance、format_balance→end三条OBSERVED边的真实class回放变化，浏览器关闭。该页明确为本轮原Trace及实际Java输出的呈现回放，**不是新OTLP/H2接收或现役页面**。首page-01/02 FAIL、新节点序断言首红均保留，未为探针改变生产动画。
+
+最终D813实际在19590/19592以原04:22审计冷备的私有副本启动（PID17648），原私有引用登录/auth/me200、不需改密；原Jiuwen账户313…11spans、原Spring账户e1e…9spans均认证HTTP200/intent=BILL_QUERY。不是当前db8在私有库的新入站；db8按实际原件组件/投影门另签。未打开或复制活H2，未发银行/ingest。JVM17648、前一私有JVM20524及组件UI24564均已核本人归属停止，冷库/日志保留。
+
+额外“新启动Vite 19665、绑定私有API 19590，再执行完整App浏览器联验”的命令于05:13:29.608 SGT被自动审批拒绝。原工具输出仅为 `CreateProcess ... rejected: blocked by policy`，没有具体原因或审批ID；`call_cbb998818ac14e338541375490b64541`是工具调用ID，不是审批ID。进程未启动，未换入口重试。该项NOT_RUN，已启动私有JAR的只读认证API核对及此前组件实页按各自范围保留，未将两者冒充完整App浏览器通过。[本阶段精选原件](../../tests/observability/evidence/account-l2-cohort-1127/routing-presentation/manifest.json)保留原输出、原记录与确切命令文本；完整Trace/模型内容继续只留私有目录。
+
+### 正式案净变化
+
+私有源码/制品、定向门、组件实页及实际包认证API在上述范围通过，**完整私有App联验、现役装载及修后现役账户图与列表复核仍NOT_RUN**。A1已核原拒绝记录并负责向用户说明、请求该具体动作的重试授权；当前不重试，也不以现役平台替代绕过拒绝。已准备的现役前向/回退入口只做静态预检，授权文件仍为 `PENDING_A1_RELEASE`，未执行、未apply canonical源码。首预检因交付DTO字段映射不符而失败的记录保留，修正后的只读预检退出0。
+
+OBS-4SIG父案与账户本轮原始PARTIAL不变，AGT-020、逐Fact事件ID关系、telemetryCompleteness不借此扩签。原账户数据/指标回执已由A1提交8b644be6，修复不回填它们。本阶段不暂存、不写共享总表，交A1单写接收；私有实例与浏览器均已关闭。
