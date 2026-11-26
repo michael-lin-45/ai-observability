@@ -406,6 +406,9 @@ $backendEnv['SPRING_DATASOURCE_URL'] = "jdbc:h2:file:${sharedDbPath};MODE=MySQL;
 if (-not [string]::IsNullOrWhiteSpace($env:OBS_INGEST_TOKEN)) {
   $backendEnv['OBS_INGEST_TOKEN'] = $env:OBS_INGEST_TOKEN
 }
+# Default machine collection covers all systems/frameworks. An operator can opt into an
+# explicit restricted list (or NONE); human account grants remain a separate boundary.
+$backendEnv['OBS_INGEST_SYSTEMS'] = if ([string]::IsNullOrWhiteSpace($env:OBS_INGEST_SYSTEMS)) { 'ALL' } else { $env:OBS_INGEST_SYSTEMS }
 if (-not [string]::IsNullOrWhiteSpace($env:OBS_BOOTSTRAP_ADMIN_USERNAME)) {
   $backendEnv['OBS_BOOTSTRAP_ADMIN_USERNAME'] = $env:OBS_BOOTSTRAP_ADMIN_USERNAME
 }
