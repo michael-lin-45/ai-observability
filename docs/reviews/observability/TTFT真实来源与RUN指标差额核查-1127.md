@@ -93,3 +93,8 @@ RUN003标签裁决：保持现有目录allowed_tags，本轮不新增result/endp
 技术纳秒属性的编码保护：3e3b1f8仅豁免既有表中dispatch.epoch_ns、first_output.epoch_ns、time_to_first_output_ns三个精确bank.model键的合法十进制signed-long编码；epoch大于0、elapsed可0，正文/普通或近似key/坏编码沿原脱敏。入库与读取共用判据，不把掩码还原、不改变身份/整数时钟/clock异常晋级政策。9049候选74受影响门及实际包14调用只签各自范围；历史转账原值与产品原父子时钟仍未捕，四案3a7c324整体PARTIAL。后端单次装载窗口另记，不冒称历史两轮会自动恢复。
 
 RUN002/003装配接收：095dc2a已收8 consumer路径及5件owned-source归档，B2CDFA候选正常Maven35、实际Boot嵌套22方法与工厂13门各限定通过；215依赖同BCD82，仅genai改为新01，producer39类同03。启动与真实出口仍需分层。R4脱敏9049已于08:30单次装载，唯一普通TEST属性接收验证exact ns保真/普通phone仍遮，当前privacy=false未改变；privacy=true读取分支仅组件已证，不据历史mask或产品clock未决反签。
+
+
+Collector累计转换补充：runtime19两预定业务轮后，同一新scope/labels的Prom histogram count仍为1、sum被次批覆盖，SQL查询FRESH不代表Prom累计正确。现EB83配置将原DELTA同时送JSON backend与Prom exporter，尚无delta到累计转换。A2仅私有核同binary支持后拆Prom专用转换支路：JSON后端保原DELTA与单次输出，Prom支路才转累计，原CUMULATIVE/GAUGE不重复累加；ALL来源不加bank/system/scope白名单。必须用实际Collector测试证明分支复制/单位/buckets/独立series与原traces/logs不变，不从合成PromQL序列推定。
+
+现役切换另排，保原配置/原binary回退。已有错误Prom历史与此前两银行轮不回放、不重写；转换缓存从切换后实际输入建立，不能凭新服务启动补造过去总量。受控TEST来源验证与银行真实来源分别签；原上游ACK未捕仍不从下游反填，窗口rate/increase及切换初始基线不冒充逐轮计数。
