@@ -1,0 +1,40 @@
+[
+  {
+    "metricId": "RUN-002",
+    "point": {
+      "timestamp": "2026-11-27T00:50:00Z",
+      "value": null,
+      "count": 0.0,
+      "sum": 5921.486842105263,
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "tags": {
+        "result": "completed",
+        "producer_id": "mobile-bank-jiuwen-java-workflow",
+        "endpoint": "/api/jiuwen/workflow-bank/chat"
+      },
+      "systemKey": "mobile-bank-jiuwen-java",
+      "system_key": "mobile-bank-jiuwen-java"
+    },
+    "source": "DERIVED_FROM_AUTHENTICATED_QUERYPORT_RESPONSE_NOT_PROM_WIRE"
+  },
+  {
+    "metricId": "RUN-003",
+    "point": {
+      "timestamp": "2026-11-27T00:50:00Z",
+      "value": null,
+      "count": 0.0,
+      "sum": 5926.50452631579,
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "tags": {
+        "producer_id": "mobile-bank-jiuwen-java-workflow"
+      },
+      "systemKey": "mobile-bank-jiuwen-java",
+      "system_key": "mobile-bank-jiuwen-java"
+    },
+    "source": "DERIVED_FROM_AUTHENTICATED_QUERYPORT_RESPONSE_NOT_PROM_WIRE"
+  }
+]

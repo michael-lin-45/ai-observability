@@ -117,6 +117,7 @@ public class PrometheusMetricQueryAdapter implements MetricQueryPort {
             return MetricQueryResult.noData(query, "prometheus");
         }
         // These ratios publish the denominator as count even when terminal coverage is missing.
+        boolean timer = catalog.describe(query.metricId()).instrument() == MetricInstrument.TIMER;
         boolean requiresRatioValue = "AGT-002".equals(query.metricId()) || "REL-005".equals(query.metricId());
         List<MetricPoint> points = byPoint.entrySet().stream()
                 .map(entry -> entry.getValue().freeze(entry.getKey().timestamp()))
@@ -125,13 +126,16 @@ public class PrometheusMetricQueryAdapter implements MetricQueryPort {
                 // must not leak into the governed API as phantom points.
                 .filter(point -> requiresRatioValue
                         ? point.value() != null && Double.isFinite(point.value())
-                        : point.hasObservation())
+                        : timer ? hasTimerObservation(point) : point.hasObservation())
                 .sorted(java.util.Comparator.comparing(MetricPoint::timestamp)
                         .thenComparing(point -> new TreeMap<>(point.tags()).toString())
                         // Cross-system grants keep a deterministic order per attributed system.
                         .thenComparing(point -> String.valueOf(point.systemKey())))
                 .toList();
         if (points.isEmpty()) {
+            if (timer) {
+                log.debug("[MetricQueryAdapter] metricId={} reason=NO_VALID_TIMER_OBSERVATIONS", query.metricId());
+            }
             return MetricQueryResult.noData(query, "prometheus");
         }
         Instant updatedAt = MetricPoint.lastObservationAt(points);
@@ -149,6 +153,21 @@ public class PrometheusMetricQueryAdapter implements MetricQueryPort {
         return new MetricQueryResult(
                 query.metricId(), query.canonicalName(), query.window(), points,
                 status, updatedAt, freshness, "prometheus");
+    }
+
+    /** Count/sum heartbeat series do not prove an observed duration window. */
+    private static boolean hasTimerObservation(MetricPoint point) {
+        // A supplied population must be positive. An absent count preserves
+        // legacy value-only timer rules; zero duration with positive count is valid.
+        if (point.count() != null && (!Double.isFinite(point.count()) || point.count() <= 0)) {
+            return false;
+        }
+        return finiteDuration(point.value()) || finiteDuration(point.p50())
+                || finiteDuration(point.p95()) || finiteDuration(point.p99());
+    }
+
+    private static boolean finiteDuration(Double value) {
+        return value != null && Double.isFinite(value) && value >= 0;
     }
 
     private static String buildPromql(MetricQuery query, List<String> readable) {
