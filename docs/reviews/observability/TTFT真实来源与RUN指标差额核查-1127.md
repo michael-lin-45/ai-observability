@@ -98,3 +98,5 @@ RUN002/003装配接收：095dc2a已收8 consumer路径及5件owned-source归档�
 Collector累计转换补充：runtime19两预定业务轮后，同一新scope/labels的Prom histogram count仍为1、sum被次批覆盖，SQL查询FRESH不代表Prom累计正确。现EB83配置将原DELTA同时送JSON backend与Prom exporter，尚无delta到累计转换。A2仅私有核同binary支持后拆Prom专用转换支路：JSON后端保原DELTA与单次输出，Prom支路才转累计，原CUMULATIVE/GAUGE不重复累加；ALL来源不加bank/system/scope白名单。必须用实际Collector测试证明分支复制/单位/buckets/独立series与原traces/logs不变，不从合成PromQL序列推定。
 
 现役切换另排，保原配置/原binary回退。已有错误Prom历史与此前两银行轮不回放、不重写；转换缓存从切换后实际输入建立，不能凭新服务启动补造过去总量。受控TEST来源验证与银行真实来源分别签；原上游ACK未捕仍不从下游反填，窗口rate/increase及切换初始基线不冒充逐轮计数。
+
+查询有效性补充：runtime19后续QueryPort虽返回FRESH，timer point的value/分位为null、观察count为0，不能视作正常可用统计。A4独立私有核既有Prom adapter与合法fallback：NaN/空统计不得补0或混拼SQL字段；真实counter/gauge的0与正观察count下的0耗时仍是合法值。按现有缺数状态/原因处理无有效timer观察窗口，不增RUN白名单或新目录字段，不从FRESH字样代签源转换。原SQL正值、后续坏Prom响应分别保留，Collector累计转换与查询状态修复是独立子门。
