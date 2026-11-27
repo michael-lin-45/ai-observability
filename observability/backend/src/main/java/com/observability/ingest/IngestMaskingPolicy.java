@@ -4,6 +4,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -29,6 +30,25 @@ public class IngestMaskingPolicy {
     public static final Pattern SECRET = Pattern.compile("(?i)(?<![A-Za-z0-9_])(?:sk|ak)-[A-Za-z0-9_\\-]{8,}");
 
     private static final List<Pattern> ORDER = List.of(SECRET, NATIONAL_ID, PHONE, BANK_CARD);
+    private static final Set<String> TECHNICAL_NANOSECOND_KEYS = Set.of(
+            "bank.model.dispatch.epoch_ns", "bank.model.first_output.epoch_ns",
+            "bank.model.time_to_first_output_ns");
+    private static final Pattern NONNEGATIVE_LONG = Pattern.compile("[0-9]{1,19}");
+
+    /** Exact scalar clock fields only; never applies to text, identities or unknown keys.
+     * This preserves encoding, not evidence qualification: the identity/clock validator
+     * still decides whether a model observation can supply first-output timing.
+     */
+    public static boolean isTechnicalNanosecondValue(String key, String value) {
+        if (key == null || value == null || !TECHNICAL_NANOSECOND_KEYS.contains(key)
+                || !NONNEGATIVE_LONG.matcher(value).matches()) return false;
+        try {
+            long parsed = Long.parseLong(value);
+            return parsed > 0 || "bank.model.time_to_first_output_ns".equals(key);
+        } catch (NumberFormatException invalid) {
+            return false;
+        }
+    }
 
     public String maskText(String raw) {
         if (raw == null || raw.isEmpty()) {
@@ -48,6 +68,9 @@ public class IngestMaskingPolicy {
     }
 
     public String maskValue(String key, String rawValue) {
+        if (isTechnicalNanosecondValue(key, rawValue)) {
+            return rawValue;
+        }
         if ("user.id".equals(key) || "user_id".equals(key) || "userId".equals(key)) {
             return stableUserToken(rawValue);
         }

@@ -1,0 +1,333 @@
+{
+  "scope": "FILTERED_AUTHENTICATED_HTTP_ONLY_NO_RAW_ABSOLUTE_SPAN_CLOCKS",
+  "source": "E:\\worktree\\1101\\agent3\\ttft-real-e2e-1127\\runtime18-workflow03-ttft-1127\\product\\platform-readback.json",
+  "sourceSha256": "6519855BD19A4325C702C3A5BE929EAAD147A334F96B2CC7FA4158666E528196",
+  "traceId": "eaf09463108c2b52e07706b89132f4f7",
+  "systemKey": null,
+  "traceStartEpochMs": 1795737741269,
+  "spans": [
+    {
+      "spanId": "3c7701d5f0d37d43",
+      "parentSpanId": "d1f4238fb7b8e418",
+      "operationName": "L0-DomainRouter",
+      "kind": "INTERNAL",
+      "statusCode": "UNSET",
+      "durationMs": 0,
+      "clockSkewReason": null,
+      "attributes": {
+        "agent.layer": "L0"
+      }
+    },
+    {
+      "spanId": "6e4c6b2a07be1392",
+      "parentSpanId": "d1f4238fb7b8e418",
+      "operationName": "L1-ContextRouter",
+      "kind": "INTERNAL",
+      "statusCode": "UNSET",
+      "durationMs": 0,
+      "clockSkewReason": null,
+      "attributes": {
+        "agent.layer": "L1-LLM1"
+      }
+    },
+    {
+      "spanId": "319228800f9eeee6",
+      "parentSpanId": "d1f4238fb7b8e418",
+      "operationName": "L1-SubGraphRouter",
+      "kind": "INTERNAL",
+      "statusCode": "UNSET",
+      "durationMs": 2851,
+      "clockSkewReason": null,
+      "attributes": {
+        "agent.layer": "L1-LLM2"
+      }
+    },
+    {
+      "spanId": "0068b490c2600538",
+      "parentSpanId": "319228800f9eeee6",
+      "operationName": "layered-routing.model",
+      "kind": "INTERNAL",
+      "statusCode": "UNSET",
+      "durationMs": 2851,
+      "clockSkewReason": null,
+      "attributes": {
+        "gen_ai.request.model": "sensenova-6.8-flash-lite",
+        "bank.model.first_output.source": "PROVIDER_STREAM_FIRST_EFFECTIVE_OUTPUT_V1",
+        "bank.model.execution_id": "6ae68dbf-7e6d-40db-baba-dc7fcbdfbf51",
+        "bank.model.first_output.kind": "TEXT",
+        "bank.model.dispatch.epoch_ns": "1795737741271365700",
+        "bank.model.first_output.epoch_ns": "1795737743995098500",
+        "bank.model.first_output.request_id": "9d84c2f8-4e91-4d16-8a1d-653e010a010c",
+        "bank.model.first_output.session_id": "s4278fd9c9740",
+        "bank.model.time_to_first_output_ns": "2723732800",
+        "agent.layer": "L1-LLM2",
+        "bank.model.first_output.turn_id": "91d25e0e-9b7a-4752-a869-f1495b51685d"
+      }
+    },
+    {
+      "spanId": "d1f4238fb7b8e418",
+      "parentSpanId": null,
+      "operationName": "workflow.input",
+      "kind": "INTERNAL",
+      "statusCode": "OK",
+      "durationMs": 12795,
+      "clockSkewReason": null,
+      "attributes": {
+        "input.request.id": "9d84c2f8-4e91-4d16-8a1d-653e010a010c",
+        "input.turn.id": "91d25e0e-9b7a-4752-a869-f1495b51685d",
+        "session.id": "s4278fd9c9740",
+        "bank.input.execution.source_mode": "BANK_INPUT_EXECUTION_V1",
+        "bank.input.execution.version": "1",
+        "bank.input.execution.id": "ae825e6a-2641-481a-a798-d616d49bc5ed"
+      }
+    },
+    {
+      "spanId": "5da30427b07e5b79",
+      "parentSpanId": "d1f4238fb7b8e418",
+      "operationName": "L2-WEALTH_INTERPRET",
+      "kind": "INTERNAL",
+      "statusCode": "UNSET",
+      "durationMs": 9934,
+      "clockSkewReason": null,
+      "attributes": {
+        "agent.layer": "L2"
+      }
+    },
+    {
+      "spanId": "faced85b70be46ef",
+      "parentSpanId": "eae0faedeb8824bb",
+      "operationName": "graph.node.start",
+      "kind": "INTERNAL",
+      "statusCode": "OK",
+      "durationMs": 1,
+      "clockSkewReason": null,
+      "attributes": {
+        "agent.layer": "L2",
+        "input.turn.id": "91d25e0e-9b7a-4752-a869-f1495b51685d",
+        "session.id": "s4278fd9c9740",
+        "bank.input.execution.source_mode": "BANK_INPUT_EXECUTION_V1",
+        "bank.input.execution.version": "1",
+        "bank.input.execution.id": "ae825e6a-2641-481a-a798-d616d49bc5ed"
+      }
+    },
+    {
+      "spanId": "eae0faedeb8824bb",
+      "parentSpanId": "5da30427b07e5b79",
+      "operationName": "graph.run",
+      "kind": "INTERNAL",
+      "statusCode": "OK",
+      "durationMs": 9919,
+      "clockSkewReason": null,
+      "attributes": {
+        "agent.layer": "L2",
+        "input.turn.id": "91d25e0e-9b7a-4752-a869-f1495b51685d",
+        "session.id": "s4278fd9c9740",
+        "bank.input.execution.source_mode": "BANK_INPUT_EXECUTION_V1",
+        "bank.input.execution.version": "1",
+        "bank.input.execution.id": "ae825e6a-2641-481a-a798-d616d49bc5ed"
+      }
+    },
+    {
+      "spanId": "cdf55836067259da",
+      "parentSpanId": "eae0faedeb8824bb",
+      "operationName": "graph.node.extractParams",
+      "kind": "INTERNAL",
+      "statusCode": "OK",
+      "durationMs": 1465,
+      "clockSkewReason": "CLOCK_SKEW_OUT_OF_ORDER",
+      "attributes": {
+        "agent.layer": "L2",
+        "input.turn.id": "91d25e0e-9b7a-4752-a869-f1495b51685d",
+        "session.id": "s4278fd9c9740",
+        "bank.input.execution.source_mode": "BANK_INPUT_EXECUTION_V1",
+        "bank.input.execution.version": "1",
+        "bank.input.execution.id": "ae825e6a-2641-481a-a798-d616d49bc5ed"
+      }
+    },
+    {
+      "spanId": "a436ecaf13a29bd2",
+      "parentSpanId": "cdf55836067259da",
+      "operationName": "product.extract.model",
+      "kind": "INTERNAL",
+      "statusCode": "UNSET",
+      "durationMs": 1462,
+      "clockSkewReason": "CLOCK_SKEW_OUT_OF_ORDER",
+      "attributes": {
+        "gen_ai.request.model": "sensenova-6.8-flash-lite",
+        "bank.model.first_output.source": "PROVIDER_STREAM_FIRST_EFFECTIVE_OUTPUT_V1",
+        "bank.model.execution_id": "64897341-acd0-4ea1-a0c9-c2e9b1217985",
+        "bank.model.first_output.kind": "TEXT",
+        "bank.model.dispatch.epoch_ns": "1795737744149833200",
+        "bank.model.first_output.epoch_ns": "1795737745537920900",
+        "bank.model.first_output.request_id": "9d84c2f8-4e91-4d16-8a1d-653e010a010c",
+        "bank.model.first_output.session_id": "s4278fd9c9740",
+        "bank.model.time_to_first_output_ns": "1388087700",
+        "agent.layer": "L2",
+        "bank.model.first_output.turn_id": "91d25e0e-9b7a-4752-a869-f1495b51685d"
+      }
+    },
+    {
+      "spanId": "b0a9969defc9bc0a",
+      "parentSpanId": "eae0faedeb8824bb",
+      "operationName": "graph.node.paramRouter",
+      "kind": "INTERNAL",
+      "statusCode": "OK",
+      "durationMs": 0,
+      "clockSkewReason": null,
+      "attributes": {
+        "agent.layer": "L2",
+        "input.turn.id": "91d25e0e-9b7a-4752-a869-f1495b51685d",
+        "session.id": "s4278fd9c9740",
+        "bank.input.execution.source_mode": "BANK_INPUT_EXECUTION_V1",
+        "bank.input.execution.version": "1",
+        "bank.input.execution.id": "ae825e6a-2641-481a-a798-d616d49bc5ed"
+      }
+    },
+    {
+      "spanId": "59f7b044e118f738",
+      "parentSpanId": "eae0faedeb8824bb",
+      "operationName": "graph.node.select_product",
+      "kind": "INTERNAL",
+      "statusCode": "OK",
+      "durationMs": 274,
+      "clockSkewReason": null,
+      "attributes": {
+        "agent.layer": "L2",
+        "input.turn.id": "91d25e0e-9b7a-4752-a869-f1495b51685d",
+        "session.id": "s4278fd9c9740",
+        "bank.input.execution.source_mode": "BANK_INPUT_EXECUTION_V1",
+        "bank.input.execution.version": "1",
+        "bank.input.execution.id": "ae825e6a-2641-481a-a798-d616d49bc5ed"
+      }
+    },
+    {
+      "spanId": "bc843565696fc464",
+      "parentSpanId": "59f7b044e118f738",
+      "operationName": "RAG:shared_product_knowledge",
+      "kind": "CLIENT",
+      "statusCode": "UNSET",
+      "durationMs": 271,
+      "clockSkewReason": null,
+      "attributes": {
+        "agent.layer": "L2"
+      }
+    },
+    {
+      "spanId": "40ba897dce346f9d",
+      "parentSpanId": "bc843565696fc464",
+      "operationName": "POST /internal/bank/product-knowledge",
+      "kind": "SERVER",
+      "statusCode": "UNSET",
+      "durationMs": 236,
+      "clockSkewReason": null,
+      "attributes": {}
+    },
+    {
+      "spanId": "c466a7d9233ba8b9",
+      "parentSpanId": "40ba897dce346f9d",
+      "operationName": "RAG:retrieve",
+      "kind": "INTERNAL",
+      "statusCode": "UNSET",
+      "durationMs": 228,
+      "clockSkewReason": null,
+      "attributes": {
+        "agent.layer": "RAG"
+      }
+    },
+    {
+      "spanId": "492558cf998773f1",
+      "parentSpanId": "40ba897dce346f9d",
+      "operationName": "POST",
+      "kind": "CLIENT",
+      "statusCode": "UNSET",
+      "durationMs": 132,
+      "clockSkewReason": null,
+      "attributes": {}
+    },
+    {
+      "spanId": "d3861f26a834f81e",
+      "parentSpanId": "40ba897dce346f9d",
+      "operationName": "RAG:rerank",
+      "kind": "INTERNAL",
+      "statusCode": "UNSET",
+      "durationMs": 1,
+      "clockSkewReason": null,
+      "attributes": {
+        "agent.layer": "RAG"
+      }
+    },
+    {
+      "spanId": "43e8d87c62700c97",
+      "parentSpanId": "eae0faedeb8824bb",
+      "operationName": "graph.node.interpret_product",
+      "kind": "INTERNAL",
+      "statusCode": "OK",
+      "durationMs": 8114,
+      "clockSkewReason": "CLOCK_SKEW_OUT_OF_ORDER",
+      "attributes": {
+        "agent.layer": "L2",
+        "input.turn.id": "91d25e0e-9b7a-4752-a869-f1495b51685d",
+        "session.id": "s4278fd9c9740",
+        "bank.input.execution.source_mode": "BANK_INPUT_EXECUTION_V1",
+        "bank.input.execution.version": "1",
+        "bank.input.execution.id": "ae825e6a-2641-481a-a798-d616d49bc5ed"
+      }
+    },
+    {
+      "spanId": "310106fcf420b26d",
+      "parentSpanId": "43e8d87c62700c97",
+      "operationName": "product.interpret.model",
+      "kind": "INTERNAL",
+      "statusCode": "UNSET",
+      "durationMs": 8114,
+      "clockSkewReason": "CLOCK_SKEW_OUT_OF_ORDER",
+      "attributes": {
+        "gen_ai.request.model": "sensenova-6.8-flash-lite",
+        "bank.model.first_output.source": "PROVIDER_STREAM_FIRST_EFFECTIVE_OUTPUT_V1",
+        "bank.model.execution_id": "074a67b5-8e03-45f7-a292-47bba28a1789",
+        "bank.model.first_output.kind": "TEXT",
+        "bank.model.dispatch.epoch_ns": "1795737745883851500",
+        "bank.model.first_output.epoch_ns": "1795737752819162300",
+        "bank.model.first_output.request_id": "9d84c2f8-4e91-4d16-8a1d-653e010a010c",
+        "bank.model.first_output.session_id": "s4278fd9c9740",
+        "bank.model.time_to_first_output_ns": "6935310800",
+        "agent.layer": "L2",
+        "bank.model.first_output.turn_id": "91d25e0e-9b7a-4752-a869-f1495b51685d"
+      }
+    },
+    {
+      "spanId": "d407b76807a4eb38",
+      "parentSpanId": "eae0faedeb8824bb",
+      "operationName": "graph.node.format_product",
+      "kind": "INTERNAL",
+      "statusCode": "OK",
+      "durationMs": 0,
+      "clockSkewReason": null,
+      "attributes": {
+        "agent.layer": "L2",
+        "input.turn.id": "91d25e0e-9b7a-4752-a869-f1495b51685d",
+        "session.id": "s4278fd9c9740",
+        "bank.input.execution.source_mode": "BANK_INPUT_EXECUTION_V1",
+        "bank.input.execution.version": "1",
+        "bank.input.execution.id": "ae825e6a-2641-481a-a798-d616d49bc5ed"
+      }
+    },
+    {
+      "spanId": "042c49ee1cd608d8",
+      "parentSpanId": "eae0faedeb8824bb",
+      "operationName": "graph.node.end",
+      "kind": "INTERNAL",
+      "statusCode": "OK",
+      "durationMs": 0,
+      "clockSkewReason": null,
+      "attributes": {
+        "agent.layer": "L2",
+        "input.turn.id": "91d25e0e-9b7a-4752-a869-f1495b51685d",
+        "session.id": "s4278fd9c9740",
+        "bank.input.execution.source_mode": "BANK_INPUT_EXECUTION_V1",
+        "bank.input.execution.version": "1",
+        "bank.input.execution.id": "ae825e6a-2641-481a-a798-d616d49bc5ed"
+      }
+    }
+  ]
+}

@@ -1,0 +1,188 @@
+{
+  "scope": "FILTERED_AUTHENTICATED_HTTP_ONLY_NO_RAW_ABSOLUTE_SPAN_CLOCKS",
+  "source": "E:\\worktree\\1101\\agent3\\ttft-real-e2e-1127\\runtime18-workflow03-ttft-1127\\transfer\\platform-readback.json",
+  "sourceSha256": "7504A0470476636FEE8E26FFD554C41ADA8807DEE8995BB10CE5B185E83F1720",
+  "traceId": "95945e308870b8a94e23741d2fb06804",
+  "systemKey": "mobile-bank-jiuwen-java",
+  "traceStartEpochMs": 1795737565283,
+  "spans": [
+    {
+      "spanId": "618a31c7ab6679f6",
+      "parentSpanId": "f70d9b509cbeae24",
+      "operationName": "L0-DomainRouter",
+      "kind": "INTERNAL",
+      "statusCode": "UNSET",
+      "durationMs": 0,
+      "clockSkewReason": null,
+      "attributes": {
+        "agent.layer": "L0"
+      }
+    },
+    {
+      "spanId": "580fb1f5dba5d7a8",
+      "parentSpanId": "f70d9b509cbeae24",
+      "operationName": "L1-ContextRouter",
+      "kind": "INTERNAL",
+      "statusCode": "UNSET",
+      "durationMs": 0,
+      "clockSkewReason": null,
+      "attributes": {
+        "agent.layer": "L1-LLM1"
+      }
+    },
+    {
+      "spanId": "253cab30b61613ef",
+      "parentSpanId": "f70d9b509cbeae24",
+      "operationName": "L1-SubGraphRouter",
+      "kind": "INTERNAL",
+      "statusCode": "UNSET",
+      "durationMs": 2101,
+      "clockSkewReason": null,
+      "attributes": {
+        "agent.layer": "L1-LLM2"
+      }
+    },
+    {
+      "spanId": "555bedb45745911d",
+      "parentSpanId": "253cab30b61613ef",
+      "operationName": "layered-routing.model",
+      "kind": "INTERNAL",
+      "statusCode": "UNSET",
+      "durationMs": 2101,
+      "clockSkewReason": null,
+      "attributes": {
+        "gen_ai.request.model": "sensenova-6.8-flash-lite",
+        "bank.model.first_output.source": "PROVIDER_STREAM_FIRST_EFFECTIVE_OUTPUT_V1",
+        "bank.model.execution_id": "271048de-17fd-4ae6-8dde-9f1808ba6a67",
+        "bank.model.first_output.kind": "TEXT",
+        "bank.model.dispatch.epoch_ns": "1795737565285375500",
+        "bank.model.first_output.epoch_ns": "1795737567243643600",
+        "bank.model.first_output.request_id": "7c641ef4-165f-4c78-90e7-e30cca4edea1",
+        "bank.model.first_output.session_id": "s3802bbca53ad",
+        "bank.model.time_to_first_output_ns": "1958268100",
+        "agent.layer": "L1-LLM2",
+        "bank.model.first_output.turn_id": "453be0fe-5ce2-44c5-8e5c-e44d23495078"
+      }
+    },
+    {
+      "spanId": "f70d9b509cbeae24",
+      "parentSpanId": null,
+      "operationName": "workflow.input",
+      "kind": "INTERNAL",
+      "statusCode": "OK",
+      "durationMs": 21739,
+      "clockSkewReason": null,
+      "attributes": {
+        "input.request.id": "7c641ef4-165f-4c78-90e7-e30cca4edea1",
+        "input.turn.id": "453be0fe-5ce2-44c5-8e5c-e44d23495078",
+        "session.id": "s3802bbca53ad",
+        "bank.input.execution.source_mode": "BANK_INPUT_EXECUTION_V1",
+        "bank.input.execution.version": "1",
+        "bank.input.execution.id": "af5c7a74-50fa-494f-9821-4c7ee1a5e772"
+      }
+    },
+    {
+      "spanId": "804d83c61cccbd0f",
+      "parentSpanId": "f70d9b509cbeae24",
+      "operationName": "L2-TRANSFER",
+      "kind": "INTERNAL",
+      "statusCode": "UNSET",
+      "durationMs": 19630,
+      "clockSkewReason": null,
+      "attributes": {
+        "agent.layer": "L2"
+      }
+    },
+    {
+      "spanId": "3304c36b8e9c0738",
+      "parentSpanId": "804d83c61cccbd0f",
+      "operationName": "graph.run",
+      "kind": "INTERNAL",
+      "statusCode": "OK",
+      "durationMs": 19613,
+      "clockSkewReason": null,
+      "attributes": {
+        "agent.layer": "L2",
+        "input.turn.id": "453be0fe-5ce2-44c5-8e5c-e44d23495078",
+        "session.id": "s3802bbca53ad",
+        "bank.input.execution.source_mode": "BANK_INPUT_EXECUTION_V1",
+        "bank.input.execution.version": "1",
+        "bank.input.execution.id": "af5c7a74-50fa-494f-9821-4c7ee1a5e772"
+      }
+    },
+    {
+      "spanId": "118af119d308da7c",
+      "parentSpanId": "3304c36b8e9c0738",
+      "operationName": "graph.node.start",
+      "kind": "INTERNAL",
+      "statusCode": "OK",
+      "durationMs": 0,
+      "clockSkewReason": null,
+      "attributes": {
+        "agent.layer": "L2",
+        "input.turn.id": "453be0fe-5ce2-44c5-8e5c-e44d23495078",
+        "session.id": "s3802bbca53ad",
+        "bank.input.execution.source_mode": "BANK_INPUT_EXECUTION_V1",
+        "bank.input.execution.version": "1",
+        "bank.input.execution.id": "af5c7a74-50fa-494f-9821-4c7ee1a5e772"
+      }
+    },
+    {
+      "spanId": "1118c98f19f06ca0",
+      "parentSpanId": "3304c36b8e9c0738",
+      "operationName": "graph.node.understand",
+      "kind": "INTERNAL",
+      "statusCode": "OK",
+      "durationMs": 19560,
+      "clockSkewReason": null,
+      "attributes": {
+        "agent.layer": "L2",
+        "input.turn.id": "453be0fe-5ce2-44c5-8e5c-e44d23495078",
+        "session.id": "s3802bbca53ad",
+        "bank.input.execution.source_mode": "BANK_INPUT_EXECUTION_V1",
+        "bank.input.execution.version": "1",
+        "bank.input.execution.id": "af5c7a74-50fa-494f-9821-4c7ee1a5e772"
+      }
+    },
+    {
+      "spanId": "4d88332873c2c525",
+      "parentSpanId": "1118c98f19f06ca0",
+      "operationName": "bank.transfer.understanding.model",
+      "kind": "CLIENT",
+      "statusCode": "OK",
+      "durationMs": 19557,
+      "clockSkewReason": null,
+      "attributes": {
+        "gen_ai.request.model": "sensenova-6.8-flash-lite",
+        "bank.model.first_output.source": "PROVIDER_STREAM_FIRST_EFFECTIVE_OUTPUT_V1",
+        "bank.model.execution_id": "eff167a2-f885-4ee9-825b-4eee8b5abe67",
+        "bank.model.first_output.kind": "TEXT",
+        "bank.model.dispatch.epoch_ns": "1795737567403735200",
+        "bank.model.first_output.epoch_ns": "1795737586849554900",
+        "bank.model.first_output.request_id": "7c641ef4-165f-4c78-90e7-e30cca4edea1",
+        "input.turn.id": "453be0fe-5ce2-44c5-8e5c-e44d23495078",
+        "bank.model.first_output.session_id": "s3802bbca53ad",
+        "bank.model.time_to_first_output_ns": "194****9700",
+        "bank.model.first_output.turn_id": "453be0fe-5ce2-44c5-8e5c-e44d23495078",
+        "session.id": "s3802bbca53ad"
+      }
+    },
+    {
+      "spanId": "3383367db9eabad2",
+      "parentSpanId": "3304c36b8e9c0738",
+      "operationName": "graph.node.end",
+      "kind": "INTERNAL",
+      "statusCode": "OK",
+      "durationMs": 0,
+      "clockSkewReason": null,
+      "attributes": {
+        "agent.layer": "L2",
+        "input.turn.id": "453be0fe-5ce2-44c5-8e5c-e44d23495078",
+        "session.id": "s3802bbca53ad",
+        "bank.input.execution.source_mode": "BANK_INPUT_EXECUTION_V1",
+        "bank.input.execution.version": "1",
+        "bank.input.execution.id": "af5c7a74-50fa-494f-9821-4c7ee1a5e772"
+      }
+    }
+  ]
+}

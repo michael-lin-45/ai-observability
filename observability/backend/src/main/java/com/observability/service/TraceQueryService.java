@@ -1655,7 +1655,9 @@ public class TraceQueryService {
         }
         Map<String, String> masked = new LinkedHashMap<>();
         for (Map.Entry<String, String> entry : attrs.entrySet()) {
-            masked.put(entry.getKey(), maybeMaskIo(entry.getValue()));
+            masked.put(entry.getKey(), com.observability.ingest.IngestMaskingPolicy
+                    .isTechnicalNanosecondValue(entry.getKey(), entry.getValue())
+                    ? entry.getValue() : maybeMaskIo(entry.getValue()));
         }
         return masked;
     }
