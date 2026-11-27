@@ -775,88 +775,86 @@ public class TraceQueryService {
                     com.observability.ingest.GraphIdentitySafety.SENSITIVE_ID_REDACTED);
             return;
         }
-        if (graphRunBindings == null || graphRunExecutions == null || vo.getSystemKey() == null) {
-            return;
-        }
-        java.util.LinkedHashSet<String> runIds = new java.util.LinkedHashSet<>();
+        if (graphRunBindings == null || graphRunExecutions == null) return;
+        // The public detail path authorizes the complete Span set first. A mixed
+        // trace correctly has no global systemKey; each run retains its own owner.
+        var runIdsBySystem = new java.util.LinkedHashMap<String, java.util.LinkedHashSet<String>>();
         for (SpanEntity span : spans) {
-            if (!vo.getSystemKey().equals(span.getSystemKey())) {
-                continue;
-            }
+            String system = span.getSystemKey();
+            if (system == null || system.isBlank()
+                    || com.observability.ingest.SystemResolution.UNKNOWN.equals(system)) continue;
+            var runIds = runIdsBySystem.computeIfAbsent(system, ignored -> new java.util.LinkedHashSet<>());
             String runId = parseAttributes(span.getAttributes()).get("graph.run.id");
-            if (runId != null && !runId.isBlank() && !"CHAT_ONLY".equals(runId)) {
-                runIds.add(runId);
-            }
+            if (runId != null && !runId.isBlank() && !"CHAT_ONLY".equals(runId)) runIds.add(runId);
         }
         if (sessionFactEvents != null) {
-            for (var event : sessionFactEvents.findByTraceIdAndSystemKey(vo.getTraceId(), vo.getSystemKey())) {
-                String runId = event.getGraphRunId();
-                if (com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(runId)
-                        || com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(event.getGraphId())) {
-                    vo.setGraphDefinitionUnavailableReason(
-                            com.observability.ingest.GraphIdentitySafety.SENSITIVE_ID_REDACTED);
-                    continue;
-                }
-                if (runId != null && !runId.isBlank() && !"CHAT_ONLY".equals(runId)) {
-                    runIds.add(runId);
+            for (var owner : runIdsBySystem.entrySet()) {
+                for (var event : sessionFactEvents.findByTraceIdAndSystemKey(vo.getTraceId(), owner.getKey())) {
+                    if (!owner.getKey().equals(event.getSystemKey()) || !vo.getTraceId().equals(event.getTraceId())) continue;
+                    String runId = event.getGraphRunId();
+                    if (com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(runId)
+                            || com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(event.getGraphId())) {
+                        vo.setGraphDefinitionUnavailableReason(
+                                com.observability.ingest.GraphIdentitySafety.SENSITIVE_ID_REDACTED);
+                        continue;
+                    }
+                    if (runId != null && !runId.isBlank() && !"CHAT_ONLY".equals(runId)) owner.getValue().add(runId);
                 }
             }
         }
         java.util.List<BusinessRunVO> runs = new java.util.ArrayList<>();
         String boundDefinition = null;
-        for (String runId : runIds) {
-            var binding = graphRunBindings.findBySystemKeyAndRunId(vo.getSystemKey(), runId);
-            if (binding.isEmpty()) {
-                continue;
-            }
-            if (com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(binding.get().getGraphId())
-                    || com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(binding.get().getRunId())) {
-                vo.setGraphDefinitionUnavailableReason(
-                        com.observability.ingest.GraphIdentitySafety.SENSITIVE_ID_REDACTED);
-                continue;
-            }
-            String definitionJson = null;
-            String topologySource = null;
-            if (graphTopologies != null) {
-                var topology = graphTopologies
-                        .findBySystemKeyAndGraphIdAndContentHash(
-                                binding.get().getSystemKey(), binding.get().getGraphId(), binding.get().getContentHash());
-                definitionJson = topology.map(com.observability.ingest.GraphTopology::getDefinitionJson).orElse(null);
-                if (topology.isPresent() && topology.get().getRevision() == binding.get().getRevision()) {
-                    topologySource = topology.get().getTopologySource();
-                }
-                if (com.observability.ingest.GraphIdentitySafety.hasUnsafeDefinition(definitionJson, objectMapper)) {
+        for (var owner : runIdsBySystem.entrySet()) {
+            String system = owner.getKey();
+            var runIds = owner.getValue();
+            for (String runId : runIds) {
+                var binding = graphRunBindings.findBySystemKeyAndRunId(system, runId);
+                if (binding.isEmpty() || !system.equals(binding.get().getSystemKey())
+                        || !runId.equals(binding.get().getRunId())) continue;
+                if (com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(binding.get().getGraphId())
+                        || com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(binding.get().getRunId())) {
                     vo.setGraphDefinitionUnavailableReason(
                             com.observability.ingest.GraphIdentitySafety.SENSITIVE_ID_REDACTED);
                     continue;
                 }
-                // A stored definition is not necessarily THIS trace's definition. Never pick latest,
-                // an arbitrary run, or a global content hash. Keep original span attributes intact.
-                if (runIds.size() == 1 && systemKeysOf(spans).size() == 1 && topology.isPresent()
-                        && topology.get().getRevision() == binding.get().getRevision()
-                        && matchesBoundDefinition(binding.get(), definitionJson, spans)) {
-                    boundDefinition = definitionJson;
+                String definitionJson = null;
+                String topologySource = null;
+                if (graphTopologies != null) {
+                    var topology = graphTopologies.findBySystemKeyAndGraphIdAndContentHash(
+                            system, binding.get().getGraphId(), binding.get().getContentHash())
+                            .filter(row -> system.equals(row.getSystemKey())
+                                    && java.util.Objects.equals(binding.get().getGraphId(), row.getGraphId())
+                                    && java.util.Objects.equals(binding.get().getContentHash(), row.getContentHash())
+                                    && binding.get().getRevision() == row.getRevision());
+                    definitionJson = topology.map(com.observability.ingest.GraphTopology::getDefinitionJson).orElse(null);
+                    topologySource = topology.map(com.observability.ingest.GraphTopology::getTopologySource).orElse(null);
+                    if (com.observability.ingest.GraphIdentitySafety.hasUnsafeDefinition(definitionJson, objectMapper)) {
+                        vo.setGraphDefinitionUnavailableReason(
+                                com.observability.ingest.GraphIdentitySafety.SENSITIVE_ID_REDACTED);
+                        continue;
+                    }
+                    // Preserve the legacy single-system definition policy. A single
+                    // run in a mixed trace does not become a global definition.
+                    if (runIds.size() == 1 && systemKeysOf(spans).size() == 1 && topology.isPresent()
+                            && matchesBoundDefinition(binding.get(), definitionJson, spans)) {
+                        boundDefinition = definitionJson;
+                    }
                 }
+                var executionRows = graphRunExecutions.findBySystemKeyAndRunIdOrderByStepIndexAsc(system, runId);
+                if (executionRows.stream().anyMatch(row ->
+                        com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(row.getExecutionId())
+                                || com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(row.getNodeId())
+                                || com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(row.getPredecessorNodeId()))) {
+                    vo.setGraphDefinitionUnavailableReason(
+                            com.observability.ingest.GraphIdentitySafety.SENSITIVE_ID_REDACTED);
+                    continue;
+                }
+                runs.add(com.observability.ingest.BusinessRunAssembler.external(
+                        binding.get(), definitionJson, executionRows, objectMapper, topologySource));
             }
-            var executionRows = graphRunExecutions.findBySystemKeyAndRunIdOrderByStepIndexAsc(vo.getSystemKey(), runId);
-            if (executionRows.stream().anyMatch(row ->
-                    com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(row.getExecutionId())
-                            || com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(row.getNodeId())
-                            || com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(row.getPredecessorNodeId()))) {
-                vo.setGraphDefinitionUnavailableReason(
-                        com.observability.ingest.GraphIdentitySafety.SENSITIVE_ID_REDACTED);
-                continue;
-            }
-            runs.add(com.observability.ingest.BusinessRunAssembler.external(
-                    binding.get(),
-                    definitionJson,
-                    executionRows,
-                    objectMapper, topologySource));
         }
         vo.setBusinessRuns(runs);
-        if (vo.getGraphDefinition() == null && boundDefinition != null) {
-            vo.setGraphDefinition(boundDefinition);
-        }
+        if (vo.getGraphDefinition() == null && boundDefinition != null) vo.setGraphDefinition(boundDefinition);
     }
 
     private boolean matchesBoundDefinition(com.observability.ingest.GraphRunBinding binding,

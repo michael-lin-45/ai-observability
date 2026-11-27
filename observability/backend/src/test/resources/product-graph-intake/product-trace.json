@@ -1,0 +1,171 @@
+{
+  "scope": "FILTERED_AUTHENTICATED_TRACE_NOT_RAW_SPAN_ENTITY",
+  "traceId": "36980f2cc7b00dc6fe1742fa58965ca0",
+  "systemKey": null,
+  "systemKeys": [
+    "mbank-demo",
+    "mobile-bank-jiuwen-java"
+  ],
+  "businessRuns": null,
+  "spans": [
+    {
+      "spanId": "9dd8ec76cb311744",
+      "parentSpanId": null,
+      "operationName": "workflow.input",
+      "kind": "INTERNAL",
+      "attributes": {
+        "input.request.id": "6853133f-c817-482b-8124-14a80000580d",
+        "input.turn.id": "b6f13050-b318-4731-be4c-7652a6af3818",
+        "session.id": "sf7615748b099",
+        "bank.input.execution.id": "b6305020-5756-4854-9da6-d0cb66086d9c",
+        "bank.input.execution.source_mode": "BANK_INPUT_EXECUTION_V1",
+        "bank.input.execution.version": "1"
+      }
+    },
+    {
+      "spanId": "81ecd2a2343f5ca1",
+      "parentSpanId": "67798d8b04959597",
+      "operationName": "graph.node.start",
+      "kind": "INTERNAL",
+      "attributes": {
+        "graph.node.execution.id": "wfexec-3dfdf995-79d7-4208-b312-437f190ad7e6",
+        "graph.node.id": "start",
+        "input.turn.id": "b6f13050-b318-4731-be4c-7652a6af3818",
+        "graph.id": "bank.product.explain.v1",
+        "graph.run.id": "wfrun-6f039b36-521a-4ab1-9a98-d881d62d012d",
+        "session.id": "sf7615748b099",
+        "bank.input.execution.id": "b6305020-5756-4854-9da6-d0cb66086d9c",
+        "bank.input.execution.source_mode": "BANK_INPUT_EXECUTION_V1",
+        "bank.input.execution.version": "1"
+      }
+    },
+    {
+      "spanId": "67798d8b04959597",
+      "parentSpanId": "b084e27f81ea901c",
+      "operationName": "graph.run",
+      "kind": "INTERNAL",
+      "attributes": {
+        "graph.definition": "{\"edges\":[{\"from\":\"start\",\"to\":\"extractParams\"},{\"from\":\"extractParams\",\"to\":\"paramRouter\"},{\"from\":\"paramRouter\",\"to\":\"askProductName\"},{\"from\":\"paramRouter\",\"to\":\"select_product\"},{\"from\":\"select_product\",\"to\":\"interpret_product\"},{\"from\":\"interpret_product\",\"to\":\"format_product\"},{\"from\":\"format_product\",\"to\":\"end\"},{\"from\":\"askProductName\",\"to\":\"end\"}],\"graph_id\":\"bank.product.explain.v1\",\"nodes\":[{\"id\":\"start\",\"inputsTemplate\":{\"product\":\"${product}\",\"query\":\"${query}\"},\"kind\":\"START\"},{\"action\":\"extract_product_params\",\"id\":\"extractParams\",\"inputsTemplate\":{\"product\":\"${start.product}\",\"query\":\"${start.query}\"},\"kind\":\"TRANSFORM\"},{\"action\":\"validate_product\",\"id\":\"paramRouter\",\"inputsTemplate\":{\"product\":\"${extractParams.product}\"},\"kind\":\"ROUTER\"},{\"action\":\"ask_product_name\",\"id\":\"askProductName\",\"inputsTemplate\":{},\"kind\":\"TRANSFORM\"},{\"action\":\"select_product\",\"id\":\"select_product\",\"inputsTemplate\":{\"product\":\"${extractParams.product}\",\"query\":\"${start.query}\"},\"kind\":\"TRANSFORM\"},{\"action\":\"interpret_product\",\"id\":\"interpret_product\",\"inputsTemplate\":{\"query\":\"${start.query}\",\"selected\":\"${select_product}\"},\"kind\":\"TRANSFORM\"},{\"action\":\"format_product\",\"id\":\"format_product\",\"inputsTemplate\":{\"selected\":\"${interpret_product}\"},\"kind\":\"TRANSFORM\"},{\"id\":\"end\",\"inputsTemplate\":{\"question\":\"${askProductName}\",\"result\":\"${format_product}\"},\"kind\":\"END\"}],\"revision\":1,\"routes\":[{\"cases\":{\"SUPPORTED\":\"select_product\"},\"defaultTarget\":\"askProductName\",\"from\":\"paramRouter\",\"statePath\":\"paramRouter.classification\"}],\"schema_version\":\"1\",\"version\":\"2.0.0\"}",
+        "graph.run.state": "COMPLETED",
+        "input.turn.id": "b6f13050-b318-4731-be4c-7652a6af3818",
+        "graph.id": "bank.product.explain.v1",
+        "graph.run.id": "wfrun-6f039b36-521a-4ab1-9a98-d881d62d012d",
+        "session.id": "sf7615748b099",
+        "bank.input.execution.id": "b6305020-5756-4854-9da6-d0cb66086d9c",
+        "bank.input.execution.source_mode": "BANK_INPUT_EXECUTION_V1",
+        "bank.input.execution.version": "1"
+      }
+    },
+    {
+      "spanId": "6e0380e346c3a411",
+      "parentSpanId": "67798d8b04959597",
+      "operationName": "graph.node.extractParams",
+      "kind": "INTERNAL",
+      "attributes": {
+        "graph.node.execution.id": "wfexec-e05eb833-d3bd-49f5-9655-42c67749fbef",
+        "graph.node.id": "extractParams",
+        "input.turn.id": "b6f13050-b318-4731-be4c-7652a6af3818",
+        "graph.id": "bank.product.explain.v1",
+        "graph.run.id": "wfrun-6f039b36-521a-4ab1-9a98-d881d62d012d",
+        "session.id": "sf7615748b099",
+        "bank.input.execution.id": "b6305020-5756-4854-9da6-d0cb66086d9c",
+        "bank.input.execution.source_mode": "BANK_INPUT_EXECUTION_V1",
+        "bank.input.execution.version": "1"
+      }
+    },
+    {
+      "spanId": "ecd55135286526e7",
+      "parentSpanId": "67798d8b04959597",
+      "operationName": "graph.node.paramRouter",
+      "kind": "INTERNAL",
+      "attributes": {
+        "graph.node.execution.id": "wfexec-82ab8a3a-4351-479c-a068-d6cb74fbc148",
+        "graph.node.id": "paramRouter",
+        "input.turn.id": "b6f13050-b318-4731-be4c-7652a6af3818",
+        "graph.id": "bank.product.explain.v1",
+        "graph.run.id": "wfrun-6f039b36-521a-4ab1-9a98-d881d62d012d",
+        "session.id": "sf7615748b099",
+        "bank.input.execution.id": "b6305020-5756-4854-9da6-d0cb66086d9c",
+        "bank.input.execution.source_mode": "BANK_INPUT_EXECUTION_V1",
+        "bank.input.execution.version": "1"
+      }
+    },
+    {
+      "spanId": "efcbadad69ae49bb",
+      "parentSpanId": "67798d8b04959597",
+      "operationName": "graph.node.select_product",
+      "kind": "INTERNAL",
+      "attributes": {
+        "graph.node.execution.id": "wfexec-bf409591-dd83-46bb-9e47-f11cb690c6a3",
+        "graph.node.id": "select_product",
+        "input.turn.id": "b6f13050-b318-4731-be4c-7652a6af3818",
+        "graph.id": "bank.product.explain.v1",
+        "graph.run.id": "wfrun-6f039b36-521a-4ab1-9a98-d881d62d012d",
+        "session.id": "sf7615748b099",
+        "bank.input.execution.id": "b6305020-5756-4854-9da6-d0cb66086d9c",
+        "bank.input.execution.source_mode": "BANK_INPUT_EXECUTION_V1",
+        "bank.input.execution.version": "1"
+      }
+    },
+    {
+      "spanId": "02f765565bfe8b97",
+      "parentSpanId": "67798d8b04959597",
+      "operationName": "graph.node.interpret_product",
+      "kind": "INTERNAL",
+      "attributes": {
+        "graph.node.execution.id": "wfexec-5c657c96-6c10-4730-bf6e-f96b69567f61",
+        "graph.node.id": "interpret_product",
+        "input.turn.id": "b6f13050-b318-4731-be4c-7652a6af3818",
+        "graph.id": "bank.product.explain.v1",
+        "graph.run.id": "wfrun-6f039b36-521a-4ab1-9a98-d881d62d012d",
+        "session.id": "sf7615748b099",
+        "bank.input.execution.id": "b6305020-5756-4854-9da6-d0cb66086d9c",
+        "bank.input.execution.source_mode": "BANK_INPUT_EXECUTION_V1",
+        "bank.input.execution.version": "1"
+      }
+    },
+    {
+      "spanId": "f10bdc92b3dbef5f",
+      "parentSpanId": "67798d8b04959597",
+      "operationName": "graph.node.format_product",
+      "kind": "INTERNAL",
+      "attributes": {
+        "graph.node.execution.id": "wfexec-1efe80d9-fda6-4922-ac3a-f3dfaaa8ae59",
+        "graph.node.id": "format_product",
+        "input.turn.id": "b6f13050-b318-4731-be4c-7652a6af3818",
+        "graph.id": "bank.product.explain.v1",
+        "graph.run.id": "wfrun-6f039b36-521a-4ab1-9a98-d881d62d012d",
+        "session.id": "sf7615748b099",
+        "bank.input.execution.id": "b6305020-5756-4854-9da6-d0cb66086d9c",
+        "bank.input.execution.source_mode": "BANK_INPUT_EXECUTION_V1",
+        "bank.input.execution.version": "1"
+      }
+    },
+    {
+      "spanId": "b7a8d41c2f6f5261",
+      "parentSpanId": "67798d8b04959597",
+      "operationName": "graph.node.end",
+      "kind": "INTERNAL",
+      "attributes": {
+        "graph.node.execution.id": "wfexec-b097ace0-72ad-428a-97c2-7f94e2647d72",
+        "graph.node.id": "end",
+        "input.turn.id": "b6f13050-b318-4731-be4c-7652a6af3818",
+        "graph.id": "bank.product.explain.v1",
+        "graph.run.id": "wfrun-6f039b36-521a-4ab1-9a98-d881d62d012d",
+        "session.id": "sf7615748b099",
+        "bank.input.execution.id": "b6305020-5756-4854-9da6-d0cb66086d9c",
+        "bank.input.execution.source_mode": "BANK_INPUT_EXECUTION_V1",
+        "bank.input.execution.version": "1"
+      }
+    }
+  ],
+  "perSpanSystemIdentity": "NOT_PRESENT_IN_HTTP_DTO; private joins must mark controlled metadata explicitly",
+  "controlledForeignSpanFixture": {
+    "spanId": "f524c500637ae8ae",
+    "parentSpanId": "5deac879c7e70cda",
+    "operationName": "POST /internal/bank/product-knowledge",
+    "kind": "SERVER",
+    "attributes": {}
+  },
+  "ownerAssignmentQualification": "CONTROLLED_COMPONENT_METADATA_BANK_SOURCE_SCOPE_PLUS_SHARED_RAG_ROLE; NOT_A_CAPTURE_OF_MISSING_PER_SPAN_SYSTEM_FIELD"
+}
