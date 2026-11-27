@@ -10,6 +10,8 @@ receivers:
         endpoint: 0.0.0.0:4318
 
 processors:
+  # Prometheus-only accumulation; the JSON backend retains source temporality.
+  deltatocumulative/prometheus: {}
   memory_limiter:
     check_interval: 1s
     limit_mib: 512
@@ -114,10 +116,14 @@ service:
       receivers: [otlp]
       processors: [memory_limiter, transform/content_mask, filter/drop_noise, resource/environment, batch]
       exporters: [otlp_http/json_backend]
-    metrics:
+    metrics/backend:
       receivers: [otlp]
       processors: [memory_limiter, transform/content_mask, resource/environment, batch]
-      exporters: [otlp_http/json_backend, prometheus]
+      exporters: [otlp_http/json_backend]
+    metrics/prometheus:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/content_mask, resource/environment, deltatocumulative/prometheus, batch]
+      exporters: [prometheus]
     logs:
       receivers: [otlp]
       processors: [memory_limiter, transform/content_mask, resource/environment, batch]
