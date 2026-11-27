@@ -26,7 +26,7 @@ A1已安排A3私有准备默认关的单请求provider stream聚合为原完整�
 <a id="ttft-source-1127"></a>
 ### 1127 TTFT有效首输出源合同与接线
 
-本节限定D64-T01/TTFT-SOURCE-AUDIT本轮接线，不代表运行通过。Core0.1.17及Session3E不升级；genai新唯一坐标`0.1.2-bank-stream-ttft-20261127-01`、JAR56980889…62BD90，旧FF不覆盖。现役仍保持原配置。
+本节限定D64-T01/TTFT-SOURCE-AUDIT本轮接线，不代表整案通过。Core0.1.17及Session3E不升级，旧FF不覆盖。当前consumer准出源锁为owned-sdk/bank-provider-stream-ttft-1127/server-turn-source-01，genai坐标`0.1.2-bank-workflow-server-turn-20261127-01`、JAR7B3F6129…17B3E6F；03与569/E0BE为已保留历史构建基点，组件/运行证据各按原候选签。实际运行仍以对应启动绑定/报告为准，不能由HEAD推定。
 
 - 唯一开关`bank.provider-stream-message.enabled`缺省false。on时内部一次provider stream聚合为原完整AssistantMessage，外部手机SSE/工具/Mock结果不变；不同步fallback重发。off保留原invoke/parser。on时非null parser请求前明确拒绝；当前四场景null。TRANSFER/WEALTH通用角色仅on时显式retry0，routing/product原0保持。
 - A3拥有银行owner/factory/Host/必要调用预算接线与genai依赖锁；A2拥有平台受控来源解析及Trace/Session投影。银行同1119源码、现有E侧Maven缓存，新唯一GAV可验证缺省不存在后单点安装；禁止新私仓/旧坐标覆写。共享Git索引由A1写，不回退他人dirty。
@@ -56,7 +56,7 @@ A1已安排A3私有准备默认关的单请求provider stream聚合为原完整�
 
 当前bank持久Span可能没有resource producer属性。本轮producer可复用BankInputExecutionIdentity受保护根与TraceRootFactBinding已批准system→producer映射，必须有完整受保护根、模型实际祖先链及根session.id/input.turn.id/input.request.id与9键相等，再与Session producer匹配。显式producer若冲突不覆盖；未知系统、缺/冲突根或映射、断链/循环均保持未知。仅此bank本域复用，不作ALL业务源的producer默认推断，也不改采集/schema。
 
-固定569的dispatch基点由单调clock与Instant.now()顺序采样，epoch按秒乘1e9加nano编码；不是毫秒截断，也不承诺物理纳秒精度。OTel Span epoch可能来自另一校准基点，因此不额外要求dispatch不早于模型Span.start或first不晚于Span.end，不添加任意容差。只按本合同的精确内部时钟关系与身份、请求时间轴结果非负验证；明确clockSkew异常沿既有政策，不能由微小跨钟排序猜出。
+本轮沿用实现的dispatch基点由单调clock与Instant.now()顺序采样，epoch按秒乘1e9加nano编码；不是毫秒截断，也不承诺物理纳秒精度。OTel Span epoch可能来自另一校准基点，因此不额外要求dispatch不早于模型Span.start或first不晚于Span.end，不添加任意容差。只按本合同的精确内部时钟关系与身份、请求时间轴结果非负验证；明确clockSkew异常沿既有政策，不能由微小跨钟排序猜出。
 
 A2按精确source/kind/实际模型Span及上述身份验证来源；epoch/elapsed用整数精确解析，不以JS浮点修补，验证firstEpoch-dispatchEpoch=elapsed，坏单位/负数/缺项/未知版本不晋级证据。无效来源仍保普通OTLP及原图/Trace，缺数不补零。首输出后失败不抹已发生的首事件，状态另判。
 
@@ -89,3 +89,7 @@ RUN003标签裁决：保持现有目录allowed_tags，本轮不新增result/endp
 此处只签源码/组件/制品。A3获07:50–08:30银行/手机最小替换及四案唯一执行窗口、07:58 READY检查点；原1BA/data回退保留，共享平台EA289/Prom5C6B不变。新包真实供应商/UI四案尚NOT_RUN，A4轮次source未并入，前端7与被拒页面动作仍未执行。
 
 治理属性补充：A4原两批实际组件MetricData无治理ID/kind，EA289可按canonical入库，但现Prom通用timer规则需要治理标签。本轮新源复用Spring MicrometerMetricRecorder的受控点属性`ai.metric.id=RUN-002`或`RUN-003`、`ai.metric.kind=timer`，各自固定匹配canonical；原键为点分形式，Prom转换后才下划线，不把二者当新业务过滤维度。RUN003仍无result/endpoint，原两批保留、新批另冻，不改Collector/规则/目录，不据组件推定Collector转换完成。
+
+技术纳秒属性的编码保护：3e3b1f8仅豁免既有表中dispatch.epoch_ns、first_output.epoch_ns、time_to_first_output_ns三个精确bank.model键的合法十进制signed-long编码；epoch大于0、elapsed可0，正文/普通或近似key/坏编码沿原脱敏。入库与读取共用判据，不把掩码还原、不改变身份/整数时钟/clock异常晋级政策。9049候选74受影响门及实际包14调用只签各自范围；历史转账原值与产品原父子时钟仍未捕，四案3a7c324整体PARTIAL。后端单次装载窗口另记，不冒称历史两轮会自动恢复。
+
+RUN002/003装配接收：095dc2a已收8 consumer路径及5件owned-source归档，B2CDFA候选正常Maven35、实际Boot嵌套22方法与工厂13门各限定通过；215依赖同BCD82，仅genai改为新01，producer39类同03。启动与真实出口仍需分层。R4脱敏9049已于08:30单次装载，唯一普通TEST属性接收验证exact ns保真/普通phone仍遮，当前privacy=false未改变；privacy=true读取分支仅组件已证，不据历史mask或产品clock未决反签。
