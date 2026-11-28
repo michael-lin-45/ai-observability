@@ -149,7 +149,14 @@ export function normalizeBusinessResult(turn = {}) {
       if (operation.receiptKind === 'DEMO_PRODUCT_EXPLANATION_RESULT_V1') {
         const allowed = ['operationId', 'operation_id', 'toolCallId', 'tool_call_id', 'attempt', 'toolName', 'tool_name',
           'outcome', 'resultCode', 'result_code', 'codeSource', 'code_source', 'confirmationDecision', 'confirmation_decision',
-          'confirmationWaitMs', 'confirmation_wait_ms', 'receiptKind', 'receipt_kind', 'receipt'];
+          'confirmationWaitMs', 'confirmation_wait_ms', 'receiptKind', 'receipt_kind', 'receipt', 'resultReturnedAtUtc', 'result_returned_at_utc'];
+        // Existing typed API/SDK metadata is outside the three governed receipt fields.
+        for (const key of ['resultReturnedAtUtc', 'result_returned_at_utc']) {
+          const value = row[key];
+          if (value != null && (typeof value !== 'string'
+              || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/.test(value)
+              || !Number.isFinite(Date.parse(value)))) return invalid();
+        }
         const fields = ['product_code', 'document_id', 'source_version'];
         if (Object.keys(row).some(key => !allowed.includes(key))) return invalid();
         if (raw.scope !== 'DEMO' || operation.toolName !== 'shared_product_knowledge' || operation.codeSource !== 'TOOL_STATUS'

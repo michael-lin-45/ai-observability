@@ -1,0 +1,124 @@
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "sessionId": "s0bcdb00c911d",
+    "systemKey": "mobile-bank-jiuwen-java",
+    "system_key": "mobile-bank-jiuwen-java",
+    "producer": "mobile-bank-jiuwen-java-workflow",
+    "userId": "unknown",
+    "channel": "chat",
+    "turnCount": 1,
+    "agentChain": "WEALTH_INTERPRET",
+    "totalDurationMs": 49765,
+    "totalTokenInput": null,
+    "totalTokenOutput": null,
+    "status": "completed",
+    "satisfactionRating": null,
+    "satisfactionReason": null,
+    "rerouteTriggered": false,
+    "duration": 49765,
+    "durationText": "49s",
+    "timeRange": "2026-11-27 05:18:52 ~ 2026-11-27 05:18:52",
+    "domainSwitches": 0,
+    "tokens": 6292,
+    "tokenSource": "TURN_PROJECTION",
+    "summary": {
+      "intentFlow": "WEALTH_INTERPRET",
+      "domainSwitches": 0,
+      "totalDuration": "49s",
+      "totalTokens": 6292
+    },
+    "fieldEvidence": {
+      "traceId": {
+        "reason": "TRACE_LINK_NOT_PROVIDED",
+        "status": "WAITING_SOURCE"
+      },
+      "ttft": {
+        "reason": "SAMPLE_NOT_RECEIVED",
+        "status": "NOT_RECEIVED"
+      },
+      "duration": {
+        "status": "AVAILABLE"
+      },
+      "tokens": {
+        "status": "AVAILABLE"
+      }
+    },
+    "turns": [
+      {
+        "turnNumber": 1,
+        "turnId": "cdeda9b5-b81e-44e9-9658-6232b839a231",
+        "sequence": 1,
+        "traceId": "57582ca5e8c06ada308e3f4eb19e7c5d",
+        "graphRunId": null,
+        "payloadAvailable": false,
+        "userMessage": "基金519066怎么样？",
+        "aiMessage": "【DEMO】产品解读结果：\n产品名称：汇添富蓝筹稳健混合\n产品编码：519066\n产品族：汇添富\n产品类型：基金\n投资方向：全部\n风险等级：R2\n风险标签：中低风险\n年化收益：3.5%~4.5%\n投资期限：灵活申赎\n费率：0.12%\n起投金额：100元\n底层资产：蓝筹股+债券\n别名：汇添富蓝筹,519066\n\n519066对应汇添富蓝筹稳健混合。资料中的风险等级为R2、风险标签为中低风险，说明其风险定位相对温和；投资期限标注为灵活申赎，表示可按产品规则申购赎回，流动性相对灵活。资料未提供历史业绩、最大回撤、基金经理、具体申赎规则、费用明细和购买资格等信息，因此无法据此判断未来表现。\n\n参考资料：demo-product-catalog-v1 · product:519066 · demo-catalog-2026-11-25-v1",
+        "inputProjection": "基金519066怎么样？",
+        "outputProjection": "【DEMO】产品解读结果：\n产品名称：汇添富蓝筹稳健混合\n产品编码：519066\n产品族：汇添富\n产品类型：基金\n投资方向：全部\n风险等级：R2\n风险标签：中低风险\n年化收益：3.5%~4.5%\n投资期限：灵活申赎\n费率：0.12%\n起投金额：100元\n底层资产：蓝筹股+债券\n别名：汇添富蓝筹,519066\n\n519066对应汇添富蓝筹稳健混合。资料中的风险等级为R2、风险标签为中低风险，说明其风险定位相对温和；投资期限标注为灵活申赎，表示可按产品规则申购赎回，流动性相对灵活。资料未提供历史业绩、最大回撤、基金经理、具体申赎规则、费用明细和购买资格等信息，因此无法据此判断未来表现。\n\n参考资料：demo-product-catalog-v1 · product:519066 · demo-catalog-2026-11-25-v1",
+        "intent": "WEALTH_INTERPRET",
+        "agentLevel": "L2",
+        "agentPath": "L0:DomainRouter → L1:ContextRouter → L1:SubGraphRouter → L2:WEALTH_INTERPRET",
+        "agentName": "L0:DomainRouter → L1:ContextRouter → L1:SubGraphRouter → L2:WEALTH_INTERPRET",
+        "duration": 49765,
+        "durationMs": 49765,
+        "tokenInput": null,
+        "tokenOutput": null,
+        "tokens": 6292,
+        "ttftMs": null,
+        "rerouteTriggered": false,
+        "businessOutcome": "completed",
+        "outcome": "completed",
+        "status": "completed",
+        "time": "2026-11-27 05:18:52",
+        "confidence": null,
+        "model": "sensenova-6.8-flash-lite",
+        "params": null,
+        "fieldEvidence": {
+          "traceId": {
+            "status": "AVAILABLE"
+          },
+          "ttft": {
+            "reason": "SAMPLE_NOT_RECEIVED",
+            "status": "NOT_RECEIVED"
+          },
+          "duration": {
+            "status": "AVAILABLE"
+          },
+          "tokens": {
+            "status": "AVAILABLE"
+          }
+        },
+        "businessResult": {
+          "schemaVersion": "1",
+          "scope": "DEMO",
+          "summary": "COMPLETED",
+          "operations": [
+            {
+              "resultReturnedAtUtc": "2026-11-26T21:18:30.266388700Z",
+              "receiptKind": "DEMO_PRODUCT_EXPLANATION_RESULT_V1",
+              "outcome": "COMPLETED",
+              "operationId": "op-625gqrdb4-1",
+              "toolName": "shared_product_knowledge",
+              "attempt": 1,
+              "codeSource": "TOOL_STATUS",
+              "resultCode": "COMPLETED",
+              "toolCallId": "workflow:cdeda9b5-b81e-44e9-9658-6232b839a231:select_product",
+              "receipt": {
+                "product_code": "519066",
+                "document_id": "product:519066",
+                "source_version": "demo-catalog-2026-11-25-v1"
+              }
+            }
+          ]
+        },
+        "businessResultState": "AVAILABLE",
+        "businessResultReason": null,
+        "presentation": null
+      }
+    ],
+    "contextChain": [],
+    "canonicalUrl": "/obs/session?sessionId=s0bcdb00c911d&systemKey=mobile-bank-jiuwen-java&producer=mobile-bank-jiuwen-java-workflow"
+  }
+}
