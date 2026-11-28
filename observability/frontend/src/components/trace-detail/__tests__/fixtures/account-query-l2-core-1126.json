@@ -1,0 +1,278 @@
+{
+  "_source": {
+    "scope": "LOCAL_NATIVE_CORE_CONTRACT_NOT_LIVE_PAGE",
+    "artifact": "E:\\CodexScratch\\1101\\agent2\\account-l2-native-1126-08\\actual-core-contract.json",
+    "sha256": "cb245f69c9a93b6528d009ed8d462574e550922faed987e973760026b8f3a0b3",
+    "consumerProjection": "TraceDetailVO-shaped local translation of captured spans and predecessor publications",
+    "externalAck": "CONTROLLED_REVISION_17"
+  },
+  "traceId": "cd4694fef2cb64cec9a463d1cb87b16b",
+  "systemKey": "mobile-bank-jiuwen-java",
+  "sessionId": "account-observation-session",
+  "graphDefinition": "{\"edges\":[{\"from\":\"start\",\"to\":\"query_balance\"},{\"from\":\"query_balance\",\"to\":\"format_balance\"},{\"from\":\"format_balance\",\"to\":\"end\"}],\"graph_id\":\"bank.balance.readonly.v1\",\"nodes\":[{\"id\":\"start\",\"inputsTemplate\":{\"locale\":\"${locale}\"},\"kind\":\"START\"},{\"id\":\"query_balance\",\"inputsTemplate\":{\"account\":\"当前账户\"},\"kind\":\"TOOL\",\"toolName\":\"query_balance\"},{\"action\":\"format_account_query_l2\",\"id\":\"format_balance\",\"inputsTemplate\":{\"locale\":\"${start.locale}\",\"result\":\"${query_balance}\"},\"kind\":\"TRANSFORM\"},{\"id\":\"end\",\"inputsTemplate\":{\"_isFinal\":\"${format_balance._isFinal}\",\"_outputContent\":\"${format_balance._outputContent}\",\"_outputType\":\"${format_balance._outputType}\",\"_summaryContent\":\"${format_balance._summaryContent}\",\"cards\":\"${format_balance.cards}\",\"result\":\"${format_balance.result}\"},\"kind\":\"END\"}],\"revision\":1,\"schema_version\":\"1\",\"version\":\"2.0.0\"}",
+  "durationMs": 83.1477,
+  "spanTree": [
+    {
+      "spanId": "0a22ba1eb101b0a2",
+      "parentSpanId": "0000000000000000",
+      "operationName": "workflow.input",
+      "durationMs": 83.1477,
+      "statusCode": "UNSET",
+      "attributes": {
+        "system.key": "mobile-bank-jiuwen-java",
+        "session.id": "account-observation-session"
+      },
+      "spanKind": "OTHER",
+      "graphId": null,
+      "graphRunId": null,
+      "nodeId": null,
+      "children": [
+        {
+          "spanId": "9d4795fd8dedcfcc",
+          "parentSpanId": "0a22ba1eb101b0a2",
+          "operationName": "L2-BILL_ACCOUNT_QUERY",
+          "durationMs": 67.2464,
+          "statusCode": "OK",
+          "attributes": {
+            "system.key": "mobile-bank-jiuwen-java",
+            "graph.id": "bank.balance.readonly.v1",
+            "graph.run.id": "wfrun-7b16f44b-b920-4a86-931d-5d63bf24d489",
+            "input.turn.id": "942d8c85-914a-4359-b226-c2c7e0a67a6b",
+            "producer": "mobile-bank-jiuwen-java-workflow",
+            "agent.name": "BILL_ACCOUNT_QUERY",
+            "intent": "BILL_ACCOUNT_QUERY",
+            "agent.layer": "L2",
+            "session.id": "account-observation-session",
+            "business.outcome": "COMPLETED"
+          },
+          "spanKind": "OTHER",
+          "graphId": "bank.balance.readonly.v1",
+          "graphRunId": "wfrun-7b16f44b-b920-4a86-931d-5d63bf24d489",
+          "nodeId": null,
+          "children": [
+            {
+              "spanId": "544cf5494bd0423b",
+              "parentSpanId": "9d4795fd8dedcfcc",
+              "operationName": "graph.run",
+              "durationMs": 60.3398,
+              "statusCode": "OK",
+              "attributes": {
+                "system.key": "mobile-bank-jiuwen-java",
+                "graph.run.state": "COMPLETED",
+                "graph.id": "bank.balance.readonly.v1",
+                "graph.run.id": "wfrun-7b16f44b-b920-4a86-931d-5d63bf24d489",
+                "input.turn.id": "942d8c85-914a-4359-b226-c2c7e0a67a6b",
+                "graph.definition": "{\"edges\":[{\"from\":\"start\",\"to\":\"query_balance\"},{\"from\":\"query_balance\",\"to\":\"format_balance\"},{\"from\":\"format_balance\",\"to\":\"end\"}],\"graph_id\":\"bank.balance.readonly.v1\",\"nodes\":[{\"id\":\"start\",\"inputsTemplate\":{\"locale\":\"${locale}\"},\"kind\":\"START\"},{\"id\":\"query_balance\",\"inputsTemplate\":{\"account\":\"当前账户\"},\"kind\":\"TOOL\",\"toolName\":\"query_balance\"},{\"action\":\"format_account_query_l2\",\"id\":\"format_balance\",\"inputsTemplate\":{\"locale\":\"${start.locale}\",\"result\":\"${query_balance}\"},\"kind\":\"TRANSFORM\"},{\"id\":\"end\",\"inputsTemplate\":{\"_isFinal\":\"${format_balance._isFinal}\",\"_outputContent\":\"${format_balance._outputContent}\",\"_outputType\":\"${format_balance._outputType}\",\"_summaryContent\":\"${format_balance._summaryContent}\",\"cards\":\"${format_balance.cards}\",\"result\":\"${format_balance.result}\"},\"kind\":\"END\"}],\"revision\":1,\"schema_version\":\"1\",\"version\":\"2.0.0\"}",
+                "ai.span.kind": "GRAPH_RUN",
+                "session.id": "account-observation-session"
+              },
+              "spanKind": "GRAPH_RUN",
+              "graphId": "bank.balance.readonly.v1",
+              "graphRunId": "wfrun-7b16f44b-b920-4a86-931d-5d63bf24d489",
+              "nodeId": null,
+              "children": [
+                {
+                  "spanId": "3ac5a98153d5598d",
+                  "parentSpanId": "544cf5494bd0423b",
+                  "operationName": "graph.node.start",
+                  "durationMs": 0.3428,
+                  "statusCode": "OK",
+                  "attributes": {
+                    "graph.node.id": "start",
+                    "graph.id": "bank.balance.readonly.v1",
+                    "graph.run.id": "wfrun-7b16f44b-b920-4a86-931d-5d63bf24d489",
+                    "input.turn.id": "942d8c85-914a-4359-b226-c2c7e0a67a6b",
+                    "ai.span.kind": "GRAPH_NODE",
+                    "graph.node.execution.id": "wfexec-77c8554c-f600-4f99-b359-bdb17724e4ec",
+                    "session.id": "account-observation-session"
+                  },
+                  "spanKind": "GRAPH_NODE",
+                  "graphId": "bank.balance.readonly.v1",
+                  "graphRunId": "wfrun-7b16f44b-b920-4a86-931d-5d63bf24d489",
+                  "nodeId": "start",
+                  "children": []
+                },
+                {
+                  "spanId": "17f585e8750d2ac4",
+                  "parentSpanId": "544cf5494bd0423b",
+                  "operationName": "graph.node.query_balance",
+                  "durationMs": 3.8918,
+                  "statusCode": "OK",
+                  "attributes": {
+                    "graph.node.id": "query_balance",
+                    "graph.id": "bank.balance.readonly.v1",
+                    "graph.run.id": "wfrun-7b16f44b-b920-4a86-931d-5d63bf24d489",
+                    "input.turn.id": "942d8c85-914a-4359-b226-c2c7e0a67a6b",
+                    "ai.span.kind": "GRAPH_NODE",
+                    "graph.node.execution.id": "wfexec-0ce3ddec-fce7-437a-ba16-2a8c63016f38",
+                    "session.id": "account-observation-session"
+                  },
+                  "spanKind": "GRAPH_NODE",
+                  "graphId": "bank.balance.readonly.v1",
+                  "graphRunId": "wfrun-7b16f44b-b920-4a86-931d-5d63bf24d489",
+                  "nodeId": "query_balance",
+                  "children": []
+                },
+                {
+                  "spanId": "547546a401b14379",
+                  "parentSpanId": "544cf5494bd0423b",
+                  "operationName": "graph.node.format_balance",
+                  "durationMs": 0.2198,
+                  "statusCode": "OK",
+                  "attributes": {
+                    "graph.node.id": "format_balance",
+                    "graph.id": "bank.balance.readonly.v1",
+                    "graph.run.id": "wfrun-7b16f44b-b920-4a86-931d-5d63bf24d489",
+                    "input.turn.id": "942d8c85-914a-4359-b226-c2c7e0a67a6b",
+                    "ai.span.kind": "GRAPH_NODE",
+                    "graph.node.execution.id": "wfexec-9e217122-e688-4cf0-9329-82ec7f6d0b63",
+                    "session.id": "account-observation-session"
+                  },
+                  "spanKind": "GRAPH_NODE",
+                  "graphId": "bank.balance.readonly.v1",
+                  "graphRunId": "wfrun-7b16f44b-b920-4a86-931d-5d63bf24d489",
+                  "nodeId": "format_balance",
+                  "children": []
+                },
+                {
+                  "spanId": "3f7d8e5093789181",
+                  "parentSpanId": "544cf5494bd0423b",
+                  "operationName": "graph.node.end",
+                  "durationMs": 0.0595,
+                  "statusCode": "OK",
+                  "attributes": {
+                    "graph.node.id": "end",
+                    "graph.id": "bank.balance.readonly.v1",
+                    "graph.run.id": "wfrun-7b16f44b-b920-4a86-931d-5d63bf24d489",
+                    "input.turn.id": "942d8c85-914a-4359-b226-c2c7e0a67a6b",
+                    "ai.span.kind": "GRAPH_NODE",
+                    "graph.node.execution.id": "wfexec-cf4e92d7-91b6-4175-929d-5e7939a795fb",
+                    "session.id": "account-observation-session"
+                  },
+                  "spanKind": "GRAPH_NODE",
+                  "graphId": "bank.balance.readonly.v1",
+                  "graphRunId": "wfrun-7b16f44b-b920-4a86-931d-5d63bf24d489",
+                  "nodeId": "end",
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "waterfallSpans": [
+    {
+      "spanId": "3ac5a98153d5598d",
+      "startOffsetMs": 7.121
+    },
+    {
+      "spanId": "17f585e8750d2ac4",
+      "startOffsetMs": 9.1206
+    },
+    {
+      "spanId": "547546a401b14379",
+      "startOffsetMs": 16.1761
+    },
+    {
+      "spanId": "3f7d8e5093789181",
+      "startOffsetMs": 18.1442
+    },
+    {
+      "spanId": "544cf5494bd0423b",
+      "startOffsetMs": 7.121
+    },
+    {
+      "spanId": "9d4795fd8dedcfcc",
+      "startOffsetMs": 0.0
+    },
+    {
+      "spanId": "0a22ba1eb101b0a2",
+      "startOffsetMs": 0.0
+    }
+  ],
+  "businessRuns": [
+    {
+      "systemKey": "mobile-bank-jiuwen-java",
+      "runId": "wfrun-7b16f44b-b920-4a86-931d-5d63bf24d489",
+      "graphId": "bank.balance.readonly.v1",
+      "executionListComplete": true,
+      "definitionRef": {
+        "spanId": "544cf5494bd0423b",
+        "contentHash": "b106490a107d10bea3c0a6694e7e50d0aa50f0ea444507dff712792b45365ad1",
+        "revision": 17
+      },
+      "nodes": [
+        {
+          "nodeId": "start",
+          "state": "OBSERVED"
+        },
+        {
+          "nodeId": "query_balance",
+          "state": "OBSERVED"
+        },
+        {
+          "nodeId": "format_balance",
+          "state": "OBSERVED"
+        },
+        {
+          "nodeId": "end",
+          "state": "OBSERVED"
+        }
+      ],
+      "edges": [
+        {
+          "to": "query_balance",
+          "state": "OBSERVED",
+          "evidenceIds": [
+            "wfexec-0ce3ddec-fce7-437a-ba16-2a8c63016f38"
+          ],
+          "from": "start"
+        },
+        {
+          "to": "format_balance",
+          "state": "OBSERVED",
+          "evidenceIds": [
+            "wfexec-9e217122-e688-4cf0-9329-82ec7f6d0b63"
+          ],
+          "from": "query_balance"
+        },
+        {
+          "to": "end",
+          "state": "OBSERVED",
+          "evidenceIds": [
+            "wfexec-cf4e92d7-91b6-4175-929d-5e7939a795fb"
+          ],
+          "from": "format_balance"
+        }
+      ],
+      "executions": [
+        {
+          "executionId": "wfexec-77c8554c-f600-4f99-b359-bdb17724e4ec",
+          "nodeId": "start",
+          "predecessorNodeId": null,
+          "stepIndex": 0
+        },
+        {
+          "executionId": "wfexec-0ce3ddec-fce7-437a-ba16-2a8c63016f38",
+          "nodeId": "query_balance",
+          "predecessorNodeId": "start",
+          "stepIndex": 1
+        },
+        {
+          "executionId": "wfexec-9e217122-e688-4cf0-9329-82ec7f6d0b63",
+          "nodeId": "format_balance",
+          "predecessorNodeId": "query_balance",
+          "stepIndex": 2
+        },
+        {
+          "executionId": "wfexec-cf4e92d7-91b6-4175-929d-5e7939a795fb",
+          "nodeId": "end",
+          "predecessorNodeId": "format_balance",
+          "stepIndex": 3
+        }
+      ]
+    }
+  ]
+}
