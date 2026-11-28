@@ -18,6 +18,7 @@ from openpyxl import load_workbook
 ROOT = Path(__file__).resolve().parents[2]
 PLANS = ROOT / "docs/plans"
 MARKDOWN = PLANS / "2026-10-05-遗留任务总表.md"
+COMPLETED = PLANS / "2026-10-05-遗留任务总表-已通过工作项.md"
 WORKBOOK = PLANS / "Jiuwen-Java高码-任务总表.xlsx"
 WORK_SHEET = "全量工作项"
 HEADERS = ("编号", "优先级", "当前状态", "交付线", "线内顺位", "开工条件", "处理位置",
@@ -124,8 +125,9 @@ def main():
     parser.add_argument("--apply", action="store_true", help="Publish after independent readback")
     args = parser.parse_args()
     source = MARKDOWN.read_bytes()
+    completed = COMPLETED.read_bytes()
     original = WORKBOOK.read_bytes()
-    records = parse_markdown(source.decode("utf-8"))
+    records = parse_markdown((source + b"\n" + completed).decode("utf-8"))
     book = load_workbook(BytesIO(original))
     work_changes = diff_cells(book, records)
     guide = book["使用说明"]
@@ -160,7 +162,8 @@ def main():
             subprocess.run([str(node), str(script)], cwd=scratch, check=True)
             candidate = scratch / "next.xlsx"
             verify(book, load_workbook(candidate), changes)
-            if lock.exists() or MARKDOWN.read_bytes() != source or WORKBOOK.read_bytes() != original:
+            if (lock.exists() or MARKDOWN.read_bytes() != source
+                    or COMPLETED.read_bytes() != completed or WORKBOOK.read_bytes() != original):
                 raise RuntimeError("Markdown or Excel changed during mirror preparation")
             expected = candidate.read_bytes()
             os.replace(candidate, WORKBOOK)
@@ -171,6 +174,7 @@ def main():
                 modules.rmdir()
     print(f"Published Excel SHA-256 {hashlib.sha256(expected).hexdigest()}")
     print(f"Source Markdown SHA-256 {hashlib.sha256(source).hexdigest()}")
+    print(f"Completed Markdown SHA-256 {hashlib.sha256(completed).hexdigest()}")
 
 
 if __name__ == "__main__":
