@@ -10,6 +10,8 @@
 | --- | --- |
 | `E:/worktree/1101/jiuwen-dependency-upgrade-1119` | **本任务主工作树**，`codex/jiuwen-dependency-upgrade-1119`，核对时 HEAD `71052d0966d989ff5a8f8a219eb6563cee8cb767`。含银行适配、平台、源锁和近期证据。已有未提交代码、配置、总表与证据，不能把当前工作目录当成可覆盖的干净基线。 |
 | `D:/GitHub/worktrees/mobile-ai-bank-demo-integration-1101` | 原 1101 银行集成工作树，`codex/jiuwen-mainline-1101`，核对时 HEAD `6dad249`。保留既有改动与历史，和 1119 属同一产品 Git 历史的不同分支。 |
+| `D:/GitHub/mobile-ai-bank-ui` | **1119 双栈共用的手机银行 UI 基线**，独立前端仓，分支 `dev-obs`。1119 的 runtime21 启动回执记录 UI HEAD `d1f34a9498f2f93ea6eae065efee334cc5c61231`，启动入口见下。 |
+| `D:/GitHub/worktrees/mobile-ai-bank-ui-observation-1102` | 同一手机 UI 仓的观测专项工作树，分支 `codex/jiuwen-closure70-ui-1103`，HEAD `f6e88c7`。其 11 个已跟踪文件改动和 6 个未跟踪源文件已由 `3e6c978` 收录，经 `3d8270b` 合入 `dev-obs`，1119 联调从上面的共用基线启动。 |
 | `D:/GitHub/` 下七个 Jiuwen 开源仓 | 框架源码仓。Python Core 实际目录是 `openjiuwen-agent-core`，其余为 `agent-runtime`、`jiuwenswarm`、`agent-core-java`、`agent-runtime-java`、`agent-solution`、`agent-studio`。原工作树保留，六个有本地改动。 |
 | `E:/worktree/1101/jiuwen-tag-merge-1127/` | 上述七仓各自的独立合并工作树，可在这组目录复核官方 Tag 和本地合并结果。详细分歧、定向验证及 Fork/PR 状态见 [分支合并记录](../../../jiuwen-tag-merge-1127/分支合并.md)。 |
 | `E:/worktree/1101/agent{2,3,4}/`、1119 的 `tmp/test/` | 原作者当次运行、产物、失败、补丁与交接回执。异机 agent 只能看到已移交的文件；仓内精选证据优先，私有原件按需取用。 |
@@ -27,6 +29,7 @@
 
 ### 配置与运行接续
 
+- **1119 手机 UI 启动入口。** 在 `D:/GitHub/mobile-ai-bank-ui` 下运行 `node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5187 --strictPort`。Jiuwen 运行实例向 Vite 进程传入 `VITE_BACKEND_HOST=127.0.0.1`、`VITE_BACKEND_PORT=18090`、`VITE_API_PATH=/api/jiuwen/workflow-bank/chat`、`VITE_OBS_TARGET=http://127.0.0.1:9090`，手机入口为 `http://127.0.0.1:5187/`。启动前核当前 UI HEAD、端口和后端身份。对照 Spring AI 时复用同一 UI 源码，按其已核实的后端端口和 API 路径设置代理。双栈脚本通过 `-LegacyUiRoot` 指定共用 UI 目录。[实际启动脚本](../../../agent3/nested-run-e2e-1127/runtime21-nested-owner-1127/start-uis.ps1) · [启动回执](../../../agent3/nested-run-e2e-1127/runtime21-nested-owner-1127/ui-startup.json) · [双栈窗口入口](../../scripts/observability/p10-dual-stack-window.ps1)。
 - 两栈对照应核实共用手机 UI、物理账户 DB、产品目录和 RAG 服务、需要时的 Redis 与同一观测平台。记录服务实际解析的引用、版本、SHA 和端口。比较同场景时尽量使用同聊天模型、同模型选项，同源身份通过各栈真实配置区分。共享 DB 对照走只读核验，转账只用 Demo 模拟执行。
 - **Embedding 按用户确认使用讯飞 `xop3qwen8bembedding`，768 维。** 1119 的 `config/application-local.yml` 与当前工作文件 `src/main/resources/application.yml` 已核到相同模型与端点。交接核查时，讯飞 RAG 配置已在 D 盘集成分支提交为 `6dad249`，1119 接续以本分支的配置提交和本机生效配置为准；`application-local.yml` 被 Git 忽略，凭据由本机受控配置提供。接续业务仅切聊天/路由模型，沿用已确认的 embedding。
 - SenseNova `sensenova-6.8-flash-lite` 在 runtime21 两次请求被限流，已保留首败和唯一重试。`qwen3.6-flash` 作为受控运行级备选，已经实际完成推荐。两次失败、旧 runtime22 只到选择卡、成功的 runtime23 各有独立回执。
