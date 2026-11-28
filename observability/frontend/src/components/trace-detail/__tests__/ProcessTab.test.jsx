@@ -296,3 +296,27 @@ test('READABLE_SUMMARY 的 CAPTURE_SUMMARY 文案与视觉与供应商摘要可�
   expect(source.className).not.toContain('vendor');
   expect(screen.getByTestId('tvd-reasoning-text')).toHaveTextContent('采集端摘要示例');
 });
+
+test('CAPTURE_DISABLED 时仅展示当前系统并以 —（未启用）替代 NOT_IMPLEMENTED', async () => {
+  await openProcessTab({
+    ...baseTrace,
+    systemKey: 'mobile-bank-jiuwen-java',
+    processEvidence: evidence({
+      captureState: 'DISABLED',
+      reasonCodes: ['CAPTURE_DISABLED'],
+      records: [],
+      capabilities: {
+        enabled: false,
+        nativeReasoning: 'NOT_PROVEN',
+        systems: [
+          { systemKey: 'credit-mall-lc', status: 'NOT_IMPLEMENTED' },
+          { systemKey: 'mobile-bank-jiuwen-java', status: 'NOT_IMPLEMENTED' },
+        ],
+      },
+    }),
+  });
+  const summary = screen.getByTestId('tvd-process-summary');
+  expect(summary).toHaveTextContent('来源 mobile-bank-jiuwen-java：—（未启用）');
+  expect(summary).not.toHaveTextContent('credit-mall-lc');
+  expect(summary).not.toHaveTextContent('NOT_IMPLEMENTED');
+});

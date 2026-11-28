@@ -1036,9 +1036,21 @@ function ProcessTab({ tvd, span }) {
   const reasons = (evidence.reasonCodes || []).filter((code) => code && code !== 'NONE');
   const retention = evidence.retention;
   const observed = records.filter(hasObservedReasoning);
-  const reasoningDisabled = evidence.capabilities?.reasoningCaptureEnabled === false
+  const captureDisabled = evidence.captureState === 'DISABLED'
+    || evidence.captureState === 'CAPTURE_DISABLED'
+    || reasons.includes('CAPTURE_DISABLED');
+  const reasoningDisabled = captureDisabled
+    || evidence.capabilities?.reasoningCaptureEnabled === false
     || evidence.capabilities?.enabled === false;
   const readable = observed.some((record) => readableReasoningSummary(record) !== null);
+  const allSystems = evidence.capabilities?.systems || [];
+  const visibleSystems = reasoningDisabled && tvd?.systemKey
+    ? allSystems.filter((s) => s.systemKey === tvd.systemKey)
+    : allSystems;
+  const formatSystemStatus = (status) => {
+    if (reasoningDisabled && status === 'NOT_IMPLEMENTED') return '—（未启用）';
+    return status || '—';
+  };
 
   return (
     <div data-testid="tvd-tab-pr" data-tick={tick}>
@@ -1055,9 +1067,9 @@ function ProcessTab({ tvd, span }) {
         <div className="tvd-mtag" data-testid="tvd-process-native-reasoning">
           SDK 原生映射：{evidence.capabilities?.nativeReasoning || 'NOT_PROVEN'}
         </div>
-        {(evidence.capabilities?.systems || []).map((s) => (
+        {visibleSystems.map((s) => (
           <div key={s.systemKey} className="tvd-mtag">
-            来源 {s.systemKey}：{s.status}
+            来源 {s.systemKey}：{formatSystemStatus(s.status)}
           </div>
         ))}
         {(evidence.capabilities?.channels || []).length > 0 && (
