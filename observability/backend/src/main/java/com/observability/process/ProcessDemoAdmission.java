@@ -80,8 +80,10 @@ public class ProcessDemoAdmission {
 
     @PostConstruct
     void checkStartup() {
-        if (properties.isEnabled()) {
+        if (properties.isEnabled() && properties.isRequireD02Window()) {
             log.info("[trace-process] D02 startup admission={}", reserve(List.of()));
+        } else if (properties.isEnabled()) {
+            log.info("[trace-process] D02 write admission bypassed (require-d02-window=false)");
         }
     }
 

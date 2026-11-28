@@ -803,6 +803,10 @@ public class OtlpParserService {
         List<SpanEntity> processSpans = spans.stream().filter(span -> span.getAttributes() != null
                 && span.getAttributes().contains("\"" + ProcessVocabulary.SERVER_METADATA_KEY + "\"")).toList();
         if (processSpans.isEmpty()) return;
+        if (traceProcessProperties != null && traceProcessProperties.isEnabled()
+                && !traceProcessProperties.isRequireD02Window()) {
+            return;
+        }
         var decision = processDemoAdmission == null ? ProcessDemoAdmission.Decision.P0_UNBOUND
                 : processDemoAdmission.reserve(processSpans);
         if (decision == ProcessDemoAdmission.Decision.READY) return;

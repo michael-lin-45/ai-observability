@@ -25,10 +25,16 @@ public class TraceProcessProperties {
     private String p0Directory;
     private String p0AcceptanceSha256;
 
+    /** 是否强制执行 D02 合成窗/P0 目录写准入拦截；默认 true，保持既有严格准入。 */
+    private boolean requireD02Window = true;
+
     public String getP0Directory() { return p0Directory; }
     public void setP0Directory(String p0Directory) { this.p0Directory = p0Directory; }
     public String getP0AcceptanceSha256() { return p0AcceptanceSha256; }
     public void setP0AcceptanceSha256(String p0AcceptanceSha256) { this.p0AcceptanceSha256 = p0AcceptanceSha256; }
+
+    public boolean isRequireD02Window() { return requireD02Window; }
+    public void setRequireD02Window(boolean requireD02Window) { this.requireD02Window = requireD02Window; }
 
     public boolean isEnabled() {
         return enabled;
