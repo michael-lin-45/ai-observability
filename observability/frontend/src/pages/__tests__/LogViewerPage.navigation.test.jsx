@@ -128,3 +128,21 @@ test('submitting a new Trace ID hides the previous result and pagination until i
   expect(await screen.findByText('暂无日志数据')).toBeInTheDocument();
   expect(screen.getByText('共 0 条')).toBeInTheDocument();
 });
+
+test('navigating with ?traceId= pre-fills trace.id and queries filtered logs', async () => {
+  fetchLogs.mockResolvedValue({
+    content: [{ id: 9, message: 'failed timeout', systemKey: 'a', level: 'ERROR', traceId: 'trace-fail-9' }],
+    totalElements: 1,
+    applied_systems: ['a', 'b'],
+  });
+  render(
+    <SystemScopeProvider>
+      <MemoryRouter initialEntries={['/logs?traceId=trace-fail-9']}>
+        <LogViewerPage />
+      </MemoryRouter>
+    </SystemScopeProvider>,
+  );
+  await waitFor(() => expect(fetchLogs).toHaveBeenCalledWith(expect.objectContaining({ traceId: 'trace-fail-9', page: 0 })));
+  expect(screen.getByPlaceholderText('trace.id')).toHaveValue('trace-fail-9');
+  expect(await screen.findByText(/failed timeout/)).toBeInTheDocument();
+});

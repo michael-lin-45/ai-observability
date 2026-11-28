@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { fetchLogs } from '../api/client';
 import { formatBeijingTime } from '../utils/time';
 import { maskSensitiveText } from '../utils/observabilityView';
@@ -23,10 +23,24 @@ const LEVEL_CONFIG = {
   DEBUG: { color: '#8c8c8c', bg: '#f5f5f5', border: '#d9d9d9' },
 };
 const PAGE_SIZE = 50;
-const INITIAL_QUERY = { level: '', searchQ: '', searchTraceId: '', searchUserId: '', searchSessionId: '', searchTurnId: '', page: 0 };
+
+function readLogSearchParams(search) {
+  const params = new URLSearchParams(search || '');
+  return {
+    level: params.get('level') || '',
+    searchQ: params.get('q') || '',
+    searchTraceId: params.get('traceId') || '',
+    searchUserId: params.get('userId') || '',
+    searchSessionId: params.get('sessionId') || '',
+    searchTurnId: params.get('turnId') || '',
+    page: 0,
+  };
+}
 
 function LogViewerPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const initialQuery = readLogSearchParams(location.search);
   // L8 §N.10.1 规则2/3：日志查询随共享范围（systemKey 收窄 + generation 代际 + abort）
   const { ready, mode, systemKey, scopeGeneration, expectedSystems, validateScope, scope, isCurrent } = useScopedQuery();
   const [logResult, setLogResult] = useState(null);
@@ -35,15 +49,15 @@ function LogViewerPage() {
   const logAbortRef = useRef(null);
 
   // 筛选
-  const [searchQ, setSearchQ] = useState('');
-  const [searchTraceId, setSearchTraceId] = useState('');
-  const [searchUserId, setSearchUserId] = useState('');
-  const [searchSessionId, setSearchSessionId] = useState('');
-  const [searchTurnId, setSearchTurnId] = useState('');
+  const [searchQ, setSearchQ] = useState(initialQuery.searchQ);
+  const [searchTraceId, setSearchTraceId] = useState(initialQuery.searchTraceId);
+  const [searchUserId, setSearchUserId] = useState(initialQuery.searchUserId);
+  const [searchSessionId, setSearchSessionId] = useState(initialQuery.searchSessionId);
+  const [searchTurnId, setSearchTurnId] = useState(initialQuery.searchTurnId);
 
   // 刷新、分页和切换系统都沿用已提交的筛选条件。
-  const [query, setQuery] = useState(INITIAL_QUERY);
-  const queryRef = useRef(INITIAL_QUERY);
+  const [query, setQuery] = useState(initialQuery);
+  const queryRef = useRef(initialQuery);
   const { level, page } = query;
   const visibleResult = ready && logResult?.generation === scopeGeneration && logResult?.query === query
     ? logResult : null;
@@ -117,6 +131,23 @@ function LogViewerPage() {
     loadedGenerationRef.current = scopeGeneration;
     loadLogs({ page: 0 });
   }, [ready, scopeGeneration, loadLogs]);
+
+  const lastSearchRef = useRef(location.search);
+  useEffect(() => {
+    if (lastSearchRef.current === location.search) return;
+    lastSearchRef.current = location.search;
+    const next = readLogSearchParams(location.search);
+    setSearchQ(next.searchQ);
+    setSearchTraceId(next.searchTraceId);
+    setSearchUserId(next.searchUserId);
+    setSearchSessionId(next.searchSessionId);
+    setSearchTurnId(next.searchTurnId);
+    if (ready) loadLogs(next);
+    else {
+      queryRef.current = next;
+      setQuery(next);
+    }
+  }, [location.search, ready, loadLogs]);
 
   useEffect(() => () => {
     logAbortRef.current?.abort();

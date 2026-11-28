@@ -114,6 +114,46 @@ test.each([
   expect(screen.getByTestId('tvd-technical-status')).toHaveTextContent('技术状态 OK');
 });
 
+test('失败Trace展示技术ERROR高亮且不被正常rootSpan掩盖', async () => {
+  const { rerender } = render(
+    <TraceDetailDrawer
+      trace={{ ...trace, statusCode: 'ERROR', businessStatus: 'UNKNOWN', businessStatusSource: 'WAITING_SOURCE' }}
+      visible
+      onClose={() => {}}
+    />,
+  );
+  expect(await screen.findByTestId('tvd-status-chip')).toHaveTextContent('业务终态缺源');
+  const tech = screen.getByTestId('tvd-technical-status');
+  expect(tech).toHaveTextContent('技术状态 ERROR');
+  expect(tech).toHaveClass('tvd-chip-err');
+
+  rerender(
+    <TraceDetailDrawer
+      trace={{
+        ...trace,
+        statusCode: 'ERROR',
+        spanTree: [{ ...trace.spanTree[0], outcome: 'OK', statusCode: 'OK' }],
+      }}
+      visible
+      onClose={() => {}}
+    />,
+  );
+  const chip = await screen.findByTestId('tvd-status-chip');
+  expect(chip).toHaveTextContent('失败');
+  expect(chip).toHaveClass('tvd-chip-err');
+});
+
+test('Trace详情点击查看日志携带traceId跳转到日志查询页', async () => {
+  const { on } = await import('../../../utils/nav');
+  const events = [];
+  const off = on('logs:open', (e) => events.push(e.detail));
+  render(<TraceDetailDrawer trace={trace} visible onClose={() => {}} />);
+  fireEvent.click(await screen.findByTestId('tvd-view-logs'));
+  off();
+  expect(events).toEqual([{ traceId: 'trace-graph-91' }]);
+  expect(window.location.hash).toBe('#/logs?traceId=trace-graph-91');
+});
+
 test('缺父链提示不补伪节点或图', async () => {
   render(<TraceDetailDrawer trace={{ ...trace, telemetryCompleteness: 'PARTIAL', missingParentCount: 1 }} visible onClose={() => {}} />);
   expect(await screen.findByTestId('tvd-completeness')).toHaveTextContent('部分链路：缺少 1 个父Span');

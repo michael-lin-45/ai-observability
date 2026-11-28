@@ -4,6 +4,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './drawer.css';
 import { buildTvdTrace, parseTvdHash, buildTvdHash, errorClosure, shouldCompactTree, collectedSpanRecord, selectGraphRunCanvas } from './tvdModel';
 import { getObsRedactUserData } from '../../lib/obsSettings';
+import { openTraceLogs } from '../../utils/nav';
+import { useOptionalAuth } from '../../security/AuthContext';
+import { hasPermissions } from '../../security/permissionModel';
 import { TVD_KIND, TVD_KIND_GROUPS, ic, fmtD } from './tvdTokens';
 import WaterfallView, { computeKindHidden, computeDimSets, computeSlowMarks, hoverCardModel } from './WaterfallView';
 import GraphRunView, { GRAPH_ZOOM_DEFAULT } from './GraphRunView';
@@ -47,6 +50,8 @@ export default function TraceDetailDrawer({
   navCanPrev, navCanNext, onNavigateAdjacent,
 }) {
   useI18n();
+  const auth = useOptionalAuth();
+  const canViewLogs = auth ? hasPermissions(auth.user, 'OBS_LOG_READ') : true;
   const [redactUserData, setRedactUserData] = useState(getObsRedactUserData);
   useEffect(() => {
     const onRedact = () => setRedactUserData(getObsRedactUserData());
@@ -510,8 +515,11 @@ export default function TraceDetailDrawer({
 
   if (!visible || !trace || !tvd) return null;
 
+  const traceErr = ['ERROR', 'FAILED', 'ERR'].includes(tvd.statusCode);
   const statusMeta = rootSpan ? {
-    outcome: String(rootSpan.outcome || tvd.statusCode).toUpperCase(),
+    outcome: traceErr && !['ERROR', 'FAILED', 'ERR'].includes(String(rootSpan.outcome || '').toUpperCase())
+      ? tvd.statusCode
+      : String(rootSpan.outcome || tvd.statusCode).toUpperCase(),
   } : { outcome: tvd.statusCode };
   let headChipCls = ['ERROR', 'FAILED', 'ERR'].includes(statusMeta.outcome) ? 'tvd-chip-err'
     : ['WAITING_USER', 'INTERRUPTED', 'REROUTE'].includes(statusMeta.outcome) ? 'warn' : 'ok';
@@ -523,6 +531,9 @@ export default function TraceDetailDrawer({
     headChipLabel = labels[business] || '业务终态缺源';
     headChipCls = business === 'FAILED' ? 'tvd-chip-err' : business === 'COMPLETED' ? 'ok' : 'warn';
   }
+  const techStatus = String(trace.statusCode || '').toUpperCase();
+  const techChipCls = ['ERROR', 'FAILED', 'ERR'].includes(techStatus) ? 'tvd-chip-err'
+    : techStatus === 'OK' ? 'ok' : '';
 
   const traceList = Array.isArray(traces) ? traces : [];
   const navIdx = traceList.findIndex((row) => row && row.traceId === tvd.traceId);
@@ -593,7 +604,14 @@ export default function TraceDetailDrawer({
           {trace.systemKey && <span className="tvd-mono" aria-label={`系统归属：${trace.systemKey}`} title={trace.systemKey}>{trace.systemKey}</span>}
         </div>
         <span className={`tvd-chip ${headChipCls}`} data-testid="tvd-status-chip">{headChipLabel}</span>
-        {trace.businessStatus != null && <span className="tvd-chip" data-testid="tvd-technical-status">技术状态 {trace.statusCode || '未提供'}</span>}
+        {trace.businessStatus != null && (
+          <span
+            className={`tvd-chip${techChipCls ? ` ${techChipCls}` : ''}`}
+            data-testid="tvd-technical-status"
+          >
+            技术状态 {trace.statusCode || '未提供'}
+          </span>
+        )}
         {trace.telemetryCompleteness === 'PARTIAL' && <span className="tvd-chip warn" data-testid="tvd-completeness">部分链路：缺少 {trace.missingParentCount || 0} 个父Span</span>}
         {trace.telemetryCompleteness === 'NOT_PROVEN' && <span className="tvd-chip warn" data-testid="tvd-completeness">遥测完整性未证明</span>}
         <div className="tvd-stats" id="tvd-stats" aria-label="Trace 核心指标">
@@ -612,6 +630,17 @@ export default function TraceDetailDrawer({
           <span className="tvd-chip warn" data-testid="tvd-timing-interval-mismatch">{phrase('首响超过时长区间，计时口径待核')}</span>
         )}
         <div className="tvd-head-actions">
+          {canViewLogs && tvd.traceId && (
+            <button
+              type="button"
+              className="tvd-nav"
+              data-testid="tvd-view-logs"
+              title="查看该 Trace 关联日志"
+              onClick={() => openTraceLogs(tvd.traceId)}
+            >
+              查看日志
+            </button>
+          )}
           <div className="tvd-trace-nav" role="group" aria-label="相邻 Trace">
             <button
               type="button"

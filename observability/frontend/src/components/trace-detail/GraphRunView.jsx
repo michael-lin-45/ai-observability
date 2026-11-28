@@ -9,7 +9,7 @@ import {
   partitionSerialStub, serialStubGroup, serialStubPad, stubGroupRoundTrip, stubSerialPath,
   atomicSatelliteRects, orderAtomicSatellites, atomicSatellitesOf,
   endJoinPathAvoiding, buildReplaySteps, displayDuration, graphOverviewSpan, isLayerEntrySpan,
-  GRAPH_GRID_X0, adjacentVisitHit,
+  GRAPH_GRID_X0, adjacentVisitHit, resolveGraphSystemKey,
 } from './tvdModel';
 
 /**
@@ -595,9 +595,10 @@ export default function GraphRunView({
 /** 节点显示 kind：条件出边节点 → router（金色菱形）；其余用 span kind / 定义缺省 node。 */
 function matchedBusinessRuns(tvd, owner) {
   const graph = owner || graphOverviewSpan(tvd);
+  const ownerSystem = resolveGraphSystemKey(graph, tvd);
   const runId = graph?.graphRunId || graph?.attributes?.['graph.run.id'];
   return (Array.isArray(tvd?.businessRuns) ? tvd.businessRuns : []).filter(run =>
-    run && tvd.systemKey && run.systemKey === tvd.systemKey && graph
+    run && ownerSystem && run.systemKey === ownerSystem && graph
       && (runId ? run.runId === runId : run.definitionRef?.spanId === graph.id));
 }
 

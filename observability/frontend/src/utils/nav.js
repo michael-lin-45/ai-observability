@@ -102,11 +102,23 @@ export function openSessionReplay(sessionId, identity = null) {
   sw(`/session?${params.toString()}`);
 }
 
+/**
+ * 从 Trace 详情下钻到日志查询页，按 traceId 过滤同链路日志。
+ */
+export function openTraceLogs(traceId) {
+  if (!traceId) return;
+  const params = new URLSearchParams();
+  params.set('traceId', traceId);
+  emit('logs:open', { traceId });
+  sw(`/logs?${params.toString()}`);
+}
+
 export default {
   sw,
   itab,
   openTraceDetail,
   openSessionReplay,
+  openTraceLogs,
   registerNavigate,
   on,
   emit,

@@ -1,8 +1,10 @@
 import React from 'react';
-import { render } from '@testing-library/react';
-import { describe, test, expect } from 'vitest';
+import { render, cleanup, fireEvent, act } from '@testing-library/react';
+import { afterEach, describe, test, expect, vi } from 'vitest';
 import GraphRunView from '../GraphRunView';
 import { buildTvdTrace } from '../tvdModel';
+
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 function fixture(runId = 'run-a') {
   return buildTvdTrace({ traceId: 'trace-a', systemKey: 'native-jiuwen', durationMs: 10,
@@ -62,5 +64,126 @@ describe('business edge proof is separate from node observations', () => {
     evidence({ edges: [{ ...edgeProof, evidenceIds: [] }] }),
   ])('nodes alone, foreign identity or empty evidence never prove an edge %#', run => {
     expect(edge(run)).toHaveAttribute('data-edge-state', 'UNKNOWN');
+  });
+});
+
+describe('mixed-system trace resolves owning graph run by span system.key', () => {
+  const productDef = {
+    graph_id: 'bank.product.explain.v1',
+    nodes: [
+      { id: 'start' }, { id: 'extractParams' }, { id: 'paramRouter' },
+      { id: 'askProductName' }, { id: 'select_product' },
+      { id: 'interpret_product' }, { id: 'format_product' }, { id: 'end' },
+    ],
+    edges: [
+      { from: 'start', to: 'extractParams' },
+      { from: 'extractParams', to: 'paramRouter' },
+      { from: 'paramRouter', cond: { SUPPORTED: 'select_product', ASK: 'askProductName' } },
+      { from: 'select_product', to: 'interpret_product' },
+      { from: 'interpret_product', to: 'format_product' },
+      { from: 'format_product', to: 'end' },
+      { from: 'askProductName', to: 'end' },
+    ],
+  };
+  const executed = ['start', 'extractParams', 'paramRouter', 'select_product', 'interpret_product', 'format_product', 'end'];
+  const productEdges = [
+    ['start', 'extractParams'], ['extractParams', 'paramRouter'], ['paramRouter', 'select_product'],
+    ['select_product', 'interpret_product'], ['interpret_product', 'format_product'], ['format_product', 'end'],
+  ];
+
+  function mixedProductTrace(runs) {
+    return buildTvdTrace({
+      traceId: '57582ca5e8c06ada308e3f4eb19e7c5d',
+      systemKey: null,
+      systemKeys: ['mbank-demo', 'mobile-bank-jiuwen-java'],
+      graphDefinition: JSON.stringify(productDef),
+      businessRuns: runs,
+      spanTree: [{
+        spanId: 'wf-root',
+        operationName: 'workflow.input',
+        spanKind: 'OTHER',
+        durationMs: 49825,
+        attributes: { 'system.key': 'mobile-bank-jiuwen-java' },
+        children: [{
+          spanId: 'graph-run-1',
+          parentSpanId: 'wf-root',
+          operationName: 'graph.run',
+          spanKind: 'GRAPH_RUN',
+          graphId: 'bank.product.explain.v1',
+          graphRunId: 'wfrun-product-1',
+          durationMs: 45935,
+          attributes: {
+            'system.key': 'mobile-bank-jiuwen-java',
+            'graph.id': 'bank.product.explain.v1',
+            'graph.run.id': 'wfrun-product-1',
+          },
+          children: executed.map((nodeId, idx) => ({
+            spanId: `node-${idx}`,
+            parentSpanId: 'graph-run-1',
+            operationName: `graph.node.${nodeId}`,
+            spanKind: 'GRAPH_NODE',
+            graphId: 'bank.product.explain.v1',
+            graphRunId: 'wfrun-product-1',
+            nodeId,
+            durationMs: 10,
+            attributes: { 'system.key': 'mobile-bank-jiuwen-java' },
+            children: [],
+          })),
+        }],
+      }],
+      waterfallSpans: [
+        { spanId: 'wf-root', startOffsetMs: 0 },
+        { spanId: 'graph-run-1', startOffsetMs: 100 },
+        ...executed.map((_, idx) => ({ spanId: `node-${idx}`, startOffsetMs: 100 + idx * 10 })),
+      ],
+    });
+  }
+
+  test('renders 6 OBSERVED edges, replays all 6, and marks askProductName unexecuted when trace.systemKey is null', () => {
+    vi.useFakeTimers();
+    const tvd = mixedProductTrace([
+      {
+        runId: 'wfrun-product-1',
+        systemKey: 'mobile-bank-jiuwen-java',
+        executionListComplete: true,
+        nodes: executed.map(nodeId => ({ nodeId, state: 'OBSERVED' })),
+        edges: productEdges.map(([from, to], idx) => ({
+          from, to, state: 'OBSERVED', evidenceIds: [`exec-${idx + 1}`],
+        })),
+        executions: executed.map((nodeId, idx) => ({
+          executionId: `exec-${idx + 1}`, nodeId, stepIndex: idx,
+        })),
+      },
+      {
+        runId: 'wfrun-product-1',
+        systemKey: 'mbank-demo',
+        executionListComplete: false,
+        nodes: [],
+        edges: [{ from: 'paramRouter', to: 'askProductName', state: 'OBSERVED', evidenceIds: ['foreign'] }],
+        executions: [],
+      },
+    ]);
+
+    const view = render(<GraphRunView tvd={tvd} onSelect={() => {}} />);
+    expect(view.container.querySelectorAll('path[data-edge-state="OBSERVED"]')).toHaveLength(6);
+    expect(view.container.querySelector('path[data-from="paramRouter"][data-to="askProductName"]'))
+      .toHaveAttribute('data-edge-state', 'UNKNOWN');
+    const askNode = view.container.querySelector('[data-nodeid="askProductName"]');
+    expect(askNode).toHaveTextContent('未执行');
+    expect(askNode).toHaveAttribute('data-unexecuted');
+    const selectNode = view.container.querySelector('[data-nodeid="select_product"]');
+    expect(selectNode.querySelector('.g-nsub')).toHaveAttribute('title', expect.stringContaining('已观测执行×1'));
+    expect(selectNode.querySelector('title')).toHaveTextContent('exec-4');
+    expect(selectNode.querySelector('title')).toHaveTextContent('执行列表完整');
+
+    fireEvent.click(view.getByTestId('tvd-replay'));
+    const replayed = new Set();
+    for (let i = 0; i < 25; i++) {
+      act(() => { vi.advanceTimersByTime(700); });
+      view.container.querySelectorAll('path[data-edge].runedge').forEach(edge => {
+        replayed.add(`${edge.getAttribute('data-from')}->${edge.getAttribute('data-to')}`);
+      });
+    }
+    expect(replayed).toEqual(new Set(productEdges.map(([from, to]) => `${from}->${to}`)));
   });
 });

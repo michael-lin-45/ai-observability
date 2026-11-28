@@ -421,6 +421,7 @@ function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, s
       nodeId: node.nodeId || null,
       graphId: node.graphId || attributes['graph.id'] || null,
       graphRunId: node.graphRunId || attributes['graph.run.id'] || null,
+      systemKey: node.systemKey || attributes['system.key'] || null,
       grp: null,
       statusCode: String(node.statusCode || node.outcome || 'UNSET').toUpperCase(),
       outcome: String(node.outcome || node.statusCode || 'UNSET').toUpperCase(),
@@ -850,7 +851,7 @@ export function executedNodeSequence(tvd) {
       found.push(sp);
     }
   }
-  found.sort((a, b) => (a.s - b.s) || String(a.id || '').localeCompare(String(b.id || '')));
+  found.sort(compareObservedSpanOrder);
   return found.map((sp) => sp.nodeId);
 }
 
@@ -860,7 +861,7 @@ export function executedNodeVisits(tvd) {
   for (const sp of tvd.spans) {
     if (sp.type === 'node' && sp.nodeId) found.push(sp);
   }
-  found.sort((a, b) => (a.s - b.s) || String(a.id || '').localeCompare(String(b.id || '')));
+  found.sort(compareObservedSpanOrder);
   return found.map((sp) => sp.nodeId);
 }
 
@@ -1228,12 +1229,26 @@ export function displayDuration(span, tvd) {
   return isL0Entry(span) ? l0ProcessingMs(span, tvd) : (span.rawDurationMs ?? span.d ?? 0);
 }
 
+// Source order survives the backend's sub-millisecond ordering when display offsets tie.
+// Never use random span IDs or unconditional L0/L1 ranks to reorder repeated routes.
 function compareObservedSpanOrder(a, b) {
   const byStart = (a.s ?? 0) - (b.s ?? 0);
   if (byStart !== 0) return byStart;
   const aOrder = Number.isFinite(a._ord) ? a._ord : null;
   const bOrder = Number.isFinite(b._ord) ? b._ord : null;
   return aOrder != null && bOrder != null ? aOrder - bOrder : 0;
+}
+
+/**
+ * Resolve the owning systemKey for a specific graph run span. Mixed-system traces
+ * leave tvd.systemKey null, so per-span system metadata binds each run without
+ * letting a single-system trace mismatch or a foreign owner leak in.
+ */
+export function resolveGraphSystemKey(graphSpan, tvd) {
+  const spanSystem = graphSpan?.systemKey || graphSpan?.attributes?.['system.key'] || null;
+  const traceSystem = tvd?.systemKey || null;
+  if (spanSystem && traceSystem && String(spanSystem) !== String(traceSystem)) return null;
+  return spanSystem || traceSystem || null;
 }
 
 /** 定义拓扑左侧前置的层入口，按时间序。09-A 链不要调用。 */
@@ -1323,8 +1338,9 @@ function graphDefinitionForRun(runSpan, tvd, graphId, graphRunId) {
   if (!definitionObject || typeof definitionObject !== 'object' || Array.isArray(definitionObject)) return null;
   const parsed = parseGraphDefinition(typeof raw === 'string' ? raw : JSON.stringify(raw));
   if (!parsed || !graphId || parsed.graphId !== graphId) return null;
+  const ownerSystem = resolveGraphSystemKey(runSpan, tvd);
   if (definitionObject.system != null
-      && (!tvd.systemKey || String(definitionObject.system) !== String(tvd.systemKey))) return null;
+      && (!ownerSystem || String(definitionObject.system) !== String(ownerSystem))) return null;
   const runIdAliases = readStringAliases(definitionObject, ['graphRunId', 'runId', 'graph.run.id']);
   if (!runIdAliases.valid) return null;
   const boundRunId = runIdAliases.value && runIdAliases.value.trim() ? runIdAliases.value : null;
@@ -1406,8 +1422,9 @@ export function selectGraphRunCanvas(tvd, selectedId) {
     childrenOf.get(parent.id).push(span);
   }
   const graphDef = graphDefinitionForRun(runSpan, tvd, graphId, graphRunId);
-  const businessRuns = graphRunId && tvd.systemKey
-    ? (tvd.businessRuns || []).filter((run) => run?.systemKey === tvd.systemKey && run.runId === graphRunId)
+  const ownerSystem = resolveGraphSystemKey(runSpan, tvd);
+  const businessRuns = graphRunId && ownerSystem
+    ? (tvd.businessRuns || []).filter((run) => run?.systemKey === ownerSystem && run.runId === graphRunId)
     : [];
 
   return {
@@ -1521,7 +1538,8 @@ export function buildCompositeSlots(tvd) {
   const anchors = [
     ...layers.map((span) => ({ kind: 'layer', span, s: span.s || 0 })),
     ...runs.map((span) => ({ kind: 'graph', span, s: span.s || 0 })),
-  ].sort((a, b) => compareObservedSpanOrder(a.span, b.span));
+  ].sort((a, b) => compareObservedSpanOrder(a.span, b.span)
+    || ((a.kind === 'layer' ? 0 : 1) - (b.kind === 'layer' ? 0 : 1)));
 
   const slots = [];
   const usedOrphans = new Set();
