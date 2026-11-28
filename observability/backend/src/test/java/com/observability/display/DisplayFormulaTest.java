@@ -61,4 +61,11 @@ class DisplayFormulaTest {
                 "USG-999", Map.of(), 60))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void unknownFunctionCannotPassSaveTimeValidation() {
+        assertThatThrownBy(() -> DisplayFormula.metricIds("UNKNOWN(RUN-003)"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("function");
+    }
 }

@@ -331,7 +331,7 @@ public class SecurityConfig {
                         .hasAuthority(PermissionCodes.OBS_ALERT_WRITE)
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/alerts/**")
                         .hasAuthority(PermissionCodes.OBS_ALERT_WRITE)
-                        .requestMatchers(HttpMethod.GET, "/api/v1/display-config")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/display-config", "/api/v1/display-config/capabilities")
                         .hasAuthority(PermissionCodes.OBS_DISPLAY_CONFIG_READ)
                         .requestMatchers(HttpMethod.PUT, "/api/v1/display-config")
                         .hasAuthority(PermissionCodes.OBS_DISPLAY_CONFIG_WRITE)

@@ -127,6 +127,9 @@ public final class DisplayFormula {
             String ident = parseIdent();
             skipWs();
             if (peek('(')) {
+                if (!Set.of("P50", "P95", "P99").contains(ident)) {
+                    throw new IllegalArgumentException("unknown function: " + ident);
+                }
                 i++;
                 String metricId = parseIdent();
                 skipWs();
