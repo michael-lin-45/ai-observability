@@ -62,7 +62,7 @@ export default function InspectorPanel({
     return (
       <aside className="tvd-detail" id="tvd-detail" data-testid="tvd-detail">
         <div className="tvd-empty" data-testid="tvd-detail-empty">
-          未选中对象——点击左侧行或图节点查看详情
+          {phrase('未选中对象——点击左侧行或图节点查看详情')}
         </div>
       </aside>
     );
@@ -91,7 +91,7 @@ export default function InspectorPanel({
       <div className="tvd-dhead">
         <div className="tvd-dtitle" data-testid="tvd-dtitle">
           <span className="tvd-kbadge" title={k.en} style={{ '--kind': k.c, '--kind-ink': k.ink, '--kind-rgb': k.rgb }}>
-            {k.label}
+            {phrase(k.label)}
           </span>
           {' '}
           {shown.name}
@@ -100,7 +100,7 @@ export default function InspectorPanel({
           <span className="tvd-tag" data-testid="tvd-span-id">{shown.id}</span>
           <span className={`tvd-chip ${chip.cls}`}>
             <span dangerouslySetInnerHTML={ic('check')} />
-            {chip.label}
+            {phrase(chip.label)}
           </span>
           <span className="tvd-tag">
             <span dangerouslySetInnerHTML={ic('clock')} />
@@ -116,9 +116,9 @@ export default function InspectorPanel({
               className="tvd-tag tvd-clock-skew"
               data-testid="tvd-clock-skew"
               title={shown.clockSkewReason}
-              aria-label={`时钟疑似偏移：${shown.clockSkewReason}`}
+              aria-label={`${phrase('时钟疑似偏移')}：${shown.clockSkewReason}`}
             >
-              时钟疑似偏移
+              {phrase('时钟疑似偏移')}
             </span>
           )}
           {isOverview && wallStart && (
@@ -127,7 +127,7 @@ export default function InspectorPanel({
           {isOverview && wallEnd && tvd.totalDurationMs != null && (
             <span className="tvd-tag" data-testid="tvd-wall-end">{phrase('Trace 结束')} {wallEnd}</span>
           )}
-          {!isRoot && !isOverview && <span className="tvd-tag">起点 +{fmtD(shown.s || 0)}</span>}
+          {!isRoot && !isOverview && <span className="tvd-tag">{phrase('起点 +')}{fmtD(shown.s || 0)}</span>}
           {!isOverview && shown.model && <span className="tvd-tag">{shown.model}</span>}
           {!isOverview && shown.tok && (
             <span className="tvd-tag">
@@ -135,33 +135,33 @@ export default function InspectorPanel({
                 value={shown.tok.every(v => v != null) ? shown.tok[0] + shown.tok[1] : null} format={fmtInt} />
             </span>
           )}
-          {!isOverview && shown.stream && shown.ttft != null && <span className="tvd-tag">首 token {fmtD(shown.ttft)}</span>}
+          {!isOverview && shown.stream && shown.ttft != null && <span className="tvd-tag">{phrase('首 token')} {fmtD(shown.ttft)}</span>}
           {!isOverview && shown.nodeId && <span className="tvd-tag">node_id={shown.nodeId}</span>}
-          {!isOverview && shown.loopCount > 1 && <span className="tvd-tag">循环组 ×{shown.loopCount}</span>}
+          {!isOverview && shown.loopCount > 1 && <span className="tvd-tag">{phrase('循环组 ×')}{shown.loopCount}</span>}
           {isOverview && (
             <>
               <span className="tvd-tag" data-testid="tvd-run-id">Run {(tvd.traceId || shown.id || '').slice(0, 8)}</span>
-              <span className="tvd-tag" data-testid="tvd-graph-source">{tvd.graphDef ? '图定义快照' : '业务步骤链'}</span>
+              <span className="tvd-tag" data-testid="tvd-graph-source">{tvd.graphDef ? phrase('图定义快照') : phrase('业务步骤链')}</span>
             </>
           )}
         </div>
         <div className="tvd-dactions">
           {showLocate !== false && (
             <button className="tvd-dbtn" id="tvd-dloc" type="button" onClick={onLocate} data-testid="tvd-dloc">
-              在瀑布中定位
+              {phrase('在瀑布中定位')}
             </button>
           )}
         </div>
       </div>
 
       {showRtabs && (
-        <div className="tvd-rtabs" role="tablist" aria-label="轮次切换" data-testid="tvd-rtabs">
+        <div className="tvd-rtabs" role="tablist" aria-label={phrase('轮次切换')} data-testid="tvd-rtabs">
           <button
             type="button"
             className={`tvd-rtab${curRound === 0 ? ' on' : ''}`}
             onClick={() => onRoundChange(0)}
           >
-            全部
+            {phrase('全部')}
           </button>
           {roundMembers.map((m, i) => (
             <button
@@ -175,13 +175,13 @@ export default function InspectorPanel({
           ))}
           {curRound > 0 && roundMembers[curRound - 1] && (
             <span className="tvd-rsum">
-              #{curRound} · {fmtD(displayDuration(roundMembers[curRound - 1], tvd))} · 起点 +{fmtD(roundMembers[curRound - 1].s || 0)}
+              #{curRound} · {fmtD(displayDuration(roundMembers[curRound - 1], tvd))}{phrase(' · 起点 +')}{fmtD(roundMembers[curRound - 1].s || 0)}
             </span>
           )}
         </div>
       )}
 
-      <div className="tvd-dtabs" role="tablist" aria-label="Span 详情页签">
+      <div className="tvd-dtabs" role="tablist" aria-label={phrase('Span 详情页签')}>
         {TABS.map((t) => (
           <button
             key={t.key}
@@ -193,7 +193,7 @@ export default function InspectorPanel({
             onClick={() => onTabChange(t.key)}
             data-testid={`tvd-dtab-${t.key}`}
           >
-            {t.label}
+            {phrase(t.label)}
           </button>
         ))}
       </div>
@@ -241,10 +241,10 @@ function IoTab({ tvd, span, isRoot, isOverview, tone, onOpenReader }) {
       <div>
         {deterministic && (
           <div className="tvd-empty" data-testid="tvd-io-deterministic">
-            确定性路由（关键词命中），本层无 LLM 调用。
+            {phrase('确定性路由（关键词命中），本层无 LLM 调用。')}
           </div>
         )}
-        <div className="tvd-empty">{ioEmptyReason(span, tone)}</div>
+        <div className="tvd-empty">{phrase(ioEmptyReason(span, tone))}</div>
       </div>
     );
   }
@@ -264,21 +264,21 @@ function IoTab({ tvd, span, isRoot, isOverview, tone, onOpenReader }) {
       {io.valueStatus && (
         <div className="tvd-io-note" data-testid={`tvd-io-format-${tone}`} role="status">
           {io.valueStatus === 'PARSED'
-            ? `消息格式：${io.valueFormat} · 已解析（受治理投影）`
+            ? phrase('消息格式：{0} · 已解析（受治理投影）', [io.valueFormat])
             : io.valueStatus === 'UNDECLARED'
-              ? '消息格式：UNDECLARED · 来源格式未声明，沿用通用展示'
-              : `消息格式：${io.valueStatus} · 未解析，保留受治理原文`}
+              ? phrase('消息格式：UNDECLARED · 来源格式未声明，沿用通用展示')
+              : phrase('消息格式：{0} · 未解析，保留受治理原文', [io.valueStatus])}
         </div>
       )}
       { (isRoot || isOverview) && (
         <div className="tvd-sect">
-          {tone === 'in' ? '业务原始输入' : '业务最终输出'}
+          {tone === 'in' ? phrase('业务原始输入') : phrase('业务最终输出')}
         </div>
       )}
 
       {deterministic && (
         <div className="tvd-empty" data-testid="tvd-io-deterministic" style={{ marginBottom: 8 }}>
-          确定性路由（关键词命中），本层无 LLM 调用。
+          {phrase('确定性路由（关键词命中），本层无 LLM 调用。')}
         </div>
       )}
       {ragIo ? (
@@ -288,7 +288,7 @@ function IoTab({ tvd, span, isRoot, isOverview, tone, onOpenReader }) {
           {msgs.system.length > 0 && (
             <MsgSection
               testid="tvd-io-system"
-              title={`SYSTEM 系统提示词（${msgs.system.length} 条）`}
+              title={phrase('SYSTEM 系统提示词（{0} 条）', [msgs.system.length])}
               messages={msgs.system}
               onOpenReader={onOpenReader}
             />
@@ -299,7 +299,7 @@ function IoTab({ tvd, span, isRoot, isOverview, tone, onOpenReader }) {
           {msgs.current.length > 0 && (
             <MsgSection
               testid="tvd-io-current"
-              title="当前输入（USER）"
+              title={phrase('当前输入（USER）')}
               messages={msgs.current}
               onOpenReader={onOpenReader}
             />
@@ -317,14 +317,14 @@ function IoTab({ tvd, span, isRoot, isOverview, tone, onOpenReader }) {
 
       {tone === 'out' && span.stream && span.ttft != null && (
         <div className="tvd-sec">
-          <div className="tvd-sect">流式指标</div>
+          <div className="tvd-sect">{phrase('流式指标')}</div>
           <div className="tvd-statgrid" data-testid="tvd-stream-metrics">
             <div className="tvd-stat">
-              <div className="k">模型首 token</div>
+              <div className="k">{phrase('模型首 token')}</div>
               <div className="v" style={{ color: '#d46b08' }}>{fmtD(span.ttft)}</div>
             </div>
             <div className="tvd-stat">
-              <div className="k">生成时长</div>
+              <div className="k">{phrase('生成时长')}</div>
               <div className="v">{fmtD(displayDuration(span, tvd))}</div>
             </div>
           </div>
@@ -333,13 +333,13 @@ function IoTab({ tvd, span, isRoot, isOverview, tone, onOpenReader }) {
 
       {io.truncated && (
         <div className="tvd-mtag" style={{ margin: '0 10px 8px', display: 'inline-block' }}>
-          已截断，共 {fmtInt(io.total)} 字符
+          {phrase('已截断，共 ')}{fmtInt(io.total)}{phrase(' 字符')}
         </div>
       )}
       {redactOn && !IO_RAW_ENABLED && (
-        <div className="tvd-rawreserve" title="查询侧脱敏生效中">
+        <div className="tvd-rawreserve" title={phrase('查询侧脱敏生效中')}>
           <span dangerouslySetInnerHTML={ic('eye')} />
-          <span>显示原文 · 未启用（查询侧脱敏生效中）</span>
+          <span>{phrase('显示原文 · 未启用（查询侧脱敏生效中）')}</span>
         </div>
       )}
     </div>
@@ -380,7 +380,7 @@ function RagIoCards({ rag, tone, onOpenReader }) {
           doc.name || null,
           doc.id ? `id=${doc.id}` : null,
         ].filter(Boolean);
-        const body = doc.content || '（无正文）';
+        const body = doc.content || phrase('（无正文）');
         return (
           <MessageCard
             key={doc.n}
@@ -411,16 +411,16 @@ function ContextTurnsSection({ history, onOpenReader }) {
   const turns = pairContextTurns(history);
   const openTable = () => onOpenReader({
     kind: 'table',
-    title: `历史对话（${turns.length} 轮）`,
+    title: phrase('历史对话（{0} 轮）', [turns.length]),
     turns,
   });
   return (
     <div data-testid="tvd-io-context">
       <div className="tvd-sect tvd-ctx-head">
-        <span>{`历史对话（USER / ASSISTANT，${turns.length} 轮）`}</span>
+        <span>{phrase('历史对话（USER / ASSISTANT，{0} 轮）', [turns.length])}</span>
         {turns.length > 0 && (
           <button className="tvd-read" type="button" data-testid="tvd-io-context-read" onClick={openTable}>
-            全屏查看
+            {phrase('全屏查看')}
           </button>
         )}
       </div>
@@ -428,15 +428,15 @@ function ContextTurnsSection({ history, onOpenReader }) {
         <table className="tvd-ctx-turns" data-testid="tvd-io-context-turns">
           <thead>
             <tr>
-              <th>轮次</th>
-              <th>问</th>
-              <th>答</th>
+              <th>{phrase('轮次')}</th>
+              <th>{phrase('问')}</th>
+              <th>{phrase('答')}</th>
             </tr>
           </thead>
           <tbody>
             {turns.map((t) => (
               <tr key={t.n}>
-                <td className="tvd-ctx-n">第 {t.n} 轮</td>
+                <td className="tvd-ctx-n">{phrase('第 ')}{t.n}{phrase(' 轮')}</td>
                 <td><ContextCell text={t.q ? t.q.text : ''} /></td>
                 <td><ContextCell text={t.a ? t.a.text : ''} /></td>
               </tr>
@@ -464,12 +464,12 @@ function MessageCard({ text, role, roleLabel, onOpenReader, readTestId }) {
   return (
     <div className="tvd-msg">
       <div className="tvd-msgh">
-        <span className={`tvd-role ${role}`}>{label}</span>
-        {getObsRedactUserData() && <span className="tvd-mtag">已脱敏</span>}
-        <span className="tvd-mtag">{text.length} 字</span>
+        <span className={`tvd-role ${role}`}>{phrase(label)}</span>
+        {getObsRedactUserData() && <span className="tvd-mtag">{phrase('已脱敏')}</span>}
+        <span className="tvd-mtag">{text.length}{phrase(' 字')}</span>
         <CopyButton text={text} />
         <button className="tvd-read" type="button" onClick={() => onOpenReader(text)} data-testid={readTestId}>
-          全屏查看
+          {phrase('全屏查看')}
         </button>
       </div>
       <div className="tvd-msgc" data-testid="tvd-msgc">{text}</div>
@@ -502,7 +502,7 @@ function CopyButton({ text, label = '复制' }) {
   };
   return (
     <button className="tvd-read" type="button" onClick={onCopy} data-copied={done || undefined}>
-      {done ? '已复制' : label}
+      {done ? phrase('已复制') : phrase(label)}
     </button>
   );
 }
@@ -529,42 +529,42 @@ function MetricsTab({ tvd, span, isOverview, childrenList }) {
 
   return (
     <div className="tvd-sec" data-testid="tvd-tab-mt">
-      <div className="tvd-sect">时间分解</div>
+      <div className="tvd-sect">{phrase('时间分解')}</div>
       {!negative && <div className="tvd-tbreak" data-testid="tvd-tbreak">
-        <i style={{ width: `${(selfMs / total) * 100}%`, background: k.c }} title={`自身执行 ${fmtD(selfMs)}`} />
-        <i style={{ width: `${(childSum / total) * 100}%`, background: '#e5e5e5' }} title={`子级调用 ${fmtD(childSum)}`} />
+        <i style={{ width: `${(selfMs / total) * 100}%`, background: k.c }} title={phrase('自身执行 {0}', [fmtD(selfMs)])} />
+        <i style={{ width: `${(childSum / total) * 100}%`, background: '#e5e5e5' }} title={phrase('子级调用 {0}', [fmtD(childSum)])} />
       </div>}
       <span style={{ fontFamily: 'var(--tvd-font-mono)', fontSize: 11.5, color: 'rgba(0,0,0,.55)' }} data-testid="tvd-tbreak-text">
-        {negative ? `时钟偏移：原始时长 ${fmtD(displayDuration(span, tvd))}，时间分解不可用` : <>
-          {isOverview ? '' : `起点偏移 +${fmtD(span.s || 0)}（相对 Trace 起点，不计入本段时长）｜ `}
-          自身 <b style={{ color: k.c }}>{fmtD(selfMs)}</b> ｜ 子级 {fmtD(childSum)}
+        {negative ? `${phrase('时钟偏移：原始时长')} ${fmtD(displayDuration(span, tvd))}${phrase('，时间分解不可用')}` : <>
+          {isOverview ? '' : phrase('起点偏移 +{0}（相对 Trace 起点，不计入本段时长）｜ ', [fmtD(span.s || 0)])}
+          {phrase('自身 ')}<b style={{ color: k.c }}>{fmtD(selfMs)}</b>{phrase(' ｜ 子级 ')}{fmtD(childSum)}
         </>}
       </span>
 
       <div style={{ marginTop: 14 }}>
-        <div className="tvd-sect">Token 用量</div>
+        <div className="tvd-sect">{phrase('Token 用量')}</div>
         {tokenApplicable ? (
           <table className="tvd-kvt" data-testid="tvd-token-table">
             <tbody>
               <tr>
-                <td>输入 tokens</td>
+                <td>{phrase('输入 tokens')}</td>
                 <td style={{ fontFamily: 'var(--tvd-font-mono)' }} data-testid={isOverview ? 'tvd-root-tokens' : undefined}>
                   <EvidenceValue field="trace.tokenInput" value={tokIn} evidence={tvd.fieldEvidence?.tokens} format={fmtInt} />
                   {tokCache > 0 && (
-                    <span style={{ color: '#d48806' }}>{` (缓存命中 ${fmtInt(tokCache)})`}</span>
+                    <span style={{ color: '#d48806' }}>{phrase(' (缓存命中 {0})', [fmtInt(tokCache)])}</span>
                   )}
                 </td>
               </tr>
               <tr>
-                <td>输出 tokens</td>
+                <td>{phrase('输出 tokens')}</td>
                 <td style={{ fontFamily: 'var(--tvd-font-mono)' }}><EvidenceValue field="trace.tokenOutput" value={tokOut} evidence={tvd.fieldEvidence?.tokens} format={fmtInt} /></td>
               </tr>
               <tr>
-                <td>总 tokens</td>
+                <td>{phrase('总 tokens')}</td>
                 <td style={{ fontFamily: 'var(--tvd-font-mono)' }}><EvidenceValue field="trace.tokenTotal" value={tokIn != null && tokOut != null ? tokIn + tokOut : null} evidence={tvd.fieldEvidence?.tokens} format={fmtInt} /></td>
               </tr>
               <tr>
-                <td>成本</td>
+                <td>{phrase('成本')}</td>
                 <td style={{ fontFamily: 'var(--tvd-font-mono)' }}><EvidenceValue field="trace.cost" value={null} missingState="NOT_IMPLEMENTED" reason="PRICING_NOT_IMPLEMENTED" /></td>
               </tr>
             </tbody>
@@ -573,21 +573,21 @@ function MetricsTab({ tvd, span, isOverview, childrenList }) {
           <table className="tvd-kvt" data-testid="tvd-token-table">
             <tbody>
               <tr>
-                <td>输入 tokens</td>
+                <td>{phrase('输入 tokens')}</td>
                 <td style={{ fontFamily: 'var(--tvd-font-mono)', color: 'var(--tvd-text-3)' }}>—</td>
               </tr>
               <tr>
-                <td>输出 tokens</td>
+                <td>{phrase('输出 tokens')}</td>
                 <td style={{ fontFamily: 'var(--tvd-font-mono)', color: 'var(--tvd-text-3)' }}>—</td>
               </tr>
               <tr>
-                <td>总 tokens</td>
+                <td>{phrase('总 tokens')}</td>
                 <td style={{ fontFamily: 'var(--tvd-font-mono)', color: 'var(--tvd-text-3)' }}>—</td>
               </tr>
               <tr>
-                <td>说明</td>
+                <td>{phrase('说明')}</td>
                 <td style={{ color: 'var(--tvd-text-3)' }} data-testid="tvd-token-na">
-                  {isRerank ? 'N/A（本地元数据精排，不调用生成/嵌入模型，无 token 用量）' : 'N/A（该节点不涉及模型调用，无 token 用量）'}
+                  {isRerank ? phrase('N/A（本地元数据精排，不调用生成/嵌入模型，无 token 用量）') : phrase('N/A（该节点不涉及模型调用，无 token 用量）')}
                 </td>
               </tr>
             </tbody>
@@ -595,7 +595,7 @@ function MetricsTab({ tvd, span, isOverview, childrenList }) {
         )}
         {(span.type === 'llm' || span.stream) && (
           <p style={{ fontSize: 11, color: 'var(--tvd-text-3)', marginTop: 5 }} data-testid="tvd-mt-ttft">
-            模型首 token（RUN-004 口径）：<span style={{ fontFamily: 'var(--tvd-font-mono)' }}><EvidenceValue
+            {phrase('模型首 token（RUN-004 口径）：')}<span style={{ fontFamily: 'var(--tvd-font-mono)' }}><EvidenceValue
               field="trace.ttft" value={span.ttft} evidence={tvd.fieldEvidence?.ttft} format={fmtD} /></span>
           </p>
         )}
@@ -702,7 +702,7 @@ function AttrsTab({ span, isRoot, isOverview, tvd }) {
           </summary>
           <table className="tvd-attribute-table">
             <thead>
-              <tr><th>属性键</th><th>值</th><th>复制</th></tr>
+              <tr><th>{phrase('属性键')}</th><th>{phrase('值')}</th><th>{phrase('复制')}</th></tr>
             </thead>
             <tbody>
               {kvs.map(([key, value]) => (
@@ -732,7 +732,7 @@ function CopyAttrButton({ text }) {
         setTimeout(() => setDone(false), 900);
       }}
     >
-      {done ? '已复制' : '复制'}
+      {done ? phrase('已复制') : phrase('复制')}
     </button>
   );
 }
@@ -740,18 +740,18 @@ function CopyAttrButton({ text }) {
 /** 事件页签（§6.2 ev）：由 span 数据派生的生命周期事件，时间正序。 */
 function EventsTab({ span, tvd }) {
   const events = [];
-  events.push({ t: span.s || 0, kind: 'START', text: `Span 开始 · ${span.name}` });
+  events.push({ t: span.s || 0, kind: 'START', text: phrase('Span 开始 · {0}', [span.name]) });
   if (span.stream && span.ttft != null) {
-    events.push({ t: (span.s || 0) + span.ttft, kind: 'FIRST_CHUNK', text: `模型首 token · ${fmtD(span.ttft)}` });
+    events.push({ t: (span.s || 0) + span.ttft, kind: 'FIRST_CHUNK', text: phrase('模型首 token · {0}', [fmtD(span.ttft)]) });
   }
-  if (span.err) events.push({ t: (span.s || 0) + span.d, kind: 'ERROR', text: 'Span 异常结束' });
-  events.push({ t: (span.s || 0) + (span.rawDurationMs ?? span.d), kind: 'END', text: `Span 结束 · 时长 ${fmtD(span.rawDurationMs ?? span.d)}` });
+  if (span.err) events.push({ t: (span.s || 0) + span.d, kind: 'ERROR', text: phrase('Span 异常结束') });
+  events.push({ t: (span.s || 0) + (span.rawDurationMs ?? span.d), kind: 'END', text: phrase('Span 结束 · 时长 {0}', [fmtD(span.rawDurationMs ?? span.d)]) });
   events.sort((a, b) => a.t - b.t);
 
   return (
     <table className="tvd-evtbl" data-testid="tvd-tab-ev">
       <thead>
-        <tr><th>时间点</th><th>事件</th><th>说明</th></tr>
+        <tr><th>{phrase('时间点')}</th><th>{phrase('事件')}</th><th>{phrase('说明')}</th></tr>
       </thead>
       <tbody>
         {events.map((e, i) => (
@@ -1026,7 +1026,7 @@ function ProcessTab({ tvd, span }) {
   if (!evidence) {
     return (
       <div className="tvd-empty" data-testid="tvd-process-unrequested">
-        本次详情未请求推理过程（includeProcess=false）
+        {phrase('本次详情未请求推理过程（includeProcess=false）')}
       </div>
     );
   }

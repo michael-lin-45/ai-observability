@@ -1,5 +1,7 @@
 import React from 'react';
 import Card from 'antd/es/card';
+import { useI18n } from '../i18n/I18nProvider';
+import { phrase } from '../i18n/phrases';
 
 /**
  * InsightReferenceSection — 「仅历史参考」分区（P2-3 从 `AgentPerfTab.ReferenceSection` 抽出）。
@@ -36,17 +38,18 @@ export default function InsightReferenceSection({
   references,
   title = '仅历史参考（越阈但已过新鲜度 SLA）',
 }) {
+  useI18n();
   const rows = Array.isArray(references) ? references : [];
   return (
     <Card
       data-testid={`${testIdPrefix}-references`}
       data-count={rows.length}
-      title={<span className="ix-card__title">{title}</span>}
+      title={<span className="ix-card__title">{phrase(title)}</span>}
       styles={{ body: { padding: 14 } }}
     >
       {rows.length === 0 ? (
         <div className="ix-note" data-testid={`${testIdPrefix}-references-empty`}>
-          本窗没有越阈的历史参考项。
+          {phrase('本窗没有越阈的历史参考项。')}
         </div>
       ) : (
         <>
@@ -55,7 +58,7 @@ export default function InsightReferenceSection({
             data-testid={`${testIdPrefix}-reference-warning`}
             style={{ marginBottom: 8 }}
           >
-            已超出新鲜度 SLA，不得作为当前告警，也不得据此处置。
+            {phrase('已超出新鲜度 SLA，不得作为当前告警，也不得据此处置。')}
           </div>
           <div className="ix-rows">
             {rows.map((reference) => (
@@ -72,14 +75,14 @@ export default function InsightReferenceSection({
                   <span className="ix-row__name">{reference.displayName}</span>
                   <span className="ix-row__badge">（{reference.metricId}）</span>
                   <span className="ix-row__badge">
-                    {reference.ageText} · 当时 {reference.thresholdStatus} · 参考档{' '}
+                    {reference.ageText} · {phrase('当时')} {reference.thresholdStatus} · {phrase('参考档')}{' '}
                     {reference.referenceSeverity}
                   </span>
                 </div>
                 {/* 结论行：本行唯一的正文，给最实的字色 */}
                 <div className="ix-row__body">{reference.conclusion}</div>
                 {/* 脚注：责任域 —— 要能查到，不是要读到 */}
-                <div className="ix-row__foot">责任域 {reference.ownerDomain || '—'}</div>
+                <div className="ix-row__foot">{phrase('责任域')} {reference.ownerDomain || '—'}</div>
               </div>
             ))}
           </div>

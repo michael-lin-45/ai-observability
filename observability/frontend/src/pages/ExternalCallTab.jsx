@@ -11,6 +11,8 @@ import InsightReferenceSection from '../components/InsightReferenceSection';
 import InsightSliceTable, { sliceColumns } from '../components/InsightSliceTable';
 import { InsightSliceKpiCard, InsightWaitingCard } from '../components/InsightSliceCard';
 import { Panel } from '../components/insightPresentation';
+import { useI18n } from '../i18n/I18nProvider';
+import { phrase } from '../i18n/phrases';
 
 /**
  * ExternalCallTab — 外部调用 TAB（P2-7：迁移到统一受治理快照）。
@@ -31,6 +33,7 @@ import { Panel } from '../components/insightPresentation';
  *   检索质量（QLT-011）三组**各自成组**，不把「请求数」与「耗时」拼进同一分母。
  */
 function ExternalCallTab() {
+  useI18n();
   const snapshot = useInsightSnapshot();
   const { loading, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('external');
 
@@ -111,7 +114,7 @@ function ExternalCallTab() {
       .map((id) => rowsById.get(id))
       .filter(Boolean);
     if (rows.length === 0) {
-      return '目录中未找到 AGT-016 / AGT-017 / AGT-018，无法确认其状态。';
+      return phrase('目录中未找到 AGT-016 / AGT-017 / AGT-018，无法确认其状态。');
     }
     const states = rows.map((row) => `${row.metricId} ${row.queryStatus}`).join('、');
     const reason = rows.find((row) => row.reason)?.reason;
@@ -133,14 +136,14 @@ function ExternalCallTab() {
           data-testid="external-error"
           type="error"
           showIcon
-          message="外部调用未取到数据"
+          message={phrase('外部调用未取到数据')}
           description={
             <>
               <div>{error}</div>
               {/* ★「没拿到数」不得被读成「确实没有外部调用」 */}
-              <div style={{ marginTop: 4 }}>此为「没拿到数」，不代表「本窗没有外部调用」。</div>
+              <div style={{ marginTop: 4 }}>{phrase('此为「没拿到数」，不代表「本窗没有外部调用」。')}</div>
               <Button size="small" style={{ marginTop: 8 }} onClick={refreshAll}>
-                重试
+                {phrase('重试')}
               </Button>
             </>
           }
@@ -152,8 +155,8 @@ function ExternalCallTab() {
           data-testid="external-window-mismatch"
           type="warning"
           showIcon
-          message="本 TAB 与页头摘要条不在同一时间窗"
-          description="刚跨过 5 分钟窗口边界。点右上角刷新可对齐；对齐前不要把两处的数字放在一起比较。"
+          message={phrase('本 TAB 与页头摘要条不在同一时间窗')}
+          description={phrase('刚跨过 5 分钟窗口边界。点右上角刷新可对齐；对齐前不要把两处的数字放在一起比较。')}
         />
       )}
 
@@ -162,8 +165,8 @@ function ExternalCallTab() {
           data-testid="external-stale-banner"
           type="warning"
           showIcon
-          message="本窗全部外部调用指标均已超出新鲜度 SLA，仅作历史参考"
-          description="下列数字不是当前时刻的调用情况，不得据此判定外部依赖健康。"
+          message={phrase('本窗全部外部调用指标均已超出新鲜度 SLA，仅作历史参考')}
+          description={phrase('下列数字不是当前时刻的调用情况，不得据此判定外部依赖健康。')}
         />
       )}
 
@@ -204,7 +207,7 @@ function ExternalCallTab() {
             <Panel key={group.key} title={group.title} dense>
               {/* 分组的「口径规矩」是伴生说明，不是标题 —— 下沉到卡体首行（§10.7.1 #2） */}
               <div className="ix-stack ix-stack--tight">
-                <div className="ix-note">{group.note}</div>
+                <div className="ix-note">{phrase(group.note)}</div>
                 <InsightSliceTable
                   testId={`external-group-${group.key}`}
                   rows={group.rows}
@@ -225,7 +228,7 @@ function ExternalCallTab() {
             />
             {missing.length > 0 && (
               <div data-testid="external-ranking-missing" className="ix-note ix-note--warn">
-                目录中未找到：{missing.join('、')}（这是「目录没有这一项」，不是「这一项没数据」）。
+                {phrase('目录中未找到：{0}（这是「目录没有这一项」，不是「这一项没数据」）。', [missing.join('、')])}
               </div>
             )}
           </div>
@@ -279,7 +282,7 @@ const METRIC_COLUMN = {
   title: '来源',
   key: 'source',
   render: (_, row) => (
-    <span style={{ fontSize: 12, fontWeight: 500 }}>{SOURCE_LABEL[row.metricId] || '其它'}</span>
+    <span style={{ fontSize: 12, fontWeight: 500 }}>{phrase(SOURCE_LABEL[row.metricId] || '其它')}</span>
   ),
 };
 

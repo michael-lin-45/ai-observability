@@ -1,7 +1,11 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import DisplayConfigPage from '../DisplayConfigPage';
+import { setActiveLocale } from '../../../i18n/locale';
+import { metricPresentationResources } from '../../../i18n/metricPresentation';
+
+afterEach(() => setActiveLocale('zh-CN'));
 
 const { fetchMetricCatalog, save } = vi.hoisted(() => ({
   fetchMetricCatalog: vi.fn(),
@@ -53,6 +57,26 @@ beforeEach(() => {
   fetchMetricCatalog.mockResolvedValue({ metrics: CATALOG });
 });
 
+test('English monitor settings translate catalog rows and filter labels without saving configuration', async () => {
+  const row = metricPresentationResources.metrics['USG-001'];
+  const entry = { ...CATALOG[0], displayName: row.displayNameZh, subDimension: row.subDimensionZh };
+  fetchMetricCatalog.mockResolvedValue({ metrics: [entry] });
+  setActiveLocale('en-US');
+  const before = JSON.stringify(CONFIG);
+  render(<DisplayConfigPage />);
+  fireEvent.click(await screen.findByRole('tab', { name: 'Metric catalog' }));
+  const panel = within(screen.getByRole('tabpanel', { name: 'Metric catalog' }));
+  expect(await panel.findByText('Agent visitors (UV)')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'All dimensions', exact: true })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'All statuses', exact: true })).toBeTruthy();
+  expect(screen.getByText('Usage and interaction', { exact: true })).toBeTruthy();
+  expect(screen.getByText('Visits and activation', { exact: true })).toBeTruthy();
+  fireEvent.change(screen.getByPlaceholderText('Search ID or name'), { target: { value: 'Agent visitors' } });
+  expect(panel.getByText('Agent visitors (UV)')).toBeTruthy();
+  expect(JSON.stringify(CONFIG)).toBe(before);
+  expect(save).not.toHaveBeenCalled();
+});
+
 describe('dashboard diagnosis scope copy', () => {
   test('names the zones the diagnosis strip really scans and never advertises a fixed A–E range', async () => {
     // E 区隐藏后，真实扫描范围只有 A；文案若写死 A–E 就是在骗人。
@@ -68,7 +92,7 @@ describe('dashboard diagnosis scope copy', () => {
     render(<DisplayConfigPage />);
 
     expect(await screen.findByText(
-      '诊断摘要只读取未隐藏展示区（A）的主/副指标，本条仅可显示或隐藏。',
+      '诊断摘要只读取未隐藏展示区（A）的主/副指标；可配置名称与显隐，判定规则由系统维护。',
     )).toBeTruthy();
     expect(screen.getAllByText('扫描未隐藏展示区（A）').length).toBeGreaterThan(0);
     expect(screen.queryByText(/A–E/)).toBeNull();
@@ -86,7 +110,7 @@ describe('dashboard diagnosis scope copy', () => {
     render(<DisplayConfigPage />);
 
     expect(await screen.findByText(
-      '诊断摘要只读取未隐藏展示区的主/副指标，本条仅可显示或隐藏。',
+      '诊断摘要只读取未隐藏展示区的主/副指标；可配置名称与显隐，判定规则由系统维护。',
     )).toBeTruthy();
   });
 });
@@ -107,46 +131,41 @@ describe('dashboard ordering controls', () => {
       screen.getByTestId('dashboard-card-a-uv'),
     ) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole('button', { name: '下移指标 访问用户量' })).toBeDisabled();
-    expect(screen.getByTestId('dashboard-secondary-label-a-uv-0').value ||
-      screen.getByTestId('dashboard-secondary-label-a-uv-0').getAttribute('value'))
-      .toBe('提问次数');
+    expect(screen.getByTestId('dashboard-card-a-uv')).toHaveTextContent('提问次数');
   });
 
-  test('keeps secondary short labels independent from the formula', async () => {
+  test('keeps bilingual aliases independent from the advanced expression in the card modal', async () => {
     render(<DisplayConfigPage />);
-    const label = await screen.findByTestId('dashboard-secondary-label-a-uv-0');
-    fireEvent.change(screen.getByTestId('dashboard-secondary-expr-a-uv-0'), { target: { value: 'USG-017' } });
-    fireEvent.change(label, { target: { value: '人均提问' } });
-    expect(screen.getByTestId('dashboard-secondary-label-a-uv-0')).toHaveValue('人均提问');
-    expect(screen.getByTestId('dashboard-secondary-expr-a-uv-0')).toHaveValue('USG-017');
+    fireEvent.click(await screen.findByTestId('edit-card-a-uv'));
+    fireEvent.change(screen.getByTestId('secondary-0-expr'), { target: { value: 'USG-017' } });
+    fireEvent.change(screen.getByTestId('secondary-0-alias-zh'), { target: { value: '人均提问' } });
+    expect(screen.getByTestId('secondary-0-alias-zh')).toHaveValue('人均提问');
+    expect(screen.getByTestId('secondary-0-expr')).toHaveValue('USG-017');
+    expect(screen.getByTestId('secondary-0-alias-en')).toBeTruthy();
   });
 });
 
-// Q4：主指标 label 过去只有 secondary 能编辑，primary 的 label 是改不到的死配置。
-describe('dashboard primary label control', () => {
-  test('lets the operator edit the primary short label independently from the formula', async () => {
+describe('unified primary alias', () => {
+  test('retains the configured title in one alias input while the expression is changed', async () => {
     render(<DisplayConfigPage />);
-    const label = await screen.findByTestId('dashboard-primary-label-a-uv');
-    fireEvent.change(label, { target: { value: 'UV' } });
-    expect(screen.getByTestId('dashboard-primary-label-a-uv')).toHaveValue('UV');
-
-    fireEvent.change(
-      screen.getAllByPlaceholderText('主指标公式，如 P95(RUN-003)')[0],
-      { target: { value: 'USG-002' } },
-    );
-    expect(screen.getByTestId('dashboard-primary-label-a-uv')).toHaveValue('UV');
+    fireEvent.click(await screen.findByTestId('edit-card-a-uv'));
+    fireEvent.change(screen.getByTestId('primary-alias-zh'), { target: { value: 'UV' } });
+    fireEvent.change(screen.getByTestId('primary-expr'), { target: { value: 'USG-002' } });
+    expect(screen.getByTestId('primary-alias-zh')).toHaveValue('UV');
   });
 
-  test('shows the primary label in the preview only when the dashboard will really render it', async () => {
+  test('preserves conflicting legacy names and requires an explicit merge choice', async () => {
+    configState.current = structuredClone(CONFIG);
+    configState.current.dashboard.zones[1].cards[0].primary.label = '旧标签';
     render(<DisplayConfigPage />);
-    const label = await screen.findByTestId('dashboard-primary-label-a-uv');
-
-    fireEvent.change(label, { target: { value: 'UV' } });
-    expect(screen.getByText('主指标标签：UV')).toBeTruthy();
-
-    // 与卡片标题一模一样时大屏会压掉这一行，预览不能还宣称会展示。
-    fireEvent.change(label, { target: { value: '访问用户量' } });
-    expect(screen.queryByText('主指标标签：访问用户量')).toBeNull();
+    fireEvent.click(await screen.findByTestId('edit-card-a-uv'));
+    expect(screen.getByText('原值将保留备查，之后只使用一套双语别名。')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('card-apply'));
+    expect(screen.getByRole('alert')).toHaveTextContent('请确认');
+    fireEvent.click(screen.getByRole('button', { name: '使用旧标签：旧标签' }));
+    expect(screen.getByTestId('primary-alias-zh')).toHaveValue('旧标签');
+    expect(configState.current.dashboard.zones[1].cards[0].title).toBe('访问用户量');
+    expect(configState.current.dashboard.zones[1].cards[0].primary.label).toBe('旧标签');
   });
 });
 

@@ -2,6 +2,8 @@ import React from 'react';
 import MiniSpark from './charts/MiniSpark';
 import DataSourceStatusBadge from './DataSourceStatusBadge';
 import { formatChartNumber, isDiscreteDisplayUnit } from '../pages/metric-monitor/metricMonitorModel';
+import { useI18n } from '../i18n/I18nProvider';
+import { phrase } from '../i18n/phrases';
 import './skeleton.css';
 
 /**
@@ -62,6 +64,7 @@ function MetricCard({
   loading = false,
   title,
 }) {
+  useI18n();
   // 「要显示骨架」= 正在加载 **且** 没有值可显示。有值时即使正在刷新也照常显示旧值，
   // 否则每次全局刷新都会把已看到的数据闪成骨架。
   const showSkeleton = Boolean(loading && empty);
@@ -124,8 +127,8 @@ function MetricCard({
           <span
             data-testid="metric-clock-skew-rejections"
             role="status"
-            aria-label={`因时钟偏移剔除 ${clockSkewRejectionCount} 条`}
-            title="累计拒绝台账计数，不随当前指标查询时间窗筛选"
+            aria-label={phrase('因时钟偏移剔除 {0} 条', [clockSkewRejectionCount])}
+            title={phrase('累计拒绝台账计数，不随当前指标查询时间窗筛选')}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -140,7 +143,7 @@ function MetricCard({
               whiteSpace: 'nowrap',
             }}
           >
-            因时钟偏移剔除 {clockSkewRejectionCount} 条
+            {phrase('因时钟偏移剔除 {0} 条', [clockSkewRejectionCount])}
           </span>
         )}
         </span>
@@ -168,7 +171,7 @@ function MetricCard({
               aria-hidden="true"
               style={{ width: 96, height: 26, borderRadius: 5 }}
             />
-            <span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)', marginBottom: 3 }}>加载中…</span>
+            <span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)', marginBottom: 3 }}>{phrase('加载中…')}</span>
           </div>
         ) : empty ? (
           <span

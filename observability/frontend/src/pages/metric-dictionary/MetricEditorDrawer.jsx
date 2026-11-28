@@ -1,3 +1,5 @@
+import { useI18n } from "../../i18n/I18nProvider";
+import { phrase, localizeOptions } from "../../i18n/phrases";
 import React, { useEffect } from 'react';
 import Button from 'antd/es/button';
 import Drawer from 'antd/es/drawer';
@@ -6,6 +8,7 @@ import Input from 'antd/es/input';
 import Select from 'antd/es/select';
 import Space from 'antd/es/space';
 import Alert from 'antd/es/alert';
+import { ErrorDescription } from './errorNotice';
 
 const { TextArea } = Input;
 
@@ -22,6 +25,10 @@ const STATUSES = [
 function payloadFor(values, initial) {
   const prior = initial?.payload || {};
   const metricId = values.metricId?.trim();
+  // 写库默认值一律用 canonical 中文（机器值/系统字段的唯一真值），不在英文界面写英文默认值：
+  // 否则同一指标换一种界面语言就会漏出另一种语言的默认文案，且 displayUnit 还要参与
+  // isDiscreteDisplayUnit/单位映射等机器判定。展示层负责本地化（metricUnitLabel、
+  // metricSourceSheet、metricTarget）。此 7 个字段的分类见 obs-plain-classification.json。
   return {
     ...prior,
     metricId,
@@ -82,6 +89,7 @@ function payloadFor(values, initial) {
 }
 
 export default function MetricEditorDrawer({ open, entry, saving, error, onSave, onClose, afterClose }) {
+  useI18n();
   const [form] = Form.useForm();
   const editing = Boolean(entry?.metricId);
 
@@ -113,65 +121,65 @@ export default function MetricEditorDrawer({ open, entry, saving, error, onSave,
 
   return (
     <Drawer
-      title={editing ? `编辑指标 · ${entry.metricId}` : '新建指标'}
+      title={editing ? phrase("编辑指标 · {0}", [entry.metricId]) : phrase("新建指标")}
       open={open}
       width={640}
       onClose={onClose}
       afterOpenChange={(visible) => { if (!visible) afterClose?.(); }}
-      extra={<Button aria-label="关闭编辑器" onClick={onClose}>关闭</Button>}
-      footer={<div className="metric-dictionary-drawer-footer"><Button onClick={onClose}>取消</Button><Button type="primary" loading={saving} onClick={submit}>保存到草稿</Button></div>}
+      extra={<Button aria-label={phrase("关闭编辑器")} onClick={onClose}>{phrase("关闭")}</Button>}
+      footer={<div className="metric-dictionary-drawer-footer"><Button onClick={onClose}>{phrase("取消")}</Button><Button type="primary" loading={saving} onClick={submit}>{phrase("保存到草稿")}</Button></div>}
     >
-      {error && <Alert type="error" showIcon message="保存失败，表单内容已保留" description={error} />}
+      {error && <Alert type="error" showIcon message={phrase("保存失败，表单内容已保留")} description={<ErrorDescription detail={error} />} />}
       <Form form={form} layout="vertical" requiredMark="optional">
         <div className="metric-dictionary-form-grid">
-          <Form.Item name="metricId" label="指标 ID" rules={[{ required: true }, { pattern: /^[A-Z]{3}-\d{3}$/, message: '格式示例：RUN-024' }]}>
-            <Input aria-label="指标 ID" disabled={editing} placeholder="例如 NEW-001" />
+          <Form.Item name="metricId" label={phrase("指标 ID")} rules={[{ required: true }, { pattern: /^[A-Z]{3}-\d{3}$/, message: phrase("格式示例：RUN-024") }]}>
+            <Input aria-label={phrase("指标 ID")} disabled={editing} placeholder={phrase("例如 NEW-001")} />
           </Form.Item>
-          <Form.Item name="displayName" label="指标名称" rules={[{ required: true }]}>
-            <Input aria-label="指标名称" />
+          <Form.Item name="displayName" label={phrase("指标名称")} rules={[{ required: true }]}>
+            <Input aria-label={phrase("指标名称")} />
           </Form.Item>
-          <Form.Item name="dimension" label="一级维度" rules={[{ required: true }]}>
-            <Input aria-label="编辑一级维度" placeholder="D1–D7" />
+          <Form.Item name="dimension" label={phrase("一级维度")} rules={[{ required: true }]}>
+            <Input aria-label={phrase("编辑一级维度")} placeholder="D1–D7" />
           </Form.Item>
-          <Form.Item name="subDimension" label="二级维度">
-            <Input aria-label="编辑二级维度" />
+          <Form.Item name="subDimension" label={phrase("二级维度")}>
+            <Input aria-label={phrase("编辑二级维度")} />
           </Form.Item>
-          <Form.Item name="dataSource" label="数据来源">
-            <Input aria-label="编辑数据来源" />
+          <Form.Item name="dataSource" label={phrase("数据来源")}>
+            <Input aria-label={phrase("编辑数据来源")} />
           </Form.Item>
-          <Form.Item name="implementationMethod" label="实现方式">
-            <Input aria-label="编辑实现方式" />
+          <Form.Item name="implementationMethod" label={phrase("实现方式")}>
+            <Input aria-label={phrase("编辑实现方式")} />
           </Form.Item>
-          <Form.Item name="businessPriority" label="业务优先级" rules={[{ required: true }]}>
-            <Select aria-label="业务优先级" options={BUSINESS_PRIORITIES} />
+          <Form.Item name="businessPriority" label={phrase("业务优先级")} rules={[{ required: true }]}>
+            <Select aria-label={phrase("业务优先级")} options={localizeOptions(BUSINESS_PRIORITIES)} />
           </Form.Item>
-          <Form.Item name="implementationPriority" label="实现优先级" rules={[{ required: true }]}>
-            <Select aria-label="实现优先级" options={IMPLEMENTATION_PRIORITIES} />
+          <Form.Item name="implementationPriority" label={phrase("实现优先级")} rules={[{ required: true }]}>
+            <Select aria-label={phrase("实现优先级")} options={localizeOptions(IMPLEMENTATION_PRIORITIES)} />
           </Form.Item>
-          <Form.Item name="implementationStatus" label="实现状态" rules={[{ required: true }]}>
-            <Select aria-label="实现状态" options={STATUSES} />
+          <Form.Item name="implementationStatus" label={phrase("实现状态")} rules={[{ required: true }]}>
+            <Select aria-label={phrase("实现状态")} options={STATUSES} />
           </Form.Item>
-          <Form.Item name="canonicalName" label="规范名称">
-            <Input aria-label="规范名称" placeholder="新增时留空将按指标 ID 生成" />
+          <Form.Item name="canonicalName" label={phrase("规范名称")}>
+            <Input aria-label={phrase("规范名称")} placeholder={phrase("新增时留空将按指标 ID 生成")} />
           </Form.Item>
         </div>
-        <Form.Item name="collection" label="采集契约">
-          <Input aria-label="采集契约" />
+        <Form.Item name="collection" label={phrase("采集契约")}>
+          <Input aria-label={phrase("采集契约")} />
         </Form.Item>
-        <Form.Item name="definition" label="指标定义">
-          <TextArea aria-label="指标定义" rows={3} />
+        <Form.Item name="definition" label={phrase("指标定义")}>
+          <TextArea aria-label={phrase("指标定义")} rows={3} />
         </Form.Item>
         <div className="metric-dictionary-form-grid">
-          <Form.Item name="numerator" label="分子"><Input aria-label="分子" /></Form.Item>
-          <Form.Item name="denominator" label="分母"><Input aria-label="分母" /></Form.Item>
-          <Form.Item name="aggregation" label="聚合方式"><Input aria-label="聚合方式" /></Form.Item>
-          <Form.Item name="missingContract" label="待补契约"><Input aria-label="待补契约" /></Form.Item>
+          <Form.Item name="numerator" label={phrase("分子")}><Input aria-label={phrase("分子")} /></Form.Item>
+          <Form.Item name="denominator" label={phrase("分母")}><Input aria-label={phrase("分母")} /></Form.Item>
+          <Form.Item name="aggregation" label={phrase("聚合方式")}><Input aria-label={phrase("聚合方式")} /></Form.Item>
+          <Form.Item name="missingContract" label={phrase("待补契约")}><Input aria-label={phrase("待补契约")} /></Form.Item>
         </div>
-        <Form.Item label="AVAILABLE 证据">
+        <Form.Item label={phrase("AVAILABLE 证据")}>
           <Space direction="vertical" style={{ width: '100%' }}>
-            <Form.Item name="producerRef" noStyle><Input aria-label="生产者证据" placeholder="producerRef" /></Form.Item>
-            <Form.Item name="queryRef" noStyle><Input aria-label="查询证据" placeholder="queryRef" /></Form.Item>
-            <Form.Item name="testRef" noStyle><Input aria-label="测试证据" placeholder="testRef" /></Form.Item>
+            <Form.Item name="producerRef" noStyle><Input aria-label={phrase("生产者证据")} placeholder="producerRef" /></Form.Item>
+            <Form.Item name="queryRef" noStyle><Input aria-label={phrase("查询证据")} placeholder="queryRef" /></Form.Item>
+            <Form.Item name="testRef" noStyle><Input aria-label={phrase("测试证据")} placeholder="testRef" /></Form.Item>
           </Space>
         </Form.Item>
       </Form>

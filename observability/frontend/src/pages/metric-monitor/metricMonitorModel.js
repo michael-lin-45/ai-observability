@@ -1,3 +1,6 @@
+import { phrase } from '../../i18n/phrases';
+import { metricUnitLabel } from '../../i18n/metricPresentation';
+
 const RANGE_MS = Object.freeze({
   '30m': 30 * 60 * 1000,
   '1h': 60 * 60 * 1000,
@@ -94,7 +97,7 @@ export function isDiscreteDisplayUnit(unit) {
  */
 export function normalizeDisplayUnit(unit) {
   if (unit == null) return '';
-  return String(unit).replace(/毫秒/g, 'ms');
+  return metricUnitLabel(String(unit)).replace(/毫秒/g, 'ms');
 }
 
 // Only numeric scalars are metric samples. Blank strings, booleans and containers
@@ -128,7 +131,7 @@ export function metricDirection(entry) {
 
 export function formatDeltaSemantic(deltaPct, direction) {
   if (deltaPct === null || deltaPct === undefined || Number.isNaN(deltaPct)) {
-    return { text: '无前值', color: 'rgba(0,0,0,.45)', good: null };
+    return { text: phrase('无前值'), color: 'rgba(0,0,0,.45)', good: null };
   }
   const arrow = deltaPct >= 0 ? '↑' : '↓';
   if (direction === 'watch') {
@@ -243,17 +246,21 @@ export function dataBucketFor(dataState) {
 
 export function metricPresentation(classification) {
   const { dataState, thresholdState, includeInHealth } = classification;
-  if (dataState === 'NO_DATA') return { label: '暂无数据', kind: 'empty', bar: '#bfbfbf', text: '#595959', bg: '#fafafa' };
-  if (dataState === 'STALE') return { label: '数据陈旧', kind: 'stale', bar: '#d48806', text: '#ad6800', bg: '#fffbe6' };
-  if (dataState === 'WAITING_EVALUATION') return { label: '待评测', kind: 'waiting', bar: '#d46b08', text: '#ad4e00', bg: '#fff7e6' };
-  if (dataState === 'WAITING_EXTERNAL') return { label: '需外部输入', kind: 'waiting', bar: '#d46b08', text: '#ad4e00', bg: '#fff7e6' };
-  if (dataState === 'WAITING_SOURCE') return { label: '待数据源', kind: 'waiting', bar: '#d46b08', text: '#ad4e00', bg: '#fff7e6' };
-  if (dataState === 'NOT_IMPLEMENTED') return { label: '尚未实现', kind: 'unavailable', bar: '#8c8c8c', text: '#595959', bg: '#fafafa' };
-  if (dataState === 'UNAVAILABLE') return { label: '查询不可用', kind: 'unavailable', bar: '#cf1322', text: '#cf1322', bg: '#fff2f0' };
-  if (includeInHealth && thresholdState === 'OK') return { label: '正常', kind: 'ok', bar: '#389e0d', text: '#389e0d', bg: '#f6ffed' };
-  if (includeInHealth && thresholdState === 'WARN') return { label: '预警', kind: 'warn', bar: '#d48806', text: '#d48806', bg: '#fffbe6' };
-  if (includeInHealth && thresholdState === 'RISK') return { label: '异常', kind: 'risk', bar: '#cf1322', text: '#cf1322', bg: '#fff2f0' };
-  return { label: '数据新鲜', kind: 'fresh', bar: '#1677ff', text: '#1677ff', bg: '#e6f4ff' };
+  if (dataState === 'NO_DATA') return presentation('暂无数据', 'empty', '#bfbfbf', '#595959', '#fafafa');
+  if (dataState === 'STALE') return presentation('数据陈旧', 'stale', '#d48806', '#ad6800', '#fffbe6');
+  if (dataState === 'WAITING_EVALUATION') return presentation('待评测', 'waiting', '#d46b08', '#ad4e00', '#fff7e6');
+  if (dataState === 'WAITING_EXTERNAL') return presentation('需外部输入', 'waiting', '#d46b08', '#ad4e00', '#fff7e6');
+  if (dataState === 'WAITING_SOURCE') return presentation('待数据源', 'waiting', '#d46b08', '#ad4e00', '#fff7e6');
+  if (dataState === 'NOT_IMPLEMENTED') return presentation('尚未实现', 'unavailable', '#8c8c8c', '#595959', '#fafafa');
+  if (dataState === 'UNAVAILABLE') return presentation('查询不可用', 'unavailable', '#cf1322', '#cf1322', '#fff2f0');
+  if (includeInHealth && thresholdState === 'OK') return presentation('正常', 'ok', '#389e0d', '#389e0d', '#f6ffed');
+  if (includeInHealth && thresholdState === 'WARN') return presentation('预警', 'warn', '#d48806', '#d48806', '#fffbe6');
+  if (includeInHealth && thresholdState === 'RISK') return presentation('异常', 'risk', '#cf1322', '#cf1322', '#fff2f0');
+  return presentation('数据新鲜', 'fresh', '#1677ff', '#1677ff', '#e6f4ff');
+}
+
+function presentation(label, kind, bar, text, bg) {
+  return { label: phrase(label), kind, bar, text, bg };
 }
 
 function percentileOf(group, field) {
@@ -462,9 +469,16 @@ export function toMetricView(entry, result) {
     viewResult,
   );
   const presentation = requiresSystemSelection || requiresDimensionSelection
-    ? { label: requiresSystemSelection ? '请选择一个已授权系统' : `${seriesCount} 个维度序列`,
+    ? { label: requiresSystemSelection ? phrase('请选择一个已授权系统') : phrase('{0} 个维度序列', [seriesCount]),
         kind: 'multi', bar: '#722ed1', text: '#722ed1', bg: '#f9f0ff' }
     : metricPresentation(classification);
+  const valueLabelMap = {
+    SUM: '窗口合计',
+    MAX: '窗口峰值',
+    MIN: '窗口谷值',
+    AVG: '窗口均值',
+    DISTINCT_COUNT: '窗口去重数',
+  };
   return {
     entry,
     result,
@@ -472,7 +486,7 @@ export function toMetricView(entry, result) {
     current,
     // ★ 0919 全景审核 PANO-2：`current` 是**窗口聚合值**（COUNTER=区间求和、AVG=区间均值…），
     //   旧版一律标「当前值」会把 24h 总量读成瞬时值。按聚合口径给标签，不许再造一个统一叫法。
-    valueLabel: ({ SUM: '窗口合计', MAX: '窗口峰值', MIN: '窗口谷值', AVG: '窗口均值', DISTINCT_COUNT: '窗口去重数' })[aggregationKind(entry)] || '当前值',
+    valueLabel: phrase(valueLabelMap[aggregationKind(entry)] || '当前值'),
     deltaPct,
     classification,
     presentation,

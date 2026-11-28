@@ -1,8 +1,11 @@
 import React from 'react';
 import DataSourceStatusBadge from './DataSourceStatusBadge';
+import { useI18n } from '../i18n/I18nProvider';
+import { phrase } from '../i18n/phrases';
 
 /** Compact, auditable provenance line shared by deterministic AI insight cards. */
 function InsightEvidenceLine({ evidence, value, suffix = '' }) {
+  useI18n();
   if (!evidence || typeof evidence !== 'object') return null;
   const metricIds = Array.isArray(evidence.metricIds)
     ? evidence.metricIds
@@ -32,7 +35,7 @@ function InsightEvidenceLine({ evidence, value, suffix = '' }) {
       ))}
       <span>
         {/* 0919 全景审核 PANO-9：缺字段说「样本 —」，`?? 0` 会把「没给样本数」说成「样本为 0」（I-43 同族） */}
-        {evidence.source || 'unknown'} · 样本 {evidence.sampleSize ?? '—'}
+        {evidence.source || 'unknown'}{phrase(' · 样本 ')}{evidence.sampleSize ?? '—'}
       </span>
     </div>
   );

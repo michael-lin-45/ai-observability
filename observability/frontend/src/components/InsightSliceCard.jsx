@@ -2,6 +2,8 @@ import React from 'react';
 import Card from 'antd/es/card';
 import { pointAgeTextOf } from './insightSliceAtoms';
 import { ReasonLines } from './insightPresentation';
+import { useI18n } from '../i18n/I18nProvider';
+import { phrase } from '../i18n/phrases';
 
 /**
  * InsightSliceKpiCard — 受治理切片上的 KPI 卡（P2-3 从 `AgentPerfTab.PerfKpiCard` 抽出）。
@@ -44,13 +46,16 @@ const BG_ACCENT = {
 };
 
 export function InsightSliceKpiCard({ testIdPrefix, spec, row, loading }) {
+  useI18n();
   const hasRow = !!row;
   const hasValue = !!row?.hasValue;
   const valueText = !hasRow ? '—' : hasValue ? row.valueText : '—';
-  const stateText = !hasRow ? '目录未纳入' : row.stateText;
+  const stateText = !hasRow ? phrase('目录未纳入') : phrase(row.stateText);
   const dimmed = !hasValue;
   const pointAge = pointAgeTextOf(row);
   const accent = BG_ACCENT[spec.bg];
+  const specLabel = phrase(spec.label);
+  const specKindLabel = phrase(spec.kindLabel);
 
   return (
     <div
@@ -63,11 +68,11 @@ export function InsightSliceKpiCard({ testIdPrefix, spec, row, loading }) {
     >
       {/* ① 身份：名称（主角之一，12px 半粗）+ 量纲标签（小字方框，提示不可相加） */}
       <div className="ix-kpi__top">
-        <span className="ix-kpi__label" title={spec.label}>
-          {spec.label}
+        <span className="ix-kpi__label" title={specLabel}>
+          {specLabel}
         </span>
-        <span className="ix-kpi__kind" title="量纲标签：不同量纲的卡不可相加">
-          {spec.kindLabel}
+        <span className="ix-kpi__kind" title={phrase('量纲标签：不同量纲的卡不可相加')}>
+          {specKindLabel}
         </span>
       </div>
 
@@ -81,21 +86,21 @@ export function InsightSliceKpiCard({ testIdPrefix, spec, row, loading }) {
       <div className="ix-kpi__meta">
         {spec.metricId}
         {hasRow ? ` · ${row.statistic || '—'}（${row.statisticWindow || '—'}）` : ''}
-        {hasRow ? ` · 样本 ${row.sampleSize ?? '—'}` : ''}
+        {hasRow ? ` · ${phrase('样本')} ${row.sampleSize ?? '—'}` : ''}
       </div>
 
       {/* ④ 新鲜度：状态 + 本行数据点时刻。缺值时转琥珀色 —— 「这一格没有数」要能一眼看出 */}
       <div className={dimmed ? 'ix-kpi__state ix-kpi__state--warn' : 'ix-kpi__state'}>
-        状态 {loading ? '加载中' : stateText}
-        {hasRow && !loading && pointAge ? ` · 数据点 ${pointAge}` : ''}
-        {hasRow && !loading && !pointAge && hasValue ? ' · 数据点时刻未知' : ''}
+        {phrase('状态')} {loading ? phrase('加载中') : stateText}
+        {hasRow && !loading && pointAge ? ` · ${phrase('数据点')} ${pointAge}` : ''}
+        {hasRow && !loading && !pointAge && hasValue ? ` · ${phrase('数据点时刻未知')}` : ''}
       </div>
 
       {/* ⑤ 范围限定：切片必须写在卡上 —— 多切片行取的是「最差切片」，
           不写出来会被当成总量（设计 §4.1）。只在真的多切片时出现。 */}
       {hasRow && !loading && row.sliceCount > 1 ? (
         <div className="ix-kpi__slice">
-          取自 {row.sliceCount} 个切片最差者：{row.scopeText}
+          {phrase('取自 {0} 个切片最差者：{1}', [row.sliceCount, row.scopeText])}
         </div>
       ) : null}
     </div>
@@ -118,14 +123,15 @@ export function InsightSliceKpiCard({ testIdPrefix, spec, row, loading }) {
  *   理由走 `ReasonLines` 分段（I-63），不再是 120+ 字无换行长串。
  */
 export function InsightWaitingCard({ testId, title, reason, guidance }) {
+  useI18n();
   return (
-    <Card title={<span className="ix-card__title">{title}</span>} styles={{ body: { padding: 14 } }}>
+    <Card title={<span className="ix-card__title">{phrase(title)}</span>} styles={{ body: { padding: 14 } }}>
       <div className="ix-hold" data-testid={testId}>
-        <div className="ix-hold__title">等待数据合同，本图暂不呈现</div>
+        <div className="ix-hold__title">{phrase('等待数据合同，本图暂不呈现')}</div>
         {/* ★ 理由走 ReasonLines 分段排版（I-63）：不再拼成「缺什么：{一句话}」的长串 ——
             现场把「状态位 + 缺的合同 + 目录说明」压成 120+ 字无换行的一句，且状态说两遍。 */}
         <ReasonLines reason={reason} />
-        {guidance ? <div className="ix-hold__meta">{guidance}</div> : null}
+        {guidance ? <div className="ix-hold__meta">{phrase(guidance)}</div> : null}
       </div>
     </Card>
   );

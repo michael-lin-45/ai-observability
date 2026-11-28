@@ -16,6 +16,8 @@ import { Panel } from '../components/insightPresentation';
 import { Mono } from '../components/insightSliceAtoms';
 import { fetchSatisfaction } from '../api/client';
 import { openSessionReplay } from '../utils/nav';
+import { useI18n } from '../i18n/I18nProvider';
+import { localizeColumns, phrase } from '../i18n/phrases';
 
 /**
  * SatisfactionTab — 用户满意度 TAB（P2-6：迁移到统一受治理快照）。
@@ -44,6 +46,7 @@ import { openSessionReplay } from '../utils/nav';
  *     不当作 0 处理，而是明说「样本口径未返回」。
  */
 function SatisfactionTab() {
+  useI18n();
   const snapshot = useInsightSnapshot();
   const { loading, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('satisfaction');
 
@@ -199,14 +202,14 @@ function SatisfactionTab() {
           data-testid="satisfaction-error"
           type="error"
           showIcon
-          message="满意度受治理指标未取到数据"
+          message={phrase('满意度受治理指标未取到数据')}
           description={
             <>
               <div>{error}</div>
               {/* ★「没拿到数」不得被读成「确实没有差评」 */}
-              <div style={{ marginTop: 4 }}>此为「没拿到数」，不代表「本窗没有用户反馈」。</div>
+              <div style={{ marginTop: 4 }}>{phrase('此为「没拿到数」，不代表「本窗没有用户反馈」。')}</div>
               <Button size="small" style={{ marginTop: 8 }} onClick={refreshEverything}>
-                重试
+                {phrase('重试')}
               </Button>
             </>
           }
@@ -218,8 +221,8 @@ function SatisfactionTab() {
           data-testid="satisfaction-window-mismatch"
           type="warning"
           showIcon
-          message="本 TAB 与页头摘要条不在同一时间窗"
-          description="刚跨过 5 分钟窗口边界。点右上角刷新可对齐；对齐前不要把两处的数字放在一起比较。"
+          message={phrase('本 TAB 与页头摘要条不在同一时间窗')}
+          description={phrase('刚跨过 5 分钟窗口边界。点右上角刷新可对齐；对齐前不要把两处的数字放在一起比较。')}
         />
       )}
 
@@ -228,8 +231,8 @@ function SatisfactionTab() {
           data-testid="satisfaction-stale-banner"
           type="warning"
           showIcon
-          message="本窗全部满意度指标均已超出新鲜度 SLA，仅作历史参考"
-          description="下列数字不是当前时刻的反馈情况，不得据此判定用户满意度趋势。"
+          message={phrase('本窗全部满意度指标均已超出新鲜度 SLA，仅作历史参考')}
+          description={phrase('下列数字不是当前时刻的反馈情况，不得据此判定用户满意度趋势。')}
         />
       )}
 
@@ -277,7 +280,7 @@ function SatisfactionTab() {
                   {groupedZeroNotes.map((group) => (
                     <div className="ix-note" key={group.text}>
                       <span className="ix-note__ids">{group.ids.join(' / ')}</span>
-                      ：{group.text}
+                      {phrase('：')}{group.text}
                     </div>
                   ))}
                 </div>
@@ -306,8 +309,8 @@ function SatisfactionTab() {
                   data-testid="satisfaction-session-error"
                   type="warning"
                   showIcon
-                  message="会话评价值没拿到"
-                  description="这一块与上方受治理指标不是同一来源；它没拿到不影响上方的呈现，也不代表没有评分。"
+                  message={phrase('会话评价值没拿到')}
+                  description={phrase('这一块与上方受治理指标不是同一来源；它没拿到不影响上方的呈现，也不代表没有评分。')}
                 />
               )}
 
@@ -353,7 +356,7 @@ function SatisfactionTab() {
               </div>
 
               <div className="ix-note">
-                会话评分的分母是「已评会话」，与上方回答级反馈的样本不是同一批：两处的比率不得互相代入。
+                {phrase('会话评分的分母是「已评会话」，与上方回答级反馈的样本不是同一批：两处的比率不得互相代入。')}
               </div>
 
               <div
@@ -364,11 +367,11 @@ function SatisfactionTab() {
                 }}
               >
                 <div>
-                  <div className="ix-subhead">满意率趋势（会话级 · 近 7 天）</div>
+                  <div className="ix-subhead">{phrase('满意率趋势（会话级 · 近 7 天）')}</div>
                   <SatTrendChart data={trend} />
                 </div>
                 <div>
-                  <div className="ix-subhead">不满意原因分布（会话级）</div>
+                  <div className="ix-subhead">{phrase('不满意原因分布（会话级）')}</div>
                   <SatReasonPieChart data={reasons} />
                 </div>
               </div>
@@ -386,15 +389,15 @@ function SatisfactionTab() {
                 data-window="7d-fixed"
                 rowKey={(row) => row?.sessionId || row?.userId || 'unknown-session'}
                 dataSource={sessionState.data?.lowScoreSessions || []}
-                columns={lowSessionColumns()}
+                columns={localizeColumns(lowSessionColumns())}
                 pagination={false}
                 size="small"
                 locale={{
-                  emptyText: <Empty description="暂无低评价会话" image={Empty.PRESENTED_IMAGE_SIMPLE} />,
+                  emptyText: <Empty description={phrase('暂无低评价会话')} image={Empty.PRESENTED_IMAGE_SIMPLE} />,
                 }}
               />
               <div className="ix-note">
-                用户标识已脱敏：只保留首尾字符用于区分，不展示完整账号；会话号是跳转回放所需的系统标识，不含个人信息。
+                {phrase('用户标识已脱敏：只保留首尾字符用于区分，不展示完整账号；会话号是跳转回放所需的系统标识，不含个人信息。')}
               </div>
             </div>
           </Panel>
@@ -423,7 +426,7 @@ const FEEDBACK_COLUMN = {
   title: '反馈口径',
   key: 'feedback',
   render: (_, row) => (
-    <span style={{ fontSize: 12, fontWeight: 500 }}>{FEEDBACK_LABEL[row.metricId] || '其它'}</span>
+    <span style={{ fontSize: 12, fontWeight: 500 }}>{phrase(FEEDBACK_LABEL[row.metricId] || '其它')}</span>
   ),
 };
 
@@ -450,21 +453,21 @@ function metricOf(metrics, metricId) {
  * @returns {string|null} 无需说明时返回 null（如正常运行时的非零值）
  */
 function zeroStateNote(row, label) {
-  if (!row) return '目录切片里没有这一项，无法确认它是否被纳入本窗。';
+  if (!row) return phrase('目录切片里没有这一项，无法确认它是否被纳入本窗。');
   if (row.hasValue && row.value === 0) {
-    return `本窗取到 0，这是「确实一条都没有」，不是「没有这项数据」（样本 ${row.sampleSize ?? '—'}）。`;
+    return phrase('本窗取到 0，这是「确实一条都没有」，不是「没有这项数据」（样本 {0}）。', [row.sampleSize ?? '—']);
   }
   if (row.hasValue) {
     // 有非零值：仅在观测项（无阈值）时提示「不产出判定」，避免读者当成健康结论。
     if (row.thresholdStatus === 'UNKNOWN') {
-      return `目录未定义阈值 ⇒ 只呈现观测值，不产出正常/异常判定。`;
+      return phrase('目录未定义阈值 ⇒ 只呈现观测值，不产出正常/异常判定。');
     }
     return null;
   }
-  if (row.isWaiting) return `等外部源（${row.queryStatus}）：既不是 0 条，也不是没有这项。`;
-  if (row.queryStatus === 'NO_DATA') return '当窗无观测点：既不是 0 条，也不是有反馈。';
-  if (row.queryStatus === 'UNAVAILABLE') return '没拿到数：查询未成功，不得当成 0。';
-  return `状态 ${row.queryStatus || '未知'}：没有可呈现的取值。`;
+  if (row.isWaiting) return phrase('等外部源（{0}）：既不是 0 条，也不是没有这项。', [row.queryStatus]);
+  if (row.queryStatus === 'NO_DATA') return phrase('当窗无观测点：既不是 0 条，也不是有反馈。');
+  if (row.queryStatus === 'UNAVAILABLE') return phrase('没拿到数：查询未成功，不得当成 0。');
+  return phrase('状态 {0}：没有可呈现的取值。', [row.queryStatus || phrase('未知')]);
 }
 
 /**
@@ -475,14 +478,14 @@ function zeroStateNote(row, label) {
 function coverageRowCaveat(row) {
   if (!row) return null;
   if (!row.hasValue) {
-    return '有评价回答覆盖率本窗没有取值：无法判断这份反馈覆盖了多少回答，因此不得由点赞数反推「整体满意」。';
+    return phrase('有评价回答覆盖率本窗没有取值：无法判断这份反馈覆盖了多少回答，因此不得由点赞数反推「整体满意」。');
   }
   const rate = Number(row.value);
   if (!isFinite(rate)) return null;
   // 后端比值型指标的 `unit=1`，受治理值是分数；兼容已归一成百分数的情况。
   const percent = rate <= 1 ? rate * 100 : rate;
   if (percent >= 100) return null;
-  return `有评价回答覆盖率 ${Number(percent.toFixed(1))}%：点赞与点踩只代表「已评价的那部分回答」，不得据此外推整体满意度。`;
+  return phrase('有评价回答覆盖率 {0}%：点赞与点踩只代表「已评价的那部分回答」，不得据此外推整体满意度。', [Number(percent.toFixed(1))]);
 }
 
 function normalizeSessionSamples(raw) {
@@ -497,15 +500,15 @@ function normalizeSessionSamples(raw) {
 }
 
 function samplesText(samples, loading) {
-  if (loading) return '会话级样本加载中。';
+  if (loading) return phrase('会话级样本加载中。');
   if (!samples) {
-    return '会话级样本口径未返回（后端未给出 rated / unrated / total），无法判断这份满意率覆盖了多少会话。';
+    return phrase('会话级样本口径未返回（后端未给出 rated / unrated / total），无法判断这份满意率覆盖了多少会话。');
   }
   const ratedText = samples.rated == null ? '—' : samples.rated;
   const unratedText = samples.unrated == null ? '—' : samples.unrated;
   const totalText = samples.total == null ? '—' : samples.total;
-  const rateText = samples.ratedRate == null ? '不可计算' : `${samples.ratedRate}%`;
-  return `已评 ${ratedText} / 未评 ${unratedText} / 共 ${totalText} 个会话（已评占比 ${rateText}）。`;
+  const rateText = samples.ratedRate == null ? phrase('不可计算') : `${samples.ratedRate}%`;
+  return phrase('已评 {0} / 未评 {1} / 共 {2} 个会话（已评占比 {3}）。', [ratedText, unratedText, totalText, rateText]);
 }
 
 function normalizeReasons(list) {
@@ -563,7 +566,7 @@ function SatisfactionStat({ count, share, label, color }) {
   return (
     <div className={hasCount ? 'ix-bar' : 'ix-bar ix-bar--muted'}>
       <div className="ix-bar__top">
-        <span className="ix-bar__label">{label}</span>
+        <span className="ix-bar__label">{phrase(label)}</span>
         <span className="ix-bar__count">{hasCount ? count : '—'}</span>
       </div>
       <div className="ix-bar__track">
@@ -571,7 +574,7 @@ function SatisfactionStat({ count, share, label, color }) {
       </div>
       {/* 分母必须与占比同时可见：只说 60% 而不说「占已评」会被当成占全部会话 */}
       <div className="ix-bar__foot">
-        {hasCount && hasShare ? `占已评 ${percent}%` : '占比不可计算（未返回已评分母）'}
+        {hasCount && hasShare ? phrase('占已评 {0}%', [percent]) : phrase('占比不可计算（未返回已评分母）')}
       </div>
     </div>
   );
@@ -581,7 +584,7 @@ function SatTrendChart({ data }) {
   if (!data) {
     return (
       <div className="ix-empty">
-        <Empty description="暂无趋势数据" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+        <Empty description={phrase('暂无趋势数据')} image={Empty.PRESENTED_IMAGE_SIMPLE} />
       </div>
     );
   }
@@ -628,7 +631,7 @@ function SatReasonPieChart({ data }) {
   if (!data || data.length === 0) {
     return (
       <div className="ix-empty">
-        <Empty description="暂无原因数据" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+        <Empty description={phrase('暂无原因数据')} image={Empty.PRESENTED_IMAGE_SIMPLE} />
       </div>
     );
   }
@@ -694,7 +697,7 @@ function lowSessionColumns() {
             border: '1px solid #ffccc7',
           }}
         >
-          {value == null ? '—' : `${value} 分`}
+          {value == null ? '—' : `${value} ${phrase('分')}`}
         </span>
       ),
     },
@@ -717,7 +720,7 @@ function lowSessionColumns() {
           disabled={!row.sessionId}
           onClick={() => openSessionReplay(row.sessionId)}
         >
-          查看回放
+          {phrase('查看回放')}
         </Button>
       ),
     },

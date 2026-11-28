@@ -10,6 +10,8 @@ import ApiErrorAlert from '../components/ApiErrorAlert';
 import { fetchInvocations } from '../api/client';
 import { splitByProvenance, summarizeInvocations } from '../services/insightAdapters';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
+import { useI18n } from '../i18n/I18nProvider';
+import { localizeColumns, phrase } from '../i18n/phrases';
 
 /**
  * 工具函数调用子视图（V23 B4 / 任务分解 M10）。
@@ -23,6 +25,7 @@ import useGlobalRefresh from '../hooks/useGlobalRefresh';
  *   seed 隔离到 DEMO 区，默认折叠、不计入汇总。
  */
 function ToolCallTab() {
+  useI18n();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [rows, setRows] = useState([]);
@@ -65,14 +68,14 @@ function ToolCallTab() {
   const errorRate = summary.errorRate == null ? null : summary.errorRate.toFixed(2);
 
   return (
-    <Card size="small" title="工具函数调用">
-      <ApiErrorAlert error={error} onRetry={loadData} />
+    <Card size="small" title={phrase('工具函数调用')}>
+      <ApiErrorAlert error={error ? phrase(error) : error} onRetry={loadData} />
       <Spin spinning={loading}>
         <Space wrap style={{ marginBottom: 12 }}>
-          <Statistic title="总调用" value={totalCalls == null ? '—' : totalCalls} />
-          <Statistic title="成功率" value={successRate == null ? '—' : successRate} suffix={successRate == null ? '' : '%'} valueStyle={{ color: '#52c41a' }} />
-          <Statistic title="P95 耗时" value={p95 == null ? '—' : p95} suffix={p95 == null ? '' : 'ms'} valueStyle={{ color: '#faad14' }} />
-          <Statistic title="错误率" value={errorRate == null ? '—' : errorRate} suffix={errorRate == null ? '' : '%'} valueStyle={{ color: '#cf1322' }} />
+          <Statistic title={phrase('总调用')} value={totalCalls == null ? '—' : totalCalls} />
+          <Statistic title={phrase('成功率')} value={successRate == null ? '—' : successRate} suffix={successRate == null ? '' : '%'} valueStyle={{ color: '#52c41a' }} />
+          <Statistic title={phrase('P95 耗时')} value={p95 == null ? '—' : p95} suffix={p95 == null ? '' : 'ms'} valueStyle={{ color: '#faad14' }} />
+          <Statistic title={phrase('错误率')} value={errorRate == null ? '—' : errorRate} suffix={errorRate == null ? '' : '%'} valueStyle={{ color: '#cf1322' }} />
         </Space>
 
         {demo.length > 0 && (
@@ -91,24 +94,24 @@ function ToolCallTab() {
           >
             <span style={{ fontSize: 12, color: 'rgba(0,0,0,.65)', lineHeight: 1.6, flex: 1, minWidth: 220 }}>
               {live.length > 0
-                ? `另有 ${demo.length} 条固定 DEMO 台账未计入上方汇总（调用级真实埋点接入前不参与统计）。`
-                : `工具函数调用级明细尚未接入真实埋点（AGT-016 / AGT-017 / AGT-018 等待来源），上方汇总无可用数据；下方 ${demo.length} 条为固定 DEMO 台账。`}
+                ? phrase('另有 {0} 条固定 DEMO 台账未计入上方汇总（调用级真实埋点接入前不参与统计）。', [demo.length])
+                : phrase('工具函数调用级明细尚未接入真实埋点（AGT-016 / AGT-017 / AGT-018 等待来源），上方汇总无可用数据；下方 {0} 条为固定 DEMO 台账。', [demo.length])}
             </span>
             <Button size="small" onClick={() => setShowDemo((v) => !v)}>
-              {demoActive ? '隐藏 DEMO 台账' : `查看 DEMO 台账（${demo.length} 条）`}
+              {demoActive ? phrase('隐藏 DEMO 台账') : phrase('查看 DEMO 台账（{0} 条）', [demo.length])}
             </Button>
           </div>
         )}
 
         {active.length === 0 && !loading ? (
-          <Empty description="暂无工具函数调用" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+          <Empty description={phrase('暂无工具函数调用')} image={Empty.PRESENTED_IMAGE_SIMPLE} />
         ) : (
           <Table
             dataSource={active}
             rowKey="name"
             pagination={false}
             size="small"
-            columns={[
+            columns={localizeColumns([
               { title: '工具名称', dataIndex: 'name', render: (t) => <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 12 }}>{t}</span> },
               { title: '调用次数', dataIndex: 'calls', align: 'center' },
               { title: '成功', dataIndex: 'success', align: 'center', render: (v) => <span style={{ color: '#52c41a' }}>{v}</span> },
@@ -122,7 +125,7 @@ function ToolCallTab() {
                 render: (v) => <span style={{ color: v > 5 ? '#ff4d4f' : v > 0 ? '#faad14' : '#52c41a', fontFamily: '"JetBrains Mono", monospace', fontSize: 12 }}>{v}%</span>,
               },
               { title: '典型错误', dataIndex: 'lastError', render: (t) => <span style={{ color: 'rgba(0,0,0,.45)' }}>{t || '—'}</span> },
-            ]}
+            ])}
           />
         )}
       </Spin>

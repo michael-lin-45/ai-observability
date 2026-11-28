@@ -523,12 +523,12 @@ export default function TraceDetailDrawer({
   } : { outcome: tvd.statusCode };
   let headChipCls = ['ERROR', 'FAILED', 'ERR'].includes(statusMeta.outcome) ? 'tvd-chip-err'
     : ['WAITING_USER', 'INTERRUPTED', 'REROUTE'].includes(statusMeta.outcome) ? 'warn' : 'ok';
-  let headChipLabel = headChipCls === 'tvd-chip-err' ? '失败'
-    : headChipCls === 'warn' ? '业务中断' : '已完成';
+  let headChipLabel = headChipCls === 'tvd-chip-err' ? phrase('失败')
+    : headChipCls === 'warn' ? phrase('业务中断') : phrase('已完成');
   if (trace.businessStatus != null) {
     const business = String(trace.businessStatus).toUpperCase();
     const labels = { FAILED: '业务失败', CANCELLED: '业务已取消', COMPLETED: '业务已完成', ACTIVE: '业务执行中', WAITING_USER: '业务等待用户' };
-    headChipLabel = labels[business] || '业务终态缺源';
+    headChipLabel = phrase(labels[business] || '业务终态缺源');
     headChipCls = business === 'FAILED' ? 'tvd-chip-err' : business === 'COMPLETED' ? 'ok' : 'warn';
   }
   const techStatus = String(trace.statusCode || '').toUpperCase();
@@ -588,12 +588,12 @@ export default function TraceDetailDrawer({
       {/* ── 头部（§3.2）：深海军蓝 + 金线 + 双指标 ── */}
       <div className="tvd-head">
         <div className="tvd-title" id="tvd-dialog-title">
-          <span className="tvd-title-label">链路详情</span>
+          <span className="tvd-title-label">{phrase('链路详情')}</span>
           <span
             className="tvd-mono"
             id="tvd-trace-id"
             data-testid="tvd-trace-id"
-            title="点击复制 trace id"
+            title={phrase('点击复制 trace id')}
             style={{ cursor: 'pointer' }}
             onClick={() => {
               try { navigator.clipboard && navigator.clipboard.writeText(tvd.traceId); } catch (e) { /* noop */ }
@@ -601,7 +601,7 @@ export default function TraceDetailDrawer({
           >
             {tvd.traceId}
           </span>
-          {trace.systemKey && <span className="tvd-mono" aria-label={`系统归属：${trace.systemKey}`} title={trace.systemKey}>{trace.systemKey}</span>}
+          {trace.systemKey && <span className="tvd-mono" aria-label={phrase('系统归属：{0}', [trace.systemKey])} title={trace.systemKey}>{trace.systemKey}</span>}
         </div>
         <span className={`tvd-chip ${headChipCls}`} data-testid="tvd-status-chip">{headChipLabel}</span>
         {trace.businessStatus != null && (
@@ -609,20 +609,20 @@ export default function TraceDetailDrawer({
             className={`tvd-chip${techChipCls ? ` ${techChipCls}` : ''}`}
             data-testid="tvd-technical-status"
           >
-            技术状态 {trace.statusCode || '未提供'}
+            {phrase('技术状态')} {trace.statusCode || phrase('未提供')}
           </span>
         )}
-        {trace.telemetryCompleteness === 'PARTIAL' && <span className="tvd-chip warn" data-testid="tvd-completeness">部分链路：缺少 {trace.missingParentCount || 0} 个父Span</span>}
-        {trace.telemetryCompleteness === 'NOT_PROVEN' && <span className="tvd-chip warn" data-testid="tvd-completeness">遥测完整性未证明</span>}
-        <div className="tvd-stats" id="tvd-stats" aria-label="Trace 核心指标">
+        {trace.telemetryCompleteness === 'PARTIAL' && <span className="tvd-chip warn" data-testid="tvd-completeness">{phrase('部分链路：缺少 {0} 个父Span', [trace.missingParentCount || 0])}</span>}
+        {trace.telemetryCompleteness === 'NOT_PROVEN' && <span className="tvd-chip warn" data-testid="tvd-completeness">{phrase('遥测完整性未证明')}</span>}
+        <div className="tvd-stats" id="tvd-stats" aria-label={phrase('Trace 核心指标')}>
           <span className="tvd-primary-fact" data-testid="tvd-stat-total">
             <span dangerouslySetInnerHTML={ic('clock')} />
             <span className="tvd-pf-label">{trace.durationReason === 'BUSINESS_ENVELOPE' ? phrase('业务包络时长') : phrase('E2E 总耗时')}</span>
-            <b title={trace.durationReason || undefined}>{tvd.totalDurationMs == null ? '不可用' : fmtD(tvd.totalDurationMs)}</b>
+            <b title={trace.durationReason || undefined}>{tvd.totalDurationMs == null ? phrase('不可用') : fmtD(tvd.totalDurationMs)}</b>
           </span>
-          <span className="tvd-primary-fact emphasis" title="Agent 入口收到请求至首次返回用户" data-testid="tvd-stat-e2e">
+          <span className="tvd-primary-fact emphasis" title={phrase('Agent 入口收到请求至首次返回用户')} data-testid="tvd-stat-e2e">
             <span dangerouslySetInnerHTML={ic('zap')} />
-            <span className="tvd-pf-label">E2E 首响</span>
+            <span className="tvd-pf-label">{phrase('E2E 首响')}</span>
             <b>{tvd.e2eFirstMs != null ? fmtD(tvd.e2eFirstMs) : '—'}</b>
           </span>
         </div>
@@ -635,42 +635,42 @@ export default function TraceDetailDrawer({
               type="button"
               className="tvd-nav"
               data-testid="tvd-view-logs"
-              title="查看该 Trace 关联日志"
+              title={phrase('查看该 Trace 关联日志')}
               onClick={() => openTraceLogs(tvd.traceId)}
             >
-              查看日志
+              {phrase('查看日志')}
             </button>
           )}
-          <div className="tvd-trace-nav" role="group" aria-label="相邻 Trace">
+          <div className="tvd-trace-nav" role="group" aria-label={phrase('相邻 Trace')}>
             <button
               type="button"
               className="tvd-nav"
               data-testid="tvd-prev"
               disabled={!canPrev}
-              title={parentNav ? '上一条（可跨页）' : '当前列表中的上一条'}
+              title={phrase(parentNav ? '上一条（可跨页）' : '当前列表中的上一条')}
               onClick={goPrev}
             >
-              上一条
+              {phrase('上一条')}
             </button>
             <button
               type="button"
               className="tvd-nav"
               data-testid="tvd-next"
               disabled={!canNext}
-              title={parentNav ? '下一条（可跨页）' : '当前列表中的下一条'}
+              title={phrase(parentNav ? '下一条（可跨页）' : '当前列表中的下一条')}
               onClick={goNext}
             >
-              下一条
+              {phrase('下一条')}
             </button>
           </div>
-          <span className="tvd-hint">ESC 关闭 · 选择结果跨视图联动</span>
+          <span className="tvd-hint">{phrase('ESC 关闭 · 选择结果跨视图联动')}</span>
           <button
             className="tvd-x"
             id="tvd-close"
             ref={closeBtnRef}
             type="button"
-            title="关闭 (ESC)"
-            aria-label="关闭"
+            title={phrase('关闭 (ESC)')}
+            aria-label={phrase('关闭')}
             onClick={onClose}
             data-testid="tvd-close"
           >
@@ -681,7 +681,7 @@ export default function TraceDetailDrawer({
 
       {/* ── 工具栏（§3.3） ── */}
       <div className="tvd-toolbar">
-        <div className="tvd-viewbtns" role="tablist" aria-label="Trace 主视图">
+        <div className="tvd-viewbtns" role="tablist" aria-label={phrase('Trace 主视图')}>
           <button
             className={`tvd-vbtn${view === 'wf' ? ' on' : ''}`}
             data-v="wf"
@@ -690,7 +690,7 @@ export default function TraceDetailDrawer({
             onClick={() => setView('wf')}
             data-testid="tvd-tabwf"
           >
-            瀑布分析
+            {phrase('瀑布分析')}
           </button>
           <button
             className={`tvd-vbtn${view === 'graph' ? ' on' : ''}`}
@@ -700,14 +700,14 @@ export default function TraceDetailDrawer({
             onClick={() => setView('graph')}
             data-testid="tvd-tabgraph"
           >
-            运行视图
+            {phrase('运行视图')}
           </button>
         </div>
         <input
           className="tvd-search"
           id="tvd-search"
-          aria-label="搜索 Span"
-          placeholder="搜索 Span、节点或模型"
+          aria-label={phrase('搜索 Span')}
+          placeholder={phrase('搜索 Span、节点或模型')}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={onSearchKey}
@@ -723,17 +723,17 @@ export default function TraceDetailDrawer({
             onClick={() => { setObjMenuOpen((v) => !v); setDispMenuOpen(false); }}
             data-testid="tvd-object-menu-button"
           >
-            {enabledCount === kindTotal ? '全部对象' : `对象筛选 ${enabledCount}/${kindTotal}`}
+            {enabledCount === kindTotal ? phrase('全部对象') : phrase('对象筛选 {0}/{1}', [enabledCount, kindTotal])}
           </button>
-          <div className="tvd-menu" id="tvd-object-menu" role="dialog" aria-label="对象筛选" hidden={!objMenuOpen}>
+          <div className="tvd-menu" id="tvd-object-menu" role="dialog" aria-label={phrase('对象筛选')} hidden={!objMenuOpen}>
             <div className="tvd-menu-batch">
-              <button type="button" id="tvd-obj-all" onClick={() => setKindFilter(new Set(Object.keys(TVD_KIND)))}>全选</button>
-              <button type="button" id="tvd-obj-none" onClick={() => setKindFilter(new Set())}>全不选</button>
+              <button type="button" id="tvd-obj-all" onClick={() => setKindFilter(new Set(Object.keys(TVD_KIND)))}>{phrase('全选')}</button>
+              <button type="button" id="tvd-obj-none" onClick={() => setKindFilter(new Set())}>{phrase('全不选')}</button>
             </div>
             <div id="tvd-object-groups">
               {TVD_KIND_GROUPS.map((g) => (
                 <div className="tvd-menu-section" key={g.title}>
-                  <div className="tvd-menu-title"><span>{g.title}</span></div>
+                  <div className="tvd-menu-title"><span>{phrase(g.title)}</span></div>
                   {g.kinds.map((kind) => (
                     <label key={kind}>
                       <input
@@ -746,7 +746,7 @@ export default function TraceDetailDrawer({
                           setKindFilter(next);
                         }}
                       />
-                      <span>{TVD_KIND[kind].label}</span>
+                      <span>{phrase(TVD_KIND[kind].label)}</span>
                       <span className="tvd-menu-count">{tvd.kindCounts[kind] || 0}</span>
                     </label>
                   ))}
@@ -765,33 +765,33 @@ export default function TraceDetailDrawer({
             onClick={() => { setDispMenuOpen((v) => !v); setObjMenuOpen(false); }}
             data-testid="tvd-display-menu-button"
           >
-            显示模式
+            {phrase('显示模式')}
           </button>
-          <div className="tvd-menu" id="tvd-display-menu" role="dialog" aria-label="显示模式" hidden={!dispMenuOpen}>
+          <div className="tvd-menu" id="tvd-display-menu" role="dialog" aria-label={phrase('显示模式')} hidden={!dispMenuOpen}>
             <div className="tvd-menu-section" id="tvd-menu-diagnosis">
-              <div className="tvd-menu-title"><span>诊断重点</span></div>
+              <div className="tvd-menu-title"><span>{phrase('诊断重点')}</span></div>
               <label>
                 <input type="checkbox" id="tvd-mode-errors" checked={errorOnly} onChange={(e) => setErrorOnly(e.target.checked)} />
-                仅看错误
+                {phrase('仅看错误')}
               </label>
               <label>
                 <input type="checkbox" id="tvd-mode-critical" checked={criticalOnly} onChange={(e) => setCriticalOnly(e.target.checked)} />
-                关键路径
+                {phrase('关键路径')}
               </label>
               <label>
                 <input type="checkbox" id="tvd-mode-slow" checked={slowMark} onChange={(e) => setSlowMark(e.target.checked)} />
-                慢调用标记（≥2s）
+                {phrase('慢调用标记（≥2s）')}
               </label>
             </div>
             <div className="tvd-menu-section">
-              <div className="tvd-menu-title"><span>显示布局</span></div>
+              <div className="tvd-menu-title"><span>{phrase('显示布局')}</span></div>
               <label>
                 <input type="radio" name="tvd-layout" value="std" checked={preset === 'std'} onChange={() => setPresetBoth('std')} />
-                标准视图：结构树+瀑布图+Span详情
+                {phrase('标准视图：结构树+瀑布图+Span详情')}
               </label>
               <label>
                 <input type="radio" name="tvd-layout" value="lean" checked={preset === 'lean'} onChange={() => setPresetBoth('lean')} />
-                精简视图：隐藏瀑布图
+                {phrase('精简视图：隐藏瀑布图')}
               </label>
             </div>
           </div>
@@ -839,7 +839,7 @@ export default function TraceDetailDrawer({
         <div
           className="tvd-resizer"
           id="tvd-resizer"
-          title="拖拽调整左右比例"
+          title={phrase('拖拽调整左右比例')}
           onPointerDown={onResizerDown}
           onPointerMove={onResizerMove}
           onPointerUp={onResizerUp}
@@ -877,19 +877,19 @@ export default function TraceDetailDrawer({
         >
           <h4>
             <span className="tvd-kbadge" style={{ '--kind': hoverModel.kind.c, '--kind-ink': hoverModel.kind.ink, '--kind-rgb': hoverModel.kind.rgb }}>
-              {hoverModel.kind.label}
+              {phrase(hoverModel.kind.label)}
             </span>
             {' '}
             {hoverModel.name}
           </h4>
-          <div className="tvd-orow"><span>起点</span><span>{hoverModel.start}</span></div>
-          <div className="tvd-orow"><span>时长</span><span>{hoverModel.dur}{hoverModel.e2ePct ? ` · 占 E2E 首响 ${hoverModel.e2ePct}` : ''}</span></div>
-          {hoverModel.tokens && <div className="tvd-orow"><span>Tokens</span><span>{hoverModel.tokens}{hoverModel.cache ? ` · 缓存 ${hoverModel.cache}` : ''}</span></div>}
-          {hoverModel.model && <div className="tvd-orow"><span>模型</span><span>{hoverModel.model}</span></div>}
+          <div className="tvd-orow"><span>{phrase('起点')}</span><span>{hoverModel.start}</span></div>
+          <div className="tvd-orow"><span>{phrase('时长')}</span><span>{hoverModel.dur}{hoverModel.e2ePct ? phrase(' · 占 E2E 首响 {0}', [hoverModel.e2ePct]) : ''}</span></div>
+          {hoverModel.tokens && <div className="tvd-orow"><span>Tokens</span><span>{hoverModel.tokens}{hoverModel.cache ? phrase(' · 缓存 {0}', [hoverModel.cache]) : ''}</span></div>}
+          {hoverModel.model && <div className="tvd-orow"><span>{phrase('模型')}</span><span>{hoverModel.model}</span></div>}
           {hoverModel.stream && hoverModel.ttft != null && (
-            <div className="tvd-orow"><span>流式</span><span>首 token {fmtD(hoverModel.ttft)}</span></div>
+            <div className="tvd-orow"><span>{phrase('流式')}</span><span>{phrase('首 token')} {fmtD(hoverModel.ttft)}</span></div>
           )}
-          <div className="tvd-orow"><span>拆解</span><span>自身 {hoverModel.selfT} ｜ 含子级 {hoverModel.subT}</span></div>
+          <div className="tvd-orow"><span>{phrase('拆解')}</span><span>{phrase('自身')} {hoverModel.selfT} ｜ {phrase('含子级')} {hoverModel.subT}</span></div>
         </div>
       )}
 
@@ -899,14 +899,14 @@ export default function TraceDetailDrawer({
           <div className="tvd-readhead">
             <b id="tvd-readtitle">{readerTitle}</b>
             <button className="tvd-readcopy" id="tvd-readcopy" type="button" onClick={copyReaderText} data-testid="tvd-readcopy">
-              {readerCopied ? '已复制' : '复制报文'}
+              {readerCopied ? phrase('已复制') : phrase('复制报文')}
             </button>
             <button
               className="tvd-x"
               id="tvd-readclose"
               type="button"
-              title="关闭 (ESC)"
-              aria-label="关闭"
+              title={phrase('关闭 (ESC)')}
+              aria-label={phrase('关闭')}
               onClick={closeReader}
               data-testid="tvd-readclose"
             >

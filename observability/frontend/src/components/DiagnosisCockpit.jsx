@@ -5,6 +5,8 @@ import Table from 'antd/es/table';
 import Tag from 'antd/es/tag';
 import Tooltip from 'antd/es/tooltip';
 import InsightEvidenceLine from './InsightEvidenceLine';
+import { useI18n } from '../i18n/I18nProvider';
+import { localizeColumns, phrase } from '../i18n/phrases';
 
 /**
  * DiagnosisCockpit — 旧洞察引擎中**仍被渲染**的两个展示区块（P2 收尾 #24 之后）。
@@ -104,8 +106,9 @@ function resolveActionTab(action) {
 }
 
 export function ActionList({ actions }) {
+  useI18n();
   if (!actions || actions.length === 0) {
-    return <Empty description="暂无优化建议" image={Empty.PRESENTED_IMAGE_SIMPLE} />;
+    return <Empty description={phrase('暂无优化建议')} image={Empty.PRESENTED_IMAGE_SIMPLE} />;
   }
   const top5 = actions.slice(0, 5);
   return (
@@ -141,19 +144,19 @@ export function ActionList({ actions }) {
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 2 }}>
-                <span style={{ fontWeight: 600, fontSize: 13 }}>{a.title}</span>
+                <span style={{ fontWeight: 600, fontSize: 13 }}>{phrase(a.title)}</span>
                 <Tag color={sev.color} style={{ margin: 0, lineHeight: '18px' }}>
-                  {sev.text}优先级
+                  {phrase(`${sev.text}优先级`)}
                 </Tag>
                 {a.boundary === 'L2' && (
-                  <Tooltip title="AI 模糊推断，需人工确认">
+                  <Tooltip title={phrase('AI 模糊推断，需人工确认')}>
                     <Tag style={{ margin: 0, lineHeight: '18px', background: '#f9f0ff', color: '#722ed1', borderColor: '#d3adf7' }}>
                       L2
                     </Tag>
                   </Tooltip>
                 )}
               </div>
-              <div style={{ fontSize: 12, color: 'rgba(0,0,0,.65)' }}>{a.description}</div>
+              <div style={{ fontSize: 12, color: 'rgba(0,0,0,.65)' }}>{phrase(a.description)}</div>
               <InsightEvidenceLine evidence={a.evidence} value={a.value} suffix={a.unit || ''} />
             </div>
             {/* 去对应 TAB 深链（T02）：点击经 utils/nav.itab 跳转对应 AI 洞察 TAB */}
@@ -170,7 +173,7 @@ export function ActionList({ actions }) {
                 flexShrink: 0,
               }}
             >
-              去{TAB_LABEL[tabKey]} →
+              {phrase(`去${TAB_LABEL[tabKey]}`)} →
             </a>
           </div>
         );
@@ -258,6 +261,7 @@ function safeAvg(nums) {
  * @param {number} [thresholdSeconds=3] 触发阈值（秒）
  */
 export function SlowSessionTable({ sessions, onJumpTrace, p90Seconds, thresholdSeconds = 3 }) {
+  useI18n();
   const rows = Array.isArray(sessions) ? sessions : [];
   const durations = rows
     .map((s) => Number(s?.durationSeconds))
@@ -273,7 +277,7 @@ export function SlowSessionTable({ sessions, onJumpTrace, p90Seconds, thresholdS
   if (!Array.isArray(sessions)) {
     return (
       <div style={{ ...GREEN_STATE_STYLE, color: 'rgba(0,0,0,.45)', background: '#fafafa', border: '1px dashed #d9d9d9' }}>
-        ⏳ 慢会话数据未取到（报告加载中或不可用），不作「无慢会话」结论
+        ⏳ {phrase('慢会话数据未取到（报告加载中或不可用），不作「无慢会话」结论')}
       </div>
     );
   }
@@ -283,7 +287,7 @@ export function SlowSessionTable({ sessions, onJumpTrace, p90Seconds, thresholdS
   if (!triggered) {
     return (
       <div style={GREEN_STATE_STYLE}>
-        ✅ 报告窗口内无慢会话（样本 P90 &lt; {thresholdSeconds}s）
+        ✅ {phrase('报告窗口内无慢会话（样本 P90 < ')}{thresholdSeconds}s{phrase('）')}
       </div>
     );
   }
@@ -306,7 +310,7 @@ export function SlowSessionTable({ sessions, onJumpTrace, p90Seconds, thresholdS
       ratio: total ? +((members.length / total) * 100).toFixed(1) : 0,
       avgDur: avg,
       mainAgent: modeOf(agents),
-      suggestion: ROOT_CAUSE_SUGGESTION[category] || '优化相关链路',
+      suggestion: phrase(ROOT_CAUSE_SUGGESTION[category] || '优化相关链路'),
       members,
     };
   });
@@ -317,13 +321,13 @@ export function SlowSessionTable({ sessions, onJumpTrace, p90Seconds, thresholdS
   );
   const headerCellStyle = { background: '#fafafa', padding: '8px 8px' };
 
-  const columns = [
+  const columns = localizeColumns([
     {
       title: headerCell('根因类别'),
       dataIndex: 'category',
       key: 'category',
       onHeaderCell: () => ({ style: headerCellStyle }),
-      render: (v) => <Tag color={ROOT_CAUSE_TAG_COLOR[v] || 'default'}>{v}</Tag>,
+      render: (v) => <Tag color={ROOT_CAUSE_TAG_COLOR[v] || 'default'}>{phrase(v)}</Tag>,
     },
     {
       title: headerCell('会话数'),
@@ -374,7 +378,7 @@ export function SlowSessionTable({ sessions, onJumpTrace, p90Seconds, thresholdS
       onHeaderCell: () => ({ style: headerCellStyle }),
       render: (v) => <span style={{ fontSize: 12, color: 'rgba(0,0,0,.65)' }}>{v}</span>,
     },
-  ];
+  ]);
 
   return (
     <Table
@@ -387,7 +391,7 @@ export function SlowSessionTable({ sessions, onJumpTrace, p90Seconds, thresholdS
         expandedRowRender: (record) => (
           <div style={{ padding: '8px 12px', background: '#fafafa', borderRadius: 6 }}>
             <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>
-              该类别下会话（点击会话 ID 查看链路）
+              {phrase('该类别下会话（点击会话 ID 查看链路）')}
             </div>
             <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
               <tbody>

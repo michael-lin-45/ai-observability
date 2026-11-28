@@ -8,6 +8,8 @@ import SessionPresentation from './SessionPresentation';
 import EvidenceValue from './EvidenceValue';
 import { submitSatisfaction } from '../api/client';
 import { maskSensitiveText } from '../utils/observabilityView';
+import { useI18n } from '../i18n/I18nProvider';
+import { phrase } from '../i18n/phrases';
 
 /**
  * SessionDetailModal — 全屏会话回放 Modal
@@ -34,6 +36,7 @@ function SessionDetailModal({
   onSatisfaction,
   satisfactionDisabled = false,
 }) {
+  useI18n();
   const [submittingRating, setSubmittingRating] = useState(false);
   // OJD-60: a bare session id is not an identity in a multi-system console.
   const [submittedRatings, setSubmittedRatings] = useState({});
@@ -100,7 +103,7 @@ function SessionDetailModal({
   return (
     <div
       role="dialog"
-      aria-label="会话回放"
+      aria-label={phrase('会话回放')}
       style={{
         position: 'fixed',
         top: 0,
@@ -138,7 +141,7 @@ function SessionDetailModal({
             borderBottom: '1px solid #f0f0f0',
           }}
         >
-          <span style={{ fontSize: 16, fontWeight: 600 }}>💬 会话回放</span>
+          <span style={{ fontSize: 16, fontWeight: 600 }}>💬 {phrase('会话回放')}</span>
           <span
             onClick={onClose}
             style={{
@@ -222,13 +225,13 @@ function SessionDetailModal({
                 <MetaItem icon="🕐" label={session.timeRange} />
                 <MetaItem icon="⏱" label={<EvidenceValue field="session.duration" value={session.totalDurationMs}
                   evidence={session.fieldEvidence?.duration} missingLabel="时长缺数" format={v => session.durationText || `${v}ms`} />} bold />
-                <MetaItem icon="🔄" label={`${turns.length} 轮`} />
+                <MetaItem icon="🔄" label={phrase('{0} 轮', [turns.length])} />
                 {session.domainSwitches > 0 && (
-                  <MetaItem icon="🔀" label={`${session.domainSwitches}次域切换`} />
+                  <MetaItem icon="🔀" label={phrase('{0}次域切换', [session.domainSwitches])} />
                 )}
                 <MetaItem icon="🪙" label={<EvidenceValue field="session.tokens" value={session.tokens}
-                  evidence={session.fieldEvidence?.tokens} missingLabel="Token 缺数"
-                  format={v => `${Number(v).toLocaleString()} tokens${session.tokensSource === 'span' ? '（链路合计）' : ''}`} />} />
+                  evidence={session.fieldEvidence?.tokens} missingLabel={phrase('Token 缺数')}
+                  format={v => `${Number(v).toLocaleString()} tokens${session.tokensSource === 'span' ? phrase('（链路合计）') : ''}`} />} />
               </div>
             </div>
 
@@ -252,7 +255,7 @@ function SessionDetailModal({
                     cursor: 'pointer',
                   }}
                 >
-                  查看链路 {traceId.slice(0, 8)} →
+                  {phrase('查看链路')} {traceId.slice(0, 8)} →
                 </button>
               ))}
             </div>
@@ -305,10 +308,10 @@ function SessionDetailModal({
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap', color: 'rgba(0,0,0,.45)' }}>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      意图 <IntentBadge intent={turn.intent} />
+                      {phrase('意图')} <IntentBadge intent={turn.intent} />
                     </span>
                     <span>· <EvidenceValue field={'turn.duration.' + idx} value={turn.durationMs}
-                      evidence={turn.fieldEvidence?.duration} missingLabel="耗时 缺数" format={v => '耗时 ' + (turn.duration || `${v}ms`)} /></span>
+                      evidence={turn.fieldEvidence?.duration} missingLabel={phrase('耗时 缺数')} format={v => phrase('耗时 ') + (turn.duration || `${v}ms`)} /></span>
                     {turn.status && (
                       <span>
                         <ExecutionStatusBadge status={turn.status} compact />
@@ -362,7 +365,7 @@ function SessionDetailModal({
                             fontWeight: 600,
                           }}
                         >
-                          查看本轮 Trace →
+                          {phrase('查看本轮 Trace →')}
                         </button>
                       )}
                     </div>
@@ -383,7 +386,7 @@ function SessionDetailModal({
                         border: '1px dashed #ffe58f',
                       }}
                     >
-                      ⚠ REROUTE — 低置信度触发二次识别
+                      ⚠ {phrase('REROUTE — 低置信度触发二次识别')}
                     </div>
                   )}
 
@@ -416,7 +419,7 @@ function SessionDetailModal({
 
           {turns.length === 0 && (
             <div style={{ textAlign: 'center', color: 'rgba(0,0,0,.45)', padding: 24 }}>
-              暂无对话轮次
+              {phrase('暂无对话轮次')}
             </div>
           )}
 
@@ -433,11 +436,11 @@ function SessionDetailModal({
                 fontSize: 13,
               }}
             >
-              <SummaryItem label="意图流" value={session.summary.intentFlow} bold />
-              <SummaryItem label="域切换" value={`${session.summary.domainSwitches || 0} 次`} />
-              <SummaryItem label="总耗时" value={<EvidenceValue field="session.summary.duration"
+              <SummaryItem label={phrase('意图流')} value={session.summary.intentFlow} bold />
+              <SummaryItem label={phrase('域切换')} value={phrase('{0} 次', [session.summary.domainSwitches || 0])} />
+              <SummaryItem label={phrase('总耗时')} value={<EvidenceValue field="session.summary.duration"
                 value={session.summary.totalDuration} evidence={session.fieldEvidence?.duration} />} bold />
-              <SummaryItem label="总 Token" value={<EvidenceValue field="session.summary.tokens"
+              <SummaryItem label={phrase('总 Token')} value={<EvidenceValue field="session.summary.tokens"
                 value={session.summary.totalTokens} evidence={session.fieldEvidence?.tokens} format={v => Number(v).toLocaleString()} />} bold />
             </div>
           )}
@@ -456,11 +459,11 @@ function SessionDetailModal({
           >
             {submittedRating ? (
               <span style={{ fontSize: 13, color: '#52c41a', fontWeight: 500 }}>
-                ✅ 感谢反馈！评价已提交
+                ✅ {phrase('感谢反馈！评价已提交')}
               </span>
             ) : (
               <>
-                <span style={{ fontSize: 13, color: 'rgba(0,0,0,.65)' }}>本次会话有帮助吗？</span>
+                <span style={{ fontSize: 13, color: 'rgba(0,0,0,.65)' }}>{phrase('本次会话有帮助吗？')}</span>
                 <button
                   onClick={() => handleSatisfaction('like')}
                   disabled={submittingRating || feedbackDisabled}

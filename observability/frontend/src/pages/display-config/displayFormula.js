@@ -77,6 +77,7 @@ function parseUnary(p) {
 function parsePrimary(p) {
   skipWs(p);
   if (peek(p, '(')) {
+    if (!['P50', 'P95', 'P99'].includes(ident)) throw new Error(`unknown function: ${ident}`);
     p.i += 1;
     const inner = parseExpression(p);
     skipWs(p);
@@ -91,6 +92,7 @@ function parsePrimary(p) {
   const ident = parseIdent(p);
   skipWs(p);
   if (peek(p, '(')) {
+    if (!['P50', 'P95', 'P99'].includes(ident)) throw new Error(`unknown function: ${ident}`);
     p.i += 1;
     const metricId = parseIdent(p);
     skipWs(p);

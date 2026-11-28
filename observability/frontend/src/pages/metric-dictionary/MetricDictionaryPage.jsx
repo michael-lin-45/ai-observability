@@ -1,7 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../../i18n/I18nProvider';
-import { metricDisplayName } from '../../i18n/metricPresentation';
-import { localizeColumns } from '../../i18n/phrases';
+import {
+  metricDisplayName,
+  dimensionLabel,
+  subDimensionLabel,
+  metricDefinition,
+  metricDataSource,
+  metricImplementationMethod,
+  catalogMetadataTerm,
+} from '../../i18n/metricPresentation';
+import { phrase, localizeColumns } from '../../i18n/phrases';
 import Alert from 'antd/es/alert';
 import Button from 'antd/es/button';
 import Card from 'antd/es/card';
@@ -12,6 +20,7 @@ import Select from 'antd/es/select';
 import Space from 'antd/es/space';
 import Table from 'antd/es/table';
 import Tag from 'antd/es/tag';
+import Tooltip from 'antd/es/tooltip';
 import {
   CheckCircleOutlined, CloudUploadOutlined, DeleteOutlined, DownloadOutlined,
   EditOutlined, PlusOutlined, RollbackOutlined, SendOutlined,
@@ -32,6 +41,7 @@ import {
   validateMetricDictionaryImport,
 } from '../../api/client';
 import MetricEditorDrawer from './MetricEditorDrawer';
+import { ErrorDescription, LocalizedErrorNotice, describeError } from './errorNotice';
 import MetricImportModal from './MetricImportModal';
 import MetricPublishModal from './MetricPublishModal';
 import PermissionGate from '../../components/PermissionGate';
@@ -40,6 +50,12 @@ import {
 } from './metricDictionaryModel';
 import { useAuth } from '../../security/AuthContext';
 import './metricDictionary.css';
+
+// Hook modals keep their content mounted while the surrounding locale changes.
+function ConfirmationCopy({ text, values }) {
+  useI18n();
+  return <>{phrase(text, values)}</>;
+}
 
 const EMPTY_PAGE = { items: [], total: 0, page: 0, size: 20, revision: 0, versionCode: '—', contentSha256: '—' };
 const DRAFT_WRITE_PERMISSION = 'OBS_METRIC_DICT_WRITE';
@@ -50,17 +66,14 @@ const EMPTY_FILTERS = {
 };
 const READY_RELEASE_CHECK = { status: 'READY', changes: [], technicalFields: [], message: '可发布' };
 
-function errorText(error) {
-  return error?.response?.data?.message || error?.message || '请求失败';
-}
-
 function options(counts = {}) {
-  return Object.entries(counts).map(([value, count]) => ({ value, label: `${value} (${count})` }));
+  return Object.entries(counts).map(([value, count]) => ({ value, label: `${catalogMetadataTerm(subDimensionLabel(dimensionLabel(value)))} (${count})` }));
 }
 
 function StatusTag({ value }) {
+  useI18n();
   const meta = STATUS_META[value] || { label: value, color: 'default' };
-  return <Tag color={meta.color}>{meta.label}</Tag>;
+  return <Tag color={meta.color}>{phrase(meta.label)}</Tag>;
 }
 
 export default function MetricDictionaryPage() {
@@ -105,7 +118,7 @@ export default function MetricDictionaryPage() {
       setVersions(nextVersions || []);
       setReleaseCheck(nextReleaseCheck || READY_RELEASE_CHECK);
     } catch (nextError) {
-      setError(errorText(nextError));
+      setError(describeError(nextError));
     } finally {
       setLoading(false);
     }
@@ -139,11 +152,11 @@ export default function MetricDictionaryPage() {
       } else {
         await createMetricDictionaryEntry(entry, data.revision);
       }
-      message.success('已保存到草稿');
+      message.success(phrase('已保存到草稿'));
       setEditor(null);
       await load();
     } catch (nextError) {
-      setEditorError(errorText(nextError));
+      setEditorError(describeError(nextError));
     } finally {
       setSaving(false);
     }
@@ -151,12 +164,12 @@ export default function MetricDictionaryPage() {
 
   const remove = (entry) => {
     modal.confirm({
-      title: `删除 ${entry.metricId}？`,
-      content: '只删除当前草稿；存在事实、告警或展示配置引用时后端会拒绝。',
-      okText: '删除草稿项', cancelText: '取消', okType: 'danger',
+      title: <ConfirmationCopy text="删除 {0}？" values={[entry.metricId]} />,
+      content: <ConfirmationCopy text="只删除当前草稿；存在事实、告警或展示配置引用时后端会拒绝。" />,
+      okText: <ConfirmationCopy text="删除草稿项" />, cancelText: <ConfirmationCopy text="取消" />, okType: 'danger',
       onOk: async () => {
         await deleteMetricDictionaryEntry(entry.metricId, data.revision);
-        message.success('已从草稿删除');
+        message.success(phrase('已从草稿删除'));
         await load();
       },
     });
@@ -171,7 +184,7 @@ export default function MetricDictionaryPage() {
       setReleaseCheck(nextReleaseCheck || READY_RELEASE_CHECK);
       setPublishOpen(true);
     } catch (nextError) {
-      message.error(errorText(nextError));
+      message.error(<LocalizedErrorNotice error={nextError} />);
     }
   };
 
@@ -179,21 +192,21 @@ export default function MetricDictionaryPage() {
     setPublishing(true);
     try {
       await publishMetricDictionaryDraft(revision, summary);
-      message.success('指标字典已发布');
+      message.success(phrase('指标字典已发布'));
       setPublishOpen(false);
       await load();
     } catch (nextError) {
-      message.error(errorText(nextError));
+      message.error(<LocalizedErrorNotice error={nextError} />);
     } finally {
       setPublishing(false);
     }
   };
 
   const reset = () => modal.confirm({
-    title: '重置当前草稿？',
-    content: '草稿将恢复为当前 ACTIVE 内容，尚未发布的修改会丢失。',
-    okText: '确认重置', cancelText: '取消', okType: 'danger',
-    onOk: async () => { await resetMetricDictionaryDraft(data.revision); message.success('草稿已重置'); await load(); },
+    title: <ConfirmationCopy text="重置当前草稿？" />,
+    content: <ConfirmationCopy text="草稿将恢复为当前 ACTIVE 内容，尚未发布的修改会丢失。" />,
+    okText: <ConfirmationCopy text="确认重置" />, cancelText: <ConfirmationCopy text="取消" />, okType: 'danger',
+    onOk: async () => { await resetMetricDictionaryDraft(data.revision); message.success(phrase('草稿已重置')); await load(); },
   });
 
   const validateImport = async (file) => {
@@ -201,7 +214,7 @@ export default function MetricDictionaryPage() {
     try {
       setImportPreview(await validateMetricDictionaryImport(file, data.revision));
     } catch (nextError) {
-      message.error(errorText(nextError));
+      message.error(<LocalizedErrorNotice error={nextError} />);
     } finally {
       setImporting(false);
     }
@@ -211,12 +224,12 @@ export default function MetricDictionaryPage() {
     setImporting(true);
     try {
       await commitMetricDictionaryImport(jobId, data.revision);
-      message.success('整表已导入草稿');
+      message.success(phrase('整表已导入草稿'));
       setImportOpen(false);
       setImportPreview(null);
       await load();
     } catch (nextError) {
-      message.error(errorText(nextError));
+      message.error(<LocalizedErrorNotice error={nextError} />);
     } finally {
       setImporting(false);
     }
@@ -232,7 +245,7 @@ export default function MetricDictionaryPage() {
       anchor.click();
       URL.revokeObjectURL(url);
     } catch (nextError) {
-      message.error(errorText(nextError));
+      message.error(<LocalizedErrorNotice error={nextError} />);
     }
   };
 
@@ -246,29 +259,29 @@ export default function MetricDictionaryPage() {
       anchor.click();
       URL.revokeObjectURL(url);
     } catch (nextError) {
-      message.error(errorText(nextError));
+      message.error(<LocalizedErrorNotice error={nextError} />);
     }
   };
 
   const columns = [
-    { title: '指标 ID', dataIndex: 'metricId', width: 108, fixed: 'left', render: (value) => <span className="metric-dictionary-id">{value}</span> },
-    { title: '指标名称', dataIndex: 'displayName', width: 180, render: (_, entry) => metricDisplayName(entry) },
-    { title: '一级维度', dataIndex: 'dimension', width: 90 },
-    { title: '二级维度', dataIndex: 'subDimension', width: 130 },
-    { title: '数据来源', dataIndex: 'dataSource', width: 170, ellipsis: true },
-    { title: '实现方式', dataIndex: 'implementationMethod', width: 200, ellipsis: true },
-    { title: '业务优先级', dataIndex: 'businessPriority', width: 105 },
-    { title: '实现优先级', dataIndex: 'implementationPriority', width: 110 },
-    { title: '状态', dataIndex: 'implementationStatus', width: 130, render: (value) => <StatusTag value={value} /> },
-    { title: '定义/公式', key: 'definition', width: 320, render: (_, row) => <div className="metric-dictionary-definition">{row.payload?.definition || '—'}</div> },
+    { title: phrase('指标 ID'), dataIndex: 'metricId', width: 108, fixed: 'left', render: (value) => <span className="metric-dictionary-id">{value}</span> },
+    { title: phrase('指标名称'), dataIndex: 'displayName', width: 180, render: (_, row) => metricDisplayName(row) },
+    { title: phrase('一级维度'), dataIndex: 'dimension', width: 90, render: dimensionLabel },
+    { title: phrase('二级维度'), dataIndex: 'subDimension', width: 130, render: subDimensionLabel },
+    { title: phrase('数据来源'), dataIndex: 'dataSource', width: 170, ellipsis: true, render: (_, row) => metricDataSource(row) },
+    { title: phrase('实现方式'), dataIndex: 'implementationMethod', width: 200, ellipsis: true, render: (_, row) => metricImplementationMethod(row) },
+    { title: phrase('业务优先级'), dataIndex: 'businessPriority', width: 105 },
+    { title: phrase('实现优先级'), dataIndex: 'implementationPriority', width: 110 },
+    { title: phrase('状态'), dataIndex: 'implementationStatus', width: 130, render: (value) => <StatusTag value={value} /> },
+    { title: phrase('定义/公式'), key: 'definition', width: 320, render: (_, row) => <div className="metric-dictionary-definition">{metricDefinition({ ...row, definition: row.payload?.definition }) || '—'}</div> },
     {
-      title: '操作', key: 'actions', width: 104, fixed: 'right',
+      title: phrase('操作'), key: 'actions', width: 104, fixed: 'right',
       render: (_, row) => <Space size={2}>
-        <PermissionGate allowed={canWriteDraft} code={DRAFT_WRITE_PERMISSION} title="编辑">
-          <Button type="text" icon={<EditOutlined />} aria-label={`编辑 ${row.metricId}`} onClick={(event) => openEdit(row, event)} />
+        <PermissionGate allowed={canWriteDraft} code={DRAFT_WRITE_PERMISSION} title={phrase('编辑')}>
+          <Tooltip title={phrase('编辑')}><Button type="text" icon={<EditOutlined />} aria-label={phrase('编辑 {0}', [row.metricId])} onClick={(event) => openEdit(row, event)} /></Tooltip>
         </PermissionGate>
-        <PermissionGate allowed={canWriteDraft} code={DRAFT_WRITE_PERMISSION} title="删除">
-          <Button danger type="text" icon={<DeleteOutlined />} aria-label={`删除 ${row.metricId}`} onClick={() => remove(row)} />
+        <PermissionGate allowed={canWriteDraft} code={DRAFT_WRITE_PERMISSION} title={phrase('删除')}>
+          <Tooltip title={phrase('删除')}><Button danger type="text" icon={<DeleteOutlined />} aria-label={phrase('删除 {0}', [row.metricId])} onClick={() => remove(row)} /></Tooltip>
         </PermissionGate>
       </Space>,
     },
@@ -277,13 +290,13 @@ export default function MetricDictionaryPage() {
   return (
     <div className="metric-dictionary-page" data-testid="metric-dictionary-page">
       {contextHolder}
-      {error && <Alert type="error" showIcon closable message="指标字典加载失败" description={error} action={<Button size="small" onClick={load}>重试</Button>} style={{ marginBottom: 12 }} />}
+      {error && <Alert type="error" showIcon closable message={phrase('指标字典加载失败')} description={<ErrorDescription detail={error} />} action={<Button size="small" onClick={load}>{phrase('重试')}</Button>} style={{ marginBottom: 12 }} />}
       {releaseCheck.status !== 'READY' && (
         <Alert
           data-testid="metric-release-gate"
           type="warning"
           showIcon
-          message="草稿包含待部署的技术契约变更"
+          message={phrase('草稿包含待部署的技术契约变更')}
           description={releaseCheck.message || releaseCheck.changes?.slice(0, 6).map((change) => `${change.metricId}.${change.field}`).join('；')}
           style={{ marginBottom: 12 }}
         />
@@ -293,50 +306,50 @@ export default function MetricDictionaryPage() {
           data-testid="metric-baseline-drift"
           type="info"
           showIcon
-          message="YAML 基线存在内容漂移"
-          description={`内容状态：${releaseCheck.baselineContentStatus}；技术状态：${releaseCheck.baselineTechnicalStatus || '未知'}；技术漂移 ${releaseCheck.baselineDriftCount || 0} 项。该诊断不阻断展示字段发布。`}
+          message={phrase('YAML 基线存在内容漂移')}
+          description={phrase('内容状态：{0}；技术状态：{1}；技术漂移 {2} 项。该诊断不阻断展示字段发布。', [releaseCheck.baselineContentStatus, releaseCheck.baselineTechnicalStatus || phrase('未知'), releaseCheck.baselineDriftCount || 0])}
           style={{ marginBottom: 12 }}
         />
       )}
       <Card className="metric-dictionary-summary">
         <div className="metric-dictionary-summary-grid">
-          <div><div className="metric-dictionary-summary-label">草稿指标数</div><div className="metric-dictionary-summary-value" data-testid="dictionary-total">{data.total}</div></div>
-          <div><div className="metric-dictionary-summary-label">当前草稿</div><div className="metric-dictionary-summary-value">{data.versionCode}</div></div>
-          <div><div className="metric-dictionary-summary-label">草稿修订号</div><div className="metric-dictionary-summary-value">r{data.revision}</div></div>
-          <div><div className="metric-dictionary-summary-label">内容 SHA</div><div className="metric-dictionary-summary-value metric-dictionary-summary-hash" title={data.contentSha256}>{data.contentSha256}</div></div>
+          <div><div className="metric-dictionary-summary-label">{phrase('草稿指标数')}</div><div className="metric-dictionary-summary-value" data-testid="dictionary-total">{data.total}</div></div>
+          <div><div className="metric-dictionary-summary-label">{phrase('当前草稿')}</div><div className="metric-dictionary-summary-value">{data.versionCode}</div></div>
+          <div><div className="metric-dictionary-summary-label">{phrase('草稿修订号')}</div><div className="metric-dictionary-summary-value">r{data.revision}</div></div>
+          <div><div className="metric-dictionary-summary-label">{phrase('内容 SHA')}</div><div className="metric-dictionary-summary-value metric-dictionary-summary-hash" title={data.contentSha256}>{data.contentSha256}</div></div>
         </div>
       </Card>
       <Card>
         <div className="metric-dictionary-toolbar">
           <div className="metric-dictionary-toolbar-top">
-            <Input.Search aria-label="搜索指标" placeholder="搜索 ID / 名称 / 定义" allowClear style={{ width: 220 }} value={filters.q} onChange={(event) => setFilter('q', event.target.value)} />
+            <Input.Search aria-label={phrase('搜索指标')} placeholder={phrase('搜索 ID / 名称 / 定义')} allowClear style={{ width: 220 }} value={filters.q} onChange={(event) => setFilter('q', event.target.value)} />
             <div className="metric-dictionary-actions">
               <PermissionGate allowed={canWriteDraft} code={DRAFT_WRITE_PERMISSION}>
-                <Button aria-label="新建指标" icon={<PlusOutlined />} type="primary" onClick={openNew}>新建指标</Button>
+                <Button aria-label={phrase('新建指标')} icon={<PlusOutlined />} type="primary" onClick={openNew}>{phrase('新建指标')}</Button>
               </PermissionGate>
               <PermissionGate allowed={canWriteDraft} code={DRAFT_WRITE_PERMISSION}>
-                <Button aria-label="导入整表" icon={<CloudUploadOutlined />} onClick={() => { setImportPreview(null); setImportOpen(true); }}>导入整表</Button>
+                <Button aria-label={phrase('导入整表')} icon={<CloudUploadOutlined />} onClick={() => { setImportPreview(null); setImportOpen(true); }}>{phrase('导入整表')}</Button>
               </PermissionGate>
-              <Button aria-label="导出 ACTIVE" icon={<DownloadOutlined />} onClick={download}>导出当前筛选</Button>
-              <Button aria-label="导出全量 ACTIVE" icon={<DownloadOutlined />} onClick={downloadFull}>导出全量 ACTIVE</Button>
+              <Button aria-label={phrase('导出 ACTIVE')} icon={<DownloadOutlined />} onClick={download}>{phrase('导出当前筛选')}</Button>
+              <Button aria-label={phrase('导出全量 ACTIVE')} icon={<DownloadOutlined />} onClick={downloadFull}>{phrase('导出全量 ACTIVE')}</Button>
               <PermissionGate allowed={canWriteDraft} code={DRAFT_WRITE_PERMISSION}>
-                <Button aria-label="校验草稿" icon={<CheckCircleOutlined />} onClick={async () => { const report = await validateMetricDictionaryDraft(); setValidation(report); message[report.errors?.length ? 'error' : 'success'](report.errors?.length ? `校验发现 ${report.errors.length} 项错误` : '草稿校验通过'); }}>校验草稿</Button>
+                <Button aria-label={phrase('校验草稿')} icon={<CheckCircleOutlined />} onClick={async () => { const report = await validateMetricDictionaryDraft(); setValidation(report); message[report.errors?.length ? 'error' : 'success'](report.errors?.length ? phrase('校验发现 {0} 项错误', [report.errors.length]) : phrase('草稿校验通过')); }}>{phrase('校验草稿')}</Button>
               </PermissionGate>
               <PermissionGate allowed={canPublishDraft} code={DRAFT_PUBLISH_PERMISSION}>
-                <Button aria-label="发布草稿" icon={<SendOutlined />} onClick={validateAndOpenPublish}>发布草稿</Button>
+                <Button aria-label={phrase('发布草稿')} icon={<SendOutlined />} onClick={validateAndOpenPublish}>{phrase('发布草稿')}</Button>
               </PermissionGate>
               <PermissionGate allowed={canWriteDraft} code={DRAFT_WRITE_PERMISSION}>
-                <Button aria-label="重置草稿" icon={<RollbackOutlined />} danger onClick={reset}>重置草稿</Button>
+                <Button aria-label={phrase('重置草稿')} icon={<RollbackOutlined />} danger onClick={reset}>{phrase('重置草稿')}</Button>
               </PermissionGate>
             </div>
           </div>
           <div className="metric-dictionary-filters">
-            <Select aria-label="一级维度" value={filters.dimension} virtual={false} style={{ width: 120 }} options={[{ value: 'all', label: '一级维度' }, ...options(facets.dimension)]} onChange={(value) => setFilter('dimension', value)} />
-            <Select aria-label="二级维度" value={filters.subDimension} style={{ width: 130 }} options={[{ value: 'all', label: '二级维度' }, ...options(facets.subDimension)]} onChange={(value) => setFilter('subDimension', value)} />
-            <Select aria-label="数据来源" value={filters.dataSource} style={{ width: 145 }} options={[{ value: 'all', label: '数据来源' }, ...options(facets.dataSource)]} onChange={(value) => setFilter('dataSource', value)} />
-            <Select aria-label="实现方式" value={filters.implementationMethod} style={{ width: 155 }} options={[{ value: 'all', label: '实现方式' }, ...options(facets.implementationMethod)]} onChange={(value) => setFilter('implementationMethod', value)} />
-            <Select aria-label="业务优先级" value={filters.businessPriority} style={{ width: 125 }} options={[{ value: 'all', label: '业务优先级' }, ...options(facets.businessPriority)]} onChange={(value) => setFilter('businessPriority', value)} />
-            <Select aria-label="实现状态" value={filters.implementationStatus} style={{ width: 135 }} options={[{ value: 'all', label: '实现状态' }, ...options(facets.implementationStatus)]} onChange={(value) => setFilter('implementationStatus', value)} />
+            <Select aria-label={phrase('一级维度')} value={filters.dimension} virtual={false} style={{ width: 120 }} options={[{ value: 'all', label: phrase('一级维度') }, ...options(facets.dimension)]} onChange={(value) => setFilter('dimension', value)} />
+            <Select aria-label={phrase('二级维度')} value={filters.subDimension} style={{ width: 130 }} options={[{ value: 'all', label: phrase('二级维度') }, ...options(facets.subDimension)]} onChange={(value) => setFilter('subDimension', value)} />
+            <Select aria-label={phrase('数据来源')} value={filters.dataSource} style={{ width: 145 }} options={[{ value: 'all', label: phrase('数据来源') }, ...options(facets.dataSource)]} onChange={(value) => setFilter('dataSource', value)} />
+            <Select aria-label={phrase('实现方式')} value={filters.implementationMethod} style={{ width: 155 }} options={[{ value: 'all', label: phrase('实现方式') }, ...options(facets.implementationMethod)]} onChange={(value) => setFilter('implementationMethod', value)} />
+            <Select aria-label={phrase('业务优先级')} value={filters.businessPriority} style={{ width: 125 }} options={[{ value: 'all', label: phrase('业务优先级') }, ...options(facets.businessPriority)]} onChange={(value) => setFilter('businessPriority', value)} />
+            <Select aria-label={phrase('实现状态')} value={filters.implementationStatus} style={{ width: 135 }} options={[{ value: 'all', label: phrase('实现状态') }, ...options(facets.implementationStatus)]} onChange={(value) => setFilter('implementationStatus', value)} />
           </div>
         </div>
         <div className="metric-dictionary-table-wrap">
@@ -349,7 +362,7 @@ export default function MetricDictionaryPage() {
             scroll={{ x: 1660 }}
             pagination={{
               current: page + 1, pageSize: data.size || 20, total: data.total,
-              showSizeChanger: false, showTotal: (total) => `共 ${total} 项`,
+              showSizeChanger: false, showTotal: (total) => phrase('共 {0} 项', [total]),
               onChange: (next) => setPage(next - 1),
             }}
           />

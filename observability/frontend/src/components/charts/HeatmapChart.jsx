@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import ReactEChartsCore from './EChart';
+import { useI18n } from '../../i18n/I18nProvider';
+import { phrase } from '../../i18n/phrases';
 import {
   computeCramersV,
   computeTopConfusionPairs,
@@ -93,12 +95,13 @@ function HeatmapChart({
   narrow = null,
   awaitingHint,
 }) {
+  useI18n();
   const autoNarrow = useIsNarrow(480);
   const isNarrow = narrow != null ? narrow : autoNarrow;
 
   // 英文意图码 → 中文标签（QA 缺陷3），默认中文标签原样透传
-  const labelsX = (xLabels.length > 0 ? xLabels : DEFAULT_LABELS).map(toIntentLabel); // x = 预测
-  const labelsY = (yLabels.length > 0 ? yLabels : DEFAULT_LABELS).map(toIntentLabel); // y = 实际
+  const labelsX = (xLabels.length > 0 ? xLabels : DEFAULT_LABELS).map(toIntentLabel).map(phrase); // x = 预测
+  const labelsY = (yLabels.length > 0 ? yLabels : DEFAULT_LABELS).map(toIntentLabel).map(phrase); // y = 实际
 
   // ★ AIINS-P0-01：只有「矩阵形状完整且样本总数 > 0」才算有数据。
   //   空数组 / 仅含空壳行（如 [[]]）/ 全零矩阵一律视为无标注样本；
@@ -155,9 +158,9 @@ function HeatmapChart({
         const pred = labelsX[d.value[0]]; // x = 预测
         const act = labelsY[d.value[1]]; // y = 实际
         if (d.isDiag) {
-          return `✓ 正确分类<br/>预测 <b>${pred}</b> → 实际 <b>${act}</b><br/>${d.count} 例 (占该行 ${d.pct}%)`;
+          return phrase('✓ 正确分类<br/>预测 <b>{0}</b> → 实际 <b>{1}</b><br/>{2} 例 (占该行 {3}%)', [pred, act, d.count, d.pct]);
         }
-        return `✗ 混淆<br/>预测 <b>${pred}</b> → 实际 <b>${act}</b><br/>${d.count} 例 (占实际为 ${act} 的 ${d.pct}%)`;
+        return phrase('✗ 混淆<br/>预测 <b>{0}</b> → 实际 <b>{1}</b><br/>{2} 例 (占实际为 {1} 的 {3}%)', [pred, act, d.count, d.pct]);
       },
     },
     grid: {
@@ -170,7 +173,7 @@ function HeatmapChart({
       type: 'category',
       data: labelsX,
       position: 'top',
-      name: '预测意图 (列)',
+      name: phrase('预测意图 (列)'),
       nameLocation: 'middle',
       nameGap: 26,
       nameTextStyle: { fontSize: 11, color: 'rgba(0,0,0,.65)', fontWeight: 600 },
@@ -182,7 +185,7 @@ function HeatmapChart({
       type: 'category',
       data: labelsY,
       inverse: true, // 行 0（实际=转账）置顶，与标准混淆矩阵朝向一致
-      name: '实际意图 (行)',
+      name: phrase('实际意图 (行)'),
       nameLocation: 'end',
       nameGap: 12,
       nameTextStyle: { fontSize: 11, color: 'rgba(0,0,0,.65)', fontWeight: 600 },
@@ -224,8 +227,8 @@ function HeatmapChart({
 
       {/* 口径说明 */}
       <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)', marginTop: 8, lineHeight: 1.6 }}>
-        单元格数值 = 占该行（实际意图）比例，矩阵已按行归一化 0–100%（对角为正确分类占比）。
-        {isNarrow && ' 窄屏已隐藏完整矩阵，仅展示 Top-3 混淆对。'}
+        {phrase('单元格数值 = 占该行（实际意图）比例，矩阵已按行归一化 0–100%（对角为正确分类占比）。')}
+        {isNarrow && phrase(' 窄屏已隐藏完整矩阵，仅展示 Top-3 混淆对。')}
       </div>
     </div>
   );
@@ -240,6 +243,7 @@ function HeatmapChart({
  * 明确说明缺少什么、依赖哪一方，避免零样本被读成“有完整混淆矩阵”。
  */
 function AwaitingEvaluation({ height = 280, hint }) {
+  useI18n();
   return (
     <div
       data-testid="heatmap-awaiting-eval"
@@ -258,12 +262,10 @@ function AwaitingEvaluation({ height = 280, hint }) {
       }}
     >
       <div style={{ fontSize: 13, fontWeight: 600, color: 'rgba(0,0,0,.65)' }}>
-        等待评测 · 暂无带标注样本
+        {phrase('等待评测 · 暂无带标注样本')}
       </div>
       <div style={{ fontSize: 12, color: 'rgba(0,0,0,.45)', lineHeight: 1.7, maxWidth: 460 }}>
-        混淆矩阵、Cramér&apos;s V 与 Top-3 混淆对需要带标注的意图评测样本；
-        真实评测准确率（QLT-003 / QLT-025 / QLT-026）当前为等待外部评测源，
-        因此本区暂不出图，也不以默认矩阵代替。
+        {phrase('混淆矩阵、Cramér\'s V 与 Top-3 混淆对需要带标注的意图评测样本；真实评测准确率（QLT-003 / QLT-025 / QLT-026）当前为等待外部评测源，因此本区暂不出图，也不以默认矩阵代替。')}
       </div>
       {hint && (
         <div style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>{hint}</div>
@@ -275,6 +277,7 @@ function AwaitingEvaluation({ height = 280, hint }) {
 /* ── Cramér's V 摘要卡（右上角，健康灯）── */
 
 function CramersCard({ v }) {
+  useI18n();
   const h = cramersHealth(v);
   return (
     <div
@@ -296,10 +299,10 @@ function CramersCard({ v }) {
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8 }}>
         <span style={{ width: 8, height: 8, borderRadius: '50%', background: h.color, display: 'inline-block' }} />
-        <span style={{ fontSize: 12, color: h.color, fontWeight: 600 }}>{h.text}</span>
+        <span style={{ fontSize: 12, color: h.color, fontWeight: 600 }}>{phrase(h.text)}</span>
       </div>
       <div style={{ fontSize: 11, color: 'rgba(0,0,0,.35)', marginTop: 8, lineHeight: 1.5 }}>
-        越大越混淆：健康 &lt;0.15 / 关注 0.15–0.30 / 严重 &gt;0.30
+        {phrase('越大越混淆：健康 <0.15 / 关注 0.15–0.30 / 严重 >0.30')}
       </div>
     </div>
   );
@@ -308,19 +311,20 @@ function CramersCard({ v }) {
 /* ── Top-3 混淆对列表 ── */
 
 function TopPairsList({ pairs }) {
+  useI18n();
   if (!pairs || pairs.length === 0) return null;
   return (
     <div style={{ marginTop: 12 }}>
-      <div style={{ fontSize: 12, fontWeight: 600, color: 'rgba(0,0,0,.65)', marginBottom: 6 }}>Top-3 混淆对</div>
+      <div style={{ fontSize: 12, fontWeight: 600, color: 'rgba(0,0,0,.65)', marginBottom: 6 }}>{phrase('Top-3 混淆对')}</div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {pairs.map((p, i) => {
           const color = p.pct >= 15 ? '#ff4d4f' : p.pct >= 10 ? '#ff7a45' : '#fa8c16';
           return (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
               <span style={{ color: 'rgba(0,0,0,.4)', width: 14, textAlign: 'right' }}>{i + 1}.</span>
-              <span style={{ fontWeight: 600, color: 'rgba(0,0,0,.85)' }}>{p.actual}</span>
+              <span style={{ fontWeight: 600, color: 'rgba(0,0,0,.85)' }}>{phrase(p.actual)}</span>
               <span style={{ color: 'rgba(0,0,0,.45)' }}>↔</span>
-              <span style={{ fontWeight: 600, color: 'rgba(0,0,0,.85)' }}>{p.predicted}</span>
+              <span style={{ fontWeight: 600, color: 'rgba(0,0,0,.85)' }}>{phrase(p.predicted)}</span>
               <span style={{ marginLeft: 'auto', fontFamily: '"JetBrains Mono", monospace', fontWeight: 700, color }}>
                 {p.pct}%
               </span>

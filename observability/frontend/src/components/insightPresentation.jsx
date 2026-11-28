@@ -1,4 +1,5 @@
 import React from 'react';
+import { phrase } from '../i18n/phrases';
 
 /**
  * insightPresentation — AI 洞察控制台的共用表现原子件（UI 重设计 2026-09-18）。
@@ -119,23 +120,24 @@ export function Footnote({ items }) {
  */
 export function Records({ items, testId, countAttr, headers }) {
   const rows = items || [];
+  const t = (v) => (typeof v === 'string' ? phrase(v) : v);
   return (
     <div className="ix-records" data-testid={testId} data-count={countAttr ?? rows.length}>
       {headers ? (
         <div className="ix-record ix-record--head">
-          <div className="ix-record__head">{headers[0]}</div>
-          <div className="ix-record__head">{headers[1]}</div>
-          <div className="ix-record__head">{headers[2]}</div>
+          <div className="ix-record__head">{t(headers[0])}</div>
+          <div className="ix-record__head">{t(headers[1])}</div>
+          <div className="ix-record__head">{t(headers[2])}</div>
         </div>
       ) : null}
       {rows.map((item) => (
         <div className="ix-record" key={item.name}>
           <div className="ix-record__name">
             <span className="ix-record__idx">{item.index}</span>
-            <span>{item.name}</span>
+            <span>{t(item.name)}</span>
           </div>
-          <div className="ix-record__why">{item.reason}</div>
-          <div className="ix-record__how">{item.recovery}</div>
+          <div className="ix-record__why">{t(item.reason)}</div>
+          <div className="ix-record__how">{t(item.recovery)}</div>
         </div>
       ))}
     </div>
@@ -189,7 +191,7 @@ export function Panel({ title, extra, dense, testId, children }) {
     <section className="ix-card" data-testid={testId}>
       {title != null ? (
         <div className="ix-card__head">
-          <span className="ix-card__title">{title}</span>
+          <span className="ix-card__title">{typeof title === 'string' ? phrase(title) : title}</span>
           {extra != null ? <span className="ix-card__extra">{extra}</span> : null}
         </div>
       ) : null}
@@ -220,12 +222,12 @@ export function Panel({ title, extra, dense, testId, children }) {
  */
 export function ReasonLines({ reason, testId }) {
   const parts = (Array.isArray(reason) ? reason : [reason])
-    .map((part) => (part == null ? '' : String(part).trim()))
+    .map((part) => (part == null ? '' : phrase(String(part).trim())))
     .filter(Boolean);
   if (parts.length === 0) return null;
   return (
     <div className="ix-reason" data-testid={testId}>
-      <span className="ix-reason__label">缺什么</span>
+      <span className="ix-reason__label">{phrase('缺什么')}</span>
       {parts.map((part, i) => (
         <span
           key={i}
@@ -250,10 +252,10 @@ export function ReasonLines({ reason, testId }) {
 export function Hold({ title = '等待数据合同，暂不呈现', reason, guidance, testId }) {
   return (
     <div className="ix-hold" data-testid={testId}>
-      <div className="ix-hold__title">{title}</div>
+      <div className="ix-hold__title">{phrase(title)}</div>
       {/* ★ 走 ReasonLines：理由分段排版，不拼成一句长串（I-63） */}
       <ReasonLines reason={reason} />
-      {guidance ? <div className="ix-hold__meta">{guidance}</div> : null}
+      {guidance ? <div className="ix-hold__meta">{phrase(guidance)}</div> : null}
     </div>
   );
 }

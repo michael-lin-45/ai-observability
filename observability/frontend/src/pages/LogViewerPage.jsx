@@ -7,6 +7,8 @@ import useGlobalRefresh from '../hooks/useGlobalRefresh';
 import { fetchWithScopeValidation, useScopedQuery } from '../hooks/useScopedQuery';
 import { normalizeScopeMeta } from '../api/normalizers';
 import { buildTvdHash } from '../components/trace-detail/tvdModel';
+import { useI18n } from '../i18n/I18nProvider';
+import { phrase } from '../i18n/phrases';
 
 /**
  * 日志查询页 — 表格 + 级别筛选 + 全文搜索 + TraceID/UserID/SessionID/TurnID 输入
@@ -38,6 +40,7 @@ function readLogSearchParams(search) {
 }
 
 function LogViewerPage() {
+  useI18n();
   const navigate = useNavigate();
   const location = useLocation();
   const initialQuery = readLogSearchParams(location.search);
@@ -189,7 +192,7 @@ function LogViewerPage() {
           color: '#ff4d4f',
           fontSize: 12,
         }}>
-          ⚠ 后端数据加载失败，请稍后重试 — {error}
+          ⚠ {phrase('后端数据加载失败，请稍后重试 — ')}{phrase(error)}
         </div>
       )}
 
@@ -201,7 +204,7 @@ function LogViewerPage() {
         flexWrap: 'wrap',
       }}>
         {/* 级别筛选 pills */}
-        <span style={{ fontSize: 11, color: 'rgba(0,0,0,.65)', fontWeight: 600 }}>级别:</span>
+        <span style={{ fontSize: 11, color: 'rgba(0,0,0,.65)', fontWeight: 600 }}>{phrase('级别:')}</span>
         {['', 'INFO', 'WARN', 'ERROR'].map((lvl) => (
           <div
             key={lvl || 'ALL'}
@@ -218,7 +221,7 @@ function LogViewerPage() {
               transition: 'all 180ms',
             }}
           >
-            {lvl || '全部'}
+            {lvl || phrase('全部')}
           </div>
         ))}
 
@@ -262,24 +265,24 @@ function LogViewerPage() {
           onBlur={blurStyle}
         />
         <input
-          placeholder="全文搜索"
+          placeholder={phrase('全文搜索')}
           value={searchQ}
           onChange={(e) => setSearchQ(e.target.value)}
           style={{ ...inputStyle, width: 200 }}
           onFocus={focusStyle}
           onBlur={blurStyle}
         />
-        <button onClick={handleSearch} style={btnStyle}>查询</button>
+        <button onClick={handleSearch} style={btnStyle}>{phrase('查询')}</button>
 
         {(visibleResult || !isLoading) && (
           <span style={{ marginLeft: 'auto', fontSize: 12, color: 'rgba(0,0,0,.45)' }}>
-            共 {totalElements} 条
+            {phrase('共 ')}{totalElements}{phrase(' 条')}
           </span>
         )}
       </div>
 
       <div style={{ fontSize: 11, color: '#595959', background: '#f6f8fa', border: '1px solid #e5e7eb', borderRadius: 6, padding: '8px 10px' }}>
-        展示层会对手机号、卡号、证件号、邮箱和密钥做二次脱敏；原始留底仅允许通过受审计的授权流程访问。
+        {phrase('展示层会对手机号、卡号、证件号、邮箱和密钥做二次脱敏；原始留底仅允许通过受审计的授权流程访问。')}
       </div>
 
       {/* 日志列表 */}
@@ -291,12 +294,12 @@ function LogViewerPage() {
       }}>
         {isLoading && (
           <div style={{ padding: 24, textAlign: 'center', color: 'rgba(0,0,0,.45)' }}>
-            加载中...
+            {phrase('加载中...')}
           </div>
         )}
         {!isLoading && logs.length === 0 && (
           <div style={{ padding: 24, textAlign: 'center', color: 'rgba(0,0,0,.45)' }}>
-            暂无日志数据
+            {phrase('暂无日志数据')}
           </div>
         )}
         {!isLoading && logs.map((log, idx) => {
@@ -400,7 +403,7 @@ function LogViewerPage() {
             disabled={page === 0}
             style={{ ...btnStyle, background: page === 0 ? '#d9d9d9' : '#1677ff' }}
           >
-            上一页
+            {phrase('上一页')}
           </button>
           <span style={{ padding: '6px 12px', fontSize: 13, color: 'rgba(0,0,0,.65)' }}>
             {page + 1} / {Math.ceil(totalElements / PAGE_SIZE)}
@@ -410,7 +413,7 @@ function LogViewerPage() {
             disabled={(page + 1) * PAGE_SIZE >= totalElements}
             style={{ ...btnStyle, background: (page + 1) * PAGE_SIZE >= totalElements ? '#d9d9d9' : '#1677ff' }}
           >
-            下一页
+            {phrase('下一页')}
           </button>
         </div>
       )}

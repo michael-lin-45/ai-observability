@@ -19,6 +19,8 @@ import useGlobalRefresh from '../hooks/useGlobalRefresh';
 // 两个**经运行态对账确认仍有真值**的旧引擎区块
 import { ActionList, SlowSessionTable } from './DiagnosisCockpit';
 import { Chip, CodeText, Records, SectionTitle } from './insightPresentation';
+import { useI18n } from '../i18n/I18nProvider';
+import { phrase } from '../i18n/phrases';
 import '../styles/insightConsole.css';
 
 /**
@@ -118,6 +120,7 @@ const SUSPENDED_LEGACY_BLOCKS = [
 const INSIGHT_ACTION_PERMISSION = 'OBS_INSIGHT_ACTION';
 
 function DiagnosisUnified() {
+  useI18n();
   const navigate = useNavigate();
   const { hasPermission } = useAuth();
   const canAct = hasPermission(INSIGHT_ACTION_PERMISSION);
@@ -283,7 +286,7 @@ function DiagnosisUnified() {
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <span style={{ fontSize: 15, lineHeight: 1 }} aria-hidden="true">🧠</span>
-          <span style={{ fontWeight: 600, fontSize: 14 }}>智能诊断摘要</span>
+          <span style={{ fontWeight: 600, fontSize: 14 }}>{phrase('智能诊断摘要')}</span>
           <div className="diagnosis-summary-badges" style={{ display: 'flex', gap: 6 }}>
             <Chip tone={highCount > 0 ? 'danger' : 'plain'} v={`${highCount} HIGH`} />
             <Chip tone={medCount > 0 ? 'warn' : 'plain'} v={`${medCount} MEDIUM`} />
@@ -298,7 +301,7 @@ function DiagnosisUnified() {
               loading={loading}
               onClick={refreshAll}
             >
-              刷新洞察
+              {phrase('刷新洞察')}
             </Button>
           </PermissionGate>
         </div>
@@ -320,14 +323,14 @@ function DiagnosisUnified() {
             tone={loading ? 'plain' : readySources > 0 ? 'info' : 'warn'}
             v={
               loading
-                ? `旧引擎来源加载中…（共 ${SOURCE_TOTAL} 个来源，待返回）`
-                : `旧引擎来源就绪 ${readySources}/${SOURCE_TOTAL}`
+                ? `${phrase('旧引擎来源加载中…（共 ')}${SOURCE_TOTAL}${phrase(' 个来源，待返回）')}`
+                : `${phrase('旧引擎来源就绪 ')}${readySources}/${SOURCE_TOTAL}`
             }
           />
           {!loading && loadedAt ? (
-            <Chip testId="diagnosis-summary-loaded-at" v={`本页加载于 ${formatBeijingTime(loadedAt)}`} />
+            <Chip testId="diagnosis-summary-loaded-at" v={`${phrase('本页加载于 ')}${formatBeijingTime(loadedAt)}`} />
           ) : null}
-          <Chip v="业务健康判定以上方受治理判定区为准" />
+          <Chip v={phrase('业务健康判定以上方受治理判定区为准')} />
         </span>
       </div>
 
@@ -353,21 +356,21 @@ function DiagnosisUnified() {
           padding: '7px 12px',
         }}
       >
-        <span style={{ fontFamily: 'var(--ix-mono)', fontSize: 11, color: 'rgba(0,0,0,.35)' }}>↓ 旧洞察引擎</span>
-        <span>以下两块仍由旧洞察引擎提供，各来源以自身窗口为准（多为近 6h 或近 7d）</span>
-        <Chip tone="warn" v="不与上方受治理判定混算" />
-        <span>其余四块已按运行态对账停用，逐条原因见页末</span>
+        <span style={{ fontFamily: 'var(--ix-mono)', fontSize: 11, color: 'rgba(0,0,0,.35)' }}>↓ {phrase('旧洞察引擎')}</span>
+        <span>{phrase('以下两块仍由旧洞察引擎提供，各来源以自身窗口为准（多为近 6h 或近 7d）')}</span>
+        <Chip tone="warn" v={phrase('不与上方受治理判定混算')} />
+        <span>{phrase('其余四块已按运行态对账停用，逐条原因见页末')}</span>
       </div>
 
       {error && (
-        <Alert type="warning" showIcon message={error} style={{ borderRadius: 8 }} />
+        <Alert type="warning" showIcon message={phrase(error)} style={{ borderRadius: 8 }} />
       )}
 
       <Spin spinning={loading && !report}>
         {/* 优先行动建议 TOP5 —— 运行态实测有 1 条真实建议（「证据不足，未生成业务健康结论」） */}
         <Card
           size="small"
-          title={<span style={{ fontSize: 13, fontWeight: 600 }}>⚡ 优先行动建议（TOP 5）</span>}
+          title={<span style={{ fontSize: 13, fontWeight: 600 }}>⚡ {phrase('优先行动建议（TOP 5）')}</span>}
           extra={actionsDemo ? <DemoBadge /> : null}
           /* UI 重设计 0918：原来是 2px 紫边 + 紫底渐变，在整个灰阶页面里是一块"喊话区"。
              改为左侧 3px 竖条后，强调仍在但不再和正文抢注意力。 */
@@ -382,7 +385,7 @@ function DiagnosisUnified() {
           title={
             <span style={{ fontSize: 13, fontWeight: 600 }}>
               <AimOutlined style={{ color: '#1677ff', marginRight: 6 }} />
-              慢会话根因表
+              {phrase('慢会话根因表')}
             </span>
           }
           extra={reportDemo ? <DemoBadge /> : null}
@@ -404,17 +407,21 @@ function DiagnosisUnified() {
             想看「哪几块能恢复」只需扫最右一列。 */}
       <Card
         size="small"
-        title={<SectionTitle>已停用的旧引擎区块（运行态对账后移除）</SectionTitle>}
+        title={<SectionTitle>{phrase('已停用的旧引擎区块（运行态对账后移除）')}</SectionTitle>}
         style={{ borderRadius: 8 }}
       >
         <Records
           testId="legacy-suspended-blocks"
           countAttr={SUSPENDED_LEGACY_BLOCKS.length}
-          headers={['区块', '停用依据（运行态实测）', '恢复条件']}
-          items={SUSPENDED_LEGACY_BLOCKS}
+          headers={[phrase('区块'), phrase('停用依据（运行态实测）'), phrase('恢复条件')]}
+          items={SUSPENDED_LEGACY_BLOCKS.map((item) => ({
+            ...item,
+            name: phrase(item.name),
+            recovery: phrase(item.recovery),
+          }))}
         />
         <div style={{ marginTop: 10, fontSize: 11.5, color: 'rgba(0,0,0,.45)' }}>
-          恢复其中任何一块时，必须同时恢复它被停用前的诚实性约束（例如四卡恢复后不得在来源为空时标「实时」）。
+          {phrase('恢复其中任何一块时，必须同时恢复它被停用前的诚实性约束（例如四卡恢复后不得在来源为空时标「实时」）。')}
         </div>
       </Card>
     </div>

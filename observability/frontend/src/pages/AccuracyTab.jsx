@@ -11,6 +11,8 @@ import InsightReferenceSection from '../components/InsightReferenceSection';
 import InsightSliceTable, { sliceColumns } from '../components/InsightSliceTable';
 import { InsightSliceKpiCard, InsightWaitingCard } from '../components/InsightSliceCard';
 import { Panel, Records } from '../components/insightPresentation';
+import { useI18n } from '../i18n/I18nProvider';
+import { phrase } from '../i18n/phrases';
 
 /**
  * AccuracyTab — 准确率分析 TAB（P2-8：迁移到统一受治理快照）。
@@ -40,6 +42,7 @@ import { Panel, Records } from '../components/insightPresentation';
  *   诊断 / 业务质量线索。把它们摆进准确率页会让读者以为「拒答率低 = 答得准」。
  */
 function AccuracyTab() {
+  useI18n();
   const snapshot = useInsightSnapshot();
   const { loading, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('accuracy');
 
@@ -141,14 +144,14 @@ function AccuracyTab() {
           data-testid="accuracy-error"
           type="error"
           showIcon
-          message="准确率相关指标未取到数据"
+          message={phrase('准确率相关指标未取到数据')}
           description={
             <>
               <div>{error}</div>
               {/* ★「没拿到数」不得被读成「准确率低」 */}
-              <div style={{ marginTop: 4 }}>此为「没拿到数」，不代表「模型答得不准」。</div>
+              <div style={{ marginTop: 4 }}>{phrase('此为「没拿到数」，不代表「模型答得不准」。')}</div>
               <Button size="small" style={{ marginTop: 8 }} onClick={refreshAll}>
-                重试
+                {phrase('重试')}
               </Button>
             </>
           }
@@ -160,8 +163,8 @@ function AccuracyTab() {
           data-testid="accuracy-window-mismatch"
           type="warning"
           showIcon
-          message="本 TAB 与页头摘要条不在同一时间窗"
-          description="刚跨过 5 分钟窗口边界。点右上角刷新可对齐；对齐前不要把两处的数字放在一起比较。"
+          message={phrase('本 TAB 与页头摘要条不在同一时间窗')}
+          description={phrase('刚跨过 5 分钟窗口边界。点右上角刷新可对齐；对齐前不要把两处的数字放在一起比较。')}
         />
       )}
 
@@ -170,8 +173,8 @@ function AccuracyTab() {
           data-testid="accuracy-stale-banner"
           type="warning"
           showIcon
-          message="本窗全部准确率相关指标均已超出新鲜度 SLA，仅作历史参考"
-          description="下列数字不是当前时刻的质量情况，不得据此判定准确率。"
+          message={phrase('本窗全部准确率相关指标均已超出新鲜度 SLA，仅作历史参考')}
+          description={phrase('下列数字不是当前时刻的质量情况，不得据此判定准确率。')}
         />
       )}
 
@@ -203,7 +206,7 @@ function AccuracyTab() {
 
       {missing.length > 0 && (
         <div data-testid="accuracy-eval-missing" className="ix-note ix-note--warn">
-          目录中未找到：{missing.join('、')}（这是「目录没有这一项」，不是「这一项没数据」）。
+          {phrase('目录中未找到：{0}（这是「目录没有这一项」，不是「这一项没数据」）。', [missing.join('、')])}
         </div>
       )}
 
@@ -230,9 +233,7 @@ function AccuracyTab() {
               {/* 合规声明由「11px 小字 + 浅黄底整块」改为 `.ix-banner`：同一套警示样式，
                   与其它区块的浅黄声明不再各写各的底色/边框/圆角。 */}
               <div data-testid="accuracy-proxy-caveat" className="ix-banner">
-                下列指标是质量的<b>侧面</b>证据，<b>不是</b>准确率：检索无结果占比只说明检索没召回；
-                点赞与点踩只反映用户主动反馈的那部分回答，覆盖率不足时不能反推整体满意度或正确率。
-                拒答率（QLT-027）与转兜底率（BUS-003）按设计归入诊断与业务质量线索，此处不呈现。
+                {phrase('下列指标是质量的侧面证据，不是准确率：检索无结果占比只说明检索没召回；点赞与点踩只反映用户主动反馈的那部分回答，覆盖率不足时不能反推整体满意度或正确率。拒答率（QLT-027）与转兜底率（BUS-003）按设计归入诊断与业务质量线索，此处不呈现。')}
               </div>
 
               <div data-testid="accuracy-proxy-kpis" className="ix-kpis">
@@ -263,7 +264,7 @@ function AccuracyTab() {
                 让三行**竖向可比**。`data-count` 仍报 3（语义不变）。 */}
           <Panel title="本页已移除的分析块">
             <div className="ix-stack ix-stack--tight">
-              <div className="ix-note">无受治理源：下列三块在旧实现里都有图或表，这里说明它们为什么不在页面上。</div>
+              <div className="ix-note">{phrase('无受治理源：下列三块在旧实现里都有图或表，这里说明它们为什么不在页面上。')}</div>
               <Records
                 testId="accuracy-removed-blocks"
                 countAttr={3}
@@ -297,7 +298,7 @@ const PROXY_COLUMN = {
   title: '信号',
   key: 'proxy',
   render: (_, row) => (
-    <span style={{ fontSize: 12, fontWeight: 500 }}>{PROXY_LABEL[row.metricId] || '其它'}</span>
+    <span style={{ fontSize: 12, fontWeight: 500 }}>{phrase(PROXY_LABEL[row.metricId] || '其它')}</span>
   ),
 };
 
@@ -382,10 +383,10 @@ function gapOf(gaps, metricId) {
  *   两套命名并存必然「改一处忘一处」，索性只保留标题那套。
  */
 function evalGapReason(metricId, row) {
-  if (!row) return [`目录中未找到 ${metricId}`, '无法确认其状态。'];
-  const status = row.queryStatus || '未知状态';
+  if (!row) return [phrase('目录中未找到 {0}', [metricId]), phrase('无法确认其状态。')];
+  const status = row.queryStatus || phrase('未知状态');
   const segments = [status];
-  if (row.missingContract) segments.push(`缺合同：${row.missingContract}`);
+  if (row.missingContract) segments.push(`${phrase('缺合同：')}${row.missingContract}`);
   const detail = dropStatusEcho(row.reason, status);
   if (detail) segments.push(detail);
   return segments;

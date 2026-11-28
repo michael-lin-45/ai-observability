@@ -11,6 +11,8 @@ import { fetchSettings, patchSettings } from '../api/client';
 import { setObsAiInsightsEnabled, setObsRedactUserData } from '../lib/obsSettings';
 import PermissionGate from '../components/PermissionGate';
 import { useAuth } from '../security/AuthContext';
+import { useI18n } from '../i18n/I18nProvider';
+import { localizeColumns, phrase } from '../i18n/phrases';
 
 const { Title, Paragraph } = Typography;
 const SETTINGS_WRITE_PERMISSION = 'OBS_SETTINGS_WRITE';
@@ -25,6 +27,7 @@ const SETTINGS_WRITE_PERMISSION = 'OBS_SETTINGS_WRITE';
  * 调用 /api/v1/settings 获取数据
  */
 function SettingsPage() {
+  useI18n();
   const { hasPermission } = useAuth();
   const canWrite = hasPermission(SETTINGS_WRITE_PERMISSION);
   const [loading, setLoading] = useState(true);
@@ -98,24 +101,24 @@ function SettingsPage() {
       <div style={{ marginBottom: 16 }}>
         <Title level={4} style={{ margin: 0 }}>
           <SettingOutlined style={{ marginRight: 8 }} />
-          系统设置
+          {phrase('系统设置')}
         </Title>
         <Paragraph type="secondary" style={{ marginBottom: 0, marginTop: 4 }}>
-          管理采集配置、存储设置和系统参数
+          {phrase('管理采集配置、存储设置和系统参数')}
         </Paragraph>
       </div>
 
       <Spin spinning={loading}>
         {!loading && !settings && (
-          <Empty description="暂无设置数据" image={Empty.PRESENTED_IMAGE_SIMPLE} style={{ marginBottom: 16 }} />
+          <Empty description={phrase('暂无设置数据')} image={Empty.PRESENTED_IMAGE_SIMPLE} style={{ marginBottom: 16 }} />
         )}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-          <Card title="数据脱敏" extra={<span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>默认关闭</span>}>
+          <Card title={phrase('数据脱敏')} extra={<span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>{phrase('默认关闭')}</span>}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
               <div>
-                <div style={{ fontWeight: 500, fontSize: 13 }}>是否开启数据脱敏</div>
+                <div style={{ fontWeight: 500, fontSize: 13 }}>{phrase('是否开启数据脱敏')}</div>
                 <Paragraph type="secondary" style={{ marginBottom: 0, marginTop: 4, fontSize: 12 }}>
-                  打开后查询侧掩码手机号等用户数据，详情页显示「已脱敏」。关闭则原文展示。与 prompt 采集开关无关。
+                  {phrase('打开后查询侧掩码手机号等用户数据，详情页显示「已脱敏」。关闭则原文展示。与 prompt 采集开关无关。')}
                 </Paragraph>
               </div>
               <PermissionGate allowed={canWrite} code={SETTINGS_WRITE_PERMISSION}>
@@ -129,15 +132,14 @@ function SettingsPage() {
           </Card>
           {/* AI 洞察显隐：关闭后该页面入口整体隐藏（导航 + 路由 + 大屏下钻） */}
           <Card
-            title="AI 洞察"
-            extra={<span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>默认显示</span>}
+            title={phrase('AI 洞察')}
+            extra={<span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>{phrase('默认显示')}</span>}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
               <div>
-                <div style={{ fontWeight: 500, fontSize: 13 }}>是否显示 AI 洞察</div>
+                <div style={{ fontWeight: 500, fontSize: 13 }}>{phrase('是否显示 AI 洞察')}</div>
                 <Paragraph type="secondary" style={{ marginBottom: 0, marginTop: 4, fontSize: 12 }}>
-                  关闭后隐藏左侧「AI 洞察」菜单，直达 /insight 的链接会回到总览大屏，
-                  大屏上的「查看智能诊断 →」与诊断行下钻一并隐藏。重新打开即恢复。
+                  {phrase('关闭后隐藏左侧「AI 洞察」菜单，直达 /insight 的链接会回到总览大屏， 大屏上的「查看智能诊断 →」与诊断行下钻一并隐藏。重新打开即恢复。')}
                 </Paragraph>
               </div>
               <PermissionGate allowed={canWrite} code={SETTINGS_WRITE_PERMISSION}>
@@ -151,17 +153,17 @@ function SettingsPage() {
           </Card>
           {/* 左: 采集配置 */}
           <Card
-            title="采集配置"
+            title={phrase('采集配置')}
             extra={<span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>Spring AI Alibaba</span>}
           >
             <Table
               dataSource={[
                 { key: 'collector', label: 'OTel Collector', value: collection.collectorStatus || '—' },
-                { key: 'sampling', label: 'Trace 采样率', value: collection.samplingRate || '—' },
-                { key: 'tag', label: 'Metric Tag 策略', value: collection.tagStrategy || '—' },
-                { key: 'prompt', label: 'Prompt 存储', value: collection.promptStorage || '—' },
+                { key: 'sampling', label: phrase('Trace 采样率'), value: collection.samplingRate || '—' },
+                { key: 'tag', label: phrase('Metric Tag 策略'), value: collection.tagStrategy || '—' },
+                { key: 'prompt', label: phrase('Prompt 存储'), value: collection.promptStorage || '—' },
               ]}
-              columns={SETTINGS_COLUMNS}
+              columns={localizeColumns(SETTINGS_COLUMNS)}
               pagination={false}
               showHeader={false}
               size="small"
@@ -169,15 +171,15 @@ function SettingsPage() {
           </Card>
 
           {/* 右: 存储后端 */}
-          <Card title="存储后端">
+          <Card title={phrase('存储后端')}>
             <Table
               dataSource={[
                 { key: 'metrics', label: 'Metrics', value: storage.metrics || '—' },
                 { key: 'trace', label: 'Trace', value: storage.trace || '—' },
                 { key: 'logs', label: 'Logs', value: storage.logs || '—' },
-                { key: 'profile', label: '业务画像', value: storage.profile || '—' },
+                { key: 'profile', label: phrase('业务画像'), value: storage.profile || '—' },
               ]}
-              columns={SETTINGS_COLUMNS}
+              columns={localizeColumns(SETTINGS_COLUMNS)}
               pagination={false}
               showHeader={false}
               size="small"

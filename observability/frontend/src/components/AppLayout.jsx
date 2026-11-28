@@ -85,16 +85,15 @@ class RouteErrorBoundary extends React.Component {
           message={phrase('页面渲染失败')}
           description={
             <span>
-              {this.state.error?.message || '未知错误'}
+              {this.state.error?.message || phrase('未知错误')}
               <div style={{ marginTop: 8, fontSize: 12, color: 'rgba(0,0,0,.45)' }}>
-                错误已记录到浏览器控制台（console），可贴出具体报错以便最终定位根因；
-                也可点击右上角「重试」，或切换左侧其它导航恢复正常。
+                {phrase('错误已记录到浏览器控制台（console），可贴出具体报错以便最终定位根因；也可点击右上角「重试」，或切换左侧其它导航恢复正常。')}
               </div>
             </span>
           }
           action={
             <Button size="small" danger onClick={this.handleRetry}>
-              重试
+              {phrase('重试')}
             </Button>
           }
         />

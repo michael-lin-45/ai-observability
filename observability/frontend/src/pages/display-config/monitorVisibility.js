@@ -1,3 +1,5 @@
+import { metricDisplayName, dimensionLabel, subDimensionLabel } from '../../i18n/metricPresentation';
+
 export const LIVE_STATUSES = new Set(['AVAILABLE', 'PROXY', 'ALIAS']);
 export const WAITING_PREFIX = 'WAITING_';
 export const UNAVAILABLE_STATUSES = new Set(['UNAVAILABLE', 'NOT_IMPLEMENTED', 'WAITING_EXTERNAL']);
@@ -44,7 +46,7 @@ export function filterMonitorMetrics(catalog, { dim = 'all', status = 'all', q =
       return false;
     }
     if (!needle) return true;
-    const hay = `${m.metricId} ${m.displayName} ${m.subDimension || ''} ${m.dimension || ''} ${m.dimensionName || ''}`;
+    const hay = `${m.metricId} ${m.displayName} ${metricDisplayName(m)} ${dimensionLabel(m.dimension)} ${subDimensionLabel(m.subDimension)} ${m.subDimension || ''} ${m.dimension || ''} ${m.dimensionName || ''}`;
     return hay.toLowerCase().includes(needle);
   });
 }

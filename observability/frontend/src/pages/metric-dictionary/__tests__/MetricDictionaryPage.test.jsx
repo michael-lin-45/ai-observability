@@ -1,7 +1,12 @@
+import { I18nProvider, useI18n } from '../../../i18n/I18nProvider';
+import { setActiveLocale } from '../../../i18n/locale';
+import { afterEach } from 'vitest';
+afterEach(() => { setActiveLocale('zh-CN'); localStorage.removeItem('obs.locale'); });
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import MetricDictionaryPage from '../MetricDictionaryPage';
+import ConfigProvider from 'antd/es/config-provider';
 
 const api = vi.hoisted(() => ({
   fetchMetricDictionaryEntries: vi.fn(),
@@ -18,6 +23,11 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.mock('../../../api/client', () => api);
+
+// 本文件需渲染 antd 弹窗 + 表单校验 + 破坏性确认，单例实测 9.7–10.3s（本机），
+// 默认 15s 余量不足，全量并发时被其他文件的 setup 挤压后超时。按实测最坏值 ×3 设为 30s，
+// 不放宽其他文件的默认阈值（它们均在 15s 内）。
+vi.setConfig({ testTimeout: 30000 });
 
 const ROW = {
   metricId: 'RUN-024', displayName: '单轮交互平均总Token', dimension: 'D4',
@@ -90,4 +100,42 @@ test('places action buttons after search and keeps filters on the second row', a
   expect(topRow.querySelector('[aria-label="新建指标"]')).toBeInTheDocument();
   expect(filterBar.querySelector('[aria-label="搜索指标"]')).toBeNull();
   expect(topRow.nextElementSibling).toBe(filterBar);
+});
+
+test('English destructive confirmations explain consequences and cancellation never writes', async () => {
+  localStorage.setItem('obs.locale', 'en-US');
+  render(<ConfigProvider theme={{ token: { motion: false } }}><I18nProvider><MetricDictionaryPage /></I18nProvider></ConfigProvider>);
+  await screen.findByText('RUN-024');
+  expect(screen.getByText('Total: 95')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Delete RUN-024', exact: true }));
+  expect(await screen.findByText('Only the current draft item is deleted. The backend rejects referenced metrics.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Delete draft item' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel', exact: true }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete draft item' })).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole('button', { name: 'Reset draft', exact: true }));
+  expect(await screen.findByText('The draft will be restored from ACTIVE. Unpublished changes will be lost.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Reset now' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel', exact: true }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Reset now' })).not.toBeInTheDocument());
+  expect(api.deleteMetricDictionaryEntry).not.toHaveBeenCalled();
+  expect(api.resetMetricDictionaryDraft).not.toHaveBeenCalled();
+});
+
+test('an open destructive confirmation follows locale without confirming or discarding it', async () => {
+  function SwitchLanguage() {
+    const { setLocale } = useI18n();
+    return <button onClick={() => setLocale('en-US')}>Switch test locale</button>;
+  }
+  localStorage.setItem('obs.locale', 'zh-CN');
+  render(<ConfigProvider theme={{ token: { motion: false } }}><I18nProvider><SwitchLanguage /><MetricDictionaryPage /></I18nProvider></ConfigProvider>);
+  await screen.findByText('RUN-024');
+  fireEvent.click(screen.getByRole('button', { name: '删除 RUN-024', exact: true }));
+  await screen.findByText('只删除当前草稿；存在事实、告警或展示配置引用时后端会拒绝。');
+  fireEvent.click(screen.getByRole('button', { name: 'Switch test locale' }));
+  expect(await screen.findByText('Delete RUN-024?', { selector: '.ant-modal-confirm-title' })).toBeInTheDocument();
+  expect(screen.getByText('Only the current draft item is deleted. The backend rejects referenced metrics.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Delete draft item' })).toBeInTheDocument();
+  expect(api.deleteMetricDictionaryEntry).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel', exact: true }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete draft item' })).not.toBeInTheDocument());
 });

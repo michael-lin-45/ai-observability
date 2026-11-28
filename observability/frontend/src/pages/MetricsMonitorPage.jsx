@@ -1,4 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  metricDisplayName,
+  dimensionLabel,
+  subDimensionLabel,
+  metricTarget,
+  metricSourceSheet,
+  metricDefinition,
+  metricResponsibilityDomain,
+  metricDataSource,
+} from '../i18n/metricPresentation';
+import { useI18n } from '../i18n/I18nProvider';
+import { phrase, localizeOptions } from '../i18n/phrases';
 import Alert from 'antd/es/alert';
 import Button from 'antd/es/button';
 import Empty from 'antd/es/empty';
@@ -106,6 +118,7 @@ function deltaSemantic(deltaPct, direction) {
 }
 
 export function TrendChart({ points, color, digits = 2 }) {
+  useI18n();
   const { chartRef, initChart, setOption } = useECharts();
   useEffect(() => {
     initChart();
@@ -148,12 +161,14 @@ export function TrendChart({ points, color, digits = 2 }) {
 }
 
 function Spark({ points, color }) {
+  useI18n();
   return points?.length
     ? <MiniSpark data={points.map((point) => point.value)} color={color} />
     : <div style={{ height: 36, display: 'grid', placeItems: 'center', color: 'rgba(0,0,0,.25)', fontSize: 11 }}>—</div>;
 }
 
 function MetricTile({ entry, view, onOpen }) {
+  useI18n();
   const { current, deltaPct, points, presentation, direction, digits, unit } = view;
   const delta = deltaSemantic(deltaPct, direction);
   const hasValue = current !== null && current !== undefined && !Number.isNaN(current);
@@ -166,7 +181,7 @@ function MetricTile({ entry, view, onOpen }) {
       data-testid="metric-tile"
       role="button"
       tabIndex={0}
-      aria-label={`查看 ${entry.metricId} ${entry.displayName}`}
+      aria-label={`${phrase('查看')} ${entry.metricId} ${metricDisplayName(entry)}`}
       onClick={(event) => activate(event.currentTarget)}
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') {
@@ -192,11 +207,11 @@ function MetricTile({ entry, view, onOpen }) {
           {presentation.label}
         </span>
         {lowPriority && (
-          <span style={{ marginLeft: 'auto', fontSize: 9, padding: '0 5px', borderRadius: 8, color: '#ad4e00', background: '#fff7e6' }}>低优先级</span>
+          <span style={{ marginLeft: 'auto', fontSize: 9, padding: '0 5px', borderRadius: 8, color: '#ad4e00', background: '#fff7e6' }}>{phrase('低优先级')}</span>
         )}
       </div>
-      <div title={entry.displayName} style={{ fontSize: 12, fontWeight: 600, color: 'rgba(0,0,0,.85)', marginBottom: 8, lineHeight: 1.35, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-        {entry.displayName}
+      <div title={metricDisplayName(entry)} style={{ fontSize: 12, fontWeight: 600, color: 'rgba(0,0,0,.85)', marginBottom: 8, lineHeight: 1.35, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+        {metricDisplayName(entry)}
       </div>
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, marginBottom: 6, minWidth: 0 }}>
         <span data-testid="metric-value" style={{ fontSize: 22, fontWeight: 800, fontFamily: "'JetBrains Mono',monospace", color: hasValue ? 'rgba(0,0,0,.88)' : 'rgba(0,0,0,.25)', whiteSpace: 'nowrap' }}>
@@ -211,8 +226,8 @@ function MetricTile({ entry, view, onOpen }) {
         <Spark points={points} color={presentation.bar} />
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, fontSize: 10, color: 'rgba(0,0,0,.45)' }}>
-        <span title={entry.target || ''} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>目标 {entry.target || '待定'}</span>
-        <span>{entry.sourceSheet || ''}</span>
+        <span title={metricTarget(entry) || ''} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{phrase('目标 ')}{metricTarget(entry) || phrase('待定')}</span>
+        <span>{metricSourceSheet(entry) || ''}</span>
       </div>
     </div>
   );
@@ -228,57 +243,64 @@ function SetRow({ label, value, color }) {
 }
 
 function StatusAlert({ entry, view, onRetry }) {
+  useI18n();
   const status = view.classification.dataState;
   if (status === 'WAITING_SOURCE' || status === 'WAITING_EXTERNAL' || status === 'WAITING_EVALUATION') {
-    const dependency = status === 'WAITING_EVALUATION' ? '评测系统' : entry.dataSource || '外部系统';
+    const dependency = status === 'WAITING_EVALUATION' ? phrase('评测系统') : metricDataSource(entry) || phrase('外部系统');
     return (
       <Alert
         type="warning"
         showIcon
         message={metricPresentation(view.classification).label}
-        description={<span>该指标依赖 <b>{dependency}</b>。数据到达前保持等待态，不显示 0 或推测值。</span>}
+        description={<span>{phrase('该指标依赖 ')}<b>{dependency}</b>{phrase('。数据到达前保持等待态，不显示 0 或推测值。')}</span>}
       />
     );
   }
   if (status === 'NOT_IMPLEMENTED') {
-    return <Alert type="info" showIcon message="该指标尚未实现" description="目录已保留稳定 ID，完成采集和存储后即可接入批量查询。" />;
+    return <Alert type="info" showIcon message={phrase('该指标尚未实现')} description={phrase('目录已保留稳定 ID，完成采集和存储后即可接入批量查询。')} />;
   }
   if (status === 'UNAVAILABLE' && view.result?.source === 'sql-cumulative-timer-baseline-missing') {
-    return <Alert type="warning" showIcon message="累计指标基线不完整" description="当前时间窗缺少可核对的累计起点，暂不展示不完整的次数或均值。" />;
+    return <Alert type="warning" showIcon message={phrase('累计指标基线不完整')} description={phrase('当前时间窗缺少可核对的累计起点，暂不展示不完整的次数或均值。')} />;
   }
   if (status === 'UNAVAILABLE') {
-    return <Alert type="error" showIcon message="查询源不可用" description={`查询源：${view.result?.source || 'batch-api'}`} action={<Button size="small" onClick={onRetry}>重试</Button>} />;
+    return <Alert type="error" showIcon message={phrase('查询源不可用')} description={`${phrase('查询源：')}${view.result?.source || 'batch-api'}`} action={<Button size="small" onClick={onRetry}>{phrase('重试')}</Button>} />;
   }
-  return <Alert type={status === 'STALE' ? 'warning' : 'info'} showIcon message={metricPresentation(view.classification).label} description="该时间窗没有可用于当前卡片的有效新鲜值。" />;
+  return <Alert type={status === 'STALE' ? 'warning' : 'info'} showIcon message={metricPresentation(view.classification).label} description={phrase('该时间窗没有可用于当前卡片的有效新鲜值。')} />;
 }
 
 export function RangeSummaryPanel({ result }) {
+  const { locale } = useI18n();
   const summary = readRangeSummary(result?.rangeSummary, result?.rangeSummaryQuery);
   const messages = {
-    NOT_PROVIDED: '当前查询源未提供范围汇总',
-    NOT_ENABLED: '范围汇总未启用',
-    UNSUPPORTED_VERSION: '范围汇总版本不支持',
-    INVALID_EXTENSION: '范围汇总校验失败',
-    UNAVAILABLE: '范围汇总不可用',
-    NO_DATA: '范围汇总没有已接收样本',
+    NOT_PROVIDED: phrase('当前查询源未提供范围汇总'),
+    NOT_ENABLED: phrase('范围汇总未启用'),
+    UNSUPPORTED_VERSION: phrase('范围汇总版本不支持'),
+    INVALID_EXTENSION: phrase('范围汇总校验失败'),
+    UNAVAILABLE: phrase('范围汇总不可用'),
+    NO_DATA: phrase('范围汇总没有已接收样本'),
   };
   const reasons = {
-    SINGLE_SYSTEM_REQUIRED: '请选择一个已授权系统', UNIT_NOT_VERIFIED: '单位来源未核验',
-    LEFT_BASELINE_MISSING: '范围起点基线缺失', UNKNOWN_PREFIX: '来源起点未核验',
-    SOURCE_IDENTITY_MISSING: '来源身份缺失', SOURCE_CONFLICT: '来源存在冲突',
-    INVALID_SOURCE_DATA: '来源数据无效', INVALID_RANGE: '范围不适用',
+    SINGLE_SYSTEM_REQUIRED: phrase('请选择一个已授权系统'),
+    UNIT_NOT_VERIFIED: phrase('单位来源未核验'),
+    LEFT_BASELINE_MISSING: phrase('范围起点基线缺失'),
+    UNKNOWN_PREFIX: phrase('来源起点未核验'),
+    SOURCE_IDENTITY_MISSING: phrase('来源身份缺失'),
+    SOURCE_CONFLICT: phrase('来源存在冲突'),
+    INVALID_SOURCE_DATA: phrase('来源数据无效'),
+    INVALID_RANGE: phrase('范围不适用'),
   };
   return <div data-testid="range-summary" style={{ border: '1px solid #f0f0f0', padding: 14, marginBottom: 16, borderRadius: 8 }}>
-    <strong>整范围可复算样本数</strong>
+    <strong>{phrase('整范围可复算样本数')}</strong>
     {summary.state === 'AVAILABLE' ? <>
-      <div>样本均值 {formatValue(summary.value, 1)} ms · 样本数 {summary.count} · 时延合计 {formatValue(summary.sum, 1)} ms</div>
-      <div>{summary.dataStatus === 'STALE' ? '陈旧样本，请勿作为当前健康结论' : '已接收样本'} · 数据更新于 {new Date(summary.sourceUpdatedAt).toLocaleString('zh-CN', { hour12: false })}</div>
-    </> : <div>{messages[summary.state]}{summary.state === 'UNAVAILABLE' && reasons[summary.reason] ? `：${reasons[summary.reason]}` : ''}{summary.reason === 'ZERO_SAMPLES' ? '（来源报告 0 次；均值不可计算）' : ''}</div>}
-    <div style={{ color: 'rgba(0,0,0,.45)', marginTop: 6 }}>仅汇总可完整归属的已接收 SDK 采样区间，不代表尚未上报调用或业务质量。样本均值不满足目录分位数定义。</div>
+      <div>{phrase('样本均值')} {formatValue(summary.value, 1)} ms · {phrase('样本数')} {summary.count} · {phrase('时延合计')} {formatValue(summary.sum, 1)} ms</div>
+      <div>{summary.dataStatus === 'STALE' ? phrase('陈旧样本，请勿作为当前健康结论') : phrase('已接收样本')} · {phrase('数据更新于')} {new Date(summary.sourceUpdatedAt).toLocaleString(locale, { hour12: false })}</div>
+    </> : <div>{messages[summary.state]}{summary.state === 'UNAVAILABLE' && reasons[summary.reason] ? `${phrase('：')}${reasons[summary.reason]}` : ''}{summary.reason === 'ZERO_SAMPLES' ? phrase('（来源报告 0 次；均值不可计算）') : ''}</div>}
+    <div style={{ color: 'rgba(0,0,0,.45)', marginTop: 6 }}>{phrase('仅汇总可完整归属的已接收 SDK 采样区间，不代表尚未上报调用或业务质量。样本均值不满足目录分位数定义。')}</div>
   </div>;
 }
 
 export function DetailModalBody({ entry, view, range, onRetry }) {
+  const { locale } = useI18n();
   const { result, current, valueLabel, deltaPct, points, presentation, direction, digits, unit, classification,
     requiresSystemSelection, requiresDimensionSelection, seriesCount } = view;
   const isRun005 = entry.metricId === 'RUN-005';
@@ -290,27 +312,27 @@ export function DetailModalBody({ entry, view, range, onRetry }) {
   const headlineValue = isRun005 ? (hasReceivedBucket ? latestBucket.value : null) : current;
   const delta = deltaSemantic(deltaPct, direction);
   const freshness = result?.freshnessSeconds >= 0 ? `${result.freshnessSeconds}s` : '—';
-  const updated = result?.sourceUpdatedAt ? new Date(result.sourceUpdatedAt).toLocaleString('zh-CN', { hour12: false }) : '—';
-  const dimLabel = DIMS.find((item) => item.key === entry.dimension)?.label || entry.dimension;
+  const updated = result?.sourceUpdatedAt ? new Date(result.sourceUpdatedAt).toLocaleString(locale, { hour12: false }) : '—';
+  const dimLabel = locale === 'en-US' ? `${entry.dimension} ${dimensionLabel(entry.dimension)}` : (DIMS.find((item) => item.key === entry.dimension)?.label || entry.dimension);
   return (
     <div data-testid="detail-modal-body">
       {entry.metricId === 'RUN-005' && <RangeSummaryPanel result={result} />}
       <div style={{ display: 'flex', gap: 16, marginBottom: 16, flexWrap: 'wrap' }}>
         <div style={{ flex: '1 1 180px', textAlign: 'center', padding: 14, background: '#f0f5ff', borderRadius: 8 }}>
           {/* PANO-2：标签随聚合口径变化（窗口合计/均值/峰值…），不再一律叫「当前值」 */}
-          <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>{isRun005 ? '最近已接收5分钟桶均值' : valueLabel}</div>
+          <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>{isRun005 ? phrase('最近已接收5分钟桶均值') : valueLabel}</div>
           <div style={{ fontSize: 28, fontWeight: 800, fontFamily: "'JetBrains Mono',monospace" }}>{formatValue(headlineValue, digits)} <span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>{unit}</span></div>
           {isRun005 && <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>{hasReceivedBucket
-            ? `桶时间：${new Date(latestBucket.timestamp).toLocaleString('zh-CN', { hour12: false })}`
-            : '桶时间缺数'}</div>}
+            ? `${phrase('桶时间：')}${new Date(latestBucket.timestamp).toLocaleString(locale, { hour12: false })}`
+            : phrase('桶时间缺数')}</div>}
         </div>
         <div style={{ flex: '1 1 180px', textAlign: 'center', padding: 14, background: '#f6ffed', borderRadius: 8 }}>
           {/* PANO-1：口径已改为末桶 vs 首个非零桶（窗内趋势），不是跨窗环比 */}
-          <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }} title="本窗口内末桶相对首个非零桶的变化，不是与上一周期比较">窗内趋势</div>
+          <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }} title={phrase('本窗口内末桶相对首个非零桶的变化，不是与上一周期比较')}>{phrase('窗内趋势')}</div>
           <div style={{ fontSize: 28, fontWeight: 800, color: delta.color }}>{delta.text}</div>
         </div>
         <div style={{ flex: '1 1 180px', textAlign: 'center', padding: 14, background: presentation.bg, borderRadius: 8 }}>
-          <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>数据状态 / 阈值</div>
+          <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>{phrase('数据状态 / 阈值')}</div>
           <div style={{ fontSize: 25, fontWeight: 800, color: presentation.text }}>{presentation.label}</div>
           <div style={{ fontSize: 10, color: 'rgba(0,0,0,.45)' }}>{classification.thresholdState}</div>
         </div>
@@ -318,39 +340,40 @@ export function DetailModalBody({ entry, view, range, onRetry }) {
 
       <div style={{ border: '1px solid #f0f0f0', borderRadius: 8, padding: '0 14px 12px', marginBottom: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 0', borderBottom: '1px solid #f5f5f5', marginBottom: 10 }}>
-          <strong>近 {range.key} 趋势</strong>
-          <span style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>{result?.source || '—'} · 新鲜度 {freshness}</span>
+          <strong>{phrase('近 {0} 趋势', [range.key])}</strong>
+          <span style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>{result?.source || '—'}{phrase(' · 新鲜度 ')}{freshness}</span>
         </div>
-        {classification.dataState === 'STALE' && <Alert style={{ marginBottom: 10 }} type="warning" showIcon message="以下为陈旧数据，请勿作为当前健康结论" />}
+        {classification.dataState === 'STALE' && <Alert style={{ marginBottom: 10 }} type="warning" showIcon message={phrase('以下为陈旧数据，请勿作为当前健康结论')} />}
         {requiresSystemSelection ? (
-          <Alert type="info" showIcon message="请选择一个已授权系统" />
+          <Alert type="info" showIcon message={phrase('请选择一个已授权系统')} />
         ) : requiresDimensionSelection ? (
-          <Alert type="info" showIcon message={`存在 ${seriesCount} 个业务维度序列`} description="这些序列缺少可安全合并的分子/分母或聚合权重，因此页面不会任选一个值冒充总体值。请按目录允许标签查询后再比较。" />
+          <Alert type="info" showIcon message={phrase('存在 {0} 个业务维度序列', [seriesCount])} description={phrase('这些序列缺少可安全合并的分子/分母或聚合权重，因此页面不会任选一个值冒充总体值。请按目录允许标签查询后再比较。')} />
         ) : points.length > 0 ? <TrendChart points={points} color={presentation.bar} digits={digits} /> : <StatusAlert entry={entry} view={view} onRetry={onRetry} />}
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(240px,1fr))', gap: '0 24px', fontSize: 12 }}>
-        <SetRow label="一级维度" value={dimLabel} />
-        <SetRow label="二级维度" value={entry.subDimension} />
-        <SetRow label="数据状态" value={classification.dataState} color={presentation.text} />
-        <SetRow label="阈值状态" value={classification.thresholdState} />
-        <SetRow label="数据源" value={result?.source || entry.dataSource} />
-        <SetRow label="数据更新于" value={updated} />
-        <SetRow label="规范单位" value={entry.unit} />
-        <SetRow label="展示单位" value={normalizeDisplayUnit(entry.displayUnit)} />
-        <SetRow label="指标类型" value={entry.semanticType} />
-        <SetRow label="聚合方式" value={entry.aggregation} />
-        <SetRow label="目录状态" value={entry.status} />
-        <SetRow label="责任域" value={entry.responsibilityDomain} />
+        <SetRow label={phrase('一级维度')} value={dimLabel} />
+        <SetRow label={phrase('二级维度')} value={subDimensionLabel(entry.subDimension)} />
+        <SetRow label={phrase('数据状态')} value={classification.dataState} color={presentation.text} />
+        <SetRow label={phrase('阈值状态')} value={classification.thresholdState} />
+        <SetRow label={phrase('数据源')} value={result?.source || metricDataSource(entry)} />
+        <SetRow label={phrase('数据更新于')} value={updated} />
+        <SetRow label={phrase('规范单位')} value={entry.unit} />
+        <SetRow label={phrase('展示单位')} value={normalizeDisplayUnit(entry.displayUnit)} />
+        <SetRow label={phrase('指标类型')} value={entry.semanticType} />
+        <SetRow label={phrase('聚合方式')} value={entry.aggregation} />
+        <SetRow label={phrase('目录状态')} value={entry.status} />
+        <SetRow label={phrase('责任域')} value={metricResponsibilityDomain(entry)} />
       </div>
       <div style={{ fontSize: 12, color: 'rgba(0,0,0,.65)', background: '#fafafa', borderRadius: 6, padding: '8px 12px', marginTop: 12, lineHeight: 1.6 }}>
-        {entry.definition || '—'}
+        {metricDefinition(entry) || '—'}
       </div>
     </div>
   );
 }
 
 function FilterChip({ item, count, active, testId, onClick }) {
+  useI18n();
   return (
     <span
       role="button"
@@ -374,12 +397,13 @@ function FilterChip({ item, count, active, testId, onClick }) {
         color: item.color,
       }}
     >
-      {item.label} {count}
+      {phrase(item.label)} {count}
     </span>
   );
 }
 
 export default function MetricsMonitorPage() {
+  const { locale } = useI18n();
   const { state } = useAppContext();
   const [dim, setDim] = useState('all');
   const [secDims, setSecDims] = useState([]);
@@ -441,7 +465,7 @@ export default function MetricsMonitorPage() {
     if (dim !== 'all' && entry.dimension !== dim) return false;
     if (secDims.length && !secDims.includes(entry.subDimension)) return false;
     const query = search.trim().toLowerCase();
-    const haystack = `${entry.metricId} ${entry.displayName} ${entry.definition} ${entry.dataSource}`.toLowerCase();
+    const haystack = `${entry.metricId} ${entry.displayName} ${metricDisplayName(entry)} ${entry.definition} ${metricDefinition(entry)} ${entry.dataSource}`.toLowerCase();
     if (query && !haystack.includes(query)) return false;
     if (statusFilter) {
       const classification = views[entry.metricId].classification;
@@ -555,27 +579,27 @@ export default function MetricsMonitorPage() {
       <div style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', background: 'linear-gradient(90deg,#f0f7ff,#fff)', border: '1px solid #e6ebf0', borderRadius: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 13 }}>
           <span style={{ width: 8, height: 8, borderRadius: '50%', background: error ? '#ff4d4f' : loading ? '#faad14' : '#52c41a' }} />
-          指标全景
+          {phrase('指标全景')}
           <span
-            title="显示周期由页面右上角的时间范围控件统一控制（与总览大屏同一参数）"
+            title={phrase('显示周期由页面右上角的时间范围控件统一控制（与总览大屏同一参数）')}
             style={{ fontWeight: 400, color: 'rgba(0,0,0,.45)', fontSize: 12 }}
           >
-            V10 {catalogVersion || '目录'} · 批量取数 · {range.label}（右上角切换）
+            V10 {catalogVersion || phrase('目录')}{phrase(' · 批量取数 · ')}{phrase(range.label)}{phrase('（右上角切换）')}
           </span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: 10, color: 'rgba(0,0,0,.45)' }}>数据</span>
+          <span style={{ fontSize: 10, color: 'rgba(0,0,0,.45)' }}>{phrase('数据')}</span>
           {/* ★ 0919 全景审核 PANO-4（I-16 同族）：批量未落定时 results={} ⇒
               `catalogDataState` 会把约 90 项判成「不可用」，筹码在加载中就摆出吓人的红数。
               落定前不显示任何计数——「还没查」不能画成「查了都挂了」。 */}
           {!loading || Object.keys(results).length > 0 ? DATA_BUCKETS.map((item) => {
             const filter = `data:${item.key}`;
             return <FilterChip key={item.key} item={item} count={dataCounts[item.key]} active={statusFilter === filter} testId={`data-chip-${item.key}`} onClick={() => setStatusFilter(statusFilter === filter ? null : filter)} />;
-          }) : <span data-testid="data-chips-pending" style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>数据状态统计中…</span>}
+          }) : <span data-testid="data-chips-pending" style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>{phrase('数据状态统计中…')}</span>}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: 10, color: 'rgba(0,0,0,.45)' }}>阈值</span>
+          <span style={{ fontSize: 10, color: 'rgba(0,0,0,.45)' }}>{phrase('阈值')}</span>
           {THRESHOLD_BUCKETS.map((item) => {
             const filter = `threshold:${item.key}`;
             return <FilterChip key={item.key} item={item} count={thresholdCounts[item.key]} active={statusFilter === filter} testId={`threshold-chip-${item.key}`} onClick={() => setStatusFilter(statusFilter === filter ? null : filter)} />;
@@ -585,22 +609,22 @@ export default function MetricsMonitorPage() {
         {/* 只保留数据新鲜度时间：刷新动作已由顶栏全局按钮 + 路由自动刷新承担，
             页内再放一个刷新按钮属重复入口，已移除（0915）。 */}
         <div style={{ flex: 1, minWidth: 150, display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'rgba(0,0,0,.45)' }}>
-          <ClockCircleOutlined /> 刷新于 {refreshTime}
+          <ClockCircleOutlined />{phrase(' 刷新于 ')}{refreshTime}
         </div>
       </div>
 
       {error && <ApiErrorAlert error={error} onRetry={refresh} />}
 
-      <Segmented value={dim} onChange={(value) => { setDim(value); setSecDims([]); }} options={DIMS.map((item) => ({ value: item.key, label: item.label }))} style={{ overflowX: 'auto' }} />
+      <Segmented value={dim} onChange={(value) => { setDim(value); setSecDims([]); }} options={DIMS.map((item) => ({ value: item.key, label: item.key === 'all' ? phrase(item.label) : locale === 'en-US' ? `${item.key} ${dimensionLabel(item.key)}` : item.label }))} style={{ overflowX: 'auto' }} />
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <Segmented size="small" value={viewMode} onChange={setViewMode} options={VIEW_MODE_OPTIONS} />
-        <Segmented size="small" value={sortBy} onChange={setSortBy} options={SORT_OPTIONS} />
-        <Input.Search allowClear placeholder="搜索指标名称 / ID / 口径" style={{ flex: 1, minWidth: 200, maxWidth: 360 }} onChange={(event) => setSearch(event.target.value)} />
+        <Segmented size="small" value={viewMode} onChange={setViewMode} options={localizeOptions(VIEW_MODE_OPTIONS)} />
+        <Segmented size="small" value={sortBy} onChange={setSortBy} options={localizeOptions(SORT_OPTIONS)} />
+        <Input.Search allowClear placeholder={phrase('搜索指标名称 / ID / 口径')} style={{ flex: 1, minWidth: 200, maxWidth: 360 }} onChange={(event) => setSearch(event.target.value)} />
         <span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>
           {/* ★ 0919 全景审核 PANO-5（I-16 同族）：旧写法 `{catalog.length}/{catalog.length}` 是恒等式，
               batch 报错/在飞时都照样显示 96/96，把「没查完」冒充「全部查过」。分子改为**实际拿到结果数**。 */}
-          已查询 <b data-testid="query-count">{Math.min(Object.keys(results).length, catalog.length)}/{catalog.length}</b> · 当前展示 <b data-testid="display-count">{displayPlan.visible.length + displayPlan.governanceDrawer.length}</b> 项 · 命中 <b data-testid="hit-count">{hitCount}</b> 个
+          {phrase('已查询 ')}<b data-testid="query-count">{Math.min(Object.keys(results).length, catalog.length)}/{catalog.length}</b>{phrase(' · 当前展示 ')}<b data-testid="display-count">{displayPlan.visible.length + displayPlan.governanceDrawer.length}</b>{phrase(' 项 · 命中 ')}<b data-testid="hit-count">{hitCount}</b>{phrase(' 个')}
         </span>
       </div>
 
@@ -610,8 +634,8 @@ export default function MetricsMonitorPage() {
             const active = secDims.includes(subDimension);
             const toggle = () => setSecDims((previous) => active ? previous.filter((item) => item !== subDimension) : [...previous, subDimension]);
             return (
-              <span key={subDimension} role="button" tabIndex={0} onClick={toggle} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle(); } }} style={{ padding: '3px 10px', borderRadius: 12, fontSize: 12, cursor: 'pointer', border: active ? '1px solid #1677ff' : '1px solid #d9d9d9', background: active ? '#e6f4ff' : '#fff', color: active ? '#1677ff' : 'rgba(0,0,0,.65)' }}>
-                {subDimension}
+              <span key={subDimensionLabel(subDimension)} role="button" tabIndex={0} onClick={toggle} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle(); } }} style={{ padding: '3px 10px', borderRadius: 12, fontSize: 12, cursor: 'pointer', border: active ? '1px solid #1677ff' : '1px solid #d9d9d9', background: active ? '#e6f4ff' : '#fff', color: active ? '#1677ff' : 'rgba(0,0,0,.65)' }}>
+                {subDimensionLabel(subDimension)}
               </span>
             );
           })}
@@ -620,7 +644,7 @@ export default function MetricsMonitorPage() {
 
       <Spin spinning={loading}>
         {filtered.length === 0 ? (
-          <Empty description={search ? '没有命中指标，换一个关键词试试' : catalog.length ? '该筛选条件暂无指标' : loading ? '指标目录加载中…' : '指标目录暂不可用'} style={{ padding: 40 }} />
+          <Empty description={search ? phrase('没有命中指标，换一个关键词试试') : catalog.length ? phrase('该筛选条件暂无指标') : loading ? phrase('指标目录加载中…') : phrase('指标目录暂不可用')} style={{ padding: 40 }} />
         ) : sortBy === 'dim' ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {groupedByDim.map((group) => {
@@ -629,9 +653,9 @@ export default function MetricsMonitorPage() {
                   : group.dimension === 'D3' ? { bg: '#f6ffed', color: '#52c41a' }
                     : { bg: '#fff7e6', color: '#d48806' };
               const subGroups = Object.groupBy
-                ? Object.groupBy(group.items, (entry) => entry.subDimension || '未分类')
+                ? Object.groupBy(group.items, (entry) => entry.subDimension || phrase('未分类'))
                 : group.items.reduce((accumulator, entry) => {
-                  const key = entry.subDimension || '未分类';
+                  const key = entry.subDimension || phrase('未分类');
                   (accumulator[key] ||= []).push(entry);
                   return accumulator;
                 }, {});
@@ -640,15 +664,15 @@ export default function MetricsMonitorPage() {
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, fontWeight: 600 }}>
                       <span style={{ fontSize: 11, padding: '1px 6px', borderRadius: 3, background: tag.bg, color: tag.color }}>{group.dimension}</span>
-                      {group.label}
+                      {locale === 'en-US' ? dimensionLabel(group.dimension) : group.label}
                     </div>
-                    <span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>{group.items.length} 个指标 · {Object.keys(subGroups).length} 个二级维度</span>
+                    <span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>{group.items.length}{phrase(' 个指标 · ')}{Object.keys(subGroups).length}{phrase(' 个二级维度')}</span>
                   </div>
                   {Object.entries(subGroups).map(([subDimension, entries]) => (
-                    <div key={subDimension}>
+                    <div key={subDimensionLabel(subDimension)}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '12px 0 10px', paddingLeft: 8, borderLeft: '3px solid #d9d9d9' }}>
-                        <span style={{ fontSize: 12, fontWeight: 600, color: 'rgba(0,0,0,.65)' }}>{subDimension}</span>
-                        <span style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>{entries.length} 个</span>
+                        <span style={{ fontSize: 12, fontWeight: 600, color: 'rgba(0,0,0,.65)' }}>{subDimensionLabel(subDimension)}</span>
+                        <span style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>{entries.length}{phrase(' 个')}</span>
                       </div>
                       <div style={cardGrid}>
                         {entries.map((entry) => <MetricTile key={entry.metricId} entry={entry} view={views[entry.metricId]} onOpen={openDetail} />)}
@@ -679,8 +703,8 @@ export default function MetricsMonitorPage() {
               }}
             >
               <span style={{ fontSize: 11, padding: '1px 6px', borderRadius: 3, background: '#fff0f6', color: '#c41d7f' }}>D7</span>
-              治理诊断
-              <span style={{ fontSize: 12, fontWeight: 400, color: 'rgba(0,0,0,.45)' }}>{governanceFiltered.length} 项治理抽屉指标（{governanceOpen ? '点击收起' : '点击展开'}）</span>
+              {phrase('治理诊断')}
+              <span style={{ fontSize: 12, fontWeight: 400, color: 'rgba(0,0,0,.45)' }}>{governanceFiltered.length}{phrase(' 项治理抽屉指标（')}{governanceOpen ? phrase('点击收起') : phrase('点击展开')}）</span>
             </button>
             {governanceOpen && (
               <div style={{ ...cardGrid, marginTop: 12 }}>
@@ -691,16 +715,16 @@ export default function MetricsMonitorPage() {
         )}
       </Spin>
 
-      <Modal open={!!detailEntry} onCancel={closeDetail} afterClose={returnFocus} footer={null} width={900} title={detailEntry ? `${detailEntry.metricId} · ${detailEntry.displayName}` : ''}>
+      <Modal open={!!detailEntry} onCancel={closeDetail} afterClose={returnFocus} footer={null} width={900} title={detailEntry ? `${detailEntry.metricId} · ${metricDisplayName(detailEntry)}` : ''}>
         {detailEntry && detailView && <DetailModalBody entry={detailEntry} view={detailView} range={range} onRetry={refresh} />}
       </Modal>
 
       <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)', padding: '4px 2px', lineHeight: 1.6 }}>
-        本页由 V10 指标目录和批量 governed query 驱动：始终查询全部 <b>{catalog.length}</b> 个稳定 ID（含低优先级 <b>{lowCount}</b> 个）；
+        {phrase('本页由 V10 指标目录和批量 governed query 驱动：始终查询全部 ')}<b>{catalog.length}</b>{phrase(' 个稳定 ID（含低优先级 ')}<b>{lowCount}</b>{phrase(' 个）；')}
         {viewMode === 'production'
-          ? '生产视图默认隐藏低优先级 6 项和 D7 派生隐藏项，治理抽屉 4 项收入“治理诊断”，可切换全量字典查看全部。'
-          : '全量字典视图按目录展示全部条目，包括低优先级与 D7 派生隐藏项。'}
-        数据状态与阈值健康独立统计；无数据、陈旧、等待或不可用指标均不计为“正常”，比率只按目录展示单位转换。
+          ? phrase('生产视图默认隐藏低优先级 6 项和 D7 派生隐藏项，治理抽屉 4 项收入“治理诊断”，可切换全量字典查看全部。')
+          : phrase('全量字典视图按目录展示全部条目，包括低优先级与 D7 派生隐藏项。')}
+        {phrase('数据状态与阈值健康独立统计；无数据、陈旧、等待或不可用指标均不计为“正常”，比率只按目录展示单位转换。')}
       </div>
     </div>
   );

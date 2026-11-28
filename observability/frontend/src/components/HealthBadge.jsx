@@ -9,6 +9,8 @@ import {
 import { formatBeijingTime } from '../utils/time';
 import { useAuth } from '../security/AuthContext';
 import { fetchWithScopeValidation, useScopedQuery } from '../hooks/useScopedQuery';
+import { useI18n } from '../i18n/I18nProvider';
+import { phrase } from '../i18n/phrases';
 
 /**
  * HealthBadge — 数据健康三态角标（T-I）
@@ -55,6 +57,7 @@ async function probeWithPermission(granted, promiseFn) {
 }
 
 function HealthBadge() {
+  useI18n();
   const auth = useAuth();
   const { ready, systemKey, scopeGeneration, expectedSystems, validateScope, scope, isCurrent } = useScopedQuery();
   const granted = (code) => auth.isLegacy === true || auth.permissions?.includes(code) === true;
@@ -164,7 +167,7 @@ function HealthBadge() {
   const tooltipText = (
     <div style={{ fontSize: 12, lineHeight: 1.8 }}>
       <div style={{ fontWeight: 600, marginBottom: 4 }}>
-        已授权探针：{cfg.label}
+        {phrase('已授权探针：')}{phrase(cfg.label)}
       </div>
       {Object.entries(sources).map(([name, s]) => (
         <div key={name} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -177,15 +180,15 @@ function HealthBadge() {
               display: 'inline-block',
             }}
           />
-          <span>{name}</span>
+          <span>{phrase(name)}</span>
           <span style={{ color: s.status === 'healthy' ? '#52c41a' : '#ff4d4f' }}>
-            {s.status === 'healthy' ? '正常' : s.status === 'skipped' ? '未授权或范围未就绪，未探测' : '异常'}
+            {s.status === 'healthy' ? phrase('正常') : s.status === 'skipped' ? phrase('未授权或范围未就绪，未探测') : phrase('异常')}
           </span>
         </div>
       ))}
       {lastChecked && (
         <div style={{ marginTop: 4, color: 'rgba(255,255,255,.65)' }}>
-          最近检测：{formatBeijingTime(lastChecked)}
+          {phrase('最近检测：')}{formatBeijingTime(lastChecked)}
         </div>
       )}
     </div>
@@ -220,7 +223,7 @@ function HealthBadge() {
             opacity: checking ? 0.5 : 1,
           }}
         />
-        数据健康：{cfg.label}
+        {phrase('数据健康：')}{phrase(cfg.label)}
       </div>
     </Tooltip>
   );

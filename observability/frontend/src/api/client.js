@@ -547,7 +547,16 @@ export function fetchDisplayConfig() {
 }
 
 /** 保存指标展示配置 — PUT /display-config */
-export function saveDisplayConfig(payload) {
+export async function saveDisplayConfig(payload) {
+  if (payload?.schemaVersion === 2) {
+    let capabilities;
+    try { capabilities = await client.get('/display-config/capabilities'); } catch {
+      throw new Error('Backend v2 support is unavailable. Update and restart the observability backend before saving.');
+    }
+    if (!capabilities?.schemaVersions?.includes(2)) {
+      throw new Error('Backend v2 support is unavailable. Update and restart the observability backend before saving.');
+    }
+  }
   return client.put('/display-config', payload);
 }
 

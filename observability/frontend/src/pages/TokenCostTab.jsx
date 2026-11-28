@@ -13,6 +13,8 @@ import InsightReferenceSection from '../components/InsightReferenceSection';
 import { sliceColumns } from '../components/InsightSliceTable';
 import { Panel } from '../components/insightPresentation';
 import { Mono, PointAgeCell } from '../components/insightSliceAtoms';
+import { useI18n } from '../i18n/I18nProvider';
+import { localizeColumns, phrase } from '../i18n/phrases';
 
 /**
  * TokenCostTab — Token **用量与效率** TAB（P2-3：迁移到统一受治理快照）。
@@ -36,6 +38,7 @@ import { Mono, PointAgeCell } from '../components/insightSliceAtoms';
  *   ④ 缺合同的项（按意图拆解 / 人民币成本）显式等待态，不画替代图。
  */
 function TokenCostTab() {
+  useI18n();
   const snapshot = useInsightSnapshot();
   const { loading, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('token');
 
@@ -172,16 +175,16 @@ function TokenCostTab() {
           data-testid="token-error"
           type="error"
           showIcon
-          message="Token 用量未取到数据"
+          message={phrase('Token 用量未取到数据')}
           description={
             <>
               <div>{error}</div>
               {/* ★ 「没拿到数」不得被读成「确实没有消耗」（I-16 / I-25 同族） */}
               <div style={{ marginTop: 4 }}>
-                此为「没拿到数」，不代表「Token 用量确实为 0」。
+                {phrase('此为「没拿到数」，不代表「Token 用量确实为 0」。')}
               </div>
               <Button size="small" style={{ marginTop: 8 }} onClick={refreshAll}>
-                重试
+                {phrase('重试')}
               </Button>
             </>
           }
@@ -193,8 +196,8 @@ function TokenCostTab() {
           data-testid="token-window-mismatch"
           type="warning"
           showIcon
-          message="本 TAB 与页头摘要条不在同一时间窗"
-          description="刚跨过 5 分钟窗口边界。点右上角刷新可对齐；对齐前不要把两处的数字放在一起比较。"
+          message={phrase('本 TAB 与页头摘要条不在同一时间窗')}
+          description={phrase('刚跨过 5 分钟窗口边界。点右上角刷新可对齐；对齐前不要把两处的数字放在一起比较。')}
         />
       )}
 
@@ -203,8 +206,8 @@ function TokenCostTab() {
           data-testid="token-stale-banner"
           type="warning"
           showIcon
-          message="本窗全部 Token 指标均已超出新鲜度 SLA，仅作历史参考"
-          description="下列数字不是当前时刻的用量，不得据此做容量或成本结论；需要当前值请先恢复受治理产出。"
+          message={phrase('本窗全部 Token 指标均已超出新鲜度 SLA，仅作历史参考')}
+          description={phrase('下列数字不是当前时刻的用量，不得据此做容量或成本结论；需要当前值请先恢复受治理产出。')}
         />
       )}
 
@@ -263,14 +266,13 @@ function TokenCostTab() {
               下沉到卡体首行（§10.7.1 #2）—— 原实现把它塞在标题括号里，与名字同处一行。 */}
           <Panel title="按模型切片">
             <div className="ix-stack ix-stack--tight">
-              <div className="ix-note">仅列出当前确有 model 标签的行。</div>
+              <div className="ix-note">{phrase('仅列出当前确有 model 标签的行。')}</div>
               <div data-testid="token-model-matrix" data-row-count={modelMatrix.length} className="ix-note">
                 {/* ★ 必须点明切片值不是总量：RUN-011/012 的 displayName 写着「周期总⋯」， */}
                 {/*   但它的值取自单个 model 切片 —— 不写出来读者会把两者当成同口径。 */}
                 {/* ★ 另注：JSX 文本里**不得**写 Markdown 的 `**` 或反引号 —— 它们会被原样 */}
                 {/*   渲染成星号/反引号漏给用户（I-32，本轮 E2E 又一次咬到）。 */}
-                RUN-011/RUN-012 按 model 标签切片，每格是「该模型」的用量，不是全模型总量；
-                全模型总量见 RUN-014。
+                {phrase('RUN-011/RUN-012 按 model 标签切片，每格是「该模型」的用量，不是全模型总量；全模型总量见 RUN-014。')}
               </div>
               {modelMatrix.length === 0 ? (
                 <Empty
@@ -278,10 +280,10 @@ function TokenCostTab() {
                   image={Empty.PRESENTED_IMAGE_SIMPLE}
                   description={
                     tokenSliceless.length > 0
-                      ? `本窗没有任何 Token 指标带 model 切片（${tokenSliceless
-                          .map((row) => row.metricId)
-                          .join('、')} 只有总体口径，不是「没采集」）`
-                      : '本窗没有任何 Token 指标带 model 切片'
+                      ? phrase('本窗没有任何 Token 指标带 model 切片（{0} 只有总体口径，不是「没采集」）', [
+                          tokenSliceless.map((row) => row.metricId).join('、'),
+                        ])
+                      : phrase('本窗没有任何 Token 指标带 model 切片')
                   }
                 />
               ) : (
@@ -292,7 +294,7 @@ function TokenCostTab() {
                   pagination={false}
                   size="small"
                   dataSource={modelMatrix}
-                  columns={MODEL_COLUMNS}
+                  columns={localizeColumns(MODEL_COLUMNS)}
                 />
               )}
               {modelUnsliced.length > 0 && (
@@ -303,7 +305,7 @@ function TokenCostTab() {
                 >
                   {/* ★ 用词必须与取值域一致：`modelUnsliced` 取的是**本窗全部切片行**，
                       不是「受治理行」—— 存在 `SCANNED_UNDEFINED` 行时自称「受治理指标」就是假话（I-39 同族）。 */}
-                  本窗未带 model 切片的指标 {modelUnsliced.length} 项（总体口径，不复制到各模型）：
+                  {phrase('本窗未带 model 切片的指标 {0} 项（总体口径，不复制到各模型）：', [modelUnsliced.length])}
                   {modelUnsliced.map((row) => row.metricId).join('、')}
                 </div>
               )}
@@ -364,7 +366,7 @@ function metricOf(metrics, metricId) {
 /** 模型矩阵一格：值 + 该行自己的数据点时刻（I-42）。 */
 function MatrixCell({ row }) {
   if (!row) {
-    return <span style={{ fontSize: 11, color: 'rgba(0,0,0,.25)' }}>本模型无该切片</span>;
+    return <span style={{ fontSize: 11, color: 'rgba(0,0,0,.25)' }}>{phrase('本模型无该切片')}</span>;
   }
   return (
     <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}>

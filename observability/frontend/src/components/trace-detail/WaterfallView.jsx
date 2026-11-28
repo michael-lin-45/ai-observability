@@ -122,20 +122,20 @@ export default function WaterfallView({
             onClick={onToggleBusinessFilter}
             data-testid="tvd-bizfilter"
           >
-            {businessFilterOn ? '显示全部' : '仅业务步骤'}
+            {businessFilterOn ? phrase('显示全部') : phrase('仅业务步骤')}
           </button>
           <button className="tvd-column-action" id="tvd-collapseall" type="button" onClick={onCollapseAll}>
-            {collapseAll ? '全部展开' : '全部折叠'}
+            {collapseAll ? phrase('全部展开') : phrase('全部折叠')}
           </button>
         </div>
         <div className="tvd-column-head time" role="columnheader">
-          <span>时长分布</span>
+          <span>{phrase('时长分布')}</span>
           <span className="tvd-column-count" data-testid="tvd-waterfall-duration">{tvd.durationReason === 'BUSINESS_ENVELOPE' ? phrase('业务包络时长') : 'E2E'} {tvd.totalDurationMs == null ? phrase("不可用") : fmtD(tvd.totalDurationMs)}</span>
         </div>
       </div>
       <div className="tvd-axiswrap">
         <div className="tvd-axis" id="tvd-axis">
-          {!timeScaleAvailable && <span className="tvd-column-count" data-testid="tvd-time-scale-unavailable">无可信时间尺度</span>}
+          {!timeScaleAvailable && <span className="tvd-column-count" data-testid="tvd-time-scale-unavailable">{phrase('无可信时间尺度')}</span>}
           {ticks.map((t) => (
             <span key={`tick-${t.left}`} className={`tick${t.end ? ' end' : ''}`} style={{ left: t.left }}>{t.label}</span>
           ))}
@@ -147,8 +147,8 @@ export default function WaterfallView({
             className={`tvd-e2eline${e2eFrac > 0.5 ? ' flip' : ''}`}
             id="tvd-e2eline"
             data-testid="tvd-e2eline"
-            data-label={`E2E 首响 ${fmtD(tvd.e2eFirstMs)}`}
-            title={`E2E 首响 ${fmtD(tvd.e2eFirstMs)}`}
+            data-label={phrase('E2E 首响 {0}', [fmtD(tvd.e2eFirstMs)])}
+            title={phrase('E2E 首响 {0}', [fmtD(tvd.e2eFirstMs)])}
             style={{ left: `calc(var(--tvd-tree) + (100% - var(--tvd-tree)) * ${e2eFrac.toFixed(6)})` }}
           />
         )}
@@ -157,7 +157,7 @@ export default function WaterfallView({
           id="tvd-rows"
           data-testid="tvd-rows"
           role="listbox"
-          aria-label="Span 瀑布行"
+          aria-label={phrase('Span 瀑布行')}
           onKeyDown={onRowKeyDown}
         >
           {visibleSpans.map((sp) => (
@@ -218,7 +218,7 @@ function Row({ span, tvd, total, timeScaleAvailable, expanded, hasChildren, sele
       aria-selected={sel}
       aria-hidden={kindHidden || undefined}
       tabIndex={kindHidden ? -1 : 0}
-      aria-label={`${k.label} ${span.name} ${fmtD(dShow)}`}
+      aria-label={`${phrase(k.label)} ${span.name} ${fmtD(dShow)}`}
       onClick={() => { if (!kindHidden) onSelect(span.id); }}
       onKeyDown={(e) => { if (e.key === 'Enter' && !kindHidden) onSelect(span.id); }}
       onMouseEnter={(e) => onHoverSpan(span, e)}
@@ -265,7 +265,7 @@ function StructureCell({ span, tvd, expanded, hasChildren, rank, agg, loopExpand
       <span
         className={`tvd-twisty${isLoopRep ? (loopOpen ? ' open' : '') : hasChildren ? (expanded ? ' open' : '') : ' leaf'}`}
         data-tw={span.id}
-        title={isLoopRep ? (loopOpen ? '收起循环轮次' : `展开循环 ${span.loopCount} 轮`) : undefined}
+        title={isLoopRep ? (loopOpen ? phrase('收起循环轮次') : phrase('展开循环 {0} 轮', [span.loopCount])) : undefined}
         onClick={(e) => {
           e.stopPropagation();
           if (isLoopRep && onToggleLoop) onToggleLoop(span.grp);
@@ -275,26 +275,26 @@ function StructureCell({ span, tvd, expanded, hasChildren, rank, agg, loopExpand
         <span dangerouslySetInnerHTML={ic('chevron')} />
       </span>
       <span className="tvd-kbadge" title={k.en} style={{ '--kind': k.c, '--kind-ink': k.ink, '--kind-rgb': k.rgb }}>
-        {k.label}
+        {phrase(k.label)}
       </span>
       <span className={`tvd-name${span.id === tvd.rootId ? ' rootname' : ''}`} title={span.name}>{span.name}</span>
       {span.clockSkewReason && (
         <span
           className="tvd-subtag tvd-clock-skew"
           title={span.clockSkewReason}
-          aria-label={`时钟疑似偏移：${span.clockSkewReason}`}
+          aria-label={`${phrase('时钟疑似偏移')}：${span.clockSkewReason}`}
         >
-          时钟疑似偏移
+          {phrase('时钟疑似偏移')}
         </span>
       )}
-      {span.loopRep && <span className="tvd-subtag">循环 ×{span.loopCount}</span>}
-      {span.err && <span style={{ color: 'var(--tvd-error)', fontWeight: 700, fontSize: 11, flex: 'none' }}>失败</span>}
-      {rank != null && <span className="tvd-slowb" title="耗时 ≥ 2s">慢</span>}
-      {agg > 0 && <span className="tvd-slowb agg" title="子树含 ≥2s 节点，展开查看">含慢×{agg}</span>}
+      {span.loopRep && <span className="tvd-subtag">{phrase('循环 ×')}{span.loopCount}</span>}
+      {span.err && <span style={{ color: 'var(--tvd-error)', fontWeight: 700, fontSize: 11, flex: 'none' }}>{phrase('失败')}</span>}
+      {rank != null && <span className="tvd-slowb" title={phrase('耗时 ≥ 2s')}>{phrase('慢')}</span>}
+      {agg > 0 && <span className="tvd-slowb agg" title={phrase('子树含 ≥2s 节点，展开查看')}>{phrase('含慢×')}{agg}</span>}
       <span className="tvd-mini">
         {badgeTok && <span className="tvd-tok">{badgeTok}</span>}
         {span.model && <span className="tvd-modeltag">{span.model}</span>}
-        {span.cache != null && span.cache > 0 && <span className="tvd-cachetag">缓存 {fmtTok(span.cache)}</span>}
+        {span.cache != null && span.cache > 0 && <span className="tvd-cachetag">{phrase('缓存')} {fmtTok(span.cache)}</span>}
         <span className="du">{fmtSpanDuration(displayDuration(span, tvd), { subMs: (tvd.totalDurationMs || 0) > 0 && span.id !== tvd.rootId })}</span>
       </span>
     </div>

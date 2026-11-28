@@ -1,5 +1,7 @@
 import React from 'react';
 import { formatBeijingTime } from '../utils/time';
+import { useI18n } from '../i18n/I18nProvider';
+import { phrase } from '../i18n/phrases';
 
 /**
  * SessionTable — 会话列表表格
@@ -62,10 +64,11 @@ function cellText(value) {
 }
 
 function SessionTable({ sessions = [], onViewSession, loading }) {
+  useI18n();
   if (loading) {
     return (
       <div style={{ padding: 24, textAlign: 'center', color: 'rgba(0,0,0,.45)' }}>
-        加载中...
+        {phrase('加载中...')}
       </div>
     );
   }
@@ -73,7 +76,7 @@ function SessionTable({ sessions = [], onViewSession, loading }) {
   if (sessions.length === 0) {
     return (
       <div style={{ padding: 24, textAlign: 'center', color: 'rgba(0,0,0,.45)' }}>
-        暂无会话数据
+        {phrase('暂无会话数据')}
       </div>
     );
   }
@@ -98,15 +101,15 @@ function SessionTable({ sessions = [], onViewSession, loading }) {
           <tr>
             <th style={TH_STYLE}>Session ID</th>
             <th style={TH_STYLE}>User ID</th>
-            <th style={TH_STYLE}>渠道</th>
-            <th style={TH_STYLE}>归属</th>
-            <th style={TH_STYLE}>时间</th>
-            <th style={TH_STYLE}>时长</th>
-            <th style={TH_STYLE}>轮次</th>
-            <th style={TH_STYLE}>执行智能体</th>
+            <th style={TH_STYLE}>{phrase('渠道')}</th>
+            <th style={TH_STYLE}>{phrase('归属')}</th>
+            <th style={TH_STYLE}>{phrase('时间')}</th>
+            <th style={TH_STYLE}>{phrase('时长')}</th>
+            <th style={TH_STYLE}>{phrase('轮次')}</th>
+            <th style={TH_STYLE}>{phrase('执行智能体')}</th>
             <th style={TH_STYLE}>Token</th>
-            <th style={TH_STYLE}>会话状态</th>
-            <th style={{ ...TH_STYLE, overflow: 'visible', textOverflow: 'clip' }}>操作</th>
+            <th style={TH_STYLE}>{phrase('会话状态')}</th>
+            <th style={{ ...TH_STYLE, overflow: 'visible', textOverflow: 'clip' }}>{phrase('操作')}</th>
           </tr>
         </thead>
         <tbody>
@@ -177,7 +180,7 @@ function SessionTable({ sessions = [], onViewSession, loading }) {
                   onClick={(e) => { e.stopPropagation(); onViewSession(s); }}
                   style={{ color: '#1677ff', cursor: 'pointer', fontSize: 13, whiteSpace: 'nowrap' }}
                 >
-                  查看
+                  {phrase('查看')}
                 </span>
               </td>
             </tr>
@@ -211,6 +214,7 @@ function IntentBadge({ intent }) {
 }
 
 function StatusBadge({ status }) {
+  useI18n();
   const meta = STATUS_META[status] || STATUS_META.unknown;
   return (
     <span
@@ -236,7 +240,7 @@ function StatusBadge({ status }) {
           background: meta.color,
         }}
       />
-      {meta.label}
+      {phrase(meta.label)}
     </span>
   );
 }

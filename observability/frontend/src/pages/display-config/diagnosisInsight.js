@@ -1,6 +1,10 @@
 import { collectMetricIds } from './displayFormula';
+import { phrase } from '../../i18n/phrases';
+import { getActiveLocale } from '../../i18n/locale';
+import { dashboardZoneName, dashboardCardText } from '../../i18n/metricPresentation';
 import { DASHBOARD_ALIAS_METRICS, evaluateCard, isDashboardZoneVisible } from './evaluateDashboard';
 import { catalogDisplayName } from './dashboardPresentation';
+import { slotName } from './displayConfigModel';
 import { displayDigits, normalizeDisplayUnit, toDisplayValue } from '../metric-monitor/metricMonitorModel';
 
 const WAITING = new Set(['WAITING_SOURCE', 'WAITING_EVALUATION', 'WAITING_EXTERNAL']);
@@ -43,8 +47,8 @@ export function buildDiagnosisInsight({
     return {
       state: 'unjudgable',
       severity: 'UNKNOWN',
-      windowLabel,
-      headline: '诊断摘要暂不可判定',
+      windowLabel: phrase(windowLabel),
+      headline: phrase('诊断摘要暂不可判定'),
       detail: unjudgableDetail(reasons),
       reasons,
       rows: [],
@@ -56,8 +60,8 @@ export function buildDiagnosisInsight({
     return {
       state: 'unjudgable',
       severity: 'UNKNOWN',
-      windowLabel,
-      headline: '诊断摘要暂不可判定',
+      windowLabel: phrase(windowLabel),
+      headline: phrase('诊断摘要暂不可判定'),
       detail: unjudgableDetail(reasons),
       reasons,
       rows: [],
@@ -71,12 +75,14 @@ export function buildDiagnosisInsight({
       return (right.deviationPct || 0) - (left.deviationPct || 0);
     });
   if (breaches.length === 0) {
+    const partialHeadline = getActiveLocale() === 'en-US'
+      ? `No threshold breaches found (only ${known.length} assessed: ${uniqueZoneNames(known).join(', ')})`
+      : `未发现超阈值指标（仅 ${known.length} 项可判定：${uniqueZoneNames(known).join('、')}）`;
     return {
       state: 'ok',
       severity: 'OK',
-      windowLabel,
-      headline: known.length === scanned.length ? okHeadline(known)
-        : `未发现超阈值指标（仅 ${known.length} 项可判定：${uniqueZoneNames(known).join('、')}）`,
+      windowLabel: phrase(windowLabel),
+      headline: known.length === scanned.length ? okHeadline(known) : partialHeadline,
       detail: unjudgableDetail(reasons),
       reasons,
       rows: [],
@@ -89,8 +95,8 @@ export function buildDiagnosisInsight({
   return {
     state: 'breach',
     severity: worst.status === 'RISK' ? 'RISK' : 'WARN',
-    windowLabel,
-    headline: `${breaches.length} 项超阈值，最紧急在 ${worst.zoneName}`,
+    windowLabel: phrase(windowLabel),
+    headline: phrase('{0} 项超阈值，最紧急在 {1}', [breaches.length, worst.zoneName]),
     detail: unjudgableDetail(reasons),
     reasons,
     rows,
@@ -108,7 +114,7 @@ export function collectCockpitScanItems(config, samples, catalog) {
         zone,
         card,
         expr: card.primary?.expr,
-        label: diagnosisItemLabel(card, card.title, card.primary?.expr, catalog),
+        label: card.primary?.alias ? slotName(card.primary, catalog, getActiveLocale()) : diagnosisItemLabel(card, card.title, card.primary?.expr, catalog),
         value: evaluated?.value,
         statusHint: evaluated?.status,
         catalog,
@@ -118,7 +124,7 @@ export function collectCockpitScanItems(config, samples, catalog) {
           zone,
           card,
           expr: spec.expr,
-          label: diagnosisItemLabel(card, spec.label, spec.expr, catalog),
+          label: spec.alias ? slotName(spec, catalog, getActiveLocale()) : diagnosisItemLabel(card, spec.label, spec.expr, catalog),
           value: evaluated?.secondary?.[index]?.value,
           statusHint: evaluated?.secondary?.[index]?.status,
           catalog,
@@ -141,7 +147,7 @@ function pushScanItem(items, { zone, card, expr, label, value, statusHint, catal
       expr,
       label,
       zoneId: zone.id,
-      zoneName: zone.name,
+      zoneName: dashboardZoneName(zone),
       cardId: card.id,
       judgeable: false,
       status: 'UNKNOWN',
@@ -157,7 +163,7 @@ function pushScanItem(items, { zone, card, expr, label, value, statusHint, catal
       expr,
       label,
       zoneId: zone.id,
-      zoneName: zone.name,
+      zoneName: dashboardZoneName(zone),
       cardId: card.id,
       judgeable: true,
       status: 'UNKNOWN',
@@ -178,7 +184,7 @@ function pushScanItem(items, { zone, card, expr, label, value, statusHint, catal
     expr,
     label,
     zoneId: zone.id,
-    zoneName: zone.name,
+    zoneName: dashboardZoneName(zone),
     cardId: card.id,
     judgeable: true,
     status,
@@ -196,9 +202,9 @@ function pushScanItem(items, { zone, card, expr, label, value, statusHint, catal
 function diagnosisItemLabel(card, ownLabel, expr, catalog) {
   const percentile = percentileFromExpr(expr);
   if (!percentile) {
-    return usableScanLabel(ownLabel, expr, catalog);
+    return dashboardCardText(card, ownLabel === card?.title ? 'title' : 'label', usableScanLabel(ownLabel, expr, catalog), expr);
   }
-  const primaryName = stripPercentileSuffix(usableScanLabel(card?.title, card?.primary?.expr, catalog));
+  const primaryName = stripPercentileSuffix(dashboardCardText(card, 'title', usableScanLabel(card?.title, card?.primary?.expr, catalog)));
   return primaryName ? `${primaryName}（${percentile}）` : percentile;
 }
 
@@ -276,7 +282,8 @@ function formatScanValue(raw, expr, catalog) {
   if (scaled == null) return '—';
   const digits = displayDigits(entry);
   const rounded = Number(Number(scaled).toFixed(digits));
-  return `${rounded}${normalizeDisplayUnit(entry?.displayUnit) || ''}`;
+  const unit = normalizeDisplayUnit(entry?.displayUnit) || '';
+  return `${rounded}${getActiveLocale() === 'en-US' && /[a-z]/i.test(unit) ? ' ' : ''}${unit}`;
 }
 
 function countReasons(scanned) {
@@ -290,6 +297,23 @@ function countReasons(scanned) {
 }
 
 function unjudgableDetail(reasons) {
+  if (getActiveLocale() === 'en-US') {
+    const labels = {
+      STALE_REFERENCE_ONLY: 'Historical reference only (excluded from current assessment)',
+      NO_VALUE: 'Missing thresholds', NO_TARGET: 'Pending target baselines', WAITING_DATA: 'Data sources not connected',
+      NO_SAMPLE: 'No samples in this window', DIRECTION_UNKNOWN: 'Undefined metric direction',
+      INCONSISTENT: 'Inconsistent threshold bands', OBSERVE_ONLY: 'Observation only (no threshold assessment)',
+      BAND: 'Two-sided threshold assessment not supported yet',
+    };
+    const keys = Object.keys(reasons || {}).filter((key) => reasons[key] > 0)
+      .sort((a, b) => REASON_ORDER.indexOf(a) - REASON_ORDER.indexOf(b));
+    if (!keys.length) return '';
+    const total = Object.values(reasons).reduce((sum, count) => sum + count, 0);
+    const pending = REASON_ORDER.filter((key) => !['OBSERVE_ONLY', 'BAND'].includes(key))
+      .reduce((sum, key) => sum + (reasons[key] || 0), 0);
+    const text = `Items not assessed: ${total}. ${keys.map((key) => `${labels[key] || key}: ${reasons[key]}`).join('; ')}.`;
+    return pending ? `${text} Missing inputs can enable automatic assessment of ${pending} items.` : text;
+  }
   const entries = Object.keys(reasons || {})
     .filter((key) => (reasons[key] || 0) > 0)
     .sort((left, right) => {
@@ -319,6 +343,12 @@ function uniqueZoneNames(scanned) {
 
 function okHeadline(scanned) {
   const names = uniqueZoneNames(scanned);
+  if (getActiveLocale() === 'en-US') {
+    if (!names.length) return 'No threshold breaches found';
+    return names.length <= 3
+      ? `No threshold breaches found. ${names.join(', ')} are operating normally.`
+      : `No threshold breaches found. All ${names.length} monitored groups are operating normally.`;
+  }
   if (names.length === 0) return '未发现超阈值指标';
   if (names.length <= 3) return `未发现超阈值指标，${names.join('、')} 运行正常`;
   return `未发现超阈值指标，全部 ${names.length} 个监控分区运行正常`;

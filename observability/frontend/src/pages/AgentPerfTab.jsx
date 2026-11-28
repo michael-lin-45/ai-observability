@@ -14,6 +14,8 @@ import InsightSliceReadiness from '../components/InsightSliceReadiness';
 import InsightReferenceSection from '../components/InsightReferenceSection';
 import { sliceColumns } from '../components/InsightSliceTable';
 import { Panel } from '../components/insightPresentation';
+import { useI18n } from '../i18n/I18nProvider';
+import { localizeColumns, phrase } from '../i18n/phrases';
 
 /**
  * AgentPerfTab — Agent 性能 TAB（P2-2：迁移到统一受治理快照）。
@@ -31,6 +33,7 @@ import { Panel } from '../components/insightPresentation';
  *      显式说明缺哪份合同。用点级 P95 伪造箱线图/散点图是本轮明令禁止的（§5.1 注、I-14）。
  */
 function AgentPerfTab() {
+  useI18n();
   const snapshot = useInsightSnapshot();
   const { loading, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('perf');
   const [dimension, setDimension] = useState('agent');
@@ -138,16 +141,16 @@ function AgentPerfTab() {
           data-testid="perf-error"
           type="error"
           showIcon
-          message="Agent 性能未取到数据"
+          message={phrase('Agent 性能未取到数据')}
           description={
             <>
               <div>{error}</div>
               {/* ★ 「没拿到数」不得被读成「确实没有数」（I-16 / I-25 同族） */}
               <div style={{ marginTop: 4 }}>
-                此为「没拿到数」，不代表「Agent 性能确实没有异常」。
+                {phrase('此为「没拿到数」，不代表「Agent 性能确实没有异常」。')}
               </div>
               <Button size="small" style={{ marginTop: 8 }} onClick={refreshAll}>
-                重试
+                {phrase('重试')}
               </Button>
             </>
           }
@@ -159,8 +162,8 @@ function AgentPerfTab() {
           data-testid="perf-window-mismatch"
           type="warning"
           showIcon
-          message="本 TAB 与页头摘要条不在同一时间窗"
-          description="刚跨过 5 分钟窗口边界。点右上角刷新可对齐；对齐前不要把两处的数字放在一起比较。"
+          message={phrase('本 TAB 与页头摘要条不在同一时间窗')}
+          description={phrase('刚跨过 5 分钟窗口边界。点右上角刷新可对齐；对齐前不要把两处的数字放在一起比较。')}
         />
       )}
 
@@ -234,8 +237,8 @@ function AgentPerfTab() {
             <div className="ix-stack ix-stack--tight">
               <div className="ix-note">
                 {isAgent
-                  ? '按当前确有 agent_id 切片的指标分组；未带该切片的指标不复制总体值，单列在下方。'
-                  : '按当前确有 model 切片的指标分组；未带该切片的指标不复制总体值，单列在下方。'}
+                  ? phrase('按当前确有 agent_id 切片的指标分组；未带该切片的指标不复制总体值，单列在下方。')
+                  : phrase('按当前确有 model 切片的指标分组；未带该切片的指标不复制总体值，单列在下方。')}
               </div>
               <div
                 data-testid={isAgent ? 'perf-table-agent' : 'perf-table-llm'}
@@ -247,7 +250,7 @@ function AgentPerfTab() {
                 <Table
                   rowKey={(row) => `${row.metricId}-${row.scopeText}`}
                   dataSource={rows}
-                  columns={columns}
+                  columns={localizeColumns(columns)}
                   pagination={false}
                   size="small"
                   locale={{
@@ -257,8 +260,8 @@ function AgentPerfTab() {
                           image={Empty.PRESENTED_IMAGE_SIMPLE}
                           description={
                             isAgent
-                              ? '本窗没有任何指标带 agent_id 切片'
-                              : '本窗没有任何指标带 model 切片'
+                              ? phrase('本窗没有任何指标带 agent_id 切片')
+                              : phrase('本窗没有任何指标带 model 切片')
                           }
                         />
                       </div>
@@ -272,8 +275,9 @@ function AgentPerfTab() {
                   data-count={unsliced.length}
                   className="ix-note"
                 >
-                  未带 {isAgent ? 'agent_id' : 'model'} 切片的受治理指标 {unsliced.length} 项（总体口径，
-                  不复制到各{isAgent ? ' Agent' : '模型'}）：
+                  {isAgent
+                    ? phrase('未带 agent_id 切片的受治理指标 {0} 项（总体口径，不复制到各 Agent）：', [unsliced.length])
+                    : phrase('未带 model 切片的受治理指标 {0} 项（总体口径，不复制到各模型）：', [unsliced.length])}
                   {unsliced.map((row) => row.metricId).join('、')}
                 </div>
               )}
@@ -326,7 +330,7 @@ function DimensionTab({ testId, active, onClick, label }) {
       onClick={onClick}
       className={active ? 'ix-subtab ix-subtab--active' : 'ix-subtab'}
     >
-      {label}
+      {phrase(label)}
     </div>
   );
 }

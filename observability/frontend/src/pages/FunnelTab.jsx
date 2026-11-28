@@ -11,6 +11,8 @@ import InsightReferenceSection from '../components/InsightReferenceSection';
 import InsightSliceTable, { sliceColumns } from '../components/InsightSliceTable';
 import { InsightWaitingCard } from '../components/InsightSliceCard';
 import { Panel } from '../components/insightPresentation';
+import { useI18n } from '../i18n/I18nProvider';
+import { phrase } from '../i18n/phrases';
 
 /**
  * FunnelTab — 业务转化漏斗 TAB（P2-5：迁移到统一受治理快照）。
@@ -35,6 +37,7 @@ import { Panel } from '../components/insightPresentation';
  *   - 流失画像需要**合法同群事件切片**，当前没有 ⇒ 显式等待，不用时间/渠道分布拼一个假的。
  */
 function FunnelTab() {
+  useI18n();
   const snapshot = useInsightSnapshot();
   const { loading, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('funnel');
 
@@ -115,14 +118,14 @@ function FunnelTab() {
           data-testid="funnel-error"
           type="error"
           showIcon
-          message="业务转化未取到数据"
+          message={phrase('业务转化未取到数据')}
           description={
             <>
               <div>{error}</div>
               {/* ★「没拿到数」不得被读成「确实没有转化」（I-16 / I-25 同族） */}
-              <div style={{ marginTop: 4 }}>此为「没拿到数」，不代表「本窗没有转化发生」。</div>
+              <div style={{ marginTop: 4 }}>{phrase('此为「没拿到数」，不代表「本窗没有转化发生」。')}</div>
               <Button size="small" style={{ marginTop: 8 }} onClick={refreshAll}>
-                重试
+                {phrase('重试')}
               </Button>
             </>
           }
@@ -134,8 +137,8 @@ function FunnelTab() {
           data-testid="funnel-window-mismatch"
           type="warning"
           showIcon
-          message="本 TAB 与页头摘要条不在同一时间窗"
-          description="刚跨过 5 分钟窗口边界。点右上角刷新可对齐；对齐前不要把两处的数字放在一起比较。"
+          message={phrase('本 TAB 与页头摘要条不在同一时间窗')}
+          description={phrase('刚跨过 5 分钟窗口边界。点右上角刷新可对齐；对齐前不要把两处的数字放在一起比较。')}
         />
       )}
 
@@ -144,8 +147,8 @@ function FunnelTab() {
           data-testid="funnel-stale-banner"
           type="warning"
           showIcon
-          message="本窗全部业务转化指标均已超出新鲜度 SLA，仅作历史参考"
-          description="下列数字不是当前时刻的转化情况，不得据此判定业务健康或漏斗断点。"
+          message={phrase('本窗全部业务转化指标均已超出新鲜度 SLA，仅作历史参考')}
+          description={phrase('下列数字不是当前时刻的转化情况，不得据此判定业务健康或漏斗断点。')}
         />
       )}
 
@@ -172,10 +175,10 @@ function FunnelTab() {
               与表格下方的禁令同属「口径规矩」，下沉到卡体内的说明行 —— 标题与限定条件不再同处一行。 */}
           <Panel title="业务环节线索" dense>
             <div className="ix-stack ix-stack--tight">
-              <div className="ix-note">各环节独立口径，并列不入同一分母。</div>
+              <div className="ix-note">{phrase('各环节独立口径，并列不入同一分母。')}</div>
               {lineage.length === 0 ? (
                 <div data-testid="funnel-lineage-empty" className="ix-note">
-                  本窗没有业务转化环节的受治理指标行。
+                  {phrase('本窗没有业务转化环节的受治理指标行。')}
                 </div>
               ) : (
                 <InsightSliceTable
@@ -186,8 +189,7 @@ function FunnelTab() {
                 />
               )}
               <div className="ix-note">
-                上表各行取的是「该环节自己的事件口径」，<b>不是</b>同一批人逐级收敛 ——
-                因此不给出总转化率，也不把各行数值相加。
+                {phrase('上表各行取的是「该环节自己的事件口径」，不是同一批人逐级收敛 —— 因此不给出总转化率，也不把各行数值相加。')}
               </div>
             </div>
           </Panel>
@@ -209,9 +211,10 @@ function FunnelTab() {
               title="真实办结率（BUS-020）"
               reason={
                 settleRow
-                  ? `目录状态 ${settleRow.queryStatus}：${
-                      settleRow.reason || '等待外部系统真值（未发源查询）'
-                    }`
+                  ? phrase('目录状态 {0}：{1}', [
+                      settleRow.queryStatus,
+                      phrase(settleRow.reason || '等待外部系统真值（未发源查询）'),
+                    ])
                   : '目录中未找到 BUS-020，无法确认其状态。'
               }
               guidance="外部真实办结以外部系统回传为准；会话 completed 不冒充交易办结。"
@@ -275,7 +278,7 @@ const STAGE_COLUMN = {
   key: 'stage',
   render: (_, row) => (
     <span style={{ fontSize: 12, fontWeight: 500 }}>
-      {STAGE_LABELS[row.metricId] || '其它环节'}
+      {phrase(STAGE_LABELS[row.metricId] || '其它环节')}
     </span>
   ),
 };

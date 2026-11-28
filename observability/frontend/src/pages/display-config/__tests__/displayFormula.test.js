@@ -25,4 +25,8 @@ describe('displayFormula', () => {
     expect(sample.p95).toBe(180);
     expect(evaluateFormula('P95(RUN-003)', { 'RUN-003': sample }, 60)).toBe(180);
   });
+
+  test('unknown percentile function cannot pass save-time collection', () => {
+    expect(() => collectMetricIds('UNKNOWN(RUN-003)')).toThrow(/function/);
+  });
 });

@@ -8,6 +8,8 @@ import InsightReadinessBar from '../components/InsightReadinessBar';
 import { InsightSnapshotProvider } from '../context/InsightSnapshotContext';
 import { on } from '../utils/nav';
 import { TAB_ITEMS } from './aiInsights.tabs';
+import { useI18n } from '../i18n/I18nProvider';
+import { phrase } from '../i18n/phrases';
 import '../styles/insightConsole.css';
 
 /**
@@ -23,6 +25,7 @@ import '../styles/insightConsole.css';
  * 订阅总览大屏下钻（itab('diagnosis') 等）→ 切换对应 TAB。
  */
 const AIInsightsPage = () => {
+  useI18n();
   const [activeKey, setActiveKey] = useState('diagnosis');
   // 重试计数器：点击错误边界「重试」时自增，使对应 TAB 错误边界以新 key 重新挂载并重新加载 lazy chunk
   const [retryTick, setRetryTick] = useState(0);
@@ -54,11 +57,11 @@ const AIInsightsPage = () => {
       label: (
         <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           {tab.icon}
-          <span>{tab.label}</span>
+          <span>{phrase(tab.label)}</span>
           {/* 角色标签（诊断看 / 算法看 / …）只在**激活态**显示：
               七个 TAB 各带一枚灰字会在导航上形成第二道文字墙，而角色只对
               「正在看的这一个」有用（`insightConsole.css` 里用 CSS 收起，不动数据结构）。 */}
-          <span className="ix-tab-role">{tab.subtitle}</span>
+          <span className="ix-tab-role">{phrase(tab.subtitle)}</span>
         </span>
       ),
       children: (
@@ -84,9 +87,9 @@ const AIInsightsPage = () => {
             面包屑降为等宽小字，并把「数据以接口为准」这条口径声明固定到右端。 */}
         <div className="ix-pagehead">
           <span className="ix-crumb">
-            home / <span className="ix-crumb__here">AI 洞察</span>
+            home / <span className="ix-crumb__here">{phrase('AI 洞察')}</span>
           </span>
-          <span className="ix-pagehead__note">数据以接口为准</span>
+          <span className="ix-pagehead__note">{phrase('数据以接口为准')}</span>
         </div>
 
         {/* 覆盖 / 新鲜度 / 规则覆盖摘要（I-09：顶栏探针徽章不能替代业务数据健康判断） */}
@@ -168,18 +171,18 @@ class TabErrorBoundary extends React.Component {
           type="error"
           showIcon
           style={{ borderRadius: 8, marginTop: 8 }}
-          message="该 TAB 加载失败"
+          message={phrase('该 TAB 加载失败')}
           description={
             <span>
-              {this.state.error?.message || '未知错误'}
+              {this.state.error?.message || phrase('未知错误')}
               <div style={{ marginTop: 8, fontSize: 12, color: 'rgba(0,0,0,.45)' }}>
-                错误已记录到浏览器控制台（console），可贴出具体报错以便最终定位根因。
+                {phrase('错误已记录到浏览器控制台（console），可贴出具体报错以便最终定位根因。')}
               </div>
             </span>
           }
           action={
             <Button size="small" danger onClick={this.handleRetry}>
-              重试
+              {phrase('重试')}
             </Button>
           }
         />

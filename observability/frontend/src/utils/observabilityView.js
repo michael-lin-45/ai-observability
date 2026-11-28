@@ -1,4 +1,5 @@
 import { phrase } from '../i18n/phrases';
+import { systemSpanTitle } from '../i18n/spanPresentation';
 const EXECUTION_STATUS = {
   OK: { label: '正常', tone: 'success', color: '#237804', background: '#f6ffed', border: '#b7eb8f' },
   COMPLETED: { label: '已完成', tone: 'success', color: '#237804', background: '#f6ffed', border: '#b7eb8f' },
@@ -40,16 +41,14 @@ export function normalizeStatus(status) {
 
 export function getExecutionStatusMeta(status) {
   const normalized = normalizeStatus(status);
-  return {
-    status: normalized,
-    ...(EXECUTION_STATUS[normalized] || {
-      label: status || '未知',
-      tone: 'neutral',
-      color: '#595959',
-      background: '#fafafa',
-      border: '#d9d9d9',
-    }),
+  const meta = EXECUTION_STATUS[normalized] || {
+    label: status || phrase('未知'),
+    tone: 'neutral',
+    color: '#595959',
+    background: '#fafafa',
+    border: '#d9d9d9',
   };
+  return { status: normalized, ...meta, label: phrase(meta.label) };
 }
 
 export function getSourceStatusMeta(status) {
@@ -93,7 +92,8 @@ export const SPAN_KIND_META = {
 
 export function getSpanKindMeta(kind) {
   const normalized = normalizeStatus(kind);
-  return SPAN_KIND_META[normalized] || SPAN_KIND_META.OTHER;
+  const meta = SPAN_KIND_META[normalized] || SPAN_KIND_META.OTHER;
+  return { ...meta, label: phrase(meta.label) };
 }
 
 export function getSpanPresentation(span = {}) {
@@ -127,11 +127,15 @@ export function getSpanPresentation(span = {}) {
     else if (/^rag[:/]/i.test(operation)) effectiveKind = 'RAG';
   }
   const effectiveMeta = getSpanKindMeta(effectiveKind);
+  const displayName = attributes['display.name'];
+  if (typeof displayName === 'string' && displayName.trim()) {
+    title = displayName.trim();
+  }
 
   return {
     kind: effectiveKind === 'UNKNOWN' ? 'OTHER' : effectiveKind,
     label: effectiveMeta.label,
-    title,
+    title: systemSpanTitle(span, title),
     accent: effectiveMeta.color,
     background: effectiveMeta.background,
   };
@@ -152,6 +156,8 @@ const SAFE_ATTRIBUTE_KEYS = new Set([
   'skill.name',
   'rag.doc.count',
   'graph.node.outcome',
+  'display.name',
+  'display.locale',
 ]);
 
 export function safeAttributeEntries(attributes = {}) {

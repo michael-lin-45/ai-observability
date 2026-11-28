@@ -1,6 +1,8 @@
 import React from 'react';
 import { itab } from '../../utils/nav';
 import useAiInsightsEnabled from '../../hooks/useAiInsightsEnabled';
+import { useI18n } from '../../i18n/I18nProvider';
+import { phrase } from '../../i18n/phrases';
 
 const TONE = {
   RISK: { bg: '#fff2f0', border: '#ff4d4f', text: '#cf1322', pill: '#ff4d4f' },
@@ -32,7 +34,8 @@ const TONE = {
  *   当"没到"会从第一帧起就恒为「已落定」（本挂点第一版就写错了，E2E 仍读到 0 行才暴露）。
  *   `loading` 由父级在 `fetchMetricBatch` 前后翻转，才是真正的落定边界。
  */
-function DiagnosisInsightStrip({ insight, loading = false }) {
+function DiagnosisInsightStrip({ insight, loading = false, title }) {
+  useI18n();
   const tone = TONE[insight?.severity] || TONE.UNKNOWN;
   const aiInsightsEnabled = useAiInsightsEnabled();
   const RowTag = aiInsightsEnabled ? 'button' : 'div';
@@ -50,10 +53,10 @@ function DiagnosisInsightStrip({ insight, loading = false }) {
       data-loading={pending ? '1' : '0'}
     >
       <div style={sectionHeaderStyle}>
-        诊断摘要
-        <span style={{ fontSize: 11, color: 'rgba(0,0,0,.45)', fontWeight: 400 }}>跨 TAB 聚合</span>
+        {title || phrase('诊断摘要')}
+        <span style={{ fontSize: 11, color: 'rgba(0,0,0,.45)', fontWeight: 400 }}>{phrase('跨 TAB 聚合')}</span>
         <span style={{ fontSize: 11, color: 'rgba(0,0,0,.45)', fontWeight: 400 }}>
-          {insight?.windowLabel || '近 6h'}
+          {insight?.windowLabel || phrase('近 6h')}
         </span>
         {aiInsightsEnabled ? (
           <span
@@ -61,7 +64,7 @@ function DiagnosisInsightStrip({ insight, loading = false }) {
             style={{ marginLeft: 'auto', fontSize: 11, color: '#1677ff', cursor: 'pointer' }}
             onClick={() => itab('diagnosis')}
           >
-            查看智能诊断 →
+            {phrase('查看智能诊断 →')}
           </span>
         ) : null}
       </div>
@@ -93,7 +96,8 @@ function DiagnosisInsightStrip({ insight, loading = false }) {
               data-testid={`diagnosis-row-${row.metricId}`}
               style={{
                 display: 'grid',
-                gridTemplateColumns: '64px minmax(0, 1.4fr) minmax(0, 1.2fr) 88px 72px',
+                gridTemplateColumns: '64px minmax(0, 1.4fr) minmax(0, 1.2fr) 100px minmax(170px, max-content)',
+                alignItems: 'center',
                 gap: 8,
                 width: '100%',
                 textAlign: 'left',
@@ -120,16 +124,16 @@ function DiagnosisInsightStrip({ insight, loading = false }) {
                   background: rowTone.pill,
                   flex: '0 0 auto',
                 }} />
-                {row.status === 'RISK' ? '高危' : '预警'}
+                {row.status === 'RISK' ? phrase('高危') : phrase('预警')}
               </span>
               <span>{row.label}</span>
               <span>
                 {row.valueText}
                 {row.thresholdText ? ` ${row.comparator || '>'} ${row.thresholdText}` : ''}
               </span>
-              <code style={{ color: '#8c8c8c', fontSize: 11 }}>{row.metricId}</code>
-              <span style={{ color: rowTone.text, fontWeight: 600 }}>
-                {row.deviationPct == null ? '' : `超 ${Math.round(row.deviationPct)}%`}
+              <code style={{ color: '#8c8c8c', fontSize: 11, whiteSpace: 'nowrap' }}>{row.metricId}</code>
+              <span style={{ color: rowTone.text, fontWeight: 600, whiteSpace: 'nowrap' }}>
+                {row.deviationPct == null ? '' : phrase('超 {0}%', [Math.round(row.deviationPct)])}
               </span>
             </RowTag>
           );
@@ -150,7 +154,7 @@ function DiagnosisInsightStrip({ insight, loading = false }) {
               fontSize: 12,
             }}
           >
-            还有 {insight.overflow} 项 → 智能诊断
+            {phrase('还有 ')}{insight.overflow}{phrase(' 项 → 智能诊断')}
           </button>
         ) : null}
       </div>

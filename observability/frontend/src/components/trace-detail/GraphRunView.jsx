@@ -1,6 +1,8 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { TVD_KIND, fmtD, fmtSpanDuration, ic } from './tvdTokens';
 import { snapshotGraphSvg } from './graphImageExport';
+import { useI18n } from '../../i18n/I18nProvider';
+import { phrase } from '../../i18n/phrases';
 import {
   buildBusinessChain, spanForNodeId, layoutDefinitionGraph,
   layoutCompositeRunPath, isCompositeRunPath, layoutCollectedForest,
@@ -128,15 +130,16 @@ export default function GraphRunView({
   userZoomed = false,
   onZoomChange,
 }) {
+  useI18n();
   const collectedMode = tvd.runCanvas === 'collected';
   const composite = !collectedMode && isCompositeRunPath(tvd);
   const isDefinition = !collectedMode && !!tvd.graphDef && !composite;
   const childGraphDefinitionUnavailable = tvd.graphDefinitionUnavailableReason === 'CHILD_GRAPH_DEFINITION_UNAVAILABLE';
   const collectedStatusText = tvd.graphDefinitionUnavailableReason === 'SENSITIVE_ID_REDACTED'
-    ? '图标识已按隐私规则脱敏，无法精确关联定义；当前仅展示已采集调用'
+    ? phrase('图标识已按隐私规则脱敏，无法精确关联定义；当前仅展示已采集调用')
     : childGraphDefinitionUnavailable
-      ? '所选子图没有与本次运行身份匹配的图定义；当前仅展示已采集调用'
-      : '业务动态图 WAITING_SOURCE：未提供图定义';
+      ? phrase('所选子图没有与本次运行身份匹配的图定义；当前仅展示已采集调用')
+      : phrase('业务动态图 WAITING_SOURCE：未提供图定义');
   const canvasGraphId = tvd.canvasGraphId || tvd.graphDef?.graphId || undefined;
   const canvasGraphRunId = tvd.canvasGraphRunId || undefined;
   const [saveMenuOpen, setSaveMenuOpen] = useState(false);
@@ -456,13 +459,13 @@ export default function GraphRunView({
     return (
       <div className="tvd-gwrap" id="tvd-graphview" data-testid="tvd-graphview"
         data-graph-id={canvasGraphId} data-graph-run-id={canvasGraphRunId} style={{ display: 'flex' }}>
-        <div className="tvd-gtools">运行视图</div>
+        <div className="tvd-gtools">{phrase('运行视图')}</div>
         <div className="tvd-gbody">
           {collectedMode && <span data-testid="tvd-business-graph-status">{collectedStatusText}</span>}
           <div className="tvd-empty" data-testid="tvd-graph-empty">
             {childGraphDefinitionUnavailable
-              ? '所选子图没有可展示的图定义或采集调用'
-              : missingDefinition ? '无图定义' : '该 Trace 无业务执行步骤（仅系统调用），请在瀑布分析查看'}
+              ? phrase('所选子图没有可展示的图定义或采集调用')
+              : missingDefinition ? phrase('无图定义') : phrase('该 Trace 无业务执行步骤（仅系统调用），请在瀑布分析查看')}
           </div>
         </div>
       </div>
@@ -479,30 +482,30 @@ export default function GraphRunView({
     <div className="tvd-gwrap" id="tvd-graphview" data-testid="tvd-graphview"
       data-graph-id={canvasGraphId} data-graph-run-id={canvasGraphRunId} style={{ display: 'flex' }}>
       <div className="tvd-gtools">
-        {collectedMode && <span data-testid="tvd-collected-title">已采集调用</span>}
-        {collectedMode && <span data-testid="tvd-business-graph-status" title="原始父调用关系不是业务执行路径">
+        {collectedMode && <span data-testid="tvd-collected-title">{phrase('已采集调用')}</span>}
+        {collectedMode && <span data-testid="tvd-business-graph-status" title={phrase('原始父调用关系不是业务执行路径')}>
           {collectedStatusText}
         </span>}
-        {missingDefinition && !collectedMode && <span data-testid="tvd-graph-no-definition">无图定义</span>}
-        {composite && <span data-testid="tvd-inference-note">虚线为推断展示关系，不计事实路径</span>}
+        {missingDefinition && !collectedMode && <span data-testid="tvd-graph-no-definition">{phrase('无图定义')}</span>}
+        {composite && <span data-testid="tvd-inference-note">{phrase('虚线为推断展示关系，不计事实路径')}</span>}
         {!collectedMode && <button className="tvd-tgl primary" id="tvd-replay" type="button" onClick={playAll} data-testid="tvd-replay">
           <span dangerouslySetInnerHTML={{ __html: '<svg class="tvd-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.5l9 5.5-9 5.5z"/></svg>' }} />
-          观测回放
+          {phrase('观测回放')}
         </button>}
-        {!collectedMode && <button className="tvd-tgl" id="tvd-gstep" type="button" title="按展示顺序浏览已采集节点；仅高亮有业务证据的边，不表示串行因果" onClick={playStep} data-testid="tvd-gstep">
-          单步回放
+        {!collectedMode && <button className="tvd-tgl" id="tvd-gstep" type="button" title={phrase('按展示顺序浏览已采集节点；仅高亮有业务证据的边，不表示串行因果')} onClick={playStep} data-testid="tvd-gstep">
+          {phrase('单步回放')}
         </button>}
         {(isDefinition || composite) && (
           <button
             className={`tvd-tgl${expandAtomic ? ' on' : ' off'}`}
             id="tvd-gexpand"
             type="button"
-            title="把已执行节点内的 LLM/RAG/MCP 子调用画进图（P2-1，默认开）"
+            title={phrase('把已执行节点内的 LLM/RAG/MCP 子调用画进图（P2-1，默认开）')}
             aria-pressed={expandAtomic}
             onClick={onToggleExpandAtomic}
             data-testid="tvd-gexpand"
           >
-            展开原子步骤
+            {phrase('展开原子步骤')}
           </button>
         )}
         <div className="tvd-menu-wrap" id="tvd-save-wrap">
@@ -515,17 +518,17 @@ export default function GraphRunView({
             onClick={() => setSaveMenuOpen((v) => !v)}
             data-testid="tvd-gsave"
           >
-            保存图片
+            {phrase('保存图片')}
           </button>
-          <div className="tvd-menu tvd-save-menu" id="tvd-save-menu" role="dialog" aria-label="导出格式" hidden={!saveMenuOpen}>
+          <div className="tvd-menu tvd-save-menu" id="tvd-save-menu" role="dialog" aria-label={phrase('导出格式')} hidden={!saveMenuOpen}>
             <div className="tvd-menu-section">
-              <div className="tvd-menu-title"><span>导出格式</span></div>
-              <button className="tvd-menu-action" type="button" data-save-fmt="png" onClick={() => saveImage('png')}>PNG（无损 · 推荐）</button>
-              <button className="tvd-menu-action" type="button" data-save-fmt="jpeg" onClick={() => saveImage('jpeg')}>JPEG（体积小）</button>
+              <div className="tvd-menu-title"><span>{phrase('导出格式')}</span></div>
+              <button className="tvd-menu-action" type="button" data-save-fmt="png" onClick={() => saveImage('png')}>{phrase('PNG（无损 · 推荐）')}</button>
+              <button className="tvd-menu-action" type="button" data-save-fmt="jpeg" onClick={() => saveImage('jpeg')}>{phrase('JPEG（体积小）')}</button>
             </div>
           </div>
         </div>
-        <span className="tvd-glegend" id="tvd-glegend" role="group" aria-label="节点类型显隐">
+        <span className="tvd-glegend" id="tvd-glegend" role="group" aria-label={phrase('节点类型显隐')}>
           {presentKinds(kindsInCanvas).map(([key, k]) => {
             const hidden = hiddenKinds.has(key);
             return (
@@ -537,19 +540,19 @@ export default function GraphRunView({
                 data-testid={`tvd-gkind-${key}`}
                 style={{ color: k.c, borderColor: `${k.c}55` }}
                 aria-pressed={!hidden}
-                title={hidden ? `显示${k.label}` : `隐藏${k.label}`}
+                title={hidden ? phrase('显示 {0}', [phrase(k.label)]) : phrase('隐藏 {0}', [phrase(k.label)])}
                 onClick={() => toggleKind(key)}
               >
-                {k.label}
+                {phrase(k.label)}
               </button>
             );
           })}
         </span>
-        <span className="tvd-gzoom" role="group" aria-label="画布缩放">
+        <span className="tvd-gzoom" role="group" aria-label={phrase('画布缩放')}>
           <button
             className="tvd-tgl tvd-gzoom-btn"
             type="button"
-            title="缩小"
+            title={phrase('缩小')}
             disabled={zoom <= GRAPH_ZOOM_MIN + 0.001}
             onClick={() => bumpZoom(-GRAPH_ZOOM_STEP)}
             data-testid="tvd-gzoom-out"
@@ -560,7 +563,7 @@ export default function GraphRunView({
           <button
             className="tvd-tgl tvd-gzoom-btn"
             type="button"
-            title="放大"
+            title={phrase('放大')}
             disabled={zoom >= GRAPH_ZOOM_MAX - 0.001}
             onClick={() => bumpZoom(GRAPH_ZOOM_STEP)}
             data-testid="tvd-gzoom-in"
@@ -648,7 +651,7 @@ function nodeKind(item) {
 }
 
 function canvasNodeLabel(it) {
-  if (it.isOrch) return it.defNode?.label || '编排';
+  if (it.isOrch) return it.defNode?.label || phrase('编排');
   if (it.isLayerEntry) return it.span?.name || it.defNode?.label || it.defNode?.id;
   if (it.span?.nodeId) return it.span.nodeId;
   if (it.defNode?.label) return it.defNode.label;
@@ -674,8 +677,8 @@ function presentKinds(kinds) {
   return KIND_CHIP_ORDER
     .filter((k) => kinds.includes(k))
     .map((k) => {
-      if (k === 'router') return [k, { label: '路由', c: '#b8860b' }];
-      if (k === 'layer') return [k, { label: '层路由', c: '#2f54eb' }];
+      if (k === 'router') return [k, { label: phrase('路由'), c: '#b8860b' }];
+      if (k === 'layer') return [k, { label: phrase('层路由'), c: '#2f54eb' }];
       return [k, TVD_KIND[k] || { label: k, c: '#8c8c8c' }];
     });
 }
@@ -684,6 +687,7 @@ function GraphCanvas({
   items, edges, tvd, total, selectedId, selIdx, onSelect, onHoverSpan, colorMode, hiddenKinds,
   expandAtomic, endAnchor, clusters = [], svgRef, scrollRef, viewBox, zoom = 1,
 }) {
+  useI18n();
   const collectedMode = tvd.runCanvas === 'collected';
   const vbW = viewBox?.vbW || 400;
   const vbH = viewBox?.vbH || 200;
@@ -754,7 +758,7 @@ function GraphCanvas({
           height={Math.round(vbH * zoom)}
           viewBox={`0 ${minY} ${vbW} ${vbH}`}
           role="img"
-          aria-label="Graph 执行画布"
+          aria-label={phrase('Graph 执行画布')}
           data-testid="tvd-gsvg"
         >
           <defs>
@@ -798,7 +802,7 @@ function GraphCanvas({
             const midY = first.y + NODE_H / 2;
             const startY = midY - 18;
             const returnSpanId = tvd.canvasParentGraphRunId || (graphOverviewSpan(tvd) || {}).id || tvd.rootId;
-            const returnLabel = tvd.canvasParentGraphRunId ? '返回父图运行' : '回到整次图运行概览';
+            const returnLabel = tvd.canvasParentGraphRunId ? phrase('返回父图运行') : phrase('回到整次图运行概览');
             return (
               <g
                 className="g-gost gnodedata"
@@ -810,7 +814,7 @@ function GraphCanvas({
                 onClick={() => onSelect(returnSpanId)}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onSelect(returnSpanId); }}
               >
-                <title>{`点击${returnLabel}`}</title>
+                <title>{phrase('点击')}{returnLabel}</title>
                 <rect x={16} y={startY} width="64" height="36" rx="18" fill="none" stroke="#d9d9d9" strokeDasharray="4 3" />
                 <text className="g-elabel" textAnchor="middle" x={48} y={startY + 22}>START</text>
               </g>
@@ -927,9 +931,9 @@ function GraphCanvas({
           {items.map((it) => {
             const kindKey = nodeKind(it);
             const k = kindKey === 'router'
-              ? { label: '路由', en: 'ROUTER', c: '#b8860b', ink: '#8a6508', rgb: '184,134,11' }
+              ? { label: phrase('路由'), en: 'ROUTER', c: '#b8860b', ink: '#8a6508', rgb: '184,134,11' }
               : kindKey === 'layer'
-                ? { label: '层路由', en: 'LAYER', c: '#2f54eb', ink: '#2643bc', rgb: '47,84,235' }
+                ? { label: phrase('层路由'), en: 'LAYER', c: '#2f54eb', ink: '#2643bc', rgb: '47,84,235' }
                 : (TVD_KIND[kindKey] || TVD_KIND.other);
             const sp = it.span;
             const selected = selIdx === it.idx;
@@ -943,18 +947,18 @@ function GraphCanvas({
             const nodeIdAttr = canvasNodeId(it);
             const dur = collectedMode ? sp?.rawDurationMs : displayDuration(it.span, tvd);
             const durationLabel = collectedMode && sp?.durationMissing
-              ? '耗时未提供'
+              ? phrase('耗时未提供')
               : fmtSpanDuration(dur, { subMs: (tvd.totalDurationMs || 0) > 0 && !unexecuted });
-            let subLabel = unexecuted ? `${k.label} · ${absent.text}` : `${k.label} · ${durationLabel}`;
+            let subLabel = unexecuted ? `${phrase(k.label)} · ${phrase(absent.text)}` : `${phrase(k.label)} · ${durationLabel}`;
             const executions = observedNodeExecutions(tvd, it);
             if (executions) {
               subLabel += unexecuted && absent.attr === 'observed'
-                ? `×${executions.ids.length}` : ` · 已观测执行×${executions.ids.length}`;
+                ? `×${executions.ids.length}` : ` · ${phrase('已观测执行')}×${executions.ids.length}`;
             } else if (!unexecuted && (it.loopCount > 1 || sp?.loopCount > 1)) {
-              subLabel += ` · 本组已采集调用×${Math.max(it.loopCount || 1, sp?.loopCount || 1)}`;
+              subLabel += ` · ${phrase('本组已采集调用')}×${Math.max(it.loopCount || 1, sp?.loopCount || 1)}`;
             }
             const executionTitle = executions
-              ? `；执行ID：${executions.ids.join('、')}；${executions.complete ? '执行列表完整' : '完整性未知，不代表总循环次数'}` : '';
+              ? `；${phrase('执行ID')}：${executions.ids.join('、')}；${executions.complete ? phrase('执行列表完整') : phrase('完整性未知，不代表总循环次数')}` : '';
             const subTitle = subLabel;
             return (
               <g
@@ -969,14 +973,14 @@ function GraphCanvas({
                 data-router={isRouter || undefined}
                 role={unexecuted ? undefined : 'button'}
                 tabIndex={unexecuted ? -1 : 0}
-                aria-label={`${k.label} ${displayName}`}
+                aria-label={`${phrase(k.label)} ${displayName}`}
                 onClick={unexecuted ? undefined : () => onSelect(it.span.id)}
                 onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && !unexecuted) onSelect(it.span.id); }}
                 onMouseEnter={(e) => { if (sp) onHoverSpan(sp, e); }}
                 onMouseLeave={() => onHoverSpan(null)}
                 style={{ cursor: unexecuted ? 'default' : 'pointer' }}
               >
-                <title>{(unexecuted ? absent.title : `${k.label} ${displayName} · ${fmtD(displayDuration(it.span, tvd))}`) + executionTitle}</title>
+                <title>{(unexecuted ? phrase(absent.title) : `${phrase(k.label)} ${displayName} · ${fmtD(displayDuration(it.span, tvd))}`) + executionTitle}</title>
                 {isRouter ? (
                   <path
                     className="g-box"
@@ -1051,7 +1055,7 @@ function GraphCanvas({
                     height={laid.group.h}
                     rx="8"
                   />
-                  <text className="g-elabel" x={laid.group.x + 10} y={laid.group.y + 12}>检索流水线</text>
+                  <text className="g-elabel" x={laid.group.x + 10} y={laid.group.y + 12}>{phrase('检索流水线')}</text>
                 </g>,
               );
             }
@@ -1085,7 +1089,7 @@ function renderSatellite({ it, llm, i, box, trips, attach, tvd, hidden, itemHidd
   const k = TVD_KIND[llm.type] || TVD_KIND.llm;
   const satHidden = itemHidden(it) || hidden.has(llm.type);
   const llmDur = displayDuration(llm, tvd);
-  const llmSub = `${k.label} · ${fmtD(llmDur)}`;
+  const llmSub = `${phrase(k.label)} · ${fmtD(llmDur)}`;
   return (
     <g
       key={`llm-${llm.id}`}
@@ -1097,7 +1101,7 @@ function renderSatellite({ it, llm, i, box, trips, attach, tvd, hidden, itemHidd
       data-llm={`${it.idx}-${i}`}
       role="button"
       tabIndex={0}
-      aria-label={`${k.label} ${llm.name}`}
+      aria-label={`${phrase(k.label)} ${llm.name}`}
       onClick={() => onSelect(llm.id)}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onSelect(llm.id); }}
       onMouseEnter={(e) => onHoverSpan(llm, e)}

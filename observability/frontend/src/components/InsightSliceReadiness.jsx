@@ -1,4 +1,6 @@
 import React from 'react';
+import { useI18n } from '../i18n/I18nProvider';
+import { phrase } from '../i18n/phrases';
 
 /**
  * InsightSliceReadiness — 单 Tab 的「本窗口径」紧凑摘要（P2-4 新增）。
@@ -41,6 +43,7 @@ export default function InsightSliceReadiness({
   pending,
   children,
 }) {
+  useI18n();
   const c = counts || {};
   const num = (v) => (pending ? '—' : (v ?? 0));
 
@@ -63,14 +66,14 @@ export default function InsightSliceReadiness({
     >
       {/* ── 指标格行：五个同档的数（都是「这一窗有多少项」），一屏内可扫 ── */}
       <div className="ix-stats">
-        <Chip label="切片" value={num(c.slice)} hint="本 Tab 规则覆盖的目录项" />
-        <Chip label="可判定口径" value={num(c.governed)} hint="有判定规则、可产出结论的项" />
-        <Chip label="有值" value={num(c.withValue)} hint="当窗拿到数（0 也算有值）" tone="ok" />
-        <Chip label="观察项" value={num(c.observationOnly)} hint="目录未定义阈值，只呈现不判定" />
+        <Chip label={phrase('切片')} value={num(c.slice)} hint={phrase('本 Tab 规则覆盖的目录项')} />
+        <Chip label={phrase('可判定口径')} value={num(c.governed)} hint={phrase('有判定规则、可产出结论的项')} />
+        <Chip label={phrase('有值')} value={num(c.withValue)} hint={phrase('当窗拿到数（0 也算有值）')} tone="ok" />
+        <Chip label={phrase('观察项')} value={num(c.observationOnly)} hint={phrase('目录未定义阈值，只呈现不判定')} />
         <Chip
-          label="缺口"
+          label={phrase('缺口')}
           value={num((c.waiting ?? 0) + (c.unavailable ?? 0) + (c.noData ?? 0))}
-          hint="等外部源 / 没拿到数 / 当窗无观测点"
+          hint={phrase('等外部源 / 没拿到数 / 当窗无观测点')}
           tone="warn"
         />
       </div>
@@ -84,24 +87,23 @@ export default function InsightSliceReadiness({
         data-testid={`${testIdPrefix}-verdict`}
         data-verdict={verdict}
       >
-        {verdict === 'pending' && '本窗数据尚未取到，不给出任何判定。'}
+        {verdict === 'pending' && phrase('本窗数据尚未取到，不给出任何判定。')}
         {/* ★ I-61：措辞必须全站一份。此前本组件写「本窗**没有**…另有 N 项有观测值」，
             而页头摘要条 / 受治理判定区 / 两个 Tab 的内联件写「本窗**没有任何**…窗口内可取值 N 项」
             —— 同一个事实同一产品里两种说法。此处按**多数派**收敛（4 处 vs 1 处），
             而不是去改 4 个调用方（那样还要同步 4 处用例，纯属自找返工）。 */}
         {verdict === 'none' && (
           <>
-            本窗没有任何可形成当前结论的判定（自动判定 0 项，窗口内可取值 {c.withValue ?? 0} 项）
-            —— 有值不等于能出当前结论，此处不给出可用性判定。
+            {phrase('本窗没有任何可形成当前结论的判定（自动判定 0 项，窗口内可取值 {0} 项）—— 有值不等于能出当前结论，此处不给出可用性判定。', [c.withValue ?? 0])}
           </>
         )}
-        {verdict === 'auto' && <>本窗可自动判定 {c.governed ?? 0} 项。</>}
+        {verdict === 'auto' && <>{phrase('本窗可自动判定 {0} 项。', [c.governed ?? 0])}</>}
       </div>
 
       {/* ── 观察项声明：把「未定义阈值」与「没问题」分开（最容易的误读） ── */}
       {!pending && (c.observationOnly ?? 0) > 0 && (
         <div className="ix-readiness__note" data-testid={`${testIdPrefix}-observation-only`}>
-          {c.observationOnly} 项目录未定义阈值（观察项）⇒ 只呈现观测值，不产出「正常 / 异常」判定。
+          {phrase('{0} 项目录未定义阈值（观察项）⇒ 只呈现观测值，不产出「正常 / 异常」判定。', [c.observationOnly])}
         </div>
       )}
 
@@ -111,8 +113,8 @@ export default function InsightSliceReadiness({
           className="ix-readiness__note ix-readiness__note--warn"
           data-testid={`${testIdPrefix}-unruled`}
         >
-          另有 {c.undefinedRule} 项目录已扫描但尚无任何判定规则
-          {unruledIds.length > 0 ? `（${unruledIds.join('、')}）` : ''}，未计入上面的受治理分母。
+          {phrase('另有 {0} 项目录已扫描但尚无任何判定规则', [c.undefinedRule])}
+          {unruledIds.length > 0 ? `（${unruledIds.join('、')}）` : ''}{phrase('，未计入上面的受治理分母。')}
         </div>
       )}
 
@@ -120,8 +122,8 @@ export default function InsightSliceReadiness({
 
       {/* ── 信封：同窗同版本的凭据，小字不抢视线 ── */}
       <div className="ix-footnote" data-testid={`${testIdPrefix}-envelope`}>
-        {snapshot?.snapshotId || '—'} · 窗 {snapshot?.range || '—'} · 目录{' '}
-        {snapshot?.catalogVersion || '—'} · 规则 {snapshot?.ruleVersion || '—'}
+        {snapshot?.snapshotId || '—'} · {phrase('窗')} {snapshot?.range || '—'} · {phrase('目录')}{' '}
+        {snapshot?.catalogVersion || '—'} · {phrase('规则')} {snapshot?.ruleVersion || '—'}
       </div>
     </div>
   );

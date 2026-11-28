@@ -800,6 +800,27 @@
       "implementationMethodZh": "事件采集",
       "implementationMethodEn": "Event collection"
     },
+    "AGT-020": {
+      "displayNameZh": "工具实际终态执行总数",
+      "displayNameEn": "Actual terminal tool executions",
+      "dimension": "D3",
+      "dimensionNameZh": "Agent执行与工具链",
+      "dimensionNameEn": "Agent execution and tools",
+      "subDimensionZh": "工具执行",
+      "subDimensionEn": "Tool execution",
+      "targetZh": "【WAITING_SOURCE】仅观察，生产采集链待验",
+      "targetEn": "Waiting for source; observation only",
+      "sourceSheetZh": "D3_Agent工具链",
+      "sourceSheetEn": "D3 Agent execution and tools",
+      "definitionZh": "进入Core实际工具执行并结束的总次数，正常返回或执行异常各计一次；等待、确认轨取消、执行前跳过及缺可信执行身份不计。不表示资金成功、业务成功率或外部副作用exactly-once。",
+      "definitionEn": "Total Core tool executions reaching a terminal completion or error state, excluding waits, cancelled confirmations, pre-execution skips and records without trusted execution identity.",
+      "responsibilityDomainZh": "观测平台/Agent适配层",
+      "responsibilityDomainEn": "Observability platform / Agent adapter layer",
+      "dataSourceZh": "A1 Core可信工具执行回调",
+      "dataSourceEn": "A1 Core trusted tool execution callbacks",
+      "implementationMethodZh": "原生边界适配采集",
+      "implementationMethodEn": "Native boundary instrumentation"
+    },
     "REL-001": {
       "displayNameZh": "周期峰值TPS",
       "displayNameEn": "Peak transactions per second (TPS)",

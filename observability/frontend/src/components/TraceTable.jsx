@@ -1,5 +1,7 @@
 import React from 'react';
 import { formatBeijingTime } from '../utils/time';
+import { useI18n } from '../i18n/I18nProvider';
+import { phrase } from '../i18n/phrases';
 
 /**
  * TraceTable — 链路追踪列表
@@ -66,10 +68,11 @@ function cellText(value) {
 }
 
 function TraceTable({ traces = [], onViewDetail, loading }) {
+  useI18n();
   if (loading) {
     return (
       <div style={{ padding: 24, textAlign: 'center', color: 'rgba(0,0,0,.45)' }}>
-        加载中...
+        {phrase('加载中...')}
       </div>
     );
   }
@@ -77,7 +80,7 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
   if (traces.length === 0) {
     return (
       <div style={{ padding: 24, textAlign: 'center', color: 'rgba(0,0,0,.45)' }}>
-        暂无 Trace 数据
+        {phrase('暂无 Trace 数据')}
       </div>
     );
   }
@@ -101,16 +104,16 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
         <thead>
           <tr>
             <th style={TH_STYLE}>TraceID</th>
-            <th style={TH_STYLE}>时间</th>
+            <th style={TH_STYLE}>{phrase('时间')}</th>
             <th style={TH_STYLE}>Session</th>
             <th style={TH_STYLE}>User</th>
-            <th style={TH_STYLE}>意图</th>
+            <th style={TH_STYLE}>{phrase('意图')}</th>
             <th style={TH_STYLE}>Agents</th>
-            <th style={TH_STYLE}>耗时</th>
-            <th style={TH_STYLE}>首响应耗时</th>
+            <th style={TH_STYLE}>{phrase('耗时')}</th>
+            <th style={TH_STYLE}>{phrase('首响应耗时')}</th>
             <th style={TH_STYLE}>Token</th>
-            <th style={TH_STYLE}>状态</th>
-            <th style={TH_STYLE}>操作</th>
+            <th style={TH_STYLE}>{phrase('状态')}</th>
+            <th style={TH_STYLE}>{phrase('操作')}</th>
           </tr>
         </thead>
         <tbody>
@@ -152,7 +155,7 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
               </td>
               <td style={{ ...TD_STYLE, ...MONO_STYLE, fontSize: 11 }}>
                 {t.durationStatus === 'UNAVAILABLE'
-                  ? <span title={t.durationReason || 'WAITING_SOURCE'}>不可用</span>
+                  ? <span title={t.durationReason || 'WAITING_SOURCE'}>{phrase('不可用')}</span>
                   : formatMs(t.durationMs)}
               </td>
               <td style={{ ...TD_STYLE, ...MONO_STYLE, fontSize: 11, color: '#722ed1' }}>
@@ -171,7 +174,7 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
                   onClick={(e) => { e.stopPropagation(); onViewDetail(t); }}
                   style={{ color: '#1677ff', cursor: 'pointer', fontSize: 13, border: 0, background: 'none', padding: 0, fontFamily: 'inherit' }}
                 >
-                  查看
+                  {phrase('查看')}
                 </button>
               </td>
             </tr>
@@ -235,11 +238,12 @@ function IntentBadge({ intent }) {
 }
 
 function StatusBadge({ status, retryRecovered = false }) {
+  useI18n();
   const meta = STATUS_META[status] || STATUS_META.OK;
   const recovered = retryRecovered && (status === 'OK' || status == null || status === '');
   return (
     <span
-      title={recovered ? '最终请求成功，但存在失败重试' : meta.label}
+      title={recovered ? phrase('最终请求成功，但存在失败重试') : phrase(meta.label)}
       style={{
         display: 'inline-flex',
         alignItems: 'center',
@@ -254,8 +258,8 @@ function StatusBadge({ status, retryRecovered = false }) {
       }}
     >
       <span style={{ width: 6, height: 6, borderRadius: '50%', display: 'inline-block', background: meta.color }} />
-      <span>{meta.label}</span>
-      {recovered && <span aria-label="已重试恢复" title="已重试恢复" style={{ color: '#fa8c16', fontWeight: 700 }}>↻</span>}
+      <span>{phrase(meta.label)}</span>
+      {recovered && <span aria-label={phrase('已重试恢复')} title={phrase('已重试恢复')} style={{ color: '#fa8c16', fontWeight: 700 }}>↻</span>}
     </span>
   );
 }

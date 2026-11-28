@@ -2,6 +2,8 @@ import React from 'react';
 import Table from 'antd/es/table';
 import Empty from 'antd/es/empty';
 import { Mono, StateTag, PointAgeCell } from './insightSliceAtoms';
+import { useI18n } from '../i18n/I18nProvider';
+import { localizeColumns, phrase } from '../i18n/phrases';
 
 /**
  * InsightSliceTable — 受治理切片明细表的共用列与容器（P2-3 抽取）。
@@ -64,7 +66,7 @@ export const SLICE_COMMON_COLUMNS = [
     render: (_, row) => (
       <span style={{ fontSize: 11, color: 'rgba(0,0,0,.65)' }}>
         {row.scopeText}
-        {row.sliceCount > 1 ? `（取自 ${row.sliceCount} 个切片最差者）` : ''}
+        {row.sliceCount > 1 ? `（${phrase('取自 {0} 个切片最差者', [row.sliceCount])}）` : ''}
       </span>
     ),
   },
@@ -80,7 +82,7 @@ export const SLICE_COMMON_COLUMNS = [
     render: (_, row) => (
       <span style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>
         {/* 只用后端出的短短语：前端二次拼装必然与后端漂移（I-38） */}
-        {row.thresholdPhrase || row.thresholdNote || '未定义'}
+        {row.thresholdPhrase || row.thresholdNote || phrase('未定义')}
       </span>
     ),
   },
@@ -103,6 +105,7 @@ export function sliceColumns(firstColumn) {
  * 分页会让「行数」与「切片行数」的对账关系失真）。
  */
 export default function InsightSliceTable({ testId, columns, rows, emptyText }) {
+  useI18n();
   return (
     <Table
       /* UI 重设计 2026-09-18：表头从 antd 缺省（14px 深字白底）退成「栏位说明」
@@ -111,13 +114,13 @@ export default function InsightSliceTable({ testId, columns, rows, emptyText }) 
       className="ix-table"
       data-testid={testId}
       data-row-count={rows.length}
-      columns={columns}
+      columns={localizeColumns(columns)}
       dataSource={rows}
       pagination={false}
       size="small"
       rowKey={(row) => `${row.metricId}|${row.scopeText}`}
       locale={{
-        emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyText || '本窗无该维度的可显示行'} />,
+        emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={phrase(emptyText || '本窗无该维度的可显示行')} />,
       }}
     />
   );

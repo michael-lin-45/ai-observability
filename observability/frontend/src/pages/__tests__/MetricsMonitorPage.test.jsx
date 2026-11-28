@@ -1,7 +1,12 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import MetricsMonitorPage from '../MetricsMonitorPage';
+import { I18nProvider } from '../../i18n/I18nProvider';
+import { setActiveLocale } from '../../i18n/locale';
+import { metricPresentationResources } from '../../i18n/metricPresentation';
+
+afterEach(() => { setActiveLocale('zh-CN'); localStorage.removeItem('obs.locale'); });
 
 const displayConfigState = vi.hoisted(() => ({ config: null }));
 // 显示周期现由顶栏全局控件驱动（AppContext.timeRange）；改写此镜像即模拟顶栏切换
@@ -80,6 +85,35 @@ function mockOk(catalog = SAMPLE_CATALOG) {
   fetchMetricCatalog.mockResolvedValue({ catalogVersion: '0830V10', sourceSha256: 'abc', metrics: catalog });
   fetchMetricBatch.mockResolvedValue(batchFor(catalog));
 }
+
+test('English metric card footer localizes system target and source dimension without mutating query fields', async () => {
+  const entry = Object.freeze({ ...SAMPLE_CATALOG[0], metricId: 'USG-001', displayName: '智能体访问用户数 UV',
+    target: '待按业务SLO/评估基线设定', sourceSheet: 'D1_用户交互', targetStatus: 'WAITING_SOURCE' });
+  mockOk([entry]);
+  localStorage.setItem('obs.locale', 'en-US');
+  render(<I18nProvider><MetricsMonitorPage /></I18nProvider>);
+  await screen.findByRole('button', { name: 'View USG-001 Agent visitors (UV)' });
+  expect(screen.getByTitle('Pending business SLO / evaluation baseline')).toBeInTheDocument();
+  expect(screen.getAllByText('D1 Usage and interaction').length).toBeGreaterThan(0);
+  expect(entry.target).toBe('待按业务SLO/评估基线设定');
+  expect(entry.sourceSheet).toBe('D1_用户交互');
+});
+
+test('English metric details project dimension, definition and responsibility from the same system row', async () => {
+  const row = metricPresentationResources.metrics['USG-001'];
+  const entry = Object.freeze({ ...SAMPLE_CATALOG[0], metricId: 'USG-001', displayName: row.displayNameZh,
+    definition: row.definitionZh, responsibilityDomain: row.responsibilityDomainZh });
+  mockOk([entry]);
+  localStorage.setItem('obs.locale', 'en-US');
+  render(<I18nProvider><MetricsMonitorPage /></I18nProvider>);
+  fireEvent.click(await screen.findByRole('button', { name: 'View USG-001 Agent visitors (UV)' }));
+  const body = await screen.findByTestId('detail-modal-body');
+  expect(body.textContent).toContain('D1 Usage and interaction');
+  expect(body.textContent).toContain(row.definitionEn);
+  expect(body.textContent).toContain(row.responsibilityDomainEn);
+  expect(body.textContent).not.toContain(row.definitionZh);
+  expect(entry.definition).toBe(row.definitionZh);
+});
 
 function tieredCatalog() {
   const entries = [];

@@ -22,6 +22,7 @@ import { presentDashboardDelta, sparkDisplaySeries } from './display-config/dash
 import { buildDiagnosisInsight } from './display-config/diagnosisInsight';
 import { rangeToQuery } from './metric-monitor/metricMonitorModel';
 import { windowSecondsForRange } from './display-config/displayFormula';
+import { visibleLetters } from './display-config/displayConfigModel';
 
 const WINDOW_LABEL = {
   '30m': '近 30m',
@@ -35,7 +36,7 @@ const SUPPORTED_DASHBOARD_RANGES = new Set(['30m', '1h', '6h', '24h']);
 const DEFAULT_DASHBOARD_RANGE = '24h';
 
 function DashboardPage() {
-  useI18n();
+  const { locale } = useI18n();
   const { config } = useDisplayConfig();
   const { state } = useAppContext();
   const {
@@ -160,17 +161,18 @@ function DashboardPage() {
     samples,
     catalogEntries: catalog,
     windowLabel: WINDOW_LABEL[dashboardRange] || WINDOW_LABEL[DEFAULT_DASHBOARD_RANGE],
-  }), [config, samples, catalog, dashboardRange]);
+  }), [config, samples, catalog, dashboardRange, locale]);
 
   if (!config) {
     return (
       <div style={{ textAlign: 'center', padding: '80px 20px', color: 'rgba(0,0,0,.25)', fontSize: 14 }}>
-        {error ? `数据加载失败，正在重试… ${error}` : '正在加载展示配置…'}
+        {error ? phrase('数据加载失败，正在重试… {0}', [error]) : phrase('正在加载展示配置…')}
       </div>
     );
   }
 
   const zones = config?.dashboard?.zones || [];
+  const letters = visibleLetters(zones);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -179,7 +181,7 @@ function DashboardPage() {
           padding: 10, background: '#fff2f0', border: '1px solid #ffccc7',
           borderRadius: 6, color: '#ff4d4f', fontSize: 12,
         }}>
-          后端数据加载失败，请检查后端服务 — {error}
+          {phrase('后端数据加载失败，请检查后端服务 — ')}{phrase(error)}
         </div>
       )}
       {scopeHint && (
@@ -187,7 +189,7 @@ function DashboardPage() {
           padding: 10, background: '#fff7e6', border: '1px solid #ffd591',
           borderRadius: 6, color: '#fa8c16', fontSize: 12,
         }}>
-          {scopeHint}
+          {phrase(scopeHint)}
         </div>
       )}
       {zones.filter(isDashboardZoneVisible).map((zone) => {
@@ -196,12 +198,12 @@ function DashboardPage() {
              首屏（数据未到）就是一个非 null 对象 ⇒ 子组件无法靠 `insight == null`
              判断"数据到没到"，会把加载中误读成"确实没有行"。
              `loading` 在 `fetchMetricBatch` 前后翻转，才是真正的落定边界。 */
-          return <DiagnosisInsightStrip key={zone.id} insight={diagnosis} loading={loading} />;
+          return <DiagnosisInsightStrip key={zone.id} insight={diagnosis} loading={loading} title={dashboardZoneName(zone)} />;
         }
         return (
           <div key={zone.id}>
             <div style={sectionHeaderStyle(zone.color || '#1677ff')}>
-              {zone.letter && <ZoneBadge letter={zone.letter} color={zone.color || '#1677ff'} />}
+              {letters[zone.id] && <ZoneBadge letter={letters[zone.id]} color={zone.color || '#1677ff'} />}
               {dashboardZoneName(zone)}
             </div>
             <div style={metricGridStyle}>

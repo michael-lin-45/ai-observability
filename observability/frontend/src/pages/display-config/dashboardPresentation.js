@@ -1,6 +1,8 @@
 import { collectMetricIds } from './displayFormula';
 import { dashboardCardText, metricDisplayName } from '../../i18n/metricPresentation';
+import { getActiveLocale } from '../../i18n/locale';
 import { DASHBOARD_ALIAS_METRICS } from './evaluateDashboard';
+import { slotName } from './displayConfigModel';
 import { displayDigits, normalizeDisplayUnit, toDisplayValue } from '../metric-monitor/metricMonitorModel';
 
 export function catalogDisplayName(expr, catalogEntries = []) {
@@ -32,9 +34,9 @@ export function primaryLabelFor(card, effectiveTitle) {
 export function presentDashboardCard(card, evaluated, catalogEntries = []) {
   const catalog = catalogMap(catalogEntries);
   const catalogTitle = catalogDisplayName(card?.primary?.expr, catalog);
-  const rawTitle = usableLabel(card?.title, card?.primary?.expr) || catalogTitle;
-  const title = dashboardCardText(card, 'title', rawTitle);
-  const primaryLabel = dashboardCardText(card, 'label', primaryLabelFor(card, rawTitle));
+  const originalTitle = usableLabel(card?.title, card?.primary?.expr) || catalogTitle;
+  const title = card?.primary?.alias ? slotName(card.primary, catalog, getActiveLocale()) : dashboardCardText(card, 'title', originalTitle);
+  const primaryLabel = card?.primary?.alias ? '' : dashboardCardText(card, 'label', primaryLabelFor(card, originalTitle));
   const suppressed = isMissingNumberStatus(evaluated?.status);
   const primaryFormat = formatMetricValue(suppressed ? null : evaluated?.value, card?.primary?.expr, catalog);
   const secondary = Array.isArray(evaluated?.secondary) ? evaluated.secondary : [];
@@ -42,11 +44,13 @@ export function presentDashboardCard(card, evaluated, catalogEntries = []) {
   const subLines = secondary.map((item, index) => {
     const expr = specs[index]?.expr || '';
     const label = usableLabel(specs[index]?.label || item?.label, expr);
-    const name = dashboardCardText(card, 'label', label, expr) || catalogDisplayName(expr, catalog);
+    const name = specs[index]?.alias
+      ? slotName(specs[index], catalog, getActiveLocale())
+      : dashboardCardText(card, 'label', label, expr) || catalogDisplayName(expr, catalog);
     const formatted = formatMetricValue(item?.value, expr, catalog);
     const valueText = formatted.text == null
       ? '—'
-      : `${formatted.text}${formatted.unit || ''}`;
+      : `${formatted.text}${getActiveLocale() === 'en-US' && /[a-z]/i.test(formatted.unit || '') ? ' ' : ''}${formatted.unit || ''}`;
     return name ? `${name} ${valueText}` : valueText;
   }).filter(Boolean).map((line) => `· ${line}`);
 
