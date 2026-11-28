@@ -47,6 +47,7 @@ export function toTvdType(spanKind, attributes = {}, operationName = '') {
   if (/guardrail|safety|moderat/.test(op)) return 'guardrail';
   if (/^agent\.graph\.run/i.test(operationName || '')) return 'graph';
   if (/^agent\.graph\.node/i.test(operationName || '')) return 'node';
+  if (/^workflow\.input$/i.test(operationName || '')) return 'http';
   return 'other';
 }
 
@@ -1511,6 +1512,29 @@ export function isOrphanPlannerLlm(span, tvd) {
   return true;
 }
 
+function isPureBoundaryNodeId(id) {
+  const s = String(id || '').trim().toLowerCase();
+  return s === 'start' || s === 'end' || s === '__start__' || s === '__end__';
+}
+
+/** 折叠图运行内部的纯起止占位节点（start/end），避免与外层 START/END 胶囊重复展示。 */
+export function compactBoundaryNodesInDef(graphDef, spanByNodeId = null) {
+  if (!graphDef || !Array.isArray(graphDef.nodes)) return graphDef;
+  const nonBoundary = graphDef.nodes.filter((n) => !isPureBoundaryNodeId(n.id));
+  if (nonBoundary.length === 0) return graphDef;
+  const dropIds = new Set();
+  for (const n of graphDef.nodes) {
+    if (!isPureBoundaryNodeId(n.id)) continue;
+    const sp = spanByNodeId ? spanByNodeId.get(n.id) : null;
+    if (sp && (sp.err || (sp.children && sp.children.length > 0))) continue;
+    dropIds.add(n.id);
+  }
+  if (dropIds.size === 0) return graphDef;
+  const nodes = graphDef.nodes.filter((n) => !dropIds.has(n.id));
+  const edges = (graphDef.edges || []).filter((e) => !dropIds.has(e.from) && !dropIds.has(e.to));
+  return { ...graphDef, nodes, edges };
+}
+
 function graphNodesOfRun(runSpan) {
   const out = [];
   const walk = (sp) => {
@@ -1521,7 +1545,10 @@ function graphNodesOfRun(runSpan) {
     }
   };
   walk(runSpan);
-  return out.sort(compareObservedSpanOrder);
+  const sorted = out.sort(compareObservedSpanOrder);
+  const nonBoundary = sorted.filter((sp) => !isPureBoundaryNodeId(sp.nodeId || sp.name));
+  if (nonBoundary.length === 0) return sorted;
+  return sorted.filter((sp) => !isPureBoundaryNodeId(sp.nodeId || sp.name) || sp.err || (sp.children && sp.children.length > 0));
 }
 
 /**

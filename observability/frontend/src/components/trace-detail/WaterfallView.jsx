@@ -1,7 +1,7 @@
 import { phrase } from '../../i18n/phrases';
 import { useI18n } from '../../i18n/I18nProvider';
 import React, { useMemo, useRef } from 'react';
-import { TVD_KIND, ic, fmtD, fmtTok } from './tvdTokens';
+import { TVD_KIND, ic, fmtD, fmtSpanDuration, fmtTok } from './tvdTokens';
 import { barGeom, selfDuration, SLOW_MS, displayDuration, isChatHttpHat } from './tvdModel';
 
 /**
@@ -295,7 +295,7 @@ function StructureCell({ span, tvd, expanded, hasChildren, rank, agg, loopExpand
         {badgeTok && <span className="tvd-tok">{badgeTok}</span>}
         {span.model && <span className="tvd-modeltag">{span.model}</span>}
         {span.cache != null && span.cache > 0 && <span className="tvd-cachetag">缓存 {fmtTok(span.cache)}</span>}
-        <span className="du">{fmtD(displayDuration(span, tvd))}</span>
+        <span className="du">{fmtSpanDuration(displayDuration(span, tvd), { subMs: (tvd.totalDurationMs || 0) > 0 && span.id !== tvd.rootId })}</span>
       </span>
     </div>
   );

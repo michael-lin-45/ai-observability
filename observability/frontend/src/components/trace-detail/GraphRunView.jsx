@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { TVD_KIND, fmtD, ic } from './tvdTokens';
+import { TVD_KIND, fmtD, fmtSpanDuration, ic } from './tvdTokens';
 import { snapshotGraphSvg } from './graphImageExport';
 import {
   buildBusinessChain, spanForNodeId, layoutDefinitionGraph,
@@ -9,7 +9,7 @@ import {
   partitionSerialStub, serialStubGroup, serialStubPad, stubGroupRoundTrip, stubSerialPath,
   atomicSatelliteRects, orderAtomicSatellites, atomicSatellitesOf,
   endJoinPathAvoiding, buildReplaySteps, displayDuration, graphOverviewSpan, isLayerEntrySpan,
-  GRAPH_GRID_X0, adjacentVisitHit, resolveGraphSystemKey,
+  GRAPH_GRID_X0, adjacentVisitHit, resolveGraphSystemKey, compactBoundaryNodesInDef,
 } from './tvdModel';
 
 /**
@@ -252,10 +252,12 @@ export default function GraphRunView({
         }
       });
       const pickSat = expandAtomic ? orderAtomicSatellites : () => [];
-      const laid = layoutDefinitionGraph(tvd.graphDef, {
+      const spanByDefId = new Map(raw.map((it) => [it.defNode.id, it.span]));
+      const effectiveDef = compactBoundaryNodesInDef(tvd.graphDef, spanByDefId);
+      const laid = layoutDefinitionGraph(effectiveDef, {
         layerEntries: rawAgents.map((a) => ({ id: a.defNode.id, label: a.defNode.label })),
         executedNodeIds: tvd.occ,
-        graphLabel: tvd.graphDef.graphId || tvd.graphDef.name
+        graphLabel: effectiveDef.graphId || effectiveDef.name
           || (tvd.spans.find((sp) => sp.type === 'graph') || {}).name,
         extraBelowById,
         satPadById,
@@ -940,7 +942,9 @@ function GraphCanvas({
             const displayName = canvasNodeLabel(it);
             const nodeIdAttr = canvasNodeId(it);
             const dur = collectedMode ? sp?.rawDurationMs : displayDuration(it.span, tvd);
-            const durationLabel = collectedMode && sp?.durationMissing ? '耗时未提供' : fmtD(dur);
+            const durationLabel = collectedMode && sp?.durationMissing
+              ? '耗时未提供'
+              : fmtSpanDuration(dur, { subMs: (tvd.totalDurationMs || 0) > 0 && !unexecuted });
             let subLabel = unexecuted ? `${k.label} · ${absent.text}` : `${k.label} · ${durationLabel}`;
             const executions = observedNodeExecutions(tvd, it);
             if (executions) {

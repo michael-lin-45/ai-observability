@@ -519,6 +519,14 @@ function MetricsTab({ tvd, span, isOverview, childrenList }) {
   const tokOut = agg ? agg.totalOut : (span.tok?.[1] ?? null);
   const tokCache = agg ? agg.totalCache : (span.cache || 0);
 
+  const isRerank = span.type === 'retrieval' && /rerank/i.test(String(span.name || ''));
+  const tokenApplicable = isOverview
+    || span.type === 'llm'
+    || span.type === 'embedding'
+    || (span.type === 'retrieval' && !isRerank)
+    || tokIn != null
+    || tokOut != null;
+
   return (
     <div className="tvd-sec" data-testid="tvd-tab-mt">
       <div className="tvd-sect">时间分解</div>
@@ -535,31 +543,56 @@ function MetricsTab({ tvd, span, isOverview, childrenList }) {
 
       <div style={{ marginTop: 14 }}>
         <div className="tvd-sect">Token 用量</div>
-        <table className="tvd-kvt" data-testid="tvd-token-table">
-          <tbody>
-            <tr>
-              <td>输入 tokens</td>
-              <td style={{ fontFamily: 'var(--tvd-font-mono)' }} data-testid={isOverview ? 'tvd-root-tokens' : undefined}>
-                <EvidenceValue field="trace.tokenInput" value={tokIn} evidence={tvd.fieldEvidence?.tokens} format={fmtInt} />
-                {tokCache > 0 && (
-                  <span style={{ color: '#d48806' }}>{` (缓存命中 ${fmtInt(tokCache)})`}</span>
-                )}
-              </td>
-            </tr>
-            <tr>
-              <td>输出 tokens</td>
-              <td style={{ fontFamily: 'var(--tvd-font-mono)' }}><EvidenceValue field="trace.tokenOutput" value={tokOut} evidence={tvd.fieldEvidence?.tokens} format={fmtInt} /></td>
-            </tr>
-            <tr>
-              <td>总 tokens</td>
-              <td style={{ fontFamily: 'var(--tvd-font-mono)' }}><EvidenceValue field="trace.tokenTotal" value={tokIn != null && tokOut != null ? tokIn + tokOut : null} evidence={tvd.fieldEvidence?.tokens} format={fmtInt} /></td>
-            </tr>
-            <tr>
-              <td>成本</td>
-              <td style={{ fontFamily: 'var(--tvd-font-mono)' }}><EvidenceValue field="trace.cost" value={null} missingState="NOT_IMPLEMENTED" reason="PRICING_NOT_IMPLEMENTED" /></td>
-            </tr>
-          </tbody>
-        </table>
+        {tokenApplicable ? (
+          <table className="tvd-kvt" data-testid="tvd-token-table">
+            <tbody>
+              <tr>
+                <td>输入 tokens</td>
+                <td style={{ fontFamily: 'var(--tvd-font-mono)' }} data-testid={isOverview ? 'tvd-root-tokens' : undefined}>
+                  <EvidenceValue field="trace.tokenInput" value={tokIn} evidence={tvd.fieldEvidence?.tokens} format={fmtInt} />
+                  {tokCache > 0 && (
+                    <span style={{ color: '#d48806' }}>{` (缓存命中 ${fmtInt(tokCache)})`}</span>
+                  )}
+                </td>
+              </tr>
+              <tr>
+                <td>输出 tokens</td>
+                <td style={{ fontFamily: 'var(--tvd-font-mono)' }}><EvidenceValue field="trace.tokenOutput" value={tokOut} evidence={tvd.fieldEvidence?.tokens} format={fmtInt} /></td>
+              </tr>
+              <tr>
+                <td>总 tokens</td>
+                <td style={{ fontFamily: 'var(--tvd-font-mono)' }}><EvidenceValue field="trace.tokenTotal" value={tokIn != null && tokOut != null ? tokIn + tokOut : null} evidence={tvd.fieldEvidence?.tokens} format={fmtInt} /></td>
+              </tr>
+              <tr>
+                <td>成本</td>
+                <td style={{ fontFamily: 'var(--tvd-font-mono)' }}><EvidenceValue field="trace.cost" value={null} missingState="NOT_IMPLEMENTED" reason="PRICING_NOT_IMPLEMENTED" /></td>
+              </tr>
+            </tbody>
+          </table>
+        ) : (
+          <table className="tvd-kvt" data-testid="tvd-token-table">
+            <tbody>
+              <tr>
+                <td>输入 tokens</td>
+                <td style={{ fontFamily: 'var(--tvd-font-mono)', color: 'var(--tvd-text-3)' }}>—</td>
+              </tr>
+              <tr>
+                <td>输出 tokens</td>
+                <td style={{ fontFamily: 'var(--tvd-font-mono)', color: 'var(--tvd-text-3)' }}>—</td>
+              </tr>
+              <tr>
+                <td>总 tokens</td>
+                <td style={{ fontFamily: 'var(--tvd-font-mono)', color: 'var(--tvd-text-3)' }}>—</td>
+              </tr>
+              <tr>
+                <td>说明</td>
+                <td style={{ color: 'var(--tvd-text-3)' }} data-testid="tvd-token-na">
+                  {isRerank ? 'N/A（本地元数据精排，不调用生成/嵌入模型，无 token 用量）' : 'N/A（该节点不涉及模型调用，无 token 用量）'}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        )}
         {(span.type === 'llm' || span.stream) && (
           <p style={{ fontSize: 11, color: 'var(--tvd-text-3)', marginTop: 5 }} data-testid="tvd-mt-ttft">
             模型首 token（RUN-004 口径）：<span style={{ fontFamily: 'var(--tvd-font-mono)' }}><EvidenceValue

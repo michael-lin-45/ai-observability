@@ -58,6 +58,14 @@ export function fmtD(v) {
   return n >= 1000 ? `${(n / 1000).toFixed(2)}s` : `${Math.round(n)}ms`;
 }
 
+/** 节点执行耗时：在非零 Trace 中，真实执行但毫秒取整为 0 的亚毫秒节点显示 `< 1ms`。 */
+export function fmtSpanDuration(v, { subMs = false } = {}) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return '—';
+  if (subMs && n === 0) return '< 1ms';
+  return fmtD(n);
+}
+
 export function fmtTok(n) {
   const v = Number(n);
   if (!Number.isFinite(v) || v <= 0) return '';

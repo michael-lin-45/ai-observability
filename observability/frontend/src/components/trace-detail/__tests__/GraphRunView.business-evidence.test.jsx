@@ -165,7 +165,9 @@ describe('mixed-system trace resolves owning graph run by span system.key', () =
     ]);
 
     const view = render(<GraphRunView tvd={tvd} onSelect={() => {}} />);
-    expect(view.container.querySelectorAll('path[data-edge-state="OBSERVED"]')).toHaveLength(6);
+    expect(view.container.querySelector('[data-nodeid="start"]')).toBeNull();
+    expect(view.container.querySelector('[data-nodeid="end"]')).toBeNull();
+    expect(view.container.querySelectorAll('path[data-edge-state="OBSERVED"]')).toHaveLength(4);
     expect(view.container.querySelector('path[data-from="paramRouter"][data-to="askProductName"]'))
       .toHaveAttribute('data-edge-state', 'UNKNOWN');
     const askNode = view.container.querySelector('[data-nodeid="askProductName"]');
@@ -184,6 +186,7 @@ describe('mixed-system trace resolves owning graph run by span system.key', () =
         replayed.add(`${edge.getAttribute('data-from')}->${edge.getAttribute('data-to')}`);
       });
     }
-    expect(replayed).toEqual(new Set(productEdges.map(([from, to]) => `${from}->${to}`)));
+    const businessEdges = productEdges.filter(([from, to]) => from !== 'start' && to !== 'end');
+    expect(replayed).toEqual(new Set(businessEdges.map(([from, to]) => `${from}->${to}`)));
   });
 });

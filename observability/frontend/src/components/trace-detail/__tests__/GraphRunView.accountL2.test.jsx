@@ -26,15 +26,15 @@ function replay(view) {
   return seen;
 }
 
-test('actual L2 definition and recorded executions render the four current nodes and replay proven edges', () => {
+test('actual L2 definition and recorded executions collapse boundary start/end and replay proven business edges', () => {
   vi.useFakeTimers();
   const view = mount();
-  for (const id of ['start', 'query_balance', 'format_balance', 'end'])
+  for (const id of ['query_balance', 'format_balance'])
     expect(view.container.querySelector(`[data-nodeid="${id}"]`)).not.toBeNull();
-  expect(view.container.querySelector('[data-nodeid="validate_account"]')).toBeNull();
-  expect(view.container.querySelector('[data-nodeid="choose_account"]')).toBeNull();
-  expect(view.container.querySelectorAll('path[data-edge-state="OBSERVED"]')).toHaveLength(3);
-  expect(replay(view)).toEqual(new Set(['start->query_balance', 'query_balance->format_balance', 'format_balance->end']));
+  for (const id of ['start', 'end', 'validate_account', 'choose_account'])
+    expect(view.container.querySelector(`[data-nodeid="${id}"]`)).toBeNull();
+  expect(view.container.querySelectorAll('path[data-edge-state="OBSERVED"]')).toHaveLength(1);
+  expect(replay(view)).toEqual(new Set(['query_balance->format_balance']));
 });
 
 test('real node spans without predecessor evidence do not animate a fabricated business path', () => {
