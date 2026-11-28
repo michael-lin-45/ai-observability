@@ -37,7 +37,7 @@ public class DisplayConfigService {
 
     @Transactional
     public DisplayConfigDocument getOrCreate() {
-        return repository.findById(SINGLETON_ID)
+        return repository.findByIdForUpdate(SINGLETON_ID)
                 .map(this::readAndMigrate)
                 .orElseGet(this::persistDefault);
     }
@@ -45,10 +45,22 @@ public class DisplayConfigService {
     @Transactional
     public DisplayConfigDocument save(DisplayConfigDocument incoming) {
         validate(incoming);
-        DisplayConfigRecord record = repository.findById(SINGLETON_ID).orElseGet(DisplayConfigRecord::new);
+        DisplayConfigRecord record = repository.findByIdForUpdate(SINGLETON_ID).orElseGet(DisplayConfigRecord::new);
+        if (incoming.version() != (record.getVersion() == null ? 0 : record.getVersion())) {
+            throw new DisplayConfigConflictException();
+        }
+        if (record.getPayloadJson() != null) {
+            DisplayConfigDocument previous = read(record);
+            if (previous.schemaVersion() == 2 && incoming.schemaVersion() != 2) {
+                throw new IllegalArgumentException("schema downgrade requires explicit v2 migration review");
+            }
+            if (previous.schemaVersion() == 1 && incoming.schemaVersion() == 2 && record.getLegacyPayloadJson() == null) {
+                record.setLegacyPayloadJson(record.getPayloadJson());
+            }
+        }
         int nextVersion = record.getVersion() == null ? 1 : record.getVersion() + 1;
         DisplayConfigDocument stored = new DisplayConfigDocument(
-                1,
+                incoming.schemaVersion(),
                 nextVersion,
                 incoming.dashboard(),
                 incoming.monitor());
@@ -64,12 +76,29 @@ public class DisplayConfigService {
         if (document == null || document.dashboard() == null) {
             throw new IllegalArgumentException("dashboard required");
         }
+        if (document.schemaVersion() != 1 && document.schemaVersion() != 2) {
+            throw new IllegalArgumentException("unsupported display schema");
+        }
         Set<String> ids = new LinkedHashSet<>();
+        Set<String> zoneIds = new LinkedHashSet<>();
+        Set<String> cardIds = new LinkedHashSet<>();
         for (var zone : document.dashboard().zones()) {
             if (zone.id() == null || zone.id().isBlank()) {
                 throw new IllegalArgumentException("zone id required");
             }
+            if (!zoneIds.add(zone.id())) {
+                throw new IllegalArgumentException("duplicate zone id");
+            }
+            if (document.schemaVersion() == 2) {
+                validateNames(zone.nameI18n(), true);
+            }
             for (var card : zone.cards()) {
+                if (card.id() == null || card.id().isBlank() || !cardIds.add(card.id())) {
+                    throw new IllegalArgumentException("missing or duplicate card id");
+                }
+                if (document.schemaVersion() == 2) {
+                    validateV2Card(card);
+                }
                 collect(card.primary(), ids);
                 if (card.secondary() != null) {
                     card.secondary().forEach(expr -> collect(expr, ids));
@@ -80,7 +109,11 @@ public class DisplayConfigService {
             if (metricId != null && metricId.startsWith("COCKPIT.")) {
                 continue;
             }
-            if (catalog.describe(metricId) == null) {
+            try {
+                if (catalog.describe(metricId) == null) {
+                    throw new IllegalArgumentException();
+                }
+            } catch (IllegalArgumentException exception) {
                 throw new IllegalArgumentException("unknown metric: " + metricId);
             }
         }
@@ -121,8 +154,50 @@ public class DisplayConfigService {
         ids.addAll(DisplayFormula.metricIds(expr.expr()));
     }
 
+    private static void validateNames(java.util.Map<String, String> names, boolean required) {
+        for (String language : List.of("zh-CN", "en-US")) {
+            if (names == null || !names.containsKey(language) || names.get(language) == null
+                    || (required && names.get(language).isBlank())) {
+                throw new IllegalArgumentException("both zh-CN and en-US names required");
+            }
+        }
+    }
+
+    private static void validateV2Card(DisplayConfigDocument.CardSpec card) {
+        if (card.primary() == null) {
+            throw new IllegalArgumentException("primary metric required");
+        }
+        if (card.title() != null && !card.title().isBlank() && card.primary().label() != null
+                && !card.primary().label().isBlank() && !card.title().trim().equals(card.primary().label().trim())
+                && !Boolean.TRUE.equals(card.legacyNamingResolved())) {
+            throw new IllegalArgumentException("legacy names must be explicitly resolved: " + card.id());
+        }
+        List<DisplayConfigDocument.ExprSpec> slots = new ArrayList<>();
+        slots.add(card.primary());
+        slots.addAll(card.secondary());
+        Set<String> expressions = new LinkedHashSet<>();
+        for (var slot : slots) {
+            validateNames(slot == null ? null : slot.alias(), false);
+            if (slot.expr() == null || slot.expr().isBlank()) {
+                throw new IllegalArgumentException("expression required");
+            }
+            var metricIds = DisplayFormula.metricIds(slot.expr());
+            if (metricIds.isEmpty() || metricIds.stream().anyMatch(
+                    id -> id.startsWith("COCKPIT.") && !id.equals("COCKPIT.BUSINESS_COMPLETION"))) {
+                throw new IllegalArgumentException("expression must reference known metrics");
+            }
+            String key = slot.expr().replaceAll("\\s", "").toUpperCase(java.util.Locale.ROOT);
+            if (!expressions.add(key)) {
+                throw new IllegalArgumentException("duplicate expression: " + key);
+            }
+        }
+    }
+
     private DisplayConfigDocument readAndMigrate(DisplayConfigRecord record) {
         DisplayConfigDocument current = read(record);
+        if (current.schemaVersion() >= 2) {
+            return current;
+        }
         DisplayConfigDocument migrated = migrateRecommendedCockpit(current);
         if (migrated == current) {
             return current;

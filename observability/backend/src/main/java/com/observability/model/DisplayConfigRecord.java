@@ -19,6 +19,10 @@ public class DisplayConfigRecord {
     @Column(name = "payload_json", nullable = false)
     private String payloadJson;
 
+    @Lob
+    @Column(name = "legacy_payload_json")
+    private String legacyPayloadJson;
+
     @Column(name = "config_version", nullable = false)
     private Integer version;
 
@@ -29,6 +33,8 @@ public class DisplayConfigRecord {
     public void setId(Long id) { this.id = id; }
     public String getPayloadJson() { return payloadJson; }
     public void setPayloadJson(String payloadJson) { this.payloadJson = payloadJson; }
+    public String getLegacyPayloadJson() { return legacyPayloadJson; }
+    public void setLegacyPayloadJson(String value) { this.legacyPayloadJson = value; }
     public Integer getVersion() { return version; }
     public void setVersion(Integer version) { this.version = version; }
     public Instant getUpdatedAt() { return updatedAt; }
