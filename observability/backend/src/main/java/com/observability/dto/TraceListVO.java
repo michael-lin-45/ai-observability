@@ -10,6 +10,7 @@ public class TraceListVO {
     private String userId;
     private String sessionId;
     private String intent;
+    private String intentSequence;
     private String agentChain;
     private int llmCalls;
     private Long durationMs;
@@ -62,6 +63,8 @@ public class TraceListVO {
     public void setSessionId(String sessionId) { this.sessionId = sessionId; }
     public String getIntent() { return intent; }
     public void setIntent(String intent) { this.intent = intent; }
+    public String getIntentSequence() { return intentSequence; }
+    public void setIntentSequence(String intentSequence) { this.intentSequence = intentSequence; }
     public String getAgentChain() { return agentChain; }
     public void setAgentChain(String agentChain) { this.agentChain = agentChain; }
     public int getLlmCalls() { return llmCalls; }

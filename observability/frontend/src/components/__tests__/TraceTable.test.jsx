@@ -15,6 +15,12 @@ const trace = {
   statusCode: 'OK',
 };
 
+test('shows the observed intent sequence while the broad intent remains available', () => {
+  render(<TraceTable traces={[{ ...trace, intentSequence: 'ORCHESTRATION->BILL_ACCOUNT_QUERY' }]} onViewDetail={() => {}} />);
+  expect(screen.getByTitle('ORCHESTRATION->BILL_ACCOUNT_QUERY')).toBeInTheDocument();
+  expect(screen.getByText('BILL_ACCOUNT_QUERY')).toBeInTheDocument();
+});
+
 test('detail opener can receive keyboard focus for accessible close restoration', () => {
   render(<TraceTable traces={[trace]} onViewDetail={() => {}} />);
   const opener = screen.getByTestId('trace-open-detail');

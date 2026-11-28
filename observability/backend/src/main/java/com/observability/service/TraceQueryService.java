@@ -1329,6 +1329,91 @@ public class TraceQueryService {
         return new String[]{ intent, agentChain };
     }
 
+    /**
+     * Trace 列表展示序列：保留 L0 领域与 L1 子场景两个层级；
+     * intent 仍作为现有筛选/兼容字段，不因更细展示改变其语义。
+     */
+    private String buildTraceIntentSequenceFromSpans(List<SpanEntity> spans) {
+        if (spans == null || spans.isEmpty()) return null;
+        List<SpanEntity> routers = new ArrayList<>();
+        for (SpanEntity span : spans) {
+            String operation = span.getOperationName();
+            if (operation != null && isRouterOperation(operation)) routers.add(span);
+        }
+        if (routers.isEmpty()) return null;
+        routers.sort(Comparator.comparing(span ->
+                span.getStartTime() == null ? Instant.EPOCH : span.getStartTime()));
+
+        List<String> observedSteps = new ArrayList<>(routers.size());
+        for (SpanEntity router : routers) observedSteps.add(traceIntentSequenceStep(router));
+
+        List<String> steps = new ArrayList<>();
+        for (int index = 0; index < observedSteps.size(); index++) {
+            String step = observedSteps.get(index);
+            if (step == null || step.isBlank()) continue;
+            if ("SWITCH".equals(step)) {
+                String previous = null, next = null;
+                for (int p = steps.size() - 1; p >= 0; p--) {
+                    String candidate = steps.get(p);
+                    if (!Set.of("SWITCH", "FOLLOW", "CANCEL", "RESUME").contains(candidate)) {
+                        previous = candidate;
+                        break;
+                    }
+                }
+                for (int p = index + 1; p < observedSteps.size(); p++) {
+                    String candidate = observedSteps.get(p);
+                    if (candidate != null && !candidate.isBlank()
+                            && !Set.of("SWITCH", "FOLLOW", "CANCEL", "RESUME").contains(candidate)) {
+                        next = candidate;
+                        break;
+                    }
+                }
+                String previousDomain = previous == null ? "未识别" : normalizeDomain(previous);
+                String nextDomain = next == null ? "未识别" : normalizeDomain(next);
+                if (previous == null || next == null || previousDomain.equals(nextDomain)
+                        || "未识别".equals(previousDomain)
+                        || "未识别".equals(nextDomain)) {
+                    continue;
+                }
+            }
+            if (steps.isEmpty() || !step.equals(steps.get(steps.size() - 1))) steps.add(step);
+        }
+        return steps.isEmpty() ? null : String.join("->", steps);
+    }
+
+    private String traceIntentSequenceStep(SpanEntity span) {
+        String operation = span.getOperationName();
+        Map<String, String> attrs = parseAttributes(span.getAttributes());
+        if (operation.contains("DomainRouter") || operation.startsWith("L0:") || operation.startsWith("L0-")) {
+            String raw = firstNonBlank(attrs.get("routing.domain"), attrs.get("intent"), attrs.get("domain"));
+            if (raw == null) return null;
+            String domain = normalizeDomain(raw);
+            return "未识别".equals(domain) ? normalizeSpecificIntentStep(raw) : domain;
+        }
+        if (operation.contains("ContextRouter")) {
+            String raw = firstNonBlank(attrs.get("routing.decision"), attrs.get("intent"));
+            return raw == null ? null : normalizeControlIntentStep(raw);
+        }
+        if (operation.contains("SubGraphRouter")) {
+            String raw = firstNonBlank(attrs.get("routing.intent"), attrs.get("intent"));
+            return raw == null ? null : normalizeSpecificIntentStep(raw);
+        }
+        String raw = firstNonBlank(attrs.get("routing.intent"), attrs.get("intent"), attrs.get("routing.domain"));
+        return raw == null ? null : normalizeSpecificIntentStep(raw);
+    }
+
+    private String normalizeControlIntentStep(String raw) {
+        String value = raw.trim().toUpperCase(Locale.ROOT);
+        if ("FOLLOW_UP".equals(value)) return "FOLLOW";
+        if (Set.of("SWITCH", "FOLLOW", "CANCEL", "RESUME").contains(value)) return value;
+        return normalizeSpecificIntentStep(value);
+    }
+
+    private String normalizeSpecificIntentStep(String raw) {
+        String value = raw.trim().toUpperCase(Locale.ROOT);
+        return "BILL".equals(value) ? "BILL_QUERY" : value;
+    }
+
     /** 将任意 intent / 业务名归一为单一领域标识（与前端意图 Badge 取值一致） */
     private String normalizeDomain(String intent) {
         if (intent == null || intent.isBlank()) return "未识别";
@@ -2136,6 +2221,7 @@ public class TraceQueryService {
             resolvedIntent = rootAttrs.getOrDefault("intent", rootAttrs.get("domain"));
         }
         vo.setIntent(resolvedIntent != null && !resolvedIntent.isBlank() ? resolvedIntent : "未识别");
+        vo.setIntentSequence(buildTraceIntentSequenceFromSpans(spans));
         String l2Agent = extractFinalL2Agent(spans);
         vo.setAgentChain(l2Agent != null && !l2Agent.isBlank() ? l2Agent : summary[1]);
         Long ttft = computeTTFT(spans);

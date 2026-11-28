@@ -1647,6 +1647,73 @@ describe('0907 多意图 composite 运行路径', () => {
     expect(isChatHttpHat(ov)).toBe(true);
   });
 
+  test('同起点复合路径按Span树观测顺序排列路由和图', () => {
+    const children = [
+      span({
+        spanId: 'ea6e843393e58f0a',
+        parentSpanId: 'http-root',
+        spanKind: 'AGENT',
+        operationName: 'L0-DomainRouter',
+        durationMs: 100,
+        attributes: { 'agent.layer': 'L0', intent: 'BILL', 'routing.domain': 'BILL' },
+      }),
+      span({
+        spanId: '3135686d23c669d6',
+        parentSpanId: 'http-root',
+        spanKind: 'AGENT',
+        operationName: 'L1-ContextRouter',
+        durationMs: 50,
+        attributes: { 'agent.layer': 'L1', intent: 'SWITCH', 'routing.decision': 'SWITCH' },
+      }),
+      span({
+        spanId: '44ea195c611844a5',
+        parentSpanId: 'http-root',
+        spanKind: 'AGENT',
+        operationName: 'L1-SubGraphRouter',
+        durationMs: 40,
+        attributes: { 'agent.layer': 'L1', intent: 'BILL_ACCOUNT_QUERY', 'routing.intent': 'BILL_ACCOUNT_QUERY' },
+      }),
+      span({
+        spanId: 'z-bank-graph',
+        parentSpanId: 'http-root',
+        spanKind: 'GRAPH_RUN',
+        operationName: 'agent.graph.run bank.balance.readonly.v1',
+        attributes: { 'graph.id': 'bank.balance.readonly.v1' },
+      }),
+      span({
+        spanId: 'a-summary-graph',
+        parentSpanId: 'http-root',
+        spanKind: 'GRAPH_RUN',
+        operationName: 'agent.graph.run account.summary',
+        attributes: { 'graph.id': 'account.summary' },
+      }),
+    ];
+    const tvd = buildTvdTrace({
+      traceId: 'b0f3cf1d256217e0c4f7cf1b34b7846d',
+      totalDurationMs: 1000,
+      spanTree: [{
+        spanId: 'http-root',
+        parentSpanId: null,
+        spanKind: 'HTTP',
+        operationName: 'POST /api/bank/chat',
+        durationMs: 1000,
+        attributes: {},
+        children,
+      }],
+      waterfallSpans: [
+        { spanId: 'http-root', startOffsetMs: 0, durationMs: 1000 },
+        ...children.map((child) => ({ spanId: child.spanId, startOffsetMs: 1, durationMs: child.durationMs })),
+      ],
+    });
+
+    expect(collectLayerEntries(tvd).map((item) => item.id)).toEqual([
+      'ea6e843393e58f0a', '3135686d23c669d6', '44ea195c611844a5',
+    ]);
+    expect(buildCompositeSlots(tvd).map((slot) => slot.span.id)).toEqual([
+      'ea6e843393e58f0a', '3135686d23c669d6', '44ea195c611844a5', 'z-bank-graph', 'a-summary-graph',
+    ]);
+  });
+
   test('槽位：两 L0 + L1 + 编排夹在图前/后 + 四次 GRAPH_RUN', () => {
     const tvd = buildTvdTrace(w08MultiGraphTrace());
     const kinds = buildCompositeSlots(tvd).map((s) => s.kind);

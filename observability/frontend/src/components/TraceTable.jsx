@@ -145,7 +145,7 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
                 <span style={{ ...MONO_STYLE, fontSize: 11 }}>{cellText(t.userId)}</span>
               </td>
               <td style={TD_STYLE}>
-                <IntentBadge intent={t.intent} />
+                <IntentBadge intent={t.intentSequence || t.intent} />
               </td>
               <td style={TD_STYLE} title={formatAgentChain(t.agentChain)}>
                 <span style={{ ...MONO_STYLE, fontSize: 11 }}>{formatAgentChain(t.agentChain)}</span>

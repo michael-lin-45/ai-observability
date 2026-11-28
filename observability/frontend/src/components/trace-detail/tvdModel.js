@@ -1228,12 +1228,20 @@ export function displayDuration(span, tvd) {
   return isL0Entry(span) ? l0ProcessingMs(span, tvd) : (span.rawDurationMs ?? span.d ?? 0);
 }
 
+function compareObservedSpanOrder(a, b) {
+  const byStart = (a.s ?? 0) - (b.s ?? 0);
+  if (byStart !== 0) return byStart;
+  const aOrder = Number.isFinite(a._ord) ? a._ord : null;
+  const bOrder = Number.isFinite(b._ord) ? b._ord : null;
+  return aOrder != null && bOrder != null ? aOrder - bOrder : 0;
+}
+
 /** 定义拓扑左侧前置的层入口，按时间序。09-A 链不要调用。 */
 export function collectLayerEntries(tvd) {
   if (!tvd || !Array.isArray(tvd.spans)) return [];
   return tvd.spans
     .filter(isLayerEntrySpan)
-    .sort((a, b) => (a.s || 0) - (b.s || 0) || String(a.id).localeCompare(String(b.id)));
+    .sort(compareObservedSpanOrder);
 }
 
 export function graphIdOf(span) {
@@ -1250,7 +1258,7 @@ export function graphIdOf(span) {
 export function graphRunSpans(tvd) {
   return (tvd?.spans || [])
     .filter((s) => s.type === 'graph')
-    .sort((a, b) => (a.s || 0) - (b.s || 0) || String(a.id).localeCompare(String(b.id)));
+    .sort(compareObservedSpanOrder);
 }
 
 /**
@@ -1496,7 +1504,7 @@ function graphNodesOfRun(runSpan) {
     }
   };
   walk(runSpan);
-  return out.sort((a, b) => (a.s || 0) - (b.s || 0) || String(a.id).localeCompare(String(b.id)));
+  return out.sort(compareObservedSpanOrder);
 }
 
 /**
@@ -1508,14 +1516,12 @@ export function buildCompositeSlots(tvd) {
   const runs = graphRunSpans(tvd);
   const orphans = (tvd?.spans || [])
     .filter((s) => isOrphanPlannerLlm(s, tvd))
-    .sort((a, b) => (a.s || 0) - (b.s || 0) || String(a.id).localeCompare(String(b.id)));
+    .sort(compareObservedSpanOrder);
 
   const anchors = [
     ...layers.map((span) => ({ kind: 'layer', span, s: span.s || 0 })),
     ...runs.map((span) => ({ kind: 'graph', span, s: span.s || 0 })),
-  ].sort((a, b) => a.s - b.s
-    || (a.kind === 'layer' ? -1 : 1)
-    || String(a.span.id).localeCompare(String(b.span.id)));
+  ].sort((a, b) => compareObservedSpanOrder(a.span, b.span));
 
   const slots = [];
   const usedOrphans = new Set();

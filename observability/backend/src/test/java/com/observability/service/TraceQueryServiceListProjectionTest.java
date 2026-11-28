@@ -255,10 +255,37 @@ class TraceQueryServiceListProjectionTest {
             String[] result=(String[])summary.invoke(svc,spans);
             if(!name.equals("spring")) assertEquals("BILL_QUERY",result[0]);
             else assertEquals(capture.get("intent").asText(),result[0]);
-            output.put(name,java.util.Map.of("traceId",capture.get("traceId").asText(),"intent",result[0],"agentChain",result[1]==null?"":result[1],
-                "source","EXISTING_CAPTURE_ROUTING_PROJECTION_ONLY_NOT_NATIVE_INGEST"));
+            if (!name.equals("spring")) {
+                TraceListVO list = listVo(spans);
+                assertEquals("BILL_QUERY", list.getIntent(), "existing intent filter value stays unchanged");
+                assertEquals("BILL_QUERY->BILL_ACCOUNT_QUERY", list.getIntentSequence(),
+                        "the display sequence retains the L0 domain and L1 subgraph intent");
+                output.put(name, java.util.Map.of("traceId", capture.get("traceId").asText(), "intent", list.getIntent(),
+                        "intentSequence", list.getIntentSequence(), "agentChain", result[1] == null ? "" : result[1],
+                        "source", "EXISTING_CAPTURE_ROUTING_PROJECTION_ONLY_NOT_NATIVE_INGEST"));
+            } else {
+                output.put(name, java.util.Map.of("traceId", capture.get("traceId").asText(), "intent", result[0],
+                        "agentChain", result[1] == null ? "" : result[1],
+                        "source", "EXISTING_CAPTURE_ROUTING_PROJECTION_ONLY_NOT_NATIVE_INGEST"));
+            }
         }
         if(fixtures!=null) java.nio.file.Files.writeString(java.nio.file.Path.of(fixtures,"actual-replay-output.json"),mapper.writerWithDefaultPrettyPrinter().writeValueAsString(output));
+    }
+
+    @Test
+    void intentSequenceUsesRoutingAttributesWithoutChangingFilterIntent() throws Exception {
+        long t0 = 1_000_000L;
+        TraceListVO vo = listVo(List.of(
+                span("root", null, "SERVER", "HTTP POST /api/bank/chat", t0, 100,
+                        "{\"intent\":\"BILL_QUERY\"}"),
+                span("l0", "root", "INTERNAL", "L0-DomainRouter", t0 + 1, 1,
+                        "{\"routing.domain\":\"BILL\"}"),
+                span("context", "root", "INTERNAL", "L1-ContextRouter", t0 + 2, 1,
+                        "{\"routing.decision\":\"SWITCH\"}"),
+                span("subgraph", "root", "INTERNAL", "L1-SubGraphRouter", t0 + 3, 1,
+                        "{\"routing.intent\":\"BILL_ACCOUNT_QUERY\"}")));
+        assertEquals("BILL_QUERY", vo.getIntent());
+        assertEquals("BILL_QUERY->BILL_ACCOUNT_QUERY", vo.getIntentSequence());
     }
 
     @Test
