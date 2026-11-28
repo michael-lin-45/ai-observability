@@ -760,3 +760,45 @@ tests:
   - expr: workbuddy:metric:window_value{metric_id="RUN-004"}
     eval_time: 10m
     exp_samples: []
+- name: D64-RUN004-spring-governed-milliseconds-all-six
+  interval: 15s
+  input_series:
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_milliseconds_count{system_key="mbank-demo",application="mobile-ai-demo",model="qwen",modality="text",ai_metric_id="RUN-004",ai_metric_kind="timer"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_milliseconds_sum{system_key="mbank-demo",application="mobile-ai-demo",model="qwen",modality="text",ai_metric_id="RUN-004",ai_metric_kind="timer"}
+    values: 0+250x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_milliseconds_bucket{system_key="mbank-demo",application="mobile-ai-demo",model="qwen",modality="text",ai_metric_id="RUN-004",ai_metric_kind="timer",le="100.0"}
+    values: 0+1x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_milliseconds_bucket{system_key="mbank-demo",application="mobile-ai-demo",model="qwen",modality="text",ai_metric_id="RUN-004",ai_metric_kind="timer",le="200.0"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_milliseconds_bucket{system_key="mbank-demo",application="mobile-ai-demo",model="qwen",modality="text",ai_metric_id="RUN-004",ai_metric_kind="timer",le="+Inf"}
+    values: 0+2x40
+  promql_expr_test:
+  - expr: workbuddy:metric:window_value{metric_id="RUN-004",system_key="mbank-demo"}
+    eval_time: 10m
+    exp_samples:
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",statistic="value",system_key="mbank-demo",window="5m"}
+      value: 125
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",statistic="count",system_key="mbank-demo",window="5m"}
+      value: 40
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",statistic="sum",system_key="mbank-demo",window="5m"}
+      value: 5000
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",statistic="p50",system_key="mbank-demo",window="5m"}
+      value: 100
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",statistic="p95",system_key="mbank-demo",window="5m"}
+      value: 190
+    - labels: workbuddy:metric:window_value{instrument="timer",metric_id="RUN-004",statistic="p99",system_key="mbank-demo",window="5m"}
+      value: 198
+- name: D64-RUN004-spring-governed-milliseconds-reject-streaming-false
+  interval: 15s
+  input_series:
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_milliseconds_count{system_key="mbank-demo",streaming="false",ai_metric_id="RUN-004",ai_metric_kind="timer"}
+    values: 0+2x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_milliseconds_sum{system_key="mbank-demo",streaming="false",ai_metric_id="RUN-004",ai_metric_kind="timer"}
+    values: 0+250x40
+  - series: workbuddy_gen_ai_client_operation_time_to_first_chunk_milliseconds_bucket{system_key="mbank-demo",streaming="false",ai_metric_id="RUN-004",ai_metric_kind="timer",le="+Inf"}
+    values: 0+2x40
+  promql_expr_test:
+  - expr: workbuddy:metric:window_value{metric_id="RUN-004",system_key="mbank-demo"}
+    eval_time: 10m
+    exp_samples: []

@@ -1665,6 +1665,9 @@ public class OtlpParserService {
         ResolvedMapping mapped = profile.resolve(metricName, attributeMap);
         String metricId = mapped.metricId();
         requireTruthMetricSource(metricName, metricId, systemKey, source);
+        if ("RUN-004".equals(metricId) && "false".equalsIgnoreCase(attributeMap.get("streaming"))) {
+            throw new IllegalArgumentException("NON_STREAMING_TTFT_EXCLUDED");
+        }
         if ("mobile-bank-jiuwen-java".equals(systemKey) && ("RUN-011".equals(metricId) || "RUN-012".equals(metricId))) {
             requireGenAiTokenSource(metricName, profile, systemKey, source, instrument, temporality, monotonic, value);
             requireGenAiTokenTime(startTimeUnixNano, timeUnixNano);

@@ -83,6 +83,22 @@ class BankModelObservationTruthTest {
         var ttft=parser.parseMetricsOutcome(payload(BANK,"bank.native-execution",histogram("gen_ai.client.operation.time_to_first_chunk","s",0.25,Map.of())));
         assertThat(ttft.protocolRejected()).isZero();assertThat(facts.findAll()).hasSize(2);assertThat(facts.findAll().stream().map(f->f.getMetricId())).containsExactlyInAnyOrder("RUN-004","RUN-005");
     }
+    @Test void nonStreamingTtftIsRejectedWhileStreamingTtftNormalizesToMs() {
+        var nonStreaming=parser.parseMetricsOutcome(payload(BANK,"openjiuwen.gen_ai.model.v1",
+                histogram("gen_ai.client.operation.time_to_first_chunk","s",0.25,Map.of("gen_ai.request.model","owned-model","streaming","false"))));
+        assertThat(nonStreaming.protocolRejected()).isEqualTo(1);
+        assertThat(facts.findAll()).isEmpty();
+        assertThat(ledger.pendingCount(BANK,"gen_ai.client.operation.time_to_first_chunk","NON_STREAMING_TTFT_EXCLUDED")).isEqualTo(1);
+
+        var streaming=parser.parseMetricsOutcome(payload(BANK,"openjiuwen.gen_ai.model.v1",
+                histogram("gen_ai.client.operation.time_to_first_chunk","s",0.25,Map.of("gen_ai.request.model","owned-model","streaming","true"))));
+        assertThat(streaming.protocolRejected()).isZero();
+        assertThat(facts.findAll()).singleElement().satisfies(f->{
+            assertThat(f.getMetricId()).isEqualTo("RUN-004");
+            assertThat(f.getSampleSum()).isEqualTo(250d);
+            assertThat(f.getValue()).isEqualTo(250d);
+        });
+    }
     @Test void finalCatalogFallbackCannotPromoteObservationWhenProfileHasNoRule(){
         registered(BANK,"bank-no-rules-v1");
         var emptyProfile=SemanticMappingRepository.fromYaml("""

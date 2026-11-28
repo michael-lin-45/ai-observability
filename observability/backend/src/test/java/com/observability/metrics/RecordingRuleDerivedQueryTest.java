@@ -149,6 +149,9 @@ class RecordingRuleDerivedQueryTest {
         String rules = java.nio.file.Files.readString(java.nio.file.Path.of(
                 "../prometheus/recording-rules.yml"));
         assertThat(rules).contains("gen_ai_client_operation_duration_seconds_sum");
+        assertThat(rules).contains("gen_ai_client_operation_duration_seconds_count");
+        assertThat(rules).contains("gen_ai_client_operation_duration_seconds_bucket");
+        assertThat(rules).contains("workbuddy_gen_ai_client_operation_time_to_first_chunk_milliseconds_bucket");
         assertThat(rules).contains(") * 1000");
         int rel005 = rules.indexOf("metric_id: REL-005");
         assertThat(rel005).isGreaterThan(0);

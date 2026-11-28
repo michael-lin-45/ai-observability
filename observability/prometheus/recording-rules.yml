@@ -237,6 +237,7 @@ groups:
       # Select legacy first per identical normalized owner/business labels;
       # never add both owners or use another source to fill missing quantiles.
       # Models aggregate as in the existing overview; scope is validated at input.
+      # RUN-004 模型首 Token 延迟 TTFT（平台毫秒优先：legacy llm.first_token.latency 或受治理 gen_ai..._milliseconds，GenAI 秒源需可信 owner + openjiuwen.gen_ai.model.v1 + 非空 model + streaming=true）
       # Empty observation windows/invalid or absent buckets do not manufacture values.
       - record: workbuddy:metric:window_value
         expr: |
@@ -248,15 +249,25 @@ groups:
             increase(workbuddy_llm_first_token_latency_milliseconds_count[5m])
           ) > 0))
           or
+          (((sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            rate(workbuddy_gen_ai_client_operation_time_to_first_chunk_milliseconds_sum{ai_metric_id="RUN-004",ai_metric_kind="timer",streaming!="false"}[5m])
+          )) / (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            rate(workbuddy_gen_ai_client_operation_time_to_first_chunk_milliseconds_count{ai_metric_id="RUN-004",ai_metric_kind="timer",streaming!="false"}[5m])
+          ) > 0)) and (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_gen_ai_client_operation_time_to_first_chunk_milliseconds_count{ai_metric_id="RUN-004",ai_metric_kind="timer",streaming!="false"}[5m])
+          ) > 0))
+          or
           ((((sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
             rate(workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key!="",producer_id!="",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model!="",streaming="true"}[5m])
           )) / (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
             rate(workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key!="",producer_id!="",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model!="",streaming="true"}[5m])
           ) > 0)) * 1000) and (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
             increase(workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key!="",producer_id!="",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model!="",streaming="true"}[5m])
-          ) > 0) unless (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+          ) > 0) unless ((sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
             increase(workbuddy_llm_first_token_latency_milliseconds_count[5m])
-          ) > 0))
+          ) > 0) or (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_gen_ai_client_operation_time_to_first_chunk_milliseconds_count{ai_metric_id="RUN-004",ai_metric_kind="timer",streaming!="false"}[5m])
+          ) > 0)))
         labels:
           metric_id: RUN-004
           window: 5m
@@ -271,12 +282,20 @@ groups:
           ) > 0))
           or
           ((sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_gen_ai_client_operation_time_to_first_chunk_milliseconds_count{ai_metric_id="RUN-004",ai_metric_kind="timer",streaming!="false"}[5m])
+          )) and (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_gen_ai_client_operation_time_to_first_chunk_milliseconds_count{ai_metric_id="RUN-004",ai_metric_kind="timer",streaming!="false"}[5m])
+          ) > 0))
+          or
+          ((sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
             increase(workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key!="",producer_id!="",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model!="",streaming="true"}[5m])
           )) and (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
             increase(workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key!="",producer_id!="",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model!="",streaming="true"}[5m])
-          ) > 0) unless (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+          ) > 0) unless ((sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
             increase(workbuddy_llm_first_token_latency_milliseconds_count[5m])
-          ) > 0))
+          ) > 0) or (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_gen_ai_client_operation_time_to_first_chunk_milliseconds_count{ai_metric_id="RUN-004",ai_metric_kind="timer",streaming!="false"}[5m])
+          ) > 0)))
         labels:
           metric_id: RUN-004
           window: 5m
@@ -290,13 +309,21 @@ groups:
             increase(workbuddy_llm_first_token_latency_milliseconds_count[5m])
           ) > 0))
           or
+          ((sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_gen_ai_client_operation_time_to_first_chunk_milliseconds_sum{ai_metric_id="RUN-004",ai_metric_kind="timer",streaming!="false"}[5m])
+          )) and (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_gen_ai_client_operation_time_to_first_chunk_milliseconds_count{ai_metric_id="RUN-004",ai_metric_kind="timer",streaming!="false"}[5m])
+          ) > 0))
+          or
           (((sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
             increase(workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_sum{system_key!="",producer_id!="",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model!="",streaming="true"}[5m])
           )) * 1000) and (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
             increase(workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key!="",producer_id!="",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model!="",streaming="true"}[5m])
-          ) > 0) unless (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+          ) > 0) unless ((sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
             increase(workbuddy_llm_first_token_latency_milliseconds_count[5m])
-          ) > 0))
+          ) > 0) or (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_gen_ai_client_operation_time_to_first_chunk_milliseconds_count{ai_metric_id="RUN-004",ai_metric_kind="timer",streaming!="false"}[5m])
+          ) > 0)))
         labels:
           metric_id: RUN-004
           window: 5m
@@ -312,15 +339,25 @@ groups:
             increase(workbuddy_llm_first_token_latency_milliseconds_count[5m])
           ) > 0))
           or
+          ((histogram_quantile(0.50,
+            sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            rate(workbuddy_gen_ai_client_operation_time_to_first_chunk_milliseconds_bucket{ai_metric_id="RUN-004",ai_metric_kind="timer",streaming!="false"}[5m])
+          )
+          ) >= 0) and (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_gen_ai_client_operation_time_to_first_chunk_milliseconds_count{ai_metric_id="RUN-004",ai_metric_kind="timer",streaming!="false"}[5m])
+          ) > 0))
+          or
           (((histogram_quantile(0.50,
             sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
             rate(workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key!="",producer_id!="",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model!="",streaming="true"}[5m])
           )
           ) >= 0) * 1000) and (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
             increase(workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key!="",producer_id!="",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model!="",streaming="true"}[5m])
-          ) > 0) unless (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+          ) > 0) unless ((sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
             increase(workbuddy_llm_first_token_latency_milliseconds_count[5m])
-          ) > 0))
+          ) > 0) or (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_gen_ai_client_operation_time_to_first_chunk_milliseconds_count{ai_metric_id="RUN-004",ai_metric_kind="timer",streaming!="false"}[5m])
+          ) > 0)))
         labels:
           metric_id: RUN-004
           window: 5m
@@ -336,15 +373,25 @@ groups:
             increase(workbuddy_llm_first_token_latency_milliseconds_count[5m])
           ) > 0))
           or
+          ((histogram_quantile(0.95,
+            sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            rate(workbuddy_gen_ai_client_operation_time_to_first_chunk_milliseconds_bucket{ai_metric_id="RUN-004",ai_metric_kind="timer",streaming!="false"}[5m])
+          )
+          ) >= 0) and (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_gen_ai_client_operation_time_to_first_chunk_milliseconds_count{ai_metric_id="RUN-004",ai_metric_kind="timer",streaming!="false"}[5m])
+          ) > 0))
+          or
           (((histogram_quantile(0.95,
             sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
             rate(workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key!="",producer_id!="",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model!="",streaming="true"}[5m])
           )
           ) >= 0) * 1000) and (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
             increase(workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key!="",producer_id!="",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model!="",streaming="true"}[5m])
-          ) > 0) unless (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+          ) > 0) unless ((sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
             increase(workbuddy_llm_first_token_latency_milliseconds_count[5m])
-          ) > 0))
+          ) > 0) or (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_gen_ai_client_operation_time_to_first_chunk_milliseconds_count{ai_metric_id="RUN-004",ai_metric_kind="timer",streaming!="false"}[5m])
+          ) > 0)))
         labels:
           metric_id: RUN-004
           window: 5m
@@ -360,48 +407,50 @@ groups:
             increase(workbuddy_llm_first_token_latency_milliseconds_count[5m])
           ) > 0))
           or
+          ((histogram_quantile(0.99,
+            sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            rate(workbuddy_gen_ai_client_operation_time_to_first_chunk_milliseconds_bucket{ai_metric_id="RUN-004",ai_metric_kind="timer",streaming!="false"}[5m])
+          )
+          ) >= 0) and (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_gen_ai_client_operation_time_to_first_chunk_milliseconds_count{ai_metric_id="RUN-004",ai_metric_kind="timer",streaming!="false"}[5m])
+          ) > 0))
+          or
           (((histogram_quantile(0.99,
             sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
             rate(workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_bucket{system_key!="",producer_id!="",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model!="",streaming="true"}[5m])
           )
           ) >= 0) * 1000) and (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
             increase(workbuddy_gen_ai_client_operation_time_to_first_chunk_seconds_count{system_key!="",producer_id!="",otel_scope_name="openjiuwen.gen_ai.model.v1",gen_ai_request_model!="",streaming="true"}[5m])
-          ) > 0) unless (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+          ) > 0) unless ((sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
             increase(workbuddy_llm_first_token_latency_milliseconds_count[5m])
-          ) > 0))
+          ) > 0) or (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, streaming, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_gen_ai_client_operation_time_to_first_chunk_milliseconds_count{ai_metric_id="RUN-004",ai_metric_kind="timer",streaming!="false"}[5m])
+          ) > 0)))
         labels:
           metric_id: RUN-004
           window: 5m
           statistic: p99
           instrument: timer
-      # RUN-005 LLM 调用耗时（平台毫秒优先，GenAI 秒源回退；仅 sum/count，无 bucket → 无分位数）
+      # RUN-005 LLM 调用耗时（平台毫秒优先，GenAI 秒源 ai_metric_id="" 回退，均支持 6 统计；带 bucket 时产出 p50/p95/p99）
       - record: workbuddy:metric:window_value
         expr: |
-          (
-            sum without (__name__, job, instance, gen_ai_operation_name, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
-              rate(workbuddy_llm_operation_duration_milliseconds_sum[5m])
-            )
-            /
-            (
-              sum without (__name__, job, instance, gen_ai_operation_name, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
-                rate(workbuddy_llm_operation_duration_milliseconds_count[5m])
-              ) > 0
-            )
-          )
+          (((sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            rate(workbuddy_llm_operation_duration_milliseconds_sum[5m])
+          )) / (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            rate(workbuddy_llm_operation_duration_milliseconds_count[5m])
+          ) > 0)) and (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_llm_operation_duration_milliseconds_count[5m])
+          ) > 0))
           or
-          (
-            (
-              sum without (__name__, job, instance, gen_ai_operation_name, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
-                rate(workbuddy_gen_ai_client_operation_duration_seconds_sum[5m])
-              )
-              /
-              (
-                sum without (__name__, job, instance, gen_ai_operation_name, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
-                  rate(workbuddy_gen_ai_client_operation_duration_seconds_count[5m])
-                ) > 0
-              )
-            ) * 1000
-          )
+          ((((sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            rate(workbuddy_gen_ai_client_operation_duration_seconds_sum{ai_metric_id=""}[5m])
+          )) / (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            rate(workbuddy_gen_ai_client_operation_duration_seconds_count{ai_metric_id=""}[5m])
+          ) > 0)) * 1000) and (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_gen_ai_client_operation_duration_seconds_count{ai_metric_id=""}[5m])
+          ) > 0) unless (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_llm_operation_duration_milliseconds_count[5m])
+          ) > 0))
         labels:
           metric_id: RUN-005
           window: 5m
@@ -409,12 +458,19 @@ groups:
           instrument: timer
       - record: workbuddy:metric:window_value
         expr: |
-          label_replace(
-            sum without (__name__, job, instance, gen_ai_operation_name, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-              increase(workbuddy_llm_operation_duration_milliseconds_count[5m])
-            ),
-            "metric_id", "RUN-005", "application", ".*"
-          )
+          ((sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_llm_operation_duration_milliseconds_count[5m])
+          )) and (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_llm_operation_duration_milliseconds_count[5m])
+          ) > 0))
+          or
+          ((sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_gen_ai_client_operation_duration_seconds_count{ai_metric_id=""}[5m])
+          )) and (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_gen_ai_client_operation_duration_seconds_count{ai_metric_id=""}[5m])
+          ) > 0) unless (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_llm_operation_duration_milliseconds_count[5m])
+          ) > 0))
         labels:
           metric_id: RUN-005
           window: 5m
@@ -422,12 +478,19 @@ groups:
           instrument: timer
       - record: workbuddy:metric:window_value
         expr: |
-          label_replace(
-            sum without (__name__, job, instance, gen_ai_operation_name, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-              increase(workbuddy_llm_operation_duration_milliseconds_sum[5m])
-            ),
-            "metric_id", "RUN-005", "application", ".*"
-          )
+          ((sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_llm_operation_duration_milliseconds_sum[5m])
+          )) and (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_llm_operation_duration_milliseconds_count[5m])
+          ) > 0))
+          or
+          (((sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_gen_ai_client_operation_duration_seconds_sum{ai_metric_id=""}[5m])
+          )) * 1000) and (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_gen_ai_client_operation_duration_seconds_count{ai_metric_id=""}[5m])
+          ) > 0) unless (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_llm_operation_duration_milliseconds_count[5m])
+          ) > 0))
         labels:
           metric_id: RUN-005
           window: 5m
@@ -435,15 +498,23 @@ groups:
           instrument: timer
       - record: workbuddy:metric:window_value
         expr: |
-          label_replace(
-            histogram_quantile(
-              0.50,
-              sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-                rate(workbuddy_llm_operation_duration_milliseconds_bucket[5m])
-              )
-            ),
-            "metric_id", "RUN-005", "application", ".*"
+          ((histogram_quantile(0.50,
+            sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            rate(workbuddy_llm_operation_duration_milliseconds_bucket[5m])
           )
+          ) >= 0) and (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_llm_operation_duration_milliseconds_count[5m])
+          ) > 0))
+          or
+          (((histogram_quantile(0.50,
+            sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            rate(workbuddy_gen_ai_client_operation_duration_seconds_bucket{ai_metric_id=""}[5m])
+          )
+          ) >= 0) * 1000) and (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_gen_ai_client_operation_duration_seconds_count{ai_metric_id=""}[5m])
+          ) > 0) unless (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_llm_operation_duration_milliseconds_count[5m])
+          ) > 0))
         labels:
           metric_id: RUN-005
           window: 5m
@@ -451,15 +522,23 @@ groups:
           instrument: timer
       - record: workbuddy:metric:window_value
         expr: |
-          label_replace(
-            histogram_quantile(
-              0.95,
-              sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-                rate(workbuddy_llm_operation_duration_milliseconds_bucket[5m])
-              )
-            ),
-            "metric_id", "RUN-005", "application", ".*"
+          ((histogram_quantile(0.95,
+            sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            rate(workbuddy_llm_operation_duration_milliseconds_bucket[5m])
           )
+          ) >= 0) and (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_llm_operation_duration_milliseconds_count[5m])
+          ) > 0))
+          or
+          (((histogram_quantile(0.95,
+            sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            rate(workbuddy_gen_ai_client_operation_duration_seconds_bucket{ai_metric_id=""}[5m])
+          )
+          ) >= 0) * 1000) and (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_gen_ai_client_operation_duration_seconds_count{ai_metric_id=""}[5m])
+          ) > 0) unless (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_llm_operation_duration_milliseconds_count[5m])
+          ) > 0))
         labels:
           metric_id: RUN-005
           window: 5m
@@ -467,15 +546,23 @@ groups:
           instrument: timer
       - record: workbuddy:metric:window_value
         expr: |
-          label_replace(
-            histogram_quantile(
-              0.99,
-              sum without (__name__, job, instance, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-                rate(workbuddy_llm_operation_duration_milliseconds_bucket[5m])
-              )
-            ),
-            "metric_id", "RUN-005", "application", ".*"
+          ((histogram_quantile(0.99,
+            sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            rate(workbuddy_llm_operation_duration_milliseconds_bucket[5m])
           )
+          ) >= 0) and (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_llm_operation_duration_milliseconds_count[5m])
+          ) > 0))
+          or
+          (((histogram_quantile(0.99,
+            sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            rate(workbuddy_gen_ai_client_operation_duration_seconds_bucket{ai_metric_id=""}[5m])
+          )
+          ) >= 0) * 1000) and (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_gen_ai_client_operation_duration_seconds_count{ai_metric_id=""}[5m])
+          ) > 0) unless (sum without (__name__, job, instance, gen_ai_operation_name, gen_ai_request_model, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, model, modality, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform) (
+            increase(workbuddy_llm_operation_duration_milliseconds_count[5m])
+          ) > 0))
         labels:
           metric_id: RUN-005
           window: 5m
