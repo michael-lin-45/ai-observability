@@ -64,7 +64,23 @@ public final class BusinessEventFunnelQuery {
         if (query == null || !supports(query.metricId())) {
             return MetricQueryResult.noData(query, "business-event");
         }
-        List<BusinessEvent> safeEvents = events == null ? List.of() : List.copyOf(events);
+        List<BusinessEvent> allEvents = events == null ? List.of() : List.copyOf(events);
+        List<BusinessEvent> scopedEvents = allEvents;
+        List<String> readable = null;
+        if (query.hasResolvedSystemScope()) {
+            readable = query.readableSystemKeys();
+            if (readable.isEmpty()) {
+                return MetricQueryResult.empty(query, MetricDataStatus.NO_DATA, "business-event");
+            }
+            if (query.systemKey() == null && readable.size() > 1) {
+                return ScopedMetricQueryResults.queryEachSystem(
+                        query, scoped -> evaluate(scoped, allEvents, now, freshnessThreshold));
+            }
+            List<String> allowed = readable;
+            scopedEvents = allEvents.stream()
+                    .filter(event -> belongsToSystems(event, allowed))
+                    .toList();
+        }
         Duration window = parseWindow(query.window());
         List<Instant> times = evaluationTimes(query.from(), query.to(), window);
         boolean selectedPeriodMetric = usesSelectedPeriod(query.metricId());
@@ -73,7 +89,7 @@ public final class BusinessEventFunnelQuery {
             Instant windowStart = evaluationTime.minus(window);
             Instant metricStart = selectedPeriodMetric ? query.from() : windowStart;
             List<MetricPoint> evaluated = pointsAt(
-                    query.metricId(), safeEvents, metricStart, evaluationTime, query.from());
+                    query.metricId(), scopedEvents, metricStart, evaluationTime, query.from());
             if (evaluated.isEmpty()) {
                 continue;
             }
@@ -83,7 +99,7 @@ public final class BusinessEventFunnelQuery {
             Instant sourceStart = selectedPeriodMetric || "BUS-012".equals(query.metricId())
                     ? query.from() : windowStart;
             Instant sourceUpdatedAt = latestSourceTimestamp(
-                    query.metricId(), safeEvents, sourceStart, evaluationTime);
+                    query.metricId(), scopedEvents, sourceStart, evaluationTime);
             evaluated.stream()
                     .filter(point -> point.value() != null && Double.isFinite(point.value()))
                     .map(point -> new ObservedPoint(point, sourceUpdatedAt))
@@ -92,7 +108,7 @@ public final class BusinessEventFunnelQuery {
         observed.sort(Comparator.comparing((ObservedPoint item) -> item.point().timestamp())
                 .thenComparing(item -> String.valueOf(item.point().tags())));
         if (observed.isEmpty()) {
-            return MetricQueryResult.noData(query, "business-event");
+            return withSingleSystemState(MetricQueryResult.noData(query, "business-event"), readable);
         }
         List<MetricPoint> points = observed.stream()
                 .map(ObservedPoint::point)
@@ -106,15 +122,33 @@ public final class BusinessEventFunnelQuery {
             // A point without a source timestamp cannot honestly be called
             // fresh; fail closed instead of using the synthetic evaluation
             // bucket time as evidence.
-            return MetricQueryResult.noData(query, "business-event");
+            return withSingleSystemState(MetricQueryResult.noData(query, "business-event"), readable);
         }
         long freshness = Math.max(0, Duration.between(updatedAt, now).toSeconds());
         MetricDataStatus status = freshness > freshnessThreshold.toSeconds()
                 ? MetricDataStatus.STALE
                 : MetricDataStatus.FRESH;
-        return new MetricQueryResult(
+        return withSingleSystemState(new MetricQueryResult(
                 query.metricId(), query.canonicalName(), query.window(), points,
-                status, updatedAt, freshness, "business-event");
+                status, updatedAt, freshness, "business-event"), readable);
+    }
+
+    private static boolean belongsToSystems(BusinessEvent event, List<String> readable) {
+        if (event == null) {
+            return false;
+        }
+        String systemKey = event.getSystemKey();
+        if (systemKey == null || systemKey.isBlank()) {
+            return readable.contains(com.observability.ingest.DemoSystemRegistrar.DEMO_SYSTEM_KEY);
+        }
+        return readable.contains(systemKey);
+    }
+
+    private static MetricQueryResult withSingleSystemState(MetricQueryResult result, List<String> readable) {
+        if (readable == null || readable.size() != 1) {
+            return result;
+        }
+        return result.withSourceStates(Map.of(readable.get(0), result.status()));
     }
 
     static boolean countableUser(String userId) {

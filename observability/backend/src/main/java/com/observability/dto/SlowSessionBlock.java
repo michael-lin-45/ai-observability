@@ -45,8 +45,12 @@ public class SlowSessionBlock {
     @AllArgsConstructor
     public static class SlowSessionRow {
         private String sessionId;
+        private String systemKey;
         private Long durationSeconds;
         private Integer turnCount;
         private String intentFlow;
+        private String rootCauseCategory;
+        private String rootCause;
+        private String mainAgent;
     }
 }

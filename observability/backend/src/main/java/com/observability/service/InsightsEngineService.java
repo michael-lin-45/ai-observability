@@ -406,11 +406,16 @@ public class InsightsEngineService {
 
             // Top5 最慢会话明细
             for (var s : sessions.stream().limit(5).toList()) {
+                SlowSessionSummaryDetail detail = summarizeSlowSession(s, scope);
                 rows.add(SlowSessionBlock.SlowSessionRow.builder()
                         .sessionId(s.getSessionId())
+                        .systemKey(s.getSystemKey())
                         .durationSeconds(s.getDurationSeconds())
                         .turnCount(s.getTurnCount())
                         .intentFlow(s.getIntentFlow())
+                        .rootCauseCategory(detail.rootCauseCategory())
+                        .rootCause(detail.rootCause())
+                        .mainAgent(detail.mainAgent())
                         .build());
             }
         } catch (Exception e) {
@@ -455,11 +460,172 @@ public class InsightsEngineService {
         return exclusive;
     }
 
+    private record SlowSessionSummaryDetail(String rootCauseCategory, String rootCause, String mainAgent) {}
+
+    private SlowSessionSummaryDetail summarizeSlowSession(Session s, InsightScopeContext scope) {
+        List<String> targetSystems = (s.getSystemKey() != null && !s.getSystemKey().isBlank())
+                ? List.of(s.getSystemKey())
+                : scope.appliedSystems();
+
+        List<SessionTurn> turns = List.of();
+        if (sessionTurnRepository != null && targetSystems != null && !targetSystems.isEmpty()) {
+            List<SessionTurn> fetched = sessionTurnRepository
+                    .findBySessionIdAndSystemKeyInOrderByTurnNumberAsc(s.getSessionId(), targetSystems);
+            if (fetched != null) turns = fetched;
+        }
+
+        Set<String> traceIds = new LinkedHashSet<>();
+        for (var t : turns) {
+            if (t.getTraceId() != null && !t.getTraceId().isBlank()) traceIds.add(t.getTraceId());
+        }
+        if (traceIds.isEmpty() && s.getSessionId() != null && !s.getSessionId().isBlank()) {
+            traceIds.add(s.getSessionId());
+        }
+
+        List<SpanEntity> spans = List.of();
+        if (spanRepository != null && !traceIds.isEmpty() && targetSystems != null && !targetSystems.isEmpty()) {
+            List<SpanEntity> fetched = spanRepository.findByTraceIdInAndSystemKeyIn(new ArrayList<>(traceIds), targetSystems);
+            if (fetched != null) spans = fetched;
+        }
+
+        Map<String, Long> exclusive = computeExclusiveTime(spans);
+        long llmMs = 0L;
+        long toolMs = 0L;
+        String topLlmSpan = null;
+        long topLlmMs = -1L;
+        String topToolSpan = null;
+        long topToolMs = -1L;
+        String topAnySpan = null;
+        long topAnyMs = -1L;
+        String mainAgent = null;
+
+        for (SpanEntity sp : spans) {
+            if (mainAgent == null) {
+                mainAgent = extractAgentFromSpan(sp);
+            }
+        }
+        if (mainAgent == null) {
+            mainAgent = firstNonBlank(s.getProducer(), s.getSystemKey(), "—");
+        }
+
+        for (Map.Entry<String, Long> entry : exclusive.entrySet()) {
+            String name = entry.getKey() != null ? entry.getKey() : "";
+            long ms = entry.getValue() != null ? entry.getValue() : 0L;
+            if (ms > topAnyMs) {
+                topAnyMs = ms;
+                topAnySpan = name;
+            }
+            String lower = name.toLowerCase(Locale.ROOT);
+            if (isLlmSpanName(lower)) {
+                llmMs += ms;
+                if (ms > topLlmMs) {
+                    topLlmMs = ms;
+                    topLlmSpan = name;
+                }
+            } else if (isToolOrExternalSpanName(lower)) {
+                toolMs += ms;
+                if (ms > topToolMs) {
+                    topToolMs = ms;
+                    topToolSpan = name;
+                }
+            }
+        }
+
+        int turnCount = Math.max(s.getTurnCount() != null ? s.getTurnCount() : 0, turns.size());
+        String category;
+        String rootCause;
+        if (llmMs > 0 && llmMs >= toolMs) {
+            category = "LLM 调用慢";
+            rootCause = topLlmSpan + " (" + llmMs + "ms)";
+        } else if (toolMs > 0) {
+            category = "工具调用慢";
+            rootCause = topToolSpan + " (" + toolMs + "ms)";
+        } else if (turnCount >= 4) {
+            category = "追问轮次多";
+            rootCause = "多轮追问 (" + turnCount + " 轮)";
+        } else if (topAnySpan != null && !topAnySpan.isBlank()) {
+            category = "其他";
+            rootCause = topAnySpan + (topAnyMs >= 0 ? " (" + topAnyMs + "ms)" : "");
+        } else {
+            category = "其他";
+            rootCause = (s.getIntentFlow() != null && !s.getIntentFlow().isBlank())
+                    ? s.getIntentFlow()
+                    : "耗时高于 P90 阈值";
+        }
+        return new SlowSessionSummaryDetail(category, rootCause, mainAgent);
+    }
+
+    private static boolean isLlmSpanName(String lower) {
+        return lower.contains("llm")
+                || lower.contains("l0")
+                || lower.contains("chat")
+                || lower.contains("completion")
+                || lower.contains("embedding")
+                || lower.contains("model");
+    }
+
+    private static boolean isToolOrExternalSpanName(String lower) {
+        return lower.contains("tool")
+                || lower.contains("mcp")
+                || lower.contains("function")
+                || lower.contains("http")
+                || lower.contains("rag")
+                || lower.contains("vector")
+                || lower.contains("db")
+                || lower.contains("sql");
+    }
+
+    private static String extractAgentFromSpan(SpanEntity sp) {
+        if (sp == null) return null;
+        String attrs = sp.getAttributes();
+        if (attrs != null && !attrs.isBlank()) {
+            for (String key : List.of("ai.agent.name", "agent.name", "agentName", "gen_ai.agent.name")) {
+                String extracted = extractJsonStringField(attrs, key);
+                if (extracted != null && !extracted.isBlank()) return extracted;
+            }
+        }
+        String op = sp.getOperationName();
+        if (op != null && op.contains(":")) {
+            int idx = op.indexOf(':');
+            String prefix = op.substring(0, idx).trim();
+            String suffix = op.substring(idx + 1).trim();
+            String lowerPrefix = prefix.toLowerCase(Locale.ROOT);
+            if ("agent".equals(lowerPrefix) && !suffix.isEmpty()) {
+                return suffix;
+            }
+        }
+        return null;
+    }
+
+    private static String extractJsonStringField(String json, String key) {
+        String needle = "\"" + key + "\"";
+        int idx = json.indexOf(needle);
+        if (idx < 0) return null;
+        int colon = json.indexOf(':', idx + needle.length());
+        if (colon < 0) return null;
+        int firstQuote = json.indexOf('"', colon + 1);
+        if (firstQuote < 0) return null;
+        int secondQuote = json.indexOf('"', firstQuote + 1);
+        if (secondQuote <= firstQuote) return null;
+        return json.substring(firstQuote + 1, secondQuote).trim();
+    }
+
+    private static String firstNonBlank(String... values) {
+        for (String v : values) {
+            if (v != null && !v.isBlank()) return v;
+        }
+        return null;
+    }
+
     private String hypothesisFor(String spanName) {
         if (spanName == null) return "未知 span";
-        String lower = spanName.toLowerCase();
-        if (lower.contains("llm") || lower.contains("L0")) return "疑似 LLM 调用较慢，建议核查 RAG 检索 / VectorStore 命中率与模型推理耗时";
-        if (lower.contains("tool") || lower.contains("mcp")) return "疑似工具/MCP 调用耗时或超时，建议核查下游依赖稳定性";
+        String lower = spanName.toLowerCase(Locale.ROOT);
+        if (lower.contains("llm") || lower.contains("l0") || lower.contains("chat") || lower.contains("model")) {
+            return "疑似 LLM 调用较慢，建议核查 RAG 检索 / VectorStore 命中率与模型推理耗时";
+        }
+        if (lower.contains("tool") || lower.contains("mcp") || lower.contains("function")) {
+            return "疑似工具/MCP 调用耗时或超时，建议核查下游依赖稳定性";
+        }
         if (lower.contains("db") || lower.contains("sql")) return "疑似数据库访问较慢，建议核查索引与慢查询";
         return "该 span 独占时间偏高，建议结合日志进一步定位";
     }

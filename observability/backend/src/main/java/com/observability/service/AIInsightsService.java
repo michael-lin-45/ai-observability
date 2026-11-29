@@ -369,21 +369,17 @@ public class AIInsightsService {
      * 此处改用 pass/total 得到真实改写准确率。
      */
     public Double computeRewriteAccuracy(Instant from, Instant to) {
+        return computeRewriteAccuracy(from, to, null);
+    }
+
+    /** B1-R03 人类路径：按授权系统范围计算改写准确率。 */
+    public Double computeRewriteAccuracy(
+            Instant from, Instant to, java.util.Collection<String> systemKeys) {
         if (from == null) from = Instant.now().minusSeconds(6 * 3600);
         if (to == null) to = Instant.now();
         // 改写准确率真实口径：从 agent.rewrite.accuracy 的 rule_check tag 计数
         // (pass 记录数 / 总记录数 × 100)。
-        // 原方案读 agent.rewrite.pass / agent.rewrite.total 两个 Counter，但：
-        //  ① 预注册的 rewriteTotal Counter 经 Micrometer OTLP 导出后累计值恒为 0.0
-        //     （与动态创建的 agent.l1.call / agent.reroute.count 导出正常形成反差，
-        //      属 Micrometer OTLP 对预注册 Counter 的导出异常）；
-        //  ② rewritePass 仅在 ruleCheck="pass" 时 increment，无 pass 记录时
-        //     agent.rewrite.pass 这个 meter 根本不存在 → 原公式恒返回 null。
-        // 改为直接对稳定进 H2、tag 真实的 agent.rewrite.accuracy 按 rule_check 计数，
-        // 与 buildRewriteSection 的根因统计同源且鲁棒（无改写数据时返回 null，
-        // 有数据时必返回 0~100 的真实百分比，不再为 null）。
-        List<MetricsAgg> list = metricsAggRepository
-                .findByMetricNameAndTimestampBetweenOrderByTimestampAsc("agent.rewrite.accuracy", from, to);
+        List<MetricsAgg> list = metricsInRange("agent.rewrite.accuracy", from, to, systemKeys);
         if (list.isEmpty()) return null;
         long total = list.size();
         long pass = list.stream()
@@ -395,40 +391,38 @@ public class AIInsightsService {
     /**
      * 计算 REROUTE 次数（最新累计值）。
      * 数据源：H2 的 agent.reroute.count（Micrometer Counter，tag: domain）。
-     * 解锁 GAP-C3：原 rerouteRate 读 Redis reroute_rate（从无写入方 → null）。
-     * Counter 单调累计，返回窗口内最新累计值（无数据返回 0）。
      */
     public Double computeRerouteCount(Instant from, Instant to) {
+        return computeRerouteCount(from, to, null);
+    }
+
+    /** B1-R03 人类路径：按授权系统范围计算 REROUTE 次数。 */
+    public Double computeRerouteCount(
+            Instant from, Instant to, java.util.Collection<String> systemKeys) {
         if (from == null) from = Instant.now().minusSeconds(6 * 3600);
         if (to == null) to = Instant.now();
-        double total = latestCounterTotal("agent.reroute.count", from, to);
+        double total = latestCounterTotal("agent.reroute.count", from, to, systemKeys);
         return (double) Math.round(total);
     }
 
     /**
      * 计算业务成功率（完成率 / 转化率，百分比 0-100）。
-     * 数据源：H2 的 agent.business.outcome（Micrometer Counter，
-     *   tag: outcome=success / outcome=fail，来自 GraphExecutionEngine 子图完成判定）。
-     * 成功率 = success / (success + fail) × 100。
-     * 解锁 GAP-C4（businessCompletionRate）/ D1（conversionRate）：
-     * 原两者读 Redis business_completion / conversion（全库无写入方 → null）。
-     * 注意：Core 另发 agent.business.outcome{intent,result}（来自 AbstractDomainService，
-     *   不带 outcome 键），不参与本聚合，避免污染 success/fail 计数。
-     * Counter 单调累计，按 tag 组合取窗口内最新累计值求和。无数据返回 null。
      */
     public Double computeBusinessSuccessRate(Instant from, Instant to) {
+        return computeBusinessSuccessRate(from, to, null);
+    }
+
+    /** B1-R03 人类路径：按授权系统范围计算业务成功率。 */
+    public Double computeBusinessSuccessRate(
+            Instant from, Instant to, java.util.Collection<String> systemKeys) {
         if (from == null) from = Instant.now().minusSeconds(6 * 3600);
         if (to == null) to = Instant.now();
-        List<MetricsAgg> list = metricsAggRepository
-                .findByMetricNameAndTimestampBetweenOrderByTimestampAsc("agent.business.outcome", from, to);
+        List<MetricsAgg> list = metricsInRange("agent.business.outcome", from, to, systemKeys);
         if (list.isEmpty()) return null;
 
         // 业务成功/失败判定：兼容 Core 两套埋点
         //  - GraphExecutionEngine: agent.business.outcome{outcome=success|fail}
-        //    （注意：streaming 成功路径当前未发射 outcome=success，已知限制）
         //  - AbstractDomainService: agent.business.outcome{intent=*,result=success}
-        //    （每次 L2 子图 COMPLETE 都发射，是真实高频的成功信号；无 result=fail 分支）
-        // 为避免"假 0%"，success 以 result=success 为主源，outcome=success 为辅源。
         Map<String, Double> successLatest = new LinkedHashMap<>();
         Map<String, Double> failLatest = new LinkedHashMap<>();
         for (MetricsAgg m : list) {
@@ -454,9 +448,9 @@ public class AIInsightsService {
      * 取窗口内某 Counter 的最新累计值（所有 tag 组合求和）。
      * Counter 单调累计，list 按 timestamp asc 排序，同 tag 组合后出现的记录值更新 → 覆盖保留最新。
      */
-    private double latestCounterTotal(String metricName, Instant from, Instant to) {
-        List<MetricsAgg> list = metricsAggRepository
-                .findByMetricNameAndTimestampBetweenOrderByTimestampAsc(metricName, from, to);
+    private double latestCounterTotal(
+            String metricName, Instant from, Instant to, java.util.Collection<String> systemKeys) {
+        List<MetricsAgg> list = metricsInRange(metricName, from, to, systemKeys);
         if (list.isEmpty()) return 0.0;
         Map<String, Double> latestByTags = new LinkedHashMap<>();
         for (MetricsAgg m : list) {

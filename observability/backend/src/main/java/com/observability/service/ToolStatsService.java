@@ -57,10 +57,10 @@ public class ToolStatsService {
             String tool=null;
             try {
                 JsonNode attrs=objectMapper.readTree(span.getAttributes()==null?"{}":span.getAttributes());
-                for(String key:List.of("gen_ai.tool.name","tool.name","mcp.tool.name"))
+                for(String key:List.of("gen_ai.tool.name","ai.tool.name","tool.name","mcp.tool.name"))
                     if(attrs.hasNonNull(key) && !attrs.get(key).asText().isBlank()) {tool=attrs.get(key).asText();break;}
             } catch(Exception ignored) { }
-            if(tool==null && (name.startsWith("tool.") || name.startsWith("MCP:"))) tool=name;
+            if(tool==null && (name.startsWith("tool.") || name.startsWith("MCP:") || name.startsWith("tool:"))) tool=name;
             if(tool==null && !"TOOL".equalsIgnoreCase(span.getKind())) continue;
             String key=span.getSystemKey()+"/"+(tool==null?name:tool);
             ToolAgg agg=groups.computeIfAbsent(key,ToolAgg::new);agg.total++;
@@ -72,7 +72,7 @@ public class ToolStatsService {
             Map<String,Object> row=new LinkedHashMap<>();row.put("tool",agg.toolName);row.put("toolName",agg.toolName);
             long missing=(long)(agg.total-agg.success-agg.failed);
             row.put("calls",(long)agg.total);row.put("success",missing>0?null:(long)agg.success);row.put("failed",missing>0?null:(long)agg.failed);row.put("unknown",missing);
-            row.put("errorRate",missing>0?null:round1(agg.failed*100/agg.total));row.put("avgLatency",null);row.put("p95Latency",null);row.put("typicalError",null);
+            row.put("errorRate",missing>0?null:round1(agg.failed*100.0/agg.total));row.put("avgLatency",null);row.put("p95Latency",null);row.put("typicalError",null);
             details.add(row);calls+=(long)agg.total;success+=(long)agg.success;failed+=(long)agg.failed;
             unknown+=missing;
         }

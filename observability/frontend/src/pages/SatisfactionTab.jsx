@@ -8,6 +8,7 @@ import ReactEChartsCore from '../components/charts/EChart';
 import { useInsightSnapshot } from '../context/InsightSnapshotContext';
 import useInsightTabSlice from '../hooks/useInsightTabSlice';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
+import { useScopedQuery } from '../hooks/useScopedQuery';
 import InsightSliceReadiness from '../components/InsightSliceReadiness';
 import InsightReferenceSection from '../components/InsightReferenceSection';
 import InsightSliceTable, { sliceColumns } from '../components/InsightSliceTable';
@@ -49,6 +50,7 @@ function SatisfactionTab() {
   useI18n();
   const snapshot = useInsightSnapshot();
   const { loading, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('satisfaction');
+  const { systemKey, ready: scopeReady, scopeGeneration, isCurrent } = useScopedQuery();
 
   /** ★ 两套一起刷（I-34）：同窗内只刷共享快照不会让本 Hook 重取切片。 */
   const refreshAll = useCallback(
@@ -65,22 +67,29 @@ function SatisfactionTab() {
   });
 
   const loadSession = useCallback(async () => {
+    if (!scopeReady) return;
+    const capturedGeneration = scopeGeneration;
     setSessionState((prev) => ({ ...prev, loading: true, error: null }));
     try {
-      const data = await fetchSatisfaction();
-      setSessionState({ loading: false, data: data || null, error: null });
+      const data = await fetchSatisfaction(systemKey ? { systemKey } : undefined);
+      if (isCurrent(capturedGeneration)) {
+        setSessionState({ loading: false, data: data || null, error: null });
+      }
     } catch (err) {
-      setSessionState({
-        loading: false,
-        data: null,
-        error: err?.message || '会话评价值加载失败',
-      });
+      if (isCurrent(capturedGeneration)) {
+        setSessionState({
+          loading: false,
+          data: null,
+          error: err?.message || '会话评价值加载失败',
+        });
+      }
     }
-  }, []);
+  }, [scopeReady, scopeGeneration, systemKey, isCurrent]);
 
   React.useEffect(() => {
+    setSessionState({ loading: true, data: null, error: null });
     loadSession();
-  }, [loadSession]);
+  }, [loadSession, scopeGeneration]);
 
   /** 会话级与回答级一起刷：两区同页，只刷一边会让读者把两处数字当同一时点比较。 */
   const refreshEverything = useCallback(
@@ -387,7 +396,7 @@ function SatisfactionTab() {
                 data-loading={sessionState.loading ? '1' : '0'}
                 data-source="session-rating"
                 data-window="7d-fixed"
-                rowKey={(row) => row?.sessionId || row?.userId || 'unknown-session'}
+                rowKey={(row) => `${row?.systemKey || ''}:${row?.sessionId || row?.userId || 'unknown-session'}`}
                 dataSource={sessionState.data?.lowScoreSessions || []}
                 columns={localizeColumns(lowSessionColumns())}
                 pagination={false}
@@ -664,6 +673,18 @@ export function maskUserId(value) {
   return `${text.slice(0, 2)}***${text.slice(-1)}`;
 }
 
+function formatLowScoreRating(value) {
+  if (value == null || value === '') return '—';
+  if (typeof value === 'number' || /^\d+(\.\d+)?$/.test(String(value).trim())) {
+    return `${value} ${phrase('分')}`;
+  }
+  const lower = String(value).trim().toLowerCase();
+  if (lower === 'unsatisfied') return phrase('不满意');
+  if (lower === 'neutral') return phrase('一般');
+  if (lower === 'satisfied') return phrase('满意');
+  return String(value);
+}
+
 function lowSessionColumns() {
   return [
     {
@@ -697,7 +718,7 @@ function lowSessionColumns() {
             border: '1px solid #ffccc7',
           }}
         >
-          {value == null ? '—' : `${value} ${phrase('分')}`}
+          {formatLowScoreRating(value)}
         </span>
       ),
     },
@@ -718,7 +739,12 @@ function lowSessionColumns() {
           size="small"
           data-testid={`satisfaction-replay-${row.sessionId || 'unknown'}`}
           disabled={!row.sessionId}
-          onClick={() => openSessionReplay(row.sessionId)}
+          onClick={() => (row.systemKey
+            ? openSessionReplay(row.sessionId, {
+              systemKey: row.systemKey,
+              ...(row.producer ? { producer: row.producer } : {}),
+            })
+            : openSessionReplay(row.sessionId))}
         >
           {phrase('查看回放')}
         </Button>

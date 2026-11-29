@@ -35,7 +35,7 @@ import { localizeColumns, phrase } from '../i18n/phrases';
 function AgentPerfTab() {
   useI18n();
   const snapshot = useInsightSnapshot();
-  const { loading, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('perf');
+  const { loading, slice, error, windowMismatch, metrics, sliceMetrics, reload } = useInsightTabSlice('perf');
   const [dimension, setDimension] = useState('agent');
   const isAgent = dimension === 'agent';
 
@@ -89,20 +89,25 @@ function AgentPerfTab() {
     };
   }, [ruleMetrics, unruledMetrics, slice]);
 
-  /** Agent 维度明细：只收**当前确有 `agent_id` 切片**的指标（§5.1）。 */
+  const detailedMetrics = useMemo(
+    () => (sliceMetrics && sliceMetrics.length > 0 ? sliceMetrics : metrics),
+    [sliceMetrics, metrics]
+  );
+
+  /** Agent 维度明细：只收**当前确有 `agent_id` / `agent` 切片**的指标（§5.1）。 */
   const agentRows = useMemo(
-    () => metrics.filter((row) => row.scope && row.scope.agent_id != null),
-    [metrics]
+    () => detailedMetrics.filter((row) => row.scope && (row.scope.agent_id != null || row.scope.agent != null)),
+    [detailedMetrics]
   );
   /** 未带 agent_id 切片的行：单独列出 ID，不在表里复制总体值。 */
   const agentUnsliced = useMemo(
-    () => metrics.filter((row) => !row.scope || row.scope.agent_id == null),
+    () => metrics.filter((row) => !row.scope || (row.scope.agent_id == null && row.scope.agent == null)),
     [metrics]
   );
   /** LLM 维度明细：只收**当前确有 `model` 切片**的指标。 */
   const llmRows = useMemo(
-    () => metrics.filter((row) => row.scope && row.scope.model != null),
-    [metrics]
+    () => detailedMetrics.filter((row) => row.scope && row.scope.model != null),
+    [detailedMetrics]
   );
   const llmUnsliced = useMemo(
     () => metrics.filter((row) => !row.scope || row.scope.model == null),
@@ -355,7 +360,8 @@ const AGENT_COLUMNS = sliceColumns({
   key: 'agentSlice',
   render: (_, row) => (
     <span data-testid="perf-agent-slice" style={{ fontSize: 12, fontWeight: 500 }}>
-      {row.scope.agent_id || row.scopeText}
+      {row.scope.agent_id || row.scope.agent || row.scopeText}
+      {row.scope.system_key ? ` · ${row.scope.system_key}` : ''}
       {row.scope.modality ? ` · ${row.scope.modality}` : ''}
     </span>
   ),
@@ -368,6 +374,7 @@ const LLM_COLUMNS = sliceColumns({
   render: (_, row) => (
     <span data-testid="perf-llm-slice" style={{ fontSize: 12, fontWeight: 500, color: '#722ed1' }}>
       {row.scope.model}
+      {row.scope.system_key ? ` · ${row.scope.system_key}` : ''}
       {row.scope.modality ? ` · ${row.scope.modality}` : ''}
     </span>
   ),

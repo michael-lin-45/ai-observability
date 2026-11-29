@@ -369,8 +369,8 @@ export function fetchInsightsActions({ systemKey, signal } = {}) {
 }
 
 /** 清缓存重算 — POST /ai/insights/refresh */
-export function refreshInsights() {
-  return client.post('/ai/insights/refresh');
+export function refreshInsights({ systemKey, signal } = {}) {
+  return client.post('/ai/insights/refresh', null, { params: compactQuery({ systemKey }), signal });
 }
 
 // ── AI Insights v2：统一证据快照（只读，设计 39 §4.1）──

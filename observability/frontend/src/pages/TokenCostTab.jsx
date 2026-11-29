@@ -10,7 +10,7 @@ import useGlobalRefresh from '../hooks/useGlobalRefresh';
 import { InsightSliceKpiCard, InsightWaitingCard } from '../components/InsightSliceCard';
 import InsightSliceReadiness from '../components/InsightSliceReadiness';
 import InsightReferenceSection from '../components/InsightReferenceSection';
-import { sliceColumns } from '../components/InsightSliceTable';
+import InsightSliceTable, { sliceColumns } from '../components/InsightSliceTable';
 import { Panel } from '../components/insightPresentation';
 import { Mono, PointAgeCell } from '../components/insightSliceAtoms';
 import { useI18n } from '../i18n/I18nProvider';
@@ -40,7 +40,7 @@ import { localizeColumns, phrase } from '../i18n/phrases';
 function TokenCostTab() {
   useI18n();
   const snapshot = useInsightSnapshot();
-  const { loading, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('token');
+  const { loading, slice, error, windowMismatch, metrics, sliceMetrics, reload } = useInsightTabSlice('token');
 
   /** ★ 两套一起刷（I-34）：同窗内只刷共享快照不会让本 Hook 重取切片。 */
   const refreshAll = useCallback(
@@ -107,21 +107,29 @@ function TokenCostTab() {
    *        于是矩阵恒有一行假模型 —— 图看起来「有内容」，实际是把总量当切片摆出来。
    *   无标签行由 `modelUnsliced` 单列点名，信息不会丢，**不需要**在矩阵里留位。
    */
+  const detailedMetrics = useMemo(
+    () => (sliceMetrics && sliceMetrics.length > 0 ? sliceMetrics : metrics),
+    [sliceMetrics, metrics]
+  );
+
   const modelMatrix = useMemo(() => {
-    const tokenRows = metrics.filter(
+    const tokenRows = detailedMetrics.filter(
       (row) =>
         (row.metricId === 'RUN-011' || row.metricId === 'RUN-012') && row.scope?.model != null
     );
     const byModel = new Map();
     tokenRows.forEach((row) => {
       const model = row.scope.model;
-      if (!byModel.has(model)) byModel.set(model, { model, input: null, output: null });
-      const entry = byModel.get(model);
+      const systemKey = row.scope.system_key || '';
+      const modality = row.scope.modality || '';
+      const key = `${systemKey}|${model}|${modality}`;
+      if (!byModel.has(key)) byModel.set(key, { key, model, systemKey, input: null, output: null });
+      const entry = byModel.get(key);
       if (row.metricId === 'RUN-011') entry.input = row;
       if (row.metricId === 'RUN-012') entry.output = row;
     });
     return [...byModel.values()];
-  }, [metrics]);
+  }, [detailedMetrics]);
 
   /** ★ 无标签的 Token 指标（用来把空态说清楚）：RUN-011/012 未带标签时也要点名，不能让读者以为「没采集」。 */
   const tokenSliceless = useMemo(
@@ -134,8 +142,8 @@ function TokenCostTab() {
   );
 
   const modelSliced = useMemo(
-    () => metrics.filter((row) => row.scope && row.scope.model != null),
-    [metrics]
+    () => detailedMetrics.filter((row) => row.scope && row.scope.model != null),
+    [detailedMetrics]
   );
   const modelUnsliced = useMemo(
     () => metrics.filter((row) => !row.scope || row.scope.model == null),
@@ -144,8 +152,8 @@ function TokenCostTab() {
 
   /** 意图拆解是否真的有可用标签点 —— 由数据决定，不写死。 */
   const intentRows = useMemo(
-    () => metrics.filter((row) => row.scope && row.scope.intent != null),
-    [metrics]
+    () => detailedMetrics.filter((row) => row.scope && row.scope.intent != null),
+    [detailedMetrics]
   );
 
   const pending = loading || snapshot.loading || !snapshot.snapshotId;
@@ -290,7 +298,7 @@ function TokenCostTab() {
                 <Table
                   data-testid="token-table-model"
                   data-row-count={modelMatrix.length}
-                  rowKey={(row) => row.model}
+                  rowKey={(row) => row.key || row.model}
                   pagination={false}
                   size="small"
                   dataSource={modelMatrix}
@@ -312,18 +320,25 @@ function TokenCostTab() {
             </div>
           </Panel>
 
-          {/* ── ④ 缺合同的项：显式等待态 ── */}
+          {/* ── ④ 按意图拆解 / 缺合同的项 ── */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-            <InsightWaitingCard
-              testId="token-intent-waiting"
-              title="按意图拆解"
-              reason={
-                intentRows.length > 0
-                  ? '本窗已有 intent 标签点，可开启。'
-                  : 'RUN-014/RUN-024 目录允许 intent，但当前窗口内没有任何带该标签的观测点。'
-              }
-              guidance="不暗中改称「模型拆解」充数；待生产者提供 intent 观测点后再开启。"
-            />
+            {intentRows.length > 0 ? (
+              <Panel title="按意图拆解">
+                <div data-testid="token-intent-table" data-row-count={intentRows.length}>
+                  <InsightSliceTable
+                    rows={intentRows}
+                    columns={INTENT_COLUMNS}
+                  />
+                </div>
+              </Panel>
+            ) : (
+              <InsightWaitingCard
+                testId="token-intent-waiting"
+                title="按意图拆解"
+                reason="RUN-014/RUN-024 目录允许 intent，但当前窗口内没有任何带该标签的观测点。"
+                guidance="不暗中改称「模型拆解」充数；待生产者提供 intent 观测点后再开启。"
+              />
+            )}
             <InsightWaitingCard
               testId="token-cost-waiting"
               title="人民币成本"
@@ -383,6 +398,7 @@ const MODEL_COLUMNS = [
     render: (_, row) => (
       <span data-testid="token-model-slice" style={{ fontSize: 12, fontWeight: 500, color: '#722ed1' }}>
         {row.model}
+        {row.systemKey ? ` · ${row.systemKey}` : ''}
         {row.input?.scope?.modality ? ` · ${row.input.scope.modality}` : ''}
       </span>
     ),
@@ -400,5 +416,16 @@ const MODEL_COLUMNS = [
     render: (_, row) => <MatrixCell row={row.output} />,
   },
 ];
+
+const INTENT_COLUMNS = sliceColumns({
+  title: '意图切片',
+  key: 'intentSlice',
+  render: (_, row) => (
+    <span data-testid="token-intent-slice" style={{ fontSize: 12, fontWeight: 500 }}>
+      {row.scope?.intent || row.scopeText}
+      {row.scope?.system_key ? ` · ${row.scope.system_key}` : ''}
+    </span>
+  ),
+});
 
 export default TokenCostTab;

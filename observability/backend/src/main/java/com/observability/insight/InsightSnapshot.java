@@ -45,7 +45,8 @@ public record InsightSnapshot(
         String scopeFingerprint,
         String authorizationVersion,
         List<Map<String,Object>> factEvidenceRefs,
-        String factEvidenceStatus) {
+        String factEvidenceStatus,
+        List<InsightMetricCoverage> sliceBreakdowns) {
 
     public InsightSnapshot(String snapshotId, InsightWindow window, String catalogVersion, String sourceSha256,
                            String ruleVersion, Instant generatedAt, List<InsightMetricCoverage> coverage,
@@ -55,7 +56,19 @@ public record InsightSnapshot(
                            String scopeFingerprint, String authorizationVersion) {
         this(snapshotId,window,catalogVersion,sourceSha256,ruleVersion,generatedAt,coverage,dataReadiness,
                 topInsights,historicalReferences,dataBacklog,tabSummaries,appliedSystems,scopeKind,scopeFingerprint,
-                authorizationVersion,List.of(),"NOT_CONFIGURED");
+                authorizationVersion,List.of(),"NOT_CONFIGURED",coverage);
+    }
+
+    public InsightSnapshot(String snapshotId, InsightWindow window, String catalogVersion, String sourceSha256,
+                           String ruleVersion, Instant generatedAt, List<InsightMetricCoverage> coverage,
+                           Map<String,Object> dataReadiness, List<Map<String,Object>> topInsights,
+                           List<Map<String,Object>> historicalReferences, Map<String,Object> dataBacklog,
+                           Map<String,Object> tabSummaries, List<String> appliedSystems, String scopeKind,
+                           String scopeFingerprint, String authorizationVersion,
+                           List<Map<String,Object>> factEvidenceRefs, String factEvidenceStatus) {
+        this(snapshotId,window,catalogVersion,sourceSha256,ruleVersion,generatedAt,coverage,dataReadiness,
+                topInsights,historicalReferences,dataBacklog,tabSummaries,appliedSystems,scopeKind,scopeFingerprint,
+                authorizationVersion,factEvidenceRefs,factEvidenceStatus,coverage);
     }
 
     public InsightSnapshot {
@@ -67,6 +80,7 @@ public record InsightSnapshot(
         tabSummaries = Map.copyOf(tabSummaries);
         appliedSystems = List.copyOf(appliedSystems == null ? List.of() : appliedSystems);
         factEvidenceRefs = factEvidenceRefs == null ? List.of() : factEvidenceRefs.stream().map(Map::copyOf).toList();
+        sliceBreakdowns = sliceBreakdowns == null || sliceBreakdowns.isEmpty() ? coverage : List.copyOf(sliceBreakdowns);
     }
 
     public Map<String, Object> toMap() {
@@ -93,9 +107,19 @@ public record InsightSnapshot(
             List<Map<String, Object>> rows,
             List<Map<String, Object>> insights,
             List<Map<String, Object>> references) {
+        return tabMap(tabKey, rows, insights, references, rows);
+    }
+
+    public Map<String, Object> tabMap(
+            String tabKey,
+            List<Map<String, Object>> rows,
+            List<Map<String, Object>> insights,
+            List<Map<String, Object>> references,
+            List<Map<String, Object>> sliceRows) {
         LinkedHashMap<String, Object> map = envelope();
         map.put("tabKey", tabKey);
         map.put("metrics", rows);
+        map.put("sliceMetrics", sliceRows != null && !sliceRows.isEmpty() ? sliceRows : rows);
         map.put("topInsights", insights);
         map.put("historicalReferences", references);
         map.put("dataBacklog", dataBacklog);

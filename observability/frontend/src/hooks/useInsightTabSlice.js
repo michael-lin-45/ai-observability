@@ -123,6 +123,7 @@ export default function useInsightTabSlice(tabKey) {
     ...state,
     /** 与页头摘要条同窗同版本的切片；未落定时为 null */
     metrics: state.slice?.metrics ?? [],
+    sliceMetrics: state.slice?.sliceMetrics ?? state.slice?.metrics ?? [],
     snapshotStatus,
     reload: load,
   };

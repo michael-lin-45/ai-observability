@@ -143,12 +143,31 @@ public class SatisfactionService {
      */
     @Transactional
     public boolean submitSatisfaction(String sessionId, String rating, String reason) {
+        if (sessionId == null || sessionId.isBlank()) {
+            return false;
+        }
+        String normalizedSessionId = sessionId.trim();
         try {
-            Session session = sessionRepository.findBySystemKeyAndProducerAndSessionId(
-                    com.observability.ingest.DemoSystemRegistrar.DEMO_SYSTEM_KEY,
-                    com.observability.ingest.DemoSystemRegistrar.TRUSTED_DEMO_PRODUCER, sessionId).orElse(null);
+            List<Session> owners = sessionRepository.findBySessionIdIn(List.of(normalizedSessionId));
+            Session session = null;
+            if (owners != null && owners.size() == 1) {
+                Session candidate = owners.get(0);
+                if (systemDirectory == null || (candidate.getProducer() != null && candidate.getSystemKey() != null
+                        && systemDirectory.systemKeyForProducer(candidate.getProducer())
+                                .filter(candidate.getSystemKey()::equals).isPresent())) {
+                    session = candidate;
+                }
+            } else if (owners != null && owners.size() > 1) {
+                log.warn("[Satisfaction] Ambiguous session across multiple systems: sessionId={}", normalizedSessionId);
+                return false;
+            }
             if (session == null) {
-                log.warn("[Satisfaction] Session not found: {}", sessionId);
+                session = sessionRepository.findBySystemKeyAndProducerAndSessionId(
+                        com.observability.ingest.DemoSystemRegistrar.DEMO_SYSTEM_KEY,
+                        com.observability.ingest.DemoSystemRegistrar.TRUSTED_DEMO_PRODUCER, normalizedSessionId).orElse(null);
+            }
+            if (session == null) {
+                log.warn("[Satisfaction] Session not found: {}", normalizedSessionId);
                 return false;
             }
 
@@ -156,7 +175,8 @@ public class SatisfactionService {
             session.setSatisfactionReason(reason);
             sessionRepository.save(session);
 
-            log.info("[Satisfaction] Demo feedback saved: sessionId={}, rating={}", sessionId, rating);
+            log.info("[Satisfaction] Feedback saved: systemKey={}, sessionId={}, rating={}",
+                    session.getSystemKey(), normalizedSessionId, rating);
             return true;
         } catch (Exception e) {
             log.error("[Satisfaction] Failed to submit feedback: {}", e.getMessage());
@@ -329,15 +349,20 @@ public class SatisfactionService {
             if ("unsatisfied".equals(s.getSatisfactionRating()) && count < 20) {
                 Map<String, Object> item = new LinkedHashMap<>();
                 item.put("sessionId", s.getSessionId());
-                item.put("systemKey",s.getSystemKey());
-                item.put("producer",s.getProducer());
+                item.put("systemKey", s.getSystemKey());
+                item.put("producer", s.getProducer());
                 item.put("userId", s.getUserId());
                 item.put("rating", s.getSatisfactionRating());
                 item.put("reason", s.getSatisfactionReason());
+                item.put("domain", extractDomain(s));
+                item.put("durationSeconds", s.getDurationSeconds());
+                item.put("duration", formatDurationSeconds(s.getDurationSeconds()));
 
                 // 获取第一条用户消息作为 query
-                List<SessionTurn> turns = sessionTurnRepository
-                        .findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(s.getSystemKey(),s.getProducer(),s.getSessionId());
+                List<SessionTurn> turns = sessionTurnRepository != null
+                        ? sessionTurnRepository.findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(
+                                s.getSystemKey(), s.getProducer(), s.getSessionId())
+                        : List.of();
                 String firstQuery = turns.isEmpty() ? "" : turns.get(0).getUserMessage();
                 item.put("query", firstQuery != null ? firstQuery : "");
 
@@ -347,5 +372,23 @@ public class SatisfactionService {
         }
 
         return result;
+    }
+
+    private static String extractDomain(Session s) {
+        if (s == null) return "";
+        String intentFlow = s.getIntentFlow();
+        if (intentFlow != null && !intentFlow.isBlank()) {
+            String first = intentFlow.split("->|→|,")[0].trim();
+            if (!first.isEmpty()) return first;
+        }
+        return s.getSystemKey() != null ? s.getSystemKey() : "";
+    }
+
+    private static String formatDurationSeconds(Long durationSeconds) {
+        if (durationSeconds == null || durationSeconds < 0) return null;
+        long total = durationSeconds;
+        long mins = total / 60;
+        long secs = total % 60;
+        return mins > 0 ? String.format("%dm %ds", mins, secs) : String.format("%ds", secs);
     }
 }

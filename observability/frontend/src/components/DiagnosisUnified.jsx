@@ -16,6 +16,7 @@ import { DemoBadge } from './InsightKpiCard';
 import InsightGovernedFindings from './InsightGovernedFindings';
 import { formatBeijingTime } from '../utils/time';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
+import { useScopedQuery } from '../hooks/useScopedQuery';
 // 两个**经运行态对账确认仍有真值**的旧引擎区块
 import { ActionList, SlowSessionTable } from './DiagnosisCockpit';
 import { Chip, CodeText, Records, SectionTitle } from './insightPresentation';
@@ -127,6 +128,7 @@ function DiagnosisUnified() {
   // ★ 受治理判定区的共享快照：本 Tab 同页有两套数据源（受治理快照 + 旧洞察引擎），
   //   刷新必须**一起**刷，否则点一次按钮就会让上下两区停在不同时点而页面不提示这一点
   const governed = useInsightSnapshot();
+  const { systemKey, ready: scopeReady, scopeGeneration, isCurrent } = useScopedQuery();
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -143,7 +145,9 @@ function DiagnosisUnified() {
   const [loadedAt, setLoadedAt] = useState(null);
 
   const loadAll = useCallback(async () => {
-    if (!aliveRef.current) return;
+    if (!aliveRef.current || !scopeReady) return;
+    const capturedGeneration = scopeGeneration;
+    const scopeParams = systemKey ? { systemKey } : undefined;
     setLoading(true);
     setError(null);
     try {
@@ -151,10 +155,10 @@ function DiagnosisUnified() {
       //   请求一个不渲染的接口会同时造成两件坏事 —— 白等一次网络往返，
       //   以及让「来源就绪 N/N」里含一个页面上根本看不见的来源。
       const [rep, act] = await Promise.allSettled([
-        fetchInsightsReport(),
-        fetchInsightsActions(),
+        fetchInsightsReport(scopeParams),
+        fetchInsightsActions(scopeParams),
       ]);
-      if (!aliveRef.current) return;
+      if (!aliveRef.current || !isCurrent(capturedGeneration)) return;
 
       // ① 诊断快照（仅用于慢会话根因表；其 bottlenecks/unsatisfied 已停用）
       if (rep.status === 'fulfilled' && !isEmpty(rep.value)) {
@@ -176,27 +180,28 @@ function DiagnosisUnified() {
         setError('洞察引擎暂不可达');
       }
     } catch (err) {
-      if (aliveRef.current) setError(err.message || '加载诊断数据失败');
+      if (aliveRef.current && isCurrent(capturedGeneration)) setError(err.message || '加载诊断数据失败');
     } finally {
-      if (aliveRef.current) {
+      if (aliveRef.current && isCurrent(capturedGeneration)) {
         setLoading(false);
         setLoadedAt(new Date());
       }
     }
-  }, []);
+  }, [scopeReady, scopeGeneration, systemKey, isCurrent]);
 
   const handleRefresh = useCallback(async () => {
+    if (!scopeReady) return;
     // 清缓存重算是写侧动作（后端要 OBS_INSIGHT_ACTION）。没有该权限时不发起 POST，
     // 但仍按顶栏周期重取一次只读数据，读取不该被处置权限挡住。
     if (canAct) {
       try {
-        await refreshInsights();
+        await refreshInsights(systemKey ? { systemKey } : undefined);
       } catch (e) {
         // 即使 refresh 失败也尝试重新拉取最新缓存
       }
     }
     loadAll();
-  }, [canAct, loadAll]);
+  }, [canAct, loadAll, scopeReady, systemKey]);
 
   /**
    * 旧引擎与受治理快照的联合刷新（含全局定时刷新）。
@@ -211,31 +216,33 @@ function DiagnosisUnified() {
 
   useEffect(() => {
     aliveRef.current = true;
+    setRootCauseMap({});
     loadAll();
     return () => {
       aliveRef.current = false;
     };
-  }, [loadAll]);
+  }, [loadAll, scopeGeneration]);
 
   useGlobalRefresh(refreshAll);
 
   const loadRootCause = useCallback(async (sessionId) => {
-    if (!sessionId || rootCauseMap[sessionId]) return;
+    if (!sessionId || !scopeReady || rootCauseMap[sessionId]) return;
+    const capturedGeneration = scopeGeneration;
     setRootCauseMap((m) => ({ ...m, [sessionId]: { loading: true } }));
     try {
-      const data = await fetchRootCause(sessionId);
-      if (aliveRef.current) {
+      const data = await fetchRootCause(sessionId, systemKey ? { systemKey } : undefined);
+      if (aliveRef.current && isCurrent(capturedGeneration)) {
         setRootCauseMap((m) => ({ ...m, [sessionId]: { loading: false, data } }));
       }
     } catch (err) {
-      if (aliveRef.current) {
+      if (aliveRef.current && isCurrent(capturedGeneration)) {
         setRootCauseMap((m) => ({
           ...m,
           [sessionId]: { loading: false, error: err.message || '根因分析失败' },
         }));
       }
     }
-  }, [rootCauseMap]);
+  }, [rootCauseMap, scopeReady, scopeGeneration, systemKey, isCurrent]);
 
   // 慢会话行：真实 report.slowSessions.rows 优先（无 mock 兜底 —— 空就是空）
   const slowSessions = report?.slowSessions?.rows || [];
@@ -395,7 +402,10 @@ function DiagnosisUnified() {
             sessions={slowSessions}
             rootCauseMap={rootCauseMap}
             onExpand={loadRootCause}
-            onJumpTrace={(sid) => navigate(`/trace?sessionId=${encodeURIComponent(sid)}`)}
+            onJumpTrace={(sid, row) => {
+              const sk = row?.systemKey || systemKey;
+              navigate(`/trace?sessionId=${encodeURIComponent(sid)}${sk ? `&systemKey=${encodeURIComponent(sk)}` : ''}`);
+            }}
           />
         </Card>
       </Spin>

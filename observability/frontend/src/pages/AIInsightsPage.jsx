@@ -31,11 +31,14 @@ const AIInsightsPage = () => {
   const [retryTick, setRetryTick] = useState(0);
   const handleTabRetry = () => setRetryTick((t) => t + 1);
 
-  // 订阅总览大屏下钻（itab('diagnosis') 等）→ 切换对应 TAB
+  // 订阅总览大屏下钻（itab('diagnosis') 等）→ 切换对应 TAB（兼容历史别名 rag -> external, agent -> perf）
   useEffect(() => {
+    const TAB_ALIASES = { rag: 'external', agent: 'perf' };
+    const VALID_KEYS = new Set(TAB_ITEMS.map((t) => t.key));
     const off = on('ai-insights:tab', (e) => {
-      const tabKey = e.detail && e.detail.tabKey;
-      if (tabKey) {
+      const rawKey = e.detail && e.detail.tabKey;
+      const tabKey = TAB_ALIASES[rawKey] || rawKey;
+      if (tabKey && VALID_KEYS.has(tabKey)) {
         setActiveKey(tabKey);
         loadedTabs.add(tabKey);
       }

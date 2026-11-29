@@ -400,7 +400,7 @@ export function SlowSessionTable({ sessions, onJumpTrace, p90Seconds, thresholdS
                     <td style={{ padding: '4px 8px' }}>
                       <span
                         style={{ fontFamily: 'monospace', fontSize: 12, color: '#1677ff', cursor: 'pointer' }}
-                        onClick={() => onJumpTrace && onJumpTrace(m.sessionId)}
+                        onClick={() => onJumpTrace && onJumpTrace(m.sessionId, m)}
                       >
                         {m.sessionId}
                       </span>

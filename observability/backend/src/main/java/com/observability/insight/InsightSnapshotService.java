@@ -220,15 +220,24 @@ public class InsightSnapshotService {
     /** 从快照里取某个 Tab 的切片（不含任何查询，纯投影）。 */
     private Map<String, Object> sliceOf(InsightSnapshot snapshot, InsightTabKey tab) {
         List<Map<String, Object>> rows;
+        List<Map<String, Object>> sliceRows;
         List<Map<String, Object>> insights;
         List<Map<String, Object>> references;
+        List<InsightMetricCoverage> breakdowns = snapshot.sliceBreakdowns() != null && !snapshot.sliceBreakdowns().isEmpty()
+                ? snapshot.sliceBreakdowns()
+                : snapshot.coverage();
         if (tab == InsightTabKey.DIAGNOSIS) {
             rows = snapshot.coverage().stream().map(InsightMetricCoverage::toMap).toList();
+            sliceRows = breakdowns.stream().map(InsightMetricCoverage::toMap).toList();
             insights = snapshot.topInsights();
             references = snapshot.historicalReferences();
         } else {
             List<String> metricIds = rules.forTab(tab).stream().map(InsightRule::metricId).toList();
             rows = snapshot.coverage().stream()
+                    .filter(row -> metricIds.contains(row.metricId()))
+                    .map(InsightMetricCoverage::toMap)
+                    .toList();
+            sliceRows = breakdowns.stream()
                     .filter(row -> metricIds.contains(row.metricId()))
                     .map(InsightMetricCoverage::toMap)
                     .toList();
@@ -244,7 +253,7 @@ public class InsightSnapshotService {
                             .orElse(false))
                     .toList();
         }
-        return snapshot.tabMap(tab.key(), rows, insights, references);
+        return snapshot.tabMap(tab.key(), rows, insights, references, sliceRows);
     }
 
     /** 从快照信封里取回它自己的 `range`（用于校验带 `snapshotId` 的请求没有张冠李戴）。 */
@@ -258,8 +267,11 @@ public class InsightSnapshotService {
 
         Map<String, MetricQueryResult> queried = queryQueryableEntries(entries, window, scope);
         List<InsightMetricCoverage> coverage = new ArrayList<>(entries.size());
+        List<InsightMetricCoverage> sliceBreakdowns = new ArrayList<>(entries.size());
         for (BackendMetricCatalog.MetricCatalogEntry entry : entries) {
-            coverage.add(describeEntry(entry, queried, window, now));
+            InsightMetricCoverage cov = describeEntry(entry, queried, window, now);
+            coverage.add(cov);
+            sliceBreakdowns.addAll(describeEntrySlices(entry, cov, queried, window, now));
         }
 
         List<Map<String, Object>> topInsights = explanations.supplement(buildTopInsights(coverage),coverage,window,
@@ -292,7 +304,8 @@ public class InsightSnapshotService {
                 scope.scopeFingerprint(),
                 scope.authorizationVersion(),
                 facts.refs(),
-                facts.status());
+                facts.status(),
+                sliceBreakdowns);
     }
 
     // ------------------------------------------------------------- 查询阶段
@@ -462,6 +475,63 @@ public class InsightSnapshotService {
                 worstStatus,
                 thresholdNote(descriptor, warning, risk),
                 thresholdPhrase(descriptor, warning, risk));
+    }
+
+    private List<InsightMetricCoverage> describeEntrySlices(
+            BackendMetricCatalog.MetricCatalogEntry entry,
+            InsightMetricCoverage fallbackCoverage,
+            Map<String, MetricQueryResult> queried,
+            InsightWindow window,
+            Instant now) {
+        BackendMetricCatalog.MetricDescriptor descriptor = catalog.describe(entry.metricId());
+        if (descriptor.directoryDataStatus() != null) {
+            return List.of(fallbackCoverage);
+        }
+        MetricQueryResult result = queried.get(entry.metricId());
+        if (result == null) {
+            return List.of(fallbackCoverage);
+        }
+        List<MetricPoint> slices = MetricPointStatistics.latestPerSlice(result.points());
+        if (slices.size() <= 1) {
+            return List.of(fallbackCoverage);
+        }
+
+        Optional<InsightRule> rule = rules.forMetric(descriptor.canonicalMetricId());
+        InsightEvidenceService.Statistic statistic = rule
+                .map(InsightRule::statistic)
+                .orElseGet(() -> statisticFor(descriptor));
+        Double warning = InsightRuleRegistry.resolveThreshold(descriptor.warningThreshold(), descriptor.unit());
+        Double risk = InsightRuleRegistry.resolveThreshold(descriptor.riskThreshold(), descriptor.unit());
+        boolean stale = result.status() == MetricDataStatus.STALE;
+
+        List<InsightMetricCoverage> rows = new ArrayList<>(slices.size());
+        for (MetricPoint slice : slices) {
+            Double value = MetricPointStatistics.select(List.of(slice), statistic);
+            if (value == null) {
+                continue;
+            }
+            Map<String, String> sliceScope = slice.tags() == null ? Map.of() : slice.tags();
+            long sampleSize = MetricPointStatistics.sampleSize(List.of(slice));
+            MetricThresholdStatus status = InsightRuleRegistry.evaluate(
+                    descriptor.thresholdOperator(), value, warning, risk);
+            InsightRuleStatus ruleStatus;
+            if (stale) {
+                ruleStatus = InsightRuleStatus.STALE_REFERENCE_ONLY;
+            } else if (rule.isEmpty() || rule.get().observationOnly()) {
+                ruleStatus = InsightRuleStatus.SCANNED_UNDEFINED;
+            } else if (sampleSize < rule.get().minimumSampleCount()) {
+                ruleStatus = InsightRuleStatus.SAMPLE_BELOW_MINIMUM;
+            } else {
+                ruleStatus = InsightRuleStatus.DEFINED;
+            }
+            rows.add(row(entry, descriptor, result.status(), result, rule, window, now,
+                    ruleStatus, statistic.name(), value, sampleSize, slices.size(), sliceScope,
+                    null,
+                    status,
+                    thresholdNote(descriptor, warning, risk),
+                    thresholdPhrase(descriptor, warning, risk)));
+        }
+        return rows.isEmpty() ? List.of(fallbackCoverage) : rows;
     }
 
     /**

@@ -556,6 +556,7 @@ export function normalizeInsightTabSlice(payload) {
     generatedAt: payload.generatedAt ?? null,
     dataReadiness: payload.dataReadiness ?? null,
     metrics: toMetricRows(payload.metrics),
+    sliceMetrics: toMetricRows(payload.sliceMetrics ?? payload.metrics),
     topInsights: Array.isArray(payload.topInsights) ? payload.topInsights : [],
     historicalReferences: normalizeHistoricalReferences(payload.historicalReferences),
     dataBacklog: summarizeDataBacklog(payload.dataBacklog),

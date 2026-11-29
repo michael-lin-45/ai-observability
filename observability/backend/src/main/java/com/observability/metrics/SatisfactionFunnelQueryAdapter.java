@@ -86,25 +86,88 @@ public class SatisfactionFunnelQueryAdapter implements MetricQueryPort {
         if (directoryStatus != null) {
             return MetricQueryResult.empty(query, directoryStatus, "catalog");
         }
+        if (query.hasResolvedSystemScope()) {
+            List<String> readable = query.readableSystemKeys();
+            if (readable.isEmpty()) {
+                return MetricQueryResult.empty(query, MetricDataStatus.NO_DATA, "answer-feedback");
+            }
+            if (query.systemKey() == null && readable.size() > 1) {
+                return ScopedMetricQueryResults.queryEachSystem(query, this::query);
+            }
+        }
         Instant lookbackStart = query.from().minus(Duration.ofDays(40));
         if (sessionTurnRepository == null || answerFeedbackRepository == null
                 || answerPresentedRepository == null) {
             if (legacyRepository == null || !SatisfactionFunnelQuery.supports(query.metricId())) {
                 return MetricQueryResult.noData(query, "answer-feedback");
             }
-            return SatisfactionFunnelQuery.evaluate(
+            List<com.observability.model.Session> sessions = query.hasResolvedSystemScope()
+                    ? legacyRepository.findScopedByTimeRange(query.readableSystemKeys(), lookbackStart, query.to())
+                    : legacyRepository.findAllByLastActivityBetween(lookbackStart, query.to());
+            MetricQueryResult result = SatisfactionFunnelQuery.evaluate(
                     query,
-                    legacyRepository.findAllByLastActivityBetween(lookbackStart, query.to()),
+                    sessions,
                     clock.instant(),
                     catalog.freshnessThreshold(query.metricId(), freshnessThreshold));
+            return withSingleSystemState(query, result);
         }
         AnswerSnapshot current = loadSnapshot(lookbackStart, query.to());
-        return AnswerFeedbackFunnelQuery.evaluate(
+        List<AnswerPresented> scopedAnswers = filterAnswersByScope(query, current.answers());
+        MetricQueryResult result = AnswerFeedbackFunnelQuery.evaluate(
                 query,
-                current.answers(),
+                scopedAnswers,
                 current.feedback(),
                 clock.instant(),
                 catalog.freshnessThreshold(query.metricId(), freshnessThreshold));
+        return withSingleSystemState(query, result);
+    }
+
+    private List<AnswerPresented> filterAnswersByScope(MetricQuery query, List<AnswerPresented> answers) {
+        if (!query.hasResolvedSystemScope() || answers == null || answers.isEmpty()) {
+            return answers;
+        }
+        List<String> readable = query.readableSystemKeys();
+        boolean includesDemo = readable.contains(com.observability.ingest.DemoSystemRegistrar.DEMO_SYSTEM_KEY);
+        if (legacyRepository == null) {
+            return includesDemo ? answers : List.of();
+        }
+        List<String> sessionIds = answers.stream()
+                .map(AnswerPresented::getSessionId)
+                .filter(id -> id != null && !id.isBlank())
+                .distinct()
+                .toList();
+        java.util.Map<String, java.util.Set<String>> systemsBySession = new java.util.HashMap<>();
+        if (!sessionIds.isEmpty()) {
+            List<com.observability.model.Session> owners = legacyRepository.findBySessionIdIn(sessionIds);
+            if (owners != null) {
+                for (var session : owners) {
+                    if (session != null && session.getSessionId() != null && session.getSystemKey() != null) {
+                        systemsBySession
+                                .computeIfAbsent(session.getSessionId(), k -> new java.util.HashSet<>())
+                                .add(session.getSystemKey());
+                    }
+                }
+            }
+        }
+        return answers.stream()
+                .filter(answer -> {
+                    if (answer == null || answer.getSessionId() == null) {
+                        return false;
+                    }
+                    java.util.Set<String> owners = systemsBySession.get(answer.getSessionId());
+                    if (owners == null || owners.isEmpty()) {
+                        return includesDemo;
+                    }
+                    return owners.stream().anyMatch(readable::contains);
+                })
+                .toList();
+    }
+
+    private static MetricQueryResult withSingleSystemState(MetricQuery query, MetricQueryResult result) {
+        if (query == null || !query.hasResolvedSystemScope() || query.readableSystemKeys().size() != 1) {
+            return result;
+        }
+        return result.withSourceStates(java.util.Map.of(query.readableSystemKeys().get(0), result.status()));
     }
 
     private AnswerSnapshot loadSnapshot(Instant from, Instant to) {
