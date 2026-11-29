@@ -254,7 +254,7 @@ test('事后模型解释有独立标签和分组，并且只展示 public_explan
     data: { public_explanation: TYPED('TEST_ONLY 事后解释'), content_text: TYPED('不能渲染成摘要') },
   };
   await openProcessTab({ ...baseTrace, processEvidence: evidence({ records: [reasoningRecord(), explanation] }) });
-  expect(screen.getByTestId('tvd-process-posthoc').closest('tr')).toHaveTextContent('事后模型解释');
+  expect(screen.getByTestId('tvd-process-posthoc').closest('article')).toHaveTextContent('事后模型解释');
   expect(screen.getByTestId('tvd-process-posthoc')).toHaveTextContent('TEST_ONLY 事后解释');
   expect(screen.getByTestId('tvd-tab-pr')).not.toHaveTextContent('不能渲染成摘要');
   expect(screen.queryByTestId('tvd-reasoning-text')).not.toBeInTheDocument();
@@ -273,7 +273,12 @@ test('READABLE_SUMMARY 的 VENDOR_SUMMARY 显示供应商摘要标注', async ()
   expect(source).toHaveTextContent('供应商摘要');
   expect(source).toHaveAttribute('data-source', 'VENDOR_SUMMARY');
   expect(source.className).toContain('vendor');
+  const records = screen.getByTestId('tvd-process-records');
+  expect(records.tagName).toBe('DIV');
+  const row = screen.getByTestId('tvd-process-record');
+  expect(row.tagName).toBe('ARTICLE');
   const summary = screen.getByTestId('tvd-reasoning-summary');
+  expect(row.querySelector('.tvd-process-content')).toContainElement(summary);
   expect(summary).not.toHaveAttribute('open');
   fireEvent.click(source.closest('summary'));
   expect(summary).toHaveAttribute('open');

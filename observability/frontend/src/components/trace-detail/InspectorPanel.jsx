@@ -934,59 +934,63 @@ function ReasoningFragmentProof({ evidence }) {
   );
 }
 
-function ProcessRecordTable({ rows }) {
+function ProcessRecordList({ rows }) {
   if (rows.length === 0) return null;
   return (
-    <table className="tvd-attribute-table tvd-process-table" data-testid="tvd-process-records">
-      <thead>
-        <tr><th>记录</th><th>来源 / 状态</th><th>内容与证据</th></tr>
-      </thead>
-      <tbody>
-        {rows.map((r) => {
-          const appended = r.ruleId === 'SAA_RISK_BRANCH' ? processDataInt(r.data, 'output_count') : null;
-          const riskBranch = r.actual?.type === 'TEXT' ? r.actual.value : null;
-          const hasRiskFacts = r.recordKind === 'RULE_EVALUATED' && r.result === 'BRANCH_TAKEN'
-            && Number.isInteger(appended) && appended >= 0 && ['激进', '保守', '稳健'].includes(riskBranch);
-          return (
-            <tr key={r.recordId || `${r.spanId}-${r.recordKind}-${r.occurredAt}`} data-testid="tvd-process-record">
-              <td className="tvd-attribute-key">
-                <div>{r.recordKind === 'REASONING_OBSERVED'
-                  ? (hasObservedReasoning(r) ? '独立推理片段' : '推理观测记录')
-                  : (r.recordKind === 'EXPLANATION_PUBLISHED' ? '事后模型解释' : (r.summary || r.summaryCode || r.recordKind))}</div>
-                <div style={{ fontSize: 11, color: 'var(--tvd-text-3)' }}>{r.recordKind}{r.result ? ` · ${r.result}` : ''}</div>
-              </td>
-              <td className="tvd-attribute-value">
-                <div>{r.sourceKind || '—'} / {r.sourceChannel || '—'}</div>
-                <div style={{ fontSize: 11, color: 'var(--tvd-text-3)' }}>{processTimeLabel(r.occurredAt)}</div>
-              </td>
-              <td className="tvd-attribute-value">
-                {r.ruleId && <div>规则 {r.ruleId} · {r.operator || '—'} → {r.result || '—'}</div>}
-                {hasRiskFacts
-                  ? <div data-testid="tvd-process-wealth-risk">命中「{riskBranch}」风险分支，实际追加 {appended} 条产品。</div>
-                  : r.actual != null && <div>实际：{processJsonBrief(r.actual)}</div>}
-                {r.expected != null && <div>期望：{processJsonBrief(r.expected)}</div>}
+    <div className="tvd-process-record-list" data-testid="tvd-process-records">
+      {rows.map((r) => {
+        const appended = r.ruleId === 'SAA_RISK_BRANCH' ? processDataInt(r.data, 'output_count') : null;
+        const riskBranch = r.actual?.type === 'TEXT' ? r.actual.value : null;
+        const hasRiskFacts = r.recordKind === 'RULE_EVALUATED' && r.result === 'BRANCH_TAKEN'
+          && Number.isInteger(appended) && appended >= 0 && ['激进', '保守', '稳健'].includes(riskBranch);
+        return (
+          <article className="tvd-process-record" key={r.recordId || `${r.spanId}-${r.recordKind}-${r.occurredAt}`}
+            data-testid="tvd-process-record">
+            <dl className="tvd-process-fields">
+              <dt>{phrase("记录")}</dt>
+              <dd>
                 {r.recordKind === 'REASONING_OBSERVED'
-                  ? <ReasoningObservedContent record={r} />
-                  : r.recordKind === 'EXPLANATION_PUBLISHED'
-                    ? <div data-testid="tvd-process-posthoc">{processDataValue(r.data, 'public_explanation')}</div>
-                    : !hasRiskFacts && r.data != null && <div><code>{processJsonBrief(r.data)}</code></div>}
-                {r.implementationRef && <div>实现位置：{r.implementationRef}</div>}
-                {(r.evidenceRefs || []).length > 0 && (
-                  <div>
-                    证据：
-                    {r.evidenceRefs.map((ref, i) => (
-                      <span key={i} className="tvd-tag" style={{ marginRight: 4 }}>
-                        {ref.kind}:{ref.available ? ref.ref : '不可用'}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+                  ? (hasObservedReasoning(r) ? phrase("独立推理片段") : phrase("推理观测记录"))
+                  : (r.recordKind === 'EXPLANATION_PUBLISHED' ? phrase("事后模型解释") : (r.summary || r.summaryCode || r.recordKind))}
+                <code className="tvd-process-record-kind">{r.recordKind}</code>
+              </dd>
+              <dt>{phrase("来源")}</dt>
+              <dd><code>{r.sourceKind || '—'} / {r.sourceChannel || '—'}</code></dd>
+              {r.result && <>
+                <dt>{phrase("状态")}</dt>
+                <dd><code>{r.result}</code></dd>
+              </>}
+              <dt>{phrase("记录时间")}</dt>
+              <dd>{processTimeLabel(r.occurredAt)}</dd>
+            </dl>
+            <div className="tvd-process-content">
+              <div className="tvd-process-content-label">{phrase("内容与证据")}</div>
+              {r.ruleId && <div>规则 {r.ruleId} · {r.operator || '—'} → {r.result || '—'}</div>}
+              {hasRiskFacts
+                ? <div data-testid="tvd-process-wealth-risk">{phrase('命中「{0}」风险分支，实际追加 {1} 条产品。', [riskBranch, appended])}</div>
+                : r.actual != null && <div>实际：{processJsonBrief(r.actual)}</div>}
+              {r.expected != null && <div>期望：{processJsonBrief(r.expected)}</div>}
+              {r.recordKind === 'REASONING_OBSERVED'
+                ? <ReasoningObservedContent record={r} />
+                : r.recordKind === 'EXPLANATION_PUBLISHED'
+                  ? <div data-testid="tvd-process-posthoc">{processDataValue(r.data, 'public_explanation')}</div>
+                  : !hasRiskFacts && r.data != null && <div><code>{processJsonBrief(r.data)}</code></div>}
+              {r.implementationRef && <div>实现位置：{r.implementationRef}</div>}
+              {(r.evidenceRefs || []).length > 0 && (
+                <div>
+                  证据：
+                  {r.evidenceRefs.map((ref, i) => (
+                    <span key={i} className="tvd-tag" style={{ marginRight: 4 }}>
+                      {ref.kind}:{ref.available ? ref.ref : phrase("不可用")}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </article>
+        );
+      })}
+    </div>
   );
 }
 
@@ -1137,14 +1141,14 @@ function ProcessTab({ tvd, span }) {
                 return (
                   <div key={group.key} data-testid={`tvd-process-${group.key}`}>
                     <div className="tvd-io-note" role="status">{group.title}</div>
-                    <ProcessRecordTable rows={rows} />
+                    <ProcessRecordList rows={rows} />
                   </div>
                 );
               })}
               {others.length > 0 && (
                 <div data-testid="tvd-process-other">
                   <div className="tvd-io-note" role="status">其它记录</div>
-                  <ProcessRecordTable rows={others} />
+                  <ProcessRecordList rows={others} />
                 </div>
               )}
             </div>
