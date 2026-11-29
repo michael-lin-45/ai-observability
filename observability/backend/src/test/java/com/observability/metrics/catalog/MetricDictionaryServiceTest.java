@@ -17,9 +17,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -41,14 +43,15 @@ class MetricDictionaryServiceTest {
     private final ObjectMapper objectMapper = new ObjectMapper();
     private MetricCatalogStore store;
     private MetricDictionaryService service;
+    private BackendMetricCatalog runtimeCatalog;
 
     @BeforeEach
     void setUp() {
-        store = new MetricCatalogStore(
-                versions, entries, imports, objectMapper, new BackendMetricCatalog());
+        runtimeCatalog = new BackendMetricCatalog();
+        store = new MetricCatalogStore(versions, entries, imports, objectMapper, runtimeCatalog);
         store.initializeIfEmpty();
         service = new MetricDictionaryService(
-                store, new MetricCatalogValidator(), facts, alerts, displays, objectMapper);
+                store, new MetricCatalogValidator(), facts, alerts, displays, objectMapper, runtimeCatalog);
     }
 
     @Test
@@ -112,6 +115,60 @@ class MetricDictionaryServiceTest {
                 "RUN-024", store.draftVersion().revision()))
                 .isInstanceOf(CatalogValidationException.class)
                 .hasMessageContaining("metric_fact");
+    }
+
+    @Test
+    void publishesBundledTenStatusPromotionsWithoutRewritingUnrelatedRuntimeFields() throws Exception {
+        Set<String> promoted = Set.of(
+                "AGT-016", "AGT-017", "AGT-018", "AGT-019", "AGT-020",
+                "REL-003", "REL-006", "REL-015", "BUS-019", "QLT-024");
+        List<MetricCatalogDocument> shipped = store.shippedBaselineDocuments().stream()
+                .filter(row -> promoted.contains(row.metricId()))
+                .toList();
+        assertThat(shipped).extracting(MetricCatalogDocument::metricId).containsExactlyInAnyOrderElementsOf(promoted);
+
+        long activeId = store.activeVersion().id();
+        for (MetricCatalogDocument row : shipped) {
+            assertThat(row.implementationStatus()).isEqualTo("AVAILABLE");
+            // Emulate a pre-deployment ACTIVE snapshot without changing the captured classpath baseline.
+            var stored = entries.findByVersionIdAndMetricId(activeId, row.metricId()).orElseThrow();
+            var payload = new LinkedHashMap<>(row.payload());
+            payload.put("status", "WAITING_SOURCE");
+            stored.setImplementationStatus("WAITING_SOURCE");
+            stored.setPayloadJson(objectMapper.writeValueAsString(payload));
+            entries.save(stored);
+        }
+        String retainedMetricId = "RUN-001";
+        List<String> retainedTags = List.of("operator_dimension", "agent_id");
+        var retained = entries.findByVersionIdAndMetricId(activeId, retainedMetricId).orElseThrow();
+        var retainedPayload = new LinkedHashMap<>(store.find(activeId, retainedMetricId).orElseThrow().payload());
+        retainedPayload.put("allowedTags", retainedTags);
+        retained.setPayloadJson(objectMapper.writeValueAsString(retainedPayload));
+        entries.saveAndFlush(retained);
+
+        store.resetDraft(store.draftVersion().revision());
+        store.initializeRuntimeCatalog();
+        assertThat(runtimeCatalog.describe("AGT-016").status())
+                .isEqualTo(BackendMetricCatalog.ImplementationStatus.WAITING_SOURCE);
+        for (MetricCatalogDocument row : shipped) {
+            service.updateDraft(row.metricId(), row, store.draftVersion().revision());
+        }
+        assertThat(service.validateDraft().valid()).isTrue();
+
+        MetricCatalogReleaseGate.ReleaseCheck check = service.releaseCheck();
+        assertThat(check.ready()).isTrue();
+        assertThat(check.changes()).hasSize(promoted.size())
+                .extracting(MetricCatalogReleaseGate.TechnicalChange::field).containsOnly("status");
+        var result = service.publishDraft("Publish the deployed ten-metric contract", store.draftVersion().revision());
+        assertThat(result.active().id()).isNotEqualTo(activeId);
+        assertThat(store.activeVersion().versionCode()).isEqualTo(result.active().versionCode());
+        for (String metricId : promoted) {
+            assertThat(runtimeCatalog.describe(metricId).status())
+                    .isEqualTo(BackendMetricCatalog.ImplementationStatus.AVAILABLE);
+        }
+        assertThat(runtimeCatalog.describe(retainedMetricId).allowedTags()).containsExactlyInAnyOrderElementsOf(retainedTags);
+        assertThat(store.find(result.active().id(), retainedMetricId).orElseThrow().payload().get("allowedTags"))
+                .isEqualTo(retainedTags);
     }
 
     private static MetricCatalogDocument copy(

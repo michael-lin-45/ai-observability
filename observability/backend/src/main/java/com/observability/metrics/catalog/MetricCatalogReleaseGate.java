@@ -28,17 +28,42 @@ public class MetricCatalogReleaseGate {
     public ReleaseCheck check(
             List<MetricCatalogDocument> active,
             List<MetricCatalogDocument> draft) {
+        return check(active, draft, List.of());
+    }
+
+    public ReleaseCheck check(
+            List<MetricCatalogDocument> active,
+            List<MetricCatalogDocument> draft,
+            List<MetricCatalogDocument> shippedBaseline) {
         List<TechnicalChange> changes = technicalChanges(active, draft);
-        String status = changes.isEmpty() ? READY : REQUIRES_DEPLOYMENT;
-        String message = status.equals(READY)
-                ? "当前草稿没有运行时技术契约变更，可在线发布"
-                : "发现运行时技术契约变更，需先生成并部署 YAML 后再发布："
+        if (changes.isEmpty()) {
+            return new ReleaseCheck(READY, TECHNICAL_FIELDS, changes,
+                    "当前草稿没有运行时技术契约变更，可在线发布");
+        }
+        Map<String, MetricCatalogDocument> draftById = index(draft);
+        Map<String, MetricCatalogDocument> shippedById = index(shippedBaseline);
+        boolean matchesShipped = changes.stream()
+                .map(TechnicalChange::metricId)
+                .distinct()
+                .allMatch(id -> matchesShippedContract(draftById.get(id), shippedById.get(id)));
+        if (matchesShipped) {
+            return new ReleaseCheck(READY, TECHNICAL_FIELDS, changes,
+                    "变更指标的技术契约与当前部署包内的 YAML 基线一致，可发布");
+        }
+        String message = "发现运行时技术契约变更，需先生成并部署 YAML 后再发布："
                 + changes.stream().limit(8)
                         .map(change -> change.metricId() + "." + change.field())
                         .reduce((left, right) -> left + ", " + right)
                         .orElse("unknown");
-        return new ReleaseCheck(status, TECHNICAL_FIELDS, changes, message,
-                null, null, List.of());
+        return new ReleaseCheck(REQUIRES_DEPLOYMENT, TECHNICAL_FIELDS, changes, message);
+    }
+
+    private static boolean matchesShippedContract(
+            MetricCatalogDocument draft,
+            MetricCatalogDocument shipped) {
+        // Missing rows carry no shipped contract. A deletion must not be inferred from absence.
+        return draft != null && shipped != null && TECHNICAL_FIELDS.stream()
+                .allMatch(field -> Objects.deepEquals(canonicalValue(draft, field), canonicalValue(shipped, field)));
     }
 
     public static List<TechnicalChange> technicalChanges(

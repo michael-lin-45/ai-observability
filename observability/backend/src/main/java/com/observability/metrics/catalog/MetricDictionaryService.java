@@ -165,7 +165,7 @@ public class MetricDictionaryService {
         MetricCatalogStore.VersionSnapshot draft = store.draftVersion();
         List<MetricCatalogDocument> draftRows = store.listAll(draft.id());
         MetricCatalogReleaseGate.ReleaseCheck check = releaseGate
-                .check(store.listAll(active.id()), draftRows)
+                .check(store.listAll(active.id()), draftRows, store.shippedBaselineDocuments())
                 .withBaseline(store.baselineStatus());
         // D-1 defect A: a draft that fails completeness validation can never be published,
         // so release-check must fold in the validator verdict instead of reporting READY

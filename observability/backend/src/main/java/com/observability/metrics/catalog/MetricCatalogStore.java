@@ -116,6 +116,10 @@ public class MetricCatalogStore {
                 contentSha256(documents), documents));
     }
 
+    List<MetricCatalogDocument> shippedBaselineDocuments() {
+        return embeddedBaselineDocuments;
+    }
+
     @Transactional(readOnly = true)
     public CatalogBaselineStatus baselineStatus() {
         Optional<MetricCatalogVersionRecord> activeOptional = versions.findByState("ACTIVE");

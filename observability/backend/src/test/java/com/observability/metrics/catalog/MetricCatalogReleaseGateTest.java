@@ -65,6 +65,27 @@ class MetricCatalogReleaseGateTest {
         assertThat(result.changes()).isEmpty();
     }
 
+    @Test
+    void rejectsBaselineStatusPromotionWhileOtherTechnicalFieldsOfTheSameMetricDiffer() {
+        MetricCatalogDocument shipped = document("RUN-001", "ai.run.count", "COUNTER", List.of("service.name"));
+        MetricCatalogDocument legacy = copyWith(shipped, "allowedTags", List.of("region"));
+        MetricCatalogDocument active = copyWith(legacy, "status", "WAITING_SOURCE");
+
+        assertThat(gate.check(List.of(active), List.of(legacy), List.of(shipped)).status())
+                .isEqualTo(MetricCatalogReleaseGate.REQUIRES_DEPLOYMENT);
+        assertThat(gate.check(List.of(active), List.of(shipped), List.of(shipped)).status())
+                .isEqualTo(MetricCatalogReleaseGate.READY);
+    }
+
+    @Test
+    void rejectsDeletionWithoutAnExplicitShippedContract() {
+        MetricCatalogDocument active = document("RUN-001", "ai.run.count", "COUNTER", List.of("service.name"));
+        MetricCatalogDocument unrelated = document("RUN-002", "ai.run.duration", "TIMER", List.of("service.name"));
+
+        assertThat(gate.check(List.of(active, unrelated), List.of(unrelated), List.of(unrelated)).status())
+                .isEqualTo(MetricCatalogReleaseGate.REQUIRES_DEPLOYMENT);
+    }
+
     private static MetricCatalogDocument document(
             String metricId, String canonicalName, String instrument, List<String> allowedTags) {
         Map<String, Object> payload = new LinkedHashMap<>();
