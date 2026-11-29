@@ -546,6 +546,8 @@ CREATE TABLE IF NOT EXISTS display_config (
     config_version INT NOT NULL,
     updated_at TIMESTAMP NOT NULL
 );
+-- v2: preserve the exact pre-upgrade document without replacing active configuration.
+ALTER TABLE display_config ADD COLUMN IF NOT EXISTS legacy_payload_json CLOB;
 
 -- 版本化指标字典。YAML 只负责空库初始化；ACTIVE 是运行时目录真值。
 CREATE TABLE IF NOT EXISTS metric_catalog_version (

@@ -28,6 +28,8 @@ class DisplayConfigServiceTest {
         DisplayConfigRepository repo = mock(DisplayConfigRepository.class);
         when(repo.findById(DisplayConfigService.SINGLETON_ID))
                 .thenAnswer(inv -> Optional.ofNullable(stored.get()));
+        when(repo.findByIdForUpdate(DisplayConfigService.SINGLETON_ID))
+                .thenAnswer(inv -> Optional.ofNullable(stored.get()));
         when(repo.save(any(DisplayConfigRecord.class))).thenAnswer(inv -> {
             DisplayConfigRecord record = inv.getArgument(0);
             stored.set(record);

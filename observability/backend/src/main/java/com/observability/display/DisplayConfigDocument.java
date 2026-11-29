@@ -28,9 +28,15 @@ public record DisplayConfigDocument(
             String letter,
             String color,
             List<CardSpec> cards,
-            boolean hidden) {
+            boolean hidden,
+            Map<String, String> nameI18n) {
         public ZoneSpec {
             cards = cards == null ? List.of() : List.copyOf(cards);
+            nameI18n = nameI18n == null ? null : Map.copyOf(nameI18n);
+        }
+
+        public ZoneSpec(String id, String kind, String name, String letter, String color, List<CardSpec> cards, boolean hidden) {
+            this(id, kind, name, letter, color, cards, hidden, null);
         }
 
         public ZoneSpec(
@@ -40,15 +46,15 @@ public record DisplayConfigDocument(
                 String letter,
                 String color,
                 List<CardSpec> cards) {
-            this(id, kind, name, letter, color, cards, false);
+            this(id, kind, name, letter, color, cards, false, null);
         }
 
         public ZoneSpec withHidden(boolean hidden) {
-            return new ZoneSpec(id, kind, name, letter, color, cards, hidden);
+            return new ZoneSpec(id, kind, name, letter, color, cards, hidden, nameI18n);
         }
 
         public ZoneSpec withCards(List<CardSpec> cards) {
-            return new ZoneSpec(id, kind, name, letter, color, cards, hidden);
+            return new ZoneSpec(id, kind, name, letter, color, cards, hidden, nameI18n);
         }
     }
 
@@ -57,13 +63,26 @@ public record DisplayConfigDocument(
             String title,
             String color,
             ExprSpec primary,
-            List<ExprSpec> secondary) {
+            List<ExprSpec> secondary,
+            Boolean legacyNamingResolved) {
         public CardSpec {
             secondary = secondary == null ? List.of() : List.copyOf(secondary);
         }
+
+        public CardSpec(String id, String title, String color, ExprSpec primary, List<ExprSpec> secondary) {
+            this(id, title, color, primary, secondary, null);
+        }
     }
 
-    public record ExprSpec(String expr, String label) {}
+    public record ExprSpec(String expr, String label, Map<String, String> alias) {
+        public ExprSpec {
+            alias = alias == null ? null : Map.copyOf(alias);
+        }
+
+        public ExprSpec(String expr, String label) {
+            this(expr, label, null);
+        }
+    }
 
     public record MonitorSpec(
             List<String> hiddenMetricIds,
