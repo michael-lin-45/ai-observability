@@ -1,0 +1,265 @@
+package com.observability.controller;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.observability.ObservabilityBackendApplication;
+import com.observability.metrics.BackendMetricCatalog;
+import com.observability.metrics.MetricAggregationTemporality;
+import com.observability.metrics.MetricDataStatus;
+import com.observability.metrics.MetricInstrument;
+import com.observability.metrics.MetricObservation;
+import com.observability.metrics.SqlMetricQueryAdapter;
+import com.observability.model.AlertRule;
+import com.observability.model.AuthRole;
+import com.observability.model.AuthUser;
+import com.observability.model.ObsUserSystemScope;
+import com.observability.repository.AlertEventRepository;
+import com.observability.repository.AlertRuleRepository;
+import com.observability.repository.AuthRoleRepository;
+import com.observability.repository.AuthUserRepository;
+import com.observability.repository.UserSystemScopeRepository;
+import com.observability.service.AlertCatalogSyncService;
+import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(classes = ObservabilityBackendApplication.class,
+        webEnvironment = SpringBootTest.WebEnvironment.MOCK,
+        properties = {
+                "spring.jpa.hibernate.ddl-auto=none",
+                "spring.sql.init.mode=never",
+                "observability.demo.seed-business-events=false",
+                "observability.alerts.scheduler-enabled=false",
+                "observability.alerts.evaluation-source=sql",
+                "observability.metrics.query-source=sql",
+                "observability.metrics.cache.enabled=false",
+                "spring.task.scheduling.enabled=false"
+        })
+@AutoConfigureMockMvc
+@org.springframework.context.annotation.Import(com.observability.support.MockMvcWithoutNonBlockingTransport.class)
+class AlertCatalogSyncIntegrationTest {
+
+    private static final String BOOTSTRAP_USERNAME = "alert-sync-bootstrap-" + UUID.randomUUID();
+    private static final String BOOTSTRAP_PASSWORD = "P@" + UUID.randomUUID() + "!9";
+
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url",
+                () -> "jdbc:h2:mem:alert-sync-" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE");
+        registry.add("spring.datasource.username", () -> "sa");
+        registry.add("spring.datasource.password", () -> "");
+        registry.add("OBS_BOOTSTRAP_ADMIN_USERNAME", () -> BOOTSTRAP_USERNAME);
+        registry.add("OBS_BOOTSTRAP_ADMIN_PASSWORD", () -> BOOTSTRAP_PASSWORD);
+    }
+
+    @Autowired private MockMvc mockMvc;
+    @Autowired private ObjectMapper objectMapper;
+    @Autowired private AuthUserRepository userRepository;
+    @Autowired private AuthRoleRepository roleRepository;
+    @Autowired private UserSystemScopeRepository scopeRepository;
+    @Autowired private PasswordEncoder passwordEncoder;
+    @Autowired private AlertRuleRepository alertRuleRepository;
+    @Autowired private AlertEventRepository alertEventRepository;
+    @Autowired private SqlMetricQueryAdapter sqlMetricQueryAdapter;
+    @Autowired private BackendMetricCatalog catalog;
+    @Autowired private com.observability.ingest.ObsSystemRepository systemRepository;
+
+    private String password;
+
+    @BeforeEach
+    void setUp() {
+        password = "T@" + UUID.randomUUID() + "!9";
+        alertEventRepository.deleteAll();
+    }
+
+    @Test
+    void syncEvaluateAckAndResolveClosedLoopEnforcesPermissionsAndSystemScope() throws Exception {
+        // 1. Anonymous and VIEWER cannot sync or evaluate
+        mockMvc.perform(post("/api/v1/alerts/rules/sync-from-catalog"))
+                .andExpect(status().isForbidden()); // CSRF or auth before login
+
+        AuthUser viewer = createUser("VIEWER");
+        MockHttpSession viewerSession = login(viewer, password);
+        CsrfToken viewerCsrf = csrf(viewerSession);
+        mockMvc.perform(post("/api/v1/alerts/rules/sync-from-catalog").session(viewerSession)
+                        .cookie(viewerCsrf.cookie()).header(viewerCsrf.header(), viewerCsrf.token()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/alerts/evaluate").session(viewerSession)
+                        .cookie(viewerCsrf.cookie()).header(viewerCsrf.header(), viewerCsrf.token()))
+                .andExpect(status().isForbidden());
+
+        // 2. OPERATOR can sync from catalog, edit a synced rule into CUSTOM, and evaluate
+        registerSystem("mobile-bank-jiuwen-java", "jiuwen-v1");
+        registerSystem("credit-mall-lc", "langchain-v1");
+        AuthUser operator = createUser("OPERATOR");
+        scopeRepository.saveAndFlush(ObsUserSystemScope.builder()
+                .userId(operator.getId()).systemKey("mobile-bank-jiuwen-java")
+                .grantedBy("test").createdAt(Instant.now()).build());
+        scopeRepository.saveAndFlush(ObsUserSystemScope.builder()
+                .userId(operator.getId()).systemKey("credit-mall-lc")
+                .grantedBy("test").createdAt(Instant.now()).build());
+
+        MockHttpSession opSession = login(operator, password);
+        CsrfToken opCsrf = csrf(opSession);
+
+        MvcResult syncRes = mockMvc.perform(post("/api/v1/alerts/rules/sync-from-catalog").session(opSession)
+                        .cookie(opCsrf.cookie()).header(opCsrf.header(), opCsrf.token()))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode syncData = objectMapper.readTree(syncRes.getResponse().getContentAsString()).path("data");
+        assertThat(syncData.path("createdCount").asInt()).isGreaterThanOrEqualTo(14);
+
+        // Edit RUN-003 synced rule -> becomes CUSTOM and protected on subsequent sync
+        AlertRule run003Rule = alertRuleRepository.findByCatalogMetricId("RUN-003").stream()
+                .findFirst()
+                .orElseThrow();
+        mockMvc.perform(put("/api/v1/alerts/rules/" + run003Rule.getId()).session(opSession)
+                        .cookie(opCsrf.cookie()).header(opCsrf.header(), opCsrf.token())
+                        .contentType("application/json")
+                        .content("{\"ruleName\":\"自定义首响规则\",\"metricId\":\"RUN-003\",\"operator\":\">\",\"threshold\":4500.0,\"severity\":\"WARNING\",\"enabled\":true}"))
+                .andExpect(status().isOk());
+
+        MvcResult resyncRes = mockMvc.perform(post("/api/v1/alerts/rules/sync-from-catalog").session(opSession)
+                        .cookie(opCsrf.cookie()).header(opCsrf.header(), opCsrf.token()))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode resyncData = objectMapper.readTree(resyncRes.getResponse().getContentAsString()).path("data");
+        assertThat(resyncData.path("skippedCustomCount").asInt()).isEqualTo(1);
+        AlertRule preserved = alertRuleRepository.findById(run003Rule.getId()).orElseThrow();
+        assertThat(preserved.getSource()).isEqualTo(AlertCatalogSyncService.SOURCE_CUSTOM);
+        assertThat(preserved.getThreshold()).isEqualTo(4500.0);
+
+        // 3. Ingest breaching metric sample for mobile-bank-jiuwen-java (NOT mbank-demo)
+        Instant now = Instant.now();
+        var q = catalog.governQuery("RUN-003", null, now.minusSeconds(300), now, "5m", Map.of());
+        sqlMetricQueryAdapter.ingest(MetricObservation.createRaw(
+                "RUN-003", q.canonicalName(),
+                now.minusSeconds(60), now, "5m",
+                6100.0, 10.0, 61000.0, 2000.0, 6100.0, 7200.0,
+                List.of(), List.of(), q.tags(),
+                MetricInstrument.TIMER, MetricAggregationTemporality.DELTA,
+                "fixture", MetricDataStatus.FRESH, now).withSystemKey("mobile-bank-jiuwen-java"));
+
+        MvcResult evalRes = mockMvc.perform(post("/api/v1/alerts/evaluate").session(opSession)
+                        .cookie(opCsrf.cookie()).header(opCsrf.header(), opCsrf.token()))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode evalData = objectMapper.readTree(evalRes.getResponse().getContentAsString()).path("data");
+        assertThat(evalData.path("firedEvents").asInt()).isGreaterThanOrEqualTo(1);
+
+        // 4. Scoped event query returns event for mobile-bank-jiuwen-java, empty for credit-mall-lc
+        MvcResult lcEventsRes = mockMvc.perform(get("/api/v1/alerts/events").session(opSession)
+                        .param("systemKey", "credit-mall-lc"))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(objectMapper.readTree(lcEventsRes.getResponse().getContentAsString())
+                .path("data").path("content")).isEmpty();
+
+        MvcResult jwEventsRes = mockMvc.perform(get("/api/v1/alerts/events").session(opSession)
+                        .param("systemKey", "mobile-bank-jiuwen-java"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode content = objectMapper.readTree(jwEventsRes.getResponse().getContentAsString())
+                .path("data").path("content");
+        assertThat(content).hasSize(1);
+        JsonNode evt = content.get(0);
+        long eventId = evt.path("id").asLong();
+        assertThat(evt.path("systemKey").asText()).isEqualTo("mobile-bank-jiuwen-java");
+        assertThat(evt.path("metricId").asText()).isEqualTo("RUN-003");
+        assertThat(evt.path("observedValue").asDouble()).isEqualTo(6100.0);
+        assertThat(evt.path("threshold").asDouble()).isEqualTo(4500.0);
+        assertThat(evt.path("status").asText()).isEqualTo("FIRING");
+
+        // 5. Ack & Resolve
+        MvcResult ackRes = mockMvc.perform(post("/api/v1/alerts/events/" + eventId + "/ack").session(opSession)
+                        .cookie(opCsrf.cookie()).header(opCsrf.header(), opCsrf.token())
+                        .param("systemKey", "mobile-bank-jiuwen-java"))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(objectMapper.readTree(ackRes.getResponse().getContentAsString())
+                .path("data").path("status").asText()).isEqualTo("ACKED");
+
+        MvcResult resolveRes = mockMvc.perform(post("/api/v1/alerts/events/" + eventId + "/resolve").session(opSession)
+                        .cookie(opCsrf.cookie()).header(opCsrf.header(), opCsrf.token())
+                        .param("systemKey", "mobile-bank-jiuwen-java"))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(objectMapper.readTree(resolveRes.getResponse().getContentAsString())
+                .path("data").path("status").asText()).isEqualTo("RESOLVED");
+    }
+
+    private void registerSystem(String systemKey, String profile) {
+        if (systemRepository.existsById(systemKey)) {
+            return;
+        }
+        var sys = new com.observability.ingest.ObsSystem();
+        sys.setSystemKey(systemKey);
+        sys.setDisplayName(systemKey);
+        sys.setStatus("ACTIVE");
+        sys.setMappingProfile(profile);
+        sys.setResourceServiceNames("[]");
+        sys.setCreatedAt(Instant.now());
+        sys.setUpdatedAt(Instant.now());
+        systemRepository.saveAndFlush(sys);
+    }
+
+    private AuthUser createUser(String roleCode) {
+        AuthRole role = roleRepository.findByCode(roleCode).orElseThrow();
+        return userRepository.saveAndFlush(AuthUser.builder()
+                .username("user-" + roleCode.toLowerCase() + "-" + UUID.randomUUID())
+                .displayName(roleCode)
+                .enabled(true)
+                .mustChangePassword(false)
+                .passwordHash(passwordEncoder.encode(password))
+                .createdAt(Instant.now())
+                .updatedAt(Instant.now())
+                .roles(Set.of(role))
+                .build());
+    }
+
+    private MockHttpSession login(AuthUser user, String rawPassword) throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        CsrfToken context = csrf(session);
+        mockMvc.perform(post("/api/v1/auth/login").session(session)
+                        .cookie(context.cookie()).header(context.header(), context.token())
+                        .contentType("application/x-www-form-urlencoded")
+                        .param("username", user.getUsername())
+                        .param("password", rawPassword))
+                .andExpect(status().isOk());
+        return session;
+    }
+
+    private CsrfToken csrf(MockHttpSession session) throws Exception {
+        MvcResult result = mockMvc.perform(get("/api/v1/auth/csrf").session(session))
+                .andExpect(status().isOk()).andReturn();
+        JsonNode data = objectMapper.readTree(result.getResponse().getContentAsString()).path("data");
+        Cookie cookie = result.getResponse().getCookie("XSRF-TOKEN");
+        if (cookie == null) {
+            cookie = new Cookie("XSRF-TOKEN", data.path("token").asText());
+        }
+        return new CsrfToken(cookie, data.path("headerName").asText(), data.path("token").asText());
+    }
+
+    private record CsrfToken(Cookie cookie, String header, String token) {}
+}

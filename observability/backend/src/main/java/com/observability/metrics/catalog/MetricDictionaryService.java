@@ -31,6 +31,8 @@ public class MetricDictionaryService {
     private final ObjectMapper objectMapper;
     private final BackendMetricCatalog catalog;
     private final MetricCatalogReleaseGate releaseGate;
+    @Autowired(required = false)
+    private com.observability.service.AlertCatalogSyncService alertCatalogSyncService;
 
     public MetricDictionaryService(
             MetricCatalogStore store,
@@ -235,6 +237,9 @@ public class MetricDictionaryService {
         MetricCatalogStore.PublishStoreResult stored = store.publishDraft(
                 expectedRevision, changeSummary == null ? "" : changeSummary.trim());
         catalog.replaceSnapshot(prepared);
+        if (alertCatalogSyncService != null) {
+            alertCatalogSyncService.syncFromCatalog();
+        }
         return new PublishResult(stored.active(), stored.draft(), report.warnings());
     }
 

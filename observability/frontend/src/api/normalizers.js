@@ -459,10 +459,16 @@ export function normalizeScopeMeta(source) {
 export function normalizeAlertEvent(event = {}) {
   return {
     ...event,
+    systemKey: firstDefined(event.systemKey, event.system_key, null),
     metricId: firstDefined(event.metricId, event.metric_id, null),
+    severity: toUpperStatus(firstDefined(event.severity), null),
+    status: toUpperStatus(firstDefined(event.status), 'UNKNOWN'),
+    observedValue: firstDefined(event.observedValue, event.observed_value, null),
+    threshold: firstDefined(event.threshold, null),
     sourceStatus: toUpperStatus(firstDefined(event.sourceStatus, event.source_status), 'UNAVAILABLE'),
     source: firstDefined(event.source, event.evidenceSource, event.evidence_source, 'unknown'),
     firedAt: firstDefined(event.firedAt, event.triggeredAt, event.triggered_at, null),
+    resolvedAt: firstDefined(event.resolvedAt, event.resolved_at, null),
     evidenceWindowStart: firstDefined(event.evidenceWindowStart, event.windowStart, null),
     evidenceWindowEnd: firstDefined(event.evidenceWindowEnd, event.windowEnd, null),
   };
@@ -474,6 +480,11 @@ export function normalizeAlertRule(rule = {}) {
     ...rule,
     name: firstDefined(rule.name, rule.ruleName, '未命名规则'),
     ruleName: firstDefined(rule.ruleName, rule.name, '未命名规则'),
+    metricId: firstDefined(rule.metricId, rule.metric_id, null),
+    catalogMetricId: firstDefined(rule.catalogMetricId, rule.catalog_metric_id, null),
+    source: toUpperStatus(firstDefined(rule.source), 'CUSTOM'),
+    operator: firstDefined(rule.operator, null),
+    severity: toUpperStatus(firstDefined(rule.severity), 'WARNING'),
     status: firstDefined(rule.status, enabled ? 'active' : 'disabled'),
     notify: firstDefined(rule.notify, rule.notifyChannels, '未配置'),
     threshold: firstDefined(rule.threshold, '-'),

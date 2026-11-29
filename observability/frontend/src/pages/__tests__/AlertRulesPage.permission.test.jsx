@@ -16,6 +16,10 @@ const api = vi.hoisted(() => ({
   createAlertRule: vi.fn(),
   updateAlertRule: vi.fn(),
   deleteAlertRule: vi.fn(),
+  syncAlertRulesFromCatalog: vi.fn(),
+  evaluateAlertRulesNow: vi.fn(),
+  ackAlertEvent: vi.fn(),
+  resolveAlertEvent: vi.fn(),
 }));
 const auth = vi.hoisted(() => ({ hasPermission: vi.fn(() => true) }));
 
@@ -51,8 +55,12 @@ test('OBS_ALERT_WRITE 缺席时新增/编辑/删除不隐藏，但禁用并说�
   const { container } = await renderPage();
 
   const add = screen.getByRole('button', { name: /新增/ });
+  const syncBtn = screen.getByRole('button', { name: /从指标字典同步/ });
+  const evalBtn = screen.getByRole('button', { name: /立即评估/ });
   expect(add).toBeDisabled();
   expect(add).toHaveAttribute('aria-disabled', 'true');
+  expect(syncBtn).toBeDisabled();
+  expect(evalBtn).toBeDisabled();
   expect(rowButtons()).toHaveLength(2);
   rowButtons().forEach((button) => {
     expect(button).toBeDisabled();

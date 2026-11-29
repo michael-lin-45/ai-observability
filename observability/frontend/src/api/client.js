@@ -505,12 +505,33 @@ export function updateAlertRule(id, data) {
 }
 
 function toAlertRulePayload(data = {}) {
+  const rawThreshold = data.threshold;
+  let threshold = null;
+  if (rawThreshold !== '' && rawThreshold !== '-' && rawThreshold != null) {
+    const parsed = Number(rawThreshold);
+    if (Number.isFinite(parsed)) {
+      threshold = parsed;
+    }
+  }
   return {
     ...data,
     ruleName: data.ruleName || data.name,
+    metricId: data.metricId ? String(data.metricId).trim() : null,
+    operator: data.operator ? String(data.operator).trim() : null,
+    threshold,
     enabled: data.enabled ?? data.status !== 'disabled',
     notifyChannels: data.notifyChannels || data.notify,
   };
+}
+
+/** 从已发布指标字典同步受管告警规则 — POST /alerts/rules/sync-from-catalog */
+export function syncAlertRulesFromCatalog() {
+  return client.post('/alerts/rules/sync-from-catalog');
+}
+
+/** 手动触发一次立即评估 — POST /alerts/evaluate */
+export function evaluateAlertRulesNow(params = {}) {
+  return client.post('/alerts/evaluate', null, { params });
 }
 
 /** 删除告警规则 — DELETE /alerts/rules/{id} */
@@ -522,6 +543,18 @@ export function deleteAlertRule(id) {
 export function fetchAlertEvents(params = {}) {
   return client.get('/alerts/events', { params })
     .then((payload) => normalizePageEnvelope(payload, normalizeAlertEvent));
+}
+
+/** 确认告警事件 — POST /alerts/events/{id}/ack */
+export function ackAlertEvent(id, params = {}) {
+  return client.post(`/alerts/events/${id}/ack`, null, { params })
+    .then(normalizeAlertEvent);
+}
+
+/** 解决告警事件 — POST /alerts/events/{id}/resolve */
+export function resolveAlertEvent(id, params = {}) {
+  return client.post(`/alerts/events/${id}/resolve`, null, { params })
+    .then(normalizeAlertEvent);
 }
 
 // ── Settings API ──

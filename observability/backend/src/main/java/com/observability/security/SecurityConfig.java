@@ -327,6 +327,8 @@ public class SecurityConfig {
                         .hasAuthority(PermissionCodes.OBS_SESSION_READ)
                         .requestMatchers(HttpMethod.GET, "/api/v1/alerts/**")
                         .hasAuthority(PermissionCodes.OBS_ALERT_READ)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/alerts/rules/sync-from-catalog", "/api/v1/alerts/evaluate")
+                        .hasAuthority(PermissionCodes.OBS_ALERT_WRITE)
                         .requestMatchers(HttpMethod.POST, "/api/v1/alerts/**")
                         .hasAuthority(PermissionCodes.OBS_ALERT_WRITE)
                         .requestMatchers(HttpMethod.PUT, "/api/v1/alerts/**")

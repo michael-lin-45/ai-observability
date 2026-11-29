@@ -12,12 +12,32 @@ import Space from 'antd/es/space';
 import Table from 'antd/es/table';
 import Tag from 'antd/es/tag';
 import Typography from 'antd/es/typography';
-import { PlusOutlined, EditOutlined, DeleteOutlined, AlertOutlined } from '@ant-design/icons';
-import { fetchAlertRules, createAlertRule, updateAlertRule, deleteAlertRule, fetchAlertEvents } from '../api/client';
+import {
+  PlusOutlined,
+  EditOutlined,
+  DeleteOutlined,
+  AlertOutlined,
+  SyncOutlined,
+  PlayCircleOutlined,
+  CheckOutlined,
+  CheckCircleOutlined,
+} from '@ant-design/icons';
+import {
+  fetchAlertRules,
+  createAlertRule,
+  updateAlertRule,
+  deleteAlertRule,
+  fetchAlertEvents,
+  syncAlertRulesFromCatalog,
+  evaluateAlertRulesNow,
+  ackAlertEvent,
+  resolveAlertEvent,
+} from '../api/client';
 import { formatBeijingTime } from '../utils/time';
 import DataSourceStatusBadge from '../components/DataSourceStatusBadge';
 import PermissionGate from '../components/PermissionGate';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
+import { useSystemScope, isQueryableScope } from '../context/SystemScopeContext';
 import { useAuth } from '../security/AuthContext';
 import { useI18n } from '../i18n/I18nProvider';
 import { localizeColumns, phrase } from '../i18n/phrases';
@@ -30,27 +50,35 @@ const ALERT_WRITE_PERMISSION = 'OBS_ALERT_WRITE';
  * AlertRulesPage — 告警规则页
  *
  * 双栏布局:
- * - 左: 告警规则表（规则名/阈值/状态/通知方式/操作按钮）
- * - 右: 告警闭环时间线（触发时间→处理动作→恢复时间）
+ * - 左: 告警规则表（规则名/来源/阈值/状态/通知方式/操作按钮）
+ * - 右: 告警闭环时间线（触发时间→系统归属→确认/解决→恢复时间）
  */
 function AlertRulesPage() {
   useI18n();
   const { hasPermission } = useAuth();
+  const scope = useSystemScope();
   const canWrite = hasPermission(ALERT_WRITE_PERMISSION);
   const [rules, setRules] = useState([]);
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [evaluating, setEvaluating] = useState(false);
+  const [eventBusyId, setEventBusyId] = useState(null);
   const [modalVisible, setModalVisible] = useState(false);
   const [editingRule, setEditingRule] = useState(null);
   const [saving, setSaving] = useState(false);
   const [form] = Form.useForm();
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+    }
     try {
+      const eventParams = scope.selectedSystemKey ? { systemKey: scope.selectedSystemKey } : {};
+      const shouldQueryEvents = isQueryableScope(scope);
       const [rulesRes, eventsRes] = await Promise.allSettled([
         fetchAlertRules(),
-        fetchAlertEvents(),
+        shouldQueryEvents ? fetchAlertEvents(eventParams) : Promise.resolve({ content: [] }),
       ]);
       if (rulesRes.status === 'fulfilled' && rulesRes.value) {
         setRules(Array.isArray(rulesRes.value) ? rulesRes.value : []);
@@ -69,7 +97,7 @@ function AlertRulesPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [scope]);
 
   useEffect(() => {
     loadData();
@@ -85,7 +113,10 @@ function AlertRulesPage() {
 
   const handleEdit = (rule) => {
     setEditingRule(rule);
-    form.setFieldsValue(rule);
+    form.setFieldsValue({
+      ...rule,
+      threshold: rule.threshold === '-' ? '' : rule.threshold,
+    });
     setModalVisible(true);
   };
 
@@ -96,6 +127,70 @@ function AlertRulesPage() {
       loadData();
     } catch (err) {
       message.error(phrase('删除失败: ') + err.message);
+    }
+  };
+
+  const handleSyncFromCatalog = async () => {
+    setSyncing(true);
+    try {
+      const result = await syncAlertRulesFromCatalog();
+      const created = result?.createdCount ?? 0;
+      const updated = result?.updatedCount ?? 0;
+      const skipped = result?.skippedCustomCount ?? 0;
+      message.success(phrase('同步完成：新增 {0} 条，更新 {1} 条，跳过自定义 {2} 条', [created, updated, skipped]));
+      await loadData({ silent: true });
+    } catch (err) {
+      message.error(phrase('同步失败: ') + err.message);
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const handleEvaluateNow = async () => {
+    setEvaluating(true);
+    try {
+      const result = await evaluateAlertRulesNow();
+      const evaluatedRules = result?.evaluatedRules ?? 0;
+      const evaluatedSystems = result?.evaluatedSystems ?? 0;
+      const fired = result?.firedEvents ?? 0;
+      const resolved = result?.resolvedEvents ?? 0;
+      message.success(
+        phrase(
+          '评估完成：已评估 {0} 条规则 / {1} 个系统，触发 {2} 条，解决 {3} 条',
+          [evaluatedRules, evaluatedSystems, fired, resolved],
+        ),
+      );
+      await loadData({ silent: true });
+    } catch (err) {
+      message.error(phrase('评估失败: ') + err.message);
+    } finally {
+      setEvaluating(false);
+    }
+  };
+
+  const handleAckEvent = async (evt) => {
+    setEventBusyId(evt.id);
+    try {
+      await ackAlertEvent(evt.id, evt.systemKey ? { systemKey: evt.systemKey } : {});
+      message.success(phrase('事件已确认'));
+      await loadData({ silent: true });
+    } catch (err) {
+      message.error(phrase('操作失败: ') + err.message);
+    } finally {
+      setEventBusyId(null);
+    }
+  };
+
+  const handleResolveEvent = async (evt) => {
+    setEventBusyId(evt.id);
+    try {
+      await resolveAlertEvent(evt.id, evt.systemKey ? { systemKey: evt.systemKey } : {});
+      message.success(phrase('事件已解决'));
+      await loadData({ silent: true });
+    } catch (err) {
+      message.error(phrase('操作失败: ') + err.message);
+    } finally {
+      setEventBusyId(null);
     }
   };
 
@@ -120,14 +215,52 @@ function AlertRulesPage() {
   };
 
   const rulesColumns = [
-    { title: phrase('规则名'), dataIndex: 'name', key: 'name', render: (t) => <span style={{ fontWeight: 500 }}>{t ? phrase(t) : phrase('未命名规则')}</span> },
-    { title: phrase('阈值'), dataIndex: 'threshold', key: 'threshold', render: (t, record) => (
-      <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 12 }}>
-        {record.dataSourceStatus === 'SLO_INACTIVE' ? phrase('SLO 未启用') : (t ?? phrase('来自字典'))}
-      </span>
-    ) },
     {
-      title: phrase('状态'), dataIndex: 'status', key: 'status', align: 'center',
+      title: phrase('规则名'),
+      dataIndex: 'name',
+      key: 'name',
+      render: (t, record) => (
+        <div>
+          <span style={{ fontWeight: 500 }}>{t ? phrase(t) : phrase('未命名规则')}</span>
+          {record.metricId && (
+            <div>
+              <code style={{ fontSize: 11, color: '#595959' }}>{record.metricId}</code>
+            </div>
+          )}
+        </div>
+      ),
+    },
+    {
+      title: phrase('来源'),
+      dataIndex: 'source',
+      key: 'source',
+      align: 'center',
+      render: (src) => {
+        const isCatalogSync = String(src || '').toUpperCase() === 'CATALOG_SYNC';
+        return (
+          <Tag color={isCatalogSync ? 'blue' : 'default'} style={{ margin: 0 }}>
+            {isCatalogSync ? phrase('字典同步') : phrase('自定义')}
+          </Tag>
+        );
+      },
+    },
+    {
+      title: phrase('阈值'),
+      dataIndex: 'threshold',
+      key: 'threshold',
+      render: (t, record) => (
+        <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 12 }}>
+          {record.dataSourceStatus === 'SLO_INACTIVE'
+            ? phrase('SLO 未启用')
+            : `${record.operator ? `${record.operator} ` : ''}${t ?? phrase('来自字典')}`}
+        </span>
+      ),
+    },
+    {
+      title: phrase('状态'),
+      dataIndex: 'status',
+      key: 'status',
+      align: 'center',
       render: (s) => {
         const meta = STATUS_MAP[s] || { color: '#8c8c8c', bg: '#f5f5f5', label: s };
         return (
@@ -140,7 +273,10 @@ function AlertRulesPage() {
     },
     { title: phrase('通知方式'), dataIndex: 'notify', key: 'notify', render: (t) => t || phrase('未配置') },
     {
-      title: phrase('操作'), key: 'actions', align: 'center', width: 120,
+      title: phrase('操作'),
+      key: 'actions',
+      align: 'center',
+      width: 100,
       render: (_, record) => {
         const deleteButton = <Button type="link" size="small" danger icon={<DeleteOutlined />} />;
         return (
@@ -180,9 +316,33 @@ function AlertRulesPage() {
         <Card
           title={phrase('告警规则')}
           extra={(
-            <PermissionGate allowed={canWrite} code={ALERT_WRITE_PERMISSION}>
-              <Button type="primary" size="small" icon={<PlusOutlined />} onClick={handleCreate}>{phrase('新增')}</Button>
-            </PermissionGate>
+            <Space wrap>
+              <PermissionGate allowed={canWrite} code={ALERT_WRITE_PERMISSION}>
+                <Button
+                  size="small"
+                  icon={<SyncOutlined spin={syncing} />}
+                  loading={syncing}
+                  onClick={handleSyncFromCatalog}
+                >
+                  {phrase('从指标字典同步')}
+                </Button>
+              </PermissionGate>
+              <PermissionGate allowed={canWrite} code={ALERT_WRITE_PERMISSION}>
+                <Button
+                  size="small"
+                  icon={<PlayCircleOutlined />}
+                  loading={evaluating}
+                  onClick={handleEvaluateNow}
+                >
+                  {phrase('立即评估')}
+                </Button>
+              </PermissionGate>
+              <PermissionGate allowed={canWrite} code={ALERT_WRITE_PERMISSION}>
+                <Button type="primary" size="small" icon={<PlusOutlined />} onClick={handleCreate}>
+                  {phrase('新增')}
+                </Button>
+              </PermissionGate>
+            </Space>
           )}
           loading={loading}
         >
@@ -200,37 +360,86 @@ function AlertRulesPage() {
         <Card title={phrase('告警闭环')} loading={loading}>
           {events.length > 0 ? (
             <div style={{ fontSize: 13 }}>
-              {events.map((evt, idx) => (
-                <div
-                  key={evt.id || idx}
-                  style={{
-                    padding: '10px 0',
-                    borderBottom: idx < events.length - 1 ? '1px solid #f0f0f0' : 'none',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <b style={{ color: alertSeverityColor(evt.severity) }}>
-                      {evt.ruleName || phrase('指标告警')}
-                    </b>
-                    <Tag color={alertStatusColor(evt.status)} style={{ margin: 0 }}>{evt.status || 'UNKNOWN'}</Tag>
-                    <span style={{ marginLeft: 'auto', color: 'rgba(0,0,0,.45)', fontSize: 11 }}>
-                      {formatBeijingTime(evt.firedAt) || '-'}
-                    </span>
+              {events.map((evt, idx) => {
+                const evtStatus = String(evt.status || 'UNKNOWN').toUpperCase();
+                const isFiring = evtStatus === 'FIRING';
+                const isAcked = evtStatus === 'ACKED';
+                const isOpen = isFiring || isAcked;
+                return (
+                  <div
+                    key={evt.id || idx}
+                    style={{
+                      padding: '10px 0',
+                      borderBottom: idx < events.length - 1 ? '1px solid #f0f0f0' : 'none',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <b style={{ color: alertSeverityColor(evt.severity) }}>
+                        {evt.ruleName || phrase('指标告警')}
+                      </b>
+                      <Tag color={alertStatusColor(evtStatus)} style={{ margin: 0 }}>{evtStatus}</Tag>
+                      {evt.systemKey && (
+                        <Tag color="geekblue" style={{ margin: 0 }}>
+                          {phrase('系统 ')}{evt.systemKey}
+                        </Tag>
+                      )}
+                      <span style={{ marginLeft: 'auto', color: 'rgba(0,0,0,.45)', fontSize: 11 }}>
+                        {formatBeijingTime(evt.firedAt) || '-'}
+                      </span>
+                    </div>
+                    <p style={{ color: 'rgba(0,0,0,.65)', margin: '6px 0' }}>{evt.message || phrase('暂无事件说明')}</p>
+                    <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', fontSize: 11 }}>
+                      <DataSourceStatusBadge
+                        status={evt.sourceStatus}
+                        value={evt.observedValue}
+                        compact
+                      />
+                      <code style={{ color: '#595959' }}>{evt.metricId || 'metric-id-unavailable'}</code>
+                      {evt.threshold != null && (
+                        <span style={{ color: 'rgba(0,0,0,.65)', fontFamily: '"JetBrains Mono", monospace' }}>
+                          {phrase('观测值 ')}{evt.observedValue ?? '-'} / {phrase('阈值 ')}{evt.threshold}
+                        </span>
+                      )}
+                      <span style={{ color: 'rgba(0,0,0,.45)' }}>
+                        {phrase('来源 ')}{evt.source || 'unknown'}{phrase(' · 样本 ')}{evt.sampleSize ?? 0}
+                      </span>
+                      {evt.resolvedAt && (
+                        <span style={{ color: '#389e0d' }}>
+                          {phrase('恢复时间 ')}{formatBeijingTime(evt.resolvedAt)}
+                        </span>
+                      )}
+                      {isOpen && evt.id != null && (
+                        <Space size={4} style={{ marginLeft: 'auto' }}>
+                          {isFiring && (
+                            <PermissionGate allowed={canWrite} code={ALERT_WRITE_PERMISSION}>
+                              <Button
+                                size="small"
+                                icon={<CheckOutlined />}
+                                loading={eventBusyId === evt.id}
+                                onClick={() => handleAckEvent(evt)}
+                              >
+                                {phrase('确认告警')}
+                              </Button>
+                            </PermissionGate>
+                          )}
+                          <PermissionGate allowed={canWrite} code={ALERT_WRITE_PERMISSION}>
+                            <Button
+                              size="small"
+                              type="primary"
+                              ghost
+                              icon={<CheckCircleOutlined />}
+                              loading={eventBusyId === evt.id}
+                              onClick={() => handleResolveEvent(evt)}
+                            >
+                              {phrase('解决告警')}
+                            </Button>
+                          </PermissionGate>
+                        </Space>
+                      )}
+                    </div>
                   </div>
-                  <p style={{ color: 'rgba(0,0,0,.65)', margin: '6px 0' }}>{evt.message || phrase('暂无事件说明')}</p>
-                  <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', fontSize: 11 }}>
-                    <DataSourceStatusBadge
-                      status={evt.sourceStatus}
-                      value={evt.observedValue}
-                      compact
-                    />
-                    <code style={{ color: '#595959' }}>{evt.metricId || 'metric-id-unavailable'}</code>
-                    <span style={{ color: 'rgba(0,0,0,.45)' }}>
-                      {phrase('来源 ')}{evt.source || 'unknown'}{phrase(' · 样本 ')}{evt.sampleSize ?? 0}
-                    </span>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           ) : (
             <Empty description={phrase('暂无告警事件')} />
@@ -252,13 +461,35 @@ function AlertRulesPage() {
           <Form.Item name="name" label={phrase('规则名称')} rules={[{ required: true, message: phrase('请输入规则名称') }]}>
             <Input placeholder={phrase('例: 首 Token P95 异常')} />
           </Form.Item>
-          <Form.Item
-            name="threshold"
-            label={phrase('阈值')}
-            extra={phrase('来自指标字典 SLO，不可在此修改')}
-          >
-            <Input disabled placeholder={phrase('SLO 未启用')} />
+          <Form.Item name="metricId" label={phrase('指标 ID')}>
+            <Input placeholder={phrase('格式示例：RUN-024')} />
           </Form.Item>
+          <Space style={{ display: 'flex' }} align="start">
+            <Form.Item name="operator" label={phrase('比较符')} initialValue=">">
+              <Select style={{ width: 110 }}>
+                <Option value=">">&gt;</Option>
+                <Option value=">=">&gt;=</Option>
+                <Option value="<">&lt;</Option>
+                <Option value="<=">&lt;=</Option>
+              </Select>
+            </Form.Item>
+            <Form.Item
+              name="threshold"
+              label={phrase('阈值')}
+              extra={editingRule?.source === 'CATALOG_SYNC'
+                ? phrase('编辑字典同步规则后将转为自定义规则，后续同步不会覆盖')
+                : phrase('留空时自动匹配指标字典 SLO')}
+            >
+              <Input placeholder={phrase('SLO 未启用')} />
+            </Form.Item>
+            <Form.Item name="severity" label={phrase('严重级别')} initialValue="WARNING">
+              <Select style={{ width: 120 }}>
+                <Option value="CRITICAL">{phrase('严重')}</Option>
+                <Option value="WARNING">{phrase('预警')}</Option>
+                <Option value="INFO">{phrase('信息')}</Option>
+              </Select>
+            </Form.Item>
+          </Space>
           <Form.Item name="status" label={phrase('状态')} initialValue="active">
             <Select>
               <Option value="active">{phrase('启用')}</Option>

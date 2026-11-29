@@ -6,4 +6,8 @@ import java.time.Instant;
 @FunctionalInterface
 public interface RuleEvaluationPort {
     RuleEvaluationResult evaluate(AlertRuleDefinition rule, Instant at);
+
+    default RuleEvaluationResult evaluate(AlertRuleDefinition rule, String systemKey, Instant at) {
+        return evaluate(rule, at);
+    }
 }

@@ -14,7 +14,8 @@ import java.time.Instant;
  */
 @Entity
 @Table(name = "alert_events", indexes = {
-    @Index(name = "idx_ae_time", columnList = "triggeredAt")
+    @Index(name = "idx_ae_time", columnList = "triggeredAt"),
+    @Index(name = "idx_ae_system_time", columnList = "system_key,triggered_at")
 })
 @Data
 @NoArgsConstructor
@@ -31,6 +32,10 @@ public class AlertEvent {
 
     @Column(name = "rule_name", length = 128)
     private String ruleName;
+
+    /** Registered system key that produced this alert event. */
+    @Column(name = "system_key", length = 64)
+    private String systemKey;
 
     /** One lifecycle fingerprint; unique persistence prevents duplicate FIRING events. */
     @Column(length = 64, unique = true)
@@ -61,6 +66,10 @@ public class AlertEvent {
 
     @Column(name = "observed_value")
     private Double observedValue;
+
+    /** Effective rule threshold snapshot at evaluation time. */
+    @Column(columnDefinition = "DOUBLE")
+    private Double threshold;
 
     @Column(name = "sample_size")
     private Long sampleSize;

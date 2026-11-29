@@ -35,4 +35,9 @@ public class SqlRuleEvaluationAdapter implements RuleEvaluationPort {
     public RuleEvaluationResult evaluate(AlertRuleDefinition rule, Instant at) {
         return MetricRuleEvaluationSupport.evaluate(catalog, queryPort, rule, at, "sql", systemDirectory);
     }
+
+    @Override
+    public RuleEvaluationResult evaluate(AlertRuleDefinition rule, String systemKey, Instant at) {
+        return MetricRuleEvaluationSupport.evaluateForSystem(catalog, queryPort, rule, systemKey, at, "sql");
+    }
 }

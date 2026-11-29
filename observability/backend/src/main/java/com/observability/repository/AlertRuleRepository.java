@@ -28,4 +28,6 @@ public interface AlertRuleRepository extends JpaRepository<AlertRule, Long> {
     List<AlertRule> findByMetricName(String metricName);
 
     boolean existsByMetricIdAndEnabledTrue(String metricId);
+
+    List<AlertRule> findByCatalogMetricId(String catalogMetricId);
 }

@@ -3,6 +3,8 @@ package com.observability.controller;
 import com.observability.dto.ApiResponse;
 import com.observability.model.AlertEvent;
 import com.observability.model.AlertRule;
+import com.observability.service.AlertCatalogSyncService;
+import com.observability.service.AlertEngineService;
 import com.observability.service.AlertService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
@@ -15,11 +17,16 @@ import java.util.Map;
 /**
  * 告警控制器
  *
- * GET    /api/v1/alerts/rules       — 规则列表
- * POST   /api/v1/alerts/rules       — 创建规则
- * PUT    /api/v1/alerts/rules/{id}  — 更新规则
- * DELETE /api/v1/alerts/rules/{id}  — 删除规则
- * GET    /api/v1/alerts/events      — 事件列表
+ * GET    /api/v1/alerts/rules                  — 规则列表
+ * POST   /api/v1/alerts/rules                  — 创建规则
+ * PUT    /api/v1/alerts/rules/{id}             — 更新规则
+ * DELETE /api/v1/alerts/rules/{id}             — 删除规则
+ * POST   /api/v1/alerts/rules/sync-from-catalog — 从指标字典同步受管规则
+ * POST   /api/v1/alerts/evaluate               — 立即执行一次全系统告警评估
+ * GET    /api/v1/alerts/events                 — 事件列表（按已授权系统范围过滤）
+ * GET    /api/v1/alerts/events/{id}            — 事件详情
+ * POST   /api/v1/alerts/events/{id}/ack        — 人工确认事件
+ * POST   /api/v1/alerts/events/{id}/resolve    — 手动解决事件
  */
 @RestController
 @RequestMapping("/api/v1/alerts")
@@ -27,6 +34,8 @@ public class AlertController {
 
     private final AlertService alertService;
     @org.springframework.beans.factory.annotation.Autowired private com.observability.security.SystemScopeService systemScopeService;
+    @org.springframework.beans.factory.annotation.Autowired(required = false) private AlertCatalogSyncService alertCatalogSyncService;
+    @org.springframework.beans.factory.annotation.Autowired(required = false) private AlertEngineService alertEngineService;
 
     public AlertController(AlertService alertService) {
         this.alertService = alertService;
@@ -102,6 +111,34 @@ public class AlertController {
         }
     }
 
+    /** 从已发布指标字典幂等同步受管告警规则（不覆盖手工自定义规则） */
+    @PostMapping("/rules/sync-from-catalog")
+    @PreAuthorize("hasAuthority('OBS_ALERT_WRITE')")
+    public ApiResponse<AlertCatalogSyncService.SyncResult> syncFromCatalog() {
+        if (alertCatalogSyncService == null) {
+            return ApiResponse.error(503, "Alert catalog sync service unavailable");
+        }
+        try {
+            return ApiResponse.ok(alertCatalogSyncService.syncFromCatalog(), "Alert rules synced from catalog");
+        } catch (Exception e) {
+            return ApiResponse.error(500, "Failed to sync alert rules from catalog: " + e.getMessage());
+        }
+    }
+
+    /** 手动触发一次全已注册系统的立即评估 */
+    @PostMapping("/evaluate")
+    @PreAuthorize("hasAuthority('OBS_ALERT_WRITE')")
+    public ApiResponse<AlertEngineService.EvaluationSummary> evaluateNow() {
+        if (alertEngineService == null) {
+            return ApiResponse.error(503, "Alert evaluation engine unavailable");
+        }
+        try {
+            return ApiResponse.ok(alertEngineService.evaluateRulesNow(), "Alert evaluation completed");
+        } catch (Exception e) {
+            return ApiResponse.error(500, "Failed to evaluate alert rules: " + e.getMessage());
+        }
+    }
+
     /** Detached configuration only: never clear evaluation state on the managed entity. */
     private AlertRule configurationView(AlertRule entity) {
         AlertRule view=new AlertRule();
@@ -130,27 +167,59 @@ public class AlertController {
             @RequestParam(required = false, defaultValue = "20") int size,
             @RequestParam(required=false) String systemKey,
             @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
-        var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
-        return com.observability.security.ScopedReadResponse.unavailable(scope,"ALERT_EVENT_HAS_NO_SYSTEM_ATTRIBUTION","scoped alert event projection required");
+        var scope = com.observability.security.ScopedReadResponse.scope(systemScopeService, systemKey, principal);
+        Map<String, Object> events = alertService.listEvents(
+                scope.readableSystemKeys(), ruleId, status, from, to, page, size);
+        return com.observability.security.ScopedReadResponse.withScope(ApiResponse.ok(events), scope);
     }
 
     /** 告警事件详情 */
     @GetMapping("/events/{id}")
     @PreAuthorize("hasAuthority('OBS_ALERT_READ')")
-    public ApiResponse<AlertEvent> getEvent(@PathVariable Long id,
+    public ApiResponse<Map<String, Object>> getEvent(@PathVariable Long id,
             @RequestParam(required=false) String systemKey,
             @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
-        var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
-        return com.observability.security.ScopedReadResponse.unavailable(scope,"ALERT_EVENT_HAS_NO_SYSTEM_ATTRIBUTION","scoped alert event projection required");
+        var scope = com.observability.security.ScopedReadResponse.scope(systemScopeService, systemKey, principal);
+        AlertEvent event = alertService.getEvent(id);
+        if (event == null || event.getSystemKey() == null
+                || !scope.readableSystemKeys().contains(event.getSystemKey())) {
+            return ApiResponse.error(404, "Alert event not found: " + id);
+        }
+        return com.observability.security.ScopedReadResponse.withScope(
+                ApiResponse.ok(alertService.toEventVO(event)), scope);
     }
 
     /** T-B 状态机：人工确认事件（FIRING/ACKED → ACKED） */
     @PostMapping("/events/{id}/ack")
     @PreAuthorize("hasAuthority('OBS_ALERT_WRITE')")
-    public ApiResponse<AlertEvent> ackEvent(@PathVariable Long id,
+    public ApiResponse<Map<String, Object>> ackEvent(@PathVariable Long id,
             @RequestParam(required=false) String systemKey,
             @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
-        var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
-        return com.observability.security.ScopedReadResponse.unavailable(scope,"ALERT_EVENT_HAS_NO_SYSTEM_ATTRIBUTION","scoped alert event projection required");
+        var scope = com.observability.security.ScopedReadResponse.scope(systemScopeService, systemKey, principal);
+        AlertEvent existing = alertService.getEvent(id);
+        if (existing == null || existing.getSystemKey() == null
+                || !scope.readableSystemKeys().contains(existing.getSystemKey())) {
+            return ApiResponse.error(404, "Alert event not found: " + id);
+        }
+        AlertEvent acked = alertService.ackEvent(id);
+        return com.observability.security.ScopedReadResponse.withScope(
+                ApiResponse.ok(alertService.toEventVO(acked), "Alert event acknowledged"), scope);
+    }
+
+    /** 状态机：手动解决事件（FIRING/ACKED → RESOLVED） */
+    @PostMapping("/events/{id}/resolve")
+    @PreAuthorize("hasAuthority('OBS_ALERT_WRITE')")
+    public ApiResponse<Map<String, Object>> resolveEvent(@PathVariable Long id,
+            @RequestParam(required=false) String systemKey,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
+        var scope = com.observability.security.ScopedReadResponse.scope(systemScopeService, systemKey, principal);
+        AlertEvent existing = alertService.getEvent(id);
+        if (existing == null || existing.getSystemKey() == null
+                || !scope.readableSystemKeys().contains(existing.getSystemKey())) {
+            return ApiResponse.error(404, "Alert event not found: " + id);
+        }
+        AlertEvent resolved = alertService.resolveEvent(id);
+        return com.observability.security.ScopedReadResponse.withScope(
+                ApiResponse.ok(alertService.toEventVO(resolved), "Alert event resolved"), scope);
     }
 }

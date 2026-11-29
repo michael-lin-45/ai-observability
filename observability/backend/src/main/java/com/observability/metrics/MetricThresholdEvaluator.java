@@ -81,6 +81,16 @@ public class MetricThresholdEvaluator {
         return new Target(true, direction, warning, risk, inclusive);
     }
 
+    public static Direction resolveDirection(
+            String rawDirection,
+            BackendMetricCatalog.ThresholdOperator operator) {
+        return direction(rawDirection, operator);
+    }
+
+    public static Double parseThresholdNumber(String raw) {
+        return number(raw);
+    }
+
     private static Direction direction(
             String rawDirection,
             BackendMetricCatalog.ThresholdOperator operator) {

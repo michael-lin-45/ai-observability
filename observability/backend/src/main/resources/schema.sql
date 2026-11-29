@@ -446,6 +446,8 @@ ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS labels_json VARCHAR(1024);
 ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS data_source_status VARCHAR(32) DEFAULT 'AVAILABLE';
 ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS rule_version INT DEFAULT 1;
 ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS breach_started_at TIMESTAMP;
+ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS source VARCHAR(32) DEFAULT 'CUSTOM';
+ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS catalog_metric_id VARCHAR(32);
 
 ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS notified_channels VARCHAR(128);
 ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS notify_result VARCHAR(64);
@@ -454,12 +456,15 @@ ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS fingerprint VARCHAR(64);
 ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS metric_id VARCHAR(32);
 ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS rule_version INT;
 ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS observed_value DOUBLE;
+ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS threshold DOUBLE;
+ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS system_key VARCHAR(64);
 ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS sample_size BIGINT;
 ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS evidence_window_start TIMESTAMP;
 ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS evidence_window_end TIMESTAMP;
 ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS source_status VARCHAR(32);
 ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS evidence_source VARCHAR(64);
 CREATE UNIQUE INDEX IF NOT EXISTS uk_alert_event_fingerprint ON alert_events(fingerprint);
+CREATE INDEX IF NOT EXISTS idx_ae_system_time ON alert_events(system_key, triggered_at);
 
 -- T-M P20 提示词版本化（§3.4①）
 CREATE TABLE IF NOT EXISTS prompt_versions (

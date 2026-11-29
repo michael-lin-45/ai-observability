@@ -36,4 +36,10 @@ public class PrometheusRuleEvaluationAdapter implements RuleEvaluationPort {
         return MetricRuleEvaluationSupport.evaluate(
                 catalog, queryPort, rule, at, "prometheus", systemDirectory);
     }
+
+    @Override
+    public RuleEvaluationResult evaluate(AlertRuleDefinition rule, String systemKey, Instant at) {
+        return MetricRuleEvaluationSupport.evaluateForSystem(
+                catalog, queryPort, rule, systemKey, at, "prometheus");
+    }
 }

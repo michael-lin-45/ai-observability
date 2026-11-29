@@ -1,0 +1,264 @@
+package com.observability.service;
+
+import com.observability.metrics.BackendMetricCatalog;
+import com.observability.metrics.MetricThresholdEvaluator;
+import com.observability.model.AlertRule;
+import com.observability.repository.AlertRuleRepository;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * Idempotent synchronization from published {@link BackendMetricCatalog} SLO definitions
+ * to managed {@link AlertRule} rows, while strictly preserving user-created or manually
+ * overridden custom rules.
+ */
+@Slf4j
+@Service
+public class AlertCatalogSyncService {
+
+    public static final String SOURCE_CATALOG_SYNC = "CATALOG_SYNC";
+    public static final String SOURCE_CUSTOM = "CUSTOM";
+
+    private final BackendMetricCatalog catalog;
+    private final AlertRuleRepository alertRuleRepository;
+
+    public AlertCatalogSyncService(BackendMetricCatalog catalog,
+                                   AlertRuleRepository alertRuleRepository) {
+        this.catalog = catalog;
+        this.alertRuleRepository = alertRuleRepository;
+    }
+
+    public record SyncResult(
+            String catalogVersion,
+            int totalAlertableMetrics,
+            int createdCount,
+            int updatedCount,
+            int unchangedCount,
+            int skippedCustomCount,
+            int deactivatedCount,
+            List<String> syncedMetricIds) {
+    }
+
+    @Transactional
+    public SyncResult syncFromCatalog() {
+        List<BackendMetricCatalog.MetricCatalogEntry> entries = catalog.listCatalog();
+        List<AlertRule> existingRules = alertRuleRepository.findAll();
+
+        Map<String, List<AlertRule>> byCatalogMetricId = new LinkedHashMap<>();
+        for (AlertRule rule : existingRules) {
+            if (rule.getCatalogMetricId() != null && !rule.getCatalogMetricId().isBlank()) {
+                byCatalogMetricId.computeIfAbsent(rule.getCatalogMetricId(), k -> new ArrayList<>())
+                        .add(rule);
+            }
+        }
+
+        int totalAlertable = 0;
+        int created = 0;
+        int updated = 0;
+        int unchanged = 0;
+        int skippedCustom = 0;
+        int deactivated = 0;
+        Set<String> activeCatalogMetricIds = new LinkedHashSet<>();
+        List<String> syncedMetricIds = new ArrayList<>();
+
+        for (BackendMetricCatalog.MetricCatalogEntry entry : entries) {
+            CatalogRuleSpec spec = toRuleSpec(entry);
+            if (spec == null) {
+                continue;
+            }
+            totalAlertable++;
+            activeCatalogMetricIds.add(spec.metricId());
+
+            List<AlertRule> matching = byCatalogMetricId.getOrDefault(spec.metricId(), List.of());
+            boolean hasCustomOverride = matching.stream()
+                    .anyMatch(rule -> !SOURCE_CATALOG_SYNC.equalsIgnoreCase(rule.getSource()));
+            if (hasCustomOverride) {
+                skippedCustom++;
+                continue;
+            }
+
+            AlertRule managed = matching.stream()
+                    .filter(rule -> SOURCE_CATALOG_SYNC.equalsIgnoreCase(rule.getSource()))
+                    .findFirst()
+                    .orElse(null);
+
+            if (managed == null) {
+                AlertRule createdRule = AlertRule.builder()
+                        .ruleName(spec.ruleName())
+                        .metricId(spec.metricId())
+                        .metricName(spec.metricName())
+                        .catalogMetricId(spec.metricId())
+                        .source(SOURCE_CATALOG_SYNC)
+                        .aggregation(spec.aggregation())
+                        .window("5m")
+                        .threshold(spec.threshold())
+                        .operator(spec.operator())
+                        .durationSeconds(0)
+                        .severity(spec.severity())
+                        .enabled(true)
+                        .notifyChannels("log-only")
+                        .dataSourceStatus("AVAILABLE")
+                        .evaluationInterval(30)
+                        .version(1)
+                        .build();
+                alertRuleRepository.save(createdRule);
+                created++;
+                syncedMetricIds.add(spec.metricId());
+            } else if (applyCatalogSpec(managed, spec)) {
+                managed.setVersion(Math.max(1, managed.getVersion() == null ? 1 : managed.getVersion()) + 1);
+                managed.setBreachStartedAt(null);
+                alertRuleRepository.save(managed);
+                updated++;
+                syncedMetricIds.add(spec.metricId());
+            } else {
+                unchanged++;
+                syncedMetricIds.add(spec.metricId());
+            }
+        }
+
+        for (AlertRule rule : existingRules) {
+            if (SOURCE_CATALOG_SYNC.equalsIgnoreCase(rule.getSource())
+                    && rule.getCatalogMetricId() != null
+                    && !activeCatalogMetricIds.contains(rule.getCatalogMetricId())
+                    && (Boolean.TRUE.equals(rule.getEnabled())
+                        || !"SLO_INACTIVE".equals(rule.getDataSourceStatus()))) {
+                rule.setEnabled(false);
+                rule.setDataSourceStatus("SLO_INACTIVE");
+                alertRuleRepository.save(rule);
+                deactivated++;
+            }
+        }
+
+        log.info("[AlertCatalogSync] version={} alertable={} created={} updated={} unchanged={} skippedCustom={} deactivated={}",
+                catalog.catalogVersion(), totalAlertable, created, updated, unchanged, skippedCustom, deactivated);
+
+        return new SyncResult(
+                catalog.catalogVersion(),
+                totalAlertable,
+                created,
+                updated,
+                unchanged,
+                skippedCustom,
+                deactivated,
+                List.copyOf(syncedMetricIds));
+    }
+
+    static CatalogRuleSpec toRuleSpec(BackendMetricCatalog.MetricCatalogEntry entry) {
+        if (entry == null || entry.metricId() == null || entry.metricId().isBlank()) {
+            return null;
+        }
+        if (entry.status() == BackendMetricCatalog.ImplementationStatus.WAITING_EXTERNAL) {
+            return null;
+        }
+        String rawDirection = entry.direction() == null ? "" : entry.direction().trim();
+        if (rawDirection.contains("仅观察") || rawDirection.contains("目标区间")) {
+            return null;
+        }
+        MetricThresholdEvaluator.Direction direction = MetricThresholdEvaluator.resolveDirection(
+                rawDirection, entry.thresholdOperator());
+        if (direction == MetricThresholdEvaluator.Direction.UNKNOWN) {
+            return null;
+        }
+        Double warning = MetricThresholdEvaluator.parseThresholdNumber(entry.warningThreshold());
+        Double risk = MetricThresholdEvaluator.parseThresholdNumber(entry.riskThreshold());
+        if (warning == null && risk == null) {
+            return null;
+        }
+        if (entry.targetStatus() == BackendMetricCatalog.TargetStatus.UNSET) {
+            return null;
+        }
+
+        double threshold = warning != null ? warning : risk;
+        String severity = warning != null ? "WARNING" : "CRITICAL";
+        String operator = direction == MetricThresholdEvaluator.Direction.HIGH_BAD ? ">" : "<";
+        String aggregation = resolveAggregation(entry);
+        String ruleName = truncate(firstNonBlank(entry.displayName(), entry.metricId()), 128);
+        String metricName = truncate(firstNonBlank(entry.canonicalName(), entry.metricId()), 128);
+        return new CatalogRuleSpec(entry.metricId(), ruleName, metricName, aggregation, threshold, operator, severity);
+    }
+
+    private static boolean applyCatalogSpec(AlertRule existing, CatalogRuleSpec spec) {
+        boolean changed = false;
+        if (!Objects.equals(existing.getRuleName(), spec.ruleName())) {
+            existing.setRuleName(spec.ruleName());
+            changed = true;
+        }
+        if (!Objects.equals(existing.getMetricId(), spec.metricId())) {
+            existing.setMetricId(spec.metricId());
+            changed = true;
+        }
+        if (!Objects.equals(existing.getMetricName(), spec.metricName())) {
+            existing.setMetricName(spec.metricName());
+            changed = true;
+        }
+        if (!Objects.equals(existing.getAggregation(), spec.aggregation())) {
+            existing.setAggregation(spec.aggregation());
+            changed = true;
+        }
+        if (!Objects.equals(existing.getThreshold(), spec.threshold())) {
+            existing.setThreshold(spec.threshold());
+            changed = true;
+        }
+        if (!Objects.equals(existing.getOperator(), spec.operator())) {
+            existing.setOperator(spec.operator());
+            changed = true;
+        }
+        if (!Objects.equals(existing.getSeverity(), spec.severity())) {
+            existing.setSeverity(spec.severity());
+            changed = true;
+        }
+        if (!"AVAILABLE".equals(existing.getDataSourceStatus())) {
+            existing.setDataSourceStatus("AVAILABLE");
+            changed = true;
+        }
+        return changed;
+    }
+
+    private static String resolveAggregation(BackendMetricCatalog.MetricCatalogEntry entry) {
+        String agg = entry.aggregation() == null ? "" : entry.aggregation().toUpperCase(Locale.ROOT);
+        if (agg.contains("P95") || (entry.percentiles() != null && entry.percentiles().contains(0.95d))) {
+            return "P95";
+        }
+        if (agg.contains("P99")) {
+            return "P99";
+        }
+        if (agg.contains("P50")) {
+            return "P50";
+        }
+        if ("SUM".equals(agg)) {
+            return "SUM";
+        }
+        if ("COUNT".equals(agg)) {
+            return "COUNT";
+        }
+        return "LAST_VALUE";
+    }
+
+    private static String firstNonBlank(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value.trim();
+    }
+
+    private static String truncate(String value, int maxLen) {
+        return value.length() <= maxLen ? value : value.substring(0, maxLen);
+    }
+
+    record CatalogRuleSpec(
+            String metricId,
+            String ruleName,
+            String metricName,
+            String aggregation,
+            double threshold,
+            String operator,
+            String severity) {
+    }
+}

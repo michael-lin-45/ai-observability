@@ -55,12 +55,17 @@ public class AlertService {
     @Transactional
     public AlertRule createRule(AlertRule rule) {
         if (rule.getEnabled() == null) rule.setEnabled(true);
-        if (rule.getSeverity() == null) rule.setSeverity("WARNING");
-        if (rule.getAggregation() == null) rule.setAggregation("LAST_VALUE");
-        if (rule.getWindow() == null) rule.setWindow("5m");
+        if (rule.getSeverity() == null || rule.getSeverity().isBlank()) rule.setSeverity("WARNING");
+        if (rule.getAggregation() == null || rule.getAggregation().isBlank()) rule.setAggregation("LAST_VALUE");
+        if (rule.getWindow() == null || rule.getWindow().isBlank()) rule.setWindow("5m");
         if (rule.getDurationSeconds() == null) rule.setDurationSeconds(0);
         if (rule.getVersion() == null) rule.setVersion(1);
-        bindCatalogThreshold(rule, rule.getSeverity());
+        rule.setSource(AlertCatalogSyncService.SOURCE_CUSTOM);
+        if (rule.getThreshold() == null || rule.getOperator() == null || rule.getOperator().isBlank()) {
+            bindCatalogThreshold(rule, rule.getSeverity());
+        } else if (rule.getDataSourceStatus() == null || rule.getDataSourceStatus().isBlank()) {
+            rule.setDataSourceStatus("AVAILABLE");
+        }
         log.info("[Alert] Creating rule: {}", rule.getRuleName());
         return overlayCatalogThreshold(alertRuleRepository.save(rule));
     }
@@ -77,15 +82,22 @@ public class AlertService {
         if (update.getScopeJson() != null) existing.setScopeJson(update.getScopeJson());
         if (update.getAggregation() != null) existing.setAggregation(update.getAggregation());
         if (update.getWindow() != null) existing.setWindow(update.getWindow());
+        if (update.getThreshold() != null) existing.setThreshold(update.getThreshold());
+        if (update.getOperator() != null && !update.getOperator().isBlank()) existing.setOperator(update.getOperator());
         if (update.getDurationSeconds() != null) existing.setDurationSeconds(update.getDurationSeconds());
         if (update.getSeverity() != null) existing.setSeverity(update.getSeverity());
         if (update.getEnabled() != null) existing.setEnabled(update.getEnabled());
         if (update.getNotifyChannels() != null) existing.setNotifyChannels(update.getNotifyChannels());
         if (update.getLabelsJson() != null) existing.setLabelsJson(update.getLabelsJson());
         if (update.getEvaluationInterval() != null) existing.setEvaluationInterval(update.getEvaluationInterval());
+        existing.setSource(AlertCatalogSyncService.SOURCE_CUSTOM);
         existing.setVersion(Math.max(1, existing.getVersion() == null ? 1 : existing.getVersion()) + 1);
         existing.setBreachStartedAt(null);
-        bindCatalogThreshold(existing, existing.getSeverity());
+        if (existing.getThreshold() == null || existing.getOperator() == null || existing.getOperator().isBlank()) {
+            bindCatalogThreshold(existing, existing.getSeverity());
+        } else if (existing.getDataSourceStatus() == null || "SLO_INACTIVE".equals(existing.getDataSourceStatus())) {
+            existing.setDataSourceStatus("AVAILABLE");
+        }
 
         log.info("[Alert] Updating rule id={}: {}", id, existing.getRuleName());
         return overlayCatalogThreshold(alertRuleRepository.save(existing));
@@ -101,9 +113,28 @@ public class AlertService {
     public AlertEvent ackEvent(Long id) {
         AlertEvent event = alertEventRepository.findById(id).orElse(null);
         if (event == null) return null;
-        event.setStatus("ACKED");
-        log.info("[Alert] Event id={} acknowledged", id);
-        return alertEventRepository.save(event);
+        if (!"RESOLVED".equalsIgnoreCase(event.getStatus())) {
+            event.setStatus("ACKED");
+            log.info("[Alert] Event id={} acknowledged", id);
+            return alertEventRepository.save(event);
+        }
+        return event;
+    }
+
+    /** 手动解决告警事件（状态机 FIRING/ACKED → RESOLVED） */
+    @Transactional
+    public AlertEvent resolveEvent(Long id) {
+        AlertEvent event = alertEventRepository.findById(id).orElse(null);
+        if (event == null) return null;
+        if (!"RESOLVED".equalsIgnoreCase(event.getStatus())) {
+            event.setStatus("RESOLVED");
+            if (event.getResolvedAt() == null) {
+                event.setResolvedAt(Instant.now());
+            }
+            log.info("[Alert] Event id={} resolved", id);
+            return alertEventRepository.save(event);
+        }
+        return event;
     }
 
     /** 删除规则 */
@@ -116,6 +147,42 @@ public class AlertService {
     }
 
     // ==================== 事件查询 ====================
+
+    /**
+     * 查询告警事件（按已授权系统范围分页 + 筛选）
+     */
+    public Map<String, Object> listEvents(Collection<String> systemKeys, Long ruleId, String status,
+                                          Instant from, Instant to, int page, int size) {
+        if (systemKeys == null || systemKeys.isEmpty()) {
+            return Map.of(
+                    "content", List.of(),
+                    "totalElements", 0L,
+                    "totalPages", 0,
+                    "number", Math.max(0, page)
+            );
+        }
+        if (from == null) from = Instant.now().minusSeconds(86400);
+        if (to == null) to = Instant.now();
+        if (size <= 0) size = 20;
+        if (size > 200) size = 200;
+        if (page < 0) page = 0;
+
+        PageRequest pageable = PageRequest.of(page, size);
+        String normalizedStatus = (status == null || status.isBlank()) ? null : status.trim();
+        Page<AlertEvent> result = alertEventRepository.findScopedEvents(
+                systemKeys, ruleId, normalizedStatus, from, to, pageable);
+
+        List<Map<String, Object>> content = result.getContent().stream()
+                .map(this::toEventVO)
+                .toList();
+
+        return Map.of(
+                "content", content,
+                "totalElements", result.getTotalElements(),
+                "totalPages", result.getTotalPages(),
+                "number", page
+        );
+    }
 
     /**
      * 查询告警事件（分页 + 筛选）
@@ -154,11 +221,12 @@ public class AlertService {
         );
     }
 
-    private Map<String, Object> toEventVO(AlertEvent event) {
+    public Map<String, Object> toEventVO(AlertEvent event) {
         Map<String, Object> vo = new LinkedHashMap<>();
         vo.put("id", event.getId());
         vo.put("ruleId", event.getRuleId());
         vo.put("ruleName", event.getRuleName());
+        vo.put("systemKey", event.getSystemKey());
         vo.put("fingerprint", event.getFingerprint());
         vo.put("metricId", event.getMetricId());
         vo.put("ruleVersion", event.getRuleVersion());
@@ -168,6 +236,7 @@ public class AlertService {
         vo.put("resolvedAt", event.getResolvedAt() != null ? event.getResolvedAt().toString() : null);
         vo.put("message", event.getMessage());
         vo.put("observedValue", event.getObservedValue());
+        vo.put("threshold", event.getThreshold());
         vo.put("sampleSize", event.getSampleSize());
         vo.put("evidenceWindowStart", event.getEvidenceWindowStart() != null
                 ? event.getEvidenceWindowStart().toString() : null);
@@ -183,6 +252,12 @@ public class AlertService {
     }
 
     private AlertRule overlayCatalogThreshold(AlertRule rule) {
+        if (AlertCatalogSyncService.SOURCE_CUSTOM.equalsIgnoreCase(rule.getSource())
+                && rule.getThreshold() != null
+                && rule.getOperator() != null
+                && !rule.getOperator().isBlank()) {
+            return rule;
+        }
         bindCatalogThreshold(rule, rule.getSeverity());
         return rule;
     }

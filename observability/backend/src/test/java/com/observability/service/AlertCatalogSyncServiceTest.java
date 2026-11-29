@@ -1,0 +1,129 @@
+package com.observability.service;
+
+import com.observability.metrics.BackendMetricCatalog;
+import com.observability.metrics.MetricThresholdEvaluator;
+import com.observability.model.AlertRule;
+import com.observability.repository.AlertEventRepository;
+import com.observability.repository.AlertRuleRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@DataJpaTest(showSql = false, properties = {
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.jpa.show-sql=false",
+        "logging.level.org.hibernate.SQL=OFF"
+})
+class AlertCatalogSyncServiceTest {
+
+    @Autowired
+    private AlertRuleRepository ruleRepository;
+
+    @Autowired
+    private AlertEventRepository eventRepository;
+
+    private BackendMetricCatalog catalog;
+    private AlertCatalogSyncService syncService;
+    private AlertService alertService;
+
+    @BeforeEach
+    void setUp() {
+        catalog = new BackendMetricCatalog();
+        syncService = new AlertCatalogSyncService(catalog, ruleRepository);
+        alertService = new AlertService(ruleRepository, eventRepository, catalog, new MetricThresholdEvaluator());
+    }
+
+    @Test
+    void syncFromCatalogCreatesManagedRulesIdempotentlyAndExcludesExternalOrObservationMetrics() {
+        AlertCatalogSyncService.SyncResult first = syncService.syncFromCatalog();
+
+        assertThat(first.totalAlertableMetrics()).isGreaterThanOrEqualTo(14);
+        assertThat(first.createdCount()).isEqualTo(first.totalAlertableMetrics());
+        assertThat(first.updatedCount()).isZero();
+        assertThat(first.skippedCustomCount()).isZero();
+
+        List<AlertRule> rules = ruleRepository.findAll();
+        assertThat(rules).isNotEmpty();
+        assertThat(rules).allSatisfy(rule -> {
+            assertThat(rule.getSource()).isEqualTo(AlertCatalogSyncService.SOURCE_CATALOG_SYNC);
+            assertThat(rule.getCatalogMetricId()).isEqualTo(rule.getMetricId());
+        });
+
+        // ↓越低越好 uses >, ↑越高越好 uses <
+        AlertRule run003 = rules.stream()
+                .filter(r -> "RUN-003".equals(r.getCatalogMetricId()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(run003.getOperator()).isEqualTo(">");
+        assertThat(run003.getThreshold()).isEqualTo(5000.0);
+        assertThat(run003.getAggregation()).isEqualTo("P95");
+        assertThat(run003.getSeverity()).isEqualTo("WARNING");
+
+        AlertRule agt002 = rules.stream()
+                .filter(r -> "AGT-002".equals(r.getCatalogMetricId()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(agt002.getOperator()).isEqualTo("<");
+        assertThat(agt002.getThreshold()).isEqualTo(0.97);
+
+        // WAITING_EXTERNAL (GOV-008 / QLT-020), observation-only (BUS-018 / REL-016), and target-range (RUN-017) must be excluded
+        assertThat(rules).extracting(AlertRule::getMetricId)
+                .doesNotContain("GOV-008", "GOV-010", "QLT-020", "BUS-018", "REL-016", "RUN-017", "BUS-009");
+
+        // Second sync must be strictly idempotent
+        AlertCatalogSyncService.SyncResult second = syncService.syncFromCatalog();
+        assertThat(second.createdCount()).isZero();
+        assertThat(second.updatedCount()).isZero();
+        assertThat(second.unchangedCount()).isEqualTo(first.totalAlertableMetrics());
+        assertThat(ruleRepository.count()).isEqualTo(first.createdCount());
+    }
+
+    @Test
+    void syncNeverOverwritesCustomRulesOrManuallyEditedCatalogRules() {
+        AlertRule custom = alertService.createRule(AlertRule.builder()
+                .ruleName("用户自定义延迟规则")
+                .metricId("RUN-003")
+                .operator(">")
+                .threshold(1234.0)
+                .severity("CRITICAL")
+                .notifyChannels("dingtalk")
+                .build());
+        assertThat(custom.getSource()).isEqualTo(AlertCatalogSyncService.SOURCE_CUSTOM);
+
+        syncService.syncFromCatalog();
+
+        // User-created custom rule remains untouched
+        AlertRule reloadedCustom = ruleRepository.findById(custom.getId()).orElseThrow();
+        assertThat(reloadedCustom.getSource()).isEqualTo(AlertCatalogSyncService.SOURCE_CUSTOM);
+        assertThat(reloadedCustom.getThreshold()).isEqualTo(1234.0);
+        assertThat(reloadedCustom.getRuleName()).isEqualTo("用户自定义延迟规则");
+
+        // Now manually edit the catalog-synced rule for RUN-001 -> switches to CUSTOM override
+        AlertRule syncedRun001 = ruleRepository.findByCatalogMetricId("RUN-001").stream()
+                .findFirst()
+                .orElseThrow();
+        AlertRule edited = alertService.updateRule(syncedRun001.getId(), AlertRule.builder()
+                .ruleName("手工调优 RUN-001")
+                .threshold(4200.0)
+                .operator(">")
+                .build());
+        assertThat(edited.getSource()).isEqualTo(AlertCatalogSyncService.SOURCE_CUSTOM);
+        assertThat(edited.getCatalogMetricId()).isEqualTo("RUN-001");
+
+        // Next sync skips the manually overridden RUN-001 rule without overwriting or duplicating it
+        AlertCatalogSyncService.SyncResult resync = syncService.syncFromCatalog();
+        assertThat(resync.skippedCustomCount()).isEqualTo(1);
+        assertThat(resync.createdCount()).isZero();
+
+        List<AlertRule> run001Rules = ruleRepository.findByCatalogMetricId("RUN-001");
+        assertThat(run001Rules).hasSize(1);
+        assertThat(run001Rules.get(0).getRuleName()).isEqualTo("手工调优 RUN-001");
+        assertThat(run001Rules.get(0).getThreshold()).isEqualTo(4200.0);
+        assertThat(run001Rules.get(0).getSource()).isEqualTo(AlertCatalogSyncService.SOURCE_CUSTOM);
+    }
+}

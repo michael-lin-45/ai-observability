@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -17,6 +18,23 @@ import java.util.Optional;
  */
 @Repository
 public interface AlertEventRepository extends JpaRepository<AlertEvent, Long> {
+
+    /**
+     * 按系统范围、规则、状态与时间范围分页查询告警事件
+     */
+    @Query("SELECT e FROM AlertEvent e WHERE " +
+           "e.systemKey IN :systemKeys " +
+           "AND (:ruleId IS NULL OR e.ruleId = :ruleId) " +
+           "AND (:status IS NULL OR :status = '' OR e.status = :status) " +
+           "AND (:from IS NULL OR e.triggeredAt >= :from) " +
+           "AND (:to IS NULL OR e.triggeredAt <= :to) " +
+           "ORDER BY e.triggeredAt DESC")
+    Page<AlertEvent> findScopedEvents(@Param("systemKeys") Collection<String> systemKeys,
+                                      @Param("ruleId") Long ruleId,
+                                      @Param("status") String status,
+                                      @Param("from") Instant from,
+                                      @Param("to") Instant to,
+                                      Pageable pageable);
 
     /**
      * 按时间范围查询告警事件
@@ -63,6 +81,11 @@ public interface AlertEventRepository extends JpaRepository<AlertEvent, Long> {
     List<AlertEvent> findByRuleIdAndStatusInOrderByTriggeredAtDesc(
             @Param("ruleId") Long ruleId,
             @Param("statuses") java.util.List<String> statuses);
+
+    List<AlertEvent> findByRuleIdAndSystemKeyAndStatusInOrderByTriggeredAtDesc(
+            Long ruleId,
+            String systemKey,
+            List<String> statuses);
 
     boolean existsByFingerprint(String fingerprint);
 

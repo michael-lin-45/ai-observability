@@ -18,6 +18,15 @@ public final class AlertLifecycleStateMachine {
             RuleEvaluationResult evaluation,
             State previous,
             Instant at) {
+        return decide(rule, null, evaluation, previous, at);
+    }
+
+    public Transition decide(
+            AlertRuleDefinition rule,
+            String systemKey,
+            RuleEvaluationResult evaluation,
+            State previous,
+            Instant at) {
         Objects.requireNonNull(rule, "rule");
         Objects.requireNonNull(evaluation, "evaluation");
         Objects.requireNonNull(previous, "previous");
@@ -38,7 +47,7 @@ public final class AlertLifecycleStateMachine {
         Instant startedAt = previous.breachStartedAt() == null
                 ? at : previous.breachStartedAt();
         String fingerprint = previous.fingerprint() == null
-                ? fingerprint(rule, startedAt) : previous.fingerprint();
+                ? fingerprint(rule, systemKey, startedAt) : previous.fingerprint();
         State pending = new State(startedAt, false, fingerprint);
         if (Duration.between(startedAt, at).compareTo(rule.forDuration()) < 0) {
             return new Transition(Action.HOLD, pending, fingerprint);
@@ -48,12 +57,19 @@ public final class AlertLifecycleStateMachine {
     }
 
     static String fingerprint(AlertRuleDefinition rule, Instant startedAt) {
+        return fingerprint(rule, null, startedAt);
+    }
+
+    static String fingerprint(AlertRuleDefinition rule, String systemKey, Instant startedAt) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             update(digest, rule.ruleId());
             update(digest, rule.version());
             update(digest, rule.metricId());
             update(digest, new TreeMap<>(rule.scope()).toString());
+            if (systemKey != null && !systemKey.isBlank()) {
+                update(digest, systemKey);
+            }
             update(digest, startedAt.toString());
             return HexFormat.of().formatHex(digest.digest());
         } catch (NoSuchAlgorithmException e) {

@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
 
-final class MetricRuleEvaluationSupport {
+public final class MetricRuleEvaluationSupport {
 
     private MetricRuleEvaluationSupport() {
     }
@@ -28,6 +28,32 @@ final class MetricRuleEvaluationSupport {
             Instant at,
             String sourceName,
             SystemDirectory systemDirectory) {
+        return evaluateInternal(
+                catalog, queryPort, rule, null,
+                MetricSystemScopes.machineSystemKeys(systemDirectory), at, sourceName);
+    }
+
+    public static RuleEvaluationResult evaluateForSystem(
+            BackendMetricCatalog catalog,
+            MetricQueryPort queryPort,
+            AlertRuleDefinition rule,
+            String systemKey,
+            Instant at,
+            String sourceName) {
+        if (systemKey == null || systemKey.isBlank()) {
+            throw new IllegalArgumentException("systemKey must not be blank");
+        }
+        return evaluateInternal(catalog, queryPort, rule, systemKey, List.of(systemKey), at, sourceName);
+    }
+
+    private static RuleEvaluationResult evaluateInternal(
+            BackendMetricCatalog catalog,
+            MetricQueryPort queryPort,
+            AlertRuleDefinition rule,
+            String systemKey,
+            List<String> grantedSystemKeys,
+            Instant at,
+            String sourceName) {
         Objects.requireNonNull(at, "at");
         BackendMetricCatalog.MetricDescriptor descriptor = catalog.describe(rule.metricId());
         Duration lookback = parseWindow(rule.window());
@@ -43,7 +69,10 @@ final class MetricRuleEvaluationSupport {
         // instead of defaulting to "every system" (R-41, I-14).
         MetricQuery query = catalog.governQuery(
                 rule.metricId(), null, from, at, rule.window(), rule.scope())
-                .withGrantedSystemKeys(MetricSystemScopes.machineSystemKeys(systemDirectory));
+                .withGrantedSystemKeys(grantedSystemKeys);
+        if (systemKey != null && !systemKey.isBlank()) {
+            query = query.withSystemKey(systemKey);
+        }
         MetricQueryResult result = queryPort.query(query);
         if (result == null) {
             return new RuleEvaluationResult(

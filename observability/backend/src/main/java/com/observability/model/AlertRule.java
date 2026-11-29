@@ -98,6 +98,14 @@ public class AlertRule {
     @Column(name = "breach_started_at")
     private Instant breachStartedAt;
 
+    /** Rule provenance: CATALOG_SYNC (managed by metric catalog sync) or CUSTOM. */
+    @Column(length = 32)
+    private String source;
+
+    /** Metric ID managed or overridden from the published metric catalog. */
+    @Column(name = "catalog_metric_id", length = 32)
+    private String catalogMetricId;
+
     @PrePersist
     protected void onCreate() {
         if (createdAt == null) {
@@ -126,6 +134,9 @@ public class AlertRule {
         }
         if (version == null || version < 1) {
             version = 1;
+        }
+        if (source == null || source.isBlank()) {
+            source = "CUSTOM";
         }
     }
 

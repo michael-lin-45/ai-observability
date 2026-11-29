@@ -43,6 +43,7 @@ class SystemScopeHttpContractTest {
     @Autowired com.observability.metrics.SqlMetricQueryAdapter metricPort;
     @Autowired SpanRepository spans;
     @Autowired SessionTurnRepository turns;
+    @Autowired AlertEventRepository alertEvents;
     @Autowired com.observability.ingest.ObsSystemRepository systems;
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final List<Map<String,Object>> httpEvidence=new ArrayList<>();
@@ -120,7 +121,21 @@ class SystemScopeHttpContractTest {
         checks.assertThat(tool.path("code").asInt()).isZero();
         checks.assertThat(tool.path("data").path("kpis").path("totalCalls").asLong()).isEqualTo(1);
         checks.assertThat(tool.toString()).doesNotContain("hidden-tool");
-        for(String path:List.of("/api/v1/alerts/events","/api/v1/business-events/count?event=mbank_page_view","/api/v1/invocations")) {
+        alertEvents.saveAndFlush(com.observability.model.AlertEvent.builder()
+                .ruleId(1L).ruleName("visible-alert").systemKey("mbank-demo")
+                .fingerprint("fp-visible-"+UUID.randomUUID()).metricId("RUN-003")
+                .severity("WARNING").status("FIRING").triggeredAt(now)
+                .observedValue(6000.0).threshold(5000.0).sourceStatus("FRESH").evidenceSource("sql").build());
+        alertEvents.saveAndFlush(com.observability.model.AlertEvent.builder()
+                .ruleId(1L).ruleName("hidden-alert").systemKey("other-system")
+                .fingerprint("fp-hidden-"+UUID.randomUUID()).metricId("RUN-003")
+                .severity("WARNING").status("FIRING").triggeredAt(now)
+                .observedValue(9000.0).threshold(5000.0).sourceStatus("FRESH").evidenceSource("sql").build());
+        JsonNode scopedEvents=mapper.readTree(send(client,"GET","/api/v1/alerts/events",null,null).body());
+        checks.assertThat(scopedEvents.path("code").asInt()).isZero();
+        checks.assertThat(scopedEvents.path("meta").path("applied_systems").toString()).isEqualTo("[\"mbank-demo\"]");
+        checks.assertThat(scopedEvents.toString()).contains("visible-alert").doesNotContain("hidden-alert");
+        for(String path:List.of("/api/v1/business-events/count?event=mbank_page_view","/api/v1/invocations")) {
             JsonNode unavailable=mapper.readTree(send(client,"GET",path,null,null).body());
             checks.assertThat(unavailable.path("meta").path("sourceStatus").asText()).isEqualTo("UNAVAILABLE");
             checks.assertThat(unavailable.hasNonNull("data")).isFalse();
