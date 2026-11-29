@@ -56,14 +56,14 @@ class DisplayConfigV2PersistenceTest {
 
     private static Path resolveExportedV84Config() {
         for (String candidate : List.of(
-                "config/display-config-v84-1795883242993.json",
-                "../../config/display-config-v84-1795883242993.json")) {
+                "test/observability/fixtures/display-config/display-config-v84-1795883242993.json",
+                "../../test/observability/fixtures/display-config/display-config-v84-1795883242993.json")) {
             Path path = Path.of(candidate);
             if (Files.isRegularFile(path)) {
                 return path;
             }
         }
-        throw new IllegalStateException("Missing config/display-config-v84-1795883242993.json from "
+        throw new IllegalStateException("Missing test/observability/fixtures/display-config/display-config-v84-1795883242993.json from "
                 + Path.of("").toAbsolutePath());
     }
 
