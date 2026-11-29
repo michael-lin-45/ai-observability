@@ -4,6 +4,14 @@
 
 这次只接两项优先任务：**手机银行业务拉齐**、**可观测拉齐**。业务以 Spring AI 的正常手机入口与共享业务数据为对照，Jiuwen Java 走自己的实现，比较用户可见结果、错误和副作用。可观测以同一轮真实请求为单位，从业务源查到平台的 Trace、Session、日志、指标及关联页面。两项总体仍为 **PARTIAL**。本文用于分派与接续，正式状态以主账本及对应专项原件为准。
 
+## 2026-11-30 接续
+
+- 1119 工作树的日常开发分支是 `dev-jiuwen`，跟踪个人 GitHub 的 `origin/dev-jiuwen`。发布分支为 `master`，从已验收的 PR 分批合入。同名分支各自同步到个人 GitCode 的 `gitcode`。下文 11-28 的分支名、HEAD、依赖和运行状态均为当时的快照。1101 仍保留旧工作树和未提交内容。
+- DEMO 正式分支已收录驾驶舱 V2、Spring 模拟购买绑定与共享 SQLite 账户、Jiuwen 工作流银行升级和 Spring 余额卡终态传输。对应 GitHub PR [#1](https://github.com/michael-lin-45/mobile-ai-bank-demo/pull/1)、[#2](https://github.com/michael-lin-45/mobile-ai-bank-demo/pull/2)、[#3](https://github.com/michael-lin-45/mobile-ai-bank-demo/pull/3)、[#4](https://github.com/michael-lin-45/mobile-ai-bank-demo/pull/4)、[#5](https://github.com/michael-lin-45/mobile-ai-bank-demo/pull/5)。常规推荐和筛选仍缺结构化卡的数据生产端，产品展示的夹具证据维持原范围。
+- Java 银行的新依赖以 [11-30 七仓和银行源锁](../../demo/mobile-bank-jiuwen-java/adapter/owned-sdk/bank-java-post1-1130/source.lock.json) 为准。正式候选 407 项测试通过，194 个嵌套依赖与开发包逐项 SHA 一致，隔离启动 `runtime-info` 返回 200。真实手机、模型、向量 RAG 和订单卡复验仍为 `NOT_RUN`。Python Core、Python Runtime、Swarm 和 Studio 作为独立消费者验证，Swarm 和 Studio 的原始官方测试异常保留在源锁。
+- 本机正式包从批次目录使用独立 Maven 仓 `E:/worktree/1101/jiuwen-seven-upgrade-1130/maven-repository`，并将同批 `m2-solution` 作为只读补充缓存。异机先按源锁重建 Java 定制坐标并校验旧锁定材料，再从仓库根显式传入 Maven 仓和工作流银行 POM。Git 交付包含源码补丁与指纹。
+- 手机 UI 仍从独立仓的 `dev-obs` 接续。双语专项 `4d43ad0` 已是该分支祖先。UI [PR #1](https://github.com/michael-lin-45/mobile-ai-bank-ui/pull/1) 保持草稿，正式候选的真实手机订单卡仍待核验。
+
 ## 1. 从哪个工作树开工
 
 | 位置 | 快照与用途 |
