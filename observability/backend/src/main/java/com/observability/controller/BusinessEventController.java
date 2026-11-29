@@ -74,7 +74,8 @@ public class BusinessEventController {
         this.queryService = queryService;
     }
 
-    /** 前端埋点入库 */
+    /** 机机鉴权埋点入库（受 IngestTokenFilter Bearer Token 保护） */
+    @org.springframework.web.bind.annotation.PostMapping
     public ApiResponse<Void> ingest(@RequestBody BusinessEventIngestRequest req) {
         String eventType = req.getEventType();
         if (!EVENT_TYPES.contains(eventType) && !EXTENDED_EVENT_TYPES.contains(eventType)) {
