@@ -262,6 +262,7 @@ public class SecurityConfig {
                                 new AntPathRequestMatcher("/api/v1/logs", "POST"),
                                 new AntPathRequestMatcher("/api/v1/sessions/events", "POST"),
                                 new AntPathRequestMatcher("/api/v1/sessions/events/batch", "POST"),
+                                new AntPathRequestMatcher("/api/v1/business-events", "POST"),
                                 new AntPathRequestMatcher("/api/v1/graph-topologies", "POST"),
                                 new AntPathRequestMatcher("/api/v1/graph-runs", "POST"))
                         .withObjectPostProcessor(new org.springframework.security.config.annotation.ObjectPostProcessor<CsrfFilter>() {
@@ -287,6 +288,7 @@ public class SecurityConfig {
                                 "/api/v1/metrics", "/api/v1/traces", "/api/v1/logs",
                                 "/api/v1/sessions/events",
                                 "/api/v1/sessions/events/batch",
+                                "/api/v1/business-events",
                                 "/api/v1/graph-topologies",
                                 "/api/v1/graph-runs").hasAuthority(IngestTokenFilter.INGEST_AUTHORITY)
                         .requestMatchers("/api/v1/auth/**").authenticated()

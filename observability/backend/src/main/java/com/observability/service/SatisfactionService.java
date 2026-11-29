@@ -185,13 +185,22 @@ public class SatisfactionService {
             return false;
         }
         try {
-            if (systemDirectory != null && !systemDirectory.systemKeyForProducer(
-                    com.observability.ingest.DemoSystemRegistrar.TRUSTED_DEMO_PRODUCER)
-                    .filter(com.observability.ingest.DemoSystemRegistrar.DEMO_SYSTEM_KEY::equals).isPresent()) return false;
             List<Session> owners = sessionRepository.findBySessionIdIn(List.of(normalizedSessionId));
-            if (owners.size() > 1 || owners.stream().anyMatch(row ->
-                    !com.observability.ingest.DemoSystemRegistrar.DEMO_SYSTEM_KEY.equals(row.getSystemKey())
-                    || !com.observability.ingest.DemoSystemRegistrar.TRUSTED_DEMO_PRODUCER.equals(row.getProducer()))) return false;
+            if (owners.size() > 1) return false;
+            if (systemDirectory != null) {
+                if (!owners.isEmpty()) {
+                    Session owner = owners.get(0);
+                    if (owner.getProducer() == null || owner.getSystemKey() == null
+                            || systemDirectory.systemKeyForProducer(owner.getProducer())
+                                    .filter(owner.getSystemKey()::equals).isEmpty()) {
+                        return false;
+                    }
+                } else if (systemDirectory.systemKeyForProducer(
+                        com.observability.ingest.DemoSystemRegistrar.TRUSTED_DEMO_PRODUCER).isEmpty()
+                        && systemDirectory.systems().isEmpty()) {
+                    return false;
+                }
+            }
             String userIdHash;
             if (answerPresentedRepository != null) {
                 List<AnswerPresented> presented = answerPresentedRepository
