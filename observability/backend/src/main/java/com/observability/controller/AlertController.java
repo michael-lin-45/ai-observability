@@ -3,16 +3,20 @@ package com.observability.controller;
 import com.observability.dto.ApiResponse;
 import com.observability.model.AlertEvent;
 import com.observability.model.AlertRule;
+import com.observability.security.CurrentUserPrincipal;
 import com.observability.service.AlertCatalogSyncService;
 import com.observability.service.AlertEngineService;
 import com.observability.service.AlertService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 告警控制器
@@ -22,7 +26,7 @@ import java.util.Map;
  * PUT    /api/v1/alerts/rules/{id}             — 更新规则
  * DELETE /api/v1/alerts/rules/{id}             — 删除规则
  * POST   /api/v1/alerts/rules/sync-from-catalog — 从指标字典同步受管规则
- * POST   /api/v1/alerts/evaluate               — 立即执行一次全系统告警评估
+ * POST   /api/v1/alerts/evaluate               — 立即评估当前账号已授权的系统
  * GET    /api/v1/alerts/events                 — 事件列表（按已授权系统范围过滤）
  * GET    /api/v1/alerts/events/{id}            — 事件详情
  * POST   /api/v1/alerts/events/{id}/ack        — 人工确认事件
@@ -111,7 +115,7 @@ public class AlertController {
         }
     }
 
-    /** 从已发布指标字典幂等同步受管告警规则（不覆盖手工自定义规则） */
+    /** 按全局已发布指标字典同步受管规则；OBS_ALERT_WRITE 授权此配置操作。 */
     @PostMapping("/rules/sync-from-catalog")
     @PreAuthorize("hasAuthority('OBS_ALERT_WRITE')")
     public ApiResponse<AlertCatalogSyncService.SyncResult> syncFromCatalog() {
@@ -125,15 +129,21 @@ public class AlertController {
         }
     }
 
-    /** 手动触发一次全已注册系统的立即评估 */
+    /** 手动触发当前账号已授权系统的即时评估。 */
     @PostMapping("/evaluate")
     @PreAuthorize("hasAuthority('OBS_ALERT_WRITE')")
-    public ApiResponse<AlertEngineService.EvaluationSummary> evaluateNow() {
+    public ApiResponse<AlertEngineService.EvaluationSummary> evaluateNow(
+            @AuthenticationPrincipal CurrentUserPrincipal principal) {
+        Set<String> authorizedSystems = systemScopeService.visibleSystemKeys(principal);
+        if (authorizedSystems.isEmpty()) {
+            throw new AccessDeniedException("NO_SYSTEM_SCOPE");
+        }
         if (alertEngineService == null) {
             return ApiResponse.error(503, "Alert evaluation engine unavailable");
         }
         try {
-            return ApiResponse.ok(alertEngineService.evaluateRulesNow(), "Alert evaluation completed");
+            return ApiResponse.ok(alertEngineService.evaluateRulesForSystems(authorizedSystems),
+                    "Alert evaluation completed");
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to evaluate alert rules: " + e.getMessage());
         }

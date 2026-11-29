@@ -20,6 +20,7 @@ import com.observability.redis.ObservabilityRedisKeys;
 import com.observability.repository.AlertEventRepository;
 import com.observability.repository.AlertRuleRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -128,6 +129,19 @@ public class AlertEngineService {
     }
 
     public EvaluationSummary evaluateRulesNow() {
+        return evaluateRules(MetricSystemScopes.machineSystemKeys(systemDirectory), true);
+    }
+
+    public EvaluationSummary evaluateRulesForSystems(Set<String> authorizedSystems) {
+        List<String> registeredSystems = MetricSystemScopes.machineSystemKeys(systemDirectory);
+        List<String> scopedSystems = registeredSystems.stream().filter(authorizedSystems::contains).toList();
+        if (scopedSystems.isEmpty()) {
+            return new EvaluationSummary(0, 0, 0, 0, Instant.now());
+        }
+        return evaluateRules(scopedSystems, scopedSystems.equals(registeredSystems));
+    }
+
+    private EvaluationSummary evaluateRules(List<String> systemKeys, boolean updateSharedRuleState) {
         List<AlertRule> rules = ruleRepo.findByEnabledTrue();
         Instant now = Instant.now();
         int evaluatedRules = 0;
@@ -135,7 +149,7 @@ public class AlertEngineService {
         int[] counters = new int[2]; // [0] = fired, [1] = resolved
         for (AlertRule rule : rules) {
             try {
-                evaluateOne(rule, now, evaluatedSystems, counters);
+                evaluateOne(rule, now, evaluatedSystems, counters, systemKeys, updateSharedRuleState);
                 evaluatedRules++;
             } catch (RuntimeException e) {
                 log.warn("[Alert] Rule evaluation failed ruleId={} type={} msg={}",
@@ -145,10 +159,17 @@ public class AlertEngineService {
         return new EvaluationSummary(evaluatedRules, evaluatedSystems.size(), counters[0], counters[1], now);
     }
 
-    private void evaluateOne(AlertRule entity, Instant now, Set<String> evaluatedSystems, int[] counters) {
+    private void evaluateOne(AlertRule entity, Instant now, Set<String> evaluatedSystems, int[] counters,
+                             List<String> systemKeys, boolean updateSharedRuleState) {
+        if (!updateSharedRuleState) {
+            // Threshold binding may change the working configuration on this evaluation.
+            AlertRule detached = new AlertRule();
+            BeanUtils.copyProperties(entity, detached);
+            entity = detached;
+        }
         String metricId = resolveMetricId(entity);
         entity.setMetricId(metricId);
-        if (!resolveThresholdAndOperator(entity, metricId, now)) {
+        if (!resolveThresholdAndOperator(entity, metricId, now, updateSharedRuleState)) {
             return;
         }
         AlertRuleDefinition rule = toDefinition(entity);
@@ -158,7 +179,6 @@ public class AlertEngineService {
             return;
         }
 
-        List<String> systemKeys = MetricSystemScopes.machineSystemKeys(systemDirectory);
         if (systemKeys.isEmpty()) {
             entity.setCurrentValue(null);
             entity.setDataSourceStatus(MetricDataStatus.NO_DATA.name());
@@ -171,7 +191,7 @@ public class AlertEngineService {
         MetricDataStatus representativeStatus = MetricDataStatus.NO_DATA;
         for (String systemKey : systemKeys) {
             evaluatedSystems.add(systemKey);
-            RuleEvaluationResult evaluation = evaluateForSystem(rule, entity, systemKey, now);
+            RuleEvaluationResult evaluation = evaluateForSystem(rule, systemKey, now);
             List<AlertEvent> openEvents = eventRepo.findByRuleIdAndSystemKeyAndStatusInOrderByTriggeredAtDesc(
                     entity.getId(), systemKey, List.of("FIRING", "ACKED"));
             AlertEvent openEvent = openEvents == null || openEvents.isEmpty() ? null : openEvents.get(0);
@@ -213,10 +233,12 @@ public class AlertEngineService {
             }
         }
 
-        entity.setCurrentValue(representativeValue);
-        entity.setLastEvaluatedAt(now);
-        entity.setDataSourceStatus(representativeStatus.name());
-        ruleRepo.save(entity);
+        if (updateSharedRuleState) {
+            entity.setCurrentValue(representativeValue);
+            entity.setLastEvaluatedAt(now);
+            entity.setDataSourceStatus(representativeStatus.name());
+            ruleRepo.save(entity);
+        }
     }
 
     private void evaluateSingleLegacyScope(AlertRule entity, AlertRuleDefinition rule, Instant now, int[] counters) {
@@ -247,7 +269,8 @@ public class AlertEngineService {
         }
     }
 
-    private boolean resolveThresholdAndOperator(AlertRule entity, String metricId, Instant now) {
+    private boolean resolveThresholdAndOperator(AlertRule entity, String metricId, Instant now,
+                                                boolean updateSharedRuleState) {
         if (AlertCatalogSyncService.SOURCE_CUSTOM.equalsIgnoreCase(entity.getSource())
                 && entity.getThreshold() != null
                 && entity.getOperator() != null
@@ -270,9 +293,11 @@ public class AlertEngineService {
                 && !entity.getOperator().isBlank()) {
             return true;
         }
-        entity.setDataSourceStatus("SLO_INACTIVE");
-        entity.setLastEvaluatedAt(now);
-        ruleRepo.save(entity);
+        if (updateSharedRuleState) {
+            entity.setDataSourceStatus("SLO_INACTIVE");
+            entity.setLastEvaluatedAt(now);
+            ruleRepo.save(entity);
+        }
         return false;
     }
 
@@ -286,7 +311,6 @@ public class AlertEngineService {
 
     private RuleEvaluationResult evaluateForSystem(
             AlertRuleDefinition rule,
-            AlertRule entity,
             String systemKey,
             Instant now) {
         if (metricsQueryService != null) {
@@ -301,7 +325,8 @@ public class AlertEngineService {
         if (port != null) {
             return port.evaluate(rule, systemKey, now);
         }
-        return evaluateLegacy(entity, rule, now);
+        return new RuleEvaluationResult(rule.metricId(), null, 0, MetricDataStatus.UNAVAILABLE,
+                now, now, null, evaluationSource);
     }
 
     private boolean isDerivedMetric(String metricId) {

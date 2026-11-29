@@ -9,6 +9,7 @@ import com.observability.metrics.MetricDataStatus;
 import com.observability.metrics.MetricInstrument;
 import com.observability.metrics.MetricObservation;
 import com.observability.metrics.SqlMetricQueryAdapter;
+import com.observability.model.AlertEvent;
 import com.observability.model.AlertRule;
 import com.observability.model.AuthRole;
 import com.observability.model.AuthUser;
@@ -109,7 +110,15 @@ class AlertCatalogSyncIntegrationTest {
                         .cookie(viewerCsrf.cookie()).header(viewerCsrf.header(), viewerCsrf.token()))
                 .andExpect(status().isForbidden());
 
+        AuthUser operatorWithoutGrant = createUser("OPERATOR");
+        MockHttpSession noScopeSession = login(operatorWithoutGrant, password);
+        CsrfToken noScopeCsrf = csrf(noScopeSession);
+        mockMvc.perform(post("/api/v1/alerts/evaluate").session(noScopeSession)
+                        .cookie(noScopeCsrf.cookie()).header(noScopeCsrf.header(), noScopeCsrf.token()))
+                .andExpect(status().isForbidden());
+
         // 2. OPERATOR can sync from catalog, edit a synced rule into CUSTOM, and evaluate
+        registerSystem("mbank-demo", "spring-ai-v1");
         registerSystem("mobile-bank-jiuwen-java", "jiuwen-v1");
         registerSystem("credit-mall-lc", "langchain-v1");
         AuthUser operator = createUser("OPERATOR");
@@ -150,23 +159,32 @@ class AlertCatalogSyncIntegrationTest {
         assertThat(preserved.getSource()).isEqualTo(AlertCatalogSyncService.SOURCE_CUSTOM);
         assertThat(preserved.getThreshold()).isEqualTo(4500.0);
 
-        // 3. Ingest breaching metric sample for mobile-bank-jiuwen-java (NOT mbank-demo)
+        // 3. Both systems breach. The OPERATOR is authorized only for Jiuwen and credit-mall.
         Instant now = Instant.now();
         var q = catalog.governQuery("RUN-003", null, now.minusSeconds(300), now, "5m", Map.of());
-        sqlMetricQueryAdapter.ingest(MetricObservation.createRaw(
-                "RUN-003", q.canonicalName(),
-                now.minusSeconds(60), now, "5m",
-                6100.0, 10.0, 61000.0, 2000.0, 6100.0, 7200.0,
-                List.of(), List.of(), q.tags(),
-                MetricInstrument.TIMER, MetricAggregationTemporality.DELTA,
-                "fixture", MetricDataStatus.FRESH, now).withSystemKey("mobile-bank-jiuwen-java"));
+        for (String systemKey : List.of("mobile-bank-jiuwen-java", "mbank-demo")) {
+            sqlMetricQueryAdapter.ingest(MetricObservation.createRaw(
+                    "RUN-003", q.canonicalName(),
+                    now.minusSeconds(60), now, "5m",
+                    6100.0, 10.0, 61000.0, 2000.0, 6100.0, 7200.0,
+                    List.of(), List.of(), q.tags(),
+                    MetricInstrument.TIMER, MetricAggregationTemporality.DELTA,
+                    "fixture", MetricDataStatus.FRESH, now).withSystemKey(systemKey));
+        }
 
         MvcResult evalRes = mockMvc.perform(post("/api/v1/alerts/evaluate").session(opSession)
                         .cookie(opCsrf.cookie()).header(opCsrf.header(), opCsrf.token()))
                 .andExpect(status().isOk())
                 .andReturn();
         JsonNode evalData = objectMapper.readTree(evalRes.getResponse().getContentAsString()).path("data");
-        assertThat(evalData.path("firedEvents").asInt()).isGreaterThanOrEqualTo(1);
+        assertThat(evalData.path("evaluatedSystems").asInt()).isEqualTo(2);
+        assertThat(evalData.path("firedEvents").asInt()).isEqualTo(1);
+        assertThat(alertEventRepository.findByRuleIdOrderByTriggeredAtDesc(run003Rule.getId()))
+                .extracting(AlertEvent::getSystemKey).containsExactly("mobile-bank-jiuwen-java");
+        AlertRule afterScopedEvaluation = alertRuleRepository.findById(run003Rule.getId()).orElseThrow();
+        assertThat(afterScopedEvaluation.getCurrentValue()).isEqualTo(preserved.getCurrentValue());
+        assertThat(afterScopedEvaluation.getLastEvaluatedAt()).isEqualTo(preserved.getLastEvaluatedAt());
+        assertThat(afterScopedEvaluation.getDataSourceStatus()).isEqualTo(preserved.getDataSourceStatus());
 
         // 4. Scoped event query returns event for mobile-bank-jiuwen-java, empty for credit-mall-lc
         MvcResult lcEventsRes = mockMvc.perform(get("/api/v1/alerts/events").session(opSession)
@@ -207,6 +225,15 @@ class AlertCatalogSyncIntegrationTest {
                 .andReturn();
         assertThat(objectMapper.readTree(resolveRes.getResponse().getContentAsString())
                 .path("data").path("status").asText()).isEqualTo("RESOLVED");
+
+        // A full-scope administrator evaluates the other registered system through the same endpoint.
+        MockHttpSession adminSession = login(createUser("SUPER_ADMIN"), password);
+        CsrfToken adminCsrf = csrf(adminSession);
+        mockMvc.perform(post("/api/v1/alerts/evaluate").session(adminSession)
+                        .cookie(adminCsrf.cookie()).header(adminCsrf.header(), adminCsrf.token()))
+                .andExpect(status().isOk());
+        assertThat(alertEventRepository.findByRuleIdOrderByTriggeredAtDesc(run003Rule.getId()))
+                .extracting(AlertEvent::getSystemKey).contains("mbank-demo");
     }
 
     private void registerSystem(String systemKey, String profile) {
