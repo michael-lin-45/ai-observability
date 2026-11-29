@@ -359,7 +359,7 @@ class MetricsQueryServiceGovernedQueryTest {
         MetricsQueryService service = service(catalog);
         service.configureGovernedMetricPorts(port, port, "prometheus");
 
-        for (String id : List.of("REL-006")) {
+        for (String id : List.of("GOV-006", "RUN-021", "RUN-026", "USG-009", "USG-010")) {
             MetricQuery query = catalog.governQuery(
                     id, null,
                     Instant.parse("2026-08-25T09:59:00Z"),

@@ -500,3 +500,183 @@ tests:
             value: 190
           - labels: 'workbuddy:metric:window_value{instrument="timer",metric_id="RUN-005",producer_id="mobile-bank-jiuwen-java-workflow",statistic="p99",system_key="mobile-bank-jiuwen-java",window="5m"}'
             value: 198
+
+  - name: Wave5-P0-skill-tool-intent-dependency-and-sli-rules
+    interval: 1m
+    input_series:
+      # AGT-016 / AGT-018 / AGT-019 (Jiuwen: 4 success, 1 error, 0 load failures; Spring: 0 success, 2 error, 2 load failures)
+      - series: 'workbuddy_ai_skill_execution_total{system_key="mobile-bank-jiuwen-java",skill_name="fund_purchase_confirmation",outcome="success"}'
+        values: '0+4x10'
+      - series: 'workbuddy_ai_skill_execution_total{system_key="mobile-bank-jiuwen-java",skill_name="fund_purchase_confirmation",outcome="error"}'
+        values: '0+1x10'
+      - series: 'workbuddy_ai_skill_execution_total{system_key="mbank-demo",skill_name="transfer_confirm",outcome="error"}'
+        values: '0+2x10'
+      - series: 'workbuddy_ai_skill_load_failed_total{system_key="mbank-demo",skill_name="transfer_confirm",error_type="parse_error"}'
+        values: '0+2x10'
+      # AGT-017 Skill duration (ms)
+      - series: 'workbuddy_ai_skill_execution_duration_milliseconds_count{system_key="mobile-bank-jiuwen-java",skill_name="fund_purchase_confirmation"}'
+        values: '0+2x10'
+      - series: 'workbuddy_ai_skill_execution_duration_milliseconds_sum{system_key="mobile-bank-jiuwen-java",skill_name="fund_purchase_confirmation"}'
+        values: '0+200x10'
+      - series: 'workbuddy_ai_skill_execution_duration_milliseconds_bucket{system_key="mobile-bank-jiuwen-java",skill_name="fund_purchase_confirmation",le="50"}'
+        values: '0+1x10'
+      - series: 'workbuddy_ai_skill_execution_duration_milliseconds_bucket{system_key="mobile-bank-jiuwen-java",skill_name="fund_purchase_confirmation",le="100"}'
+        values: '0+2x10'
+      - series: 'workbuddy_ai_skill_execution_duration_milliseconds_bucket{system_key="mobile-bank-jiuwen-java",skill_name="fund_purchase_confirmation",le="+Inf"}'
+        values: '0+2x10'
+      # AGT-020 Tool execution single-owner priority (Jiuwen emits ai_tool_execution_total + legacy bank_jiuwen; Spring emits gen_ai_tool_calls)
+      - series: 'workbuddy_ai_tool_execution_total{system_key="mobile-bank-jiuwen-java",tool_name="execute_transfer",outcome="success"}'
+        values: '0+1x10'
+      - series: 'workbuddy_bank_jiuwen_tool_execution_count_total{system_key="mobile-bank-jiuwen-java",tool_name="execute_transfer"}'
+        values: '0+9x10'
+      - series: 'workbuddy_gen_ai_tool_calls_total{system_key="mbank-demo",tool_name="query_balance"}'
+        values: '0+2x10'
+      # REL-003 / REL-006 (Jiuwen has ai_request_outcome_total with HTTP 200 fallback; other-bank falls back to RUN-002/REL-016)
+      - series: 'workbuddy_ai_agent_http_request_count_total{system_key="mobile-bank-jiuwen-java",ai_metric_id="REL-016",ai_metric_kind="counter"}'
+        values: '0+4x10'
+      - series: 'workbuddy_ai_request_outcome_total{system_key="mobile-bank-jiuwen-java",outcome="success",status_class="2xx"}'
+        values: '0+2x10'
+      - series: 'workbuddy_ai_request_outcome_total{system_key="mobile-bank-jiuwen-java",outcome="fallback",status_class="2xx"}'
+        values: '0+1x10'
+      - series: 'workbuddy_ai_request_outcome_total{system_key="mobile-bank-jiuwen-java",outcome="error",status_class="5xx"}'
+        values: '0+1x10'
+      - series: 'workbuddy_ai_request_outcome_total{system_key="mobile-bank-jiuwen-java",outcome="bogus_unknown",status_class="2xx"}'
+        values: '0+5x10'
+      - series: 'workbuddy_ai_agent_http_request_count_total{system_key="other-bank",ai_metric_id="REL-016",ai_metric_kind="counter"}'
+        values: '0+4x10'
+      - series: 'workbuddy_ai_agent_turn_server_duration_milliseconds_count{system_key="other-bank",ai_metric_id="RUN-002",ai_metric_kind="timer",result="completed"}'
+        values: '0+3x10'
+      - series: 'workbuddy_ai_agent_turn_server_duration_milliseconds_count{system_key="other-bank",ai_metric_id="RUN-002",ai_metric_kind="timer",result="error"}'
+        values: '0+1x10'
+      # REL-015 External dependency duration (allowed dependency vs forbidden high-cardinality URL)
+      - series: 'workbuddy_ai_external_dependency_duration_milliseconds_count{system_key="mobile-bank-jiuwen-java",dependency="rag_vector",outcome="success"}'
+        values: '0+2x10'
+      - series: 'workbuddy_ai_external_dependency_duration_milliseconds_sum{system_key="mobile-bank-jiuwen-java",dependency="rag_vector",outcome="success"}'
+        values: '0+100x10'
+      - series: 'workbuddy_ai_external_dependency_duration_milliseconds_bucket{system_key="mobile-bank-jiuwen-java",dependency="rag_vector",outcome="success",le="50"}'
+        values: '0+1x10'
+      - series: 'workbuddy_ai_external_dependency_duration_milliseconds_bucket{system_key="mobile-bank-jiuwen-java",dependency="rag_vector",outcome="success",le="100"}'
+        values: '0+2x10'
+      - series: 'workbuddy_ai_external_dependency_duration_milliseconds_bucket{system_key="mobile-bank-jiuwen-java",dependency="rag_vector",outcome="success",le="+Inf"}'
+        values: '0+2x10'
+      - series: 'workbuddy_ai_external_dependency_duration_milliseconds_count{system_key="mobile-bank-jiuwen-java",dependency="https://evil.example/unbounded",outcome="success"}'
+        values: '0+2x10'
+      - series: 'workbuddy_ai_external_dependency_duration_milliseconds_sum{system_key="mobile-bank-jiuwen-java",dependency="https://evil.example/unbounded",outcome="success"}'
+        values: '0+999x10'
+      # BUS-019 reusing QLT-011 source for Jiuwen
+      - series: 'workbuddy_deepflux_rag_retrieval_hit_rate_sum{system_key="mobile-bank-jiuwen-java",collection="demo-product-catalog-v1",retriever="shared_product_knowledge"}'
+        values: '0+3x10'
+      - series: 'workbuddy_deepflux_rag_retrieval_hit_rate_count{system_key="mobile-bank-jiuwen-java",collection="demo-product-catalog-v1",retriever="shared_product_knowledge"}'
+        values: '0+4x10'
+      # QLT-024 Intent routing low confidence (Jiuwen: 1 low+ambiguous, 1 normal+ambiguous, 2 normal -> 2/4 = 0.5; Spring: all normal -> 0.0)
+      - series: 'workbuddy_ai_intent_routing_total{system_key="mobile-bank-jiuwen-java",confidence_bucket="low",ambiguous="true",confidence_threshold_version="v1"}'
+        values: '0+1x10'
+      - series: 'workbuddy_ai_intent_routing_total{system_key="mobile-bank-jiuwen-java",confidence_bucket="normal",ambiguous="true",confidence_threshold_version="v1"}'
+        values: '0+1x10'
+      - series: 'workbuddy_ai_intent_routing_total{system_key="mobile-bank-jiuwen-java",confidence_bucket="normal",ambiguous="false",confidence_threshold_version="v1"}'
+        values: '0+2x10'
+      - series: 'workbuddy_ai_intent_routing_total{system_key="mbank-demo",confidence_bucket="normal",ambiguous="false",confidence_threshold_version="v1"}'
+        values: '0+4x10'
+
+    promql_expr_test:
+      - expr: 'workbuddy:metric:window_value{metric_id="AGT-016",window="5m",statistic="value",system_key="mobile-bank-jiuwen-java"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{instrument="counter",metric_id="AGT-016",result="success",skill_name="fund_purchase_confirmation",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m"}'
+            value: 20
+          - labels: 'workbuddy:metric:window_value{instrument="counter",metric_id="AGT-016",result="error",skill_name="fund_purchase_confirmation",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m"}'
+            value: 5
+      - expr: 'workbuddy:metric:window_value{metric_id="AGT-017",window="5m",system_key="mobile-bank-jiuwen-java",statistic=~"value|count|sum|p95"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{instrument="timer",metric_id="AGT-017",skill_name="fund_purchase_confirmation",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m"}'
+            value: 100
+          - labels: 'workbuddy:metric:window_value{instrument="timer",metric_id="AGT-017",skill_name="fund_purchase_confirmation",statistic="count",system_key="mobile-bank-jiuwen-java",window="5m"}'
+            value: 10
+          - labels: 'workbuddy:metric:window_value{instrument="timer",metric_id="AGT-017",skill_name="fund_purchase_confirmation",statistic="sum",system_key="mobile-bank-jiuwen-java",window="5m"}'
+            value: 1000
+          - labels: 'workbuddy:metric:window_value{instrument="timer",metric_id="AGT-017",skill_name="fund_purchase_confirmation",statistic="p95",system_key="mobile-bank-jiuwen-java",window="5m"}'
+            value: 95
+      - expr: 'workbuddy:metric:window_value{metric_id="AGT-018",window="5m",statistic="value"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{instrument="derived",metric_id="AGT-018",skill_name="fund_purchase_confirmation",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m"}'
+            value: 0.8
+          - labels: 'workbuddy:metric:window_value{instrument="derived",metric_id="AGT-018",skill_name="transfer_confirm",statistic="value",system_key="mbank-demo",window="5m"}'
+            value: 0
+      - expr: 'workbuddy:metric:window_value{metric_id="AGT-019",window="5m",statistic="value"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{instrument="derived",metric_id="AGT-019",skill_name="fund_purchase_confirmation",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m"}'
+            value: 0
+          - labels: 'workbuddy:metric:window_value{instrument="derived",metric_id="AGT-019",skill_name="transfer_confirm",statistic="value",system_key="mbank-demo",window="5m"}'
+            value: 0.5
+      - expr: 'workbuddy:metric:window_value{metric_id="AGT-020",window="5m",statistic="value"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{instrument="counter",metric_id="AGT-020",statistic="value",system_key="mobile-bank-jiuwen-java",tool_name="execute_transfer",window="5m"}'
+            value: 5
+          - labels: 'workbuddy:metric:window_value{instrument="counter",metric_id="AGT-020",statistic="value",system_key="mbank-demo",tool_name="query_balance",window="5m"}'
+            value: 10
+      - expr: 'workbuddy:metric:window_value{metric_id="REL-003",window="5m",statistic="value"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{instrument="derived",metric_id="REL-003",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m"}'
+            value: 0.5
+          - labels: 'workbuddy:metric:window_value{instrument="derived",metric_id="REL-003",statistic="value",system_key="other-bank",window="5m"}'
+            value: 0.75
+      - expr: 'workbuddy:metric:window_value{metric_id="REL-006",window="5m",statistic="value"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{instrument="derived",metric_id="REL-006",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m"}'
+            value: 0.5
+          - labels: 'workbuddy:metric:window_value{instrument="derived",metric_id="REL-006",statistic="value",system_key="other-bank",window="5m"}'
+            value: 0.75
+      - expr: 'workbuddy:metric:window_value{metric_id="REL-015",window="5m",system_key="mobile-bank-jiuwen-java",statistic=~"value|count|p95"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{dependency="rag_vector",instrument="timer",metric_id="REL-015",result="success",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m"}'
+            value: 50
+          - labels: 'workbuddy:metric:window_value{dependency="rag_vector",instrument="timer",metric_id="REL-015",result="success",statistic="count",system_key="mobile-bank-jiuwen-java",window="5m"}'
+            value: 10
+          - labels: 'workbuddy:metric:window_value{dependency="rag_vector",instrument="timer",metric_id="REL-015",result="success",statistic="p95",system_key="mobile-bank-jiuwen-java",window="5m"}'
+            value: 95
+      - expr: 'workbuddy:metric:window_value{metric_id="BUS-019",window="5m",statistic="value",system_key="mobile-bank-jiuwen-java"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{instrument="derived",metric_id="BUS-019",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m"}'
+            value: 0.25
+      - expr: 'workbuddy:metric:window_value{metric_id="QLT-024",window="5m",statistic="value"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{instrument="derived",metric_id="QLT-024",statistic="value",system_key="mobile-bank-jiuwen-java",window="5m"}'
+            value: 0.5
+          - labels: 'workbuddy:metric:window_value{instrument="derived",metric_id="QLT-024",statistic="value",system_key="mbank-demo",window="5m"}'
+            value: 0
+
+  - name: Wave5-P0-empty-windows-stay-absent-and-lettuce-tool-fallback
+    interval: 1m
+    input_series:
+      - series: 'workbuddy_ai_skill_execution_duration_milliseconds_count{system_key="idle",skill_name="s"}'
+        values: '0x10'
+      - series: 'workbuddy_ai_skill_execution_duration_milliseconds_sum{system_key="idle",skill_name="s"}'
+        values: '0x10'
+      - series: 'workbuddy_ai_intent_routing_total{system_key="idle",confidence_bucket="low",ambiguous="false"}'
+        values: '0x10'
+      - series: 'workbuddy_ai_request_outcome_total{system_key="idle",outcome="bogus_only"}'
+        values: '0+5x10'
+      - series: 'workbuddy_lettuce_command_completion_milliseconds_count{system_key="legacy-redis"}'
+        values: '0+2x10'
+      - series: 'workbuddy_lettuce_command_completion_milliseconds_sum{system_key="legacy-redis"}'
+        values: '0+20x10'
+    promql_expr_test:
+      - expr: 'workbuddy:metric:window_value{metric_id=~"AGT-017|AGT-018|AGT-019|REL-003|REL-006|QLT-024",system_key="idle"}'
+        eval_time: 10m
+        exp_samples: []
+      - expr: 'workbuddy:metric:window_value{metric_id="REL-015",system_key="legacy-redis",statistic=~"value|count"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{dependency="redis",instrument="timer",metric_id="REL-015",statistic="value",system_key="legacy-redis",window="5m"}'
+            value: 10
+          - labels: 'workbuddy:metric:window_value{dependency="redis",instrument="timer",metric_id="REL-015",statistic="count",system_key="legacy-redis",window="5m"}'
+            value: 10

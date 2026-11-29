@@ -110,8 +110,8 @@ class MetricsCatalogContractTest {
                 .collect(Collectors.groupingBy(
                         BackendMetricCatalog.MetricCatalogEntry::status,
                         Collectors.counting()));
-        assertThat(statuses).containsEntry(BackendMetricCatalog.ImplementationStatus.AVAILABLE, 44L);
-        assertThat(statuses).containsEntry(BackendMetricCatalog.ImplementationStatus.WAITING_SOURCE, 18L);
+        assertThat(statuses).containsEntry(BackendMetricCatalog.ImplementationStatus.AVAILABLE, 54L);
+        assertThat(statuses).containsEntry(BackendMetricCatalog.ImplementationStatus.WAITING_SOURCE, 8L);
         assertThat(statuses.getOrDefault(BackendMetricCatalog.ImplementationStatus.WAITING_EVALUATION, 0L)).isZero();
         assertThat(statuses).containsEntry(BackendMetricCatalog.ImplementationStatus.WAITING_EXTERNAL, 35L);
         assertThat(catalog.listCatalog().stream()

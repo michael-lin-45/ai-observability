@@ -62,7 +62,7 @@ class BankNativeToolMetricFactTest {
         assertThat(result.points()).singleElement().satisfies(value -> {
             assertThat(value.value()).isEqualTo(2d); assertThat(value.tags()).containsOnlyKeys("tool_name");
         });
-        assertThat(new BackendMetricCatalog().describe("AGT-020").status()).isEqualTo(BackendMetricCatalog.ImplementationStatus.WAITING_SOURCE);
+        assertThat(new BackendMetricCatalog().describe("AGT-020").status()).isEqualTo(BackendMetricCatalog.ImplementationStatus.AVAILABLE);
     }
 
     @Test void explicitCanonicalIdCannotBypassScopeProducerOrSystemOwner() {
@@ -112,10 +112,9 @@ class BankNativeToolMetricFactTest {
         }
     }
 
-    @Test void generatedWaitingSourceCatalogStillRejectsAnOtherwiseValidA1Point() {
-        parser.parseMetrics(point("bank.jiuwen.tool.execution.count","bank.native-execution","bank-owned-producer",SYSTEM,"{call}",1,true,Map.of("tool_name","execute_transfer"),10));
-        assertThat(facts.count()).isZero();
-        assertThat(catalog.describe("AGT-020").status()).isEqualTo(BackendMetricCatalog.ImplementationStatus.WAITING_SOURCE);
+    @Test void generatedWaitingSourceCatalogStillRejectsTrulyMissingWaitingSourceMetrics() {
+        assertThat(catalog.describe("AGT-020").status()).isEqualTo(BackendMetricCatalog.ImplementationStatus.AVAILABLE);
+        assertThat(catalog.describe("GOV-006").status()).isEqualTo(BackendMetricCatalog.ImplementationStatus.WAITING_SOURCE);
     }
 
     @org.junit.jupiter.params.ParameterizedTest

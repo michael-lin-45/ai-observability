@@ -16,12 +16,15 @@ class OpenJiuwenCatalogBoundaryTest {
     private final SemanticMappingProfile profile = new SemanticMappingRepository(catalog).require("openjiuwen-v1");
 
     @Test
-    void approvedToolCountDefinitionCannotBypassPendingSourceReadiness() {
-        assertThatThrownBy(() -> catalog.resolveForIngest("ai.agent.tool.execution.count", "AGT-020",
-                MetricInstrument.COUNTER, "{call}", Map.of("tool_name", "query_balance")))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("external or evaluation source");
+    void approvedToolCountDefinitionStillEnforcesCatalogAndProfileBoundaries() {
+        var resolved = catalog.resolveForIngest("ai.agent.tool.execution.count", "AGT-020",
+                MetricInstrument.COUNTER, "{call}", Map.of("tool_name", "query_balance"));
+        assertThat(resolved.metricId()).isEqualTo("AGT-020");
         assertThat(profile.resolve("gen_ai.tool.call.count", Map.of()).mapped()).isFalse();
         assertThat(profile.resolve("gen_ai.tool.duration", Map.of()).mapped()).isFalse();
+        assertThatThrownBy(() -> catalog.resolveForIngest("ai.agent.masking.success.rate", "GOV-006",
+                MetricInstrument.COUNTER, "1", Map.of()))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("external or evaluation source");
     }
 
     private BackendMetricCatalog.ResolvedMetric ingest(String name, MetricInstrument instrument, String unit,
@@ -43,18 +46,20 @@ class OpenJiuwenCatalogBoundaryTest {
     }
 
     @Test
-    void skillProfileCandidatesRemainBlockedByCatalogReadiness() {
+    void skillProfileCandidatesRespectCatalogAndUnitContracts() {
         assertThat(profile.resolve("gen_ai.skill.call.count", Map.of()).renameCanonicalTo())
                 .isEqualTo("ai.agent.skill.call.count");
         assertThat(profile.resolve("gen_ai.skill.error.count", Map.of()).renameCanonicalTo())
                 .isEqualTo("ai.agent.skill.call.count");
         assertThat(profile.resolve("gen_ai.skill.duration", Map.of()).renameCanonicalTo())
                 .isEqualTo("ai.agent.skill.duration");
-        for (String name : new String[] { "gen_ai.skill.call.count", "gen_ai.skill.error.count", "gen_ai.skill.duration" }) {
-            assertThatThrownBy(() -> ingest(name, name.endsWith("duration") ? MetricInstrument.TIMER : MetricInstrument.COUNTER,
-                    name.endsWith("duration") ? "s" : "{call}", Map.of()))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("external or evaluation source");
-        }
+        assertThat(ingest("gen_ai.skill.call.count", MetricInstrument.COUNTER, "{call}", Map.of()).metricId())
+                .isEqualTo("AGT-016");
+        assertThat(ingest("gen_ai.skill.duration", MetricInstrument.TIMER, "s", Map.of()).unitScale())
+                .isEqualTo(1_000.0);
+        assertThatThrownBy(() -> catalog.resolveForIngest("ai.agent.multimodal.token.usage", "RUN-021",
+                MetricInstrument.COUNTER, "1", Map.of()))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("external or evaluation source");
     }
 
     @Test

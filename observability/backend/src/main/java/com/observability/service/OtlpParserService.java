@@ -30,6 +30,7 @@ import com.observability.metrics.MetricInstrument;
 import com.observability.metrics.LlmLifecycleProjection;
 import com.observability.metrics.MetricObservation;
 import com.observability.metrics.RagHitRateProjection;
+import com.observability.metrics.Wave5RawLifecycleProjection;
 import com.observability.model.LogEntity;
 import com.observability.model.MetricsAgg;
 import com.observability.model.SpanEntity;
@@ -1677,12 +1678,23 @@ public class OtlpParserService {
             requireGenAiTokenTime(startTimeUnixNano, timeUnixNano);
         }
         if ("AGT-020".equals(metricId) || "ai.agent.tool.execution.count".equals(metricName)) {
-            requireNativeToolSource(metricName, profile, systemKey, source, attributes, attributeMap,
-                    instrument, temporality, monotonic, value);
-            requireNativeCounterTime(startTimeUnixNano, timeUnixNano);
+            if ("bank.jiuwen.tool.execution.count".equals(metricName)
+                    || "ai.agent.tool.execution.count".equals(metricName)) {
+                requireNativeToolSource(metricName, profile, systemKey, source, attributes, attributeMap,
+                        instrument, temporality, monotonic, value);
+                requireNativeCounterTime(startTimeUnixNano, timeUnixNano);
+            } else {
+                requireUnifiedToolCounter(attributeMap, instrument, temporality, monotonic, value);
+            }
         }
         if (LlmLifecycleProjection.isInternalMetricId(metricId)) {
             ingestRawLlmLifecycleCounter(metricId, metricName, sourceUnit, attributeMap,
+                    value, instrument, temporality, monotonic, startTimeUnixNano, timeUnixNano,
+                    fallbackNow, systemKey, sourceSeriesKey, profile);
+            return;
+        }
+        if (Wave5RawLifecycleProjection.isInternalMetricId(metricId)) {
+            ingestWave5RawCounter(metricId, metricName, sourceUnit, attributeMap,
                     value, instrument, temporality, monotonic, startTimeUnixNano, timeUnixNano,
                     fallbackNow, systemKey, sourceSeriesKey, profile);
             return;
@@ -1703,6 +1715,12 @@ public class OtlpParserService {
                 : instrument;
         BackendMetricCatalog.ResolvedMetric resolved = metricCatalog.resolveForIngest(
                 metricName, metricId, effectiveInstrument, sourceUnit, attributeMap);
+        if ("REL-015".equals(resolved.metricId())) {
+            String dependency = resolved.tags().get("dependency");
+            if (dependency != null && !Wave5RawLifecycleProjection.ALLOWED_DEPENDENCIES.contains(dependency)) {
+                throw new IllegalArgumentException("REL_015_DEPENDENCY_NOT_ALLOWED");
+            }
+        }
         // A profile may leave the ID absent and let the catalog resolve a canonical name.
         // The final authoritative ID must pass the same owner gate before any side effect.
         requireTruthMetricSource(metricName, resolved.metricId(), systemKey, source);
@@ -1803,6 +1821,80 @@ public class OtlpParserService {
         String provenance = "otlp-map-" + profile.semanticMappingVersion();
         if (provenance.length() > 32) {
             throw new IllegalArgumentException("LLM lifecycle mapping provenance exceeds storage limit");
+        }
+        Instant windowEnd = fromUnixNano(timeUnixNano, fallbackNow);
+        Instant windowStart = fromUnixNano(startTimeUnixNano, windowEnd.minusSeconds(60));
+        if (windowStart.isAfter(windowEnd)) {
+            windowStart = windowEnd.minusSeconds(60);
+        }
+        MetricObservation observation = MetricObservation.createRaw(
+                metricId, metricName, windowStart, windowEnd, "raw", value,
+                null, null, null, null, null, List.of(), List.of(), tags,
+                MetricInstrument.COUNTER, temporality, "otlp", MetricDataStatus.FRESH,
+                windowEnd).withSystemKey(systemKey).withSourceSeriesKey(sourceSeriesKey)
+                .withSourceProvenance(provenance);
+        try {
+            metricIngestPort.ingest(observation);
+        } catch (MetricIngestException e) {
+            rejectionLedger.record(systemKey, metricName, "PERSIST_FAILED", e);
+            throw e;
+        } catch (RuntimeException e) {
+            rejectionLedger.record(systemKey, metricName, "PERSIST_FAILED", e);
+            throw new MetricIngestException("Authoritative metric fact write failed", e);
+        }
+    }
+
+    private static void requireUnifiedToolCounter(
+            Map<String, String> attributes,
+            MetricInstrument instrument,
+            MetricAggregationTemporality temporality,
+            boolean monotonic,
+            Double value) {
+        String tool = attributes.get("tool_name");
+        if (tool == null || !tool.matches("[A-Za-z][A-Za-z0-9_.:-]{0,63}")
+                || instrument != MetricInstrument.COUNTER || !monotonic
+                || (temporality != MetricAggregationTemporality.DELTA
+                    && temporality != MetricAggregationTemporality.CUMULATIVE)
+                || value == null || !Double.isFinite(value) || value < 0
+                || value > 9_007_199_254_740_991d || Math.rint(value) != value) {
+            throw new IllegalArgumentException("UNIFIED_TOOL_COUNTER_SHAPE_REQUIRED");
+        }
+    }
+
+    private void ingestWave5RawCounter(
+            String metricId,
+            String metricName,
+            String sourceUnit,
+            Map<String, String> attributes,
+            Double value,
+            MetricInstrument instrument,
+            MetricAggregationTemporality temporality,
+            boolean monotonic,
+            String startTimeUnixNano,
+            String timeUnixNano,
+            Instant fallbackNow,
+            String systemKey,
+            String sourceSeriesKey,
+            SemanticMappingProfile profile) {
+        if (!metricId.equals(Wave5RawLifecycleProjection.metricIdFor(metricName))) {
+            throw new IllegalArgumentException("Wave-5 raw lifecycle metric identity mismatch");
+        }
+        if (instrument != MetricInstrument.COUNTER || !monotonic
+                || (temporality != MetricAggregationTemporality.DELTA
+                    && temporality != MetricAggregationTemporality.CUMULATIVE)) {
+            throw new IllegalArgumentException("Wave-5 raw lifecycle source must be a monotonic OTLP Sum counter");
+        }
+        if (sourceUnit != null && !sourceUnit.isBlank()
+                && !"1".equals(sourceUnit.trim()) && !"{call}".equals(sourceUnit.trim())) {
+            throw new IllegalArgumentException("Wave-5 raw lifecycle counter unit must be dimensionless");
+        }
+        if (value == null || !Double.isFinite(value) || value < 0d) {
+            throw new IllegalArgumentException("Wave-5 raw lifecycle counter value must be finite and non-negative");
+        }
+        Map<String, String> tags = Wave5RawLifecycleProjection.projectTags(metricName, attributes);
+        String provenance = "otlp-map-" + profile.semanticMappingVersion();
+        if (provenance.length() > 32) {
+            provenance = provenance.substring(0, 32);
         }
         Instant windowEnd = fromUnixNano(timeUnixNano, fallbackNow);
         Instant windowStart = fromUnixNano(startTimeUnixNano, windowEnd.minusSeconds(60));

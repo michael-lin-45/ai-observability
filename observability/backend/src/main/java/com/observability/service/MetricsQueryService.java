@@ -240,7 +240,11 @@ public class MetricsQueryService {
         }
         if (descriptor != null
                 && descriptor.instrument() == MetricInstrument.DERIVED
-                && !descriptor.derivedSourceIds().isEmpty()) {
+                && !descriptor.derivedSourceIds().isEmpty()
+                && !RecordingRuleDerivedQuery.supports(query.metricId())
+                && derivedMetricEvaluator != null
+                && derivedMetricEvaluator.resolveFormula(
+                        descriptor.derivedFormula(), descriptor.derivedSourceIds()).isPresent()) {
             if(query.hasResolvedSystemScope() && query.systemKey()==null) {
                 return com.observability.metrics.ScopedMetricQueryResults.queryEachSystem(query,
                         scoped -> evaluateDerived(scoped,descriptor,derivationStack));

@@ -43,7 +43,7 @@ class DifySemanticMappingProfileTest {
                 "QLT-021", "QLT-022", "QLT-023");
         // Global existence is different from a profile's authorization to produce the source.
         assertThat(ids).contains("AGT-020").doesNotContain("AGT-021", "AGT-022");
-        assertThat(catalog.describe("AGT-020").status()).isEqualTo(BackendMetricCatalog.ImplementationStatus.WAITING_SOURCE);
+        assertThat(catalog.describe("AGT-020").status()).isEqualTo(BackendMetricCatalog.ImplementationStatus.AVAILABLE);
         assertThat(profile.resolve("bank.jiuwen.tool.execution.count", Map.of()).mapped()).isFalse();
         assertThat(profile.rules()).noneMatch(rule -> "AGT-020".equals(rule.metricId())
                 || rule.onAttr().values().stream().anyMatch(targets -> targets.containsValue("AGT-020")));

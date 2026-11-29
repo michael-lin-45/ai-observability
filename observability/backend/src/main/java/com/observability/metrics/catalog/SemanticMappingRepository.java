@@ -2,6 +2,7 @@ package com.observability.metrics.catalog;
 
 import com.observability.metrics.BackendMetricCatalog;
 import com.observability.metrics.LlmLifecycleProjection;
+import com.observability.metrics.Wave5RawLifecycleProjection;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
@@ -263,7 +264,8 @@ public class SemanticMappingRepository {
 
     private static void requireKnown(
             BackendMetricCatalog catalog, SemanticMappingProfile profile, MappingRule rule, String metricId) {
-        if (LlmLifecycleProjection.isInternalMetricId(metricId)) {
+        if (LlmLifecycleProjection.isInternalMetricId(metricId)
+                || Wave5RawLifecycleProjection.isInternalMetricId(metricId)) {
             return;
         }
         try {

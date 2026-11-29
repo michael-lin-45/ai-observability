@@ -11,21 +11,21 @@ groups:
   - name: workbuddy-governed-metrics-5m
     interval: 15s
     rules:
-      # RUN004 has a source-qualified six-statistic rule below; generic timer
-      # mapping must not bypass its streaming/scope contract or duplicate it.
+      # RUN004/AGT017/REL015 have source-qualified six-statistic rules below; generic timer
+      # mapping must not bypass their contracts or duplicate them.
       - record: workbuddy:metric:window_value
         expr: |
           (
             sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
               label_replace(
-                rate({__name__=~"workbuddy_.*_seconds_sum",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!="RUN-004"}[5m]),
+                rate({__name__=~"workbuddy_.*_seconds_sum",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!~"RUN-004|AGT-017|REL-015"}[5m]),
                 "metric_id", "$1", "ai_metric_id", "(.+)"
               )
             )
             /
             sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
               label_replace(
-                rate({__name__=~"workbuddy_.*_seconds_count",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!="RUN-004"}[5m]),
+                rate({__name__=~"workbuddy_.*_seconds_count",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!~"RUN-004|AGT-017|REL-015"}[5m]),
                 "metric_id", "$1", "ai_metric_id", "(.+)"
               )
             )
@@ -34,14 +34,14 @@ groups:
           (
             sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
               label_replace(
-                rate({__name__=~"workbuddy_.*_milliseconds_sum",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!="RUN-004"}[5m]),
+                rate({__name__=~"workbuddy_.*_milliseconds_sum",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!~"RUN-004|AGT-017|REL-015"}[5m]),
                 "metric_id", "$1", "ai_metric_id", "(.+)"
               )
             )
             /
             sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
               label_replace(
-                rate({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!="RUN-004"}[5m]),
+                rate({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!~"RUN-004|AGT-017|REL-015"}[5m]),
                 "metric_id", "$1", "ai_metric_id", "(.+)"
               )
             )
@@ -55,7 +55,7 @@ groups:
         expr: |
           sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
             label_replace(
-              increase({__name__=~"workbuddy_.*_(seconds|milliseconds)_count",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!="RUN-004"}[5m])
+              increase({__name__=~"workbuddy_.*_(seconds|milliseconds)_count",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!~"RUN-004|AGT-017|REL-015"}[5m])
               , "metric_id", "$1", "ai_metric_id", "(.+)"
             )
           )
@@ -68,14 +68,14 @@ groups:
         expr: |
           sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
             label_replace(
-              increase({__name__=~"workbuddy_.*_seconds_sum",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!="RUN-004"}[5m])
+              increase({__name__=~"workbuddy_.*_seconds_sum",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!~"RUN-004|AGT-017|REL-015"}[5m])
               , "metric_id", "$1", "ai_metric_id", "(.+)"
             )
           ) * 1000
           or
           sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
             label_replace(
-              increase({__name__=~"workbuddy_.*_milliseconds_sum",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!="RUN-004"}[5m])
+              increase({__name__=~"workbuddy_.*_milliseconds_sum",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!~"RUN-004|AGT-017|REL-015"}[5m])
               , "metric_id", "$1", "ai_metric_id", "(.+)"
             )
           )
@@ -90,7 +90,7 @@ groups:
             0.50,
             sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
               label_replace(
-                rate({__name__=~"workbuddy_.*_seconds_bucket",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!="RUN-004"}[5m])
+                rate({__name__=~"workbuddy_.*_seconds_bucket",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!~"RUN-004|AGT-017|REL-015"}[5m])
                 , "metric_id", "$1", "ai_metric_id", "(.+)"
               )
             )
@@ -100,7 +100,7 @@ groups:
             0.50,
             sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
               label_replace(
-                rate({__name__=~"workbuddy_.*_milliseconds_bucket",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!="RUN-004"}[5m])
+                rate({__name__=~"workbuddy_.*_milliseconds_bucket",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!~"RUN-004|AGT-017|REL-015"}[5m])
                 , "metric_id", "$1", "ai_metric_id", "(.+)"
               )
             )
@@ -116,7 +116,7 @@ groups:
             0.95,
             sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
               label_replace(
-                rate({__name__=~"workbuddy_.*_seconds_bucket",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!="RUN-004"}[5m])
+                rate({__name__=~"workbuddy_.*_seconds_bucket",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!~"RUN-004|AGT-017|REL-015"}[5m])
                 , "metric_id", "$1", "ai_metric_id", "(.+)"
               )
             )
@@ -126,7 +126,7 @@ groups:
             0.95,
             sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
               label_replace(
-                rate({__name__=~"workbuddy_.*_milliseconds_bucket",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!="RUN-004"}[5m])
+                rate({__name__=~"workbuddy_.*_milliseconds_bucket",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!~"RUN-004|AGT-017|REL-015"}[5m])
                 , "metric_id", "$1", "ai_metric_id", "(.+)"
               )
             )
@@ -142,7 +142,7 @@ groups:
             0.99,
             sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
               label_replace(
-                rate({__name__=~"workbuddy_.*_seconds_bucket",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!="RUN-004"}[5m])
+                rate({__name__=~"workbuddy_.*_seconds_bucket",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!~"RUN-004|AGT-017|REL-015"}[5m])
                 , "metric_id", "$1", "ai_metric_id", "(.+)"
               )
             )
@@ -152,7 +152,7 @@ groups:
             0.99,
             sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
               label_replace(
-                rate({__name__=~"workbuddy_.*_milliseconds_bucket",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!="RUN-004"}[5m])
+                rate({__name__=~"workbuddy_.*_milliseconds_bucket",ai_metric_kind="timer",ai_metric_id!="",ai_metric_id!~"RUN-004|AGT-017|REL-015"}[5m])
                 , "metric_id", "$1", "ai_metric_id", "(.+)"
               )
             )
@@ -166,7 +166,7 @@ groups:
         expr: |
           sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
             label_replace(
-              increase({__name__=~"workbuddy_.*_total",ai_metric_kind="counter",ai_metric_id!="",ai_metric_id!~"RUN-011|RUN-012"}[5m])
+              increase({__name__=~"workbuddy_.*_total",ai_metric_kind="counter",ai_metric_id!="",ai_metric_id!~"RUN-011|RUN-012|AGT-016|AGT-020"}[5m])
               , "metric_id", "$1", "ai_metric_id", "(.+)"
             )
           )
@@ -568,18 +568,84 @@ groups:
           window: 5m
           statistic: p99
           instrument: timer
-      # REL-015 依赖(Redis)调用耗时（lettuce Timer，含 bucket）—— 6 统计
+      # REL-015 外部依赖耗时分布（统一受治理 REL-015 / ai.external.dependency.duration / ai.tool.execution.duration / lettuce 回退）—— 6 统计
+      # 强制限制闭合 dependency 枚举，拒绝高基数 URL；空窗 count<=0 不产出假样本。
       - record: workbuddy:metric:window_value
         expr: |
-          label_replace(
-            sum without (__name__, job, instance, command, local, remote, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-              rate(workbuddy_lettuce_command_completion_milliseconds_sum[5m])
+          (
+            (
+              sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+                label_replace(rate({__name__=~"workbuddy_.*_milliseconds_sum",ai_metric_id="REL-015",ai_metric_kind="timer"}[5m]), "result", "$1", "outcome", "(.+)")
+              )
+              /
+              (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+                label_replace(rate({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_id="REL-015",ai_metric_kind="timer"}[5m]), "result", "$1", "outcome", "(.+)")
+              ) > 0)
             )
-            /
-            sum without (__name__, job, instance, command, local, remote, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-              rate(workbuddy_lettuce_command_completion_milliseconds_count[5m])
-            ),
-            "metric_id", "REL-015", "application", ".*"
+            and
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_id="REL-015",ai_metric_kind="timer"}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+          )
+          or
+          (
+            (
+              sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+                label_replace(rate(workbuddy_ai_external_dependency_duration_milliseconds_sum{ai_metric_id="",dependency=~"redis|sqlite|h2|rag_vector|llm_gateway|bank_core|tool|http|mcp|database"}[5m]), "result", "$1", "outcome", "(.+)")
+              )
+              /
+              (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+                label_replace(rate(workbuddy_ai_external_dependency_duration_milliseconds_count{ai_metric_id="",dependency=~"redis|sqlite|h2|rag_vector|llm_gateway|bank_core|tool|http|mcp|database"}[5m]), "result", "$1", "outcome", "(.+)")
+              ) > 0)
+            )
+            and
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase(workbuddy_ai_external_dependency_duration_milliseconds_count{ai_metric_id="",dependency=~"redis|sqlite|h2|rag_vector|llm_gateway|bank_core|tool|http|mcp|database"}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+            unless on (system_key)
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_id="REL-015",ai_metric_kind="timer"}[5m])
+            ) > 0)
+          )
+          or
+          (
+            (
+              sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, tool_name) (
+                label_replace(label_replace(rate(workbuddy_ai_tool_execution_duration_milliseconds_sum{ai_metric_id=""}[5m]), "dependency", "tool", "dependency", "^$"), "result", "$1", "outcome", "(.+)")
+              )
+              /
+              (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, tool_name) (
+                label_replace(label_replace(rate(workbuddy_ai_tool_execution_duration_milliseconds_count{ai_metric_id=""}[5m]), "dependency", "tool", "dependency", "^$"), "result", "$1", "outcome", "(.+)")
+              ) > 0)
+            )
+            and
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, tool_name) (
+              label_replace(label_replace(increase(workbuddy_ai_tool_execution_duration_milliseconds_count{ai_metric_id=""}[5m]), "dependency", "tool", "dependency", "^$"), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+            unless on (system_key, dependency)
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase(workbuddy_ai_external_dependency_duration_milliseconds_count{ai_metric_id="",dependency=~"redis|sqlite|h2|rag_vector|llm_gateway|bank_core|tool|http|mcp|database"}[5m])
+            ) > 0)
+          )
+          or
+          (
+            (
+              sum without (__name__, job, instance, command, local, remote, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id) (
+                label_replace(rate(workbuddy_lettuce_command_completion_milliseconds_sum[5m]), "dependency", "redis", "dependency", "^$")
+              )
+              /
+              (sum without (__name__, job, instance, command, local, remote, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id) (
+                label_replace(rate(workbuddy_lettuce_command_completion_milliseconds_count[5m]), "dependency", "redis", "dependency", "^$")
+              ) > 0)
+            )
+            and
+            (sum without (__name__, job, instance, command, local, remote, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id) (
+              label_replace(increase(workbuddy_lettuce_command_completion_milliseconds_count[5m]), "dependency", "redis", "dependency", "^$")
+            ) > 0)
+            unless on (system_key, dependency)
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase(workbuddy_ai_external_dependency_duration_milliseconds_count{ai_metric_id="",dependency=~"redis|sqlite|h2|rag_vector|llm_gateway|bank_core|tool|http|mcp|database"}[5m])
+            ) > 0)
           )
         labels:
           metric_id: REL-015
@@ -588,11 +654,40 @@ groups:
           instrument: timer
       - record: workbuddy:metric:window_value
         expr: |
-          label_replace(
-            sum without (__name__, job, instance, command, local, remote, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-              increase(workbuddy_lettuce_command_completion_milliseconds_count[5m])
-            ),
-            "metric_id", "REL-015", "application", ".*"
+          (
+            sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_id="REL-015",ai_metric_kind="timer"}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0
+          )
+          or
+          (
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase(workbuddy_ai_external_dependency_duration_milliseconds_count{ai_metric_id="",dependency=~"redis|sqlite|h2|rag_vector|llm_gateway|bank_core|tool|http|mcp|database"}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+            unless on (system_key)
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_id="REL-015",ai_metric_kind="timer"}[5m])
+            ) > 0)
+          )
+          or
+          (
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, tool_name) (
+              label_replace(label_replace(increase(workbuddy_ai_tool_execution_duration_milliseconds_count{ai_metric_id=""}[5m]), "dependency", "tool", "dependency", "^$"), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+            unless on (system_key, dependency)
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase(workbuddy_ai_external_dependency_duration_milliseconds_count{ai_metric_id="",dependency=~"redis|sqlite|h2|rag_vector|llm_gateway|bank_core|tool|http|mcp|database"}[5m])
+            ) > 0)
+          )
+          or
+          (
+            (sum without (__name__, job, instance, command, local, remote, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id) (
+              label_replace(increase(workbuddy_lettuce_command_completion_milliseconds_count[5m]), "dependency", "redis", "dependency", "^$")
+            ) > 0)
+            unless on (system_key, dependency)
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase(workbuddy_ai_external_dependency_duration_milliseconds_count{ai_metric_id="",dependency=~"redis|sqlite|h2|rag_vector|llm_gateway|bank_core|tool|http|mcp|database"}[5m])
+            ) > 0)
           )
         labels:
           metric_id: REL-015
@@ -601,11 +696,56 @@ groups:
           instrument: timer
       - record: workbuddy:metric:window_value
         expr: |
-          label_replace(
-            sum without (__name__, job, instance, command, local, remote, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-              increase(workbuddy_lettuce_command_completion_milliseconds_sum[5m])
-            ),
-            "metric_id", "REL-015", "application", ".*"
+          (
+            sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase({__name__=~"workbuddy_.*_milliseconds_sum",ai_metric_id="REL-015",ai_metric_kind="timer"}[5m]), "result", "$1", "outcome", "(.+)")
+            )
+            and
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_id="REL-015",ai_metric_kind="timer"}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+          )
+          or
+          (
+            sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase(workbuddy_ai_external_dependency_duration_milliseconds_sum{ai_metric_id="",dependency=~"redis|sqlite|h2|rag_vector|llm_gateway|bank_core|tool|http|mcp|database"}[5m]), "result", "$1", "outcome", "(.+)")
+            )
+            and
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase(workbuddy_ai_external_dependency_duration_milliseconds_count{ai_metric_id="",dependency=~"redis|sqlite|h2|rag_vector|llm_gateway|bank_core|tool|http|mcp|database"}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+            unless on (system_key)
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_id="REL-015",ai_metric_kind="timer"}[5m])
+            ) > 0)
+          )
+          or
+          (
+            sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, tool_name) (
+              label_replace(label_replace(increase(workbuddy_ai_tool_execution_duration_milliseconds_sum{ai_metric_id=""}[5m]), "dependency", "tool", "dependency", "^$"), "result", "$1", "outcome", "(.+)")
+            )
+            and
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, tool_name) (
+              label_replace(label_replace(increase(workbuddy_ai_tool_execution_duration_milliseconds_count{ai_metric_id=""}[5m]), "dependency", "tool", "dependency", "^$"), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+            unless on (system_key, dependency)
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase(workbuddy_ai_external_dependency_duration_milliseconds_count{ai_metric_id="",dependency=~"redis|sqlite|h2|rag_vector|llm_gateway|bank_core|tool|http|mcp|database"}[5m])
+            ) > 0)
+          )
+          or
+          (
+            sum without (__name__, job, instance, command, local, remote, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id) (
+              label_replace(increase(workbuddy_lettuce_command_completion_milliseconds_sum[5m]), "dependency", "redis", "dependency", "^$")
+            )
+            and
+            (sum without (__name__, job, instance, command, local, remote, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id) (
+              label_replace(increase(workbuddy_lettuce_command_completion_milliseconds_count[5m]), "dependency", "redis", "dependency", "^$")
+            ) > 0)
+            unless on (system_key, dependency)
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase(workbuddy_ai_external_dependency_duration_milliseconds_count{ai_metric_id="",dependency=~"redis|sqlite|h2|rag_vector|llm_gateway|bank_core|tool|http|mcp|database"}[5m])
+            ) > 0)
           )
         labels:
           metric_id: REL-015
@@ -614,14 +754,64 @@ groups:
           instrument: timer
       - record: workbuddy:metric:window_value
         expr: |
-          label_replace(
-            histogram_quantile(
-              0.50,
-              sum without (__name__, job, instance, command, local, remote, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-                rate(workbuddy_lettuce_command_completion_milliseconds_bucket[5m])
+          (
+            (histogram_quantile(0.50,
+              sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+                label_replace(rate({__name__=~"workbuddy_.*_milliseconds_bucket",ai_metric_id="REL-015",ai_metric_kind="timer"}[5m]), "result", "$1", "outcome", "(.+)")
               )
-            ),
-            "metric_id", "REL-015", "application", ".*"
+            ) >= 0)
+            and
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_id="REL-015",ai_metric_kind="timer"}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+          )
+          or
+          (
+            (histogram_quantile(0.50,
+              sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+                label_replace(rate(workbuddy_ai_external_dependency_duration_milliseconds_bucket{ai_metric_id="",dependency=~"redis|sqlite|h2|rag_vector|llm_gateway|bank_core|tool|http|mcp|database"}[5m]), "result", "$1", "outcome", "(.+)")
+              )
+            ) >= 0)
+            and
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase(workbuddy_ai_external_dependency_duration_milliseconds_count{ai_metric_id="",dependency=~"redis|sqlite|h2|rag_vector|llm_gateway|bank_core|tool|http|mcp|database"}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+            unless on (system_key)
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_id="REL-015",ai_metric_kind="timer"}[5m])
+            ) > 0)
+          )
+          or
+          (
+            (histogram_quantile(0.50,
+              sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, tool_name) (
+                label_replace(label_replace(rate(workbuddy_ai_tool_execution_duration_milliseconds_bucket{ai_metric_id=""}[5m]), "dependency", "tool", "dependency", "^$"), "result", "$1", "outcome", "(.+)")
+              )
+            ) >= 0)
+            and
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, tool_name) (
+              label_replace(label_replace(increase(workbuddy_ai_tool_execution_duration_milliseconds_count{ai_metric_id=""}[5m]), "dependency", "tool", "dependency", "^$"), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+            unless on (system_key, dependency)
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase(workbuddy_ai_external_dependency_duration_milliseconds_count{ai_metric_id="",dependency=~"redis|sqlite|h2|rag_vector|llm_gateway|bank_core|tool|http|mcp|database"}[5m])
+            ) > 0)
+          )
+          or
+          (
+            (histogram_quantile(0.50,
+              sum without (__name__, job, instance, command, local, remote, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id) (
+                label_replace(rate(workbuddy_lettuce_command_completion_milliseconds_bucket[5m]), "dependency", "redis", "dependency", "^$")
+              )
+            ) >= 0)
+            and
+            (sum without (__name__, job, instance, command, local, remote, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id) (
+              label_replace(increase(workbuddy_lettuce_command_completion_milliseconds_count[5m]), "dependency", "redis", "dependency", "^$")
+            ) > 0)
+            unless on (system_key, dependency)
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase(workbuddy_ai_external_dependency_duration_milliseconds_count{ai_metric_id="",dependency=~"redis|sqlite|h2|rag_vector|llm_gateway|bank_core|tool|http|mcp|database"}[5m])
+            ) > 0)
           )
         labels:
           metric_id: REL-015
@@ -630,14 +820,64 @@ groups:
           instrument: timer
       - record: workbuddy:metric:window_value
         expr: |
-          label_replace(
-            histogram_quantile(
-              0.95,
-              sum without (__name__, job, instance, command, local, remote, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-                rate(workbuddy_lettuce_command_completion_milliseconds_bucket[5m])
+          (
+            (histogram_quantile(0.95,
+              sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+                label_replace(rate({__name__=~"workbuddy_.*_milliseconds_bucket",ai_metric_id="REL-015",ai_metric_kind="timer"}[5m]), "result", "$1", "outcome", "(.+)")
               )
-            ),
-            "metric_id", "REL-015", "application", ".*"
+            ) >= 0)
+            and
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_id="REL-015",ai_metric_kind="timer"}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+          )
+          or
+          (
+            (histogram_quantile(0.95,
+              sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+                label_replace(rate(workbuddy_ai_external_dependency_duration_milliseconds_bucket{ai_metric_id="",dependency=~"redis|sqlite|h2|rag_vector|llm_gateway|bank_core|tool|http|mcp|database"}[5m]), "result", "$1", "outcome", "(.+)")
+              )
+            ) >= 0)
+            and
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase(workbuddy_ai_external_dependency_duration_milliseconds_count{ai_metric_id="",dependency=~"redis|sqlite|h2|rag_vector|llm_gateway|bank_core|tool|http|mcp|database"}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+            unless on (system_key)
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_id="REL-015",ai_metric_kind="timer"}[5m])
+            ) > 0)
+          )
+          or
+          (
+            (histogram_quantile(0.95,
+              sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, tool_name) (
+                label_replace(label_replace(rate(workbuddy_ai_tool_execution_duration_milliseconds_bucket{ai_metric_id=""}[5m]), "dependency", "tool", "dependency", "^$"), "result", "$1", "outcome", "(.+)")
+              )
+            ) >= 0)
+            and
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, tool_name) (
+              label_replace(label_replace(increase(workbuddy_ai_tool_execution_duration_milliseconds_count{ai_metric_id=""}[5m]), "dependency", "tool", "dependency", "^$"), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+            unless on (system_key, dependency)
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase(workbuddy_ai_external_dependency_duration_milliseconds_count{ai_metric_id="",dependency=~"redis|sqlite|h2|rag_vector|llm_gateway|bank_core|tool|http|mcp|database"}[5m])
+            ) > 0)
+          )
+          or
+          (
+            (histogram_quantile(0.95,
+              sum without (__name__, job, instance, command, local, remote, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id) (
+                label_replace(rate(workbuddy_lettuce_command_completion_milliseconds_bucket[5m]), "dependency", "redis", "dependency", "^$")
+              )
+            ) >= 0)
+            and
+            (sum without (__name__, job, instance, command, local, remote, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id) (
+              label_replace(increase(workbuddy_lettuce_command_completion_milliseconds_count[5m]), "dependency", "redis", "dependency", "^$")
+            ) > 0)
+            unless on (system_key, dependency)
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase(workbuddy_ai_external_dependency_duration_milliseconds_count{ai_metric_id="",dependency=~"redis|sqlite|h2|rag_vector|llm_gateway|bank_core|tool|http|mcp|database"}[5m])
+            ) > 0)
           )
         labels:
           metric_id: REL-015
@@ -646,14 +886,64 @@ groups:
           instrument: timer
       - record: workbuddy:metric:window_value
         expr: |
-          label_replace(
-            histogram_quantile(
-              0.99,
-              sum without (__name__, job, instance, command, local, remote, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-                rate(workbuddy_lettuce_command_completion_milliseconds_bucket[5m])
+          (
+            (histogram_quantile(0.99,
+              sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+                label_replace(rate({__name__=~"workbuddy_.*_milliseconds_bucket",ai_metric_id="REL-015",ai_metric_kind="timer"}[5m]), "result", "$1", "outcome", "(.+)")
               )
-            ),
-            "metric_id", "REL-015", "application", ".*"
+            ) >= 0)
+            and
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_id="REL-015",ai_metric_kind="timer"}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+          )
+          or
+          (
+            (histogram_quantile(0.99,
+              sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+                label_replace(rate(workbuddy_ai_external_dependency_duration_milliseconds_bucket{ai_metric_id="",dependency=~"redis|sqlite|h2|rag_vector|llm_gateway|bank_core|tool|http|mcp|database"}[5m]), "result", "$1", "outcome", "(.+)")
+              )
+            ) >= 0)
+            and
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase(workbuddy_ai_external_dependency_duration_milliseconds_count{ai_metric_id="",dependency=~"redis|sqlite|h2|rag_vector|llm_gateway|bank_core|tool|http|mcp|database"}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+            unless on (system_key)
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_id="REL-015",ai_metric_kind="timer"}[5m])
+            ) > 0)
+          )
+          or
+          (
+            (histogram_quantile(0.99,
+              sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, tool_name) (
+                label_replace(label_replace(rate(workbuddy_ai_tool_execution_duration_milliseconds_bucket{ai_metric_id=""}[5m]), "dependency", "tool", "dependency", "^$"), "result", "$1", "outcome", "(.+)")
+              )
+            ) >= 0)
+            and
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, tool_name) (
+              label_replace(label_replace(increase(workbuddy_ai_tool_execution_duration_milliseconds_count{ai_metric_id=""}[5m]), "dependency", "tool", "dependency", "^$"), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+            unless on (system_key, dependency)
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase(workbuddy_ai_external_dependency_duration_milliseconds_count{ai_metric_id="",dependency=~"redis|sqlite|h2|rag_vector|llm_gateway|bank_core|tool|http|mcp|database"}[5m])
+            ) > 0)
+          )
+          or
+          (
+            (histogram_quantile(0.99,
+              sum without (__name__, job, instance, command, local, remote, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id) (
+                label_replace(rate(workbuddy_lettuce_command_completion_milliseconds_bucket[5m]), "dependency", "redis", "dependency", "^$")
+              )
+            ) >= 0)
+            and
+            (sum without (__name__, job, instance, command, local, remote, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id) (
+              label_replace(increase(workbuddy_lettuce_command_completion_milliseconds_count[5m]), "dependency", "redis", "dependency", "^$")
+            ) > 0)
+            unless on (system_key, dependency)
+            (sum without (__name__, job, instance, command, local, remote, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase(workbuddy_ai_external_dependency_duration_milliseconds_count{ai_metric_id="",dependency=~"redis|sqlite|h2|rag_vector|llm_gateway|bank_core|tool|http|mcp|database"}[5m])
+            ) > 0)
           )
         labels:
           metric_id: REL-015
@@ -893,6 +1183,692 @@ groups:
           )
         labels:
           metric_id: QLT-011
+          window: 5m
+          statistic: value
+          instrument: derived
+
+      # ── Wave-5 P0 可补指标规则（AGT-016~020 / REL-003 / REL-006 / BUS-019 / QLT-024）──
+
+      # AGT-016 Skill 执行次数（兼容 ai.metric.id=AGT-016 / ai.skill.execution.total / gen_ai.skill.call.count）
+      - record: workbuddy:metric:window_value
+        expr: |
+          (
+            sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase({__name__=~"workbuddy_.*_total",ai_metric_id="AGT-016",ai_metric_kind="counter"}[5m]), "result", "$1", "outcome", "(.+)")
+            )
+          )
+          or
+          (
+            sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase(workbuddy_ai_skill_execution_total{ai_metric_id=""}[5m]), "result", "$1", "outcome", "(.+)")
+            )
+            unless on (system_key)
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase({__name__=~"workbuddy_.*_total",ai_metric_id="AGT-016",ai_metric_kind="counter"}[5m])
+            ))
+          )
+          or
+          (
+            sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase(workbuddy_gen_ai_skill_call_count_total{ai_metric_id=""}[5m]), "result", "$1", "outcome", "(.+)")
+            )
+            unless on (system_key)
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase({__name__=~"workbuddy_.*_total",ai_metric_id="AGT-016",ai_metric_kind="counter"}[5m])
+            ) or sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase(workbuddy_ai_skill_execution_total{ai_metric_id=""}[5m])
+            ))
+          )
+        labels:
+          metric_id: AGT-016
+          window: 5m
+          statistic: value
+          instrument: counter
+
+      # AGT-017 Skill 执行耗时分布（ms 优先，seconds ×1000 回退）—— 6 统计
+      - record: workbuddy:metric:window_value
+        expr: |
+          (
+            (
+              sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+                label_replace(rate({__name__=~"workbuddy_.*_milliseconds_sum",ai_metric_id="AGT-017",ai_metric_kind="timer"}[5m]), "result", "$1", "outcome", "(.+)")
+              )
+              /
+              (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+                label_replace(rate({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_id="AGT-017",ai_metric_kind="timer"}[5m]), "result", "$1", "outcome", "(.+)")
+              ) > 0)
+            )
+            and
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_id="AGT-017",ai_metric_kind="timer"}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+          )
+          or
+          (
+            (
+              sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+                label_replace(rate(workbuddy_ai_skill_execution_duration_milliseconds_sum{ai_metric_id=""}[5m]), "result", "$1", "outcome", "(.+)")
+              )
+              /
+              (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+                label_replace(rate(workbuddy_ai_skill_execution_duration_milliseconds_count{ai_metric_id=""}[5m]), "result", "$1", "outcome", "(.+)")
+              ) > 0)
+            )
+            and
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase(workbuddy_ai_skill_execution_duration_milliseconds_count{ai_metric_id=""}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+            unless on (system_key)
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_id="AGT-017",ai_metric_kind="timer"}[5m])
+            ) > 0)
+          )
+          or
+          (
+            (
+              (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+                label_replace(rate(workbuddy_gen_ai_skill_duration_seconds_sum{ai_metric_id=""}[5m]), "result", "$1", "outcome", "(.+)")
+              )
+              /
+              (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+                label_replace(rate(workbuddy_gen_ai_skill_duration_seconds_count{ai_metric_id=""}[5m]), "result", "$1", "outcome", "(.+)")
+              ) > 0)) * 1000
+            )
+            and
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase(workbuddy_gen_ai_skill_duration_seconds_count{ai_metric_id=""}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+            unless on (system_key)
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase(workbuddy_ai_skill_execution_duration_milliseconds_count{ai_metric_id=""}[5m])
+            ) > 0)
+          )
+        labels:
+          metric_id: AGT-017
+          window: 5m
+          statistic: value
+          instrument: timer
+      - record: workbuddy:metric:window_value
+        expr: |
+          (
+            sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase({__name__=~"workbuddy_.*_(milliseconds|seconds)_count",ai_metric_id="AGT-017",ai_metric_kind="timer"}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0
+          )
+          or
+          (
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase(workbuddy_ai_skill_execution_duration_milliseconds_count{ai_metric_id=""}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+            unless on (system_key)
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase({__name__=~"workbuddy_.*_(milliseconds|seconds)_count",ai_metric_id="AGT-017",ai_metric_kind="timer"}[5m])
+            ) > 0)
+          )
+          or
+          (
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase(workbuddy_gen_ai_skill_duration_seconds_count{ai_metric_id=""}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+            unless on (system_key)
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase(workbuddy_ai_skill_execution_duration_milliseconds_count{ai_metric_id=""}[5m])
+            ) > 0)
+          )
+        labels:
+          metric_id: AGT-017
+          window: 5m
+          statistic: count
+          instrument: timer
+      - record: workbuddy:metric:window_value
+        expr: |
+          (
+            sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase({__name__=~"workbuddy_.*_milliseconds_sum",ai_metric_id="AGT-017",ai_metric_kind="timer"}[5m]), "result", "$1", "outcome", "(.+)")
+            )
+            and
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_id="AGT-017",ai_metric_kind="timer"}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+          )
+          or
+          (
+            sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase(workbuddy_ai_skill_execution_duration_milliseconds_sum{ai_metric_id=""}[5m]), "result", "$1", "outcome", "(.+)")
+            )
+            and
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase(workbuddy_ai_skill_execution_duration_milliseconds_count{ai_metric_id=""}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+            unless on (system_key)
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_id="AGT-017",ai_metric_kind="timer"}[5m])
+            ) > 0)
+          )
+          or
+          (
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase(workbuddy_gen_ai_skill_duration_seconds_sum{ai_metric_id=""}[5m]), "result", "$1", "outcome", "(.+)")
+            ) * 1000)
+            and
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase(workbuddy_gen_ai_skill_duration_seconds_count{ai_metric_id=""}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+            unless on (system_key)
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase(workbuddy_ai_skill_execution_duration_milliseconds_count{ai_metric_id=""}[5m])
+            ) > 0)
+          )
+        labels:
+          metric_id: AGT-017
+          window: 5m
+          statistic: sum
+          instrument: timer
+      - record: workbuddy:metric:window_value
+        expr: |
+          (
+            (histogram_quantile(0.50,
+              sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+                label_replace(rate({__name__=~"workbuddy_.*_milliseconds_bucket",ai_metric_id="AGT-017",ai_metric_kind="timer"}[5m]), "result", "$1", "outcome", "(.+)")
+              )
+            ) >= 0)
+            and
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_id="AGT-017",ai_metric_kind="timer"}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+          )
+          or
+          (
+            (histogram_quantile(0.50,
+              sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+                label_replace(rate(workbuddy_ai_skill_execution_duration_milliseconds_bucket{ai_metric_id=""}[5m]), "result", "$1", "outcome", "(.+)")
+              )
+            ) >= 0)
+            and
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase(workbuddy_ai_skill_execution_duration_milliseconds_count{ai_metric_id=""}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+            unless on (system_key)
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_id="AGT-017",ai_metric_kind="timer"}[5m])
+            ) > 0)
+          )
+          or
+          (
+            ((histogram_quantile(0.50,
+              sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+                label_replace(rate(workbuddy_gen_ai_skill_duration_seconds_bucket{ai_metric_id=""}[5m]), "result", "$1", "outcome", "(.+)")
+              )
+            ) >= 0) * 1000)
+            and
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase(workbuddy_gen_ai_skill_duration_seconds_count{ai_metric_id=""}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+            unless on (system_key)
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase(workbuddy_ai_skill_execution_duration_milliseconds_count{ai_metric_id=""}[5m])
+            ) > 0)
+          )
+        labels:
+          metric_id: AGT-017
+          window: 5m
+          statistic: p50
+          instrument: timer
+      - record: workbuddy:metric:window_value
+        expr: |
+          (
+            (histogram_quantile(0.95,
+              sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+                label_replace(rate({__name__=~"workbuddy_.*_milliseconds_bucket",ai_metric_id="AGT-017",ai_metric_kind="timer"}[5m]), "result", "$1", "outcome", "(.+)")
+              )
+            ) >= 0)
+            and
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_id="AGT-017",ai_metric_kind="timer"}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+          )
+          or
+          (
+            (histogram_quantile(0.95,
+              sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+                label_replace(rate(workbuddy_ai_skill_execution_duration_milliseconds_bucket{ai_metric_id=""}[5m]), "result", "$1", "outcome", "(.+)")
+              )
+            ) >= 0)
+            and
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase(workbuddy_ai_skill_execution_duration_milliseconds_count{ai_metric_id=""}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+            unless on (system_key)
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_id="AGT-017",ai_metric_kind="timer"}[5m])
+            ) > 0)
+          )
+          or
+          (
+            ((histogram_quantile(0.95,
+              sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+                label_replace(rate(workbuddy_gen_ai_skill_duration_seconds_bucket{ai_metric_id=""}[5m]), "result", "$1", "outcome", "(.+)")
+              )
+            ) >= 0) * 1000)
+            and
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase(workbuddy_gen_ai_skill_duration_seconds_count{ai_metric_id=""}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+            unless on (system_key)
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase(workbuddy_ai_skill_execution_duration_milliseconds_count{ai_metric_id=""}[5m])
+            ) > 0)
+          )
+        labels:
+          metric_id: AGT-017
+          window: 5m
+          statistic: p95
+          instrument: timer
+      - record: workbuddy:metric:window_value
+        expr: |
+          (
+            (histogram_quantile(0.99,
+              sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+                label_replace(rate({__name__=~"workbuddy_.*_milliseconds_bucket",ai_metric_id="AGT-017",ai_metric_kind="timer"}[5m]), "result", "$1", "outcome", "(.+)")
+              )
+            ) >= 0)
+            and
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_id="AGT-017",ai_metric_kind="timer"}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+          )
+          or
+          (
+            (histogram_quantile(0.99,
+              sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+                label_replace(rate(workbuddy_ai_skill_execution_duration_milliseconds_bucket{ai_metric_id=""}[5m]), "result", "$1", "outcome", "(.+)")
+              )
+            ) >= 0)
+            and
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase(workbuddy_ai_skill_execution_duration_milliseconds_count{ai_metric_id=""}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+            unless on (system_key)
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase({__name__=~"workbuddy_.*_milliseconds_count",ai_metric_id="AGT-017",ai_metric_kind="timer"}[5m])
+            ) > 0)
+          )
+          or
+          (
+            ((histogram_quantile(0.99,
+              sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+                label_replace(rate(workbuddy_gen_ai_skill_duration_seconds_bucket{ai_metric_id=""}[5m]), "result", "$1", "outcome", "(.+)")
+              )
+            ) >= 0) * 1000)
+            and
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              label_replace(increase(workbuddy_gen_ai_skill_duration_seconds_count{ai_metric_id=""}[5m]), "result", "$1", "outcome", "(.+)")
+            ) > 0)
+            unless on (system_key)
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome) (
+              increase(workbuddy_ai_skill_execution_duration_milliseconds_count{ai_metric_id=""}[5m])
+            ) > 0)
+          )
+        labels:
+          metric_id: AGT-017
+          window: 5m
+          statistic: p99
+          instrument: timer
+
+      # AGT-018 Skill 执行成功率 = 成功执行数 / 总执行数（分母为 0 时保持 NO_DATA）
+      - record: workbuddy:metric:window_value
+        expr: |
+          (
+            (
+              sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+                increase(workbuddy_ai_skill_execution_total{outcome="success"}[5m])
+              )
+              or
+              sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+                increase(workbuddy_ai_skill_execution_total{result="success"}[5m])
+              )
+              or
+              sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+                increase({__name__=~"workbuddy_.*_total",ai_metric_id="AGT-016",ai_metric_kind="counter",result="success"}[5m])
+              )
+              or
+              0 * (
+                sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+                  increase(workbuddy_ai_skill_execution_total{outcome=~"error|timeout|failed|cancelled"}[5m])
+                ) > 0
+              )
+              or
+              0 * (
+                sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+                  increase(workbuddy_ai_skill_execution_total{result=~"error|timeout|failed|cancelled"}[5m])
+                ) > 0
+              )
+              or
+              0 * (
+                sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+                  increase({__name__=~"workbuddy_.*_total",ai_metric_id="AGT-016",ai_metric_kind="counter",result=~"error|timeout|failed|cancelled"}[5m])
+                ) > 0
+              )
+            )
+            /
+            (
+              (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+                increase(workbuddy_ai_skill_execution_total[5m])
+              ) > 0)
+              or
+              (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+                increase({__name__=~"workbuddy_.*_total",ai_metric_id="AGT-016",ai_metric_kind="counter"}[5m])
+              ) > 0)
+            )
+          )
+        labels:
+          metric_id: AGT-018
+          window: 5m
+          statistic: value
+          instrument: derived
+
+      # AGT-019 Skill 加载/解析失败率 = 加载失败数 / (加载失败数 + 执行/加载尝试数)；正常执行时维持 0.0
+      - record: workbuddy:metric:window_value
+        expr: |
+          (
+            (
+              sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, result, error_type) (
+                increase(workbuddy_ai_skill_load_attempt_total{result=~"parse_error|schema_error|not_found|error|failed"}[5m])
+              )
+              or
+              0 * (
+                sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, result, error_type) (
+                  increase(workbuddy_ai_skill_load_attempt_total{result="loaded"}[5m])
+                ) > 0
+              )
+            )
+            /
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, result, error_type) (
+              increase(workbuddy_ai_skill_load_attempt_total[5m])
+            ) > 0)
+          )
+          or
+          (
+            (
+              (
+                sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, error_type) (
+                  increase(workbuddy_ai_skill_load_failed_total[5m])
+                )
+                or
+                0 * (
+                  sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+                    increase(workbuddy_ai_skill_execution_total[5m])
+                  ) > 0
+                )
+              )
+              /
+              (
+                (
+                  (
+                    sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, error_type) (
+                      increase(workbuddy_ai_skill_load_failed_total[5m])
+                    )
+                    or
+                    0 * sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+                      increase(workbuddy_ai_skill_execution_total[5m])
+                    )
+                  )
+                  +
+                  (
+                    sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+                      increase(workbuddy_ai_skill_execution_total[5m])
+                    )
+                    or
+                    0 * sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, error_type) (
+                      increase(workbuddy_ai_skill_load_failed_total[5m])
+                    )
+                  )
+                ) > 0
+              )
+            )
+            unless on (system_key)
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, result, error_type) (
+              increase(workbuddy_ai_skill_load_attempt_total[5m])
+            ) > 0)
+          )
+        labels:
+          metric_id: AGT-019
+          window: 5m
+          statistic: value
+          instrument: derived
+
+      # AGT-020 工具实际终态执行总数（单所有者优先：ai.metric.id=AGT-020 > ai.tool.execution.total > gen_ai.tool.calls > bank.jiuwen.tool.execution.count）
+      - record: workbuddy:metric:window_value
+        expr: |
+          (
+            sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+              increase({__name__=~"workbuddy_.*_total",ai_metric_id="AGT-020",ai_metric_kind="counter"}[5m])
+            )
+          )
+          or
+          (
+            sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+              increase(workbuddy_ai_tool_execution_total{ai_metric_id=""}[5m])
+            )
+            unless on (system_key)
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+              increase({__name__=~"workbuddy_.*_total",ai_metric_id="AGT-020",ai_metric_kind="counter"}[5m])
+            ))
+          )
+          or
+          (
+            sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+              increase(workbuddy_gen_ai_tool_calls_total{ai_metric_id=""}[5m])
+            )
+            unless on (system_key)
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+              increase({__name__=~"workbuddy_.*_total",ai_metric_id="AGT-020",ai_metric_kind="counter"}[5m])
+            ) or sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+              increase(workbuddy_ai_tool_execution_total{ai_metric_id=""}[5m])
+            ))
+          )
+          or
+          (
+            sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+              increase(workbuddy_bank_jiuwen_tool_execution_count_total{ai_metric_id=""}[5m])
+            )
+            unless on (system_key)
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+              increase({__name__=~"workbuddy_.*_total",ai_metric_id="AGT-020",ai_metric_kind="counter"}[5m])
+            ) or sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+              increase(workbuddy_ai_tool_execution_total{ai_metric_id=""}[5m])
+            ) or sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+              increase(workbuddy_gen_ai_tool_calls_total{ai_metric_id=""}[5m])
+            ))
+          )
+        labels:
+          metric_id: AGT-020
+          window: 5m
+          statistic: value
+          instrument: counter
+
+      # REL-003 接口调用成功率（按 system_key 分组；优先 ai.request.outcome.total，无此序列时回退 RUN-002/REL-016）
+      - record: workbuddy:metric:window_value
+        expr: |
+          (
+            (
+              sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, status_class, error_type, endpoint, intent, agent_id, modality, result) (
+                increase(workbuddy_ai_request_outcome_total{outcome="success"}[5m])
+              )
+              or
+              0 * (
+                sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, status_class, error_type, endpoint, intent, agent_id, modality, result) (
+                  increase(workbuddy_ai_request_outcome_total{outcome=~"fallback|rejected|client_error|timeout|error|cancelled"}[5m])
+                ) > 0
+              )
+            )
+            /
+            (
+              (sum without (metric_id, statistic, instrument, window, endpoint, intent, agent_id, modality, result, producer_id, application) (
+                workbuddy:metric:window_value{metric_id="REL-016",window="5m",statistic="value"}
+              ) > 0)
+              or
+              (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, status_class, error_type, endpoint, intent, agent_id, modality, result) (
+                increase(workbuddy_ai_request_outcome_total{outcome=~"success|fallback|rejected|client_error|timeout|error|cancelled"}[5m])
+              ) > 0)
+            )
+          )
+          or
+          (
+            (
+              (
+                sum without (metric_id, statistic, instrument, window, result, endpoint, intent, agent_id, model, modality, producer_id, application) (
+                  workbuddy:metric:window_value{metric_id="RUN-002",window="5m",statistic="count",result="completed"}
+                ) > 0
+                or
+                0 * (
+                  sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, result, endpoint, intent, agent_id, model, modality, producer_id, application) (
+                    increase({__name__=~"workbuddy_.*_(seconds|milliseconds)_count",ai_metric_id="RUN-002",ai_metric_kind="timer",result=~"error|cancelled"}[5m])
+                  ) > 0
+                )
+              )
+              /
+              (
+                sum without (metric_id, statistic, instrument, window, endpoint, intent, agent_id, modality, result, producer_id, application) (
+                  workbuddy:metric:window_value{metric_id="REL-016",window="5m",statistic="value"}
+                ) > 0
+              )
+            )
+            unless on (system_key)
+              (workbuddy:metric:window_value{metric_id="RUN-002",window="5m",statistic="count",system_key="mobile-bank-jiuwen-java",endpoint=~"/query|/v1/query"} > 0)
+            unless on (system_key)
+              (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, status_class, error_type, endpoint, intent, agent_id, modality, result) (
+                increase(workbuddy_ai_request_outcome_total[5m])
+              ) > 0)
+          )
+        labels:
+          metric_id: REL-003
+          window: 5m
+          statistic: value
+          instrument: derived
+
+      # REL-006 请求型服务可用率（按 system_key 分组；严格校验互斥结局白名单，未知结局 fail-closed）
+      - record: workbuddy:metric:window_value
+        expr: |
+          (
+            (
+              sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, status_class, error_type, endpoint, intent, agent_id, modality, result) (
+                increase(workbuddy_ai_request_outcome_total{outcome="success"}[5m])
+              )
+              or
+              0 * (
+                sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, status_class, error_type, endpoint, intent, agent_id, modality, result) (
+                  increase(workbuddy_ai_request_outcome_total{outcome=~"error|client_error|timeout|rejected|fallback|cancelled"}[5m])
+                ) > 0
+              )
+            )
+            /
+            (
+              sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, status_class, error_type, endpoint, intent, agent_id, modality, result) (
+                increase(workbuddy_ai_request_outcome_total{outcome=~"success|error|client_error|timeout|rejected|fallback|cancelled"}[5m])
+              ) > 0
+            )
+          )
+          or
+          (
+            (
+              (
+                sum without (metric_id, statistic, instrument, window, result, endpoint, intent, agent_id, model, modality, producer_id, application) (
+                  workbuddy:metric:window_value{metric_id="RUN-002",window="5m",statistic="count",result="completed"}
+                ) > 0
+                or
+                0 * (
+                  sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, result, endpoint, intent, agent_id, model, modality, producer_id, application) (
+                    increase({__name__=~"workbuddy_.*_(seconds|milliseconds)_count",ai_metric_id="RUN-002",ai_metric_kind="timer",result=~"error|cancelled"}[5m])
+                  ) > 0
+                )
+              )
+              /
+              (
+                sum without (metric_id, statistic, instrument, window, endpoint, intent, agent_id, modality, result, producer_id, application) (
+                  workbuddy:metric:window_value{metric_id="REL-016",window="5m",statistic="value"}
+                ) > 0
+              )
+            )
+            unless on (system_key)
+              (workbuddy:metric:window_value{metric_id="RUN-002",window="5m",statistic="count",system_key="mobile-bank-jiuwen-java",endpoint=~"/query|/v1/query"} > 0)
+            unless on (system_key)
+              (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, status_class, error_type, endpoint, intent, agent_id, modality, result) (
+                increase(workbuddy_ai_request_outcome_total[5m])
+              ) > 0)
+          )
+        labels:
+          metric_id: REL-006
+          window: 5m
+          statistic: value
+          instrument: derived
+
+      # BUS-019 无有效检索结果占比（优先独立业务检索源，缺省时复用 QLT-011 同源 RAG 空检索计数）
+      - record: workbuddy:metric:window_value
+        expr: |
+          (
+            (
+              sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id) (
+                increase(workbuddy_ai_business_retrieval_empty_total[5m])
+              )
+              or
+              0 * (
+                sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id) (
+                  increase(workbuddy_ai_business_retrieval_total[5m])
+                ) > 0
+              )
+            )
+            /
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id) (
+              increase(workbuddy_ai_business_retrieval_total[5m])
+            ) > 0)
+          )
+          or
+          (
+            (1 - (
+              sum without (__name__, job, instance, collection, retriever, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, producer_id) (
+                increase(workbuddy_deepflux_rag_retrieval_hit_rate_sum[5m])
+              )
+              /
+              (sum without (__name__, job, instance, collection, retriever, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, producer_id) (
+                increase(workbuddy_deepflux_rag_retrieval_hit_rate_count[5m])
+              ) > 0)
+            ))
+            unless on (system_key)
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id) (
+              increase(workbuddy_ai_business_retrieval_total[5m])
+            ) > 0)
+          )
+        labels:
+          metric_id: BUS-019
+          window: 5m
+          statistic: value
+          instrument: derived
+
+      # QLT-024 低置信度意图占比 = (confidence_bucket="low" 或 ambiguous="true" 不重计) / ai_intent_routing_total
+      - record: workbuddy:metric:window_value
+        expr: |
+          (
+            (
+              sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, confidence_bucket, ambiguous, confidence_threshold_version) (
+                increase(workbuddy_ai_intent_routing_total{confidence_bucket="low"}[5m])
+                or
+                increase(workbuddy_ai_intent_routing_total{ambiguous="true",confidence_bucket!="low"}[5m])
+              )
+              or
+              0 * (
+                sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, confidence_bucket, ambiguous, confidence_threshold_version) (
+                  increase(workbuddy_ai_intent_routing_total[5m])
+                ) > 0
+              )
+            )
+            /
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, confidence_bucket, ambiguous, confidence_threshold_version) (
+              increase(workbuddy_ai_intent_routing_total[5m])
+            ) > 0)
+          )
+        labels:
+          metric_id: QLT-024
           window: 5m
           statistic: value
           instrument: derived

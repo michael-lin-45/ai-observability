@@ -24,11 +24,15 @@ public final class RecordingRuleDerivedQuery {
     public static final String RAW_LLM_CALL_FAILED = LlmLifecycleProjection.RAW_CALL_FAILED_METRIC_ID;
 
     static final Set<String> METRIC_IDS = Set.of(
-            "AGT-002", "REL-001", "REL-005", "REL-018", "RUN-014", "RUN-024");
+            "AGT-002", "AGT-018", "AGT-019",
+            "REL-001", "REL-003", "REL-005", "REL-006", "REL-018",
+            "BUS-019", "QLT-024", "RUN-014", "RUN-024");
 
     /** Ratio metrics whose canonical unit is a fraction displayed as a percent. */
     private static final Set<String> BOUNDED_RATIO_METRICS = Set.of(
-            "AGT-002", "REL-005", "REL-018");
+            "AGT-002", "AGT-018", "AGT-019",
+            "REL-003", "REL-005", "REL-006", "REL-018",
+            "BUS-019", "QLT-024");
 
     private final BackendMetricCatalog catalog;
     private final DerivedMetricEvaluator evaluator;
@@ -43,7 +47,9 @@ public final class RecordingRuleDerivedQuery {
     }
 
     public static boolean isRawSource(String metricId) {
-        return RAW_LLM_CALL_STARTED.equals(metricId) || RAW_LLM_CALL_FAILED.equals(metricId);
+        return RAW_LLM_CALL_STARTED.equals(metricId)
+                || RAW_LLM_CALL_FAILED.equals(metricId)
+                || Wave5RawLifecycleProjection.isInternalMetricId(metricId);
     }
 
     public MetricQueryResult evaluate(
@@ -58,10 +64,16 @@ public final class RecordingRuleDerivedQuery {
         return switch (query.metricId()) {
             case "AGT-002" -> ratioCountOverValue(
                     query, sources, "RUN-002", Map.of("result", "completed"), "AGT-001", true);
+            case "AGT-018" -> agt018(query, sources);
+            case "AGT-019" -> agt019(query, sources);
             case "REL-005" -> ratioCountOverValue(
                     query, sources, "RUN-002", Map.of("result", "error"), "REL-016", true);
             case "REL-001" -> rel001(query, sources);
+            case "REL-003" -> rel003Or006(query, sources, true);
+            case "REL-006" -> rel003Or006(query, sources, false);
             case "REL-018" -> rel018(query, sources);
+            case "BUS-019" -> bus019(query, sources);
+            case "QLT-024" -> qlt024(query, sources);
             case "RUN-014" -> sumRequired(query, sources, "RUN-011", "RUN-012");
             case "RUN-024" -> run024(query, sources);
             default -> MetricQueryResult.noData(query, "sql-derived");
@@ -182,7 +194,196 @@ public final class RecordingRuleDerivedQuery {
                 }
             }
         }
-        return ratioSeries(target, numerator, denominator, true, zeroIfNumeratorAbsent, zeroWitnesses);
+        return ratioSeries(target, numerator, denominator, true, zeroIfNumeratorAbsent, zeroWitnesses, true);
+    }
+
+    private MetricQueryResult agt018(
+            MetricQuery target,
+            Function<MetricQuery, MetricQueryResult> sources) {
+        Map<String, String> baseTags = new LinkedHashMap<>();
+        if (target.tags().containsKey("skill_name")) {
+            baseTags.put("skill_name", target.tags().get("skill_name"));
+        }
+        LinkedHashMap<String, String> successTags = new LinkedHashMap<>(baseTags);
+        successTags.put("result", "success");
+        MetricQueryResult success = sources.apply(sourceQuery(target, "AGT-016", successTags));
+        MetricQueryResult total = sources.apply(sourceQuery(target, "AGT-016", baseTags));
+        List<MetricQueryResult> witnesses = new ArrayList<>();
+        if (isUsable(total)) {
+            for (String failureResult : List.of("error", "timeout", "failed", "cancelled")) {
+                LinkedHashMap<String, String> failTags = new LinkedHashMap<>(baseTags);
+                failTags.put("result", failureResult);
+                witnesses.add(sources.apply(sourceQuery(target, "AGT-016", failTags)));
+            }
+        }
+        return ratioSeries(target, success, total, false, true, witnesses, false);
+    }
+
+    private MetricQueryResult agt019(
+            MetricQuery target,
+            Function<MetricQuery, MetricQueryResult> sources) {
+        Map<String, String> skillTag = target.tags().containsKey("skill_name")
+                ? Map.of("skill_name", target.tags().get("skill_name"))
+                : Map.of();
+        MetricQueryResult attempts = sources.apply(
+                rawSourceQuery(target, Wave5RawLifecycleProjection.RAW_SKILL_LOAD_ATTEMPT_ID, skillTag));
+        if (isUsable(attempts)) {
+            return ratioByPredicate(target, attempts, point -> {
+                String res = point.tags().get("result");
+                return "parse_error".equals(res) || "schema_error".equals(res)
+                        || "not_found".equals(res) || "error".equals(res) || "failed".equals(res);
+            }, point -> true);
+        }
+        MetricQueryResult failed = sources.apply(
+                rawSourceQuery(target, Wave5RawLifecycleProjection.RAW_SKILL_LOAD_FAILED_ID, skillTag));
+        MetricQueryResult executed = sources.apply(sourceQuery(target, "AGT-016", skillTag));
+        if (!isUsable(failed) && !isUsable(executed)) {
+            return MetricQueryResult.noData(target, "sql-derived:private-raw");
+        }
+        TreeSet<Instant> timestamps = new TreeSet<>();
+        if (isUsable(failed)) failed.points().stream().map(MetricPoint::timestamp).filter(java.util.Objects::nonNull).forEach(timestamps::add);
+        if (isUsable(executed)) executed.points().stream().map(MetricPoint::timestamp).filter(java.util.Objects::nonNull).forEach(timestamps::add);
+        List<MetricPoint> points = new ArrayList<>();
+        for (Instant ts : timestamps) {
+            Double failVal = valueAt(failed, ts, false);
+            Double execVal = valueAt(executed, ts, false);
+            double f = finite(failVal) ? failVal : 0.0;
+            double e = finite(execVal) ? execVal : 0.0;
+            double total = f + e;
+            if (total <= 0.0) {
+                continue;
+            }
+            var derived = evaluator.ratio(f, total, 0);
+            if (derived.isPresent()) {
+                points.add(new MetricPoint(ts, derived.getAsDouble(), total, null, null, null, null, Map.of()));
+            }
+        }
+        return points.isEmpty()
+                ? MetricQueryResult.noData(target, "sql-derived:private-raw")
+                : derivedResult(target, points, failed, executed);
+    }
+
+    private MetricQueryResult rel003Or006(
+            MetricQuery target,
+            Function<MetricQuery, MetricQueryResult> sources,
+            boolean preferRel016Denominator) {
+        MetricQueryResult outcomes = sources.apply(
+                rawSourceQuery(target, Wave5RawLifecycleProjection.RAW_REQUEST_OUTCOME_ID, Map.of()));
+        if (isUsable(outcomes)) {
+            MetricQueryResult validOutcomes = ratioByPredicate(
+                    target,
+                    outcomes,
+                    point -> "success".equals(point.tags().get("outcome")),
+                    point -> Wave5RawLifecycleProjection.ALLOWED_REQUEST_OUTCOMES
+                            .contains(point.tags().get("outcome")));
+            if (!preferRel016Denominator || !isUsable(validOutcomes)) {
+                return validOutcomes;
+            }
+            MetricQueryResult rel016 = sources.apply(sourceQuery(target, "REL-016", Map.of()));
+            if (!isUsable(rel016)) {
+                return validOutcomes;
+            }
+            List<MetricPoint> points = new ArrayList<>();
+            for (Instant ts : validOutcomes.points().stream().map(MetricPoint::timestamp).toList()) {
+                double successCount = 0.0;
+                for (MetricPoint p : outcomes.points()) {
+                    if (ts.equals(p.timestamp()) && "success".equals(p.tags().get("outcome")) && finite(p.value())) {
+                        successCount += p.value();
+                    }
+                }
+                Double denom = valueAt(rel016, ts, false);
+                if (!finite(denom) || denom <= 0.0) {
+                    denom = valueAt(validOutcomes, ts, true);
+                }
+                if (finite(denom) && denom > 0.0) {
+                    var ratio = evaluator.ratio(successCount, denom, 0);
+                    if (ratio.isPresent() && ratio.getAsDouble() <= 1.0) {
+                        points.add(new MetricPoint(ts, ratio.getAsDouble(), denom, null, null, null, null, Map.of()));
+                    }
+                }
+            }
+            return points.isEmpty()
+                    ? validOutcomes
+                    : derivedResult(target, points, outcomes, rel016);
+        }
+        return ratioCountOverValue(
+                target, sources, "RUN-002", Map.of("result", "completed"), "REL-016", true);
+    }
+
+    private MetricQueryResult bus019(
+            MetricQuery target,
+            Function<MetricQuery, MetricQueryResult> sources) {
+        MetricQueryResult empty = sources.apply(
+                rawSourceQuery(target, Wave5RawLifecycleProjection.RAW_BUSINESS_RETRIEVAL_EMPTY_ID, Map.of()));
+        MetricQueryResult total = sources.apply(
+                rawSourceQuery(target, Wave5RawLifecycleProjection.RAW_BUSINESS_RETRIEVAL_ID, Map.of()));
+        if (isUsable(total)) {
+            return ratioSeries(target, empty, total, false, true);
+        }
+        MetricQueryResult qlt011 = sources.apply(sourceQuery(target, "QLT-011", Map.of()));
+        if (!isUsable(qlt011)) {
+            return MetricQueryResult.noData(target, "sql-derived:QLT-011");
+        }
+        return new MetricQueryResult(
+                target.metricId(), target.canonicalName(), target.window(),
+                qlt011.points(), qlt011.status(), qlt011.sourceUpdatedAt(),
+                qlt011.freshnessSeconds(), "sql-derived:QLT-011");
+    }
+
+    private MetricQueryResult qlt024(
+            MetricQuery target,
+            Function<MetricQuery, MetricQueryResult> sources) {
+        MetricQueryResult routing = sources.apply(
+                rawSourceQuery(target, Wave5RawLifecycleProjection.RAW_INTENT_ROUTING_ID, Map.of()));
+        return ratioByPredicate(
+                target,
+                routing,
+                point -> "low".equals(point.tags().get("confidence_bucket"))
+                        || "true".equalsIgnoreCase(point.tags().get("ambiguous")),
+                point -> true);
+    }
+
+    private MetricQueryResult ratioByPredicate(
+            MetricQuery target,
+            MetricQueryResult raw,
+            java.util.function.Predicate<MetricPoint> numeratorMatch,
+            java.util.function.Predicate<MetricPoint> denominatorMatch) {
+        if (!isUsable(raw)) {
+            return MetricQueryResult.noData(target, "sql-derived:private-raw");
+        }
+        TreeSet<Instant> timestamps = new TreeSet<>();
+        raw.points().stream().map(MetricPoint::timestamp).filter(java.util.Objects::nonNull).forEach(timestamps::add);
+        List<MetricPoint> points = new ArrayList<>();
+        for (Instant ts : timestamps) {
+            double num = 0.0;
+            double denom = 0.0;
+            for (MetricPoint point : raw.points()) {
+                if (!ts.equals(point.timestamp()) || !finite(point.value()) || point.value() < 0.0) {
+                    continue;
+                }
+                if (denominatorMatch.test(point)) {
+                    denom += point.value();
+                    if (numeratorMatch.test(point)) {
+                        num += point.value();
+                    }
+                }
+            }
+            if (denom <= 0.0) {
+                continue;
+            }
+            var derived = evaluator.ratio(num, denom, 0);
+            if (derived.isPresent()) {
+                double ratio = derived.getAsDouble();
+                if (BOUNDED_RATIO_METRICS.contains(target.metricId())
+                        && (ratio < 0.0 || ratio > 1.0 || !Double.isFinite(ratio))) {
+                    return MetricQueryResult.noData(target, "sql-derived:private-raw:invalid-ratio");
+                }
+                points.add(new MetricPoint(ts, ratio, denom, null, null, null, null, Map.of()));
+            }
+        }
+        return points.isEmpty()
+                ? MetricQueryResult.noData(target, "sql-derived:private-raw")
+                : derivedResult(target, points, raw, null);
     }
 
     private MetricQueryResult run024(
@@ -211,13 +412,14 @@ public final class RecordingRuleDerivedQuery {
             MetricQueryResult denominator,
             boolean numeratorUsesCount,
             boolean zeroIfNumeratorAbsent) {
-        return ratioSeries(target, numerator, denominator, numeratorUsesCount, zeroIfNumeratorAbsent, null);
+        return ratioSeries(target, numerator, denominator, numeratorUsesCount, zeroIfNumeratorAbsent, null, true);
     }
 
     private MetricQueryResult ratioSeries(
             MetricQuery target, MetricQueryResult numerator, MetricQueryResult denominator,
             boolean numeratorUsesCount, boolean zeroIfNumeratorAbsent,
-            List<MetricQueryResult> zeroWitnesses) {
+            List<MetricQueryResult> zeroWitnesses,
+            boolean witnessUsesCount) {
         if (!isUsable(denominator)) {
             return MetricQueryResult.noData(target, sourceName(numerator, denominator));
         }
@@ -248,7 +450,7 @@ public final class RecordingRuleDerivedQuery {
                 }
                 if (zeroWitnesses != null) {
                     MetricQueryResult witness = zeroWitnesses.stream().filter(result -> {
-                        Double count = valueAt(result, timestamp, true);
+                        Double count = valueAt(result, timestamp, witnessUsesCount);
                         return finite(count) && count > 0.0;
                     }).findFirst().orElse(null);
                     if (witness == null) {
@@ -347,9 +549,17 @@ public final class RecordingRuleDerivedQuery {
     }
 
     private MetricQuery rawSourceQuery(MetricQuery target, String rawMetricId) {
+        return rawSourceQuery(target, rawMetricId, target.tags());
+    }
+
+    private MetricQuery rawSourceQuery(MetricQuery target, String rawMetricId, Map<String, String> tags) {
+        String canonicalName = LlmLifecycleProjection.canonicalNameFor(rawMetricId);
+        if (canonicalName == null) {
+            canonicalName = Wave5RawLifecycleProjection.canonicalNameFor(rawMetricId);
+        }
         return new MetricQuery(
-                rawMetricId, LlmLifecycleProjection.canonicalNameFor(rawMetricId),
-                target.from(), target.to(), target.window(), target.tags())
+                rawMetricId, canonicalName,
+                target.from(), target.to(), target.window(), tags)
                 .inheritSystemScopeFrom(target);
     }
 

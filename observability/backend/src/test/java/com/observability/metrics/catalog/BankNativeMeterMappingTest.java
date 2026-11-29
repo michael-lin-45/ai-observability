@@ -39,6 +39,6 @@ class BankNativeMeterMappingTest {
         assertThat(mapped.metricId()).isEqualTo("AGT-020");
         assertThat(mapped.renameCanonicalTo()).isEqualTo("ai.agent.tool.execution.count");
         assertThat(new BackendMetricCatalog().describe("AGT-020").status())
-                .isEqualTo(BackendMetricCatalog.ImplementationStatus.WAITING_SOURCE);
+                .isEqualTo(BackendMetricCatalog.ImplementationStatus.AVAILABLE);
     }
 }

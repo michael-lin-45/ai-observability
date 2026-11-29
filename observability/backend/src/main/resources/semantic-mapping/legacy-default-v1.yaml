@@ -13,6 +13,51 @@ match_rules:
   - source_name: llm.call.failed
     match: exact
     metric_id: __raw_llm_call_failed
+  - source_name: ai.skill.execution.total
+    match: exact
+    metric_id: AGT-016
+    rename_canonical_to: ai.agent.skill.call.count
+  - source_name: ai.skill.execution.duration
+    match: exact
+    metric_id: AGT-017
+    rename_canonical_to: ai.agent.skill.duration
+  - source_name: ai.skill.load.failed.total
+    match: exact
+    metric_id: __raw_skill_load_failed
+  - source_name: ai.skill.load.attempt.total
+    match: exact
+    metric_id: __raw_skill_load_attempt
+  - source_name: ai.tool.execution.total
+    match: exact
+    metric_id: AGT-020
+    rename_canonical_to: ai.agent.tool.execution.count
+  - source_name: gen_ai.tool.calls
+    match: exact
+    metric_id: AGT-020
+    rename_canonical_to: ai.agent.tool.execution.count
+  - source_name: ai.external.dependency.duration
+    match: exact
+    metric_id: REL-015
+    rename_canonical_to: ai.agent.dependency.duration
+  - source_name: ai.tool.execution.duration
+    match: exact
+    rename_canonical_to: ai.agent.dependency.duration
+    write_as:
+      metric_id: REL-015
+      tags:
+        dependency: tool
+  - source_name: ai.intent.routing.total
+    match: exact
+    metric_id: __raw_intent_routing
+  - source_name: ai.request.outcome.total
+    match: exact
+    metric_id: __raw_request_outcome
+  - source_name: ai.business.retrieval.total
+    match: exact
+    metric_id: __raw_business_retrieval
+  - source_name: ai.business.retrieval.empty.total
+    match: exact
+    metric_id: __raw_business_retrieval_empty
   - when_attr: ai.metric.id
     use_attr_value: true
   - source_name: llm.operation.duration

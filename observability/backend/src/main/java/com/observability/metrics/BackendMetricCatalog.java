@@ -40,7 +40,8 @@ public class BackendMetricCatalog {
             Map.entry("gen_ai.provider.name", "provider"),
             Map.entry("gen_ai.system", "provider"),
             Map.entry("gen_ai.request.model", "model"),
-            Map.entry("gen_ai.response.model", "model"));
+            Map.entry("gen_ai.response.model", "model"),
+            Map.entry("outcome", "result"));
 
     private final AtomicReference<RuntimeSnapshot> snapshotRef;
 
@@ -537,8 +538,9 @@ public class BackendMetricCatalog {
         }
         // UCUM pure annotations count dimensionless entities. This is NOT a
         // token/unit alias and never authorizes names or instruments by itself.
-        if (instrument == MetricInstrument.COUNTER && "1".equals(target)
-                && source.matches("\\{[a-z][a-z0-9_]*}")) {
+        if (instrument == MetricInstrument.COUNTER
+                && (("1".equals(target) && source.matches("\\{[a-z][a-z0-9_]*}"))
+                        || ("1".equals(source) && target.matches("\\{[a-z][a-z0-9_]*}")))) {
             return 1.0;
         }
         throw new IllegalArgumentException("Metric source unit cannot be normalized to catalog unit");

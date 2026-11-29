@@ -124,10 +124,17 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         if(readable.isEmpty()) return MetricQueryResult.empty(query,MetricDataStatus.NO_DATA,"sql-scope-denied");
         // Preserve the former error order: reject unknown catalog IDs before any storage access.
         boolean privateLlmOperand = LlmLifecycleProjection.isInternalMetricId(query.metricId());
+        boolean privateWave5Operand = Wave5RawLifecycleProjection.isInternalMetricId(query.metricId());
         if (privateLlmOperand) {
             if (!LlmLifecycleProjection.canonicalNameFor(query.metricId()).equals(query.canonicalName())
                     || query.tags().keySet().stream().anyMatch(key -> !Set.of(
                             LlmLifecycleProjection.MODEL_TAG, LlmLifecycleProjection.ERROR_TYPE_TAG).contains(key))) {
+                return MetricQueryResult.noData(query, "sql-private-raw");
+            }
+        } else if (privateWave5Operand) {
+            if (!Wave5RawLifecycleProjection.canonicalNameFor(query.metricId()).equals(query.canonicalName())
+                    || !Wave5RawLifecycleProjection.allowedTagsForMetricId(query.metricId())
+                            .containsAll(query.tags().keySet())) {
                 return MetricQueryResult.noData(query, "sql-private-raw");
             }
         } else {
@@ -146,11 +153,16 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
             }
         }
         DecodedFacts decoded = new DecodedFacts();
-        java.util.function.Function<MetricQuery, MetricQueryResult> scopedRead = scoped -> privateLlmOperand
-                ? queryPrivateLlmLifecycle(scoped,
-                        bySystem.getOrDefault(scoped.readableSystemKeys().get(0), List.of()), decoded)
-                : queryScoped(scoped,
-                        bySystem.getOrDefault(scoped.readableSystemKeys().get(0), List.of()), decoded);
+        java.util.function.Function<MetricQuery, MetricQueryResult> scopedRead = scoped -> {
+            List<MetricFact> scopedFacts = bySystem.getOrDefault(scoped.readableSystemKeys().get(0), List.of());
+            if (privateLlmOperand) {
+                return queryPrivateLlmLifecycle(scoped, scopedFacts, decoded);
+            }
+            if (privateWave5Operand) {
+                return queryPrivateWave5Lifecycle(scoped, scopedFacts, decoded);
+            }
+            return queryScoped(scoped, scopedFacts, decoded);
+        };
         if(readable.size()==1) {
             MetricQueryResult result=scopedRead.apply(query);
             return withRangeSummary(query, result.withSourceStates(Map.of(readable.get(0),result.status())),
@@ -174,7 +186,29 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
     /** SQL-only private operand read. It is intentionally unreachable through catalog-backed public APIs. */
     private MetricQueryResult queryPrivateLlmLifecycle(
             MetricQuery query, List<MetricFact> prefetched, DecodedFacts decoded) {
-        String canonicalName = LlmLifecycleProjection.canonicalNameFor(query.metricId());
+        return queryPrivateCounterOperand(
+                query, prefetched, decoded,
+                LlmLifecycleProjection.canonicalNameFor(query.metricId()),
+                LlmLifecycleProjection::projectTags,
+                "REL-018");
+    }
+
+    private MetricQueryResult queryPrivateWave5Lifecycle(
+            MetricQuery query, List<MetricFact> prefetched, DecodedFacts decoded) {
+        return queryPrivateCounterOperand(
+                query, prefetched, decoded,
+                Wave5RawLifecycleProjection.canonicalNameFor(query.metricId()),
+                Wave5RawLifecycleProjection::projectTags,
+                "QLT-024");
+    }
+
+    private MetricQueryResult queryPrivateCounterOperand(
+            MetricQuery query,
+            List<MetricFact> prefetched,
+            DecodedFacts decoded,
+            String canonicalName,
+            java.util.function.BiFunction<String, Map<String, String>, Map<String, String>> tagProjector,
+            String freshnessMetricId) {
         List<String> readable = query.readableSystemKeys();
         if (canonicalName == null || readable.isEmpty()) {
             return MetricQueryResult.noData(query, "sql-private-raw");
@@ -187,7 +221,7 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
                 .filter(fact -> fact.getTemporality() == MetricAggregationTemporality.DELTA
                         || fact.getTemporality() == MetricAggregationTemporality.CUMULATIVE)
                 .filter(fact -> fact.getSource() != null && fact.getSource().startsWith("otlp-map-"))
-                .filter(fact -> LlmLifecycleProjection.projectTags(canonicalName, decoded.tags(fact))
+                .filter(fact -> tagProjector.apply(canonicalName, decoded.tags(fact))
                         .equals(decoded.tags(fact)))
                 .filter(fact -> matches(decoded.tags(fact), query.tags()))
                 .toList(), canonicalName);
@@ -228,7 +262,7 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         long freshness = freshnessSeconds(latestObservedAt);
         MetricDataStatus status = latestFact != null && latestFact.getStatus() != MetricDataStatus.FRESH
                 ? latestFact.getStatus()
-                : freshness > catalog.freshnessThreshold("REL-018", freshnessThreshold).toSeconds()
+                : freshness > catalog.freshnessThreshold(freshnessMetricId, freshnessThreshold).toSeconds()
                     ? MetricDataStatus.STALE : MetricDataStatus.FRESH;
         return new MetricQueryResult(query.metricId(), query.canonicalName(), query.window(), points,
                 status, latestObservedAt, freshness, "sql-private-raw");
