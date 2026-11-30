@@ -43,7 +43,8 @@ if ($WorkflowBank) {
       'CaptureMetrics', 'CaptureContext', 'IncrementalBuild', 'StatePath')) {
     if ($PSBoundParameters.ContainsKey($name)) { throw "-$name 只用于 Swarm 手工栈。" }
   }
-  & (Join-Path $PSScriptRoot 'start-jiuwen-workflow-bank-manual.ps1') -Action $Action -CandidateManifest $CandidateManifest
+  $pwshPath = (Get-Command pwsh.exe -ErrorAction Stop).Source
+  & $pwshPath -File (Join-Path $PSScriptRoot 'start-jiuwen-workflow-bank-manual.ps1') -Action $Action -CandidateManifest $CandidateManifest
   exit $LASTEXITCODE
 }
 if ($Action -eq 'preflight') { throw '-Action preflight 需搭配 -WorkflowBank。' }

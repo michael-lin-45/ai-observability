@@ -90,13 +90,14 @@ function Start-LocalService(
   [string]$WorkingDirectory, [hashtable]$Environment,
   [string]$HealthUrl, [int]$TimeoutSeconds = 90
 ) {
+  $resolvedExecutable = (Get-Item -LiteralPath $Executable -ErrorAction Stop).FullName
   $quoted = $Arguments | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }
-  $proc = Start-Process -FilePath $Executable -ArgumentList $quoted -WorkingDirectory $WorkingDirectory `
+  $proc = Start-Process -FilePath $resolvedExecutable -ArgumentList $quoted -WorkingDirectory $WorkingDirectory `
     -Environment $Environment -WindowStyle Hidden -PassThru `
     -RedirectStandardOutput "$run/$Name.out.log" -RedirectStandardError "$run/$Name.err.log"
   $actual = Get-Process -Id $proc.Id -ErrorAction Stop
   $processEntry = @{
-    name = $Name; pid = $proc.Id; path = $actual.Path
+    name = $Name; pid = $proc.Id; path = $resolvedExecutable
     startTicks = $actual.StartTime.ToUniversalTime().Ticks
     startedAtUtc = $actual.StartTime.ToUniversalTime().ToString('o')
     workingDirectory = $WorkingDirectory; healthUrl = $HealthUrl
@@ -122,8 +123,10 @@ function Start-LocalService(
           $ready = ($healthJson | ConvertFrom-Json).status -eq 'UP'
         }
         if ($ready) {
+          $running = Get-CimInstance Win32_Process -Filter "ProcessId=$($proc.Id)"
+          if ($running.ExecutablePath -ne $resolvedExecutable) { throw "$Name 进程可执行文件路径未核对。" }
           if ($processEntry.artifactPath) {
-            $commandLine = (Get-CimInstance Win32_Process -Filter "ProcessId=$($proc.Id)").CommandLine
+            $commandLine = $running.CommandLine
             if (!$commandLine -or !$commandLine.Contains($processEntry.artifactPath, [StringComparison]::OrdinalIgnoreCase)) {
               throw "$Name 进程装载路径未核对。"
             }
