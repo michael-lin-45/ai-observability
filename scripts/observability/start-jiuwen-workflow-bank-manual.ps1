@@ -211,6 +211,8 @@ if ($Action -ne 'stop') {
   if ($candidate) {
     $springKey = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
     $bankKey = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+    $springTimingKey = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+    $bankTimingKey = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
     if (!$overlay.observability) { $overlay.observability = @{} }
     $overlay.observability['bound-interaction'] = @{
       enabled = $true
@@ -218,6 +220,14 @@ if ($Action -ne 'stop') {
       issuers = @{
         springparity = @{ 'system-key' = $springSystem; producer = $springProducer }
         jiuwenparity = @{ 'system-key' = $bankSystem; producer = $bankProducer }
+      }
+    }
+    $overlay.observability['client-timing'] = @{
+      enabled = $true
+      keys = @{ springtiming = $springTimingKey; jiuwentiming = $bankTimingKey }
+      issuers = @{
+        springtiming = @{ 'system-key' = $springSystem; producer = $springProducer }
+        jiuwentiming = @{ 'system-key' = $bankSystem; producer = $bankProducer }
       }
     }
   }
@@ -320,6 +330,8 @@ try {
   if ($candidate) {
     $springEnv.BANK_INTERACTION_KEY_ID = 'springparity'
     $springEnv.BANK_INTERACTION_KEY = $springKey
+    $springEnv.BANK_CLIENT_TIMING_KEY_ID = 'springtiming'
+    $springEnv.BANK_CLIENT_TIMING_KEY = $springTimingKey
   }
   $springArgs = @(
     "-javaagent:$javaAgent", '-Djava.net.useSystemProxies=false', '-jar', $springJar,
@@ -347,6 +359,8 @@ try {
   if ($candidate) {
     $bankEnv.BANK_INTERACTION_KEY_ID = 'jiuwenparity'
     $bankEnv.BANK_INTERACTION_KEY = $bankKey
+    $bankEnv.BANK_CLIENT_TIMING_KEY_ID = 'jiuwentiming'
+    $bankEnv.BANK_CLIENT_TIMING_KEY = $bankTimingKey
   }
   $bankArgs = @(
     "-Dworkflow.bank.account.db=$accountDb", '-Djava.net.useSystemProxies=false', '-jar', $bankJar,
