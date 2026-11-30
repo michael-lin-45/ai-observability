@@ -3,6 +3,7 @@
 .SYNOPSIS
   为手工验收启动或停止隔离的 Jiuwen 栈，并在结束后保持进程运行。
 .DESCRIPTION
+  -WorkflowBank 选择 1119 手机银行组合；省略时沿用下述 Swarm 手工栈。
   拉起：观测后端、观测界面、本机 Collector、确定性本地模型、事件代理、
   Swarm 后端（jiuwenswarm.app）、Swarm 原界面。
   不启动、不停止 Spring AI（8080）与手机银行 UI（5173）。观测平台使用与标准栈相同的默认端口
@@ -19,9 +20,11 @@
   normal、failure、cancel、sample0。决定本地模型行为。sample0 会把采样率设为 0。
 .EXAMPLE
   pwsh -NoProfile -File scripts/observability/restart-jiuwen-manual-stack.ps1 -Action restart -Scenario normal
+.EXAMPLE
+  pwsh -File scripts/observability/restart-jiuwen-manual-stack.ps1 -WorkflowBank -Action start
 #>
 param(
-  [ValidateSet('start', 'stop', 'restart', 'status')][string]$Action = 'restart',
+  [ValidateSet('start', 'stop', 'restart', 'status', 'preflight')][string]$Action = 'restart',
   [ValidateSet('normal', 'failure', 'cancel', 'sample0')][string]$Scenario = 'normal',
   [ValidateRange(0.0, 1.0)][double]$SampleRate = 1.0,
   [int]$BackendPort = 9090,
@@ -30,8 +33,19 @@ param(
   [switch]$CaptureMetrics,
   [switch]$CaptureContext,
   [switch]$IncrementalBuild,
-  [string]$StatePath = ''
+  [string]$StatePath = '',
+  [switch]$WorkflowBank
 )
+
+if ($WorkflowBank) {
+  foreach ($name in @('Scenario', 'SampleRate', 'BackendPort', 'UiPort', 'SwarmRoot',
+      'CaptureMetrics', 'CaptureContext', 'IncrementalBuild', 'StatePath')) {
+    if ($PSBoundParameters.ContainsKey($name)) { throw "-$name 只用于 Swarm 手工栈。" }
+  }
+  & (Join-Path $PSScriptRoot 'start-jiuwen-workflow-bank-manual.ps1') -Action $Action
+  exit $LASTEXITCODE
+}
+if ($Action -eq 'preflight') { throw '-Action preflight 需搭配 -WorkflowBank。' }
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
