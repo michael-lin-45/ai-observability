@@ -277,6 +277,8 @@ function DiagnosisUnified() {
           改版后拆成两行、每行只承担一件事：
             第 1 行 = 身份与动作（标题 / 严重度计数 / 刷新）
             第 2 行 = 口径声明（来源就绪 / 加载时刻 / 判定归属），全部落成筹码。 */}
+      <details>
+        <summary>{phrase('旧引擎摘要（非当前结论）')}</summary>
       <div
         className="diagnosis-summary-banner ix-scope"
         style={{
@@ -340,6 +342,7 @@ function DiagnosisUnified() {
           <Chip v={phrase('业务健康判定以上方受治理判定区为准')} />
         </span>
       </div>
+      </details>
 
       {/* ★ 受治理判定区：当前异常 Top5 / 仅历史参考 / 数据待办，
           全部来自统一证据快照 v2，与页头摘要条同源同窗（同一 snapshotId）。
