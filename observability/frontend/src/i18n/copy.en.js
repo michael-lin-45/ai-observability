@@ -1,5 +1,6 @@
 // System-owned UI copy only. Never rewrite stored records or business values.
 export const additionalPhrases = {
+  "更多": "More",
   "Trace 概览": "Trace overview",
   "当前图运行": "Selected graph run",
   "Trace 时长来源：业务包络": "Trace duration source: business envelope",

@@ -110,6 +110,7 @@ const AIInsightsPage = () => {
               }
             }}
             items={tabItems}
+            more={{ icon: phrase('更多') }}
             size="large"
             tabBarStyle={{ marginBottom: 16, borderBottom: '1px solid #f0f0f0' }}
           />
