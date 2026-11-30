@@ -44,6 +44,7 @@ export function InsightGovernedFindings() {
     error,
     notices,
     dataReadiness,
+    coverage,
     topInsights,
     factEvidenceRefs,
     factEvidenceStatus,
@@ -67,6 +68,8 @@ export function InsightGovernedFindings() {
    */
   const cannotJudgeNow = withValue != null && withValue > 0 && ruleDefined === 0;
   const referenceRows = Array.isArray(historicalReferences) ? historicalReferences : [];
+  const lowSampleRows = (coverage || []).filter((row) => row.queryStatus === 'FRESH'
+    && row.ruleStatus === 'SAMPLE_BELOW_MINIMUM' && row.value != null && row.sampleSize > 0);
 
   if (loading) {
     return (
@@ -122,9 +125,9 @@ export function InsightGovernedFindings() {
         /* ★ 这里**不能**用 `.ix-footnote`：那个类自带 `border-top` + `padding-top`，
            放进 antd Card 的 `extra` 槽会在标题栏里画出一条多余横线。
            信封信息要的是"等宽小字"，不是"页脚分隔"。 */
-        <span className="ix-mono-note" data-testid="governed-envelope">
+        <details className="ix-mono-note" data-testid="governed-envelope"><summary>快照详情</summary>
           {`快照 ${snapshotId || '—'} · 窗 ${range} · 目录 ${catalogVersion || '—'} · 规则 ${ruleVersion || '—'}`}
-        </span>
+        </details>
       }
       /* 顶部一条极浅蓝线曾用来标记「这是受治理区」。现在整页都用同一套卡片边框，
          这圈蓝色描边反而让本卡与相邻卡**不同族**，而它并不是不同族的区块。 */
@@ -136,6 +139,17 @@ export function InsightGovernedFindings() {
       data-reference-count={referenceRows.length}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {lowSampleRows.length > 0 && (
+          <section data-testid="governed-low-sample">
+            <SectionTitle color="#ad6800" text="低样本观测线索" />
+            <p>样本未达到规则门禁，仅供排查，不是当前自动结论。</p>
+            {lowSampleRows.map((row) => (
+              <div key={row.metricId}>{row.displayName || row.metricId}（{row.metricId}）：
+                {formatMetricValue(row.value, row.unit, row.displayUnit)} · 样本 {row.sampleSize}
+                {row.reason ? ` · ${row.reason}` : ''}</div>
+            ))}
+          </section>
+        )}
         {/* ① 当前异常 Top5 */}
         <section data-testid="governed-current">
           <SectionTitle

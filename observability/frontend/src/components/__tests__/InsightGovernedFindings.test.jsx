@@ -82,6 +82,21 @@ beforeEach(() => {
   hook.value = governed();
 });
 
+test('低样本新鲜值作为线索，历史值和无样本不进入该区', () => {
+  hook.value = governed({ coverage: [
+    { metricId: 'RUN-001', queryStatus: 'FRESH', ruleStatus: 'SAMPLE_BELOW_MINIMUM', value: 42, sampleSize: 4, displayUnit: 'ms' },
+    { metricId: 'RUN-003', queryStatus: 'STALE', ruleStatus: 'SAMPLE_BELOW_MINIMUM', value: 10, sampleSize: 4 },
+    { metricId: 'RUN-004', queryStatus: 'FRESH', ruleStatus: 'SAMPLE_BELOW_MINIMUM', value: 10, sampleSize: 0 },
+  ] });
+  render(<InsightGovernedFindings />);
+  const clues = screen.getByTestId('governed-low-sample');
+  expect(clues).toHaveTextContent('RUN-001');
+  expect(clues).toHaveTextContent('样本 4');
+  expect(clues).toHaveTextContent('不是当前自动结论');
+  expect(clues).not.toHaveTextContent('RUN-003');
+  expect(clues).not.toHaveTextContent('RUN-004');
+});
+
 test('v2归一化保留事实引用和缺源原因，不把缺合同洗成已确认空集合', () => {
   const result = normalizeInsightSnapshot({ fact_evidence_refs: [{ refId: 'fact-v1:' + 'a'.repeat(64) }], factEvidenceStatus: 'TRUNCATED' });
   expect(result.factEvidenceRefs).toHaveLength(1);

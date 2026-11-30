@@ -205,16 +205,20 @@ class InsightSnapshotServiceTest {
         assertThat(row.value()).isEqualTo(54_000.0);
         assertThat(row.sampleSize()).isEqualTo(4L);
         assertThat(row.ruleStatus()).isEqualTo(InsightRuleStatus.SAMPLE_BELOW_MINIMUM.name());
+        assertThat(row.reason()).contains("还差 16", "仅作观测线索");
         assertThat(row.thresholdStatus()).isEqualTo("RISK");
-        // 先证「确实产出了候选」，再证「候选被封顶」——否则 allSatisfy 会在空集合上真空通过
-        assertThat(snapshot.topInsights()).isNotEmpty();
-        assertThat(snapshot.topInsights())
-                .allSatisfy(insight -> assertThat(insight.get("severity")).isNotEqualTo("HIGH"));
-        assertThat(snapshot.topInsights())
-                .filteredOn(insight -> "RUN-001".equals(insight.get("metricId")))
-                .singleElement()
-                .satisfies(insight -> assertThat(String.valueOf(insight.get("limitations")))
-                        .contains("低于规则门禁"));
+        assertThat(snapshot.topInsights()).isEmpty();
+    }
+
+    @Test
+    void waveFiveRulesExposeOnlyObservation() {
+        InsightRuleRegistry registry = new InsightRuleRegistry();
+        for (String id : List.of("AGT-016", "AGT-017", "AGT-018", "AGT-019", "AGT-020",
+                "REL-003", "REL-006", "REL-015", "QLT-024", "BUS-015")) {
+            assertThat(registry.forMetric(id)).as(id).isPresent().get()
+                    .extracting(InsightRule::observationOnly).isEqualTo(true);
+        }
+        assertThat(registry.version()).isEqualTo("aiins-rules-2026-11-30.1");
     }
 
     @Test

@@ -45,6 +45,9 @@ export function pointAgeTextOf(row) {
 export const STATE_TONE = {
   有值: { bg: '#f6ffed', color: '#389e0d', border: '#b7eb8f' },
   等外部源: { bg: '#fff7e6', color: '#d46b08', border: '#ffd591' },
+  等待来源: { bg: '#fff7e6', color: '#ad4e00', border: '#ffd591' },
+  等待外部依赖: { bg: '#fff7e6', color: '#ad4e00', border: '#ffd591' },
+  等待接入: { bg: '#fff7e6', color: '#ad4e00', border: '#ffd591' },
   没拿到数: { bg: '#fff2f0', color: '#cf1322', border: '#ffccc7' },
   当窗无观测点: { bg: '#f5f5f5', color: 'rgba(0,0,0,.65)', border: '#d9d9d9' },
 };

@@ -5,6 +5,7 @@ import { useInsightSnapshot } from '../context/InsightSnapshotContext';
 import PermissionGate from './PermissionGate';
 import { useAuth } from '../security/AuthContext';
 import { Chip, ChipRow, Footnote, Stat, Verdict } from './insightPresentation';
+import { phrase } from '../i18n/phrases';
 import '../styles/insightConsole.css';
 
 /**
@@ -159,7 +160,7 @@ const InsightReadinessBar = () => {
    *   第二版曾改「全目录最新点；另有 N 项已超」——「另有」同样暗含包含关系，一并去掉。
    *   本格里**只陈述年龄本身**；过期项数由下方筹码独立陈述，各格不互相推断。
    */
-  const ageHint = ageText ? '全目录最新的受治理点' : '该窗口没有任何受治理观测点';
+  const ageHint = ageText ? '源级更新时间，不代表观测桶时间' : '源级更新时间未知';
 
   return (
     <div
@@ -187,8 +188,8 @@ const InsightReadinessBar = () => {
           testId="readiness-with-value"
         />
         <Stat
-          label="最新受治理点"
-          value={ageText || '窗口内无点'}
+          label="采集更新时间"
+          value={ageText || '未知'}
           hint={ageHint}
           tone={noCurrentJudgement ? 'warn' : 'neutral'}
           testId="readiness-age"
@@ -212,11 +213,11 @@ const InsightReadinessBar = () => {
           <ChipRow testId="readiness-stale-chips">
             <Chip tone="warn" v={<><b>{stale}</b> 项已过期</>} title="查询状态为 STALE 的项数；与「窗口内可取值」不是同一集合，不代表这些项都取了值" />
             <Chip tone="plain" v={<><b>{fresh}</b> 项状态新鲜</>} title="查询状态为 FRESH 的项数；与采集周期（日批 36 小时、周批 8 天）不是同一件事" />
-            <Chip tone="plain" v={<>最新点 <b>{ageText || '未知'}</b></>} title="全目录最新的受治理点距现在多久" />
+            <Chip tone="plain" v={<>采集更新时间 <b>{ageText || '未知'}</b></>} title="最新源级更新时间距现在多久；不是最近观测桶时间" />
           </ChipRow>
           <div style={{ fontSize: 12, color: 'var(--ix-text-2)' }}>
             本页按设计<strong>不生成当前告警或健康结论</strong>，仅供历史参考。
-            未形成判定：最新受治理点 {ageText || '未知'}；先核对新鲜度门限与样本门（窗口内 count 之和），再排查产出链路（metric_fact / 录制规则）。
+            未形成判定：采集更新时间 {ageText || '未知'}；先核对新鲜度门限与样本门，再排查产出链路（metric_fact / 录制规则）。
           </div>
         </div>
       ) : null}
@@ -234,14 +235,14 @@ const InsightReadinessBar = () => {
              但只配脚注这一档字号 —— 它们是「要能查」而不是「要读」的信息。
              ★ I-73：生成器版本同属「结论可复现」三要素之一（§4.2 每条洞察都带 generatorVersion），
              后端四处输出它而页面此前零消费 —— 版本不可见 ⇒ 结论不可复现，这里补上唯一展示出口。 */}
-      <Footnote
+      <details><summary>{phrase('快照详情')}</summary><Footnote
         items={[
           { key: 'catalog', label: '目录', value: catalogVersion || '-', testId: 'readiness-catalog-version' },
           { key: 'rule', label: '规则', value: ruleVersion || '-', testId: 'readiness-rule-version' },
           { key: 'gen', label: '生成器', value: ready.generatorVersion || '-', testId: 'readiness-generator-version' },
           { key: 'snap', value: snapshotId || '-', testId: 'readiness-snapshot-id' },
         ]}
-      />
+      /></details>
     </div>
   );
 };

@@ -34,7 +34,7 @@ import static com.observability.insight.InsightTabKey.TOKEN_COST;
 public class InsightRuleRegistry {
 
     /** 规则表版本：任何门禁/文案变更都必须推进此版本，快照据此失效重算。 */
-    public static final String RULE_VERSION = "aiins-rules-2026-09-17.2";
+    public static final String RULE_VERSION = "aiins-rules-2026-11-30.1";
 
     private final List<InsightRule> rules;
     private final Map<String, InsightRule> byMetricId;
@@ -176,6 +176,17 @@ public class InsightRuleRegistry {
                         "业务运营/交易系统"),
 
                 // ---------------- 仅观测规则：目录无阈值，只做「已扫描」 ----------------
+                // Wave-5: expose governed values without inventing threshold judgments.
+                InsightRule.observed("RULE-AGT-016-OBS", "AGT-016", List.of(EXTERNAL_CALL), "Skill 调用", "Agent平台"),
+                InsightRule.observed("RULE-AGT-017-OBS", "AGT-017", List.of(EXTERNAL_CALL), "Skill 耗时", "Agent平台"),
+                InsightRule.observed("RULE-AGT-018-OBS", "AGT-018", List.of(EXTERNAL_CALL), "Skill 成功率", "Agent平台"),
+                InsightRule.observed("RULE-AGT-019-OBS", "AGT-019", List.of(EXTERNAL_CALL), "Skill 加载失败率", "Agent平台"),
+                InsightRule.observed("RULE-AGT-020-OBS", "AGT-020", List.of(EXTERNAL_CALL), "工具调用", "Agent平台"),
+                InsightRule.observed("RULE-REL-003-OBS", "REL-003", List.of(AGENT_PERF, EXTERNAL_CALL), "请求成功率", "平台工程"),
+                InsightRule.observed("RULE-REL-006-OBS", "REL-006", List.of(AGENT_PERF, EXTERNAL_CALL), "业务结局", "平台工程"),
+                InsightRule.observed("RULE-REL-015-OBS", "REL-015", List.of(EXTERNAL_CALL), "依赖耗时", "平台工程"),
+                InsightRule.observed("RULE-QLT-024-OBS", "QLT-024", List.of(ACCURACY), "意图路由线索", "模型质量"),
+                InsightRule.observed("RULE-BUS-015-OBS", "BUS-015", List.of(SATISFACTION), "满意度（等待来源）", "产品运营"),
                 InsightRule.observed("RULE-RUN-002-OBS", "RUN-002", List.of(AGENT_PERF),
                         "时延", "平台工程/模型平台"),
                 InsightRule.observed("RULE-RUN-005-OBS", "RUN-005", List.of(AGENT_PERF),
