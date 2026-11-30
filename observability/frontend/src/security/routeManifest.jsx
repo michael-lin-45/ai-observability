@@ -62,7 +62,7 @@ export const ROUTE_MANIFEST = [
   },
   {
     path: '/display-config', title: '指标展示配置', menuLabel: '指标展示配置', subtitle: '驾驶舱槽位与监控显隐，保存后即时生效',
-    group: 'admin', permission: 'OBS_DISPLAY_CONFIG_READ', icon: SlidersOutlined, component: DisplayConfigPage,
+    group: 'admin', permission: 'OBS_DISPLAY_CONFIG_WRITE', icon: SlidersOutlined, component: DisplayConfigPage,
   },
   {
     path: '/metric-dictionary', title: '指标字典', menuLabel: '指标字典', subtitle: '定义、证据、版本与发布治理',

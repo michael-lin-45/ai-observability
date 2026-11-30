@@ -4,10 +4,14 @@ import com.observability.dto.ApiResponse;
 import com.observability.model.AlertEvent;
 import com.observability.model.AlertRule;
 import com.observability.security.CurrentUserPrincipal;
+import com.observability.security.SecurityAuditService;
 import com.observability.service.AlertCatalogSyncService;
 import com.observability.service.AlertEngineService;
 import com.observability.service.AlertService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -38,6 +42,7 @@ public class AlertController {
 
     private final AlertService alertService;
     @org.springframework.beans.factory.annotation.Autowired private com.observability.security.SystemScopeService systemScopeService;
+    @org.springframework.beans.factory.annotation.Autowired(required = false) private SecurityAuditService securityAuditService;
     @org.springframework.beans.factory.annotation.Autowired(required = false) private AlertCatalogSyncService alertCatalogSyncService;
     @org.springframework.beans.factory.annotation.Autowired(required = false) private AlertEngineService alertEngineService;
 
@@ -186,50 +191,79 @@ public class AlertController {
     /** 告警事件详情 */
     @GetMapping("/events/{id}")
     @PreAuthorize("hasAuthority('OBS_ALERT_READ')")
-    public ApiResponse<Map<String, Object>> getEvent(@PathVariable Long id,
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getEvent(@PathVariable Long id,
             @RequestParam(required=false) String systemKey,
-            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal,
+            HttpServletRequest request) {
         var scope = com.observability.security.ScopedReadResponse.scope(systemScopeService, systemKey, principal);
         AlertEvent event = alertService.getEvent(id);
         if (event == null || event.getSystemKey() == null
                 || !scope.readableSystemKeys().contains(event.getSystemKey())) {
-            return ApiResponse.error(404, "Alert event not found: " + id);
+            if (event != null && event.getSystemKey() != null) {
+                auditEventScopeDenial(principal, request, id, event.getSystemKey());
+            }
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(ApiResponse.error(404, "Alert event not found: " + id));
         }
-        return com.observability.security.ScopedReadResponse.withScope(
-                ApiResponse.ok(alertService.toEventVO(event)), scope);
+        return ResponseEntity.ok(com.observability.security.ScopedReadResponse.withScope(
+                ApiResponse.ok(alertService.toEventVO(event)), scope));
     }
 
     /** T-B 状态机：人工确认事件（FIRING/ACKED → ACKED） */
     @PostMapping("/events/{id}/ack")
     @PreAuthorize("hasAuthority('OBS_ALERT_WRITE')")
-    public ApiResponse<Map<String, Object>> ackEvent(@PathVariable Long id,
+    public ResponseEntity<ApiResponse<Map<String, Object>>> ackEvent(@PathVariable Long id,
             @RequestParam(required=false) String systemKey,
-            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal,
+            HttpServletRequest request) {
         var scope = com.observability.security.ScopedReadResponse.scope(systemScopeService, systemKey, principal);
         AlertEvent existing = alertService.getEvent(id);
         if (existing == null || existing.getSystemKey() == null
                 || !scope.readableSystemKeys().contains(existing.getSystemKey())) {
-            return ApiResponse.error(404, "Alert event not found: " + id);
+            if (existing != null && existing.getSystemKey() != null) {
+                auditEventScopeDenial(principal, request, id, existing.getSystemKey());
+            }
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(ApiResponse.error(404, "Alert event not found: " + id));
         }
         AlertEvent acked = alertService.ackEvent(id);
-        return com.observability.security.ScopedReadResponse.withScope(
-                ApiResponse.ok(alertService.toEventVO(acked), "Alert event acknowledged"), scope);
+        return ResponseEntity.ok(com.observability.security.ScopedReadResponse.withScope(
+                ApiResponse.ok(alertService.toEventVO(acked), "Alert event acknowledged"), scope));
     }
 
     /** 状态机：手动解决事件（FIRING/ACKED → RESOLVED） */
     @PostMapping("/events/{id}/resolve")
     @PreAuthorize("hasAuthority('OBS_ALERT_WRITE')")
-    public ApiResponse<Map<String, Object>> resolveEvent(@PathVariable Long id,
+    public ResponseEntity<ApiResponse<Map<String, Object>>> resolveEvent(@PathVariable Long id,
             @RequestParam(required=false) String systemKey,
-            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal,
+            HttpServletRequest request) {
         var scope = com.observability.security.ScopedReadResponse.scope(systemScopeService, systemKey, principal);
         AlertEvent existing = alertService.getEvent(id);
         if (existing == null || existing.getSystemKey() == null
                 || !scope.readableSystemKeys().contains(existing.getSystemKey())) {
-            return ApiResponse.error(404, "Alert event not found: " + id);
+            if (existing != null && existing.getSystemKey() != null) {
+                auditEventScopeDenial(principal, request, id, existing.getSystemKey());
+            }
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(ApiResponse.error(404, "Alert event not found: " + id));
         }
         AlertEvent resolved = alertService.resolveEvent(id);
-        return com.observability.security.ScopedReadResponse.withScope(
-                ApiResponse.ok(alertService.toEventVO(resolved), "Alert event resolved"), scope);
+        return ResponseEntity.ok(com.observability.security.ScopedReadResponse.withScope(
+                ApiResponse.ok(alertService.toEventVO(resolved), "Alert event resolved"), scope));
+    }
+
+    private void auditEventScopeDenial(CurrentUserPrincipal principal, HttpServletRequest request,
+                                       Long eventId, String deniedSystemKey) {
+        if (securityAuditService == null || deniedSystemKey == null || deniedSystemKey.isBlank()) {
+            return;
+        }
+        try {
+            securityAuditService.record(principal, "ACCESS_DENIED", "ALERT_EVENT", String.valueOf(eventId),
+                    "DENIED", Map.of("deniedSystemKey", deniedSystemKey, "reason", "ALERT_EVENT_OUT_OF_SCOPE"),
+                    request);
+        } catch (RuntimeException ignored) {
+            // Audit failure must not alter the 404 refusal.
+        }
     }
 }

@@ -52,6 +52,29 @@ test('operator projection uses the same manifest permissions for monitor and ale
   expect(visible.map((route) => route.path)).toEqual(['/dashboard', '/alerts']);
 });
 
+test('viewer with OBS_DISPLAY_CONFIG_READ sees 0 admin routes; /display-config requires OBS_DISPLAY_CONFIG_WRITE', () => {
+  const viewerVisible = filterAccessibleRoutes(ROUTE_MANIFEST, {
+    permissions: [
+      'OBS_DASHBOARD_READ',
+      'OBS_METRICS_READ',
+      'OBS_SESSION_READ',
+      'OBS_TRACE_READ',
+      'OBS_LOG_READ',
+      'OBS_INSIGHT_READ',
+      'OBS_DISPLAY_CONFIG_READ',
+    ],
+    featureFlags: { aiInsights: true },
+  });
+  expect(viewerVisible.filter((route) => route.group === 'admin')).toEqual([]);
+  expect(viewerVisible.map((route) => route.path)).not.toContain('/display-config');
+
+  const writerVisible = filterAccessibleRoutes(ROUTE_MANIFEST, {
+    permissions: ['OBS_DASHBOARD_READ', 'OBS_DISPLAY_CONFIG_WRITE'],
+    featureFlags: { aiInsights: false },
+  });
+  expect(writerVisible.map((route) => route.path)).toContain('/display-config');
+});
+
 describe('basename-local return paths', () => {
   test.each([
     ['/obs/dashboard', '/obs', '/dashboard'],

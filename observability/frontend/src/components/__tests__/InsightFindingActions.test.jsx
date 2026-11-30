@@ -21,6 +21,8 @@ vi.mock('../../api/client', () => mocks);
 
 // eslint-disable-next-line import/first
 import { InsightFindingActions, formatDuration } from '../InsightFindingActions';
+// eslint-disable-next-line import/first
+import { AuthContext } from '../../security/AuthContext';
 
 const LINKS = [
   { kind: 'metric-catalog', label: '在指标实时监控中查看 RUN-001', href: '/catalog?metricId=RUN-001' },
@@ -141,6 +143,39 @@ describe('P3 处置动作与留痕', () => {
 
     await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('/catalog?metricId=RUN-001'));
     expect(mocks.recordInsightAudit.mock.calls[0][0].action).toBe('NAVIGATED');
+  });
+
+  test('无 OBS_INSIGHT_ACTION 权限（如 VIEWER）点下钻直接跳转，不调用留痕写入接口', async () => {
+    const onNavigate = vi.fn();
+    const viewerAuth = {
+      status: 'authenticated',
+      user: { username: 'viewer', permissions: ['OBS_INSIGHT_READ'] },
+      permissions: ['OBS_INSIGHT_READ'],
+      isLegacy: false,
+      featureFlags: { aiInsights: true, redactUserData: false },
+      hasPermission: (code) => code === 'OBS_INSIGHT_READ',
+    };
+
+    render(
+      <AuthContext.Provider value={viewerAuth}>
+        <InsightFindingActions
+          findingId="AIINS-RUN-001-P95"
+          findingKind="CURRENT"
+          metricId="RUN-001"
+          ruleId="RULE-RUN-001-P95"
+          snapshotId="snap-1"
+          detectedAt="2026-09-18T01:00:00Z"
+          links={LINKS}
+          onNavigate={onNavigate}
+        />
+      </AuthContext.Provider>,
+    );
+
+    fireEvent.click(await screen.findByTestId('finding-link-AIINS-RUN-001-P95-metric-catalog'));
+
+    await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('/catalog?metricId=RUN-001'));
+    expect(mocks.recordInsightAudit).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('finding-audit-error-AIINS-RUN-001-P95')).not.toBeInTheDocument();
   });
 
   test('formatDuration 的三档边界', () => {

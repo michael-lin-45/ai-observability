@@ -46,14 +46,15 @@ class FeedbackWriteHttpContractTest {
   return sessions.saveAndFlush(Session.builder().systemKey(system).producer(producer).sessionId(sid)
    .userId("test-user").startTime(Instant.now().minusSeconds(10)).endTime(Instant.parse("2026-10-01T00:00:00Z")).build());
  }
- AuthUser viewer(boolean grant) {
-  AuthUser user=users.saveAndFlush(AuthUser.builder().username(prefix).displayName("feedback-viewer")
+ AuthUser userWithRole(String roleCode, boolean grant) {
+  AuthUser user=users.saveAndFlush(AuthUser.builder().username(prefix+"-"+roleCode.toLowerCase()).displayName("feedback-"+roleCode.toLowerCase())
    .passwordHash(encoder.encode(password())).enabled(true).mustChangePassword(false).authVersion(0).failedAttempts(0)
-   .createdAt(Instant.now()).updatedAt(Instant.now()).roles(Set.of(roles.findByCode("VIEWER").orElseThrow())).build());
+   .createdAt(Instant.now()).updatedAt(Instant.now()).roles(Set.of(roles.findByCode(roleCode).orElseThrow())).build());
   if(grant) scopes.saveAndFlush(ObsUserSystemScope.builder().userId(user.getId()).systemKey("mbank-demo")
     .createdAt(Instant.now()).grantedBy("test").build());
   return user;
  }
+ AuthUser viewer(boolean grant) { return userWithRole("OPERATOR", grant); }
  String password() { return "P-"+prefix+"!9a"; }
  HttpClient login(AuthUser user) throws Exception {
   HttpClient c=client(); String token=csrf(c);
@@ -104,6 +105,12 @@ class FeedbackWriteHttpContractTest {
   assertThat(rating(foreign)).isNull(); assertThat(rating(own)).isNull();
   assertThat(audits.findAll()).anySatisfy(a -> { assertThat(a.getActorUserId()).isEqualTo(u.getId());
    assertThat(a.getAction()).isEqualTo("ACCESS_DENIED"); assertThat(a.getRequestId()).isNotBlank(); });
+ }
+ @Test void viewerWithSystemScopeAndCsrfIsForbiddenFromSatisfactionWrite() throws Exception {
+  var s=row("mbank-demo","p",prefix);
+  var c=login(userWithRole("VIEWER", true));
+  assertThat(post(c,"/api/v1/ai/satisfaction",payload(prefix,"mbank-demo","p"),true).statusCode()).isEqualTo(403);
+  assertThat(rating(s)).isNull();
  }
  @Test void anonymousCsrfAndPartialIdentityNeverWrite() throws Exception {
   var s=row("mbank-demo","p",prefix); var c=login(viewer(true));

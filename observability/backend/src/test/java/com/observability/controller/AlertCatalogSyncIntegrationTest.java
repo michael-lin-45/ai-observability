@@ -85,6 +85,7 @@ class AlertCatalogSyncIntegrationTest {
     @Autowired private SqlMetricQueryAdapter sqlMetricQueryAdapter;
     @Autowired private BackendMetricCatalog catalog;
     @Autowired private com.observability.ingest.ObsSystemRepository systemRepository;
+    @Autowired private com.observability.repository.SecurityAuditEventRepository securityAuditEventRepository;
 
     private String password;
 
@@ -232,8 +233,32 @@ class AlertCatalogSyncIntegrationTest {
         mockMvc.perform(post("/api/v1/alerts/evaluate").session(adminSession)
                         .cookie(adminCsrf.cookie()).header(adminCsrf.header(), adminCsrf.token()))
                 .andExpect(status().isOk());
-        assertThat(alertEventRepository.findByRuleIdOrderByTriggeredAtDesc(run003Rule.getId()))
-                .extracting(AlertEvent::getSystemKey).contains("mbank-demo");
+        List<AlertEvent> allRun003Events = alertEventRepository.findByRuleIdOrderByTriggeredAtDesc(run003Rule.getId());
+        assertThat(allRun003Events).extracting(AlertEvent::getSystemKey).contains("mbank-demo");
+
+        // 6. Operator without mbank-demo scope receives HTTP 404 + ACCESS_DENIED audit on GET/ack/resolve
+        AlertEvent foreignEvent = allRun003Events.stream()
+                .filter(e -> "mbank-demo".equals(e.getSystemKey()))
+                .findFirst()
+                .orElseThrow();
+        long foreignEventId = foreignEvent.getId();
+        mockMvc.perform(get("/api/v1/alerts/events/" + foreignEventId).session(opSession))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/v1/alerts/events/" + foreignEventId + "/ack").session(opSession)
+                        .cookie(opCsrf.cookie()).header(opCsrf.header(), opCsrf.token()))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/v1/alerts/events/" + foreignEventId + "/resolve").session(opSession)
+                        .cookie(opCsrf.cookie()).header(opCsrf.header(), opCsrf.token()))
+                .andExpect(status().isNotFound());
+        assertThat(alertEventRepository.findById(foreignEventId).orElseThrow().getStatus()).isEqualTo("FIRING");
+        assertThat(securityAuditEventRepository.findAll())
+                .filteredOn(a -> "ACCESS_DENIED".equals(a.getAction())
+                        && "ALERT_EVENT".equals(a.getTargetType())
+                        && String.valueOf(foreignEventId).equals(a.getTargetId())
+                        && "DENIED".equals(a.getOutcome())
+                        && a.getDetailsJson() != null
+                        && a.getDetailsJson().contains("mbank-demo"))
+                .hasSizeGreaterThanOrEqualTo(3);
     }
 
     private void registerSystem(String systemKey, String profile) {

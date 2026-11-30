@@ -117,7 +117,7 @@ public class SatisfactionController {
 
     /** Authenticated console adapter; the mobile public entry has a separate strict DTO. */
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
-    @PreAuthorize("hasAuthority('OBS_SESSION_READ')")
+    @PreAuthorize("hasAuthority('OBS_INSIGHT_ACTION')")
     public ResponseEntity<ApiResponse<Map<String, Object>>> submitSatisfactionStrict(
             @RequestBody ConsoleSatisfactionRequest request,
             @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal,

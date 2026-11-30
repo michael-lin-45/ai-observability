@@ -122,13 +122,16 @@ export function InsightFindingActions({
 
   const handleNavigate = useCallback(
     async (href) => {
+      // 仅具备 OBS_INSIGHT_ACTION 权限的角色写入跳转留痕；无写权限角色（如 VIEWER）直接跳转不发 403 请求。
       // 跳转留痕是「尽力而为」：写失败不得挡住跳转本身
-      await submit('NAVIGATED', { keepNote: true });
+      if (canAct) {
+        await submit('NAVIGATED', { keepNote: true });
+      }
       if (typeof onNavigate === 'function') {
         onNavigate(href);
       }
     },
-    [submit, onNavigate],
+    [canAct, submit, onNavigate],
   );
 
   const summary = useMemo(() => {

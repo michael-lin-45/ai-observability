@@ -47,6 +47,7 @@ vi.mock('../../api/client', async (importOriginal) => {
 vi.mock('../../pages/DashboardPage', () => ({ default: () => <div data-testid="dashboard-target" /> }));
 vi.mock('../../pages/SessionViewerPage', () => ({ default: () => <div data-testid="session-target" /> }));
 vi.mock('../../pages/SettingsPage', () => ({ default: () => <div data-testid="settings-target" /> }));
+vi.mock('../../pages/display-config/DisplayConfigPage', () => ({ default: () => <div data-testid="display-config-target" /> }));
 vi.mock('../../pages/AIInsightsPage', () => ({ default: () => <div data-testid="insight-target" /> }));
 vi.mock('../../pages/security/UserManagementPage', () => ({ default: () => <div data-testid="user-management-target" /> }));
 vi.mock('../../pages/security/RoleManagementPage', () => ({ default: () => <div data-testid="role-management-target" /> }));
@@ -170,12 +171,27 @@ test('me 401 renders the login page only, without shell/sidebar/page flash', asy
 });
 
 test('viewer sees only permitted menu entries and no empty management group', async () => {
-  renderAt('/dashboard', Promise.resolve({ username: 'viewer', permissions: ['OBS_DASHBOARD_READ', 'OBS_SESSION_READ'] }));
+  renderAt('/dashboard', Promise.resolve({
+    username: 'viewer',
+    permissions: ['OBS_DASHBOARD_READ', 'OBS_SESSION_READ', 'OBS_DISPLAY_CONFIG_READ'],
+  }));
 
   expect(await findRouteTarget('dashboard-target')).toBeInTheDocument();
   expect(screen.getByText('总览大屏')).toBeInTheDocument();
   expect(screen.queryByText('会话回放')).toBeInTheDocument();
+  expect(screen.queryByText('指标展示配置')).not.toBeInTheDocument();
   expect(screen.queryByText('系统设置')).not.toBeInTheDocument();
+  expect(screen.queryByText('管理')).not.toBeInTheDocument();
+});
+
+test('viewer with OBS_DISPLAY_CONFIG_READ gets 403 on /display-config without mounting page', async () => {
+  renderAt('/display-config', Promise.resolve({
+    username: 'viewer',
+    permissions: ['OBS_DASHBOARD_READ', 'OBS_DISPLAY_CONFIG_READ'],
+  }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('403 无权访问');
+  expect(screen.queryByTestId('display-config-target')).not.toBeInTheDocument();
   expect(screen.queryByText('管理')).not.toBeInTheDocument();
 });
 

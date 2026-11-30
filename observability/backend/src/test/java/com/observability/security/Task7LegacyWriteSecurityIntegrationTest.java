@@ -134,7 +134,9 @@ class Task7LegacyWriteSecurityIntegrationTest {
         scopeRepository.saveAndFlush(com.observability.model.ObsUserSystemScope.builder()
                 .userId(viewer.getId()).systemKey("mbank-demo").grantedBy("test-controlled-grant").createdAt(Instant.now()).build());
         MockHttpSession viewerSession = login(viewer, password());
+        CsrfContext viewerCsrf = csrf(viewerSession);
         mockMvc.perform(post("/api/v1/ai/satisfaction").session(viewerSession)
+                        .cookie(viewerCsrf.cookie()).header(viewerCsrf.headerName(), viewerCsrf.token())
                         .contentType("application/json")
                         .content("{\"sessionId\":\"" + sessionId
                                 + "\",\"rating\":\"satisfied\",\"reason\":\"Task7\"}"))
@@ -142,8 +144,20 @@ class Task7LegacyWriteSecurityIntegrationTest {
         assertThat(sessionRepository.findById(replay.getId()).orElseThrow().getSatisfactionRating())
                 .isNull();
 
-        CsrfContext csrf = csrf(viewerSession);
-        mockMvc.perform(post("/api/v1/ai/satisfaction").session(viewerSession)
+        AuthUser operator = createUser("OPERATOR");
+        scopeRepository.saveAndFlush(com.observability.model.ObsUserSystemScope.builder()
+                .userId(operator.getId()).systemKey("mbank-demo").grantedBy("test-controlled-grant").createdAt(Instant.now()).build());
+        MockHttpSession operatorSession = login(operator, password());
+        mockMvc.perform(post("/api/v1/ai/satisfaction").session(operatorSession)
+                        .contentType("application/json")
+                        .content("{\"sessionId\":\"" + sessionId
+                                + "\",\"rating\":\"satisfied\",\"reason\":\"Task7\"}"))
+                .andExpect(status().isForbidden());
+        assertThat(sessionRepository.findById(replay.getId()).orElseThrow().getSatisfactionRating())
+                .isNull();
+
+        CsrfContext csrf = csrf(operatorSession);
+        mockMvc.perform(post("/api/v1/ai/satisfaction").session(operatorSession)
                         .cookie(csrf.cookie()).header(csrf.headerName(), csrf.token())
                         .contentType("application/json")
                         .content("{\"sessionId\":\"" + sessionId
@@ -154,9 +168,9 @@ class Task7LegacyWriteSecurityIntegrationTest {
         assertThat(answerFeedbackRepository.count()).isEqualTo(answerBefore);
 
         AuthUser insightOnly = createUser(customRole(PermissionCodes.OBS_INSIGHT_READ));
-        MockHttpSession noSessionRead = login(insightOnly, password());
-        CsrfContext deniedCsrf = csrf(noSessionRead);
-        mockMvc.perform(post("/api/v1/ai/satisfaction").session(noSessionRead)
+        MockHttpSession noInsightAction = login(insightOnly, password());
+        CsrfContext deniedCsrf = csrf(noInsightAction);
+        mockMvc.perform(post("/api/v1/ai/satisfaction").session(noInsightAction)
                         .cookie(deniedCsrf.cookie()).header(deniedCsrf.headerName(), deniedCsrf.token())
                         .contentType("application/json")
                         .content("{\"sessionId\":\"" + sessionId
@@ -165,7 +179,7 @@ class Task7LegacyWriteSecurityIntegrationTest {
         assertThat(sessionRepository.findById(replay.getId()).orElseThrow().getSatisfactionRating())
                 .isEqualTo("satisfied");
 
-        // AUTH-ING-018(b): a user with OBS_SESSION_READ still needs the
+        // AUTH-ING-018(b): a user with OBS_INSIGHT_ACTION still needs the
         // matching CSRF cookie/header. Missing and mismatched tokens must not
         // mutate a second Session Replay row.
         String csrfSessionId = "task7-csrf-" + UUID.randomUUID();
@@ -177,7 +191,7 @@ class Task7LegacyWriteSecurityIntegrationTest {
                 .turnCount(1)
                 .status("COMPLETED")
                 .build());
-        MockHttpSession csrfSession = login(viewer, password());
+        MockHttpSession csrfSession = login(operator, password());
         CsrfContext validCsrf = csrf(csrfSession);
         long csrfBefore = sessionRepository.findById(csrfReplay.getId()).orElseThrow()
                 .getSatisfactionRating() == null ? 0 : 1;
