@@ -374,10 +374,18 @@ public class MetricsQueryService {
             return null;
         }
         try {
-            MetricQueryResult derived = recordingRuleDerivedQuery.evaluate(
-                    query, source -> RecordingRuleDerivedQuery.isRawSource(source.metricId())
-                            ? queryLlmLifecycle(source.metricId(), source)
-                            : queryGoverned(source, stack));
+            MetricQueryResult derived = recordingRuleDerivedQuery.evaluate(query, source -> {
+                if (RecordingRuleDerivedQuery.isRawSource(source.metricId())) {
+                    return queryLlmLifecycle(source.metricId(), source);
+                }
+                if ("AGT-019".equals(query.metricId()) && "AGT-016".equals(source.metricId())
+                        && sqlMetricQueryPort != null) {
+                    // Use the same SQL facts as the load failures. A newly observed
+                    // Prometheus series can have increase=0 while SQL has a real delta.
+                    return sqlMetricQueryPort.query(source);
+                }
+                return queryGoverned(source, stack);
+            });
             if (isUsableDerivedResult(derived)) {
                 return derived;
             }
