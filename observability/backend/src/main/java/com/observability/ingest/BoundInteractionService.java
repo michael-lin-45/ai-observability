@@ -165,13 +165,19 @@ public class BoundInteractionService {
         String stage = text(payload, "stage", 12);
         boolean start = "started".equals(stage);
         if ((!start && !"accepted".equals(stage))
-                || !(start ? STAGE_FIELDS : COMPLETION_FIELDS).equals(payload.keySet())) {
+                || !purchaseFieldsMatch(payload, start ? STAGE_FIELDS : COMPLETION_FIELDS)) {
             throw new BadRequestException();
         }
         long issuedAt = whole(payload.get("issuedAt"));
         Instant now = Instant.now();
         if (issuedAt < now.toEpochMilli() - CLOCK_SKEW_MS
                 || issuedAt > now.toEpochMilli() + CLOCK_SKEW_MS) {
+            throw new ExpiredException();
+        }
+        Instant occurred = payload.containsKey("occurredAt")
+                ? Instant.ofEpochMilli(whole(payload.get("occurredAt"))) : now;
+        if (occurred.isBefore(now.minusSeconds(PURCHASE_WINDOW_SECONDS))
+                || occurred.isAfter(now.plusMillis(CLOCK_SKEW_MS))) {
             throw new ExpiredException();
         }
         String system = text(payload, "systemKey", 64);
@@ -183,9 +189,9 @@ public class BoundInteractionService {
 
         BusinessEvent parent;
         if (start) {
-            var clicks = repository.findTop2ByEventTypeAndSystemKeyAndProducerAndSessionIdAndProductCodeAndCreatedAtGreaterThanEqual(
+            var clicks = repository.findTop2ByEventTypeAndSystemKeyAndProducerAndSessionIdAndProductCodeAndCreatedAtBetween(
                     ACTION_TO_EVENT.get("clicked"), system, producer, session, product,
-                    now.minusMillis(SEARCH_LIFETIME_MS));
+                    occurred.minusMillis(SEARCH_LIFETIME_MS), occurred);
             if (clicks.size() != 1) {
                 throw new ConflictException();
             }
@@ -202,7 +208,8 @@ public class BoundInteractionService {
                     || !flow.equals(parent.getFlowId()) || !system.equals(parent.getSystemKey())
                     || !producer.equals(parent.getProducer()) || !session.equals(parent.getSessionId())
                     || !product.equals(parent.getProductCode())
-                    || now.isAfter(parent.getCreatedAt().plusSeconds(PURCHASE_WINDOW_SECONDS))) {
+                    || occurred.isBefore(parent.getCreatedAt())
+                    || occurred.isAfter(parent.getCreatedAt().plusSeconds(PURCHASE_WINDOW_SECONDS))) {
                 throw new ConflictException();
             }
         }
@@ -228,7 +235,7 @@ public class BoundInteractionService {
         event.setActionType("primary_action");
         event.setPurchaseOrderKey(orderKey);
         event.setResult(start ? null : "ACCEPTED");
-        event.setCreatedAt(now);
+        event.setCreatedAt(occurred);
         var existing = repository.findByEventId(eventId).orElse(null);
         if (existing != null) {
             return purchaseReplay(existing, event);
@@ -239,6 +246,10 @@ public class BoundInteractionService {
             return purchaseReplay(repository.findByEventId(eventId).orElseThrow(ConflictException::new), event);
         }
         return new PurchaseReceipt(eventId, event.getFlowId(), false);
+    }
+
+    private static boolean purchaseFieldsMatch(Map<String, Object> payload, Set<String> fields) {
+        return fields.equals(payload.keySet()) || extension(fields, "occurredAt").equals(payload.keySet());
     }
 
     private static PurchaseReceipt purchaseReplay(BusinessEvent stored, BusinessEvent event) {

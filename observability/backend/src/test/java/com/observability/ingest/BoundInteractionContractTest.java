@@ -296,6 +296,47 @@ class BoundInteractionContractTest {
         assertThat(repository.findByEventId(end.eventId()).orElseThrow().getResult()).isEqualTo("ACCEPTED");
     }
 
+    @Test
+    void delayedPurchaseUsesOriginalTimeAndDoesNotAttachToALaterClick() throws Exception {
+        String card = productBinding();
+        service.accept(card, "shown");
+        var click = service.accept(card, "clicked");
+        var originalClick = repository.findByEventId(click.eventId()).orElseThrow();
+        long began = now() - 60_000;
+        originalClick.setCreatedAt(java.time.Instant.ofEpochMilli(began - 1000));
+        repository.saveAndFlush(originalClick);
+
+        String later = productBindingWithNonce("later-card");
+        service.accept(later, "shown");
+        service.accept(later, "clicked");
+        var start = service.acceptPurchase(purchaseStage("started", Map.of("occurredAt", began)));
+        assertThat(start.flowId()).isEqualTo("flow-purchase");
+        var started = repository.findByEventId(start.eventId()).orElseThrow();
+        assertThat(started.getCreatedAt()).isEqualTo(java.time.Instant.ofEpochMilli(began));
+
+        var fields = new java.util.HashMap<String, Object>(Map.of(
+                "flowId", start.flowId(), "orderId", "ORDER-DELAYED", "turnId", "terminal",
+                "occurredAt", began - 1));
+        assertThatThrownBy(() -> service.acceptPurchase(purchaseStage("accepted", fields)))
+                .isInstanceOf(BoundInteractionService.ConflictException.class);
+        fields.put("occurredAt", began + 1000);
+        var first = service.acceptPurchase(purchaseStage("accepted", fields));
+        assertThat(service.acceptPurchase(purchaseStage("accepted", fields)).replay()).isTrue();
+        assertThat(repository.findByEventId(first.eventId()).orElseThrow().getCreatedAt())
+                .isEqualTo(java.time.Instant.ofEpochMilli(began + 1000));
+    }
+
+    private static String productBindingWithNonce(String nonce) throws Exception {
+        String original = productBinding();
+        String prefix = BoundInteractionService.SEARCH_PREFIX;
+        String encoded = original.substring(prefix.length(), original.lastIndexOf('.'));
+        String json = new String(Base64.getUrlDecoder().decode(encoded), StandardCharsets.UTF_8)
+                .replace("search-nonce", nonce)
+                .replace("flow-purchase", "flow-" + nonce)
+                .replace("exposure-1", "exposure-" + nonce);
+        return signed(prefix, json, KEY);
+    }
+
     private static String productBinding() throws Exception {
         String search = searchBinding("exposure-1", 0, "mobile-bank-jiuwen-java", "bank-vertical-root", 300_000);
         String encoded = search.substring(BoundInteractionService.SEARCH_PREFIX.length(), search.lastIndexOf('.'));
