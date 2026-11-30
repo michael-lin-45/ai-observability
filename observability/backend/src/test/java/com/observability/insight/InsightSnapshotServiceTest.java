@@ -214,10 +214,11 @@ class InsightSnapshotServiceTest {
     void waveFiveRulesExposeOnlyObservation() {
         InsightRuleRegistry registry = new InsightRuleRegistry();
         for (String id : List.of("AGT-016", "AGT-017", "AGT-018", "AGT-019", "AGT-020",
-                "REL-003", "REL-006", "REL-015", "QLT-024", "BUS-015")) {
+                "REL-003", "REL-006", "REL-015", "QLT-024", "BUS-019")) {
             assertThat(registry.forMetric(id)).as(id).isPresent().get()
                     .extracting(InsightRule::observationOnly).isEqualTo(true);
         }
+        assertThat(registry.forMetric("BUS-015")).isEmpty();
         assertThat(registry.version()).isEqualTo("aiins-rules-2026-11-30.1");
     }
 

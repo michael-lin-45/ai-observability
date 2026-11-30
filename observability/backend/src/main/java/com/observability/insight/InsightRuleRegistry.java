@@ -186,7 +186,7 @@ public class InsightRuleRegistry {
                 InsightRule.observed("RULE-REL-006-OBS", "REL-006", List.of(AGENT_PERF, EXTERNAL_CALL), "业务结局", "平台工程"),
                 InsightRule.observed("RULE-REL-015-OBS", "REL-015", List.of(EXTERNAL_CALL), "依赖耗时", "平台工程"),
                 InsightRule.observed("RULE-QLT-024-OBS", "QLT-024", List.of(ACCURACY), "意图路由线索", "模型质量"),
-                InsightRule.observed("RULE-BUS-015-OBS", "BUS-015", List.of(SATISFACTION), "满意度（等待来源）", "产品运营"),
+                InsightRule.observed("RULE-BUS-019-OBS", "BUS-019", List.of(EXTERNAL_CALL, ACCURACY), "检索质量", "模型质量/知识工程"),
                 InsightRule.observed("RULE-RUN-002-OBS", "RUN-002", List.of(AGENT_PERF),
                         "时延", "平台工程/模型平台"),
                 InsightRule.observed("RULE-RUN-005-OBS", "RUN-005", List.of(AGENT_PERF),
