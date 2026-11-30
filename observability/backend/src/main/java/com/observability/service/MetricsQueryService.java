@@ -306,6 +306,11 @@ public class MetricsQueryService {
                 return projected;
             }
         }
+        if ("AGT-018".equals(query.metricId())) {
+            // A terminal-only hot series cannot establish the started population.
+            var derived = derivedRecordingFallback(query, null, derivationStack);
+            return derived != null ? derived : MetricQueryResult.noData(query, "sql-private-raw");
+        }
         if ("sql".equalsIgnoreCase(governedQuerySource)) {
             MetricQueryResult projected = queryProjectionPorts(query);
             if (projected != null) {
@@ -378,7 +383,8 @@ public class MetricsQueryService {
                 if (RecordingRuleDerivedQuery.isRawSource(source.metricId())) {
                     return queryLlmLifecycle(source.metricId(), source);
                 }
-                if ("AGT-019".equals(query.metricId()) && "AGT-016".equals(source.metricId())
+                if (("AGT-018".equals(query.metricId()) || "AGT-019".equals(query.metricId()))
+                        && "AGT-016".equals(source.metricId())
                         && sqlMetricQueryPort != null) {
                     // Use the same SQL facts as the load failures. A newly observed
                     // Prometheus series can have increase=0 while SQL has a real delta.
