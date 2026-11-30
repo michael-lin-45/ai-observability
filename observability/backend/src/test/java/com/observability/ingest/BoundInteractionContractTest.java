@@ -252,6 +252,70 @@ class BoundInteractionContractTest {
                 .satisfies(row -> assertThat(row.getSystemKey()).isEqualTo("mobile-bank-jiuwen-java"));
     }
 
+    @Test
+    void onlyBankPurchaseStagesCanConvertTheSamePersistedCardFlow() throws Exception {
+        String card = productBinding();
+        String started = purchaseStage("started", Map.of());
+        assertThatThrownBy(() -> service.acceptPurchase(card))
+                .isInstanceOf(BoundInteractionService.BadRequestException.class);
+        assertThatThrownBy(() -> service.acceptPurchase(started.substring(0, started.lastIndexOf('.') + 1) + "AA"))
+                .isInstanceOf(BoundInteractionService.UnauthorizedException.class);
+        assertThatThrownBy(() -> service.acceptPurchase(started))
+                .isInstanceOf(BoundInteractionService.ConflictException.class);
+        service.accept(card, "shown");
+        assertThatThrownBy(() -> service.acceptPurchase(started))
+                .isInstanceOf(BoundInteractionService.ConflictException.class);
+        service.accept(card, "clicked");
+        for (Map<String, Object> mismatched : List.<Map<String, Object>>of(
+                Map.of("sessionId", "sid-other"), Map.of("productCode", "fund-other"))) {
+            assertThatThrownBy(() -> service.acceptPurchase(purchaseStage("started", mismatched)))
+                    .isInstanceOf(BoundInteractionService.ConflictException.class);
+        }
+        assertThatThrownBy(() -> service.acceptPurchase(purchaseStage("started",
+                Map.of("systemKey", "other-registered-system", "producer", "other-producer"))))
+                .isInstanceOf(BoundInteractionService.UnregisteredException.class);
+        var start = service.acceptPurchase(started);
+        assertThat(start.flowId()).isEqualTo("flow-purchase");
+        assertThat(service.acceptPurchase(started).replay()).isTrue();
+        assertThatThrownBy(() -> service.acceptPurchase(purchaseStage("started", Map.of("turnId", "new-attempt"))))
+                .isInstanceOf(BoundInteractionService.ConflictException.class);
+
+        var completion = Map.<String, Object>of("flowId", start.flowId(), "orderId", "ORDER-1", "turnId", "submit");
+        var foreignCompletion = new java.util.HashMap<>(completion);
+        foreignCompletion.put("sessionId", "sid-other");
+        assertThatThrownBy(() -> service.acceptPurchase(purchaseStage("accepted", foreignCompletion)))
+                .isInstanceOf(BoundInteractionService.ConflictException.class);
+        var accepted = purchaseStage("accepted", completion);
+        var end = service.acceptPurchase(accepted);
+        assertThat(service.acceptPurchase(accepted).replay()).isTrue();
+        assertThat(repository.findAll()).hasSize(4).allSatisfy(event -> {
+            assertThat(event.getFlowId()).isEqualTo(start.flowId());
+            assertThat(event.getProductCode()).isEqualTo("fund-original");
+            assertThat(event.getExposureId()).isEqualTo("exposure-1");
+        });
+        assertThat(repository.findByEventId(end.eventId()).orElseThrow().getResult()).isEqualTo("ACCEPTED");
+    }
+
+    private static String productBinding() throws Exception {
+        String search = searchBinding("exposure-1", 0, "mobile-bank-jiuwen-java", "bank-vertical-root", 300_000);
+        String encoded = search.substring(BoundInteractionService.SEARCH_PREFIX.length(), search.lastIndexOf('.'));
+        String payload = new String(Base64.getUrlDecoder().decode(encoded), StandardCharsets.UTF_8)
+                .replace("\"cardType\":\"fund\"", "\"cardType\":\"WEALTH_PRODUCT\",\"productCode\":\"fund-original\"");
+        return signed(BoundInteractionService.SEARCH_PREFIX, payload, KEY);
+    }
+
+    private static String purchaseStage(String stage, Map<String, Object> extra) throws Exception {
+        var fields = new java.util.LinkedHashMap<String, Object>(Map.of(
+                "keyId", "owned-key", "systemKey", "mobile-bank-jiuwen-java", "producer", "bank-vertical-root",
+                "sessionId", "sid-bound", "turnId", "buy-attempt", "productCode", "fund-original",
+                "stage", stage, "issuedAt", now()));
+        fields.putAll(extra);
+        String prefix = BoundInteractionService.PURCHASE_PREFIX;
+        String encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(
+                new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsBytes(fields));
+        return prefix + encoded + "." + mac(prefix + encoded, KEY);
+    }
+
     private static String bindingWithIdentity(String systemKey, String producer, String nonce,
             String cardId, List<String> actions, long issuedAt, long expiresAt) {
         return signed("{\"schema\":\"1\",\"keyId\":\"owned-key\",\"systemKey\":\"" + systemKey + "\""

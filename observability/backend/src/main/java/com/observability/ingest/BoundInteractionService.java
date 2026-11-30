@@ -31,9 +31,20 @@ public class BoundInteractionService {
     public static final String PREFIX = "OBS_INTERACTION_BINDING_V1.";
     public static final String SEARCH_PREFIX = "OBS_INTERACTION_BINDING_V2.";
 
+    static final String PURCHASE_PREFIX = "OBS_PURCHASE_FLOW_V1.";
+    private static final String STARTED = "mbank_business_flow_started";
+    private static final String COMPLETED = "mbank_business_flow_completed";
+    private static final String PURCHASE = "fund_purchase";
+    private static final long PURCHASE_WINDOW_SECONDS = 24 * 60 * 60;
+
+    private static final Set<String> STAGE_FIELDS = Set.of("keyId", "systemKey", "producer", "sessionId",
+            "turnId", "productCode", "stage", "issuedAt");
+    private static final Set<String> COMPLETION_FIELDS = extension(STAGE_FIELDS, "flowId", "orderId");
+
     private static final Set<String> FIELDS = Set.of("schema", "keyId", "systemKey", "producer",
             "sessionId", "turnId", "cardId", "flowId", "actions", "nonce", "issuedAt", "expiresAt");
     private static final Set<String> SEARCH_FIELDS = searchFields();
+    private static final Set<String> PRODUCT_FIELDS = extension(SEARCH_FIELDS, "productCode");
     private static final Set<String> ACTIONS = Set.of("shown", "clicked");
     private static final Map<String, String> ACTION_TO_EVENT = Map.of(
             "shown", "mbank_result_card_impression",
@@ -96,11 +107,7 @@ public class BoundInteractionService {
         // A verified signature proves only that a key holder signed this payload. It
         // never grants the right to write another system's events: the producer must
         // resolve to the very system the payload claims (79 §6.2).
-        IssuerScope issuer = issuers.get(String.valueOf(payload.get("keyId")));
-        if (issuer == null || !issuer.systemKey().equals(systemKey) || !issuer.producer().equals(producer)) {
-            throw new UnregisteredException();
-        }
-        requireRegistered(systemKey, producer);
+        requireIssuer(payload, systemKey, producer);
         String nonce = text(payload, "nonce", 128);
         String eventId = eventId(nonce, action);
         BusinessEvent event = new BusinessEvent();
@@ -117,6 +124,9 @@ public class BoundInteractionService {
             event.setExposureId(text(payload, "exposureId", 128));
             event.setCardType(text(payload, "cardType", 32));
             event.setPosition(position(payload.get("position")));
+            if (payload.containsKey("productCode")) {
+                event.setProductCode(text(payload, "productCode", 128));
+            }
             if ("clicked".equals(action)) {
                 event.setActionType("primary_action");
             }
@@ -149,6 +159,103 @@ public class BoundInteractionService {
         return new Receipt(eventId, false);
     }
 
+    /** The bank signs actual purchase stages separately from browser card capabilities. */
+    public PurchaseReceipt acceptPurchase(String token) {
+        Map<String, Object> payload = verifiedPayload(token, PURCHASE_PREFIX);
+        String stage = text(payload, "stage", 12);
+        boolean start = "started".equals(stage);
+        if ((!start && !"accepted".equals(stage))
+                || !(start ? STAGE_FIELDS : COMPLETION_FIELDS).equals(payload.keySet())) {
+            throw new BadRequestException();
+        }
+        long issuedAt = whole(payload.get("issuedAt"));
+        Instant now = Instant.now();
+        if (issuedAt < now.toEpochMilli() - CLOCK_SKEW_MS
+                || issuedAt > now.toEpochMilli() + CLOCK_SKEW_MS) {
+            throw new ExpiredException();
+        }
+        String system = text(payload, "systemKey", 64);
+        String producer = text(payload, "producer", 64);
+        String session = text(payload, "sessionId", 64);
+        String turn = text(payload, "turnId", 128);
+        String product = text(payload, "productCode", 128);
+        requireIssuer(payload, system, producer);
+
+        BusinessEvent parent;
+        if (start) {
+            var clicks = repository.findTop2ByEventTypeAndSystemKeyAndProducerAndSessionIdAndProductCodeAndCreatedAtGreaterThanEqual(
+                    ACTION_TO_EVENT.get("clicked"), system, producer, session, product,
+                    now.minusMillis(SEARCH_LIFETIME_MS));
+            if (clicks.size() != 1) {
+                throw new ConflictException();
+            }
+            parent = clicks.get(0);
+            if (!"bound".equals(parent.getSource()) || !"WEALTH_PRODUCT".equals(parent.getCardType())
+                    || !"primary_action".equals(parent.getActionType())
+                    || parent.getFlowId() == null || parent.getSearchId() == null || parent.getExposureId() == null) {
+                throw new ConflictException();
+            }
+        } else {
+            String flow = text(payload, "flowId", 128);
+            parent = repository.findByEventId(eventId(flow, STARTED)).orElseThrow(ConflictException::new);
+            if (!STARTED.equals(parent.getEventType()) || !PURCHASE.equals(parent.getBusinessType())
+                    || !flow.equals(parent.getFlowId()) || !system.equals(parent.getSystemKey())
+                    || !producer.equals(parent.getProducer()) || !session.equals(parent.getSessionId())
+                    || !product.equals(parent.getProductCode())
+                    || now.isAfter(parent.getCreatedAt().plusSeconds(PURCHASE_WINDOW_SECONDS))) {
+                throw new ConflictException();
+            }
+        }
+        String eventType = start ? STARTED : COMPLETED;
+        String eventId = eventId(parent.getFlowId(), eventType);
+        String orderKey = start ? null : eventId(system + "\0" + producer, text(payload, "orderId", 128));
+        BusinessEvent event = new BusinessEvent();
+        event.setEventId(eventId);
+        event.setEventType(eventType);
+        event.setSystemKey(system);
+        event.setProducer(producer);
+        event.setSessionId(session);
+        event.setTurnId(turn);
+        event.setProductCode(product);
+        event.setCardType(parent.getCardType());
+        event.setCardId(parent.getCardId());
+        event.setSearchId(parent.getSearchId());
+        event.setExposureId(parent.getExposureId());
+        event.setFlowId(parent.getFlowId());
+        event.setChannel(parent.getChannel());
+        event.setSource("bound");
+        event.setBusinessType(PURCHASE);
+        event.setActionType("primary_action");
+        event.setPurchaseOrderKey(orderKey);
+        event.setResult(start ? null : "ACCEPTED");
+        event.setCreatedAt(now);
+        var existing = repository.findByEventId(eventId).orElse(null);
+        if (existing != null) {
+            return purchaseReplay(existing, event);
+        }
+        try {
+            repository.saveAndFlush(event);
+        } catch (DataIntegrityViolationException conflict) {
+            return purchaseReplay(repository.findByEventId(eventId).orElseThrow(ConflictException::new), event);
+        }
+        return new PurchaseReceipt(eventId, event.getFlowId(), false);
+    }
+
+    private static PurchaseReceipt purchaseReplay(BusinessEvent stored, BusinessEvent event) {
+        if (!sameContent(stored, event) || !Objects.equals(stored.getPurchaseOrderKey(), event.getPurchaseOrderKey())) {
+            throw new ConflictException();
+        }
+        return new PurchaseReceipt(stored.getEventId(), stored.getFlowId(), true);
+    }
+
+    private void requireIssuer(Map<String, Object> payload, String system, String producer) {
+        IssuerScope issuer = issuers.get(String.valueOf(payload.get("keyId")));
+        if (issuer == null || !issuer.systemKey().equals(system) || !issuer.producer().equals(producer)) {
+            throw new UnregisteredException();
+        }
+        requireRegistered(system, producer);
+    }
+
     /** Verified payload map, or an exception carrying the mapped HTTP semantics. */
     public Map<String, Object> verify(String token, String action) {
         if (token == null || token.length() > MAX_TOKEN_LENGTH) {
@@ -159,6 +266,32 @@ public class BoundInteractionService {
             throw new BadRequestException();
         }
         String prefix = search ? SEARCH_PREFIX : PREFIX;
+        Map<String, Object> payload = verifiedPayload(token, prefix);
+        if (!(search ? SEARCH_FIELDS : FIELDS).equals(payload.keySet())
+                && !(search && PRODUCT_FIELDS.equals(payload.keySet()))) {
+            throw new BadRequestException();
+        }
+        if (!(search ? "2" : "1").equals(payload.get("schema"))) {
+            throw new BadRequestException();
+        }
+        List<?> actions = payload.get("actions") instanceof List<?> list ? list : null;
+        if (actions == null || actions.isEmpty() || actions.size() > 4 || !actions.contains(action)) {
+            throw new BadRequestException();
+        }
+        long issuedAt = whole(payload.get("issuedAt"));
+        long expiresAt = whole(payload.get("expiresAt"));
+        long now = System.currentTimeMillis();
+        if (issuedAt > now + CLOCK_SKEW_MS || expiresAt < issuedAt || expiresAt < now - CLOCK_SKEW_MS
+                || (search && (issuedAt <= 0 || expiresAt - issuedAt > SEARCH_LIFETIME_MS))) {
+            throw new ExpiredException();
+        }
+        return payload;
+    }
+
+    private Map<String, Object> verifiedPayload(String token, String prefix) {
+        if (token == null || token.length() > MAX_TOKEN_LENGTH || !token.startsWith(prefix)) {
+            throw new BadRequestException();
+        }
         String[] parts = token.substring(prefix.length()).split("\\.", -1);
         if (parts.length != 2 || parts[0].isEmpty() || parts[1].isEmpty()) {
             throw new BadRequestException();
@@ -175,29 +308,12 @@ public class BoundInteractionService {
             throw new BadRequestException();
         }
         Map<String, Object> payload = parseStrict(payloadBytes);
-        if (!(search ? SEARCH_FIELDS : FIELDS).equals(payload.keySet())) {
-            throw new BadRequestException();
-        }
-        if (!(search ? "2" : "1").equals(payload.get("schema"))) {
-            throw new BadRequestException();
-        }
         byte[] key = keys.get(String.valueOf(payload.get("keyId")));
         if (key == null) {
             throw new UnauthorizedException();
         }
-        if (!MessageDigest.isEqual(mac(parts[0], key), signature)) {
+        if (!MessageDigest.isEqual(mac(PURCHASE_PREFIX.equals(prefix) ? prefix + parts[0] : parts[0], key), signature)) {
             throw new UnauthorizedException();
-        }
-        List<?> actions = payload.get("actions") instanceof List<?> list ? list : null;
-        if (actions == null || actions.isEmpty() || actions.size() > 4 || !actions.contains(action)) {
-            throw new BadRequestException();
-        }
-        long issuedAt = whole(payload.get("issuedAt"));
-        long expiresAt = whole(payload.get("expiresAt"));
-        long now = System.currentTimeMillis();
-        if (issuedAt > now + CLOCK_SKEW_MS || expiresAt < issuedAt || expiresAt < now - CLOCK_SKEW_MS
-                || (search && (issuedAt <= 0 || expiresAt - issuedAt > SEARCH_LIFETIME_MS))) {
-            throw new ExpiredException();
         }
         return payload;
     }
@@ -236,6 +352,7 @@ public class BoundInteractionService {
                 && Objects.equals(existing.getSearchId(), incoming.getSearchId())
                 && Objects.equals(existing.getExposureId(), incoming.getExposureId())
                 && Objects.equals(existing.getCardType(), incoming.getCardType())
+                && Objects.equals(existing.getProductCode(), incoming.getProductCode())
                 && Objects.equals(existing.getPosition(), incoming.getPosition());
     }
 
@@ -243,6 +360,12 @@ public class BoundInteractionService {
         Set<String> fields = new java.util.HashSet<>(FIELDS);
         fields.addAll(Set.of("searchId", "exposureId", "cardType", "position"));
         return Set.copyOf(fields);
+    }
+
+    private static Set<String> extension(Set<String> fields, String... names) {
+        Set<String> extended = new java.util.HashSet<>(fields);
+        extended.addAll(List.of(names));
+        return Set.copyOf(extended);
     }
 
     private static int position(Object value) {
@@ -310,6 +433,8 @@ public class BoundInteractionService {
 
     /** Receipt returned to the page; identical for replays. */
     public record Receipt(String eventId, boolean replay) { }
+
+    public record PurchaseReceipt(String eventId, String flowId, boolean replay) { }
 
     public static class BadRequestException extends RuntimeException { }
 
