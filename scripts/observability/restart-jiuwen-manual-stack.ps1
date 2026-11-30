@@ -34,7 +34,8 @@ param(
   [switch]$CaptureContext,
   [switch]$IncrementalBuild,
   [string]$StatePath = '',
-  [switch]$WorkflowBank
+  [switch]$WorkflowBank,
+  [string]$CandidateManifest
 )
 
 if ($WorkflowBank) {
@@ -42,10 +43,11 @@ if ($WorkflowBank) {
       'CaptureMetrics', 'CaptureContext', 'IncrementalBuild', 'StatePath')) {
     if ($PSBoundParameters.ContainsKey($name)) { throw "-$name 只用于 Swarm 手工栈。" }
   }
-  & (Join-Path $PSScriptRoot 'start-jiuwen-workflow-bank-manual.ps1') -Action $Action
+  & (Join-Path $PSScriptRoot 'start-jiuwen-workflow-bank-manual.ps1') -Action $Action -CandidateManifest $CandidateManifest
   exit $LASTEXITCODE
 }
 if ($Action -eq 'preflight') { throw '-Action preflight 需搭配 -WorkflowBank。' }
+if ($CandidateManifest) { throw '-CandidateManifest 需搭配 -WorkflowBank。' }
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
