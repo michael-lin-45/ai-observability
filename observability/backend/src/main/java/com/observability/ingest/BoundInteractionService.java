@@ -265,6 +265,9 @@ public class BoundInteractionService {
         if (!search && !token.startsWith(PREFIX)) {
             throw new BadRequestException();
         }
+        if (action == null || !ACTIONS.contains(action)) {
+            throw new BadRequestException();
+        }
         String prefix = search ? SEARCH_PREFIX : PREFIX;
         Map<String, Object> payload = verifiedPayload(token, prefix);
         if (!(search ? SEARCH_FIELDS : FIELDS).equals(payload.keySet())
@@ -294,9 +297,6 @@ public class BoundInteractionService {
         }
         String[] parts = token.substring(prefix.length()).split("\\.", -1);
         if (parts.length != 2 || parts[0].isEmpty() || parts[1].isEmpty()) {
-            throw new BadRequestException();
-        }
-        if (action == null || !ACTIONS.contains(action)) {
             throw new BadRequestException();
         }
         byte[] payloadBytes;
