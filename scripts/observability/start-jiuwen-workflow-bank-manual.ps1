@@ -115,8 +115,13 @@ function Start-LocalService(
     if ($listener) {
       try {
         $response = Invoke-WebRequest -Uri $HealthUrl -NoProxy -TimeoutSec 3 -MaximumRedirection 0 -SkipHttpErrorCheck
-        if ($response.StatusCode -eq 200 -and
-            ($HealthUrl -notlike '*/actuator/health*' -or ($response.Content | ConvertFrom-Json).status -eq 'UP')) {
+        $ready = $response.StatusCode -eq 200
+        if ($ready -and $HealthUrl -like '*/actuator/health*') {
+          $healthJson = $response.Content
+          if ($healthJson -is [byte[]]) { $healthJson = [Text.Encoding]::UTF8.GetString($healthJson) }
+          $ready = ($healthJson | ConvertFrom-Json).status -eq 'UP'
+        }
+        if ($ready) {
           if ($processEntry.artifactPath) {
             $commandLine = (Get-CimInstance Win32_Process -Filter "ProcessId=$($proc.Id)").CommandLine
             if (!$commandLine -or !$commandLine.Contains($processEntry.artifactPath, [StringComparison]::OrdinalIgnoreCase)) {
