@@ -27,16 +27,19 @@ import org.springframework.dao.DataIntegrityViolationException;
  */
 public class BoundInteractionService {
 
-    /** Wire prefix fixed by the cross-framework contract. */
+    /** Wire prefixes fixed by the cross-framework contract. */
     public static final String PREFIX = "OBS_INTERACTION_BINDING_V1.";
+    public static final String SEARCH_PREFIX = "OBS_INTERACTION_BINDING_V2.";
 
     private static final Set<String> FIELDS = Set.of("schema", "keyId", "systemKey", "producer",
             "sessionId", "turnId", "cardId", "flowId", "actions", "nonce", "issuedAt", "expiresAt");
+    private static final Set<String> SEARCH_FIELDS = searchFields();
     private static final Set<String> ACTIONS = Set.of("shown", "clicked");
     private static final Map<String, String> ACTION_TO_EVENT = Map.of(
             "shown", "mbank_result_card_impression",
             "clicked", "mbank_result_card_click");
     private static final long CLOCK_SKEW_MS = 30_000;
+    private static final long SEARCH_LIFETIME_MS = 300_000;
     private static final int MAX_TOKEN_LENGTH = 4096;
 
     private final BusinessEventRepository repository;
@@ -87,6 +90,7 @@ public class BoundInteractionService {
      */
     public Receipt accept(String token, String action) {
         Map<String, Object> payload = verify(token, action);
+        boolean search = "2".equals(payload.get("schema"));
         String systemKey = text(payload, "systemKey", 64);
         String producer = text(payload, "producer", 64);
         // A verified signature proves only that a key holder signed this payload. It
@@ -97,7 +101,8 @@ public class BoundInteractionService {
             throw new UnregisteredException();
         }
         requireRegistered(systemKey, producer);
-        String eventId = eventId(String.valueOf(payload.get("nonce")), action);
+        String nonce = text(payload, "nonce", 128);
+        String eventId = eventId(nonce, action);
         BusinessEvent event = new BusinessEvent();
         event.setEventId(eventId);
         event.setSystemKey(systemKey);
@@ -107,6 +112,15 @@ public class BoundInteractionService {
         event.setCardId(text(payload, "cardId", 128));
         event.setFlowId(text(payload, "flowId", 128));
         event.setEventType(ACTION_TO_EVENT.get(action));
+        if (search) {
+            event.setSearchId(text(payload, "searchId", 128));
+            event.setExposureId(text(payload, "exposureId", 128));
+            event.setCardType(text(payload, "cardType", 32));
+            event.setPosition(position(payload.get("position")));
+            if ("clicked".equals(action)) {
+                event.setActionType("primary_action");
+            }
+        }
         event.setSource("bound");
         event.setChannel("mobile");
         event.setCreatedAt(Instant.now());
@@ -120,6 +134,13 @@ public class BoundInteractionService {
             }
             return new Receipt(eventId, true);
         }
+        if (search && "clicked".equals(action)) {
+            BusinessEvent exposure = repository.findByEventId(eventId(nonce, "shown")).orElse(null);
+            if (exposure == null || !ACTION_TO_EVENT.get("shown").equals(exposure.getEventType())
+                    || !sameCard(exposure, event)) {
+                throw new ConflictException();
+            }
+        }
         try {
             repository.saveAndFlush(event);
         } catch (DataIntegrityViolationException concurrentRace) {
@@ -130,10 +151,15 @@ public class BoundInteractionService {
 
     /** Verified payload map, or an exception carrying the mapped HTTP semantics. */
     public Map<String, Object> verify(String token, String action) {
-        if (token == null || token.length() > MAX_TOKEN_LENGTH || !token.startsWith(PREFIX)) {
+        if (token == null || token.length() > MAX_TOKEN_LENGTH) {
             throw new BadRequestException();
         }
-        String[] parts = token.substring(PREFIX.length()).split("\\.");
+        boolean search = token.startsWith(SEARCH_PREFIX);
+        if (!search && !token.startsWith(PREFIX)) {
+            throw new BadRequestException();
+        }
+        String prefix = search ? SEARCH_PREFIX : PREFIX;
+        String[] parts = token.substring(prefix.length()).split("\\.", -1);
         if (parts.length != 2 || parts[0].isEmpty() || parts[1].isEmpty()) {
             throw new BadRequestException();
         }
@@ -141,24 +167,25 @@ public class BoundInteractionService {
             throw new BadRequestException();
         }
         byte[] payloadBytes;
+        byte[] signature;
         try {
             payloadBytes = java.util.Base64.getUrlDecoder().decode(parts[0]);
+            signature = java.util.Base64.getUrlDecoder().decode(parts[1]);
         } catch (IllegalArgumentException malformed) {
             throw new BadRequestException();
         }
         Map<String, Object> payload = parseStrict(payloadBytes);
-        if (!FIELDS.equals(payload.keySet())) {
+        if (!(search ? SEARCH_FIELDS : FIELDS).equals(payload.keySet())) {
             throw new BadRequestException();
         }
-        if (!"1".equals(payload.get("schema"))) {
+        if (!(search ? "2" : "1").equals(payload.get("schema"))) {
             throw new BadRequestException();
         }
         byte[] key = keys.get(String.valueOf(payload.get("keyId")));
         if (key == null) {
             throw new UnauthorizedException();
         }
-        if (!MessageDigest.isEqual(mac(parts[0], key),
-                java.util.Base64.getUrlDecoder().decode(parts[1]))) {
+        if (!MessageDigest.isEqual(mac(parts[0], key), signature)) {
             throw new UnauthorizedException();
         }
         List<?> actions = payload.get("actions") instanceof List<?> list ? list : null;
@@ -168,7 +195,8 @@ public class BoundInteractionService {
         long issuedAt = whole(payload.get("issuedAt"));
         long expiresAt = whole(payload.get("expiresAt"));
         long now = System.currentTimeMillis();
-        if (issuedAt > now + CLOCK_SKEW_MS || expiresAt < issuedAt || now > expiresAt + CLOCK_SKEW_MS) {
+        if (issuedAt > now + CLOCK_SKEW_MS || expiresAt < issuedAt || expiresAt < now - CLOCK_SKEW_MS
+                || (search && (issuedAt <= 0 || expiresAt - issuedAt > SEARCH_LIFETIME_MS))) {
             throw new ExpiredException();
         }
         return payload;
@@ -194,11 +222,35 @@ public class BoundInteractionService {
 
     private static boolean sameContent(BusinessEvent existing, BusinessEvent incoming) {
         return Objects.equals(existing.getEventType(), incoming.getEventType())
-                && Objects.equals(existing.getCardId(), incoming.getCardId())
+                && Objects.equals(existing.getActionType(), incoming.getActionType())
+                && sameCard(existing, incoming);
+    }
+
+    private static boolean sameCard(BusinessEvent existing, BusinessEvent incoming) {
+        return Objects.equals(existing.getCardId(), incoming.getCardId())
                 && Objects.equals(existing.getSystemKey(), incoming.getSystemKey())
                 && Objects.equals(existing.getProducer(), incoming.getProducer())
                 && Objects.equals(existing.getSessionId(), incoming.getSessionId())
-                && Objects.equals(existing.getTurnId(), incoming.getTurnId());
+                && Objects.equals(existing.getTurnId(), incoming.getTurnId())
+                && Objects.equals(existing.getFlowId(), incoming.getFlowId())
+                && Objects.equals(existing.getSearchId(), incoming.getSearchId())
+                && Objects.equals(existing.getExposureId(), incoming.getExposureId())
+                && Objects.equals(existing.getCardType(), incoming.getCardType())
+                && Objects.equals(existing.getPosition(), incoming.getPosition());
+    }
+
+    private static Set<String> searchFields() {
+        Set<String> fields = new java.util.HashSet<>(FIELDS);
+        fields.addAll(Set.of("searchId", "exposureId", "cardType", "position"));
+        return Set.copyOf(fields);
+    }
+
+    private static int position(Object value) {
+        long position = whole(value);
+        if (position < 0 || position > Integer.MAX_VALUE) {
+            throw new BadRequestException();
+        }
+        return (int) position;
     }
 
     /** Stable id: SHA-256 of the fixed nonce NUL action encoding. */

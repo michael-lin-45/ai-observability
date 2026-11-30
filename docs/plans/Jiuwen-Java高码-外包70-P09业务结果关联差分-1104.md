@@ -195,6 +195,12 @@ BUS-017 = 搜索结果卡片的点击率，目录合同是 `ResultCardImpression
 4. 被排除的事件照常入库、不删行，等待各自漏斗；不得为了凑分母把它们并入 BUS-017。
 5. “50% 可见比例”需要独立曝光来源；当前源码没有该来源时保持 `WAITING_SOURCE`，不得由 clicked 反推 shown、不得把 0 当真实比例。
 
+### 11-30 Phase 1 搜索卡签名接入
+
+- `OBS_INTERACTION_BINDING_V2.` 沿用绑定入口和 `shown` / `clicked` 动作。搜索产物签名包含 `searchId`、`cardId`、`exposureId`、`cardType` 及从 0 起的 `position`。验收要求浏览器实际看到卡片后提交曝光。购买按钮点击关联同一已持久化曝光。重复请求复用事件 ID，内容冲突拒收。
+- 服务端为每栈单独注入键与固定 system/producer 归属。平台验签后再次从 `SystemDirectory` 核对 ACTIVE 系统及 producer 归属。V1 仍服务旧卡及原动作契约。详情打开当前走匿名隔离路径。
+- 点击证明可见推荐卡上的购买意图。办理事实继续沿 A1 的实际操作身份独立核验。P09-A13 的新候选真实分母由 Phase 1 实跑记录裁定。
+
 ## A6 测试编号（固定，逐条可判红）
 
 本单元用例统一前缀 `P09-A`，编号一经发布不再复用：

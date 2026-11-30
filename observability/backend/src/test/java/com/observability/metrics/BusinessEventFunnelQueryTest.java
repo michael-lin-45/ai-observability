@@ -441,6 +441,17 @@ class BusinessEventFunnelQueryTest {
     }
 
     @Test
+    void accountAndTransactionCardsCannotEnterBus017EvenWithCorrelationFields() {
+        BusinessEvent account = cardEvent("mbank_result_card_impression", 0, T0.minusSeconds(40));
+        account.setCardType("account");
+        BusinessEvent transaction = cardEvent("mbank_result_card_impression", 1, T0.minusSeconds(30));
+        transaction.setCardType("spec");
+        BusinessEvent shownProduct = cardEvent("mbank_result_card_impression", 2, T0.minusSeconds(20));
+        BusinessEvent clickedProduct = cardEvent("mbank_result_card_click", 2, T0.minusSeconds(10));
+        assertThat(lastValue("BUS-017", List.of(account, transaction, shownProduct, clickedProduct)))
+                .isEqualTo(1.0);
+    }
+    @Test
     void oneUnclickedSearchExposureIsZero() {
         assertThat(lastValue("BUS-017", List.of(
                 cardEvent("mbank_result_card_impression", 0, T0.minusSeconds(30))))).isEqualTo(0.0);

@@ -107,6 +107,55 @@ class BoundInteractionContractTest {
     }
 
     @Test
+    void searchClickRequiresTheSamePersistedExposureAndReplaysWithoutAddingRows() throws Exception {
+        String first = searchBinding("search-exposure-1", 0, "mobile-bank-jiuwen-java",
+                "bank-vertical-root", 300_000L);
+        String changedExposure = searchBinding("search-exposure-2", 0, "mobile-bank-jiuwen-java",
+                "bank-vertical-root", 300_000L);
+        assertThatThrownBy(() -> service.accept(first, "clicked"))
+                .isInstanceOf(BoundInteractionService.ConflictException.class);
+        assertThat(repository.count()).isZero();
+
+        assertThat(service.accept(first, "shown").replay()).isFalse();
+        assertThatThrownBy(() -> service.accept(changedExposure, "clicked"))
+                .isInstanceOf(BoundInteractionService.ConflictException.class);
+        assertThatThrownBy(() -> service.accept(changedExposure, "shown"))
+                .isInstanceOf(BoundInteractionService.ConflictException.class);
+        var clicked = service.accept(first, "clicked");
+        assertThat(clicked.replay()).isFalse();
+        assertThat(service.accept(first, "clicked"))
+                .isEqualTo(new BoundInteractionService.Receipt(clicked.eventId(), true));
+        assertThat(repository.findAll()).hasSize(2)
+                .allSatisfy(row -> {
+                    assertThat(row.getSearchId()).isEqualTo("search-1");
+                    assertThat(row.getExposureId()).isEqualTo("search-exposure-1");
+                    assertThat(row.getCardId()).isEqualTo("product-1");
+                    assertThat(row.getCardType()).isEqualTo("fund");
+                    assertThat(row.getPosition()).isZero();
+                });
+        assertThat(repository.findByEventId(clicked.eventId())).get()
+                .extracting(BusinessEvent::getActionType).isEqualTo("primary_action");
+    }
+
+    @Test
+    void searchBindingEnforcesIssuerScopePositionAndLifetimeBeforeWriting() throws Exception {
+        String foreign = searchBinding("exposure-1", 0,
+                "other-registered-system", "other-producer", 300_000L);
+        String missingPosition = searchBinding("exposure-1", -1,
+                "mobile-bank-jiuwen-java", "bank-vertical-root", 300_000L);
+        String tooLong = searchBinding("exposure-1", 0,
+                "mobile-bank-jiuwen-java", "bank-vertical-root", 300_001L);
+
+        assertThatThrownBy(() -> service.accept(foreign, "shown"))
+                .isInstanceOf(BoundInteractionService.UnregisteredException.class);
+        assertThatThrownBy(() -> service.accept(missingPosition, "shown"))
+                .isInstanceOf(BoundInteractionService.BadRequestException.class);
+        assertThatThrownBy(() -> service.accept(tooLong, "shown"))
+                .isInstanceOf(BoundInteractionService.ExpiredException.class);
+        assertThat(repository.count()).isZero();
+    }
+
+    @Test
     void tamperedMacIsUnauthorizedAndExpiredIsForbidden() {
         String valid = binding("nonce-c", "card-3", List.of("shown"),
                 now() - 1000, now() + 300_000);
@@ -215,9 +264,29 @@ class BoundInteractionContractTest {
     }
 
     private static String signed(String payload, byte[] key) {
+        return signed(BoundInteractionService.PREFIX, payload, key);
+    }
+
+    private static String signed(String prefix, String payload, byte[] key) {
         String encoded = Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(payload.getBytes(StandardCharsets.UTF_8));
-        return BoundInteractionService.PREFIX + encoded + "." + mac(encoded, key);
+        return prefix + encoded + "." + mac(encoded, key);
+    }
+
+    private static String searchBinding(String exposure, int position, String system, String producer,
+            long durationMs) throws Exception {
+        long issuedAt = now();
+        Map<String, Object> fields = Map.ofEntries(
+                Map.entry("schema", "2"), Map.entry("keyId", "owned-key"),
+                Map.entry("systemKey", system), Map.entry("producer", producer),
+                Map.entry("sessionId", "sid-bound"), Map.entry("turnId", "turn-bound"),
+                Map.entry("cardId", "product-1"), Map.entry("flowId", "flow-purchase"),
+                Map.entry("actions", List.of("shown", "clicked")), Map.entry("nonce", "search-nonce"),
+                Map.entry("issuedAt", issuedAt), Map.entry("expiresAt", issuedAt + durationMs),
+                Map.entry("searchId", "search-1"), Map.entry("exposureId", exposure),
+                Map.entry("cardType", "fund"), Map.entry("position", position));
+        String payload = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(fields);
+        return signed(BoundInteractionService.SEARCH_PREFIX, payload, KEY);
     }
 
     private static long now() {

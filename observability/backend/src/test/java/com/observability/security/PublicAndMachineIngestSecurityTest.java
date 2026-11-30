@@ -344,7 +344,7 @@ class PublicAndMachineIngestSecurityTest {
     }
 
     @Test
-    void legacyWritePathsAreClosedWithoutMutatingPublicStores() throws Exception {
+    void anonymousWritesAreRejectedWithoutMutatingPublicStores() throws Exception {
         String body = "{\"event_id\":\"legacy-" + UUID.randomUUID()
                 + "\",\"event_type\":\"mbank_page_view\",\"page\":\"/legacy\"}";
         long businessBefore = businessEventRepository.count();
@@ -352,7 +352,7 @@ class PublicAndMachineIngestSecurityTest {
         mockMvc.perform(post("/api/v1/business-events")
                         .contentType("application/json").content(body)
                         .with(remote("198.51.100.41")))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
         mockMvc.perform(post("/api/v1/ai/satisfaction")
                         .contentType("application/json")
                         .content("{\"sessionId\":\"missing\",\"messageId\":\"answer\",\"rating\":\"satisfied\"}")
@@ -364,7 +364,7 @@ class PublicAndMachineIngestSecurityTest {
                                 + "\",\"event_type\":\"mbank_page_view\",\"page\":\"/legacy\","
                                 + "\"unknown\":true}")
                         .with(remote("198.51.100.43")))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
         mockMvc.perform(post("/api/v1/ai/satisfaction")
                         .contentType("application/json")
                         .content("{\"sessionId\":\"missing\",\"rating\":\"satisfied\",\"unknown\":true}")

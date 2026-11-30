@@ -392,6 +392,11 @@ public final class BusinessEventFunnelQuery {
     private record CardExposure(String session, String search, String exposure, String card) { }
 
     private static CardExposure cardExposureIdentity(BusinessEvent event) {
+        String cardType = event.getCardType();
+        if (cardType != null && Set.of("account", "balance", "spec")
+                .contains(cardType.trim().toLowerCase(Locale.ROOT))) {
+            return null;
+        }
         if (!present(event.getSearchId()) || !present(event.getCardId()) || !present(event.getExposureId())) {
             return null;
         }
