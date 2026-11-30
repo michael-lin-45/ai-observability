@@ -95,6 +95,7 @@ test('低样本新鲜值作为线索，历史值和无样本不进入该区', ()
   expect(clues).toHaveTextContent('不是当前自动结论');
   expect(clues).not.toHaveTextContent('RUN-003');
   expect(clues).not.toHaveTextContent('RUN-004');
+  expect(screen.getByRole('link', { name: '查看指标' })).toHaveAttribute('href', '/catalog?metricId=RUN-001');
 });
 
 test('v2归一化保留事实引用和缺源原因，不把缺合同洗成已确认空集合', () => {

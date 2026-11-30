@@ -146,7 +146,12 @@ export function InsightGovernedFindings() {
             {lowSampleRows.map((row) => (
               <div key={row.metricId}>{row.displayName || row.metricId}（{row.metricId}）：
                 {formatMetricValue(row.value, row.unit, row.displayUnit)} · 样本 {row.sampleSize}
-                {row.reason ? ` · ${row.reason}` : ''}</div>
+                {row.reason ? ` · ${row.reason}` : ''}{' '}
+                <a href={`${currentBasename() === '/' ? '' : currentBasename()}/catalog?metricId=${encodeURIComponent(row.metricId)}`}
+                  onClick={(event) => { event.preventDefault(); sw(`/catalog?metricId=${encodeURIComponent(row.metricId)}`); }}>
+                  查看指标
+                </a>
+              </div>
             ))}
           </section>
         )}
