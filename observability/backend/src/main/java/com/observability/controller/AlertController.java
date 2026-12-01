@@ -13,6 +13,7 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -103,6 +104,23 @@ public class AlertController {
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to update alert rule: " + e.getMessage());
         }
+    }
+
+    public record SyncModeRequest(AlertRule.SyncMode syncMode) {}
+
+    @PutMapping("/rules/{id}/sync-mode")
+    @PreAuthorize("hasAuthority('OBS_ALERT_WRITE')")
+    public ApiResponse<AlertRule> updateRuleSyncMode(@PathVariable Long id, @RequestBody SyncModeRequest request) {
+        AlertRule updated;
+        try {
+            updated = alertService.updateSyncMode(id, request.syncMode());
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
+        }
+        if (updated == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Alert rule not found");
+        }
+        return configurationResponse(configurationView(updated), "Alert rule sync mode updated");
     }
 
     /** 删除规则 */

@@ -188,4 +188,33 @@ class AlertCatalogSyncServiceTest {
         });
         assertThat(eventRepository.findById(customFiring).orElseThrow().getStatus()).isEqualTo("FIRING");
     }
+
+    @Test
+    void lockedCatalogRulesKeepTheirOwnThresholdAndActiveEventsAcrossSync() {
+        syncService.syncFromCatalog();
+        AlertRule active = ruleRepository.findByCatalogMetricId("QLT-023").stream().findFirst().orElseThrow();
+        active.setThreshold(0.60);
+        alertService.updateSyncMode(active.getId(), AlertRule.SyncMode.LOCKED);
+        AlertRule inactive = ruleRepository.save(AlertRule.builder().ruleName("Locked historical SLO")
+                .source(AlertCatalogSyncService.SOURCE_CATALOG_SYNC).catalogMetricId("BUS-009").metricId("BUS-009")
+                .threshold(0.8).operator("<").enabled(true).syncMode(AlertRule.SyncMode.LOCKED).build());
+        long event = eventRepository.save(AlertEvent.builder().ruleId(inactive.getId()).status("FIRING")
+                .systemKey("mbank-demo").build()).getId();
+        long version = active.getVersion();
+
+        assertThat(syncService.previewFromCatalog().skippedLockedCount()).isEqualTo(2);
+        assertThat(syncService.syncFromCatalog().skippedLockedCount()).isEqualTo(2);
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(alertService.getRule(active.getId())).satisfies(rule -> {
+            assertThat(rule.getThreshold()).isEqualTo(0.60);
+            assertThat(rule.getVersion()).isEqualTo((int) version);
+            assertThat(rule.isCatalogDrift()).isTrue();
+        });
+        assertThat(alertService.getRule(inactive.getId())).satisfies(rule -> {
+            assertThat(rule.getEnabled()).isTrue();
+            assertThat(rule.isCatalogDrift()).isTrue();
+        });
+        assertThat(eventRepository.findById(event).orElseThrow().getStatus()).isEqualTo("FIRING");
+    }
 }

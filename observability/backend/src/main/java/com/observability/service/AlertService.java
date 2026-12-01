@@ -8,6 +8,7 @@ import com.observability.model.AlertRule;
 import com.observability.repository.AlertEventRepository;
 import com.observability.repository.AlertRuleRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.BeanUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -61,6 +62,7 @@ public class AlertService {
         if (rule.getDurationSeconds() == null) rule.setDurationSeconds(0);
         if (rule.getVersion() == null) rule.setVersion(1);
         rule.setSource(AlertCatalogSyncService.SOURCE_CUSTOM);
+        rule.setSyncMode(AlertRule.SyncMode.AUTO);
         if (rule.getThreshold() == null || rule.getOperator() == null || rule.getOperator().isBlank()) {
             bindCatalogThreshold(rule, rule.getSeverity());
         } else if (rule.getDataSourceStatus() == null || rule.getDataSourceStatus().isBlank()) {
@@ -73,7 +75,7 @@ public class AlertService {
     /** 更新规则 */
     @Transactional
     public AlertRule updateRule(Long id, AlertRule update) {
-        AlertRule existing = alertRuleRepository.findById(id).orElse(null);
+        AlertRule existing = alertRuleRepository.findForConfigurationUpdate(id).orElse(null);
         if (existing == null) return null;
 
         if (update.getRuleName() != null) existing.setRuleName(update.getRuleName());
@@ -91,6 +93,7 @@ public class AlertService {
         if (update.getLabelsJson() != null) existing.setLabelsJson(update.getLabelsJson());
         if (update.getEvaluationInterval() != null) existing.setEvaluationInterval(update.getEvaluationInterval());
         existing.setSource(AlertCatalogSyncService.SOURCE_CUSTOM);
+        existing.setSyncMode(AlertRule.SyncMode.AUTO);
         existing.setVersion(Math.max(1, existing.getVersion() == null ? 1 : existing.getVersion()) + 1);
         existing.setBreachStartedAt(null);
         if (existing.getThreshold() == null || existing.getOperator() == null || existing.getOperator().isBlank()) {
@@ -101,6 +104,28 @@ public class AlertService {
 
         log.info("[Alert] Updating rule id={}: {}", id, existing.getRuleName());
         return overlayCatalogThreshold(alertRuleRepository.save(existing));
+    }
+
+    @Transactional
+    public AlertRule updateSyncMode(Long id, AlertRule.SyncMode mode) {
+        AlertRule rule = alertRuleRepository.findForConfigurationUpdate(id).orElse(null);
+        if (rule == null) {
+            return null;
+        }
+        if (mode == null || !AlertCatalogSyncService.SOURCE_CATALOG_SYNC.equalsIgnoreCase(rule.getSource())) {
+            throw new IllegalArgumentException("A sync mode is required for a catalog-managed rule");
+        }
+        if (mode == AlertRule.SyncMode.LOCKED && !hasOwnComparison(rule)) {
+            throw new IllegalArgumentException("The rule needs a stored threshold and operator before locking");
+        }
+        if (rule.getSyncMode() != mode) {
+            rule.setSyncMode(mode);
+            rule.setVersion(Math.max(1, rule.getVersion() == null ? 1 : rule.getVersion()) + 1);
+            rule.setBreachStartedAt(null);
+        }
+        AlertRule view = new AlertRule();
+        BeanUtils.copyProperties(rule, view);
+        return overlayCatalogThreshold(view);
     }
 
     /** 获取单条事件 */
@@ -242,14 +267,23 @@ public class AlertService {
     }
 
     private AlertRule overlayCatalogThreshold(AlertRule rule) {
+        if (rule.usesLockedThreshold()) {
+            CatalogAlertThresholds.Bound bound = CatalogAlertThresholds.bind(
+                    catalog, thresholdEvaluator, rule.getCatalogMetricId(), rule.getSeverity());
+            rule.setCatalogDrift(!bound.active() || !Objects.equals(rule.getThreshold(), bound.threshold())
+                    || !CatalogAlertThresholds.sameDirection(rule.getOperator(), bound.operator()));
+            return rule;
+        }
         if (AlertCatalogSyncService.SOURCE_CUSTOM.equalsIgnoreCase(rule.getSource())
-                && rule.getThreshold() != null
-                && rule.getOperator() != null
-                && !rule.getOperator().isBlank()) {
+                && hasOwnComparison(rule)) {
             return rule;
         }
         bindCatalogThreshold(rule, rule.getSeverity());
         return rule;
+    }
+
+    private static boolean hasOwnComparison(AlertRule rule) {
+        return rule.getThreshold() != null && rule.getOperator() != null && !rule.getOperator().isBlank();
     }
 
     private void bindCatalogThreshold(AlertRule rule, String severity) {

@@ -27,6 +27,10 @@ public interface AlertRuleRepository extends JpaRepository<AlertRule, Long> {
     Optional<AlertRule> findEnabledForEvaluation(@Param("id") Long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM AlertRule r WHERE r.id = :id")
+    Optional<AlertRule> findForConfigurationUpdate(@Param("id") Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT r FROM AlertRule r ORDER BY r.id")
     List<AlertRule> findAllForCatalogSync();
 

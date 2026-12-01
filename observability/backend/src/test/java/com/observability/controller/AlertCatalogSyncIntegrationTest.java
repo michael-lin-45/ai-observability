@@ -276,6 +276,22 @@ class AlertCatalogSyncIntegrationTest {
                         && a.getDetailsJson() != null
                         && a.getDetailsJson().contains("mbank-demo"))
                 .hasSizeGreaterThanOrEqualTo(3);
+
+        AlertRule managed = alertRuleRepository.findByCatalogMetricId("QLT-023").stream().findFirst().orElseThrow();
+        String modePath = "/api/v1/alerts/rules/" + managed.getId() + "/sync-mode";
+        String lockBody = "{\"syncMode\":\"LOCKED\"}";
+        mockMvc.perform(put(modePath).session(viewerSession).cookie(viewerCsrf.cookie())
+                        .header(viewerCsrf.header(), viewerCsrf.token()).contentType("application/json").content(lockBody))
+                .andExpect(status().isForbidden());
+        MvcResult lockedResponse = mockMvc.perform(put(modePath).session(opSession).cookie(opCsrf.cookie())
+                        .header(opCsrf.header(), opCsrf.token()).contentType("application/json").content(lockBody))
+                .andExpect(status().isOk()).andReturn();
+        JsonNode locked = objectMapper.readTree(lockedResponse.getResponse().getContentAsString()).path("data");
+        assertThat(locked.path("syncMode").asText()).isEqualTo("LOCKED");
+        assertThat(locked.path("source").asText()).isEqualTo(AlertCatalogSyncService.SOURCE_CATALOG_SYNC);
+        assertThat(locked.path("catalogDrift").asBoolean()).isFalse();
+        assertThat(alertRuleRepository.findById(managed.getId()).orElseThrow().getSyncMode())
+                .isEqualTo(AlertRule.SyncMode.LOCKED);
     }
 
     private void registerSystem(String systemKey, String profile) {

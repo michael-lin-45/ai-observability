@@ -1,5 +1,6 @@
 package com.observability.model;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -19,6 +20,8 @@ import java.time.Instant;
 @AllArgsConstructor
 @Builder
 public class AlertRule {
+
+    public enum SyncMode { AUTO, LOCKED }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -106,6 +109,19 @@ public class AlertRule {
     @Column(name = "catalog_metric_id", length = 32)
     private String catalogMetricId;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "sync_mode", length = 16)
+    @Builder.Default
+    private SyncMode syncMode = SyncMode.AUTO;
+
+    @Transient
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private boolean catalogDrift;
+
+    public boolean usesLockedThreshold() {
+        return syncMode == SyncMode.LOCKED;
+    }
+
     @PrePersist
     protected void onCreate() {
         if (createdAt == null) {
@@ -137,6 +153,9 @@ public class AlertRule {
         }
         if (source == null || source.isBlank()) {
             source = "CUSTOM";
+        }
+        if (syncMode == null) {
+            syncMode = SyncMode.AUTO;
         }
     }
 

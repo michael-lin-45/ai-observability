@@ -287,6 +287,9 @@ public class AlertEngineService {
 
     private boolean resolveThresholdAndOperator(AlertRule entity, String metricId, Instant now,
                                                 boolean updateSharedRuleState) {
+        if (entity.usesLockedThreshold()) {
+            return entity.getThreshold() != null && entity.getOperator() != null && !entity.getOperator().isBlank();
+        }
         if (AlertCatalogSyncService.SOURCE_CUSTOM.equalsIgnoreCase(entity.getSource())
                 && entity.getThreshold() != null
                 && entity.getOperator() != null
@@ -297,8 +300,7 @@ public class AlertEngineService {
                 catalog, thresholdEvaluator, metricId, entity.getSeverity());
         if (bound.active()) {
             entity.setThreshold(bound.threshold());
-            if (entity.getOperator() == null || entity.getOperator().isBlank()
-                    || !isCompatibleOperator(entity.getOperator(), bound.operator())) {
+            if (!CatalogAlertThresholds.sameDirection(entity.getOperator(), bound.operator())) {
                 entity.setOperator(bound.operator());
             }
             return true;
@@ -315,14 +317,6 @@ public class AlertEngineService {
             ruleRepo.save(entity);
         }
         return false;
-    }
-
-    private static boolean isCompatibleOperator(String current, String boundOperator) {
-        String c = current.trim().toUpperCase();
-        boolean currentHighBad = ">".equals(c) || "GT".equals(c) || ">=".equals(c) || "GTE".equals(c);
-        boolean currentLowBad = "<".equals(c) || "LT".equals(c) || "<=".equals(c) || "LTE".equals(c);
-        boolean boundHighBad = "GTE".equals(boundOperator) || "GT".equals(boundOperator);
-        return (boundHighBad && currentHighBad) || (!boundHighBad && currentLowBad);
     }
 
     private RuleEvaluationResult evaluateForSystem(

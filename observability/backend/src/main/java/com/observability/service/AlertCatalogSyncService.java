@@ -52,6 +52,7 @@ public class AlertCatalogSyncService {
             int updatedCount,
             int unchangedCount,
             int skippedCustomCount,
+            int skippedLockedCount,
             int deactivatedCount,
             List<String> syncedMetricIds,
             boolean dryRun,
@@ -67,6 +68,9 @@ public class AlertCatalogSyncService {
 
         @JsonProperty("skippedManual")
         public int skippedManual() { return skippedCustomCount; }
+
+        @JsonProperty("skippedLocked")
+        public int skippedLocked() { return skippedLockedCount; }
     }
 
     public record SyncChange(String metricId, Long ruleId, Action action) {
@@ -86,11 +90,15 @@ public class AlertCatalogSyncService {
     private SyncResult sync(List<AlertRule> existingRules, boolean dryRun) {
         List<BackendMetricCatalog.MetricCatalogEntry> entries = catalog.listCatalog();
 
+        int skippedLocked = 0;
         Map<String, List<AlertRule>> byCatalogMetricId = new LinkedHashMap<>();
         for (AlertRule rule : existingRules) {
             if (rule.getCatalogMetricId() != null && !rule.getCatalogMetricId().isBlank()) {
                 byCatalogMetricId.computeIfAbsent(rule.getCatalogMetricId(), k -> new ArrayList<>())
                         .add(rule);
+                if (SOURCE_CATALOG_SYNC.equalsIgnoreCase(rule.getSource()) && rule.usesLockedThreshold()) {
+                    skippedLocked++;
+                }
             }
         }
 
@@ -148,6 +156,8 @@ public class AlertCatalogSyncService {
                             .build());
                 }
                 created++;
+            } else if (managed.usesLockedThreshold()) {
+                continue;
             } else if (!matchesCatalogSpec(managed, spec)) {
                 changes.add(new SyncChange(spec.metricId(), managed.getId(), SyncChange.Action.UPDATE));
                 if (!dryRun) {
@@ -166,6 +176,7 @@ public class AlertCatalogSyncService {
         Instant disabledAt = Instant.now();
         for (AlertRule rule : existingRules) {
             if (SOURCE_CATALOG_SYNC.equalsIgnoreCase(rule.getSource())
+                    && !rule.usesLockedThreshold()
                     && rule.getCatalogMetricId() != null
                     && !activeCatalogMetricIds.contains(rule.getCatalogMetricId())) {
                 if (Boolean.TRUE.equals(rule.getEnabled()) || !"SLO_INACTIVE".equals(rule.getDataSourceStatus())) {
@@ -187,8 +198,8 @@ public class AlertCatalogSyncService {
             }
         }
 
-        log.info("[AlertCatalogSync] version={} dryRun={} alertable={} created={} updated={} unchanged={} skippedCustom={} deactivated={}",
-                catalog.catalogVersion(), dryRun, totalAlertable, created, updated, unchanged, skippedCustom, deactivated);
+        log.info("[AlertCatalogSync] version={} dryRun={} alertable={} created={} updated={} unchanged={} skippedCustom={} skippedLocked={} deactivated={}",
+                catalog.catalogVersion(), dryRun, totalAlertable, created, updated, unchanged, skippedCustom, skippedLocked, deactivated);
 
         return new SyncResult(
                 catalog.catalogVersion(),
@@ -197,6 +208,7 @@ public class AlertCatalogSyncService {
                 updated,
                 unchanged,
                 skippedCustom,
+                skippedLocked,
                 deactivated,
                 List.copyOf(syncedMetricIds),
                 dryRun,

@@ -8,6 +8,7 @@ import com.observability.model.DisplayConfigRecord;
 import com.observability.repository.AlertRuleRepository;
 import com.observability.repository.DisplayConfigRepository;
 import com.observability.repository.MetricFactRepository;
+import com.observability.service.AlertCatalogSyncService;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,7 +33,7 @@ public class MetricDictionaryService {
     private final BackendMetricCatalog catalog;
     private final MetricCatalogReleaseGate releaseGate;
     @Autowired(required = false)
-    private com.observability.service.AlertCatalogSyncService alertCatalogSyncService;
+    private AlertCatalogSyncService alertCatalogSyncService;
 
     public MetricDictionaryService(
             MetricCatalogStore store,
@@ -237,10 +238,9 @@ public class MetricDictionaryService {
         MetricCatalogStore.PublishStoreResult stored = store.publishDraft(
                 expectedRevision, changeSummary == null ? "" : changeSummary.trim());
         catalog.replaceSnapshot(prepared);
-        if (alertCatalogSyncService != null) {
-            alertCatalogSyncService.syncFromCatalog();
-        }
-        return new PublishResult(stored.active(), stored.draft(), report.warnings());
+        AlertCatalogSyncService.SyncResult alertSync = alertCatalogSyncService == null
+                ? null : alertCatalogSyncService.syncFromCatalog();
+        return new PublishResult(stored.active(), stored.draft(), report.warnings(), alertSync);
     }
 
     private void validateDisplayReferences(List<MetricCatalogDocument> candidate) {
@@ -391,7 +391,8 @@ public class MetricDictionaryService {
     public record PublishResult(
             MetricCatalogStore.VersionSnapshot active,
             MetricCatalogStore.VersionSnapshot draft,
-            List<MetricCatalogValidator.CatalogValidationIssue> warnings) {
+            List<MetricCatalogValidator.CatalogValidationIssue> warnings,
+            AlertCatalogSyncService.SyncResult alertSync) {
         public PublishResult {
             warnings = List.copyOf(warnings);
         }
