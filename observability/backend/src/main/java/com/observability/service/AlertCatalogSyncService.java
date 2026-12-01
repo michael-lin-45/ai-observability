@@ -239,6 +239,9 @@ public class AlertCatalogSyncService {
         if (entry.targetStatus() == BackendMetricCatalog.TargetStatus.UNSET) {
             return null;
         }
+        if (entry.thresholdOperator() == BackendMetricCatalog.ThresholdOperator.NONE) {
+            return null;
+        }
 
         double threshold = warning != null ? warning : risk;
         String severity = warning != null ? "WARNING" : "CRITICAL";

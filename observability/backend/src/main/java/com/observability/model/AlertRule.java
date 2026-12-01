@@ -1,5 +1,6 @@
 package com.observability.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -113,6 +114,10 @@ public class AlertRule {
     @Column(name = "sync_mode", length = 16)
     @Builder.Default
     private SyncMode syncMode = SyncMode.AUTO;
+
+    @JsonIgnore
+    @Column(name = "catalog_operator_at_lock", length = 16)
+    private String catalogOperatorAtLock;
 
     @Transient
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)

@@ -63,6 +63,7 @@ public class AlertService {
         if (rule.getVersion() == null) rule.setVersion(1);
         rule.setSource(AlertCatalogSyncService.SOURCE_CUSTOM);
         rule.setSyncMode(AlertRule.SyncMode.AUTO);
+        rule.setCatalogOperatorAtLock(null);
         if (rule.getThreshold() == null || rule.getOperator() == null || rule.getOperator().isBlank()) {
             bindCatalogThreshold(rule, rule.getSeverity());
         } else if (rule.getDataSourceStatus() == null || rule.getDataSourceStatus().isBlank()) {
@@ -94,6 +95,7 @@ public class AlertService {
         if (update.getEvaluationInterval() != null) existing.setEvaluationInterval(update.getEvaluationInterval());
         existing.setSource(AlertCatalogSyncService.SOURCE_CUSTOM);
         existing.setSyncMode(AlertRule.SyncMode.AUTO);
+        existing.setCatalogOperatorAtLock(null);
         existing.setVersion(Math.max(1, existing.getVersion() == null ? 1 : existing.getVersion()) + 1);
         existing.setBreachStartedAt(null);
         if (existing.getThreshold() == null || existing.getOperator() == null || existing.getOperator().isBlank()) {
@@ -120,6 +122,8 @@ public class AlertService {
         }
         if (rule.getSyncMode() != mode) {
             rule.setSyncMode(mode);
+            var entry = mode == AlertRule.SyncMode.LOCKED ? catalogEntry(rule) : null;
+            rule.setCatalogOperatorAtLock(catalogOperator(entry));
             rule.setVersion(Math.max(1, rule.getVersion() == null ? 1 : rule.getVersion()) + 1);
             rule.setBreachStartedAt(null);
         }
@@ -268,10 +272,12 @@ public class AlertService {
 
     private AlertRule overlayCatalogThreshold(AlertRule rule) {
         if (rule.usesLockedThreshold()) {
-            CatalogAlertThresholds.Bound bound = CatalogAlertThresholds.bind(
-                    catalog, thresholdEvaluator, rule.getCatalogMetricId(), rule.getSeverity());
-            rule.setCatalogDrift(!bound.active() || !Objects.equals(rule.getThreshold(), bound.threshold())
-                    || !CatalogAlertThresholds.sameDirection(rule.getOperator(), bound.operator()));
+            var entry = catalogEntry(rule);
+            var spec = AlertCatalogSyncService.toRuleSpec(entry);
+            String lockedOperator = rule.getCatalogOperatorAtLock();
+            rule.setCatalogDrift(spec == null || !Objects.equals(rule.getThreshold(), spec.threshold())
+                    || !CatalogAlertThresholds.sameDirection(rule.getOperator(), spec.operator())
+                    || (lockedOperator != null && !lockedOperator.equals(catalogOperator(entry))));
             return rule;
         }
         if (AlertCatalogSyncService.SOURCE_CUSTOM.equalsIgnoreCase(rule.getSource())
@@ -280,6 +286,16 @@ public class AlertService {
         }
         bindCatalogThreshold(rule, rule.getSeverity());
         return rule;
+    }
+
+    private BackendMetricCatalog.MetricCatalogEntry catalogEntry(AlertRule rule) {
+        return catalog.listCatalog().stream()
+                .filter(entry -> entry.metricId().equals(rule.getCatalogMetricId()))
+                .findFirst().orElse(null);
+    }
+
+    private static String catalogOperator(BackendMetricCatalog.MetricCatalogEntry entry) {
+        return entry == null || entry.thresholdOperator() == null ? null : entry.thresholdOperator().name();
     }
 
     private static boolean hasOwnComparison(AlertRule rule) {

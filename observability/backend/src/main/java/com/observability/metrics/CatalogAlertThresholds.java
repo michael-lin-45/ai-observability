@@ -48,13 +48,18 @@ public final class CatalogAlertThresholds {
     }
 
     public static boolean sameDirection(String current, String bound) {
-        if (current == null) {
-            return false;
+        int direction = direction(current);
+        return direction != 0 && direction == direction(bound);
+    }
+
+    private static int direction(String operator) {
+        if (operator == null) {
+            return 0;
         }
-        return switch (current.trim().toUpperCase(java.util.Locale.ROOT)) {
-            case ">", "GT", ">=", "GTE" -> "GTE".equals(bound);
-            case "<", "LT", "<=", "LTE" -> "LTE".equals(bound);
-            default -> false;
+        return switch (operator.trim().toUpperCase(java.util.Locale.ROOT)) {
+            case ">", "GT", ">=", "GTE" -> 1;
+            case "<", "LT", "<=", "LTE" -> -1;
+            default -> 0;
         };
     }
 }
