@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { TVD_KIND, fmtD, fmtSpanDuration, ic } from './tvdTokens';
 import { snapshotGraphSvg } from './graphImageExport';
 import {
-  graphPathPoints, routeAroundGraphBoxes, separateEndRail, separateOpposingGraphPorts,
+  graphPathPoints, routeAroundGraphBoxes, separateEndRail, separateGraphReturnRails, separateOpposingGraphPorts,
 } from './graphPathLayout';
 import { useI18n } from '../../i18n/I18nProvider';
 import { phrase } from '../../i18n/phrases';
@@ -123,7 +123,7 @@ function layoutCanvasPaths(items, edges, endAnchor, collected) {
 
   const outgoing = new Set(edges.filter((edge) => !edge.backedge).map((edge) => edge.from));
   const terminals = nodes.filter((_, i) => !outgoing.has(i));
-  if (!terminals.length) return { obstacles, routedEdges, end: null };
+  if (!terminals.length) return { obstacles, routedEdges: separateGraphReturnRails(routedEdges, [], obstacles), end: null };
 
   const right = Math.max(...obstacles.map((box) => box.x + box.w));
   const x = Math.max(endAnchor?.x || 0, right + GRAPH_END_GAP);
@@ -143,7 +143,8 @@ function layoutCanvasPaths(items, edges, endAnchor, collected) {
     const peerPaths = endRoutes.filter((_, j) => j !== i);
     return separateEndRail(route, unrelatedPaths, obstacles, peerPaths);
   });
-  return { obstacles, routedEdges, end: { x, cy, paths } };
+  const joins = paths.map((d, i) => ({ from: terminals[i].idx, d }));
+  return { obstacles, routedEdges: separateGraphReturnRails(routedEdges, joins, obstacles), end: { x, cy, paths } };
 }
 
 function computeGraphViewBox({ obstacles, routedEdges, end }, clusters) {

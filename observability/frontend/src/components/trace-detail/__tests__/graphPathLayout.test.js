@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  graphPathPoints, routeAroundGraphBoxes, separateEndRail, separateOpposingGraphPorts,
+  graphPathPoints, routeAroundGraphBoxes, separateEndRail, separateGraphReturnRails, separateOpposingGraphPorts,
 } from '../graphPathLayout';
 
 const from = { x: 560, y: 292, w: 148, h: 44 };
@@ -132,5 +132,58 @@ describe('opposing ports on a same-column return', () => {
     const crossing = { ...entering, d: 'M 708,188 L 740,188 L 740,245 L 754,245' };
     const crossed = [crossing, otherBranch, returned];
     expect(separateOpposingGraphPorts(crossed, nodes, nodes)).toEqual(crossed);
+  });
+});
+
+describe('return rails near END joins and opposing approaches', () => {
+  const returned = {
+    from: 0, to: 1, backedge: true, cond: 'confirm',
+    d: 'M 834,182 L 834,176 L 514,176 L 514,257 L 434,257 L 434,262',
+  };
+  const sameDeparture = { from: 0, to: 2, d: 'M 834,182 L 834,-12 L 634,-12 L 634,36' };
+  const sameArrival = { from: 2, to: 1, d: 'M 634,40 L 634,31 L 520,31 L 520,257 L 434,257 L 434,262' };
+  const endJoins = [
+    { from: 3, d: 'M 508,204 L 517,204 L 517,176 L 1139,176 L 1139,253 L 1142,253' },
+    { from: 4, d: 'M 708,230 L 717,230 L 717,176 L 1139,176 L 1139,253 L 1142,253' },
+  ];
+  const boxes = [
+    { x: 760, y: 182, w: 148, h: 44 },
+    { x: 360, y: 266, w: 148, h: 44 },
+    { x: 560, y: 124, w: 148, h: 44 },
+  ];
+
+  test('separates the return from the grouped END rail and retains its common ports', () => {
+    const edges = [returned, sameDeparture, sameArrival];
+    const result = separateGraphReturnRails(edges, endJoins, boxes);
+    expect(result).toEqual([
+      { ...returned, d: 'M 834,182 L 834,170 L 514,170 L 514,257 L 434,257 L 434,262' },
+      sameDeparture, sameArrival,
+    ]);
+  });
+
+  test('keeps the route if its only clear lane is occupied by another graph path', () => {
+    const busy = { from: 5, to: 6, d: 'M 600,170 L 840,170' };
+    const edges = [returned, sameDeparture, sameArrival, busy];
+    expect(separateGraphReturnRails(edges, endJoins, boxes)).toEqual(edges);
+  });
+
+  test('keeps a same-port END departure and ignores perpendicular crossings', () => {
+    const samePortEnd = { from: 0, d: 'M 834,182 L 834,176 L 514,176 L 514,150 L 1142,150' };
+    const crossingEnd = { from: 3, d: 'M 500,190 L 540,190 L 540,165 L 1142,165' };
+    const edges = [returned, sameDeparture, sameArrival];
+    expect(separateGraphReturnRails(edges, [samePortEnd, crossingEnd], boxes)).toEqual(edges);
+  });
+
+  test('separates a cross-column opposing rail while keeping the target ports and other incoming lanes', () => {
+    const leaving = { from: 2, to: 3, backedge: true, d: 'M 560,62 L 551,62 L 551,246 L 314,246' };
+    const incoming = { from: 4, to: 2, backedge: true, d: 'M 634,252 L 634,261 L 551,261 L 551,93 L 634,93 L 634,88' };
+    const incomingSide = { from: 1, to: 2, d: 'M 508,288 L 526,288 L 526,62 L 554,62' };
+    const incomingTop = { from: 5, to: 2, backedge: true, d: 'M 634,168 L 634,177 L 554,177 L 554,93 L 634,93 L 634,88' };
+    const edges = [incoming, incomingSide, incomingTop, leaving];
+    const obstacles = [...boxes, { x: 560, y: 40, w: 148, h: 44 }];
+    expect(separateGraphReturnRails(edges, [], obstacles)).toEqual([
+      incoming, incomingSide, incomingTop,
+      { ...leaving, d: 'M 560,62 L 557,62 L 557,246 L 314,246' },
+    ]);
   });
 });

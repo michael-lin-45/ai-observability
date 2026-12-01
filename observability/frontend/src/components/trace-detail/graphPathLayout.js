@@ -1,4 +1,7 @@
 const CLEARANCE = 6;
+const RAIL_OFFSETS = [8, -8, 16, -16];
+const RETURN_RAIL_OFFSETS = [...RAIL_OFFSETS, CLEARANCE, -CLEARANCE];
+const RAIL_BOX_PADDING = 2;
 
 export function graphPathPoints(d) {
   return [...d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((match) => [Number(match[1]), Number(match[2])]);
@@ -170,6 +173,15 @@ function preservesPeerRails(route, peerRails, previousCoverage) {
   });
 }
 
+function shiftRail(points, index, axis, offset) {
+  return points.map((point, i) => {
+    if (i !== index && i !== index + 1) return point;
+    const shifted = [...point];
+    shifted[axis] += offset;
+    return shifted;
+  });
+}
+
 /** Shift an interior END rail when it is clear of the other END joins. */
 export function separateEndRail(path, unrelatedPaths, boxes, peerEndPaths = []) {
   const points = graphPathPoints(path);
@@ -187,17 +199,88 @@ export function separateEndRail(path, unrelatedPaths, boxes, peerEndPaths = []) 
   // Moving a bend also changes both adjacent segments. Compare the rendered
   // route to retain every existing peer overlap without introducing new ones.
   const previousCoverage = peerRails.map((peer) => sharedRailCoverage(route, peer));
-  for (const offset of [8, -8, 16, -16]) {
-    const shiftedPoints = points.map((point, i) => {
-      if (i !== index && i !== index + 1) return point;
-      const shifted = [...point];
-      shifted[axis] += offset;
-      return shifted;
-    });
-    const candidate = simplified(shiftedPoints);
+  for (const offset of RAIL_OFFSETS) {
+    const candidate = simplified(shiftRail(points, index, axis, offset));
     const nextRoute = segments(candidate);
     if (pathHits(candidate, boxes) || nextRoute.some(overlaps)) continue;
     if (preservesPeerRails(nextRoute, peerRails, previousCoverage)) return svgPath(candidate);
   }
   return path;
+}
+
+function railDirection([start, finish], axis) {
+  return Math.sign(finish[1 - axis] - start[1 - axis]);
+}
+
+function preservesRailOverlap(before, after, peer, peerSharesPort, portLeg) {
+  const previous = sharedRailRange(before, peer);
+  const next = sharedRailRange(after, peer);
+  if (!next) return !previous || !peerSharesPort;
+  if (!previous) return false;
+  if (portLeg) return next[0] <= previous[0] && next[1] >= previous[1];
+  if (peerSharesPort) return next[0] === previous[0] && next[1] === previous[1];
+  return next[0] >= previous[0] && next[1] <= previous[1];
+}
+
+/** Move a return rail clear of unrelated END joins or opposing incoming rails. */
+export function separateGraphReturnRails(edges, endRoutes, boxes) {
+  const graphRoutes = edges.map(({ from, to, d }) => ({ from, to, route: segments(graphPathPoints(d)) }));
+  const joins = endRoutes.map(({ from, d }) => ({ from, route: segments(graphPathPoints(d)) }));
+  // Keep the shifted rail far enough from a box border for both strokes to remain distinct.
+  const padded = boxes.map(({ x, y, w, h }) => ({
+    x: x - RAIL_BOX_PADDING, y: y - RAIL_BOX_PADDING, w: w + RAIL_BOX_PADDING * 2, h: h + RAIL_BOX_PADDING * 2,
+  }));
+
+  return edges.map((edge, i) => {
+    const { route } = graphRoutes[i];
+    if (!edge.backedge || edge.from === edge.to || route.length < 3) return edge;
+    const peers = [...graphRoutes.filter((_, j) => j !== i), ...joins]
+      .filter((peer) => peer.route.length > 0)
+      .map((peer) => ({
+        ...peer,
+        sharesDeparture: edge.from === peer.from && samePoint(route[0][0], peer.route[0][0]),
+        sharesArrival: edge.to === peer.to && samePoint(route.at(-1)[1], peer.route.at(-1)[1]),
+      }));
+    for (let index = 1; index < route.length - 1; index += 1) {
+      const rail = route[index];
+      const axis = fixedAxis(...rail);
+      if (axis < 0 || fixedAxis(...route[index - 1]) !== 1 - axis
+        || fixedAxis(...route[index + 1]) !== 1 - axis) continue;
+
+      const blockers = new Set(peers.flatMap((peer) => {
+        const unrelatedJoin = peer.to == null && edge.from !== peer.from && edge.to !== peer.from;
+        const opposingArrival = peer.to === edge.from;
+        return peer.route.filter((segment) => sharedRailRange(rail, segment) && (unrelatedJoin
+          || (opposingArrival && railDirection(rail, axis) !== railDirection(segment, axis))));
+      }));
+      if (blockers.size === 0) continue;
+
+      const points = [route[0][0], ...route.map((segment) => segment[1])];
+      for (const offset of RETURN_RAIL_OFFSETS) {
+        const shifted = shiftRail(points, index, axis, offset);
+        const candidate = segments(shifted);
+        const nextRail = candidate[index];
+        if (railDirection(candidate[index - 1], 1 - axis) !== railDirection(route[index - 1], 1 - axis)
+          || railDirection(candidate[index + 1], 1 - axis) !== railDirection(route[index + 1], 1 - axis)
+          || padded.some((box) => segmentHits(...nextRail, box))
+          || pathHits(shifted, boxes)) continue;
+
+        // The two adjacent legs move too. A same-port trunk may extend along its
+        // port leg, but the shift must retain its existing link to that port.
+        const preservesPeers = peers.every(({ route: peerRoute, sharesDeparture, sharesArrival }) => (
+          peerRoute.every((segment, j) => [index - 1, index, index + 1].every((k) => {
+            if (k === index && blockers.has(segment)) return !sharedRailRange(nextRail, segment);
+            const portLeg = (sharesDeparture && k === 0 && j === 0)
+              || (sharesArrival && k === route.length - 1 && j === peerRoute.length - 1);
+            return preservesRailOverlap(route[k], candidate[k], segment, sharesDeparture || sharesArrival, portLeg);
+          }))
+        ));
+        if (preservesPeers) {
+          graphRoutes[i].route = candidate;
+          return { ...edge, d: svgPath(shifted) };
+        }
+      }
+    }
+    return edge;
+  });
 }
