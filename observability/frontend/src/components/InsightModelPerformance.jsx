@@ -1,6 +1,7 @@
 import React from 'react';
 import { useI18n } from '../i18n/I18nProvider';
 import { phrase } from '../i18n/phrases';
+import { metricEvidenceWindow } from '../pages/metric-monitor/metricMonitorModel';
 import { useAuth } from '../security/AuthContext';
 import { currentBasename } from '../security/permissionModel';
 import { formatMetricValue } from '../services/insightAdapters';
@@ -11,10 +12,10 @@ const LATENCY_METRICS = [
   { id: 'RUN-005', zh: '模型调用耗时', en: 'Model call latency' },
 ];
 
-export default function InsightModelPerformance({ models, selectedModel, onModelChange, rows }) {
+export default function InsightModelPerformance({ models, selectedModel, onModelChange, rows, snapshotWindow }) {
   const { locale } = useI18n();
   const { hasPermission } = useAuth();
-  const canReadMetrics = hasPermission('OBS_METRICS_READ');
+  const evidenceWindow = hasPermission('OBS_METRICS_READ') ? metricEvidenceWindow(snapshotWindow ?? undefined) : null;
   const copy = (zh, en) => locale === 'en-US' ? en : zh;
 
   if (models.length === 0) return null;
@@ -36,7 +37,7 @@ export default function InsightModelPerformance({ models, selectedModel, onModel
                 key={metric.id}
                 metric={metric}
                 rows={rows.filter((row) => row.metricId === metric.id)}
-                canReadMetrics={canReadMetrics}
+                evidenceWindow={evidenceWindow}
                 copy={copy}
               />
             ))}
@@ -51,9 +52,14 @@ export default function InsightModelPerformance({ models, selectedModel, onModel
   );
 }
 
-function MetricEvidence({ metric, rows, canReadMetrics, copy }) {
+function MetricEvidence({ metric, rows, evidenceWindow, copy }) {
   const basename = currentBasename();
-  const catalogPath = `/catalog?metricId=${metric.id}`;
+  const catalogPath = evidenceWindow ? `/catalog?${new URLSearchParams({
+    metricId: metric.id,
+    evidenceFrom: evidenceWindow.from,
+    evidenceTo: evidenceWindow.to,
+    evidenceStep: evidenceWindow.step,
+  })}` : null;
   const title = copy(metric.zh, metric.en);
   return (
     <section className="ix-perf-metric" data-testid={`perf-model-${metric.id}`} aria-label={title}>
@@ -77,7 +83,7 @@ function MetricEvidence({ metric, rows, canReadMetrics, copy }) {
           </div>
         </div>
       )) : <p className="ix-note">{copy('本窗没有该模型的指标切片', 'No metric slice for this model in the current window')}</p>}
-      {canReadMetrics && rows.length > 0 && (
+      {catalogPath && rows.length > 0 && (
         <a
           href={`${basename === '/' ? '' : basename}${catalogPath}`}
           className="ix-perf-metric__link"

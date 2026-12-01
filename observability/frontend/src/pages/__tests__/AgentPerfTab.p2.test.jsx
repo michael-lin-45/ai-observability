@@ -38,11 +38,12 @@ import { InsightSnapshotProvider } from '../../context/InsightSnapshotContext';
 import { AuthContext } from '../../security/AuthContext';
 
 const SNAP_ID = 'snap-2026-09-14.8-aiins-rules-2026-09-17.2-24h-1789633200';
+const SNAP_WINDOW = { range: '24h', from: '2026-09-16T16:00:00Z', to: '2026-09-17T16:00:00Z', step: '5m' };
 
 function overviewPayload(snapshotId = SNAP_ID) {
   return {
     snapshotId,
-    window: { range: '24h', from: '2026-09-16T16:00:00Z', to: '2026-09-17T16:00:00Z' },
+    window: SNAP_WINDOW,
     catalogVersion: '2026-09-14.8',
     sourceSha256: 'sha',
     ruleVersion: 'aiins-rules-2026-09-17.2',
@@ -88,7 +89,7 @@ function perfSlice(snapshotId = SNAP_ID) {
   return {
     snapshotId,
     tabKey: 'perf',
-    window: { range: '24h', from: '2026-09-16T16:00:00Z', to: '2026-09-17T16:00:00Z' },
+    window: SNAP_WINDOW,
     catalogVersion: '2026-09-14.8',
     ruleVersion: 'aiins-rules-2026-09-17.2',
     generatedAt: '2026-09-17T16:00:00Z',
@@ -313,6 +314,7 @@ test('切到 LLM 维度后只收带 model 的行', async () => {
 
 test('模型下钻按模型过滤明细，各指标保留其切片、统计量、时间与样本', async () => {
   const payload = perfSlice();
+  payload.window = { ...SNAP_WINDOW, from: '2026-09-17T00:00:00+08:00', to: '2026-09-18T00:00:00+08:00' };
   const ttft = metricRow({
     metricId: 'RUN-004', value: 250, queryStatus: 'FRESH', sampleSize: 32,
     scope: { model: 'model-a', system_key: 'system-a' }, latestPointAt: '2026-09-17T16:00:00Z',
@@ -352,7 +354,16 @@ test('模型下钻按模型过滤明细，各指标保留其切片、统计量�
   expect(call).toHaveTextContent('历史参考');
   expect(call).toHaveTextContent('样本 8');
   expect(call).toHaveTextContent('2026-09-17T15:55:00Z');
-  expect(within(call).getByRole('link')).toHaveAttribute('href', '/catalog?metricId=RUN-005');
+  for (const [id, evidence] of [['RUN-004', firstChunk], ['RUN-005', call]]) {
+    const link = new URL(within(evidence).getByRole('link').href);
+    expect(link.pathname).toBe('/catalog');
+    expect(Object.fromEntries(link.searchParams)).toEqual({
+      metricId: id,
+      evidenceFrom: '2026-09-16T16:00:00.000Z',
+      evidenceTo: '2026-09-17T16:00:00.000Z',
+      evidenceStep: '5m',
+    });
+  }
 
   fireEvent.change(models, { target: { value: 'model-b' } });
   expect(table).toHaveAttribute('data-row-count', '1');
@@ -365,6 +376,17 @@ test('模型下钻按模型过滤明细，各指标保留其切片、统计量�
   expect(table).toHaveAttribute('data-row-count', '4');
   expect(screen.queryByTestId('perf-model-RUN-004')).toBeNull();
   expect(mocks.fetchInsightTab).toHaveBeenCalledTimes(1);
+});
+
+test.each([null, { ...SNAP_WINDOW, step: '1h' }])('证据窗缺失或无效时保留模型证据并隐藏全景链接 (%j)', async (window) => {
+  mocks.fetchInsightTab.mockResolvedValue({ ...perfSlice(), window });
+  renderTab();
+  await waitSettled();
+  fireEvent.click(screen.getByRole('button', { name: 'LLM 维度' }));
+  fireEvent.change(screen.getByRole('combobox', { name: '按模型筛选' }), { target: { value: 'qwen3-14b' } });
+  const evidence = screen.getByTestId('perf-model-RUN-004');
+  expect(evidence).toHaveTextContent('P95 · 5m');
+  expect(within(evidence).queryByRole('link')).toBeNull();
 });
 
 test('洞察只读账号没有指标全景权限时，仍可看模型证据且不显示全景链接', async () => {

@@ -256,6 +256,7 @@ function AgentPerfTab() {
                   selectedModel={selectedModel}
                   onModelChange={setModelFilter}
                   rows={selectedRows}
+                  snapshotWindow={slice?.window}
                 />
               )}
               <div
