@@ -337,11 +337,57 @@ class BoundInteractionContractTest {
         return signed(prefix, json, KEY);
     }
 
+    @Test
+    void purchaseCarriesTheDemoUserWhosePageVisitOwnedTheCard() throws Exception {
+        demoPageVisit("visit-a", "user_042", "mobile-bank-jiuwen-java", "bank-vertical-root");
+        String card = productBinding("user_042");
+        var impression = service.accept(card, "shown");
+        var click = service.accept(card, "clicked");
+        var startToken = purchaseStage("started", Map.of());
+        var started = service.acceptPurchase(startToken);
+
+        assertThat(service.acceptPurchase(startToken).replay()).isTrue();
+        assertThat(repository.findAll().stream()
+                .filter(row -> List.of(impression.eventId(), click.eventId(), started.eventId()).contains(row.getEventId())))
+                .hasSize(3).allSatisfy(row -> assertThat(row.getUserId()).isEqualTo("user_042"));
+    }
+
+    @Test
+    void aRefreshedPageAndForeignVisitCannotOwnAnOlderPurchaseCard() throws Exception {
+        demoPageVisit("foreign", "user_042", "other-registered-system", "other-producer");
+        demoPageVisit("first", "user_042", "mobile-bank-jiuwen-java", "bank-vertical-root");
+        String card = productBinding("user_042");
+        service.accept(card, "shown");
+        service.accept(card, "clicked");
+        demoPageVisit("refresh", "user_817", "mobile-bank-jiuwen-java", "bank-vertical-root");
+
+        var started = service.acceptPurchase(purchaseStage("started", Map.of()));
+        assertThat(repository.findByEventId(started.eventId()).orElseThrow().getUserId()).isNull();
+    }
+
+    private void demoPageVisit(String eventId, String user, String system, String producer) {
+        var event = new com.observability.model.BusinessEvent();
+        event.setEventId(eventId);
+        event.setEventType("mbank_page_view");
+        event.setSource("demo-page-visit");
+        event.setSystemKey(system);
+        event.setProducer(producer);
+        event.setSessionId("sid-bound");
+        event.setUserId(user);
+        event.setCreatedAt(java.time.Instant.ofEpochMilli(now()));
+        repository.saveAndFlush(event);
+    }
+
     private static String productBinding() throws Exception {
+        return productBinding(null);
+    }
+
+    private static String productBinding(String demoUserId) throws Exception {
         String search = searchBinding("exposure-1", 0, "mobile-bank-jiuwen-java", "bank-vertical-root", 300_000);
         String encoded = search.substring(BoundInteractionService.SEARCH_PREFIX.length(), search.lastIndexOf('.'));
         String payload = new String(Base64.getUrlDecoder().decode(encoded), StandardCharsets.UTF_8)
                 .replace("\"cardType\":\"fund\"", "\"cardType\":\"WEALTH_PRODUCT\",\"productCode\":\"fund-original\"");
+        if (demoUserId != null) payload = "{\"demoUserId\":\"" + demoUserId + "\"," + payload.substring(1);
         return signed(BoundInteractionService.SEARCH_PREFIX, payload, KEY);
     }
 

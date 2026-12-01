@@ -20,6 +20,10 @@ public interface BusinessEventRepository extends JpaRepository<BusinessEvent, Lo
     List<BusinessEvent> findTop2ByEventTypeAndSystemKeyAndProducerAndSessionIdAndProductCodeAndCreatedAtBetween(
             String eventType, String systemKey, String producer, String sessionId, String productCode, Instant from, Instant to);
 
+    java.util.Optional<BusinessEvent>
+            findFirstByEventTypeAndSourceAndSystemKeyAndProducerAndSessionIdAndCreatedAtLessThanEqualOrderByCreatedAtDescIdDesc(
+                    String eventType, String source, String systemKey, String producer, String sessionId, Instant at);
+
     /** 按 event_type 查询全部（聚合时由 Service 内存按时间/维度过滤） */
     List<BusinessEvent> findByEventType(String eventType);
 

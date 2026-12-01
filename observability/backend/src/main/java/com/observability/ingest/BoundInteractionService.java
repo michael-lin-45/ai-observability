@@ -45,6 +45,7 @@ public class BoundInteractionService {
             "sessionId", "turnId", "cardId", "flowId", "actions", "nonce", "issuedAt", "expiresAt");
     private static final Set<String> SEARCH_FIELDS = searchFields();
     private static final Set<String> PRODUCT_FIELDS = extension(SEARCH_FIELDS, "productCode");
+    private static final Set<String> DEMO_PRODUCT_FIELDS = extension(PRODUCT_FIELDS, "demoUserId");
     private static final Set<String> ACTIONS = Set.of("shown", "clicked");
     private static final Map<String, String> ACTION_TO_EVENT = Map.of(
             "shown", "mbank_result_card_impression",
@@ -126,6 +127,10 @@ public class BoundInteractionService {
             event.setPosition(position(payload.get("position")));
             if (payload.containsKey("productCode")) {
                 event.setProductCode(text(payload, "productCode", 128));
+            }
+            if (payload.containsKey("demoUserId")) {
+                event.setUserId(currentDemoUser(systemKey, producer, event.getSessionId(),
+                        text(payload, "demoUserId", 64), Instant.ofEpochMilli(whole(payload.get("issuedAt")))));
             }
             if ("clicked".equals(action)) {
                 event.setActionType("primary_action");
@@ -223,6 +228,8 @@ public class BoundInteractionService {
         event.setProducer(producer);
         event.setSessionId(session);
         event.setTurnId(turn);
+        event.setUserId(start ? currentDemoUser(system, producer, session, parent.getUserId(), occurred)
+                : parent.getUserId());
         event.setProductCode(product);
         event.setCardType(parent.getCardType());
         event.setCardId(parent.getCardId());
@@ -282,7 +289,7 @@ public class BoundInteractionService {
         String prefix = search ? SEARCH_PREFIX : PREFIX;
         Map<String, Object> payload = verifiedPayload(token, prefix);
         if (!(search ? SEARCH_FIELDS : FIELDS).equals(payload.keySet())
-                && !(search && PRODUCT_FIELDS.equals(payload.keySet()))) {
+                && !(search && (PRODUCT_FIELDS.equals(payload.keySet()) || DEMO_PRODUCT_FIELDS.equals(payload.keySet())))) {
             throw new BadRequestException();
         }
         if (!(search ? "2" : "1").equals(payload.get("schema"))) {
@@ -358,6 +365,7 @@ public class BoundInteractionService {
                 && Objects.equals(existing.getSystemKey(), incoming.getSystemKey())
                 && Objects.equals(existing.getProducer(), incoming.getProducer())
                 && Objects.equals(existing.getSessionId(), incoming.getSessionId())
+                && Objects.equals(existing.getUserId(), incoming.getUserId())
                 && Objects.equals(existing.getTurnId(), incoming.getTurnId())
                 && Objects.equals(existing.getFlowId(), incoming.getFlowId())
                 && Objects.equals(existing.getSearchId(), incoming.getSearchId())
@@ -365,6 +373,16 @@ public class BoundInteractionService {
                 && Objects.equals(existing.getCardType(), incoming.getCardType())
                 && Objects.equals(existing.getProductCode(), incoming.getProductCode())
                 && Objects.equals(existing.getPosition(), incoming.getPosition());
+    }
+
+    private String currentDemoUser(String system, String producer, String session, String claimedUser, Instant at) {
+        if (claimedUser == null || !claimedUser.matches("[A-Za-z0-9_-]{1,64}")) return null;
+        return repository
+                .findFirstByEventTypeAndSourceAndSystemKeyAndProducerAndSessionIdAndCreatedAtLessThanEqualOrderByCreatedAtDescIdDesc(
+                        "mbank_page_view", "demo-page-visit", system, producer, session, at)
+                .map(BusinessEvent::getUserId)
+                .filter(claimedUser::equals)
+                .orElse(null);
     }
 
     private static Set<String> searchFields() {
