@@ -153,5 +153,20 @@ class AlertMultiSystemEvaluationTest {
         AlertEvent resolved = eventRepository.findById(fired.getId()).orElseThrow();
         assertThat(resolved.getStatus()).isEqualTo("RESOLVED");
         assertThat(resolved.getResolvedAt()).isNotNull();
+        assertThat(resolved.getResolveReason()).isEqualTo(AlertEvent.ResolveReason.METRIC_RECOVERED);
+        assertThat(alertService.toEventVO(resolved)).containsEntry("resolveReason", "METRIC_RECOVERED");
+        assertThat(alertService.ackEvent(fired.getId()).getStatus()).isEqualTo("RESOLVED");
+        assertThat(alertService.resolveEvent(fired.getId()).getResolveReason()).isEqualTo(resolved.getResolveReason());
+
+        AlertEvent manual = eventRepository.save(AlertEvent.builder()
+                .ruleId(rule.getId()).systemKey("credit-mall-lc").status("FIRING").triggeredAt(resolved.getTriggeredAt())
+                .build());
+        assertThat(alertService.resolveEvent(manual.getId()).getResolveReason())
+                .isEqualTo(AlertEvent.ResolveReason.MANUAL_RESOLVED);
+
+        AlertEvent historical = eventRepository.save(AlertEvent.builder()
+                .ruleId(rule.getId()).systemKey("credit-mall-lc").status("RESOLVED")
+                .triggeredAt(resolved.getTriggeredAt()).resolvedAt(resolved.getResolvedAt()).build());
+        assertThat(alertService.resolveEvent(historical.getId()).getResolveReason()).isNull();
     }
 }

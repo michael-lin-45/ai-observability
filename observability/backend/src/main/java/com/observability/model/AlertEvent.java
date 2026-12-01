@@ -23,6 +23,11 @@ import java.time.Instant;
 @Builder
 public class AlertEvent {
 
+    public enum ResolveReason {
+        METRIC_RECOVERED,
+        MANUAL_RESOLVED
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -60,6 +65,10 @@ public class AlertEvent {
 
     @Column(name = "resolved_at")
     private Instant resolvedAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "resolve_reason", length = 64)
+    private ResolveReason resolveReason;
 
     @Column(columnDefinition = "TEXT")
     private String message;

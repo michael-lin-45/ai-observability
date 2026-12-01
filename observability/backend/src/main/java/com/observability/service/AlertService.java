@@ -111,30 +111,19 @@ public class AlertService {
     /** 确认告警事件（状态机 FIRING/ACKED → ACKED） */
     @Transactional
     public AlertEvent ackEvent(Long id) {
-        AlertEvent event = alertEventRepository.findById(id).orElse(null);
-        if (event == null) return null;
-        if (!"RESOLVED".equalsIgnoreCase(event.getStatus())) {
-            event.setStatus("ACKED");
+        if (alertEventRepository.acknowledgeUnresolved(id) > 0) {
             log.info("[Alert] Event id={} acknowledged", id);
-            return alertEventRepository.save(event);
         }
-        return event;
+        return getEvent(id);
     }
 
     /** 手动解决告警事件（状态机 FIRING/ACKED → RESOLVED） */
     @Transactional
     public AlertEvent resolveEvent(Long id) {
-        AlertEvent event = alertEventRepository.findById(id).orElse(null);
-        if (event == null) return null;
-        if (!"RESOLVED".equalsIgnoreCase(event.getStatus())) {
-            event.setStatus("RESOLVED");
-            if (event.getResolvedAt() == null) {
-                event.setResolvedAt(Instant.now());
-            }
+        if (alertEventRepository.resolveUnresolved(id, Instant.now(), AlertEvent.ResolveReason.MANUAL_RESOLVED) > 0) {
             log.info("[Alert] Event id={} resolved", id);
-            return alertEventRepository.save(event);
         }
-        return event;
+        return getEvent(id);
     }
 
     /** 删除规则 */
@@ -234,6 +223,7 @@ public class AlertService {
         vo.put("status", event.getStatus());
         vo.put("firedAt", event.getTriggeredAt() != null ? event.getTriggeredAt().toString() : null);
         vo.put("resolvedAt", event.getResolvedAt() != null ? event.getResolvedAt().toString() : null);
+        vo.put("resolveReason", event.getResolveReason() != null ? event.getResolveReason().name() : null);
         vo.put("message", event.getMessage());
         vo.put("observedValue", event.getObservedValue());
         vo.put("threshold", event.getThreshold());

@@ -435,12 +435,12 @@ public class AlertEngineService {
             if (openEvent == null || "RESOLVED".equals(openEvent.getStatus())) {
                 continue;
             }
-            openEvent.setStatus("RESOLVED");
-            openEvent.setResolvedAt(now);
-            eventRepo.save(openEvent);
-            resolved++;
-            log.info("[Alert] RESOLVED ruleId={} systemKey={} fingerprint={}",
-                    rule.getId(), openEvent.getSystemKey(), openEvent.getFingerprint());
+            int updated = eventRepo.resolveUnresolved(openEvent.getId(), now, AlertEvent.ResolveReason.METRIC_RECOVERED);
+            resolved += updated;
+            if (updated > 0) {
+                log.info("[Alert] RESOLVED ruleId={} systemKey={} fingerprint={}",
+                        rule.getId(), openEvent.getSystemKey(), openEvent.getFingerprint());
+            }
         }
         return resolved;
     }
