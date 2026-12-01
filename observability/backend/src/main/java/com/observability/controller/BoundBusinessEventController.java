@@ -33,14 +33,29 @@ public class BoundBusinessEventController {
         this.service = service;
     }
 
+    @PostMapping("/purchase-flow")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> purchase(@RequestBody Map<String, String> body) {
+        return respond(() -> {
+            var receipt = service.acceptPurchase(body.get("binding"));
+            return Map.of("eventId", receipt.eventId(), "flowId", receipt.flowId(), "replay", receipt.replay());
+        });
+    }
+
     @PostMapping("/bound-business-events")
     public ResponseEntity<ApiResponse<Map<String, Object>>> ingest(@RequestBody Map<String, String> body) {
-        try {
+        return respond(() -> {
             BoundInteractionService.Receipt receipt = service.accept(body.get("binding"), body.get("action"));
             Map<String, Object> data = new LinkedHashMap<>();
             data.put("eventId", receipt.eventId());
             data.put("replay", receipt.replay());
-            return ResponseEntity.ok(ApiResponse.ok(data));
+            return data;
+        });
+    }
+
+    private ResponseEntity<ApiResponse<Map<String, Object>>> respond(
+            java.util.function.Supplier<Map<String, Object>> action) {
+        try {
+            return ResponseEntity.ok(ApiResponse.ok(action.get()));
         } catch (BoundInteractionService.BadRequestException invalid) {
             return ResponseEntity.badRequest().body(ApiResponse.error(40001, "BOUND_INTERACTION_INVALID"));
         } catch (BoundInteractionService.UnauthorizedException unverified) {

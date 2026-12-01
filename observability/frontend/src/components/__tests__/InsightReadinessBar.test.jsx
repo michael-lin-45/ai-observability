@@ -93,7 +93,7 @@ test('窗口内没有任何受治理点时，不把 -1 秒渲染成"0 秒前"', 
 
   render(<InsightReadinessBar />);
 
-  expect(screen.getByTestId('readiness-age').textContent).toContain('窗口内无点');
+  expect(screen.getByTestId('readiness-age').textContent).toContain('源级更新时间未知');
   expect(screen.getByTestId('readiness-age').textContent).not.toContain('-1');
   expect(screen.queryByTestId('readiness-stale-notice')).not.toBeInTheDocument();
 });
@@ -188,7 +188,7 @@ test('★ 年龄格只陈述事实，不带任何过期归属推断', () => {
 
   const age = screen.getByTestId('readiness-age');
   expect(age.textContent).toContain('3 分钟前');
-  expect(age.textContent).toContain('全目录最新的受治理点');
+  expect(age.textContent).toContain('源级更新时间，不代表观测桶时间');
   expect(age.textContent).not.toContain('多数指标');
   expect(age.textContent).not.toContain('另有');
 });

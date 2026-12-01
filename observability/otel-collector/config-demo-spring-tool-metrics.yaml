@@ -1,0 +1,34 @@
+# Supplemental receiver for the Spring Javaagent tool counter in the 1119 manual stack.
+receivers:
+  otlp/spring_tool_metrics:
+    protocols:
+      http:
+        endpoint: 127.0.0.1:4319
+
+processors:
+  filter/spring_tool_metrics:
+    error_mode: propagate
+    metric_conditions:
+      - >
+        metric.name != "ai.tool.execution.total" or
+        scope.name != "mobilebank.spring.tool-execution" or
+        resource.attributes["system_key"] != "mbank-demo" or
+        resource.attributes["producer.id"] != "mobile-ai-bank-agent"
+
+  transform/spring_tool_identity:
+    error_mode: propagate
+    metric_statements:
+      - context: resource
+        statements:
+          - 'keep_keys(resource.attributes, ["system_key", "producer.id", "service.name", "service.instance.id", "service.version", "deployment.environment.name"])'
+
+service:
+  pipelines:
+    metrics/spring_tool_backend:
+      receivers: [otlp/spring_tool_metrics]
+      processors: [memory_limiter, filter/spring_tool_metrics, transform/spring_tool_identity, transform/content_mask, resource/environment, batch]
+      exporters: [otlp_http/json_backend]
+    metrics/spring_tool_prometheus:
+      receivers: [otlp/spring_tool_metrics]
+      processors: [memory_limiter, filter/spring_tool_metrics, transform/spring_tool_identity, transform/content_mask, resource/environment, deltatocumulative/prometheus, batch]
+      exporters: [prometheus]

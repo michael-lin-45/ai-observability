@@ -253,6 +253,7 @@ public class SecurityConfig {
                                 new AntPathRequestMatcher("/api/v1/public/business-events", "POST"),
                                 new AntPathRequestMatcher("/api/v1/public/answer-feedback", "POST"),
                                 new AntPathRequestMatcher("/api/v1/ingest/bound-business-events", "POST"),
+                                new AntPathRequestMatcher("/api/v1/ingest/purchase-flow", "POST"),
                                 new AntPathRequestMatcher(com.observability.controller.ClientTimingController.PATH, "POST"),
                                 new AntPathRequestMatcher("/v1/metrics", "POST"),
                                 new AntPathRequestMatcher("/v1/traces", "POST"),
@@ -280,7 +281,7 @@ public class SecurityConfig {
                         .permitAll()
                         // The HMAC binding itself is the credential; the endpoint only exists
                         // while observability.bound-interaction.enabled=true.
-                        .requestMatchers(HttpMethod.POST, "/api/v1/ingest/bound-business-events")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/ingest/bound-business-events", "/api/v1/ingest/purchase-flow")
                         .permitAll()
                         .requestMatchers(HttpMethod.POST, com.observability.controller.ClientTimingController.PATH)
                         .permitAll()

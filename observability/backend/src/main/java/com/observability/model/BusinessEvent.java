@@ -96,6 +96,12 @@ public class BusinessEvent {
     @Column(name = "flow_id", length = 128)
     private String flowId;
 
+    @Column(name = "product_code", length = 128)
+    private String productCode;
+
+    @Column(name = "purchase_order_key", length = 64, unique = true)
+    private String purchaseOrderKey;
+
     @Column(name = "business_type", length = 64)
     private String businessType;
 
@@ -189,6 +195,12 @@ public class BusinessEvent {
 
     public String getFlowId() { return flowId; }
     public void setFlowId(String flowId) { this.flowId = flowId; }
+
+    public String getProductCode() { return productCode; }
+    public void setProductCode(String productCode) { this.productCode = productCode; }
+
+    public String getPurchaseOrderKey() { return purchaseOrderKey; }
+    public void setPurchaseOrderKey(String purchaseOrderKey) { this.purchaseOrderKey = purchaseOrderKey; }
 
     public String getBusinessType() { return businessType; }
     public void setBusinessType(String businessType) { this.businessType = businessType; }

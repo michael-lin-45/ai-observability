@@ -362,9 +362,9 @@ function TokenCostTab() {
 
 /** §5.1 指定的 Token 首期指标。`kindLabel` 是量纲标签（Token / Token/轮），不是分类摆件。 */
 const KPI_SPECS = [
-  { metricId: 'RUN-011', label: '周期总输入 Token', kindLabel: 'Token', bg: '#f9f0ff' },
-  { metricId: 'RUN-012', label: '周期总输出 Token', kindLabel: 'Token', bg: '#f6ffed' },
-  { metricId: 'RUN-014', label: '周期总 Token 消耗', kindLabel: 'Token', bg: '#f0f5ff' },
+  { metricId: 'RUN-011', label: '最近有效 5 分钟桶输入 Token', kindLabel: 'Token', bg: '#f9f0ff' },
+  { metricId: 'RUN-012', label: '最近有效 5 分钟桶输出 Token', kindLabel: 'Token', bg: '#f6ffed' },
+  { metricId: 'RUN-014', label: '最近有效 5 分钟桶 Token 消耗', kindLabel: 'Token', bg: '#f0f5ff' },
   { metricId: 'RUN-024', label: '单轮交互平均 Token', kindLabel: 'Token/轮', bg: '#fff7e6' },
 ];
 

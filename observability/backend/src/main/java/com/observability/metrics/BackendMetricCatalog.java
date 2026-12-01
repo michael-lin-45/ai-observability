@@ -22,6 +22,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.function.Supplier;
 
 /** Fail-closed backend view of the generated 96-item V10 metric catalog. */
 @Component
@@ -44,6 +47,7 @@ public class BackendMetricCatalog {
             Map.entry("outcome", "result"));
 
     private final AtomicReference<RuntimeSnapshot> snapshotRef;
+    private final ReentrantReadWriteLock publicationLock = new ReentrantReadWriteLock(true);
 
     public BackendMetricCatalog() {
         CatalogData loaded = load();
@@ -333,10 +337,30 @@ public class BackendMetricCatalog {
     }
 
     public MetricCatalogEnvelope catalogEnvelope() {
-        RuntimeSnapshot snapshot = snapshotRef.get();
+        return envelope(snapshotRef.get());
+    }
+
+    private static MetricCatalogEnvelope envelope(RuntimeSnapshot snapshot) {
         return new MetricCatalogEnvelope(
                 snapshot.catalogVersion(), snapshot.sourceSha256(), snapshot.contentSha256(),
                 listCatalog(snapshot));
+    }
+
+    public <T> T withStablePublication(Supplier<T> action) {
+        return withLock(publicationLock.readLock(), action);
+    }
+
+    public <T> T withExclusivePublication(Supplier<T> action) {
+        return withLock(publicationLock.writeLock(), action);
+    }
+
+    private static <T> T withLock(Lock lock, Supplier<T> action) {
+        lock.lock();
+        try {
+            return action.get();
+        } finally {
+            lock.unlock();
+        }
     }
 
     public record MetricCatalogEnvelope(
@@ -433,6 +457,10 @@ public class BackendMetricCatalog {
 
         private PreparedSnapshot(RuntimeSnapshot snapshot) {
             this.snapshot = snapshot;
+        }
+
+        public MetricCatalogEnvelope envelope() {
+            return BackendMetricCatalog.envelope(snapshot);
         }
     }
 

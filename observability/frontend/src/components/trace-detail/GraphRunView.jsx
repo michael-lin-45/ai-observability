@@ -1,6 +1,9 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { TVD_KIND, fmtD, fmtSpanDuration, ic } from './tvdTokens';
 import { snapshotGraphSvg } from './graphImageExport';
+import {
+  graphPathPoints, routeAroundGraphBoxes, separateEndRail, separateGraphReturnRails, separateOpposingGraphPorts,
+} from './graphPathLayout';
 import { useI18n } from '../../i18n/I18nProvider';
 import { phrase } from '../../i18n/phrases';
 import {
@@ -15,7 +18,7 @@ import {
 } from './tvdModel';
 
 /**
- * GraphRunView — 运行视图（规格 §5 + 0906 整合方案 P0-6/P1）：
+ * GraphRunView — 运行视图（规格 `5 + 0906 整合方案 P0-6/P1）：
  *
  * - 单意图、单 GRAPH_RUN 且有 graph.definition → **定义拓扑**（未执行灰节点、条件边）；
  * - 多 GRAPH_RUN / ORCHESTRATION → **复合运行路径**：层入口 + 编排 + 每张已执行图一列虚线框；
@@ -84,37 +87,93 @@ function clampFitZoom(z) {
   return Math.min(GRAPH_ZOOM_FIT_MAX, Math.max(GRAPH_ZOOM_MIN, snapped));
 }
 
-function computeGraphViewBox(items, edges, clusters, endAnchor) {
-  const clusterList = Array.isArray(clusters) ? clusters : (clusters ? [clusters] : []);
-  let maxX = (items || []).reduce((m, it) => Math.max(m, (it.x || 0) + NODE_W), GRID_X0 + NODE_W);
-  let maxY = (items || []).reduce((m, it) => Math.max(m, (it.y || 0) + NODE_H), NODE_H);
-  const endX = endAnchor ? endAnchor.x : maxX + GRAPH_END_GAP;
-  let minY = 0;
-  for (const it of items || []) {
-    const sats = it.llmBranches || [];
-    if (!sats.length) continue;
-    const parent = { x: it.x, y: it.y, w: NODE_W, h: NODE_H, nested: it.nested };
-    atomicSatelliteRects(parent, sats, items, edges).forEach((box) => {
-      maxX = Math.max(maxX, box.x + box.w);
-      maxY = Math.max(maxY, box.y + box.h);
-      minY = Math.min(minY, box.y);
-    });
+function canvasBox(item) {
+  return { ...item, w: NODE_W, h: NODE_H };
+}
+
+function edgePath(a, b) {
+  const ay = a.y + NODE_H / 2;
+  const by = b.y + NODE_H / 2;
+  if (a.row === b.row && b.x > a.x && Math.abs(a.y - b.y) < 1) {
+    return `M ${a.x + NODE_W},${ay} L ${b.x - 6},${by}`;
   }
-  const vbW = Math.max(maxX + 16 + END_CAPSULE_W + 24, endX + END_CAPSULE_W + 24);
-  for (const cluster of clusterList) minY = Math.min(minY, cluster.y);
-  for (const e of edges || []) {
-    if (!e.d) continue;
-    for (const m of String(e.d).matchAll(/,(-?[\d.]+)/g)) {
-      minY = Math.min(minY, Number(m[1]) - 8);
+  if (b.y > a.y) {
+    const ax = a.x + NODE_W / 2;
+    const bx = b.x + NODE_W / 2;
+    const start = a.y + NODE_H;
+    const midY = (start + b.y) / 2;
+    return `M ${ax},${start} L ${ax},${midY} L ${bx},${midY} L ${bx},${b.y - 6}`;
+  }
+  const midX = Math.min(a.x, b.x) - 28;
+  return `M ${a.x},${ay} L ${midX},${ay} L ${midX},${by} L ${b.x},${by}`;
+}
+
+function layoutCanvasPaths(items, edges, endAnchor, collected) {
+  const nodes = items.map(canvasBox);
+  const satellites = nodes.flatMap((node) => atomicSatelliteRects(node, node.llmBranches || [], nodes, edges));
+  const obstacles = [...nodes, ...satellites];
+  const initialRoutes = edges.map((edge, i) => {
+    const from = nodes[edge.from];
+    const to = nodes[edge.to];
+    const path = edge.d || edgePath(from, to);
+    return { ...edge, d: collected ? path : routeAroundGraphBoxes(path, from, to, obstacles, i) };
+  });
+  if (collected) return { obstacles, routedEdges: initialRoutes, end: null };
+  const routedEdges = separateOpposingGraphPorts(initialRoutes, nodes, obstacles);
+
+  const outgoing = new Set(edges.filter((edge) => !edge.backedge).map((edge) => edge.from));
+  const terminals = nodes.filter((_, i) => !outgoing.has(i));
+  if (!terminals.length) return { obstacles, routedEdges: separateGraphReturnRails(routedEdges, [], obstacles), end: null };
+
+  const right = Math.max(...obstacles.map((box) => box.x + box.w));
+  const x = Math.max(endAnchor?.x || 0, right + GRAPH_END_GAP);
+  const cy = endAnchor?.cy ?? terminals.reduce((sum, node) => sum + node.y + NODE_H / 2, 0) / terminals.length;
+  const capsule = { x, y: cy - 18, w: END_CAPSULE_W, h: 36 };
+  const endRoutes = terminals.map((node, i) => {
+    const { serial } = partitionSerialStub(node.llmBranches || []);
+    const stub = serialStubGroup(node, serial.length)?.group;
+    const path = endJoinPathAvoiding(node, stub, x, cy);
+    return routeAroundGraphBoxes(path, node, capsule, obstacles, i);
+  });
+  const paths = endRoutes.map((route, i) => {
+    const node = terminals[i];
+    const unrelatedPaths = routedEdges
+      .filter((edge) => nodes[edge.from] !== node && nodes[edge.to] !== node)
+      .map((edge) => edge.d);
+    const peerPaths = endRoutes.filter((_, j) => j !== i);
+    return separateEndRail(route, unrelatedPaths, obstacles, peerPaths);
+  });
+  const joins = paths.map((d, i) => ({ from: terminals[i].idx, d }));
+  return { obstacles, routedEdges: separateGraphReturnRails(routedEdges, joins, obstacles), end: { x, cy, paths } };
+}
+
+function computeGraphViewBox({ obstacles, routedEdges, end }, clusters) {
+  let minX = 0;
+  let minY = 0;
+  let maxX = GRID_X0 + NODE_W;
+  let maxY = NODE_H;
+  const occupied = [...obstacles, ...clusters];
+  if (end) occupied.push({ x: end.x, y: end.cy - 18, w: END_CAPSULE_W, h: 36 });
+  for (const box of occupied) {
+    minX = Math.min(minX, box.x - 8);
+    minY = Math.min(minY, box.y - 8);
+    maxX = Math.max(maxX, box.x + box.w);
+    maxY = Math.max(maxY, box.y + box.h);
+  }
+  for (const path of [...routedEdges.map((edge) => edge.d), ...(end?.paths || [])]) {
+    for (const [x, y] of graphPathPoints(path)) {
+      minX = Math.min(minX, x - 8);
+      minY = Math.min(minY, y - 8);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
     }
   }
-  const clusterBottom = clusterList.reduce((m, c) => Math.max(m, c.y + c.h + 16), 0);
-  const contentBottom = Math.max(MARGIN_Y * 2 + NODE_H + 60, maxY + 80, clusterBottom);
-  return { vbW, vbH: contentBottom - minY, minY };
+  const contentBottom = Math.max(MARGIN_Y * 2 + NODE_H + 60, maxY + 24);
+  return { vbW: maxX + 24 - minX, vbH: contentBottom - minY, minX, minY };
 }
 
 /**
- * Props（zoom/expandAtomic/userZoomed 由 TraceDetailDrawer 持有，切 TAB 不丢；11-开发设计 §13）：
+ * Props（zoom/expandAtomic/userZoomed 由 TraceDetailDrawer 持有，切 TAB 不丢；11-开发设计 `13）：
  * - expandAtomic / onToggleExpandAtomic：P2-1 展开原子步骤（默认开）
  * - zoom / userZoomed / onZoomChange(next, isUser)：画布缩放；isUser=true 标记手动缩放（fit 不再覆盖）
  */
@@ -209,6 +268,8 @@ export default function GraphRunView({
             backedge: e.backedge,
             horizontal: e.horizontal,
             skip: e.skip,
+            fromSide: e.fromSide,
+            toSide: e.toSide,
             inferred: true,
           };
         })
@@ -330,10 +391,11 @@ export default function GraphRunView({
     };
   }, [tvd, isDefinition, composite, collectedMode, expandAtomic]);
 
-  const viewBox = useMemo(
-    () => computeGraphViewBox(items, edges, clusters, endAnchor),
-    [items, edges, clusters, endAnchor],
+  const canvas = useMemo(
+    () => layoutCanvasPaths(items, edges, endAnchor, collectedMode),
+    [items, edges, endAnchor, collectedMode],
   );
+  const viewBox = useMemo(() => computeGraphViewBox(canvas, clusters), [canvas, clusters]);
 
   const applyFitZoom = React.useCallback(() => {
     if (userZoomed) return;
@@ -418,7 +480,7 @@ export default function GraphRunView({
     applyLit(steps[stepSeq.current]);
   };
 
-  /* ── 保存图片（规格 §5.9） ── */
+  /* ── 保存图片（规格 `5.9） ── */
   const saveImage = (fmt) => {
     setSaveMenuOpen(false);
     const svg = svgRef.current;
@@ -482,100 +544,104 @@ export default function GraphRunView({
     <div className="tvd-gwrap" id="tvd-graphview" data-testid="tvd-graphview"
       data-graph-id={canvasGraphId} data-graph-run-id={canvasGraphRunId} style={{ display: 'flex' }}>
       <div className="tvd-gtools">
-        {collectedMode && <span data-testid="tvd-collected-title">{phrase('已采集调用')}</span>}
-        {collectedMode && <span data-testid="tvd-business-graph-status" title={phrase('原始父调用关系不是业务执行路径')}>
-          {collectedStatusText}
-        </span>}
-        {missingDefinition && !collectedMode && <span data-testid="tvd-graph-no-definition">{phrase('无图定义')}</span>}
-        {composite && <span data-testid="tvd-inference-note">{phrase('虚线为推断展示关系，不计事实路径')}</span>}
-        {!collectedMode && <button className="tvd-tgl primary" id="tvd-replay" type="button" onClick={playAll} data-testid="tvd-replay">
-          <span dangerouslySetInnerHTML={{ __html: '<svg class="tvd-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.5l9 5.5-9 5.5z"/></svg>' }} />
-          {phrase('观测回放')}
-        </button>}
-        {!collectedMode && <button className="tvd-tgl" id="tvd-gstep" type="button" title={phrase('按展示顺序浏览已采集节点；仅高亮有业务证据的边，不表示串行因果')} onClick={playStep} data-testid="tvd-gstep">
-          {phrase('单步回放')}
-        </button>}
-        {(isDefinition || composite) && (
-          <button
-            className={`tvd-tgl${expandAtomic ? ' on' : ' off'}`}
-            id="tvd-gexpand"
-            type="button"
-            title={phrase('把已执行节点内的 LLM/RAG/MCP 子调用画进图（P2-1，默认开）')}
-            aria-pressed={expandAtomic}
-            onClick={onToggleExpandAtomic}
-            data-testid="tvd-gexpand"
-          >
-            {phrase('展开原子步骤')}
-          </button>
-        )}
-        <div className="tvd-menu-wrap" id="tvd-save-wrap">
-          <button
-            className="tvd-tgl"
-            id="tvd-gsave"
-            type="button"
-            aria-haspopup="dialog"
-            aria-expanded={saveMenuOpen}
-            onClick={() => setSaveMenuOpen((v) => !v)}
-            data-testid="tvd-gsave"
-          >
-            {phrase('保存图片')}
-          </button>
-          <div className="tvd-menu tvd-save-menu" id="tvd-save-menu" role="dialog" aria-label={phrase('导出格式')} hidden={!saveMenuOpen}>
-            <div className="tvd-menu-section">
-              <div className="tvd-menu-title"><span>{phrase('导出格式')}</span></div>
-              <button className="tvd-menu-action" type="button" data-save-fmt="png" onClick={() => saveImage('png')}>{phrase('PNG（无损 · 推荐）')}</button>
-              <button className="tvd-menu-action" type="button" data-save-fmt="jpeg" onClick={() => saveImage('jpeg')}>{phrase('JPEG（体积小）')}</button>
+        <div className="tvd-gcommands">
+          {collectedMode && <span data-testid="tvd-collected-title">{phrase('已采集调用')}</span>}
+          {collectedMode && <span data-testid="tvd-business-graph-status" title={phrase('原始父调用关系不是业务执行路径')}>
+            {collectedStatusText}
+          </span>}
+          {missingDefinition && !collectedMode && <span data-testid="tvd-graph-no-definition">{phrase('无图定义')}</span>}
+          {composite && <span data-testid="tvd-inference-note">{phrase('虚线为推断展示关系，不计事实路径')}</span>}
+          {!collectedMode && <button className="tvd-tgl primary" id="tvd-replay" type="button" onClick={playAll} data-testid="tvd-replay">
+            <span dangerouslySetInnerHTML={{ __html: '<svg class="tvd-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.5l9 5.5-9 5.5z"/></svg>' }} />
+            {phrase('观测回放')}
+          </button>}
+          {!collectedMode && <button className="tvd-tgl" id="tvd-gstep" type="button" title={phrase('按展示顺序浏览已采集节点；仅高亮有业务证据的边，不表示串行因果')} onClick={playStep} data-testid="tvd-gstep">
+            {phrase('单步回放')}
+          </button>}
+          {(isDefinition || composite) && (
+            <button
+              className={`tvd-tgl${expandAtomic ? ' on' : ' off'}`}
+              id="tvd-gexpand"
+              type="button"
+              title={phrase('把已执行节点内的 LLM/RAG/MCP 子调用画进图（P2-1，默认开）')}
+              aria-pressed={expandAtomic}
+              onClick={onToggleExpandAtomic}
+              data-testid="tvd-gexpand"
+            >
+              {phrase('展开原子步骤')}
+            </button>
+          )}
+          <div className="tvd-menu-wrap" id="tvd-save-wrap">
+            <button
+              className="tvd-tgl"
+              id="tvd-gsave"
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={saveMenuOpen}
+              onClick={() => setSaveMenuOpen((v) => !v)}
+              data-testid="tvd-gsave"
+            >
+              {phrase('保存图片')}
+            </button>
+            <div className="tvd-menu tvd-save-menu" id="tvd-save-menu" role="dialog" aria-label={phrase('导出格式')} hidden={!saveMenuOpen}>
+              <div className="tvd-menu-section">
+                <div className="tvd-menu-title"><span>{phrase('导出格式')}</span></div>
+                <button className="tvd-menu-action" type="button" data-save-fmt="png" onClick={() => saveImage('png')}>{phrase('PNG（无损 · 推荐）')}</button>
+                <button className="tvd-menu-action" type="button" data-save-fmt="jpeg" onClick={() => saveImage('jpeg')}>{phrase('JPEG（体积小）')}</button>
+              </div>
             </div>
           </div>
         </div>
-        <span className="tvd-glegend" id="tvd-glegend" role="group" aria-label={phrase('节点类型显隐')}>
-          {presentKinds(kindsInCanvas).map(([key, k]) => {
-            const hidden = hiddenKinds.has(key);
-            return (
-              <button
-                key={key}
-                type="button"
-                className={`tvd-chipT${hidden ? ' off' : ''}`}
-                data-kind={key}
-                data-testid={`tvd-gkind-${key}`}
-                style={{ color: k.c, borderColor: `${k.c}55` }}
-                aria-pressed={!hidden}
-                title={hidden ? phrase('显示 {0}', [phrase(k.label)]) : phrase('隐藏 {0}', [phrase(k.label)])}
-                onClick={() => toggleKind(key)}
-              >
-                {phrase(k.label)}
-              </button>
-            );
-          })}
-        </span>
-        <span className="tvd-gzoom" role="group" aria-label={phrase('画布缩放')}>
-          <button
-            className="tvd-tgl tvd-gzoom-btn"
-            type="button"
-            title={phrase('缩小')}
-            disabled={zoom <= GRAPH_ZOOM_MIN + 0.001}
-            onClick={() => bumpZoom(-GRAPH_ZOOM_STEP)}
-            data-testid="tvd-gzoom-out"
-          >
-            <span dangerouslySetInnerHTML={ic('minus')} />
-          </button>
-          <span className="tvd-gzoom-pct" data-testid="tvd-gzoom-pct">{Math.round(zoom * 100)}%</span>
-          <button
-            className="tvd-tgl tvd-gzoom-btn"
-            type="button"
-            title={phrase('放大')}
-            disabled={zoom >= GRAPH_ZOOM_MAX - 0.001}
-            onClick={() => bumpZoom(GRAPH_ZOOM_STEP)}
-            data-testid="tvd-gzoom-in"
-          >
-            <span dangerouslySetInnerHTML={ic('plus')} />
-          </button>
-        </span>
+        <div className="tvd-gguide">
+          <span className="tvd-glegend" id="tvd-glegend" role="group" aria-label={phrase('节点类型显隐')}>
+            {presentKinds(kindsInCanvas).map(([key, k]) => {
+              const hidden = hiddenKinds.has(key);
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  className={`tvd-chipT${hidden ? ' off' : ''}`}
+                  data-kind={key}
+                  data-testid={`tvd-gkind-${key}`}
+                  style={{ color: k.c, borderColor: `${k.c}55` }}
+                  aria-pressed={!hidden}
+                  title={hidden ? phrase('显示 {0}', [phrase(k.label)]) : phrase('隐藏 {0}', [phrase(k.label)])}
+                  onClick={() => toggleKind(key)}
+                >
+                  {phrase(k.label)}
+                </button>
+              );
+            })}
+          </span>
+          <span className="tvd-gzoom" role="group" aria-label={phrase('画布缩放')}>
+            <button
+              className="tvd-tgl tvd-gzoom-btn"
+              type="button"
+              title={phrase('缩小')}
+              disabled={zoom <= GRAPH_ZOOM_MIN + 0.001}
+              onClick={() => bumpZoom(-GRAPH_ZOOM_STEP)}
+              data-testid="tvd-gzoom-out"
+            >
+              <span dangerouslySetInnerHTML={ic('minus')} />
+            </button>
+            <span className="tvd-gzoom-pct" data-testid="tvd-gzoom-pct">{Math.round(zoom * 100)}%</span>
+            <button
+              className="tvd-tgl tvd-gzoom-btn"
+              type="button"
+              title={phrase('放大')}
+              disabled={zoom >= GRAPH_ZOOM_MAX - 0.001}
+              onClick={() => bumpZoom(GRAPH_ZOOM_STEP)}
+              data-testid="tvd-gzoom-in"
+            >
+              <span dangerouslySetInnerHTML={ic('plus')} />
+            </button>
+          </span>
+        </div>
       </div>
       <div className="tvd-gbody">
         <GraphCanvas
           items={items}
-          edges={edges}
+          edges={canvas.routedEdges}
           tvd={tvd}
           total={tvd.totalMs}
           selectedId={selectedId}
@@ -585,7 +651,7 @@ export default function GraphRunView({
           colorMode={graphColorMode}
           hiddenKinds={hiddenKinds}
           expandAtomic={expandAtomic}
-          endAnchor={endAnchor}
+          end={canvas.end}
           clusters={clusters}
           svgRef={svgRef}
           scrollRef={scrollRef}
@@ -685,12 +751,13 @@ function presentKinds(kinds) {
 
 function GraphCanvas({
   items, edges, tvd, total, selectedId, selIdx, onSelect, onHoverSpan, colorMode, hiddenKinds,
-  expandAtomic, endAnchor, clusters = [], svgRef, scrollRef, viewBox, zoom = 1,
+  expandAtomic, end, clusters = [], svgRef, scrollRef, viewBox, zoom = 1,
 }) {
   useI18n();
   const collectedMode = tvd.runCanvas === 'collected';
   const vbW = viewBox?.vbW || 400;
   const vbH = viewBox?.vbH || 200;
+  const minX = viewBox?.minX || 0;
   const minY = viewBox?.minY || 0;
   const hidden = hiddenKinds || new Set();
   const pan = useRef(null);
@@ -698,7 +765,7 @@ function GraphCanvas({
   const itemHidden = (it) => !!(it && hidden.has(nodeKind(it)));
 
   const nodeFill = (it) => {
-    if (it.executed === false) return '#fafafa'; // 规格 §5.4 未执行态
+    if (it.executed === false) return '#fafafa'; // 规格 `5.4 未执行态
     if (colorMode === 'status') return it.span && it.span.err ? '#fef2f2' : '#f0fdf4';
     return '#ffffff';
   };
@@ -746,6 +813,9 @@ function GraphCanvas({
         className="tvd-gscroll"
         ref={scrollRef}
         data-testid="tvd-gscroll"
+        tabIndex={0}
+        role="region"
+        aria-label={phrase('Graph 执行画布')}
         onPointerDown={onPanDown}
         onPointerMove={onPanMove}
         onPointerUp={onPanUp}
@@ -796,7 +866,7 @@ function GraphCanvas({
             </g>
           ))}
 
-          {/* START 桩：子图返回父图；顶层图回到整次图运行概览，§5.1 */}
+          {/* START 桩：子图返回父图；顶层图回到整次图运行概览，`5.1 */}
           {!collectedMode && items.length > 0 && (() => {
             const first = items.reduce((a, b) => ((a.x ?? 0) <= (b.x ?? 0) ? a : b));
             const midY = first.y + NODE_H / 2;
@@ -835,26 +905,6 @@ function GraphCanvas({
             const unused = observed ? false : e.cond
               ? condHit === false
               : (a.executed === false || b.executed === false);
-            // 回放只给这条 path 加 runedge，禁止另算一条方向不同的 d
-            let d = e.d;
-            if (!d) {
-              if (a.row === b.row && b.x > a.x && Math.abs((a.y || 0) - (b.y || 0)) < 1) {
-                d = `M ${a.x + NODE_W},${a.y + NODE_H / 2} L ${b.x - 6},${b.y + NODE_H / 2}`;
-              } else if (b.y > a.y) {
-                const x1 = a.x + NODE_W / 2;
-                const y1 = a.y + NODE_H;
-                const x2 = b.x + NODE_W / 2;
-                const y2 = b.y;
-                d = `M ${x1},${y1} L ${x1},${(y1 + y2) / 2} L ${x2},${(y1 + y2) / 2} L ${x2},${y2 - 6}`;
-              } else {
-                const x1 = a.x + NODE_W / 2;
-                const y1 = a.y + NODE_H / 2;
-                const x2 = b.x + NODE_W / 2;
-                const y2 = b.y + NODE_H / 2;
-                const midX = Math.min(a.x, b.x) - 28;
-                d = `M ${a.x},${y1} L ${midX},${y1} L ${midX},${y2} L ${b.x},${y2}`;
-              }
-            }
             return (
               <g key={`edge-${i}`}>
                 <path
@@ -867,7 +917,7 @@ function GraphCanvas({
                   data-skip={e.skip || undefined}
                   data-backedge={e.backedge || undefined}
                   className={`g-edge${observed ? ' observed' : ''}${e.cond ? ' cond' : ''}${unused ? ' unused' : ''}${e.backedge ? ' back' : ''}${e.skip ? ' skip' : ''}${itemHidden(a) || itemHidden(b) ? ' legend-hide' : ''}`}
-                  d={d}
+                  d={e.d}
                   markerEnd={e.backedge && !unused ? 'url(#tvdarr-back)' : 'url(#tvdarr)'}
                 ><title>{collectedMode ? '原始 parentSpanId 关系，非业务步骤证据' : observed ? `已观测业务转移；证据 ${proofIds.join(', ')}` : inferred ? '推断展示关系；不计事实路径，不参与业务边回放' : '定义关系；尚无业务转移证据'}</title></path>
               </g>
@@ -888,44 +938,17 @@ function GraphCanvas({
             );
           })()}
 
-          {/* END 桩：画布最右侧一枚，终端节点汇入 */}
-          {!collectedMode && items.length > 0 && (() => {
-            const hasForward = new Set(edges.filter((e) => !e.backedge).map((e) => e.from));
-            const terminals = items.filter((it, idx) => !hasForward.has(idx));
-            if (terminals.length === 0) return null;
-            const capsuleX = endAnchor ? endAnchor.x : Math.max(...items.map((it) => (it.x || 0) + NODE_W)) + GRAPH_END_GAP;
-            const endCy = endAnchor && endAnchor.cy != null
-              ? endAnchor.cy
-              : terminals.reduce((s, it) => s + it.y + NODE_H / 2, 0) / terminals.length;
-            return (
-              <g pointerEvents="none">
-                {terminals.map((it, i) => {
-                  const { serial } = partitionSerialStub(it.llmBranches || []);
-                  const avoid = serial.length
-                    ? serialStubGroup({ x: it.x, y: it.y, w: NODE_W, h: NODE_H }, serial.length)?.group
-                    : null;
-                  return (
-                    <path
-                      key={`end-arr-${i}`}
-                      className="g-edge"
-                      data-testid="tvd-g-end-arrow"
-                      d={endJoinPathAvoiding(
-                        { x: it.x, y: it.y, w: NODE_W, h: NODE_H },
-                        avoid,
-                        capsuleX,
-                        endCy,
-                      )}
-                      markerEnd="url(#tvdarr)"
-                    />
-                  );
-                })}
-                <g data-testid="tvd-g-end">
-                  <rect x={capsuleX} y={endCy - 18} width={END_CAPSULE_W} height="36" rx="18" fill="none" stroke="#d9d9d9" strokeDasharray="4 3" />
-                  <text className="g-elabel" textAnchor="middle" x={capsuleX + END_CAPSULE_W / 2} y={endCy + 4}>END</text>
-                </g>
+          {end && (
+            <g pointerEvents="none">
+              {end.paths.map((path, i) => (
+                <path key={i} className="g-edge" data-testid="tvd-g-end-arrow" d={path} markerEnd="url(#tvdarr)" />
+              ))}
+              <g data-testid="tvd-g-end">
+                <rect x={end.x} y={end.cy - 18} width={END_CAPSULE_W} height="36" rx="18" fill="none" stroke="#d9d9d9" strokeDasharray="4 3" />
+                <text className="g-elabel" textAnchor="middle" x={end.x + END_CAPSULE_W / 2} y={end.cy + 4}>END</text>
               </g>
-            );
-          })()}
+            </g>
+          )}
 
           {/* 节点 */}
           {items.map((it) => {
@@ -1030,12 +1053,12 @@ function GraphCanvas({
             const { serial, rest } = partitionSerialStub(sats);
             const laid = serialStubGroup(parent, serial.length);
             const restAttach = serial.length
-              ? { mode: 'side', side: 'right' }
+              ? { mode: 'below', side: 'bottom' }
               : pickSatelliteAttach(it, items, edges);
             const drawn = [];
             if (laid) {
               const trips = stubGroupRoundTrip(parent, laid.group);
-              const satHidden = itemHidden(it) || serial.some((s) => hidden.has(s.type));
+              const satHidden = itemHidden(it) || serial.every((s) => hidden.has(s.type));
               drawn.push(
                 <g
                   key={`stub-${it.idx}`}
@@ -1044,7 +1067,7 @@ function GraphCanvas({
                   className={satHidden ? 'legend-hide' : undefined}
                   pointerEvents="none"
                 >
-                  {trips.map((d, ti) => (
+                  {!hidden.has(serial[0].type) && trips.map((d, ti) => (
                     <path key={ti} className="g-edge g-edge-llm" d={d} markerEnd="url(#tvdarr-llm)" />
                   ))}
                   <rect
@@ -1061,7 +1084,8 @@ function GraphCanvas({
             }
             serial.forEach((llm, i) => {
               const box = laid.boxes[i];
-              const trips = i === 0 ? [] : [stubSerialPath(laid.boxes[i - 1], box)];
+              const trips = i === 0 || hidden.has(serial[i - 1].type)
+                ? [] : [stubSerialPath(laid.boxes[i - 1], box)];
               drawn.push(renderSatellite({
                 it, llm, i: sats.indexOf(llm), box, trips, attach: { mode: 'below', side: 'bottom' },
                 tvd, hidden, itemHidden, onSelect, onHoverSpan,
@@ -1070,7 +1094,7 @@ function GraphCanvas({
             });
             rest.forEach((llm, i) => {
               const box = satelliteBoxForAttach(parent, restAttach, i);
-              const trips = llmRoundTripPaths({ x: it.x, y: it.y }, box, restAttach);
+              const trips = llmRoundTripPaths(it, box, restAttach, i);
               drawn.push(renderSatellite({
                 it, llm, i: sats.indexOf(llm), box, trips, attach: restAttach,
                 tvd, hidden, itemHidden, onSelect, onHoverSpan,
@@ -1117,25 +1141,42 @@ function renderSatellite({ it, llm, i, box, trips, attach, tvd, hidden, itemHidd
   );
 }
 
-function llmRoundTripPaths(parent, box, attach) {
-  if (attach?.mode === 'side' && attach.side === 'left') {
-    const cy = parent.y + NODE_H / 2;
+function llmRoundTripPaths(parent, box, attach, index) {
+  if (attach.mode === 'side') {
+    const left = attach.side === 'left';
+    const x = left ? parent.x : parent.x + NODE_W;
+    const tip = left ? box.x + box.w : box.x;
+    const gap = (tip - x) / 3;
+    const y = parent.y + NODE_H / 2;
+    const mid = box.y + box.h / 2;
+    if (!index) {
+      return [
+        `M ${x},${y - 8} L ${tip},${mid - 8}`,
+        `M ${tip},${mid + 8} L ${x},${y + 8}`,
+      ];
+    }
     return [
-      `M ${parent.x},${cy - 8} L ${box.x + box.w},${cy - 8}`,
-      `M ${box.x + box.w},${cy + 8} L ${parent.x},${cy + 8}`,
+      `M ${x},${y - 8} L ${x + gap},${y - 8} L ${x + gap},${mid - 8} L ${tip},${mid - 8}`,
+      `M ${tip},${mid + 8} L ${tip - gap},${mid + 8} L ${tip - gap},${y + 8} L ${x},${y + 8}`,
     ];
   }
-  if (attach?.mode === 'side') {
-    const cy = parent.y + NODE_H / 2;
-    return [
-      `M ${parent.x + NODE_W},${cy - 8} L ${box.x},${cy - 8}`,
-      `M ${box.x},${cy + 8} L ${parent.x + NODE_W},${cy + 8}`,
-    ];
-  }
+  const y = parent.y + NODE_H;
   const cx = parent.x + NODE_W / 2;
+  if (!index) {
+    return [
+      `M ${cx - 10},${y} L ${cx - 10},${box.y}`,
+      `M ${cx + 10},${box.y} L ${cx + 10},${y}`,
+    ];
+  }
+  // Separate tracks outside the earlier tiles keep each round trip visible.
+  const offset = 4 + index * 3;
+  const left = box.x - offset;
+  const right = box.x + box.w + offset;
+  const mid = box.y + box.h / 2;
+  const shoulder = y + 9;
   return [
-    `M ${cx - 10},${parent.y + NODE_H} L ${cx - 10},${box.y}`,
-    `M ${cx + 10},${box.y} L ${cx + 10},${parent.y + NODE_H}`,
+    `M ${box.x + 5},${y} L ${box.x + 5},${shoulder} L ${left},${shoulder} L ${left},${mid} L ${box.x},${mid}`,
+    `M ${box.x + box.w},${mid} L ${right},${mid} L ${right},${shoulder} L ${box.x + box.w - 5},${shoulder} L ${box.x + box.w - 5},${y}`,
   ];
 }
 

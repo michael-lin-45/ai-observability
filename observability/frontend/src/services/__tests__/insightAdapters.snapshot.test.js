@@ -6,7 +6,17 @@ import {
   summarizeCoverage,
   summarizeDataBacklog,
   toCoverageRows,
+  describeMetricState,
 } from '../insightAdapters';
+
+it('keeps stale values distinct from fresh values and missing points', () => {
+  expect(describeMetricState({ queryStatus: 'STALE', hasValue: true })).toBe('历史参考');
+  expect(describeMetricState({ queryStatus: 'STALE', hasValue: false })).toBe('过期（无值）');
+  expect(describeMetricState({ queryStatus: 'FRESH', hasValue: true })).toBe('有值');
+  expect(describeMetricState({ queryStatus: 'NO_DATA', hasValue: false })).toBe('当窗无观测点');
+  expect(describeMetricState({ queryStatus: 'WAITING_SOURCE', isWaiting: true })).toBe('等待来源');
+  expect(describeMetricState({ queryStatus: 'WAITING_EXTERNAL', isWaiting: true })).toBe('等待外部依赖');
+});
 
 /**
  * v2 快照归一层用例（设计 39 §6 P1）。

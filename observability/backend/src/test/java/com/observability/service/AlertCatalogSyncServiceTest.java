@@ -2,14 +2,17 @@ package com.observability.service;
 
 import com.observability.metrics.BackendMetricCatalog;
 import com.observability.metrics.MetricThresholdEvaluator;
+import com.observability.model.AlertEvent;
 import com.observability.model.AlertRule;
 import com.observability.repository.AlertEventRepository;
 import com.observability.repository.AlertRuleRepository;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 
+import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,6 +30,9 @@ class AlertCatalogSyncServiceTest {
     @Autowired
     private AlertEventRepository eventRepository;
 
+    @Autowired
+    private EntityManager entityManager;
+
     private BackendMetricCatalog catalog;
     private AlertCatalogSyncService syncService;
     private AlertService alertService;
@@ -34,7 +40,7 @@ class AlertCatalogSyncServiceTest {
     @BeforeEach
     void setUp() {
         catalog = new BackendMetricCatalog();
-        syncService = new AlertCatalogSyncService(catalog, ruleRepository);
+        syncService = new AlertCatalogSyncService(catalog, ruleRepository, eventRepository);
         alertService = new AlertService(ruleRepository, eventRepository, catalog, new MetricThresholdEvaluator());
     }
 
@@ -125,5 +131,90 @@ class AlertCatalogSyncServiceTest {
         assertThat(run001Rules.get(0).getRuleName()).isEqualTo("手工调优 RUN-001");
         assertThat(run001Rules.get(0).getThreshold()).isEqualTo(4200.0);
         assertThat(run001Rules.get(0).getSource()).isEqualTo(AlertCatalogSyncService.SOURCE_CUSTOM);
+    }
+
+    @Test
+    void inactiveCatalogRuleClosesOpenEventsAcrossSystemsOnceAndPreservesOtherEvents() {
+        AlertRule managed = ruleRepository.save(AlertRule.builder()
+                .ruleName("Previously active SLO").catalogMetricId("BUS-009").enabled(true)
+                .source(AlertCatalogSyncService.SOURCE_CATALOG_SYNC).dataSourceStatus("AVAILABLE").build());
+        AlertRule custom = ruleRepository.save(AlertRule.builder()
+                .ruleName("Custom threshold").catalogMetricId("BUS-009").enabled(true)
+                .source(AlertCatalogSyncService.SOURCE_CUSTOM).dataSourceStatus("AVAILABLE").build());
+        Instant historicalClose = Instant.parse("2026-11-29T00:00:00Z");
+        long firing = eventRepository.save(AlertEvent.builder().ruleId(managed.getId())
+                .systemKey("mbank-demo").status("FIRING").build()).getId();
+        long acknowledged = eventRepository.save(AlertEvent.builder().ruleId(managed.getId())
+                .systemKey("mobile-bank-jiuwen-java").status("ACKED").build()).getId();
+        long previouslyResolved = eventRepository.save(AlertEvent.builder().ruleId(managed.getId())
+                .systemKey("mbank-demo").status("RESOLVED").resolvedAt(historicalClose)
+                .resolveReason(AlertEvent.ResolveReason.MANUAL_RESOLVED).build()).getId();
+        long customFiring = eventRepository.save(AlertEvent.builder().ruleId(custom.getId())
+                .systemKey("mbank-demo").status("FIRING").build()).getId();
+
+        var preview = syncService.previewFromCatalog();
+        assertThat(preview.dryRun()).isTrue();
+        assertThat(preview.deactivatedCount()).isEqualTo(1);
+        assertThat(preview.items()).contains(
+                new AlertCatalogSyncService.SyncChange("BUS-009", managed.getId(), AlertCatalogSyncService.SyncChange.Action.DISABLE),
+                new AlertCatalogSyncService.SyncChange("BUS-009", managed.getId(), AlertCatalogSyncService.SyncChange.Action.RESOLVE_OPEN_EVENTS));
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(ruleRepository.findById(managed.getId()).orElseThrow().getEnabled()).isTrue();
+        assertThat(eventRepository.findById(firing).orElseThrow().getStatus()).isEqualTo("FIRING");
+        assertThat(eventRepository.findById(acknowledged).orElseThrow().getStatus()).isEqualTo("ACKED");
+
+        assertThat(syncService.syncFromCatalog().deactivatedCount()).isEqualTo(1);
+        entityManager.clear();
+        assertThat(ruleRepository.findById(managed.getId()).orElseThrow())
+                .satisfies(rule -> {
+                    assertThat(rule.getEnabled()).isFalse();
+                    assertThat(rule.getDataSourceStatus()).isEqualTo("SLO_INACTIVE");
+                });
+        assertThat(ruleRepository.findById(custom.getId()).orElseThrow().getEnabled()).isTrue();
+        assertThat(eventRepository.findAllById(List.of(firing, acknowledged))).allSatisfy(event -> {
+            assertThat(event.getStatus()).isEqualTo("RESOLVED");
+            assertThat(event.getResolveReason()).isEqualTo(AlertEvent.ResolveReason.SLO_DISABLED);
+            assertThat(event.getResolvedAt()).isNotNull();
+        });
+        Instant firstClose = eventRepository.findById(firing).orElseThrow().getResolvedAt();
+
+        assertThat(syncService.syncFromCatalog().deactivatedCount()).isZero();
+        entityManager.clear();
+        assertThat(eventRepository.findById(firing).orElseThrow().getResolvedAt()).isEqualTo(firstClose);
+        assertThat(eventRepository.findById(previouslyResolved).orElseThrow()).satisfies(event -> {
+            assertThat(event.getResolveReason()).isEqualTo(AlertEvent.ResolveReason.MANUAL_RESOLVED);
+            assertThat(event.getResolvedAt()).isEqualTo(historicalClose);
+        });
+        assertThat(eventRepository.findById(customFiring).orElseThrow().getStatus()).isEqualTo("FIRING");
+    }
+
+    @Test
+    void lockedCatalogRulesKeepTheirOwnThresholdAndActiveEventsAcrossSync() {
+        syncService.syncFromCatalog();
+        AlertRule active = ruleRepository.findByCatalogMetricId("QLT-023").stream().findFirst().orElseThrow();
+        active.setThreshold(0.60);
+        alertService.updateSyncMode(active.getId(), AlertRule.SyncMode.LOCKED);
+        AlertRule inactive = ruleRepository.save(AlertRule.builder().ruleName("Locked historical SLO")
+                .source(AlertCatalogSyncService.SOURCE_CATALOG_SYNC).catalogMetricId("BUS-009").metricId("BUS-009")
+                .threshold(0.8).operator("<").enabled(true).syncMode(AlertRule.SyncMode.LOCKED).build());
+        long event = eventRepository.save(AlertEvent.builder().ruleId(inactive.getId()).status("FIRING")
+                .systemKey("mbank-demo").build()).getId();
+        long version = active.getVersion();
+
+        assertThat(syncService.previewFromCatalog().skippedLockedCount()).isEqualTo(2);
+        assertThat(syncService.syncFromCatalog().skippedLockedCount()).isEqualTo(2);
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(alertService.getRule(active.getId())).satisfies(rule -> {
+            assertThat(rule.getThreshold()).isEqualTo(0.60);
+            assertThat(rule.getVersion()).isEqualTo((int) version);
+            assertThat(rule.isCatalogDrift()).isTrue();
+        });
+        assertThat(alertService.getRule(inactive.getId())).satisfies(rule -> {
+            assertThat(rule.getEnabled()).isTrue();
+            assertThat(rule.isCatalogDrift()).isTrue();
+        });
+        assertThat(eventRepository.findById(event).orElseThrow().getStatus()).isEqualTo("FIRING");
     }
 }

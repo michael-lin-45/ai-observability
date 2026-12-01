@@ -8,9 +8,14 @@ import com.observability.model.DisplayConfigRecord;
 import com.observability.repository.AlertRuleRepository;
 import com.observability.repository.DisplayConfigRepository;
 import com.observability.repository.MetricFactRepository;
+import com.observability.service.AlertCatalogSyncService;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -31,8 +36,16 @@ public class MetricDictionaryService {
     private final ObjectMapper objectMapper;
     private final BackendMetricCatalog catalog;
     private final MetricCatalogReleaseGate releaseGate;
+    private TransactionOperations publicationTransactions = TransactionOperations.withoutTransaction();
     @Autowired(required = false)
-    private com.observability.service.AlertCatalogSyncService alertCatalogSyncService;
+    private AlertCatalogSyncService alertCatalogSyncService;
+
+    @Autowired
+    void configurePublicationTransactions(PlatformTransactionManager transactionManager) {
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        publicationTransactions = template;
+    }
 
     public MetricDictionaryService(
             MetricCatalogStore store,
@@ -222,7 +235,16 @@ public class MetricDictionaryService {
     }
 
     public PublishResult publishDraft(String changeSummary, long expectedRevision) {
-        MetricCatalogStore.VersionSnapshot draft = store.draftVersion();
+        return catalog.withExclusivePublication(() -> {
+            PendingPublication published = publicationTransactions.execute(transaction ->
+                    writePublication(changeSummary, expectedRevision));
+            catalog.replaceSnapshot(published.snapshot());
+            return published.result();
+        });
+    }
+
+    private PendingPublication writePublication(String changeSummary, long expectedRevision) {
+        MetricCatalogStore.VersionSnapshot draft = store.draftVersionForPublication();
         requireRevision(expectedRevision, draft.revision());
         List<MetricCatalogDocument> documents = store.listAll(draft.id());
         MetricCatalogValidator.CatalogValidationReport report = validator.validate(documents);
@@ -231,17 +253,17 @@ public class MetricDictionaryService {
         }
         validateDisplayReferences(documents);
         releaseGate.requireReady(releaseCheck());
-        String nextVersionCode = store.nextVersionCode();
-        BackendMetricCatalog.PreparedSnapshot prepared = catalog.prepareSnapshot(
-                nextVersionCode, draft.sourceSha256(), store.contentSha256(documents), documents);
         MetricCatalogStore.PublishStoreResult stored = store.publishDraft(
                 expectedRevision, changeSummary == null ? "" : changeSummary.trim());
-        catalog.replaceSnapshot(prepared);
-        if (alertCatalogSyncService != null) {
-            alertCatalogSyncService.syncFromCatalog();
-        }
-        return new PublishResult(stored.active(), stored.draft(), report.warnings());
+        BackendMetricCatalog.PreparedSnapshot prepared = catalog.prepareSnapshot(
+                stored.active().versionCode(), stored.active().sourceSha256(),
+                stored.active().contentSha256(), stored.documents());
+        AlertCatalogSyncService.SyncResult alertSync = alertCatalogSyncService == null
+                ? null : alertCatalogSyncService.syncPublication(prepared.envelope());
+        return new PendingPublication(prepared, new PublishResult(stored.active(), stored.draft(), report.warnings(), alertSync));
     }
+
+    private record PendingPublication(BackendMetricCatalog.PreparedSnapshot snapshot, PublishResult result) {}
 
     private void validateDisplayReferences(List<MetricCatalogDocument> candidate) {
         Set<String> candidateIds = candidate.stream()
@@ -391,7 +413,8 @@ public class MetricDictionaryService {
     public record PublishResult(
             MetricCatalogStore.VersionSnapshot active,
             MetricCatalogStore.VersionSnapshot draft,
-            List<MetricCatalogValidator.CatalogValidationIssue> warnings) {
+            List<MetricCatalogValidator.CatalogValidationIssue> warnings,
+            AlertCatalogSyncService.SyncResult alertSync) {
         public PublishResult {
             warnings = List.copyOf(warnings);
         }

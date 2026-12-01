@@ -673,6 +673,11 @@ public class InsightSnapshotService {
                 ? null
                 : Math.max(0, Duration.between(latestPointAt, now).toSeconds());
         String reason = reasonOverride != null ? reasonOverride : defaultReason(queryStatus, ruleStatus);
+        if (reasonOverride == null && ruleStatus == InsightRuleStatus.SAMPLE_BELOW_MINIMUM && rule.isPresent()) {
+            long minimum = rule.get().minimumSampleCount();
+            reason = "有效样本 " + sampleSize + "，距规则门禁 " + minimum + " 还差 "
+                    + Math.max(0, minimum - sampleSize) + "；仅作观测线索";
+        }
         return new InsightMetricCoverage(
                 entry.metricId(),
                 descriptor.canonicalMetricId(),
@@ -859,7 +864,7 @@ public class InsightSnapshotService {
         if (row.value() == null) {
             return false;
         }
-        if (InsightRuleStatus.STALE_REFERENCE_ONLY.name().equals(row.ruleStatus())) {
+        if (!InsightRuleStatus.DEFINED.name().equals(row.ruleStatus())) {
             return false;
         }
         return "RISK".equals(row.thresholdStatus()) || "WARN".equals(row.thresholdStatus());
