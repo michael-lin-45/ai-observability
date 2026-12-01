@@ -64,6 +64,35 @@ describe('END joins near unrelated graph routes', () => {
     expect(separateEndRail(end, [unrelated], [], [peer])).toBe(end);
   });
 
+  test('chooses a different shift when the new interior rail would overlap a peer END join', () => {
+    const peer = 'M 525,214 L 525,187 L 1120,187 L 1120,253 L 1142,253';
+    expect(separateEndRail(end, [unrelated], [], [peer])).toBe(
+      'M 508,204 L 509,204 L 509,176 L 1139,176 L 1139,253 L 1142,253',
+    );
+  });
+
+  test('does not extend the adjacent leg into newly shared peer END geometry', () => {
+    const peer = 'M 519,204 L 541,204 L 541,217 L 1119,217 L 1119,253 L 1142,253';
+    expect(separateEndRail(end, [unrelated], [], [peer])).toBe(
+      'M 508,204 L 509,204 L 509,176 L 1139,176 L 1139,253 L 1142,253',
+    );
+  });
+
+  test('keeps the peer overlap on a neighboring leg when the rail moves', () => {
+    const peer = 'M 512,204 L 514,204 L 514,225 L 1120,225 L 1120,253 L 1142,253';
+    const boxes = [{ x: 523, y: 180, w: 4, h: 10 }];
+    expect(separateEndRail(end, [unrelated], boxes, [peer])).toBe(
+      'M 508,204 L 533,204 L 533,176 L 1139,176 L 1139,253 L 1142,253',
+    );
+  });
+
+  test('allows a perpendicular crossing of a peer END route and preserves its existing shared tail', () => {
+    const peer = 'M 520,193 L 535,193 L 535,210 L 1121,210 L 1121,253 L 1142,253';
+    expect(separateEndRail(end, [unrelated], [], [peer])).toBe(
+      'M 508,204 L 525,204 L 525,176 L 1139,176 L 1139,253 L 1142,253',
+    );
+  });
+
   test('keeps the original path for a transverse crossing or endpoint touch', () => {
     expect(separateEndRail(end, ['M 500,190 L 521,190', 'M 517,120 L 517,176'], [])).toBe(end);
   });

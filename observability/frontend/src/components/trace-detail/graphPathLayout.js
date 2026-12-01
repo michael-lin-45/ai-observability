@@ -99,37 +99,64 @@ function fixedAxis(a, b) {
   return -1;
 }
 
-function sharesRail([a, b], [c, d]) {
+function sharedRailRange([a, b], [c, d]) {
   const axis = fixedAxis(a, b);
-  if (axis < 0 || axis !== fixedAxis(c, d) || a[axis] !== c[axis]) return false;
+  if (axis < 0 || axis !== fixedAxis(c, d) || a[axis] !== c[axis]) return null;
   const t = 1 - axis;
   const start = Math.max(Math.min(a[t], b[t]), Math.min(c[t], d[t]));
   const end = Math.min(Math.max(a[t], b[t]), Math.max(c[t], d[t]));
-  return end > start;
+  return end > start ? [start, end] : null;
+}
+
+function sharedRailCoverage(route, peer) {
+  const ranges = route.map((segment) => sharedRailRange(segment, peer)).filter(Boolean);
+  ranges.sort(([a], [b]) => a - b);
+  const coverage = [];
+  for (const [start, end] of ranges) {
+    const previous = coverage.at(-1);
+    if (previous && start <= previous[1]) previous[1] = Math.max(previous[1], end);
+    else coverage.push([start, end]);
+  }
+  return coverage;
+}
+
+function preservesPeerRails(route, peerRails, previousCoverage) {
+  return peerRails.every((peer, i) => {
+    const previous = previousCoverage[i];
+    const next = sharedRailCoverage(route, peer);
+    return next.length === previous.length
+      && next.every(([start, end], j) => start === previous[j][0] && end === previous[j][1]);
+  });
 }
 
 /** Shift an interior END rail when it is clear of the other END joins. */
 export function separateEndRail(path, unrelatedPaths, boxes, peerEndPaths = []) {
   const points = graphPathPoints(path);
   const occupied = unrelatedPaths.flatMap((d) => segments(graphPathPoints(d)));
-  const overlaps = (segment) => occupied.some((other) => sharesRail(segment, other));
+  const overlaps = (segment) => occupied.some((other) => sharedRailRange(segment, other));
   const route = segments(points);
   const index = route.findIndex(overlaps);
   if (index < 1 || index >= route.length - 1) return path;
 
   const rail = route[index];
   const peerRails = peerEndPaths.flatMap((d) => segments(graphPathPoints(d)));
-  if (peerRails.some((other) => sharesRail(rail, other))) return path;
+  if (peerRails.some((other) => sharedRailRange(rail, other))) return path;
   const axis = fixedAxis(...rail);
   if (fixedAxis(...route[index - 1]) !== 1 - axis || fixedAxis(...route[index + 1]) !== 1 - axis) return path;
+  // Moving a bend also changes both adjacent segments. Compare the rendered
+  // route to retain every existing peer overlap without introducing new ones.
+  const previousCoverage = peerRails.map((peer) => sharedRailCoverage(route, peer));
   for (const offset of [8, -8, 16, -16]) {
-    const candidate = points.map((point, i) => {
+    const shiftedPoints = points.map((point, i) => {
       if (i !== index && i !== index + 1) return point;
       const shifted = [...point];
       shifted[axis] += offset;
       return shifted;
     });
-    if (!pathHits(candidate, boxes) && !segments(candidate).some(overlaps)) return svgPath(simplified(candidate));
+    const candidate = simplified(shiftedPoints);
+    const nextRoute = segments(candidate);
+    if (pathHits(candidate, boxes) || nextRoute.some(overlaps)) continue;
+    if (preservesPeerRails(nextRoute, peerRails, previousCoverage)) return svgPath(candidate);
   }
   return path;
 }
