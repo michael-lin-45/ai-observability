@@ -73,6 +73,7 @@ function Get-RecordedProcesses($State) {
     $proc = Get-Process -Id $entry.pid -ErrorAction SilentlyContinue
     if (!$proc) { continue }
     if ($proc.Path -ne $entry.path -or $proc.StartTime.ToUniversalTime().Ticks -ne [long]$entry.startTicks) {
+      if ($State.phase -eq 'STOPPED') { continue }
       throw "PID $($entry.pid) 的所有权已经改变，保留状态记录。"
     }
     $proc
