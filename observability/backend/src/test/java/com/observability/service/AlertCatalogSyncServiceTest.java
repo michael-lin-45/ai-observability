@@ -152,6 +152,18 @@ class AlertCatalogSyncServiceTest {
         long customFiring = eventRepository.save(AlertEvent.builder().ruleId(custom.getId())
                 .systemKey("mbank-demo").status("FIRING").build()).getId();
 
+        var preview = syncService.previewFromCatalog();
+        assertThat(preview.dryRun()).isTrue();
+        assertThat(preview.deactivatedCount()).isEqualTo(1);
+        assertThat(preview.items()).contains(
+                new AlertCatalogSyncService.SyncChange("BUS-009", managed.getId(), AlertCatalogSyncService.SyncChange.Action.DISABLE),
+                new AlertCatalogSyncService.SyncChange("BUS-009", managed.getId(), AlertCatalogSyncService.SyncChange.Action.RESOLVE_OPEN_EVENTS));
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(ruleRepository.findById(managed.getId()).orElseThrow().getEnabled()).isTrue();
+        assertThat(eventRepository.findById(firing).orElseThrow().getStatus()).isEqualTo("FIRING");
+        assertThat(eventRepository.findById(acknowledged).orElseThrow().getStatus()).isEqualTo("ACKED");
+
         assertThat(syncService.syncFromCatalog().deactivatedCount()).isEqualTo(1);
         entityManager.clear();
         assertThat(ruleRepository.findById(managed.getId()).orElseThrow())

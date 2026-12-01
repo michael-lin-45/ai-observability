@@ -107,6 +107,10 @@ class AlertCatalogSyncIntegrationTest {
         mockMvc.perform(post("/api/v1/alerts/rules/sync-from-catalog").session(viewerSession)
                         .cookie(viewerCsrf.cookie()).header(viewerCsrf.header(), viewerCsrf.token()))
                 .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/alerts/rules/sync-from-dictionary").param("dryRun", "true")
+                        .session(viewerSession).cookie(viewerCsrf.cookie())
+                        .header(viewerCsrf.header(), viewerCsrf.token()))
+                .andExpect(status().isForbidden());
         mockMvc.perform(post("/api/v1/alerts/evaluate").session(viewerSession)
                         .cookie(viewerCsrf.cookie()).header(viewerCsrf.header(), viewerCsrf.token()))
                 .andExpect(status().isForbidden());
@@ -133,12 +137,25 @@ class AlertCatalogSyncIntegrationTest {
         MockHttpSession opSession = login(operator, password);
         CsrfToken opCsrf = csrf(opSession);
 
+        long ruleCountBefore = alertRuleRepository.count();
+        MvcResult previewResponse = mockMvc.perform(post("/api/v1/alerts/rules/sync-from-dictionary")
+                        .param("dryRun", "true").session(opSession)
+                        .cookie(opCsrf.cookie()).header(opCsrf.header(), opCsrf.token()))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode preview = objectMapper.readTree(previewResponse.getResponse().getContentAsString()).path("data");
+        assertThat(preview.path("dryRun").asBoolean()).isTrue();
+        assertThat(preview.path("created").asInt()).isGreaterThanOrEqualTo(14);
+        assertThat(preview.path("items").size()).isEqualTo(preview.path("created").asInt());
+        assertThat(alertRuleRepository.count()).isEqualTo(ruleCountBefore);
+
         MvcResult syncRes = mockMvc.perform(post("/api/v1/alerts/rules/sync-from-catalog").session(opSession)
                         .cookie(opCsrf.cookie()).header(opCsrf.header(), opCsrf.token()))
                 .andExpect(status().isOk())
                 .andReturn();
         JsonNode syncData = objectMapper.readTree(syncRes.getResponse().getContentAsString()).path("data");
         assertThat(syncData.path("createdCount").asInt()).isGreaterThanOrEqualTo(14);
+        assertThat(syncData.path("items")).isEqualTo(preview.path("items"));
 
         // Edit RUN-003 synced rule -> becomes CUSTOM and protected on subsequent sync
         AlertRule run003Rule = alertRuleRepository.findByCatalogMetricId("RUN-003").stream()

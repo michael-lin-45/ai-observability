@@ -121,13 +121,17 @@ public class AlertController {
     }
 
     /** 按全局已发布指标字典同步受管规则；OBS_ALERT_WRITE 授权此配置操作。 */
-    @PostMapping("/rules/sync-from-catalog")
+    @PostMapping({"/rules/sync-from-catalog", "/rules/sync-from-dictionary"})
     @PreAuthorize("hasAuthority('OBS_ALERT_WRITE')")
-    public ApiResponse<AlertCatalogSyncService.SyncResult> syncFromCatalog() {
+    public ApiResponse<AlertCatalogSyncService.SyncResult> syncFromCatalog(
+            @RequestParam(defaultValue = "false") boolean dryRun) {
         if (alertCatalogSyncService == null) {
             return ApiResponse.error(503, "Alert catalog sync service unavailable");
         }
         try {
+            if (dryRun) {
+                return ApiResponse.ok(alertCatalogSyncService.previewFromCatalog(), "Alert rule sync preview");
+            }
             return ApiResponse.ok(alertCatalogSyncService.syncFromCatalog(), "Alert rules synced from catalog");
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to sync alert rules from catalog: " + e.getMessage());
