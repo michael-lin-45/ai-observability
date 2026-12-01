@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  graphPathPoints, routeAroundGraphBoxes, separateInteriorRail, separateGraphReturnRails, separateOpposingGraphPorts,
+  graphPathPoints, routeAroundGraphBoxes, separateInteriorRail, separateGraphReturnRails, separateOpposingGraphPorts, separateReversedGraphPorts,
 } from '../graphPathLayout';
 
 const from = { x: 560, y: 292, w: 148, h: 44 };
@@ -196,4 +196,29 @@ test('keeps a secondary atomic shoulder distinct from an overlapping business re
     'M 580,336 L 580,353 L 568,353 L 568,430 L 575,430',
   );
   expect(separateInteriorRail(atomic, [], boxes)).toBe(atomic);
+});
+
+test('separates opposing purchase return ports while retaining the common planFailureNode approach', () => {
+  const nodes = [
+    { x: 160, y: 252, w: 148, h: 44 },
+    { x: 360, y: 210, w: 148, h: 44 },
+    { x: 360, y: 294, w: 148, h: 44, isRouter: true },
+    { x: 560, y: 40, w: 148, h: 44, isRouter: true },
+    { x: 760, y: 210, w: 148, h: 44 },
+  ];
+  const edges = [
+    { from: 0, to: 1, d: 'M 308,274 L 326,274 L 326,232 L 354,232' },
+    { from: 0, to: 2, d: 'M 308,274 L 326,274 L 326,316 L 354,316' },
+    { from: 2, to: 1, backedge: true, d: 'M 360,316 L 316,316 L 316,232 L 360,232' },
+    { from: 3, to: 0, backedge: true, d: 'M 560,62 L 557,62 L 557,274 L 314,274' },
+    { from: 3, to: 2, backedge: true, d: 'M 634,40 L 634,31 L 523,31 L 523,285 L 434,285 L 434,290' },
+    { from: 4, to: 3, backedge: true, d: 'M 834,210 L 834,-12 L 634,-12 L 634,36' },
+  ];
+  const result = separateReversedGraphPorts(edges, nodes, nodes);
+  expect(result.slice(0, 2)).toEqual(edges.slice(0, 2));
+  expect(result[2]).toMatchObject({ from: 2, to: 1, backedge: true });
+  expect(graphPathPoints(result[2].d).slice(1)).toEqual([[316, 308], [316, 232], [360, 232]]);
+  expect(result[3].d).toBe('M 560,62 L 557,62 L 557,266 L 314,266');
+  expect(graphPathPoints(result[4].d).slice(1)).toEqual([[626, 31], [523, 31], [523, 285], [434, 285], [434, 290]]);
+  expect(result[5]).toBe(edges[5]);
 });

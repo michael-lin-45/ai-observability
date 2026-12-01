@@ -3,6 +3,7 @@ import { TVD_KIND, fmtD, fmtSpanDuration, ic } from './tvdTokens';
 import { snapshotGraphSvg } from './graphImageExport';
 import {
   graphPathPoints, routeAroundGraphBoxes, separateInteriorRail, separateGraphReturnRails, separateOpposingGraphPorts,
+  separateReversedGraphPorts,
 } from './graphPathLayout';
 import { useI18n } from '../../i18n/I18nProvider';
 import { phrase } from '../../i18n/phrases';
@@ -123,7 +124,10 @@ function layoutCanvasPaths(items, edges, endAnchor, collected) {
 
   const outgoing = new Set(edges.filter((edge) => !edge.backedge).map((edge) => edge.from));
   const terminals = nodes.filter((_, i) => !outgoing.has(i));
-  if (!terminals.length) return { obstacles, routedEdges: separateGraphReturnRails(routedEdges, [], obstacles), end: null };
+  if (!terminals.length) {
+    const returns = separateGraphReturnRails(routedEdges, [], obstacles);
+    return { obstacles, routedEdges: separateReversedGraphPorts(returns, nodes, obstacles), end: null };
+  }
 
   const right = Math.max(...obstacles.map((box) => box.x + box.w));
   const x = Math.max(endAnchor?.x || 0, right + GRAPH_END_GAP);
@@ -144,7 +148,8 @@ function layoutCanvasPaths(items, edges, endAnchor, collected) {
     return separateInteriorRail(route, unrelatedPaths, obstacles, peerPaths);
   });
   const joins = paths.map((d, i) => ({ from: terminals[i].idx, d }));
-  return { obstacles, routedEdges: separateGraphReturnRails(routedEdges, joins, obstacles), end: { x, cy, paths } };
+  const returns = separateGraphReturnRails(routedEdges, joins, obstacles);
+  return { obstacles, routedEdges: separateReversedGraphPorts(returns, nodes, obstacles, joins), end: { x, cy, paths } };
 }
 
 function computeGraphViewBox({ obstacles, routedEdges, end }, clusters) {

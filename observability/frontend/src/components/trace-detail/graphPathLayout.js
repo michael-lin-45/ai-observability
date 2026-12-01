@@ -284,3 +284,77 @@ export function separateGraphReturnRails(edges, endRoutes, boxes) {
     return edge;
   });
 }
+
+/** Separate an incoming and outgoing edge that use the same physical port in reverse. */
+export function separateReversedGraphPorts(edges, nodes, boxes, endRoutes = []) {
+  const routes = edges.map(({ d }) => graphPathPoints(d));
+  const endRails = endRoutes.flatMap(({ d }) => segments(graphPathPoints(d)));
+  return edges.map((edge, index) => {
+    if (!edge.backedge || edge.skip || edge.from === edge.to || routes[index].length < 3) return edge;
+    const peers = edges.flatMap((peer, i) => i === index ? [] : [{ peer, rails: segments(routes[i]) }]);
+    let points = routes[index];
+    for (const departure of [true, false]) {
+      const node = nodes[departure ? edge.from : edge.to];
+      const oriented = departure ? points : [...points].reverse();
+      const [port, elbow, next] = oriented;
+      const leg = [port, elbow];
+      const axis = fixedAxis(...leg);
+      if (!node || axis < 0 || fixedAxis(elbow, next) !== 1 - axis) continue;
+
+      const blockers = peers.flatMap(({ peer, rails }) => {
+        const opposing = departure
+          ? peer.to === edge.from && rails.at(-1)
+          : peer.from === edge.to && rails[0];
+        return opposing && sharedRailRange(leg, opposing)
+          && railDirection(leg, axis) === (departure ? -1 : 1) * railDirection(opposing, axis)
+          ? [opposing] : [];
+      });
+      if (!blockers.length) continue;
+      const sharedPort = peers.some(({ peer, rails }) => {
+        if (departure ? peer.from !== edge.from : peer.to !== edge.to) return false;
+        return rails.some((rail) => sharedRailRange(leg, rail));
+      });
+      if (sharedPort) continue;
+
+      const orthogonal = 1 - axis;
+      const bounds = [node.x, node.y];
+      const size = [node.w, node.h];
+      const center = bounds[axis] + size[axis] / 2;
+      const direction = railDirection(leg, axis);
+      const slope = node.isRouter ? size[orthogonal] / size[axis] : 0;
+      const face = direction < 0 ? bounds[orthogonal] : bounds[orthogonal] + size[orthogonal];
+      const inset = Math.abs(port[axis] - center);
+      if ((port[orthogonal] - face + direction * inset * slope) * direction < -0.001) continue;
+      const preferred = Math.sign(next[axis] - elbow[axis]);
+      const obstacleRails = [...peers.flatMap(({ rails }) => rails), ...endRails];
+      const otherBoxes = boxes.filter((box) => box !== node);
+      for (const offset of RETURN_RAIL_OFFSETS) {
+        const nudge = offset * preferred;
+        const movedPort = [...port];
+        const movedElbow = [...elbow];
+        movedElbow[axis] += nudge;
+        movedPort[axis] += nudge;
+        if (Math.abs(movedPort[axis] - center) >= size[axis] / 2 - CLEARANCE) continue;
+        const nextInset = Math.abs(movedPort[axis] - center);
+        movedPort[orthogonal] -= direction * (nextInset - inset) * slope;
+        const movedLeg = [movedPort, movedElbow];
+        const movedBend = [movedElbow, next];
+        if (railDirection(movedLeg, axis) !== direction
+          || railDirection(movedBend, orthogonal) !== railDirection([elbow, next], orthogonal)
+          || pathHits(movedLeg, otherBoxes) || pathHits(movedBend, boxes)) continue;
+        if (obstacleRails.some((rail) => (
+          (blockers.includes(rail) && sharedRailRange(movedLeg, rail))
+          || !preservesRailOverlap(leg, movedLeg, rail, false, false)
+          || !preservesRailOverlap([elbow, next], movedBend, rail, false, false)
+        ))) continue;
+
+        const nextPoints = [movedPort, movedElbow, ...oriented.slice(2)];
+        points = departure ? nextPoints : nextPoints.reverse();
+        break;
+      }
+    }
+    if (points === routes[index]) return edge;
+    routes[index] = points;
+    return { ...edge, d: svgPath(points) };
+  });
+}
