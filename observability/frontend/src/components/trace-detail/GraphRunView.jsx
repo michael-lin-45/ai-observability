@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { TVD_KIND, fmtD, fmtSpanDuration, ic } from './tvdTokens';
 import { snapshotGraphSvg } from './graphImageExport';
 import {
-  graphPathPoints, routeAroundGraphBoxes, separateEndRail, separateGraphReturnRails, separateOpposingGraphPorts,
+  graphPathPoints, routeAroundGraphBoxes, separateInteriorRail, separateGraphReturnRails, separateOpposingGraphPorts,
 } from './graphPathLayout';
 import { useI18n } from '../../i18n/I18nProvider';
 import { phrase } from '../../i18n/phrases';
@@ -141,7 +141,7 @@ function layoutCanvasPaths(items, edges, endAnchor, collected) {
       .filter((edge) => nodes[edge.from] !== node && nodes[edge.to] !== node)
       .map((edge) => edge.d);
     const peerPaths = endRoutes.filter((_, j) => j !== i);
-    return separateEndRail(route, unrelatedPaths, obstacles, peerPaths);
+    return separateInteriorRail(route, unrelatedPaths, obstacles, peerPaths);
   });
   const joins = paths.map((d, i) => ({ from: terminals[i].idx, d }));
   return { obstacles, routedEdges: separateGraphReturnRails(routedEdges, joins, obstacles), end: { x, cy, paths } };
@@ -652,6 +652,7 @@ export default function GraphRunView({
           hiddenKinds={hiddenKinds}
           expandAtomic={expandAtomic}
           end={canvas.end}
+          obstacles={canvas.obstacles}
           clusters={clusters}
           svgRef={svgRef}
           scrollRef={scrollRef}
@@ -751,7 +752,7 @@ function presentKinds(kinds) {
 
 function GraphCanvas({
   items, edges, tvd, total, selectedId, selIdx, onSelect, onHoverSpan, colorMode, hiddenKinds,
-  expandAtomic, end, clusters = [], svgRef, scrollRef, viewBox, zoom = 1,
+  expandAtomic, end, obstacles, clusters = [], svgRef, scrollRef, viewBox, zoom = 1,
 }) {
   useI18n();
   const collectedMode = tvd.runCanvas === 'collected';
@@ -761,6 +762,7 @@ function GraphCanvas({
   const minY = viewBox?.minY || 0;
   const hidden = hiddenKinds || new Set();
   const pan = useRef(null);
+  const graphPaths = edges.map(({ d }) => d);
 
   const itemHidden = (it) => !!(it && hidden.has(nodeKind(it)));
 
@@ -1094,7 +1096,11 @@ function GraphCanvas({
             });
             rest.forEach((llm, i) => {
               const box = satelliteBoxForAttach(parent, restAttach, i);
-              const trips = llmRoundTripPaths(it, box, restAttach, i);
+              const paths = llmRoundTripPaths(it, box, restAttach, i);
+              // Secondary below-node branches can meet a business return at the shoulder.
+              const trips = restAttach.mode === 'below' && i > 0
+                ? paths.map((path, j) => separateInteriorRail(path, graphPaths, obstacles, paths.filter((_, k) => j !== k)))
+                : paths;
               drawn.push(renderSatellite({
                 it, llm, i: sats.indexOf(llm), box, trips, attach: restAttach,
                 tvd, hidden, itemHidden, onSelect, onHoverSpan,

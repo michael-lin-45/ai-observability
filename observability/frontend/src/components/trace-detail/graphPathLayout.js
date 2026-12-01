@@ -182,17 +182,17 @@ function shiftRail(points, index, axis, offset) {
   });
 }
 
-/** Shift an interior END rail when it is clear of the other END joins. */
-export function separateEndRail(path, unrelatedPaths, boxes, peerEndPaths = []) {
+/** Move an interior rail while preserving shared portions of peer paths. */
+export function separateInteriorRail(path, blockingPaths, boxes, peerPaths = []) {
   const points = graphPathPoints(path);
-  const occupied = unrelatedPaths.flatMap((d) => segments(graphPathPoints(d)));
+  const occupied = blockingPaths.flatMap((d) => segments(graphPathPoints(d)));
   const overlaps = (segment) => occupied.some((other) => sharedRailRange(segment, other));
   const route = segments(points);
   const index = route.findIndex(overlaps);
   if (index < 1 || index >= route.length - 1) return path;
 
   const rail = route[index];
-  const peerRails = peerEndPaths.flatMap((d) => segments(graphPathPoints(d)));
+  const peerRails = peerPaths.flatMap((d) => segments(graphPathPoints(d)));
   if (peerRails.some((other) => sharedRailRange(rail, other))) return path;
   const axis = fixedAxis(...rail);
   if (fixedAxis(...route[index - 1]) !== 1 - axis || fixedAxis(...route[index + 1]) !== 1 - axis) return path;

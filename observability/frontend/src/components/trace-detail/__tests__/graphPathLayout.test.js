@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  graphPathPoints, routeAroundGraphBoxes, separateEndRail, separateGraphReturnRails, separateOpposingGraphPorts,
+  graphPathPoints, routeAroundGraphBoxes, separateInteriorRail, separateGraphReturnRails, separateOpposingGraphPorts,
 } from '../graphPathLayout';
 
 const from = { x: 560, y: 292, w: 148, h: 44 };
@@ -56,26 +56,26 @@ describe('END joins near unrelated graph routes', () => {
   const unrelated = 'M 834,182 L 834,115 L 517,115 L 517,257 L 434,257 L 434,262';
 
   test('moves the overlapping interior rail and preserves the END entrance', () => {
-    expect(separateEndRail(end, [unrelated], [])).toBe(
+    expect(separateInteriorRail(end, [unrelated], [])).toBe(
       'M 508,204 L 525,204 L 525,176 L 1139,176 L 1139,253 L 1142,253',
     );
   });
 
   test('preserves the rail when it is shared by another END join', () => {
     const peer = 'M 510,190 L 517,190 L 517,176 L 1139,176 L 1139,253 L 1142,253';
-    expect(separateEndRail(end, [unrelated], [], [peer])).toBe(end);
+    expect(separateInteriorRail(end, [unrelated], [], [peer])).toBe(end);
   });
 
   test('chooses a different shift when the new interior rail would overlap a peer END join', () => {
     const peer = 'M 525,214 L 525,187 L 1120,187 L 1120,253 L 1142,253';
-    expect(separateEndRail(end, [unrelated], [], [peer])).toBe(
+    expect(separateInteriorRail(end, [unrelated], [], [peer])).toBe(
       'M 508,204 L 509,204 L 509,176 L 1139,176 L 1139,253 L 1142,253',
     );
   });
 
   test('does not extend the adjacent leg into newly shared peer END geometry', () => {
     const peer = 'M 519,204 L 541,204 L 541,217 L 1119,217 L 1119,253 L 1142,253';
-    expect(separateEndRail(end, [unrelated], [], [peer])).toBe(
+    expect(separateInteriorRail(end, [unrelated], [], [peer])).toBe(
       'M 508,204 L 509,204 L 509,176 L 1139,176 L 1139,253 L 1142,253',
     );
   });
@@ -83,20 +83,20 @@ describe('END joins near unrelated graph routes', () => {
   test('keeps the peer overlap on a neighboring leg when the rail moves', () => {
     const peer = 'M 512,204 L 514,204 L 514,225 L 1120,225 L 1120,253 L 1142,253';
     const boxes = [{ x: 523, y: 180, w: 4, h: 10 }];
-    expect(separateEndRail(end, [unrelated], boxes, [peer])).toBe(
+    expect(separateInteriorRail(end, [unrelated], boxes, [peer])).toBe(
       'M 508,204 L 533,204 L 533,176 L 1139,176 L 1139,253 L 1142,253',
     );
   });
 
   test('allows a perpendicular crossing of a peer END route and preserves its existing shared tail', () => {
     const peer = 'M 520,193 L 535,193 L 535,210 L 1121,210 L 1121,253 L 1142,253';
-    expect(separateEndRail(end, [unrelated], [], [peer])).toBe(
+    expect(separateInteriorRail(end, [unrelated], [], [peer])).toBe(
       'M 508,204 L 525,204 L 525,176 L 1139,176 L 1139,253 L 1142,253',
     );
   });
 
   test('keeps the original path for a transverse crossing or endpoint touch', () => {
-    expect(separateEndRail(end, ['M 500,190 L 521,190', 'M 517,120 L 517,176'], [])).toBe(end);
+    expect(separateInteriorRail(end, ['M 500,190 L 521,190', 'M 517,120 L 517,176'], [])).toBe(end);
   });
 });
 
@@ -186,4 +186,14 @@ describe('return rails near END joins and opposing approaches', () => {
       { ...leaving, d: 'M 560,62 L 557,62 L 557,246 L 314,246' },
     ]);
   });
+});
+
+test('keeps a secondary atomic shoulder distinct from an overlapping business return', () => {
+  const business = 'M 634,336 L 634,345 L 548,345 L 548,93 L 634,93 L 634,88';
+  const atomic = 'M 580,336 L 580,345 L 568,345 L 568,430 L 575,430';
+  const boxes = [{ x: 560, y: 292, w: 148, h: 44 }, { x: 575, y: 412, w: 118, h: 36 }];
+  expect(separateInteriorRail(atomic, [business], boxes)).toBe(
+    'M 580,336 L 580,353 L 568,353 L 568,430 L 575,430',
+  );
+  expect(separateInteriorRail(atomic, [], boxes)).toBe(atomic);
 });
