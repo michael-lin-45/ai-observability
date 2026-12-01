@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import { graphPathPoints, routeAroundGraphBoxes, separateEndRail } from '../graphPathLayout';
+import {
+  graphPathPoints, routeAroundGraphBoxes, separateEndRail, separateOpposingGraphPorts,
+} from '../graphPathLayout';
 
 const from = { x: 560, y: 292, w: 148, h: 44 };
 const to = { x: 560, y: 40, w: 148, h: 44 };
@@ -95,5 +97,40 @@ describe('END joins near unrelated graph routes', () => {
 
   test('keeps the original path for a transverse crossing or endpoint touch', () => {
     expect(separateEndRail(end, ['M 500,190 L 521,190', 'M 517,120 L 517,176'], [])).toBe(end);
+  });
+});
+
+describe('opposing ports on a same-column return', () => {
+  const nodes = [
+    { x: 760, y: 208, w: 148, h: 44 },
+    { x: 760, y: 292, w: 148, h: 44 },
+    { x: 560, y: 166, w: 148, h: 44 },
+  ];
+  const entering = { from: 2, to: 0, d: 'M 708,188 L 726,188 L 726,230 L 754,230' };
+  const otherBranch = { from: 2, to: 1, d: 'M 708,188 L 726,188 L 726,314 L 754,314' };
+  const returned = { from: 0, to: 1, backedge: true, d: 'M 760,230 L 724,230 L 724,314 L 760,314' };
+  const fixture = [entering, otherBranch, returned];
+
+  test('frees the opposing left port without changing branch trunks or edge metadata', () => {
+    expect(separateOpposingGraphPorts(fixture, nodes, nodes)).toEqual([
+      entering, otherBranch, { ...returned, d: 'M 834,252 L 834,286' },
+    ]);
+  });
+
+  test('keeps an intentional shared entrance into the same destination', () => {
+    const inward = { ...otherBranch, d: 'M 708,188 L 726,188 L 726,314 L 760,314' };
+    const branched = [entering, inward, returned];
+    expect(separateOpposingGraphPorts(branched, nodes, nodes)).toEqual(branched);
+  });
+
+  test('keeps the existing route if a node occupies the alternative port', () => {
+    const obstacles = [...nodes, { x: 820, y: 262, w: 28, h: 16 }];
+    expect(separateOpposingGraphPorts(fixture, nodes, obstacles)).toEqual(fixture);
+  });
+
+  test('leaves a perpendicular encounter alone when the incoming path does not share the departure', () => {
+    const crossing = { ...entering, d: 'M 708,188 L 740,188 L 740,245 L 754,245' };
+    const crossed = [crossing, otherBranch, returned];
+    expect(separateOpposingGraphPorts(crossed, nodes, nodes)).toEqual(crossed);
   });
 });

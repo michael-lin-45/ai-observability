@@ -108,6 +108,47 @@ function sharedRailRange([a, b], [c, d]) {
   return end > start ? [start, end] : null;
 }
 
+function samePoint(a, b) {
+  return a[0] === b[0] && a[1] === b[1];
+}
+
+/** Give a downward same-column return its own port when it reverses over an incoming edge. */
+export function separateOpposingGraphPorts(edges, nodes, boxes) {
+  const routes = edges.map((edge) => segments(graphPathPoints(edge.d)));
+  return edges.map((edge, i) => {
+    const from = nodes[edge.from];
+    const to = nodes[edge.to];
+    const departure = routes[i][0];
+    const arrival = routes[i].at(-1);
+    if (!edge.backedge || edge.skip || from.x !== to.x || from.w !== to.w || !departure || !arrival) return edge;
+    const [start, next] = departure;
+    const [previous, finish] = arrival;
+    if (start[0] !== from.x || next[0] >= start[0] || fixedAxis(...departure) !== 1) return edge;
+    if (finish[0] > to.x || previous[0] >= finish[0] || fixedAxis(...arrival) !== 1) return edge;
+
+    const center = from.x + from.w / 2;
+    const direct = [[center, from.y + from.h], [center, to.y - CLEARANCE]];
+    if (direct[1][1] - direct[0][1] < CLEARANCE * 2 || pathHits(direct, boxes)) return edge;
+
+    let reversesIncomingPort = false;
+    for (const [j, peer] of edges.entries()) {
+      if (i === j || routes[j].length === 0) continue;
+      const first = routes[j][0];
+      const last = routes[j].at(-1);
+      const sharedOut = peer.from === edge.from && samePoint(start, first[0]) && sharedRailRange(departure, first);
+      const sharedIn = peer.to === edge.to && samePoint(finish, last[1]) && sharedRailRange(arrival, last);
+      if (sharedOut || sharedIn || routes[j].some((segment) => sharedRailRange(direct, segment))) return edge;
+      if (peer.to === edge.from && last[0][0] < last[1][0] && sharedRailRange(departure, last)) {
+        reversesIncomingPort = true;
+      }
+    }
+    if (!reversesIncomingPort) return edge;
+
+    routes[i] = [direct];
+    return { ...edge, d: svgPath(direct) };
+  });
+}
+
 function sharedRailCoverage(route, peer) {
   const ranges = route.map((segment) => sharedRailRange(segment, peer)).filter(Boolean);
   ranges.sort(([a], [b]) => a - b);

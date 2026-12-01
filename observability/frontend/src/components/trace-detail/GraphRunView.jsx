@@ -1,7 +1,9 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { TVD_KIND, fmtD, fmtSpanDuration, ic } from './tvdTokens';
 import { snapshotGraphSvg } from './graphImageExport';
-import { graphPathPoints, routeAroundGraphBoxes, separateEndRail } from './graphPathLayout';
+import {
+  graphPathPoints, routeAroundGraphBoxes, separateEndRail, separateOpposingGraphPorts,
+} from './graphPathLayout';
 import { useI18n } from '../../i18n/I18nProvider';
 import { phrase } from '../../i18n/phrases';
 import {
@@ -110,13 +112,14 @@ function layoutCanvasPaths(items, edges, endAnchor, collected) {
   const nodes = items.map(canvasBox);
   const satellites = nodes.flatMap((node) => atomicSatelliteRects(node, node.llmBranches || [], nodes, edges));
   const obstacles = [...nodes, ...satellites];
-  const routedEdges = edges.map((edge, i) => {
+  const initialRoutes = edges.map((edge, i) => {
     const from = nodes[edge.from];
     const to = nodes[edge.to];
     const path = edge.d || edgePath(from, to);
     return { ...edge, d: collected ? path : routeAroundGraphBoxes(path, from, to, obstacles, i) };
   });
-  if (collected) return { obstacles, routedEdges, end: null };
+  if (collected) return { obstacles, routedEdges: initialRoutes, end: null };
+  const routedEdges = separateOpposingGraphPorts(initialRoutes, nodes, obstacles);
 
   const outgoing = new Set(edges.filter((edge) => !edge.backedge).map((edge) => edge.from));
   const terminals = nodes.filter((_, i) => !outgoing.has(i));
