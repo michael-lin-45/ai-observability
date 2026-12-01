@@ -12,6 +12,7 @@ import org.springframework.data.redis.core.ValueOperations;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -45,6 +46,7 @@ class AlertEngineServiceNamespaceTest {
                 .version(1)
                 .build();
         when(rules.findByEnabledTrue()).thenReturn(List.of(rule));
+        when(rules.findEnabledForEvaluation(7L)).thenReturn(Optional.of(rule));
         when(metrics.getLatencyStats("6h")).thenReturn(Map.of("p95", 2000.0));
         when(events.findByRuleIdAndStatusInOrderByTriggeredAtDesc(any(), any())).thenReturn(List.of());
         when(events.existsByFingerprint(any())).thenReturn(false);
@@ -89,6 +91,7 @@ class AlertEngineServiceNamespaceTest {
                 .version(1)
                 .build();
         when(rules.findByEnabledTrue()).thenReturn(List.of(rule));
+        when(rules.findEnabledForEvaluation(7L)).thenReturn(Optional.of(rule));
         AlertEngineService engine = new AlertEngineService(
                 rules, events, notifier, redis, metrics,
                 new ObservabilityRedisKeys("workbuddy:obs:v1:blue"),

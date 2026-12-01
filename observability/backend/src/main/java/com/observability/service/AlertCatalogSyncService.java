@@ -2,12 +2,15 @@ package com.observability.service;
 
 import com.observability.metrics.BackendMetricCatalog;
 import com.observability.metrics.MetricThresholdEvaluator;
+import com.observability.model.AlertEvent;
 import com.observability.model.AlertRule;
+import com.observability.repository.AlertEventRepository;
 import com.observability.repository.AlertRuleRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -31,11 +34,14 @@ public class AlertCatalogSyncService {
 
     private final BackendMetricCatalog catalog;
     private final AlertRuleRepository alertRuleRepository;
+    private final AlertEventRepository alertEventRepository;
 
     public AlertCatalogSyncService(BackendMetricCatalog catalog,
-                                   AlertRuleRepository alertRuleRepository) {
+                                   AlertRuleRepository alertRuleRepository,
+                                   AlertEventRepository alertEventRepository) {
         this.catalog = catalog;
         this.alertRuleRepository = alertRuleRepository;
+        this.alertEventRepository = alertEventRepository;
     }
 
     public record SyncResult(
@@ -51,8 +57,8 @@ public class AlertCatalogSyncService {
 
     @Transactional
     public SyncResult syncFromCatalog() {
+        List<AlertRule> existingRules = alertRuleRepository.findAllForCatalogSync();
         List<BackendMetricCatalog.MetricCatalogEntry> entries = catalog.listCatalog();
-        List<AlertRule> existingRules = alertRuleRepository.findAll();
 
         Map<String, List<AlertRule>> byCatalogMetricId = new LinkedHashMap<>();
         for (AlertRule rule : existingRules) {
@@ -126,16 +132,19 @@ public class AlertCatalogSyncService {
             }
         }
 
+        Instant disabledAt = Instant.now();
         for (AlertRule rule : existingRules) {
             if (SOURCE_CATALOG_SYNC.equalsIgnoreCase(rule.getSource())
                     && rule.getCatalogMetricId() != null
-                    && !activeCatalogMetricIds.contains(rule.getCatalogMetricId())
-                    && (Boolean.TRUE.equals(rule.getEnabled())
-                        || !"SLO_INACTIVE".equals(rule.getDataSourceStatus()))) {
-                rule.setEnabled(false);
-                rule.setDataSourceStatus("SLO_INACTIVE");
-                alertRuleRepository.save(rule);
-                deactivated++;
+                    && !activeCatalogMetricIds.contains(rule.getCatalogMetricId())) {
+                if (Boolean.TRUE.equals(rule.getEnabled()) || !"SLO_INACTIVE".equals(rule.getDataSourceStatus())) {
+                    rule.setEnabled(false);
+                    rule.setDataSourceStatus("SLO_INACTIVE");
+                    rule.setBreachStartedAt(null);
+                    alertRuleRepository.save(rule);
+                    deactivated++;
+                }
+                alertEventRepository.resolveOpenForRule(rule.getId(), disabledAt, AlertEvent.ResolveReason.SLO_DISABLED);
             }
         }
 

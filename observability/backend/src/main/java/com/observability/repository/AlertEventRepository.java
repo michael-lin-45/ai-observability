@@ -103,6 +103,12 @@ public interface AlertEventRepository extends JpaRepository<AlertEvent, Long> {
     int resolveUnresolved(@Param("id") Long id, @Param("resolvedAt") Instant resolvedAt,
                           @Param("reason") AlertEvent.ResolveReason reason);
 
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE AlertEvent e SET e.status = 'RESOLVED', e.resolvedAt = :resolvedAt, "
+            + "e.resolveReason = :reason WHERE e.ruleId = :ruleId AND e.status IN ('FIRING', 'ACKED')")
+    int resolveOpenForRule(@Param("ruleId") Long ruleId, @Param("resolvedAt") Instant resolvedAt,
+                           @Param("reason") AlertEvent.ResolveReason reason);
+
     boolean existsByFingerprint(String fingerprint);
 
     Optional<AlertEvent> findFirstByFingerprint(String fingerprint);

@@ -28,6 +28,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -67,6 +70,7 @@ public class AlertEngineService {
     private final AlertLifecycleStateMachine lifecycle = new AlertLifecycleStateMachine();
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final Map<String, Instant> pendingBreachStartedAt = new ConcurrentHashMap<>();
+    private TransactionOperations evaluationTransactions = TransactionOperations.withoutTransaction();
     private RuleEvaluationPort prometheusEvaluationPort;
     private RuleEvaluationPort sqlEvaluationPort;
     private SystemDirectory systemDirectory;
@@ -101,6 +105,11 @@ public class AlertEngineService {
         this.redisKeys = redisKeys;
         this.catalog = catalog;
         this.thresholdEvaluator = thresholdEvaluator;
+    }
+
+    @Autowired
+    void configureEvaluationTransactions(PlatformTransactionManager transactionManager) {
+        evaluationTransactions = new TransactionTemplate(transactionManager);
     }
 
     @Autowired
@@ -149,8 +158,15 @@ public class AlertEngineService {
         int[] counters = new int[2]; // [0] = fired, [1] = resolved
         for (AlertRule rule : rules) {
             try {
-                evaluateOne(rule, now, evaluatedSystems, counters, systemKeys, updateSharedRuleState);
-                evaluatedRules++;
+                // The catalog sync locks the same rule row before disabling it and closing its events.
+                Boolean evaluated = evaluationTransactions.execute(transaction -> ruleRepo.findEnabledForEvaluation(rule.getId())
+                        .map(current -> {
+                            evaluateOne(current, now, evaluatedSystems, counters, systemKeys, updateSharedRuleState);
+                            return true;
+                        }).orElse(false));
+                if (Boolean.TRUE.equals(evaluated)) {
+                    evaluatedRules++;
+                }
             } catch (RuntimeException e) {
                 log.warn("[Alert] Rule evaluation failed ruleId={} type={} msg={}",
                         rule.getId(), e.getClass().getSimpleName(), e.getMessage());

@@ -25,7 +25,8 @@ public class AlertEvent {
 
     public enum ResolveReason {
         METRIC_RECOVERED,
-        MANUAL_RESOLVED
+        MANUAL_RESOLVED,
+        SLO_DISABLED
     }
 
     @Id
