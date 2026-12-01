@@ -30,6 +30,7 @@ import {
   formatChartNumber,
   formatDeltaSemantic,
   metricPresentation,
+  metricEvidenceWindow,
   normalizeDisplayUnit,
   toMetricView,
 } from './metric-monitor/metricMonitorModel';
@@ -38,6 +39,7 @@ import { readRangeSummary } from './metric-monitor/rangeSummary';
 import { useDisplayConfig } from './display-config/DisplayConfigContext';
 import { applyMonitorOrder } from './display-config/displayOrder';
 import { useAppContext } from '../context/AppContext';
+import { sw } from '../utils/nav';
 
 const { useBreakpoint } = Grid;
 
@@ -418,6 +420,19 @@ export default function MetricsMonitorPage() {
   //   读取 `window.location.search` 而不用 `useSearchParams`：本页允许在**无 Router** 的
   //   环境下渲染（既有单测就是这样），而深链参数只在「进入本页时」需要读一次。
   const [deepLinkId, setDeepLinkId] = useState(() => readDeepLinkMetricId());
+  const [fixedWindow, setFixedWindow] = useState(() => {
+    if (!deepLinkId) return null;
+    const params = new URLSearchParams(window.location.search);
+    return metricEvidenceWindow({
+      from: params.get('evidenceFrom'),
+      to: params.get('evidenceTo'),
+      step: params.get('evidenceStep'),
+    });
+  });
+  const returnToGlobalWindow = () => {
+    setFixedWindow(null);
+    sw(`/catalog?${new URLSearchParams({ metricId: deepLinkId })}`, { replace: true });
+  };
   const [deepLinkMissing, setDeepLinkMissing] = useState(null);
   const handledDeepLinkRef = useRef(null);
 
@@ -432,7 +447,7 @@ export default function MetricsMonitorPage() {
     error,
     lastRefresh,
     refresh,
-  } = useMetricMonitorData(rangeKey);
+  } = useMetricMonitorData(rangeKey, fixedWindow);
   const { config: displayConfig } = useDisplayConfig();
 
   const views = useMemo(() => Object.fromEntries(
@@ -580,12 +595,25 @@ export default function MetricsMonitorPage() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 13 }}>
           <span style={{ width: 8, height: 8, borderRadius: '50%', background: error ? '#ff4d4f' : loading ? '#faad14' : '#52c41a' }} />
           {phrase('指标全景')}
-          <span
-            title={phrase('显示周期由页面右上角的时间范围控件统一控制（与总览大屏同一参数）')}
-            style={{ fontWeight: 400, color: 'rgba(0,0,0,.45)', fontSize: 12 }}
-          >
-            V10 {catalogVersion || phrase('目录')}{phrase(' · 批量取数 · ')}{phrase(range.label)}{phrase('（右上角切换）')}
-          </span>
+          {fixedWindow ? (
+            <span data-testid="metric-evidence-window" style={{ fontWeight: 400, fontSize: 12 }}>
+              {locale === 'en-US' ? 'Evidence window' : '洞察证据窗'}{' '}
+              <time dateTime={fixedWindow.from}>{fixedWindow.from.slice(0, 16).replace('T', ' ')}</time>
+              {' – '}
+              <time dateTime={fixedWindow.to}>{fixedWindow.to.slice(0, 16).replace('T', ' ')}</time>
+              {' UTC '}
+              <Button size="small" type="link" onClick={returnToGlobalWindow}>
+                {locale === 'en-US' ? 'Use global window' : '切回全局周期'}
+              </Button>
+            </span>
+          ) : (
+            <span
+              title={phrase('显示周期由页面右上角的时间范围控件统一控制（与总览大屏同一参数）')}
+              style={{ fontWeight: 400, color: 'rgba(0,0,0,.45)', fontSize: 12 }}
+            >
+              V10 {catalogVersion || phrase('目录')}{phrase(' · 批量取数 · ')}{phrase(range.label)}{phrase('（右上角切换）')}
+            </span>
+          )}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>

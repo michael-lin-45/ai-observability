@@ -9,6 +9,7 @@ import { formatMetricValue, normalizeFindingLinks } from '../services/insightAda
 import { formatObservedAge } from './InsightReadinessBar';
 import { InsightFindingActions } from './InsightFindingActions';
 import { sw, openSessionReplay } from '../utils/nav';
+import { metricEvidenceWindow } from '../pages/metric-monitor/metricMonitorModel';
 import { currentBasename } from '../security/permissionModel';
 
 /**
@@ -59,6 +60,7 @@ export function InsightGovernedFindings() {
     reload,
   } = useInsightSnapshot();
 
+  const clueWindow = metricEvidenceWindow(snapshotWindow || undefined);
   const referenceRows = Array.isArray(historicalReferences) ? historicalReferences : [];
   const lowSampleRows = (coverage || []).filter((row) => row.queryStatus === 'FRESH'
     && row.ruleStatus === 'SAMPLE_BELOW_MINIMUM' && row.value != null && row.sampleSize > 0);
@@ -129,16 +131,29 @@ export function InsightGovernedFindings() {
           <section data-testid="governed-low-sample">
             <SectionTitle color="#ad6800" text="低样本观测线索" />
             <p>样本未达到规则门禁，仅供排查，不是当前自动结论。</p>
-            {lowSampleRows.map((row) => (
-              <div key={row.metricId}>{row.displayName || row.metricId}（{row.metricId}）：
-                {formatMetricValue(row.value, row.unit, row.displayUnit)} · 样本 {row.sampleSize}
-                {row.reason ? ` · ${row.reason}` : ''}{' '}
-                <a href={`${currentBasename() === '/' ? '' : currentBasename()}/catalog?metricId=${encodeURIComponent(row.metricId)}`}
-                  onClick={(event) => { event.preventDefault(); sw(`/catalog?metricId=${encodeURIComponent(row.metricId)}`); }}>
-                  查看指标
-                </a>
-              </div>
-            ))}
+            {lowSampleRows.map((row) => {
+              const params = new URLSearchParams({ metricId: row.metricId });
+              if (clueWindow) {
+                params.set('evidenceFrom', clueWindow.from);
+                params.set('evidenceTo', clueWindow.to);
+                params.set('evidenceStep', clueWindow.step);
+              }
+              const path = `/catalog?${params}`;
+              const basename = currentBasename();
+              return (
+                <div key={row.metricId}>{row.displayName || row.metricId}（{row.metricId}）：
+                  {formatMetricValue(row.value, row.unit, row.displayUnit)} · 样本 {row.sampleSize}
+                  {row.reason ? ` · ${row.reason}` : ''}{' '}
+                  <a href={`${basename === '/' ? '' : basename}${path}`} onClick={(event) => {
+                    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                    event.preventDefault();
+                    sw(path);
+                  }}>
+                    查看指标
+                  </a>
+                </div>
+              );
+            })}
           </section>
         )}
         {/* ① 当前异常 Top5 */}

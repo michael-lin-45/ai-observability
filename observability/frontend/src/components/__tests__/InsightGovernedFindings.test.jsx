@@ -95,7 +95,14 @@ test('低样本新鲜值作为线索，历史值和无样本不进入该区', ()
   expect(clues).toHaveTextContent('不是当前自动结论');
   expect(clues).not.toHaveTextContent('RUN-003');
   expect(clues).not.toHaveTextContent('RUN-004');
-  expect(screen.getByRole('link', { name: '查看指标' })).toHaveAttribute('href', '/catalog?metricId=RUN-001');
+  const link = new URL(screen.getByRole('link', { name: '查看指标' }).getAttribute('href'), 'https://example.test');
+  expect(link.pathname).toBe('/catalog');
+  expect(Object.fromEntries(link.searchParams)).toEqual({
+    metricId: 'RUN-001',
+    evidenceFrom: '2026-09-16T07:10:00.000Z',
+    evidenceTo: '2026-09-17T07:10:00.000Z',
+    evidenceStep: '5m',
+  });
 });
 
 test('v2归一化保留事实引用和缺源原因，不把缺合同洗成已确认空集合', () => {
