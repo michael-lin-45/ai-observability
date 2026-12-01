@@ -12,6 +12,7 @@ import useGlobalRefresh from '../hooks/useGlobalRefresh';
 import { InsightSliceKpiCard, InsightWaitingCard } from '../components/InsightSliceCard';
 import InsightSliceReadiness from '../components/InsightSliceReadiness';
 import InsightReferenceSection from '../components/InsightReferenceSection';
+import InsightModelPerformance from '../components/InsightModelPerformance';
 import { sliceColumns } from '../components/InsightSliceTable';
 import { Panel } from '../components/insightPresentation';
 import { useI18n } from '../i18n/I18nProvider';
@@ -37,6 +38,7 @@ function AgentPerfTab() {
   const snapshot = useInsightSnapshot();
   const { loading, slice, error, windowMismatch, metrics, sliceMetrics, reload } = useInsightTabSlice('perf');
   const [dimension, setDimension] = useState('agent');
+  const [modelFilter, setModelFilter] = useState('');
   const isAgent = dimension === 'agent';
 
   /**
@@ -106,15 +108,20 @@ function AgentPerfTab() {
   );
   /** LLM 维度明细：只收**当前确有 `model` 切片**的指标。 */
   const llmRows = useMemo(
-    () => detailedMetrics.filter((row) => row.scope && row.scope.model != null),
+    () => detailedMetrics.filter(hasModelScope),
     [detailedMetrics]
   );
   const llmUnsliced = useMemo(
-    () => metrics.filter((row) => !row.scope || row.scope.model == null),
+    () => metrics.filter((row) => !hasModelScope(row)),
     [metrics]
   );
 
-  const rows = isAgent ? agentRows : llmRows;
+  const models = useMemo(() => [...new Set(llmRows.map((row) => row.scope.model))].sort(), [llmRows]);
+  const pending = loading || snapshot.loading || !snapshot.snapshotId;
+  const showModelFilter = !isAgent && !pending && !error && !windowMismatch;
+  const selectedModel = showModelFilter && models.includes(modelFilter) ? modelFilter : '';
+  const selectedRows = selectedModel ? llmRows.filter((row) => row.scope.model === selectedModel) : llmRows;
+  const rows = isAgent ? agentRows : selectedRows;
   const unsliced = isAgent ? agentUnsliced : llmUnsliced;
   const columns = isAgent ? AGENT_COLUMNS : LLM_COLUMNS;
 
@@ -122,8 +129,6 @@ function AgentPerfTab() {
     () => KPI_SPECS.map((spec) => ({ ...spec, row: metricOf(metrics, spec.metricId) })),
     [metrics]
   );
-
-  const pending = loading || snapshot.loading || !snapshot.snapshotId;
 
   /**
    * 判定档：`pending`（还没取到）/ `none`（当窗没有任何可形成结论的判定）/ `auto`。
@@ -245,6 +250,15 @@ function AgentPerfTab() {
                   ? phrase('按当前确有 agent_id 切片的指标分组；未带该切片的指标不复制总体值，单列在下方。')
                   : phrase('按当前确有 model 切片的指标分组；未带该切片的指标不复制总体值，单列在下方。')}
               </div>
+              {showModelFilter && (
+                <InsightModelPerformance
+                  models={models}
+                  selectedModel={selectedModel}
+                  onModelChange={setModelFilter}
+                  rows={selectedRows}
+                  snapshotWindow={slice?.window}
+                />
+              )}
               <div
                 data-testid={isAgent ? 'perf-table-agent' : 'perf-table-llm'}
                 data-row-count={rows.length}
@@ -290,7 +304,7 @@ function AgentPerfTab() {
           </Panel>
 
           {/* ── ④ 分布图：数据合同不满足，显式等待态 ── */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+          <div className="ix-perf-grid">
             <InsightWaitingCard
               testId="perf-boxplot-waiting"
               title={isAgent ? 'TTFT 延迟分布' : 'LLM TTFT 分布'}
@@ -329,14 +343,16 @@ function AgentPerfTab() {
  */
 function DimensionTab({ testId, active, onClick, label }) {
   return (
-    <div
+    <button
+      type="button"
       data-testid={testId}
       data-active={active ? '1' : '0'}
+      aria-pressed={active}
       onClick={onClick}
-      className={active ? 'ix-subtab ix-subtab--active' : 'ix-subtab'}
+      className={`ix-subtab ix-perf-dimension${active ? ' ix-subtab--active' : ''}`}
     >
       {phrase(label)}
-    </div>
+    </button>
   );
 }
 
@@ -352,6 +368,10 @@ const KPI_SPECS = [
 
 function metricOf(metrics, metricId) {
   return metrics.find((row) => row.metricId === metricId) || null;
+}
+
+function hasModelScope(row) {
+  return typeof row.scope?.model === 'string' && row.scope.model.trim().length > 0;
 }
 
 /** Agent 维度首列（本 Tab 专属）；通用列来自公共件，避免与其它 Tab 漂移。 */

@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   refreshInsights: vi.fn(),
   fetchRootCause: vi.fn(),
   fetchSatisfaction: vi.fn(),
+  fetchInsightAudit: vi.fn(),
+  recordInsightAudit: vi.fn(),
   openSessionReplay: vi.fn(),
   navigate: vi.fn(),
 }));
@@ -28,6 +30,8 @@ vi.mock('../../api/client', async (importOriginal) => {
     refreshInsights: mocks.refreshInsights,
     fetchRootCause: mocks.fetchRootCause,
     fetchSatisfaction: mocks.fetchSatisfaction,
+    fetchInsightAudit: mocks.fetchInsightAudit,
+    recordInsightAudit: mocks.recordInsightAudit,
   };
 });
 
@@ -133,6 +137,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.fetchInsightSnapshot.mockResolvedValue(overviewPayload());
   mocks.refreshInsightSnapshot.mockResolvedValue(overviewPayload());
+  mocks.fetchInsightAudit.mockResolvedValue({ hasAny: false });
   mocks.fetchInsightsReport.mockResolvedValue({
     slowSessions: {
       triggered: true,
@@ -174,6 +179,101 @@ beforeEach(() => {
       },
     ],
     unsatisfiedReasons: [{ reason: '响应超时', count: 2 }],
+  });
+});
+
+function renderViewerInsights() {
+  const permissions = ['OBS_INSIGHT_READ', 'OBS_METRICS_READ'];
+  const viewer = {
+    ...authValue(),
+    user: { id: 'viewer', username: 'viewer', permissions },
+    hasPermission: (permission) => permissions.includes(permission),
+  };
+  render(
+    <MemoryRouter>
+      <AuthContext.Provider value={viewer}>
+        <SystemScopeContext.Provider value={scopeValue('mbank-demo')}>
+          <AIInsightsPage />
+        </SystemScopeContext.Provider>
+      </AuthContext.Provider>
+    </MemoryRouter>
+  );
+}
+
+describe('AI Insights closed window and viewer access', () => {
+  const closedWindow = { range: '24h', from: '2026-11-30T09:40:00Z', to: '2026-12-01T09:40:00Z', step: '5m' };
+  const initialSnapshot = () => ({
+    ...overviewPayload(['mbank-demo']),
+    window: closedWindow,
+    coverage: [metricRow({ metricId: 'BUS-017', queryStatus: 'NO_DATA', value: null })],
+    dataReadiness: { withValue: 0, fresh: 0, stale: 0, noData: 1, ruleDefined: 0 },
+  });
+
+  test('viewer sees the returned boundary, reloads by GET and can open a qualifying diagnosis', async () => {
+    const findingId = 'BUS-017-replay';
+    mocks.fetchInsightSnapshot
+      .mockResolvedValueOnce(initialSnapshot())
+      .mockResolvedValue({
+        ...initialSnapshot(),
+        snapshotId: 'snap-after-closure',
+        window: { ...closedWindow, from: '2026-11-30T09:45:00Z', to: '2026-12-01T09:45:00Z' },
+        coverage: [metricRow({ metricId: 'BUS-017', value: 0, thresholdStatus: 'RISK' })],
+        dataReadiness: { withValue: 1, fresh: 1, stale: 0, ruleDefined: 1 },
+        topInsights: [{
+          insightId: findingId,
+          metricId: 'BUS-017',
+          severity: 'HIGH',
+          conclusion: '卡片点击率低于阈值',
+          links: [{ kind: 'metric', label: '指标全景', href: '/catalog?metricId=BUS-017' }],
+        }],
+      });
+
+    renderViewerInsights();
+    const windowStatus = await screen.findByTestId('insight-window');
+    expect(windowStatus).toHaveTextContent('2026-11-30 17:40:00 至 2026-12-01 17:40:00');
+    expect(windowStatus).toHaveTextContent(/最早可在 2026-12-01 17:45:00 闭合后重新读取/);
+    expect(await screen.findByTestId('governed-current-empty')).toHaveTextContent('已闭合窗口内暂无可用观测值');
+    expect(screen.queryByTestId(`finding-link-${findingId}-metric`)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '重新读取快照' }));
+    const metricLink = await screen.findByTestId(`finding-link-${findingId}-metric`);
+    expect(screen.getByTestId('insight-window')).toHaveTextContent('至 2026-12-01 17:45:00');
+    expect(mocks.fetchInsightSnapshot).toHaveBeenCalledTimes(2);
+    expect(mocks.fetchInsightSnapshot).toHaveBeenLastCalledWith(expect.objectContaining({ range: '24h', systemKey: 'mbank-demo' }));
+    expect(mocks.refreshInsightSnapshot).not.toHaveBeenCalled();
+    expect(screen.getByTestId(`finding-action-${findingId}-CONFIRMED`)).toBeDisabled();
+    fireEvent.click(metricLink);
+    expect(window.location.hash).toBe('#/catalog?metricId=BUS-017');
+    expect(mocks.recordInsightAudit).not.toHaveBeenCalled();
+    window.location.hash = '';
+  });
+
+  test('expired observations and gated samples are distinct from missing authorization', async () => {
+    mocks.fetchInsightSnapshot.mockResolvedValue({
+      ...initialSnapshot(),
+      coverage: [
+        metricRow({ metricId: 'BUS-017', value: 0, queryStatus: 'STALE', ruleStatus: 'STALE_REFERENCE_ONLY' }),
+        metricRow({ metricId: 'RUN-004', sampleSize: 1, ruleStatus: 'SAMPLE_BELOW_MINIMUM' }),
+      ],
+      dataReadiness: { withValue: 2, fresh: 1, stale: 1, ruleDefined: 0, sampleBelowMinimum: 1 },
+    });
+    renderViewerInsights();
+    const empty = await screen.findByTestId('governed-current-empty');
+    expect(empty).toHaveTextContent('1 项观测已过期，仅供历史参考');
+    expect(empty).toHaveTextContent('1 项样本未达到规则要求');
+    expect(screen.queryByTestId('governed-current-list')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '重新读取快照' })).toBeEnabled();
+    expect(screen.queryByText('洞察快照访问被拒绝')).not.toBeInTheDocument();
+  });
+
+  test('403 renders an access error without rendering an empty observation or retrying as an action', async () => {
+    mocks.fetchInsightSnapshot.mockRejectedValue(Object.assign(new Error('Forbidden'), { response: { status: 403 } }));
+    renderViewerInsights();
+    expect(await screen.findByText('洞察快照访问被拒绝')).toBeInTheDocument();
+    expect(await screen.findByText('当前账号或系统范围暂无法读取洞察判定')).toBeInTheDocument();
+    expect(screen.queryByTestId('governed-current-empty')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '重新读取快照' })).not.toBeInTheDocument();
+    expect(mocks.refreshInsightSnapshot).not.toHaveBeenCalled();
   });
 });
 

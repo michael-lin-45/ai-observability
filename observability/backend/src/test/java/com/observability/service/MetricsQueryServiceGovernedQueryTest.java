@@ -497,6 +497,33 @@ class MetricsQueryServiceGovernedQueryTest {
     }
 
     @Test
+    void skillLoadRatioFallbackUsesAnActualSqlExecutionDeltaWhenPrometheusIncreaseIsZero() {
+        BackendMetricCatalog catalog = new BackendMetricCatalog();
+        Instant at = Instant.parse("2026-11-30T11:24:34Z");
+        String bank = "mobile-bank-jiuwen-java";
+        MetricQuery skill = catalog.governQuery("AGT-019", null, at.minusSeconds(300), at, "5m", Map.of())
+                .withGrantedSystemKeys(List.of(bank)).withSystemKey(bank);
+        MetricsQueryService service = service(catalog);
+        service.configureGovernedMetricPorts(query -> "AGT-016".equals(query.metricId())
+                ? new MetricQueryResult(query.metricId(), query.canonicalName(), query.window(),
+                    List.of(new MetricPoint(at, 0.0, null, null, null, null, null, Map.of())),
+                    MetricDataStatus.FRESH, at, 0, "prometheus")
+                : MetricQueryResult.noData(query, "prometheus"),
+                query -> "AGT-016".equals(query.metricId())
+                    ? new MetricQueryResult(query.metricId(), query.canonicalName(), query.window(),
+                        List.of(new MetricPoint(at, 1.0, null, null, null, null, null, Map.of())),
+                        MetricDataStatus.FRESH, at, 0, "sql")
+                    : MetricQueryResult.noData(query, "sql"),
+                "prometheus");
+
+        MetricQueryResult result = service.queryGoverned(skill);
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(result.source()).startsWith("sql-derived:");
+        assertThat(result.points()).singleElement().extracting(MetricPoint::value).isEqualTo(0.0);
+    }
+
+    @Test
     void invalidFreshPercentageIsFailedClosedBeforeItReachesTheUi() {
         BackendMetricCatalog catalog = new BackendMetricCatalog();
         MetricQuery query = catalog.governQuery(

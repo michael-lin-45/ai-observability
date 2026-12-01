@@ -1520,46 +1520,38 @@ groups:
         expr: |
           (
             (
-              sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+              sum by (system_key, skill_name) (
                 increase(workbuddy_ai_skill_execution_total{outcome="success"}[5m])
               )
               or
-              sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+              sum by (system_key, skill_name) (
                 increase(workbuddy_ai_skill_execution_total{result="success"}[5m])
               )
               or
-              sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+              sum by (system_key, skill_name) (
                 increase({__name__=~"workbuddy_.*_total",ai_metric_id="AGT-016",ai_metric_kind="counter",result="success"}[5m])
               )
               or
               0 * (
-                sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+                sum by (system_key, skill_name) (
                   increase(workbuddy_ai_skill_execution_total{outcome=~"error|timeout|failed|cancelled"}[5m])
                 ) > 0
               )
               or
               0 * (
-                sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+                sum by (system_key, skill_name) (
                   increase(workbuddy_ai_skill_execution_total{result=~"error|timeout|failed|cancelled"}[5m])
                 ) > 0
               )
               or
               0 * (
-                sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+                sum by (system_key, skill_name) (
                   increase({__name__=~"workbuddy_.*_total",ai_metric_id="AGT-016",ai_metric_kind="counter",result=~"error|timeout|failed|cancelled"}[5m])
                 ) > 0
               )
             )
             /
-            (
-              (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
-                increase(workbuddy_ai_skill_execution_total[5m])
-              ) > 0)
-              or
-              (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
-                increase({__name__=~"workbuddy_.*_total",ai_metric_id="AGT-016",ai_metric_kind="counter"}[5m])
-              ) > 0)
-            )
+            (sum by (system_key, skill_name) (increase(workbuddy_ai_skill_execution_started_total[5m])) > 0)
           )
         labels:
           metric_id: AGT-018

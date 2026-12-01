@@ -9,6 +9,7 @@ import { formatMetricValue, normalizeFindingLinks } from '../services/insightAda
 import { formatObservedAge } from './InsightReadinessBar';
 import { InsightFindingActions } from './InsightFindingActions';
 import { sw, openSessionReplay } from '../utils/nav';
+import { metricEvidenceWindow } from '../pages/metric-monitor/metricMonitorModel';
 import { currentBasename } from '../security/permissionModel';
 
 /**
@@ -42,8 +43,10 @@ export function InsightGovernedFindings() {
   const {
     loading,
     error,
+    errorKind,
     notices,
     dataReadiness,
+    coverage,
     topInsights,
     factEvidenceRefs,
     factEvidenceStatus,
@@ -57,16 +60,10 @@ export function InsightGovernedFindings() {
     reload,
   } = useInsightSnapshot();
 
-  const withValue = dataReadiness ? dataReadiness.withValue : null;
-  const ruleDefined = dataReadiness ? dataReadiness.ruleDefined : null;
-
-  /**
-   * ★ 判据是「当窗可判定的规则数」，**不是** `topInsights.length === 0`。
-   *   现场 `fresh=2`（USG-016/017 是日批/周批，12h 年龄仍判 FRESH），若按 `fresh === 0`
-   *   判定，本提示在最需要它的场景下**根本不出现**（I-29 页面侧自踩过的坑）。
-   */
-  const cannotJudgeNow = withValue != null && withValue > 0 && ruleDefined === 0;
+  const clueWindow = metricEvidenceWindow(snapshotWindow || undefined);
   const referenceRows = Array.isArray(historicalReferences) ? historicalReferences : [];
+  const lowSampleRows = (coverage || []).filter((row) => row.queryStatus === 'FRESH'
+    && row.ruleStatus === 'SAMPLE_BELOW_MINIMUM' && row.value != null && row.sampleSize > 0);
 
   if (loading) {
     return (
@@ -88,6 +85,7 @@ export function InsightGovernedFindings() {
   }
 
   if (error) {
+    const accessBlocked = errorKind && errorKind !== 'query';
     return (
       <Card
         size="small"
@@ -99,16 +97,9 @@ export function InsightGovernedFindings() {
         <Alert
           type="warning"
           showIcon
-          message="受治理判定未取到数据"
-          description={
-            <span>
-              {error}
-              <div className="ix-note" style={{ marginTop: 6 }}>
-                此为「没拿到数」，不代表「确实没有数」；本区在拿到统一快照前不作任何结论。
-              </div>
-            </span>
-          }
-          action={<a onClick={() => reload()}>重试</a>}
+          message={accessBlocked ? '当前账号或系统范围暂无法读取洞察判定' : '受治理判定未取到数据'}
+          description={accessBlocked ? '请查看上方的洞察快照访问提示。' : `${error}。没拿到数，请重新读取快照。`}
+          action={!accessBlocked && <a onClick={() => reload()}>重试</a>}
         />
       </Card>
     );
@@ -122,9 +113,9 @@ export function InsightGovernedFindings() {
         /* ★ 这里**不能**用 `.ix-footnote`：那个类自带 `border-top` + `padding-top`，
            放进 antd Card 的 `extra` 槽会在标题栏里画出一条多余横线。
            信封信息要的是"等宽小字"，不是"页脚分隔"。 */
-        <span className="ix-mono-note" data-testid="governed-envelope">
+        <details className="ix-mono-note" data-testid="governed-envelope"><summary>快照详情</summary>
           {`快照 ${snapshotId || '—'} · 窗 ${range} · 目录 ${catalogVersion || '—'} · 规则 ${ruleVersion || '—'}`}
-        </span>
+        </details>
       }
       /* 顶部一条极浅蓝线曾用来标记「这是受治理区」。现在整页都用同一套卡片边框，
          这圈蓝色描边反而让本卡与相邻卡**不同族**，而它并不是不同族的区块。 */
@@ -136,6 +127,35 @@ export function InsightGovernedFindings() {
       data-reference-count={referenceRows.length}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {lowSampleRows.length > 0 && (
+          <section data-testid="governed-low-sample">
+            <SectionTitle color="#ad6800" text="低样本观测线索" />
+            <p>样本未达到规则门禁，仅供排查，不是当前自动结论。</p>
+            {lowSampleRows.map((row) => {
+              const params = new URLSearchParams({ metricId: row.metricId });
+              if (clueWindow) {
+                params.set('evidenceFrom', clueWindow.from);
+                params.set('evidenceTo', clueWindow.to);
+                params.set('evidenceStep', clueWindow.step);
+              }
+              const path = `/catalog?${params}`;
+              const basename = currentBasename();
+              return (
+                <div key={row.metricId}>{row.displayName || row.metricId}（{row.metricId}）：
+                  {formatMetricValue(row.value, row.unit, row.displayUnit)} · 样本 {row.sampleSize}
+                  {row.reason ? ` · ${row.reason}` : ''}{' '}
+                  <a href={`${basename === '/' ? '' : basename}${path}`} onClick={(event) => {
+                    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                    event.preventDefault();
+                    sw(path);
+                  }}>
+                    查看指标
+                  </a>
+                </div>
+              );
+            })}
+          </section>
+        )}
         {/* ① 当前异常 Top5 */}
         <section data-testid="governed-current">
           <SectionTitle
@@ -156,9 +176,7 @@ export function InsightGovernedFindings() {
               image={Empty.PRESENTED_IMAGE_SIMPLE}
               description={
                 <span data-testid="governed-current-empty" style={{ fontSize: 12 }}>
-                  {cannotJudgeNow
-                    ? `本窗没有任何可形成当前结论的判定（自动判定 ${ruleDefined} 项，窗口内可取值 ${withValue} 项）`
-                    : '本窗没有越阈且可形成当前结论的项'}
+                  <CurrentFindingsStatus readiness={dataReadiness} />
                 </span>
               }
             />
@@ -226,6 +244,27 @@ export function InsightGovernedFindings() {
         </div>
       </div>
     </Card>
+  );
+}
+
+function CurrentFindingsStatus({ readiness }) {
+  const { ruleDefined, withValue, stale, sampleBelowMinimum, unavailable } = readiness ?? {};
+  if (ruleDefined > 0) {
+    return `本窗没有越阈且可形成当前结论的项（${ruleDefined} 项已完成自动判定）`;
+  }
+  if (ruleDefined == null || withValue == null) {
+    return '快照未返回判定或观测数量，当前无法确认是否有合格的诊断入口。';
+  }
+  const summary = withValue > 0
+    ? `本窗没有任何可形成当前结论的判定（自动判定 0 项，窗口内可取值 ${withValue} 项）。`
+    : '已闭合窗口内暂无可用观测值。';
+  return (
+    <>
+      {summary}
+      {stale > 0 && <span> {stale} 项观测已过期，仅供历史参考。</span>}
+      {sampleBelowMinimum > 0 && <span> {sampleBelowMinimum} 项样本未达到规则要求。</span>}
+      {unavailable > 0 && <span> {unavailable} 项来源查询不可用。</span>}
+    </>
   );
 }
 

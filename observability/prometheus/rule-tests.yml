@@ -505,6 +505,10 @@ tests:
     interval: 1m
     input_series:
       # AGT-016 / AGT-018 / AGT-019 (Jiuwen: 4 success, 1 error, 0 load failures; Spring: 0 success, 2 error, 2 load failures)
+      - series: 'workbuddy_ai_skill_execution_started_total{system_key="mobile-bank-jiuwen-java",skill_name="fund_purchase_confirmation"}'
+        values: '0+5x10'
+      - series: 'workbuddy_ai_skill_execution_started_total{system_key="mbank-demo",skill_name="transfer_confirm"}'
+        values: '0+2x10'
       - series: 'workbuddy_ai_skill_execution_total{system_key="mobile-bank-jiuwen-java",skill_name="fund_purchase_confirmation",outcome="success"}'
         values: '0+4x10'
       - series: 'workbuddy_ai_skill_execution_total{system_key="mobile-bank-jiuwen-java",skill_name="fund_purchase_confirmation",outcome="error"}'

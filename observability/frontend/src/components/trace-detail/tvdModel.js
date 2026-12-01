@@ -1810,8 +1810,7 @@ export function stubSerialPath(fromBox, toBox) {
 
 /** RAG 流水线侧挂，不把同列 ask/cancel 顶下去；其余原子步骤仍预留下方高度。 */
 export function atomicExtraBelow(span) {
-  const { serial, rest } = partitionSerialStub(atomicSatellitesOf(span));
-  if (serial.length) return 0;
+  const { rest } = partitionSerialStub(atomicSatellitesOf(span));
   return satelliteExtraBelow(rest.length);
 }
 
@@ -1829,7 +1828,7 @@ export function atomicSatelliteRects(parent, sats, items = [], edges = []) {
     if (laid) {
       rects.push(laid.group, ...laid.boxes);
     }
-    const attach = { mode: 'side', side: 'right' };
+    const attach = { mode: 'below', side: 'bottom' };
     rest.forEach((_, i) => rects.push(satelliteBoxForAttach(parent, attach, i)));
     return rects;
   }
@@ -2278,6 +2277,7 @@ export function layoutDefinitionGraph(def, opts = {}) {
   layers.forEach((L) => { totalH = Math.max(totalH, layerSpan(byLayer[L])); });
 
   const positions = {};
+  let x = GRAPH_GRID_X0;
   for (const L of layers) {
     const ids = byLayer[L];
     const h = layerSpan(ids);
@@ -2286,7 +2286,7 @@ export function layoutDefinitionGraph(def, opts = {}) {
     ids.forEach((id, i) => {
       positions[id] = {
         id,
-        x: GRAPH_GRID_X0 + L * GRAPH_LAYER_GAP_X,
+        x,
         y,
         w: GRAPH_NODE_W,
         h: GRAPH_NODE_H,
@@ -2294,6 +2294,8 @@ export function layoutDefinitionGraph(def, opts = {}) {
       };
       if (i < ids.length - 1) y += GRAPH_NODE_GAP_Y + (extraBelowById[id] || 0);
     });
+    const right = Math.max(0, ...ids.map((id) => satPadById[id]?.right || 0));
+    x += Math.max(GRAPH_LAYER_GAP_X, GRAPH_NODE_W + right + 40);
   }
 
   const nodes = [
@@ -2643,6 +2645,7 @@ export function layoutCompositeRunPath(tvd, opts = {}) {
   };
   const extraYForSpan = (sp, spans, i) => {
     if (atomicChildCount(sp) <= 0) return 0;
+    if (partitionSerialStub(atomicSatellitesOf(sp)).serial.length) return atomicExtraBelow(sp);
     if (nestedGraphRunsOf(sp, tvd).length > 0) return 0;
     if (i + 1 < spans.length) return 0;
     return atomicExtraBelow(sp);

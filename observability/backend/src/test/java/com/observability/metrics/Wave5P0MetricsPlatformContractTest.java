@@ -104,6 +104,10 @@ class Wave5P0MetricsPlatformContractTest {
 
     @Test
     void skillCountersDurationAndLoadFailureRateWorkFrameworkAgnostically() {
+        ingestCounter(JIUWEN, "jiuwen-producer", "ai.skill.execution.started.total", "1", 6,
+                Map.of("skill_name", "fund_purchase_confirmation"), 30);
+        ingestCounter(SPRING, "spring-producer", "ai.skill.execution.started.total", "1", 2,
+                Map.of("skill_name", "transfer_confirm"), 30);
         ingestCounter(JIUWEN, "jiuwen-producer", "ai.skill.execution.total", "1", 4,
                 Map.of("skill_name", "fund_purchase_confirmation", "outcome", "success"), 30);
         ingestCounter(JIUWEN, "jiuwen-producer", "ai.skill.execution.total", "1", 1,
@@ -129,7 +133,7 @@ class Wave5P0MetricsPlatformContractTest {
                 catalog.governQuery("AGT-018", null, NOW.minusSeconds(300), NOW, "5m", Map.of())
                         .withGrantedSystemKeys(List.of(JIUWEN)),
                 sql::query);
-        assertThat(agt018Jiuwen.points()).singleElement().extracting(MetricPoint::value).isEqualTo(0.8);
+        assertThat(agt018Jiuwen.points()).singleElement().extracting(MetricPoint::value).isEqualTo(4.0 / 6.0);
 
         MetricQueryResult agt018Spring = derived.evaluate(
                 catalog.governQuery("AGT-018", null, NOW.minusSeconds(300), NOW, "5m", Map.of())

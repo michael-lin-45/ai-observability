@@ -2,7 +2,7 @@ package com.observability.metrics;
 
 import com.observability.alert.AlertRuleDefinition;
 
-/** Binds alert comparison numbers to dictionary SLO; stored alert_rules.threshold is not the truth. */
+/** Resolves the published dictionary threshold and comparison direction for an alert rule. */
 public final class CatalogAlertThresholds {
 
     public record Bound(boolean active, double threshold, String operator) {
@@ -44,6 +44,22 @@ public final class CatalogAlertThresholds {
             case "LT" -> AlertRuleDefinition.Comparator.LT;
             case "LTE" -> AlertRuleDefinition.Comparator.LTE;
             default -> AlertRuleDefinition.Comparator.GTE;
+        };
+    }
+
+    public static boolean sameDirection(String current, String bound) {
+        int direction = direction(current);
+        return direction != 0 && direction == direction(bound);
+    }
+
+    private static int direction(String operator) {
+        if (operator == null) {
+            return 0;
+        }
+        return switch (operator.trim().toUpperCase(java.util.Locale.ROOT)) {
+            case ">", "GT", ">=", "GTE" -> 1;
+            case "<", "LT", "<=", "LTE" -> -1;
+            default -> 0;
         };
     }
 }

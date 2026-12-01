@@ -13,6 +13,7 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -105,6 +106,23 @@ public class AlertController {
         }
     }
 
+    public record SyncModeRequest(AlertRule.SyncMode syncMode) {}
+
+    @PutMapping("/rules/{id}/sync-mode")
+    @PreAuthorize("hasAuthority('OBS_ALERT_WRITE')")
+    public ApiResponse<AlertRule> updateRuleSyncMode(@PathVariable Long id, @RequestBody SyncModeRequest request) {
+        AlertRule updated;
+        try {
+            updated = alertService.updateSyncMode(id, request.syncMode());
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
+        }
+        if (updated == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Alert rule not found");
+        }
+        return configurationResponse(configurationView(updated), "Alert rule sync mode updated");
+    }
+
     /** 删除规则 */
     @DeleteMapping("/rules/{id}")
     @PreAuthorize("hasAuthority('OBS_ALERT_WRITE')")
@@ -121,13 +139,17 @@ public class AlertController {
     }
 
     /** 按全局已发布指标字典同步受管规则；OBS_ALERT_WRITE 授权此配置操作。 */
-    @PostMapping("/rules/sync-from-catalog")
+    @PostMapping({"/rules/sync-from-catalog", "/rules/sync-from-dictionary"})
     @PreAuthorize("hasAuthority('OBS_ALERT_WRITE')")
-    public ApiResponse<AlertCatalogSyncService.SyncResult> syncFromCatalog() {
+    public ApiResponse<AlertCatalogSyncService.SyncResult> syncFromCatalog(
+            @RequestParam(defaultValue = "false") boolean dryRun) {
         if (alertCatalogSyncService == null) {
             return ApiResponse.error(503, "Alert catalog sync service unavailable");
         }
         try {
+            if (dryRun) {
+                return ApiResponse.ok(alertCatalogSyncService.previewFromCatalog(), "Alert rule sync preview");
+            }
             return ApiResponse.ok(alertCatalogSyncService.syncFromCatalog(), "Alert rules synced from catalog");
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to sync alert rules from catalog: " + e.getMessage());

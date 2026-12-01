@@ -38,6 +38,7 @@ vi.mock('../../api/client', async (importOriginal) => {
 });
 
 vi.mock('../HealthBadge', () => ({ default: () => <span>health</span> }));
+vi.mock('../../pages/AIInsightsPage', () => ({ default: () => <div>insights</div> }));
 vi.mock('../../pages/SessionViewerPage', () => ({
   default: () => {
     React.useEffect(() => { mounts.session += 1; }, []);
@@ -91,6 +92,18 @@ beforeEach(() => {
   mounts.session = 0;
   authState.value = authFor('alice');
   scopeState.value = scopeFor(1);
+});
+
+test('洞察顶栏将账号操作和健康状态收进可展开菜单', async () => {
+  render(<MemoryRouter initialEntries={['/insight']}><AppProvider><AppLayout /></AppProvider></MemoryRouter>);
+  const menu = screen.getByTestId('insight-account-menu');
+  expect(menu).not.toHaveAttribute('open');
+  expect(menu.querySelector('summary')).toHaveTextContent('alice');
+  fireEvent.click(menu.querySelector('summary'));
+  expect(menu).toHaveAttribute('open');
+  expect(menu).toHaveTextContent('health');
+  expect(menu).toHaveTextContent('修改密码');
+  expect(menu.querySelector('[aria-label="退出"]')).toBeInTheDocument();
 });
 
 /** 全局 alertCount 探针：可读可写，钉住「generation 失效时 badge 清零」 */
