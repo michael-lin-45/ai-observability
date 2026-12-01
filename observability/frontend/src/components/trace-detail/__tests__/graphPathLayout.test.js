@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { graphPathPoints, routeAroundGraphBoxes } from '../graphPathLayout';
+import { graphPathPoints, routeAroundGraphBoxes, separateEndRail } from '../graphPathLayout';
 
 const from = { x: 560, y: 292, w: 148, h: 44 };
 const to = { x: 560, y: 40, w: 148, h: 44 };
@@ -46,5 +46,25 @@ describe('Trace graph path layout', () => {
     expect(points.at(-1)).toEqual([694, 72]);
     expect(points.at(-2)[1]).toBe(72);
     expect(crossesBox(points, middle)).toBe(false);
+  });
+});
+
+describe('END joins near unrelated graph routes', () => {
+  const end = 'M 508,204 L 517,204 L 517,176 L 1139,176 L 1139,253 L 1142,253';
+  const unrelated = 'M 834,182 L 834,115 L 517,115 L 517,257 L 434,257 L 434,262';
+
+  test('moves the overlapping interior rail and preserves the END entrance', () => {
+    expect(separateEndRail(end, [unrelated], [])).toBe(
+      'M 508,204 L 525,204 L 525,176 L 1139,176 L 1139,253 L 1142,253',
+    );
+  });
+
+  test('preserves the rail when it is shared by another END join', () => {
+    const peer = 'M 510,190 L 517,190 L 517,176 L 1139,176 L 1139,253 L 1142,253';
+    expect(separateEndRail(end, [unrelated], [], [peer])).toBe(end);
+  });
+
+  test('keeps the original path for a transverse crossing or endpoint touch', () => {
+    expect(separateEndRail(end, ['M 500,190 L 521,190', 'M 517,120 L 517,176'], [])).toBe(end);
   });
 });

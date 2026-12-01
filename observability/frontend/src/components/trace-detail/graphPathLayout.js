@@ -42,6 +42,10 @@ function pathCost(points) {
     : cost, 0);
 }
 
+function svgPath(points) {
+  return points.map(([x, y], i) => (i ? 'L ' : 'M ') + x + ',' + y).join(' ');
+}
+
 /**
  * Keep authored routes that clear the canvas. Detour around occupied boxes in
  * nearby gutters while preserving the source port and the arrow direction.
@@ -82,5 +86,50 @@ export function routeAroundGraphBoxes(d, from, to, boxes, lane = 0) {
       }
     }
   }
-  return best ? best.map(([x, y], i) => (i ? 'L ' : 'M ') + x + ',' + y).join(' ') : d;
+  return best ? svgPath(best) : d;
+}
+
+function segments(points) {
+  return points.slice(1).map((end, i) => [points[i], end]);
+}
+
+function fixedAxis(a, b) {
+  if (a[0] === b[0] && a[1] !== b[1]) return 0;
+  if (a[1] === b[1] && a[0] !== b[0]) return 1;
+  return -1;
+}
+
+function sharesRail([a, b], [c, d]) {
+  const axis = fixedAxis(a, b);
+  if (axis < 0 || axis !== fixedAxis(c, d) || a[axis] !== c[axis]) return false;
+  const t = 1 - axis;
+  const start = Math.max(Math.min(a[t], b[t]), Math.min(c[t], d[t]));
+  const end = Math.min(Math.max(a[t], b[t]), Math.max(c[t], d[t]));
+  return end > start;
+}
+
+/** Shift an interior END rail when it is clear of the other END joins. */
+export function separateEndRail(path, unrelatedPaths, boxes, peerEndPaths = []) {
+  const points = graphPathPoints(path);
+  const occupied = unrelatedPaths.flatMap((d) => segments(graphPathPoints(d)));
+  const overlaps = (segment) => occupied.some((other) => sharesRail(segment, other));
+  const route = segments(points);
+  const index = route.findIndex(overlaps);
+  if (index < 1 || index >= route.length - 1) return path;
+
+  const rail = route[index];
+  const peerRails = peerEndPaths.flatMap((d) => segments(graphPathPoints(d)));
+  if (peerRails.some((other) => sharesRail(rail, other))) return path;
+  const axis = fixedAxis(...rail);
+  if (fixedAxis(...route[index - 1]) !== 1 - axis || fixedAxis(...route[index + 1]) !== 1 - axis) return path;
+  for (const offset of [8, -8, 16, -16]) {
+    const candidate = points.map((point, i) => {
+      if (i !== index && i !== index + 1) return point;
+      const shifted = [...point];
+      shifted[axis] += offset;
+      return shifted;
+    });
+    if (!pathHits(candidate, boxes) && !segments(candidate).some(overlaps)) return svgPath(simplified(candidate));
+  }
+  return path;
 }

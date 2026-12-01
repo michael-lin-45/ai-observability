@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { TVD_KIND, fmtD, fmtSpanDuration, ic } from './tvdTokens';
 import { snapshotGraphSvg } from './graphImageExport';
-import { graphPathPoints, routeAroundGraphBoxes } from './graphPathLayout';
+import { graphPathPoints, routeAroundGraphBoxes, separateEndRail } from './graphPathLayout';
 import { useI18n } from '../../i18n/I18nProvider';
 import { phrase } from '../../i18n/phrases';
 import {
@@ -126,11 +126,19 @@ function layoutCanvasPaths(items, edges, endAnchor, collected) {
   const x = Math.max(endAnchor?.x || 0, right + GRAPH_END_GAP);
   const cy = endAnchor?.cy ?? terminals.reduce((sum, node) => sum + node.y + NODE_H / 2, 0) / terminals.length;
   const capsule = { x, y: cy - 18, w: END_CAPSULE_W, h: 36 };
-  const paths = terminals.map((node, i) => {
+  const endRoutes = terminals.map((node, i) => {
     const { serial } = partitionSerialStub(node.llmBranches || []);
     const stub = serialStubGroup(node, serial.length)?.group;
     const path = endJoinPathAvoiding(node, stub, x, cy);
     return routeAroundGraphBoxes(path, node, capsule, obstacles, i);
+  });
+  const paths = endRoutes.map((route, i) => {
+    const node = terminals[i];
+    const unrelatedPaths = routedEdges
+      .filter((edge) => nodes[edge.from] !== node && nodes[edge.to] !== node)
+      .map((edge) => edge.d);
+    const peerPaths = endRoutes.filter((_, j) => j !== i);
+    return separateEndRail(route, unrelatedPaths, obstacles, peerPaths);
   });
   return { obstacles, routedEdges, end: { x, cy, paths } };
 }
