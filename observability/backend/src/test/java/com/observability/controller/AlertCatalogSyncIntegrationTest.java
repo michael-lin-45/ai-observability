@@ -9,6 +9,9 @@ import com.observability.metrics.MetricDataStatus;
 import com.observability.metrics.MetricInstrument;
 import com.observability.metrics.MetricObservation;
 import com.observability.metrics.SqlMetricQueryAdapter;
+import com.observability.metrics.catalog.MetricCatalogDocument;
+import com.observability.metrics.catalog.MetricCatalogStore;
+import com.observability.metrics.catalog.MetricDictionaryService;
 import com.observability.model.AlertEvent;
 import com.observability.model.AlertRule;
 import com.observability.model.AuthRole;
@@ -30,16 +33,25 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.reset;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -84,6 +96,9 @@ class AlertCatalogSyncIntegrationTest {
     @Autowired private AlertEventRepository alertEventRepository;
     @Autowired private SqlMetricQueryAdapter sqlMetricQueryAdapter;
     @Autowired private BackendMetricCatalog catalog;
+    @Autowired private MetricCatalogStore catalogStore;
+    @Autowired private MetricDictionaryService dictionary;
+    @MockitoSpyBean private AlertCatalogSyncService alertCatalogSync;
     @Autowired private com.observability.ingest.ObsSystemRepository systemRepository;
     @Autowired private com.observability.repository.SecurityAuditEventRepository securityAuditEventRepository;
 
@@ -292,6 +307,70 @@ class AlertCatalogSyncIntegrationTest {
         assertThat(locked.path("catalogDrift").asBoolean()).isFalse();
         assertThat(alertRuleRepository.findById(managed.getId()).orElseThrow().getSyncMode())
                 .isEqualTo(AlertRule.SyncMode.LOCKED);
+    }
+
+    @Test
+    @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
+    void publicationRollsBackDictionaryAndFlushedAlertChangesBeforeRetry() {
+        alertCatalogSync.syncFromCatalog();
+        String metricId = "RUN-004";
+        AlertRule managed = alertRuleRepository.findByCatalogMetricId(metricId).get(0);
+        AlertEvent event = alertEventRepository.saveAndFlush(AlertEvent.builder()
+                .ruleId(managed.getId()).metricId(metricId).systemKey("mbank-demo")
+                .status("FIRING").triggeredAt(Instant.now()).build());
+        MetricCatalogDocument current = dictionary.getDraft(metricId);
+        Map<String, Object> payload = new LinkedHashMap<>(current.payload());
+        payload.put("targetStatus", "UNSET");
+        dictionary.updateDraft(metricId, new MetricCatalogDocument(
+                current.metricId(), current.dimension(), current.subDimension(), current.dataSource(),
+                current.implementationMethod(), current.collection(), current.businessPriority(),
+                current.implementationPriority(), current.implementationStatus(), current.displayName(), payload),
+                catalogStore.draftVersion().revision());
+        var active = catalogStore.activeVersion();
+        var draft = catalogStore.draftVersion();
+        var runtime = catalog.catalogEnvelope();
+        int versionCount = catalogStore.listVersions().size();
+
+        AlertCatalogSyncService syncTarget = AopTestUtils.getUltimateTargetObject(alertCatalogSync);
+        doAnswer(invocation -> {
+            invocation.callRealMethod();
+            alertRuleRepository.flush();
+            assertThat(alertRuleRepository.findById(managed.getId()).orElseThrow().getEnabled()).isFalse();
+            assertThat(alertEventRepository.findById(event.getId()).orElseThrow().getResolveReason())
+                    .isEqualTo(AlertEvent.ResolveReason.SLO_DISABLED);
+            throw new IllegalStateException("sync failure after rule and event writes");
+        }).when(syncTarget).syncPublication(any());
+        try {
+            assertThatThrownBy(() -> dictionary.publishDraft("rollback probe", draft.revision()))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("sync failure after rule and event writes");
+        } finally {
+            reset(syncTarget);
+        }
+
+        assertThat(catalogStore.activeVersion()).isEqualTo(active);
+        assertThat(catalogStore.draftVersion()).isEqualTo(draft);
+        assertThat(dictionary.getDraft(metricId).payload()).containsEntry("targetStatus", "UNSET");
+        assertThat(catalogStore.listVersions()).hasSize(versionCount);
+        assertThat(catalog.catalogEnvelope()).isEqualTo(runtime);
+        assertThat(alertRuleRepository.findById(managed.getId()).orElseThrow().getEnabled()).isTrue();
+        assertThat(alertEventRepository.findById(event.getId()).orElseThrow()).satisfies(row -> {
+            assertThat(row.getStatus()).isEqualTo("FIRING");
+            assertThat(row.getResolveReason()).isNull();
+        });
+
+        var published = dictionary.publishDraft("retry same draft revision", draft.revision());
+        assertThat(published.active().id()).isEqualTo(draft.id());
+        assertThat(published.active().versionCode()).isEqualTo(published.alertSync().catalogVersion());
+        var persisted = catalogStore.activeVersion();
+        assertThat(persisted).usingRecursiveComparison().ignoringFields("publishedAt").isEqualTo(published.active());
+        assertThat(Duration.between(persisted.publishedAt(), published.active().publishedAt()).abs().toNanos())
+                .isLessThanOrEqualTo(1_000);
+        assertThat(catalogStore.listVersions()).hasSize(versionCount + 1);
+        assertThat(catalog.catalogEnvelope().contentSha256()).isEqualTo(published.active().contentSha256());
+        assertThat(alertRuleRepository.findById(managed.getId()).orElseThrow().getEnabled()).isFalse();
+        assertThat(alertEventRepository.findById(event.getId()).orElseThrow().getResolveReason())
+                .isEqualTo(AlertEvent.ResolveReason.SLO_DISABLED);
     }
 
     private void registerSystem(String systemKey, String profile) {

@@ -159,11 +159,12 @@ public class AlertEngineService {
         for (AlertRule rule : rules) {
             try {
                 // The catalog sync locks the same rule row before disabling it and closing its events.
-                Boolean evaluated = evaluationTransactions.execute(transaction -> ruleRepo.findEnabledForEvaluation(rule.getId())
+                Boolean evaluated = catalog.withStablePublication(() -> evaluationTransactions.execute(
+                        transaction -> ruleRepo.findEnabledForEvaluation(rule.getId())
                         .map(current -> {
                             evaluateOne(current, now, evaluatedSystems, counters, systemKeys, updateSharedRuleState);
                             return true;
-                        }).orElse(false));
+                        }).orElse(false)));
                 if (Boolean.TRUE.equals(evaluated)) {
                     evaluatedRules++;
                 }

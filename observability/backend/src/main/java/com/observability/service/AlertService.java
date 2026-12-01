@@ -43,13 +43,14 @@ public class AlertService {
 
     /** 获取所有告警规则 */
     public List<AlertRule> listRules() {
-        return alertRuleRepository.findAll().stream().map(this::overlayCatalogThreshold).toList();
+        return catalog.withStablePublication(() ->
+                alertRuleRepository.findAll().stream().map(this::overlayCatalogThreshold).toList());
     }
 
     /** 获取单条规则 */
     public AlertRule getRule(Long id) {
-        AlertRule rule = alertRuleRepository.findById(id).orElse(null);
-        return rule == null ? null : overlayCatalogThreshold(rule);
+        return catalog.withStablePublication(() ->
+                alertRuleRepository.findById(id).map(this::overlayCatalogThreshold).orElse(null));
     }
 
     /** 创建规则 */
@@ -110,6 +111,10 @@ public class AlertService {
 
     @Transactional
     public AlertRule updateSyncMode(Long id, AlertRule.SyncMode mode) {
+        return catalog.withStablePublication(() -> updateSyncModeFromPublishedCatalog(id, mode));
+    }
+
+    private AlertRule updateSyncModeFromPublishedCatalog(Long id, AlertRule.SyncMode mode) {
         AlertRule rule = alertRuleRepository.findForConfigurationUpdate(id).orElse(null);
         if (rule == null) {
             return null;

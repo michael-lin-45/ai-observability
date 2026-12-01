@@ -9,6 +9,7 @@ import com.observability.repository.AlertEventRepository;
 import com.observability.repository.AlertRuleRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -79,16 +80,24 @@ public class AlertCatalogSyncService {
 
     @Transactional
     public SyncResult syncFromCatalog() {
-        return sync(alertRuleRepository.findAllForCatalogSync(), false);
+        return catalog.withStablePublication(() -> sync(
+                alertRuleRepository.findAllForCatalogSync(), catalog.catalogEnvelope(), false));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public SyncResult syncPublication(BackendMetricCatalog.MetricCatalogEnvelope preparedCatalog) {
+        return sync(alertRuleRepository.findAllForCatalogSync(), preparedCatalog, false);
     }
 
     @Transactional(readOnly = true)
     public SyncResult previewFromCatalog() {
-        return sync(alertRuleRepository.findAll(), true);
+        return catalog.withStablePublication(() -> sync(
+                alertRuleRepository.findAll(), catalog.catalogEnvelope(), true));
     }
 
-    private SyncResult sync(List<AlertRule> existingRules, boolean dryRun) {
-        List<BackendMetricCatalog.MetricCatalogEntry> entries = catalog.listCatalog();
+    private SyncResult sync(List<AlertRule> existingRules, BackendMetricCatalog.MetricCatalogEnvelope snapshot,
+                            boolean dryRun) {
+        List<BackendMetricCatalog.MetricCatalogEntry> entries = snapshot.metrics();
 
         int skippedLocked = 0;
         Map<String, List<AlertRule>> byCatalogMetricId = new LinkedHashMap<>();
@@ -199,10 +208,10 @@ public class AlertCatalogSyncService {
         }
 
         log.info("[AlertCatalogSync] version={} dryRun={} alertable={} created={} updated={} unchanged={} skippedCustom={} skippedLocked={} deactivated={}",
-                catalog.catalogVersion(), dryRun, totalAlertable, created, updated, unchanged, skippedCustom, skippedLocked, deactivated);
+                snapshot.catalogVersion(), dryRun, totalAlertable, created, updated, unchanged, skippedCustom, skippedLocked, deactivated);
 
         return new SyncResult(
-                catalog.catalogVersion(),
+                snapshot.catalogVersion(),
                 totalAlertable,
                 created,
                 updated,
