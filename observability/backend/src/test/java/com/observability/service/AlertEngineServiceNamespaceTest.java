@@ -6,6 +6,7 @@ import com.observability.model.AlertRule;
 import com.observability.redis.ObservabilityRedisKeys;
 import com.observability.repository.AlertEventRepository;
 import com.observability.repository.AlertRuleRepository;
+import com.observability.repository.AlertRuleSystemStateRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
@@ -57,7 +58,7 @@ class AlertEngineServiceNamespaceTest {
         MetricThresholdEvaluator evaluator = mock(MetricThresholdEvaluator.class);
         when(evaluator.from(any())).thenReturn(MetricThresholdEvaluator.Target.activeHighBad(800, 1500));
         AlertEngineService engine = new AlertEngineService(
-                rules, events, notifier, redis, metrics,
+                rules, events, mock(AlertRuleSystemStateRepository.class), notifier, redis, metrics,
                 new ObservabilityRedisKeys("workbuddy:obs:v1:blue"),
                 new BackendMetricCatalog(),
                 evaluator);
@@ -93,7 +94,7 @@ class AlertEngineServiceNamespaceTest {
         when(rules.findByEnabledTrue()).thenReturn(List.of(rule));
         when(rules.findEnabledForEvaluation(7L)).thenReturn(Optional.of(rule));
         AlertEngineService engine = new AlertEngineService(
-                rules, events, notifier, redis, metrics,
+                rules, events, mock(AlertRuleSystemStateRepository.class), notifier, redis, metrics,
                 new ObservabilityRedisKeys("workbuddy:obs:v1:blue"),
                 new BackendMetricCatalog(),
                 new MetricThresholdEvaluator());

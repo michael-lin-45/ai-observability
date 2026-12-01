@@ -16,9 +16,11 @@ import com.observability.metrics.MetricSystemScopes;
 import com.observability.metrics.MetricThresholdEvaluator;
 import com.observability.model.AlertEvent;
 import com.observability.model.AlertRule;
+import com.observability.model.AlertRuleSystemState;
 import com.observability.redis.ObservabilityRedisKeys;
 import com.observability.repository.AlertEventRepository;
 import com.observability.repository.AlertRuleRepository;
+import com.observability.repository.AlertRuleSystemStateRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,13 +34,13 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -61,6 +63,7 @@ public class AlertEngineService {
 
     private final AlertRuleRepository ruleRepo;
     private final AlertEventRepository eventRepo;
+    private final AlertRuleSystemStateRepository systemStateRepo;
     private final AlertNotifyService notifyService;
     private final StringRedisTemplate redis;
     private final RedisMetricsService metrics;
@@ -69,7 +72,7 @@ public class AlertEngineService {
     private final MetricThresholdEvaluator thresholdEvaluator;
     private final AlertLifecycleStateMachine lifecycle = new AlertLifecycleStateMachine();
     private final ObjectMapper objectMapper = new ObjectMapper();
-    private final Map<String, Instant> pendingBreachStartedAt = new ConcurrentHashMap<>();
+    private final Clock clock;
     private TransactionOperations evaluationTransactions = TransactionOperations.withoutTransaction();
     private RuleEvaluationPort prometheusEvaluationPort;
     private RuleEvaluationPort sqlEvaluationPort;
@@ -89,22 +92,40 @@ public class AlertEngineService {
     private static final long SUPPRESS_TTL_SECONDS = 300;
     private static final TypeReference<Map<String, String>> STRING_MAP = new TypeReference<>() { };
 
+    @Autowired
     public AlertEngineService(AlertRuleRepository ruleRepo,
                               AlertEventRepository eventRepo,
+                              AlertRuleSystemStateRepository systemStateRepo,
                               AlertNotifyService notifyService,
                               StringRedisTemplate redis,
                               RedisMetricsService metrics,
                               ObservabilityRedisKeys redisKeys,
                               BackendMetricCatalog catalog,
                               MetricThresholdEvaluator thresholdEvaluator) {
+        this(ruleRepo, eventRepo, systemStateRepo, notifyService, redis, metrics, redisKeys, catalog,
+                thresholdEvaluator, Clock.systemUTC());
+    }
+
+    AlertEngineService(AlertRuleRepository ruleRepo,
+                       AlertEventRepository eventRepo,
+                       AlertRuleSystemStateRepository systemStateRepo,
+                       AlertNotifyService notifyService,
+                       StringRedisTemplate redis,
+                       RedisMetricsService metrics,
+                       ObservabilityRedisKeys redisKeys,
+                       BackendMetricCatalog catalog,
+                       MetricThresholdEvaluator thresholdEvaluator,
+                       Clock clock) {
         this.ruleRepo = ruleRepo;
         this.eventRepo = eventRepo;
+        this.systemStateRepo = systemStateRepo;
         this.notifyService = notifyService;
         this.redis = redis;
         this.metrics = metrics;
         this.redisKeys = redisKeys;
         this.catalog = catalog;
         this.thresholdEvaluator = thresholdEvaluator;
+        this.clock = clock;
     }
 
     @Autowired
@@ -145,14 +166,14 @@ public class AlertEngineService {
         List<String> registeredSystems = MetricSystemScopes.machineSystemKeys(systemDirectory);
         List<String> scopedSystems = registeredSystems.stream().filter(authorizedSystems::contains).toList();
         if (scopedSystems.isEmpty()) {
-            return new EvaluationSummary(0, 0, 0, 0, Instant.now());
+            return new EvaluationSummary(0, 0, 0, 0, clock.instant());
         }
         return evaluateRules(scopedSystems, scopedSystems.equals(registeredSystems));
     }
 
     private EvaluationSummary evaluateRules(List<String> systemKeys, boolean updateSharedRuleState) {
         List<AlertRule> rules = ruleRepo.findByEnabledTrue();
-        Instant now = Instant.now();
+        Instant startedAt = clock.instant();
         int evaluatedRules = 0;
         Set<String> evaluatedSystems = new LinkedHashSet<>();
         int[] counters = new int[2]; // [0] = fired, [1] = resolved
@@ -162,7 +183,8 @@ public class AlertEngineService {
                 Boolean evaluated = catalog.withStablePublication(() -> evaluationTransactions.execute(
                         transaction -> ruleRepo.findEnabledForEvaluation(rule.getId())
                         .map(current -> {
-                            evaluateOne(current, now, evaluatedSystems, counters, systemKeys, updateSharedRuleState);
+                            evaluateOne(current, clock.instant(), evaluatedSystems, counters, systemKeys,
+                                    updateSharedRuleState);
                             return true;
                         }).orElse(false)));
                 if (Boolean.TRUE.equals(evaluated)) {
@@ -173,7 +195,7 @@ public class AlertEngineService {
                         rule.getId(), e.getClass().getSimpleName(), e.getMessage());
             }
         }
-        return new EvaluationSummary(evaluatedRules, evaluatedSystems.size(), counters[0], counters[1], now);
+        return new EvaluationSummary(evaluatedRules, evaluatedSystems.size(), counters[0], counters[1], startedAt);
     }
 
     private void evaluateOne(AlertRule entity, Instant now, Set<String> evaluatedSystems, int[] counters,
@@ -204,6 +226,8 @@ public class AlertEngineService {
             return;
         }
 
+        int ruleVersion = Math.max(1, entity.getVersion() == null ? 1 : entity.getVersion());
+        Long ruleId = entity.getId();
         Double representativeValue = null;
         MetricDataStatus representativeStatus = MetricDataStatus.NO_DATA;
         for (String systemKey : systemKeys) {
@@ -212,20 +236,26 @@ public class AlertEngineService {
             List<AlertEvent> openEvents = eventRepo.findByRuleIdAndSystemKeyAndStatusInOrderByTriggeredAtDesc(
                     entity.getId(), systemKey, List.of("FIRING", "ACKED"));
             AlertEvent openEvent = openEvents == null || openEvents.isEmpty() ? null : openEvents.get(0);
-            String pendingKey = entity.getId() + ":" + systemKey;
+            var pending = systemStateRepo.findByRuleIdAndSystemKey(ruleId, systemKey);
             Instant breachStart = openEvent != null
                     ? openEvent.getTriggeredAt()
-                    : pendingBreachStartedAt.get(pendingKey);
+                    : pending.filter(state -> state.getRuleVersion() == ruleVersion)
+                            .map(AlertRuleSystemState::getBreachStartedAt)
+                            .orElse(null);
             AlertLifecycleStateMachine.State previous = new AlertLifecycleStateMachine.State(
                     breachStart, openEvent != null,
                     openEvent == null ? null : openEvent.getFingerprint());
             AlertLifecycleStateMachine.Transition transition =
                     lifecycle.decide(rule, systemKey, evaluation, previous, now);
 
-            if (transition.state().breachStartedAt() != null) {
-                pendingBreachStartedAt.put(pendingKey, transition.state().breachStartedAt());
-            } else {
-                pendingBreachStartedAt.remove(pendingKey);
+            if (transition.action() == AlertLifecycleStateMachine.Action.HOLD) {
+                if (breachStart == null) {
+                    AlertRuleSystemState state = pending.orElseGet(() -> new AlertRuleSystemState(ruleId, systemKey));
+                    state.startBreach(ruleVersion, transition.state().breachStartedAt());
+                    systemStateRepo.save(state);
+                }
+            } else if (transition.action() != AlertLifecycleStateMachine.Action.NO_DATA) {
+                pending.ifPresent(systemStateRepo::delete);
             }
 
             if (evaluation.hasFreshNumericEvidence()) {
