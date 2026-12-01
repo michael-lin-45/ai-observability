@@ -5,9 +5,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observability.metrics.BackendMetricCatalog;
 import com.observability.model.DisplayConfigRecord;
 import com.observability.repository.DisplayConfigRepository;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -18,6 +20,7 @@ import java.util.Set;
 public class DisplayConfigService {
 
     public static final long SINGLETON_ID = 1L;
+    private static final String DEFAULT_DASHBOARD_RESOURCE = "display-config/default-dashboard.json";
     private static final Set<String> RECENTLY_PROMOTED_METRICS = Set.of(
             "QLT-023", "QLT-027", "BUS-002", "BUS-003", "BUS-008", "BUS-009",
             "BUS-012", "BUS-017", "BUS-018", "RUN-024");
@@ -25,6 +28,7 @@ public class DisplayConfigService {
     private final DisplayConfigRepository repository;
     private final BackendMetricCatalog catalog;
     private final ObjectMapper objectMapper;
+    private final DisplayConfigDocument.DashboardSpec defaultDashboard;
 
     public DisplayConfigService(
             DisplayConfigRepository repository,
@@ -33,6 +37,7 @@ public class DisplayConfigService {
         this.repository = repository;
         this.catalog = catalog;
         this.objectMapper = objectMapper;
+        this.defaultDashboard = readDefaultDashboard();
     }
 
     @Transactional
@@ -198,9 +203,15 @@ public class DisplayConfigService {
         if (current.schemaVersion() >= 2) {
             return current;
         }
-        DisplayConfigDocument migrated = migrateRecommendedCockpit(current);
+        DisplayConfigDocument legacyDefault = DefaultDisplayConfigFactory.create(catalog);
+        DisplayConfigDocument migrated = current.dashboard().equals(legacyDefault.dashboard())
+                ? new DisplayConfigDocument(2, current.version() + 1, defaultDashboard, current.monitor())
+                : migrateRecommendedCockpit(current, legacyDefault);
         if (migrated == current) {
             return current;
+        }
+        if (migrated.schemaVersion() == 2 && record.getLegacyPayloadJson() == null) {
+            record.setLegacyPayloadJson(record.getPayloadJson());
         }
         record.setPayloadJson(write(migrated));
         record.setVersion(migrated.version());
@@ -209,8 +220,7 @@ public class DisplayConfigService {
         return migrated;
     }
 
-    DisplayConfigDocument migrateRecommendedCockpit(DisplayConfigDocument doc) {
-        DisplayConfigDocument def = DefaultDisplayConfigFactory.create(catalog);
+    private DisplayConfigDocument migrateRecommendedCockpit(DisplayConfigDocument doc, DisplayConfigDocument def) {
         var factoryC = zone(def, "C");
         var factoryE = zone(def, "E");
         var factoryDiagnosis = zone(def, "diagnosis");
@@ -337,7 +347,9 @@ public class DisplayConfigService {
     }
 
     private DisplayConfigDocument persistDefault() {
-        DisplayConfigDocument def = DefaultDisplayConfigFactory.create(catalog);
+        var legacyDefault = DefaultDisplayConfigFactory.create(catalog);
+        var def = new DisplayConfigDocument(2, 1, defaultDashboard, legacyDefault.monitor());
+        validate(def);
         DisplayConfigRecord record = new DisplayConfigRecord();
         record.setId(SINGLETON_ID);
         record.setPayloadJson(write(def));
@@ -345,6 +357,14 @@ public class DisplayConfigService {
         record.setUpdatedAt(Instant.now());
         repository.save(record);
         return def;
+    }
+
+    private DisplayConfigDocument.DashboardSpec readDefaultDashboard() {
+        try (var input = new ClassPathResource(DEFAULT_DASHBOARD_RESOURCE).getInputStream()) {
+            return objectMapper.readValue(input, DisplayConfigDocument.DashboardSpec.class);
+        } catch (IOException ex) {
+            throw new IllegalStateException("cannot load default dashboard: " + DEFAULT_DASHBOARD_RESOURCE, ex);
+        }
     }
 
     private DisplayConfigDocument read(DisplayConfigRecord record) {

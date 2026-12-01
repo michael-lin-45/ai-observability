@@ -37,6 +37,16 @@ class DisplayConfigV2PersistenceTest {
     @Autowired ObjectMapper mapper;
     @Autowired EntityManager entityManager;
     @Autowired PlatformTransactionManager transactionManager;
+    @Autowired BackendMetricCatalog catalog;
+
+    private DisplayConfigDocument seedCustomizedLegacyDashboard() {
+        var previous = DefaultDisplayConfigFactory.create(catalog);
+        var zones = previous.dashboard().zones().stream()
+                .map(zone -> "A".equals(zone.id()) ? zone.withHidden(true) : zone)
+                .toList();
+        return service.save(new DisplayConfigDocument(
+                1, 0, new DisplayConfigDocument.DashboardSpec(zones), previous.monitor()));
+    }
 
     private ObjectNode upgrade(DisplayConfigDocument original) {
         ObjectNode json = mapper.valueToTree(original);
@@ -68,7 +78,7 @@ class DisplayConfigV2PersistenceTest {
     }
 
     @Test void persistsBothLanguagesAndPreservesFirstLegacySnapshotAcrossReloads() throws Exception {
-        var original = service.getOrCreate();
+        var original = seedCustomizedLegacyDashboard();
         String raw = repository.findById(1L).orElseThrow().getPayloadJson();
         var saved = service.save(mapper.treeToValue(upgrade(original), DisplayConfigDocument.class));
         entityManager.flush(); entityManager.clear();
@@ -97,9 +107,10 @@ class DisplayConfigV2PersistenceTest {
         // Exported document must pass V2 schema, bilingual, formula, and catalog validation directly.
         service.validate(imported);
 
-        // Local store starts at V1 version 1; saving raw version 84 directly must trigger optimistic version conflict.
+        // The default dashboard is identical to the export, with the local version and monitor defaults.
         DisplayConfigDocument initial = service.getOrCreate();
-        String legacySnapshot = repository.findById(1L).orElseThrow().getPayloadJson();
+        assertThat(initial.schemaVersion()).isEqualTo(2);
+        assertThat(initial.dashboard()).isEqualTo(imported.dashboard());
         assertThatThrownBy(() -> service.save(imported))
                 .isInstanceOf(DisplayConfigConflictException.class);
 
@@ -150,7 +161,7 @@ class DisplayConfigV2PersistenceTest {
                 .containsEntry("en-US", "Vector retrieval latency");
 
         assertThat(entityManager.createNativeQuery("select legacy_payload_json from display_config where id=1", String.class)
-                .getSingleResult()).isEqualTo(legacySnapshot);
+                .getSingleResult()).isNull();
         assertThat(service.getOrCreate().version()).isEqualTo(reloaded.version());
     }
 
@@ -214,7 +225,7 @@ class DisplayConfigV2PersistenceTest {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void legacyMigrationReadWaitsForAnInFlightV2SaveAndCannotOverwriteIt() throws Exception {
         var tx = new TransactionTemplate(transactionManager);
-        var original = tx.execute(status -> service.getOrCreate());
+        var original = tx.execute(status -> seedCustomizedLegacyDashboard());
         var legacy = mapper.valueToTree(original);
         var quality = (ObjectNode) legacy.at("/dashboard/zones/3");
         var cards = quality.putArray("cards");

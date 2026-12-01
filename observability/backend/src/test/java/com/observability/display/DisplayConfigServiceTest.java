@@ -45,21 +45,35 @@ class DisplayConfigServiceTest {
         assertThat(doc.dashboard().zones()).extracting(DisplayConfigDocument.ZoneSpec::id)
                 .containsExactly("diagnosis", "A", "B", "C", "D", "E");
         assertThat(cardTitles("diagnosis")).isEmpty();
-        assertThat(cardTitles("A")).containsExactly("访问用户量", "请求负载", "运行健康");
-        assertThat(cardTitles("D")).containsExactly("业务跳转转化率", "业务引导办理", "转人工");
-        assertThat(primaryExpr("D", "业务跳转转化率")).isEqualTo("BUS-012");
-        assertThat(primaryExpr("D", "业务引导办理")).isEqualTo("BUS-018");
-        assertThat(secondaryExprs("D", "业务引导办理")).containsExactly("BUS-017", "BUS-009");
-        assertThat(cardTitles("C")).containsExactly("用户反馈", "检索空结果");
-        assertThat(primaryExpr("C", "用户反馈")).isEqualTo("QLT-023");
-        assertThat(primaryExpr("C", "检索空结果")).isEqualTo("QLT-011");
-        assertThat(cardTitles("E")).containsExactly("向量检索耗时", "Rerank 耗时");
-        assertThat(cardTitles("B")).contains("单轮交互平均总Token");
-        assertThat(primaryExpr("B", "单轮交互平均总Token")).isEqualTo("RUN-024");
-        assertThat(secondaryExprs("B", "单轮交互平均总Token")).containsExactly("RUN-014");
+        assertThat(doc.schemaVersion()).isEqualTo(2);
+        assertThat(doc.version()).isEqualTo(1);
+        assertThat(primaryExpr("A", "智能体提问次数")).isEqualTo("USG-003");
+        assertThat(doc.dashboard().zones().get(5).hidden()).isTrue();
         assertThat(doc.monitor().hiddenMetricIds()).contains("QLT-003", "BUS-020");
         assertThat(doc.monitor().hiddenMetricIds()).doesNotContain("USG-001", "BUS-001");
         assertThat(stored.get()).isNotNull();
+    }
+
+    @Test
+    void upgradesTheLegacyDefaultDashboardOnceAndPreservesSavedMonitorSettings() {
+        var previous = DefaultDisplayConfigFactory.create(catalog);
+        var monitor = new DisplayConfigDocument.MonitorSpec(List.of("USG-001"));
+        var legacy = service.save(new DisplayConfigDocument(1, 0, previous.dashboard(), monitor));
+        String legacyPayload = stored.get().getPayloadJson();
+
+        var migrated = service.getOrCreate();
+        assertThat(migrated.schemaVersion()).isEqualTo(2);
+        assertThat(migrated.version()).isEqualTo(legacy.version() + 1);
+        assertThat(primaryExpr("A", "智能体提问次数")).isEqualTo("USG-003");
+        assertThat(migrated.monitor()).isEqualTo(monitor);
+        assertThat(stored.get().getLegacyPayloadJson()).isEqualTo(legacyPayload);
+        assertThat(service.getOrCreate()).isEqualTo(migrated);
+    }
+
+    @Test
+    void preservesAUserCustomizedLegacyDashboard() {
+        var customized = seedCustomizedLegacyDashboard();
+        assertThat(service.getOrCreate()).isEqualTo(customized);
     }
 
     @Test
@@ -81,7 +95,7 @@ class DisplayConfigServiceTest {
 
     @Test
     void migratesLegacySemanticQualityToRecommendedTwoCards() {
-        DisplayConfigDocument stale = service.getOrCreate();
+        DisplayConfigDocument stale = seedCustomizedLegacyDashboard();
         var oldC = new DisplayConfigDocument.ZoneSpec(
                 "C", "kpi", "语义质量", "C", "#52c41a",
                 List.of(new DisplayConfigDocument.CardSpec(
@@ -103,7 +117,7 @@ class DisplayConfigServiceTest {
 
     @Test
     void migratesLegacyDiagnosisAccuracyAndConversionCards() {
-        DisplayConfigDocument stale = service.getOrCreate();
+        DisplayConfigDocument stale = seedCustomizedLegacyDashboard();
         var oldDiagnosis = new DisplayConfigDocument.ZoneSpec(
                 "diagnosis", "diagnosis", "诊断摘要", null, "#1677ff",
                 List.of(
@@ -136,7 +150,7 @@ class DisplayConfigServiceTest {
 
     @Test
     void migratesInProgressFallbackAndGuideDiagnosisCards() {
-        DisplayConfigDocument stale = service.getOrCreate();
+        DisplayConfigDocument stale = seedCustomizedLegacyDashboard();
         var oldDiagnosis = new DisplayConfigDocument.ZoneSpec(
                 "diagnosis", "diagnosis", "诊断摘要", null, "#1677ff",
                 List.of(
@@ -168,7 +182,7 @@ class DisplayConfigServiceTest {
 
     @Test
     void clearsPersistedDiagnosisKpiCards() {
-        DisplayConfigDocument current = service.getOrCreate();
+        DisplayConfigDocument current = seedCustomizedLegacyDashboard();
         var legacyDiagnosis = new DisplayConfigDocument.ZoneSpec(
                 "diagnosis", "diagnosis", "诊断摘要", null, "#1677ff",
                 List.of(new DisplayConfigDocument.CardSpec(
@@ -189,7 +203,7 @@ class DisplayConfigServiceTest {
 
     @Test
     void migratesLegacyTokenCardToRun024() {
-        DisplayConfigDocument current = service.getOrCreate();
+        DisplayConfigDocument current = seedCustomizedLegacyDashboard();
         var zoneB = current.dashboard().zones().stream()
                 .filter(zone -> "B".equals(zone.id()))
                 .findFirst()
@@ -218,9 +232,9 @@ class DisplayConfigServiceTest {
 
     @Test
     void removesNewlyAvailableMetricsFromLegacyAutoHiddenMonitorList() {
-        DisplayConfigDocument current = service.getOrCreate();
+        DisplayConfigDocument current = seedCustomizedLegacyDashboard();
         List<String> legacyHidden = new java.util.ArrayList<>(current.monitor().hiddenMetricIds());
-        legacyHidden.addAll(List.of("QLT-023", "BUS-002", "BUS-003", "BUS-008", "RUN-024"));
+        legacyHidden.addAll(List.of("QLT-023", "BUS-002", "BUS-003", "BUS-008", "RUN-024", "REL-006"));
         Map<String, List<String>> moduleOrder = Map.of("D1", List.of("会话与留存", "访问与激活"));
         Map<String, List<String>> metricOrder = Map.of(
                 "D1::访问与激活", List.of("USG-002", "USG-001"));
@@ -239,7 +253,7 @@ class DisplayConfigServiceTest {
 
     @Test
     void migratesLegacyBusinessCardsToTheCorrelatedSearchFunnel() {
-        DisplayConfigDocument current = service.getOrCreate();
+        DisplayConfigDocument current = seedCustomizedLegacyDashboard();
         var oldD = new DisplayConfigDocument.ZoneSpec(
                 "D", "kpi", "业务效果", "D", "#d48806", List.of(
                 new DisplayConfigDocument.CardSpec(
@@ -322,19 +336,28 @@ class DisplayConfigServiceTest {
     void savePreservesHiddenZoneWithoutDroppingCards() {
         DisplayConfigDocument current = service.getOrCreate();
         List<DisplayConfigDocument.ZoneSpec> zones = current.dashboard().zones().stream()
-                .map(zone -> "E".equals(zone.id()) ? zone.withHidden(true) : zone)
+                .map(zone -> "B".equals(zone.id()) ? zone.withHidden(true) : zone)
                 .toList();
         service.save(new DisplayConfigDocument(
                 current.schemaVersion(), current.version(),
                 new DisplayConfigDocument.DashboardSpec(zones), current.monitor()));
 
         DisplayConfigDocument stored = service.getOrCreate();
-        DisplayConfigDocument.ZoneSpec hiddenE = stored.dashboard().zones().stream()
-                .filter(zone -> "E".equals(zone.id()))
+        DisplayConfigDocument.ZoneSpec hiddenB = stored.dashboard().zones().stream()
+                .filter(zone -> "B".equals(zone.id()))
                 .findFirst()
                 .orElseThrow();
-        assertThat(hiddenE.hidden()).isTrue();
-        assertThat(cardTitles("E")).containsExactly("向量检索耗时", "Rerank 耗时");
+        assertThat(hiddenB.hidden()).isTrue();
+        assertThat(hiddenB.cards()).isEqualTo(current.dashboard().zones().get(2).cards());
+    }
+
+    private DisplayConfigDocument seedCustomizedLegacyDashboard() {
+        var previous = DefaultDisplayConfigFactory.create(catalog);
+        var zones = previous.dashboard().zones().stream()
+                .map(zone -> "A".equals(zone.id()) ? zone.withHidden(true) : zone)
+                .toList();
+        return service.save(new DisplayConfigDocument(
+                1, 0, new DisplayConfigDocument.DashboardSpec(zones), previous.monitor()));
     }
 
     @Test

@@ -2,6 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import DisplayConfigPage from '../DisplayConfigPage';
+import exportedConfig from '../../../../../../test/observability/fixtures/display-config/display-config-v84-1795883242993.json';
 
 // 判定依据（2026-11-05 实测）：本文件单跑 8/8，最慢用例 2.98–4.26s，
 // 全量并发（56 文件共 445 用例）时同文件总耗时被放大到 71.8s（均摊 8.97s/用例），
@@ -117,6 +118,42 @@ test('failed version save retains edited aliases and the original context is unt
   expect(await screen.findByText('配置已被他人修改。草稿已保留，请导出草稿后刷新并重新核对。')).toBeTruthy();
   expect(screen.getByTestId('card-title-visitors')).toHaveTextContent('未保存中文');
   expect(mocks.current.dashboard.zones[1].cards[0].primary.alias['zh-CN']).toBe('自定义访客');
+});
+
+test('restores a v84 JSON export to the draft and saves it with the current server version', async () => {
+  const metricIds = new Set(JSON.stringify(exportedConfig.dashboard).match(/[A-Z]{2,8}-\d{3}/g));
+  catalog.forEach(({ metricId }) => metricIds.delete(metricId));
+  mocks.fetchMetricCatalog.mockResolvedValue({ metrics: catalog.concat(
+    [...metricIds].map((metricId) => ({ metricId, dimension: 'D1', subDimension: '互动' })),
+  ) });
+  render(<DisplayConfigPage />);
+  const restore = await screen.findByRole('button', { name: '从 JSON 还原' });
+  const input = screen.getByLabelText('展示配置 JSON 文件');
+  const openPicker = vi.spyOn(input, 'click');
+  fireEvent.click(restore);
+  expect(openPicker).toHaveBeenCalledOnce();
+  fireEvent.change(input, { target: { files: [{ text: async () => JSON.stringify(exportedConfig) }] } });
+
+  expect(await screen.findByTestId('card-title-a-dau')).toHaveTextContent('智能体提问次数');
+  expect(mocks.save).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '保存并生效' }));
+  await waitFor(() => expect(mocks.save).toHaveBeenCalledWith({ ...exportedConfig, version: 4 }));
+});
+
+test('rejects malformed JSON data without replacing the draft and can reset it to the saved configuration', async () => {
+  render(<DisplayConfigPage />);
+  fireEvent.click(await screen.findByTestId('edit-card-visitors'));
+  fireEvent.change(screen.getByTestId('primary-alias-zh'), { target: { value: '未保存中文' } });
+  fireEvent.click(screen.getByTestId('card-apply'));
+  fireEvent.change(screen.getByLabelText('展示配置 JSON 文件'), {
+    target: { files: [{ text: async () => JSON.stringify({ ...exportedConfig, monitor: {} }) }] },
+  });
+  expect(await screen.findByText('无法读取展示配置。请选择从本页面导出的 JSON 文件。')).toBeTruthy();
+  expect(screen.getByTestId('card-title-visitors')).toHaveTextContent('未保存中文');
+
+  fireEvent.click(screen.getByRole('button', { name: '撤销草稿修改' }));
+  expect(screen.getByTestId('card-title-visitors')).toHaveTextContent('自定义访客');
+  expect(mocks.save).not.toHaveBeenCalled();
 });
 
 test('card deletion requires confirmation and cancel preserves the exact card', async () => {
