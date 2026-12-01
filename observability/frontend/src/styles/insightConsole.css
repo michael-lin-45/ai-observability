@@ -1102,6 +1102,91 @@
   font-weight: 600;
 }
 
+.ix-perf-dimension {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+}
+
+.ix-perf-dimension.ix-subtab--active { border-bottom-color: var(--ix-blue); }
+
+.ix-perf-model {
+  display: grid;
+  gap: 10px;
+}
+
+.ix-perf-model p { margin: 0; }
+
+.ix-perf-model__filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--ix-text-2);
+  font-size: 12px;
+}
+
+.ix-perf-model__filter select {
+  max-width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--ix-line-2);
+  border-radius: 6px;
+  background: white;
+  color: var(--ix-text);
+}
+
+.ix-perf-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ix-perf-metric {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--ix-line-2);
+  border-radius: 8px;
+  background: var(--ix-bg);
+}
+
+.ix-perf-metric__title,
+.ix-perf-metric__reading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--ix-text-2);
+  font-size: 12px;
+}
+
+.ix-perf-metric__title strong,
+.ix-perf-metric__reading strong { color: var(--ix-text); }
+
+.ix-perf-metric__reading strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ix-perf-metric__point + .ix-perf-metric__point {
+  padding-top: 8px;
+  border-top: 1px solid var(--ix-line-2);
+}
+
+.ix-perf-metric__scope { overflow-wrap: anywhere; }
+
+.ix-perf-metric__link {
+  justify-self: start;
+  color: var(--ix-blue-fg);
+  font-size: 12px;
+}
+
+@media (max-width: 760px) {
+  .ix-perf-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* 图/表上方的小标题：它是「这一块画的是什么」，不是分区标题 ⇒ 比 `.ix-section__title` 低一档 */
 .ix-subhead {
   font-size: 11px;

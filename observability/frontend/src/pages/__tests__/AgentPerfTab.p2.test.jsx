@@ -35,6 +35,7 @@ vi.mock('../../api/client', async (importOriginal) => {
 import AgentPerfTab from '../AgentPerfTab';
 // eslint-disable-next-line import/first
 import { InsightSnapshotProvider } from '../../context/InsightSnapshotContext';
+import { AuthContext } from '../../security/AuthContext';
 
 const SNAP_ID = 'snap-2026-09-14.8-aiins-rules-2026-09-17.2-24h-1789633200';
 
@@ -308,6 +309,79 @@ test('切到 LLM 维度后只收带 model 的行', async () => {
   expect(screen.getByTestId('perf-table-llm').getAttribute('data-column')).toBe('model');
   expect(within(screen.getByTestId('perf-table-llm')).getAllByText(/qwen3-14b/).length).toBeGreaterThan(0);
   expect(screen.getByTestId('perf-unsliced-llm').getAttribute('data-count')).toBe('5');
+});
+
+test('模型下钻按模型过滤明细，各指标保留其切片、统计量、时间与样本', async () => {
+  const payload = perfSlice();
+  const ttft = metricRow({
+    metricId: 'RUN-004', value: 250, queryStatus: 'FRESH', sampleSize: 32,
+    scope: { model: 'model-a', system_key: 'system-a' }, latestPointAt: '2026-09-17T16:00:00Z',
+  });
+  const duration = metricRow({
+    metricId: 'RUN-005', statistic: 'LAST_VALUE', value: 800, sampleSize: 8,
+    scope: { model: 'model-a', system_key: 'system-a' }, latestPointAt: '2026-09-17T15:55:00Z',
+  });
+  payload.sliceMetrics = [
+    ttft, duration,
+    { ...ttft, value: 360, scope: { model: 'model-a', system_key: 'system-b' } },
+    { ...ttft, value: 999, scope: { model: 'model-b' } },
+    { ...duration, value: 777, scope: {} },
+    { ...duration, scope: { model: ' ' } },
+  ];
+  mocks.fetchInsightTab.mockResolvedValue(payload);
+  renderTab();
+  await waitSettled();
+  const dimension = screen.getByRole('button', { name: 'LLM 维度' });
+  fireEvent.click(dimension);
+  expect(dimension).toHaveAttribute('aria-pressed', 'true');
+  const models = screen.getByRole('combobox', { name: '按模型筛选' });
+  expect(within(models).getAllByRole('option').map((option) => option.value)).toEqual(['', 'model-a', 'model-b']);
+  const table = screen.getByTestId('perf-table-llm');
+  expect(table).toHaveAttribute('data-row-count', '4');
+
+  fireEvent.change(models, { target: { value: 'model-a' } });
+  expect(table).toHaveAttribute('data-row-count', '3');
+  const firstChunk = screen.getByTestId('perf-model-RUN-004');
+  expect(firstChunk).toHaveTextContent('250 msP95 · 5m');
+  expect(firstChunk).toHaveTextContent('360 msP95 · 5m');
+  expect(firstChunk).toHaveTextContent('system_key=system-b');
+  expect(firstChunk).toHaveTextContent('样本 32');
+  expect(firstChunk).toHaveTextContent('2026-09-17T16:00:00Z');
+  const call = screen.getByTestId('perf-model-RUN-005');
+  expect(call).toHaveTextContent('800 msLAST_VALUE · 5m');
+  expect(call).toHaveTextContent('历史参考');
+  expect(call).toHaveTextContent('样本 8');
+  expect(call).toHaveTextContent('2026-09-17T15:55:00Z');
+  expect(within(call).getByRole('link')).toHaveAttribute('href', '/catalog?metricId=RUN-005');
+
+  fireEvent.change(models, { target: { value: 'model-b' } });
+  expect(table).toHaveAttribute('data-row-count', '1');
+  expect(firstChunk).toHaveTextContent('999 ms');
+  expect(call).toHaveTextContent('本窗没有该模型的指标切片');
+  expect(call).not.toHaveTextContent('777');
+  expect(within(call).queryByRole('link')).toBeNull();
+
+  fireEvent.change(models, { target: { value: '' } });
+  expect(table).toHaveAttribute('data-row-count', '4');
+  expect(screen.queryByTestId('perf-model-RUN-004')).toBeNull();
+  expect(mocks.fetchInsightTab).toHaveBeenCalledTimes(1);
+});
+
+test('洞察只读账号没有指标全景权限时，仍可看模型证据且不显示全景链接', async () => {
+  render(
+    <AuthContext.Provider value={{ hasPermission: (permission) => permission === 'OBS_INSIGHT_READ' }}>
+      <InsightSnapshotProvider range="24h">
+        <AgentPerfTab />
+      </InsightSnapshotProvider>
+    </AuthContext.Provider>
+  );
+  await waitSettled();
+  fireEvent.click(screen.getByRole('button', { name: 'LLM 维度' }));
+  fireEvent.change(screen.getByRole('combobox', { name: '按模型筛选' }), { target: { value: 'qwen3-14b' } });
+  const evidence = screen.getByTestId('perf-model-RUN-004');
+  expect(evidence).toHaveTextContent('历史参考');
+  expect(evidence).toHaveTextContent('观测时刻未知');
+  expect(within(evidence).queryByRole('link')).toBeNull();
 });
 
 test('缺少可合并分布合同时，两张分布图显式等待，不得伪造 P25/P75', async () => {
