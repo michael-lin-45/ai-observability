@@ -101,7 +101,10 @@ class DisplayConfigControllerV2IntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn().getResponse().getContentAsString();
-        int currentVersion = mapper.readTree(initialBody).at("/data/version").asInt();
+        JsonNode initial = mapper.readTree(initialBody).path("data");
+        assertThat(initial.path("schemaVersion").asInt()).isEqualTo(2);
+        assertThat(initial.path("dashboard")).isEqualTo(mapper.readTree(exportedRaw).path("dashboard"));
+        int currentVersion = initial.path("version").asInt();
 
         // Read-only user cannot write even with valid CSRF.
         http.perform(put("/api/v1/display-config")

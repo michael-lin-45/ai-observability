@@ -1,7 +1,7 @@
 import { metricDisplayName, dimensionLabel, subDimensionLabel } from '../../i18n/metricPresentation';
 import { getActiveLocale } from '../../i18n/locale';
 import { useI18n } from '../../i18n/I18nProvider';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Button from 'antd/es/button';
 import Input from 'antd/es/input';
 import Tabs from 'antd/es/tabs';
@@ -14,7 +14,7 @@ import PermissionGate from '../../components/PermissionGate';
 import { useAuth } from '../../security/AuthContext';
 import { phrase } from '../../i18n/phrases';
 import DashboardConfigEditor from './DashboardConfigEditor';
-import { prepareDisplayDraft, validateDisplayDraft } from './displayConfigModel';
+import { importDisplayDraft, prepareDisplayDraft, validateDisplayDraft } from './displayConfigModel';
 import { configCopy as c, configError } from './configCopy';
 import {
   buildOrderedMonitorTree,
@@ -41,6 +41,8 @@ export default function DisplayConfigPage() {
   const [tab, setTab] = useState('dashboard');
   const [catalog, setCatalog] = useState([]);
   const [saving, setSaving] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const configFile = useRef(null);
   const [catalogError, setCatalogError] = useState('');
   const [q, setQ] = useState('');
   const [dimFilter, setDimFilter] = useState('all');
@@ -119,6 +121,31 @@ export default function DisplayConfigPage() {
     setDraft({ ...draft, monitor });
   };
 
+  const onImport = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setImporting(true);
+    try {
+      const imported = importDisplayDraft(await file.text(), config.version);
+      setDraft(imported);
+      messageApi.success(c(
+        '已从 JSON 还原草稿。请核对预览后点击“保存并生效”。',
+        'Draft restored from JSON. Review the preview, then save and apply.',
+      ));
+    } catch {
+      messageApi.error(c('无法读取展示配置。请选择从本页面导出的 JSON 文件。', 'Could not read the display configuration. Choose a JSON file exported from this page.'));
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const onRestoreSaved = () => {
+    setDraft(prepareDisplayDraft(config));
+    messageApi.success(c('草稿已恢复为当前保存的配置。', 'Draft reset to the saved configuration.'));
+  };
+
   const onSave = async () => {
     setSaving(true);
     try {
@@ -161,9 +188,23 @@ export default function DisplayConfigPage() {
         <div style={{ flex: 1 }} />
         <Button onClick={() => downloadConfig(config)}>{c('导出已保存配置', 'Export saved configuration')}</Button>
         <Button onClick={() => downloadConfig(draft)}>{c('导出草稿', 'Export draft')}</Button>
-        <Button onClick={() => config && setDraft(prepareDisplayDraft(config))}>{phrase('还原')}</Button>
+        <Button disabled={saving || importing} onClick={onRestoreSaved}>{c('撤销草稿修改', 'Reset draft')}</Button>
+        <input
+          ref={configFile}
+          type="file"
+          accept=".json,application/json"
+          aria-label={c('展示配置 JSON 文件', 'Display configuration JSON file')}
+          hidden
+          disabled={!canWrite || saving || importing}
+          onChange={onImport}
+        />
         <PermissionGate allowed={canWrite} code={DISPLAY_CONFIG_WRITE_PERMISSION}>
-          <Button type="primary" style={{ color: '#fff' }} loading={saving} onClick={onSave}>{phrase('保存并生效')}</Button>
+          <Button disabled={saving} loading={importing} onClick={() => configFile.current.click()}>
+            {c('从 JSON 还原', 'Restore from JSON')}
+          </Button>
+        </PermissionGate>
+        <PermissionGate allowed={canWrite} code={DISPLAY_CONFIG_WRITE_PERMISSION}>
+          <Button type="primary" style={{ color: '#fff' }} disabled={importing} loading={saving} onClick={onSave}>{phrase('保存并生效')}</Button>
         </PermissionGate>
       </div>
       {catalogError && <div className="mc-page-error" role="alert"><p>{c('指标目录加载失败，请重试。', 'Metric catalog could not be loaded. Please retry.')}</p><Button onClick={loadCatalog}>{c('重试', 'Retry')}</Button></div>}

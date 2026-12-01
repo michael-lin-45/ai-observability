@@ -66,6 +66,30 @@ export function prepareDisplayDraft(config) {
   return next;
 }
 
+const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isNonEmptyString = (value) => typeof value === 'string' && value.trim() !== '';
+const isStringList = (value) => Array.isArray(value) && value.every(isNonEmptyString);
+const isOrderMap = (value) => value == null || (isRecord(value) && Object.values(value).every(isStringList));
+const isNameMap = (value) => value == null || (isRecord(value)
+  && LANGUAGES.every((locale) => typeof value[locale] === 'string'));
+const isSlot = (slot) => isRecord(slot) && typeof slot.expr === 'string' && isNameMap(slot.alias);
+
+export function importDisplayDraft(json, currentVersion) {
+  const config = JSON.parse(json);
+  const zones = config?.dashboard?.zones;
+  const monitor = config?.monitor;
+  if (![1, 2].includes(config?.schemaVersion) || !Array.isArray(zones)
+    || !zones.every((zone) => isNonEmptyString(zone?.id) && isNameMap(zone.nameI18n)
+      && Array.isArray(zone.cards) && zone.cards.every((card) => isNonEmptyString(card?.id)
+        && isSlot(card.primary) && Array.isArray(card.secondary) && card.secondary.every(isSlot)))
+    || !isStringList(monitor?.hiddenMetricIds)
+    || !isOrderMap(monitor.moduleOrderByDimension) || !isOrderMap(monitor.metricOrderByModule)) {
+    throw new Error('Invalid display configuration');
+  }
+  // The export's version belongs to its original database. Use this editor's saved version for optimistic locking.
+  return prepareDisplayDraft({ ...config, version: currentVersion });
+}
+
 export function hasNamingConflict(card) {
   return card?.legacyNamingResolved !== true && Boolean(text(card?.title) && text(card?.primary?.label)
     && text(card.title) !== text(card.primary.label));
