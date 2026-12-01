@@ -2,10 +2,10 @@ import React from 'react';
 import Alert from 'antd/es/alert';
 import Button from 'antd/es/button';
 import { useInsightSnapshot } from '../context/InsightSnapshotContext';
-import PermissionGate from './PermissionGate';
 import { useAuth } from '../security/AuthContext';
 import { Chip, ChipRow, Footnote, Stat, Verdict } from './insightPresentation';
 import { phrase } from '../i18n/phrases';
+import { formatCalendarDateTime } from '../utils/time';
 import '../styles/insightConsole.css';
 
 /**
@@ -56,13 +56,51 @@ export function formatObservedAge(seconds) {
   return `${(seconds / 86400).toFixed(1)} 天前`;
 }
 
-/** 这里的「重试」会先 POST /ai/insights/v2/refresh 重算快照 ⇒ 写侧动作（后端判 OBS_INSIGHT_ACTION）。 */
-const INSIGHT_ACTION_PERMISSION = 'OBS_INSIGHT_ACTION';
+const ACCESS_MESSAGES = {
+  unauthenticated: { title: '登录已失效', description: '请重新登录后读取洞察快照。' },
+  forbidden: { title: '洞察快照访问被拒绝', description: '请核对当前账号的洞察读取权限和所选系统范围。' },
+  scope: { title: '所选系统范围无法读取', description: null },
+  'scope-pending': { title: '系统范围尚未就绪', description: null },
+};
+
+function InsightWindowStatus({ window, loading, reload }) {
+  const fromText = formatCalendarDateTime(window?.from);
+  const toText = formatCalendarDateTime(window?.to);
+  const to = Date.parse(window?.to);
+  const stepMinutes = typeof window?.step === 'string' && /^(\d+)m$/.exec(window.step);
+  const minutes = stepMinutes ? Number(stepMinutes[1]) : 0;
+  const next = minutes > 0 ? new Date(to + minutes * 60_000) : null;
+  const nextText = formatCalendarDateTime(next);
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'start', gap: '6px 12px', justifyContent: 'space-between' }}>
+      <div data-testid="insight-window">
+        {fromText && toText ? (
+          <>
+            <div>
+              <strong>已闭合查询窗口</strong>{' '}
+              <time dateTime={window.from}>{fromText}</time>
+              {' 至 '}<time dateTime={window.to}>{toText}</time>
+              {'（北京时间）'}
+            </div>
+            {nextText && (
+              <div className="ix-note">
+                每 {minutes} 分钟闭合一个时间桶。截止之后的新样本，最早可在{' '}
+                <time dateTime={next.toISOString()}>{nextText}</time>
+                {' 闭合后重新读取。顶部切换周期可查看更早或更近的已闭合数据。'}
+              </div>
+            )}
+          </>
+        ) : <span className="ix-note">快照未返回查询窗口起止时间。</span>}
+      </div>
+      <Button size="small" onClick={reload} loading={loading}>重新读取快照</Button>
+    </div>
+  );
+}
 
 const InsightReadinessBar = () => {
   const { hasPermission } = useAuth();
-  const canAct = hasPermission(INSIGHT_ACTION_PERMISSION);
-  const { loading, error, notices, dataReadiness, coverage, catalogVersion, ruleVersion, snapshotId, refresh } =
+  const canRecompute = hasPermission('OBS_INSIGHT_ACTION');
+  const { loading, error, errorKind, notices, dataReadiness, coverage, catalogVersion, ruleVersion, snapshotId, window, reload, refresh } =
     useInsightSnapshot();
 
   // ① LOADING：只报"加载中"，绝不显示会被误读的数字（I-16）
@@ -87,21 +125,21 @@ const InsightReadinessBar = () => {
   // ② ERROR：加载失败要说清是"没拿到数"，不是"确实没有数"
   //    ★ 状态合同：失败用独立的 `error`，**不得归入 `none`**（那会被读成"确实判不了"）。
   if (error && !dataReadiness) {
+    const accessMessage = ACCESS_MESSAGES[errorKind];
     return (
       <div className="ix-scope" data-loading="0" data-testid="insight-readiness" data-verdict="error">
         <Alert
           type="error"
           showIcon
           style={{ borderRadius: 8 }}
-          message="统一快照加载失败"
-          description={<span>{error}　—　此为「没拿到数」，不代表「确实没有数」。</span>}
-          action={
-            <PermissionGate allowed={canAct} code={INSIGHT_ACTION_PERMISSION}>
-              <Button size="small" onClick={() => refresh()}>
-                重试
-              </Button>
-            </PermissionGate>
-          }
+          message={accessMessage?.title || '统一快照加载失败'}
+          description={accessMessage ? accessMessage.description || error : `${error}。没拿到数，请重新读取快照。`}
+          action={!accessMessage && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              <Button size="small" onClick={reload}>重新读取快照</Button>
+              {canRecompute && <Button size="small" onClick={refresh}>重算快照</Button>}
+            </div>
+          )}
         />
       </div>
     );
@@ -151,7 +189,7 @@ const InsightReadinessBar = () => {
   const verdictSub = noCurrentJudgement
     ? `有值 ${withValue} 项${staleClause}`
     : noObservation
-      ? '该窗口内没有任何受治理观测点'
+      ? '已闭合窗口内暂无可用观测值'
       : '已按目录阈值完成自动判定';
 
   /**
@@ -170,6 +208,7 @@ const InsightReadinessBar = () => {
       data-verdict={ruleDefined > 0 ? 'auto' : 'none'}
       data-snapshot-id={snapshotId || ''}
     >
+      <InsightWindowStatus window={window} loading={loading} reload={reload} />
       <Verdict tone={tone} title={verdictTitle} sub={verdictSub} testId="readiness-verdict" />
 
       {/* ② 四个指标格。数值的只读挂点（`-num`）是 E2E 精确比对点，**不得改名或合并**。 */}
@@ -216,8 +255,10 @@ const InsightReadinessBar = () => {
             <Chip tone="plain" v={<>采集更新时间 <b>{ageText || '未知'}</b></>} title="最新源级更新时间距现在多久；不是最近观测桶时间" />
           </ChipRow>
           <div style={{ fontSize: 12, color: 'var(--ix-text-2)' }}>
-            本页按设计<strong>不生成当前告警或健康结论</strong>，仅供历史参考。
-            未形成判定：采集更新时间 {ageText || '未知'}；先核对新鲜度门限与样本门，再排查产出链路（metric_fact / 录制规则）。
+            {stale > 0 && (
+              <>超过新鲜度门限的观测仅供历史参考，扩大周期也不生成当前告警或健康结论。获取新的观测点后再重新读取。</>
+            )}
+            {' '}采集更新时间 {ageText || '未知'}。可在数据待办查看新鲜度、样本门及采集来源。
           </div>
         </div>
       ) : null}
