@@ -55,8 +55,117 @@ public class BusinessEventService {
 
     @Transactional
     public boolean ingestScopedPageView(BusinessEventIngestRequest req) {
+        req.setSource("demo-page-visit");
         return ingest(req, req.getSystemKey(), req.getProducer());
     }
+
+    @Transactional
+    public boolean ingestScopedQuestion(BusinessEventIngestRequest req) {
+        if (!matchesCurrentDemoVisit(req)) throw new UnattributedDemoTurn();
+        req.setEventId(turnEventId("question", req));
+        req.setSource("demo-accepted-turn");
+        boolean inserted = ingest(req, req.getSystemKey(), req.getProducer());
+        if (inserted) {
+            recordDemoSessionEvent(req, "mbank_session_start");
+            recordDemoSuggestionClick(req);
+        }
+        return inserted;
+    }
+
+    private boolean matchesCurrentDemoVisit(BusinessEventIngestRequest req) {
+        return repository
+                .findFirstByEventTypeAndSourceAndSystemKeyAndProducerAndSessionIdAndCreatedAtLessThanEqualOrderByCreatedAtDescIdDesc(
+                        "mbank_page_view", "demo-page-visit",
+                        req.getSystemKey(), req.getProducer(), req.getSessionId(), Instant.now())
+                .map(BusinessEvent::getUserId).filter(req.getUserId()::equals).isPresent();
+    }
+
+    @Transactional
+    public boolean ingestScopedSuggestionImpression(BusinessEventIngestRequest req) {
+        if (!matchesCurrentDemoVisit(req)) throw new UnattributedDemoTurn();
+        req.setEventId("suggestion-impression-" + req.getExposureId());
+        req.setSource("demo-suggestion-visibility");
+        return ingest(req, req.getSystemKey(), req.getProducer());
+    }
+
+    @Transactional
+    public boolean ingestScopedSessionInterruption(BusinessEventIngestRequest req) {
+        if (!matchesCurrentDemoVisit(req)) throw new UnattributedDemoTurn();
+        var admitted = repository
+                .findFirstByEventTypeAndSourceAndSystemKeyAndProducerAndSessionIdAndCreatedAtLessThanEqualOrderByCreatedAtDescIdDesc(
+                        "mbank_question_submit", "demo-accepted-turn", req.getSystemKey(), req.getProducer(),
+                        req.getSessionId(), Instant.now())
+                .filter(event -> req.getUserId().equals(event.getUserId()))
+                .filter(event -> event.getCreatedAt().isAfter(Instant.now().minusSeconds(300)))
+                .orElseThrow(UnattributedDemoTurn::new);
+        req.setTurnId(admitted.getTurnId());
+        req.setEventId(turnEventId("session-interrupted", req));
+        req.setSource("demo-client-interruption");
+        req.setResult("cancelled");
+        return ingest(req, req.getSystemKey(), req.getProducer());
+    }
+
+    private void recordDemoSuggestionClick(BusinessEventIngestRequest turn) {
+        if (turn.getExposureId() == null || turn.getSuggestionId() == null
+                || !turn.getExposureId().matches("[A-Za-z0-9_-]{1,80}")) return;
+        repository.findByEventId(turn.getSystemKey() + ":suggestion-impression-" + turn.getExposureId())
+                .filter(event -> "demo-suggestion-visibility".equals(event.getSource()))
+                .filter(event -> turn.getProducer().equals(event.getProducer())
+                        && turn.getSessionId().equals(event.getSessionId())
+                        && turn.getUserId().equals(event.getUserId())
+                        && turn.getSuggestionId().equals(event.getSuggestionId()))
+                .filter(event -> event.getCreatedAt().isAfter(Instant.now().minusSeconds(300)))
+                .ifPresent(exposure -> {
+                    var click = new BusinessEventIngestRequest();
+                    click.setEventId(turnEventId("suggestion-click", turn));
+                    click.setEventType("mbank_suggestion_click");
+                    click.setSessionId(turn.getSessionId());
+                    click.setUserId(turn.getUserId());
+                    click.setSource("demo-suggestion-accepted-turn");
+                    click.setTurnId(turn.getTurnId());
+                    click.setPage(exposure.getPage());
+                    click.setChannel(turn.getChannel());
+                    click.setSuggestionId(exposure.getSuggestionId());
+                    click.setExposureId(exposure.getExposureId());
+                    ingest(click, turn.getSystemKey(), turn.getProducer());
+                });
+    }
+
+    @Transactional
+    public boolean ingestScopedOutcome(BusinessEventIngestRequest req) {
+        boolean accepted = repository.findByEventId(req.getSystemKey() + ":" + turnEventId("question", req))
+                .filter(event -> "demo-accepted-turn".equals(event.getSource()))
+                .filter(event -> req.getProducer().equals(event.getProducer()))
+                .map(BusinessEvent::getUserId).filter(req.getUserId()::equals).isPresent();
+        if (!accepted) throw new UnattributedDemoTurn();
+        req.setEventId(turnEventId("outcome", req));
+        req.setSource("demo-terminal-turn");
+        boolean inserted = ingest(req, req.getSystemKey(), req.getProducer());
+        if (inserted && ("completed".equals(req.getResult()) || "chitchat".equals(req.getResult()))) {
+            recordDemoSessionEvent(req, "mbank_session_complete");
+        }
+        return inserted;
+    }
+
+    private void recordDemoSessionEvent(BusinessEventIngestRequest turn, String type) {
+        var session = new BusinessEventIngestRequest();
+        boolean complete = "mbank_session_complete".equals(type);
+        session.setEventId(complete ? turnEventId(type, turn) : type + "-" + turn.getSessionId());
+        session.setEventType(type);
+        session.setSessionId(turn.getSessionId());
+        if (complete) session.setTurnId(turn.getTurnId());
+        session.setUserId(turn.getUserId());
+        session.setChannel(turn.getChannel());
+        session.setSource(turn.getSource());
+        ingest(session, turn.getSystemKey(), turn.getProducer());
+    }
+
+    private static String turnEventId(String prefix, BusinessEventIngestRequest req) {
+        var turn = req.getSessionId() + "\0" + req.getTurnId();
+        return prefix + "-" + java.util.UUID.nameUUIDFromBytes(turn.getBytes(StandardCharsets.UTF_8));
+    }
+
+    public static final class UnattributedDemoTurn extends RuntimeException { }
 
     private boolean ingest(BusinessEventIngestRequest req, String system, String producer) {
         String eventId = system == null ? normalize(req.getEventId()) : system + ":" + req.getEventId();

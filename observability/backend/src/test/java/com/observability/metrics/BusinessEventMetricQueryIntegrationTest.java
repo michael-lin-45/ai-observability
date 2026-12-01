@@ -214,6 +214,106 @@ class BusinessEventMetricQueryIntegrationTest {
         assertThat(repository.count()).isEqualTo(5);
     }
 
+    @Test
+    void admittedQuestionsJoinTheCorrectVisitAndDoNotDoubleCountUsG003() {
+        String system = "mbank-demo";
+        var owner = Map.entry(system, "mobile-ai-bank-agent");
+        var catalog = new BackendMetricCatalog();
+        var sql = new SqlMetricQueryAdapter(repository, new ObjectMapper(), Clock.systemUTC(),
+                Duration.ofMinutes(10), catalog);
+        var service = new BusinessEventService(events, new BusinessEventMetricProjector(sql, catalog));
+        service.ingestScopedPageView(pageVisit(owner, "visit-one", "user_042", "chat"));
+        var other = pageVisit(owner, "visit-two", "user_817", "chat");
+        other.setSessionId("other-session");
+        service.ingestScopedPageView(other);
+
+        var question = pageVisit(owner, "question", "user_042", "chat");
+        question.setEventType("mbank_question_submit");
+        question.setTurnId("turn-a");
+        assertThat(service.ingestScopedQuestion(question)).isTrue();
+        assertThat(service.ingestScopedQuestion(question)).isFalse();
+        question.setTurnId("turn-b");
+        assertThat(service.ingestScopedQuestion(question)).isTrue();
+        question.setUserId("user_817");
+        question.setTurnId("turn-other-user");
+        assertThatThrownBy(() -> service.ingestScopedQuestion(question))
+                .isInstanceOf(BusinessEventService.UnattributedDemoTurn.class);
+        question.setEventType("mbank_turn_outcome");
+        question.setResult("completed");
+        assertThatThrownBy(() -> service.ingestScopedOutcome(question))
+                .isInstanceOf(BusinessEventService.UnattributedDemoTurn.class);
+        question.setUserId("user_042");
+        question.setTurnId("turn-a");
+        assertThat(service.ingestScopedOutcome(question)).isTrue();
+        assertThat(service.ingestScopedOutcome(question)).isFalse();
+        question.setTurnId("turn-b");
+        question.setResult("fallback");
+        question.setOutcomeReason("OUT_OF_SCOPE");
+        assertThat(service.ingestScopedOutcome(question)).isTrue();
+
+        Instant to = Instant.now().plusSeconds(1);
+        for (var expected : Map.of("USG-006", 0.5, "USG-017", 2.0, "USG-014", 1.0,
+                "BUS-002", 1.0, "BUS-003", 0.5, "QLT-027", 0.5).entrySet()) {
+            var query = catalog.governQuery(expected.getKey(), null, to.minusSeconds(300), to, "5m", Map.of())
+                    .withSystemKey(system).withGrantedSystemKeys(List.of(system));
+            var result = BusinessEventFunnelQuery.evaluate(query, events.findAll(), to, Duration.ofMinutes(10));
+            assertThat(result.points()).last().extracting(MetricPoint::value).isEqualTo(expected.getValue());
+        }
+        assertThat(repository.count()).isEqualTo(2);
+        assertThat(events.count()).isEqualTo(8);
+    }
+
+    @Test
+    void visibleSuggestionAndClientStopRequireAnAttributedSession() {
+        String system = "mobile-bank-jiuwen-java";
+        var owner = Map.entry(system, "mobile-bank-jiuwen-java-workflow");
+        var catalog = new BackendMetricCatalog();
+        var sql = new SqlMetricQueryAdapter(repository, new ObjectMapper(), Clock.systemUTC(),
+                Duration.ofMinutes(10), catalog);
+        var service = new BusinessEventService(events, new BusinessEventMetricProjector(sql, catalog));
+        service.ingestScopedPageView(pageVisit(owner, "visit", "user_042", "chat"));
+        var stopped = pageVisit(owner, "interrupt", "user_042", "chat");
+        stopped.setEventType("mbank_session_interrupted");
+        assertThatThrownBy(() -> service.ingestScopedSessionInterruption(stopped))
+                .isInstanceOf(BusinessEventService.UnattributedDemoTurn.class);
+
+        var impression = pageVisit(owner, "impression", "user_042", "chat");
+        impression.setEventType("mbank_suggestion_impression");
+        impression.setExposureId("exposure-a");
+        impression.setSuggestionId("prompt-home-0");
+        assertThat(service.ingestScopedSuggestionImpression(impression)).isTrue();
+        assertThat(service.ingestScopedSuggestionImpression(impression)).isFalse();
+
+        var question = pageVisit(owner, "question", "user_042", "chat");
+        question.setEventType("mbank_question_submit");
+        question.setTurnId("turn-a");
+        question.setExposureId("exposure-a");
+        question.setSuggestionId("prompt-home-0");
+        assertThat(service.ingestScopedQuestion(question)).isTrue();
+        assertThat(service.ingestScopedQuestion(question)).isFalse();
+        question.setTurnId("turn-b");
+        question.setSuggestionId("prompt-home-1");
+        assertThat(service.ingestScopedQuestion(question)).isTrue();
+
+        stopped.setUserId("user_111");
+        assertThatThrownBy(() -> service.ingestScopedSessionInterruption(stopped))
+                .isInstanceOf(BusinessEventService.UnattributedDemoTurn.class);
+        stopped.setUserId("user_042");
+        assertThat(service.ingestScopedSessionInterruption(stopped)).isTrue();
+        assertThat(service.ingestScopedSessionInterruption(stopped)).isFalse();
+        question.setEventType("mbank_turn_outcome");
+        question.setResult("completed");
+        assertThat(service.ingestScopedOutcome(question)).isTrue();
+
+        Instant to = Instant.now().plusSeconds(1);
+        for (var expected : Map.of("BUS-007", 1.0, "BUS-008", 1.0, "USG-014", 0.0, "USG-015", 1.0).entrySet()) {
+            var query = catalog.governQuery(expected.getKey(), null, to.minusSeconds(300), to, "5m", Map.of())
+                    .withSystemKey(system).withGrantedSystemKeys(List.of(system));
+            var result = BusinessEventFunnelQuery.evaluate(query, events.findAll(), to, Duration.ofMinutes(10));
+            assertThat(result.points()).last().extracting(MetricPoint::value).isEqualTo(expected.getValue());
+        }
+    }
+
     private static BusinessEventIngestRequest pageVisit(Map.Entry<String, String> owner,
             String id, String user, String page) {
         var event = new BusinessEventIngestRequest();

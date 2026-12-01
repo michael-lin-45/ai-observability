@@ -41,8 +41,8 @@ public final class BusinessEventFunnelQuery {
      * would double count UVs and make period ratios depend on the last bucket.
      */
     private static final Set<String> SELECTED_PERIOD_METRICS = Set.of(
-            "USG-001", "USG-008", "USG-011", "USG-016", "USG-017",
-            "BUS-009", "BUS-018");
+            "USG-001", "USG-006", "USG-008", "USG-011", "USG-014", "USG-015", "USG-016", "USG-017",
+            "BUS-003", "BUS-008", "BUS-009", "BUS-018", "QLT-027");
 
     private static final Duration BUSINESS_ATTRIBUTION_WINDOW = Duration.ofHours(24);
     private static final Set<String> REFUSAL_REASONS = Set.of(
@@ -382,7 +382,7 @@ public final class BusinessEventFunnelQuery {
         if (started.isEmpty()) {
             return List.of();
         }
-        Set<String> completed = distinctSessions(inWindow, "mbank_session_complete");
+        Set<String> completed = completedSessions(inWindow);
         completed.retainAll(started);
         return ratio(timestamp, completed.size(), started.size());
     }
@@ -398,7 +398,7 @@ public final class BusinessEventFunnelQuery {
         // A session that has already reached a successful completion is not
         // an aborted session, even if a later turn in the same session is
         // cancelled. Keep the two terminal cohorts mutually exclusive.
-        cancelled.removeAll(distinctSessions(inWindow, "mbank_session_complete"));
+        cancelled.removeAll(completedSessions(inWindow));
         return ratio(timestamp, cancelled.size(), started.size());
     }
 
@@ -485,16 +485,18 @@ public final class BusinessEventFunnelQuery {
 
     private static List<MetricPoint> suggestionClickRate(
             Instant timestamp, List<BusinessEvent> inWindow) {
-        List<BusinessEvent> impressions = inWindow.stream()
+        Set<SuggestionExposure> exposures = inWindow.stream()
                 .filter(event -> "mbank_suggestion_impression".equals(event.getEventType()))
-                .toList();
-        if (impressions.isEmpty()) {
-            return List.of();
-        }
-        Set<String> exposures = impressions.stream()
                 .map(BusinessEventFunnelQuery::impressionIdentity)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
-        long clicks = countType(inWindow, "mbank_suggestion_click");
+        if (exposures.isEmpty()) {
+            return List.of();
+        }
+        long clicks = inWindow.stream()
+                .filter(event -> "mbank_suggestion_click".equals(event.getEventType()))
+                .map(BusinessEventFunnelQuery::impressionIdentity)
+                .filter(exposures::contains)
+                .count();
         return ratio(timestamp, clicks, exposures.size());
     }
 
@@ -569,18 +571,15 @@ public final class BusinessEventFunnelQuery {
         return "row:" + String.valueOf(event.getId());
     }
 
-    private static String impressionIdentity(BusinessEvent event) {
-        String session = event.getSessionId() == null ? "" : event.getSessionId().trim();
-        String exposure = event.getExposureId() == null ? "" : event.getExposureId().trim();
-        String suggestion = event.getSuggestionId() == null ? "" : event.getSuggestionId().trim();
-        if (!exposure.isEmpty()) {
-            // exposure_id is only unique within a client/session. Include the
-            // suggestion and session so one user's deterministic UI key cannot
-            // collapse another user's exposure in the global fact table.
-            return "impression:" + session + ":" + exposure + ":" + suggestion;
-        }
-        return eventIdentity(event);
+    private static SuggestionExposure impressionIdentity(BusinessEvent event) {
+        String exposure = event.getExposureId();
+        String anonymousEvent = exposure == null || exposure.isBlank() ? eventIdentity(event) : null;
+        return new SuggestionExposure(event.getSystemKey(), event.getProducer(), event.getSessionId(),
+                event.getUserId(), event.getSuggestionId(), exposure, anonymousEvent);
     }
+
+    private record SuggestionExposure(String system, String producer, String session, String user,
+                                      String suggestion, String exposure, String anonymousEvent) { }
 
     private static List<MetricPoint> channelUv(List<BusinessEvent> inWindow, Instant evaluationTime) {
         Map<String, Set<String>> byChannel = new LinkedHashMap<>();
@@ -623,10 +622,10 @@ public final class BusinessEventFunnelQuery {
             case "USG-017" ->
                     Set.of("mbank_question_submit");
             case "USG-014" ->
-                    Set.of("mbank_session_start", "mbank_session_complete");
+                    Set.of("mbank_session_start", "mbank_session_complete", "mbank_session_interrupted");
             case "USG-015" ->
                     Set.of("mbank_session_start", "mbank_session_complete",
-                            "mbank_turn_client_timing");
+                            "mbank_turn_client_timing", "mbank_session_interrupted");
             case "BUS-002", "BUS-003" ->
                     Set.of("mbank_turn_outcome");
             case "BUS-007", "BUS-008" ->
@@ -682,9 +681,33 @@ public final class BusinessEventFunnelQuery {
                 .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
+    private static Set<String> completedSessions(List<BusinessEvent> events) {
+        Map<SessionTurn, Instant> stops = new LinkedHashMap<>();
+        for (BusinessEvent event : events) {
+            if ("mbank_session_interrupted".equals(event.getEventType()) && event.getTurnId() != null) {
+                stops.merge(SessionTurn.of(event), event.getCreatedAt(),
+                        (left, right) -> left.isBefore(right) ? left : right);
+            }
+        }
+        // A backend can finish after the browser has stopped the same turn.
+        return distinctSessions(events.stream()
+                .filter(event -> "mbank_session_complete".equals(event.getEventType()))
+                .filter(event -> {
+                    Instant stopped = stops.get(SessionTurn.of(event));
+                    return stopped == null || !stopped.isBefore(event.getCreatedAt());
+                }).toList(), "mbank_session_complete");
+    }
+
+    private record SessionTurn(String system, String producer, String session, String turn) {
+        static SessionTurn of(BusinessEvent event) {
+            return new SessionTurn(event.getSystemKey(), event.getProducer(), event.getSessionId(), event.getTurnId());
+        }
+    }
+
     private static Set<String> cancelledSessions(List<BusinessEvent> events) {
         return events.stream()
-                .filter(event -> "mbank_turn_client_timing".equals(event.getEventType()))
+                .filter(event -> "mbank_turn_client_timing".equals(event.getEventType())
+                        || "mbank_session_interrupted".equals(event.getEventType()))
                 .filter(event -> "cancelled".equalsIgnoreCase(event.getResult()))
                 .map(BusinessEvent::getSessionId)
                 .filter(sessionId -> sessionId != null && !sessionId.isBlank())

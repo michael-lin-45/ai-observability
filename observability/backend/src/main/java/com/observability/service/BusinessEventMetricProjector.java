@@ -38,7 +38,12 @@ public class BusinessEventMetricProjector {
         }
         switch (event.getEventType()) {
             case "mbank_page_view" -> ingestCounter("USG-002", event, pageTags(event));
-            case "mbank_question_submit" -> ingestCounter("USG-003", event, questionTags(event));
+            case "mbank_question_submit" -> {
+                // The two banks emit USG-003 at admission. These rows link that turn to its Demo visit.
+                if (!"demo-accepted-turn".equals(event.getSource())) {
+                    ingestCounter("USG-003", event, questionTags(event));
+                }
+            }
             case "mbank_suggestion_click" -> ingestCounter("BUS-007", event, suggestionTags(event));
             case "mbank_turn_client_timing" -> ingestClientTiming(event);
             // UV, active users, retention, conversion, and effective handoff require

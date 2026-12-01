@@ -49,11 +49,12 @@ public class BusinessEventController {
     private static final String BUSINESS_FLOW_STARTED = "mbank_business_flow_started";
     private static final String BUSINESS_FLOW_COMPLETED = "mbank_business_flow_completed";
     private static final String SESSION_COMPLETE = "mbank_session_complete";
+    private static final String SESSION_INTERRUPTED = "mbank_session_interrupted";
     private static final Set<String> EVENT_TYPES = Set.of(
             CARD_CLICK, HUMAN_CLICK, PAGE_VIEW, SESSION_START, SESSION_COMPLETE,
             ONLINE_HEARTBEAT, QUESTION_SUBMIT, CLIENT_TIMING);
     private static final Set<String> EXTENDED_EVENT_TYPES = Set.of(
-            ANSWER_PRESENTED, SUGGESTION_IMPRESSION, SUGGESTION_CLICK, TURN_OUTCOME,
+            ANSWER_PRESENTED, SUGGESTION_IMPRESSION, SUGGESTION_CLICK, TURN_OUTCOME, SESSION_INTERRUPTED,
             RESULT_CARD_IMPRESSION, RESULT_CARD_CLICK,
             BUSINESS_FLOW_STARTED, BUSINESS_FLOW_COMPLETED);
     private static final Set<String> TIMING_RESULTS = Set.of(
@@ -68,6 +69,7 @@ public class BusinessEventController {
             "mbank-demo", "mobile-ai-bank-agent",
             "mobile-bank-jiuwen-java", "mobile-bank-jiuwen-java-workflow");
     private static final Set<String> DEMO_PAGES = Set.of("chat", "transfer", "wealth", "account");
+    private static final Set<String> DEMO_TERMINAL_RESULTS = Set.of("completed", "chitchat", "fallback", "error");
 
     private final BusinessEventService businessEventService;
     private final BusinessEventQueryService queryService;
@@ -84,9 +86,12 @@ public class BusinessEventController {
     @org.springframework.web.bind.annotation.PostMapping
     public ApiResponse<Void> ingest(@RequestBody BusinessEventIngestRequest req) {
         String eventType = req.getEventType();
-        boolean scopedPageVisit = req.getSystemKey() != null || req.getProducer() != null;
-        if (scopedPageVisit && (!PAGE_VIEW.equals(eventType) || !validScopeForDemoVisit(req))) {
-            return ApiResponse.error(40002, "invalid scoped demo page view");
+        boolean scoped = req.getSystemKey() != null || req.getProducer() != null;
+        if (SESSION_INTERRUPTED.equals(eventType) && !scoped) {
+            return ApiResponse.error(40002, "client interruption requires demo scope");
+        }
+        if (scoped && !validScopedDemoEvent(req)) {
+            return ApiResponse.error(40002, "invalid scoped demo event");
         }
         if (!EVENT_TYPES.contains(eventType) && !EXTENDED_EVENT_TYPES.contains(eventType)) {
             return ApiResponse.error(40001, "invalid event_type");
@@ -187,23 +192,50 @@ public class BusinessEventController {
                     "mbank_business_flow_completed requires SUCCESS or ACCEPTED result");
         }
         try {
-            boolean inserted = scopedPageVisit
-                    ? businessEventService.ingestScopedPageView(req)
-                    : businessEventService.ingest(req);
+            boolean inserted;
+            if (!scoped) {
+                inserted = businessEventService.ingest(req);
+            } else if (PAGE_VIEW.equals(eventType)) {
+                inserted = businessEventService.ingestScopedPageView(req);
+            } else if (TURN_OUTCOME.equals(eventType)) {
+                inserted = businessEventService.ingestScopedOutcome(req);
+            } else if (SUGGESTION_IMPRESSION.equals(eventType)) {
+                inserted = businessEventService.ingestScopedSuggestionImpression(req);
+            } else if (SESSION_INTERRUPTED.equals(eventType)) {
+                inserted = businessEventService.ingestScopedSessionInterruption(req);
+            } else {
+                inserted = businessEventService.ingestScopedQuestion(req);
+            }
             return ApiResponse.ok(null, inserted ? "ok" : "duplicate");
+        } catch (BusinessEventService.UnattributedDemoTurn e) {
+            return ApiResponse.error(40002, "event does not match an admitted demo visit or turn");
         } catch (Exception e) {
             return ApiResponse.error(500, "ingest failed");
         }
     }
 
-    private boolean validScopeForDemoVisit(BusinessEventIngestRequest req) {
+    private boolean validScopedDemoEvent(BusinessEventIngestRequest req) {
         String system = req.getSystemKey();
         String producer = req.getProducer();
-        return system != null && producer != null && producer.equals(DEMO_VISIT_OWNERS.get(system))
+        if (system == null || producer == null || !producer.equals(DEMO_VISIT_OWNERS.get(system))
+                || !boundedId(req.getEventId(), 100) || !boundedId(req.getUserId(), 64)) {
+            return false;
+        }
+        return req.getEventType() != null && systemDirectory != null
                 && systemDirectory.systemKeyForProducer(producer).filter(system::equals).isPresent()
-                && req.getPage() != null && DEMO_PAGES.contains(req.getPage())
-                && boundedId(req.getEventId(), 100) && boundedId(req.getUserId(), 64)
-                && (req.getSessionId() == null || boundedId(req.getSessionId(), 64));
+                && switch (req.getEventType()) {
+                    case PAGE_VIEW -> req.getPage() != null && DEMO_PAGES.contains(req.getPage())
+                            && (req.getSessionId() == null || boundedId(req.getSessionId(), 64));
+                    case QUESTION_SUBMIT -> boundedId(req.getSessionId(), 64) && boundedId(req.getTurnId(), 96);
+                    case SESSION_INTERRUPTED -> boundedId(req.getSessionId(), 64);
+                    case TURN_OUTCOME -> boundedId(req.getSessionId(), 64) && boundedId(req.getTurnId(), 96)
+                            && req.getResult() != null && DEMO_TERMINAL_RESULTS.contains(req.getResult());
+                    case SUGGESTION_IMPRESSION -> boundedId(req.getSessionId(), 64)
+                            && boundedId(req.getExposureId(), 80) && req.getSuggestionId() != null
+                            && req.getSuggestionId().matches("prompt-(home|post-answer)-[0-3]")
+                            && "chat".equals(req.getPage());
+                    default -> false;
+                };
     }
 
     private static boolean boundedId(String value, int maxLength) {

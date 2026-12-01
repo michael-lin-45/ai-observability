@@ -323,11 +323,13 @@ class BusinessEventFunnelQueryTest {
                         suggestion("mbank_suggestion_impression", "s-3", "e-3", "user-a", "session-a", T0.minusSeconds(20)),
                         suggestion("mbank_suggestion_impression", "s-1", "e-1", "user-b", "session-b", T0.minusSeconds(19)),
                         suggestion("mbank_suggestion_click", "s-1", "e-1", "user-a", "session-a", T0.minusSeconds(10)),
-                        suggestion("mbank_suggestion_click", "s-2", "e-2", "user-a", "session-a", T0.minusSeconds(5))),
+                        suggestion("mbank_suggestion_click", "s-2", "e-2", "user-a", "session-a", T0.minusSeconds(5)),
+                        suggestion("mbank_suggestion_click", "s-2", "e-2", "user-a", "session-a", T0.minusSeconds(4)),
+                        suggestion("mbank_suggestion_click", "s-3", "e-3", "user-b", "session-a", T0.minusSeconds(3))),
                 T0,
                 Duration.ofMinutes(10));
 
-        assertThat(result.points().get(result.points().size() - 1).value()).isEqualTo(2.0 / 4.0);
+        assertThat(result.points().get(result.points().size() - 1).value()).isEqualTo(3.0 / 4.0);
     }
 
     @Test
