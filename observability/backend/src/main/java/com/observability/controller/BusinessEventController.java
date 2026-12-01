@@ -14,6 +14,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -63,10 +64,15 @@ public class BusinessEventController {
             "UPSTREAM_ERROR", "REROUTE_EXHAUSTED");
     private static final Set<String> ACTION_TYPES = Set.of(
             "open", "primary_action", "secondary_action");
+    private static final Map<String, String> DEMO_VISIT_OWNERS = Map.of(
+            "mbank-demo", "mobile-ai-bank-agent",
+            "mobile-bank-jiuwen-java", "mobile-bank-jiuwen-java-workflow");
+    private static final Set<String> DEMO_PAGES = Set.of("chat", "transfer", "wealth", "account");
 
     private final BusinessEventService businessEventService;
     private final BusinessEventQueryService queryService;
     @org.springframework.beans.factory.annotation.Autowired private com.observability.security.SystemScopeService systemScopeService;
+    @org.springframework.beans.factory.annotation.Autowired private com.observability.ingest.SystemDirectory systemDirectory;
 
     public BusinessEventController(BusinessEventService businessEventService,
                                    BusinessEventQueryService queryService) {
@@ -78,6 +84,10 @@ public class BusinessEventController {
     @org.springframework.web.bind.annotation.PostMapping
     public ApiResponse<Void> ingest(@RequestBody BusinessEventIngestRequest req) {
         String eventType = req.getEventType();
+        boolean scopedPageVisit = req.getSystemKey() != null || req.getProducer() != null;
+        if (scopedPageVisit && (!PAGE_VIEW.equals(eventType) || !validScopeForDemoVisit(req))) {
+            return ApiResponse.error(40002, "invalid scoped demo page view");
+        }
         if (!EVENT_TYPES.contains(eventType) && !EXTENDED_EVENT_TYPES.contains(eventType)) {
             return ApiResponse.error(40001, "invalid event_type");
         }
@@ -177,11 +187,27 @@ public class BusinessEventController {
                     "mbank_business_flow_completed requires SUCCESS or ACCEPTED result");
         }
         try {
-            boolean inserted = businessEventService.ingest(req);
+            boolean inserted = scopedPageVisit
+                    ? businessEventService.ingestScopedPageView(req)
+                    : businessEventService.ingest(req);
             return ApiResponse.ok(null, inserted ? "ok" : "duplicate");
         } catch (Exception e) {
             return ApiResponse.error(500, "ingest failed");
         }
+    }
+
+    private boolean validScopeForDemoVisit(BusinessEventIngestRequest req) {
+        String system = req.getSystemKey();
+        String producer = req.getProducer();
+        return system != null && producer != null && producer.equals(DEMO_VISIT_OWNERS.get(system))
+                && systemDirectory.systemKeyForProducer(producer).filter(system::equals).isPresent()
+                && req.getPage() != null && DEMO_PAGES.contains(req.getPage())
+                && boundedId(req.getEventId(), 100) && boundedId(req.getUserId(), 64)
+                && (req.getSessionId() == null || boundedId(req.getSessionId(), 64));
+    }
+
+    private static boolean boundedId(String value, int maxLength) {
+        return value != null && value.length() <= maxLength && value.matches("[A-Za-z0-9_-]+");
     }
 
     /** 聚合（按维度 groupBy） */

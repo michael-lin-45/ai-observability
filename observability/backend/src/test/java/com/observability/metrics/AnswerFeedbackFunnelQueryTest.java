@@ -91,6 +91,31 @@ class AnswerFeedbackFunnelQueryTest {
         assertThat(result.points().get(result.points().size() - 1).value()).isEqualTo(0.5);
     }
 
+    @Test
+    void countsApplyLateFinalVotesOnceAndIncludeThePartialLastBucket() {
+        Instant from = T0.minusSeconds(720);
+        List<AnswerPresented> answers = List.of(
+                answer("s-1", "old", "user-hash", from.minusSeconds(1)),
+                answer("s-1", "first", "user-hash", T0.minusSeconds(660)),
+                answer("s-1", "last", "user-hash", T0.minusSeconds(60)));
+        List<AnswerFeedback> feedback = List.of(
+                feedback("s-1", "old", "user-hash", "satisfied", T0.minusSeconds(580)),
+                feedback("s-1", "first", "user-hash", "unsatisfied", T0.minusSeconds(620)),
+                feedback("s-1", "first", "user-hash", "satisfied", T0.minusSeconds(40)),
+                feedback("s-1", "last", "user-hash", "satisfied", T0.minusSeconds(30)));
+
+        var up = AnswerFeedbackFunnelQuery.evaluate(queryWindow("QLT-021", from, T0),
+                answers, feedback, T0, Duration.ofMinutes(10));
+        var down = AnswerFeedbackFunnelQuery.evaluate(queryWindow("QLT-022", from, T0),
+                answers, feedback, T0, Duration.ofMinutes(10));
+        var coverage = AnswerFeedbackFunnelQuery.evaluate(queryWindow("QLT-023", from, T0),
+                answers, feedback, T0, Duration.ofMinutes(10));
+
+        assertThat(up.points()).extracting(MetricPoint::value).containsExactly(1.0, 1.0);
+        assertThat(down.points()).extracting(MetricPoint::value).containsExactly(0.0, 0.0);
+        assertThat(coverage.points()).last().extracting(MetricPoint::value).isEqualTo(1.0);
+    }
+
     private static MetricQuery query(String metricId) {
         return new MetricQuery(metricId, "ai.agent.feedback.coverage.rate",
                 T0.minus(Duration.ofMinutes(5)), T0, "5m", java.util.Map.of());

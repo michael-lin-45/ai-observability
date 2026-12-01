@@ -81,8 +81,19 @@ public final class BusinessEventFunnelQuery {
                     .filter(event -> belongsToSystems(event, allowed))
                     .toList();
         }
+        boolean businessStartUsers = "BUS-009".equals(query.metricId());
+        if (businessStartUsers) {
+            scopedEvents = businessStartEvidence(scopedEvents);
+            boolean missingIdentity = scopedEvents.stream().anyMatch(event ->
+                    "mbank_business_flow_started".equals(event.getEventType())
+                            && inRange(event.getCreatedAt(), query.from(), query.to())
+                            && !knownStartUser(event.getUserId()));
+            if (missingIdentity) {
+                return withSingleSystemState(MetricQueryResult.noData(query, "business-event"), readable);
+            }
+        }
         Duration window = parseWindow(query.window());
-        List<Instant> times = evaluationTimes(query.from(), query.to(), window);
+        List<Instant> times = evaluationTimes(query.from(), query.to(), window, businessStartUsers);
         boolean selectedPeriodMetric = usesSelectedPeriod(query.metricId());
         List<ObservedPoint> observed = new ArrayList<>();
         for (Instant evaluationTime : times) {
@@ -152,14 +163,11 @@ public final class BusinessEventFunnelQuery {
     }
 
     static boolean countableUser(String userId) {
-        if (userId == null || userId.isBlank()) {
+        if (!knownStartUser(userId)) {
             return false;
         }
         String normalized = userId.trim().toLowerCase(Locale.ROOT);
-        return !normalized.startsWith("ui-user-ephemeral")
-                && !normalized.startsWith("test-")
-                && !normalized.equals("unknown")
-                && !normalized.equals("未采集");
+        return !normalized.startsWith("ui-user-ephemeral") && !normalized.startsWith("test-");
     }
 
     private static List<MetricPoint> pointsAt(
@@ -242,6 +250,49 @@ public final class BusinessEventFunnelQuery {
                 .size();
         return List.of(point(timestamp, users, Map.of()));
     }
+
+    private static List<BusinessEvent> businessStartEvidence(List<BusinessEvent> events) {
+        Map<CardAttribution, List<BusinessEvent>> clicks = events.stream()
+                .filter(event -> "mbank_result_card_click".equals(event.getEventType()))
+                .filter(BusinessEventFunnelQuery::isBusinessCardEvidence)
+                .filter(event -> event.getCreatedAt() != null)
+                .collect(Collectors.groupingBy(BusinessEventFunnelQuery::cardAttribution));
+        return events.stream().filter(event -> event.getEventType() != null).filter(event -> switch (event.getEventType()) {
+            case "mbank_result_card_impression", "mbank_result_card_click" -> isBusinessCardEvidence(event);
+            case "mbank_business_flow_started" -> hasAttributedStart(event, clicks);
+            default -> false;
+        }).toList();
+    }
+
+    private static boolean hasAttributedStart(BusinessEvent start, Map<CardAttribution, List<BusinessEvent>> clicks) {
+        Instant startedAt = start.getCreatedAt();
+        if (startedAt == null || !present(start.getSessionId())
+                || !present(start.getTurnId()) || !present(start.getSearchId()) || !present(start.getCardId())
+                || !present(start.getFlowId()) || !present(start.getBusinessType())) {
+            return false;
+        }
+        Instant earliest = startedAt.minus(BUSINESS_ATTRIBUTION_WINDOW);
+        return clicks.getOrDefault(cardAttribution(start), List.of()).stream().anyMatch(click ->
+                !click.getCreatedAt().isAfter(startedAt) && !click.getCreatedAt().isBefore(earliest)
+                        && (!present(start.getExposureId()) || start.getExposureId().equals(click.getExposureId())));
+    }
+
+    private static boolean isBusinessCardEvidence(BusinessEvent event) {
+        String type = event.getCardType();
+        return present(event.getSessionId()) && cardExposureIdentity(event) != null && present(type)
+                && !Set.of("account", "balance", "spec").contains(type.trim().toLowerCase(Locale.ROOT));
+    }
+
+    private static boolean knownStartUser(String userId) {
+        return present(userId) && !"unknown".equalsIgnoreCase(userId.trim()) && !"未采集".equals(userId.trim());
+    }
+
+    private static CardAttribution cardAttribution(BusinessEvent event) {
+        return new CardAttribution(event.getProducer(), event.getSessionId().trim(),
+                event.getSearchId().trim(), event.getCardId().trim());
+    }
+
+    private record CardAttribution(String producer, String sessionId, String searchId, String cardId) { }
 
     private static List<MetricPoint> businessStartCount(
             Instant timestamp, List<BusinessEvent> inWindow) {
@@ -707,12 +758,15 @@ public final class BusinessEventFunnelQuery {
         };
     }
 
-    private static List<Instant> evaluationTimes(Instant from, Instant to, Duration step) {
+    private static List<Instant> evaluationTimes(Instant from, Instant to, Duration step, boolean includeEnd) {
         List<Instant> result = new ArrayList<>();
         Instant cursor = from;
         while (!cursor.isAfter(to)) {
             result.add(cursor);
             cursor = cursor.plus(step);
+        }
+        if (includeEnd && !result.get(result.size() - 1).equals(to)) {
+            result.add(to);
         }
         return List.copyOf(result);
     }

@@ -2,10 +2,12 @@ package com.observability.metrics;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observability.ingest.ClientTimingEventWriter;
+import com.observability.dto.BusinessEventIngestRequest;
 import com.observability.model.BusinessEvent;
 import com.observability.repository.BusinessEventRepository;
 import com.observability.repository.MetricFactRepository;
 import com.observability.service.BusinessEventMetricProjector;
+import com.observability.service.BusinessEventService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -14,6 +16,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -174,6 +177,56 @@ class BusinessEventMetricQueryIntegrationTest {
                 });
             });
         }
+    }
+
+    @Test
+    void demoPageViewsKeepUserAndRetrySemanticsInEachSystem() {
+        BackendMetricCatalog catalog = new BackendMetricCatalog();
+        var sql = new SqlMetricQueryAdapter(repository, new ObjectMapper(), Clock.systemUTC(),
+                Duration.ofMinutes(10), catalog);
+        var service = new BusinessEventService(events, new BusinessEventMetricProjector(sql, catalog));
+        Map<String, String> owners = Map.of("mbank-demo", "mobile-ai-bank-agent",
+                "mobile-bank-jiuwen-java", "mobile-bank-jiuwen-java-workflow");
+        for (var owner : owners.entrySet()) {
+            var initial = pageVisit(owner, "visit-1", "user_042", "chat");
+            assertThat(service.ingestScopedPageView(initial)).isTrue();
+            assertThat(service.ingestScopedPageView(initial)).isFalse();
+            assertThat(service.ingestScopedPageView(pageVisit(owner, "visit-2", "user_042", "wealth"))).isTrue();
+            if (owner.getKey().equals("mbank-demo")) {
+                assertThat(service.ingestScopedPageView(pageVisit(owner, "visit-3", "michael_817", "chat"))).isTrue();
+            }
+        }
+
+        Instant to = Instant.now().plusSeconds(1);
+        owners.forEach((system, producer) -> {
+            List<String> granted = List.copyOf(owners.keySet());
+            var uvQuery = catalog.governQuery("USG-001", null, to.minusSeconds(300), to, "5m", Map.of())
+                    .withSystemKey(system).withGrantedSystemKeys(granted);
+            var pvQuery = catalog.governQuery("USG-002", null, to.minusSeconds(300), to, "5m", Map.of())
+                    .withSystemKey(system).withGrantedSystemKeys(granted);
+            var uv = BusinessEventFunnelQuery.evaluate(uvQuery, events.findAll(), to, Duration.ofMinutes(10));
+            var pv = sql.query(pvQuery);
+            boolean spring = system.equals("mbank-demo");
+            assertThat(uv.points()).last().extracting(MetricPoint::value).isEqualTo(spring ? 2.0 : 1.0);
+            assertThat(pv.points()).extracting(MetricPoint::value).contains(spring ? 3.0 : 2.0);
+        });
+        assertThat(events.count()).isEqualTo(5);
+        assertThat(repository.count()).isEqualTo(5);
+    }
+
+    private static BusinessEventIngestRequest pageVisit(Map.Entry<String, String> owner,
+            String id, String user, String page) {
+        var event = new BusinessEventIngestRequest();
+        event.setSystemKey(owner.getKey());
+        event.setProducer(owner.getValue());
+        event.setEventId(id);
+        event.setUserId(user);
+        event.setSessionId("same-session");
+        event.setEventType("mbank_page_view");
+        event.setSource("demo-page-visit");
+        event.setChannel("app");
+        event.setPage(page);
+        return event;
     }
 
     private static BusinessEvent clientTiming(String eventId, long durationMs) {

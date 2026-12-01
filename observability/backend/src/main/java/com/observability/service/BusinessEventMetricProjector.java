@@ -73,6 +73,9 @@ public class BusinessEventMetricProjector {
                 SOURCE,
                 MetricDataStatus.FRESH,
                 observedAt);
+        if (event.getSystemKey() != null && !event.getSystemKey().isBlank()) {
+            observation = observation.withSystemKey(event.getSystemKey());
+        }
         metricIngestPort.ingest(observation.withSourceIdentity(sourceIdentity(event)));
     }
 

@@ -462,7 +462,7 @@ class BusinessEventFunnelQueryTest {
     }
 
     @Test
-    void balanceCardImpressionAndClickAreNotStartConfirmSuccessOrCancel() {
+    void eligibleCardImpressionAndClickWithNoStartProduceZero() {
         List<BusinessEvent> cards = List.of(
                 cardEvent("mbank_result_card_impression", 0, T0.minusSeconds(40)),
                 cardEvent("mbank_result_card_click", 0, T0.minusSeconds(20)));
@@ -479,6 +479,45 @@ class BusinessEventFunnelQueryTest {
                 query("USG-015", "ai.agent.session.cancel.rate"),
                 cards, T0, Duration.ofMinutes(10));
         assertThat(cancel.points()).isEmpty();
+    }
+
+    @Test
+    void businessStartUsersRequireAnEarlierEligibleClickAndDeduplicateWithinEachSystem() {
+        for (String system : List.of("mobile-bank-jiuwen-java", "mbank-demo")) {
+            String otherSystem = system.equals("mbank-demo") ? "mobile-bank-jiuwen-java" : "mbank-demo";
+            BusinessEvent click = cardEvent("mbank_result_card_click", 0, T0.minusSeconds(360));
+            BusinessEvent valid = flowEvent("mbank_business_flow_started", 0, T0.minusSeconds(120));
+            BusinessEvent repeat = flowEvent("mbank_business_flow_started", 0, T0.minusSeconds(90));
+            repeat.setFlowId("another-valid-flow");
+            BusinessEvent orphan = flowEvent("mbank_business_flow_started", 1, T0.minusSeconds(90));
+            BusinessEvent foreignClick = cardEvent("mbank_result_card_click", 1, T0.minusSeconds(360));
+            for (BusinessEvent event : List.of(click, valid, repeat, orphan)) {
+                event.setSystemKey(system);
+            }
+            foreignClick.setSystemKey(otherSystem);
+            MetricQuery query = query("BUS-009", "ai.agent.business.process.start.user.count")
+                    .withSystemKey(system).withGrantedSystemKeys(List.of(system, otherSystem));
+
+            var result = BusinessEventFunnelQuery.evaluate(query,
+                    List.of(click, valid, repeat, orphan, foreignClick), T0, Duration.ofMinutes(10));
+            assertThat(result.points()).last().extracting(MetricPoint::value).isEqualTo(1.0);
+            var missing = BusinessEventFunnelQuery.evaluate(query,
+                    List.of(orphan, foreignClick), T0, Duration.ofMinutes(10));
+            assertThat(missing.status()).isEqualTo(MetricDataStatus.NO_DATA);
+        }
+    }
+
+    @Test
+    void aKnownStartWithMissingUserIdentityDoesNotBecomeZero() {
+        BusinessEvent click = cardEvent("mbank_result_card_click", 0, T0.minusSeconds(130));
+        BusinessEvent started = flowEvent("mbank_business_flow_started", 0, T0.minusSeconds(100));
+        started.setUserId(null);
+
+        var result = BusinessEventFunnelQuery.evaluate(query("BUS-009", "ai.agent.business.process.start.user.count"),
+                List.of(click, started), T0, Duration.ofMinutes(10));
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.NO_DATA);
+        assertThat(result.points()).isEmpty();
     }
 
     @Test
@@ -543,6 +582,7 @@ class BusinessEventFunnelQueryTest {
     private static BusinessEvent flowEvent(String type, int index, Instant createdAt) {
         BusinessEvent event = event(type, "user-" + index, createdAt.plusMillis(index));
         event.setTurnId("flow-turn-" + index);
+        event.setSearchId("search-1");
         invokeSetter(event, "setFlowId", "flow-" + index);
         invokeSetter(event, "setCardId", "card-" + index);
         invokeSetter(event, "setBusinessType", index % 2 == 0 ? "TRANSFER" : "WEALTH_PURCHASE");

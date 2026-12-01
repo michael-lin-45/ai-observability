@@ -7,7 +7,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -50,11 +49,16 @@ public final class AnswerFeedbackFunnelQuery {
         List<AnswerFeedback> safeFeedback = feedback == null ? List.of() : List.copyOf(feedback);
         Duration window = parseWindow(query.window());
         List<Instant> times = evaluationTimes(query.from(), query.to(), window);
+        boolean coverage = "QLT-023".equals(query.metricId());
         List<ObservedPoint> observed = new ArrayList<>();
+        Instant bucketStart = query.from();
         for (Instant evaluationTime : times) {
-            Instant windowStart = evaluationTime.minus(window);
-            ObservedPoint point = pointAt(
-                    query.metricId(), safeAnswers, safeFeedback, windowStart, evaluationTime, query.from());
+            Instant answerStart = coverage ? query.from() : bucketStart;
+            // Counts are assigned to the presentation bucket, using the final vote in the selected period.
+            Instant feedbackEnd = coverage ? evaluationTime : query.to();
+            ObservedPoint point = pointAt(query.metricId(), safeAnswers, safeFeedback,
+                    answerStart, evaluationTime, feedbackEnd);
+            bucketStart = evaluationTime;
             if (point != null && point.point().value() != null
                     && Double.isFinite(point.point().value())) {
                 observed.add(point);
@@ -90,14 +94,9 @@ public final class AnswerFeedbackFunnelQuery {
             String metricId,
             List<AnswerPresented> answers,
             List<AnswerFeedback> feedback,
-            Instant windowStart,
+            Instant answerStart,
             Instant evaluationTime,
-            Instant periodStart) {
-        // Coverage is a selected-period answer cohort. A rating may arrive in
-        // a later 5m bucket than the answer; retain it while recomputing the
-        // final state for every answer through the evaluation time.
-        boolean cumulativeCoverage = "QLT-023".equals(metricId);
-        Instant answerStart = cumulativeCoverage ? periodStart : windowStart;
+            Instant feedbackEnd) {
         Map<String, AnswerPresented> eligibleAnswers = new LinkedHashMap<>();
         for (AnswerPresented answer : answers) {
             if (!isAnswer(answer) || !inRange(answer.getPresentedAt(), answerStart, evaluationTime)) {
@@ -122,8 +121,7 @@ public final class AnswerFeedbackFunnelQuery {
         Map<String, AnswerFeedback> latestFeedback = new LinkedHashMap<>();
         for (AnswerFeedback row : feedback) {
             Instant feedbackAt = feedbackTimestamp(row);
-            if (row == null || feedbackAt == null || feedbackAt.isAfter(evaluationTime)
-                    || (!cumulativeCoverage && !inRange(feedbackAt, windowStart, evaluationTime))) {
+            if (feedbackAt == null || feedbackAt.isAfter(feedbackEnd)) {
                 continue;
             }
             String sessionId = normalizeId(row.getSessionId());
@@ -135,7 +133,8 @@ public final class AnswerFeedbackFunnelQuery {
                 continue;
             }
             AnswerPresented presented = eligibleAnswers.get(sessionId + "|" + answerId);
-            if (presented == null || !userHash.equals(normalizeId(presented.getUserIdHash()))) {
+            if (presented == null || feedbackAt.isBefore(presented.getPresentedAt())
+                    || !userHash.equals(normalizeId(presented.getUserIdHash()))) {
                 continue;
             }
             String dedupeKey = sessionId + "|" + answerId + "|" + userHash;
@@ -273,11 +272,12 @@ public final class AnswerFeedbackFunnelQuery {
 
     private static List<Instant> evaluationTimes(Instant from, Instant to, Duration step) {
         List<Instant> result = new ArrayList<>();
-        Instant cursor = from;
-        while (!cursor.isAfter(to)) {
+        Instant cursor = from.plus(step);
+        while (cursor.isBefore(to)) {
             result.add(cursor);
             cursor = cursor.plus(step);
         }
+        result.add(to);
         return List.copyOf(result);
     }
 

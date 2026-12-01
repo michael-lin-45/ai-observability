@@ -50,13 +50,24 @@ public class BusinessEventService {
      */
     @Transactional
     public boolean ingest(BusinessEventIngestRequest req) {
-        String eventId = normalize(req.getEventId());
+        return ingest(req, null, null);
+    }
+
+    @Transactional
+    public boolean ingestScopedPageView(BusinessEventIngestRequest req) {
+        return ingest(req, req.getSystemKey(), req.getProducer());
+    }
+
+    private boolean ingest(BusinessEventIngestRequest req, String system, String producer) {
+        String eventId = system == null ? normalize(req.getEventId()) : system + ":" + req.getEventId();
         if (eventId != null && repository.existsByEventId(eventId)) {
             return false;
         }
 
         BusinessEvent entity = new BusinessEvent();
         entity.setEventId(eventId);
+        entity.setSystemKey(system);
+        entity.setProducer(producer);
         entity.setSessionId(req.getSessionId());
         entity.setTraceId(req.getTraceId());
         entity.setUserId(req.getUserId());
@@ -80,7 +91,7 @@ public class BusinessEventService {
         entity.setBusinessType(normalize(req.getBusinessType()));
         entity.setActionType(normalize(req.getActionType()));
         entity.setOutcomeReason(normalize(req.getOutcomeReason()));
-        Instant createdAt = parseTs(req.getTs());
+        Instant createdAt = system == null ? parseTs(req.getTs()) : Instant.now();
         entity.setCreatedAt(createdAt);
         try {
             repository.saveAndFlush(entity);

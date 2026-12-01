@@ -30,6 +30,8 @@ public class BusinessEventIngestRequest {
     @JsonAlias("card_type")
     private String cardType;
     private String source;
+    private String systemKey;
+    private String producer;
     private String channel;
     private String page;
     @JsonAlias("duration_ms")
@@ -93,6 +95,10 @@ public class BusinessEventIngestRequest {
 
     public String getSource() { return source; }
     public void setSource(String source) { this.source = source; }
+    public String getSystemKey() { return systemKey; }
+    public void setSystemKey(String systemKey) { this.systemKey = systemKey; }
+    public String getProducer() { return producer; }
+    public void setProducer(String producer) { this.producer = producer; }
 
     public String getChannel() { return channel; }
     public void setChannel(String channel) { this.channel = channel; }
