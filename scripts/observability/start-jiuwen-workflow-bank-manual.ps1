@@ -22,7 +22,7 @@ $mobileUi = 'D:/GitHub/mobile-ai-bank-ui'
 $bankBuild = 'E:/worktree/1101/jiuwen-seven-upgrade-1130/work/master-bank/demo/mobile-bank-jiuwen-java/adapter/workflow-bank/target'
 $archive = 'E:/CodexScratch/acceptance-1130-archive/demo-worktree-originals/tmp/test/runtime-evidence-1130'
 $platformTools = 'D:/GitHub/mobile-ai-bank-demo/observability'
-$ports = @(9090, 9092, 4317, 4318, 9464, 13133, 9091, 18085, 18090, 8765, 5187)
+$ports = @(9090, 9092, 4317, 4318, 4319, 9464, 13133, 9091, 18085, 18090, 8765, 5187)
 $obsUrl = 'http://127.0.0.1:9090'
 $bankUrl = 'http://127.0.0.1:18090'
 $bankSystem = 'mobile-bank-jiuwen-java'
@@ -198,6 +198,7 @@ if ($Action -ne 'stop') {
   $javaAgent = Get-RequiredFile "$platformTools/opentelemetry-javaagent.jar"
   $promConfig = Get-RequiredFile "$repo/observability/prometheus/prometheus.yml"
   $collectorConfig = Get-RequiredFile "$repo/observability/otel-collector/config-demo.yaml"
+  $springToolCollectorConfig = Get-RequiredFile "$repo/observability/otel-collector/config-demo-spring-tool-metrics.yaml"
   $obsVite = Get-RequiredFile "$repo/observability/frontend/node_modules/vite/bin/vite.js"
   $phoneVite = Get-RequiredFile "$mobileUi/node_modules/vite/bin/vite.js"
   $java = (Get-Command java.exe).Source
@@ -283,7 +284,13 @@ try {
   }
   $runCollector = "$run/collector.yaml"
   [IO.File]::WriteAllText($runCollector, [IO.File]::ReadAllText($collectorConfig).Replace('0.0.0.0:', '127.0.0.1:'))
+  $runSpringToolCollector = "$run/collector-spring-tool-metrics.yaml"
+  Copy-Item -LiteralPath $springToolCollectorConfig -Destination $runSpringToolCollector
   $state = @{
+    collectorConfigs = @(
+      @{ path = $runCollector; sha256 = (Get-FileHash -LiteralPath $runCollector).Hash }
+      @{ path = $runSpringToolCollector; sha256 = (Get-FileHash -LiteralPath $runSpringToolCollector).Hash }
+    )
     phase = 'STARTING'; run = $run; processes = @(); bankSha = $bankSha; platformSha = $obsSha; springSha = $springSha
     sourceCommit = $candidate.sourceCommit; phoneCommit = $candidate.phoneCommit
     sourceH2Sha = (Get-FileHash -LiteralPath $sourceH2).Hash
@@ -306,7 +313,7 @@ try {
   Start-LocalService 'platform-api' $java @('-jar', $obsJar) $run $platformEnv 'http://127.0.0.1:9092/actuator/health/readiness' 120
   . (Join-Path $PSScriptRoot 'IngestLaunchPreflight.ps1')
   Assert-IngestBackendCredential -BackendUri $obsUrl -Token $ingestToken | Out-Null
-  Start-LocalService 'collector' $collector @("--config=file:$runCollector") $run @{
+  Start-LocalService 'collector' $collector @("--config=file:$runCollector", "--config=file:$runSpringToolCollector") $run @{
     OBS_INGEST_TOKEN=$ingestToken; HTTP_PROXY=$null; HTTPS_PROXY=$null; ALL_PROXY=$null
   } 'http://127.0.0.1:13133/health'
   Start-LocalService 'prometheus' $prometheus @(
@@ -325,7 +332,10 @@ try {
     OTEL_SDK_DISABLED='false'; OTEL_SERVICE_NAME=$springProducer
     OTEL_RESOURCE_ATTRIBUTES="system_key=$springSystem,producer.id=$springProducer"
     OTEL_EXPORTER_OTLP_ENDPOINT='http://127.0.0.1:4318'; OTEL_EXPORTER_OTLP_PROTOCOL='http/protobuf'
-    OTEL_TRACES_EXPORTER='otlp'; OTEL_METRICS_EXPORTER='none'; OTEL_LOGS_EXPORTER='otlp'
+    OTEL_TRACES_EXPORTER='otlp'; OTEL_METRICS_EXPORTER='otlp'; OTEL_LOGS_EXPORTER='otlp'
+    OTEL_EXPORTER_OTLP_METRICS_ENDPOINT='http://127.0.0.1:4319/v1/metrics'
+    OTEL_EXPORTER_OTLP_METRICS_PROTOCOL='http/protobuf'; OTEL_METRIC_EXPORT_INTERVAL='10000'
+    OTEL_INSTRUMENTATION_OPENTELEMETRY_API_ENABLED='true'; OTEL_INSTRUMENTATION_MICROMETER_ENABLED='false'
     OTEL_PROPAGATORS='tracecontext,baggage'; OTEL_INSTRUMENTATION_RUNTIME_TELEMETRY_ENABLED='false'
   }
   if ($candidate) {
