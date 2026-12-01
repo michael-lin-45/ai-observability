@@ -1,18 +1,26 @@
 package com.observability.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observability.alert.RuleEvaluationPort;
 import com.observability.alert.RuleEvaluationResult;
+import com.observability.alert.SqlRuleEvaluationAdapter;
 import com.observability.ingest.RegisteredSystem;
 import com.observability.ingest.SystemDirectory;
 import com.observability.metrics.BackendMetricCatalog;
+import com.observability.metrics.MetricAggregationTemporality;
 import com.observability.metrics.MetricDataStatus;
+import com.observability.metrics.MetricIngestResult;
+import com.observability.metrics.MetricInstrument;
+import com.observability.metrics.MetricObservation;
 import com.observability.metrics.MetricThresholdEvaluator;
+import com.observability.metrics.SqlMetricQueryAdapter;
 import com.observability.model.AlertEvent;
 import com.observability.model.AlertRule;
 import com.observability.redis.ObservabilityRedisKeys;
 import com.observability.repository.AlertEventRepository;
 import com.observability.repository.AlertRuleRepository;
 import com.observability.repository.AlertRuleSystemStateRepository;
+import com.observability.repository.MetricFactRepository;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +30,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -53,6 +62,8 @@ class AlertMultiSystemEvaluationTest {
     private PlatformTransactionManager transactions;
     @Autowired
     private EntityManager entityManager;
+    @Autowired
+    private MetricFactRepository metricFactRepository;
 
     private BackendMetricCatalog catalog;
     private AlertEngineService engine;
@@ -202,6 +213,95 @@ class AlertMultiSystemEvaluationTest {
         assertThat(stale.resolvedEvents()).isZero();
         assertThat(eventRepository.findAll()).singleElement().satisfies(event ->
                 assertThat(event.getStatus()).isEqualTo("FIRING"));
+    }
+
+    @Test
+    void waitingSourceAndEmptySqlWindowNeverTriggerLowBadAlerts() {
+        useSqlMetricFacts();
+        AlertRule waiting = saveLowBadRule("BUS-015", 0.8);
+        AlertRule empty = saveLowBadRule("RUN-003", 5000.0);
+
+        var result = engineAt(Instant.now()).evaluateRulesNow();
+
+        assertThat(result.evaluatedRules()).isEqualTo(2);
+        assertThat(result.firedEvents()).isZero();
+        assertThat(result.resolvedEvents()).isZero();
+        assertRuleObservation(waiting.getId(), MetricDataStatus.WAITING_SOURCE, null);
+        assertRuleObservation(empty.getId(), MetricDataStatus.NO_DATA, null);
+        assertThat(eventRepository.count()).isZero();
+        assertThat(systemStateRepository.count()).isZero();
+    }
+
+    @Test
+    void staleAndEmptySqlWindowsKeepTheSameFiringEventOpen() {
+        String jiuwen = "mobile-bank-jiuwen-java";
+        SqlMetricQueryAdapter sql = useSqlMetricFacts();
+        AlertRule rule = saveLowBadRule("RUN-003", 5000.0);
+        Instant freshAt = Instant.now().minusSeconds(600);
+        ingestRun003Timer(sql, jiuwen, freshAt.minusSeconds(1), 2000.0, MetricDataStatus.FRESH);
+
+        assertThat(engineAt(freshAt).evaluateRulesNow().firedEvents()).isOne();
+        assertRuleObservation(rule.getId(), MetricDataStatus.FRESH, 2000.0);
+        Long eventId = eventRepository.findAll().get(0).getId();
+
+        Instant staleAt = freshAt.plusSeconds(350);
+        ingestRun003Timer(sql, jiuwen, staleAt.minusSeconds(1), 8000.0, MetricDataStatus.STALE);
+        var stale = engineAt(staleAt).evaluateRulesNow();
+        assertThat(stale.firedEvents()).isZero();
+        assertThat(stale.resolvedEvents()).isZero();
+        assertRuleObservation(rule.getId(), MetricDataStatus.STALE, null);
+
+        // Advance the evaluation window past both recorded samples, without deleting evidence.
+        var empty = engineAt(staleAt.plusSeconds(901)).evaluateRulesNow();
+        assertThat(empty.firedEvents()).isZero();
+        assertThat(empty.resolvedEvents()).isZero();
+        assertRuleObservation(rule.getId(), MetricDataStatus.NO_DATA, null);
+        assertThat(eventRepository.findAll()).singleElement().satisfies(event -> {
+            assertThat(event.getId()).isEqualTo(eventId);
+            assertThat(event.getSystemKey()).isEqualTo(jiuwen);
+            assertThat(event.getStatus()).isEqualTo("FIRING");
+            assertThat(event.getObservedValue()).isEqualTo(2000.0);
+            assertThat(event.getResolvedAt()).isNull();
+        });
+        assertThat(metricFactRepository.count()).isEqualTo(2);
+    }
+
+    private SqlMetricQueryAdapter useSqlMetricFacts() {
+        SqlMetricQueryAdapter sql = new SqlMetricQueryAdapter(
+                metricFactRepository, new ObjectMapper(), Duration.ofHours(1), catalog);
+        port = new SqlRuleEvaluationAdapter(catalog, sql);
+        return sql;
+    }
+
+    private AlertRule saveLowBadRule(String metricId, double threshold) {
+        return ruleRepository.saveAndFlush(AlertRule.builder()
+                .ruleName("Low threshold: " + metricId)
+                .metricId(metricId)
+                .source(AlertCatalogSyncService.SOURCE_CUSTOM)
+                .operator("<")
+                .threshold(threshold)
+                .durationSeconds(0)
+                .aggregation("P95")
+                .severity("WARNING")
+                .enabled(true)
+                .build());
+    }
+
+    private void ingestRun003Timer(SqlMetricQueryAdapter sql, String systemKey, Instant at, double value,
+                                   MetricDataStatus status) {
+        String canonicalName = catalog.governQuery("RUN-003", null, at.minusSeconds(300), at, "5m", Map.of())
+                .canonicalName();
+        var fact = MetricObservation.createRaw("RUN-003", canonicalName, at.minusSeconds(10), at, "5m",
+                value, 1.0, value, value, value, value, List.of(), List.of(), Map.of(),
+                MetricInstrument.TIMER, MetricAggregationTemporality.DELTA, "test-fixture", status, at)
+                .withSystemKey(systemKey);
+        assertThat(sql.ingest(fact)).isEqualTo(MetricIngestResult.INSERTED);
+    }
+
+    private void assertRuleObservation(Long ruleId, MetricDataStatus status, Double value) {
+        var stored = ruleRepository.findById(ruleId).orElseThrow();
+        assertThat(stored.getDataSourceStatus()).isEqualTo(status.name());
+        assertThat(stored.getCurrentValue()).isEqualTo(value);
     }
 
     private AlertRule saveDurationRule() {
