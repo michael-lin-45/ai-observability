@@ -46,7 +46,7 @@ const BG_ACCENT = {
   '#f9f0ff': '#722ed1', // 紫 —— 比值 / 质量
 };
 
-export function InsightSliceKpiCard({ testIdPrefix, spec, row, loading }) {
+export function InsightSliceKpiCard({ testIdPrefix, spec, row, loading, valueNote }) {
   useI18n();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const hasRow = !!row;
@@ -94,6 +94,7 @@ export function InsightSliceKpiCard({ testIdPrefix, spec, row, loading }) {
             ? [row.partial || row.sliceCount > 1 ? phrase('部分来源') : null,
               row.sampleLabel ? phrase('已评价 {0} / {1}', row.sampleLabel) : null].filter(Boolean).join(' · ')
             : stateText}
+          {hasValue && valueNote && <div>{valueNote}</div>}
         </div>
       )}
     </div>

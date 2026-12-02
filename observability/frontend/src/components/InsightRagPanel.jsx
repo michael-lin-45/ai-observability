@@ -12,6 +12,14 @@ const STAGES = [
   ['QLT-011', '检索空结果占比'],
 ];
 
+export function ragScopeLabel(scope) {
+  if (!scope) return '';
+  return [
+    scope.candidate_count != null && phrase('候选 {0} 条', [scope.candidate_count]),
+    scope.top_k != null && phrase('取前 {0} 条', [scope.top_k]),
+  ].filter(Boolean).join(' · ');
+}
+
 export default function InsightRagPanel({ observations = [], calls = [] }) {
   const rows = STAGES.flatMap(([metricId, name]) => {
     const matches = observations.filter(row => row.metricId === metricId);
@@ -26,7 +34,10 @@ export default function InsightRagPanel({ observations = [], calls = [] }) {
   if (!rows.length) return null;
   const columns = [
     { title: '指标', key: 'name', render: (_, row) => <span className="ix-table-metric">{phrase(row.name)}</span> },
-    { title: '系统', dataIndex: 'system', render: value => value || '—' },
+    { title: '系统', dataIndex: 'system', render: (value, row) => <>
+      {value || '—'}
+      {ragScopeLabel(row.scope) && <small className="ix-source-name">{ragScopeLabel(row.scope)}</small>}
+    </> },
     { title: '观测值', align: 'right', key: 'value', render: (_, row) => {
       const ratio = row.metricId === 'QLT-011';
       const value = ratio ? row.value : row.p95 ?? row.value;

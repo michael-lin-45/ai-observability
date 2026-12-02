@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import Table from 'antd/es/table';
+import Dropdown from 'antd/es/dropdown';
 import EChart from './charts/EChart';
 import { Panel } from './insightPresentation';
 import { toIntentLabel } from '../services/confusionStats';
 import { formatMetricValue } from '../services/insightAdapters';
 import { formatBeijingTime } from '../utils/time';
 import { localizeColumns, phrase } from '../i18n/phrases';
+import { openTraceDetail } from '../utils/nav';
 
 const palette = ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de', '#9a60b4'];
 const numeric = (title, dataIndex, unit) => ({
@@ -18,7 +20,7 @@ function dataTableProps(rows, rowKey) {
     pagination: rows.length > 10 ? { pageSize: 10, hideOnSinglePage: true } : false };
 }
 
-export function InsightTrend({ title, observations, labels, unit, testId, plotSinglePoint = false }) {
+export function InsightTrend({ title, observations, labels, unit, testId, window, scopeLabel, plotSinglePoint = false }) {
   const [selected, setSelected] = useState(null);
   const available = observations?.filter(series => labels[series.metricId] && series.points?.length > 0) || [];
   if (!available.length) return null;
@@ -27,11 +29,14 @@ export function InsightTrend({ title, observations, labels, unit, testId, plotSi
   const selectedSeries = available.filter(series => series.metricId === active);
   const singleObservation = selectedSeries.every(series => series.points.length === 1);
   const showLegend = plotSinglePoint || selectedSeries.length > 1;
-  const rangeStart = Math.min(...selectedSeries.map(({ points }) => Date.parse(points[0].at)));
-  const rangeEnd = Math.max(...selectedSeries.map(({ points }) => Date.parse(points.at(-1).at)));
-  const bucketMs = 300000;
-  const times = Array.from({ length: Math.min(289, (rangeEnd - rangeStart) / bucketMs + 1) },
-    (_, index) => new Date(rangeStart + index * bucketMs).toISOString());
+  const pointTimes = selectedSeries.flatMap(series => series.points.map(point => Date.parse(point.at)));
+  const firstPoint = Math.min(...pointTimes);
+  const lastPoint = Math.max(...pointTimes);
+  const from = Date.parse(window?.from);
+  const to = Date.parse(window?.to);
+  const scoped = Number.isFinite(from) && Number.isFinite(to) && from < to;
+  const rangeStart = scoped ? from : firstPoint;
+  const rangeEnd = scoped ? to : lastPoint;
   const chart = {
     color: palette,
     animation: false,
@@ -39,21 +44,27 @@ export function InsightTrend({ title, observations, labels, unit, testId, plotSi
     grid: { top: showLegend ? 43 : 18, left: 66, right: 24, bottom: 36 },
     tooltip: { trigger: 'axis', axisPointer: { type: 'line' }, renderMode: 'richText',
       valueFormatter: value => formatMetricValue(value, unit === '%' ? '%' : undefined, unit) },
-    xAxis: { type: 'category', data: times, boundaryGap: times.length === 1, axisLabel: { hideOverlap: true,
-      formatter: value => formatBeijingTime(value).slice(times.length > 144 ? 5 : 11, 16) } },
+    xAxis: { type: 'time', min: rangeStart === rangeEnd ? rangeStart - 150000 : rangeStart,
+      max: rangeStart === rangeEnd ? rangeEnd + 150000 : rangeEnd, axisLabel: { hideOverlap: true,
+        formatter: value => formatBeijingTime(value).slice(rangeEnd - rangeStart > 43200000 ? 5 : 11, 16) } },
     yAxis: { type: 'value', name: unit === '%' ? '%' : unit?.trim(), min: 0,
+      minInterval: unit === ' Token' ? 1 : undefined,
       splitLine: { lineStyle: { color: '#e5edf4', type: 'dashed' } } },
     series: selectedSeries.map((series, index) => {
-      const points = new Map(series.points.map(point => [new Date(point.at).toISOString(),
-        unit === '%' ? point.value * 100 : point.value]));
+      const points = series.points.flatMap((point, i) => {
+        const time = Date.parse(point.at);
+        const previous = Date.parse(series.points[i - 1]?.at);
+        const value = unit === '%' ? point.value * 100 : point.value;
+        return time - previous > 300000 ? [[previous + 300000, null], [time, value]] : [[time, value]];
+      });
       const identity = [series.model, series.system].filter(Boolean).join(' · ');
       const duplicate = selectedSeries.some((other, i) => i !== index && other.model === series.model && other.system === series.system);
-      const slice = duplicate ? Object.entries(series.scope || {}).filter(([key]) => key !== 'system_key')
+      const slice = scopeLabel ? scopeLabel(series.scope) : duplicate ? Object.entries(series.scope || {}).filter(([key]) => key !== 'system_key')
         .map(([, value]) => value).join(' · ') : '';
       return { name: [identity, slice].filter(Boolean).join(' · '),
         type: 'line', symbol: 'emptyCircle', symbolSize: singleObservation ? 9 : 5,
         lineStyle: { width: 2 }, connectNulls: false, showSymbol: true,
-        data: times.map(at => points.get(at) ?? null) };
+        data: points };
     }),
   };
   return (
@@ -66,13 +77,16 @@ export function InsightTrend({ title, observations, labels, unit, testId, plotSi
           {selectedSeries.map((series, index) => {
             const point = series.points[0];
             return <div className="ix-observation" key={index}>
-              <div>{[series.model, series.system].filter(Boolean).join(' · ')}</div>
+              <div>{[series.model, series.system, scopeLabel?.(series.scope)].filter(Boolean).join(' · ')}</div>
               <strong>{formatMetricValue(point.value, undefined, unit)}</strong>
               <small>{formatBeijingTime(point.at)}</small>
             </div>;
           })}
         </div>
       ) : <div role="img" aria-label={phrase(title)}><EChart option={chart} style={{ height: 248 }} notMerge /></div>}
+      {scoped && <p className="ix-chart-note">
+        {phrase('采样范围 {0} 至 {1}。空白处暂无采样。', [formatBeijingTime(firstPoint), formatBeijingTime(lastPoint)])}
+      </p>}
     </Panel>
   );
 }
@@ -95,25 +109,41 @@ export function InsightIntentUsage({ rows }) {
   </Panel>;
 }
 
-export function InsightCallLedger({ rows }) {
+export function InsightCallLedger({ rows, failureTraces = [] }) {
   const [selected, setSelected] = useState('all');
   if (!Array.isArray(rows)) return null;
   const kinds = ['all', 'RAG', 'TOOL', 'SKILL', 'MCP'];
   const displayed = selected === 'all' ? rows : rows.filter(row => row.kind === selected);
+  const identity = row => JSON.stringify([row.system, row.kind, row.name]);
+  const traceIdsByCall = new Map(failureTraces.map(row => [identity(row), row.traceIds]));
   const columns = [
     { title: '调用对象', dataIndex: 'name', render: (value, row) => <><strong>{value}</strong><small className="ix-source-name">{row.system}</small></> },
     { title: '类型', dataIndex: 'kind', render: value => <span className="ix-neutral-tag" data-kind={value}>{value}</span> },
     numeric('调用次数', 'calls'),
     { title: '已记录成功', key: 'successes', align: 'right', render: (_, row) => row.outcomes ? row.succeeded : '—' },
-    { title: '已记录失败', key: 'failures', align: 'right', render: (_, row) => row.outcomes ? row.failed : '—' },
+    { title: '已记录失败', key: 'failures', align: 'right', render: (_, row) => {
+      const traceIds = traceIdsByCall.get(identity(row));
+      if (!traceIds?.length) return row.outcomes ? row.failed : '—';
+      return <Dropdown trigger={['click']} menu={{
+        items: traceIds.map(id => ({ key: id, label: `Trace ${id.slice(0, 12)}…` })),
+        onClick: ({ key }) => openTraceDetail(key, { sourceSystemKey: row.system }),
+      }}>
+        <button className="ix-action-link" type="button">
+          {phrase('查看 {0} 次失败', [formatMetricValue(row.failed)])}
+        </button>
+      </Dropdown>;
+    } },
     numeric('P95 耗时', 'latencyP95', ' ms'),
   ];
-  return <Panel title="调用明细" testId="insight-call-ledger">
+  const count = displayed.reduce((sum, row) => sum + row.calls, 0);
+  return <Panel title="调用明细" testId="insight-call-ledger" extra={
+    <span className="ix-chart-note">{phrase('已记录调用 {0} 次', [formatMetricValue(count)])}</span>
+  }>
     <div className="ix-segments" role="group" aria-label={phrase('调用类型')}>
       {kinds.map(kind => <button key={kind} type="button" aria-pressed={selected === kind}
         onClick={() => setSelected(kind)}>{kind === 'all' ? phrase('全部') : kind}</button>)}
     </div>
-    <Table {...dataTableProps(displayed, row => JSON.stringify([row.system, row.kind, row.name]))}
+    <Table {...dataTableProps(displayed, identity)}
       columns={localizeColumns(columns)} scroll={{ x: 700 }}
       locale={{ emptyText: phrase('所选时段暂无调用记录') }} />
   </Panel>;
@@ -127,6 +157,13 @@ const purchaseStages = [
   ['accepted', '模拟订单受理', '业务跳转转化率', 'BUS-012'],
 ];
 const funnelColors = ['#1677ff', '#722ed1', '#13c2c2', '#52c41a', '#faad14'];
+
+function funnelStageColumn(selectedStage, selectStage) {
+  return { title: '环节', dataIndex: 'name', render: (name, row) => row.count == null
+    ? <span className="ix-table-metric">{phrase(name)}</span>
+    : <button className="ix-action-link" type="button" aria-pressed={row.key === selectedStage}
+      onClick={() => selectStage(previous => previous === row.key ? null : row.key)}>{phrase(name)}</button> };
+}
 
 function FunnelStageChart({ rows, base, selectedStage, selectStage, label, testId }) {
   const motion = !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -203,7 +240,7 @@ export function InsightWealthPurchaseFunnel({ counts, diagnostics }) {
   const settlement = { key: 'settlement', name: '实际成交', count: null, conversion: null,
     reference: 'Agent业务办结率', metricId: 'BUS-020' };
   const columns = [
-    { title: '环节', dataIndex: 'name', render: name => <span className="ix-table-metric">{phrase(name)}</span> },
+    funnelStageColumn(selectedStage, selectStage),
     { ...numeric('关联曝光数', 'count'), render: value => value == null
       ? <span className="ix-purchase-waiting">{phrase('等待交易系统回传')}</span>
       : <span className="ix-table-value">{formatMetricValue(value)}</span> },
@@ -241,7 +278,7 @@ export function InsightSessionCohort({ cohort }) {
     return { ...stage, rate: stage.count / base, drop: prev > 0 ? (prev - stage.count) / prev : null };
   });
   const columns = [
-    { title: '环节', dataIndex: 'name', render: name => phrase(name) }, numeric('会话数', 'count'),
+    funnelStageColumn(selectedStage, setSelectedStage), numeric('会话数', 'count'),
     { title: '占进入会话', dataIndex: 'rate', align: 'right', render: value => formatMetricValue(value, undefined, '%') },
     { title: '较上阶段减少', dataIndex: 'drop', align: 'right', render: value => formatMetricValue(value, undefined, '%') },
   ];

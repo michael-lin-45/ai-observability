@@ -86,3 +86,50 @@
   border-color: rgba(212, 175, 55, .55);
   color: #ffd666;
 }
+
+@media (max-width: 767px) {
+  .app-topbar--insight {
+    display: block !important;
+    height: auto !important;
+    padding-block: 8px !important;
+  }
+  .app-topbar--insight .app-topbar-title {
+    display: none !important;
+  }
+  .app-topbar--insight .app-topbar-actions {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+    gap: 6px 8px !important;
+  }
+  .app-topbar--insight [data-testid="system-scope-selector"] {
+    flex-direction: column;
+    align-items: stretch !important;
+    min-width: 0;
+  }
+  .app-topbar--insight [data-testid="system-scope-warning"] {
+    white-space: normal !important;
+  }
+  .app-topbar--insight [data-testid="system-scope-select"],
+  .app-topbar--insight .app-topbar-time {
+    width: 100% !important;
+    min-width: 0;
+  }
+  .app-topbar--insight .app-insight-account {
+    grid-column: 1 / 3;
+    justify-self: start;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .app-topbar--insight .app-insight-account summary {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .app-topbar--insight .app-insight-account > div {
+    left: 0;
+    right: auto !important;
+  }
+  .app-topbar--insight .app-topbar-refresh {
+    grid-column: 3;
+    justify-self: end;
+  }
+}

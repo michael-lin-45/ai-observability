@@ -3,8 +3,9 @@ import Alert from 'antd/es/alert';
 import Button from 'antd/es/button';
 import Spin from 'antd/es/spin';
 import { useInsightSnapshot } from '../context/InsightSnapshotContext';
+import { useAuth } from '../security/AuthContext';
 import { InsightCallLedger, InsightTrend } from '../components/InsightDataPanels';
-import InsightRagPanel from '../components/InsightRagPanel';
+import InsightRagPanel, { ragScopeLabel } from '../components/InsightRagPanel';
 import useInsightTabSlice from '../hooks/useInsightTabSlice';
 import useInsightCatalogRows from '../hooks/useInsightCatalogRows';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
@@ -37,6 +38,7 @@ import { phrase } from '../i18n/phrases';
  */
 function ExternalCallTab() {
   useI18n();
+  const { hasPermission } = useAuth();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const snapshot = useInsightSnapshot();
   const { loading, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('external');
@@ -207,7 +209,8 @@ function ExternalCallTab() {
             ))}
           </div>}
 
-          <InsightCallLedger rows={slice?.observations?.calls} />
+          <InsightCallLedger rows={slice?.observations?.calls}
+            failureTraces={hasPermission('OBS_TRACE_READ') ? slice?.observations?.failureTraces : undefined} />
           {/* ── ③ 分来源明细：外部服务 / RAG 链路 / 检索质量各自成组 ── */}
           {groups.filter(group => diagnostics || (group.key === 'service' && group.rows.some(row => row.hasValue))).map((group) => (
             <Panel key={group.key} title={group.title} dense>
@@ -226,7 +229,7 @@ function ExternalCallTab() {
 
           <InsightRagPanel observations={slice?.observations?.rag} calls={slice?.observations?.calls} />
           <div className="ix-report-grid">
-            <InsightTrend title="RAG 时延趋势" observations={slice?.observations?.trend} unit=" ms"
+            <InsightTrend title="RAG 时延趋势" observations={slice?.observations?.trend} unit=" ms" scopeLabel={ragScopeLabel}
               labels={{ 'RUN-006': '向量检索 P95', 'RUN-007': '结果重排 P95', 'RUN-008': '检索链路 P95' }} />
             <InsightTrend title="检索空结果趋势" observations={slice?.observations?.trend} unit="%"
               labels={{ 'QLT-011': '检索空结果占比' }} />
@@ -266,7 +269,7 @@ function ExternalCallTab() {
  * 「总请求」是计数，「错误率 / 无结果占比」是比值，二者不可相加。
  */
 const KPI_SPECS = [
-  { metricId: 'REL-016', label: '外部总请求', kindLabel: '计数', bg: '#f0f5ff' },
+  { metricId: 'REL-016', label: '服务入口请求', kindLabel: '计数', bg: '#f0f5ff' },
   { metricId: 'REL-005', label: '服务异常报错率', kindLabel: '错误率', bg: '#fff2f0' },
   { metricId: 'REL-018', label: '模型异常报错率', kindLabel: '错误率', bg: '#fff7e6' },
   { metricId: 'QLT-011', label: '检索空结果占比', kindLabel: '占比', bg: '#f9f0ff' },

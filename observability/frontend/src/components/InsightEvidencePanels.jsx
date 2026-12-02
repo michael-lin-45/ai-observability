@@ -88,7 +88,7 @@ export function InsightSlowSessions({ measurement, canReplay }) {
   </Panel>;
 }
 
-export function InsightTokenDistribution({ rows }) {
+export function InsightTokenDistribution({ rows, sourceNote }) {
   const fields = ['inputTokens', 'outputTokens'];
   const empty = () => ({ value: 0, inputTokens: null, outputTokens: null });
   const add = (entry, row) => {
@@ -133,5 +133,6 @@ export function InsightTokenDistribution({ rows }) {
       <EChart option={option} style={{ height: 248 }} notMerge />
       {!hasSlices && <strong className="ix-token-pie__zero">0 Token</strong>}
     </div>
+    {sourceNote && <p className="ix-chart-note">{phrase(sourceNote)}</p>}
   </Panel>;
 }

@@ -23,6 +23,7 @@ export const INTENT_CODE_LABELS = {
   TRANSFER: '转账',
   BILL_QUERY: '账单',
   WEALTH_CONSULT: '理财咨询',
+  WEALTH_FILTER: '理财筛选',
   WEALTH_INTERPRET: '理财解读',
   CHAT: '闲聊',
   UNSUPPORTED: '不支持',

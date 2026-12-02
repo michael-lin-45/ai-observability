@@ -8,6 +8,7 @@ import com.observability.metrics.MetricQuery;
 import com.observability.metrics.MetricQueryResult;
 import com.observability.model.AuthRole;
 import com.observability.model.AuthUser;
+import com.observability.model.AuthPermission;
 import com.observability.model.InsightFindingAudit;
 import com.observability.repository.InsightFindingAuditRepository;
 import com.observability.security.CurrentUserPrincipal;
@@ -98,6 +99,32 @@ class InsightSnapshotControllerTest {
     @AfterEach
     void clearSecurityContext() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void failureTraceLinksRequireTraceReadWithoutMutatingTheSharedSnapshot() throws Exception {
+        InsightSnapshotService service = mock(InsightSnapshotService.class);
+        String traceId = "a".repeat(32);
+        var failure = new InsightActivity.FailedInvocation("L1-Manager", "RAG", "RAG:retrieve", List.of(traceId));
+        when(service.tab(anyString(), anyString(), any(), any(InsightScopeContext.class)))
+                .thenReturn(Map.of("observations", Map.of("calls", List.of(), "failureTraces", List.of(failure))));
+        MockMvc mvc = MockMvcBuilders
+                .standaloneSetup(new InsightSnapshotController(service, rules, auditService(scopeService), scopeService))
+                .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
+                .build();
+        String path = "/api/v1/ai/insights/v2/tabs/external";
+        mvc.perform(get(path)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.observations.calls").isArray())
+                .andExpect(jsonPath("$.data.observations.failureTraces").doesNotExist());
+
+        var permission = AuthPermission.builder().code("OBS_TRACE_READ").build();
+        var role = AuthRole.builder().code("TRACE_VIEWER").permissions(java.util.Set.of(permission)).build();
+        var principal = CurrentUserPrincipal.from(AuthUser.builder().id(8L).username("trace-reader")
+                .roles(java.util.Set.of(role)).build());
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
+        mvc.perform(get(path)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.observations.failureTraces[0].traceIds[0]").value(traceId));
     }
 
     /**

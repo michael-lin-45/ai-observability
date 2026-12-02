@@ -56,7 +56,9 @@ class InsightActivityPersistenceTest {
                 List.of(new InsightActivity.ProfileBucket("0", 1))));
         assertThat(observations.get("external")).isEqualTo(Map.of("calls", List.of(
                 new InsightActivity.Invocation("visible", "RAG", "RAG:retrieve", 1, 1, 0, 1, 82L, 1),
-                new InsightActivity.Invocation("visible", "TOOL", "tool.run_balance_workflow", 1, 0, 1, 1, 115L, 1))));
+                new InsightActivity.Invocation("visible", "TOOL", "tool.run_balance_workflow", 1, 0, 1, 1, 115L, 1)),
+                "failureTraces", List.of(new InsightActivity.FailedInvocation(
+                        "visible", "TOOL", "tool.run_balance_workflow", List.of("0".repeat(31) + "b")))));
     }
 
     @Test
@@ -216,7 +218,7 @@ class InsightActivityPersistenceTest {
     private void insertSpan(String system, String id, String op, long time, long duration, String status) {
         SpanEntity span = new SpanEntity();
         span.setSystemKey(system);
-        span.setTraceId("trace-" + id);
+        span.setTraceId("0".repeat(31) + id);
         span.setSpanId("span-" + id);
         span.setOperationName(op);
         span.setStartTime(CLOSE.minusSeconds(time));

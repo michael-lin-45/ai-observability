@@ -5,7 +5,6 @@ import Button from 'antd/es/button';
 import Empty from 'antd/es/empty';
 import Spin from 'antd/es/spin';
 import { useInsightSnapshot } from '../context/InsightSnapshotContext';
-import { observationRow } from '../services/insightObservations';
 import useInsightPerformance from '../hooks/useInsightPerformance';
 import { InsightTokenDistribution } from '../components/InsightEvidencePanels';
 import { InsightIntentUsage, InsightTrend } from '../components/InsightDataPanels';
@@ -21,6 +20,8 @@ import { Mono, PointAgeCell } from '../components/insightSliceAtoms';
 import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import { useI18n } from '../i18n/I18nProvider';
 import { localizeColumns, phrase } from '../i18n/phrases';
+import { formatMetricValue } from '../services/insightAdapters';
+import { formatBeijingTime } from '../utils/time';
 
 /**
  * TokenCostTab — Token **用量与效率** TAB（P2-3：迁移到统一受治理快照）。
@@ -30,7 +31,7 @@ import { localizeColumns, phrase } from '../i18n/phrases';
  *   当前一件都没有。旧实现里的 `costEstimate` / 「成本拆解」饼图因此是无源数据，
  *   本 Tab 直接去掉，改名为「Token 用量与效率」，人民币成本单列为待接入项。
  *
- * ★ 数据来源**只有一处**：与页头摘要条同一份 v2 快照的 `token` 切片（设计 39 §4.1）。
+ * 快照提供五分钟观测。模型明细按所选窗口汇总模型调用记录。
  *   旧的 `GET /api/v1/ai/token-cost`（trend/breakdown/detail 三种 type）已停止调用 ——
  *   它读 `metrics_agg`，而该表因 `obs.ingest.legacy-dual-write=false` 恒为 0 行，
  *   运行态实测三种 type 全部返回 `{totalInput:0,totalOutput:0,totalCost:0,breakdown:[]}`：
@@ -50,6 +51,7 @@ function TokenCostTab() {
   const performance = useInsightPerformance(snapshot.window, 'llm', snapshot.generatedAt);
   const { loading, slice, error, windowMismatch, metrics, sliceMetrics, reload } = useInsightTabSlice('token');
   const usageByIntent = slice?.observations?.byIntent?.length ? slice.observations.byIntent : performance.usageByIntent;
+  const modelTotals = performance.kpis;
 
   /** ★ 两套一起刷（I-34）：同窗内只刷共享快照不会让本 Hook 重取切片。 */
   const refreshAll = useCallback(
@@ -265,6 +267,16 @@ function TokenCostTab() {
       <Spin spinning={pending}>
         {/* ★ UI 重设计第三阶段（§10.7）：纵向节奏由 `.ix-stack` 统一给出 */}
         <div className="ix-stack">
+          {modelTotals && <Panel title="所选时段模型用量" testId="insight-token-window-total">
+            <div className="ix-observations">
+              {[['输入 Token', 'inputTokens'], ['输出 Token', 'outputTokens'], ['合计 Token', 'totalTokens']]
+                .map(([label, key]) => <div className="ix-observation" key={key}>
+                  <div>{phrase(label)}</div>
+                  <strong>{formatMetricValue(modelTotals[key])}</strong>
+                </div>)}
+            </div>
+            <p className="ix-chart-note">{phrase('按模型调用记录累计')}</p>
+          </Panel>}
           {/* ── ② KPI（逐项标量纲，不拼同一分母） ── */}
           <div data-testid="token-kpis" className="ix-kpis">
             {kpis.map((kpi) => (
@@ -272,8 +284,9 @@ function TokenCostTab() {
                 key={kpi.metricId}
                 testIdPrefix="token-kpi"
                 spec={kpi}
-                row={kpi.metricId === 'RUN-024' ? kpi.row
-                  : observationRow(kpi.row, kpi.metricId, slice?.observations, snapshot.appliedSystems)}
+                row={kpi.row}
+                valueNote={kpi.metricId !== 'RUN-024' && kpi.row?.latestPointAt
+                  ? phrase('采样于 {0}', [formatBeijingTime(kpi.row.latestPointAt)]) : null}
                 loading={pending}
               />
             ))}
@@ -283,9 +296,10 @@ function TokenCostTab() {
           {/* ★ 卡头只留名字；「仅列出当前确有 model 标签的行」是这张表的**取值域声明**，
               下沉到卡体首行（§10.7.1 #2）—— 原实现把它塞在标题括号里，与名字同处一行。 */}
           <div className="ix-report-grid ix-token-charts">
-            <InsightTrend title="Token 用量趋势" testId="insight-token-trend" plotSinglePoint
-              observations={slice?.observations?.trend} labels={{ 'RUN-011': '输入 Token', 'RUN-012': '输出 Token' }} />
-            <InsightTokenDistribution rows={usageByIntent} />
+            <InsightTrend title="Token 用量趋势" testId="insight-token-trend" unit=" Token" plotSinglePoint
+              window={snapshot.window} observations={slice?.observations?.trend}
+              labels={{ 'RUN-011': '输入 Token', 'RUN-012': '输出 Token' }} />
+            <InsightTokenDistribution rows={usageByIntent} sourceNote="仅统计可归属到意图的 Token 用量" />
           </div>
           <InsightIntentUsage rows={usageByIntent} />
           <Panel title="模型用量">

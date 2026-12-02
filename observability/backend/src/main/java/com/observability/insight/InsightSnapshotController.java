@@ -95,7 +95,19 @@ public class InsightSnapshotController {
             @AuthenticationPrincipal CurrentUserPrincipal principal) {
         InsightScopeContext scope = scopeContext(systemKey, principal);
         try {
-            return ApiResponse.ok(snapshots.tab(range, tabKey, snapshotId, scope));
+            Map<String, Object> slice = snapshots.tab(range, tabKey, snapshotId, scope);
+            boolean canReadTrace = principal != null && principal.getAuthorities().stream()
+                    .anyMatch(authority -> "OBS_TRACE_READ".equals(authority.getAuthority()));
+            if (!canReadTrace && slice.get("observations") instanceof Map<?, ?> observations
+                    && observations.containsKey("failureTraces")) {
+                // Snapshot contents are cached by system scope. Filter only this response.
+                Map<?, ?> visible = new LinkedHashMap<>(observations);
+                visible.remove("failureTraces");
+                Map<String, Object> response = new LinkedHashMap<>(slice);
+                response.put("observations", visible);
+                return ApiResponse.ok(response);
+            }
+            return ApiResponse.ok(slice);
         } catch (InsightObjectNotFoundException exception) {
             // 他域/撤权后不可见的 snapshotId：与「不存在」同形 404
             return ApiResponse.error(404, "Insight snapshot not found");

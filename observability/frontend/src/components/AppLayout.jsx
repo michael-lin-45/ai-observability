@@ -223,10 +223,10 @@ function AppLayout() {
       <Sidebar collapsed={compactSidebar} />
 
       {/* 主内容区 */}
-      <Layout style={{ marginLeft: sidebarWidth, transition: 'margin-left .2s' }}>
+      <Layout style={{ marginLeft: sidebarWidth, transition: 'margin-left .2s', minWidth: 0 }}>
         {/* 顶部栏：DEMO 方案B 海军蓝渐变 + 顶部 2px 金线（.app-topbar::before，responsive.css） */}
         <div
-          className="app-topbar"
+          className={insightHeader ? 'app-topbar app-topbar--insight' : 'app-topbar'}
           style={{
             height: 56,
             background: 'linear-gradient(180deg,#1c3d6e 0%,#16305a 100%)',
@@ -240,7 +240,7 @@ function AppLayout() {
             zIndex: 50,
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+          <div className="app-topbar-title" style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
             <Title
               level={5}
               style={{
@@ -259,19 +259,20 @@ function AppLayout() {
               <span style={{ color: 'rgba(255,255,255,.55)', fontSize: 11 }}>{phrase(routeMeta.subtitle)}</span>
             )}
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div className="app-topbar-actions" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             {!narrowHeader && !insightHeader && <HealthBadge />}
             {/* L8：系统范围选择器（登录主体存在时呈现；窄屏也保留核心范围控制） */}
             {auth.user && <SystemScopeSelector />}
-            {!narrowHeader && (
+            {(!narrowHeader || insightHeader) && (
               <Select
+                aria-label={phrase('时间范围')}
                 value={state.timeRange}
                 onChange={handleTimeChange}
                 options={TIME_OPTIONS.map(option => ({ ...option, label: phrase(option.label) }))}
                 style={{ width: 150 }}
                 size="small"
                 popupMatchSelectWidth={false}
-                className="app-topbar-select"
+                className="app-topbar-select app-topbar-time"
               />
             )}
             <Select
@@ -284,6 +285,7 @@ function AppLayout() {
               ]}
               size="small"
               popupMatchSelectWidth={false}
+              className="app-topbar-locale"
             />
             {auth.user && !insightHeader && (
               <>
@@ -295,7 +297,7 @@ function AppLayout() {
               </>
             )}
             {auth.user && insightHeader && (
-              <details style={{ position: 'relative', color: '#fff' }} data-testid="insight-account-menu">
+              <details className="app-insight-account" style={{ position: 'relative', color: '#fff' }} data-testid="insight-account-menu">
                 <summary style={{ cursor: 'pointer', whiteSpace: 'nowrap' }}>{auth.user.displayName || auth.user.username}</summary>
                 <div style={{ position: 'absolute', right: 0, top: '100%', zIndex: 100, background: '#fff', padding: 12, display: 'grid', gap: 8, minWidth: 150, boxShadow: '0 4px 12px #0003' }}>
                   <HealthBadge />

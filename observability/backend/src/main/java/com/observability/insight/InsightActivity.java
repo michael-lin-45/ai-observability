@@ -20,6 +20,7 @@ import org.springframework.stereotype.Service;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -31,6 +32,7 @@ final class InsightActivity {
     private static final Logger LOG = LoggerFactory.getLogger(InsightActivity.class);
     private static final int READ_LIMIT = 10_000;
     private static final int RECEIPT_READ_LIMIT = 1_000;
+    private static final int FAILED_TRACE_LIMIT = 5;
     private static final Set<String> KINDS = Set.of("RAG", "TOOL", "SKILL", "MCP");
     private final SessionRepository sessions;
     private final SpanRepository spans;
@@ -134,7 +136,7 @@ final class InsightActivity {
         try {
             List<SpanEntity> candidates = spans.insightInvocationCandidates(systems, window.from(), window.to(),
                     PageRequest.of(0, READ_LIMIT + 1));
-            if (candidates.size() <= READ_LIMIT) section(output, "external").put("calls", aggregate(candidates));
+            if (candidates.size() <= READ_LIMIT) section(output, "external").putAll(aggregate(candidates));
         } catch (RuntimeException failure) {
             LOG.warn("Insight invocation query failed", failure);
         }
@@ -150,7 +152,7 @@ final class InsightActivity {
         return result;
     }
 
-    private List<Invocation> aggregate(List<SpanEntity> spans) {
+    private Map<String, Object> aggregate(List<SpanEntity> spans) {
         Map<Identity, Measurements> groups = new LinkedHashMap<>();
         for (SpanEntity span : spans) {
             JsonNode attrs = attributes(span.getAttributes());
@@ -160,14 +162,26 @@ final class InsightActivity {
             if (kind == null) continue;
             Measurements values = groups.computeIfAbsent(new Identity(span.getSystemKey(), kind, name), ignored -> new Measurements());
             values.calls++;
-            if ("ERROR".equalsIgnoreCase(span.getStatusCode())) values.failed++;
+            if ("ERROR".equalsIgnoreCase(span.getStatusCode())) {
+                values.failed++;
+                String trace = span.getTraceId();
+                if (values.failedTraces.size() < FAILED_TRACE_LIMIT && trace != null && trace.matches("[a-f0-9]{32}")) {
+                    values.failedTraces.add(trace);
+                }
+            }
             if ("OK".equalsIgnoreCase(span.getStatusCode())) values.succeeded++;
             Long duration = span.getDurationMs();
             if (duration != null && duration >= 0 && span.getClockSkewReason() == null) values.durations.add(duration);
         }
-        return groups.entrySet().stream().map(entry -> entry.getValue().summarize(entry.getKey()))
+        List<Invocation> calls = groups.entrySet().stream().map(entry -> entry.getValue().summarize(entry.getKey()))
                 .sorted(Comparator.comparingLong(Invocation::calls).reversed().thenComparing(Invocation::name))
                 .toList();
+        List<FailedInvocation> failureTraces = groups.entrySet().stream()
+                .filter(entry -> !entry.getValue().failedTraces.isEmpty())
+                .map(entry -> new FailedInvocation(entry.getKey().system(), entry.getKey().kind(), entry.getKey().name(),
+                        List.copyOf(entry.getValue().failedTraces)))
+                .toList();
+        return Map.of("calls", calls, "failureTraces", failureTraces);
     }
 
     private static String kind(String spanKind, String name, JsonNode attrs) {
@@ -269,11 +283,13 @@ final class InsightActivity {
     record SessionLatency(long samples, long p90Ms, List<SlowSession> rows) {}
     record Invocation(String system, String kind, String name, long calls, long succeeded, long failed,
                       long outcomes, Long latencyP95, long latencySamples) {}
+    record FailedInvocation(String system, String kind, String name, List<String> traceIds) {}
     private record Identity(String system, String kind, String name) {}
 
     private static final class Measurements {
         long calls, succeeded, failed;
         final List<Long> durations = new ArrayList<>();
+        final Set<String> failedTraces = new LinkedHashSet<>();
 
         Invocation summarize(Identity key) {
             durations.sort(Long::compareTo);

@@ -1366,6 +1366,19 @@
 .ix-table-value[data-error="none"] { color: #327321; }
 .ix-table-value[data-error="some"] { color: #ac3337; }
 .ix-chart-note { color: #5d708a; font-size: 12px; margin: 10px 0 0; }
+.ix-card__extra .ix-chart-note { margin: 0; }
+.ix-action-link {
+  border: 0;
+  background: none;
+  padding: 2px 4px;
+  border-radius: 4px;
+  color: #24579a;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ix-action-link:hover { text-decoration: underline; }
+.ix-action-link:focus-visible { outline: 2px solid #24579a; }
 .ix-muted-empty { color: #5d708a; padding: 22px 12px; text-align: center; }
 .ix-console .ix-card { border-color: var(--ix-line); min-width: 0; }
 .ix-console .ix-card__title { font-size: 14px; color: #223246; font-weight: 650; }

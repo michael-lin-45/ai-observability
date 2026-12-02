@@ -142,7 +142,7 @@ export default function InsightSliceTable({ testId, columns, rows, emptyText }) 
       dataSource={rows}
       pagination={false}
       size="middle"
-      scroll={{ x: diagnostics ? 940 : undefined }}
+      scroll={{ x: diagnostics ? 940 : 500 }}
       rowKey={(row) => `${row.metricId}|${row.scopeText}`}
       locale={{
         emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={phrase(diagnostics && emptyText ? emptyText : '所选时段暂无数据')} />,
