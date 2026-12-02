@@ -515,6 +515,26 @@ test('取数失败必须说「没拿到数」，不得说成「确实没有数�
   expect(screen.getByTestId('perf-table-agent').getAttribute('data-row-count')).toBe('0');
 });
 
+test.each([{}, { agent_id: 'shared-agent' }])('TTFT 观测区分同一系统下的不同模型 %o', async agent => {
+  const payload = perfSlice();
+  const observation = { metricId: 'RUN-004', system: 'system-a', at: payload.window.to };
+  payload.observations = { latency: [
+    { ...observation, scope: { ...agent, model: 'model-a' }, p95: 100 },
+    { ...observation, scope: { ...agent, 'gen_ai.response.model': 'model-b' }, p95: 200 },
+  ] };
+  mocks.fetchInsightTab.mockResolvedValue(payload);
+
+  renderTab();
+  await waitSettled();
+
+  const panel = within(screen.getByTestId('perf-latency-panels'));
+  const prefix = agent.agent_id ? `${agent.agent_id} · ` : '';
+  const first = panel.getByText(`${prefix}model-a · system-a`).closest('.ix-latency-group');
+  const second = panel.getByText(`${prefix}model-b · system-a`).closest('.ix-latency-group');
+  expect(within(first).getByText('100 ms')).toBeInTheDocument();
+  expect(within(second).getByText('200 ms')).toBeInTheDocument();
+});
+
 test('独立配对样本仅进入配对面板，保持通用模型选择并区分 0 和缺值', async () => {
   const payload = perfSlice();
   payload.observations = { latency: [] };

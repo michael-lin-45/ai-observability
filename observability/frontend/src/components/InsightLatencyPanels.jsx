@@ -7,15 +7,16 @@ import { Panel } from './insightPresentation';
 
 const showMs = (value) => formatMetricValue(value, undefined, " ms");
 
-function latencyLabel(row, dimension) {
+function latencyIdentity(row, dimension) {
   const scope = row.scope || {};
-  return dimension === 'agent'
-    ? scope.agent_id || scope.agent || scope['agent.name'] || scope['gen_ai.agent.name']
-    : scope.model || scope['gen_ai.request.model'] || scope['gen_ai.response.model'];
+  const agent = scope.agent_id || scope.agent || scope['agent.name'] || scope['gen_ai.agent.name'];
+  const model = scope.model || scope['gen_ai.request.model'] || scope['gen_ai.response.model'];
+  const labels = dimension === 'agent' ? [agent, model] : [model, agent];
+  return { label: labels[0], source: [...labels, row.system].filter(Boolean).join(' · ') };
 }
 
 export default function InsightLatencyPanels({ observations, dimension, performance, model }) {
-  const rows = (observations?.latency || []).map((row) => ({ ...row, label: latencyLabel(row, dimension) }));
+  const rows = (observations?.latency || []).map(row => ({ ...row, ...latencyIdentity(row, dimension) }));
   const dimensionRows = rows.some(row => row.label) ? rows.filter(row => row.label) : rows;
   const ttft = dimensionRows.filter(row => row.metricId === 'RUN-004' && (!model || row.label === model));
   const percentiles = ttft.filter(row => [row.p50, row.p95, row.p99].some(Number.isFinite));
@@ -26,7 +27,6 @@ export default function InsightLatencyPanels({ observations, dimension, performa
     return typeof row.model === 'string' && row.model.slice(row.model.indexOf('/') + 1) === model;
   });
   const scale = Math.max(1, ...percentiles.flatMap(row => [row.p50 || 0, row.p95 || 0, row.p99 || 0]));
-  const source = (row) => [row.label, row.system].filter(Boolean).join(" · ");
   const pairedColumns = [
     { title: dimension === 'agent' ? 'Agent' : '模型', dataIndex: dimension === 'agent' ? 'agent' : 'model' },
     { title: 'TTFT P50', dataIndex: 'pairedTtftP50', align: 'right', render: showMs },
@@ -39,7 +39,7 @@ export default function InsightLatencyPanels({ observations, dimension, performa
       <Panel title="TTFT 延迟分布" extra={<span className="ix-period-tag">{phrase('最近指标观测')}</span>}>
         {percentiles.length ? <div className="ix-latency-bars">
           {percentiles.map(row => <div key={rowKey(row)} className="ix-latency-group">
-            <div className="ix-latency-source">{source(row)}
+            <div className="ix-latency-source">{row.source}
               <small>{formatBeijingTime(row.at)}{row.historical ? ' · ' + phrase('历史参考') : ''}</small>
             </div>
             {['p50', 'p95', 'p99'].filter(stat => Number.isFinite(row[stat])).map(stat => (
