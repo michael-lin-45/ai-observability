@@ -407,6 +407,11 @@ test('模型下钻按模型过滤明细，各指标保留其切片、统计量�
 
 test('默认关闭诊断详情时，LLM 维度仍可按模型查看指标并下钻同窗', async () => {
   setObsDisplayOptions({ showInsightDiagnostics: false });
+  const payload = perfSlice();
+  payload.metrics = payload.metrics.map(row => row.metricId === 'RUN-004'
+    ? { ...row, scope: { ...row.scope, system_key: 'system-a', streaming: 'true' }, latestPointAt: '2026-09-17T08:00:00Z' }
+    : row);
+  mocks.fetchInsightTab.mockResolvedValue(payload);
   renderTab();
   await waitSettled();
 
@@ -414,6 +419,10 @@ test('默认关闭诊断详情时，LLM 维度仍可按模型查看指标并下�
   fireEvent.change(screen.getByRole('combobox', { name: '按模型筛选' }), { target: { value: 'qwen3-14b' } });
 
   const evidence = screen.getByTestId('perf-model-RUN-004');
+  expect(evidence).toHaveTextContent('system-a · 流式');
+  expect(evidence).not.toHaveTextContent(/RUN-004|system_key=|streaming=true/);
+  expect(evidence.querySelector('time')).toHaveTextContent('2026/09/17 16:00:00');
+  expect(evidence.querySelector('time')).toHaveAttribute('datetime', '2026-09-17T08:00:00Z');
   const link = new URL(within(evidence).getByRole('link').href);
   expect(link.pathname).toBe('/catalog');
   expect(Object.fromEntries(link.searchParams)).toEqual({

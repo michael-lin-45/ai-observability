@@ -1,10 +1,12 @@
 import React from 'react';
+import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import { useI18n } from '../i18n/I18nProvider';
 import { phrase } from '../i18n/phrases';
 import { metricEvidenceWindow } from '../pages/metric-monitor/metricMonitorModel';
 import { useAuth } from '../security/AuthContext';
 import { currentBasename } from '../security/permissionModel';
 import { formatMetricValue } from '../services/insightAdapters';
+import { formatBeijingTime } from '../utils/time';
 import { sw } from '../utils/nav';
 
 const LATENCY_METRICS = [
@@ -14,6 +16,7 @@ const LATENCY_METRICS = [
 
 export default function InsightModelPerformance({ models, selectedModel, onModelChange, rows, snapshotWindow }) {
   const { locale } = useI18n();
+  const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const { hasPermission } = useAuth();
   const evidenceWindow = hasPermission('OBS_METRICS_READ') ? metricEvidenceWindow(snapshotWindow ?? undefined) : null;
   const copy = (zh, en) => locale === 'en-US' ? en : zh;
@@ -38,6 +41,7 @@ export default function InsightModelPerformance({ models, selectedModel, onModel
                 metric={metric}
                 rows={rows.filter((row) => row.metricId === metric.id)}
                 evidenceWindow={evidenceWindow}
+                diagnostics={diagnostics}
                 copy={copy}
               />
             ))}
@@ -52,7 +56,15 @@ export default function InsightModelPerformance({ models, selectedModel, onModel
   );
 }
 
-function MetricEvidence({ metric, rows, evidenceWindow, copy }) {
+function metricScopeLabel(scope, copy) {
+  const streaming = String(scope?.streaming);
+  return [
+    scope?.system_key,
+    streaming === 'true' ? copy('流式', 'Streaming') : streaming === 'false' ? copy('非流式', 'Non-streaming') : null,
+  ].filter(Boolean).join(' · ');
+}
+
+function MetricEvidence({ metric, rows, evidenceWindow, diagnostics, copy }) {
   const basename = currentBasename();
   const catalogPath = evidenceWindow ? `/catalog?${new URLSearchParams({
     metricId: metric.id,
@@ -65,24 +77,27 @@ function MetricEvidence({ metric, rows, evidenceWindow, copy }) {
     <section className="ix-perf-metric" data-testid={`perf-model-${metric.id}`} aria-label={title}>
       <div className="ix-perf-metric__title">
         <strong>{title}</strong>
-        <code>{metric.id}</code>
+        {diagnostics && <code>{metric.id}</code>}
       </div>
-      {rows.length ? rows.map((row) => (
-        <div className="ix-perf-metric__point" key={row.scopeText}>
-          <div className="ix-perf-metric__reading">
-            <strong>{formatMetricValue(row.value, row.unit, row.unit === 'ms' ? ' ms' : row.displayUnit)}</strong>
-            <span>{row.statistic || '—'} · {row.statisticWindow || '—'}</span>
-            <span>{phrase(row.stateText)}</span>
+      {rows.length ? rows.map((row) => {
+        const label = diagnostics ? row.scopeText : metricScopeLabel(row.scope, copy);
+        return (
+          <div className="ix-perf-metric__point" key={row.scopeText}>
+            <div className="ix-perf-metric__reading">
+              <strong>{formatMetricValue(row.value, row.unit, row.unit === 'ms' ? ' ms' : row.displayUnit)}</strong>
+              <span>{row.statistic || '—'} · {row.statisticWindow || '—'}</span>
+              <span>{phrase(row.stateText)}</span>
+            </div>
+            {label && <div className="ix-note ix-perf-metric__scope">{label}</div>}
+            <div className="ix-note">
+              {copy('样本', 'Samples')} {row.sampleSize ?? '—'} · {' '}
+              {row.latestPointAt
+                ? <time dateTime={row.latestPointAt}>{diagnostics ? row.latestPointAt : formatBeijingTime(row.latestPointAt)}</time>
+                : copy('观测时刻未知', 'Point time unavailable')}
+            </div>
           </div>
-          <div className="ix-note ix-perf-metric__scope">{row.scopeText}</div>
-          <div className="ix-note">
-            {copy('样本', 'Samples')} {row.sampleSize ?? '—'} · {' '}
-            {row.latestPointAt
-              ? <time dateTime={row.latestPointAt}>{row.latestPointAt}</time>
-              : copy('观测时刻未知', 'Point time unavailable')}
-          </div>
-        </div>
-      )) : <p className="ix-note">{copy('本窗没有该模型的指标切片', 'No metric slice for this model in the current window')}</p>}
+        );
+      }) : <p className="ix-note">{copy('本窗没有该模型的指标切片', 'No metric slice for this model in the current window')}</p>}
       {catalogPath && rows.length > 0 && (
         <a
           href={`${basename === '/' ? '' : basename}${catalogPath}`}
@@ -93,7 +108,8 @@ function MetricEvidence({ metric, rows, evidenceWindow, copy }) {
             sw(catalogPath);
           }}
         >
-          {copy(`在指标全景查看 ${metric.id}`, `View ${metric.id} in Metric catalog`)}
+          {diagnostics ? copy(`在指标全景查看 ${metric.id}`, `View ${metric.id} in Metric catalog`)
+            : copy('在指标全景查看', 'View in Metric catalog')}
         </a>
       )}
     </section>
