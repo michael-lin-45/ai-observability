@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
   fetchAlertEvents: vi.fn(),
   createAlertRule: vi.fn(),
   updateAlertRule: vi.fn(),
+  updateAlertRuleSyncMode: vi.fn(),
   deleteAlertRule: vi.fn(),
   syncAlertRulesFromCatalog: vi.fn(),
   evaluateAlertRulesNow: vi.fn(),
@@ -124,6 +125,36 @@ test('renders catalog sync and custom provenance tags and triggers sync/evaluate
   await waitFor(() => expect(api.resolveAlertEvent).toHaveBeenCalledWith(10, { systemKey: 'mobile-bank-jiuwen-java' }));
 }, 30000);
 
+test('changes managed-rule sync mode only after confirmation through its dedicated API', async () => {
+  let syncMode = 'AUTO';
+  api.fetchAlertRules.mockImplementation(async () => [{ ...RULES[0], syncMode }, RULES[1]]);
+  api.updateAlertRuleSyncMode.mockImplementation(async (_id, mode) => { syncMode = mode; });
+
+  render(<I18nProvider><AlertRulesPage /></I18nProvider>);
+  const managedRow = within(await screen.findByRole('row', { name: /RUN-003/ }));
+  const customRow = within(screen.getByRole('row', { name: /RUN-001/ }));
+  expect(customRow.queryByRole('button', { name: '锁定阈值' })).toBeNull();
+  fireEvent.click(managedRow.getByRole('button', { name: '锁定阈值' }));
+  expect(api.updateAlertRuleSyncMode).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole('button', { name: /取\s*消/ }));
+  expect(api.updateAlertRuleSyncMode).not.toHaveBeenCalled();
+  fireEvent.click(managedRow.getByRole('button', { name: '锁定阈值' }));
+  const confirmLock = (await screen.findByText(/锁定后，字典同步会保留/)).closest('.ant-popover');
+  fireEvent.click(within(confirmLock).getByRole('button', { name: '锁定阈值' }));
+  await waitFor(() => expect(api.updateAlertRuleSyncMode).toHaveBeenCalledWith(1, 'LOCKED'));
+  expect(await managedRow.findByText('已锁定')).toBeVisible();
+
+  const resume = await managedRow.findByRole('button', { name: /恢复自动同步/ });
+  await waitFor(() => expect(resume).toBeEnabled());
+  fireEvent.click(resume);
+  const confirmAuto = (await screen.findByText(/解除锁定后，下一次字典同步/)).closest('.ant-popover');
+  fireEvent.click(within(confirmAuto).getByRole('button', { name: /恢复自动同步/ }));
+  await waitFor(() => expect(api.updateAlertRuleSyncMode).toHaveBeenCalledWith(1, 'AUTO'));
+  await waitFor(() => expect(managedRow.queryByText('已锁定')).toBeNull());
+  expect(api.updateAlertRuleSyncMode).toHaveBeenCalledTimes(2);
+  expect(api.updateAlertRule).not.toHaveBeenCalled();
+});
+
 test('renders bilingual English labels when locale is en-US', async () => {
   localStorage.setItem('obs.locale', 'en-US');
   setActiveLocale('en-US');
@@ -167,6 +198,9 @@ test.each([
 
   expect(row('QLT-011').getByText(synced)).toBeVisible();
   expect(row('QLT-011').getByText(locked)).toBeVisible();
+  expect(row('QLT-011').queryByRole('button', { name: /恢复自动同步|Resume auto sync/ })).toBeNull();
+  expect(row('QLT-013').queryByRole('button', { name: /锁定阈值|Lock threshold/ })).toBeNull();
+  expect(api.updateAlertRuleSyncMode).not.toHaveBeenCalled();
   expect(row('QLT-011').getByText(drift)).toBeVisible();
   expect(row('QLT-011').getByText(version + ' 2026-10-31.3')).toBeVisible();
   expect(row('QLT-011').getByText('> 0.08')).toBeVisible();

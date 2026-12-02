@@ -507,6 +507,10 @@ export function updateAlertRule(id, data) {
   return client.put(`/alerts/rules/${id}`, toAlertRulePayload(data));
 }
 
+export function updateAlertRuleSyncMode(id, syncMode) {
+  return client.put(`/alerts/rules/${id}/sync-mode`, { syncMode });
+}
+
 function toAlertRulePayload(data = {}) {
   const rawThreshold = data.threshold;
   let threshold = null;

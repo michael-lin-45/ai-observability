@@ -26,6 +26,7 @@ import {
   fetchAlertRules,
   createAlertRule,
   updateAlertRule,
+  updateAlertRuleSyncMode,
   deleteAlertRule,
   fetchAlertEvents,
   syncAlertRulesFromCatalog,
@@ -46,8 +47,20 @@ const { Title, Paragraph } = Typography;
 const { Option } = Select;
 const ALERT_WRITE_PERMISSION = 'OBS_ALERT_WRITE';
 const CATALOG_RULE_COPY = {
-  'zh-CN': { locked: '已锁定', drift: '字典已更新', version: '绑定目录' },
-  'en-US': { locked: 'Locked', drift: 'Catalog changed', version: 'Bound catalog' },
+  'zh-CN': {
+    locked: '已锁定', drift: '字典已更新', version: '绑定目录',
+    lock: '锁定阈值', unlock: '恢复自动同步',
+    confirmLock: '锁定后，字典同步会保留此规则存储的阈值和比较方向。',
+    confirmUnlock: '解除锁定后，下一次字典同步可更新此规则的阈值和比较方向。',
+    saved: '同步策略已更新',
+  },
+  'en-US': {
+    locked: 'Locked', drift: 'Catalog changed', version: 'Bound catalog',
+    lock: 'Lock threshold', unlock: 'Resume auto sync',
+    confirmLock: 'Catalog sync will preserve this rule’s stored threshold and comparison direction.',
+    confirmUnlock: 'The next catalog sync can update this rule’s threshold and comparison direction.',
+    saved: 'Sync mode updated',
+  },
 };
 
 /**
@@ -69,6 +82,7 @@ function AlertRulesPage() {
   const [syncing, setSyncing] = useState(false);
   const [evaluating, setEvaluating] = useState(false);
   const [eventBusyId, setEventBusyId] = useState(null);
+  const [syncModeBusyId, setSyncModeBusyId] = useState(null);
   const [modalVisible, setModalVisible] = useState(false);
   const [editingRule, setEditingRule] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -148,6 +162,20 @@ function AlertRulesPage() {
       message.error(phrase('同步失败: ') + err.message);
     } finally {
       setSyncing(false);
+    }
+  };
+
+  const handleSyncMode = async (id, nextMode) => {
+    if (!canWrite || syncModeBusyId !== null) return;
+    setSyncModeBusyId(id);
+    try {
+      await updateAlertRuleSyncMode(id, nextMode);
+      message.success(catalogRuleCopy.saved);
+      await loadData({ silent: true });
+    } catch (err) {
+      message.error(phrase('操作失败: ') + err.message);
+    } finally {
+      setSyncModeBusyId(null);
     }
   };
 
@@ -247,20 +275,40 @@ function AlertRulesPage() {
             {isCatalogSync ? phrase('字典同步') : phrase('自定义')}
           </Tag>
         );
-        if (!isCatalogSync || rule.syncMode !== 'LOCKED') return sourceTag;
+        const isLocked = rule.syncMode === 'LOCKED';
+        const canChangeMode = canWrite && isCatalogSync && (isLocked || rule.syncMode === 'AUTO');
+        if (!isCatalogSync || (!isLocked && !canChangeMode)) return sourceTag;
 
         const catalogVersion = typeof rule.catalogVersion === 'string' ? rule.catalogVersion.trim() : '';
         return (
           <Space direction="vertical" size={2} align="center" style={{ display: 'flex', maxWidth: 112 }}>
             {sourceTag}
-            <Tag style={{ margin: 0 }}>{catalogRuleCopy.locked}</Tag>
-            {rule.catalogDrift === true && (
+            {isLocked && <Tag style={{ margin: 0 }}>{catalogRuleCopy.locked}</Tag>}
+            {isLocked && rule.catalogDrift === true && (
               <Tag color="orange" style={{ margin: 0, whiteSpace: 'normal' }}>{catalogRuleCopy.drift}</Tag>
             )}
-            {catalogVersion && (
+            {isLocked && catalogVersion && (
               <Typography.Text type="secondary" style={{ fontSize: 11, overflowWrap: 'anywhere' }}>
                 {catalogRuleCopy.version} {catalogVersion}
               </Typography.Text>
+            )}
+            {canChangeMode && (
+              <Popconfirm
+                title={isLocked ? catalogRuleCopy.confirmUnlock : catalogRuleCopy.confirmLock}
+                okText={isLocked ? catalogRuleCopy.unlock : catalogRuleCopy.lock}
+                cancelText={phrase('取消')}
+                onConfirm={() => handleSyncMode(rule.id, isLocked ? 'AUTO' : 'LOCKED')}
+              >
+                <Button
+                  type="link"
+                  size="small"
+                  loading={syncModeBusyId === rule.id}
+                  disabled={syncModeBusyId !== null}
+                  style={{ paddingInline: 0, whiteSpace: 'normal', height: 'auto' }}
+                >
+                  {isLocked ? catalogRuleCopy.unlock : catalogRuleCopy.lock}
+                </Button>
+              </Popconfirm>
             )}
           </Space>
         );
