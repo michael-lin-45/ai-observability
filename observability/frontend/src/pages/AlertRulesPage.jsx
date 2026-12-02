@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Button from 'antd/es/button';
 import Card from 'antd/es/card';
+import Descriptions from 'antd/es/descriptions';
 import Empty from 'antd/es/empty';
 import Form from 'antd/es/form';
 import Input from 'antd/es/input';
@@ -46,6 +47,7 @@ import { localizeColumns, phrase } from '../i18n/phrases';
 const { Title, Paragraph } = Typography;
 const { Option } = Select;
 const ALERT_WRITE_PERMISSION = 'OBS_ALERT_WRITE';
+const ACK_NOTE_MAX_LENGTH = 512;
 const CATALOG_RULE_COPY = {
   'zh-CN': {
     locked: '已锁定', drift: '字典已更新', version: '绑定目录',
@@ -53,6 +55,12 @@ const CATALOG_RULE_COPY = {
     confirmLock: '锁定后，字典同步会保留此规则存储的阈值和比较方向。',
     confirmUnlock: '解除锁定后，下一次字典同步可更新此规则的阈值和比较方向。',
     saved: '同步策略已更新',
+    previewTitle: '字典同步预览',
+    previewScope: '范围为已发布的指标字典和全局告警规则。',
+    previewError: '未能取得字典同步预览：',
+    confirmSync: '确认同步', previewVersion: '目录版本', manualSource: '手工规则',
+    created: '新增规则', updated: '更新规则', deactivated: '停用规则',
+    unchanged: '保持不变', skippedCustom: '跳过手工规则', skippedLocked: '跳过锁定规则',
   },
   'en-US': {
     locked: 'Locked', drift: 'Catalog changed', version: 'Bound catalog',
@@ -60,6 +68,12 @@ const CATALOG_RULE_COPY = {
     confirmLock: 'Catalog sync will preserve this rule’s stored threshold and comparison direction.',
     confirmUnlock: 'The next catalog sync can update this rule’s threshold and comparison direction.',
     saved: 'Sync mode updated',
+    previewTitle: 'Preview catalog sync',
+    previewScope: 'Applies to the published metric catalog and global alert rules.',
+    previewError: 'Could not preview catalog sync: ',
+    confirmSync: 'Confirm sync', previewVersion: 'Catalog version', manualSource: 'Manual rule',
+    created: 'Rules to add', updated: 'Rules to update', deactivated: 'Rules to disable',
+    unchanged: 'Unchanged', skippedCustom: 'Custom rules skipped', skippedLocked: 'Locked rules skipped',
   },
 };
 
@@ -80,8 +94,11 @@ function AlertRulesPage() {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  const [syncPreview, setSyncPreview] = useState(null);
   const [evaluating, setEvaluating] = useState(false);
   const [eventBusyId, setEventBusyId] = useState(null);
+  const [acknowledgingEvent, setAcknowledgingEvent] = useState(null);
+  const [acknowledgmentNote, setAcknowledgmentNote] = useState('');
   const [syncModeBusyId, setSyncModeBusyId] = useState(null);
   const [modalVisible, setModalVisible] = useState(false);
   const [editingRule, setEditingRule] = useState(null);
@@ -149,10 +166,29 @@ function AlertRulesPage() {
     }
   };
 
-  const handleSyncFromCatalog = async () => {
+  const handlePreviewSync = async () => {
+    if (syncing) return;
     setSyncing(true);
     try {
-      const result = await syncAlertRulesFromCatalog();
+      const result = await syncAlertRulesFromCatalog({ dryRun: true });
+      if (result?.dryRun !== true) {
+        message.error(catalogRuleCopy.previewError + phrase('数据不可用'));
+        return;
+      }
+      setSyncPreview(result);
+    } catch (err) {
+      message.error(catalogRuleCopy.previewError + err.message);
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const handleSyncFromCatalog = async () => {
+    if (!syncPreview || syncing) return;
+    setSyncing(true);
+    try {
+      const result = await syncAlertRulesFromCatalog({ dryRun: false });
+      setSyncPreview(null);
       const created = result?.createdCount ?? 0;
       const updated = result?.updatedCount ?? 0;
       const skipped = result?.skippedCustomCount ?? 0;
@@ -201,10 +237,19 @@ function AlertRulesPage() {
     }
   };
 
-  const handleAckEvent = async (evt) => {
+  const closeAcknowledgment = () => {
+    setAcknowledgingEvent(null);
+    setAcknowledgmentNote('');
+  };
+
+  const handleAckEvent = async () => {
+    const evt = acknowledgingEvent;
+    const note = acknowledgmentNote.trim();
+    if (!evt || eventBusyId !== null) return;
     setEventBusyId(evt.id);
     try {
-      await ackAlertEvent(evt.id, evt.systemKey ? { systemKey: evt.systemKey } : {});
+      await ackAlertEvent(evt.id, evt.systemKey ? { systemKey: evt.systemKey } : {}, note || undefined);
+      closeAcknowledgment();
       message.success(phrase('事件已确认'));
       await loadData({ silent: true });
     } catch (err) {
@@ -272,7 +317,7 @@ function AlertRulesPage() {
         const isCatalogSync = String(src || '').toUpperCase() === 'CATALOG_SYNC';
         const sourceTag = (
           <Tag color={isCatalogSync ? 'blue' : 'default'} style={{ margin: 0 }}>
-            {isCatalogSync ? phrase('字典同步') : phrase('自定义')}
+            {isCatalogSync ? phrase('字典同步') : catalogRuleCopy.manualSource}
           </Tag>
         );
         const isLocked = rule.syncMode === 'LOCKED';
@@ -392,7 +437,7 @@ function AlertRulesPage() {
                   size="small"
                   icon={<SyncOutlined spin={syncing} />}
                   loading={syncing}
-                  onClick={handleSyncFromCatalog}
+                  onClick={handlePreviewSync}
                 >
                   {phrase('从指标字典同步')}
                 </Button>
@@ -458,6 +503,12 @@ function AlertRulesPage() {
                       </span>
                     </div>
                     <p style={{ color: 'rgba(0,0,0,.65)', margin: '6px 0' }}>{evt.message || phrase('暂无事件说明')}</p>
+                    {evt.acknowledgmentNote && (
+                      <p style={{ margin: '6px 0', overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>
+                        <Typography.Text type="secondary">{phrase('确认备注')} </Typography.Text>
+                        <span>{evt.acknowledgmentNote}</span>
+                      </p>
+                    )}
                     <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', fontSize: 11 }}>
                       <DataSourceStatusBadge
                         status={evt.sourceStatus}
@@ -473,6 +524,12 @@ function AlertRulesPage() {
                       <span style={{ color: 'rgba(0,0,0,.45)' }}>
                         {phrase('来源 ')}{evt.source || 'unknown'}{phrase(' · 样本 ')}{evt.sampleSize ?? 0}
                       </span>
+                      {evt.acknowledgedBy && (
+                        <span>{phrase('确认人 {0}', [evt.acknowledgedBy])}</span>
+                      )}
+                      {evt.acknowledgedAt && (
+                        <span>{phrase('确认时间 {0}', [formatBeijingTime(evt.acknowledgedAt)])}</span>
+                      )}
                       {evt.resolvedAt && (
                         <span style={{ color: '#389e0d' }}>
                           {phrase('恢复时间 ')}{formatBeijingTime(evt.resolvedAt)}
@@ -486,7 +543,7 @@ function AlertRulesPage() {
                                 size="small"
                                 icon={<CheckOutlined />}
                                 loading={eventBusyId === evt.id}
-                                onClick={() => handleAckEvent(evt)}
+                                onClick={() => setAcknowledgingEvent(evt)}
                               >
                                 {phrase('确认告警')}
                               </Button>
@@ -516,6 +573,66 @@ function AlertRulesPage() {
           )}
         </Card>
       </div>
+
+      <Modal
+        title={catalogRuleCopy.previewTitle}
+        open={syncPreview !== null}
+        onOk={handleSyncFromCatalog}
+        onCancel={() => setSyncPreview(null)}
+        okText={catalogRuleCopy.confirmSync}
+        cancelText={phrase('取消')}
+        confirmLoading={syncing}
+        cancelButtonProps={{ disabled: syncing }}
+        closable={!syncing}
+        maskClosable={!syncing}
+        keyboard={!syncing}
+      >
+        {syncPreview && (
+          <>
+            <Paragraph type="secondary">{catalogRuleCopy.previewScope}</Paragraph>
+            <Descriptions size="small" column={{ xs: 1, sm: 2, md: 2, lg: 2, xl: 2, xxl: 2 }}>
+              {[
+                [catalogRuleCopy.previewVersion, syncPreview.catalogVersion],
+                [catalogRuleCopy.created, syncPreview.createdCount],
+                [catalogRuleCopy.updated, syncPreview.updatedCount],
+                [catalogRuleCopy.deactivated, syncPreview.deactivatedCount],
+                [catalogRuleCopy.unchanged, syncPreview.unchangedCount],
+                [catalogRuleCopy.skippedCustom, syncPreview.skippedCustomCount],
+                [catalogRuleCopy.skippedLocked, syncPreview.skippedLockedCount],
+              ].map(([label, value]) => (
+                <Descriptions.Item key={label} label={label}>{value ?? '—'}</Descriptions.Item>
+              ))}
+            </Descriptions>
+          </>
+        )}
+      </Modal>
+
+      <Modal
+        title={phrase('确认告警')}
+        open={acknowledgingEvent !== null}
+        onOk={handleAckEvent}
+        onCancel={closeAcknowledgment}
+        okText={phrase('确认告警')}
+        cancelText={phrase('取消')}
+        confirmLoading={eventBusyId !== null}
+        cancelButtonProps={{ disabled: eventBusyId !== null }}
+        closable={eventBusyId === null}
+        maskClosable={eventBusyId === null}
+        keyboard={eventBusyId === null}
+      >
+        <Form layout="vertical">
+          <Form.Item label={phrase('确认备注')} htmlFor="alert-acknowledgment-note">
+            <Input.TextArea
+              id="alert-acknowledgment-note"
+              value={acknowledgmentNote}
+              onChange={(event) => setAcknowledgmentNote(event.target.value)}
+              maxLength={ACK_NOTE_MAX_LENGTH}
+              rows={3}
+              showCount
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
 
       {/* 新建/编辑 Modal */}
       <Modal

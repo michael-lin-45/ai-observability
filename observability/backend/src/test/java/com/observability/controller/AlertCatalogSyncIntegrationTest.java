@@ -24,6 +24,7 @@ import com.observability.repository.AuthRoleRepository;
 import com.observability.repository.AuthUserRepository;
 import com.observability.repository.UserSystemScopeRepository;
 import com.observability.service.AlertCatalogSyncService;
+import com.observability.service.AlertService;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,6 +33,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.autoconfigure.web.servlet.MockMvcPrint;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -41,6 +43,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -107,6 +111,8 @@ class AlertCatalogSyncIntegrationTest {
     @Autowired private MetricCatalogStore catalogStore;
     @Autowired private MetricDictionaryService dictionary;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private AlertService alertService;
+    @Autowired private PlatformTransactionManager transactions;
     @MockitoSpyBean private AlertCatalogSyncService alertCatalogSync;
     @Autowired private com.observability.ingest.ObsSystemRepository systemRepository;
     @Autowired private com.observability.repository.SecurityAuditEventRepository securityAuditEventRepository;
@@ -252,13 +258,28 @@ class AlertCatalogSyncIntegrationTest {
         assertThat(evt.path("status").asText()).isEqualTo("FIRING");
 
         // 5. Ack & Resolve
+        String ackPath = "/api/v1/alerts/events/" + eventId + "/ack";
+        mockMvc.perform(post(ackPath).session(opSession)).andExpect(status().isForbidden());
+        mockMvc.perform(post(ackPath).session(viewerSession)
+                        .cookie(viewerCsrf.cookie()).header(viewerCsrf.header(), viewerCsrf.token()))
+                .andExpect(status().isForbidden());
+        assertThat(alertEventRepository.findById(eventId).orElseThrow().getStatus()).isEqualTo("FIRING");
         MvcResult ackRes = mockMvc.perform(post("/api/v1/alerts/events/" + eventId + "/ack").session(opSession)
                         .cookie(opCsrf.cookie()).header(opCsrf.header(), opCsrf.token())
                         .param("systemKey", "mobile-bank-jiuwen-java"))
                 .andExpect(status().isOk())
                 .andReturn();
-        assertThat(objectMapper.readTree(ackRes.getResponse().getContentAsString())
-                .path("data").path("status").asText()).isEqualTo("ACKED");
+        JsonNode acknowledged = objectMapper.readTree(ackRes.getResponse().getContentAsString()).path("data");
+        assertThat(acknowledged.path("status").asText()).isEqualTo("ACKED");
+        assertThat(acknowledged.path("ackBy").asText()).isEqualTo(operator.getUsername());
+        assertThat(acknowledged.path("ackAt").asText()).isNotBlank();
+        assertThat(acknowledged.path("ackNote").isNull()).isTrue();
+        assertThat(acknowledged.has("acknowledgedBy")).isFalse();
+        MvcResult repeated = mockMvc.perform(post(ackPath).session(opSession)
+                        .cookie(opCsrf.cookie()).header(opCsrf.header(), opCsrf.token())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"note\":\"follow-up\"}"))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(objectMapper.readTree(repeated.getResponse().getContentAsString()).path("data")).isEqualTo(acknowledged);
 
         MvcResult resolveRes = mockMvc.perform(post("/api/v1/alerts/events/" + eventId + "/resolve").session(opSession)
                         .cookie(opCsrf.cookie()).header(opCsrf.header(), opCsrf.token())
@@ -267,6 +288,12 @@ class AlertCatalogSyncIntegrationTest {
                 .andReturn();
         assertThat(objectMapper.readTree(resolveRes.getResponse().getContentAsString())
                 .path("data").path("status").asText()).isEqualTo("RESOLVED");
+        mockMvc.perform(post(ackPath).session(opSession)
+                        .cookie(opCsrf.cookie()).header(opCsrf.header(), opCsrf.token()))
+                .andExpect(status().isConflict());
+        AlertEvent afterResolve = alertEventRepository.findById(eventId).orElseThrow();
+        assertThat(afterResolve.getAckBy()).isEqualTo(operator.getUsername());
+        assertThat(afterResolve.getAckAt().toString()).isEqualTo(acknowledged.path("ackAt").asText());
 
         // A full-scope administrator evaluates the other registered system through the same endpoint.
         MockHttpSession adminSession = login(createUser("SUPER_ADMIN"), password);
@@ -316,6 +343,56 @@ class AlertCatalogSyncIntegrationTest {
         assertThat(locked.path("catalogDrift").asBoolean()).isFalse();
         assertThat(alertRuleRepository.findById(managed.getId()).orElseThrow().getSyncMode())
                 .isEqualTo(AlertRule.SyncMode.LOCKED);
+    }
+
+    @Test
+    void concurrentAcknowledgmentsKeepTheFirstReceiptAndOnlyFiringCanTransition() throws Exception {
+        String system = "mbank-demo";
+        AlertEvent firing = alertEventRepository.saveAndFlush(AlertEvent.builder().systemKey(system)
+                .status("FIRING").triggeredAt(Instant.now()).build());
+        AlertEvent suppressed = alertEventRepository.saveAndFlush(AlertEvent.builder().systemKey(system)
+                .status("SUPPRESSED").triggeredAt(Instant.now()).build());
+        Long id = firing.getId();
+        assertThat(alertService.ackEvent(id, "mobile-bank-jiuwen-java", "foreign", null)).isNull();
+        assertThat(alertService.ackEvent(suppressed.getId(), system, "operator", null).getStatus()).isEqualTo("SUPPRESSED");
+        assertThatThrownBy(() -> alertService.ackEvent(id, system, "operator", "x".repeat(513)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(alertEventRepository.findById(id).orElseThrow().getStatus()).isEqualTo("FIRING");
+
+        String note = "x".repeat(512);
+        CountDownLatch firstUpdated = new CountDownLatch(1);
+        CountDownLatch secondEntered = new CountDownLatch(1);
+        var workers = Executors.newFixedThreadPool(2);
+        try {
+            var winner = workers.submit(() -> new TransactionTemplate(transactions).execute(status -> {
+                AlertEvent acked = alertService.ackEvent(id, system, "first-operator", note);
+                firstUpdated.countDown();
+                try {
+                    if (!secondEntered.await(10, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("second acknowledgment did not start");
+                    }
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(interrupted);
+                }
+                return acked;
+            }));
+            assertThat(firstUpdated.await(10, TimeUnit.SECONDS)).isTrue();
+            var replay = workers.submit(() -> {
+                secondEntered.countDown();
+                return alertService.ackEvent(id, system, "second-operator", "replacement");
+            });
+            AlertEvent expected = winner.get(10, TimeUnit.SECONDS);
+            assertThat(expected.getAckAt()).isNotNull();
+            AlertEvent receipt = replay.get(10, TimeUnit.SECONDS);
+            assertThat(receipt.getStatus()).isEqualTo("ACKED");
+            assertThat(receipt.getAckBy()).isEqualTo("first-operator");
+            assertThat(receipt.getAckAt()).isEqualTo(expected.getAckAt());
+            assertThat(receipt.getAckNote()).isEqualTo(note);
+            assertThat(alertEventRepository.findById(id).orElseThrow().getAckNote()).isEqualTo(note);
+        } finally {
+            workers.shutdownNow();
+        }
     }
 
     @Test

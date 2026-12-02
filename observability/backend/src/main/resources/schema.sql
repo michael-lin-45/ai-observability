@@ -498,6 +498,9 @@ ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS evidence_window_end TIMESTAMP;
 ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS source_status VARCHAR(32);
 ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS evidence_source VARCHAR(64);
 ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS resolve_reason VARCHAR(64);
+ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS ack_by VARCHAR(64);
+ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS ack_at TIMESTAMP;
+ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS ack_note VARCHAR(512);
 CREATE UNIQUE INDEX IF NOT EXISTS uk_alert_event_fingerprint ON alert_events(fingerprint);
 CREATE INDEX IF NOT EXISTS idx_ae_system_time ON alert_events(system_key, triggered_at);
 

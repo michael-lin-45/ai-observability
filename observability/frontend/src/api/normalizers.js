@@ -457,6 +457,10 @@ export function normalizeScopeMeta(source) {
 }
 
 export function normalizeAlertEvent(event = {}) {
+  const ackField = (...keys) => {
+    const key = keys.find((name) => Object.hasOwn(event, name));
+    return key === undefined ? null : (event[key] ?? null);
+  };
   return {
     ...event,
     systemKey: firstDefined(event.systemKey, event.system_key, null),
@@ -468,6 +472,9 @@ export function normalizeAlertEvent(event = {}) {
     sourceStatus: toUpperStatus(firstDefined(event.sourceStatus, event.source_status), 'UNAVAILABLE'),
     source: firstDefined(event.source, event.evidenceSource, event.evidence_source, 'unknown'),
     firedAt: firstDefined(event.firedAt, event.triggeredAt, event.triggered_at, null),
+    acknowledgedBy: ackField('ackBy', 'ack_by', 'acknowledgedBy', 'acknowledged_by'),
+    acknowledgedAt: ackField('ackAt', 'ack_at', 'acknowledgedAt', 'acknowledged_at'),
+    acknowledgmentNote: ackField('ackNote', 'ack_note', 'acknowledgmentNote', 'acknowledgment_note'),
     resolvedAt: firstDefined(event.resolvedAt, event.resolved_at, null),
     evidenceWindowStart: firstDefined(event.evidenceWindowStart, event.windowStart, null),
     evidenceWindowEnd: firstDefined(event.evidenceWindowEnd, event.windowEnd, null),

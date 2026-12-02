@@ -93,9 +93,13 @@ public interface AlertEventRepository extends JpaRepository<AlertEvent, Long> {
 
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("UPDATE AlertEvent e SET e.status = 'ACKED' WHERE e.id = :id "
-            + "AND (e.status IS NULL OR UPPER(e.status) <> 'RESOLVED')")
-    int acknowledgeUnresolved(@Param("id") Long id);
+    @Query("UPDATE AlertEvent e SET e.status = 'ACKED', e.ackBy = :actor, e.ackAt = :ackAt, e.ackNote = :note "
+            + "WHERE e.id = :id AND e.systemKey = :systemKey AND UPPER(e.status) = 'FIRING'")
+    int acknowledgeFiring(@Param("id") Long id, @Param("systemKey") String systemKey,
+                          @Param("actor") String actor, @Param("ackAt") Instant ackAt,
+                          @Param("note") String note);
+
+    Optional<AlertEvent> findByIdAndSystemKey(Long id, String systemKey);
 
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)

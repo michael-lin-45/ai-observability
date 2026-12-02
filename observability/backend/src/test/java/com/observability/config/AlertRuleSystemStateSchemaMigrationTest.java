@@ -12,6 +12,44 @@ import static org.assertj.core.api.Assertions.assertThat;
 class AlertRuleSystemStateSchemaMigrationTest {
 
     @Test
+    void startupSchemaAddsNullableAcknowledgmentColumnsToLegacyAlertEvents() throws Exception {
+        try (var connection = DriverManager.getConnection(
+                "jdbc:h2:mem:alert_events_ack_migration;MODE=MySQL;DATABASE_TO_LOWER=TRUE", "sa", "");
+             var statement = connection.createStatement()) {
+            statement.execute("""
+                    CREATE TABLE alert_events (
+                        id BIGINT PRIMARY KEY,
+                        system_key VARCHAR(64),
+                        fingerprint VARCHAR(64),
+                        status VARCHAR(32),
+                        triggered_at TIMESTAMP,
+                        resolved_at TIMESTAMP
+                    );
+                    """);
+            statement.execute("""
+                    INSERT INTO alert_events (id, system_key, fingerprint, status)
+                    VALUES (42, 'mbank-demo', 'legacy-id', 'ACKED');
+                    """);
+            ScriptUtils.executeSqlScript(connection, new ClassPathResource("schema.sql"));
+            ScriptUtils.executeSqlScript(connection, new ClassPathResource("schema.sql"));
+            try (var row = statement.executeQuery("""
+                    SELECT id, system_key, fingerprint, status, ack_by, ack_at, ack_note
+                    FROM alert_events WHERE id = 42
+                    """)) {
+                assertThat(row.next()).isTrue();
+                assertThat(row.getString("system_key")).isEqualTo("mbank-demo");
+                assertThat(row.getString("fingerprint")).isEqualTo("legacy-id");
+                assertThat(row.getString("status")).isEqualTo("ACKED");
+                assertThat(row.getObject("ack_by")).isNull();
+                assertThat(row.getObject("ack_at")).isNull();
+                assertThat(row.getObject("ack_note")).isNull();
+                assertThat(row.getMetaData().getPrecision(7)).isEqualTo(512);
+                assertThat(row.next()).isFalse();
+            }
+        }
+    }
+
+    @Test
     void startupSchemaUpgradesLegacyAnchorsWithoutRewritingThem() throws Exception {
         try (var connection = DriverManager.getConnection(
                 "jdbc:h2:mem:alert_state_migration;MODE=MySQL;DATABASE_TO_LOWER=TRUE", "sa", "");

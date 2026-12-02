@@ -532,8 +532,8 @@ function toAlertRulePayload(data = {}) {
 }
 
 /** 从已发布指标字典同步受管告警规则 — POST /alerts/rules/sync-from-catalog */
-export function syncAlertRulesFromCatalog() {
-  return client.post('/alerts/rules/sync-from-catalog');
+export function syncAlertRulesFromCatalog({ dryRun = false } = {}) {
+  return client.post('/alerts/rules/sync-from-catalog', null, { params: { dryRun } });
 }
 
 /** 手动触发一次立即评估 — POST /alerts/evaluate */
@@ -553,8 +553,8 @@ export function fetchAlertEvents(params = {}) {
 }
 
 /** 确认告警事件 — POST /alerts/events/{id}/ack */
-export function ackAlertEvent(id, params = {}) {
-  return client.post(`/alerts/events/${id}/ack`, null, { params })
+export function ackAlertEvent(id, params = {}, note) {
+  return client.post(`/alerts/events/${id}/ack`, note == null ? null : { note }, { params })
     .then(normalizeAlertEvent);
 }
 

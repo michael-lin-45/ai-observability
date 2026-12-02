@@ -78,11 +78,16 @@ beforeEach(() => {
   auth.hasPermission.mockReturnValue(true);
   api.fetchAlertRules.mockResolvedValue(RULES);
   api.fetchAlertEvents.mockResolvedValue({ content: EVENTS });
-  api.syncAlertRulesFromCatalog.mockResolvedValue({
+  api.syncAlertRulesFromCatalog.mockImplementation(async ({ dryRun }) => ({
+    dryRun,
+    catalogVersion: '2026-10-31.4',
     createdCount: 3,
     updatedCount: 1,
     skippedCustomCount: 1,
-  });
+    skippedLockedCount: 2,
+    deactivatedCount: 0,
+    unchangedCount: 5,
+  }));
   api.evaluateAlertRulesNow.mockResolvedValue({
     evaluatedRules: 2,
     evaluatedSystems: 2,
@@ -108,17 +113,52 @@ test('renders catalog sync and custom provenance tags and triggers sync/evaluate
 
   await screen.findAllByText('服务端返回首个可见内容耗时');
   expect(screen.getByText('字典同步')).toBeInTheDocument();
-  expect(screen.getByText('自定义')).toBeInTheDocument();
+  expect(screen.getByText('手工规则')).toBeInTheDocument();
   expect(screen.getByText(/系统 mobile-bank-jiuwen-java/)).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole('button', { name: /从指标字典同步/ }));
-  await waitFor(() => expect(api.syncAlertRulesFromCatalog).toHaveBeenCalledTimes(1));
+  const previewButton = screen.getByRole('button', { name: /从指标字典同步/ });
+  fireEvent.click(previewButton);
+  const confirmSync = await screen.findByRole('button', { name: '确认同步' }, { timeout: 10000 });
+  const previewDialog = confirmSync.closest('[role="dialog"]');
+  const preview = within(previewDialog);
+  expect(preview.getByText('2026-10-31.4')).toBeInTheDocument();
+  expect(preview.getByText('新增规则').closest('tr')).toHaveTextContent('3');
+  expect(preview.getByText('停用规则').closest('tr')).toHaveTextContent('0');
+  expect(preview.getByText('跳过锁定规则').closest('tr')).toHaveTextContent('2');
+  expect(api.syncAlertRulesFromCatalog.mock.calls).toEqual([[{ dryRun: true }]]);
+  fireEvent.click(preview.getByRole('button', { name: /取\s*消/ }));
+  expect(api.syncAlertRulesFromCatalog.mock.calls).toEqual([[{ dryRun: true }]]);
+
+  // The browser replay also verifies that closing the preview does not write to the database.
+  cleanup();
+  render(<I18nProvider><AlertRulesPage /></I18nProvider>);
+  fireEvent.click(await screen.findByRole('button', { name: /从指标字典同步/ }));
+  await screen.findByText('2026-10-31.4', {}, { timeout: 10000 });
+  fireEvent.click(screen.getByRole('button', { name: '确认同步' }));
+  await waitFor(() => expect(api.syncAlertRulesFromCatalog.mock.calls).toEqual([
+    [{ dryRun: true }], [{ dryRun: true }], [{ dryRun: false }],
+  ]));
 
   fireEvent.click(screen.getByRole('button', { name: /立即评估/ }));
   await waitFor(() => expect(api.evaluateAlertRulesNow).toHaveBeenCalledTimes(1));
 
   fireEvent.click(screen.getByRole('button', { name: /确认告警/ }));
-  await waitFor(() => expect(api.ackAlertEvent).toHaveBeenCalledWith(10, { systemKey: 'mobile-bank-jiuwen-java' }));
+  const note = await screen.findByRole('textbox', { name: /确认备注/ }, { timeout: 10000 });
+  const ackDialog = note.closest('[role="dialog"]');
+  const submitAck = within(ackDialog).getByRole('button', { name: '确认告警' });
+  expect(submitAck).toBeEnabled();
+  expect(note).toHaveAttribute('maxlength', '512');
+  expect(api.ackAlertEvent).not.toHaveBeenCalled();
+  fireEvent.change(note, { target: { value: '检查中' } });
+  api.fetchAlertEvents.mockResolvedValue({ content: [{ ...EVENTS[0], status: 'ACKED',
+    acknowledgedBy: 'operator', acknowledgedAt: '2026-12-03T01:45:00Z', acknowledgmentNote: '检查中' }] });
+  fireEvent.click(submitAck);
+  await waitFor(() => expect(api.ackAlertEvent).toHaveBeenCalledWith(
+    10, { systemKey: 'mobile-bank-jiuwen-java' }, '检查中'));
+  expect(await screen.findByText('ACKED')).toBeInTheDocument();
+  expect(screen.getByText('确认人 operator')).toBeInTheDocument();
+  expect(screen.getByText(/确认时间/)).toBeInTheDocument();
+  expect(screen.getByText('检查中', { selector: 'span' })).toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole('button', { name: /解决告警/ })).not.toHaveClass('ant-btn-loading'));
 
   fireEvent.click(screen.getByRole('button', { name: /解决告警/ }));
@@ -169,14 +209,14 @@ test('renders bilingual English labels when locale is en-US', async () => {
   expect(screen.getByRole('button', { name: /Sync from catalog/ })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: /Evaluate now/ })).toBeInTheDocument();
   expect(screen.getByText('Catalog sync')).toBeInTheDocument();
-  expect(screen.getByText('Custom')).toBeInTheDocument();
+  expect(screen.getByText('Manual rule')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: /Acknowledge/ })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: /Resolve/ })).toBeInTheDocument();
 });
 
 test.each([
-  ['zh-CN', '字典同步', '自定义', '已锁定', '字典已更新', '绑定目录'],
-  ['en-US', 'Catalog sync', 'Custom', 'Locked', 'Catalog changed', 'Bound catalog'],
+  ['zh-CN', '字典同步', '手工规则', '已锁定', '字典已更新', '绑定目录'],
+  ['en-US', 'Catalog sync', 'Manual rule', 'Locked', 'Catalog changed', 'Bound catalog'],
 ])('renders read-only lock and drift cues from the rule list in %s', async (locale, synced, custom, locked, drift, version) => {
   localStorage.setItem('obs.locale', locale);
   setActiveLocale(locale);

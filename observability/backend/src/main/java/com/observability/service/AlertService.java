@@ -144,13 +144,21 @@ public class AlertService {
         return alertEventRepository.findById(id).orElse(null);
     }
 
-    /** 确认告警事件（状态机 FIRING/ACKED → ACKED） */
+    /** 首次确认时同时保存状态与回执。重复确认只读回已有回执。 */
     @Transactional
-    public AlertEvent ackEvent(Long id) {
-        if (alertEventRepository.acknowledgeUnresolved(id) > 0) {
+    public AlertEvent ackEvent(Long id, String systemKey, String actor, String note) {
+        String normalizedNote = note == null || note.isBlank() ? null : note.strip();
+        if (normalizedNote != null && normalizedNote.length() > 512) {
+            AlertEvent existing = alertEventRepository.findByIdAndSystemKey(id, systemKey).orElse(null);
+            if (existing != null && "FIRING".equalsIgnoreCase(existing.getStatus())) {
+                throw new IllegalArgumentException("Acknowledgment note is limited to 512 characters");
+            }
+            return existing;
+        }
+        if (alertEventRepository.acknowledgeFiring(id, systemKey, actor, Instant.now(), normalizedNote) > 0) {
             log.info("[Alert] Event id={} acknowledged", id);
         }
-        return getEvent(id);
+        return alertEventRepository.findByIdAndSystemKey(id, systemKey).orElse(null);
     }
 
     /** 手动解决告警事件（状态机 FIRING/ACKED → RESOLVED） */
@@ -258,6 +266,9 @@ public class AlertService {
         vo.put("severity", event.getSeverity());
         vo.put("status", event.getStatus());
         vo.put("firedAt", event.getTriggeredAt() != null ? event.getTriggeredAt().toString() : null);
+        vo.put("ackBy", event.getAckBy());
+        vo.put("ackAt", event.getAckAt() != null ? event.getAckAt().toString() : null);
+        vo.put("ackNote", event.getAckNote());
         vo.put("resolvedAt", event.getResolvedAt() != null ? event.getResolvedAt().toString() : null);
         vo.put("resolveReason", event.getResolveReason() != null ? event.getResolveReason().name() : null);
         vo.put("message", event.getMessage());

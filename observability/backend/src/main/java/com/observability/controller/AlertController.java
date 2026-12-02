@@ -236,8 +236,13 @@ public class AlertController {
     @PreAuthorize("hasAuthority('OBS_ALERT_WRITE')")
     public ResponseEntity<ApiResponse<Map<String, Object>>> ackEvent(@PathVariable Long id,
             @RequestParam(required=false) String systemKey,
+            @RequestBody(required = false) AckEventRequest body,
             @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal,
             HttpServletRequest request) {
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(ApiResponse.error(401, "Authentication required"));
+        }
         var scope = com.observability.security.ScopedReadResponse.scope(systemScopeService, systemKey, principal);
         AlertEvent existing = alertService.getEvent(id);
         if (existing == null || existing.getSystemKey() == null
@@ -248,9 +253,26 @@ public class AlertController {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(ApiResponse.error(404, "Alert event not found: " + id));
         }
-        AlertEvent acked = alertService.ackEvent(id);
+        AlertEvent acked;
+        try {
+            acked = alertService.ackEvent(id, existing.getSystemKey(), principal.getUsername(),
+                    body == null ? null : body.note());
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(400, ex.getMessage()));
+        }
+        if (acked == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(ApiResponse.error(404, "Alert event not found: " + id));
+        }
+        if (!"ACKED".equalsIgnoreCase(acked.getStatus())) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(ApiResponse.error(409, "Alert event cannot be acknowledged in its current state"));
+        }
         return ResponseEntity.ok(com.observability.security.ScopedReadResponse.withScope(
                 ApiResponse.ok(alertService.toEventVO(acked), "Alert event acknowledged"), scope));
+    }
+
+    public record AckEventRequest(String note) {
     }
 
     /** 状态机：手动解决事件（FIRING/ACKED → RESOLVED） */

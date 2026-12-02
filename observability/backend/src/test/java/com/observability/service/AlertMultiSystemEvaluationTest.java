@@ -527,8 +527,15 @@ class AlertMultiSystemEvaluationTest {
         assertThat((List<?>) jiuwenEvents.get("content")).hasSize(1);
 
         // Manual ack transitions FIRING -> ACKED
-        AlertEvent acked = alertService.ackEvent(fired.getId());
+        AlertEvent acked = alertService.ackEvent(fired.getId(), fired.getSystemKey(), "operator-a", "Investigating");
         assertThat(acked.getStatus()).isEqualTo("ACKED");
+        assertThat(acked.getAckBy()).isEqualTo("operator-a");
+        assertThat(acked.getAckAt()).isNotNull();
+        assertThat(acked.getAckNote()).isEqualTo("Investigating");
+        AlertEvent repeated = alertService.ackEvent(fired.getId(), fired.getSystemKey(), "operator-b", "Duplicate request");
+        assertThat(repeated.getAckBy()).isEqualTo("operator-a");
+        assertThat(repeated.getAckAt()).isEqualTo(acked.getAckAt());
+        assertThat(repeated.getAckNote()).isEqualTo("Investigating");
 
         // Recovery automatically transitions ACKED -> RESOLVED
         jiuwenBreaching.set(false);
@@ -542,7 +549,9 @@ class AlertMultiSystemEvaluationTest {
         assertThat(systemStateRepository.findByRuleIdAndSystemKey(rule.getId(), "mobile-bank-jiuwen-java").orElseThrow()
                 .getActiveFingerprint()).isNull();
         assertThat(alertService.toEventVO(resolved)).containsEntry("resolveReason", "METRIC_RECOVERED");
-        assertThat(alertService.ackEvent(fired.getId()).getStatus()).isEqualTo("RESOLVED");
+        assertThat(resolved.getAckAt()).isEqualTo(acked.getAckAt());
+        assertThat(alertService.ackEvent(fired.getId(), fired.getSystemKey(), "operator-b", null).getStatus())
+                .isEqualTo("RESOLVED");
         assertThat(alertService.resolveEvent(fired.getId()).getResolveReason()).isEqualTo(resolved.getResolveReason());
 
         AlertEvent manual = eventRepository.save(AlertEvent.builder()
@@ -555,5 +564,11 @@ class AlertMultiSystemEvaluationTest {
                 .ruleId(rule.getId()).systemKey("credit-mall-lc").status("RESOLVED")
                 .triggeredAt(resolved.getTriggeredAt()).resolvedAt(resolved.getResolvedAt()).build());
         assertThat(alertService.resolveEvent(historical.getId()).getResolveReason()).isNull();
+        AlertEvent oldAck = eventRepository.save(AlertEvent.builder()
+                .ruleId(rule.getId()).systemKey("credit-mall-lc").status("ACKED")
+                .triggeredAt(resolved.getTriggeredAt()).build());
+        AlertEvent replayedHistoricalAck = alertService.ackEvent(oldAck.getId(), oldAck.getSystemKey(), "operator-b", null);
+        assertThat(replayedHistoricalAck.getStatus()).isEqualTo("ACKED");
+        assertThat(replayedHistoricalAck.getAckAt()).isNull();
     }
 }

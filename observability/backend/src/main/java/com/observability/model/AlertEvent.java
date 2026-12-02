@@ -64,6 +64,15 @@ public class AlertEvent {
     @Column(name = "triggered_at")
     private Instant triggeredAt;
 
+    @Column(name = "ack_by", length = 64)
+    private String ackBy;
+
+    @Column(name = "ack_at")
+    private Instant ackAt;
+
+    @Column(name = "ack_note", length = 512)
+    private String ackNote;
+
     @Column(name = "resolved_at")
     private Instant resolvedAt;
 
