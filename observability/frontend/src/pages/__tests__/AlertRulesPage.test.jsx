@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nProvider } from '../../i18n/I18nProvider';
 import { setActiveLocale } from '../../i18n/locale';
 
@@ -141,4 +141,54 @@ test('renders bilingual English labels when locale is en-US', async () => {
   expect(screen.getByText('Custom')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: /Acknowledge/ })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: /Resolve/ })).toBeInTheDocument();
+});
+
+test.each([
+  ['zh-CN', '字典同步', '自定义', '已锁定', '字典已更新', '绑定目录'],
+  ['en-US', 'Catalog sync', 'Custom', 'Locked', 'Catalog changed', 'Bound catalog'],
+])('renders read-only lock and drift cues from the rule list in %s', async (locale, synced, custom, locked, drift, version) => {
+  localStorage.setItem('obs.locale', locale);
+  setActiveLocale(locale);
+  auth.hasPermission.mockImplementation((code) => code === 'OBS_ALERT_READ');
+  const makeRule = (id, metricId, overrides = {}) => ({ ...RULES[0], id, metricId, ...overrides });
+  api.fetchAlertRules.mockResolvedValue([
+    makeRule(10, 'QLT-011', { syncMode: 'LOCKED', catalogDrift: true, catalogVersion: '2026-10-31.3', threshold: 0.08 }),
+    makeRule(11, 'QLT-012', { syncMode: 'LOCKED', catalogDrift: false, catalogVersion: '2026-10-31.4' }),
+    makeRule(12, 'QLT-013', { syncMode: 'AUTO', catalogDrift: false, catalogVersion: '2026-10-31.4' }),
+    makeRule(13, 'QLT-014', { source: 'CUSTOM', syncMode: 'LOCKED', catalogDrift: true, catalogVersion: '2026-10-31.4' }),
+    makeRule(14, 'QLT-015'),
+    makeRule(15, 'QLT-016', { syncMode: 'LOCKED' }),
+  ]);
+  api.fetchAlertEvents.mockResolvedValue({ content: [] });
+
+  render(<I18nProvider><AlertRulesPage /></I18nProvider>);
+  await screen.findByText('QLT-011');
+  const row = (metricId) => within(screen.getByText(metricId).closest('tr'));
+
+  expect(row('QLT-011').getByText(synced)).toBeVisible();
+  expect(row('QLT-011').getByText(locked)).toBeVisible();
+  expect(row('QLT-011').getByText(drift)).toBeVisible();
+  expect(row('QLT-011').getByText(version + ' 2026-10-31.3')).toBeVisible();
+  expect(row('QLT-011').getByText('> 0.08')).toBeVisible();
+  row('QLT-011').getAllByRole('button').forEach((button) => expect(button).toBeDisabled());
+
+  expect(row('QLT-012').getByText(locked)).toBeVisible();
+  expect(row('QLT-012').getByText(version + ' 2026-10-31.4')).toBeVisible();
+  expect(row('QLT-012').queryByText(drift)).toBeNull();
+  expect(row('QLT-013').getByText(synced)).toBeVisible();
+  expect(row('QLT-014').getByText(custom)).toBeVisible();
+  for (const metricId of ['QLT-013', 'QLT-014', 'QLT-015']) {
+    expect(row(metricId).queryByText(locked)).toBeNull();
+    expect(row(metricId).queryByText(drift)).toBeNull();
+    expect(row(metricId).queryByText(new RegExp(version))).toBeNull();
+  }
+  expect(row('QLT-016').getByText(locked)).toBeVisible();
+  expect(row('QLT-016').queryByText(drift)).toBeNull();
+  expect(row('QLT-016').queryByText(new RegExp(version))).toBeNull();
+
+  expect(api.fetchAlertRules).toHaveBeenCalledTimes(1);
+  expect(api.fetchAlertEvents).toHaveBeenCalledTimes(1);
+  for (const [name, operation] of Object.entries(api)) {
+    if (!name.startsWith('fetch')) expect(operation).not.toHaveBeenCalled();
+  }
 });

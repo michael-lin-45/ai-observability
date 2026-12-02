@@ -45,6 +45,10 @@ import { localizeColumns, phrase } from '../i18n/phrases';
 const { Title, Paragraph } = Typography;
 const { Option } = Select;
 const ALERT_WRITE_PERMISSION = 'OBS_ALERT_WRITE';
+const CATALOG_RULE_COPY = {
+  'zh-CN': { locked: '已锁定', drift: '字典已更新', version: '绑定目录' },
+  'en-US': { locked: 'Locked', drift: 'Catalog changed', version: 'Bound catalog' },
+};
 
 /**
  * AlertRulesPage — 告警规则页
@@ -54,7 +58,8 @@ const ALERT_WRITE_PERMISSION = 'OBS_ALERT_WRITE';
  * - 右: 告警闭环时间线（触发时间→系统归属→确认/解决→恢复时间）
  */
 function AlertRulesPage() {
-  useI18n();
+  const { locale } = useI18n();
+  const catalogRuleCopy = CATALOG_RULE_COPY[locale] ?? CATALOG_RULE_COPY['zh-CN'];
   const { hasPermission } = useAuth();
   const scope = useSystemScope();
   const canWrite = hasPermission(ALERT_WRITE_PERMISSION);
@@ -235,12 +240,29 @@ function AlertRulesPage() {
       dataIndex: 'source',
       key: 'source',
       align: 'center',
-      render: (src) => {
+      render: (src, rule) => {
         const isCatalogSync = String(src || '').toUpperCase() === 'CATALOG_SYNC';
-        return (
+        const sourceTag = (
           <Tag color={isCatalogSync ? 'blue' : 'default'} style={{ margin: 0 }}>
             {isCatalogSync ? phrase('字典同步') : phrase('自定义')}
           </Tag>
+        );
+        if (!isCatalogSync || rule.syncMode !== 'LOCKED') return sourceTag;
+
+        const catalogVersion = typeof rule.catalogVersion === 'string' ? rule.catalogVersion.trim() : '';
+        return (
+          <Space direction="vertical" size={2} align="center" style={{ display: 'flex', maxWidth: 112 }}>
+            {sourceTag}
+            <Tag style={{ margin: 0 }}>{catalogRuleCopy.locked}</Tag>
+            {rule.catalogDrift === true && (
+              <Tag color="orange" style={{ margin: 0, whiteSpace: 'normal' }}>{catalogRuleCopy.drift}</Tag>
+            )}
+            {catalogVersion && (
+              <Typography.Text type="secondary" style={{ fontSize: 11, overflowWrap: 'anywhere' }}>
+                {catalogRuleCopy.version} {catalogVersion}
+              </Typography.Text>
+            )}
+          </Space>
         );
       },
     },
