@@ -116,7 +116,9 @@ function AccuracyTab() {
 
   const pending = loading || snapshot.loading || !snapshot.snapshotId;
   const verdict = pending ? 'pending' : ruleDefined > 0 ? 'auto' : 'none';
-  const allStale = !pending && ruleMetrics.length > 0 && readiness.stale === ruleMetrics.length;
+  const proxyWithValues = visibleKpis.map(({ row }) => row).filter(row => row?.hasValue);
+  const allStale = !pending && proxyWithValues.length > 0
+    && proxyWithValues.every(row => row.queryStatus === 'STALE');
 
   /** ① 的等待原因一律取目录真实状态，不写死文案（写死会在上游状态变化后变成过期声明）。 */
   const evalGaps = useMemo(
@@ -173,16 +175,6 @@ function AccuracyTab() {
           showIcon
           message={phrase(diagnostics ? '本 TAB 与页头摘要条不在同一时间窗' : '时段已更新，请刷新')}
           description={diagnostics ? phrase('刚跨过 5 分钟窗口边界。点右上角刷新可对齐；对齐前不要把两处的数字放在一起比较。') : undefined}
-        />
-      )}
-
-      {allStale && !error && (
-        <Alert
-          data-testid="accuracy-stale-banner"
-          type="warning"
-          showIcon
-          message={phrase(diagnostics ? '本窗全部准确率相关指标均已超出新鲜度 SLA，仅作历史参考' : '该时段仅有历史数据')}
-          description={diagnostics ? phrase('下列数字不是当前时刻的质量情况，不得据此判定准确率。') : undefined}
         />
       )}
 
@@ -251,6 +243,12 @@ function AccuracyTab() {
           {(diagnostics || visibleKpis.length > 0 || visibleFeedbackRows.length > 0) &&
             <Panel title={diagnostics ? "代理信号（检索命中与用户反馈 · 不是准确率）" : "检索与反馈"}>
             <div className="ix-stack ix-stack--tight">
+              {allStale && !error && <Alert
+                data-testid="accuracy-stale-banner"
+                type="warning"
+                showIcon
+                message={phrase('检索与反馈指标仅有历史观测')}
+              />}
               {/* 合规声明由「11px 小字 + 浅黄底整块」改为 `.ix-banner`：同一套警示样式，
                   与其它区块的浅黄声明不再各写各的底色/边框/圆角。 */}
               {diagnostics && <p data-testid="accuracy-proxy-caveat" className="ix-chart-note">

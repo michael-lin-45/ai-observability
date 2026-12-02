@@ -183,6 +183,31 @@ test('只有一种检索观测时仍明确显示指标名称', async () => {
   expect(trend.querySelector('select')).not.toBeInTheDocument();
 });
 
+test.each([false, true])('历史提示按展示的检索与反馈取值决定（当窗反馈 %s）', async hasFeedback => {
+  setObsDisplayOptions({ showInsightDiagnostics: false });
+  const slice = accuracySlice(SNAP_ID);
+  const stale = { queryStatus: 'STALE', ruleStatus: 'STALE_REFERENCE_ONLY' };
+  renderAccuracy(undefined, { ...slice, metrics: [
+    metricRow({ ...stale, metricId: 'QLT-011', value: 0.05, unit: '1', displayUnit: '%' }),
+    metricRow({ ...stale, metricId: 'QLT-021', value: 2 }),
+  ], observations: {
+    routes: [{ system: 'bank', intent: 'WEALTH_FILTER', turns: 7 }],
+    ...(hasFeedback ? { 'QLT-021': { value: 0, systems: ['bank'] } } : {}),
+  } });
+  await waitSettled('accuracy-tab');
+
+  expect(screen.getByTestId('insight-intent-evidence')).toHaveTextContent('7 轮');
+  if (hasFeedback) {
+    expect(screen.getByTestId('accuracy-kpi-QLT-021')).toHaveAttribute('data-state', 'OBSERVED');
+    expect(screen.getByTestId('accuracy-kpi-QLT-021')).toHaveTextContent('0');
+    expect(screen.queryByTestId('accuracy-stale-banner')).not.toBeInTheDocument();
+  } else {
+    const banner = screen.getByTestId('accuracy-stale-banner');
+    expect(banner).toHaveTextContent('检索与反馈指标仅有历史观测');
+    expect(banner.closest('.ix-card')).toContainElement(screen.getByTestId('accuracy-proxy-kpis'));
+  }
+});
+
 test('路由意图将系统与意图同列显示，轮次和置信度仍按系统呈现', async () => {
   const slice = accuracySlice(SNAP_ID);
   const routes = [
