@@ -14,7 +14,8 @@ export function metricEvidenceWindow({ from, to, step } = {}) {
   const end = Date.parse(to);
   const bucket = 5 * 60 * 1000;
   const duration = end - start;
-  if (!Object.values(STANDARD_METRIC_RANGE_MS).includes(duration) || start % bucket !== 0 || end % bucket !== 0) {
+  if (!Number.isFinite(duration) || duration <= 0 || duration > STANDARD_METRIC_RANGE_MS['24h']
+    || start % bucket !== 0 || end % bucket !== 0) {
     return null;
   }
   return { from: new Date(start).toISOString(), to: new Date(end).toISOString(), step };

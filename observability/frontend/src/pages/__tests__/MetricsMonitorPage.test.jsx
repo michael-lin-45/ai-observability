@@ -261,25 +261,27 @@ test('DEMO shows the stale retained sample with its source time and keeps missin
   expect(Date.parse(weekly.to) - Date.parse(sourceUpdatedAt)).toBeGreaterThan(day);
 });
 
-test('DEMO preserves the fixed Insights evidence window without the weekly discriminator', async () => {
-  demoFeature.enabled = true;
-  mockOk();
-  const evidenceFrom = '2026-10-07T10:00:00.000Z';
-  const evidenceTo = '2026-10-07T11:00:00.000Z';
-  const params = new URLSearchParams({ metricId: 'USG-002', evidenceFrom, evidenceTo, evidenceStep: '5m' });
-  const originalUrl = window.location.href;
-  window.history.replaceState(null, '', '/catalog?' + params);
-  try {
-    render(<MetricsMonitorPage />);
-    expect(await screen.findByTestId('metric-evidence-window')).toHaveTextContent('洞察证据窗');
-    await waitFor(() => expect(fetchMetricBatch).toHaveBeenCalled());
-    const fixed = fetchMetricBatch.mock.calls.at(-1)[0];
-    expect(fixed).toEqual(expect.objectContaining({ from: evidenceFrom, to: evidenceTo, step: '5m' }));
-    expect(fixed).not.toHaveProperty('displayWindow');
-  } finally {
-    window.history.replaceState(null, '', originalUrl);
-  }
-});
+test.each(['2026-10-07T10:10:00.000Z', '2026-10-07T11:00:00.000Z'])(
+  'DEMO preserves the fixed Insights evidence window ending %s without the weekly discriminator',
+  async (evidenceTo) => {
+    demoFeature.enabled = true;
+    mockOk();
+    const evidenceFrom = '2026-10-07T10:00:00.000Z';
+    const params = new URLSearchParams({ metricId: 'USG-002', evidenceFrom, evidenceTo, evidenceStep: '5m' });
+    const originalUrl = window.location.href;
+    window.history.replaceState(null, '', '/catalog?' + params);
+    try {
+      render(<MetricsMonitorPage />);
+      expect(await screen.findByTestId('metric-evidence-window')).toHaveTextContent('洞察证据窗');
+      await waitFor(() => expect(fetchMetricBatch).toHaveBeenCalled());
+      const fixed = fetchMetricBatch.mock.calls.at(-1)[0];
+      expect(fixed).toEqual(expect.objectContaining({ from: evidenceFrom, to: evidenceTo, step: '5m' }));
+      expect(fixed).not.toHaveProperty('displayWindow');
+    } finally {
+      window.history.replaceState(null, '', originalUrl);
+    }
+  },
+);
 
 test('uses the shared global range: defaults to 24h and follows topbar changes', async () => {
   appState.timeRange = '24h';
