@@ -17,6 +17,8 @@ import com.observability.service.SessionService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -102,6 +104,26 @@ class SessionEventIngestServiceTest {
                 .hasMessageContaining("INGEST_SYSTEM_DENIED");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"1.0", "1.1"})
+    void springMachineCannotWriteJiuwenclawFacts(String schemaVersion) {
+        var request = new SessionEventIngestRequest(
+                schemaVersion, String.format("%064x", 0xA4L), "TURN_COMPLETED",
+                Instant.parse("2026-08-25T03:30:00Z"), "jiuwenclaw", "cross-system-session",
+                "cross-system-turn", 1, SHARED_TRACE, null, null, null, "COMPLETED", null,
+                Map.of("output_summary", "safe"));
+
+        assertThatThrownBy(() -> ingestService.ingest(request))
+                .isInstanceOfSatisfying(ResponseStatusException.class, denial -> {
+                    assertThat(denial.getStatusCode().value()).isEqualTo(403);
+                    assertThat(denial.getReason()).isEqualTo("INGEST_SYSTEM_DENIED");
+                });
+        assertThat(inboxRepository.count()).isZero();
+        assertThat(factRepository.count()).isZero();
+        assertThat(sessionRepository.count()).isZero();
+        assertThat(turnRepository.count()).isZero();
+    }
+
     @Test
     void batchKeepsPerItemResultsAndHealthySiblingsWhenSpringAttemptIsDenied() {
         var allowed = requestAttempt("jiuwenclaw", "batch-allowed", "turn-a", 1, "TURN_COMPLETED",
@@ -168,8 +190,10 @@ class SessionEventIngestServiceTest {
         assertThat(ingestService.ingest(requestAttempt(spring, sessionId, "turn", 3, "TURN_FAILED", SHARED_TRACE,
                 Map.of("attempt_id", ATTEMPT_B, "tokens", 900, "output_summary", "late duplicate"))).outcome())
                 .isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        authenticateIngest(Set.of("jiuwenclaw"));
         assertThat(ingestService.ingest(requestAttempt(owner, sessionId, "turn", 1, "TURN_COMPLETED", SHARED_TRACE,
                 Map.of("output_summary", "other bank", "tokens", 70))).outcome()).isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        authenticateSpringIngest();
         span("foreign", owner, "foreign-model", 999);
         span("own", "mbank-demo", "own-model", 3);
 
@@ -267,6 +291,7 @@ class SessionEventIngestServiceTest {
 
     @Test
     void governedPresentationIsAcceptedOn11AndRejectedOtherwise() {
+        authenticateIngest(Set.of("jiuwenclaw"));
         var presentation = Map.of(
                 "schema_version", "1", "capture_state", "CAPTURED",
                 "segments", java.util.List.of(
