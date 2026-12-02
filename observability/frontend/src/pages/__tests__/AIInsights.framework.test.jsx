@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   recordInsightAudit: vi.fn(),
   openSessionReplay: vi.fn(),
   navigate: vi.fn(),
+  captureChartOption: vi.fn(),
 }));
 
 vi.mock('../../api/client', async (importOriginal) => {
@@ -47,7 +48,10 @@ vi.mock('react-router-dom', async (importOriginal) => {
 });
 
 vi.mock('../../components/charts/EChart', () => ({
-  default: () => <div data-testid="echart-stub" />,
+  default: ({ option }) => {
+    mocks.captureChartOption(option);
+    return <div data-testid="echart-stub" />;
+  },
 }));
 
 // eslint-disable-next-line import/first
@@ -68,7 +72,7 @@ import { SystemScopeContext } from '../../context/SystemScopeContext';
 import { AuthContext } from '../../security/AuthContext';
 // eslint-disable-next-line import/first
 import { emit } from '../../utils/nav';
-import { InsightAgentComparison, InsightCallLedger } from '../../components/InsightDataPanels';
+import { InsightAgentComparison, InsightCallLedger, InsightTrend } from '../../components/InsightDataPanels';
 import { InsightSlowSessions, InsightTokenDistribution } from '../../components/InsightEvidencePanels';
 
 const SNAP_ID = 'snap-framework-agnostic-2026-10-03';
@@ -282,6 +286,17 @@ describe('AI Insights closed window and viewer access', () => {
 });
 
 describe('AI Insights framework-agnostic behavior', () => {
+  test('趋势横轴和悬浮时间使用相同的北京时间', () => {
+    const at = '2026-10-03T05:05:00Z';
+    render(<InsightTrend title="Token 用量趋势" observations={[
+      { metricId: 'RUN-011', system: 'bank', points: [{ at, value: 0 }] },
+    ]} labels={{ 'RUN-011': '输入 Token' }} unit=" Token" plotSinglePoint />);
+    const { xAxis, tooltip } = mocks.captureChartOption.mock.lastCall[0];
+    expect(xAxis.axisLabel.formatter(Date.parse(at))).toBe('13:05');
+    expect(xAxis.axisPointer.label.formatter({ value: Date.parse(at) })).toBe('2026/10/03 13:05:00');
+    expect(tooltip.valueFormatter(0)).toBe('0 Token');
+  });
+
   test('窄图例提供完整意图和真实用量，并支持键盘操作的图例按钮', () => {
     render(<InsightTokenDistribution rows={[
       { intent: 'WEALTH_INTERPRET', inputTokens: 16, outputTokens: 4 },
