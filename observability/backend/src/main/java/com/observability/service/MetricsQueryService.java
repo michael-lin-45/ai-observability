@@ -267,6 +267,11 @@ public class MetricsQueryService {
             MetricQuery query,
             BackendMetricCatalog.MetricDescriptor descriptor,
             Set<String> derivationStack) {
+        if ("BUS-001".equals(query.metricId())) {
+            // The first positive Prometheus scrape supplies a baseline, not an increment.
+            // The persisted OTLP facts retain the source window and temporality.
+            return requirePort(sqlMetricQueryPort, query, "sql").query(query);
+        }
         // Projection-backed metrics carry period semantics that can change as
         // the event window advances. Do not let a Redis entry created under a
         // previous rolling-window implementation resurrect those semantics.

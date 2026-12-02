@@ -46,6 +46,33 @@ import static org.mockito.Mockito.when;
 class MetricsQueryServiceGovernedQueryTest {
 
     @Test
+    void handoffReadsExactScopedFactsInsteadOfTheHotFirstScrapeOrItsCachedZero() {
+        BackendMetricCatalog catalog = new BackendMetricCatalog();
+        MetricsQueryService service = service(catalog);
+        MetricQueryPort hot = mock(MetricQueryPort.class);
+        MetricQueryPort sql = mock(MetricQueryPort.class);
+        CachedMetricQueryService cache = mock(CachedMetricQueryService.class);
+        service.configureGovernedMetricPorts(hot, sql, "prometheus");
+        service.configureGovernedMetricCache(cache);
+        Instant end = Instant.parse("2026-12-02T05:05:00Z");
+        String bank = "mobile-bank-jiuwen-java";
+        String spring = "mbank-demo";
+        MetricQuery query = catalog.governQuery("BUS-001", null, end.minusSeconds(300), end, "5m",
+                Map.of("channel", "app")).withGrantedSystemKeys(List.of(bank, spring));
+        MetricQuery bankQuery = query.withSystemKey(bank);
+        MetricQuery springQuery = query.withSystemKey(spring);
+        when(sql.query(bankQuery)).thenReturn(fresh(bankQuery, "sql", 1.0));
+        when(sql.query(springQuery)).thenReturn(MetricQueryResult.noData(springQuery, "sql"));
+
+        assertThat(service.queryGoverned(bankQuery).points()).singleElement()
+                .extracting(MetricPoint::value).isEqualTo(1.0);
+        assertThat(service.queryGoverned(springQuery).status()).isEqualTo(MetricDataStatus.NO_DATA);
+        verify(sql).query(bankQuery);
+        verify(sql).query(springQuery);
+        verifyNoInteractions(hot, cache);
+    }
+
+    @Test
     void configuredNativeCohortDoesNotFallbackToAnUnpairedHotOrSqlRatio() {
         BackendMetricCatalog catalog = new BackendMetricCatalog();
         MetricsQueryService service = service(catalog);
