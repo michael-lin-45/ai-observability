@@ -274,7 +274,9 @@ test('0 是合法观测（照实显示 0），没拿到时才显示「—」', a
   // RUN-012 的输出量确实是 0 ⇒ 必须显示 0，不能显示「—」
   const zero = screen.getByTestId('token-kpi-RUN-012');
   expect(zero.getAttribute('data-has-value')).toBe('1');
-  // ★ `formatMetricValue` 的数字与单位之间**无空格**（全站既有口径，如 `0%`），断言须照此写
+  const value = zero.querySelector('.ix-kpi__value');
+  expect(value.firstElementChild).toHaveTextContent(/^0$/);
+  expect(value.querySelector('.ix-kpi__unit')).toHaveTextContent(/^Token$/);
   expect(zero.textContent).toContain('0Token');
   expect(zero.textContent).not.toContain('—');
 });
@@ -293,6 +295,7 @@ test('没拿到值的行显示「—」，不得因 Number(null) === 0 变成 0'
   const card = screen.getByTestId('token-kpi-RUN-024');
   expect(card.getAttribute('data-has-value')).toBe('0');
   expect(card.textContent).toContain('—');
+  expect(card.querySelector('.ix-kpi__unit')).not.toBeInTheDocument();
   expect(card.textContent).not.toContain('0Token/轮');
 });
 

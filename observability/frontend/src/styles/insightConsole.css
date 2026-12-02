@@ -570,11 +570,15 @@
 .ix-kpi--ok .ix-kpi__value { color: var(--ix-green); }
 
 .ix-kpi__unit {
-  margin-left: 2px;
+  margin-inline-start: 4px;
   font-size: 12px;
-  font-weight: 400;
-  color: var(--ix-text-3);
+  font-weight: 500;
+  letter-spacing: 0;
+  color: #50647c;
+  white-space: nowrap;
 }
+
+.ix-kpi__unit[data-unit="%"] { margin-inline-start: 2px; }
 
 /* 元信息行：metricId / 统计量 / 样本 —— 合并成一行等宽小字，
    而不是原来的「三行 11px 白文」（读的时候无从判断哪行是身份、哪行是口径）。
@@ -1227,7 +1231,7 @@
   border-radius: 10px;
   border-bottom: 3px solid #c49a4a;
 }
-.ix-hero h1 { margin: 0; font-size: clamp(22px, 3vw, 30px); font-weight: 700; }
+.ix-hero h1 { margin: 0; font-size: clamp(21px, 2.2vw, 27px); font-weight: 650; }
 .ix-hero__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .ix-hero__window { color: #e4ebf6; font-size: 12px; font-variant-numeric: tabular-nums; }
 .ix-hero .ant-btn { background: #fff; color: #182f4c; }
@@ -1320,12 +1324,18 @@
 }
 .ix-console .ix-kpi::before { height: 3px; }
 .ix-console .ix-kpi__label { color: #425a73; font-size: 13px; }
-.ix-console .ix-kpi__value { font-family: inherit; font-size: clamp(23px, 3.2vw, 33px); font-variant-numeric: tabular-nums; }
-.ix-console .ant-table-thead > tr > th { background: #edf3f9; color: #3f546f; font-weight: 650; }
+.ix-console .ix-kpi__value {
+  font-family: inherit;
+  font-size: clamp(20px, 2vw, 25px);
+  font-weight: 650;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.ix-console .ant-table-thead > tr > th { background: #edf3f9; color: #3f546f; font-weight: 600; }
 .ix-console .ant-table-tbody > tr > td { border-color: #e9eff5; }
 .ix-console .ant-table-tbody > tr:nth-child(even) > td { background: #f8fafd; }
 .ix-console .ant-table-tbody > tr:hover > td { background: #eff5ff; }
-.ix-table-value { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 650; }
+.ix-table-value { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
 .ix-table-value small { display: block; color: #556a83; font-weight: 400; }
 .ix-table-metric { font-weight: 600; color: #1e3859; }
 .ix-comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; }
@@ -1366,6 +1376,9 @@
 .ix-priority--empty { padding: 8px 12px; color: #4d4268; font-size: 13px; }
 .ix-console .ix-kpis--compact > .ix-kpi { min-height: 76px; padding-block: 8px; }
 .ix-console .ix-kpis--compact .ix-kpi__value { font-size: 19px; margin-block: 4px; }
+.ix-console .ix-kpis--sampling > .ix-kpi { min-height: 88px; padding-block: 12px; }
+.ix-console .ix-kpis--sampling .ix-kpi__value { font-size: 18px; }
+.ix-console .ix-kpis--sampling .ix-kpi__state { color: #53687e; }
 .ix-chart-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
 .ix-chart-controls [aria-pressed="true"] { background: #e6effc; }
 .ix-detail-disclosure > summary { cursor: pointer; padding: 9px 12px; font-weight: 600; color: #294767; }
@@ -1400,9 +1413,9 @@
 .ix-action-link:focus-visible { outline: 2px solid #24579a; }
 .ix-muted-empty { color: #5d708a; padding: 22px 12px; text-align: center; }
 .ix-console .ix-card { border-color: var(--ix-line); min-width: 0; }
-.ix-console .ix-card__title { font-size: 14px; color: #223246; font-weight: 650; }
+.ix-console .ix-card__title { font-size: 15px; color: #223246; font-weight: 600; line-height: 1.35; }
 .ix-console .ix-card__head { padding-block: 11px; }
-.ix-console .ix-table .ant-table-thead > tr > th { background: #edf3f9; color: #3f546f; font-size: 12px; }
+.ix-console .ix-table .ant-table-thead > tr > th { background: #edf3f9; color: #3f546f; font-size: 12px; line-height: 1.4; }
 .ix-console .ix-table .ant-table-tbody > tr > td { font-size: 13px; }
 .ix-console .ix-kpi__label { white-space: normal; }
 .ix-console .ix-kpi { min-width: min(100%, 175px); }

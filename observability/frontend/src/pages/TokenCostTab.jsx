@@ -278,7 +278,7 @@ function TokenCostTab() {
             <p className="ix-chart-note">{phrase('按模型调用记录累计')}</p>
           </Panel>}
           {/* ── ② KPI（逐项标量纲，不拼同一分母） ── */}
-          <div data-testid="token-kpis" className="ix-kpis">
+          <div data-testid="token-kpis" className="ix-kpis ix-kpis--sampling">
             {kpis.map((kpi) => (
               <InsightSliceKpiCard
                 key={kpi.metricId}

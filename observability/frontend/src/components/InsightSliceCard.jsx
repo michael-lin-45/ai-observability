@@ -51,7 +51,10 @@ export function InsightSliceKpiCard({ testIdPrefix, spec, row, loading, valueNot
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const hasRow = !!row;
   const hasValue = !!row?.hasValue;
-  const valueText = !hasRow ? '—' : hasValue ? row.valueText : '—';
+  const valueText = !loading && hasValue ? row.valueText : '—';
+  const displayUnit = row?.displayUnit;
+  const unitSuffix = displayUnit && valueText?.length > displayUnit.length && valueText.endsWith(displayUnit)
+    ? displayUnit : '';
   const stateText = !hasRow ? phrase('目录未纳入') : phrase(row.stateText);
   const dimmed = !hasValue;
   const pointAge = pointAgeTextOf(row);
@@ -72,7 +75,12 @@ export function InsightSliceKpiCard({ testIdPrefix, spec, row, loading, valueNot
         <span className="ix-kpi__label" title={specLabel}>{specLabel}</span>
         {diagnostics && <span className="ix-kpi__kind">{specKindLabel}</span>}
       </div>
-      <div className="ix-kpi__value">{loading ? '—' : valueText}</div>
+      <div className="ix-kpi__value">
+        {unitSuffix ? <>
+          <span>{valueText.slice(0, -unitSuffix.length)}</span>
+          <span className="ix-kpi__unit" data-unit={unitSuffix.trim()}>{unitSuffix}</span>
+        </> : valueText}
+      </div>
       {diagnostics ? (
         <>
           <div className="ix-kpi__meta">
