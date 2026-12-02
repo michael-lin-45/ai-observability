@@ -24,6 +24,7 @@ function dataTableProps(rows, rowKey) {
 export function InsightTrend({ title, observations, labels, unit, testId, window, scopeLabel, plotSinglePoint = false }) {
   const [selected, setSelected] = useState(null);
   const [focusSamples, setFocusSamples] = useState(false);
+  const legendSelections = useRef(new Map());
   const available = observations?.filter(series => labels[series.metricId] && series.points?.length > 0) || [];
   if (!available.length) return null;
   const keys = [...new Set(available.map(row => row.metricId))];
@@ -46,7 +47,8 @@ export function InsightTrend({ title, observations, labels, unit, testId, window
   const chart = {
     color: palette,
     animation: false,
-    legend: showLegend ? { type: 'scroll', top: 7, left: 15, right: 15, textStyle: { fontSize: 11 } } : undefined,
+    legend: showLegend ? { type: 'scroll', top: 7, left: 15, right: 15, textStyle: { fontSize: 11 },
+      selected: legendSelections.current.get(active) } : undefined,
     grid: { top: showLegend ? 48 : 20, left: 66, right: 40, bottom: 36 },
     tooltip: { trigger: 'axis', axisPointer: { type: 'line' }, renderMode: 'richText',
       valueFormatter: value => formatMetricValue(value, unit === '%' ? '%' : undefined, unit) },
@@ -104,7 +106,11 @@ export function InsightTrend({ title, observations, labels, unit, testId, window
           </div>
         )}
         <div className="ix-trend-canvas" role="img" aria-label={distinctLabel ? `${phrase(title)} · ${metricLabel}` : metricLabel}>
-          <EChart option={chart} style={{ height: 248 }} notMerge />
+          <EChart option={chart} style={{ height: 248 }} notMerge onEvents={showLegend ? {
+            legendselectchanged: ({ selected: selection }) => {
+              legendSelections.current.set(active, selection);
+            },
+          } : undefined} />
         </div>
       </>}
       {scoped && <p className="ix-chart-note">

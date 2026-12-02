@@ -48,8 +48,8 @@ vi.mock('react-router-dom', async (importOriginal) => {
 });
 
 vi.mock('../../components/charts/EChart', () => ({
-  default: ({ option }) => {
-    mocks.captureChartOption(option);
+  default: ({ option, onEvents }) => {
+    mocks.captureChartOption(option, onEvents);
     return <div data-testid="echart-stub" />;
   },
 }));
@@ -320,6 +320,36 @@ describe('AI Insights framework-agnostic behavior', () => {
     rerender(<InsightTrend {...props} observations={[first, { ...first, model: 'another-model' }]} />);
     expect(screen.queryByText(seriesName)).not.toBeInTheDocument();
     expect(mocks.captureChartOption.mock.lastCall[0].legend).toMatchObject({ type: 'scroll' });
+  });
+
+  test('Token 趋势更改采样范围后保留当前指标的图例筛选', () => {
+    const points = [{ at: '2026-10-03T05:05:00Z', value: 8 }, { at: '2026-10-03T05:10:00Z', value: 12 }];
+    const labels = { 'RUN-011': '输入 Token', 'RUN-012': '输出 Token' };
+    const observations = Object.keys(labels).flatMap(metricId => ['model-a', 'model-b'].map(model =>
+      ({ metricId, model, system: 'bank', points })));
+    render(<InsightTrend title="Token 用量趋势" observations={observations} labels={labels} unit=" Token"
+      window={{ from: '2026-10-03T05:00:00Z', to: '2026-10-03T06:00:00Z' }} />);
+    const chart = () => mocks.captureChartOption.mock.lastCall[0];
+    const hiddenModel = chart().series[0].name;
+    const allSamples = chart().xAxis.min;
+    const events = mocks.captureChartOption.mock.lastCall[1];
+    const rendersBeforeLegendClick = mocks.captureChartOption.mock.calls.length;
+    act(() => events.legendselectchanged({ selected: { [hiddenModel]: false } }));
+    expect(mocks.captureChartOption).toHaveBeenCalledTimes(rendersBeforeLegendClick);
+
+    const focus = screen.getByRole('button', { name: '聚焦有采样区间' });
+    fireEvent.click(focus);
+    expect(chart().xAxis.min).not.toBe(allSamples);
+    expect(chart().legend.selected).toMatchObject({ [hiddenModel]: false });
+    fireEvent.click(focus);
+    expect(chart().xAxis.min).toBe(allSamples);
+    expect(chart().legend.selected).toMatchObject({ [hiddenModel]: false });
+
+    const metrics = screen.getByRole('combobox', { name: '选择指标' });
+    fireEvent.change(metrics, { target: { value: 'RUN-012' } });
+    expect(chart().legend.selected).toBeUndefined();
+    fireEvent.change(metrics, { target: { value: 'RUN-011' } });
+    expect(chart().legend.selected).toMatchObject({ [hiddenModel]: false });
   });
 
   test('窄图例提供完整意图和真实用量，并支持键盘操作的图例按钮', () => {
