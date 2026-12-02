@@ -217,6 +217,9 @@ export function InsightCallLedger({ rows, failureTraces = [], callType, onCallTy
       {callKinds.map(kind => <button key={kind} type="button" aria-pressed={selected === kind}
         onClick={() => (onCallTypeChange || setLocalType)(kind)}>{kind === 'all' ? phrase('全部') : kind}</button>)}
     </div>
+    {displayed.some(row => row.kind === 'RAG' && row.calls > 0) && (
+      <p className="ix-chart-note">{phrase('调用明细按执行记录所属系统汇总。共享检索的阶段指标按指标来源单独展示。')}</p>
+    )}
     <Table {...dataTableProps(displayed, identity)}
       columns={localizeColumns(columns)} scroll={{ x: showUnrecorded ? 785 : 700 }}
       locale={{ emptyText: phrase('所选时段暂无调用记录') }} />

@@ -1,6 +1,8 @@
 import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { InsightCallLedger } from '../../components/InsightDataPanels';
+import { setActiveLocale } from '../../i18n/locale';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 /**
@@ -184,6 +186,47 @@ beforeEach(() => {
   mocks.fetchInvocations.mockReset();
   mocks.refreshInsightSnapshot.mockResolvedValue({});
   mocks.fetchInvocations.mockResolvedValue(SEED_ALL);
+});
+
+test('RAG 调用依据已归属的执行记录，调用层说明保留未知结果和空态', () => {
+  const spring = 'mbank-demo';
+  const jiuwen = 'mobile-bank-jiuwen-java';
+  const makeCall = (system, name, calls) => ({
+    system, kind: 'RAG', name, calls, succeeded: 0, failed: 0, outcomes: 0,
+  });
+
+  setActiveLocale('en-US');
+  try {
+    const { rerender } = render(<InsightCallLedger rows={[
+      makeCall(spring, 'RAG:retrieve', 2), makeCall(spring, 'RAG:rerank', 2),
+    ]} />);
+    const ledger = screen.getByTestId('insight-call-ledger');
+    const scopeNote = /Call records are grouped by the system recorded for each execution/;
+    const callRow = name => within(ledger).getByText(name, { exact: true }).closest('tr');
+    const results = row => within(row).getAllByRole('cell').slice(2, 6).map(cell => cell.textContent.trim());
+    expect(within(ledger).getByText(scopeNote)).toHaveTextContent('Shared retrieval stage metrics are shown separately');
+    expect(callRow('RAG:retrieve')).toHaveTextContent(spring);
+    expect(results(callRow('RAG:retrieve'))).toEqual(['2', '—', '—', '2']);
+    expect(results(callRow('RAG:rerank'))).toEqual(['2', '—', '—', '2']);
+
+    fireEvent.click(within(ledger).getByRole('button', { name: 'TOOL', exact: true }));
+    expect(within(ledger).queryByText(scopeNote)).not.toBeInTheDocument();
+    fireEvent.click(within(ledger).getByRole('button', { name: 'RAG', exact: true }));
+
+    rerender(<InsightCallLedger rows={[makeCall(jiuwen, 'RAG:shared_product_knowledge', 1)]} />);
+    expect(within(ledger).getByText(scopeNote)).toBeInTheDocument();
+    const caller = callRow('RAG:shared_product_knowledge');
+    expect(caller).toHaveTextContent(jiuwen);
+    expect(results(caller)).toEqual(['1', '—', '—', '1']);
+    expect(within(ledger).queryByText('RAG:retrieve')).not.toBeInTheDocument();
+    expect(within(ledger).queryByText('RAG:rerank')).not.toBeInTheDocument();
+
+    rerender(<InsightCallLedger rows={[]} />);
+    expect(within(ledger).queryByText(scopeNote)).not.toBeInTheDocument();
+    expect(within(ledger).queryByText('RAG:shared_product_knowledge')).not.toBeInTheDocument();
+  } finally {
+    setActiveLocale('zh-CN');
+  }
 });
 
 test('P2-7 彻底不再请求 /invocations（seed 台账整条路径移除）', async () => {

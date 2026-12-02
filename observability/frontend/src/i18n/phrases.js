@@ -222,6 +222,7 @@ const EN = {
   '已记录失败': 'Recorded failures',
   '服务入口请求': 'Service ingress requests',
   '结果未记录': 'Outcome unrecorded',
+  '调用明细按执行记录所属系统汇总。共享检索的阶段指标按指标来源单独展示。': 'Call records are grouped by the system recorded for each execution. Shared retrieval stage metrics are shown separately by their reporting system.',
   'P90 样本 {0} 个会话': 'P90 sample: {0} sessions',
   '较慢的会话 · 显示 {0} 条': 'Slower sessions · Showing {0}',
   '所选时段暂无慢会话明细': 'No slow session details in the selected period',
