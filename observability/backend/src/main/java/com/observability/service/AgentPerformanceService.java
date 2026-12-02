@@ -308,7 +308,11 @@ public class AgentPerformanceService {
                 && "TEXT".equals(firstAttribute(span, "bank.model.first_output.kind"))) {
             Double dispatch = numericAttribute(span, "bank.model.dispatch.epoch_ns");
             first = numericAttribute(span, "gen_ai.client.operation.time_to_first_chunk_ms");
-            if (dispatch != null && dispatch > 0) total = span.getEndTime().toEpochMilli() - dispatch / 1_000_000.0;
+            if (dispatch == null || dispatch <= 0 || span.getStartTime() == null) return null;
+            double dispatchMs = dispatch / 1_000_000.0;
+            // The provider epoch must agree with the persisted span clock before mixing them.
+            if (dispatchMs < span.getStartTime().toEpochMilli()) return null;
+            total = span.getEndTime().toEpochMilli() - dispatchMs;
         }
         if (first == null || total == null || first < 0 || total <= first) return null;
         return new StreamingLatency(first, (total - first) / output);

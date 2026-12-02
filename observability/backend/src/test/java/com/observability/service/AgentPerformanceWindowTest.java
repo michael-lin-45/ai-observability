@@ -56,6 +56,39 @@ class AgentPerformanceWindowTest {
                 .containsEntry("tpotP50", 50d));
     }
 
+    @Test void pairsProviderFallbackOnlyWhenItsDispatchFitsTheStoredSpanClock() {
+        Instant started = end.minusSeconds(2);
+        var aligned = providerSpan("aligned", started, started.plusMillis(120), started.plusMillis(920));
+        var historicalClockShift = providerSpan("clock-shift", started, started.minusSeconds(3600), started.plusMillis(920));
+        var missingSpanStart = providerSpan("missing-start", null, started, started.plusMillis(920));
+        when(spans.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(any(), any(), any()))
+                .thenReturn(List.of(aligned, historicalClockShift, missingSpanStart));
+
+        var response = service().getPerformance(null, end, "agent", scope);
+        @SuppressWarnings("unchecked")
+        var tables = (Map<String, List<Map<String, Object>>>) response.get("tables");
+        assertThat(tables.get("agent")).singleElement().satisfies(row -> assertThat(row)
+                .containsEntry("agent", "mbank-demo/wealth")
+                .containsEntry("calls", 3L)
+                .containsEntry("outputTokens", 30L)
+                .containsEntry("latencySampleCount", 3)
+                .containsEntry("pairedSamples", 1)
+                .containsEntry("pairedTtftP50", 300d)
+                .containsEntry("tpotP50", 50d));
+    }
+
+    private SpanEntity providerSpan(String id, Instant start, Instant dispatch, Instant endTime) {
+        var span = modelSpan(id, """
+                {"gen_ai.operation.name":"chat","gen_ai.response.model":"qwen","agent.name":"wealth",
+                 "bank.model.first_output.source":"PROVIDER_STREAM_FIRST_EFFECTIVE_OUTPUT_V1",
+                 "bank.model.first_output.kind":"TEXT","bank.model.dispatch.epoch_ns":%d,
+                 "gen_ai.client.operation.time_to_first_chunk_ms":300,"gen_ai.usage.output_tokens":10}
+                """.formatted(dispatch.toEpochMilli() * 1_000_000L));
+        span.setStartTime(start);
+        span.setEndTime(endTime);
+        return span;
+    }
+
     @Test void groupsMeasuredTokensOnlyWhenAStoredIntentMatchesTheSameTraceAndSystem() {
         when(spans.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(any(), any(), any()))
                 .thenReturn(List.of(modelSpan("stream", """
