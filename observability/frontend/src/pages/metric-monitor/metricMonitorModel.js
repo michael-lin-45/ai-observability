@@ -1,24 +1,7 @@
 import { phrase } from '../../i18n/phrases';
 import { metricUnitLabel } from '../../i18n/metricPresentation';
 
-const RANGE_MS = Object.freeze({
-  '30m': 30 * 60 * 1000,
-  '1h': 60 * 60 * 1000,
-  '6h': 6 * 60 * 60 * 1000,
-  '24h': 24 * 60 * 60 * 1000,
-});
-
-export function metricEvidenceWindow({ from, to, step } = {}) {
-  if (step !== '5m' || typeof from !== 'string' || typeof to !== 'string') return null;
-  const start = Date.parse(from);
-  const end = Date.parse(to);
-  const bucket = 5 * 60 * 1000;
-  const duration = end - start;
-  if (!Object.values(RANGE_MS).includes(duration) || start % bucket !== 0 || end % bucket !== 0) {
-    return null;
-  }
-  return { from: new Date(start).toISOString(), to: new Date(end).toISOString(), step };
-}
+export { metricEvidenceWindow, rangeToQuery } from '../../lib/metricDisplayWindow';
 
 const THRESHOLD_STATES = new Set(['OK', 'WARN', 'RISK']);
 const WAITING_STATES = new Set([
@@ -26,22 +9,6 @@ const WAITING_STATES = new Set([
   'WAITING_EVALUATION',
   'WAITING_EXTERNAL',
 ]);
-
-export function rangeToQuery(rangeKey, now = new Date()) {
-  const duration = RANGE_MS[rangeKey];
-  const rawTo = now instanceof Date ? new Date(now.getTime()) : new Date(now);
-  // Batch-cache keys are window based; keep the moving wall clock out of the
-  // key while preserving the governed five-minute sampling contract.
-  const to = new Date(Math.floor(rawTo.getTime() / (5 * 60 * 1000)) * (5 * 60 * 1000));
-  if (!duration || Number.isNaN(to.getTime())) {
-    throw new Error('Invalid metric monitor range');
-  }
-  return {
-    from: new Date(to.getTime() - duration).toISOString(),
-    to: to.toISOString(),
-    step: '5m',
-  };
-}
 
 export function normalizeCatalogPayload(payload) {
   if (Array.isArray(payload)) {

@@ -35,6 +35,7 @@ public class SettingsService {
      * 需要开启：`OBS_AI_INSIGHTS_ENABLED=true`，或在设置页里临时切（仅本次运行有效）。
      */
     private final AtomicBoolean aiInsightsEnabled;
+    private final boolean demoMetricWindow7dEnabled;
 
     private final AtomicReference<Map<String, Boolean>> displayOptions = new AtomicReference<>(Map.of(
             "showDiagnostics", false,
@@ -61,6 +62,7 @@ public class SettingsService {
         Map<String, Boolean> flags = new LinkedHashMap<>(getDisplayOptions());
         flags.put("aiInsights", isAiInsightsEnabled());
         flags.put("redactUserData", isRedactUserData());
+        flags.put("demoMetricWindow7d", isDemoMetricWindow7dEnabled());
         return Map.copyOf(flags);
     }
 
@@ -88,6 +90,12 @@ public class SettingsService {
         Boolean aiConfigured = env == null ? Boolean.FALSE
                 : env.getProperty("obs.ai-insights-enabled", Boolean.class, Boolean.FALSE);
         this.aiInsightsEnabled = new AtomicBoolean(Boolean.TRUE.equals(aiConfigured));
+        this.demoMetricWindow7dEnabled = env != null && Boolean.TRUE.equals(
+                env.getProperty("observability.metrics.demo-window-7d.enabled", Boolean.class, false));
+    }
+
+    public boolean isDemoMetricWindow7dEnabled() {
+        return demoMetricWindow7dEnabled;
     }
 
     @Autowired(required = false)

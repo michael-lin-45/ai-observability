@@ -31,7 +31,17 @@ import java.util.function.Supplier;
 public class BackendMetricCatalog {
 
     private static final String RESOURCE = "observability/metric-catalog-v1.yaml";
-    private static final Duration MAX_QUERY_RANGE = Duration.ofHours(24);
+    public enum QueryWindow {
+        STANDARD(Duration.ofHours(24)),
+        DEMO_7D(Duration.ofDays(7));
+
+        private final Duration maximumRange;
+
+        QueryWindow(Duration maximumRange) {
+            this.maximumRange = maximumRange;
+        }
+    }
+
     private static final int MAX_QUERY_TAGS = 8;
     private static final int MAX_TAG_VALUE_LENGTH = 128;
     private static final Set<String> QUERY_WINDOWS = Set.of("5m");
@@ -466,8 +476,12 @@ public class BackendMetricCatalog {
 
     /** Shared admission check; callers can reject client windows before touching source stores. */
     public void validateQueryWindow(Instant from, Instant to, String window) {
+        validateQueryWindow(from, to, window, QueryWindow.STANDARD);
+    }
+
+    public void validateQueryWindow(Instant from, Instant to, String window, QueryWindow queryWindow) {
         if (from == null || to == null || from.isAfter(to)
-                || Duration.between(from, to).compareTo(MAX_QUERY_RANGE) > 0) {
+                || Duration.between(from, to).compareTo(queryWindow.maximumRange) > 0) {
             throw new IllegalArgumentException("Metric query range is invalid or too large");
         }
         if (!QUERY_WINDOWS.contains(window)) {
@@ -482,6 +496,17 @@ public class BackendMetricCatalog {
             Instant to,
             String window,
             Map<String, String> requestedTags) {
+        return governQuery(metricId, callerCanonicalName, from, to, window, requestedTags, QueryWindow.STANDARD);
+    }
+
+    public MetricQuery governQuery(
+            String metricId,
+            String callerCanonicalName,
+            Instant from,
+            Instant to,
+            String window,
+            Map<String, String> requestedTags,
+            QueryWindow queryWindow) {
         RuntimeSnapshot snapshot = snapshotRef.get();
         Definition requested = requireDefinition(snapshot, metricId);
         Definition canonical = requireDefinition(snapshot, requested.canonicalMetricId());
@@ -489,7 +514,7 @@ public class BackendMetricCatalog {
                 && !physicalCanonicalNames(snapshot, canonical.id()).contains(callerCanonicalName)) {
             throw new IllegalArgumentException("Metric canonical name does not match catalog");
         }
-        validateQueryWindow(from, to, window);
+        validateQueryWindow(from, to, window, queryWindow);
         Map<String, String> tags = requestedTags == null ? Map.of() : requestedTags;
         if (tags.size() > MAX_QUERY_TAGS || !canonical.allowedTags().containsAll(tags.keySet())) {
             throw new IllegalArgumentException("Metric query contains unsupported tags");

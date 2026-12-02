@@ -24,6 +24,7 @@ function Probe() {
       <output data-testid="user">{auth.user?.username || ''}</output>
       <output data-testid="must-change">{String(!!auth.user?.mustChangePassword)}</output>
       <output data-testid="ai-insights-flag">{String(auth.featureFlags?.aiInsights)}</output>
+      <output data-testid="demo-metric-window-flag">{String(auth.featureFlags?.demoMetricWindow7d)}</output>
       <output data-testid="scope-keys">{(auth.user?.readableSystemKeys ?? []).join(',')}</output>
       <output data-testid="scope-revision">{auth.user?.systemScopeRevision || ''}</output>
       <button onClick={() => auth.login('Alice', 'fixture-password')}>login</button>
@@ -95,6 +96,17 @@ test('successful login refreshes me and exposes authenticated permissions', asyn
   expect(window.localStorage.length).toBe(0);
   expect(window.sessionStorage.length).toBe(0);
 });
+
+test.each([[true, 'true'], [undefined, 'false'], ['true', 'false']])(
+  'projects a boolean DEMO window capability from authenticated me (value %s)',
+  async (demoMetricWindow7d, expected) => {
+    api.me.mockReset();
+    api.me.mockResolvedValue({ username: 'alice', featureFlags: { demoMetricWindow7d } });
+    renderProbe();
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('authenticated'));
+    expect(screen.getByTestId('demo-metric-window-flag')).toHaveTextContent(expected);
+  },
+);
 
 test('stale AI insight event from an invalidated session cannot overwrite a newer authoritative me flag', async () => {
   api.me.mockResolvedValueOnce({

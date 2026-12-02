@@ -12,7 +12,7 @@ import { getSourceStatusMeta } from '../utils/observabilityView';
  * 纯属噪音，因此默认不再渲染；确需并排展示审计码时传 `showCode`。
  */
 function DataSourceStatusBadge({
-  status, value, suffix = '', compact = false, showValue = true, showCode = false,
+  status, label, value, suffix = '', compact = false, showValue = true, showCode = false,
 }) {
   useI18n();
   const meta = getSourceStatusMeta(status);
@@ -44,7 +44,7 @@ function DataSourceStatusBadge({
           border: `1px ${meta.borderStyle || 'solid'} ${meta.border}`,
         }}
       >
-        {meta.label}
+        {label ?? meta.label}
       </span>
       {showCode && <code style={{ fontSize: 9, color: '#8c8c8c' }}>{meta.status}</code>}
     </span>

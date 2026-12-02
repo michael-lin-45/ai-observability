@@ -1,16 +1,26 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import MetricsMonitorPage from '../MetricsMonitorPage';
 import { I18nProvider } from '../../i18n/I18nProvider';
 import { setActiveLocale } from '../../i18n/locale';
 import { metricPresentationResources } from '../../i18n/metricPresentation';
 
-afterEach(() => { setActiveLocale('zh-CN'); localStorage.removeItem('obs.locale'); });
+afterEach(() => {
+  setActiveLocale('zh-CN');
+  localStorage.removeItem('obs.locale');
+  demoFeature.enabled = false;
+});
 
 const displayConfigState = vi.hoisted(() => ({ config: null }));
 // 显示周期现由顶栏全局控件驱动（AppContext.timeRange）；改写此镜像即模拟顶栏切换
 const appState = vi.hoisted(() => ({ timeRange: '24h' }));
+const demoFeature = vi.hoisted(() => ({ enabled: false }));
+
+vi.mock('../../security/AuthContext', async (importOriginal) => ({
+  ...await importOriginal(),
+  useAuth: () => ({ featureFlags: { demoMetricWindow7d: demoFeature.enabled } }),
+}));
 
 vi.mock('../../api/client', () => ({
   fetchMetricCatalog: vi.fn(),
@@ -219,6 +229,56 @@ test('loads and queries every one of the 95 catalog entries', async () => {
   await waitFor(() => expect(fetchMetricBatch).toHaveBeenCalled());
   expect(fetchMetricCatalog).toHaveBeenCalledWith(expect.objectContaining({ includeLow: true, envelope: true }));
   expect(fetchMetricBatch.mock.calls[0][0].metricIds).toHaveLength(95);
+});
+
+test('DEMO shows the stale retained sample with its source time and keeps missing sources empty', async () => {
+  demoFeature.enabled = true;
+  const day = 24 * 3600_000;
+  const sourceUpdatedAt = new Date(Date.now() - 3 * day).toISOString();
+  mockOk();
+  fetchMetricBatch.mockResolvedValue({
+    ...batchFor(),
+    'USG-002': {
+      metricId: 'USG-002', status: 'STALE', thresholdStatus: 'OK', sourceUpdatedAt,
+      points: [{ timestamp: sourceUpdatedAt, value: 42, tags: {} }],
+    },
+  });
+  render(<MetricsMonitorPage />);
+
+  const label = '最近7天（DEMO）';
+  expect(await screen.findByText(label, { exact: false })).toBeInTheDocument();
+  const tile = await screen.findByRole('button', { name: /查看 USG-002/ });
+  await waitFor(() => expect(within(tile).getByTestId('metric-value')).toHaveTextContent('42'));
+  expect(within(tile).getByText('数据陈旧')).toBeInTheDocument();
+  expect(tile.querySelector('time')).toHaveAttribute('datetime', sourceUpdatedAt);
+  const waiting = screen.getByRole('button', { name: /查看 QLT-003/ });
+  expect(within(waiting).getByTestId('metric-value')).toHaveTextContent('—');
+  expect(waiting.querySelector('time')).toBeNull();
+
+  const weekly = fetchMetricBatch.mock.calls.at(-1)[0];
+  expect(weekly).toEqual(expect.objectContaining({ displayWindow: 'DEMO_7D', step: '5m' }));
+  expect(Date.parse(weekly.to) - Date.parse(weekly.from)).toBe(7 * day);
+  expect(Date.parse(weekly.to) - Date.parse(sourceUpdatedAt)).toBeGreaterThan(day);
+});
+
+test('DEMO preserves the fixed Insights evidence window without the weekly discriminator', async () => {
+  demoFeature.enabled = true;
+  mockOk();
+  const evidenceFrom = '2026-10-07T10:00:00.000Z';
+  const evidenceTo = '2026-10-07T11:00:00.000Z';
+  const params = new URLSearchParams({ metricId: 'USG-002', evidenceFrom, evidenceTo, evidenceStep: '5m' });
+  const originalUrl = window.location.href;
+  window.history.replaceState(null, '', '/catalog?' + params);
+  try {
+    render(<MetricsMonitorPage />);
+    expect(await screen.findByTestId('metric-evidence-window')).toHaveTextContent('洞察证据窗');
+    await waitFor(() => expect(fetchMetricBatch).toHaveBeenCalled());
+    const fixed = fetchMetricBatch.mock.calls.at(-1)[0];
+    expect(fixed).toEqual(expect.objectContaining({ from: evidenceFrom, to: evidenceTo, step: '5m' }));
+    expect(fixed).not.toHaveProperty('displayWindow');
+  } finally {
+    window.history.replaceState(null, '', originalUrl);
+  }
 });
 
 test('uses the shared global range: defaults to 24h and follows topbar changes', async () => {

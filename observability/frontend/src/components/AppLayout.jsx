@@ -14,6 +14,8 @@ import SystemScopeSelector from './SystemScopeSelector';
 import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import SourceGovernancePanel from './SourceGovernancePanel';
 import { useAppContext } from '../context/AppContext';
+import { metricDisplayRange } from '../hooks/useMetricDisplayRange';
+import { DEMO_METRIC_RANGE } from '../lib/metricDisplayWindow';
 import { useSystemScope } from '../context/SystemScopeContext';
 import { dispatchGlobalRefresh } from '../lib/pageRefresh';
 import useRouteAutoRefresh from '../hooks/useRouteAutoRefresh';
@@ -155,6 +157,10 @@ function AppLayout() {
   const screens = useBreakpoint();
   const compactSidebar = screens.lg === false;
   const narrowHeader = screens.md === false;
+  const path = location.pathname.replace(/\/+$/, '').toLowerCase();
+  const metricHeader = path === '/dashboard' || path === '/catalog';
+  const demoMetricHeader = metricHeader && auth.featureFlags?.demoMetricWindow7d === true;
+  const compactHeader = insightHeader || (narrowHeader && demoMetricHeader);
   const sidebarWidth = compactSidebar ? 72 : 200;
   const routeMeta = routeMetaByPath(location.pathname) || routeMetaByPath('/dashboard');
   const [refreshing, setRefreshing] = useState(false);
@@ -188,7 +194,10 @@ function AppLayout() {
   useRouteAutoRefresh(scopeQueryable ? location.pathname : '');
 
   const handleTimeChange = (value) => {
-    dispatch({ type: 'SET_TIME_RANGE', payload: value });
+    dispatch({
+      type: demoMetricHeader ? 'SET_DEMO_METRIC_TIME_RANGE' : 'SET_TIME_RANGE',
+      payload: value,
+    });
   };
 
   const handleRefresh = () => {
@@ -226,7 +235,9 @@ function AppLayout() {
       <Layout style={{ marginLeft: sidebarWidth, transition: 'margin-left .2s', minWidth: 0 }}>
         {/* 顶部栏：DEMO 方案B 海军蓝渐变 + 顶部 2px 金线（.app-topbar::before，responsive.css） */}
         <div
-          className={insightHeader ? 'app-topbar app-topbar--insight' : 'app-topbar'}
+          className={insightHeader
+            ? 'app-topbar app-topbar--insight'
+            : compactHeader ? 'app-topbar app-topbar--compact-controls' : 'app-topbar'}
           style={{
             height: 56,
             background: 'linear-gradient(180deg,#1c3d6e 0%,#16305a 100%)',
@@ -263,12 +274,15 @@ function AppLayout() {
             {!narrowHeader && !insightHeader && <HealthBadge />}
             {/* L8：系统范围选择器（登录主体存在时呈现；窄屏也保留核心范围控制） */}
             {auth.user && <SystemScopeSelector />}
-            {(!narrowHeader || insightHeader) && (
+            {(!narrowHeader || compactHeader) && (
               <Select
                 aria-label={phrase('时间范围')}
-                value={state.timeRange}
+                value={metricHeader ? metricDisplayRange(state, demoMetricHeader) : state.timeRange}
                 onChange={handleTimeChange}
-                options={TIME_OPTIONS.map(option => ({ ...option, label: phrase(option.label) }))}
+                options={[
+                  ...TIME_OPTIONS,
+                  ...(demoMetricHeader ? [{ value: DEMO_METRIC_RANGE, label: '最近7天（DEMO）' }] : []),
+                ].map(option => ({ ...option, label: phrase(option.label) }))}
                 style={{ width: 150 }}
                 size="small"
                 popupMatchSelectWidth={false}
@@ -287,7 +301,7 @@ function AppLayout() {
               popupMatchSelectWidth={false}
               className="app-topbar-locale"
             />
-            {auth.user && !insightHeader && (
+            {auth.user && !compactHeader && (
               <>
                 <span style={{ color: 'rgba(255,255,255,.82)', fontSize: 12 }}>
                   {auth.user.displayName || auth.user.username}
@@ -296,7 +310,7 @@ function AppLayout() {
                 <Button size="small" aria-label={phrase('退出')} onClick={() => { void auth.logout(); }}>{phrase('退出')}</Button>
               </>
             )}
-            {auth.user && insightHeader && (
+            {auth.user && compactHeader && (
               <details className="app-insight-account" style={{ position: 'relative', color: '#fff' }} data-testid="insight-account-menu">
                 <summary style={{ cursor: 'pointer', whiteSpace: 'nowrap' }}>{auth.user.displayName || auth.user.username}</summary>
                 <div style={{ position: 'absolute', right: 0, top: '100%', zIndex: 100, background: '#fff', padding: 12, display: 'grid', gap: 8, minWidth: 150, boxShadow: '0 4px 12px #0003' }}>

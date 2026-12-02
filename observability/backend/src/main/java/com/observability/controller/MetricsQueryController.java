@@ -8,7 +8,9 @@ import com.observability.model.MetricsAgg;
 import com.observability.metrics.MetricQuery;
 import com.observability.metrics.MetricQueryResult;
 import com.observability.metrics.BackendMetricCatalog;
+import com.observability.metrics.BackendMetricCatalog.QueryWindow;
 import com.observability.service.MetricsQueryService;
+import com.observability.service.SettingsService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -43,6 +45,7 @@ public class MetricsQueryController {
     private final BackendMetricCatalog metricCatalog;
     private final Clock clock;
     private final Duration defaultWindowAlignment;
+    private final boolean demoMetricWindow7dEnabled;
 
     @Autowired(required = false)
     private com.observability.ingest.SystemDirectory systemDirectory;
@@ -58,9 +61,18 @@ public class MetricsQueryController {
             BackendMetricCatalog metricCatalog,
             @Value("${observability.metrics.cache.default-window-alignment:PT1M}")
             Duration defaultWindowAlignment,
-            com.observability.security.SystemScopeService systemScopeService) {
+            com.observability.security.SystemScopeService systemScopeService,
+            SettingsService settingsService) {
         this(metricsQueryService, metricCatalog, Clock.systemUTC(), defaultWindowAlignment,
-                systemScopeService);
+                systemScopeService, settingsService.isDemoMetricWindow7dEnabled());
+    }
+
+    public MetricsQueryController(
+            MetricsQueryService metricsQueryService,
+            BackendMetricCatalog metricCatalog,
+            Duration defaultWindowAlignment,
+            com.observability.security.SystemScopeService systemScopeService) {
+        this(metricsQueryService, metricCatalog, Clock.systemUTC(), defaultWindowAlignment, systemScopeService);
     }
 
     MetricsQueryController(
@@ -69,6 +81,17 @@ public class MetricsQueryController {
             Clock clock,
             Duration defaultWindowAlignment,
             com.observability.security.SystemScopeService systemScopeService) {
+        this(metricsQueryService, metricCatalog, clock, defaultWindowAlignment, systemScopeService, false);
+    }
+
+    MetricsQueryController(
+            MetricsQueryService metricsQueryService,
+            BackendMetricCatalog metricCatalog,
+            Clock clock,
+            Duration defaultWindowAlignment,
+            com.observability.security.SystemScopeService systemScopeService,
+            boolean demoMetricWindow7dEnabled) {
+        this.demoMetricWindow7dEnabled = demoMetricWindow7dEnabled;
         this.metricsQueryService = metricsQueryService;
         this.metricCatalog = metricCatalog;
         this.clock = clock;
@@ -261,22 +284,23 @@ public class MetricsQueryController {
             String step = request.step() == null || request.step().isBlank()
                     ? "5m"
                     : request.step();
-            if (effectiveFrom.isAfter(effectiveTo)
-                    || Duration.between(effectiveFrom, effectiveTo).compareTo(Duration.ofHours(24)) > 0
-                    || !"5m".equals(step)) {
-                throw new IllegalArgumentException("Metric batch range or step is invalid");
-            }
+            QueryWindow queryWindow = batchQueryWindow(request.displayWindow());
+            metricCatalog.validateQueryWindow(effectiveFrom, effectiveTo, step, queryWindow);
             List<String> readable = authorizedSystems(request.systemKey(), principal);
             LinkedHashMap<String, MetricQuery> queries = new LinkedHashMap<>();
             for (String metricId : metricIds) {
                 MetricQuery query = metricCatalog.governQuery(
-                                metricId, null, effectiveFrom, effectiveTo, step, Map.of())
+                                metricId, null, effectiveFrom, effectiveTo, step, Map.of(), queryWindow)
                         .withGrantedSystemKeys(readable);
-                if(request.systemKey()!=null && !request.systemKey().isBlank()) query=query.withSystemKey(request.systemKey().trim());
-                queries.put(metricId,query);
+                if (request.systemKey() != null && !request.systemKey().isBlank()) {
+                    query = query.withSystemKey(request.systemKey().trim());
+                }
+                queries.put(metricId, query);
             }
-            return withBatchMeta(ApiResponse.ok(metricsQueryService.queryGovernedBatch(queries)),
-                    readable);
+            Map<String, MetricQueryResult> results = queryWindow == QueryWindow.DEMO_7D
+                    ? metricsQueryService.queryGovernedDemo7dBatch(queries)
+                    : metricsQueryService.queryGovernedBatch(queries);
+            return withBatchMeta(ApiResponse.ok(results), readable);
         } catch (org.springframework.security.access.AccessDeniedException denied) {
             throw denied;
         } catch (IllegalArgumentException exception) {
@@ -286,6 +310,16 @@ public class MetricsQueryController {
                     exception.getClass().getSimpleName());
             return ApiResponse.error(500, "Failed to fetch governed metric batch");
         }
+    }
+
+    private QueryWindow batchQueryWindow(String displayWindow) {
+        if (displayWindow == null) {
+            return QueryWindow.STANDARD;
+        }
+        if (demoMetricWindow7dEnabled && QueryWindow.DEMO_7D.name().equals(displayWindow)) {
+            return QueryWindow.DEMO_7D;
+        }
+        throw new IllegalArgumentException("Metric batch display window is invalid or disabled");
     }
 
     /**

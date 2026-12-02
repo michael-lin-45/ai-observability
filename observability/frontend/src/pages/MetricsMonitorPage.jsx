@@ -21,6 +21,7 @@ import Segmented from 'antd/es/segmented';
 import Spin from 'antd/es/spin';
 import { ClockCircleOutlined } from '@ant-design/icons';
 import ApiErrorAlert from '../components/ApiErrorAlert';
+import MetricSourceUpdate from '../components/MetricSourceUpdate';
 import MiniSpark, { sparkSymbol, sparkSymbolSize } from '../components/charts/MiniSpark';
 import useECharts from '../hooks/useECharts';
 import {
@@ -38,7 +39,8 @@ import useMetricMonitorData from './metric-monitor/useMetricMonitorData';
 import { readRangeSummary } from './metric-monitor/rangeSummary';
 import { useDisplayConfig } from './display-config/DisplayConfigContext';
 import { applyMonitorOrder } from './display-config/displayOrder';
-import { useAppContext } from '../context/AppContext';
+import useMetricDisplayRange from '../hooks/useMetricDisplayRange';
+import { DEMO_METRIC_RANGE } from '../lib/metricDisplayWindow';
 import { sw } from '../utils/nav';
 
 const { useBreakpoint } = Grid;
@@ -70,15 +72,8 @@ const RANGE_LABEL = {
   '1h': '近 1h',
   '6h': '近 6h',
   '24h': '近 24h',
+  [DEMO_METRIC_RANGE]: '最近7天（DEMO）',
 };
-
-/**
- * 显示周期由**顶栏右上角的全局控件**统一驱动（AppContext.timeRange），
- * 与总览大屏共用同一个参数，本页不再自建周期控件，避免两套控件互相矛盾。
- * 支持档位与顶栏 TIME_OPTIONS、后端受治理批量查询一致。
- */
-const SUPPORTED_RANGES = new Set(['30m', '1h', '6h', '24h']);
-const DEFAULT_RANGE_KEY = '24h';
 
 const DATA_BUCKETS = [
   { key: 'FRESH', label: '新鲜', color: '#1677ff', bg: '#e6f4ff', border: '#91caff' },
@@ -169,7 +164,7 @@ function Spark({ points, color }) {
     : <div style={{ height: 36, display: 'grid', placeItems: 'center', color: 'rgba(0,0,0,.25)', fontSize: 11 }}>—</div>;
 }
 
-function MetricTile({ entry, view, onOpen }) {
+function MetricTile({ entry, view, onOpen, showSourceUpdate }) {
   useI18n();
   const { current, deltaPct, points, presentation, direction, digits, unit } = view;
   const delta = deltaSemantic(deltaPct, direction);
@@ -227,6 +222,7 @@ function MetricTile({ entry, view, onOpen }) {
       <div style={{ height: 32, marginBottom: 6 }}>
         <Spark points={points} color={presentation.bar} />
       </div>
+      {showSourceUpdate && hasValue && <MetricSourceUpdate timestamp={view.result?.sourceUpdatedAt} />}
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, fontSize: 10, color: 'rgba(0,0,0,.45)' }}>
         <span title={metricTarget(entry) || ''} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{phrase('目标 ')}{metricTarget(entry) || phrase('待定')}</span>
         <span>{metricSourceSheet(entry) || ''}</span>
@@ -342,7 +338,7 @@ export function DetailModalBody({ entry, view, range, onRetry }) {
 
       <div style={{ border: '1px solid #f0f0f0', borderRadius: 8, padding: '0 14px 12px', marginBottom: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 0', borderBottom: '1px solid #f5f5f5', marginBottom: 10 }}>
-          <strong>{phrase('近 {0} 趋势', [range.key])}</strong>
+          <strong>{range.key ? phrase('近 {0} 趋势', [range.key]) : range.label}</strong>
           <span style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>{result?.source || '—'}{phrase(' · 新鲜度 ')}{freshness}</span>
         </div>
         {classification.dataState === 'STALE' && <Alert style={{ marginBottom: 10 }} type="warning" showIcon message={phrase('以下为陈旧数据，请勿作为当前健康结论')} />}
@@ -406,7 +402,7 @@ function FilterChip({ item, count, active, testId, onClick }) {
 
 export default function MetricsMonitorPage() {
   const { locale } = useI18n();
-  const { state } = useAppContext();
+  const rangeKey = useMetricDisplayRange();
   const [dim, setDim] = useState('all');
   const [secDims, setSecDims] = useState([]);
   const [sortBy, setSortBy] = useState('dim');
@@ -436,8 +432,7 @@ export default function MetricsMonitorPage() {
   const [deepLinkMissing, setDeepLinkMissing] = useState(null);
   const handledDeepLinkRef = useRef(null);
 
-  // 周期完全跟随顶栏全局控件；历史/非法值回落到默认 24h
-  const rangeKey = SUPPORTED_RANGES.has(state.timeRange) ? state.timeRange : DEFAULT_RANGE_KEY;
+  const demoWindow = !fixedWindow && rangeKey === DEMO_METRIC_RANGE;
 
   const {
     catalogVersion,
@@ -572,7 +567,9 @@ export default function MetricsMonitorPage() {
   const screens = useBreakpoint();
   const columns = (screens.xxl || screens.xl || screens.lg) ? 4 : screens.md ? 3 : screens.sm ? 2 : 1;
   const cardGrid = { display: 'grid', gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: 10 };
-  const range = { key: rangeKey, label: RANGE_LABEL[rangeKey] || RANGE_LABEL[DEFAULT_RANGE_KEY] };
+  const range = fixedWindow
+    ? { label: locale === 'en-US' ? 'Evidence window' : '洞察证据窗' }
+    : { key: rangeKey, label: RANGE_LABEL[rangeKey] };
   const refreshTime = lastRefresh ? lastRefresh.toLocaleTimeString('zh-CN', { hour12: false }) : '—';
   const lowCount = catalog.filter((entry) => entry.implementationPriority === 'LOW').length;
   const detailView = detailEntry ? views[detailEntry.metricId] : null;
@@ -703,7 +700,7 @@ export default function MetricsMonitorPage() {
                         <span style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>{entries.length}{phrase(' 个')}</span>
                       </div>
                       <div style={cardGrid}>
-                        {entries.map((entry) => <MetricTile key={entry.metricId} entry={entry} view={views[entry.metricId]} onOpen={openDetail} />)}
+                        {entries.map((entry) => <MetricTile key={entry.metricId} entry={entry} view={views[entry.metricId]} onOpen={openDetail} showSourceUpdate={demoWindow} />)}
                       </div>
                     </div>
                   ))}
@@ -713,7 +710,7 @@ export default function MetricsMonitorPage() {
           </div>
         ) : (
           <div style={cardGrid}>
-            {filtered.map((entry) => <MetricTile key={entry.metricId} entry={entry} view={views[entry.metricId]} onOpen={openDetail} />)}
+            {filtered.map((entry) => <MetricTile key={entry.metricId} entry={entry} view={views[entry.metricId]} onOpen={openDetail} showSourceUpdate={demoWindow} />)}
           </div>
         )}
 
@@ -736,7 +733,7 @@ export default function MetricsMonitorPage() {
             </button>
             {governanceOpen && (
               <div style={{ ...cardGrid, marginTop: 12 }}>
-                {governanceFiltered.map((entry) => <MetricTile key={entry.metricId} entry={entry} view={views[entry.metricId]} onOpen={openDetail} />)}
+                {governanceFiltered.map((entry) => <MetricTile key={entry.metricId} entry={entry} view={views[entry.metricId]} onOpen={openDetail} showSourceUpdate={demoWindow} />)}
               </div>
             )}
           </section>

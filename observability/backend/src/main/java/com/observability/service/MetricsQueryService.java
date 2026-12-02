@@ -7,6 +7,7 @@ import com.observability.dto.TrendVO;
 import com.observability.model.MetricsAgg;
 import com.observability.model.SpanEntity;
 import com.observability.metrics.BackendMetricCatalog;
+import com.observability.metrics.BackendMetricCatalog.QueryWindow;
 import com.observability.metrics.BusinessEventFunnelQuery;
 import com.observability.metrics.SatisfactionFunnelQueryAdapter;
 import com.observability.metrics.DerivedMetricEvaluator;
@@ -227,10 +228,10 @@ public class MetricsQueryService {
 
     /** Stable-ID metric query with explicit SQL fallback when the hot layer is unavailable. */
     public MetricQueryResult queryGoverned(MetricQuery query) {
-        return queryGoverned(query, new LinkedHashSet<>());
+        return queryGoverned(query, new LinkedHashSet<>(), QueryWindow.STANDARD);
     }
 
-    private MetricQueryResult queryGoverned(MetricQuery query, Set<String> derivationStack) {
+    private MetricQueryResult queryGoverned(MetricQuery query, Set<String> derivationStack, QueryWindow queryWindow) {
         BackendMetricCatalog.MetricDescriptor descriptor = metricCatalog == null
                 ? null
                 : metricCatalog.describe(query.metricId());
@@ -241,7 +242,7 @@ public class MetricsQueryService {
         if ((usesSdkRootCohort(query) || usesNativeRunCohort(query))
                 && query.systemKey() == null && query.readableSystemKeys().size() > 1) {
             return com.observability.metrics.ScopedMetricQueryResults.queryEachSystem(query,
-                    scoped -> queryGoverned(scoped, derivationStack)).withSource("scoped-derived");
+                    scoped -> queryGoverned(scoped, derivationStack, queryWindow)).withSource("scoped-derived");
         }
         if (descriptor != null
                 && descriptor.instrument() == MetricInstrument.DERIVED
@@ -252,11 +253,11 @@ public class MetricsQueryService {
                         descriptor.derivedFormula(), descriptor.derivedSourceIds()).isPresent()) {
             if(query.hasResolvedSystemScope() && query.systemKey()==null) {
                 return com.observability.metrics.ScopedMetricQueryResults.queryEachSystem(query,
-                        scoped -> evaluateDerived(scoped,descriptor,derivationStack));
+                        scoped -> evaluateDerived(scoped, descriptor, derivationStack, queryWindow));
             }
-            return evaluateDerived(query, descriptor, derivationStack);
+            return evaluateDerived(query, descriptor, derivationStack, queryWindow);
         }
-        MetricQueryResult result = queryPhysical(query, descriptor, derivationStack);
+        MetricQueryResult result = queryPhysical(query, descriptor, derivationStack, queryWindow);
         result = normalizeNoData(query, result);
         if (sourceCapabilities != null) result = sourceCapabilities.applyMetricAbsence(query, result);
         result = failClosedInvalidPercent(query, descriptor, result);
@@ -266,7 +267,8 @@ public class MetricsQueryService {
     private MetricQueryResult queryPhysical(
             MetricQuery query,
             BackendMetricCatalog.MetricDescriptor descriptor,
-            Set<String> derivationStack) {
+            Set<String> derivationStack,
+            QueryWindow queryWindow) {
         if ("BUS-001".equals(query.metricId())) {
             // The first positive Prometheus scrape supplies a baseline, not an increment.
             // The persisted OTLP facts retain the source window and temporality.
@@ -278,7 +280,9 @@ public class MetricsQueryService {
         // The same rule applies to derived metrics: a cache entry can outlive
         // a recording-rule/formula correction and reintroduce an invalid
         // percentage such as the former 133.33% AGT-002 value.
-        if (usesSdkRootCohort(query) || usesNativeRunCohort(query) || "RUN-005".equals(query.metricId())
+        // Demo week reads go directly to their ordinary source without writing long-range cache entries.
+        if (queryWindow == QueryWindow.DEMO_7D
+                || usesSdkRootCohort(query) || usesNativeRunCohort(query) || "RUN-005".equals(query.metricId())
                 // V1 range evidence bypasses historical cache payloads until cache compatibility
                 // is separately verified. Keep authorization and the configured source route.
                 || isAuthoritativeProjectionMetric(query)
@@ -288,12 +292,12 @@ public class MetricsQueryService {
                 // while another comes from Prometheus, producing a ratio from
                 // mixed snapshots.
                 || (derivationStack != null && !derivationStack.isEmpty())) {
-            return queryGovernedUncached(query, derivationStack);
+            return queryGovernedUncached(query, derivationStack, queryWindow);
         }
         if (governedMetricCache != null) {
-            return governedMetricCache.query(query, () -> queryGovernedUncached(query, derivationStack));
+            return governedMetricCache.query(query, () -> queryGovernedUncached(query, derivationStack, queryWindow));
         }
-        return queryGovernedUncached(query, derivationStack);
+        return queryGovernedUncached(query, derivationStack, queryWindow);
     }
 
     private boolean usesSdkRootCohort(MetricQuery query) {
@@ -306,7 +310,7 @@ public class MetricsQueryService {
         return nativeRunCohortQuery != null && NativeRunCohortQuery.includesNativeScope(query);
     }
 
-    private MetricQueryResult queryGovernedUncached(MetricQuery query, Set<String> derivationStack) {
+    private MetricQueryResult queryGovernedUncached(MetricQuery query, Set<String> derivationStack, QueryWindow queryWindow) {
         if (usesSdkRootCohort(query)) {
             return sdkRootCohortQuery.query(query);
         }
@@ -325,7 +329,7 @@ public class MetricsQueryService {
         }
         if ("AGT-018".equals(query.metricId())) {
             // A terminal-only hot series cannot establish the started population.
-            var derived = derivedRecordingFallback(query, null, derivationStack);
+            var derived = derivedRecordingFallback(query, null, derivationStack, queryWindow);
             return derived != null ? derived : MetricQueryResult.noData(query, "sql-private-raw");
         }
         if ("sql".equalsIgnoreCase(governedQuerySource)) {
@@ -334,7 +338,7 @@ public class MetricsQueryService {
                 return projected;
             }
             MetricQueryResult sqlResult = requirePort(sqlMetricQueryPort, query, "sql").query(query);
-            MetricQueryResult derived = derivedRecordingFallback(query, sqlResult, derivationStack);
+            MetricQueryResult derived = derivedRecordingFallback(query, sqlResult, derivationStack, queryWindow);
             return derived != null ? derived : sqlResult;
         }
         MetricQueryResult hot = requirePort(prometheusMetricQueryPort, query, "prometheus").query(query);
@@ -346,12 +350,12 @@ public class MetricsQueryService {
             }
         }
         if (!needsFallback || sqlMetricQueryPort == null) {
-            MetricQueryResult derived = derivedRecordingFallback(query, hot, derivationStack);
+            MetricQueryResult derived = derivedRecordingFallback(query, hot, derivationStack, queryWindow);
             return derived != null ? derived : hot;
         }
         MetricQueryResult fallback = sqlMetricQueryPort.query(query);
         if (isEmptyResult(fallback)) {
-            MetricQueryResult derived = derivedRecordingFallback(query, hot, derivationStack);
+            MetricQueryResult derived = derivedRecordingFallback(query, hot, derivationStack, queryWindow);
             return derived != null ? derived : hot;
         }
         return fallback.withSource("sql-fallback");
@@ -379,7 +383,8 @@ public class MetricsQueryService {
     private MetricQueryResult derivedRecordingFallback(
             MetricQuery query,
             MetricQueryResult current,
-            Set<String> derivationStack) {
+            Set<String> derivationStack,
+            QueryWindow queryWindow) {
         if (recordingRuleDerivedQuery == null
                 || query == null
                 || !RecordingRuleDerivedQuery.supports(query.metricId())) {
@@ -407,7 +412,7 @@ public class MetricsQueryService {
                     // Prometheus series can have increase=0 while SQL has a real delta.
                     return sqlMetricQueryPort.query(source);
                 }
-                return queryGoverned(source, stack);
+                return queryGoverned(source, stack, queryWindow);
             });
             if (isUsableDerivedResult(derived)) {
                 return derived;
@@ -485,6 +490,15 @@ public class MetricsQueryService {
 
     /** Bounded, order-preserving batch query with per-item failure isolation. */
     public Map<String, MetricQueryResult> queryGovernedBatch(Map<String, MetricQuery> requested) {
+        return queryGovernedBatch(requested, QueryWindow.STANDARD);
+    }
+
+    public Map<String, MetricQueryResult> queryGovernedDemo7dBatch(Map<String, MetricQuery> requested) {
+        return queryGovernedBatch(requested, QueryWindow.DEMO_7D);
+    }
+
+    private Map<String, MetricQueryResult> queryGovernedBatch(Map<String, MetricQuery> requested,
+                                                              QueryWindow queryWindow) {
         int limit = metricCatalog == null ? 128 : Math.max(1, metricCatalog.listCatalog().size());
         if (requested == null || requested.isEmpty() || requested.size() > limit) {
             throw new IllegalArgumentException("Metric batch must contain 1 to catalog-size unique IDs");
@@ -494,12 +508,17 @@ public class MetricsQueryService {
             if (metricId == null || query == null || !metricId.equals(query.metricId())) {
                 throw new IllegalArgumentException("Metric batch identity is invalid");
             }
+            if (queryWindow == QueryWindow.DEMO_7D) {
+                metricCatalog.validateQueryWindow(query.from(), query.to(), query.window(), queryWindow);
+            }
             queries.putIfAbsent(metricId, query);
         });
         LinkedHashMap<String, CompletableFuture<MetricQueryResult>> futures = new LinkedHashMap<>();
         queries.forEach((metricId, query) -> futures.put(metricId, CompletableFuture.supplyAsync(() -> {
             try {
-                return queryGoverned(query);
+                return queryWindow == QueryWindow.STANDARD
+                        ? queryGoverned(query)
+                        : queryGoverned(query, new LinkedHashSet<>(), queryWindow);
             } catch (RuntimeException exception) {
                 log.warn("[MetricsQuery] Batch item failed metricId={} errorType={}",
                         metricId, exception.getClass().getSimpleName());
@@ -551,7 +570,8 @@ public class MetricsQueryService {
     private MetricQueryResult evaluateDerived(
             MetricQuery target,
             BackendMetricCatalog.MetricDescriptor descriptor,
-            Set<String> derivationStack) {
+            Set<String> derivationStack,
+            QueryWindow queryWindow) {
         if (derivedMetricEvaluator == null) {
             return MetricQueryResult.notImplemented(target, "catalog");
         }
@@ -572,11 +592,11 @@ public class MetricsQueryService {
                     }
                 });
                 MetricQuery sourceQuery = metricCatalog.governQuery(
-                        sourceId, null, target.from(), target.to(), target.window(), sourceTags)
+                        sourceId, null, target.from(), target.to(), target.window(), sourceTags, queryWindow)
                         // Operands read under the caller's own range; a derived metric must never
                         // widen the scope of the metric it is composed from (R-41, I-14).
                         .inheritSystemScopeFrom(target);
-                sources.add(queryGoverned(sourceQuery, derivationStack));
+                sources.add(queryGoverned(sourceQuery, derivationStack, queryWindow));
             }
             MetricQueryResult result = derivedMetricEvaluator.evaluate(
                     formula.orElseThrow(), target, sources, descriptor.minimumSampleCount());

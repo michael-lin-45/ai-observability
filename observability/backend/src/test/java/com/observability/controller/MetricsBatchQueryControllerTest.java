@@ -7,7 +7,9 @@ import com.observability.metrics.MetricDataStatus;
 import com.observability.metrics.MetricQuery;
 import com.observability.metrics.MetricQueryResult;
 import com.observability.service.MetricsQueryService;
+import com.observability.service.SettingsService;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -116,5 +118,57 @@ class MetricsBatchQueryControllerTest {
         assertThat(tooWide.getCode()).isEqualTo(400);
         assertThat(badStep.getCode()).isEqualTo(400);
         verify(service, never()).queryGovernedBatch(anyMap());
+    }
+
+    @Test
+    void defaultDisablesTheDemoFlagInAuthAndRefusesTheMarkedRoute() {
+        SettingsService settings = new SettingsService(new MockEnvironment());
+        assertThat(settings.getFeatureFlags()).containsEntry("demoMetricWindow7d", false);
+
+        assertThat(controller.queryBatch(weeklyRequest("DEMO_7D", Duration.ofDays(7), "5m"), null).getCode())
+                .isEqualTo(400);
+        verify(service, never()).queryGovernedDemo7dBatch(anyMap());
+    }
+
+    @Test
+    void deployedFlagAcceptsOnlyMarkedWeeklyRequestsWithinSevenDaysAtFiveMinuteResolution() {
+        var principal = mock(com.observability.security.CurrentUserPrincipal.class);
+        when(scopeService.requireReadableSystems(null, principal)).thenReturn(List.of("mbank-demo"));
+        SettingsService settings = new SettingsService(new MockEnvironment()
+                .withProperty("observability.metrics.demo-window-7d.enabled", "true"));
+        assertThat(settings.getFeatureFlags()).containsEntry("demoMetricWindow7d", true);
+        MetricsQueryController optedIn = new MetricsQueryController(
+                service, new BackendMetricCatalog(), Clock.fixed(TO, ZoneOffset.UTC),
+                Duration.ofMinutes(1), scopeService, settings.isDemoMetricWindow7dEnabled());
+        when(service.queryGovernedDemo7dBatch(anyMap())).thenAnswer(invocation -> {
+            Map<String, MetricQuery> queries = invocation.getArgument(0);
+            assertThat(queries.values()).singleElement().satisfies(query -> {
+                assertThat(query.from()).isEqualTo(TO.minus(Duration.ofDays(7)));
+                assertThat(query.to()).isEqualTo(TO);
+                assertThat(query.window()).isEqualTo("5m");
+                assertThat(query.readableSystemKeys()).containsExactly("mbank-demo");
+            });
+            return Map.of();
+        });
+
+        assertThat(optedIn.queryBatch(weeklyRequest(null, Duration.ofDays(7), "5m"), principal).getCode())
+                .isEqualTo(400);
+        assertThat(optedIn.queryBatch(weeklyRequest("DEMO_7D", Duration.ofDays(7).plusNanos(1), "5m"), principal).getCode())
+                .isEqualTo(400);
+        assertThat(optedIn.queryBatch(weeklyRequest("DEMO_7D", Duration.ofDays(7), "1h"), principal).getCode())
+                .isEqualTo(400);
+        assertThat(optedIn.queryBatch(weeklyRequest("UNKNOWN", Duration.ofDays(7), "5m"), principal).getCode())
+                .isEqualTo(400);
+        assertThat(optedIn.queryBatch(weeklyRequest("DEMO_7D", Duration.ofDays(7), "5m"), principal).getCode())
+                .isZero();
+        verify(service).queryGovernedDemo7dBatch(anyMap());
+
+        when(service.queryGovernedBatch(anyMap())).thenReturn(Map.of());
+        assertThat(optedIn.queryBatch(weeklyRequest(null, Duration.ofHours(24), "5m"), principal).getCode()).isZero();
+        verify(service).queryGovernedBatch(anyMap());
+    }
+
+    private static MetricBatchQueryRequest weeklyRequest(String displayWindow, Duration duration, String step) {
+        return new MetricBatchQueryRequest(List.of("RUN-011"), TO.minus(duration), TO, step, null, displayWindow);
     }
 }

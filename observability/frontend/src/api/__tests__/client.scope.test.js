@@ -132,6 +132,27 @@ describe('scoped API surface (L8 shared system scope)', () => {
     expect(result).toEqual({ ok: true });
   });
 
+  test('fetchMetricBatch forwards the DEMO window discriminator in the governed request body', async () => {
+    await fetchMetricBatch({
+      metricIds: ['M-1'],
+      from: '2026-10-01T00:00:00Z',
+      to: '2026-10-08T00:00:00Z',
+      displayWindow: 'DEMO_7D',
+      systemKey: 'crm',
+    });
+
+    const config = lastCall();
+    expect(config.url).toBe('/metrics/query/batch');
+    expect(JSON.parse(config.data)).toEqual({
+      metricIds: ['M-1'],
+      from: '2026-10-01T00:00:00Z',
+      to: '2026-10-08T00:00:00Z',
+      step: '5m',
+      systemKey: 'crm',
+      displayWindow: 'DEMO_7D',
+    });
+  });
+
   test('fetchSessions sends systemKey as a query param and forwards the abort signal', async () => {
     await fetchSessions({ page: 1, size: 20, systemKey: 'crm', signal: controller.signal });
 

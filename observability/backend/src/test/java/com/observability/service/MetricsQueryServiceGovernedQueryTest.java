@@ -1,6 +1,7 @@
 package com.observability.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.observability.metrics.CachedMetricQueryService;
 import com.observability.metrics.BackendMetricCatalog;
 import com.observability.metrics.DerivedMetricEvaluator;
@@ -24,6 +25,7 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
@@ -36,7 +38,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -44,6 +48,86 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class MetricsQueryServiceGovernedQueryTest {
+
+    @Test
+    void demoWeekPhysicalReadsUseTheNormalPrometheusFallbackWithoutCacheWrites() {
+        BackendMetricCatalog catalog = new BackendMetricCatalog();
+        MetricsQueryService service = service(catalog);
+        CachedMetricQueryService cache = mock(CachedMetricQueryService.class);
+        MetricQueryPort hot = mock(MetricQueryPort.class);
+        MetricQueryPort sql = mock(MetricQueryPort.class);
+        service.configureGovernedMetricCache(cache);
+        service.configureGovernedMetricPorts(hot, sql, "prometheus");
+        Instant to = Instant.parse("2026-12-02T00:00:00Z");
+        Instant from = to.minus(Duration.ofDays(7));
+        Instant at = to.minus(Duration.ofDays(2));
+        String metricId = "RUN-011";
+        String system = "mbank-demo";
+        MetricQuery query = catalog.governQuery(metricId, null, from, to, "5m", Map.of(),
+                BackendMetricCatalog.QueryWindow.DEMO_7D).withGrantedSystemKeys(List.of(system));
+        when(hot.query(query)).thenReturn(MetricQueryResult.unavailable(query, "prometheus"));
+        when(sql.query(query)).thenReturn(new MetricQueryResult(metricId, query.canonicalName(), "5m",
+                List.of(new MetricPoint(at, 7.0, null, null, null, null, null, Map.of(), system)),
+                MetricDataStatus.STALE, at, Duration.between(at, to).toSeconds(), "sql"));
+
+        try {
+            var result = service.queryGovernedDemo7dBatch(Map.of(metricId, query)).get(metricId);
+            assertThat(result.source()).isEqualTo("sql-fallback");
+            assertThat(result.status()).isEqualTo(MetricDataStatus.STALE);
+            assertThat(result.sourceUpdatedAt()).isEqualTo(at);
+            assertThat(result.points()).singleElement().extracting(MetricPoint::value).isEqualTo(7.0);
+            verify(hot).query(query);
+            verify(sql).query(query);
+            verifyNoInteractions(cache);
+        } finally {
+            service.shutdownGovernedBatchExecutor();
+        }
+    }
+
+    @Test
+    void demoWeekDerivedOperandsRetainBothTheDateRangeAndAuthorizationWithoutCacheWrites() throws Exception {
+        BackendMetricCatalog catalog = spy(new BackendMetricCatalog());
+        String targetId = "GOV-002";
+        String system = "mbank-demo";
+        ObjectMapper mapper = new ObjectMapper();
+        ObjectNode target = mapper.valueToTree(catalog.describe(targetId));
+        target.put("status", "AVAILABLE");
+        target.put("instrument", "DERIVED");
+        target.putNull("minimumSampleCount");
+        target.put("derivedFormula", "ONE_MINUS_RATIO");
+        target.putArray("derivedSourceIds").add("RUN-011");
+        doReturn(mapper.treeToValue(target, BackendMetricCatalog.MetricDescriptor.class)).when(catalog).describe(targetId);
+        MetricsQueryService service = service(catalog);
+        CachedMetricQueryService cache = mock(CachedMetricQueryService.class);
+        service.configureGovernedMetricCache(cache);
+        Instant to = Instant.parse("2026-12-02T00:00:00Z");
+        Instant from = to.minus(Duration.ofDays(7));
+        Instant sample = to.minus(Duration.ofMinutes(1));
+        MetricQuery query = catalog.governQuery(targetId, null, from, to, "5m", Map.of(),
+                BackendMetricCatalog.QueryWindow.DEMO_7D).withGrantedSystemKeys(List.of(system));
+
+        service.configureGovernedMetricPorts(q -> { throw new AssertionError("No hot read for SQL configuration"); }, q -> {
+            assertThat(q.metricId()).isEqualTo("RUN-011");
+            assertThat(q.from()).isEqualTo(from);
+            assertThat(q.to()).isEqualTo(to);
+            assertThat(q.window()).isEqualTo("5m");
+            assertThat(q.readableSystemKeys()).containsExactly(system);
+            assertThat(q.systemKey()).isEqualTo(system);
+            return pointResult(q, sample, 0.25, 4.0, "sql");
+        }, "sql");
+
+        try {
+            MetricQueryResult result = service.queryGovernedDemo7dBatch(Map.of(targetId, query)).get(targetId);
+            assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+            assertThat(result.points()).singleElement().satisfies(point -> {
+                assertThat(point.value()).isEqualTo(0.75);
+                assertThat(point.systemKey()).isEqualTo(system);
+            });
+            verifyNoInteractions(cache);
+        } finally {
+            service.shutdownGovernedBatchExecutor();
+        }
+    }
 
     @Test
     void handoffReadsExactScopedFactsInsteadOfTheHotFirstScrapeOrItsCachedZero() {

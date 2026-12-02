@@ -178,6 +178,8 @@ observability:
   metrics:
     query-source: ${OBS_METRIC_QUERY_SOURCE:prometheus}
     freshness-threshold: ${OBS_METRIC_FRESHNESS_THRESHOLD:PT10M}
+    demo-window-7d:
+      enabled: ${OBS_DEMO_METRIC_WINDOW_7D_ENABLED:false}
     # 旧 /metrics/realtime 是 Redis-first 兼容接口；稳定 ID 监控无需在启动时预热它。
     legacy-realtime-warmup:
       enabled: ${OBS_LEGACY_REALTIME_WARMUP_ENABLED:false}

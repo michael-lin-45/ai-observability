@@ -44,6 +44,7 @@ function normalizeUser(user) {
     featureFlags: {
       aiInsights: flags.aiInsights === true,
       redactUserData: flags.redactUserData === true,
+      demoMetricWindow7d: flags.demoMetricWindow7d === true,
     },
     // L8（§N.10.1）：/auth/me 的授权范围投影。畸形数据 fail closed 为 undefined
     // （SystemScopeContext 按"系统范围尚未就绪"停业务查询），绝不伪装成有效范围。

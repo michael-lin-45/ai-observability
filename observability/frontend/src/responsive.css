@@ -88,47 +88,47 @@
 }
 
 @media (max-width: 767px) {
-  .app-topbar--insight {
+  :is(.app-topbar--insight, .app-topbar--compact-controls) {
     display: block !important;
     height: auto !important;
     padding-block: 8px !important;
   }
-  .app-topbar--insight .app-topbar-title {
+  :is(.app-topbar--insight, .app-topbar--compact-controls) .app-topbar-title {
     display: none !important;
   }
-  .app-topbar--insight .app-topbar-actions {
+  :is(.app-topbar--insight, .app-topbar--compact-controls) .app-topbar-actions {
     display: grid !important;
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto;
     gap: 6px 8px !important;
   }
-  .app-topbar--insight [data-testid="system-scope-selector"] {
+  :is(.app-topbar--insight, .app-topbar--compact-controls) [data-testid="system-scope-selector"] {
     flex-direction: column;
     align-items: stretch !important;
     min-width: 0;
   }
-  .app-topbar--insight [data-testid="system-scope-warning"] {
+  :is(.app-topbar--insight, .app-topbar--compact-controls) [data-testid="system-scope-warning"] {
     white-space: normal !important;
   }
-  .app-topbar--insight [data-testid="system-scope-select"],
-  .app-topbar--insight .app-topbar-time {
+  :is(.app-topbar--insight, .app-topbar--compact-controls) [data-testid="system-scope-select"],
+  :is(.app-topbar--insight, .app-topbar--compact-controls) .app-topbar-time {
     width: 100% !important;
     min-width: 0;
   }
-  .app-topbar--insight .app-insight-account {
+  :is(.app-topbar--insight, .app-topbar--compact-controls) .app-insight-account {
     grid-column: 1 / 3;
     justify-self: start;
     min-width: 0;
     max-width: 100%;
   }
-  .app-topbar--insight .app-insight-account summary {
+  :is(.app-topbar--insight, .app-topbar--compact-controls) .app-insight-account summary {
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .app-topbar--insight .app-insight-account > div {
+  :is(.app-topbar--insight, .app-topbar--compact-controls) .app-insight-account > div {
     left: 0;
     right: auto !important;
   }
-  .app-topbar--insight .app-topbar-refresh {
+  :is(.app-topbar--insight, .app-topbar--compact-controls) .app-topbar-refresh {
     grid-column: 3;
     justify-self: end;
   }

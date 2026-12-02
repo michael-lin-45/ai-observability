@@ -3,11 +3,10 @@ import React, { createContext, useContext, useReducer } from 'react';
 const AppContext = createContext();
 
 const initialState = {
-  /**
-   * 全局时间范围：与受治理批量查询一致，仅支持 30m / 1h / 6h / 24h。
-   * 默认 24h —— 总览大屏与顶栏下拉共用此初值（后端批量查询上限即 24h）。
-   */
+  /** 全局时间范围，与标准受治理窗口一致。 */
   timeRange: '24h',
+  /** DEMO 范围选择由总览和指标全景共享。 */
+  demoMetricTimeRange: '7d',
   /** 未处理告警数量（Sidebar badge 计数） */
   alertCount: 0,
   /** Collector 在线状态 */
@@ -18,6 +17,8 @@ function appReducer(state, action) {
   switch (action.type) {
     case 'SET_TIME_RANGE':
       return { ...state, timeRange: action.payload };
+    case 'SET_DEMO_METRIC_TIME_RANGE':
+      return { ...state, demoMetricTimeRange: action.payload };
     case 'SET_ALERT_COUNT':
       return { ...state, alertCount: action.payload };
     case 'SET_COLLECTOR_STATUS':

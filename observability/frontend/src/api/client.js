@@ -161,9 +161,12 @@ export function fetchMetricCatalog({ includeLow = false, dimension, envelope = f
  * `includeMeta=true` 时返回 `{ data, meta }`，meta 经 normalizeScopeMeta 归一；
  * `signal` 供切范围时中止在途请求。
  */
-export function fetchMetricBatch({ metricIds, from, to, step = '5m', systemKey, signal, includeMeta = false } = {}) {
+export function fetchMetricBatch({
+  metricIds, from, to, step = '5m', systemKey, signal, includeMeta = false, displayWindow,
+} = {}) {
   const body = { metricIds, from, to, step };
   if (systemKey) body.systemKey = systemKey;
+  if (displayWindow) body.displayWindow = displayWindow;
   const config = { signal };
   if (includeMeta) config.includeMeta = true;
   return client.post('/metrics/query/batch', body, config).then((payload) => {

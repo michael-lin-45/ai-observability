@@ -9,10 +9,15 @@ public record MetricBatchQueryRequest(
         Instant from,
         Instant to,
         String step,
-        String systemKey) {
+        String systemKey,
+        String displayWindow) {
 
     public MetricBatchQueryRequest(List<String> metricIds,Instant from,Instant to,String step) {
-        this(metricIds,from,to,step,null);
+        this(metricIds, from, to, step, null, null);
+    }
+
+    public MetricBatchQueryRequest(List<String> metricIds, Instant from, Instant to, String step, String systemKey) {
+        this(metricIds, from, to, step, systemKey, null);
     }
 
     public MetricBatchQueryRequest {

@@ -3,13 +3,14 @@ import { useI18n } from '../i18n/I18nProvider';
 import { dashboardZoneName } from '../i18n/metricPresentation';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import MetricCard from '../components/MetricCard';
+import MetricSourceUpdate from '../components/MetricSourceUpdate';
 import ZoneBadge from '../components/dashboard/ZoneBadge';
 import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import DiagnosisInsightStrip from '../components/dashboard/DiagnosisInsightStrip';
 import { fetchClockSkewRejections, fetchMetricBatch, fetchMetricCatalog } from '../api/client';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
 import { fetchWithScopeValidation, useScopedQuery } from '../hooks/useScopedQuery';
-import { useAppContext } from '../context/AppContext';
+import useMetricDisplayRange from '../hooks/useMetricDisplayRange';
 import { useDisplayConfig } from './display-config/DisplayConfigContext';
 import {
   buildSamples,
@@ -21,7 +22,7 @@ import {
 import { presentDashboardCard } from './display-config/dashboardPresentation';
 import { presentDashboardDelta, sparkDisplaySeries } from './display-config/dashboardSpark';
 import { buildDiagnosisInsight } from './display-config/diagnosisInsight';
-import { rangeToQuery } from './metric-monitor/metricMonitorModel';
+import { DEMO_METRIC_RANGE, rangeToQuery } from '../lib/metricDisplayWindow';
 import { windowSecondsForRange } from './display-config/displayFormula';
 import { visibleLetters } from './display-config/displayConfigModel';
 
@@ -32,18 +33,17 @@ const WINDOW_LABEL = {
   '24h': '近 24h',
   '7d': '近 7d',
 };
-const SUPPORTED_DASHBOARD_RANGES = new Set(['30m', '1h', '6h', '24h']);
-/** 总览大屏默认周期：与 AppContext.timeRange 初值保持一致 */
-const DEFAULT_DASHBOARD_RANGE = '24h';
+const EMPTY_BATCH = Object.freeze({});
+const DEMO_SOURCE_LABEL = Object.freeze({ FRESH: '新鲜', STALE: '数据陈旧' });
 
 function DashboardPage() {
   const { locale } = useI18n();
   const { config } = useDisplayConfig();
-  const { state } = useAppContext();
+  const dashboardRange = useMetricDisplayRange();
   const {
     ready, mode, systemKey, scopeGeneration, validateScope, expectedSystems, scope, isCurrent,
   } = useScopedQuery();
-  const [batch, setBatch] = useState({});
+  const [batchState, setBatchState] = useState(null);
   const [catalog, setCatalog] = useState([]);
   const [clockSkewRejectionCount, setClockSkewRejectionCount] = useState(null);
   const [error, setError] = useState(null);
@@ -53,10 +53,13 @@ function DashboardPage() {
   // ★ 加载态初值必须是 true（0915 空态误导修复）：
   //   组件一挂载就要开始渲染，而 batch 至少要到下一帧才回来。
   //   没有这个标志时，首屏 ~400ms 里 24 张卡会全部渲染成灰色「暂无数据」。
-  const [loading, setLoading] = useState(true);
+  const [loadingMetrics, setLoading] = useState(true);
 
   const metricIds = useMemo(() => collectDashboardMetricIds(config), [config]);
-  const dashboardRange = SUPPORTED_DASHBOARD_RANGES.has(state.timeRange) ? state.timeRange : DEFAULT_DASHBOARD_RANGE;
+  const queryKey = `${scopeGeneration}:${dashboardRange}`;
+  const batch = ready && batchState?.queryKey === queryKey ? batchState.results : EMPTY_BATCH;
+  const loading = loadingMetrics || (ready && queryKey !== batchState?.queryKey);
+  const demoWindow = dashboardRange === DEMO_METRIC_RANGE;
   const windowSeconds = windowSecondsForRange(dashboardRange);
   const catalogById = useMemo(
     () => new Map((catalog || []).filter((entry) => entry?.metricId).map((entry) => [entry.metricId, entry])),
@@ -77,10 +80,6 @@ function DashboardPage() {
   }, []);
 
   const loadMetrics = useCallback(async () => {
-    // Keep the displayed range and the governed query range identical. The
-    // backend intentionally caps batch queries at 24h; unsupported persisted
-    // state falls back to DEFAULT_DASHBOARD_RANGE (24h) instead of silently
-    // relabelling a 24h query as 7d.
     // L8 §N.10.1 规则1/4：范围未就绪/零授权/选中失效时停业务查询并给受控提示。
     if (!ready) {
       batchAbortRef.current?.abort();
@@ -89,7 +88,7 @@ function DashboardPage() {
         : mode === 'selection-required'
           ? '当前选中的系统已不在授权范围内，请在顶栏重新选择系统范围。'
           : '系统范围尚未就绪，暂不发起业务查询。');
-      setBatch({});
+      setBatchState(null);
       setLoading(false);
       return;
     }
@@ -106,9 +105,7 @@ function DashboardPage() {
         ? fetchWithScopeValidation(
           () => fetchMetricBatch({
             metricIds,
-            from: range.from,
-            to: range.to,
-            step: range.step,
+            ...range,
             ...(systemKey ? { systemKey } : {}),
             ...(validateScope ? { includeMeta: true } : {}),
             signal: controller.signal,
@@ -131,8 +128,10 @@ function DashboardPage() {
       if (controller.signal.aborted) return; // 旧代在途响应不落地
       const errors = [];
       if (batchResult.status === 'fulfilled') {
-        setBatch(batchResult.value || {});
+        setBatchState({ queryKey, results: batchResult.value || EMPTY_BATCH });
       } else {
+        const unavailable = Object.fromEntries(metricIds.map((metricId) => [metricId, { status: 'UNAVAILABLE' }]));
+        setBatchState({ queryKey, results: unavailable });
         errors.push(batchResult.reason?.message || 'batch failed');
       }
       const skewPayload = skewResult.status === 'fulfilled' ? skewResult.value : null;
@@ -149,7 +148,7 @@ function DashboardPage() {
     }
     // scopeGeneration 进依赖：generation 变化（切系统/切账户/授权变更）强制重取。
     // scope 只为取 refreshScope（useCallback 稳定），不整体入依赖以免引用漂移。
-  }, [metricIds, dashboardRange, ready, mode, systemKey, scopeGeneration, validateScope, expectedSystems, scope.refreshScope, isCurrent]);
+  }, [metricIds, dashboardRange, queryKey, ready, mode, systemKey, scopeGeneration, validateScope, expectedSystems, scope.refreshScope, isCurrent]);
 
   useEffect(() => {
     loadMetrics();
@@ -162,7 +161,7 @@ function DashboardPage() {
     config,
     samples,
     catalogEntries: catalog,
-    windowLabel: WINDOW_LABEL[dashboardRange] || WINDOW_LABEL[DEFAULT_DASHBOARD_RANGE],
+    windowLabel: WINDOW_LABEL[dashboardRange],
   }), [config, samples, catalog, dashboardRange, locale]);
 
   if (!config) {
@@ -219,7 +218,10 @@ function DashboardPage() {
                 // 与主数值同源：presented.empty 为真时不给 delta（否则会用 toMetricView 的
                 // 混算口径标出一个主数值根本没给出的变化率，见 dashboardSpark.presentDashboardDelta）
                 const change = presentDashboardDelta(sparkData, entry, { empty: presented.empty });
-                const isLatencySampleCard = ['RUN-004', 'RUN-005'].includes(primaryId);
+                const sourceStatus = evaluated.status || (evaluated.value == null ? 'NO_DATA' : 'FRESH');
+                const sourceStatusLabel = demoWindow ? DEMO_SOURCE_LABEL[sourceStatus] : null;
+                const isLatencySampleCard = !demoWindow && ['RUN-004', 'RUN-005'].includes(primaryId);
+                const sourceUpdatedAt = demoWindow && !presented.empty && batch[primaryId]?.sourceUpdatedAt;
                 return (
                   <MetricCard
                     key={card.id}
@@ -229,13 +231,15 @@ function DashboardPage() {
                     value={presented.value}
                     unit={presented.unit}
                     subLines={presented.subLines}
+                    sourceUpdate={sourceUpdatedAt ? <MetricSourceUpdate timestamp={sourceUpdatedAt} /> : null}
                     sparkData={sparkData}
                     sparkColor={zone.color || '#1677ff'}
                     delta={change.text}
                     deltaUp={change.deltaUp}
                     deltaNote={change.text ? change.note : null}
                     clockSkewRejectionCount={isLatencySampleCard ? clockSkewRejectionCount : null}
-                    sourceStatus={evaluated.status || (evaluated.value == null ? 'NO_DATA' : 'FRESH')}
+                    sourceStatus={sourceStatus}
+                    sourceStatusLabel={sourceStatusLabel ? phrase(sourceStatusLabel) : undefined}
                     empty={presented.empty}
                     // 只有该卡自身被判 LOADING 时才进骨架态；全局刷新期间已显示的值不动
                     loading={evaluated.status === 'LOADING'}
@@ -258,6 +262,7 @@ export function emptyTextForStatus(status, error) {
   if (status === 'WAITING_EVALUATION') return phrase('待评测');
   if (status === 'WAITING_SOURCE') return phrase('待数据源');
   if (status === 'NO_DATA' || status === 'EMPTY') return phrase('暂无数据');
+  if (status === 'UNAVAILABLE') return phrase('查询不可用');
   return error ? phrase('待数据') : phrase('暂无');
 }
 

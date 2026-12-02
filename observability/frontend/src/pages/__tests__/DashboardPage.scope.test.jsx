@@ -3,7 +3,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 const displayConfigState = vi.hoisted(() => ({ config: null }));
-const appState = vi.hoisted(() => ({ timeRange: '24h' }));
+const appState = vi.hoisted(() => ({ timeRange: '24h', demoMetricTimeRange: '7d' }));
 const authState = vi.hoisted(() => ({ value: null }));
 
 vi.mock('../../api/client', () => ({
@@ -71,13 +71,49 @@ function SelectDriver({ systemKey }) {
 beforeEach(() => {
   displayConfigState.config = CONFIG;
   appState.timeRange = '24h';
-  vi.clearAllMocks();
+  appState.demoMetricTimeRange = '7d';
+  vi.resetAllMocks();
   fetchMetricCatalog.mockResolvedValue(CATALOG);
   fetchClockSkewRejections.mockResolvedValue({ count: 0, sourceStatus: 'FRESH' });
   authState.value = { user: userFor(['mbank-demo', 'crm']), refreshMe: vi.fn() };
 });
 
 describe('总览大屏共享范围接线', () => {
+  test('DEMO 七天保留 24 小时以前的实值与来源时间，短窗切换后不残留', async () => {
+    const day = 24 * 3600_000;
+    const sourceUpdatedAt = new Date(Date.now() - 3 * day).toISOString();
+    authState.value.featureFlags = { demoMetricWindow7d: true };
+    const responseMeta = { applied_systems: ['crm', 'mbank-demo'], scope_kind: 'all' };
+    fetchMetricBatch.mockImplementation(async ({ displayWindow }) => ({
+      meta: responseMeta,
+      data: {
+        'USG-002': displayWindow === 'DEMO_7D'
+          ? { status: 'STALE', sourceUpdatedAt, points: [{ timestamp: sourceUpdatedAt, value: 42, tags: {} }] }
+          : { status: 'NO_DATA', points: [] },
+      },
+    }));
+
+    const view = render(<SystemScopeProvider><DashboardPage /></SystemScopeProvider>);
+    expect(await screen.findByText('42')).toBeInTheDocument();
+    expect(screen.getByText('数据陈旧')).toBeInTheDocument();
+    expect(view.container.querySelector('time')).toHaveAttribute('datetime', sourceUpdatedAt);
+    const weekly = fetchMetricBatch.mock.calls.at(-1)[0];
+    expect(weekly).toEqual(expect.objectContaining({ displayWindow: 'DEMO_7D', step: '5m', includeMeta: true }));
+    expect(weekly).not.toHaveProperty('systemKey');
+    expect(Date.parse(weekly.to) - Date.parse(weekly.from)).toBe(7 * day);
+    expect(Date.parse(weekly.to) % 300_000).toBe(0);
+    expect(Date.parse(weekly.from)).toBeLessThan(Date.parse(sourceUpdatedAt));
+    expect(Date.parse(weekly.to) - Date.parse(sourceUpdatedAt)).toBeGreaterThan(day);
+
+    appState.demoMetricTimeRange = '24h';
+    view.rerender(<SystemScopeProvider><DashboardPage /></SystemScopeProvider>);
+    expect(screen.queryByText('42')).not.toBeInTheDocument();
+    await waitFor(() => expect(view.container.querySelector('[data-source-status="NO_DATA"]')).toHaveTextContent('暂无数据'));
+    const short = fetchMetricBatch.mock.calls.at(-1)[0];
+    expect(short).not.toHaveProperty('displayWindow');
+    expect(Date.parse(short.to) - Date.parse(short.from)).toBe(day);
+  });
+
   test('卸载后迟到的不符meta不得刷新me或重试旧查询', async () => {
     let finish;
     fetchMetricBatch.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
@@ -147,6 +183,7 @@ describe('总览大屏共享范围接线', () => {
     );
 
     expect(await screen.findByText(/查询范围不一致/)).toBeInTheDocument();
+    expect(screen.getByText('查询不可用')).toBeInTheDocument();
     // 不以客户端过滤冒充后端修复：数据不得呈现
     expect(screen.queryByText('42')).toBeNull();
     expect(fetchMetricBatch).toHaveBeenCalledTimes(2);
@@ -176,7 +213,9 @@ describe('总览大屏共享范围接线', () => {
   });
 
   test('零授权（none）：停业务查询并提示，不发假全集请求、不把页面填 0', async () => {
-    authState.value = { user: userFor([]), refreshMe: vi.fn() };
+    authState.value = {
+      user: userFor([]), refreshMe: vi.fn(), featureFlags: { demoMetricWindow7d: true },
+    };
     fetchMetricBatch.mockResolvedValue({ data: { 'USG-002': { status: 'FRESH', points: FRESH_POINTS } } });
 
     render(

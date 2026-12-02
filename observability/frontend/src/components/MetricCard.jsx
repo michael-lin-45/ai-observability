@@ -54,9 +54,11 @@ function MetricCard({
   deltaUp,
   deltaNote,
   subLines,
+  sourceUpdate,
   sparkData,
   sparkColor,
   sourceStatus,
+  sourceStatusLabel,
   metricId,
   clockSkewRejectionCount = null,
   empty = false,
@@ -150,7 +152,7 @@ function MetricCard({
         <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           {/* 加载期间不渲染徽章：徽章是「数据源状态」的结论，数还没到就不该下结论 */}
           {sourceStatus && !showSkeleton && (
-            <DataSourceStatusBadge status={sourceStatus} compact showValue={false} />
+            <DataSourceStatusBadge status={sourceStatus} label={sourceStatusLabel} compact showValue={false} />
           )}
           {icon && <span style={{ fontSize: 16 }}>{icon}</span>}
         </span>
@@ -232,6 +234,8 @@ function MetricCard({
           ))}
         </div>
       )}
+
+      {sourceUpdate}
 
       {metricId && (
         <code style={{ fontSize: 9, color: '#8c8c8c', marginTop: 2 }}>{metricId}</code>
