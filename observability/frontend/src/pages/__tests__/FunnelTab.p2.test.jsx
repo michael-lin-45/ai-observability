@@ -297,7 +297,8 @@ test('P2-5 全部行超出新鲜度 SLA 时给横幅，说明不得据此判定�
   expect(screen.queryByTestId('funnel-stale-banner')).not.toBeInTheDocument();
 });
 
-test('P2-5 全 STALE 的窗口必须出横幅（不得让过期点看起来像当前转化）', async () => {
+test.each([false, true])('历史提示只跟随环节指标表，独立的会话与购买漏斗仍显示（诊断 %s）', async diagnostics => {
+  setObsDisplayOptions({ showInsightDiagnostics: diagnostics });
   const rows = funnelSlice().metrics.map((row) =>
     row.value == null
       ? { ...row, value: 0, queryStatus: 'STALE', ruleStatus: 'STALE_REFERENCE_ONLY' }
@@ -306,7 +307,10 @@ test('P2-5 全 STALE 的窗口必须出横幅（不得让过期点看起来像�
   const overview = overviewPayload(SNAP_ID);
   overview.coverage = coverageWithBus020();
   mocks.fetchInsightSnapshot.mockResolvedValue(overview);
-  mocks.fetchInsightTab.mockResolvedValue(slicePayload('funnel', rows));
+  mocks.fetchInsightTab.mockResolvedValue({ ...slicePayload('funnel', rows), observations: {
+    cohort: [{ system: 'bank', entered: 12, withTurn: 10, withResponse: 9, completed: 8 }],
+    wealthPurchase: { impressions: 11, clicks: 8, started: 5, accepted: 2 },
+  } });
 
   render(
     <InsightSnapshotProvider range="24h">
@@ -318,7 +322,11 @@ test('P2-5 全 STALE 的窗口必须出横幅（不得让过期点看起来像�
   }, WAIT);
 
   expect(screen.getByTestId('funnel-tab').getAttribute('data-all-stale')).toBe('1');
-  expect(screen.getByTestId('funnel-stale-banner')).toBeInTheDocument();
+  const warning = screen.getByTestId('funnel-stale-banner');
+  expect(warning).toHaveTextContent('环节指标的历史观测仅供参考');
+  expect(warning.closest('.ix-card')).toContainElement(screen.getByTestId('funnel-lineage-table'));
+  expect(screen.getByTestId('insight-session-cohort')).toBeVisible();
+  expect(screen.getByTestId('insight-wealth-purchase')).toBeVisible();
 });
 
 test('P2-5 本窗口径摘要：判定档为 none（有值但无可产出结论的规则）', async () => {

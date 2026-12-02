@@ -152,16 +152,6 @@ function FunnelTab() {
         />
       )}
 
-      {allStale && !error && (
-        <Alert
-          data-testid="funnel-stale-banner"
-          type="warning"
-          showIcon
-          message={phrase(diagnostics ? '本窗全部业务转化指标均已超出新鲜度 SLA，仅作历史参考' : '该时段仅有历史数据')}
-          description={diagnostics ? phrase('下列数字不是当前时刻的转化情况，不得据此判定业务健康或漏斗断点。') : undefined}
-        />
-      )}
-
       {/* ── ① 本窗口径（紧凑筹码 + 一行结论，替代原来的长段落） ── */}
       <InsightSliceReadiness
         testIdPrefix="funnel"
@@ -197,6 +187,12 @@ function FunnelTab() {
             && <div className="ix-muted-empty">{phrase('所选时段暂无会话进展数据')}</div>}
           {(diagnostics || hasLineage) && <Panel title="业务环节指标" dense>
             <div className="ix-stack ix-stack--tight">
+              {allStale && !error && <Alert
+                data-testid="funnel-stale-banner"
+                type="warning"
+                showIcon
+                message={phrase('环节指标的历史观测仅供参考')}
+              />}
               <div className="ix-note">{phrase(diagnostics ? '各环节独立口径，并列不入同一分母。' : '各环节按独立样本统计')}</div>
               {lineage.length === 0 ? (
                 <div data-testid="funnel-lineage-empty" className="ix-note">

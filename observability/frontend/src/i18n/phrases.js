@@ -268,6 +268,7 @@ const EN = {
   '样本量不足，暂无法判断是否异常。': 'Too few samples to determine whether these observations are abnormal.',
   '样本 {0}': '{0} samples',
   '查看指标': 'View metric',
+  '环节指标的历史观测仅供参考': 'Historical observations for stage metrics are for reference only',
   '时间范围': 'Time range',
   '所选时段模型用量': 'Model usage in selected period',
   '合计 Token': 'Total tokens',
