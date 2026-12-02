@@ -146,11 +146,11 @@ function coverageWithEvalGap() {
   ];
 }
 
-function renderAccuracy(coverage = coverageWithEvalGap()) {
+function renderAccuracy(coverage = coverageWithEvalGap(), slice = accuracySlice(SNAP_ID)) {
   const overview = overviewPayload(SNAP_ID);
   overview.coverage = coverage;
   mocks.fetchInsightSnapshot.mockResolvedValue(overview);
-  mocks.fetchInsightTab.mockResolvedValue(accuracySlice(SNAP_ID));
+  mocks.fetchInsightTab.mockResolvedValue(slice);
   return render(
     <InsightSnapshotProvider range="24h">
       <AccuracyTab />
@@ -167,6 +167,19 @@ beforeEach(() => {
   mocks.fetchAIAccuracyReport.mockReset();
   mocks.refreshInsightSnapshot.mockResolvedValue({});
   mocks.fetchAIAccuracyReport.mockResolvedValue(EMPTY_REPORT);
+});
+
+test('只有一种检索观测时仍明确显示指标名称', async () => {
+  setObsDisplayOptions({ showInsightDiagnostics: false });
+  const slice = accuracySlice(SNAP_ID);
+  renderAccuracy(undefined, { ...slice, observations: { trend: [{
+    metricId: 'QLT-011', system: 'bank', points: [{ at: slice.window.to, value: 1 }],
+  }] } });
+  await waitSettled('accuracy-tab');
+  const trend = screen.getByTestId('insight-quality-trend');
+  expect(trend).toHaveTextContent('检索空结果占比');
+  expect(trend).toHaveTextContent('100%');
+  expect(trend.querySelector('select')).not.toBeInTheDocument();
 });
 
 test('P2-8 不再请求旧的 accuracy-report（全空壳），只消费 v2 切片', async () => {

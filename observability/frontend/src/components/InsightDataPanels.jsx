@@ -27,6 +27,9 @@ export function InsightTrend({ title, observations, labels, unit, testId, window
   if (!available.length) return null;
   const keys = [...new Set(available.map(row => row.metricId))];
   const active = keys.includes(selected) ? selected : keys[0];
+  const metricLabel = phrase(labels[active]);
+  const distinctLabel = metricLabel !== phrase(title);
+  const singleMetricLabel = keys.length === 1 && distinctLabel;
   const selectedSeries = available.filter(series => series.metricId === active);
   const singleObservation = selectedSeries.every(series => series.points.length === 1);
   const showLegend = plotSinglePoint || selectedSeries.length > 1;
@@ -71,7 +74,8 @@ export function InsightTrend({ title, observations, labels, unit, testId, window
     }),
   };
   return (
-    <Panel title={title} testId={testId} extra={(keys.length > 1 || canFocus) && <span className="ix-chart-controls">
+    <Panel title={title} testId={testId} extra={(keys.length > 1 || canFocus || singleMetricLabel) && <span className="ix-chart-controls">
+      {singleMetricLabel && <span className="ix-period-tag">{metricLabel}</span>}
       {canFocus && <button type="button" className="ix-action-link" aria-pressed={focusSamples}
         onClick={() => setFocusSamples(value => !value)}>{phrase('聚焦有采样区间')}</button>}
       {keys.length > 1 && <select className="ix-select"
@@ -90,7 +94,9 @@ export function InsightTrend({ title, observations, labels, unit, testId, window
             </div>;
           })}
         </div>
-      ) : <div role="img" aria-label={phrase(title)}><EChart option={chart} style={{ height: 248 }} notMerge /></div>}
+      ) : <div role="img" aria-label={distinctLabel ? `${phrase(title)} · ${metricLabel}` : metricLabel}>
+        <EChart option={chart} style={{ height: 248 }} notMerge />
+      </div>}
       {scoped && <p className="ix-chart-note">
         {phrase('采样范围 {0} 至 {1}。空白处暂无采样。', [formatBeijingTime(firstPoint), formatBeijingTime(lastPoint)])}
       </p>}
