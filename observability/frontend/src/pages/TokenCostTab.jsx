@@ -175,7 +175,7 @@ function TokenCostTab() {
    */
   const verdict = pending ? 'pending' : readiness.ruleDefined > 0 ? 'auto' : 'none';
 
-  /** 全部行都超出新鲜度 SLA ⇒ 整页只能作历史参考，必须横幅级说明。 */
+  /** 此状态只由受治理采样指标决定。 */
   const allStale = !pending && ruleMetrics.length > 0 && readiness.stale === ruleMetrics.length;
 
   return (
@@ -217,16 +217,6 @@ function TokenCostTab() {
           showIcon
           message={phrase(diagnostics ? '本 TAB 与页头摘要条不在同一时间窗' : '时段已更新，请刷新')}
           description={diagnostics ? phrase('刚跨过 5 分钟窗口边界。点右上角刷新可对齐；对齐前不要把两处的数字放在一起比较。') : undefined}
-        />
-      )}
-
-      {allStale && !error && (
-        <Alert
-          data-testid="token-stale-banner"
-          type="warning"
-          showIcon
-          message={phrase(diagnostics ? '本窗全部 Token 指标均已超出新鲜度 SLA，仅作历史参考' : '该时段仅有历史数据')}
-          description={diagnostics ? phrase('下列数字不是当前时刻的用量，不得据此做容量或成本结论；需要当前值请先恢复受治理产出。') : undefined}
         />
       )}
 
@@ -277,6 +267,13 @@ function TokenCostTab() {
             </div>
             <p className="ix-chart-note">{phrase('按模型调用记录累计')}</p>
           </Panel>}
+          {allStale && !error && <Alert
+            data-testid="token-stale-banner"
+            type="warning"
+            showIcon
+            message={phrase('Token 采样指标已过期，仅作历史参考')}
+            description={diagnostics ? phrase('下列采样数字不是当前时刻的用量。') : undefined}
+          />}
           {/* ── ② KPI（逐项标量纲，不拼同一分母） ── */}
           <div data-testid="token-kpis" className="ix-kpis ix-kpis--sampling">
             {kpis.map((kpi) => (

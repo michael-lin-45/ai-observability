@@ -68,7 +68,7 @@ import { SystemScopeContext } from '../../context/SystemScopeContext';
 import { AuthContext } from '../../security/AuthContext';
 // eslint-disable-next-line import/first
 import { emit } from '../../utils/nav';
-import { InsightAgentComparison } from '../../components/InsightDataPanels';
+import { InsightAgentComparison, InsightCallLedger } from '../../components/InsightDataPanels';
 
 const SNAP_ID = 'snap-framework-agnostic-2026-10-03';
 const ALL_SYSTEMS = ['mbank-demo', 'mobile-bank-jiuwen-java', 'langchain-assistant'];
@@ -289,7 +289,18 @@ describe('AI Insights framework-agnostic behavior', () => {
     const ranking = within(screen.getByTestId('insight-agent-comparison'));
     expect(ranking.getAllByRole('listitem')).toHaveLength(2);
     expect(ranking.getAllByRole('listitem')[0]).toHaveTextContent('SlowRouter');
+    expect(ranking.getAllByRole('listitem')[0]).toHaveTextContent('3 个时延样本');
     expect(ranking.queryByText('Agent P95 耗时与错误率')).not.toBeInTheDocument();
+  });
+
+  test('调用明细分别显示失败次数和可查看的链路数', () => {
+    const identity = { system: 'bank', kind: 'RAG', name: 'retrieve' };
+    render(<InsightCallLedger rows={[{ ...identity, calls: 7, failed: 7, succeeded: 0, outcomes: 7 }]}
+      failureTraces={[{ ...identity, traceIds: ['a'.repeat(32), 'b'.repeat(32)] }]} />);
+    const action = screen.getByRole('button', { name: '查看 2 条链路' });
+    expect(action.closest('td')).toHaveTextContent('7');
+    fireEvent.click(action);
+    expect(screen.getAllByRole('menuitem')).toHaveLength(2);
   });
 
   test('七个一级页签常驻并支持方向键、Home 和 End', async () => {

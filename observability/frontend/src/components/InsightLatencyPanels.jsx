@@ -14,10 +14,10 @@ function latencyLabel(row, dimension) {
     : scope.model || scope['gen_ai.request.model'] || scope['gen_ai.response.model'];
 }
 
-export default function InsightLatencyPanels({ observations, dimension, performance }) {
+export default function InsightLatencyPanels({ observations, dimension, performance, model }) {
   const rows = (observations?.latency || []).map((row) => ({ ...row, label: latencyLabel(row, dimension) }));
   const dimensionRows = rows.some(row => row.label) ? rows.filter(row => row.label) : rows;
-  const ttft = dimensionRows.filter(row => row.metricId === 'RUN-004');
+  const ttft = dimensionRows.filter(row => row.metricId === 'RUN-004' && (!model || row.label === model));
   const percentiles = ttft.filter(row => [row.p50, row.p95, row.p99].some(Number.isFinite));
   const paired = performance.rows.filter(row => row.pairedSamples > 0);
   const scale = Math.max(1, ...percentiles.flatMap(row => [row.p50 || 0, row.p95 || 0, row.p99 || 0]));

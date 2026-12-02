@@ -37,6 +37,8 @@ import { localizeColumns, phrase } from '../i18n/phrases';
  *   ④ 分布图：点级只有 P50/P95/P99、没有 P25/P75，也没有配对原始样本 ⇒ **不画**，
  *      显式说明缺哪份合同。用点级 P95 伪造箱线图/散点图是本轮明令禁止的（§5.1 注、I-14）。
  */
+const modelName = key => typeof key === 'string' ? key.slice(key.indexOf('/') + 1) : '';
+
 function AgentPerfTab() {
   useI18n();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
@@ -126,11 +128,18 @@ function AgentPerfTab() {
     [metrics]
   );
 
-  const models = useMemo(() => [...new Set(llmRows.map((row) => row.scope.model))].sort(), [llmRows]);
+  const models = useMemo(() => [...new Set([
+    ...llmRows.map(row => row.scope.model),
+    ...(!isAgent ? performance.rows.map(row => modelName(row.model)).filter(Boolean) : []),
+  ])].sort(), [isAgent, llmRows, performance.rows]);
   const pending = loading || snapshot.loading || !snapshot.snapshotId;
   const showModelFilter = !isAgent && !pending && !error && !windowMismatch;
   const selectedModel = showModelFilter && models.includes(modelFilter) ? modelFilter : '';
   const selectedRows = selectedModel ? llmRows.filter((row) => row.scope.model === selectedModel) : llmRows;
+  const visiblePerformance = selectedModel ? {
+    ...performance,
+    rows: performance.rows.filter(row => modelName(row.model) === selectedModel),
+  } : performance;
   const rows = isAgent ? agentRows : selectedRows;
   const unsliced = isAgent ? agentUnsliced : llmUnsliced;
   const columns = isAgent ? AGENT_COLUMNS : LLM_COLUMNS;
@@ -245,9 +254,8 @@ function AgentPerfTab() {
             <DimensionTab testId="perf-dim-llm" active={!isAgent} onClick={() => setDimension('llm')} label="LLM 维度" />
           </div>
           <Panel title="维度明细">
+            {!isAgent && performance.kpis && <p className="ix-perf-overview-title">{phrase('全部模型汇总')}</p>}
             <InsightPerformanceSummary kpis={performance.kpis} />
-            {(!diagnostics || performance.rows.length > 0) &&
-              <InsightPerformanceTable response={performance} dimension={dimension} />}
             {showModelFilter && (
               <InsightModelPerformance
                 models={models}
@@ -257,6 +265,8 @@ function AgentPerfTab() {
                 snapshotWindow={slice?.window}
               />
             )}
+            {(!diagnostics || performance.rows.length > 0) &&
+              <InsightPerformanceTable response={visiblePerformance} dimension={dimension} />}
             {diagnostics && (
             <div className="ix-stack ix-stack--tight">
               <div className="ix-note">
@@ -308,7 +318,8 @@ function AgentPerfTab() {
             </div>)}
           </Panel>
 
-          {slice?.observations && <InsightLatencyPanels observations={slice.observations} dimension={dimension} performance={performance} />}
+          {slice?.observations && <InsightLatencyPanels observations={slice.observations} dimension={dimension}
+            performance={visiblePerformance} model={selectedModel} />}
 
           {!slice?.observations && (
           /* ── ④ 分布图：数据合同不满足，显式等待态 ── */

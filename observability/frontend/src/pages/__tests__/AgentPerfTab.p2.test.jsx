@@ -20,7 +20,10 @@ const mocks = vi.hoisted(() => ({
   fetchInsightSnapshot: vi.fn(),
   refreshInsightSnapshot: vi.fn(),
   fetchInsightTab: vi.fn(),
+  performance: vi.fn(),
 }));
+
+vi.mock('../../hooks/useInsightPerformance', () => ({ default: (...args) => mocks.performance(...args) }));
 
 vi.mock('../../api/client', async (importOriginal) => {
   const actual = await importOriginal();
@@ -145,6 +148,7 @@ beforeEach(() => {
   mocks.fetchInsightSnapshot.mockReset();
   mocks.refreshInsightSnapshot.mockReset();
   mocks.fetchInsightTab.mockReset();
+  mocks.performance.mockReset().mockReturnValue({ rows: [] });
   mocks.fetchInsightSnapshot.mockResolvedValue(overviewPayload());
   mocks.fetchInsightTab.mockResolvedValue(perfSlice());
   mocks.refreshInsightSnapshot.mockResolvedValue({ refreshed: true });
@@ -332,6 +336,17 @@ test('模型下钻按模型过滤明细，各指标保留其切片、统计量�
     { ...duration, value: 777, scope: {} },
     { ...duration, scope: { model: ' ' } },
   ];
+  payload.observations = { latency: [
+    { metricId: 'RUN-004', scope: { model: 'model-a' }, system: 'system-a', p95: 250 },
+    { metricId: 'RUN-004', scope: { model: 'model-b' }, system: 'system-a', p95: 999 },
+  ] };
+  mocks.performance.mockImplementation((_, dimension) => dimension === 'llm' ? {
+    kpis: { totalCalls: 11 },
+    rows: [
+      { model: 'system-a/model-a', calls: 3, latencyP95: 350, latencySampleCount: 2, pairedSamples: 1 },
+      { model: 'system-a/model-b', calls: 8, latencyP95: 999, latencySampleCount: 8, pairedSamples: 2 },
+    ],
+  } : { rows: [] });
   mocks.fetchInsightTab.mockResolvedValue(payload);
   renderTab();
   await waitSettled();
@@ -345,6 +360,16 @@ test('模型下钻按模型过滤明细，各指标保留其切片、统计量�
 
   fireEvent.change(models, { target: { value: 'model-a' } });
   expect(table).toHaveAttribute('data-row-count', '3');
+  expect(screen.getByText('全部模型汇总')).toBeInTheDocument();
+  expect(screen.getByTestId('insight-perf-dimension-summary')).toHaveTextContent('11');
+  const main = screen.getByRole('row', { name: /model-a.*350 ms.*2 个时延样本/ });
+  expect(main).toBeInTheDocument();
+  expect(screen.queryByRole('row', { name: /model-b.*999 ms.*8 个时延样本/ })).not.toBeInTheDocument();
+  const latency = within(screen.getByTestId('perf-latency-panels'));
+  expect(latency.getByText('model-a · system-a')).toBeInTheDocument();
+  expect(latency.queryByText('model-b · system-a')).not.toBeInTheDocument();
+  expect(latency.getByText('system-a/model-a')).toBeInTheDocument();
+  expect(latency.queryByText('system-a/model-b')).not.toBeInTheDocument();
   const firstChunk = screen.getByTestId('perf-model-RUN-004');
   expect(firstChunk).toHaveTextContent('250 msP95 · 5m');
   expect(firstChunk).toHaveTextContent('360 msP95 · 5m');

@@ -140,19 +140,22 @@ export function InsightCallLedger({ rows, failureTraces = [], callType, onCallTy
     { title: '已记录失败', key: 'failures', align: 'right', render: (_, row) => {
       const traceIds = traceIdsByCall.get(identity(row));
       if (!traceIds?.length) return row.outcomes ? row.failed : '—';
-      return <Dropdown trigger={['click']} onOpenChange={open => {
-        if (open) menuOrigin.current = window.scrollY;
-      }} menu={{
-        items: traceIds.map(id => ({ key: id, label: `Trace ${id.slice(0, 12)}…` })),
-        onClick: ({ key }) => {
-          onOpenFailure?.(menuOrigin.current ?? window.scrollY);
-          openTraceDetail(key, { sourceSystemKey: row.system });
-        },
-      }}>
-        <button className="ix-action-link" type="button">
-          {phrase('查看 {0} 次失败', [formatMetricValue(row.failed)])}
-        </button>
-      </Dropdown>;
+      return <span className="ix-failure-links">
+        <span>{formatMetricValue(row.failed)}</span>
+        <Dropdown trigger={['click']} onOpenChange={open => {
+          if (open) menuOrigin.current = window.scrollY;
+        }} menu={{
+          items: traceIds.map(id => ({ key: id, label: `Trace ${id.slice(0, 12)}…` })),
+          onClick: ({ key }) => {
+            onOpenFailure?.(menuOrigin.current ?? window.scrollY);
+            openTraceDetail(key, { sourceSystemKey: row.system });
+          },
+        }}>
+          <button className="ix-action-link" type="button">
+            {phrase('查看 {0} 条链路', [formatMetricValue(traceIds.length)])}
+          </button>
+        </Dropdown>
+      </span>;
     } },
     numeric('P95 耗时', 'latencyP95', ' ms'),
   ];
@@ -225,7 +228,7 @@ function StageDropChart({ rows, selectedStage, selectStage, title = '分阶段�
     tooltip: { trigger: 'axis', renderMode: 'richText', axisPointer: { type: 'shadow' }, valueFormatter: percent },
     xAxis: { type: 'category', data: stages.map(stage => phrase(stage.name)), axisTick: { show: false },
       axisLabel: { interval: 0, hideOverlap: true, fontSize: 11 } },
-    yAxis: { type: 'value', min: 0, max: maximum === 0 ? 100 : undefined, axisLabel: { formatter: '{value}%' },
+    yAxis: { type: 'value', min: 0, max: 100, axisLabel: { formatter: '{value}%' },
       splitLine: { lineStyle: { color: '#e7ebf1' } } },
     series: [{ type: 'bar', name: phrase(title), barMaxWidth: 36,
       label: { show: true, position: 'top', color: '#344054', formatter: item => percent(item.value) },
@@ -396,7 +399,12 @@ export function InsightAgentComparison({ rows }) {
       {observed.map((row, index) => <li key={row.agent}>
         <span>{axisNames[index]}</span>
         <meter max={observed[0].latencyP95 || 1} value={row.latencyP95} aria-label={axisNames[index]} />
-        <strong>{formatMetricValue(row.latencyP95, undefined, ' ms')}</strong>
+        <div className="ix-p95-value">
+          <strong>{formatMetricValue(row.latencyP95, undefined, ' ms')}</strong>
+          {Number.isInteger(row.latencySampleCount) && <small className="ix-source-name">
+            {phrase('{0} 个时延样本', [formatMetricValue(row.latencySampleCount)])}
+          </small>}
+        </div>
       </li>)}
     </ol>
     {paired.length > 1 && <details className="ix-detail-disclosure">

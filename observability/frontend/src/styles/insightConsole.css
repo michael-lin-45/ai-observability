@@ -1394,6 +1394,9 @@
 .ix-agent-ranking meter::-webkit-meter-optimum-value, .ix-intent-volume meter::-webkit-meter-optimum-value { background: #396da7; }
 .ix-agent-ranking meter::-moz-meter-bar, .ix-intent-volume meter::-moz-meter-bar { background: #396da7; }
 .ix-agent-ranking strong, .ix-intent-volume strong { color: #233e60; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ix-p95-value { text-align: end; }
+.ix-p95-value small { margin-block-start: 2px; }
+.ix-failure-links { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; column-gap: 6px; }
 .ix-intent-volume { grid-template-columns: minmax(30px, 1fr) 4ch; }
 .ix-period-tag { display: inline-block; border-radius: 4px; padding: 2px 7px; background: #e9f0f6; color: #385169; font-size: 12px; }
 .ix-funnel-pending { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
