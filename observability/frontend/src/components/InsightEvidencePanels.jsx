@@ -22,6 +22,14 @@ function EvidenceTable({ rows, rowKey, columns, width = 460, className = 'ix-tab
 const displayIntent = code => phrase(toIntentLabel(code));
 const displayPage = page => phrase(({ chat: '聊天', wealth: '理财', transfer: '转账', bills: '账单' })[page] || page);
 
+function readableIntentLabels(intents, hasOtherBucket) {
+  const labels = new Map([...new Set(intents)].map(intent => [intent, displayIntent(intent || 'UNKNOWN')]));
+  const counts = new Map(hasOtherBucket ? [[phrase('其他意图'), 1]] : []);
+  for (const label of labels.values()) counts.set(label, (counts.get(label) || 0) + 1);
+  return new Map([...labels].map(([intent, label]) => [intent, counts.get(label) > 1
+    ? `${label} · ${intent || phrase('未记录')}` : label]));
+}
+
 function NamedCounts({ items, unit, displayName = name => name }) {
   const total = items.reduce((sum, item) => sum + item.value, 0);
   return <div className="ix-stage-list">{items.map(item => <div className="ix-evidence-count" key={item.name}>
@@ -94,9 +102,12 @@ export function InsightIntentEvidence({ rows, agentRows }) {
   const selected = agents.has(agentFilter) ? agentFilter : '';
   const scopedRows = selected ? agentRows.filter(row => selected === 'unassigned' ? !row.agent : routeAgentKey(row) === selected) : rows;
   const sorted = [...scopedRows].sort((a, b) => b.turns - a.turns);
+  const allIntents = new Set(rows.map(row => row.intent));
+  const labels = readableIntentLabels(allIntents, allIntents.size > DISTRIBUTION_LIMIT);
+  const labelFor = intent => labels.get(intent) || displayIntent(intent || 'UNKNOWN');
   const counts = new Map();
   for (const row of sorted) counts.set(row.intent, (counts.get(row.intent) || 0) + row.turns);
-  const ranking = [...counts].map(([key, value]) => ({ key, value, label: displayIntent(key) }))
+  const ranking = [...counts].map(([key, value]) => ({ key, value, label: labelFor(key) }))
     .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label));
   const total = ranking.reduce((sum, intent) => sum + intent.value, 0);
   const shown = ranking.slice(0, DISTRIBUTION_LIMIT);
@@ -105,12 +116,12 @@ export function InsightIntentEvidence({ rows, agentRows }) {
   }
   const columns = [
     { title: '意图', dataIndex: 'intent', render: (intent, row) => <>
-      <strong className="ix-table-metric">{displayIntent(intent)}</strong>
+      <strong className="ix-table-metric">{labelFor(intent)}</strong>
       <small className="ix-source-name ix-intent-system-name">{row.system}</small>
     </> },
     { title: '系统', dataIndex: 'system', className: 'ix-intent-system-column' },
     { ...numberColumn('记录轮次', 'turns'), className: 'ix-intent-count-column', render: (value, row) => <div className="ix-intent-volume">
-      <meter max={sorted[0].turns || 1} value={value} aria-label={displayIntent(row.intent)} />
+      <meter max={sorted[0].turns || 1} value={value} aria-label={labelFor(row.intent)} />
       <strong>{formatMetricValue(value)}</strong>
     </div> },
   ];
@@ -207,19 +218,19 @@ export function InsightTokenDistribution({ rows, sourceNote }) {
     byIntent.set(intent, add(byIntent.get(intent) || empty(), row));
   }
   const ranked = [...byIntent].map(([intent, values]) => ({
-    id: JSON.stringify(['intent', intent]), intent, label: displayIntent(intent || 'UNKNOWN'), ...values,
+    id: JSON.stringify(['intent', intent]), intent, ...values,
   }))
     .filter(entry => fields.some(field => entry[field] !== null))
     .sort((a, b) => b.value - a.value);
   if (!ranked.length) return null;
   const items = ranked.slice(0, 5);
-  if (ranked.length > 5) items.push({ id: 'other-intents', label: phrase('其他意图'), ...ranked.slice(5).reduce(add, empty()) });
+  if (ranked.length > 5) items.push({ id: 'other-intents', ...ranked.slice(5).reduce(add, empty()) });
   const total = ranked.reduce((sum, item) => sum + item.value, 0);
   const hasSlices = total > 0;
   const chartItems = items.filter(item => item.value > 0);
-  const labels = new Map(chartItems.map(item => [item.id, item.intent !== undefined
-    && chartItems.some(other => other.id !== item.id && other.label === item.label)
-    ? `${item.label} · ${item.intent || phrase('未记录')}` : item.label]));
+  const intentLabels = readableIntentLabels(chartItems.flatMap(item => item.intent === undefined ? [] : [item.intent]),
+    chartItems.some(item => item.id === 'other-intents'));
+  const labels = new Map(chartItems.map(item => [item.id, intentLabels.get(item.intent) || phrase('其他意图')]));
   const labelFor = id => labels.get(id) || '';
   const displayedTotal = chartItems.filter(item => selected[item.id] !== false).reduce((sum, item) => sum + item.value, 0);
   const option = {

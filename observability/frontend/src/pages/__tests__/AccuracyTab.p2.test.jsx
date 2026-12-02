@@ -222,6 +222,25 @@ test('意图图表汇总数量和长尾，并按同名智能体的所属系统�
   expect(screen.getByText('共 8 类意图 · 8 轮')).toBeInTheDocument();
 });
 
+test('路由图及明细区分同名意图，切换智能体后保留区别', () => {
+  const rows = [{ system: 'bank', intent: 'CHAT', turns: 7 }, { system: 'bank', intent: 'CHITCHAT', turns: 3 }];
+  const agentRows = rows.map((row, index) => ({ ...row, agent: `Assistant${index + 1}` }));
+  render(<InsightIntentEvidence rows={rows} agentRows={agentRows} />);
+
+  const chart = within(screen.getByRole('list', { name: '路由意图分布' }));
+  expect(chart.getAllByRole('listitem')[0]).toHaveTextContent(/闲聊 · CHAT.*7.*70%/);
+  expect(chart.getAllByRole('listitem')[1]).toHaveTextContent(/闲聊 · CHITCHAT.*3.*30%/);
+  fireEvent.click(screen.getByText('路由意图明细'));
+  const table = within(screen.getByRole('table'));
+  expect(table.getByText('闲聊 · CHAT', { exact: true })).toBeInTheDocument();
+  expect(table.getByText('闲聊 · CHITCHAT', { exact: true })).toBeInTheDocument();
+
+  fireEvent.change(screen.getByRole('combobox', { name: '执行智能体' }), {
+    target: { value: JSON.stringify(['bank', 'Assistant2']) },
+  });
+  expect(chart.getByRole('listitem')).toHaveTextContent(/闲聊 · CHITCHAT.*3.*100%/);
+});
+
 test('P2-8 不再请求旧的 accuracy-report（全空壳），只消费 v2 切片', async () => {
   renderAccuracy();
   await waitSettled('accuracy-tab');
