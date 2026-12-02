@@ -25,7 +25,7 @@ export default function InsightLatencyPanels({ observations, dimension, performa
   const pairedColumns = [
     { title: dimension === 'agent' ? 'Agent' : '模型', dataIndex: dimension === 'agent' ? 'agent' : 'model' },
     { title: 'TTFT P50', dataIndex: 'pairedTtftP50', align: 'right', render: showMs },
-    { title: 'TPOT P50', dataIndex: 'tpotP50', align: 'right', render: showMs },
+    { title: 'TPOT P50', dataIndex: 'tpotP50', align: 'right', render: value => formatMetricValue(value, undefined, ' ms/token') },
     { title: '流式样本', dataIndex: 'pairedSamples', align: 'right' },
   ];
   const rowKey = (row) => JSON.stringify([row.metricId, row.system, row.scope]);
