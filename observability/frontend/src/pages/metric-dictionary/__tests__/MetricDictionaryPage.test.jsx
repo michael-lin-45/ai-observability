@@ -23,6 +23,8 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.mock('../../../api/client', () => api);
+const auth = vi.hoisted(() => ({ hasPermission: vi.fn(() => true) }));
+vi.mock('../../../security/AuthContext', () => ({ useAuth: () => auth }));
 
 // 本文件需渲染 antd 弹窗 + 表单校验 + 破坏性确认，单例实测 9.7–10.3s（本机），
 // 默认 15s 余量不足，全量并发时被其他文件的 setup 挤压后超时。按实测最坏值 ×3 设为 30s，
@@ -39,6 +41,7 @@ const ROW = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  auth.hasPermission.mockReturnValue(true);
   api.fetchMetricDictionaryEntries.mockResolvedValue({
     items: [ROW], total: 95, page: 0, size: 20, revision: 3,
     versionCode: '2026-09-11.1-draft', contentSha256: 'abc',
@@ -72,6 +75,23 @@ test('new metric opens fail-closed draft and edit keeps metric id immutable', as
   fireEvent.click(screen.getByRole('button', { name: '关闭编辑器' }));
   fireEvent.click(screen.getByRole('button', { name: '编辑 RUN-024' }));
   expect(await screen.findByLabelText('指标 ID')).toBeDisabled();
+});
+
+test('a dictionary reader cannot open the SLO editor or publish the draft', async () => {
+  auth.hasPermission.mockImplementation((code) => code === 'OBS_METRIC_DICT_READ');
+  render(<MetricDictionaryPage />);
+  await screen.findByText('RUN-024');
+
+  const edit = screen.getByRole('button', { name: '编辑 RUN-024' });
+  expect(edit).toBeDisabled();
+  expect(edit).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.mouseEnter(edit.closest('.permission-gate'));
+  expect(await screen.findByText('无权限：需要 OBS_METRIC_DICT_WRITE')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '发布草稿' })).toBeDisabled();
+  fireEvent.click(edit);
+  expect(screen.queryByRole('dialog', { name: /编辑指标/ })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('高危阈值')).not.toBeInTheDocument();
+  expect(api.updateMetricDictionaryEntry).not.toHaveBeenCalled();
 });
 
 test('renders concise filter defaults in a single horizontal row', async () => {

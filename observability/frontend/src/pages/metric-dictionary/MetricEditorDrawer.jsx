@@ -22,6 +22,65 @@ const STATUSES = [
   'AVAILABLE', 'PROXY', 'ALIAS', 'WAITING_SOURCE', 'WAITING_EVALUATION', 'WAITING_EXTERNAL',
 ].map((value) => ({ value, label: value }));
 
+const SLO_COPY = {
+  'zh-CN': {
+    title: '服务等级目标（SLO）',
+    status: '目标状态',
+    operator: '比较符',
+    direction: '阈值方向',
+    warning: '预警阈值',
+    risk: '高危阈值',
+    none: '无',
+    inferred: '按比较符推断',
+    lowerIsBetter: '越低越好',
+    higherIsBetter: '越高越好',
+    observeOnly: '仅观察',
+    targetRange: '目标区间',
+    statuses: { UNSET: '未设置', ACTIVE: '已启用', WAITING_SOURCE: '等待数据源', DIRECTIONAL: '仅方向' },
+  },
+  'en-US': {
+    title: 'Service-level objective (SLO)',
+    status: 'Target status',
+    operator: 'Operator',
+    direction: 'Threshold direction',
+    warning: 'Warning threshold',
+    risk: 'High-risk threshold',
+    none: 'None',
+    inferred: 'Infer from operator',
+    lowerIsBetter: 'Lower is better',
+    higherIsBetter: 'Higher is better',
+    observeOnly: 'Observe only',
+    targetRange: 'Target range',
+    statuses: { UNSET: 'Unset', ACTIVE: 'Active', WAITING_SOURCE: 'Waiting for source', DIRECTIONAL: 'Directional only' },
+  },
+};
+
+function sloFields(payload = {}) {
+  return {
+    targetStatus: payload?.targetStatus || 'UNSET',
+    thresholdOperator: payload?.thresholdOperator || 'NONE',
+    warningThreshold: payload?.warningThreshold ?? '',
+    riskThreshold: payload?.riskThreshold ?? '',
+    direction: payload?.direction ?? '',
+  };
+}
+
+function keepCurrentOption(options, current) {
+  if (options.some(({ value }) => value === current)) return options;
+  return [...options, { value: current, label: String(current) }];
+}
+
+function directionOptions(copy, current) {
+  const direction = String(current);
+  return keepCurrentOption([
+    { value: '', label: copy.inferred },
+    { value: direction.includes('越低越好') || direction.startsWith('↓') ? current : 'HIGH_BAD', label: copy.lowerIsBetter },
+    { value: direction.includes('越高越好') || direction.startsWith('↑') ? current : 'LOW_BAD', label: copy.higherIsBetter },
+    { value: '仅观察', label: copy.observeOnly },
+    { value: '目标区间', label: copy.targetRange },
+  ], current);
+}
+
 function payloadFor(values, initial) {
   const prior = initial?.payload || {};
   const metricId = values.metricId?.trim();
@@ -65,11 +124,8 @@ function payloadFor(values, initial) {
     governanceTier: prior.governanceTier || 'NONE',
     displayTier: prior.displayTier || 'NONE',
     target: prior.target || '待设定',
-    targetStatus: prior.targetStatus || 'UNSET',
-    thresholdOperator: prior.thresholdOperator || 'NONE',
-    warningThreshold: prior.warningThreshold || '',
-    riskThreshold: prior.riskThreshold || '',
-    direction: prior.direction || '',
+    ...sloFields(prior),
+    ...values.slo,
     evidenceMode: prior.evidenceMode || 'online_observed',
     freshnessSla: prior.freshnessSla || '实时/准实时',
     labelCoverageRequirement: prior.labelCoverageRequirement || '',
@@ -89,9 +145,22 @@ function payloadFor(values, initial) {
 }
 
 export default function MetricEditorDrawer({ open, entry, saving, error, onSave, onClose, afterClose }) {
-  useI18n();
+  const { locale } = useI18n();
   const [form] = Form.useForm();
   const editing = Boolean(entry?.metricId);
+  const copy = SLO_COPY[locale] || SLO_COPY['zh-CN'];
+  const initialSlo = sloFields(entry?.payload);
+  const targetStatus = Form.useWatch(['slo', 'targetStatus'], form);
+  const status = String(targetStatus ?? initialSlo.targetStatus).toUpperCase();
+  const thresholdsEditable = status === 'ACTIVE';
+  const statusOptions = Object.entries(copy.statuses).map(([value, label]) => ({ value, label }));
+  const operators = [
+    { value: 'NONE', label: copy.none },
+    { value: 'LTE', label: '≤' },
+    { value: 'LT', label: '<' },
+    { value: 'GTE', label: '≥' },
+    { value: 'GT', label: '>' },
+  ];
 
   useEffect(() => {
     if (!open) return;
@@ -106,16 +175,17 @@ export default function MetricEditorDrawer({ open, entry, saving, error, onSave,
       queryRef: entry?.payload?.queryRef || '',
       testRef: entry?.payload?.testRef || '',
       missingContract: entry?.payload?.missingContract || '',
+      slo: sloFields(entry?.payload),
     });
   }, [entry, form, open]);
 
   const submit = async () => {
-    const values = await form.validateFields();
+    const { slo, ...row } = await form.validateFields();
     onSave({
       ...entry,
-      ...values,
-      metricId: values.metricId.trim().toUpperCase(),
-      payload: payloadFor(values, entry),
+      ...row,
+      metricId: row.metricId.trim().toUpperCase(),
+      payload: payloadFor({ ...row, slo }, entry),
     });
   };
 
@@ -175,6 +245,40 @@ export default function MetricEditorDrawer({ open, entry, saving, error, onSave,
           <Form.Item name="aggregation" label={phrase("聚合方式")}><Input aria-label={phrase("聚合方式")} /></Form.Item>
           <Form.Item name="missingContract" label={phrase("待补契约")}><Input aria-label={phrase("待补契约")} /></Form.Item>
         </div>
+        <section aria-labelledby="metric-editor-slo-title">
+          <h3 id="metric-editor-slo-title">{copy.title}</h3>
+          <div className="metric-dictionary-form-grid">
+            <Form.Item name={['slo', 'targetStatus']} label={copy.status}>
+              <Select
+                aria-label={copy.status}
+                virtual={false}
+                options={keepCurrentOption(statusOptions, initialSlo.targetStatus)}
+              />
+            </Form.Item>
+            <Form.Item name={['slo', 'thresholdOperator']} label={copy.operator}>
+              <Select
+                aria-label={copy.operator}
+                virtual={false}
+                disabled={!thresholdsEditable}
+                options={keepCurrentOption(operators, initialSlo.thresholdOperator)}
+              />
+            </Form.Item>
+            <Form.Item name={['slo', 'direction']} label={copy.direction}>
+              <Select
+                aria-label={copy.direction}
+                virtual={false}
+                disabled={!thresholdsEditable && status !== 'DIRECTIONAL'}
+                options={directionOptions(copy, initialSlo.direction)}
+              />
+            </Form.Item>
+            <Form.Item name={['slo', 'warningThreshold']} label={copy.warning}>
+              <Input aria-label={copy.warning} disabled={!thresholdsEditable} />
+            </Form.Item>
+            <Form.Item name={['slo', 'riskThreshold']} label={copy.risk}>
+              <Input aria-label={copy.risk} disabled={!thresholdsEditable} />
+            </Form.Item>
+          </div>
+        </section>
         <Form.Item label={phrase("AVAILABLE 证据")}>
           <Space direction="vertical" style={{ width: '100%' }}>
             <Form.Item name="producerRef" noStyle><Input aria-label={phrase("生产者证据")} placeholder="producerRef" /></Form.Item>

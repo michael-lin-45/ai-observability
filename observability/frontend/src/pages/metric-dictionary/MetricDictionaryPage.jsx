@@ -278,7 +278,7 @@ export default function MetricDictionaryPage() {
       title: phrase('操作'), key: 'actions', width: 104, fixed: 'right',
       render: (_, row) => <Space size={2}>
         <PermissionGate allowed={canWriteDraft} code={DRAFT_WRITE_PERMISSION} title={phrase('编辑')}>
-          <Tooltip title={phrase('编辑')}><Button type="text" icon={<EditOutlined />} aria-label={phrase('编辑 {0}', [row.metricId])} onClick={(event) => openEdit(row, event)} /></Tooltip>
+          <Button type="text" icon={<EditOutlined />} aria-label={phrase('编辑 {0}', [row.metricId])} onClick={(event) => openEdit(row, event)} />
         </PermissionGate>
         <PermissionGate allowed={canWriteDraft} code={DRAFT_WRITE_PERMISSION} title={phrase('删除')}>
           <Tooltip title={phrase('删除')}><Button danger type="text" icon={<DeleteOutlined />} aria-label={phrase('删除 {0}', [row.metricId])} onClick={() => remove(row)} /></Tooltip>
