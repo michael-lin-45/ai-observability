@@ -248,6 +248,15 @@ function AgentPerfTab() {
             <InsightPerformanceSummary kpis={performance.kpis} />
             {(!diagnostics || performance.rows.length > 0) &&
               <InsightPerformanceTable response={performance} dimension={dimension} />}
+            {showModelFilter && (
+              <InsightModelPerformance
+                models={models}
+                selectedModel={selectedModel}
+                onModelChange={setModelFilter}
+                rows={selectedRows}
+                snapshotWindow={slice?.window}
+              />
+            )}
             {diagnostics && (
             <div className="ix-stack ix-stack--tight">
               <div className="ix-note">
@@ -255,15 +264,6 @@ function AgentPerfTab() {
                   ? phrase('按当前确有 agent_id 切片的指标分组；未带该切片的指标不复制总体值，单列在下方。')
                   : phrase('按当前确有 model 切片的指标分组；未带该切片的指标不复制总体值，单列在下方。')}
               </div>
-              {showModelFilter && (
-                <InsightModelPerformance
-                  models={models}
-                  selectedModel={selectedModel}
-                  onModelChange={setModelFilter}
-                  rows={selectedRows}
-                  snapshotWindow={slice?.window}
-                />
-              )}
               <div
                 data-testid={isAgent ? 'perf-table-agent' : 'perf-table-llm'}
                 data-row-count={rows.length}

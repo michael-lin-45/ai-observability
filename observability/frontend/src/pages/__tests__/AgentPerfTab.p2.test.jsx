@@ -380,6 +380,26 @@ test('模型下钻按模型过滤明细，各指标保留其切片、统计量�
   expect(mocks.fetchInsightTab).toHaveBeenCalledTimes(1);
 });
 
+test('默认关闭诊断详情时，LLM 维度仍可按模型查看指标并下钻同窗', async () => {
+  setObsDisplayOptions({ showInsightDiagnostics: false });
+  renderTab();
+  await waitSettled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'LLM 维度' }));
+  fireEvent.change(screen.getByRole('combobox', { name: '按模型筛选' }), { target: { value: 'qwen3-14b' } });
+
+  const evidence = screen.getByTestId('perf-model-RUN-004');
+  const link = new URL(within(evidence).getByRole('link').href);
+  expect(link.pathname).toBe('/catalog');
+  expect(Object.fromEntries(link.searchParams)).toEqual({
+    metricId: 'RUN-004',
+    evidenceFrom: '2026-09-16T16:00:00.000Z',
+    evidenceTo: '2026-09-17T16:00:00.000Z',
+    evidenceStep: '5m',
+  });
+  expect(screen.queryByTestId('perf-table-llm')).toBeNull();
+});
+
 test.each([null, { ...SNAP_WINDOW, step: '1h' }])('证据窗缺失或无效时保留模型证据并隐藏全景链接 (%j)', async (window) => {
   mocks.fetchInsightTab.mockResolvedValue({ ...perfSlice(), window });
   renderTab();
