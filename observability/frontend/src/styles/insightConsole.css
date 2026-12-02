@@ -1381,6 +1381,9 @@
 .ix-console .ix-kpis--sampling .ix-kpi__state { color: #53687e; }
 .ix-chart-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
 .ix-chart-controls [aria-pressed="true"] { background: #e6effc; }
+@container insight-workspace (max-width: 420px) {
+  .ix-card__head:has(.ix-chart-controls) { flex-wrap: wrap; }
+}
 .ix-detail-disclosure > summary { cursor: pointer; padding: 9px 12px; font-weight: 600; color: #294767; }
 .ix-detail-disclosure.ix-card > :not(summary) { padding: 0 12px 12px; }
 .ix-agent-ranking { display: grid; gap: 12px; list-style: none; margin: 0; padding: 2px 0; }
