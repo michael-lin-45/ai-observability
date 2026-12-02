@@ -417,6 +417,7 @@ function SatisfactionTab() {
           {(diagnostics || sessionState.data?.lowScoreSessions?.length > 0) && <Panel title="低评价会话（需关注）">
             <div className="ix-stack ix-stack--tight">
               <Table
+                className="ix-table"
                 data-testid="satisfaction-low-sessions"
                 data-row-count={(sessionState.data?.lowScoreSessions || []).length}
                 data-loading={sessionState.loading ? '1' : '0'}
@@ -427,6 +428,7 @@ function SatisfactionTab() {
                 columns={localizeColumns(lowSessionColumns(canReplay))}
                 pagination={false}
                 size="small"
+                scroll={{ x: canReplay ? 590 : 500 }}
                 locale={{
                   emptyText: <Empty description={phrase('暂无低评价会话')} image={Empty.PRESENTED_IMAGE_SIMPLE} />,
                 }}
@@ -786,6 +788,7 @@ function lowSessionColumns(canReplay) {
           style={{
             display: 'inline-flex',
             alignItems: 'center',
+            whiteSpace: 'nowrap',
             padding: '1px 8px',
             borderRadius: 4,
             fontSize: 11,
