@@ -125,7 +125,7 @@ export function InsightIntentEvidence({ rows, agentRows }) {
       <strong>{formatMetricValue(value)}</strong>
     </div> },
   ];
-  if (rows.some(row => row.confidenceSamples > 0)) {
+  if (scopedRows.some(row => row.confidenceSamples > 0)) {
     columns.push({ ...numberColumn('平均置信度', 'averageConfidence', '%'), className: 'ix-intent-confidence-column', render: (value, row) => (
       <span className="ix-table-value">{formatMetricValue(value, undefined, '%')}
         {row.confidenceSamples > 0 && <small>{phrase('{0} 条样本', [row.confidenceSamples])}</small>}

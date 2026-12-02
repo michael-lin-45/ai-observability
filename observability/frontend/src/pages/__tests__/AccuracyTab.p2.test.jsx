@@ -185,10 +185,12 @@ test('只有一种检索观测时仍明确显示指标名称', async () => {
 
 test('路由意图将系统与意图同列显示，轮次和置信度仍按系统呈现', async () => {
   const slice = accuracySlice(SNAP_ID);
-  renderAccuracy(undefined, { ...slice, observations: { routes: [
+  const routes = [
     { intent: 'WEALTH_FILTER', system: 'mobile-bank-jiuwen-java', turns: 7, averageConfidence: 0, confidenceSamples: 2 },
     { intent: 'WEALTH_FILTER', system: 'mbank-demo', turns: 3, confidenceSamples: 0 },
-  ] } });
+  ];
+  const agentRoutes = routes.map(row => ({ ...row, agent: 'Agent-A' }));
+  renderAccuracy(undefined, { ...slice, observations: { routes, agentRoutes } });
   await waitSettled('accuracy-tab');
 
   const table = within(screen.getByTestId('insight-intent-evidence'));
@@ -200,6 +202,15 @@ test('路由意图将系统与意图同列显示，轮次和置信度仍按系�
   const bank = within(table.getByRole('row', { name: /mbank-demo/ }));
   expect(bank.getByText('3', { exact: true })).toBeInTheDocument();
   expect(bank.getByRole('cell', { name: '—' })).toBeInTheDocument();
+
+  const filter = table.getByRole('combobox', { name: '执行智能体' });
+  fireEvent.change(filter, { target: { value: JSON.stringify(['mbank-demo', 'Agent-A']) } });
+  expect(table.queryByRole('columnheader', { name: '平均置信度' })).not.toBeInTheDocument();
+  expect(table.getByRole('row', { name: /mbank-demo/ })).toHaveTextContent('3');
+
+  fireEvent.change(filter, { target: { value: JSON.stringify(['mobile-bank-jiuwen-java', 'Agent-A']) } });
+  expect(table.getByRole('columnheader', { name: '平均置信度' })).toBeInTheDocument();
+  expect(table.getByRole('cell', { name: /0%.*2 条样本/ })).toBeInTheDocument();
 });
 
 test('意图图表汇总数量和长尾，并按同名智能体的所属系统筛选', () => {
