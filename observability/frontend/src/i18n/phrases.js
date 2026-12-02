@@ -221,6 +221,7 @@ const EN = {
   '已记录成功': 'Recorded successes',
   '已记录失败': 'Recorded failures',
   '服务入口请求': 'Service ingress requests',
+  '结果未记录': 'Outcome unrecorded',
   '全部模型汇总': 'Summary for all models',
   '{0} 个时延样本': '{0} latency samples',
   '查看 {0} 条链路': 'View {0} traces',

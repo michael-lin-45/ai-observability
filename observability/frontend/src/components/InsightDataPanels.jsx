@@ -124,6 +124,11 @@ export function InsightIntentUsage({ rows }) {
 
 const callKinds = ['all', 'RAG', 'TOOL', 'SKILL', 'MCP'];
 
+function unrecordedOutcomes({ calls, outcomes }) {
+  if (!Number.isInteger(calls) || !Number.isInteger(outcomes) || outcomes < 0 || outcomes > calls) return null;
+  return calls - outcomes;
+}
+
 export function InsightCallLedger({ rows, failureTraces = [], callType, onCallTypeChange, onOpenFailure, onCallsReady }) {
   const [localType, setLocalType] = useState('all');
   const menuOrigin = useRef(null);
@@ -136,6 +141,7 @@ export function InsightCallLedger({ rows, failureTraces = [], callType, onCallTy
   if (!hasRows) return null;
   const selected = onCallTypeChange ? (callKinds.includes(callType) ? callType : 'all') : localType;
   const displayed = selected === 'all' ? rows : rows.filter(row => row.kind === selected);
+  const showUnrecorded = displayed.some(row => unrecordedOutcomes(row) > 0);
   const identity = row => JSON.stringify([row.system, row.kind, row.name]);
   const traceIdsByCall = new Map(failureTraces.map(row => [identity(row), row.traceIds]));
   const columns = [
@@ -163,7 +169,16 @@ export function InsightCallLedger({ rows, failureTraces = [], callType, onCallTy
         </Dropdown>
       </span>;
     } },
-    numeric('P95 耗时', 'latencyP95', ' ms'),
+    ...(showUnrecorded ? [{ title: '结果未记录', key: 'unrecorded', align: 'right',
+      render: (_, row) => formatMetricValue(unrecordedOutcomes(row)) }] : []),
+    { ...numeric('P95 耗时', 'latencyP95', ' ms'), render: (value, row) => (
+      <div className="ix-p95-value">
+        <span className="ix-table-value">{formatMetricValue(value, undefined, ' ms')}</span>
+        {Number.isFinite(value) && Number.isInteger(row.latencySamples) && <small className="ix-source-name">
+          {phrase('{0} 个时延样本', [formatMetricValue(row.latencySamples)])}
+        </small>}
+      </div>
+    ) },
   ];
   const count = displayed.reduce((sum, row) => sum + row.calls, 0);
   return <Panel title="调用明细" testId="insight-call-ledger" extra={
@@ -174,7 +189,7 @@ export function InsightCallLedger({ rows, failureTraces = [], callType, onCallTy
         onClick={() => (onCallTypeChange || setLocalType)(kind)}>{kind === 'all' ? phrase('全部') : kind}</button>)}
     </div>
     <Table {...dataTableProps(displayed, identity)}
-      columns={localizeColumns(columns)} scroll={{ x: 700 }}
+      columns={localizeColumns(columns)} scroll={{ x: showUnrecorded ? 785 : 700 }}
       locale={{ emptyText: phrase('所选时段暂无调用记录') }} />
   </Panel>;
 }

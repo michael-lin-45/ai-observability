@@ -303,6 +303,22 @@ describe('AI Insights framework-agnostic behavior', () => {
     expect(screen.getAllByRole('menuitem')).toHaveLength(2);
   });
 
+  test('调用台账保留未记录的结果并显示实际时延样本数', () => {
+    const { rerender } = render(<InsightCallLedger rows={[
+      { system: 'bank', kind: 'TOOL', name: 'partial', calls: 5, succeeded: 1, failed: 1, outcomes: 2, latencyP95: 150, latencySamples: 1 },
+      { system: 'bank', kind: 'SKILL', name: 'unknown', calls: 2, succeeded: 0, failed: 0, outcomes: 0 },
+    ]} />);
+    expect(screen.getAllByRole('columnheader', { name: '结果未记录' }).length).toBeGreaterThan(0);
+    const partial = within(screen.getByRole('row', { name: /partial/ }));
+    expect(partial.getByRole('cell', { name: '3' })).toBeInTheDocument();
+    expect(partial.getByRole('cell', { name: /150 ms.*1 个时延样本/ })).toBeInTheDocument();
+    expect(within(screen.getByRole('row', { name: /unknown/ })).getAllByRole('cell', { name: '—' })).toHaveLength(3);
+
+    rerender(<InsightCallLedger rows={[{ system: 'bank', kind: 'TOOL', name: 'full',
+      calls: 1, succeeded: 1, failed: 0, outcomes: 1 }]} />);
+    expect(screen.queryByRole('columnheader', { name: '结果未记录' })).not.toBeInTheDocument();
+  });
+
   test('七个一级页签常驻并支持方向键、Home 和 End', async () => {
     renderViewerInsights();
     const navigation = within(screen.getByRole('tablist', { name: 'AI 洞察' }));
