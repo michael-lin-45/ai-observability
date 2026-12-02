@@ -152,7 +152,9 @@ function SatisfactionTab() {
 
   const pending = loading || snapshot.loading || !snapshot.snapshotId;
   const verdict = pending ? 'pending' : ruleDefined > 0 ? 'auto' : 'none';
-  const allStale = !pending && ruleMetrics.length > 0 && readiness.stale === ruleMetrics.length;
+  const feedbackWithValues = displayKpis.map(({ row }) => row).filter((row) => row?.hasValue);
+  const allStale = !pending && feedbackWithValues.length > 0
+    && feedbackWithValues.every((row) => row.queryStatus === 'STALE');
 
   /** ① 的零值分档说明：把「确实 0」与「没有观测点」逐项写清（设计 §5.1 最后一句）。 */
   const zeroNotes = useMemo(
@@ -359,7 +361,7 @@ function SatisfactionTab() {
             <div className="ix-stack ix-stack--tight">
               {allStale && !error && <Alert
                 data-testid="satisfaction-stale-banner" type="warning" showIcon
-                message={phrase(diagnostics ? '本窗全部满意度指标均已超出新鲜度 SLA，仅作历史参考' : '回答反馈与转人工仅有历史观测')}
+                message={phrase('回答反馈与转人工仅有历史观测')}
                 description={diagnostics ? phrase('下列数字不是当前时刻的反馈情况，不得据此判定用户满意度趋势。') : undefined}
               />}
               <div data-testid="satisfaction-kpis" className="ix-kpis">

@@ -183,6 +183,21 @@ beforeEach(() => {
   mocks.fetchMetricBatch.mockResolvedValue({});
 });
 
+test.each([
+  { observations: { 'BUS-001': { value: 2 }, 'QLT-021': { value: 0 } }, state: 'OBSERVED', stale: false },
+  { observations: {}, state: 'NO_DATA', stale: false },
+  { observations: undefined, state: 'STALE', stale: true },
+])('回答反馈的历史提示跟随卡片状态 $state', async ({ observations, state, stale }) => {
+  setObsDisplayOptions({ showInsightDiagnostics: false });
+  const slice = satisfactionSlice({ 'BUS-001': { value: 1, queryStatus: 'STALE', ruleStatus: 'STALE_REFERENCE_ONLY' } });
+  slice.metrics = slice.metrics.map((row) => ({ ...row, queryStatus: 'STALE', ruleStatus: 'STALE_REFERENCE_ONLY' }));
+  renderSatisfaction({ slice: { ...slice, observations } });
+  await waitSettled('satisfaction-tab');
+
+  expect(screen.getByTestId('satisfaction-kpi-BUS-001')).toHaveAttribute('data-state', state);
+  expect(Boolean(screen.queryByTestId('satisfaction-stale-banner'))).toBe(stale);
+});
+
 test('P2-6 回答级反馈只消费 v2 切片，不再走 fetchMetricBatch 的第二个时间窗', async () => {
   renderSatisfaction();
   await waitSettled('satisfaction-tab');
