@@ -316,17 +316,26 @@ CREATE TABLE IF NOT EXISTS alert_rules (
     PRIMARY KEY (id)
 );
 
--- Pending breach anchors for registered systems (ALRT-EVAL-03).
+-- Latest evaluation and pending breach anchors for registered systems.
 CREATE TABLE IF NOT EXISTS alert_rule_system_states (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     rule_id BIGINT NOT NULL,
     system_key VARCHAR(64) NOT NULL,
     rule_version INT NOT NULL,
     breach_started_at TIMESTAMP(9),
+    current_value DOUBLE,
+    data_source_status VARCHAR(32) NOT NULL DEFAULT 'UNAVAILABLE',
+    last_evaluated_at TIMESTAMP(9),
+    active_fingerprint VARCHAR(64),
     CONSTRAINT uk_alert_rule_system_state UNIQUE (rule_id, system_key),
     CONSTRAINT fk_alert_rule_system_state_rule FOREIGN KEY (rule_id)
         REFERENCES alert_rules(id) ON DELETE CASCADE
 );
+
+ALTER TABLE alert_rule_system_states ADD COLUMN IF NOT EXISTS current_value DOUBLE;
+ALTER TABLE alert_rule_system_states ADD COLUMN IF NOT EXISTS data_source_status VARCHAR(32) NOT NULL DEFAULT 'UNAVAILABLE';
+ALTER TABLE alert_rule_system_states ADD COLUMN IF NOT EXISTS last_evaluated_at TIMESTAMP(9);
+ALTER TABLE alert_rule_system_states ADD COLUMN IF NOT EXISTS active_fingerprint VARCHAR(64);
 
 -- 8. alert_events — 告警事件记录表
 CREATE TABLE IF NOT EXISTS alert_events (

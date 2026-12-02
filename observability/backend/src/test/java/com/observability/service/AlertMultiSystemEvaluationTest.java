@@ -13,9 +13,11 @@ import com.observability.metrics.MetricIngestResult;
 import com.observability.metrics.MetricInstrument;
 import com.observability.metrics.MetricObservation;
 import com.observability.metrics.MetricThresholdEvaluator;
+import com.observability.metrics.RagHitRateProjection;
 import com.observability.metrics.SqlMetricQueryAdapter;
 import com.observability.model.AlertEvent;
 import com.observability.model.AlertRule;
+import com.observability.model.AlertRuleSystemState;
 import com.observability.redis.ObservabilityRedisKeys;
 import com.observability.repository.AlertEventRepository;
 import com.observability.repository.AlertRuleRepository;
@@ -33,6 +35,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -41,6 +44,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.mockito.Mockito.mock;
 
 @DataJpaTest(showSql = false, properties = {
@@ -163,7 +167,11 @@ class AlertMultiSystemEvaluationTest {
             assertThat(event.getStatus()).isEqualTo("FIRING");
             assertThat(event.getTriggeredAt()).isEqualTo(firstBreach.plusSeconds(65));
         });
-        assertThat(systemStateRepository.findByRuleIdAndSystemKey(rule.getId(), jiuwen)).isEmpty();
+        assertThat(systemStateRepository.findByRuleIdAndSystemKey(rule.getId(), jiuwen).orElseThrow())
+                .satisfies(state -> {
+                    assertThat(state.getBreachStartedAt()).isNull();
+                    assertThat(state.getActiveFingerprint()).isEqualTo(eventRepository.findAll().get(0).getFingerprint());
+                });
         assertThat(systemStateRepository.findByRuleIdAndSystemKey(rule.getId(), credit).orElseThrow()
                 .getBreachStartedAt()).isEqualTo(creditBreach);
         assertThat(engineAt(firstBreach.plusSeconds(66)).evaluateRulesNow().firedEvents()).isZero();
@@ -188,7 +196,13 @@ class AlertMultiSystemEvaluationTest {
 
         jiuwenBreaching.set(false);
         assertThat(engineAt(nextBreach.plusSeconds(1)).evaluateRulesForSystems(Set.of(jiuwen)).firedEvents()).isZero();
-        assertThat(systemStateRepository.findByRuleIdAndSystemKey(rule.getId(), jiuwen)).isEmpty();
+        assertThat(systemStateRepository.findByRuleIdAndSystemKey(rule.getId(), jiuwen).orElseThrow())
+                .satisfies(state -> {
+                    assertThat(state.getBreachStartedAt()).isNull();
+                    assertThat(state.getActiveFingerprint()).isNull();
+                    assertThat(state.getCurrentValue()).isEqualTo(2200.0);
+                    assertThat(state.getLastEvaluatedAt()).isEqualTo(nextBreach.plusSeconds(1));
+                });
         assertThat(eventRepository.findAll()).isEmpty();
     }
 
@@ -218,18 +232,26 @@ class AlertMultiSystemEvaluationTest {
     @Test
     void waitingSourceAndEmptySqlWindowNeverTriggerLowBadAlerts() {
         useSqlMetricFacts();
-        AlertRule waiting = saveLowBadRule("BUS-015", 0.8);
+        AlertRule waiting = saveLowBadRule("RUN-021", 0.8);
+        AlertRule satisfaction = saveLowBadRule("BUS-015", 0.8);
         AlertRule empty = saveLowBadRule("RUN-003", 5000.0);
 
         var result = engineAt(Instant.now()).evaluateRulesNow();
 
-        assertThat(result.evaluatedRules()).isEqualTo(2);
+        assertThat(result.evaluatedRules()).isEqualTo(3);
         assertThat(result.firedEvents()).isZero();
         assertThat(result.resolvedEvents()).isZero();
         assertRuleObservation(waiting.getId(), MetricDataStatus.WAITING_SOURCE, null);
+        assertRuleObservation(satisfaction.getId(), MetricDataStatus.NO_DATA, null);
         assertRuleObservation(empty.getId(), MetricDataStatus.NO_DATA, null);
         assertThat(eventRepository.count()).isZero();
-        assertThat(systemStateRepository.count()).isZero();
+        assertThat(systemStateRepository.findAll()).hasSize(6).allSatisfy(state -> {
+            assertThat(state.getCurrentValue()).isNull();
+            assertThat(state.getActiveFingerprint()).isNull();
+            assertThat(state.getBreachStartedAt()).isNull();
+            assertThat(state.getDataSourceStatus()).isEqualTo(state.getRuleId().equals(waiting.getId())
+                    ? MetricDataStatus.WAITING_SOURCE : MetricDataStatus.NO_DATA);
+        });
     }
 
     @Test
@@ -264,6 +286,106 @@ class AlertMultiSystemEvaluationTest {
             assertThat(event.getResolvedAt()).isNull();
         });
         assertThat(metricFactRepository.count()).isEqualTo(2);
+        assertThat(systemStateRepository.findByRuleIdAndSystemKey(rule.getId(), jiuwen).orElseThrow())
+                .satisfies(state -> {
+                    assertThat(state.getDataSourceStatus()).isEqualTo(MetricDataStatus.NO_DATA);
+                    assertThat(state.getCurrentValue()).isEqualTo(2000.0);
+                    assertThat(state.getBreachStartedAt()).isNull();
+                    assertThat(state.getActiveFingerprint()).isEqualTo(eventRepository.findAll().get(0).getFingerprint());
+                });
+    }
+
+
+    @Test
+    void qlt011EvaluatesTwoSystemsAndPersistsSeparateStates() {
+        String jiuwen = "mobile-bank-jiuwen-java";
+        String spring = "mbank-demo";
+        directory = new SystemDirectory() {
+            @Override
+            public List<RegisteredSystem> systems() {
+                return List.of(
+                        new RegisteredSystem(jiuwen, "jiuwen", Set.of("fixture-jiuwen"), "test", "ACTIVE"),
+                        new RegisteredSystem(spring, "spring", Set.of("fixture-spring"), "test", "ACTIVE"));
+            }
+
+            @Override
+            public Optional<String> systemKeyForProducer(String producer) {
+                return Optional.empty();
+            }
+        };
+        SqlMetricQueryAdapter sql = useSqlMetricFacts();
+        var rule = ruleRepository.saveAndFlush(AlertRule.builder()
+                .ruleName("RAG no-hit rate")
+                .metricId("QLT-011")
+                .source(AlertCatalogSyncService.SOURCE_CUSTOM)
+                .threshold(0.4)
+                .operator(">")
+                .durationSeconds(0)
+                .aggregation("LAST_VALUE")
+                .window("5m")
+                .severity("WARNING")
+                .enabled(true)
+                .notifyChannels("log-only")
+                .build());
+
+        Instant evaluationAt = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        Instant sampleAt = evaluationAt.minusSeconds(2);
+        var windowStart = evaluationAt.minusSeconds(300);
+        for (String system : List.of(jiuwen, spring)) {
+            double hits = system.equals(jiuwen) ? 2.0 : 9.0;
+            var fact = MetricObservation.createRaw(
+                    RagHitRateProjection.RAW_METRIC_ID,
+                    RagHitRateProjection.RAW_CANONICAL_NAME,
+                    sampleAt.minusSeconds(1), sampleAt, "raw", hits / 10.0, 10.0, hits,
+                    null, null, null, List.of(), List.of(), Map.of("collection", "same-private-catalog"),
+                    MetricInstrument.DISTRIBUTION_SUMMARY, MetricAggregationTemporality.DELTA,
+                    "fixture", MetricDataStatus.FRESH, sampleAt).withSystemKey(system);
+            assertThat(sql.ingest(fact)).isEqualTo(MetricIngestResult.INSERTED);
+        }
+        for (String system : List.of(jiuwen, spring)) {
+            var query = catalog.governQuery("QLT-011", null, windowStart, evaluationAt, "5m", Map.of())
+                    .withGrantedSystemKeys(List.of(system)).withSystemKey(system);
+            var value = sql.query(query);
+            assertThat(value.status()).isEqualTo(MetricDataStatus.FRESH);
+            assertThat(value.points()).last().satisfies(point ->
+                    assertThat(point.value()).isCloseTo(system.equals(jiuwen) ? 0.8 : 0.1,
+                            within(1e-9)));
+        }
+        var summary = engineAt(evaluationAt).evaluateRulesNow();
+        assertThat(summary.evaluatedSystems()).isEqualTo(2);
+        assertThat(summary.firedEvents()).isOne();
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(eventRepository.findAll()).singleElement().satisfies(event -> {
+            assertThat(event.getRuleId()).isEqualTo(rule.getId());
+            assertThat(event.getSystemKey()).isEqualTo(jiuwen);
+            assertThat(event.getStatus()).isEqualTo("FIRING");
+            assertThat(event.getMetricId()).isEqualTo("QLT-011");
+            assertThat(event.getObservedValue()).isCloseTo(0.8, within(1e-9));
+        });
+        assertThat(systemStateRepository.findAll()).filteredOn(state -> state.getRuleId().equals(rule.getId()))
+                .extracting(state -> state.getSystemKey())
+                .as("Design 83 ALRT-EVAL-01 independent DB evaluation records for the registered systems")
+                .containsExactlyInAnyOrder(jiuwen, spring);
+        AlertRuleSystemState jiuwenState = systemStateRepository.findByRuleIdAndSystemKey(rule.getId(), jiuwen).orElseThrow();
+        AlertRuleSystemState springState = systemStateRepository.findByRuleIdAndSystemKey(rule.getId(), spring).orElseThrow();
+        assertThat(jiuwenState.getDataSourceStatus()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(jiuwenState.getCurrentValue()).isCloseTo(0.8, within(1e-9));
+        assertThat(jiuwenState.getActiveFingerprint()).isEqualTo(eventRepository.findAll().get(0).getFingerprint());
+        assertThat(springState.getDataSourceStatus()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(springState.getCurrentValue()).isCloseTo(0.1, within(1e-9));
+        assertThat(springState.getActiveFingerprint()).isNull();
+        assertThat(jiuwenState.getLastEvaluatedAt()).isEqualTo(evaluationAt);
+        assertThat(springState.getLastEvaluatedAt()).isEqualTo(evaluationAt);
+
+        Instant nextEvaluation = evaluationAt.plusSeconds(1);
+        var scoped = engineAt(nextEvaluation).evaluateRulesForSystems(Set.of(spring));
+        assertThat(scoped.evaluatedSystems()).isOne();
+        assertThat(scoped.firedEvents()).isZero();
+        assertThat(systemStateRepository.findByRuleIdAndSystemKey(rule.getId(), jiuwen).orElseThrow()
+                .getLastEvaluatedAt()).isEqualTo(evaluationAt);
+        assertThat(systemStateRepository.findByRuleIdAndSystemKey(rule.getId(), spring).orElseThrow()
+                .getLastEvaluatedAt()).isEqualTo(nextEvaluation);
     }
 
     private SqlMetricQueryAdapter useSqlMetricFacts() {
@@ -373,6 +495,8 @@ class AlertMultiSystemEvaluationTest {
         assertThat(resolved.getStatus()).isEqualTo("RESOLVED");
         assertThat(resolved.getResolvedAt()).isNotNull();
         assertThat(resolved.getResolveReason()).isEqualTo(AlertEvent.ResolveReason.METRIC_RECOVERED);
+        assertThat(systemStateRepository.findByRuleIdAndSystemKey(rule.getId(), "mobile-bank-jiuwen-java").orElseThrow()
+                .getActiveFingerprint()).isNull();
         assertThat(alertService.toEventVO(resolved)).containsEntry("resolveReason", "METRIC_RECOVERED");
         assertThat(alertService.ackEvent(fired.getId()).getStatus()).isEqualTo("RESOLVED");
         assertThat(alertService.resolveEvent(fired.getId()).getResolveReason()).isEqualTo(resolved.getResolveReason());

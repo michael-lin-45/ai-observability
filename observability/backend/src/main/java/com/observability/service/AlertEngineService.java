@@ -236,27 +236,15 @@ public class AlertEngineService {
             List<AlertEvent> openEvents = eventRepo.findByRuleIdAndSystemKeyAndStatusInOrderByTriggeredAtDesc(
                     entity.getId(), systemKey, List.of("FIRING", "ACKED"));
             AlertEvent openEvent = openEvents == null || openEvents.isEmpty() ? null : openEvents.get(0);
-            var pending = systemStateRepo.findByRuleIdAndSystemKey(ruleId, systemKey);
-            Instant breachStart = openEvent != null
-                    ? openEvent.getTriggeredAt()
-                    : pending.filter(state -> state.getRuleVersion() == ruleVersion)
-                            .map(AlertRuleSystemState::getBreachStartedAt)
-                            .orElse(null);
+            AlertRuleSystemState state = systemStateRepo.findByRuleIdAndSystemKey(ruleId, systemKey)
+                    .orElseGet(() -> new AlertRuleSystemState(ruleId, systemKey));
+            Instant previousAnchor = state.getRuleVersion() == ruleVersion ? state.getBreachStartedAt() : null;
+            String activeFingerprint = openEvent == null ? null : openEvent.getFingerprint();
             AlertLifecycleStateMachine.State previous = new AlertLifecycleStateMachine.State(
-                    breachStart, openEvent != null,
-                    openEvent == null ? null : openEvent.getFingerprint());
+                    openEvent == null ? previousAnchor : openEvent.getTriggeredAt(),
+                    openEvent != null, activeFingerprint);
             AlertLifecycleStateMachine.Transition transition =
                     lifecycle.decide(rule, systemKey, evaluation, previous, now);
-
-            if (transition.action() == AlertLifecycleStateMachine.Action.HOLD) {
-                if (breachStart == null) {
-                    AlertRuleSystemState state = pending.orElseGet(() -> new AlertRuleSystemState(ruleId, systemKey));
-                    state.startBreach(ruleVersion, transition.state().breachStartedAt());
-                    systemStateRepo.save(state);
-                }
-            } else if (transition.action() != AlertLifecycleStateMachine.Action.NO_DATA) {
-                pending.ifPresent(systemStateRepo::delete);
-            }
 
             if (evaluation.hasFreshNumericEvidence()) {
                 representativeStatus = MetricDataStatus.FRESH;
@@ -267,17 +255,28 @@ public class AlertEngineService {
                 representativeStatus = evaluation.status();
             }
 
+            Instant breachAnchor = switch (transition.action()) {
+                case HOLD -> transition.state().breachStartedAt();
+                case NO_DATA -> previousAnchor;
+                default -> null;
+            };
             switch (transition.action()) {
                 case FIRE -> {
                     if (handleFiring(entity, rule, systemKey, evaluation, transition.fingerprint(), now)) {
                         counters[0]++;
+                        activeFingerprint = transition.fingerprint();
                     }
                 }
                 case RESOLVE -> {
                     counters[1] += handleRecovery(entity, openEvents, now);
+                    activeFingerprint = null;
                 }
                 case HOLD, NONE, NO_DATA -> { }
             }
+            MetricDataStatus status = evaluation.status() == null ? MetricDataStatus.UNAVAILABLE : evaluation.status();
+            Double freshValue = evaluation.hasFreshNumericEvidence() ? evaluation.value() : null;
+            state.recordEvaluation(ruleVersion, status, freshValue, now, breachAnchor, activeFingerprint);
+            systemStateRepo.save(state);
         }
 
         if (updateSharedRuleState) {
