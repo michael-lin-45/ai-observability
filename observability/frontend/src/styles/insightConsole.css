@@ -1381,6 +1381,23 @@
 .ix-console .ix-kpis--sampling .ix-kpi__state { color: #53687e; }
 .ix-chart-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
 .ix-chart-controls [aria-pressed="true"] { background: #e6effc; }
+.ix-trend-source {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  color: #435773;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.ix-trend-source::before {
+  content: '';
+  flex: 0 0 8px;
+  height: 8px;
+  border: 2px solid var(--ix-trend-color);
+  border-radius: 50%;
+}
 @container insight-workspace (max-width: 420px) {
   .ix-card__head:has(.ix-chart-controls) { flex-wrap: wrap; }
 }

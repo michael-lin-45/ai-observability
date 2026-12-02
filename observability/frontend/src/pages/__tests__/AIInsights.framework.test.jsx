@@ -297,6 +297,20 @@ describe('AI Insights framework-agnostic behavior', () => {
     expect(tooltip.valueFormatter(0)).toBe('0 Token');
   });
 
+  test('Token 趋势单模型显示完整系列名，多模型保留图例选择', () => {
+    const first = { metricId: 'RUN-011', system: 'mobile-bank-jiuwen-java',
+      model: 'qwen3.6-flash-2026-04-16', points: [{ at: '2026-10-03T05:05:00Z', value: 8 }] };
+    const props = { title: 'Token 用量趋势', labels: { 'RUN-011': '输入 Token' }, unit: ' Token', plotSinglePoint: true };
+    const { rerender } = render(<InsightTrend {...props} observations={[first]} />);
+    const seriesName = `${first.model} · ${first.system}`;
+    expect(screen.getByText(seriesName)).toBeVisible();
+    expect(mocks.captureChartOption.mock.lastCall[0].legend).toBeUndefined();
+
+    rerender(<InsightTrend {...props} observations={[first, { ...first, model: 'another-model' }]} />);
+    expect(screen.queryByText(seriesName)).not.toBeInTheDocument();
+    expect(mocks.captureChartOption.mock.lastCall[0].legend).toMatchObject({ type: 'scroll' });
+  });
+
   test('窄图例提供完整意图和真实用量，并支持键盘操作的图例按钮', () => {
     render(<InsightTokenDistribution rows={[
       { intent: 'WEALTH_INTERPRET', inputTokens: 16, outputTokens: 4 },

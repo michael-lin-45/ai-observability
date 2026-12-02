@@ -32,7 +32,7 @@ export function InsightTrend({ title, observations, labels, unit, testId, window
   const singleMetricLabel = keys.length === 1 && distinctLabel;
   const selectedSeries = available.filter(series => series.metricId === active);
   const singleObservation = selectedSeries.every(series => series.points.length === 1);
-  const showLegend = plotSinglePoint || selectedSeries.length > 1;
+  const showLegend = selectedSeries.length > 1;
   const pointTimes = selectedSeries.flatMap(series => series.points.map(point => Date.parse(point.at)));
   const firstPoint = Math.min(...pointTimes);
   const lastPoint = Math.max(...pointTimes);
@@ -95,9 +95,16 @@ export function InsightTrend({ title, observations, labels, unit, testId, window
             </div>;
           })}
         </div>
-      ) : <div role="img" aria-label={distinctLabel ? `${phrase(title)} · ${metricLabel}` : metricLabel}>
-        <EChart option={chart} style={{ height: 248 }} notMerge />
-      </div>}
+      ) : <>
+        {plotSinglePoint && !showLegend && chart.series[0].name && (
+          <div className="ix-trend-source" style={{ '--ix-trend-color': palette[0] }}>
+            {chart.series[0].name}
+          </div>
+        )}
+        <div role="img" aria-label={distinctLabel ? `${phrase(title)} · ${metricLabel}` : metricLabel}>
+          <EChart option={chart} style={{ height: 248 }} notMerge />
+        </div>
+      </>}
       {scoped && <p className="ix-chart-note">
         {phrase('采样范围 {0} 至 {1}。空白处暂无采样。', [formatBeijingTime(firstPoint), formatBeijingTime(lastPoint)])}
       </p>}
