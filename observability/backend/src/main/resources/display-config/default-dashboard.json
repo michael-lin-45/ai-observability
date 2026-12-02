@@ -140,14 +140,14 @@
         },
         {
           "id": "b-ttft",
-          "title": "Model TTFT(P95)",
+          "title": "Model TTFT (window average)",
           "color": null,
           "primary": {
             "expr": "RUN-004",
             "label": "",
             "alias": {
-              "zh-CN": "模型首TOKEN时延TTFT(P95)",
-              "en-US": "Model TTFT(P95)"
+              "zh-CN": "模型 TTFT（窗口均值）",
+              "en-US": "Model TTFT (window average)"
             }
           },
           "secondary": [
@@ -155,16 +155,16 @@
               "expr": "P50(RUN-004)",
               "label": "P50",
               "alias": {
-                "zh-CN": "P50",
-                "en-US": "P50"
+                "zh-CN": "末个有样本的 5 分钟桶 P50",
+                "en-US": "Latest sampled 5-min bucket P50"
               }
             },
             {
               "expr": "P99(RUN-004)",
               "label": "P99",
               "alias": {
-                "zh-CN": "P99",
-                "en-US": "P99"
+                "zh-CN": "末个有样本的 5 分钟桶 P99",
+                "en-US": "Latest sampled 5-min bucket P99"
               }
             }
           ],

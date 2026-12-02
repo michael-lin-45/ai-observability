@@ -5,6 +5,44 @@ import { DASHBOARD_ALIAS_METRICS } from './evaluateDashboard';
 import { slotName } from './displayConfigModel';
 import { displayDigits, normalizeDisplayUnit, toDisplayValue } from '../metric-monitor/metricMonitorModel';
 
+const LEGACY_TTFT_ALIASES = {
+  'zh-CN': '模型首TOKEN时延TTFT(P95)',
+  'en-US': 'Model TTFT(P95)',
+};
+const TTFT_WINDOW_ALIASES = {
+  'zh-CN': '模型 TTFT（窗口均值）',
+  'en-US': 'Model TTFT (window average)',
+};
+
+function hasExactAliases(aliases, chinese, english) {
+  return aliases != null && Object.keys(aliases).length === 2
+    && aliases['zh-CN'] === chinese && aliases['en-US'] === english;
+}
+
+// Compatibility for the shipped v84 card already saved in this form. Keep
+// the projection local so rendering cannot migrate a saved configuration.
+function isLegacyTtftCard(card) {
+  return card?.id === 'b-ttft' && card.title === LEGACY_TTFT_ALIASES['en-US']
+    && card.legacyNamingResolved == null && card.primary?.expr === 'RUN-004'
+    && card.primary.label === ''
+    && hasExactAliases(card.primary.alias, LEGACY_TTFT_ALIASES['zh-CN'], LEGACY_TTFT_ALIASES['en-US']);
+}
+
+export function dashboardAliasName(card, slot, catalog) {
+  const locale = getActiveLocale();
+  if (isLegacyTtftCard(card)) {
+    if (slot === card.primary) return TTFT_WINDOW_ALIASES[locale];
+    const percentile = slot?.label;
+    if (['P50', 'P99'].includes(percentile) && slot.expr === `${percentile}(RUN-004)`
+        && hasExactAliases(slot.alias, percentile, percentile)) {
+      return locale === 'en-US'
+        ? `Latest sampled 5-min bucket ${percentile}`
+        : `末个有样本的 5 分钟桶 ${percentile}`;
+    }
+  }
+  return slotName(slot, catalog, locale);
+}
+
 export function catalogDisplayName(expr, catalogEntries = []) {
   const catalog = catalogMap(catalogEntries);
   const names = resolveCatalogIds(expr)
@@ -35,7 +73,7 @@ export function presentDashboardCard(card, evaluated, catalogEntries = []) {
   const catalog = catalogMap(catalogEntries);
   const catalogTitle = catalogDisplayName(card?.primary?.expr, catalog);
   const originalTitle = usableLabel(card?.title, card?.primary?.expr) || catalogTitle;
-  const title = card?.primary?.alias ? slotName(card.primary, catalog, getActiveLocale()) : dashboardCardText(card, 'title', originalTitle);
+  const title = card?.primary?.alias ? dashboardAliasName(card, card.primary, catalog) : dashboardCardText(card, 'title', originalTitle);
   const primaryLabel = card?.primary?.alias ? '' : dashboardCardText(card, 'label', primaryLabelFor(card, originalTitle));
   const suppressed = isMissingNumberStatus(evaluated?.status);
   const primaryFormat = formatMetricValue(suppressed ? null : evaluated?.value, card?.primary?.expr, catalog);
@@ -45,7 +83,7 @@ export function presentDashboardCard(card, evaluated, catalogEntries = []) {
     const expr = specs[index]?.expr || '';
     const label = usableLabel(specs[index]?.label || item?.label, expr);
     const name = specs[index]?.alias
-      ? slotName(specs[index], catalog, getActiveLocale())
+      ? dashboardAliasName(card, specs[index], catalog)
       : dashboardCardText(card, 'label', label, expr) || catalogDisplayName(expr, catalog);
     const formatted = formatMetricValue(item?.value, expr, catalog);
     const valueText = formatted.text == null

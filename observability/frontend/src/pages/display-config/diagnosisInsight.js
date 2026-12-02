@@ -3,8 +3,7 @@ import { phrase } from '../../i18n/phrases';
 import { getActiveLocale } from '../../i18n/locale';
 import { dashboardZoneName, dashboardCardText } from '../../i18n/metricPresentation';
 import { DASHBOARD_ALIAS_METRICS, evaluateCard, isDashboardZoneVisible } from './evaluateDashboard';
-import { catalogDisplayName } from './dashboardPresentation';
-import { slotName } from './displayConfigModel';
+import { catalogDisplayName, dashboardAliasName } from './dashboardPresentation';
 import { displayDigits, normalizeDisplayUnit, toDisplayValue } from '../metric-monitor/metricMonitorModel';
 
 const WAITING = new Set(['WAITING_SOURCE', 'WAITING_EVALUATION', 'WAITING_EXTERNAL']);
@@ -114,7 +113,7 @@ export function collectCockpitScanItems(config, samples, catalog) {
         zone,
         card,
         expr: card.primary?.expr,
-        label: card.primary?.alias ? slotName(card.primary, catalog, getActiveLocale()) : diagnosisItemLabel(card, card.title, card.primary?.expr, catalog),
+        label: card.primary?.alias ? dashboardAliasName(card, card.primary, catalog) : diagnosisItemLabel(card, card.title, card.primary?.expr, catalog),
         value: evaluated?.value,
         statusHint: evaluated?.status,
         catalog,
@@ -124,7 +123,7 @@ export function collectCockpitScanItems(config, samples, catalog) {
           zone,
           card,
           expr: spec.expr,
-          label: spec.alias ? slotName(spec, catalog, getActiveLocale()) : diagnosisItemLabel(card, spec.label, spec.expr, catalog),
+          label: spec.alias ? dashboardAliasName(card, spec, catalog) : diagnosisItemLabel(card, spec.label, spec.expr, catalog),
           value: evaluated?.secondary?.[index]?.value,
           statusHint: evaluated?.secondary?.[index]?.status,
           catalog,
