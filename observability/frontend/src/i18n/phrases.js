@@ -230,6 +230,7 @@ const EN = {
   '聚焦有采样区间': 'Focus on sampled period',
   '按关联曝光统计': 'Counted by linked impression',
   '未进入下一阶段': 'Did not progress to next stage',
+  '{0}，{1}（{2}）': '{0}, {1} ({2})',
   '固定近 7 天': 'Fixed: last 7 days',
   '所选时段': 'Selected period',
   '请求级 · 转人工': 'Request-level · Human handoff',

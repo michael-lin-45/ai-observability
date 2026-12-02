@@ -216,30 +216,34 @@ function FunnelStageChart({ rows, base, selectedStage, selectStage, label, testI
 function StageDropChart({ rows, selectedStage, selectStage, title = '分阶段放弃率' }) {
   const stages = rows.slice(1).flatMap((row, index) => {
     const previous = rows[index].count;
-    return previous > 0 && row.count != null
-      ? [{ ...row, value: (previous - row.count) / previous * 100 }] : [];
+    if (!(previous > 0) || row.count == null) return [];
+    const dropped = previous - row.count;
+    return [{ ...row, previous, dropped, value: dropped / previous * 100 }];
   });
   if (!stages.length) return null;
-  const maximum = Math.max(...stages.map(stage => stage.value));
   const percent = value => formatMetricValue(value, '%', '%');
+  const sample = stage => `${formatMetricValue(stage.dropped)}/${formatMetricValue(stage.previous)}`;
+  const accessibleLabel = [phrase(title), ...stages.map(stage =>
+    phrase('{0}，{1}（{2}）', [phrase(stage.name), percent(stage.value), sample(stage)]))].join(' · ');
   const option = {
     animation: !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
-    grid: { top: 26, left: 48, right: 20, bottom: 38 },
+    grid: { top: 40, left: 48, right: 20, bottom: 38 },
     tooltip: { trigger: 'axis', renderMode: 'richText', axisPointer: { type: 'shadow' }, valueFormatter: percent },
     xAxis: { type: 'category', data: stages.map(stage => phrase(stage.name)), axisTick: { show: false },
       axisLabel: { interval: 0, hideOverlap: true, fontSize: 11 } },
     yAxis: { type: 'value', min: 0, max: 100, axisLabel: { formatter: '{value}%' },
       splitLine: { lineStyle: { color: '#e7ebf1' } } },
     series: [{ type: 'bar', name: phrase(title), barMaxWidth: 36,
-      label: { show: true, position: 'top', color: '#344054', formatter: item => percent(item.value) },
-      data: stages.map((stage, index) => ({ id: stage.key, value: stage.value, itemStyle: {
-        color: stage.value > 0 && stage.value === maximum ? '#ff4d4f' : ['#52c41a', '#faad14', '#13c2c2'][index],
+      label: { show: true, position: 'top', color: '#344054', fontSize: 11, lineHeight: 14,
+        formatter: item => `${percent(item.value)}\n${sample(stages[item.dataIndex])}` },
+      data: stages.map(stage => ({ id: stage.key, value: stage.value, itemStyle: {
+        color: stage.value > 0 ? funnelColors[4] : funnelColors[3],
         borderColor: '#6623a8', borderWidth: selectedStage === stage.key ? 2 : 0, borderRadius: [4, 4, 0, 0],
       } })),
     }],
   };
   return <Panel title={title}>
-    <div role="img" aria-label={phrase(title)} data-testid="insight-stage-drop-chart">
+    <div role="img" aria-label={accessibleLabel} data-testid="insight-stage-drop-chart">
       <EChart option={option} style={{ height: 248 }} notMerge onEvents={{ click: event => {
         const key = event.data?.id;
         if (key) selectStage(previous => previous === key ? null : key);
