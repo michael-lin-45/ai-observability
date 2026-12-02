@@ -202,8 +202,12 @@ function SatisfactionTab() {
   const trend = useMemo(() => normalizeTrend(sessionState.data?.trend), [sessionState.data]);
   const hasRatingsTrend = trend?.values?.some(Number.isFinite);
   const dailyCoverage = Array.isArray(sessionState.data?.trend) ? sessionState.data.trend
-    .filter(day => day?.date && Number.isFinite(day.total) && day.total > 0
-      && Number.isFinite(day.rated) && Number.isFinite(day.unrated) && day.rated + day.unrated === day.total) : [];
+    .filter(day => day?.date)
+    .map(({ date, total, rated, unrated }) => {
+      const valid = [total, rated, unrated].every(value => Number.isInteger(value) && value >= 0)
+        && rated + unrated === total;
+      return valid ? { date, total, rated, unrated } : { date, total: null, rated: null, unrated: null };
+    }) : [];
   const ratedTotal = ['satisfied', 'neutral', 'unsatisfied'].reduce(
     (sum, key) => sum + (Number(distribution[key]) || 0),
     0
@@ -310,7 +314,7 @@ function SatisfactionTab() {
                   <div className="ix-subhead">{phrase('满意率趋势（会话级 · 近 7 天）')}</div>
                   <SatTrendChart data={trend} />
                 </div>}
-                {!hasRatingsTrend && dailyCoverage.length > 0 && <div className="ix-chart-box">
+                {!hasRatingsTrend && dailyCoverage.some(day => day.total > 0) && <div className="ix-chart-box">
                   <div className="ix-subhead">{phrase('会话评价覆盖')}</div>
                   <SessionCoverageChart rows={dailyCoverage} />
                 </div>}
@@ -615,7 +619,8 @@ function SessionCoverageChart({ rows }) {
     tooltip: { trigger: 'axis', renderMode: 'richText', axisPointer: { type: 'shadow' } },
     legend: { top: 0 },
     grid: { left: 48, right: 18, top: 34, bottom: 28 },
-    xAxis: { type: 'category', data: rows.map(row => row.date), axisLabel: { hideOverlap: true } },
+    xAxis: { type: 'category', data: rows.map(row => row.date), axisLabel: { hideOverlap: true,
+      fontSize: 11, formatter: date => date.slice(5) } },
     yAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: '#e5edf4' } } },
     series: [{ name: phrase('已评'), type: 'bar', stack: 'sessions', data: rows.map(row => row.rated) },
       { name: phrase('未评'), type: 'bar', stack: 'sessions', data: rows.map(row => row.unrated) }],

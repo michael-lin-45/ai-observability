@@ -138,6 +138,26 @@ function lineOption() {
   );
 }
 
+test('会话评价覆盖保留零会话和缺少覆盖记录的日期', async () => {
+  setObsDisplayOptions({ showInsightDiagnostics: false });
+  renderSatisfaction({ session: {
+    ...SESSION_OK, sessionSamples: { rated: 0, unrated: 5, total: 5 },
+    distribution: { satisfied: 0, neutral: 0, unsatisfied: 0 },
+    trend: [
+      { date: '2026-09-14', rated: 0, unrated: 3, total: 3 },
+      { date: '2026-09-15', rated: 0, unrated: 0, total: 0 },
+      { date: '2026-09-16' },
+      { date: '2026-09-17', rated: 0, unrated: 2, total: 2 },
+    ],
+  } });
+
+  await waitFor(() => {
+    const coverage = chartSpy.options.find(option => option.series?.some(series => series.stack === 'sessions'));
+    expect(coverage.xAxis.data).toEqual(['2026-09-14', '2026-09-15', '2026-09-16', '2026-09-17']);
+    expect(coverage.series.map(series => series.data)).toEqual([[0, 0, null, 0], [3, 0, null, 2]]);
+  });
+});
+
 function renderSatisfaction({ slice, session = SESSION_OK } = {}) {
   const overview = overviewPayload(SNAP_ID);
   mocks.fetchInsightSnapshot.mockResolvedValue(overview);
