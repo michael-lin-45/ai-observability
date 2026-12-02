@@ -95,6 +95,9 @@ public class SessionEventIngestService {
     private final ObjectMapper objectMapper;
     private final SystemResolver systemResolver;
     private final MetricRejectionLedger rejectionLedger;
+    @org.springframework.beans.factory.annotation.Value("${observability.session.spring-product-receipt.enabled:false}")
+    private boolean springProductReceiptEnabled;
+
     private final TransactionTemplate transactionTemplate;
     private final com.observability.ingest.IngestMutationCoordinator coordinator;
     private final com.observability.ingest.SafeProjectionMasking projectionMasking =
@@ -246,7 +249,9 @@ public class SessionEventIngestService {
             }
         }
 
-        if (!CURRENT_SCHEMA_VERSION.equals(request.schemaVersion()) && !isInputSchema(request)) {
+        boolean springProductReceipt = springProductReceiptEnabled
+                && SpringProductSessionReceipt.VERSION.equals(request.schemaVersion());
+        if (!CURRENT_SCHEMA_VERSION.equals(request.schemaVersion()) && !isInputSchema(request) && !springProductReceipt) {
             quarantineUnsupportedSchema(request);
             log.warn(
                     "Session event quarantined: producer={}, eventId={}, schemaVersion={}",
@@ -328,9 +333,7 @@ public class SessionEventIngestService {
         var existingFacts = factRepository.findBySystemKeyAndProducerAndSessionIdOrderBySequenceNoAsc(
                 systemKey, request.producer(), request.sessionId());
         for (SessionFactEvent existing : existingFacts) {
-            if (request.turnId() != null && request.turnId().equals(existing.getTurnId())
-                    && (isInputSchema(request) || INPUT_SCHEMA_VERSION.equals(existing.getSchemaVersion()))
-                    && isSettlement(request.eventType()) && isSettlement(existing.getEventType())) {
+            if (request.turnId() != null && isSettlement(request.eventType()) && conflictsWithSettlement(request, existing)) {
                 return SessionEventIngestResult.eventConflict(request.eventId(), "INPUT_SETTLEMENT_CONFLICT");
             }
         }
@@ -387,6 +390,11 @@ public class SessionEventIngestService {
 
     private String validateCurrentContract(SessionEventIngestRequest request) {
         String eventType = normalize(request.eventType());
+        boolean springProductReceipt = SpringProductSessionReceipt.VERSION.equals(request.schemaVersion());
+        if (springProductReceipt) {
+            String receiptError = SpringProductSessionReceipt.validate(request);
+            if (receiptError != null) return receiptError;
+        }
         boolean hasAttempt = request.safeProjection().containsKey(SessionRequestAttempt.ID_FIELD);
         if (hasAttempt) {
             if (!SessionRequestAttempt.isSource(request.schemaVersion(), request.producer(), request.eventType())) {
@@ -456,7 +464,7 @@ public class SessionEventIngestService {
             if ("business_result".equals(entry.getKey())
                     || "business_result_state".equals(entry.getKey())
                     || "business_result_reason".equals(entry.getKey())) {
-                if (!isInputSchema(request)) return "SAFE_PROJECTION_FIELD_NOT_ALLOWED";
+                if (!isInputSchema(request) && !springProductReceipt) return "SAFE_PROJECTION_FIELD_NOT_ALLOWED";
                 try {
                     com.observability.ingest.BusinessResultProjectionValidator.validateEnvelope(
                             request.safeProjection());
@@ -472,7 +480,7 @@ public class SessionEventIngestService {
                 continue;
             }
             Object value = entry.getValue();
-            if (isInputSchema(request) && value instanceof Number number) {
+            if ((isInputSchema(request) || springProductReceipt) && value instanceof Number number) {
                 try { new java.math.BigDecimal(number.toString()); }
                 catch (NumberFormatException invalid) { return "SAFE_PROJECTION_VALUE_INVALID"; }
             }
@@ -493,6 +501,33 @@ public class SessionEventIngestService {
         return null;
     }
 
+    private boolean conflictsWithSettlement(SessionEventIngestRequest request, SessionFactEvent existing) {
+        if (!request.turnId().equals(existing.getTurnId()) || !isSettlement(existing.getEventType())) return false;
+
+        boolean incomingProduct = SpringProductSessionReceipt.VERSION.equals(request.schemaVersion());
+        boolean existingProduct = SpringProductSessionReceipt.VERSION.equals(existing.getSchemaVersion());
+        if (!incomingProduct && !existingProduct) {
+            return isInputSchema(request) || INPUT_SCHEMA_VERSION.equals(existing.getSchemaVersion());
+        }
+        if (incomingProduct == existingProduct) return true;
+
+        String legacyVersion = incomingProduct ? existing.getSchemaVersion() : request.schemaVersion();
+        String legacyType = incomingProduct ? existing.getEventType() : request.eventType();
+        if (!CURRENT_SCHEMA_VERSION.equals(legacyVersion)
+                || !SessionRequestAttempt.isSource(legacyVersion, request.producer(), legacyType)) return true;
+
+        Object incomingAttempt = request.safeProjection().get(SessionRequestAttempt.ID_FIELD);
+        try {
+            String existingAttempt = objectMapper.readTree(existing.getSafeProjectionJson())
+                    .path(SessionRequestAttempt.ID_FIELD).asText(null);
+            // Distinct legacy attempts retain their original meaning within the turn.
+            return !SessionRequestAttempt.validId(incomingAttempt) || !SessionRequestAttempt.validId(existingAttempt)
+                    || existingAttempt.equals(incomingAttempt);
+        } catch (JsonProcessingException invalidStoredProjection) {
+            return true;
+        }
+    }
+
     private static boolean isInputSchema(SessionEventIngestRequest request) {
         return INPUT_SCHEMA_VERSION.equals(request.schemaVersion());
     }
@@ -506,7 +541,8 @@ public class SessionEventIngestService {
         if (existing.isEmpty()) {
             throw new IllegalStateException("Session inbox has no corresponding fact");
         }
-        if (!isInputSchema(request) && !INPUT_SCHEMA_VERSION.equals(existing.get().getSchemaVersion())) {
+        if (CURRENT_SCHEMA_VERSION.equals(request.schemaVersion())
+                && CURRENT_SCHEMA_VERSION.equals(existing.get().getSchemaVersion())) {
             return SessionEventIngestResult.duplicate(request.eventId());
         }
         var canonicalizer = new SessionEnvelopeCanonicalizer(objectMapper);

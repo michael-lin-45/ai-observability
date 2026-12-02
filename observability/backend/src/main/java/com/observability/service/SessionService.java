@@ -7,6 +7,7 @@ import com.observability.repository.SessionRepository;
 import com.observability.repository.SessionTurnRepository;
 import com.observability.repository.SpanRepository;
 import com.observability.session.SessionRequestAttempt;
+import com.observability.session.SpringProductSessionReceipt;
 import com.observability.model.SpanEntity;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -353,10 +354,14 @@ public class SessionService {
         Map<String, String> reasons = new HashMap<>();
         Map<String, com.observability.session.SessionFactEvent> businessFacts = new HashMap<>();
         Map<String, Map<String, SessionRequestAttempt>> attemptsByTurn = new HashMap<>();
+        Map<String, com.observability.session.SessionFactEvent> springProductFacts = new HashMap<>();
         for (com.observability.session.SessionFactEvent fact : sessionFacts) {
             if (fact.getEventType() != null && Set.of("TURN_COMPLETED", "TURN_FAILED", "TURN_WAITING_USER").contains(fact.getEventType())
                     && fact.getTurnId() != null) {
                 businessFacts.putIfAbsent(fact.getTurnId(), fact);
+                if (SpringProductSessionReceipt.isSource(fact.getSchemaVersion(), fact.getProducer(), fact.getEventType())) {
+                    springProductFacts.putIfAbsent(fact.getTurnId(), fact);
+                }
                 SessionRequestAttempt attempt = SessionRequestAttempt.from(fact, readProjection(fact.getSafeProjectionJson()));
                 if (attempt != null) {
                     attemptsByTurn.computeIfAbsent(fact.getTurnId(), ignored -> new LinkedHashMap<>())
@@ -382,7 +387,9 @@ public class SessionService {
                         ? attempts.stream().mapToLong(SessionRequestAttempt::tokens).sum() : null);
             }
             if (reasons.containsKey(turn.getTurnId())) view.put("outcomeReason", reasons.get(turn.getTurnId()));
-            view.putAll(businessResultView(businessFacts.get(turn.getTurnId()), session.getSystemKey()));
+            var originalFact = businessFacts.get(turn.getTurnId());
+            var receiptFact = springProductFacts.getOrDefault(turn.getTurnId(), originalFact);
+            view.putAll(businessResultView(receiptFact, session.getSystemKey()));
             view.put("presentation", presentationView(businessFacts.get(turn.getTurnId())));
             turnVOs.add(view);
         }
@@ -403,7 +410,8 @@ public class SessionService {
         if (fact == null) return view;
         Map<String,Object> projection = readProjection(fact.getSafeProjectionJson());
         if (!projection.containsKey("business_result_state") && !projection.containsKey("business_result")) return view;
-        if (!"1.1".equals(fact.getSchemaVersion())) {
+        if (!"1.1".equals(fact.getSchemaVersion())
+                && !SpringProductSessionReceipt.isSource(fact.getSchemaVersion(), fact.getProducer(), fact.getEventType())) {
             view.put("businessResultState", "WAITING_SOURCE"); view.put("businessResultReason", "UNSUPPORTED_VERSION");
             return view;
         }

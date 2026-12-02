@@ -13,7 +13,8 @@ public record SessionRequestAttempt(String attemptId, String traceId, String sta
     private static final Pattern TRACE_ID = Pattern.compile("[0-9a-fA-F]{32}");
 
     static boolean isSource(String schema, String producer, String eventType) {
-        return "1.0".equals(schema) && "mobile-ai-bank-agent".equals(producer)
+        return SpringProductSessionReceipt.isSource(schema, producer, eventType)
+                || "1.0".equals(schema) && "mobile-ai-bank-agent".equals(producer)
                 && ("TURN_COMPLETED".equals(eventType) || "TURN_FAILED".equals(eventType));
     }
 

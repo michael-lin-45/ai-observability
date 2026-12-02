@@ -34,7 +34,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.show-sql=false",
         "logging.level.org.hibernate.SQL=OFF",
-        "spring.application.name=session-ingest-service-slice"
+        "spring.application.name=session-ingest-service-slice",
+        "observability.session.spring-product-receipt.enabled=true"
 })
 @Import({
         JacksonAutoConfiguration.class,
@@ -255,6 +256,108 @@ class SessionEventIngestServiceTest {
         assertThat(ingestService.ingest(requestAttempt("mobile-ai-bank-agent", "limits", "turn", 5, "TURN_COMPLETED",
                 SHARED_TRACE, Map.of("attempt_id", ATTEMPT_B, "attempt_tokens_measured", true))).reasonCode())
                 .isEqualTo("ATTEMPT_TOKEN_EVIDENCE_INVALID");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void governedSpringReceiptSurvivesEarlierAttemptAndProjectionRebuild() {
+        var sessionId = "governed-product-after-retry";
+        var failed = requestAttempt("mobile-ai-bank-agent", sessionId, "turn", 1, "TURN_FAILED", SHARED_TRACE,
+                Map.of("attempt_id", ATTEMPT_A, "attempt_tokens_measured", true, "tokens", 0));
+        var finalReceipt = productReceipt(sessionId, 2, ATTEMPT_B, "DOC-519066");
+        assertThat(ingestService.ingest(failed).outcome()).isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        assertThat(ingestService.ingest(finalReceipt).outcome()).isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        assertThat(ingestService.ingest(finalReceipt).outcome()).isEqualTo(SessionEventIngestOutcome.DUPLICATE);
+
+        var service = new SessionService(sessionRepository, turnRepository, spans, factRepository);
+        var scope = new SystemQueryScope(null, Set.of("mbank-demo"));
+        var warm = service.resolveSessionForRead(sessionId, null, null, scope).detail();
+        var turn = ((List<Map<String, Object>>) warm.get("turns")).get(0);
+        assertThat(turn).containsEntry("businessResultState", "AVAILABLE")
+                .containsEntry("traceId", SHARED_TRACE).containsEntry("recordedAttemptTokens", 12L);
+        assertThat(turn.get("attempts")).isEqualTo(List.of(
+                new SessionRequestAttempt(ATTEMPT_A, SHARED_TRACE, "failed", 0),
+                new SessionRequestAttempt(ATTEMPT_B, SHARED_TRACE, "completed", 12)));
+        var business = (Map<String, Object>) turn.get("businessResult");
+        var operations = (List<Map<String, Object>>) business.get("operations");
+        assertThat(operations).singleElement().satisfies(op ->
+                assertThat((Map<String, Object>) op.get("receipt"))
+                        .containsEntry("product_code", "519066").containsEntry("document_id", "DOC-519066"));
+
+        materializer.rebuild(SessionIdentity.of("mbank-demo", "mobile-ai-bank-agent", sessionId));
+        var rebuilt = service.resolveSessionForRead(sessionId, null, null, scope).detail();
+        assertThat(rebuilt.get("turns")).isEqualTo(warm.get("turns"));
+        assertThat(factRepository.findBySystemKeyAndProducerAndSessionIdOrderBySequenceNoAsc(
+                "mbank-demo", "mobile-ai-bank-agent", sessionId)).hasSize(2);
+        assertThat(inboxRepository.existsByProducerAndEventId(finalReceipt.producer(), finalReceipt.eventId())).isTrue();
+    }
+
+    @Test
+    void governedSpringReceiptKeepsOnlyOneFinalProductFactAndUnchangedReplay() {
+        var sessionId = "governed-product-immutable";
+        var first = productReceipt(sessionId, 1, ATTEMPT_B, "DOC-519066");
+        assertThat(ingestService.ingest(first).outcome()).isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        assertThat(ingestService.ingest(productReceipt(sessionId, 1, ATTEMPT_B, "DOC-OTHER")).reasonCode())
+                .isEqualTo("EVENT_CONTENT_CONFLICT");
+        assertThat(ingestService.ingest(productReceipt(sessionId, 2, ATTEMPT_A, "DOC-519066")).reasonCode())
+                .isEqualTo("INPUT_SETTLEMENT_CONFLICT");
+        var sameAttempt = requestAttempt(first.producer(), sessionId, "turn", 3, "TURN_COMPLETED", SHARED_TRACE,
+                Map.of("attempt_id", ATTEMPT_B, "tokens", 12));
+        assertThat(ingestService.ingest(sameAttempt).reasonCode()).isEqualTo("INPUT_SETTLEMENT_CONFLICT");
+        var otherAttempt = requestAttempt(first.producer(), sessionId, "turn", 3, "TURN_FAILED", SHARED_TRACE,
+                Map.of("attempt_id", ATTEMPT_A, "tokens", 12));
+        assertThat(ingestService.ingest(otherAttempt).outcome()).isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        assertThat(factRepository.findBySystemKeyAndProducerAndSessionIdOrderBySequenceNoAsc(
+                "mbank-demo", first.producer(), sessionId)).extracting(SessionFactEvent::getSchemaVersion)
+                .containsExactly("1.2", "1.0");
+    }
+
+    @Test
+    void governedSpringReceiptRequiresTheAttemptAndBusinessResult() {
+        var sample = productReceipt("governed-product-required-fields", 1, ATTEMPT_B, "DOC-519066");
+        var missingAttempt = new java.util.LinkedHashMap<>(sample.safeProjection());
+        missingAttempt.remove("attempt_id");
+        assertThat(ingestService.ingest(withProjection(sample, missingAttempt)).reasonCode())
+                .isEqualTo("ATTEMPT_ID_INVALID");
+        assertThat(ingestService.ingest(withProjection(sample, Map.of("attempt_id", ATTEMPT_B))).reasonCode())
+                .isEqualTo("SPRING_PRODUCT_RECEIPT_REQUIRED");
+        assertThat(factRepository.findBySystemKeyAndProducerAndSessionIdOrderBySequenceNoAsc(
+                "mbank-demo", sample.producer(), sample.sessionId())).isEmpty();
+    }
+
+    @Test
+    void governedSpringReceiptDisabledModeQuarantinesWithoutWritingFacts() {
+        org.springframework.test.util.ReflectionTestUtils.setField(ingestService, "springProductReceiptEnabled", false);
+        try {
+            var receipt = productReceipt("governed-product-disabled", 1, ATTEMPT_B, "DOC-519066");
+            assertThat(ingestService.ingest(receipt).outcome()).isEqualTo(SessionEventIngestOutcome.UNSUPPORTED_SCHEMA);
+            assertThat(factRepository.findBySystemKeyAndProducerAndSessionIdOrderBySequenceNoAsc(
+                    "mbank-demo", receipt.producer(), receipt.sessionId())).isEmpty();
+        } finally {
+            org.springframework.test.util.ReflectionTestUtils.setField(ingestService, "springProductReceiptEnabled", true);
+        }
+    }
+
+    private static SessionEventIngestRequest withProjection(SessionEventIngestRequest request, Map<String, Object> projection) {
+        return new SessionEventIngestRequest(request.schemaVersion(), request.eventId(), request.eventType(),
+                request.occurredAt(), request.producer(), request.sessionId(), request.turnId(), request.sequence(),
+                request.traceId(), request.graphRunId(), request.resumeOfGraphRunId(), request.graphId(),
+                request.status(), request.payloadRef(), projection);
+    }
+
+    private static SessionEventIngestRequest productReceipt(String sessionId, long sequence, String attempt, String document) {
+        Map<String, Object> operation = Map.of("operation_id", "product-explanation-operation",
+                "tool_call_id", "product-explanation-call", "attempt", 1, "tool_name", "shared_product_knowledge",
+                "outcome", "COMPLETED", "result_code", "COMPLETED", "code_source", "TOOL_STATUS",
+                "receipt_kind", "DEMO_PRODUCT_EXPLANATION_RESULT_V1", "receipt", Map.of(
+                        "product_code", "519066", "document_id", document, "source_version", "2026.11"));
+        var projection = Map.<String, Object>of("attempt_id", attempt, "tokens", 12, "business_result_state", "AVAILABLE",
+                "business_result", Map.of("schema_version", "1", "scope", "DEMO", "summary", "COMPLETED",
+                        "operations", List.of(operation)));
+        String eventId = String.format("%064x", (long) sessionId.hashCode() << 32 | sequence);
+        return new SessionEventIngestRequest("1.2", eventId, "TURN_COMPLETED",
+                Instant.parse("2026-08-25T03:21:45Z").plusSeconds(sequence), "mobile-ai-bank-agent", sessionId,
+                "turn", sequence, SHARED_TRACE, null, null, null, "COMPLETED", null, projection);
     }
 
     private SessionEventIngestRequest requestAttempt(String producer, String sessionId, String turnId, long sequence,
