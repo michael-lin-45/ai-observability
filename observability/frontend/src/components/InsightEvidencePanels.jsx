@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Table from 'antd/es/table';
 import EChart from './charts/EChart';
 import { Panel } from './insightPresentation';
@@ -198,6 +198,31 @@ export function InsightSlowSessions({ measurement, canReplay }) {
 
 const tokenPieColors = ['#1677ff', '#52c41a', '#722ed1', '#13c2c2', '#faad14', '#8c8c8c'];
 
+function TokenPieChart({ option, onLegendSelectionChange }) {
+  const [chart, setChart] = useState(null);
+  const observesSize = typeof ResizeObserver !== 'undefined';
+
+  useEffect(() => {
+    if (!observesSize || !chart) return undefined;
+    const host = chart.getDom();
+    const syncSize = () => {
+      if (chart.isDisposed()) return;
+      const { clientWidth: width, clientHeight: height } = host;
+      if (width > 0 && height > 0 && (chart.getWidth() !== width || chart.getHeight() !== height)) {
+        chart.resize({ width, height });
+      }
+    };
+    // The wrapper skips its first size notification, which can be the first real resize.
+    syncSize();
+    const observer = new ResizeObserver(syncSize);
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, [chart, observesSize]);
+
+  return <EChart option={option} style={{ height: 248 }} notMerge autoResize={!observesSize}
+    onChartReady={setChart} onEvents={{ legendselectchanged: onLegendSelectionChange }} />;
+}
+
 export function InsightTokenDistribution({ rows, sourceNote }) {
   const [selected, setSelected] = useState({});
   const fields = ['inputTokens', 'outputTokens'];
@@ -258,8 +283,8 @@ export function InsightTokenDistribution({ rows, sourceNote }) {
     extra={<strong className="ix-evidence-total">{formatMetricValue(total)}</strong>}>
     <div className="ix-token-pie-container">
       <div className="ix-token-pie" role="img" aria-label={phrase('已归属 Token 分布')}>
-        <EChart option={responsiveOption} style={{ height: 248 }} notMerge
-          onEvents={{ legendselectchanged: event => setSelected(event.selected) }} />
+        <TokenPieChart option={responsiveOption}
+          onLegendSelectionChange={event => setSelected(event.selected)} />
         {!hasSlices && <strong className="ix-token-pie__zero">0 Token</strong>}
       </div>
       {hasSlices && <div className="ix-token-pie-legend" role="group" aria-label={phrase('已归属 Token 分布')}>
