@@ -242,8 +242,12 @@ function AccuracyTab() {
           {!diagnostics && !pending && !error && !hasRealEvalSource &&
             <p className="ix-inline-status">{phrase('所选时段暂无已标注的准确率样本')}</p>}
           <InsightIntentEvidence rows={slice?.observations?.routes} agentRows={slice?.observations?.agentRoutes} />
-          <InsightTrend title="检索质量与评价观测" testId="insight-quality-trend"
-            observations={slice?.observations?.trend} unit="%" labels={{ 'QLT-011': '检索空结果占比', 'QLT-023': '回答评价覆盖率' }} />
+          <div className="ix-report-grid">
+            <InsightTrend title="检索空结果占比" testId="insight-quality-trend"
+              observations={slice?.observations?.trend} unit="%" labels={{ 'QLT-011': '检索空结果占比' }} />
+            <InsightTrend title="回答评价覆盖率" testId="insight-feedback-trend"
+              observations={slice?.observations?.trend} unit="%" labels={{ 'QLT-023': '回答评价覆盖率' }} />
+          </div>
           {(diagnostics || visibleKpis.length > 0 || visibleFeedbackRows.length > 0) &&
             <Panel title={diagnostics ? "代理信号（检索命中与用户反馈 · 不是准确率）" : "检索与反馈"}>
             <div className="ix-stack ix-stack--tight">

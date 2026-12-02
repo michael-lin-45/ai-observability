@@ -174,6 +174,20 @@ test('P2-5 不再调用旧漏斗接口（运行态全 0 空壳），只消费 v2
   expect(mocks.fetchConversionFunnel).not.toHaveBeenCalled();
 });
 
+test('页面访问用次数和占比概览，已识别访客保留在明细', async () => {
+  renderFunnel(SNAP_ID, coverageWithBus020(), { traffic: [
+    { system: 'bank-a', page: 'wealth', visits: 3, knownVisitors: 2 },
+    { system: 'bank-b', page: 'wealth', visits: 1, knownVisitors: null },
+    { system: 'bank-a', page: 'chat', visits: 1, knownVisitors: 1 },
+  ] });
+  await waitSettled('funnel-tab');
+  const traffic = screen.getByTestId('insight-traffic');
+  expect(within(traffic).getByText('共 5 次访问')).toBeInTheDocument();
+  expect(traffic.querySelector('.ix-evidence-count')).toHaveTextContent(/理财.*4.*80%/);
+  expect(traffic.querySelector('details')).not.toHaveAttribute('open');
+  expect(traffic.querySelector('thead th:last-child')).toHaveTextContent('可识别访客');
+});
+
 test('理财购买单独显示可信阶段、转化率和实际成交来源状态', async () => {
   setObsDisplayOptions({ showInsightDiagnostics: false });
   renderFunnel(SNAP_ID, coverageWithBus020(), {

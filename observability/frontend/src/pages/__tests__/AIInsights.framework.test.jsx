@@ -72,7 +72,7 @@ import { SystemScopeContext } from '../../context/SystemScopeContext';
 import { AuthContext } from '../../security/AuthContext';
 // eslint-disable-next-line import/first
 import { emit } from '../../utils/nav';
-import { InsightAgentComparison, InsightCallLedger, InsightTrend } from '../../components/InsightDataPanels';
+import { InsightAgentComparison, InsightCallLedger, InsightPerformanceRanking, InsightTrend } from '../../components/InsightDataPanels';
 import { InsightSlowSessions, InsightTokenDistribution } from '../../components/InsightEvidencePanels';
 
 const SNAP_ID = 'snap-framework-agnostic-2026-10-03';
@@ -297,6 +297,17 @@ describe('AI Insights framework-agnostic behavior', () => {
     expect(tooltip.valueFormatter(0)).toBe('0 Token');
   });
 
+  test('覆盖率趋势保留真实零值，纵轴使用完整百分比量程', () => {
+    render(<InsightTrend title="回答评价覆盖率" observations={[
+      { metricId: 'QLT-023', system: 'bank', points: [
+        { at: '2026-10-03T05:00:00Z', value: 0 }, { at: '2026-10-03T05:05:00Z', value: 0 },
+      ] },
+    ]} labels={{ 'QLT-023': '回答评价覆盖率' }} unit="%" />);
+    const { yAxis, series } = mocks.captureChartOption.mock.lastCall[0];
+    expect(yAxis).toMatchObject({ min: 0, max: 100, axisLabel: { formatter: '{value}%' } });
+    expect(series[0].data.map(point => point[1])).toEqual([0, 0]);
+  });
+
   test('Token 趋势单模型显示完整系列名，多模型保留图例选择', () => {
     const first = { metricId: 'RUN-011', system: 'mobile-bank-jiuwen-java',
       model: 'qwen3.6-flash-2026-04-16', points: [{ at: '2026-10-03T05:05:00Z', value: 8 }] };
@@ -356,6 +367,33 @@ describe('AI Insights framework-agnostic behavior', () => {
     expect(action.closest('td')).toHaveTextContent('7');
     fireEvent.click(action);
     expect(screen.getAllByRole('menuitem')).toHaveLength(2);
+  });
+
+  test('外部调用构成汇总同类记录，台账筛选保留完整分母', () => {
+    render(<InsightCallLedger rows={[
+      { system: 'bank', kind: 'RAG', name: 'retrieve', calls: 2 },
+      { system: 'bank', kind: 'RAG', name: 'rerank', calls: 1 },
+      { system: 'bank', kind: 'SKILL', name: 'confirm', calls: 1 },
+    ]} />);
+    const composition = within(screen.getByTestId('insight-call-mix'));
+    expect(composition.getAllByRole('listitem')[0]).toHaveTextContent(/知识检索（RAG）.*3.*75%/);
+    expect(composition.getAllByRole('listitem')[1]).toHaveTextContent(/技能（SKILL）.*1.*25%/);
+    fireEvent.click(screen.getByRole('button', { name: 'SKILL' }));
+    expect(screen.getByText('已记录调用 1 次')).toBeInTheDocument();
+    expect(screen.queryByRole('row', { name: /retrieve/ })).not.toBeInTheDocument();
+    expect(composition.getAllByRole('listitem')).toHaveLength(2);
+  });
+
+  test('模型时延排行按 P95 排序并保留同名模型的系统区分', () => {
+    render(<InsightPerformanceRanking dimension="llm" rows={[
+      { model: 'bank-a/model', latencyP95: 200, latencySampleCount: 9 },
+      { model: 'bank-b/model', latencyP95: 600, latencySampleCount: 2 },
+      { model: 'bank-a/unobserved', latencyP95: null, latencySampleCount: 0 },
+    ]} />);
+    const ranking = within(screen.getByTestId('insight-perf-ranking'));
+    expect(ranking.getAllByRole('listitem')).toHaveLength(2);
+    expect(ranking.getAllByRole('listitem')[0]).toHaveTextContent('bank-b/model');
+    expect(ranking.getAllByRole('listitem')[0]).toHaveTextContent('2 个时延样本');
   });
 
   test('调用台账保留未记录的结果并显示实际时延样本数', () => {

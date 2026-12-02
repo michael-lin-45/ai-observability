@@ -6,7 +6,7 @@ import Empty from 'antd/es/empty';
 import Spin from 'antd/es/spin';
 import { useInsightSnapshot } from '../context/InsightSnapshotContext';
 import useInsightPerformance from '../hooks/useInsightPerformance';
-import { InsightTokenDistribution } from '../components/InsightEvidencePanels';
+import { InsightComposition, InsightTokenDistribution } from '../components/InsightEvidencePanels';
 import { InsightIntentUsage, InsightTrend } from '../components/InsightDataPanels';
 import InsightPerformanceTable from '../components/InsightPerformanceTable';
 import useInsightTabSlice from '../hooks/useInsightTabSlice';
@@ -265,6 +265,12 @@ function TokenCostTab() {
                   <strong>{formatMetricValue(modelTotals[key])}</strong>
                 </div>)}
             </div>
+            {modelTotals.totalTokens === modelTotals.inputTokens + modelTotals.outputTokens && (
+              <InsightComposition title="输入与输出占比" testId="insight-token-direction-mix" showCounts={false} parts={[
+                { label: '输入 Token', value: modelTotals.inputTokens, color: '#3975b7' },
+                { label: '输出 Token', value: modelTotals.outputTokens, color: '#16877f' },
+              ]} />
+            )}
             <p className="ix-chart-note">{phrase('按模型调用记录累计')}</p>
           </Panel>}
           {allStale && !error && <Alert

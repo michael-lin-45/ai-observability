@@ -156,6 +156,9 @@ test('会话评价覆盖保留零会话和缺少覆盖记录的日期', async ()
     expect(coverage.xAxis.data).toEqual(['2026-09-14', '2026-09-15', '2026-09-16', '2026-09-17']);
     expect(coverage.series.map(series => series.data)).toEqual([[0, 0, null, 0], [3, 0, null, 2]]);
   });
+  expect(screen.getByTestId('insight-rating-distribution')).toHaveTextContent('0%');
+  expect(screen.getByTestId('insight-rating-distribution')).toHaveAccessibleName('会话评价覆盖 · 已评价 0 / 5');
+  expect(screen.getByTestId('satisfaction-answer-table').closest('details')).not.toHaveAttribute('open');
 });
 
 function renderSatisfaction({ slice, session = SESSION_OK } = {}) {

@@ -17,6 +17,7 @@ import { InsightSliceKpiCard, InsightWaitingCard } from '../components/InsightSl
 import InsightSliceReadiness from '../components/InsightSliceReadiness';
 import InsightReferenceSection from '../components/InsightReferenceSection';
 import InsightModelPerformance from '../components/InsightModelPerformance';
+import { InsightPerformanceRanking } from '../components/InsightDataPanels';
 import { sliceColumns } from '../components/InsightSliceTable';
 import { Panel } from '../components/insightPresentation';
 import { useI18n } from '../i18n/I18nProvider';
@@ -267,6 +268,7 @@ function AgentPerfTab({ selectedDimension, selectedModelFilter, onDimensionChang
                 snapshotWindow={slice?.window}
               />
             )}
+            <InsightPerformanceRanking rows={visiblePerformance.rows} dimension={dimension} />
             {(!diagnostics || performance.rows.length > 0) &&
               <InsightPerformanceTable response={visiblePerformance} dimension={dimension} />}
             {diagnostics && (

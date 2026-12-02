@@ -23,12 +23,33 @@ const displayIntent = code => phrase(toIntentLabel(code));
 const displayPage = page => phrase(({ chat: '聊天', wealth: '理财', transfer: '转账', bills: '账单' })[page] || page);
 
 function NamedCounts({ items, unit, displayName = name => name }) {
-  const maximum = Math.max(...items.map(item => item.value));
+  const total = items.reduce((sum, item) => sum + item.value, 0);
   return <div className="ix-stage-list">{items.map(item => <div className="ix-evidence-count" key={item.name}>
     <span title={displayName(item.name)}>{displayName(item.name)}</span>
-    <meter min={0} max={maximum || 1} value={item.value} aria-label={displayName(item.name)} />
+    <meter max={total || 1} value={item.value} aria-hidden="true" />
     <strong>{formatMetricValue(item.value, undefined, unit)}</strong>
+    <small>{formatMetricValue(total ? item.value / total : null, undefined, '%')}</small>
   </div>)}</div>;
+}
+
+export function InsightComposition({ title, parts, testId, showCounts = true }) {
+  if (!parts.every(({ value }) => Number.isFinite(value) && value >= 0)) return null;
+  const total = parts.reduce((sum, { value }) => sum + value, 0);
+  if (!(total > 0)) return null;
+  return <section className="ix-composition" data-testid={testId} aria-label={phrase(title)}>
+    <h3>{phrase(title)}</h3>
+    <div className="ix-composition__track" aria-hidden="true">
+      {parts.filter(({ value }) => value > 0).map(({ label, value, color }) =>
+        <span key={label} style={{ flexGrow: value, backgroundColor: color }} />)}
+    </div>
+    <ul className="ix-composition__legend">
+      {parts.map(({ label, value, color }) => <li key={label}>
+        <i aria-hidden="true" style={{ backgroundColor: color }} /><span>{phrase(label)}</span>
+        {showCounts && <strong>{formatMetricValue(value)}</strong>}
+        <span>{formatMetricValue(value / total, undefined, '%')}</span>
+      </li>)}
+    </ul>
+  </section>;
 }
 
 export function InsightTrafficEvidence({ rows }) {
@@ -37,20 +58,22 @@ export function InsightTrafficEvidence({ rows }) {
   const pages = new Map();
   for (const row of rows) pages.set(row.page, (pages.get(row.page) || 0) + row.visits);
   const ranked = [...pages].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
-  return <div className="ix-report-grid" data-testid="insight-traffic">
-    <Panel title="页面访问分布" extra={<span className="ix-evidence-total">{phrase('共 {0} 次访问', [formatMetricValue(total)])}</span>}>
-      <NamedCounts items={ranked.slice(0, 10)} unit="次" displayName={displayPage} />
-    </Panel>
-    <Panel title="页面访问明细">
+  const displayed = ranked.slice(0, DISTRIBUTION_LIMIT);
+  if (ranked.length > DISTRIBUTION_LIMIT) displayed.push({ name: '其他页面', value: ranked.slice(DISTRIBUTION_LIMIT).reduce((sum, row) => sum + row.value, 0) });
+  return <Panel title="页面访问分布" testId="insight-traffic"
+    extra={<span className="ix-evidence-total">{phrase('共 {0} 次访问', [formatMetricValue(total)])}</span>}>
+    <NamedCounts items={displayed} unit="次" displayName={displayPage} />
+    <details className="ix-business-details">
+      <summary>{phrase('页面访问明细')}</summary>
       <EvidenceTable rows={rows} rowKey={row => JSON.stringify([row.system, row.page])} columns={[
         { title: '页面', dataIndex: 'page', render: displayPage }, { title: '系统', dataIndex: 'system' },
         numberColumn('访问次数', 'visits'), numberColumn('可识别访客', 'knownVisitors'),
       ]} />
-    </Panel>
-  </div>;
+    </details>
+  </Panel>;
 }
 
-const INTENT_CHART_LIMIT = 8;
+const DISTRIBUTION_LIMIT = 8;
 const routeAgentKey = row => JSON.stringify([row.system, row.agent]);
 
 export function InsightIntentEvidence({ rows, agentRows }) {
@@ -76,9 +99,9 @@ export function InsightIntentEvidence({ rows, agentRows }) {
   const ranking = [...counts].map(([key, value]) => ({ key, value, label: displayIntent(key) }))
     .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label));
   const total = ranking.reduce((sum, intent) => sum + intent.value, 0);
-  const shown = ranking.slice(0, INTENT_CHART_LIMIT);
-  if (ranking.length > INTENT_CHART_LIMIT) {
-    shown.push({ label: phrase('其他意图'), value: ranking.slice(INTENT_CHART_LIMIT).reduce((sum, intent) => sum + intent.value, 0) });
+  const shown = ranking.slice(0, DISTRIBUTION_LIMIT);
+  if (ranking.length > DISTRIBUTION_LIMIT) {
+    shown.push({ label: phrase('其他意图'), value: ranking.slice(DISTRIBUTION_LIMIT).reduce((sum, intent) => sum + intent.value, 0) });
   }
   const columns = [
     { title: '意图', dataIndex: 'intent', render: (intent, row) => <>
@@ -131,19 +154,33 @@ export function InsightIntentEvidence({ rows, agentRows }) {
 export function InsightSlowSessions({ measurement, canReplay }) {
   if (!measurement?.samples) return null;
   const rows = measurement.rows || [];
+  const keyOf = row => JSON.stringify([row.system, row.producer, row.sessionId]);
+  const replay = row => canReplay && row.producer && row.sessionId
+    ? <button type="button" className="ix-link-button" onClick={() => openSessionReplay(row.sessionId, { systemKey: row.system, producer: row.producer })}>
+      {phrase('查看会话')}</button> : null;
+  const table = <EvidenceTable rows={rows} width={425} rowKey={keyOf}
+    columns={[{ title: '开始时间', dataIndex: 'startedAt', render: formatBeijingTime, width: 110 },
+      { title: '系统', dataIndex: 'system' }, numberColumn('耗时', 'durationMs', ' ms'), numberColumn('轮次', 'turns'),
+      ...(canReplay ? [{ title: '会话', key: 'replay', width: 83, render: (_, row) => replay(row) }] : []),
+    ]} />;
   return <Panel title="会话耗时" testId="insight-slow-sessions" extra={
     <span className="ix-evidence-total">{phrase('P90 样本 {0} 个会话', [formatMetricValue(measurement.samples)])}</span>
   }>
     <div className="ix-latency-lead"><span>P90</span><strong>{formatMetricValue(measurement.p90Ms, undefined, ' ms')}</strong></div>
-    {rows.length > 0 ? <>
+    {rows.length > 3 ? <>
+      <ol className="ix-slow-preview">
+        {rows.slice(0, 3).map(row => <li key={keyOf(row)}>
+          <div>{formatBeijingTime(row.startedAt)}<small className="ix-source-name">{row.system}</small></div>
+          <div><strong>{formatMetricValue(row.durationMs, undefined, ' ms')}</strong>{replay(row)}</div>
+        </li>)}
+      </ol>
+      <details className="ix-business-details">
+        <summary>{phrase('查看 {0} 条慢会话', [formatMetricValue(rows.length)])}</summary>
+        {table}
+      </details>
+    </> : rows.length > 0 ? <>
       <div className="ix-subhead">{phrase('较慢的会话 · 显示 {0} 条', [formatMetricValue(rows.length)])}</div>
-      <EvidenceTable rows={rows} width={425} rowKey={row => JSON.stringify([row.system, row.producer, row.sessionId])}
-        columns={[{ title: '开始时间', dataIndex: 'startedAt', render: formatBeijingTime, width: 110 },
-          { title: '系统', dataIndex: 'system' }, numberColumn('耗时', 'durationMs', ' ms'), numberColumn('轮次', 'turns'),
-          ...(canReplay ? [{ title:'会话', key:'replay', width: 83, render: (_, row) => row.producer && row.sessionId
-            ? <button type="button" className="ix-link-button" onClick={() => openSessionReplay(row.sessionId, { systemKey:row.system, producer:row.producer })}>
-              {phrase('查看会话')}</button> : null }] : []),
-        ]} />
+      {table}
     </> : <p className="ix-chart-note">{phrase('所选时段暂无慢会话明细')}</p>}
   </Panel>;
 }

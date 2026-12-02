@@ -15,6 +15,7 @@ import InsightSliceTable, { sliceColumns } from '../components/InsightSliceTable
 import { InsightSliceKpiCard } from '../components/InsightSliceCard';
 import { Panel } from '../components/insightPresentation';
 import { Mono } from '../components/insightSliceAtoms';
+import { formatMetricValue } from '../services/insightAdapters';
 import { observationRow } from '../services/insightObservations';
 import { fetchSatisfaction } from '../api/client';
 import { openSessionReplay } from '../utils/nav';
@@ -399,12 +400,15 @@ function SatisfactionTab() {
                 </div>
               )}
 
-              <InsightSliceTable
-                testId="satisfaction-answer-table"
-                rows={feedbackRows}
-                columns={sliceColumns(FEEDBACK_COLUMN)}
-                emptyText="本窗无回答级反馈行"
-              />
+              <details className="ix-business-details" open={diagnostics || undefined}>
+                <summary>{phrase('回答反馈明细')}</summary>
+                <InsightSliceTable
+                  testId="satisfaction-answer-table"
+                  rows={feedbackRows}
+                  columns={sliceColumns(FEEDBACK_COLUMN)}
+                  emptyText="本窗无回答级反馈行"
+                />
+              </details>
             </div>
           </Panel>
 
@@ -687,6 +691,7 @@ function SessionRatingChart({ distribution, samples }) {
   if (!hasRatings && !hasCoverage) return <div className="ix-muted-empty">{phrase('暂无已评样本')}</div>;
 
   const title = phrase(hasRatings ? '会话评分分布' : '会话评价覆盖');
+  const coverageLabel = !hasRatings && phrase('已评价 {0} / {1}', [samples.rated, samples.total]);
   const items = hasRatings ? knownRatings : [
     { name: phrase('已评'), value: samples.rated, color: ratingColors.satisfied },
     { name: phrase('未评'), value: samples.unrated, color: '#c7d2e2' },
@@ -699,11 +704,11 @@ function SessionRatingChart({ distribution, samples }) {
       label: { show: false }, labelLine: { show: false }, itemStyle: { borderColor: '#fff', borderWidth: 2 },
       data: items.map(({ name, value }) => ({ name, value })) }],
   };
-  return <figure className="ix-rating-ring" data-testid="insight-rating-distribution" aria-label={title}>
+  return <figure className="ix-rating-ring" data-testid="insight-rating-distribution" aria-label={[title, coverageLabel].filter(Boolean).join(' · ')}>
     <ReactEChartsCore option={option} style={{ height: 200 }} notMerge />
     <div className="ix-rating-ring__value" aria-hidden="true">
-      <strong>{(hasRatings ? rated : samples.total).toLocaleString()}</strong>
-      <span>{hasRatings ? phrase('已评') : phrase('已评价 {0} / {1}', [samples.rated, samples.total])}</span>
+      <strong>{hasRatings ? formatMetricValue(rated) : formatMetricValue(samples.rated / samples.total, undefined, '%')}</strong>
+      <span>{hasRatings ? phrase('已评') : coverageLabel}</span>
     </div>
     <figcaption>{title}</figcaption>
   </figure>;

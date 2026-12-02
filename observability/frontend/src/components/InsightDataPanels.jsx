@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Table from 'antd/es/table';
 import Dropdown from 'antd/es/dropdown';
 import EChart from './charts/EChart';
+import { InsightComposition } from './InsightEvidencePanels';
 import { Panel } from './insightPresentation';
 import { toIntentLabel } from '../services/confusionStats';
 import { formatMetricValue } from '../services/insightAdapters';
@@ -53,8 +54,9 @@ export function InsightTrend({ title, observations, labels, unit, testId, window
       min: rangeStart === rangeEnd ? rangeStart - 150000 : rangeStart,
       max: rangeStart === rangeEnd ? rangeEnd + 150000 : rangeEnd, axisLabel: { hideOverlap: true, fontSize: 11,
         formatter: value => formatBeijingTime(value).slice(rangeEnd - rangeStart > 43200000 ? 5 : 11, 16) } },
-    yAxis: { type: 'value', name: unit === ' Token' ? undefined : unit?.trim(), nameGap: 8, min: 0,
-      axisLabel: { fontSize: 11 },
+    yAxis: { type: 'value', name: unit === ' Token' || unit === '%' ? undefined : unit?.trim(), nameGap: 8, min: 0,
+      max: unit === '%' ? 100 : undefined,
+      axisLabel: { fontSize: 11, formatter: unit === '%' ? '{value}%' : undefined },
       minInterval: unit === ' Token' ? 1 : undefined,
       splitLine: { lineStyle: { color: '#e5edf4', type: 'dashed' } } },
     series: selectedSeries.map((series, index) => {
@@ -101,7 +103,7 @@ export function InsightTrend({ title, observations, labels, unit, testId, window
             {chart.series[0].name}
           </div>
         )}
-        <div role="img" aria-label={distinctLabel ? `${phrase(title)} · ${metricLabel}` : metricLabel}>
+        <div className="ix-trend-canvas" role="img" aria-label={distinctLabel ? `${phrase(title)} · ${metricLabel}` : metricLabel}>
           <EChart option={chart} style={{ height: 248 }} notMerge />
         </div>
       </>}
@@ -131,6 +133,10 @@ export function InsightIntentUsage({ rows }) {
 }
 
 const callKinds = ['all', 'RAG', 'TOOL', 'SKILL', 'MCP'];
+const callKindStyles = {
+  RAG: { label: '知识检索（RAG）', color: '#347bc4' }, TOOL: { label: '工具函数（TOOL）', color: '#16828a' },
+  SKILL: { label: '技能（SKILL）', color: '#7437b5' }, MCP: { label: '连接工具（MCP）', color: '#b36b04' },
+};
 
 function unrecordedOutcomes({ calls, outcomes }) {
   if (!Number.isInteger(calls) || !Number.isInteger(outcomes) || outcomes < 0 || outcomes > calls) return null;
@@ -189,9 +195,18 @@ export function InsightCallLedger({ rows, failureTraces = [], callType, onCallTy
     ) },
   ];
   const count = displayed.reduce((sum, row) => sum + row.calls, 0);
+  const kindCounts = new Map();
+  for (const row of rows) {
+    if (Number.isFinite(row.calls) && row.calls > 0 && Object.hasOwn(callKindStyles, row.kind)) {
+      kindCounts.set(row.kind, (kindCounts.get(row.kind) || 0) + row.calls);
+    }
+  }
+  const callMix = [...kindCounts].map(([kind, value]) => ({ ...callKindStyles[kind], value }))
+    .sort((a, b) => b.value - a.value);
   return <Panel title="调用明细" testId="insight-call-ledger" extra={
     <span className="ix-chart-note">{phrase('已记录调用 {0} 次', [formatMetricValue(count)])}</span>
   }>
+    <InsightComposition title="全部调用类型分布" parts={callMix} testId="insight-call-mix" />
     <div className="ix-segments" role="group" aria-label={phrase('调用类型')}>
       {callKinds.map(kind => <button key={kind} type="button" aria-pressed={selected === kind}
         onClick={() => (onCallTypeChange || setLocalType)(kind)}>{kind === 'all' ? phrase('全部') : kind}</button>)}
@@ -448,13 +463,43 @@ export function InsightDemoReceipts({ rows }) {
   </Panel>;
 }
 
-export function InsightAgentComparison({ rows }) {
-  const observed = (rows || []).filter(row => Number.isFinite(row.latencyP95))
+function rankedLatencyRows(rows, group) {
+  return (rows || []).filter(row => row[group] && Number.isFinite(row.latencyP95))
     .sort((a, b) => b.latencyP95 - a.latencyP95).slice(0, 8);
+}
+
+function LatencyBars({ rows, group }) {
+  const names = rows.map(row => row[group].slice(row[group].indexOf('/') + 1));
+  const labels = new Set(names).size === names.length ? names : rows.map(row => row[group]);
+  return <ol className="ix-agent-ranking">
+    {rows.map((row, index) => <li key={row[group]}>
+      <span title={row[group]}>{labels[index]}</span>
+      <meter max={rows[0].latencyP95 || 1} value={row.latencyP95} aria-hidden="true" />
+      <div className="ix-p95-value">
+        <strong>{formatMetricValue(row.latencyP95, undefined, ' ms')}</strong>
+        {Number.isInteger(row.latencySampleCount) && <small className="ix-source-name">
+          {phrase('{0} 个时延样本', [formatMetricValue(row.latencySampleCount)])}
+        </small>}
+      </div>
+    </li>)}
+  </ol>;
+}
+
+export function InsightPerformanceRanking({ rows, dimension }) {
+  const group = dimension === 'agent' ? 'agent' : 'model';
+  const ranked = rankedLatencyRows(rows, group);
+  if (ranked.length < 2) return null;
+  const title = phrase(dimension === 'agent' ? 'Agent P95 耗时' : '模型 P95 耗时');
+  return <section className="ix-perf-ranking" data-testid="insight-perf-ranking" aria-label={title}>
+    <h3>{title} <small>{phrase('约 95% 的样本耗时在该值以内')}</small></h3>
+    <LatencyBars rows={ranked} group={group} />
+  </section>;
+}
+
+export function InsightAgentComparison({ rows }) {
+  const observed = rankedLatencyRows(rows, 'agent');
   if (!observed.length) return null;
   const paired = observed.filter(row => Number.isFinite(row.errorRate) && row.latencySampleCount === row.calls);
-  const names = observed.map(row => row.agent.slice(row.agent.indexOf('/') + 1));
-  const axisNames = new Set(names).size === names.length ? names : observed.map(row => row.agent);
   const option = {
     color: palette,
     animation: false,
@@ -467,18 +512,7 @@ export function InsightAgentComparison({ rows }) {
     })) }],
   };
   return <Panel title="Agent P95 耗时" testId="insight-agent-comparison">
-    <ol className="ix-agent-ranking">
-      {observed.map((row, index) => <li key={row.agent}>
-        <span>{axisNames[index]}</span>
-        <meter max={observed[0].latencyP95 || 1} value={row.latencyP95} aria-label={axisNames[index]} />
-        <div className="ix-p95-value">
-          <strong>{formatMetricValue(row.latencyP95, undefined, ' ms')}</strong>
-          {Number.isInteger(row.latencySampleCount) && <small className="ix-source-name">
-            {phrase('{0} 个时延样本', [formatMetricValue(row.latencySampleCount)])}
-          </small>}
-        </div>
-      </li>)}
-    </ol>
+    <LatencyBars rows={observed} group="agent" />
     {paired.length > 1 && <details className="ix-detail-disclosure">
       <summary>{phrase('Agent P95 耗时与错误率')} · {phrase('{0} 个 Agent', [paired.length])}</summary>
       <EChart option={option} style={{ height: 228 }} notMerge />
