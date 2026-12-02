@@ -211,12 +211,13 @@ function SatisfactionTab() {
         && rated + unrated === total;
       return valid ? { date, total, rated, unrated } : { date, total: null, rated: null, unrated: null };
     }) : [];
-  const ratedTotal = ['satisfied', 'neutral', 'unsatisfied'].reduce(
-    (sum, key) => sum + (Number(distribution[key]) || 0),
-    0
-  );
-  const shareOf = (key) =>
-    ratedTotal > 0 ? ((Number(distribution[key]) || 0) / ratedTotal) * 100 : null;
+  const ratingCounts = Object.keys(ratingColors).map(key => distribution[key]);
+  const distributionTotal = ratingCounts.every(value => Number.isInteger(value) && value >= 0)
+    ? ratingCounts.reduce((sum, value) => sum + value, 0) : null;
+  const ratedTotal = samples?.rated == null || samples.rated === distributionTotal ? distributionTotal : null;
+  const hasKnownRatings = ratingCounts.some(value => Number.isInteger(value) && value > 0);
+  const incompleteRatings = ratedTotal == null && (hasKnownRatings || samples?.rated > 0);
+  const shareOf = key => ratedTotal > 0 ? distribution[key] / ratedTotal * 100 : null;
 
   return (
     <div
@@ -311,7 +312,7 @@ function SatisfactionTab() {
 
               <div className="ix-report-grid ix-rating-charts">
                 <div className="ix-chart-box ix-rating-overview">
-                  <SessionRatingChart distribution={distribution} samples={samples} />
+                  <SessionRatingChart distribution={distribution} samples={samples} ratedTotal={ratedTotal} />
                 </div>
                 {(diagnostics || hasRatingsTrend) && <div className="ix-chart-box">
                   <div className="ix-subhead">{phrase('满意率趋势（会话级 · 近 7 天）')}</div>
@@ -322,7 +323,7 @@ function SatisfactionTab() {
                   <SessionCoverageChart rows={dailyCoverage} />
                 </div>}
               </div>
-              {(diagnostics || ratedTotal > 0) ? <div className="ix-bars">
+              {(diagnostics || hasKnownRatings) && <div className="ix-bars">
                 <SatisfactionStat
                   count={distribution.satisfied ?? null}
                   share={shareOf('satisfied')}
@@ -341,7 +342,11 @@ function SatisfactionTab() {
                   label="不满意"
                   color={ratingColors.unsatisfied}
                 />
-              </div> : !sessionState.loading && !sessionState.error && (
+              </div>}
+              {!sessionState.loading && !sessionState.error && incompleteRatings && (
+                <p className="ix-inline-status">{phrase('评分分布数据不完整，暂不计算占比')}</p>
+              )}
+              {!diagnostics && !sessionState.loading && !sessionState.error && !hasKnownRatings && !incompleteRatings && (
                 <p className="ix-inline-status">{phrase('暂无已评样本')}</p>
               )}
 
@@ -598,23 +603,20 @@ function normalizeTrend(trend) {
  *   设计 39 §10.7.3 已把这条写成纪律。
  */
 function SatisfactionStat({ count, share, label, color }) {
-  const diagnostics = useObsDisplayOption('showInsightDiagnostics');
-  const hasCount = count != null && isFinite(Number(count));
-  const hasShare = share != null && isFinite(Number(share));
-  const percent = hasCount && hasShare ? Math.round(Number(share)) : 0;
+  const hasCount = Number.isInteger(count) && count >= 0;
+  const percent = hasCount && Number.isFinite(share) ? Math.round(share) : null;
   return (
     <div className={hasCount ? 'ix-bar' : 'ix-bar ix-bar--muted'}>
       <div className="ix-bar__top">
         <span className="ix-bar__label">{phrase(label)}</span>
         <span className="ix-bar__count">{hasCount ? count : '—'}</span>
       </div>
-      <div className="ix-bar__track">
-        <div className="ix-bar__fill" style={{ '--ix-accent': color, width: `${percent}%` }} />
-      </div>
-      {/* 分母必须与占比同时可见：只说 60% 而不说「占已评」会被当成占全部会话 */}
-      <div className="ix-bar__foot">
-        {hasCount && hasShare ? phrase('占已评 {0}%', [percent]) : diagnostics ? phrase('占比不可计算（未返回已评分母）') : phrase('暂无已评样本')}
-      </div>
+      {percent != null && <>
+        <div className="ix-bar__track">
+          <div className="ix-bar__fill" style={{ '--ix-accent': color, width: `${percent}%` }} />
+        </div>
+        <div className="ix-bar__foot">{phrase('占已评 {0}%', [percent])}</div>
+      </>}
     </div>
   );
 }
@@ -676,15 +678,13 @@ function SatTrendChart({ data }) {
   return <ReactEChartsCore option={option} style={{ height: 200 }} notMerge lazyUpdate />;
 }
 
-function SessionRatingChart({ distribution, samples }) {
+function SessionRatingChart({ distribution, samples, ratedTotal }) {
   const knownRatings = [
     { name: phrase('满意'), value: distribution.satisfied, color: ratingColors.satisfied },
     { name: phrase('一般'), value: distribution.neutral, color: ratingColors.neutral },
     { name: phrase('不满意'), value: distribution.unsatisfied, color: ratingColors.unsatisfied },
   ];
-  const validRatings = knownRatings.every(({ value }) => Number.isFinite(value) && value >= 0);
-  const rated = validRatings && knownRatings.reduce((sum, item) => sum + item.value, 0);
-  const hasRatings = rated > 0 && (samples?.rated == null || samples.rated === rated);
+  const hasRatings = ratedTotal > 0;
   const hasCoverage = samples?.total > 0 && samples?.rated >= 0 && samples?.unrated >= 0
     && Number.isFinite(samples.rated) && Number.isFinite(samples.unrated)
     && samples.rated + samples.unrated === samples.total;
@@ -707,7 +707,7 @@ function SessionRatingChart({ distribution, samples }) {
   return <figure className="ix-rating-ring" data-testid="insight-rating-distribution" aria-label={[title, coverageLabel].filter(Boolean).join(' · ')}>
     <ReactEChartsCore option={option} style={{ height: 200 }} notMerge />
     <div className="ix-rating-ring__value" aria-hidden="true">
-      <strong>{hasRatings ? formatMetricValue(rated) : formatMetricValue(samples.rated / samples.total, undefined, '%')}</strong>
+      <strong>{hasRatings ? formatMetricValue(ratedTotal) : formatMetricValue(samples.rated / samples.total, undefined, '%')}</strong>
       <span>{hasRatings ? phrase('已评') : coverageLabel}</span>
     </div>
     <figcaption>{title}</figcaption>

@@ -161,6 +161,20 @@ test('会话评价覆盖保留零会话和缺少覆盖记录的日期', async ()
   expect(screen.getByTestId('satisfaction-answer-table').closest('details')).not.toHaveAttribute('open');
 });
 
+test.each([
+  { satisfied: 3 },
+  { satisfied: 3, neutral: 1, unsatisfied: 0 },
+])('评分档缺失或合计对不上已评样本时不展示占比 %o', async distribution => {
+  setObsDisplayOptions({ showInsightDiagnostics: false });
+  const { container } = renderSatisfaction({ session: { ...SESSION_OK, distribution } });
+  expect(await screen.findByText('评分分布数据不完整，暂不计算占比')).toBeInTheDocument();
+  expect(screen.getByTestId('insight-rating-distribution')).toHaveAccessibleName('会话评价覆盖 · 已评价 5 / 22');
+  const counts = container.querySelector('.ix-bars');
+  expect(counts).toHaveTextContent(/满意.*3/);
+  expect(counts).not.toHaveTextContent('占已评');
+  expect(counts.querySelector('.ix-bar__fill')).toBeNull();
+});
+
 function renderSatisfaction({ slice, session = SESSION_OK } = {}) {
   const overview = overviewPayload(SNAP_ID);
   mocks.fetchInsightSnapshot.mockResolvedValue(overview);

@@ -366,6 +366,7 @@ const EN = {
   '未归属智能体': 'Unattributed to an agent',
   '已归属智能体 {0} / {1} 轮': '{0} of {1} turns attributed to an agent',
   '暂无智能体归属数据': 'Agent attribution is unavailable for this period',
+  '评分分布数据不完整，暂不计算占比': 'Rating distribution is incomplete. Shares are unavailable.',
   '全部调用类型分布': 'All calls by type',
   '知识检索（RAG）': 'Knowledge retrieval (RAG)',
   '工具函数（TOOL）': 'Tool functions (TOOL)',
