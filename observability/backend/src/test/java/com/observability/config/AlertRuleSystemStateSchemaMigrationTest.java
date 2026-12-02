@@ -51,4 +51,53 @@ class AlertRuleSystemStateSchemaMigrationTest {
             }
         }
     }
+
+    @Test
+    void startupSchemaBackfillsOnlyManagedAutoTiersAndLeavesVersionAttributionUnknown() throws Exception {
+        try (var connection = DriverManager.getConnection(
+                "jdbc:h2:mem:alert_tier_migration;MODE=MySQL;DATABASE_TO_LOWER=TRUE", "sa", "");
+             var statement = connection.createStatement()) {
+            statement.execute("""
+                    CREATE TABLE alert_rules (
+                        id BIGINT PRIMARY KEY,
+                        rule_name VARCHAR(128) NOT NULL,
+                        severity VARCHAR(16),
+                        source VARCHAR(32),
+                        sync_mode VARCHAR(16),
+                        rule_version INT,
+                        threshold DOUBLE,
+                        breach_started_at TIMESTAMP(9)
+                    );
+                    """);
+            statement.execute("""
+                    INSERT INTO alert_rules (id, rule_name, severity, source, sync_mode, rule_version, threshold, breach_started_at)
+                    VALUES
+                       (1, 'legacy warning', 'WARNING', 'CATALOG_SYNC', 'AUTO', 7, 0.05, TIMESTAMP '2026-12-02 05:06:07.123456789'),
+                       (2, 'legacy critical', 'CRITICAL', 'CATALOG_SYNC', 'AUTO', 7, 0.08, TIMESTAMP '2026-12-02 05:06:07.123456789'),
+                       (3, 'legacy locked', 'WARNING', 'CATALOG_SYNC', 'LOCKED', 7, 0.06, TIMESTAMP '2026-12-02 05:06:07.123456789'),
+                       (4, 'legacy custom', 'CRITICAL', 'CUSTOM', 'AUTO', 7, 0.07, TIMESTAMP '2026-12-02 05:06:07.123456789');
+                    """);
+            ScriptUtils.executeSqlScript(connection, new ClassPathResource("schema.sql"));
+            ScriptUtils.executeSqlScript(connection, new ClassPathResource("schema.sql"));
+
+            try (var rows = statement.executeQuery("""
+                    SELECT id, threshold_tier, catalog_version, rule_version, threshold, breach_started_at
+                    FROM alert_rules ORDER BY id
+                    """)) {
+                String[] tiers = {"WARNING", "RISK", null, null};
+                double[] thresholds = {0.05, 0.08, 0.06, 0.07};
+                for (int index = 0; index < tiers.length; index++) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getLong("id")).isEqualTo(index + 1L);
+                    assertThat(rows.getString("threshold_tier")).isEqualTo(tiers[index]);
+                    assertThat(rows.getString("catalog_version")).isNull();
+                    assertThat(rows.getInt("rule_version")).isEqualTo(7);
+                    assertThat(rows.getDouble("threshold")).isEqualTo(thresholds[index]);
+                    assertThat(rows.getObject("breach_started_at", LocalDateTime.class))
+                            .isEqualTo(LocalDateTime.parse("2026-12-02T05:06:07.123456789"));
+                }
+                assertThat(rows.next()).isFalse();
+            }
+        }
+    }
 }

@@ -9,6 +9,7 @@ import com.observability.metrics.MetricDataStatus;
 import com.observability.metrics.MetricInstrument;
 import com.observability.metrics.MetricObservation;
 import com.observability.metrics.SqlMetricQueryAdapter;
+import com.observability.metrics.catalog.CatalogRevisionConflictException;
 import com.observability.metrics.catalog.MetricCatalogDocument;
 import com.observability.metrics.catalog.MetricCatalogStore;
 import com.observability.metrics.catalog.MetricDictionaryService;
@@ -28,7 +29,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.autoconfigure.web.servlet.MockMvcPrint;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -46,6 +49,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -69,7 +77,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
                 "observability.metrics.cache.enabled=false",
                 "spring.task.scheduling.enabled=false"
         })
-@AutoConfigureMockMvc
+@AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 @org.springframework.context.annotation.Import(com.observability.support.MockMvcWithoutNonBlockingTransport.class)
 class AlertCatalogSyncIntegrationTest {
 
@@ -98,6 +106,7 @@ class AlertCatalogSyncIntegrationTest {
     @Autowired private BackendMetricCatalog catalog;
     @Autowired private MetricCatalogStore catalogStore;
     @Autowired private MetricDictionaryService dictionary;
+    @Autowired private JdbcTemplate jdbc;
     @MockitoSpyBean private AlertCatalogSyncService alertCatalogSync;
     @Autowired private com.observability.ingest.ObsSystemRepository systemRepository;
     @Autowired private com.observability.repository.SecurityAuditEventRepository securityAuditEventRepository;
@@ -371,6 +380,158 @@ class AlertCatalogSyncIntegrationTest {
         assertThat(alertRuleRepository.findById(managed.getId()).orElseThrow().getEnabled()).isFalse();
         assertThat(alertEventRepository.findById(event.getId()).orElseThrow().getResolveReason())
                 .isEqualTo(AlertEvent.ResolveReason.SLO_DISABLED);
+    }
+
+    @Test
+    @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
+    void concurrentPublicationAppliesTheSameEditedDraftOnlyOnce() throws Exception {
+        String metricId = "QLT-011";
+        alertCatalogSync.syncFromCatalog();
+        AlertRule before = alertRuleRepository.findByCatalogMetricId(metricId).get(0);
+        assertThat(before.getThreshold()).isEqualTo(0.08);
+        updateDraftThreshold(metricId, "riskThreshold", "6%");
+        var originalActive = catalogStore.activeVersion();
+        var submittedDraft = catalogStore.draftVersion();
+        int originalVersionCount = catalogStore.listVersions().size();
+
+        CountDownLatch ruleWriteFlushed = new CountDownLatch(1);
+        CountDownLatch allowCommit = new CountDownLatch(1);
+        CountDownLatch contendersStarted = new CountDownLatch(2);
+        AlertCatalogSyncService syncTarget = AopTestUtils.getUltimateTargetObject(alertCatalogSync);
+        doAnswer(invocation -> {
+            var result = invocation.callRealMethod();
+            alertRuleRepository.flush();
+            ruleWriteFlushed.countDown();
+            assertThat(allowCommit.await(20, TimeUnit.SECONDS)).isTrue();
+            return result;
+        }).when(syncTarget).syncPublication(any());
+
+        var workers = Executors.newFixedThreadPool(3);
+        try {
+            var first = workers.submit(() -> dictionary.publishDraft("submitted draft", submittedDraft.revision()));
+            assertThat(ruleWriteFlushed.await(20, TimeUnit.SECONDS)).isTrue();
+
+            var second = workers.submit(() -> {
+                contendersStarted.countDown();
+                return dictionary.publishDraft("duplicate submission", submittedDraft.revision());
+            });
+            var preview = workers.submit(() -> {
+                contendersStarted.countDown();
+                return alertCatalogSync.previewFromCatalog();
+            });
+
+            assertThat(contendersStarted.await(10, TimeUnit.SECONDS)).isTrue();
+            assertThatThrownBy(() -> preview.get(250, TimeUnit.MILLISECONDS))
+                    .isInstanceOf(TimeoutException.class);
+            assertThat(catalogStore.activeVersion()).isEqualTo(originalActive);
+            assertThat(catalog.catalogEnvelope().catalogVersion()).isEqualTo(originalActive.versionCode());
+            assertThat(alertRuleRepository.findById(before.getId()).orElseThrow().getThreshold()).isEqualTo(0.08);
+
+            allowCommit.countDown();
+            var publishResult = first.get(20, TimeUnit.SECONDS);
+            var concurrentPreview = preview.get(20, TimeUnit.SECONDS);
+            assertThatThrownBy(() -> second.get(20, TimeUnit.SECONDS))
+                    .isInstanceOf(ExecutionException.class)
+                    .hasCauseInstanceOf(CatalogRevisionConflictException.class);
+
+            var active = catalogStore.activeVersion();
+            assertThat(active.id()).isEqualTo(submittedDraft.id());
+            assertThat(active.versionCode()).isEqualTo(publishResult.active().versionCode());
+            assertThat(active.changeSummary()).isEqualTo("submitted draft");
+            assertThat(catalogStore.draftVersion().baseVersionId()).isEqualTo(active.id());
+            assertThat(catalogStore.listVersions()).hasSize(originalVersionCount + 1);
+            assertThat(catalog.catalogEnvelope().contentSha256()).isEqualTo(active.contentSha256());
+            assertThat(publishResult.alertSync().catalogVersion()).isEqualTo(active.versionCode());
+            assertThat(publishResult.alertSync().items()).containsExactly(
+                    new AlertCatalogSyncService.SyncChange(
+                            metricId, before.getId(), AlertCatalogSyncService.SyncChange.Action.UPDATE));
+            assertThat(concurrentPreview.catalogVersion()).isEqualTo(active.versionCode());
+            assertThat(concurrentPreview.items()).isEmpty();
+
+            assertThat(alertRuleRepository.findByCatalogMetricId(metricId)).singleElement().satisfies(rule -> {
+                assertThat(rule.getId()).isEqualTo(before.getId());
+                assertThat(rule.getThreshold()).isEqualTo(0.06);
+                assertThat(rule.getCatalogVersion()).isEqualTo(active.versionCode());
+                assertThat(rule.getThresholdTier()).isEqualTo(AlertRule.ThresholdTier.RISK);
+                assertThat(rule.getVersion()).isEqualTo(before.getVersion() + 1);
+            });
+        } finally {
+            allowCommit.countDown();
+            workers.shutdown();
+            try {
+                assertThat(workers.awaitTermination(25, TimeUnit.SECONDS)).isTrue();
+            } finally {
+                workers.shutdownNow();
+                reset(syncTarget);
+            }
+        }
+    }
+
+    private void updateDraftThreshold(String metricId, String field, String value) {
+        MetricCatalogDocument current = dictionary.getDraft(metricId);
+        Map<String, Object> payload = new LinkedHashMap<>(current.payload());
+        payload.put(field, value);
+        dictionary.updateDraft(metricId, new MetricCatalogDocument(
+                current.metricId(), current.dimension(), current.subDimension(), current.dataSource(),
+                current.implementationMethod(), current.collection(), current.businessPriority(),
+                current.implementationPriority(), current.implementationStatus(), current.displayName(), payload),
+                catalogStore.draftVersion().revision());
+    }
+
+    @Test
+    @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
+    void riskOnlyPublicationSynchronizesTheRuleAndPersistsItsCatalogVersion() throws Exception {
+        String metricId = "QLT-011";
+        alertCatalogSync.syncFromCatalog();
+        AlertRule before = alertRuleRepository.findByCatalogMetricId(metricId).get(0);
+        assertThat(before.getThreshold()).isEqualTo(0.08);
+        assertThat(before.getThresholdTier()).isEqualTo(AlertRule.ThresholdTier.RISK);
+        assertThat(before.getSeverity()).isEqualTo("CRITICAL");
+        assertThat(dictionary.getDraft(metricId).payload())
+                .containsEntry("targetStatus", "ACTIVE")
+                .containsEntry("warningThreshold", "5%")
+                .containsEntry("riskThreshold", "8%");
+
+        updateDraftThreshold(metricId, "riskThreshold", "5%");
+        MockHttpSession admin = login(createUser("SUPER_ADMIN"), password);
+        CsrfToken adminCsrf = csrf(admin);
+        var response = mockMvc.perform(post("/api/v1/metric-dictionary/publish").session(admin)
+                        .cookie(adminCsrf.cookie()).header(adminCsrf.header(), adminCsrf.token())
+                        .contentType("application/json")
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "revision", catalogStore.draftVersion().revision(), "changeSummary", "risk only"))))
+                .andExpect(status().isOk()).andReturn();
+        var active = catalogStore.activeVersion();
+        var result = objectMapper.readTree(response.getResponse().getContentAsString()).path("data");
+        assertThat(result.path("alertSync").path("catalogVersion").asText()).isEqualTo(active.versionCode());
+        assertThat(result.path("alertSync").path("updated").asInt()).isOne();
+        assertThat(catalog.catalogEnvelope().contentSha256()).isEqualTo(active.contentSha256());
+
+        AlertRule after = alertRuleRepository.findById(before.getId()).orElseThrow();
+        assertThat(after.getThreshold()).isEqualTo(0.05);
+        assertThat(after.getVersion()).isEqualTo(before.getVersion() + 1);
+        assertThat(jdbc.queryForObject("SELECT catalog_version FROM alert_rules WHERE id = ?",
+                String.class, before.getId())).isEqualTo(active.versionCode());
+        var readback = mockMvc.perform(get("/api/v1/alerts/rules/" + after.getId()).session(admin))
+                .andExpect(status().isOk()).andReturn();
+        var dto = objectMapper.readTree(readback.getResponse().getContentAsString()).path("data");
+        assertThat(dto.path("threshold").asDouble()).isEqualTo(0.05);
+        assertThat(dto.path("severity").asText()).isEqualTo("CRITICAL");
+        assertThat(dto.path("thresholdTier").asText()).isEqualTo("RISK");
+        assertThat(dto.path("catalogVersion").asText()).isEqualTo(active.versionCode());
+
+        Instant pending = Instant.parse("2026-12-02T05:06:07Z");
+        after.setBreachStartedAt(pending);
+        alertRuleRepository.saveAndFlush(after);
+        updateDraftThreshold(metricId, "warningThreshold", "4%");
+        var metadataPublication = dictionary.publishDraft("only the other tier changed", catalogStore.draftVersion().revision());
+        assertThat(metadataPublication.alertSync().updatedCount()).isZero();
+        assertThat(alertRuleRepository.findById(before.getId()).orElseThrow()).satisfies(rule -> {
+            assertThat(rule.getThreshold()).isEqualTo(0.05);
+            assertThat(rule.getVersion()).isEqualTo(after.getVersion());
+            assertThat(rule.getBreachStartedAt()).isEqualTo(pending);
+            assertThat(rule.getCatalogVersion()).isEqualTo(metadataPublication.active().versionCode());
+        });
     }
 
     private void registerSystem(String systemKey, String profile) {

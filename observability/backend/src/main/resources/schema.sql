@@ -471,6 +471,17 @@ ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS source VARCHAR(32) DEFAULT 'CUS
 ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS catalog_metric_id VARCHAR(32);
 ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS sync_mode VARCHAR(16) NOT NULL DEFAULT 'AUTO';
 ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS catalog_operator_at_lock VARCHAR(16);
+ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS threshold_tier VARCHAR(16);
+ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS catalog_version VARCHAR(64);
+
+-- The legacy managed rule severity identifies the tier previously used by evaluation.
+-- Its historical dictionary version is unknown until the row is synchronized.
+UPDATE alert_rules
+SET threshold_tier = CASE UPPER(severity) WHEN 'CRITICAL' THEN 'RISK' ELSE 'WARNING' END
+WHERE UPPER(source) = 'CATALOG_SYNC'
+  AND sync_mode = 'AUTO'
+  AND threshold_tier IS NULL
+  AND UPPER(severity) IN ('WARNING', 'CRITICAL');
 
 ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS notified_channels VARCHAR(128);
 ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS notify_result VARCHAR(64);

@@ -317,13 +317,12 @@ public class AlertEngineService {
 
     private boolean resolveThresholdAndOperator(AlertRule entity, String metricId, Instant now,
                                                 boolean updateSharedRuleState) {
-        if (entity.usesLockedThreshold()) {
-            return entity.getThreshold() != null && entity.getOperator() != null && !entity.getOperator().isBlank();
+        boolean hasComparison = entity.getThreshold() != null
+                && entity.getOperator() != null && !entity.getOperator().isBlank();
+        if (entity.usesLockedThreshold() || AlertCatalogSyncService.hasSynchronizedCatalogVersion(entity)) {
+            return hasComparison;
         }
-        if (AlertCatalogSyncService.SOURCE_CUSTOM.equalsIgnoreCase(entity.getSource())
-                && entity.getThreshold() != null
-                && entity.getOperator() != null
-                && !entity.getOperator().isBlank()) {
+        if (AlertCatalogSyncService.SOURCE_CUSTOM.equalsIgnoreCase(entity.getSource()) && hasComparison) {
             return true;
         }
         CatalogAlertThresholds.Bound bound = CatalogAlertThresholds.bind(
@@ -335,10 +334,7 @@ public class AlertEngineService {
             }
             return true;
         }
-        if (AlertCatalogSyncService.SOURCE_CATALOG_SYNC.equalsIgnoreCase(entity.getSource())
-                && entity.getThreshold() != null
-                && entity.getOperator() != null
-                && !entity.getOperator().isBlank()) {
+        if (AlertCatalogSyncService.SOURCE_CATALOG_SYNC.equalsIgnoreCase(entity.getSource()) && hasComparison) {
             return true;
         }
         if (updateSharedRuleState) {

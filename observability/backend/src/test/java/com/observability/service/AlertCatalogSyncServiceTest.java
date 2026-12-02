@@ -1,5 +1,7 @@
 package com.observability.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.observability.metrics.BackendMetricCatalog;
 import com.observability.metrics.MetricThresholdEvaluator;
 import com.observability.model.AlertEvent;
@@ -58,6 +60,8 @@ class AlertCatalogSyncServiceTest {
         assertThat(rules).allSatisfy(rule -> {
             assertThat(rule.getSource()).isEqualTo(AlertCatalogSyncService.SOURCE_CATALOG_SYNC);
             assertThat(rule.getCatalogMetricId()).isEqualTo(rule.getMetricId());
+            assertThat(rule.getCatalogVersion()).isEqualTo(first.catalogVersion());
+            assertThat(rule.getThresholdTier()).isNotNull();
         });
 
         // ↓越低越好 uses >, ↑越高越好 uses <
@@ -66,16 +70,17 @@ class AlertCatalogSyncServiceTest {
                 .findFirst()
                 .orElseThrow();
         assertThat(run003.getOperator()).isEqualTo(">");
-        assertThat(run003.getThreshold()).isEqualTo(5000.0);
+        assertThat(run003.getThreshold()).isEqualTo(10000.0);
         assertThat(run003.getAggregation()).isEqualTo("P95");
-        assertThat(run003.getSeverity()).isEqualTo("WARNING");
+        assertThat(run003.getSeverity()).isEqualTo("CRITICAL");
+        assertThat(run003.getThresholdTier()).isEqualTo(AlertRule.ThresholdTier.RISK);
 
         AlertRule agt002 = rules.stream()
                 .filter(r -> "AGT-002".equals(r.getCatalogMetricId()))
                 .findFirst()
                 .orElseThrow();
         assertThat(agt002.getOperator()).isEqualTo("<");
-        assertThat(agt002.getThreshold()).isEqualTo(0.97);
+        assertThat(agt002.getThreshold()).isEqualTo(0.95);
 
         // WAITING_EXTERNAL (GOV-008 / QLT-020), observation-only (BUS-018 / REL-016), and target-range (RUN-017) must be excluded
         assertThat(rules).extracting(AlertRule::getMetricId)
@@ -120,6 +125,8 @@ class AlertCatalogSyncServiceTest {
                 .build());
         assertThat(edited.getSource()).isEqualTo(AlertCatalogSyncService.SOURCE_CUSTOM);
         assertThat(edited.getCatalogMetricId()).isEqualTo("RUN-001");
+        assertThat(edited.getThresholdTier()).isNull();
+        assertThat(edited.getCatalogVersion()).isNull();
 
         // Next sync skips the manually overridden RUN-001 rule without overwriting or duplicating it
         AlertCatalogSyncService.SyncResult resync = syncService.syncFromCatalog();
@@ -190,6 +197,66 @@ class AlertCatalogSyncServiceTest {
     }
 
     @Test
+    void warningOnlyRuleRetainsItsTierAndRiskRuleWaitsForItsOwnThreshold() throws Exception {
+        var complete = catalog.listCatalog().stream().filter(item -> item.metricId().equals("QLT-011"))
+                .findFirst().orElseThrow();
+        ObjectMapper mapper = new ObjectMapper();
+        ObjectNode changed = mapper.valueToTree(complete);
+        changed.put("riskThreshold", "");
+        var warningOnly = mapper.treeToValue(changed, BackendMetricCatalog.MetricCatalogEntry.class);
+
+        syncService.syncPublication(new BackendMetricCatalog.MetricCatalogEnvelope("warning-only", "", "", List.of(warningOnly)));
+        AlertRule warning = ruleRepository.findByCatalogMetricId("QLT-011").get(0);
+        assertThat(alertService.getRule(warning.getId())).satisfies(rule -> {
+            assertThat(rule.getThresholdTier()).isEqualTo(AlertRule.ThresholdTier.WARNING);
+            assertThat(rule.getThreshold()).isEqualTo(0.05);
+            assertThat(rule.getSeverity()).isEqualTo("WARNING");
+        });
+        int warningVersion = warning.getVersion();
+        warning.setSeverity("warning");
+        warning.setAggregation("last_value");
+        warning.setOperator("GT");
+        ruleRepository.saveAndFlush(warning);
+
+        AlertRule risk = ruleRepository.saveAndFlush(AlertRule.builder()
+                .ruleName(warning.getRuleName()).metricName(warning.getMetricName())
+                .metricId("QLT-011").catalogMetricId("QLT-011").source(AlertCatalogSyncService.SOURCE_CATALOG_SYNC)
+                .thresholdTier(AlertRule.ThresholdTier.RISK).catalogVersion("prior-full")
+                .threshold(0.08).operator(">").severity("CRITICAL").build());
+        long eventId = eventRepository.saveAndFlush(AlertEvent.builder()
+                .ruleId(risk.getId()).systemKey("mbank-demo").status("FIRING").build()).getId();
+        var withoutRisk = syncService.syncPublication(new BackendMetricCatalog.MetricCatalogEnvelope(
+                "warning-only-next", "", "", List.of(warningOnly)));
+        assertThat(withoutRisk.deactivatedCount()).isOne();
+        entityManager.clear();
+        AlertRule disabled = ruleRepository.findById(risk.getId()).orElseThrow();
+        assertThat(disabled.getEnabled()).isFalse();
+        assertThat(disabled.getThreshold()).isEqualTo(0.08);
+        assertThat(disabled.getThresholdTier()).isEqualTo(AlertRule.ThresholdTier.RISK);
+        assertThat(disabled.getCatalogVersion()).isEqualTo("warning-only-next");
+        assertThat(disabled.getVersion()).isEqualTo(2);
+        assertThat(eventRepository.findById(eventId).orElseThrow().getResolveReason())
+                .isEqualTo(AlertEvent.ResolveReason.SLO_DISABLED);
+
+        syncService.syncPublication(new BackendMetricCatalog.MetricCatalogEnvelope("restored", "", "", List.of(complete)));
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(ruleRepository.findById(warning.getId()).orElseThrow()).satisfies(rule -> {
+            assertThat(rule.getVersion()).isEqualTo(warningVersion);
+            assertThat(rule.getThreshold()).isEqualTo(0.05);
+            assertThat(rule.getThresholdTier()).isEqualTo(AlertRule.ThresholdTier.WARNING);
+            assertThat(rule.getCatalogVersion()).isEqualTo("restored");
+        });
+        assertThat(ruleRepository.findById(risk.getId()).orElseThrow()).satisfies(rule -> {
+            assertThat(rule.getEnabled()).isTrue();
+            assertThat(rule.getThreshold()).isEqualTo(0.08);
+            assertThat(rule.getThresholdTier()).isEqualTo(AlertRule.ThresholdTier.RISK);
+            assertThat(rule.getVersion()).isEqualTo(3);
+            assertThat(rule.getCatalogVersion()).isEqualTo("restored");
+        });
+    }
+
+    @Test
     void lockedCatalogRulesKeepTheirOwnThresholdAndActiveEventsAcrossSync() {
         syncService.syncFromCatalog();
         AlertRule active = ruleRepository.findByCatalogMetricId("QLT-023").stream().findFirst().orElseThrow();
@@ -203,16 +270,22 @@ class AlertCatalogSyncServiceTest {
         long version = active.getVersion();
 
         assertThat(syncService.previewFromCatalog().skippedLockedCount()).isEqualTo(2);
-        assertThat(syncService.syncFromCatalog().skippedLockedCount()).isEqualTo(2);
+        var untouched = syncService.syncPublication(new BackendMetricCatalog.MetricCatalogEnvelope(
+                "2026-12-02.2", "", "", catalog.listCatalog()));
+        assertThat(untouched.skippedLockedCount()).isEqualTo(2);
         entityManager.flush();
         entityManager.clear();
         assertThat(alertService.getRule(active.getId())).satisfies(rule -> {
             assertThat(rule.getThreshold()).isEqualTo(0.60);
+            assertThat(rule.getThresholdTier()).isEqualTo(AlertRule.ThresholdTier.RISK);
+            assertThat(rule.getCatalogVersion()).isEqualTo(catalog.catalogEnvelope().catalogVersion());
             assertThat(rule.getVersion()).isEqualTo((int) version);
             assertThat(rule.isCatalogDrift()).isTrue();
         });
         assertThat(alertService.getRule(inactive.getId())).satisfies(rule -> {
             assertThat(rule.getEnabled()).isTrue();
+            assertThat(rule.getThresholdTier()).isNull();
+            assertThat(rule.getCatalogVersion()).isNull();
             assertThat(rule.isCatalogDrift()).isTrue();
         });
         assertThat(eventRepository.findById(event).orElseThrow().getStatus()).isEqualTo("FIRING");

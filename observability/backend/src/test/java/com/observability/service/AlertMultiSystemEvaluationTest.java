@@ -1,6 +1,7 @@
 package com.observability.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.observability.alert.RuleEvaluationPort;
 import com.observability.alert.RuleEvaluationResult;
 import com.observability.alert.SqlRuleEvaluationAdapter;
@@ -204,6 +205,49 @@ class AlertMultiSystemEvaluationTest {
                     assertThat(state.getLastEvaluatedAt()).isEqualTo(nextBreach.plusSeconds(1));
                 });
         assertThat(eventRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void catalogSemanticChangeRestartsPersistedBreachAndEmitsCriticalEvent() throws Exception {
+        String system = "mobile-bank-jiuwen-java";
+        Instant firstBreach = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        var entry = catalog.listCatalog().stream().filter(item -> item.metricId().equals("RUN-003"))
+                .findFirst().orElseThrow();
+        var sync = new AlertCatalogSyncService(catalog, ruleRepository, eventRepository);
+        sync.syncPublication(new BackendMetricCatalog.MetricCatalogEnvelope("initial", "", "", List.of(entry)));
+        AlertRule rule = ruleRepository.findByCatalogMetricId("RUN-003").get(0);
+        rule.setDurationSeconds(60);
+        ruleRepository.saveAndFlush(rule);
+        SqlMetricQueryAdapter sql = useSqlMetricFacts();
+        ingestRun003Timer(sql, system, firstBreach.minusSeconds(1), 12000.0, MetricDataStatus.FRESH);
+        assertThat(engineAt(firstBreach).evaluateRulesForSystems(Set.of(system)).firedEvents()).isZero();
+        assertThat(systemStateRepository.findByRuleIdAndSystemKey(rule.getId(), system).orElseThrow())
+                .satisfies(state -> {
+                    assertThat(state.getRuleVersion()).isOne();
+                    assertThat(state.getBreachStartedAt()).isEqualTo(firstBreach);
+                });
+
+        ObjectMapper mapper = new ObjectMapper();
+        ObjectNode change = mapper.valueToTree(entry);
+        change.put("riskThreshold", "11000");
+        var changed = mapper.treeToValue(change, BackendMetricCatalog.MetricCatalogEntry.class);
+        var revision = sync.syncPublication(new BackendMetricCatalog.MetricCatalogEnvelope(
+                "new-risk", "", "", List.of(changed)));
+        assertThat(revision.updatedCount()).isOne();
+        Instant restartedAt = firstBreach.plusSeconds(65);
+        assertThat(engineAt(restartedAt).evaluateRulesForSystems(Set.of(system)).firedEvents()).isZero();
+        assertThat(systemStateRepository.findByRuleIdAndSystemKey(rule.getId(), system).orElseThrow())
+                .satisfies(state -> {
+                    assertThat(state.getRuleVersion()).isEqualTo(2);
+                    assertThat(state.getBreachStartedAt()).isEqualTo(restartedAt);
+                });
+
+        assertThat(engineAt(restartedAt.plusSeconds(61)).evaluateRulesForSystems(Set.of(system)).firedEvents()).isOne();
+        assertThat(eventRepository.findAll()).singleElement().satisfies(event -> {
+            assertThat(event.getSeverity()).isEqualTo("CRITICAL");
+            assertThat(event.getRuleVersion()).isEqualTo(2);
+            assertThat(event.getThreshold()).isEqualTo(11000.0);
+        });
     }
 
     @Test

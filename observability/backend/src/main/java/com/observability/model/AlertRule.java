@@ -24,6 +24,20 @@ public class AlertRule {
 
     public enum SyncMode { AUTO, LOCKED }
 
+    public enum ThresholdTier {
+        WARNING("WARNING"), RISK("CRITICAL");
+
+        private final String severity;
+
+        ThresholdTier(String severity) {
+            this.severity = severity;
+        }
+
+        public String severity() {
+            return severity;
+        }
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -115,6 +129,15 @@ public class AlertRule {
     @Builder.Default
     private SyncMode syncMode = SyncMode.AUTO;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "threshold_tier", length = 16)
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private ThresholdTier thresholdTier;
+
+    @Column(name = "catalog_version", length = 64)
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private String catalogVersion;
+
     @JsonIgnore
     @Column(name = "catalog_operator_at_lock", length = 16)
     private String catalogOperatorAtLock;
@@ -125,6 +148,18 @@ public class AlertRule {
 
     public boolean usesLockedThreshold() {
         return syncMode == SyncMode.LOCKED;
+    }
+
+    public ThresholdTier catalogThresholdTier() {
+        if (thresholdTier != null) {
+            return thresholdTier;
+        }
+        return "CRITICAL".equalsIgnoreCase(severity) ? ThresholdTier.RISK : ThresholdTier.WARNING;
+    }
+
+    public void resetEvaluationForRuleChange() {
+        version = Math.max(1, version == null ? 1 : version) + 1;
+        breachStartedAt = null;
     }
 
     @PrePersist
