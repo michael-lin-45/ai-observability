@@ -194,10 +194,17 @@ function AppLayout() {
   useRouteAutoRefresh(scopeQueryable ? location.pathname : '');
 
   const renderTimeRangeLabel = ({ value, label }) => {
-    if (value !== DEMO_METRIC_RANGE) return label;
+    let compactLabel;
+    if (value === DEMO_METRIC_RANGE) {
+      compactLabel = locale === 'en-US' ? '7d DEMO' : '近7天 DEMO';
+    } else if (narrowHeader && locale === 'en-US' && value === '24h') {
+      compactLabel = 'Last 24h';
+    } else {
+      return label;
+    }
     return (
       <span title={label}>
-        <span className="app-topbar-time-label-compact" aria-hidden="true">{locale === 'en-US' ? '7d DEMO' : '近7天 DEMO'}</span>
+        <span className="app-topbar-time-label-compact" aria-hidden="true">{compactLabel}</span>
         <span className="app-topbar-time-label-full">{label}</span>
       </span>
     );

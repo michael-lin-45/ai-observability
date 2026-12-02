@@ -141,6 +141,30 @@ test.each([
   fireEvent.click(await screen.findByText(daily, { selector: '.ant-select-item-option-content' }));
   expect(selectedRange()).toHaveTextContent(daily);
   expect(within(selectedRange()).queryByText(compact)).not.toBeInTheDocument();
+  expect(selectedRange().querySelector('.app-topbar-time-label-compact')).not.toBeInTheDocument();
+});
+
+test('narrow English DEMO toolbar keeps the full 24-hour label in the menu and accessible text', async () => {
+  window.matchMedia = (query) => ({ ...wideMatchMedia(query), matches: query.includes('max-width') });
+  demoFeature.enabled = true;
+  localStorage.setItem('obs.locale', 'en-US');
+  const { container } = render(<I18nProvider><MemoryRouter initialEntries={['/dashboard']}><AppProvider>
+    <AppLayout />
+  </AppProvider></MemoryRouter></I18nProvider>);
+  const selector = screen.getByRole('combobox', { name: 'Time range' });
+  const selectedRange = () => container.querySelector('.app-topbar-time .ant-select-selection-item');
+
+  fireEvent.mouseDown(selector);
+  fireEvent.click(await screen.findByText('Last 24 hours', { selector: '.ant-select-item-option-content' }));
+  const selected = within(selectedRange());
+  expect(selected.getByText('Last 24h')).toHaveAttribute('aria-hidden', 'true');
+  expect(selected.getByText('Last 24 hours')).toHaveClass('app-topbar-time-label-full');
+  expect(selected.getByTitle('Last 24 hours')).toBeInTheDocument();
+
+  fireEvent.mouseDown(selector);
+  fireEvent.click(await screen.findByText('Last 6 hours', { selector: '.ant-select-item-option-content' }));
+  expect(selectedRange()).toHaveTextContent('Last 6 hours');
+  expect(selectedRange().querySelector('.app-topbar-time-label-compact')).not.toBeInTheDocument();
 });
 
 test('topbar time selector defaults to the 24h range', () => {
