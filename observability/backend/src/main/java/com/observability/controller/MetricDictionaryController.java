@@ -20,6 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -66,19 +67,11 @@ public class MetricDictionaryController {
     @GetMapping("/entries")
     @PreAuthorize("hasAuthority('OBS_METRIC_DICT_READ')")
     public ApiResponse<DictionaryEntriesResponse> entries(
-            @RequestParam(required = false) String dimension,
-            @RequestParam(required = false) String subDimension,
-            @RequestParam(required = false) String dataSource,
-            @RequestParam(required = false) String implementationMethod,
-            @RequestParam(required = false) String businessPriority,
-            @RequestParam(required = false) String implementationPriority,
-            @RequestParam(required = false) String implementationStatus,
+            @RequestParam MultiValueMap<String, String> filters,
             @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        CatalogEntryQuery query = query(
-                dimension, subDimension, dataSource, implementationMethod,
-                businessPriority, implementationPriority, implementationStatus, q, page, size);
+        CatalogEntryQuery query = query(filters, q, page, size);
         MetricDictionaryService.PageResult result = dictionary.listDraft(query);
         MetricCatalogStore.VersionSnapshot draft = store.draftVersion();
         return ApiResponse.ok(new DictionaryEntriesResponse(
@@ -168,19 +161,11 @@ public class MetricDictionaryController {
     @PreAuthorize("hasAuthority('OBS_METRIC_DICT_READ')")
     public ResponseEntity<byte[]> export(
             @RequestParam(defaultValue = "ACTIVE") String version,
-            @RequestParam(required = false) String dimension,
-            @RequestParam(required = false) String subDimension,
-            @RequestParam(required = false) String dataSource,
-            @RequestParam(required = false) String implementationMethod,
-            @RequestParam(required = false) String businessPriority,
-            @RequestParam(required = false) String implementationPriority,
-            @RequestParam(required = false) String implementationStatus,
+            @RequestParam MultiValueMap<String, String> filters,
             @RequestParam(required = false) String q) {
         MetricCatalogStore.VersionSnapshot selected = "DRAFT".equalsIgnoreCase(version)
                 ? store.draftVersion() : store.activeVersion();
-        CatalogEntryQuery query = query(
-                dimension, subDimension, dataSource, implementationMethod,
-                businessPriority, implementationPriority, implementationStatus, q, 0, 200);
+        CatalogEntryQuery query = query(filters, q, 0, 200);
         byte[] bytes = workbooks.exportXlsx(selected.id(), query);
         String name = "指标字典-" + selected.versionCode() + ".xlsx";
         String encoded = URLEncoder.encode(name, StandardCharsets.UTF_8).replace("+", "%20");
@@ -219,19 +204,14 @@ public class MetricDictionaryController {
     }
 
     private static CatalogEntryQuery query(
-            String dimension,
-            String subDimension,
-            String dataSource,
-            String implementationMethod,
-            String businessPriority,
-            String implementationPriority,
-            String implementationStatus,
+            MultiValueMap<String, String> filters,
             String q,
             int page,
             int size) {
         return new CatalogEntryQuery(
-                dimension, subDimension, dataSource, implementationMethod,
-                businessPriority, implementationPriority, implementationStatus, q, page, size);
+                filters.get("dimension"), filters.get("subDimension"), filters.get("dataSource"),
+                filters.get("implementationMethod"), filters.get("businessPriority"), filters.get("implementationPriority"),
+                filters.get("implementationStatus"), q, page, size);
     }
 
     record ErrorResponse(String code, String message) { }

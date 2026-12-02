@@ -36,15 +36,11 @@ export function isUnavailableStatus(status) {
   return UNAVAILABLE_STATUSES.has(status);
 }
 
-export function filterMonitorMetrics(catalog, { dim = 'all', status = 'all', q = '' } = {}) {
+export function filterMonitorMetrics(catalog, { dimensions = [], statuses = [], q = '' } = {}) {
   const needle = String(q || '').trim().toLowerCase();
   return (catalog || []).filter((m) => {
-    if (dim !== 'all' && m.dimension !== dim) return false;
-    if (status === 'live') {
-      if (!LIVE_STATUSES.has(m.status)) return false;
-    } else if (status !== 'all' && m.status !== status) {
-      return false;
-    }
+    if (dimensions.length && !dimensions.includes(m.dimension)) return false;
+    if (statuses.length && !statuses.some((status) => status === 'live' ? LIVE_STATUSES.has(m.status) : m.status === status)) return false;
     if (!needle) return true;
     const hay = `${m.metricId} ${m.displayName} ${metricDisplayName(m)} ${dimensionLabel(m.dimension)} ${subDimensionLabel(m.subDimension)} ${m.subDimension || ''} ${m.dimension || ''} ${m.dimensionName || ''}`;
     return hay.toLowerCase().includes(needle);

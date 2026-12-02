@@ -93,7 +93,7 @@ class MetricDictionaryWorkbookServiceTest {
     @Test
     void rejectsFilteredExportAsAnImportableFullSnapshot() throws Exception {
         byte[] bytes = service.exportXlsx(store.activeVersion().id(),
-                new CatalogEntryQuery("D2", null, null, null, null, null, null, null, 0, 200));
+                new CatalogEntryQuery(java.util.List.of("D2", "D5"), null, null, null, null, null, null, null, 0, 200));
 
         assertThatThrownBy(() -> service.validateImport(
                 "filtered.xlsx", bytes, store.draftVersion().revision()))

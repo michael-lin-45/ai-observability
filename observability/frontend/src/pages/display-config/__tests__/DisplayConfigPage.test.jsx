@@ -170,6 +170,27 @@ describe('unified primary alias', () => {
 });
 
 describe('metric monitor ordering controls', () => {
+  test('keeps multiple status pills active and bulk edits only the visible selection', async () => {
+    fetchMetricCatalog.mockResolvedValue({ metrics: [
+      ...CATALOG,
+      { metricId: 'BUS-015', displayName: '满意度', dimension: 'D6', status: 'WAITING_EXTERNAL' },
+    ] });
+    render(<DisplayConfigPage />);
+    fireEvent.click(screen.getByRole('tab', { name: '指标全景' }));
+    await screen.findByRole('checkbox', { name: /USG-009/ });
+    fireEvent.click(screen.getByRole('button', { name: '待数据源', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: '需外部', exact: true }));
+    expect(screen.getByRole('button', { name: '待数据源', pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '需外部', pressed: true })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /USG-001/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '全不选', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: '全部状态', exact: true }));
+    expect(screen.getByRole('checkbox', { name: /USG-001/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /USG-009/ })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /BUS-015/ })).not.toBeChecked();
+  });
+
   test('moving a metric does not toggle its visibility checkbox', async () => {
     render(<DisplayConfigPage />);
     fireEvent.click(screen.getByRole('tab', { name: '指标全景' }));

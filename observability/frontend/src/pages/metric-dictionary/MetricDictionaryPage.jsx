@@ -60,10 +60,14 @@ function ConfirmationCopy({ text, values }) {
 const EMPTY_PAGE = { items: [], total: 0, page: 0, size: 20, revision: 0, versionCode: '—', contentSha256: '—' };
 const DRAFT_WRITE_PERMISSION = 'OBS_METRIC_DICT_WRITE';
 const DRAFT_PUBLISH_PERMISSION = 'OBS_METRIC_DICT_PUBLISH';
-const EMPTY_FILTERS = {
-  q: '', dimension: 'all', subDimension: 'all', dataSource: 'all', implementationMethod: 'all',
-  businessPriority: 'all', implementationPriority: 'all', implementationStatus: 'all',
-};
+const FILTER_FIELDS = [
+  ['dimension', '一级维度', 130],
+  ['subDimension', '二级维度', 145],
+  ['dataSource', '数据来源', 160],
+  ['implementationMethod', '实现方式', 170],
+  ['businessPriority', '业务优先级', 135],
+  ['implementationStatus', '实现状态', 185],
+];
 const READY_RELEASE_CHECK = { status: 'READY', changes: [], technicalFields: [], message: '可发布' };
 
 function options(counts = {}) {
@@ -81,7 +85,7 @@ export default function MetricDictionaryPage() {
   const { hasPermission } = useAuth();
   const canWriteDraft = hasPermission(DRAFT_WRITE_PERMISSION);
   const canPublishDraft = hasPermission(DRAFT_PUBLISH_PERMISSION);
-  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [filters, setFilters] = useState({ q: '' });
   const [page, setPage] = useState(0);
   const [data, setData] = useState(EMPTY_PAGE);
   const [facets, setFacets] = useState({});
@@ -102,8 +106,10 @@ export default function MetricDictionaryPage() {
   const [modal, contextHolder] = Modal.useModal();
 
   const query = useMemo(() => buildDictionaryQuery(filters, page), [filters, page]);
+  const latestLoad = useRef(0);
 
   const load = useCallback(async () => {
+    const request = ++latestLoad.current;
     setLoading(true);
     setError('');
     try {
@@ -113,14 +119,15 @@ export default function MetricDictionaryPage() {
         fetchMetricDictionaryVersions(),
         fetchMetricDictionaryReleaseCheck(),
       ]);
+      if (request !== latestLoad.current) return;
       setData(entries || EMPTY_PAGE);
       setFacets(nextFacets || {});
       setVersions(nextVersions || []);
       setReleaseCheck(nextReleaseCheck || READY_RELEASE_CHECK);
     } catch (nextError) {
-      setError(describeError(nextError));
+      if (request === latestLoad.current) setError(describeError(nextError));
     } finally {
-      setLoading(false);
+      if (request === latestLoad.current) setLoading(false);
     }
   }, [query]);
 
@@ -344,12 +351,22 @@ export default function MetricDictionaryPage() {
             </div>
           </div>
           <div className="metric-dictionary-filters">
-            <Select aria-label={phrase('一级维度')} value={filters.dimension} virtual={false} style={{ width: 120 }} options={[{ value: 'all', label: phrase('一级维度') }, ...options(facets.dimension)]} onChange={(value) => setFilter('dimension', value)} />
-            <Select aria-label={phrase('二级维度')} value={filters.subDimension} style={{ width: 130 }} options={[{ value: 'all', label: phrase('二级维度') }, ...options(facets.subDimension)]} onChange={(value) => setFilter('subDimension', value)} />
-            <Select aria-label={phrase('数据来源')} value={filters.dataSource} style={{ width: 145 }} options={[{ value: 'all', label: phrase('数据来源') }, ...options(facets.dataSource)]} onChange={(value) => setFilter('dataSource', value)} />
-            <Select aria-label={phrase('实现方式')} value={filters.implementationMethod} style={{ width: 155 }} options={[{ value: 'all', label: phrase('实现方式') }, ...options(facets.implementationMethod)]} onChange={(value) => setFilter('implementationMethod', value)} />
-            <Select aria-label={phrase('业务优先级')} value={filters.businessPriority} style={{ width: 125 }} options={[{ value: 'all', label: phrase('业务优先级') }, ...options(facets.businessPriority)]} onChange={(value) => setFilter('businessPriority', value)} />
-            <Select aria-label={phrase('实现状态')} value={filters.implementationStatus} style={{ width: 135 }} options={[{ value: 'all', label: phrase('实现状态') }, ...options(facets.implementationStatus)]} onChange={(value) => setFilter('implementationStatus', value)} />
+            {FILTER_FIELDS.map(([name, label, width]) => (
+              <Select
+                key={name}
+                aria-label={phrase(label)}
+                placeholder={phrase(label)}
+                mode="multiple"
+                allowClear
+                virtual={false}
+                maxTagCount={1}
+                optionFilterProp="label"
+                value={filters[name] || []}
+                style={{ width }}
+                options={options(facets[name])}
+                onChange={(value) => setFilter(name, value)}
+              />
+            ))}
           </div>
         </div>
         <div className="metric-dictionary-table-wrap">

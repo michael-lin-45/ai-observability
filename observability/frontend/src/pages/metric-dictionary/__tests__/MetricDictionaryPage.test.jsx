@@ -49,7 +49,8 @@ beforeEach(() => {
   api.fetchMetricDictionaryFacets.mockResolvedValue({
     dimension: { D4: 12 }, subDimension: { Token: 4 }, dataSource: { OTel: 40 },
     implementationMethod: { 实时采集: 30 }, businessPriority: { HIGH: 20 },
-    implementationPriority: { STANDARD: 89 }, implementationStatus: { AVAILABLE: 33 },
+    implementationPriority: { STANDARD: 89 },
+    implementationStatus: { AVAILABLE: 33, WAITING_SOURCE: 7, WAITING_EXTERNAL: 35 },
   });
   api.fetchMetricDictionaryVersions.mockResolvedValue([]);
   api.fetchMetricDictionaryReleaseCheck.mockResolvedValue({
@@ -58,13 +59,17 @@ beforeEach(() => {
   });
 });
 
-test('shows draft summary and sends combined dimension filter', async () => {
+test('sends all selected implementation states together with the dimension', async () => {
   render(<MetricDictionaryPage />);
   expect(await screen.findByText('95')).toBeInTheDocument();
   fireEvent.mouseDown(screen.getByRole('combobox', { name: '一级维度' }));
   fireEvent.click(await screen.findByText('D4 (12)'));
-  await waitFor(() => expect(api.fetchMetricDictionaryEntries)
-    .toHaveBeenLastCalledWith(expect.objectContaining({ dimension: 'D4' })));
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '实现状态' }));
+  fireEvent.click(await screen.findByRole('option', { name: 'WAITING_SOURCE (7)' }));
+  fireEvent.click(await screen.findByRole('option', { name: 'WAITING_EXTERNAL (35)' }));
+  await waitFor(() => expect(api.fetchMetricDictionaryEntries).toHaveBeenLastCalledWith(expect.objectContaining({
+    dimension: ['D4'], implementationStatus: ['WAITING_SOURCE', 'WAITING_EXTERNAL'], page: 0,
+  })));
 });
 
 test('new metric opens fail-closed draft and edit keeps metric id immutable', async () => {

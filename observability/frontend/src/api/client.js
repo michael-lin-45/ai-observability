@@ -607,7 +607,7 @@ export function fetchMetricDictionaryVersions() {
 }
 
 export function fetchMetricDictionaryEntries(params = {}) {
-  return client.get('/metric-dictionary/entries', { params });
+  return client.get('/metric-dictionary/entries', { params, paramsSerializer: { indexes: null } });
 }
 
 export function fetchMetricDictionaryFacets() {
@@ -660,7 +660,7 @@ export function commitMetricDictionaryImport(jobId, revision) {
 }
 
 export function exportMetricDictionary(params = {}) {
-  return client.get('/metric-dictionary/export.xlsx', { params, responseType: 'blob' });
+  return client.get('/metric-dictionary/export.xlsx', { params, paramsSerializer: { indexes: null }, responseType: 'blob' });
 }
 
 export default client;

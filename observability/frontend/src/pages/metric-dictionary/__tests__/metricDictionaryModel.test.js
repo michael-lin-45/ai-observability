@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { buildDictionaryQuery, createNewMetricDraft } from '../metricDictionaryModel';
+import { buildDictionaryQuery, buildExportQuery, createNewMetricDraft } from '../metricDictionaryModel';
 
 describe('metric dictionary query model', () => {
   test('keeps meaningful filters and removes empty or all values', () => {
@@ -16,6 +16,12 @@ describe('metric dictionary query model', () => {
       q: '准确率',
       page: 2,
       size: 20,
+    });
+  });
+
+  test('exports with both selected states and omits cleared facets', () => {
+    expect(buildExportQuery({ dimension: [], implementationStatus: ['WAITING_SOURCE', 'WAITING_EXTERNAL'] })).toEqual({
+      implementationStatus: ['WAITING_SOURCE', 'WAITING_EXTERNAL'], version: 'ACTIVE',
     });
   });
 

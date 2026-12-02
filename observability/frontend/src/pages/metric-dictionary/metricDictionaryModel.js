@@ -13,6 +13,11 @@ export const STATUS_META = {
 export function buildDictionaryQuery(filters = {}, page = 0, size = DEFAULT_PAGE_SIZE) {
   const query = {};
   Object.entries(filters).forEach(([key, raw]) => {
+    if (Array.isArray(raw)) {
+      const values = [...new Set(raw.filter((value) => value && value !== 'all'))];
+      if (values.length) query[key] = values;
+      return;
+    }
     const value = typeof raw === 'string' ? raw.trim() : raw;
     if (value !== undefined && value !== null && value !== '' && value !== 'all') {
       query[key] = value;

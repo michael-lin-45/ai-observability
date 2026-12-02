@@ -31,6 +31,11 @@ import {
 
 const DISPLAY_CONFIG_WRITE_PERMISSION = 'OBS_DISPLAY_CONFIG_WRITE';
 
+function toggleFilter(selected, key) {
+  if (key === 'all') return [];
+  return selected.includes(key) ? selected.filter((value) => value !== key) : [...selected, key];
+}
+
 export default function DisplayConfigPage() {
   const { locale } = useI18n();
   const { config, save } = useDisplayConfig();
@@ -45,8 +50,8 @@ export default function DisplayConfigPage() {
   const configFile = useRef(null);
   const [catalogError, setCatalogError] = useState('');
   const [q, setQ] = useState('');
-  const [dimFilter, setDimFilter] = useState('all');
-  const [statusFilter, setStatusFilter] = useState('all');
+  const [dimFilter, setDimFilter] = useState([]);
+  const [statusFilter, setStatusFilter] = useState([]);
 
   useEffect(() => {
     if (config && !draft) setDraft(prepareDisplayDraft(config));
@@ -62,7 +67,7 @@ export default function DisplayConfigPage() {
 
   const hidden = new Set(draft?.monitor?.hiddenMetricIds || []);
   const filteredCatalog = useMemo(
-    () => filterMonitorMetrics(catalog, { dim: dimFilter, status: statusFilter, q }),
+    () => filterMonitorMetrics(catalog, { dimensions: dimFilter, statuses: statusFilter, q }),
     [catalog, dimFilter, statusFilter, q, locale],
   );
   const tree = useMemo(
@@ -73,7 +78,7 @@ export default function DisplayConfigPage() {
     () => buildOrderedMonitorTree(catalog, draft?.monitor, catalog),
     [catalog, draft?.monitor],
   );
-  const monitorOrderLocked = Boolean(q.trim()) || statusFilter !== 'all';
+  const monitorOrderLocked = Boolean(q.trim()) || statusFilter.length > 0;
 
   const setHiddenIds = (hiddenMetricIds) => {
     setDraft({
@@ -222,30 +227,22 @@ export default function DisplayConfigPage() {
             label: phrase('指标全景'),
             children: (
               <div>
-                <div style={pillRow}>
-                  {DIM_FILTERS.map((item) => (
-                    <button
-                      key={item.key}
-                      type="button"
-                      style={pillStyle(dimFilter === item.key)}
-                      onClick={() => setDimFilter(item.key)}
-                    >
-                      {phrase(item.label)}
-                    </button>
-                  ))}
-                </div>
-                <div style={pillRow}>
-                  {STATUS_FILTERS.map((item) => (
-                    <button
-                      key={item.key}
-                      type="button"
-                      style={pillStyle(statusFilter === item.key)}
-                      onClick={() => setStatusFilter(item.key)}
-                    >
-                      {phrase(item.label)}
-                    </button>
-                  ))}
-                </div>
+                {[
+                  { label: '一级维度', options: DIM_FILTERS, selected: dimFilter, setSelected: setDimFilter },
+                  { label: '实现状态', options: STATUS_FILTERS, selected: statusFilter, setSelected: setStatusFilter },
+                ].map(({ label, options, selected, setSelected }) => (
+                  <div key={label} role="group" aria-label={phrase(label)} style={pillRow}>
+                    {options.map((item) => {
+                      const pressed = item.key === 'all' ? selected.length === 0 : selected.includes(item.key);
+                      return (
+                        <button key={item.key} type="button" aria-pressed={pressed} style={pillStyle(pressed)}
+                          onClick={() => setSelected((current) => toggleFilter(current, item.key))}>
+                          {phrase(item.label)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 12 }}>
                   <Input
                     value={q}

@@ -18,7 +18,10 @@ import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -55,12 +58,16 @@ class MetricDictionaryControllerTest {
         when(store.draftVersion()).thenReturn(version(2L, "2026-09-12.1-draft", "DRAFT", 4L));
 
         mvc.perform(get("/api/v1/metric-dictionary/entries")
-                        .param("dimension", "D2")
-                        .param("implementationMethod", "Prometheus recording rule派生"))
+                        .param("dimension", "D2", "D4")
+                        .param("implementationStatus", "AVAILABLE", "WAITING_SOURCE")
+                        .param("implementationMethod", "Prometheus recording rule派生,备注"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].metricId").value("RUN-024"))
                 .andExpect(jsonPath("$.data.revision").value(4))
                 .andExpect(jsonPath("$.data.total").value(1));
+        verify(dictionary).listDraft(argThat(query -> query.dimension().equals(List.of("D2", "D4"))
+                && query.implementationStatus().equals(List.of("AVAILABLE", "WAITING_SOURCE"))
+                && query.implementationMethod().equals(List.of("Prometheus recording rule派生,备注"))));
     }
 
     @Test
@@ -68,13 +75,16 @@ class MetricDictionaryControllerTest {
         when(store.activeVersion()).thenReturn(version(1L, "2026-09-12.1", "ACTIVE", 0L));
         when(workbooks.exportXlsx(anyLong(), any())).thenReturn(new byte[]{1, 2, 3});
 
-        mvc.perform(get("/api/v1/metric-dictionary/export.xlsx"))
+        mvc.perform(get("/api/v1/metric-dictionary/export.xlsx")
+                        .param("implementationStatus", "WAITING_SOURCE", "WAITING_EXTERNAL"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Type",
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
                 .andExpect(header().string("Content-Disposition",
                         org.hamcrest.Matchers.containsString("filename*=UTF-8''")))
                 .andExpect(content().bytes(new byte[]{1, 2, 3}));
+        verify(workbooks).exportXlsx(eq(1L), argThat(query ->
+                query.implementationStatus().equals(List.of("WAITING_SOURCE", "WAITING_EXTERNAL"))));
     }
 
     @Test

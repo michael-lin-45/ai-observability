@@ -119,7 +119,7 @@ public class MetricDictionaryWorkbookService {
         List<MetricCatalogDocument> rows = sourceRows.stream()
                 .filter(query::matches)
                 .toList();
-        boolean fullSnapshot = isUnfiltered(query) && rows.size() == sourceRows.size();
+        boolean fullSnapshot = query.isUnfiltered() && rows.size() == sourceRows.size();
         try (XSSFWorkbook workbook = new XSSFWorkbook();
              ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             Sheet dictionary = workbook.createSheet(DICTIONARY_SHEET);
@@ -766,27 +766,16 @@ public class MetricDictionaryWorkbookService {
                 ? safe(fallback) : value;
     }
 
-    private static boolean isUnfiltered(CatalogEntryQuery query) {
-        return blank(query.dimension()) && blank(query.subDimension())
-                && blank(query.dataSource()) && blank(query.implementationMethod())
-                && blank(query.businessPriority()) && blank(query.implementationPriority())
-                && blank(query.implementationStatus()) && blank(query.q());
-    }
-
     private static String filterSummary(CatalogEntryQuery query) {
         return String.join("&",
-                "dimension=" + safe(query.dimension()),
-                "subDimension=" + safe(query.subDimension()),
-                "dataSource=" + safe(query.dataSource()),
-                "implementationMethod=" + safe(query.implementationMethod()),
-                "businessPriority=" + safe(query.businessPriority()),
-                "implementationPriority=" + safe(query.implementationPriority()),
-                "implementationStatus=" + safe(query.implementationStatus()),
+                "dimension=" + String.join(", ", query.dimension()),
+                "subDimension=" + String.join(", ", query.subDimension()),
+                "dataSource=" + String.join(", ", query.dataSource()),
+                "implementationMethod=" + String.join(", ", query.implementationMethod()),
+                "businessPriority=" + String.join(", ", query.businessPriority()),
+                "implementationPriority=" + String.join(", ", query.implementationPriority()),
+                "implementationStatus=" + String.join(", ", query.implementationStatus()),
                 "q=" + safe(query.q()));
-    }
-
-    private static boolean blank(String value) {
-        return value == null || value.isBlank() || "all".equalsIgnoreCase(value);
     }
 
     private static int findHeaderRow(Sheet sheet) {

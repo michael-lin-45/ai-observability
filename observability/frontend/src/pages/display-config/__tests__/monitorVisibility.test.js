@@ -17,25 +17,32 @@ const CATALOG = [
 
 describe('filterMonitorMetrics', () => {
   test('dimension and live-status pills narrow the working set', () => {
-    const d1 = filterMonitorMetrics(CATALOG, { dim: 'D1', status: 'all', q: '' });
+    const d1 = filterMonitorMetrics(CATALOG, { dimensions: ['D1'] });
     expect(d1.map((m) => m.metricId)).toEqual(['USG-001', 'USG-007']);
 
-    const live = filterMonitorMetrics(CATALOG, { dim: 'all', status: 'live', q: '' });
+    const live = filterMonitorMetrics(CATALOG, { statuses: ['live'] });
     expect(live.map((m) => m.metricId)).toEqual(['USG-001', 'BUS-001', 'REL-X']);
 
-    const evalOnly = filterMonitorMetrics(CATALOG, { dim: 'all', status: 'WAITING_EVALUATION', q: '' });
+    const evalOnly = filterMonitorMetrics(CATALOG, { statuses: ['WAITING_EVALUATION'] });
     expect(evalOnly.map((m) => m.metricId)).toEqual(['QLT-003']);
   });
 
+  test('matches either selected value within each facet and intersects facets', () => {
+    const rows = filterMonitorMetrics(CATALOG, {
+      dimensions: ['D1', 'D2'], statuses: ['WAITING_SOURCE', 'WAITING_EXTERNAL'],
+    });
+    expect(rows.map((metric) => metric.metricId)).toEqual(['USG-007', 'RUN-024']);
+  });
+
   test('search matches id and name', () => {
-    const hit = filterMonitorMetrics(CATALOG, { dim: 'all', status: 'all', q: '转人' });
+    const hit = filterMonitorMetrics(CATALOG, { q: '转人' });
     expect(hit.map((m) => m.metricId)).toEqual(['BUS-001']);
   });
 });
 
 describe('applyMonitorBulk', () => {
   test('show/hide acts on the current page-view ids only', () => {
-    const filtered = filterMonitorMetrics(CATALOG, { dim: 'D1', status: 'all', q: '' });
+    const filtered = filterMonitorMetrics(CATALOG, { dimensions: ['D1'] });
     const shown = applyMonitorBulk(['USG-007', 'QLT-003'], filtered, 'show');
     expect(shown).toEqual(['QLT-003']);
 
@@ -44,7 +51,7 @@ describe('applyMonitorBulk', () => {
   });
 
   test('hide-wait after hide-all restores non-waiting rows in the current view', () => {
-    const filtered = filterMonitorMetrics(CATALOG, { dim: 'all', status: 'all', q: '' });
+    const filtered = filterMonitorMetrics(CATALOG);
     const allHidden = applyMonitorBulk([], filtered, 'hide');
     expect(allHidden.sort()).toEqual(['BUS-001', 'QLT-003', 'REL-X', 'RUN-024', 'USG-001', 'USG-007']);
 
@@ -57,7 +64,7 @@ describe('applyMonitorBulk', () => {
   });
 
   test('hide-unavailable after hide-all restores rows that are not external/unavailable', () => {
-    const filtered = filterMonitorMetrics(CATALOG, { dim: 'all', status: 'all', q: '' });
+    const filtered = filterMonitorMetrics(CATALOG);
     const allHidden = applyMonitorBulk([], filtered, 'hide');
     const next = applyMonitorBulk(allHidden, filtered, 'hide-unavailable');
     expect(next).toEqual(['USG-007']);

@@ -73,8 +73,8 @@ class MetricDictionaryServiceTest {
         assertThat(created.implementationStatus()).isEqualTo("WAITING_SOURCE");
         assertThat(store.draftVersion().revision()).isEqualTo(revision + 1);
         CatalogEntryQuery query = new CatalogEntryQuery(
-                "D5", "回答质量", "Demo Event", "DemoEvent",
-                "HIGH", "STANDARD", "WAITING_SOURCE", "测试", 0, 20);
+                List.of("D5", "D7"), List.of("回答质量"), List.of("Other", "Demo Event"), List.of("DemoEvent"),
+                List.of("HIGH"), List.of("STANDARD"), List.of("WAITING_SOURCE", "WAITING_EXTERNAL"), "测试", 0, 20);
         assertThat(service.listDraft(query).items())
                 .extracting(MetricCatalogDocument::metricId)
                 .containsExactly("TST-001");
