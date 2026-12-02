@@ -82,6 +82,8 @@ public class SessionMaterializer {
         String channel = session.getChannel() == null ? "chat" : session.getChannel();
         String userId = session.getUserId();
         String sessionStatus = "active";
+        long explicitSessionTerminalSequence = 0;
+        boolean wholeSessionCancelled = false;
         String satisfactionRating = session.getSatisfactionRating();
         boolean sessionRerouted = false;
         Map<String, TurnState> turnStates = new LinkedHashMap<>();
@@ -107,8 +109,11 @@ public class SessionMaterializer {
             }
             if ("SESSION_COMPLETED".equals(eventType)) {
                 sessionStatus = "completed";
+                explicitSessionTerminalSequence = fact.getSequenceNo();
             } else if ("SESSION_CANCELLED".equals(eventType)) {
                 sessionStatus = "cancelled";
+                explicitSessionTerminalSequence = fact.getSequenceNo();
+                wholeSessionCancelled |= fact.getTurnId() == null;
             } else if ("USER_FEEDBACK_RECORDED".equals(eventType)) {
                 satisfactionRating = text(projection.get("feedback_rating"), satisfactionRating);
             }
@@ -174,6 +179,10 @@ public class SessionMaterializer {
             } else if ("TURN_COMPLETED".equals(eventType)) {
                 state.status = normalizedStatus(fact.getStatus(), "completed");
                 state.terminalInput = true;
+                // Legacy Spring settles the HTTP attempt while its conversation waits for another input.
+                state.springLegacyWaitingSequence = "1.0".equals(fact.getSchemaVersion())
+                        && "mobile-ai-bank-agent".equals(fact.getProducer()) && "waiting".equals(state.status)
+                        ? fact.getSequenceNo() : 0;
                 if (!"error".equals(sessionStatus)) {
                     sessionStatus = "completed";
                 }
@@ -191,10 +200,8 @@ public class SessionMaterializer {
                 .thenComparing(state -> state.turnId));
 
         // New input settlements are final for that input, not for the whole conversation.
-        // Keep pure legacy projections untouched and never reopen a global cancellation.
+        // A global cancellation still overrides the latest governed input settlement.
         if (facts.stream().anyMatch(fact -> "1.1".equals(fact.getSchemaVersion()))) {
-            boolean wholeSessionCancelled = facts.stream().anyMatch(fact ->
-                    "SESSION_CANCELLED".equals(fact.getEventType()) && fact.getTurnId() == null);
             if (wholeSessionCancelled) {
                 sessionStatus = "cancelled";
             } else {
@@ -203,6 +210,12 @@ public class SessionMaterializer {
                     if (state.terminalInput) latest = state;
                 }
                 if (latest != null) sessionStatus = "failed".equals(latest.status) ? "error" : latest.status;
+            }
+        } else if ("completed".equals(sessionStatus) && !wholeSessionCancelled && !orderedTurns.isEmpty()) {
+            TurnState latest = orderedTurns.get(orderedTurns.size() - 1);
+            if (latest.springLegacyWaitingSequence > explicitSessionTerminalSequence
+                    && "waiting".equals(latest.status)) {
+                sessionStatus = "waiting_user";
             }
         }
 
@@ -444,6 +457,7 @@ public class SessionMaterializer {
         private boolean rerouted;
         private boolean inputSettled;
         private boolean terminalInput;
+        private long springLegacyWaitingSequence;
 
         private TurnState(String turnId, long firstSequence, Instant timestamp) {
             this.turnId = turnId;

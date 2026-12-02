@@ -642,6 +642,33 @@ class SessionEventIngestServiceTest {
     }
 
     @Test
+    void springLegacyWaitingSettlesTheAttemptAndLeavesTheConversationWaitingForInput() {
+        var waiting = new SessionEventIngestRequest(
+                "1.0", "legacy-waiting", "TURN_COMPLETED", Instant.parse("2026-08-25T03:21:46Z"),
+                "mobile-ai-bank-agent", "session-ordered", "turn-asked", 1,
+                SHARED_TRACE, null, null, null, "WAITING", null, Map.of());
+
+        assertThat(ingestService.ingest(waiting).outcome()).isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        assertThat(ingestService.ingest(waiting).outcome()).isEqualTo(SessionEventIngestOutcome.DUPLICATE);
+        assertThat(sessionRepository.findBySessionId("session-ordered").orElseThrow().getStatus())
+                .isEqualTo("waiting_user");
+        assertThat(turnRepository.findBySessionIdOrderByTurnNumberAsc("session-ordered"))
+                .extracting(SessionTurn::getStatus).containsExactly("waiting");
+        assertThat(factRepository.findBySystemKeyAndProducerAndSessionIdOrderBySequenceNoAsc(
+                "mbank-demo", "mobile-ai-bank-agent", "session-ordered"))
+                .singleElement().satisfies(fact -> {
+                    assertThat(fact.getEventType()).isEqualTo("TURN_COMPLETED");
+                    assertThat(fact.getStatus()).isEqualToIgnoringCase("WAITING");
+                });
+
+        ingestService.ingest(event("legacy-reply", 2, "TURN_COMPLETED", "turn-replied", Map.of()));
+        assertThat(sessionRepository.findBySessionId("session-ordered").orElseThrow().getStatus())
+                .isEqualTo("completed");
+        assertThat(turnRepository.findBySessionIdOrderByTurnNumberAsc("session-ordered"))
+                .extracting(SessionTurn::getStatus).containsExactly("waiting", "completed");
+    }
+
+    @Test
     void sessionCancelledClosesTheSameTurn() {
         ingestService.ingest(event(
                 "event-cancel-start",
