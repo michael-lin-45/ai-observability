@@ -207,6 +207,7 @@ function ExternalCallTab() {
             ))}
           </div>}
 
+          <InsightCallLedger rows={slice?.observations?.calls} />
           {/* ── ③ 分来源明细：外部服务 / RAG 链路 / 检索质量各自成组 ── */}
           {groups.filter(group => diagnostics || (group.key === 'service' && group.rows.some(row => row.hasValue))).map((group) => (
             <Panel key={group.key} title={group.title} dense>
@@ -223,7 +224,6 @@ function ExternalCallTab() {
             </Panel>
           ))}
 
-          <InsightCallLedger rows={slice?.observations?.calls} />
           <InsightRagPanel observations={slice?.observations?.rag} calls={slice?.observations?.calls} />
           <div className="ix-report-grid">
             <InsightTrend title="RAG 时延趋势" observations={slice?.observations?.trend} unit=" ms"

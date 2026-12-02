@@ -1,8 +1,7 @@
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import Alert from 'antd/es/alert';
 import Button from 'antd/es/button';
 import Spin from 'antd/es/spin';
-import Tabs from 'antd/es/tabs';
 import InsightReadinessBar from '../components/InsightReadinessBar';
 import { ReloadOutlined } from '@ant-design/icons';
 import useObsDisplayOption from '../hooks/useObsDisplayOption';
@@ -30,6 +29,8 @@ import '../styles/insightConsole.css';
 const AIInsightsPage = () => {
   useI18n();
   const [activeKey, setActiveKey] = useState('diagnosis');
+  const loadedTabs = useRef(new Set(['diagnosis']));
+  const tabButtons = useRef({});
   // 重试计数器：点击错误边界「重试」时自增，使对应 TAB 错误边界以新 key 重新挂载并重新加载 lazy chunk
   const [retryTick, setRetryTick] = useState(0);
   const handleTabRetry = () => setRetryTick((t) => t + 1);
@@ -42,62 +43,55 @@ const AIInsightsPage = () => {
       const rawKey = e.detail && e.detail.tabKey;
       const tabKey = TAB_ALIASES[rawKey] || rawKey;
       if (tabKey && VALID_KEYS.has(tabKey)) {
+        loadedTabs.current.add(tabKey);
         setActiveKey(tabKey);
-        loadedTabs.add(tabKey);
       }
     });
     return off;
   }, []);
 
-  // 记录已加载的 TAB
-  if (!loadedTabs.has(activeKey)) {
-    loadedTabs.add(activeKey);
+  function selectTab(key) {
+    loadedTabs.current.add(key);
+    setActiveKey(key);
   }
 
-  /** 构建 Tab items，未加载的渲染空占位 */
-  const tabItems = TAB_ITEMS.map((tab) => {
-    const TabComponent = tab.component;
-    const isLoaded = loadedTabs.has(tab.key);
-    return {
-      key: tab.key,
-      label: (
-        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          {tab.icon}
-          <span>{phrase(tab.label)}</span>
-        </span>
-      ),
-      children: (
-        <TabErrorBoundary key={`${tab.key}-${retryTick}`} onReset={handleTabRetry}>
-          {isLoaded ? (
-            <Suspense fallback={<TabLoading />}>
-              <TabComponent />
-            </Suspense>
-          ) : (
-            <TabLoading />
-          )}
-        </TabErrorBoundary>
-      ),
-    };
-  });
+  function moveTab(event, index) {
+    const last = TAB_ITEMS.length - 1;
+    const steps = { ArrowLeft: (index + last) % TAB_ITEMS.length, ArrowRight: (index + 1) % TAB_ITEMS.length,
+      Home: 0, End: last };
+    if (!Object.hasOwn(steps, event.key)) return;
+    event.preventDefault();
+    const key = TAB_ITEMS[steps[event.key]].key;
+    selectTab(key);
+    tabButtons.current[key]?.focus();
+  }
 
   return (
     /* 统一证据快照（P1-4）：本次页面访问只取一份，七个 Tab 共享同一 from/to、目录版本与快照 ID（设计 §4.1） */
     <InsightSnapshotProvider>
       <div className="ix-scope ix-console">
         <InsightHeader />
-        <div className="ix-workspace">
-          <Tabs
-            className="insights-tabs"
-            activeKey={activeKey}
-            onChange={(key) => {
-              setActiveKey(key);
-              if (!loadedTabs.has(key)) {
-                loadedTabs.add(key);
-              }
-            }}
-            items={tabItems}
-            more={{ icon: <span aria-label={phrase('更多')}>···</span> }}
-          />
+        <div className="ix-workspace" data-active-insight={activeKey}>
+          <div className="ix-tab-grid" role="tablist" aria-label={phrase('AI 洞察')}>
+            {TAB_ITEMS.map((tab, index) => (
+              <button key={tab.key} type="button" role="tab" id={`insight-tab-${tab.key}`}
+                aria-selected={activeKey === tab.key} aria-controls={`insight-panel-${tab.key}`}
+                tabIndex={activeKey === tab.key ? 0 : -1} onClick={() => selectTab(tab.key)}
+                onKeyDown={event => moveTab(event, index)} ref={element => { tabButtons.current[tab.key] = element; }}>
+                <span aria-hidden="true">{tab.icon}</span><span>{phrase(tab.label)}</span>
+              </button>
+            ))}
+          </div>
+          {TAB_ITEMS.map(({ key, component: TabComponent }) => (
+            <section key={key} role="tabpanel" id={`insight-panel-${key}`} aria-labelledby={`insight-tab-${key}`}
+              className="ix-tab-panel" tabIndex={0} hidden={activeKey !== key}>
+              {loadedTabs.current.has(key) && (
+                <TabErrorBoundary key={`${key}-${retryTick}`} onReset={handleTabRetry}>
+                  <Suspense fallback={<TabLoading />}><TabComponent /></Suspense>
+                </TabErrorBoundary>
+              )}
+            </section>
+          ))}
         </div>
       </div>
     </InsightSnapshotProvider>
@@ -126,9 +120,6 @@ function InsightHeader() {
     </>
   );
 }
-
-/** 已加载过的 TAB keys 缓存 */
-const loadedTabs = new Set();
 
 function TabLoading() {
   return (

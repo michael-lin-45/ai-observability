@@ -280,6 +280,24 @@ describe('AI Insights closed window and viewer access', () => {
 });
 
 describe('AI Insights framework-agnostic behavior', () => {
+  test('七个一级页签常驻并支持方向键、Home 和 End', async () => {
+    renderViewerInsights();
+    const navigation = within(screen.getByRole('tablist', { name: 'AI 洞察' }));
+    expect(navigation.getAllByRole('tab')).toHaveLength(7);
+    const first = navigation.getByRole('tab', { name: '智能诊断', selected: true });
+    first.focus();
+    fireEvent.keyDown(first, { key: 'ArrowRight' });
+    const accuracy = navigation.getByRole('tab', { name: '准确率分析', selected: true });
+    expect(document.activeElement).toBe(accuracy);
+    expect(screen.getByRole('tabpanel', { name: '准确率分析' })).toHaveAttribute('id', accuracy.getAttribute('aria-controls'));
+    fireEvent.keyDown(accuracy, { key: 'End' });
+    const last = navigation.getByRole('tab', { name: '用户满意度', selected: true });
+    fireEvent.keyDown(last, { key: 'Home' });
+    expect(first).toHaveAttribute('aria-selected', 'true');
+    expect(document.activeElement).toBe(first);
+    expect(screen.getByRole('tabpanel', { name: '智能诊断' })).toHaveAttribute('id', first.getAttribute('aria-controls'));
+  });
+
   test('AIInsightsPage maps legacy rag/agent tab deep-links without blanking', async () => {
     mocks.fetchInsightTab.mockResolvedValue({
       snapshotId: SNAP_ID,

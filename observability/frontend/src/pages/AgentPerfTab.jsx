@@ -237,25 +237,12 @@ function AgentPerfTab() {
             ))}
           </div>}
 
-          {/* ── ③ 维度明细 ──
-              ★ UI 重设计第三阶段：原为**两张 Card**（一张只放维度切换条 + 一行说明，
-                另一张放表格且无标题），合并进同一个 `Panel` —— 省掉一整条卡头与其边框，
-                并让「切换条属于哪张表」不再靠相邻关系暗示。 */}
+          <div className="ix-subtabs ix-dimension-toolbar">
+            <DimensionTab testId="perf-dim-agent" active={isAgent} onClick={() => setDimension('agent')} label="Agent 维度" />
+            <DimensionTab testId="perf-dim-llm" active={!isAgent} onClick={() => setDimension('llm')} label="LLM 维度" />
+          </div>
+          {slice?.observations && <InsightLatencyPanels observations={slice.observations} dimension={dimension} performance={performance} />}
           <Panel title="维度明细">
-            <div className="ix-subtabs">
-              <DimensionTab
-                testId="perf-dim-agent"
-                active={isAgent}
-                onClick={() => setDimension('agent')}
-                label="Agent 维度"
-              />
-              <DimensionTab
-                testId="perf-dim-llm"
-                active={!isAgent}
-                onClick={() => setDimension('llm')}
-                label="LLM 维度"
-              />
-            </div>
             {(!diagnostics || performance.rows.length > 0) &&
               <InsightPerformanceTable response={performance} dimension={dimension} />}
             {diagnostics && (
@@ -318,7 +305,7 @@ function AgentPerfTab() {
             </div>)}
           </Panel>
 
-          {slice?.observations ? <InsightLatencyPanels observations={slice.observations} dimension={dimension} performance={performance} /> : (
+          {!slice?.observations && (
           /* ── ④ 分布图：数据合同不满足，显式等待态 ── */
           <div className="ix-comparison">
             <InsightWaitingCard

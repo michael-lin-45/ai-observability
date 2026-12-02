@@ -187,10 +187,12 @@ function FunnelTab() {
           <InsightTrafficEvidence rows={activity?.traffic} />
           <InsightSessionCohort cohort={activity?.cohort} />
           <InsightIncompleteReplies profile={activity?.incompleteReplies} />
-          <InsightDemoReceipts rows={activity?.demoReceipts} />
-          {hasSettlements && <Panel title="外部业务办结" dense>
-            <InsightSliceTable testId="funnel-external-settlements" rows={[settleRow]} columns={SLICE_COMMON_COLUMNS} />
-          </Panel>}
+          <div className="ix-report-grid">
+            <InsightDemoReceipts rows={activity?.demoReceipts} />
+            {hasSettlements && <Panel title="外部业务办结" dense>
+              <InsightSliceTable testId="funnel-external-settlements" rows={[settleRow]} columns={SLICE_COMMON_COLUMNS} />
+            </Panel>}
+          </div>
           {!diagnostics && !pending && !error && !hasActivity
             && <div className="ix-muted-empty">{phrase('所选时段暂无会话进展数据')}</div>}
           {(diagnostics || hasLineage) && <Panel title="业务环节指标" dense>

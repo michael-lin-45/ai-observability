@@ -236,14 +236,14 @@ function AccuracyTab() {
         {/* ★ UI 重设计第三阶段（§10.7）：纵向节奏由 `.ix-stack` 统一给出 */}
         <div className="ix-stack">
           {/* ── ② 代理信号：标题上就写清「不是准确率」 ── */}
-          <InsightIntentEvidence rows={slice?.observations?.routes} />
-          <InsightTrend title="检索质量与评价趋势" testId="insight-quality-trend"
-            observations={slice?.observations?.trend} unit="%" labels={{ 'QLT-011': '检索空结果占比', 'QLT-023': '回答评价覆盖率' }} />
           {hasRealEvalSource && <Panel title="标注评测" dense>
             <InsightSliceTable testId="accuracy-measured-evaluations" rows={measuredEvaluations} columns={SLICE_COMMON_COLUMNS} />
           </Panel>}
           {!diagnostics && !pending && !error && !hasRealEvalSource &&
-            <p className="ix-chart-note">{phrase('所选时段暂无已标注的准确率样本')}</p>}
+            <p className="ix-inline-status">{phrase('所选时段暂无已标注的准确率样本')}</p>}
+          <InsightIntentEvidence rows={slice?.observations?.routes} />
+          <InsightTrend title="检索质量与评价趋势" testId="insight-quality-trend"
+            observations={slice?.observations?.trend} unit="%" labels={{ 'QLT-011': '检索空结果占比', 'QLT-023': '回答评价覆盖率' }} />
           {(diagnostics || visibleKpis.length > 0 || visibleFeedbackRows.length > 0) &&
             <Panel title={diagnostics ? "代理信号（检索命中与用户反馈 · 不是准确率）" : "检索与反馈"}>
             <div className="ix-stack ix-stack--tight">

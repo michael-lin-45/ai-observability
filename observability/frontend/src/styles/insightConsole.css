@@ -1231,13 +1231,86 @@
 .ix-hero__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .ix-hero__window { color: #e4ebf6; font-size: 12px; font-variant-numeric: tabular-nums; }
 .ix-hero .ant-btn { background: #fff; color: #182f4c; }
-.ix-workspace { min-width: 0; }
-.ix-console .ant-tabs-nav { padding-inline: 12px; background: #fff; border: 1px solid var(--ix-line); border-radius: 10px; }
-.ix-console .ant-tabs-tab { padding-block: 15px; white-space: nowrap; }
-.ix-console .ant-tabs-tab + .ant-tabs-tab { margin-left: 24px; }
-.ix-console .ant-tabs-nav::before { border: 0; }
-.ix-console .ant-tabs-tab-active .ant-tabs-tab-btn { color: #173e71; font-weight: 650; }
-.ix-console .ant-tabs-ink-bar { background: #b48738; height: 3px !important; }
+.ix-workspace { min-width: 0; container: insight-workspace / inline-size; }
+.ix-tab-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+  padding: 6px;
+  background: #edf2f7;
+  border: 1px solid var(--ix-line);
+  border-radius: 12px;
+  margin-bottom: 18px;
+}
+.ix-tab-grid button {
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 6px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #334b67;
+  font: inherit;
+  text-align: center;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.ix-tab-grid button .anticon { flex: none; font-size: 15px; }
+.ix-tab-grid button:hover { background: #f8faff; }
+.ix-tab-grid button[aria-selected="true"] {
+  background: #fff;
+  border-color: #ccd9e7;
+  color: #183858;
+  font-weight: 700;
+  box-shadow: inset 0 -3px #b6873b, 0 2px 4px #192e4810;
+}
+.ix-tab-grid button:focus-visible { outline: 2px solid #265aae; outline-offset: 1px; }
+.ix-tab-panel[hidden] { display: none; }
+.ix-tab-panel { --ix-section-accent: #315a87; }
+#insight-panel-accuracy { --ix-section-accent: #68459c; }
+#insight-panel-perf { --ix-section-accent: #266998; }
+#insight-panel-token { --ix-section-accent: #365a9c; }
+#insight-panel-external { --ix-section-accent: #287985; }
+#insight-panel-funnel { --ix-section-accent: #986924; }
+#insight-panel-satisfaction { --ix-section-accent: #2b7768; }
+.ix-tab-panel .ix-card__head {
+  background: #f9fbfd;
+  border-radius: 10px 10px 0 0;
+}
+.ix-tab-panel .ix-card__title,
+.ix-tab-panel .ant-card-head-title { border-inline-start: 3px solid var(--ix-section-accent); padding-inline-start: 9px; }
+.ix-tab-panel .ant-card-head-title { line-height: 1.3; }
+.ix-tab-panel .ix-kpi__label { min-height: 2em; }
+.ix-tab-panel .ix-subhead { font-weight: 650; color: #2b4565; }
+.ix-chart-box { min-width: 0; padding: 12px; border: 1px solid #e1e9f2; border-radius: 9px; background: #f8fafc; }
+.ix-inline-status { margin: 0; padding: 10px 12px; border-inline-start: 3px solid var(--ix-section-accent); border-radius: 5px; background: #f5f2fa; color: #4a3d61; }
+.ix-dimension-toolbar {
+  align-self: start;
+  flex-wrap: wrap;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--ix-line);
+  border-radius: 8px;
+  background: #fff;
+}
+@container insight-workspace (max-width: 940px) {
+  .ix-tab-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container insight-workspace (max-width: 560px) {
+  .ix-tab-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ix-tab-grid button { min-height: 47px; gap: 4px; font-size: 12px; }
+  .ix-tab-grid button .anticon { font-size: 13px; }
+}
+@container insight-workspace (max-width: 305px) {
+  .ix-tab-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .ix-console .ant-card, .ix-console .ix-section, .ix-console .ix-kpi { border-color: var(--ix-line); }
 .ix-console .ix-kpi {
   padding: 16px 18px;
@@ -1260,7 +1333,6 @@
 @media (max-width: 680px) {
   .ix-hero { padding: 14px 16px; }
   .ix-console .ix-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ix-console .ant-tabs-tab + .ant-tabs-tab { margin-left: 16px; }
 }
 .ix-source-name { display: block; color: #5d708a; font-size: 11px; font-weight: 400; }
 .ix-latency-bars { display: grid; gap: 12px; max-height: 350px; overflow: auto; }

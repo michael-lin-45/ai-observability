@@ -257,9 +257,11 @@ function DiagnosisUnified() {
           全部来自统一证据快照 v2，与页头摘要条同源同窗（同一 snapshotId）。
           这是本 Tab 的「权威口径」区；下面各区块属旧洞察引擎，两者不得混算（设计 §4.1/§5）。 */}
       <InsightGovernedFindings />
-      {!diagnostics && <InsightAgentComparison rows={comparisons.rows} />}
-      {!diagnostics && <InsightSlowSessions measurement={governed.diagnosisObservations?.sessionLatency}
-        canReplay={hasPermission('OBS_SESSION_READ')} />}
+      <div className="ix-report-grid">
+        <InsightAgentComparison rows={comparisons.rows} />
+        <InsightSlowSessions measurement={governed.diagnosisObservations?.sessionLatency}
+          canReplay={hasPermission('OBS_SESSION_READ')} />
+      </div>
 
       {diagnostics && error && (
         <Alert type="warning" showIcon message={phrase(error)} style={{ borderRadius: 8 }} />
