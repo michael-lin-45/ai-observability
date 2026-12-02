@@ -1414,7 +1414,21 @@
 .ix-p95-value { text-align: end; }
 .ix-p95-value small { margin-block-start: 2px; }
 .ix-failure-links { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; column-gap: 6px; }
-.ix-intent-volume { grid-template-columns: minmax(30px, 1fr) 4ch; }
+.ix-intent-volume { grid-template-columns: minmax(0, 1fr) auto; }
+.ix-intent-volume meter { justify-self: end; max-width: 240px; }
+.ix-intent-table .ant-table-cell { overflow-wrap: anywhere; }
+.ix-intent-table .ix-intent-system-name { display: none; }
+@container insight-workspace (max-width: 420px) {
+  .ix-intent-table table { table-layout: fixed !important; }
+  .ix-intent-table .ant-table-cell { padding-inline: 6px !important; }
+  .ix-intent-table .ant-table-thead > tr > th { white-space: normal; }
+  .ix-intent-table .ix-intent-system-column { display: none; }
+  .ix-intent-table .ix-intent-system-name { display: block; }
+  .ix-intent-table .ix-intent-count-column { width: 27%; }
+  .ix-intent-table .ix-intent-confidence-column { width: 30%; }
+  .ix-intent-confidence-column .ix-table-value, .ix-intent-volume strong { white-space: normal; }
+  .ix-intent-volume { grid-template-columns: minmax(0, 1fr); justify-items: end; gap: 2px; }
+}
 .ix-period-tag { display: inline-block; border-radius: 4px; padding: 2px 7px; background: #e9f0f6; color: #385169; font-size: 12px; }
 .ix-funnel-pending { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
   margin-top: 8px; padding: 7px 10px; background: #f1f4f7; border-radius: 6px; color: #425b73; font-size: 13px; font-weight: 600; }

@@ -13,9 +13,9 @@ const numberColumn = (title, dataIndex, displayUnit) => ({
   render: value => <span className="ix-table-value">{formatMetricValue(value, undefined, displayUnit)}</span>,
 });
 
-function EvidenceTable({ rows, rowKey, columns, width = 460 }) {
-  return <Table className="ix-table" dataSource={rows} rowKey={rowKey}
-    columns={localizeColumns(columns)} scroll={{ x: width }}
+function EvidenceTable({ rows, rowKey, columns, width = 460, className = 'ix-table' }) {
+  return <Table className={className} dataSource={rows} rowKey={rowKey}
+    columns={localizeColumns(columns)} scroll={width == null ? undefined : { x: width }}
     pagination={rows.length > 10 ? { pageSize: 10, hideOnSinglePage: true } : false} />;
 }
 
@@ -54,22 +54,26 @@ export function InsightIntentEvidence({ rows }) {
   if (!rows?.length) return null;
   const sorted = [...rows].sort((a, b) => b.turns - a.turns);
   const columns = [
-    { title: '意图', dataIndex: 'intent', render: displayIntent },
-    { title: '系统', dataIndex: 'system' },
-    { ...numberColumn('记录轮次', 'turns'), render: (value, row) => <div className="ix-intent-volume">
+    { title: '意图', dataIndex: 'intent', render: (intent, row) => <>
+      <strong className="ix-table-metric">{displayIntent(intent)}</strong>
+      <small className="ix-source-name ix-intent-system-name">{row.system}</small>
+    </> },
+    { title: '系统', dataIndex: 'system', className: 'ix-intent-system-column' },
+    { ...numberColumn('记录轮次', 'turns'), className: 'ix-intent-count-column', render: (value, row) => <div className="ix-intent-volume">
       <meter max={sorted[0].turns || 1} value={value} aria-label={displayIntent(row.intent)} />
       <strong>{formatMetricValue(value)}</strong>
     </div> },
   ];
   if (rows.some(row => row.confidenceSamples > 0)) {
-    columns.push({ ...numberColumn('平均置信度', 'averageConfidence', '%'), render: (value, row) => (
+    columns.push({ ...numberColumn('平均置信度', 'averageConfidence', '%'), className: 'ix-intent-confidence-column', render: (value, row) => (
       <span className="ix-table-value">{formatMetricValue(value, undefined, '%')}
         {row.confidenceSamples > 0 && <small>{phrase('{0} 条样本', [row.confidenceSamples])}</small>}
       </span>
     ) });
   }
   return <Panel title="路由意图分布" testId="insight-intent-evidence">
-    <EvidenceTable rows={sorted} rowKey={row => JSON.stringify([row.system, row.intent])} columns={columns} />
+    <EvidenceTable rows={sorted} rowKey={row => JSON.stringify([row.system, row.intent])} columns={columns}
+      className="ix-table ix-intent-table" width={null} />
   </Panel>;
 }
 

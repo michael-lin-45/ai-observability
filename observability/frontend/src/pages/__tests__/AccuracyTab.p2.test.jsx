@@ -1,6 +1,6 @@
 import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 /**
@@ -180,6 +180,24 @@ test('只有一种检索观测时仍明确显示指标名称', async () => {
   expect(trend).toHaveTextContent('检索空结果占比');
   expect(trend).toHaveTextContent('100%');
   expect(trend.querySelector('select')).not.toBeInTheDocument();
+});
+
+test('路由意图将系统与意图同列显示，轮次和置信度仍按系统呈现', async () => {
+  const slice = accuracySlice(SNAP_ID);
+  renderAccuracy(undefined, { ...slice, observations: { routes: [
+    { intent: 'WEALTH_FILTER', system: 'mobile-bank-jiuwen-java', turns: 7, averageConfidence: 0, confidenceSamples: 2 },
+    { intent: 'WEALTH_FILTER', system: 'mbank-demo', turns: 3, confidenceSamples: 0 },
+  ] } });
+  await waitSettled('accuracy-tab');
+
+  const table = within(screen.getByTestId('insight-intent-evidence'));
+  const jiuwen = within(table.getByRole('row', { name: /mobile-bank-jiuwen-java/ }));
+  expect(jiuwen.getByRole('cell', { name: /理财筛选.*mobile-bank-jiuwen-java/ })).toBeInTheDocument();
+  expect(jiuwen.getByText('7', { exact: true })).toBeInTheDocument();
+  expect(jiuwen.getByRole('cell', { name: /0%.*2 条样本/ })).toBeInTheDocument();
+  const bank = within(table.getByRole('row', { name: /mbank-demo/ }));
+  expect(bank.getByText('3', { exact: true })).toBeInTheDocument();
+  expect(bank.getByRole('cell', { name: '—' })).toBeInTheDocument();
 });
 
 test('P2-8 不再请求旧的 accuracy-report（全空壳），只消费 v2 切片', async () => {
