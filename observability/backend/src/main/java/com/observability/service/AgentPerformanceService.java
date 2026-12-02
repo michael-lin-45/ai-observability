@@ -8,6 +8,7 @@ import com.observability.repository.MetricsAggRepository;
 import com.observability.repository.SpanRepository;
 import com.observability.repository.SessionTurnRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -162,8 +163,14 @@ public class AgentPerformanceService {
             for (SpanEntity span : spans) {
                 bySpan.put(spanKey(span, span.getSpanId()), span);
             }
+            List<SpanEntity> springIntentSpans = new ArrayList<>();
+            Set<String> measuredIntentSpans = new HashSet<>();
             for (SpanEntity s : spans) {
-                if ((scope != null && s.getStartTime() != null && !s.getStartTime().isBefore(to)) || !isLlmSpan(s)) {
+                if (scope != null && s.getStartTime() != null && !s.getStartTime().isBefore(to)) {
+                    continue;
+                }
+                if (!isLlmSpan(s)) {
+                    if (includeIntent && scope != null && isSpringBusinessModelSpan(s)) springIntentSpans.add(s);
                     continue;
                 }
                 String model = extractModel(s);
@@ -190,6 +197,9 @@ public class AgentPerformanceService {
                         Agg usage = agg.byIntent.computeIfAbsent(new IntentKey(s.getSystemKey(), intent, measuredModel), ignored -> new Agg());
                         usage.calls++;
                         addSpanTokens(usage, input, output);
+                        if (isTokenCount(input) || isTokenCount(output)) {
+                            measuredIntentSpans.add(spanKey(s, s.getSpanId()));
+                        }
                     }
                 }
                 if("ERROR".equalsIgnoreCase(s.getStatusCode()) || "OK".equalsIgnoreCase(s.getStatusCode())) modelAgg.knownOutcomes++;
@@ -206,6 +216,9 @@ public class AgentPerformanceService {
                     if (s.getDurationMs() != null && s.getDurationMs() >= 0 && s.getClockSkewReason() == null) agentAgg.durations.add(s.getDurationMs().doubleValue());
                     if ("ERROR".equalsIgnoreCase(s.getStatusCode())) agentAgg.errors++;
                 }
+            }
+            if (!springIntentSpans.isEmpty() && sessionTurns != null) {
+                addSpringIntentUsage(agg, springIntentSpans, bySpan, measuredIntentSpans, scope.readableSystemKeys(), from, to);
             }
         } catch (Exception e) {
             if (scope != null) throw e;
@@ -246,6 +259,57 @@ public class AgentPerformanceService {
 
         return agg;
     }
+
+    /** ObsChatModel's owned INTERNAL span carries the response usage for this model invocation. */
+    private boolean isSpringBusinessModelSpan(SpanEntity span) {
+        if (!"INTERNAL".equalsIgnoreCase(span.getKind()) || span.getOperationName() == null) return false;
+        String model = firstAttribute(span, "model.name");
+        return model != null && span.getOperationName().length() > model.length() + "-LLM:".length()
+                && span.getOperationName().endsWith("-LLM:" + model);
+    }
+
+    private void addSpringIntentUsage(Aggregates aggregates, List<SpanEntity> candidates,
+                                      Map<String, SpanEntity> bySpan, Set<String> measuredIntentSpans,
+                                      List<String> systems, Instant from, Instant to) {
+        Map<List<String>, String> intents = new HashMap<>();
+        try {
+            // The existing query removes the Trace key when multiple turns share it within a system.
+            for (Object[] row : sessionTurns.insightRouteAgentTurns(systems, from, to, Pageable.unpaged())) {
+                if (row[3] instanceof String trace && !trace.isBlank())
+                    intents.put(List.of((String) row[0], trace), ((String) row[1]).trim());
+            }
+        } catch (RuntimeException failure) {
+            log.warn("[AgentPerformance] Unique turn intent lookup failed", failure);
+            return;
+        }
+        Set<String> ancestorsOfMeasuredSpans = new HashSet<>();
+        for (String key : measuredIntentSpans) {
+            ancestorsOfMeasuredSpans.addAll(ancestorSpanKeys(bySpan.get(key), bySpan));
+        }
+        for (SpanEntity span : candidates) {
+            String intent = span.getTraceId() == null ? null : intents.get(List.of(span.getSystemKey(), span.getTraceId()));
+            if (intent == null || ancestorsOfMeasuredSpans.contains(spanKey(span, span.getSpanId()))
+                    || !Collections.disjoint(measuredIntentSpans, ancestorSpanKeys(span, bySpan))) continue;
+            Double input = numericAttribute(span, "gen_ai.usage.input_tokens", "ai.token.input");
+            Double output = numericAttribute(span, "gen_ai.usage.output_tokens", "ai.token.output");
+            if (!isTokenCount(input) && !isTokenCount(output)) continue;
+            String model = firstAttribute(span, "model.name");
+            Agg usage = aggregates.byIntent.computeIfAbsent(new IntentKey(span.getSystemKey(), intent, model), ignored -> new Agg());
+            usage.calls++;
+            addSpanTokens(usage, input, output);
+        }
+    }
+
+    private static Set<String> ancestorSpanKeys(SpanEntity span, Map<String, SpanEntity> bySpan) {
+        Set<String> ancestors = new HashSet<>();
+        for (SpanEntity current = span; current != null && current.getParentSpanId() != null; ) {
+            String key = spanKey(current, current.getParentSpanId());
+            current = bySpan.get(key);
+            if (current == null || !ancestors.add(key)) break;
+        }
+        return ancestors;
+    }
+
     private Map<List<String>, Set<String>> traceIntents(Collection<String> systems, Instant from, Instant to) {
         Map<List<String>, Set<String>> intents = new LinkedHashMap<>();
         try {

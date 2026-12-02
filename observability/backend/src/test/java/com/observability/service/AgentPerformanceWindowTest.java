@@ -7,6 +7,7 @@ import com.observability.repository.SessionTurnRepository;
 import com.observability.model.SpanEntity;
 import com.observability.security.SystemQueryScope;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 import java.time.Duration;
 import java.time.Instant;
@@ -106,6 +107,87 @@ class AgentPerformanceWindowTest {
                 new Object[]{"mbank-demo", "trace", "WEALTH_INTERPRET"},
                 new Object[]{"mbank-demo", "trace", "TRANSFER"}));
         assertThat(service.getPerformance(null, end, "llm", scope).get("usageByIntent")).isEqualTo(List.of());
+    }
+
+    @Test void includesOwnedSpringCallsWithUniqueTurnsWithoutChangingModelKpis() {
+        var first = springSpan("first", "trace-one", null, "ContextRouter-LLM:qwen", 30, 4);
+        var second = springSpan("second", "trace-one", null, "extractParams-LLM:qwen", 18, 6);
+        var third = springSpan("third", "trace-two", null, "planNode-LLM:qwen", 70, 9);
+        var retrieval = springSpan("rag", "trace-one", null, "RAG:retrieve", 800, 60);
+        var fromNextBucket = springSpan("from-tail", "trace-one", null, "ContextRouter-LLM:qwen", 30, 4);
+        fromNextBucket.setStartTime(end);
+        when(spans.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(any(), any(), any()))
+                .thenReturn(List.of(first, second, third, retrieval, fromNextBucket));
+        var service = service();
+        var turns = installTurns(service);
+        when(turns.insightRouteAgentTurns(List.of("mbank-demo"), end.minusSeconds(86400), end, Pageable.unpaged()))
+                .thenReturn(List.of(new Object[]{"mbank-demo", "BILL", null, "trace-one"},
+                                    new Object[]{"mbank-demo", "WEALTH", null, "trace-two"}));
+
+        var response = service.getPerformance(null, end, "llm", scope);
+        assertThat(response.get("usageByIntent")).isEqualTo(List.of(
+                new AgentPerformanceService.IntentUsage("mbank-demo", "BILL", "qwen", 48L, 10L, 2, 2, 2),
+                new AgentPerformanceService.IntentUsage("mbank-demo", "WEALTH", "qwen", 70L, 9L, 1, 1, 1)));
+        assertThat(response.get("tables")).isEqualTo(Map.of("llm", List.of()));
+        assertHistoricalWindow();
+    }
+
+    @Test void excludesSpringCallsWithoutUniqueSameSystemTurnOrExplicitModelOwner() {
+        var foreignTurn = springSpan("foreign", "trace-foreign", null, "planNode-LLM:qwen", 10, 5);
+        var ambiguous = springSpan("ambiguous", "trace-reused", null, "planNode-LLM:qwen", 10, 5);
+        var guessed = springSpan("model-guessed", "trace-exact", null, "planNode-LLM:other", 10, 5);
+        var missing = springSpan("no-model", "trace-exact", null, "planNode-LLM:qwen", 10, 5);
+        missing.setAttributes("{\"ai.token.input\":10,\"ai.token.output\":5}");
+        when(spans.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(any(), any(), any()))
+                .thenReturn(List.of(foreignTurn, ambiguous, guessed, missing));
+        var service = service();
+        var turns = installTurns(service);
+        when(turns.insightRouteAgentTurns(anyList(), any(), any(), eq(Pageable.unpaged())))
+                .thenReturn(List.of(new Object[]{"mobile-bank-jiuwen-java", "WEALTH", null, "trace-foreign"},
+                    new Object[]{"mbank-demo", "TRANSFER", null, null},
+                    new Object[]{"mbank-demo", "WEALTH", null, "trace-exact"}));
+
+        assertThat(service.getPerformance(null, end, "llm", scope).get("usageByIntent")).isEqualTo(List.of());
+    }
+
+    @Test void retainsOneTokenOwnerAcrossNestedTracingAndKeepsIndependentSameModelSpans() {
+        var wrapper = springSpan("wrapper", "trace", null, "router-LLM:qwen", 20, 6);
+        var provider = modelSpan("nested-provider", """
+                {"gen_ai.operation.name":"chat","gen_ai.response.model":"qwen",
+                 "gen_ai.usage.input_tokens":20,"gen_ai.usage.output_tokens":6}
+                """);
+        provider.setParentSpanId("wrapper");
+        var nestedWrapper = springSpan("nested-wrapper", "trace", "nested-provider", "client-LLM:qwen", 20, 6);
+        var independent = springSpan("independent", "trace", null, "router-LLM:qwen", 9, 2);
+        when(spans.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(any(), any(), any()))
+                .thenReturn(List.of(wrapper, provider, nestedWrapper, independent));
+        var service = service();
+        var turns = installTurns(service);
+        when(turns.insightTraceIntents(any(), any(), any())).thenReturn(
+                List.<Object[]>of(new Object[]{"mbank-demo", "trace", "WEALTH"}));
+        when(turns.insightRouteAgentTurns(anyList(), any(), any(), eq(Pageable.unpaged()))).thenReturn(
+                List.<Object[]>of(new Object[]{"mbank-demo", "WEALTH", null, "trace"}));
+
+        assertThat(service.getPerformance(null, end, "llm", scope).get("usageByIntent")).isEqualTo(List.of(
+                new AgentPerformanceService.IntentUsage("mbank-demo", "WEALTH", "qwen", 29L, 8L, 2, 2, 2)));
+    }
+
+    private SessionTurnRepository installTurns(AgentPerformanceService service) {
+        var turns = mock(SessionTurnRepository.class);
+        ReflectionTestUtils.setField(service, "sessionTurns", turns);
+        return turns;
+    }
+
+    private SpanEntity springSpan(String id, String trace, String parent, String name, int input, int output) {
+        var span = modelSpan(id, """
+                {"model.name":"qwen","ai.token.input":%d,"ai.token.output":%d}
+                """.formatted(input, output));
+        span.setTraceId(trace);
+        span.setParentSpanId(parent);
+        span.setKind("INTERNAL");
+        span.setOperationName(name);
+        span.setStartTime(end.minusSeconds(30));
+        return span;
     }
 
     private SpanEntity modelSpan(String id, String attrs) {
