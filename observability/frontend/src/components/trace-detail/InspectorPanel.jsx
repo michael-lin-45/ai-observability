@@ -1002,8 +1002,8 @@ function ProcessRecordList({ rows }) {
  * 到期以 expires_at-evaluated_at-RTT 计算，非正值/校时字段缺失都隐藏记录；到期文案只表示
  * 平台不再返回，绝不表述为“已删除”。SDK 原生映射恒标 NOT_PROVEN。
  */
-  const showReasoningDiagnostics = useObsDisplayOption('showReasoningDiagnostics');
 function ProcessTab({ tvd, span }) {
+  const showReasoningDiagnostics = useObsDisplayOption('showReasoningDiagnostics');
   const [tick, setTick] = useState(0);
   const expiredEvidence = useRef(null);
   const evidence = tvd.processEvidence || null;
