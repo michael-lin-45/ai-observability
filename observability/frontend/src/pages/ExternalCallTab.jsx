@@ -231,7 +231,7 @@ function ExternalCallTab() {
             <InsightTrend title="检索空结果趋势" observations={slice?.observations?.trend} unit="%"
               labels={{ 'QLT-011': '检索空结果占比' }} />
           </div>
-          {!diagnostics && !pending && !error && !slice?.observations?.calls?.length && !slice?.observations?.rag?.length
+          {!diagnostics && !pending && !error && !Array.isArray(slice?.observations?.calls) && !slice?.observations?.rag?.length
             && !groups.some(group => group.rows.some(row => row.hasValue)) && <div className="ix-muted-empty">{phrase('所选时段暂无调用数据')}</div>}
 
           {/* ── ④ 调用级排名：缺受治理源 ⇒ 显式等待，且**不再**用 seed 台账充数 ── */}

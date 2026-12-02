@@ -97,23 +97,25 @@ export function InsightIntentUsage({ rows }) {
 
 export function InsightCallLedger({ rows }) {
   const [selected, setSelected] = useState('all');
-  if (!rows?.length) return null;
-  const kinds = [...new Set(rows.map(row => row.kind))];
-  const displayed = selected === 'all' || !kinds.includes(selected) ? rows : rows.filter(row => row.kind === selected);
+  if (!Array.isArray(rows)) return null;
+  const kinds = ['all', 'RAG', 'TOOL', 'SKILL', 'MCP'];
+  const displayed = selected === 'all' ? rows : rows.filter(row => row.kind === selected);
   const columns = [
     { title: '调用对象', dataIndex: 'name', render: (value, row) => <><strong>{value}</strong><small className="ix-source-name">{row.system}</small></> },
     { title: '类型', dataIndex: 'kind', render: value => <span className="ix-neutral-tag" data-kind={value}>{value}</span> },
     numeric('调用次数', 'calls'),
+    { title: '已记录成功', key: 'successes', align: 'right', render: (_, row) => row.outcomes ? row.succeeded : '—' },
     { title: '已记录失败', key: 'failures', align: 'right', render: (_, row) => row.outcomes ? row.failed : '—' },
     numeric('P95 耗时', 'latencyP95', ' ms'),
   ];
   return <Panel title="调用明细" testId="insight-call-ledger">
     <div className="ix-segments" role="group" aria-label={phrase('调用类型')}>
-      {['all', ...kinds].map(kind => <button key={kind} type="button" aria-pressed={selected === kind}
+      {kinds.map(kind => <button key={kind} type="button" aria-pressed={selected === kind}
         onClick={() => setSelected(kind)}>{kind === 'all' ? phrase('全部') : kind}</button>)}
     </div>
     <Table {...dataTableProps(displayed, row => JSON.stringify([row.system, row.kind, row.name]))}
-      columns={localizeColumns(columns)} scroll={{ x: 600 }} />
+      columns={localizeColumns(columns)} scroll={{ x: 700 }}
+      locale={{ emptyText: phrase('所选时段暂无调用记录') }} />
   </Panel>;
 }
 

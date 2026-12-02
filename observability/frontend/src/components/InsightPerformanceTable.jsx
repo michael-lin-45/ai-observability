@@ -5,6 +5,19 @@ import { formatMetricValue } from '../services/insightAdapters';
 
 const digits = (unit) => (value) => <span className="ix-table-value">{formatMetricValue(value, unit === '%' ? '%' : undefined, unit)}</span>;
 
+export function InsightPerformanceSummary({ kpis }) {
+  if (!kpis || !Number.isFinite(kpis.totalCalls)) return null;
+  const items = [
+    ['模型调用', kpis.totalCalls], ['平均耗时', kpis.avgLatency, ' ms'],
+    ['错误率', kpis.errorRate, '%'], ['总 Token 用量', kpis.totalTokens],
+  ];
+  return <dl className="ix-perf-summary" data-testid="insight-perf-dimension-summary">
+    {items.map(([label, value, unit]) => <div key={label}>
+      <dt>{phrase(label)}</dt><dd>{formatMetricValue(value, unit, unit)}</dd>
+    </div>)}
+  </dl>;
+}
+
 const tokenUsage = (field) => (value, row) => (
   <span className="ix-table-value">
     {formatMetricValue(value)}
@@ -14,6 +27,13 @@ const tokenUsage = (field) => (value, row) => (
 
 export default function InsightPerformanceTable({ response, dimension, tokenOnly = false }) {
   const group = dimension === 'agent' ? 'agent' : 'model';
+  const observedLatencies = [...new Set(response.rows.map(row => row.latencyP95).filter(Number.isFinite))]
+    .sort((a, b) => a - b);
+  const latencyBand = value => {
+    if (observedLatencies.length < 3 || !Number.isFinite(value)) return undefined;
+    const rank = observedLatencies.indexOf(value) / (observedLatencies.length - 1);
+    return rank < 1 / 3 ? 'low' : rank > 2 / 3 ? 'high' : 'middle';
+  };
   const columns = [
     { title: dimension === 'agent' ? 'Agent' : '模型', dataIndex: group,
       render: (key) => {
@@ -28,7 +48,7 @@ export default function InsightPerformanceTable({ response, dimension, tokenOnly
       { title: '模型调用', dataIndex: 'calls', align: 'right', render: digits() },
       { title: '平均耗时', dataIndex: 'totalLatency', align: 'right', render: digits(' ms') },
       { title: 'P95 耗时', dataIndex: 'latencyP95', align: 'right', render: value => (
-        <span className="ix-table-value ix-perf-p95">{formatMetricValue(value, undefined, ' ms')}</span>
+        <span className="ix-table-value ix-perf-p95" data-latency={latencyBand(value)}>{formatMetricValue(value, undefined, ' ms')}</span>
       ) },
       { title: '错误率', dataIndex: 'errorRate', align: 'right', render: value => (
         <span className="ix-table-value" data-error={value > 0 ? 'some' : value === 0 ? 'none' : undefined}>
@@ -43,7 +63,11 @@ export default function InsightPerformanceTable({ response, dimension, tokenOnly
     .sort((a, b) => tokenOnly
       ? ((b.inputTokens ?? 0) + (b.outputTokens ?? 0)) - ((a.inputTokens ?? 0) + (a.outputTokens ?? 0))
       : (b.calls ?? 0) - (a.calls ?? 0));
-  return <Table
+  return <>{!tokenOnly && observedLatencies.length >= 3 && <div className="ix-latency-legend">
+    {phrase('P95 表内比较')}
+    {[['low', '较低'], ['middle', '居中'], ['high', '较高']].map(([band, label]) =>
+      <span key={band} data-latency={band}>{phrase(label)}</span>)}
+  </div>}<Table
     className="ix-table"
     columns={localizeColumns(columns)}
     dataSource={rows}
@@ -52,5 +76,5 @@ export default function InsightPerformanceTable({ response, dimension, tokenOnly
     rowKey={group}
     scroll={{ x: tokenOnly ? 430 : 705 }}
     locale={{ emptyText: phrase(response.error ? '维度数据加载失败' : '所选时段暂无数据') }}
-  />;
+  /></>;
 }

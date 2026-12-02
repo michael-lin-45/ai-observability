@@ -12,6 +12,7 @@ import { InsightFindingActions } from './InsightFindingActions';
 import { sw, openSessionReplay } from '../utils/nav';
 import { metricEvidenceWindow } from '../pages/metric-monitor/metricMonitorModel';
 import { currentBasename } from '../security/permissionModel';
+import { phrase } from '../i18n/phrases';
 
 /**
  * InsightGovernedFindings — 受治理判定区（设计 39 §4.2 / §5「智能诊断」首期显示，P2-1）。
@@ -170,18 +171,18 @@ export function InsightGovernedFindings() {
           </section>
         )}
         {/* ① 当前异常 Top5 */}
-        <section data-testid="governed-current">
+        <section className="ix-priority" data-testid="governed-current">
           <SectionTitle
-            color="#ff4d4f"
-            text="当前异常"
+            color="#722ed1"
+            text={phrase('优先行动建议 TOP5')}
           />
           {topInsights.length > 0 ? (
             <div
               style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
               data-testid="governed-current-list"
             >
-              {topInsights.slice(0, 5).map((insight) => (
-                <CurrentRow key={String(insight.insightId || insight.metricId)} insight={insight} />
+              {topInsights.slice(0, 5).map((insight, index) => (
+                <CurrentRow key={String(insight.insightId || insight.metricId)} insight={insight} rank={index + 1} />
               ))}
             </div>
           ) : (
@@ -284,7 +285,7 @@ function SectionTitle({ color, text }) {
 }
 
 /** 当前异常行：只有 `severity` 为 HIGH/MEDIUM/LOW 的项才会走到这里（后端已按候选池过滤）。 */
-function CurrentRow({ insight }) {
+function CurrentRow({ insight, rank }) {
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const evidence = Array.isArray(insight.evidence) ? insight.evidence[0] || {} : {};
   const severity = String(insight.severity || 'LOW').toUpperCase();
@@ -305,6 +306,7 @@ function CurrentRow({ insight }) {
     >
       {/* 头行：严重度（多重） + 指标 ID（是谁） + 分类·责任方（找谁） + 当前值（凭什么判） */}
       <div className="ix-finding__head">
+        <span className="ix-priority__rank" aria-hidden="true">{rank}</span>
         <span className="ix-sev" style={{ background: tone.solid }}>
           {severity}
         </span>

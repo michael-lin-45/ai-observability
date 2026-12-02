@@ -8,7 +8,7 @@ import { useInsightSnapshot } from '../context/InsightSnapshotContext';
 import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import useInsightPerformance from '../hooks/useInsightPerformance';
 import InsightLatencyPanels from '../components/InsightLatencyPanels';
-import InsightPerformanceTable from '../components/InsightPerformanceTable';
+import InsightPerformanceTable, { InsightPerformanceSummary } from '../components/InsightPerformanceTable';
 import useInsightTabSlice from '../hooks/useInsightTabSlice';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
 // ★ P2-3：公共件已抽到 `components/`（设计 §6「第 3 个 Tab 接入时抽公共组件」）。
@@ -225,7 +225,9 @@ function AgentPerfTab() {
         {/* ★ UI 重设计第三阶段（§10.7）：纵向节奏由 `.ix-stack` 统一给出 */}
         <div className="ix-stack">
           {/* ── ② KPI（逐项标量纲，不拼同一分母） ── */}
-          {displayedKpis.length > 0 && <div data-testid="perf-kpis" className="ix-kpis">
+          {displayedKpis.length > 0 && <section aria-label={phrase('全链路运行概览')}>
+            <h3 className="ix-perf-overview-title">{phrase('全链路运行概览')}</h3>
+            <div data-testid="perf-kpis" className="ix-kpis">
             {displayedKpis.map((kpi) => (
               <InsightSliceKpiCard
                 key={kpi.metricId}
@@ -235,13 +237,15 @@ function AgentPerfTab() {
                 loading={pending}
               />
             ))}
-          </div>}
+            </div>
+          </section>}
 
           <div className="ix-subtabs ix-dimension-toolbar">
             <DimensionTab testId="perf-dim-agent" active={isAgent} onClick={() => setDimension('agent')} label="Agent 维度" />
             <DimensionTab testId="perf-dim-llm" active={!isAgent} onClick={() => setDimension('llm')} label="LLM 维度" />
           </div>
           <Panel title="维度明细">
+            <InsightPerformanceSummary kpis={performance.kpis} />
             {(!diagnostics || performance.rows.length > 0) &&
               <InsightPerformanceTable response={performance} dimension={dimension} />}
             {diagnostics && (
