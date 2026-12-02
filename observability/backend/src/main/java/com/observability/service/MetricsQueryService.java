@@ -17,6 +17,7 @@ import com.observability.metrics.MetricPoint;
 import com.observability.metrics.MetricQuery;
 import com.observability.metrics.MetricQueryPort;
 import com.observability.metrics.SdkRootCohortQuery;
+import com.observability.metrics.NativeRunCohortQuery;
 import com.observability.metrics.MetricQueryResult;
 import com.observability.metrics.MetricThresholdEvaluator;
 import com.observability.metrics.RecordingRuleDerivedQuery;
@@ -86,6 +87,9 @@ public class MetricsQueryService {
     private MetricQueryPort sqlMetricQueryPort;
     @Autowired(required = false)
     private SdkRootCohortQuery sdkRootCohortQuery;
+    // Installed only by a verified native source configuration.
+    @Autowired(required = false)
+    private NativeRunCohortQuery nativeRunCohortQuery;
     private MetricQueryPort businessEventFunnelQueryPort;
     private MetricQueryPort satisfactionFunnelQueryPort;
     private CachedMetricQueryService governedMetricCache;
@@ -234,7 +238,8 @@ public class MetricsQueryService {
         if (catalogState != null) {
             return catalogState;
         }
-        if (usesSdkRootCohort(query) && query.systemKey() == null && query.readableSystemKeys().size() > 1) {
+        if ((usesSdkRootCohort(query) || usesNativeRunCohort(query))
+                && query.systemKey() == null && query.readableSystemKeys().size() > 1) {
             return com.observability.metrics.ScopedMetricQueryResults.queryEachSystem(query,
                     scoped -> queryGoverned(scoped, derivationStack)).withSource("scoped-derived");
         }
@@ -268,7 +273,7 @@ public class MetricsQueryService {
         // The same rule applies to derived metrics: a cache entry can outlive
         // a recording-rule/formula correction and reintroduce an invalid
         // percentage such as the former 133.33% AGT-002 value.
-        if (usesSdkRootCohort(query) || "RUN-005".equals(query.metricId())
+        if (usesSdkRootCohort(query) || usesNativeRunCohort(query) || "RUN-005".equals(query.metricId())
                 // V1 range evidence bypasses historical cache payloads until cache compatibility
                 // is separately verified. Keep authorization and the configured source route.
                 || isAuthoritativeProjectionMetric(query)
@@ -292,9 +297,16 @@ public class MetricsQueryService {
                 && query.readableSystemKeys().contains(sdkRootCohortQuery.systemKey());
     }
 
+    private boolean usesNativeRunCohort(MetricQuery query) {
+        return nativeRunCohortQuery != null && NativeRunCohortQuery.includesNativeScope(query);
+    }
+
     private MetricQueryResult queryGovernedUncached(MetricQuery query, Set<String> derivationStack) {
         if (usesSdkRootCohort(query)) {
             return sdkRootCohortQuery.query(query);
+        }
+        if (usesNativeRunCohort(query)) {
+            return nativeRunCohortQuery.query(query);
         }
         // The business/feedback projections are authoritative for their stable
         // IDs.  Even NO_DATA is meaningful here (there is no valid fact yet);

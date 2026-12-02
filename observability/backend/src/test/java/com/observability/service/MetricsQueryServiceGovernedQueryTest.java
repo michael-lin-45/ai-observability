@@ -11,6 +11,7 @@ import com.observability.metrics.MetricQueryPort;
 import com.observability.metrics.MetricQueryResult;
 import com.observability.metrics.MetricThresholdEvaluator;
 import com.observability.metrics.SdkRootCohortQuery;
+import com.observability.metrics.NativeRunCohortQuery;
 import com.observability.repository.MetricsAggRepository;
 import com.observability.repository.RedisMetricsSnapshotRepository;
 import com.observability.repository.SpanRepository;
@@ -43,6 +44,26 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class MetricsQueryServiceGovernedQueryTest {
+
+    @Test
+    void configuredNativeCohortDoesNotFallbackToAnUnpairedHotOrSqlRatio() {
+        BackendMetricCatalog catalog = new BackendMetricCatalog();
+        MetricsQueryService service = service(catalog);
+        ReflectionTestUtils.setField(service, "nativeRunCohortQuery", new NativeRunCohortQuery(null));
+        service.configureGovernedMetricPorts(query -> {
+            throw new AssertionError("native AGT-002 must not fall through to Prometheus");
+        }, query -> {
+            throw new AssertionError("native AGT-002 must not derive an unpaired SQL ratio");
+        }, "prometheus");
+        Instant to = Instant.parse("2026-12-01T21:20:00Z");
+        MetricQuery query = catalog.governQuery("AGT-002", null, to.minusSeconds(600), to, "5m", Map.of())
+                .withGrantedSystemKeys(List.of("mbank-demo", "mobile-bank-jiuwen-java"));
+        MetricQueryResult result = service.queryGoverned(query);
+        assertThat(result.status()).isEqualTo(MetricDataStatus.WAITING_SOURCE);
+        assertThat(result.points()).isEmpty();
+        assertThat(result.sourceStates()).containsEntry("mbank-demo", MetricDataStatus.WAITING_SOURCE)
+                .containsEntry("mobile-bank-jiuwen-java", MetricDataStatus.WAITING_SOURCE);
+    }
 
     @Test
     void sdkRootCohortKeepsOtherGrantedSystemsOnTheirSqlPath() {
