@@ -43,7 +43,7 @@ public class InsightSnapshotService {
      * 2026-09-19.1：观察项规则不再计入 `DEFINED`/`ruleDefined`（I-71）。
      * 2026-09-19.2：Top 排序同级内按 sampleSize 降序（I-72，主人裁决方案①）。
      */
-    public static final String GENERATOR_VERSION = "aiins-snapshot-2026-12-02.3";
+    public static final String GENERATOR_VERSION = "aiins-snapshot-2026-12-02.4";
 
     /** 「仅历史参考」分区的候选上限：它只用来向运维交代「曾经越阈」，不是待办清单本体。 */
     private static final int HISTORICAL_REFERENCE_LIMIT = 20;

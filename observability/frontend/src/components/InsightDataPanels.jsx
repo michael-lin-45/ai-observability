@@ -116,6 +116,74 @@ export function InsightCallLedger({ rows }) {
 }
 
 const cohortStages = [['entered', '进入会话'], ['withTurn', '产生对话'], ['withResponse', '有回复记录'], ['completed', '回复已完成']];
+const purchaseStages = [
+  ['impressions', '理财产品曝光', '搜索结果卡片点击率', 'BUS-017'],
+  ['clicks', '点击购买', '搜索结果卡片点击率', 'BUS-017'],
+  ['started', '进入购买流程', '办理流程启动用户数 / 次数', 'BUS-009 / BUS-018'],
+  ['accepted', '模拟订单受理', '业务跳转转化率', 'BUS-012'],
+];
+const funnelColors = ['#1677ff', '#722ed1', '#13c2c2', '#52c41a', '#faad14'];
+
+function FunnelStageChart({ rows, base, selectedStage, selectStage, label, testId }) {
+  const motion = !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const option = {
+    animation: motion, animationDuration: 460, animationDurationUpdate: 260,
+    color: funnelColors,
+    tooltip: { trigger: 'item', renderMode: 'richText', valueFormatter: value => formatMetricValue(value) },
+    series: [{ type: 'funnel', min: 0, max: base, minSize: 0, maxSize: '100%', sort: 'none',
+      left: '5%', width: '64%', top: 16, bottom: 16, gap: 3,
+      label: { position: 'right', color: '#262626', fontSize: 11, width: 100, overflow: 'truncate',
+        formatter: item => item.value > 0 ? item.name : '' },
+      labelLine: { show: true, length: 8, length2: 8 },
+      emphasis: { itemStyle: { shadowBlur: 12, shadowColor: '#21488655' } },
+      data: rows.map(row => ({ id: row.key, name: phrase(row.name), value: row.count,
+        itemStyle: { borderColor: '#faad14', borderWidth: selectedStage === row.key ? 2 : 0 } })),
+    }],
+  };
+  return <div className="ix-chart-surface ix-funnel-surface" data-testid={testId} role="img" aria-label={phrase(label)}>
+    <EChart option={option} style={{ height: 248 }} onEvents={{ click: event => {
+      const key = event.data?.id;
+      if (key) selectStage(previous => previous === key ? null : key);
+    } }} />
+  </div>;
+}
+
+export function InsightWealthPurchaseFunnel({ counts, diagnostics }) {
+  const [selectedStage, selectStage] = useState(null);
+  const base = counts?.impressions;
+  if (!(base > 0)) {
+    return <Panel title="理财购买漏斗" testId="insight-wealth-purchase">
+      <p className="ix-chart-note">{phrase('所选时段暂无可关联的理财产品曝光数据')}</p>
+    </Panel>;
+  }
+  const rows = purchaseStages.map(([key, name, reference, metricId], index) => {
+    const count = counts[key];
+    const previous = index > 0 ? counts[purchaseStages[index - 1][0]] : 0;
+    return { key, name, count, reference, metricId, conversion: previous > 0 ? count / previous : null };
+  });
+  const settlement = { key: 'settlement', name: '实际成交', count: null, conversion: null,
+    reference: 'Agent业务办结率', metricId: 'BUS-020' };
+  const columns = [
+    { title: '环节', dataIndex: 'name', render: name => <span className="ix-table-metric">{phrase(name)}</span> },
+    { ...numeric('关联曝光数', 'count'), render: value => value == null
+      ? <span className="ix-purchase-waiting">{phrase('等待交易系统回传')}</span>
+      : <span className="ix-table-value">{formatMetricValue(value)}</span> },
+    { title: '较上阶段转化率', dataIndex: 'conversion', align: 'right',
+      render: value => formatMetricValue(value, undefined, '%') },
+    { title: '对应业务指标', key: 'reference', render: (_, row) => <>
+      {phrase(row.reference)}{diagnostics && <small className="ix-source-name">{row.metricId}</small>}
+    </> },
+  ];
+  return <Panel title="理财购买漏斗" testId="insight-wealth-purchase">
+    <div className="ix-purchase-funnel">
+      <FunnelStageChart rows={rows} base={base} selectedStage={selectedStage} selectStage={selectStage}
+        label="理财购买漏斗" testId="insight-purchase-funnel-chart" />
+      <Table {...dataTableProps([...rows, settlement], 'key')} columns={localizeColumns(columns)} scroll={{ x: 525 }}
+        rowClassName={row => row.key === selectedStage ? 'ix-funnel-row--selected' : ''} />
+    </div>
+    <p className="ix-chart-note">{phrase('按同一批理财产品曝光统计')}</p>
+  </Panel>;
+}
 
 export function InsightSessionCohort({ cohort }) {
   const [selectedStage, setSelectedStage] = useState(null);
@@ -133,28 +201,10 @@ export function InsightSessionCohort({ cohort }) {
     { title: '占进入会话', dataIndex: 'rate', align: 'right', render: value => formatMetricValue(value, undefined, '%') },
     { title: '较上阶段减少', dataIndex: 'drop', align: 'right', render: value => formatMetricValue(value, undefined, '%') },
   ];
-  const motion = !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const option = {
-    animation: motion, animationDuration: 460, animationDurationUpdate: 260,
-    color: ['#274d7d', '#326e9a', '#28838e', '#21836b'],
-    tooltip: { trigger: 'item', renderMode: 'richText', valueFormatter: value => formatMetricValue(value) },
-    series: [{ type: 'funnel', min: 0, max: base, minSize: 0, maxSize: '100%', sort: 'none',
-      left: '6%', width: '88%', top: 16, bottom: 16, gap: 4,
-      label: { position: 'inside', color: '#fff', fontSize: 13, fontWeight: 600,
-        formatter: item => item.value / base >= 0.3 ? `${item.name}  ${formatMetricValue(item.value)}` : '' },
-      emphasis: { itemStyle: { shadowBlur: 12, shadowColor: '#21488655' } },
-      data: rows.map(row => ({ id: row.key, name: phrase(row.name), value: row.count,
-        itemStyle: { borderColor: '#eab96d', borderWidth: selectedStage === row.key ? 2 : 0 } })),
-    }],
-  };
   return <div className="ix-report-grid" data-testid="insight-session-cohort">
     <Panel title="会话进展">
-      <div className="ix-chart-surface" data-testid="insight-session-funnel" role="img" aria-label={phrase('会话转化漏斗')}>
-        <EChart option={option} style={{ height: 248 }} onEvents={{ click: event => {
-          const key = event.data?.id;
-          if (key) setSelectedStage(previous => previous === key ? null : key);
-        } }} />
-      </div>
+      <FunnelStageChart rows={rows} base={base} selectedStage={selectedStage} selectStage={setSelectedStage}
+        label="会话转化漏斗" testId="insight-session-funnel" />
     </Panel>
     <Panel title="阶段明细">
       <Table {...dataTableProps(rows, 'key')} columns={localizeColumns(columns)} scroll={{ x: 390 }}

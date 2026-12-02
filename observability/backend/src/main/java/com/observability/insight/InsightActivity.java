@@ -84,6 +84,15 @@ final class InsightActivity {
             } catch (RuntimeException failure) {
                 LOG.warn("Insight page activity query failed", failure);
             }
+            try {
+                var purchaseEvents = events.insightPurchaseEvents(systems, window.from(), window.to(),
+                        PageRequest.of(0, READ_LIMIT + 1));
+                if (purchaseEvents.size() <= READ_LIMIT) {
+                    section(output, "funnel").put("wealthPurchase", InsightPurchaseFunnel.count(purchaseEvents));
+                }
+            } catch (RuntimeException failure) {
+                LOG.warn("Insight purchase funnel query failed", failure);
+            }
         }
         if (turns != null) {
             try {

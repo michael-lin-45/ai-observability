@@ -170,6 +170,19 @@ test('P2-5 不再调用旧漏斗接口（运行态全 0 空壳），只消费 v2
   expect(mocks.fetchConversionFunnel).not.toHaveBeenCalled();
 });
 
+test('理财购买单独显示可信阶段、转化率和实际成交来源状态', async () => {
+  setObsDisplayOptions({ showInsightDiagnostics: false });
+  renderFunnel(SNAP_ID, coverageWithBus020(), {
+    wealthPurchase: { impressions: 4, clicks: 2, started: 2, accepted: 1 },
+  });
+  await waitSettled('funnel-tab');
+  const purchase = within(screen.getByTestId('insight-wealth-purchase'));
+  expect(purchase.getByRole('row', { name: /点击购买.*2.*50%.*搜索结果卡片点击率/ })).toBeInTheDocument();
+  expect(purchase.getByRole('row', { name: /模拟订单受理.*1.*50%/ })).toBeInTheDocument();
+  expect(purchase.getByText('等待交易系统回传')).toBeInTheDocument();
+  expect(purchase.queryByText(/BUS-020/)).not.toBeInTheDocument();
+});
+
 test('P2-5 逐阶段求和 280 与错误口径 4/280 得到的 1.4% 都不得出现', async () => {
   const { container } = renderFunnel();
   await waitSettled('funnel-tab');

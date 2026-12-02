@@ -1338,6 +1338,12 @@
   background: linear-gradient(165deg, #fff, #f4f8fc);
 }
 .ix-console .ant-table-tbody > .ix-funnel-row--selected > td { background: #e5f1ff; }
+.ix-funnel-surface { background: #fcfdff; }
+.ix-purchase-funnel { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 16px; }
+.ix-purchase-waiting { color: #65430c; background: #fff7e4; border-radius: 4px; padding: 2px 6px; font-size: 12px; white-space: nowrap; }
+@media (max-width: 1120px) {
+  .ix-purchase-funnel { grid-template-columns: minmax(0, 1fr); }
+}
 .ix-rating-overview { display: flex; flex-wrap: wrap; align-items: stretch; gap: 12px; }
 .ix-rating-overview .ix-bars { flex: 1 1 340px; align-self: center; }
 .ix-rating-ring {

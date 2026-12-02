@@ -129,6 +129,52 @@ class InsightActivityPersistenceTest {
                 .isEqualTo(List.of(new InsightActivity.ProfileBucket("DEMO_QUERY_RESULT", 2)));
     }
 
+    @Test
+    void countsOnlyOrderedPurchaseStagesFromTheSameBoundExposure() {
+        insertPurchaseEvent("visible", "a", "full", "mbank_result_card_impression", 80, "bound", "flow");
+        insertPurchaseEvent("visible", "a", "full", "mbank_result_card_click", 75, "bound", "flow");
+        insertPurchaseEvent("visible", "a", "full", "mbank_result_card_click", 74, "bound", "flow");
+        insertPurchaseEvent("visible", "a", "full", "mbank_business_flow_started", 70, "bound", "flow");
+        insertPurchaseEvent("visible", "a", "full", "mbank_business_flow_completed", 60, "bound", "flow");
+        insertPurchaseEvent("visible", "a", "partial", "mbank_result_card_impression", 80, "bound", "flow-2");
+        insertPurchaseEvent("visible", "b", "partial", "mbank_result_card_click", 70, "bound", "flow-2");
+        insertPurchaseEvent("visible", "a", "partial", "mbank_result_card_click", 69, "legacy", "flow-2");
+        insertPurchaseEvent("visible", "a", "partial", "mbank_result_card_click", 68, "bound", "wrong-flow");
+        insertPurchaseEvent("visible", "a", "partial", "mbank_result_card_click", 0, "bound", "flow-2");
+        insertPurchaseEvent("visible", "a", "partial", "mbank_business_flow_completed", 68, "bound", "flow-2");
+        insertPurchaseEvent("private", "b", "full", "mbank_result_card_impression", 80, "bound", "flow");
+
+        var observations = new InsightActivity(sessions, spans, new ObjectMapper(), events, turns, facts)
+                .read(WINDOW, List.of("visible"), Map.of());
+        assertThat(((Map<?, ?>) observations.get("funnel")).get("wealthPurchase"))
+                .isEqualTo(new InsightPurchaseFunnel.Counts(2, 1, 1, 1));
+    }
+
+    private void insertPurchaseEvent(String system, String producer, String exposure, String eventType, long offset,
+                                     String source, String flow) {
+        var event = new BusinessEvent();
+        event.setEventId(String.join("-", system, producer, exposure, eventType, Long.toString(offset)));
+        event.setSystemKey(system);
+        event.setProducer(producer);
+        event.setSessionId("session");
+        event.setSearchId("search");
+        event.setCardId("card");
+        event.setExposureId(exposure);
+        event.setFlowId(flow);
+        event.setProductCode("HTF-WJ");
+        event.setCardType("WEALTH_PRODUCT");
+        event.setSource(source);
+        event.setEventType(eventType);
+        event.setBusinessType("fund_purchase");
+        event.setActionType("primary_action");
+        event.setCreatedAt(CLOSE.minusSeconds(offset));
+        if (eventType.equals("mbank_business_flow_completed")) {
+            event.setPurchaseOrderKey("order-" + exposure);
+            event.setResult("ACCEPTED");
+        }
+        events.save(event);
+    }
+
     private void insertReceipt(String system, String producer, long sequence, long secondsBeforeClose, String projection) {
         var request = new SessionEventIngestRequest("1.1", "event-" + sequence, "TURN_COMPLETED",
                 CLOSE.minusSeconds(secondsBeforeClose), producer, "session", "turn", sequence,

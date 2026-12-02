@@ -4,7 +4,7 @@ import Button from 'antd/es/button';
 import Spin from 'antd/es/spin';
 import { useInsightSnapshot } from '../context/InsightSnapshotContext';
 import { InsightTrafficEvidence } from '../components/InsightEvidencePanels';
-import { InsightDemoReceipts, InsightIncompleteReplies, InsightSessionCohort } from '../components/InsightDataPanels';
+import { InsightDemoReceipts, InsightIncompleteReplies, InsightSessionCohort, InsightWealthPurchaseFunnel } from '../components/InsightDataPanels';
 import useInsightTabSlice from '../hooks/useInsightTabSlice';
 import useInsightCatalogRows from '../hooks/useInsightCatalogRows';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
@@ -110,7 +110,7 @@ function FunnelTab() {
   const activity = slice?.observations;
   const hasCohort = Boolean(activity?.cohort?.length);
   const hasLineage = lineage.some(row => row.hasValue);
-  const hasActivity = hasCohort || activity?.traffic?.length || activity?.demoReceipts?.length || hasLineage || hasSettlements;
+  const hasActivity = hasCohort || activity?.traffic?.length || activity?.demoReceipts?.length || hasLineage || hasSettlements || activity?.wealthPurchase?.impressions;
   const diagnosticGaps = Number(!hasCohort) + Number(!activity?.incompleteReplies) + Number(!hasSettlements);
 
   return (
@@ -183,6 +183,7 @@ function FunnelTab() {
           {/* ── ② 业务环节线索：并列呈现，不首尾相接（口径不同即不得拼漏斗） ── */}
           {/* ★ 卡头只留**名字**（「业务环节线索」）；原卡头括号里的「各环节独立口径，并列不入同一分母」
               与表格下方的禁令同属「口径规矩」，下沉到卡体内的说明行 —— 标题与限定条件不再同处一行。 */}
+          {!pending && !error && <InsightWealthPurchaseFunnel counts={activity?.wealthPurchase} diagnostics={diagnostics} />}
           <InsightTrafficEvidence rows={activity?.traffic} />
           <InsightSessionCohort cohort={activity?.cohort} />
           <InsightIncompleteReplies profile={activity?.incompleteReplies} />

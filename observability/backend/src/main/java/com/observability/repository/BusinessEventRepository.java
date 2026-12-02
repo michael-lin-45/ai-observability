@@ -1,6 +1,7 @@
 package com.observability.repository;
 
 import com.observability.model.BusinessEvent;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
@@ -46,4 +47,16 @@ public interface BusinessEventRepository extends JpaRepository<BusinessEvent, Lo
     List<Object[]> insightPageViews(@org.springframework.data.repository.query.Param("systems") List<String> systems,
             @org.springframework.data.repository.query.Param("from") Instant from,
             @org.springframework.data.repository.query.Param("to") Instant to);
+
+    @org.springframework.data.jpa.repository.Query("""
+            SELECT e FROM BusinessEvent e
+            WHERE e.systemKey IN :systems AND e.source = 'bound' AND e.cardType = 'WEALTH_PRODUCT'
+              AND e.createdAt >= :from AND e.createdAt < :to
+              AND e.eventType IN ('mbank_result_card_impression', 'mbank_result_card_click',
+                                 'mbank_business_flow_started', 'mbank_business_flow_completed')
+            ORDER BY e.createdAt, e.id
+            """)
+    List<BusinessEvent> insightPurchaseEvents(@org.springframework.data.repository.query.Param("systems") List<String> systems,
+            @org.springframework.data.repository.query.Param("from") Instant from,
+            @org.springframework.data.repository.query.Param("to") Instant to, Pageable limit);
 }
