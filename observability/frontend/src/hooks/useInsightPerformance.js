@@ -17,8 +17,14 @@ export default function useInsightPerformance(window, dimension, refreshVersion)
       from, to, dimension, systemKey, includeMeta: true, signal: controller.signal,
     }), { expectedSystems, refreshScope, validate: validateScope, isCurrent: current })
       .then(({ data }) => {
-        if (current()) setResponse({ key, rows: data?.tables?.[dimension] || [], kpis: data?.kpis,
-          usageByIntent: data?.usageByIntent || [], error: false });
+        if (current()) setResponse({
+          key,
+          rows: data?.tables?.[dimension] || [],
+          pairedTimingRows: data?.pairedTimingRows,
+          kpis: data?.kpis,
+          usageByIntent: data?.usageByIntent || [],
+          error: false,
+        });
       })
       .catch(() => {
         if (current()) setResponse({ key, rows: [], error: true });

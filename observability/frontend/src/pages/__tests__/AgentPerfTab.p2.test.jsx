@@ -514,3 +514,69 @@ test('取数失败必须说「没拿到数」，不得说成「确实没有数�
   // 表格不得渲染出「0 项」这类结论
   expect(screen.getByTestId('perf-table-agent').getAttribute('data-row-count')).toBe('0');
 });
+
+test('独立配对样本仅进入配对面板，保持通用模型选择并区分 0 和缺值', async () => {
+  const payload = perfSlice();
+  payload.observations = { latency: [] };
+  mocks.fetchInsightTab.mockResolvedValue(payload);
+  mocks.performance.mockImplementation((_, dimension) => dimension === 'llm' ? {
+    rows: [],
+    kpis: { totalCalls: 13 },
+    pairedTimingRows: [
+      { model: 'system-a/provider/timing-only', pairedSamples: 2, pairedTtftP50: 0, tpotP50: null },
+      { model: 'system-a/another-timing-only', pairedSamples: 1, pairedTtftP50: null, tpotP50: 0 },
+    ],
+  } : { rows: [], pairedTimingRows: [
+    { agent: 'system-a/only-timing-agent', pairedSamples: 1, pairedTtftP50: 27, tpotP50: 3 },
+  ] });
+
+  renderTab();
+  await waitSettled();
+  expect(within(screen.getByTestId('perf-latency-panels')).getByText('system-a/only-timing-agent')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'LLM 维度' }));
+  const topSelector = screen.getByRole('combobox', { name: '按模型筛选' });
+  expect(within(topSelector).getAllByRole('option').map(option => option.value)).toEqual(['', 'qwen3-14b']);
+  const summary = screen.getByTestId('insight-perf-dimension-summary');
+  expect(summary).toHaveTextContent('13');
+  const panel = screen.getByTestId('perf-latency-panels');
+  const timing = within(panel);
+  const first = timing.getByRole('row', { name: /system-a\/provider\/timing-only/ });
+  const second = timing.getByRole('row', { name: /system-a\/another-timing-only/ });
+  expect(within(first).getAllByRole('cell').map(cell => cell.textContent)).toEqual([
+    'system-a/provider/timing-only', '0 ms', '—', '2',
+  ]);
+  expect(within(second).getAllByRole('cell').map(cell => cell.textContent)).toEqual([
+    'system-a/another-timing-only', '—', '0 ms/token', '1',
+  ]);
+  expect(within(screen.getByTestId('agent-perf-tab')).getAllByText('system-a/provider/timing-only')).toHaveLength(1);
+
+  fireEvent.change(topSelector, { target: { value: 'qwen3-14b' } });
+  expect(timing.queryByText('system-a/provider/timing-only')).not.toBeInTheDocument();
+  expect(timing.getByText('所选时段暂无可配对的流式样本')).toBeInTheDocument();
+  expect(summary).toHaveTextContent('13');
+});
+
+test('配对面板按选定的完整模型名称过滤独立样本', async () => {
+  const payload = perfSlice();
+  const row = metricRow({ metricId: 'RUN-004', value: 125, scope: { model: 'vendor/shared' } });
+  payload.sliceMetrics = [row];
+  payload.observations = { latency: [] };
+  mocks.fetchInsightTab.mockResolvedValue(payload);
+  mocks.performance.mockImplementation((_, dimension) => dimension === 'llm' ? {
+    rows: [],
+    pairedTimingRows: [
+      { model: 'system-a/vendor/shared', pairedSamples: 2, pairedTtftP50: 120, tpotP50: 6 },
+      { model: 'system-b/vendor/shared', pairedSamples: 1, pairedTtftP50: 100, tpotP50: 4 },
+      { model: 'system-a/shared', pairedSamples: 5, pairedTtftP50: 170, tpotP50: 8 },
+    ],
+  } : { rows: [] });
+
+  renderTab();
+  await waitSettled();
+  fireEvent.click(screen.getByRole('button', { name: 'LLM 维度' }));
+  fireEvent.change(screen.getByRole('combobox', { name: '按模型筛选' }), { target: { value: 'vendor/shared' } });
+  const timing = within(screen.getByTestId('perf-latency-panels'));
+  expect(timing.getByText('system-a/vendor/shared')).toBeInTheDocument();
+  expect(timing.getByText('system-b/vendor/shared')).toBeInTheDocument();
+  expect(timing.queryByText('system-a/shared')).not.toBeInTheDocument();
+});

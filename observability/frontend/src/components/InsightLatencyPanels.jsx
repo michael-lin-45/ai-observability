@@ -19,7 +19,12 @@ export default function InsightLatencyPanels({ observations, dimension, performa
   const dimensionRows = rows.some(row => row.label) ? rows.filter(row => row.label) : rows;
   const ttft = dimensionRows.filter(row => row.metricId === 'RUN-004' && (!model || row.label === model));
   const percentiles = ttft.filter(row => [row.p50, row.p95, row.p99].some(Number.isFinite));
-  const paired = performance.rows.filter(row => row.pairedSamples > 0);
+  const timingRows = performance.pairedTimingRows === undefined ? performance.rows : performance.pairedTimingRows;
+  const paired = (Array.isArray(timingRows) ? timingRows : []).filter(row => {
+    if (!(row?.pairedSamples > 0)) return false;
+    if (dimension !== 'llm' || !model) return true;
+    return typeof row.model === 'string' && row.model.slice(row.model.indexOf('/') + 1) === model;
+  });
   const scale = Math.max(1, ...percentiles.flatMap(row => [row.p50 || 0, row.p95 || 0, row.p99 || 0]));
   const source = (row) => [row.label, row.system].filter(Boolean).join(" · ");
   const pairedColumns = [
