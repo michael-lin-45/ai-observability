@@ -87,7 +87,7 @@ public class MetricsQueryService {
     private MetricQueryPort sqlMetricQueryPort;
     @Autowired(required = false)
     private SdkRootCohortQuery sdkRootCohortQuery;
-    // Installed only by a verified native source configuration.
+    // The native APP systems wait when their producer roster is missing or incomplete.
     @Autowired(required = false)
     private NativeRunCohortQuery nativeRunCohortQuery;
     private MetricQueryPort businessEventFunnelQueryPort;
