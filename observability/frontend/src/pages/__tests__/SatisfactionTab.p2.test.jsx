@@ -1,8 +1,9 @@
 import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { dispatchGlobalRefresh } from '../../lib/pageRefresh';
+import { AuthContext } from '../../security/AuthContext';
 
 /**
  * P2-6 — 用户满意度 TAB 迁移到统一受治理快照。
@@ -176,16 +177,19 @@ test.each([
   expect(counts.querySelector('.ix-bar__fill')).toBeNull();
 });
 
-function renderSatisfaction({ slice, session = SESSION_OK } = {}) {
+function renderSatisfaction({ slice, session = SESSION_OK, permissions } = {}) {
   const overview = overviewPayload(SNAP_ID);
   mocks.fetchInsightSnapshot.mockResolvedValue(overview);
   mocks.fetchInsightTab.mockResolvedValue(slice || satisfactionSlice());
   mocks.fetchSatisfaction.mockResolvedValue(session);
-  return render(
+  const page = (
     <InsightSnapshotProvider range="24h">
       <SatisfactionTab />
     </InsightSnapshotProvider>
   );
+  return render(permissions ? (
+    <AuthContext.Provider value={{ hasPermission: (code) => permissions.includes(code) }}>{page}</AuthContext.Provider>
+  ) : page);
 }
 
 beforeEach(() => {
@@ -366,11 +370,20 @@ test('maskUserId 对短 ID 也不得原样输出（长度不足时统一打掩�
 });
 
 test('P2-6 回放按钮接通 nav.openSessionReplay，不再是一个假的 cursor:pointer', async () => {
-  renderSatisfaction();
+  renderSatisfaction({ permissions: ['OBS_INSIGHT_READ', 'OBS_SESSION_READ'] });
   await waitSettled('satisfaction-tab');
 
   fireEvent.click(screen.getByTestId('satisfaction-replay-sess-abcdef'));
   expect(mocks.openSessionReplay).toHaveBeenCalledWith('sess-abcdef');
+});
+
+test('只有洞察权限时保留低评价明细并隐藏回放列', async () => {
+  renderSatisfaction({ permissions: ['OBS_INSIGHT_READ'] });
+  await screen.findByText('sess-abcdef');
+  const table = within(screen.getByTestId('satisfaction-low-sessions'));
+  expect(table.getByText('us***6')).toBeInTheDocument();
+  expect(table.queryByRole('columnheader', { name: '回放' })).not.toBeInTheDocument();
+  expect(table.queryByRole('button', { name: '查看回放' })).not.toBeInTheDocument();
 });
 
 test('P2-6 会话级取数失败时只影响 ② 区，① 区的受治理行照常呈现', async () => {

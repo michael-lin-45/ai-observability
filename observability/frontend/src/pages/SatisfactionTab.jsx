@@ -20,6 +20,7 @@ import { observationRow } from '../services/insightObservations';
 import { fetchSatisfaction } from '../api/client';
 import { openSessionReplay } from '../utils/nav';
 import useObsDisplayOption from '../hooks/useObsDisplayOption';
+import { useAuth } from '../security/AuthContext';
 import { useI18n } from '../i18n/I18nProvider';
 import { localizeColumns, phrase } from '../i18n/phrases';
 
@@ -54,6 +55,8 @@ const ratingColors = { satisfied: '#52c41a', neutral: '#faad14', unsatisfied: '#
 function SatisfactionTab() {
   useI18n();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
+  const { hasPermission } = useAuth();
+  const canReplay = hasPermission('OBS_SESSION_READ');
   const snapshot = useInsightSnapshot();
   const { loading, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('satisfaction');
   const { systemKey, ready: scopeReady, scopeGeneration, isCurrent } = useScopedQuery();
@@ -421,7 +424,7 @@ function SatisfactionTab() {
                 data-window="7d-fixed"
                 rowKey={(row) => `${row?.systemKey || ''}:${row?.sessionId || row?.userId || 'unknown-session'}`}
                 dataSource={sessionState.data?.lowScoreSessions || []}
-                columns={localizeColumns(lowSessionColumns())}
+                columns={localizeColumns(lowSessionColumns(canReplay))}
                 pagination={false}
                 size="small"
                 locale={{
@@ -758,7 +761,7 @@ function formatLowScoreRating(value) {
   return String(value);
 }
 
-function lowSessionColumns() {
+function lowSessionColumns(canReplay) {
   return [
     {
       title: '会话号',
@@ -802,7 +805,7 @@ function lowSessionColumns() {
       key: 'duration',
       render: (value) => <Mono>{value || '—'}</Mono>,
     },
-    {
+    ...(canReplay ? [{
       title: '回放',
       key: 'action',
       align: 'center',
@@ -822,7 +825,7 @@ function lowSessionColumns() {
           {phrase('查看回放')}
         </Button>
       ),
-    },
+    }] : []),
   ];
 }
 
