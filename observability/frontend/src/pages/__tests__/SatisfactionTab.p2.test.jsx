@@ -1,7 +1,8 @@
 import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
+import { dispatchGlobalRefresh } from '../../lib/pageRefresh';
 
 /**
  * P2-6 — 用户满意度 TAB 迁移到统一受治理快照。
@@ -221,6 +222,25 @@ test('P2-6 回答级反馈只消费 v2 切片，不再走 fetchMetricBatch 的�
 
   expect(mocks.fetchInsightTab.mock.calls[0][0]).toBe('satisfaction');
   expect(mocks.fetchMetricBatch).not.toHaveBeenCalled();
+});
+
+test('同一快照内一次顶栏刷新只重读一次各数据源', async () => {
+  renderSatisfaction();
+  await waitSettled('satisfaction-tab');
+  await screen.findByText('已评 5 / 未评 17 / 共 22 个会话（已评占比 22.7%）。');
+  mocks.fetchInsightSnapshot.mockClear();
+  mocks.fetchInsightTab.mockClear();
+  mocks.fetchSatisfaction.mockClear();
+  mocks.fetchSatisfaction.mockResolvedValue({ ...SESSION_OK,
+    sessionSamples: { rated: 5, unrated: 20, total: 25, ratedRate: 20 } });
+
+  await act(async () => { dispatchGlobalRefresh(); });
+
+  expect(mocks.fetchInsightSnapshot).toHaveBeenCalledTimes(1);
+  expect(mocks.fetchInsightTab).toHaveBeenCalledTimes(1);
+  expect(mocks.fetchInsightTab).toHaveBeenCalledWith('satisfaction', expect.objectContaining({ snapshotId: SNAP_ID }));
+  expect(mocks.fetchSatisfaction).toHaveBeenCalledTimes(1);
+  expect(await screen.findByText('已评 5 / 未评 20 / 共 25 个会话（已评占比 20%）。')).toBeInTheDocument();
 });
 
 test('P2-6 反馈 0 与「当窗无观测点」必须分开说清，不得混成同一件事', async () => {

@@ -58,13 +58,6 @@ function SatisfactionTab() {
   const { loading, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('satisfaction');
   const { systemKey, ready: scopeReady, scopeGeneration, isCurrent } = useScopedQuery();
 
-  /** ★ 两套一起刷（I-34）：同窗内只刷共享快照不会让本 Hook 重取切片。 */
-  const refreshAll = useCallback(
-    () => Promise.allSettled([snapshot.reload(), reload()]),
-    [snapshot, reload]
-  );
-  useGlobalRefresh(refreshAll);
-
   /* ── ② 会话级评价（另一来源）：独立请求，独立失败，不影响 ① 的呈现 ── */
   const [sessionState, setSessionState] = React.useState({
     loading: true,
@@ -97,7 +90,7 @@ function SatisfactionTab() {
     loadSession();
   }, [loadSession, scopeGeneration]);
 
-  /** 会话级与回答级一起刷：两区同页，只刷一边会让读者把两处数字当同一时点比较。 */
+  /** 会话评价独立取数，回答反馈切片需要在快照 ID 不变时也显式重取。 */
   const refreshEverything = useCallback(
     () => Promise.allSettled([snapshot.reload(), reload(), loadSession()]),
     [snapshot, reload, loadSession]

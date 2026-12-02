@@ -30,6 +30,8 @@ export default function useInsightTabSlice(tabKey) {
     error: snapshotError,
     reload: reloadSnapshot,
   } = useInsightSnapshot();
+  // 同一快照内的刷新状态切换不触发额外切片请求；快照 ID 变化或失败仍会重新处理。
+  const snapshotFailure = snapshotStatus === 'error' ? snapshotError || '统一快照未取到数据' : null;
   // L8 §N.10.1 规则2：Tab 切片与共享快照同一 systemKey（generation 变化由 Provider 重取驱动）
   const { ready, systemKey, scopeGeneration, expectedSystems, validateScope, scope, isCurrent } = useScopedQuery();
   const [state, setState] = useState({
@@ -57,11 +59,11 @@ export default function useInsightTabSlice(tabKey) {
     // 共享快照还没落定就先不取：否则必然与页头对不上，白白触发一轮重对齐
     if (!ready || !snapshotId) {
       // ★ 共享快照**失败**时不得让本 Tab 永远转圈：把失败如实上抛，页面才能显式说「没拿到数」
-      if (snapshotStatus === 'error') {
+      if (snapshotFailure) {
         setState({
           loading: false,
           slice: null,
-          error: snapshotError || '统一快照未取到数据',
+          error: snapshotFailure,
           windowMismatch: false,
         });
       }
@@ -111,7 +113,7 @@ export default function useInsightTabSlice(tabKey) {
         windowMismatch: false,
       });
     }
-  }, [tabKey, range, snapshotId, snapshotStatus, snapshotError, ready, systemKey, scopeGeneration, expectedSystems, validateScope, scope.refreshScope, isCurrent]);
+  }, [tabKey, range, snapshotId, snapshotFailure, ready, systemKey, scopeGeneration, expectedSystems, validateScope, scope.refreshScope, isCurrent]);
 
   useEffect(() => {
     setState({ loading: true, slice: null, error: null, windowMismatch: false });
