@@ -4,11 +4,9 @@ import Alert from 'antd/es/alert';
 import Button from 'antd/es/button';
 import Spin from 'antd/es/spin';
 import InsightReadinessBar from '../components/InsightReadinessBar';
-import { ReloadOutlined } from '@ant-design/icons';
 import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import { formatBeijingTime } from '../utils/time';
 import { InsightSnapshotProvider, useInsightSnapshot } from '../context/InsightSnapshotContext';
-import { dispatchGlobalRefresh } from '../lib/pageRefresh';
 import { on } from '../utils/nav';
 import { TAB_ITEMS } from './aiInsights.tabs';
 import { useI18n } from '../i18n/I18nProvider';
@@ -128,23 +126,18 @@ function resolveTab(key) {
 }
 
 function InsightHeader() {
-  const { window, loading } = useInsightSnapshot();
+  const { window } = useInsightSnapshot();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   return (
     <>
-      <header className="ix-hero">
-        <h1>{phrase('AI 洞察')}</h1>
-        <div className="ix-hero__controls">
-          {window?.from && window.to && (
-            <span className="ix-hero__window">
-              {formatBeijingTime(window.from)} – {formatBeijingTime(window.to)} (UTC+8)
-            </span>
-          )}
-          <Button icon={<ReloadOutlined />} loading={loading} onClick={dispatchGlobalRefresh}>
-            {phrase('刷新')}
-          </Button>
-        </div>
-      </header>
+      {window?.from && window.to && (
+        <p className="ix-window-caption">
+          <time dateTime={window.from}>{formatBeijingTime(window.from)}</time>
+          {' – '}
+          <time dateTime={window.to}>{formatBeijingTime(window.to)}</time>
+          {' (UTC+8)'}
+        </p>
+      )}
       {diagnostics && <InsightReadinessBar />}
     </>
   );

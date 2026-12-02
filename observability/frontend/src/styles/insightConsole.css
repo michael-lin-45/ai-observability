@@ -1219,22 +1219,13 @@
   gap: 16px;
   min-width: 0;
 }
-.ix-hero {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 18px 24px;
-  color: #fff;
-  background: linear-gradient(112deg, #122747, #214978);
-  border-radius: 10px;
-  border-bottom: 3px solid #c49a4a;
+.ix-window-caption {
+  margin: 0;
+  color: #435773;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
 }
-.ix-hero h1 { margin: 0; font-size: clamp(21px, 2.2vw, 27px); font-weight: 650; }
-.ix-hero__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.ix-hero__window { color: #e4ebf6; font-size: 12px; font-variant-numeric: tabular-nums; }
-.ix-hero .ant-btn { background: #fff; color: #182f4c; }
 .ix-workspace { min-width: 0; container: insight-workspace / inline-size; }
 .ix-tab-grid {
   display: grid;
@@ -1341,7 +1332,6 @@
 .ix-comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; }
 .ix-diagnostic-disclosure > summary { padding: 10px 12px; cursor: pointer; color: #3f546f; }
 @media (max-width: 680px) {
-  .ix-hero { padding: 14px 16px; }
   .ix-console .ix-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .ix-source-name { display: block; color: #5d708a; font-size: 11px; font-weight: 400; }

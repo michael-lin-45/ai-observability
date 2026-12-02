@@ -270,7 +270,7 @@ function AppLayout() {
         >
           <div className="app-topbar-title" style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
             <Title
-              level={5}
+              level={insightHeader ? 1 : 5}
               style={{
                 margin: 0,
                 fontSize: narrowHeader ? 14 : 16,

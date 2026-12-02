@@ -106,8 +106,11 @@
     height: auto !important;
     padding-block: 8px !important;
   }
-  :is(.app-topbar--insight, .app-topbar--compact-controls) .app-topbar-title {
+  .app-topbar--compact-controls .app-topbar-title {
     display: none !important;
+  }
+  .app-topbar--insight .app-topbar-title {
+    margin-bottom: 4px;
   }
   :is(.app-topbar--insight, .app-topbar--compact-controls) .app-topbar-actions {
     display: grid !important;
