@@ -1532,7 +1532,31 @@
   background: linear-gradient(165deg, #fff, #f4f8fc);
 }
 .ix-console .ant-table-tbody > .ix-funnel-row--selected > td { background: #e5f1ff; }
-.ix-funnel-surface { background: #fcfdff; }
+.ix-funnel-surface { background: #fcfdff; container: insight-funnel / inline-size; }
+.ix-funnel-legend { display: none; }
+@container insight-funnel (max-width: 350px) {
+  .ix-funnel-legend { display: grid; gap: 4px; padding: 0 10px 10px; }
+  .ix-funnel-legend button {
+    display: grid;
+    grid-template-columns: 8px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 7px;
+    min-height: 32px;
+    padding: 4px 7px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: #f1f6fb;
+    color: #334e6a;
+    cursor: pointer;
+    font: inherit;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
+  .ix-funnel-legend button[aria-pressed="true"] { border-color: #a9bfdf; background: #e4efff; }
+  .ix-funnel-legend button:disabled { cursor: default; }
+  .ix-funnel-legend__swatch { width: 8px; height: 8px; border-radius: 50%; }
+}
 .ix-purchase-waiting { color: #65430c; background: #fff7e4; border-radius: 4px; padding: 2px 6px; font-size: 12px; white-space: nowrap; }
 .ix-rating-overview { display: grid; align-content: center; }
 .ix-rating-ring {

@@ -223,6 +223,8 @@ function FunnelStageChart({ rows, base, selectedStage, selectStage, label, testI
   const chartHeight = 248;
   const inset = 16;
   const stageGap = 3;
+  const wideLayout = { left: '5%', width: '64%', label: { show: true }, labelLine: { show: true } };
+  const compactLayout = { left: '14%', width: '72%', label: { show: false }, labelLine: { show: false } };
   const stageHeight = (chartHeight - inset * 2 - stageGap * (rows.length - 1)) / rows.length;
   const data = rows.map(row => ({ id: row.key, name: phrase(row.name), value: row.count,
     itemStyle: { height: stageHeight, borderColor: '#faad14', borderWidth: selectedStage === row.key ? 2 : 0 } }));
@@ -235,7 +237,7 @@ function FunnelStageChart({ rows, base, selectedStage, selectStage, label, testI
     color: funnelColors,
     tooltip: { trigger: 'item', renderMode: 'richText', valueFormatter: value => formatMetricValue(value) },
     series: [{ type: 'funnel', min: 0, max: base, minSize: 0, maxSize: '100%', sort: 'none',
-      left: '5%', width: '64%', top: inset, bottom: inset, gap: stageGap,
+      ...wideLayout, top: inset, bottom: inset, gap: stageGap,
       label: { position: 'right', color: '#262626', fontSize: 11, width: 120, overflow: 'truncate',
         formatter: item => item.value > 0 ? `${item.name} · ${formatMetricValue(item.value)}` : '' },
       labelLine: { show: true, length: 8, length2: 8 },
@@ -243,11 +245,25 @@ function FunnelStageChart({ rows, base, selectedStage, selectStage, label, testI
       data,
     }],
   };
-  return <div className="ix-chart-surface ix-funnel-surface" data-testid={testId} role="img" aria-label={phrase(label)}>
-    <EChart option={option} style={{ height: chartHeight }} onEvents={{ click: event => {
-      const key = event.data?.id;
-      if (rows.some(row => row.key === key)) selectStage(previous => previous === key ? null : key);
-    } }} />
+  const responsiveOption = { baseOption: option, media: [
+    { query: { maxWidth: 350 }, option: { series: [compactLayout] } },
+    { option: { series: [wideLayout] } },
+  ] };
+  const toggleStage = key => selectStage(previous => previous === key ? null : key);
+  return <div className="ix-chart-surface ix-funnel-surface" data-testid={testId}>
+    <div role="img" aria-label={phrase(label)}>
+      <EChart option={responsiveOption} style={{ height: chartHeight }} onEvents={{ click: event => {
+        const key = event.data?.id;
+        if (rows.some(row => row.key === key)) toggleStage(key);
+      } }} />
+    </div>
+    <div className="ix-funnel-legend" role="group" aria-label={phrase('环节')}>
+      {rows.map((row, index) => <button key={row.key} type="button" aria-pressed={row.key === selectedStage}
+        disabled={row.count == null} onClick={() => toggleStage(row.key)}>
+        <span className="ix-funnel-legend__swatch" style={{ backgroundColor: funnelColors[index] }} />
+        <span>{phrase(row.name)}</span>{' '}<strong>{formatMetricValue(row.count)}</strong>
+      </button>)}
+    </div>
   </div>;
 }
 
