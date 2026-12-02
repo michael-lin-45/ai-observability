@@ -193,6 +193,16 @@ function AppLayout() {
   const scopeQueryable = scope.mode === 'all' || scope.mode === 'single';
   useRouteAutoRefresh(scopeQueryable ? location.pathname : '');
 
+  const renderTimeRangeLabel = ({ value, label }) => {
+    if (value !== DEMO_METRIC_RANGE) return label;
+    return (
+      <span title={label}>
+        <span className="app-topbar-time-label-compact" aria-hidden="true">{locale === 'en-US' ? '7d DEMO' : '近7天 DEMO'}</span>
+        <span className="app-topbar-time-label-full">{label}</span>
+      </span>
+    );
+  };
+
   const handleTimeChange = (value) => {
     dispatch({
       type: demoMetricHeader ? 'SET_DEMO_METRIC_TIME_RANGE' : 'SET_TIME_RANGE',
@@ -279,6 +289,7 @@ function AppLayout() {
                 aria-label={phrase('时间范围')}
                 value={metricHeader ? metricDisplayRange(state, demoMetricHeader) : state.timeRange}
                 onChange={handleTimeChange}
+                labelRender={demoMetricHeader ? renderTimeRangeLabel : undefined}
                 options={[
                   ...TIME_OPTIONS,
                   ...(demoMetricHeader ? [{ value: DEMO_METRIC_RANGE, label: '最近7天（DEMO）' }] : []),

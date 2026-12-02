@@ -87,6 +87,19 @@
   color: #ffd666;
 }
 
+.app-topbar-time .app-topbar-time-label-compact {
+  font-size: 12px;
+}
+
+.app-topbar-time .app-topbar-time-label-full {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 @media (max-width: 767px) {
   :is(.app-topbar--insight, .app-topbar--compact-controls) {
     display: block !important;

@@ -1,8 +1,10 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { AppProvider } from '../../context/AppContext';
+import { I18nProvider } from '../../i18n/I18nProvider';
+import { setActiveLocale } from '../../i18n/locale';
 import AppLayout, { TIME_OPTIONS } from '../AppLayout';
 
 const demoFeature = vi.hoisted(() => ({ enabled: false }));
@@ -47,6 +49,11 @@ function wideMatchMedia(query) {
 beforeEach(() => {
   window.matchMedia = wideMatchMedia;
   demoFeature.enabled = false;
+});
+
+afterEach(() => {
+  localStorage.removeItem('obs.locale');
+  setActiveLocale('zh-CN');
 });
 
 function renderLogsLayout() {
@@ -110,6 +117,30 @@ test('DEMO range is shared by overview and metric monitor and remains local when
 
   fireEvent.click(screen.getByText('Open overview'));
   expect(selectedRange()).toHaveTextContent('最近6小时');
+});
+
+test.each([
+  ['zh-CN', '时间范围', '近7天 DEMO', '最近7天（DEMO）', '最近24小时'],
+  ['en-US', 'Time range', '7d DEMO', 'Last 7 days (DEMO)', 'Last 24 hours'],
+])('DEMO selection uses compact visible copy with the full accessible and menu label in %s', async (
+  locale, controlName, compact, full, daily,
+) => {
+  demoFeature.enabled = true;
+  localStorage.setItem('obs.locale', locale);
+  const { container } = render(<I18nProvider><MemoryRouter initialEntries={['/dashboard']}><AppProvider>
+    <AppLayout />
+  </AppProvider></MemoryRouter></I18nProvider>);
+  const selectedRange = () => container.querySelector('.app-topbar-time .ant-select-selection-item');
+  const selected = within(selectedRange());
+  expect(selected.getByText(compact)).toHaveAttribute('aria-hidden', 'true');
+  expect(selected.getByText(full)).toHaveClass('app-topbar-time-label-full');
+  expect(selected.getByTitle(full)).toBeInTheDocument();
+
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: controlName }));
+  expect(await screen.findByText(full, { selector: '.ant-select-item-option-content' })).toBeInTheDocument();
+  fireEvent.click(await screen.findByText(daily, { selector: '.ant-select-item-option-content' }));
+  expect(selectedRange()).toHaveTextContent(daily);
+  expect(within(selectedRange()).queryByText(compact)).not.toBeInTheDocument();
 });
 
 test('topbar time selector defaults to the 24h range', () => {
