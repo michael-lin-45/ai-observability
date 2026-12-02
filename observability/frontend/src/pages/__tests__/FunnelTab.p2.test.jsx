@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   refreshInsightSnapshot: vi.fn(),
   fetchInsightTab: vi.fn(),
   fetchConversionFunnel: vi.fn(),
+  captureChartOption: vi.fn(),
 }));
 
 vi.mock('../../api/client', async (importOriginal) => {
@@ -37,7 +38,10 @@ vi.mock('../../api/client', async (importOriginal) => {
 });
 
 vi.mock('../../components/charts/EChart', () => ({
-  default: () => <div data-testid="echart-stub" />,
+  default: ({ option }) => {
+    mocks.captureChartOption(option);
+    return <div data-testid="echart-stub" />;
+  },
 }));
 
 // eslint-disable-next-line import/first
@@ -181,6 +185,12 @@ test('理财购买单独显示可信阶段、转化率和实际成交来源状�
   expect(purchase.getByRole('row', { name: /模拟订单受理.*1.*50%/ })).toBeInTheDocument();
   expect(purchase.getByTestId('insight-stage-drop-chart')).toHaveAccessibleName(
     '未进入下一阶段 · 点击购买，50%（2/4） · 进入购买流程，0%（0/2） · 模拟订单受理，50%（1/2）');
+  const purchaseChart = mocks.captureChartOption.mock.calls.map(([option]) => option.series[0])
+    .find(series => series.type === 'funnel' && series.data[0].name === '理财产品曝光');
+  expect(purchaseChart.data.at(-2).value).toBe(1);
+  expect(purchaseChart.data.at(-1)).toMatchObject({
+    value: 1, itemStyle: { height: 0, opacity: 0 }, tooltip: { show: false },
+  });
   expect(purchase.getByRole('row', { name: /实际成交.*等待交易系统回传/ })).toBeInTheDocument();
   expect(within(purchase.getByTestId('insight-purchase-funnel-chart').closest('section'))
     .getByText('等待交易系统回传')).toBeInTheDocument();

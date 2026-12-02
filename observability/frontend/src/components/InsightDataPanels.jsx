@@ -213,24 +213,33 @@ function funnelStageColumn(selectedStage, selectStage) {
 
 function FunnelStageChart({ rows, base, selectedStage, selectStage, label, testId }) {
   const motion = !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const chartHeight = 248;
+  const inset = 16;
+  const stageGap = 3;
+  const stageHeight = (chartHeight - inset * 2 - stageGap * (rows.length - 1)) / rows.length;
+  const data = rows.map(row => ({ id: row.key, name: phrase(row.name), value: row.count,
+    itemStyle: { height: stageHeight, borderColor: '#faad14', borderWidth: selectedStage === row.key ? 2 : 0 } }));
+  // The funnel renderer uses the next width for each segment's lower edge.
+  // Close the measured path at its last observed width.
+  data.push({ id: 'layout-end', value: rows.at(-1)?.count ?? 0, itemStyle: { height: 0, opacity: 0 },
+    label: { show: false }, labelLine: { show: false }, tooltip: { show: false }, emphasis: { disabled: true } });
   const option = {
     animation: motion, animationDuration: 460, animationDurationUpdate: 260,
     color: funnelColors,
     tooltip: { trigger: 'item', renderMode: 'richText', valueFormatter: value => formatMetricValue(value) },
     series: [{ type: 'funnel', min: 0, max: base, minSize: 0, maxSize: '100%', sort: 'none',
-      left: '5%', width: '64%', top: 16, bottom: 16, gap: 3,
+      left: '5%', width: '64%', top: inset, bottom: inset, gap: stageGap,
       label: { position: 'right', color: '#262626', fontSize: 11, width: 120, overflow: 'truncate',
         formatter: item => item.value > 0 ? `${item.name} · ${formatMetricValue(item.value)}` : '' },
       labelLine: { show: true, length: 8, length2: 8 },
       emphasis: { itemStyle: { shadowBlur: 12, shadowColor: '#21488655' } },
-      data: rows.map(row => ({ id: row.key, name: phrase(row.name), value: row.count,
-        itemStyle: { borderColor: '#faad14', borderWidth: selectedStage === row.key ? 2 : 0 } })),
+      data,
     }],
   };
   return <div className="ix-chart-surface ix-funnel-surface" data-testid={testId} role="img" aria-label={phrase(label)}>
-    <EChart option={option} style={{ height: 248 }} onEvents={{ click: event => {
+    <EChart option={option} style={{ height: chartHeight }} onEvents={{ click: event => {
       const key = event.data?.id;
-      if (key) selectStage(previous => previous === key ? null : key);
+      if (rows.some(row => row.key === key)) selectStage(previous => previous === key ? null : key);
     } }} />
   </div>;
 }
