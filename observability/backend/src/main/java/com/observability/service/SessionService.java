@@ -8,9 +8,11 @@ import com.observability.repository.SessionTurnRepository;
 import com.observability.repository.SpanRepository;
 import com.observability.session.SessionRequestAttempt;
 import com.observability.session.SpringProductSessionReceipt;
+import com.observability.session.SpringTransferSessionReceipt;
 import com.observability.model.SpanEntity;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -354,13 +356,16 @@ public class SessionService {
         Map<String, String> reasons = new HashMap<>();
         Map<String, com.observability.session.SessionFactEvent> businessFacts = new HashMap<>();
         Map<String, Map<String, SessionRequestAttempt>> attemptsByTurn = new HashMap<>();
-        Map<String, com.observability.session.SessionFactEvent> springProductFacts = new HashMap<>();
+        Map<String, com.observability.session.SessionFactEvent> springReceiptFacts = new HashMap<>();
         for (com.observability.session.SessionFactEvent fact : sessionFacts) {
             if (fact.getEventType() != null && Set.of("TURN_COMPLETED", "TURN_FAILED", "TURN_WAITING_USER").contains(fact.getEventType())
                     && fact.getTurnId() != null) {
-                businessFacts.putIfAbsent(fact.getTurnId(), fact);
-                if (SpringProductSessionReceipt.isSource(fact.getSchemaVersion(), fact.getProducer(), fact.getEventType())) {
-                    springProductFacts.putIfAbsent(fact.getTurnId(), fact);
+                if (!SpringTransferSessionReceipt.VERSION.equals(fact.getSchemaVersion())) {
+                    businessFacts.putIfAbsent(fact.getTurnId(), fact);
+                }
+                if (SpringProductSessionReceipt.isSource(fact.getSchemaVersion(), fact.getProducer(), fact.getEventType())
+                        || SpringTransferSessionReceipt.isSource(fact)) {
+                    springReceiptFacts.putIfAbsent(fact.getTurnId(), fact);
                 }
                 SessionRequestAttempt attempt = SessionRequestAttempt.from(fact, readProjection(fact.getSafeProjectionJson()));
                 if (attempt != null) {
@@ -388,7 +393,13 @@ public class SessionService {
             }
             if (reasons.containsKey(turn.getTurnId())) view.put("outcomeReason", reasons.get(turn.getTurnId()));
             var originalFact = businessFacts.get(turn.getTurnId());
-            var receiptFact = springProductFacts.getOrDefault(turn.getTurnId(), originalFact);
+            var receiptFact = springReceiptFacts.get(turn.getTurnId());
+            if (receiptFact == null || (SpringTransferSessionReceipt.isSource(receiptFact)
+                    && (!"completed".equals(turn.getStatus()) || turn.getTraceId() == null
+                        || !turn.getTraceId().equals(receiptFact.getTraceId())
+                        || !java.util.Objects.equals(turn.getSequenceNo(), receiptFact.getSequenceNo())))) {
+                receiptFact = originalFact;
+            }
             view.putAll(businessResultView(receiptFact, session.getSystemKey()));
             view.put("presentation", presentationView(businessFacts.get(turn.getTurnId())));
             turnVOs.add(view);
@@ -408,21 +419,27 @@ public class SessionService {
         view.put("businessResultState", absent.get("status"));
         view.put("businessResultReason", absent.get("reason"));
         if (fact == null) return view;
-        Map<String,Object> projection = readProjection(fact.getSafeProjectionJson());
+        boolean springTransferReceipt = SpringTransferSessionReceipt.isSource(fact);
+        Map<String,Object> projection = readProjection(fact.getSafeProjectionJson(), springTransferReceipt);
         if (!projection.containsKey("business_result_state") && !projection.containsKey("business_result")) return view;
-        if (!"1.1".equals(fact.getSchemaVersion())
+        if (!"1.1".equals(fact.getSchemaVersion()) && !springTransferReceipt
                 && !SpringProductSessionReceipt.isSource(fact.getSchemaVersion(), fact.getProducer(), fact.getEventType())) {
             view.put("businessResultState", "WAITING_SOURCE"); view.put("businessResultReason", "UNSUPPORTED_VERSION");
             return view;
         }
         try {
-            com.observability.ingest.BusinessResultProjectionValidator.validateEnvelope(projection);
+            Map<String,Object> transferBody = springTransferReceipt
+                    ? SpringTransferSessionReceipt.validateProjection(projection) : null;
+            if (!springTransferReceipt) {
+                com.observability.ingest.BusinessResultProjectionValidator.validateEnvelope(projection);
+            }
             Object state = projection.get("business_result_state");
             if (state == null) return view;
             view.put("businessResultState", state);
             view.put("businessResultReason", projection.get("business_result_reason"));
             if (projection.get("business_result") != null) {
-                Map<String,Object> body = com.observability.ingest.BusinessResultProjectionValidator.validate(projection.get("business_result"));
+                Map<String,Object> body = springTransferReceipt ? transferBody
+                        : com.observability.ingest.BusinessResultProjectionValidator.validate(projection.get("business_result"));
                 Map<String,Object> result = new LinkedHashMap<>(); result.put("schemaVersion", "1");
                 result.put("scope", body.get("scope")); result.put("summary", body.get("summary"));
                 List<Map<String,Object>> operations = new ArrayList<>();
@@ -514,11 +531,17 @@ public class SessionService {
     }
 
     private Map<String, Object> readProjection(String json) {
+        return readProjection(json, false);
+    }
+
+    private Map<String, Object> readProjection(String json, boolean exactDecimals) {
         if (json == null || json.isBlank()) {
             return Map.of();
         }
         try {
-            return attributeMapper.readValue(json, new com.fasterxml.jackson.core.type.TypeReference<>() { });
+            var reader = attributeMapper.readerFor(new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() { });
+            if (exactDecimals) reader = reader.with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
+            return reader.readValue(json);
         } catch (Exception exception) {
             return Map.of();
         }

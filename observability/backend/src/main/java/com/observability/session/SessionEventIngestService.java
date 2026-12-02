@@ -97,6 +97,8 @@ public class SessionEventIngestService {
     private final MetricRejectionLedger rejectionLedger;
     @org.springframework.beans.factory.annotation.Value("${observability.session.spring-product-receipt.enabled:false}")
     private boolean springProductReceiptEnabled;
+    @org.springframework.beans.factory.annotation.Value("${observability.session.spring-transfer-receipt.enabled:false}")
+    private boolean springTransferReceiptEnabled;
 
     private final TransactionTemplate transactionTemplate;
     private final com.observability.ingest.IngestMutationCoordinator coordinator;
@@ -251,7 +253,10 @@ public class SessionEventIngestService {
 
         boolean springProductReceipt = springProductReceiptEnabled
                 && SpringProductSessionReceipt.VERSION.equals(request.schemaVersion());
-        if (!CURRENT_SCHEMA_VERSION.equals(request.schemaVersion()) && !isInputSchema(request) && !springProductReceipt) {
+        boolean springTransferReceipt = springTransferReceiptEnabled
+                && SpringTransferSessionReceipt.VERSION.equals(request.schemaVersion());
+        if (!CURRENT_SCHEMA_VERSION.equals(request.schemaVersion()) && !isInputSchema(request)
+                && !springProductReceipt && !springTransferReceipt) {
             quarantineUnsupportedSchema(request);
             log.warn(
                     "Session event quarantined: producer={}, eventId={}, schemaVersion={}",
@@ -391,8 +396,13 @@ public class SessionEventIngestService {
     private String validateCurrentContract(SessionEventIngestRequest request) {
         String eventType = normalize(request.eventType());
         boolean springProductReceipt = SpringProductSessionReceipt.VERSION.equals(request.schemaVersion());
+        boolean springTransferReceipt = SpringTransferSessionReceipt.VERSION.equals(request.schemaVersion());
         if (springProductReceipt) {
             String receiptError = SpringProductSessionReceipt.validate(request);
+            if (receiptError != null) return receiptError;
+        }
+        if (springTransferReceipt) {
+            String receiptError = SpringTransferSessionReceipt.validate(request);
             if (receiptError != null) return receiptError;
         }
         boolean hasAttempt = request.safeProjection().containsKey(SessionRequestAttempt.ID_FIELD);
@@ -464,7 +474,9 @@ public class SessionEventIngestService {
             if ("business_result".equals(entry.getKey())
                     || "business_result_state".equals(entry.getKey())
                     || "business_result_reason".equals(entry.getKey())) {
-                if (!isInputSchema(request) && !springProductReceipt) return "SAFE_PROJECTION_FIELD_NOT_ALLOWED";
+                if (!isInputSchema(request) && !springProductReceipt && !springTransferReceipt) {
+                    return "SAFE_PROJECTION_FIELD_NOT_ALLOWED";
+                }
                 try {
                     com.observability.ingest.BusinessResultProjectionValidator.validateEnvelope(
                             request.safeProjection());
@@ -480,7 +492,7 @@ public class SessionEventIngestService {
                 continue;
             }
             Object value = entry.getValue();
-            if ((isInputSchema(request) || springProductReceipt) && value instanceof Number number) {
+            if ((isInputSchema(request) || springProductReceipt || springTransferReceipt) && value instanceof Number number) {
                 try { new java.math.BigDecimal(number.toString()); }
                 catch (NumberFormatException invalid) { return "SAFE_PROJECTION_VALUE_INVALID"; }
             }
@@ -504,15 +516,15 @@ public class SessionEventIngestService {
     private boolean conflictsWithSettlement(SessionEventIngestRequest request, SessionFactEvent existing) {
         if (!request.turnId().equals(existing.getTurnId()) || !isSettlement(existing.getEventType())) return false;
 
-        boolean incomingProduct = SpringProductSessionReceipt.VERSION.equals(request.schemaVersion());
-        boolean existingProduct = SpringProductSessionReceipt.VERSION.equals(existing.getSchemaVersion());
-        if (!incomingProduct && !existingProduct) {
+        boolean incomingReceipt = isSpringReceiptSchema(request.schemaVersion());
+        boolean existingReceipt = isSpringReceiptSchema(existing.getSchemaVersion());
+        if (!incomingReceipt && !existingReceipt) {
             return isInputSchema(request) || INPUT_SCHEMA_VERSION.equals(existing.getSchemaVersion());
         }
-        if (incomingProduct == existingProduct) return true;
+        if (incomingReceipt == existingReceipt) return true;
 
-        String legacyVersion = incomingProduct ? existing.getSchemaVersion() : request.schemaVersion();
-        String legacyType = incomingProduct ? existing.getEventType() : request.eventType();
+        String legacyVersion = incomingReceipt ? existing.getSchemaVersion() : request.schemaVersion();
+        String legacyType = incomingReceipt ? existing.getEventType() : request.eventType();
         if (!CURRENT_SCHEMA_VERSION.equals(legacyVersion)
                 || !SessionRequestAttempt.isSource(legacyVersion, request.producer(), legacyType)) return true;
 
@@ -532,6 +544,10 @@ public class SessionEventIngestService {
         return INPUT_SCHEMA_VERSION.equals(request.schemaVersion());
     }
 
+    private static boolean isSpringReceiptSchema(String version) {
+        return SpringProductSessionReceipt.VERSION.equals(version) || SpringTransferSessionReceipt.VERSION.equals(version);
+    }
+
     private static boolean isSettlement(String type) {
         return INPUT_SETTLEMENTS.containsKey(type) || "SESSION_CANCELLED".equals(type);
     }
@@ -546,7 +562,10 @@ public class SessionEventIngestService {
             return SessionEventIngestResult.duplicate(request.eventId());
         }
         var canonicalizer = new SessionEnvelopeCanonicalizer(objectMapper);
-        return canonicalizer.incoming(request).equals(canonicalizer.stored(existing.get()))
+        var incoming = SpringTransferSessionReceipt.VERSION.equals(request.schemaVersion())
+                ? canonicalizer.incoming(request, springTransferProjection(request.safeProjection()))
+                : canonicalizer.incoming(request);
+        return incoming.equals(canonicalizer.stored(existing.get()))
                 ? SessionEventIngestResult.duplicate(request.eventId())
                 : SessionEventIngestResult.eventConflict(request.eventId(), "EVENT_CONTENT_CONFLICT");
     }
@@ -602,6 +621,9 @@ public class SessionEventIngestService {
 
     private String serializeProjection(SessionEventIngestRequest request) {
         try {
+            if (SpringTransferSessionReceipt.VERSION.equals(request.schemaVersion())) {
+                return objectMapper.writeValueAsString(springTransferProjection(request.safeProjection()));
+            }
             Map<String, Object> projection = new LinkedHashMap<>(request.safeProjection());
             Object businessResult = projection.get("business_result");
             if (businessResult != null) {
@@ -612,6 +634,16 @@ public class SessionEventIngestService {
         } catch (JsonProcessingException exception) {
             throw new IllegalArgumentException("Safe projection cannot be serialized", exception);
         }
+    }
+
+    private Map<String, Object> springTransferProjection(Map<String, Object> projection) {
+        // The allowlisted receipt validates all text. Generic text masking could turn part
+        // of an invocation UUID into a masked phone and sever the receipt's execution identity.
+        var scalars = new LinkedHashMap<>(projection);
+        scalars.remove("business_result");
+        var masked = maskProjection(scalars);
+        masked.put("business_result", SpringTransferSessionReceipt.validateProjection(projection));
+        return masked;
     }
 
     private Map<String, Object> maskProjection(Map<String, Object> projection) {

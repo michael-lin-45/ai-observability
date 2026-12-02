@@ -14,6 +14,7 @@ public record SessionRequestAttempt(String attemptId, String traceId, String sta
 
     static boolean isSource(String schema, String producer, String eventType) {
         return SpringProductSessionReceipt.isSource(schema, producer, eventType)
+                || SpringTransferSessionReceipt.isSource(schema, producer, eventType)
                 || "1.0".equals(schema) && "mobile-ai-bank-agent".equals(producer)
                 && ("TURN_COMPLETED".equals(eventType) || "TURN_FAILED".equals(eventType));
     }
@@ -24,6 +25,8 @@ public record SessionRequestAttempt(String attemptId, String traceId, String sta
 
     public static SessionRequestAttempt from(SessionFactEvent fact, Map<String, Object> projection) {
         if (projection == null || !isSource(fact.getSchemaVersion(), fact.getProducer(), fact.getEventType())) return null;
+        if (SpringTransferSessionReceipt.VERSION.equals(fact.getSchemaVersion())
+                && !SpringTransferSessionReceipt.isSource(fact)) return null;
         Object id = projection.get(ID_FIELD);
         if (!validId(id)) return null;
         String trace = fact.getTraceId();

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.databind.node.*;
 import com.observability.dto.OtlpMetricPayload;
 import com.observability.security.*;
+import com.observability.session.SpringTransferSessionReceipt;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -113,8 +114,16 @@ public final class BankInputExecutionIdentity {
    if(p.nextToken()==null)return;RawNode root=read(p,mapper);if(p.nextToken()!=null)throw invalid();
    if(session){
     List<RawNode> events=batch?root.elements:List.of(root);boolean any=false;
-    for(RawNode event:events)if(sessionTrigger(event)){
-     any=true;if(event.anyDuplicate())throw error("INPUT_EXECUTION_DUPLICATE_FIELD");
+    for(RawNode event:events){
+     boolean execution=sessionTrigger(event);
+     boolean transfer=event.all("schema_version").stream()
+       .anyMatch(field->SpringTransferSessionReceipt.VERSION.equals(field.tree.asText()));
+     if(!execution&&!transfer)continue;
+     any=true;
+     if(event.anyDuplicate())throw error(transfer?"SPRING_TRANSFER_DUPLICATE_FIELD":"INPUT_EXECUTION_DUPLICATE_FIELD");
+     if(transfer&&(!event.tree.path("schema_version").isTextual()
+       || !SpringTransferSessionReceipt.allowsEnvelopeFields(event.fields.keySet())))
+      throw error("SPRING_TRANSFER_ENVELOPE_FIELD_NOT_ALLOWED");
      if((batch?event.end-event.start:bytes.length)>65536)throw error("EVENT_TOO_LARGE");
     }
     if(any&&batch&&(bytes.length>1048576||events.size()>100))throw error("BATCH_LIMIT_OR_SHAPE");

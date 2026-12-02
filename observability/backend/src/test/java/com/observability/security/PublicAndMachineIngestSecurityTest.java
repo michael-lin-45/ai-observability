@@ -9,6 +9,7 @@ import com.observability.repository.BusinessEventRepository;
 import com.observability.repository.AuthRoleRepository;
 import com.observability.repository.AuthUserRepository;
 import com.observability.repository.LogRepository;
+import com.observability.session.SessionFactEventRepository;
 import com.observability.session.SessionInboxEventRepository;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
@@ -32,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Public browser-ingest and independent service-token boundary tests. */
@@ -46,6 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
                 "observability.demo.seed-business-events=false",
                 "observability.alerts.scheduler-enabled=false",
                 "observability.metrics.cache.enabled=false",
+                "observability.session.spring-transfer-receipt.enabled=true",
                 "spring.task.scheduling.enabled=false",
                 "app.ingest.public.rate-limit-per-minute=2"
         })
@@ -83,6 +86,9 @@ class PublicAndMachineIngestSecurityTest {
 
     @Autowired
     private SessionInboxEventRepository sessionInboxEventRepository;
+
+    @Autowired
+    private SessionFactEventRepository sessionFactEventRepository;
 
     @Autowired
     private LogRepository logRepository;
@@ -288,6 +294,54 @@ class PublicAndMachineIngestSecurityTest {
                         .content(sessionEventJson(eventId)))
                 .andExpect(status().isAccepted());
         assertThat(sessionInboxEventRepository.count()).isEqualTo(before + 1);
+    }
+
+    @Test
+    void springTransferSingleAndBatchKeepTypedAckAndRejectUnknownOrDuplicateWireFields() throws Exception {
+        String invocation = UUID.randomUUID().toString();
+        String eventId = UUID.randomUUID().toString().replace("-", "") + UUID.randomUUID().toString().replace("-", "");
+        String body = """
+                {
+                  "schema_version":"1.3","event_id":"%s","event_type":"TURN_COMPLETED",
+                  "occurred_at":"2026-08-25T03:21:45Z","producer":"mobile-ai-bank-agent",
+                  "session_id":"session-%s","turn_id":"turn-%s","sequence":1,
+                  "trace_id":"4bf92f3577b34da6a3ce929d0e0e4736","graph_id":"bank.transfer","status":"COMPLETED",
+                  "safe_projection":{
+                    "attempt_id":"%s","business_result_state":"AVAILABLE",
+                    "business_result":{"schema_version":"1","scope":"DEMO","summary":"COMPLETED","operations":[{
+                      "operation_id":"spring-transfer-op:%s","tool_call_id":"spring-transfer-call:%s",
+                      "attempt":1,"tool_name":"execute_transfer","outcome":"COMPLETED","result_code":"COMPLETED",
+                      "code_source":"TOOL_STATUS","receipt_kind":"DEMO_SIMULATION_RESULT",
+                      "result_returned_at_utc":"2026-08-25T03:21:44Z",
+                      "receipt":{"amount":7.250000000012345678901,"currency":"CNY","transferId":"TXN-101"}
+                    }]}
+                  }
+                }
+                """.formatted(eventId, eventId, eventId, invocation, invocation, invocation);
+        String authorization = "Bearer " + INGEST_TOKEN;
+        for (String malformed : java.util.List.of(
+                body.replace("\"sequence\":1", "\"sequence\":1,\"recipient\":\"forbidden\""),
+                body.replace("\"amount\":7.25", "\"amount\":5,\"amount\":7.25"))) {
+            mockMvc.perform(post("/api/v1/sessions/events").header("Authorization", authorization)
+                            .contentType("application/json").content(malformed))
+                    .andExpect(status().isBadRequest());
+        }
+        assertThat(sessionInboxEventRepository.existsByProducerAndEventId("mobile-ai-bank-agent", eventId)).isFalse();
+
+        mockMvc.perform(post("/api/v1/sessions/events").header("Authorization", authorization)
+                        .header("Idempotency-Key", "mobile-ai-bank-agent:" + eventId)
+                        .contentType("application/json").content(body))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.code").value("SESSION_EVENT_ACCEPTED"))
+                .andExpect(jsonPath("$.data.event_id").value(eventId));
+        mockMvc.perform(post("/api/v1/sessions/events/batch").header("Authorization", authorization)
+                        .contentType("application/json").content("[" + body + "]"))
+                .andExpect(status().isMultiStatus())
+                .andExpect(jsonPath("$.data.results[0].http_status").value(200))
+                .andExpect(jsonPath("$.data.results[0].result.code").value("SESSION_EVENT_DUPLICATE"))
+                .andExpect(jsonPath("$.data.results[0].result.data.event_id").value(eventId));
+        assertThat(sessionFactEventRepository.findByProducerAndEventId("mobile-ai-bank-agent", eventId))
+                .hasValueSatisfying(fact -> assertThat(fact.getSafeProjectionJson()).contains("7.250000000012345678901"));
     }
 
     @Test

@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observability.ingest.SafeProjectionMasking;
 
@@ -19,18 +20,26 @@ final class SessionEnvelopeCanonicalizer {
     SessionEnvelopeCanonicalizer(ObjectMapper mapper) { this.mapper = mapper; }
 
     Envelope incoming(SessionEventIngestRequest request) {
+        return incoming(request, masking.mask(request.safeProjection()));
+    }
+
+    Envelope incoming(SessionEventIngestRequest request, Map<String, Object> safeProjection) {
         return new Envelope(request.schemaVersion(), request.eventId(), request.eventType(), timestamp(request.occurredAt()),
                 request.producer(), request.sessionId(), request.turnId(), request.sequence(), request.traceId(),
                 request.graphRunId(), request.resumeOfGraphRunId(), request.graphId(), request.status(),
-                request.payloadRef(), projection(masking.mask(request.safeProjection())));
+                request.payloadRef(), projection(safeProjection));
     }
 
     Envelope stored(SessionFactEvent fact) {
         try {
+            var reader = mapper.readerFor(MAP);
+            if (SpringTransferSessionReceipt.VERSION.equals(fact.getSchemaVersion())) {
+                reader = reader.with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
+            }
             return new Envelope(fact.getSchemaVersion(), fact.getEventId(), fact.getEventType(), timestamp(fact.getOccurredAt()),
                     fact.getProducer(), fact.getSessionId(), fact.getTurnId(), fact.getSequenceNo(), fact.getTraceId(),
                     fact.getGraphRunId(), fact.getResumeOfGraphRunId(), fact.getGraphId(), fact.getStatus(),
-                    fact.getPayloadRef(), projection(mapper.readValue(fact.getSafeProjectionJson(), MAP)));
+                    fact.getPayloadRef(), projection(reader.readValue(fact.getSafeProjectionJson())));
         } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) {
             throw new IllegalStateException("Stored session envelope is invalid", invalid);
         }

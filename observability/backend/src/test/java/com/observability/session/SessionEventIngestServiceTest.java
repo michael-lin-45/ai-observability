@@ -1,6 +1,8 @@
 package com.observability.session;
 
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -25,6 +27,7 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,7 +38,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         "spring.jpa.show-sql=false",
         "logging.level.org.hibernate.SQL=OFF",
         "spring.application.name=session-ingest-service-slice",
-        "observability.session.spring-product-receipt.enabled=true"
+        "observability.session.spring-product-receipt.enabled=true",
+        "observability.session.spring-transfer-receipt.enabled=true"
 })
 @Import({
         JacksonAutoConfiguration.class,
@@ -358,6 +362,159 @@ class SessionEventIngestServiceTest {
         return new SessionEventIngestRequest("1.2", eventId, "TURN_COMPLETED",
                 Instant.parse("2026-08-25T03:21:45Z").plusSeconds(sequence), "mobile-ai-bank-agent", sessionId,
                 "turn", sequence, SHARED_TRACE, null, null, null, "COMPLETED", null, projection);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void governedSpringTransferRequiresMachineScopeAndSurvivesDeduplicatedSameTraceRead() {
+        var amount = new BigDecimal("45.750000000012345678901");
+        var receipt = transferEvent("governed-transfer", 2, Map.of(),
+                Map.of("amount", amount, "currency", "CNY", "transferId", "TXN519066"));
+        authenticateIngest(Set.of("mobile-bank-jiuwen-java"));
+        assertThatThrownBy(() -> ingestService.ingest(receipt)).isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("INGEST_SYSTEM_DENIED");
+        assertThat(inboxRepository.existsByProducerAndEventId(receipt.producer(), receipt.eventId())).isFalse();
+
+        authenticateSpringIngest();
+        var earlier = requestAttempt(receipt.producer(), receipt.sessionId(), receipt.turnId(), 1,
+                "TURN_FAILED", "a".repeat(32), Map.of("attempt_id", ATTEMPT_B));
+        assertThat(ingestService.ingest(earlier).outcome()).isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        assertThat(ingestService.ingest(receipt).outcome()).isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        assertThat(ingestService.ingest(receipt).outcome()).isEqualTo(SessionEventIngestOutcome.DUPLICATE);
+        var changed = transferEvent(receipt.sessionId(), receipt.sequence(), Map.of(),
+                Map.of("amount", 45.76, "currency", "CNY", "transferId", "TXN519066"));
+        assertThat(ingestService.ingest(changed).reasonCode()).isEqualTo("EVENT_CONTENT_CONFLICT");
+        var next = transferEvent(receipt.sessionId(), 3, Map.of(),
+                Map.of("amount", 45.75, "currency", "CNY", "transferId", "TXN519066"));
+        assertThat(ingestService.ingest(next).reasonCode()).isEqualTo("INPUT_SETTLEMENT_CONFLICT");
+        assertThat(ingestService.ingest(productReceipt(receipt.sessionId(), 3, ATTEMPT_B, "DOC-519066")).reasonCode())
+                .isEqualTo("INPUT_SETTLEMENT_CONFLICT");
+
+        var sameTurnAndTraceOtherSystem = requestAttempt("jiuwenclaw", receipt.sessionId(), receipt.turnId(),
+                1, "TURN_COMPLETED", SHARED_TRACE, Map.of());
+        authenticateIngest(Set.of("jiuwenclaw"));
+        assertThat(ingestService.ingest(sameTurnAndTraceOtherSystem).outcome()).isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        assertThatThrownBy(() -> ingestService.ingest(receipt)).isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("INGEST_SYSTEM_DENIED");
+        SecurityContextHolder.clearContext();
+        assertThatThrownBy(() -> ingestService.ingest(receipt)).isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("INGEST_SYSTEM_DENIED");
+
+        var service = new SessionService(sessionRepository, turnRepository, spans, factRepository);
+        var ownScope = new SystemQueryScope(null, Set.of("mbank-demo"));
+        var otherScope = new SystemQueryScope(null, Set.of("jiuwenclaw"));
+        var warm = service.resolveSessionForRead(receipt.sessionId(), null, null, ownScope).detail();
+        var other = service.resolveSessionForRead(receipt.sessionId(), null, null, otherScope).detail();
+        var turn = ((List<Map<String, Object>>) warm.get("turns")).get(0);
+        var otherTurn = ((List<Map<String, Object>>) other.get("turns")).get(0);
+        assertThat(turn).containsEntry("businessResultState", "AVAILABLE")
+                .containsEntry("traceId", SHARED_TRACE);
+        assertThat(turn.get("attempts")).isEqualTo(List.of(
+                new SessionRequestAttempt(ATTEMPT_B, "a".repeat(32), "failed", null),
+                new SessionRequestAttempt(ATTEMPT_A, SHARED_TRACE, "completed", 12)));
+        assertThat(otherTurn).containsEntry("businessResult", null);
+        var business = (Map<String, Object>) turn.get("businessResult");
+        var operations = (List<Map<String, Object>>) business.get("operations");
+        assertThat(operations).singleElement().satisfies(op -> assertThat(op)
+                .containsEntry("operationId", "spring-transfer-op:" + ATTEMPT_A)
+                .containsEntry("toolCallId", "spring-transfer-call:" + ATTEMPT_A)
+                .containsEntry("toolName", "execute_transfer")
+                .containsEntry("resultCode", "COMPLETED")
+                .containsEntry("receipt", Map.of("amount", amount, "currency", "CNY", "transferId", "TXN519066")));
+
+        materializer.rebuild(SessionIdentity.of("mbank-demo", receipt.producer(), receipt.sessionId()));
+        var rebuilt = service.resolveSessionForRead(receipt.sessionId(), null, null, ownScope).detail();
+        assertThat(rebuilt.get("turns")).isEqualTo(warm.get("turns"));
+        assertThat(factRepository.findBySystemKeyAndProducerAndSessionIdOrderBySequenceNoAsc(
+                "mbank-demo", receipt.producer(), receipt.sessionId())).extracting(SessionFactEvent::getSchemaVersion)
+                .containsExactly("1.0", "1.3");
+
+        authenticateSpringIngest();
+        var laterAttemptDifferentTrace = requestAttempt(receipt.producer(), receipt.sessionId(), receipt.turnId(),
+                4, "TURN_COMPLETED", "b".repeat(32),
+                Map.of("attempt_id", "fbc5e8b1-3031-46f2-8c45-65f4b85551ac"));
+        assertThat(ingestService.ingest(laterAttemptDifferentTrace).outcome()).isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        var after = service.resolveSessionForRead(receipt.sessionId(), null, null, ownScope).detail();
+        var afterTurn = ((List<Map<String, Object>>) after.get("turns")).get(0);
+        assertThat(afterTurn).containsEntry("traceId", "b".repeat(32)).containsEntry("businessResult", null);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"purchaseId", "recipient", "otherCurrency", "zeroAmount", "negativeAmount",
+            "stringAmount", "infiniteAmount", "badTransferId", "sensitiveTransferId", "tool", "toolCallId",
+            "result", "confirmed", "missingTimestamp", "missingAttempt", "source", "type", "projectionField",
+            "payloadRef", "legacy", "product"})
+    void governedSpringTransferRejectsMalformedCrossProductAndLegacyEnvelopes(String change) {
+        var fields = new LinkedHashMap<String, Object>(Map.of("amount", 1, "currency", "CNY", "transferId", "TXN-01"));
+        var operation = new LinkedHashMap<String, Object>();
+        switch (change) {
+            case "purchaseId" -> fields.put("purchaseId", "PURCHASE-01");
+            case "recipient" -> fields.put("recipient", "forbidden");
+            case "otherCurrency" -> fields.put("currency", "USD");
+            case "zeroAmount" -> fields.put("amount", 0);
+            case "negativeAmount" -> fields.put("amount", -1);
+            case "stringAmount" -> fields.put("amount", "1.00");
+            case "infiniteAmount" -> fields.put("amount", Double.POSITIVE_INFINITY);
+            case "badTransferId" -> fields.put("transferId", "TXN\n01");
+            case "sensitiveTransferId" -> fields.put("transferId", "13812345678");
+            case "tool" -> operation.put("tool_name", "execute_purchase");
+            case "toolCallId" -> operation.put("tool_call_id", "spring-transfer-call:" + ATTEMPT_B);
+            case "result" -> operation.put("result_code", "SUCCESS");
+            case "confirmed" -> operation.put("confirmation_decision", "CONFIRMED");
+            case "missingTimestamp" -> operation.put("result_returned_at_utc", null);
+        }
+        var candidate = transferEvent("transfer-invalid-" + change, 1, operation, fields);
+        var projection = new LinkedHashMap<>(candidate.safeProjection());
+        if ("missingAttempt".equals(change)) projection.remove("attempt_id");
+        if ("projectionField".equals(change)) projection.put("output_summary", "forbidden");
+        String source = "source".equals(change) ? "jiuwenclaw" : candidate.producer();
+        String event = "type".equals(change) ? "TURN_FAILED" : candidate.eventType();
+        String version = switch (change) {
+            case "legacy" -> "1.0";
+            case "product" -> "1.2";
+            default -> candidate.schemaVersion();
+        };
+        var invalid = new SessionEventIngestRequest(version, candidate.eventId(), event,
+                candidate.occurredAt(), source, candidate.sessionId(), candidate.turnId(), candidate.sequence(),
+                candidate.traceId(), null, null, null, candidate.status(),
+                "payloadRef".equals(change) ? "forbidden" : null, projection);
+        assertThat(ingestService.ingest(invalid).outcome()).isEqualTo(SessionEventIngestOutcome.INVALID);
+        assertThat(inboxRepository.existsByProducerAndEventId(invalid.producer(), invalid.eventId())).isFalse();
+    }
+
+    @Test
+    void governedSpringTransferDisabledQuarantinesNewSchemaAndLeavesProductEnabled() {
+        ReflectionTestUtils.setField(ingestService, "springTransferReceiptEnabled", false);
+        try {
+            var transferReceipt = transferEvent("transfer-disabled", 1, Map.of(),
+                    Map.of("amount", 1, "currency", "CNY", "transferId", "TXN-01"));
+            assertThat(ingestService.ingest(transferReceipt).outcome()).isEqualTo(SessionEventIngestOutcome.UNSUPPORTED_SCHEMA);
+            assertThat(inboxRepository.existsByProducerAndEventId(transferReceipt.producer(), transferReceipt.eventId())).isFalse();
+            assertThat(ingestService.ingest(productReceipt("product-still-enabled", 1, ATTEMPT_B, "DOC-519066")).outcome())
+                    .isEqualTo(SessionEventIngestOutcome.ACCEPTED);
+        } finally {
+            ReflectionTestUtils.setField(ingestService, "springTransferReceiptEnabled", true);
+        }
+    }
+
+    private static SessionEventIngestRequest transferEvent(String sessionId, long sequence,
+            Map<String, Object> operationValues, Map<String, Object> transferReceipt) {
+        var operation = new LinkedHashMap<String, Object>(Map.of("operation_id", "spring-transfer-op:" + ATTEMPT_A,
+                "tool_call_id", "spring-transfer-call:" + ATTEMPT_A, "attempt", 1, "tool_name", "execute_transfer",
+                "outcome", "COMPLETED", "result_code", "COMPLETED", "code_source", "TOOL_STATUS",
+                "result_returned_at_utc", "2026-08-25T03:21:45Z",
+                "receipt_kind", "DEMO_SIMULATION_RESULT", "receipt", transferReceipt));
+        operationValues.forEach((key, value) -> {
+            if (value == null) operation.remove(key);
+            else operation.put(key, value);
+        });
+        var projection = Map.<String, Object>of("attempt_id", ATTEMPT_A, "tokens", 12, "business_result_state", "AVAILABLE",
+                "business_result", Map.of("schema_version", "1", "scope", "DEMO", "summary", "COMPLETED",
+                        "operations", List.of(operation)));
+        String eventId = String.format("%064x", (long) sessionId.hashCode() << 32 | sequence);
+        return new SessionEventIngestRequest("1.3", eventId, "TURN_COMPLETED",
+                Instant.parse("2026-08-25T03:21:45Z").plusSeconds(sequence), "mobile-ai-bank-agent", sessionId,
+                "turn", sequence, SHARED_TRACE, null, null, "bank.transfer", "COMPLETED", null, projection);
     }
 
     private SessionEventIngestRequest requestAttempt(String producer, String sessionId, String turnId, long sequence,
