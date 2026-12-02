@@ -15,6 +15,9 @@ const STAGES = [
 export function ragScopeLabel(scope) {
   if (!scope) return '';
   return [
+    scope.index && phrase('索引 {0}', [scope.index]),
+    scope.rerank_model && phrase('重排模型 {0}', [scope.rerank_model]),
+    scope.vector_store && phrase('向量库 {0}', [scope.vector_store]),
     scope.candidate_count != null && phrase('候选 {0} 条', [scope.candidate_count]),
     scope.top_k != null && phrase('取前 {0} 条', [scope.top_k]),
   ].filter(Boolean).join(' · ');
@@ -34,10 +37,10 @@ export default function InsightRagPanel({ observations = [], calls = [] }) {
   if (!rows.length) return null;
   const columns = [
     { title: '指标', key: 'name', render: (_, row) => <span className="ix-table-metric">{phrase(row.name)}</span> },
-    { title: '系统', dataIndex: 'system', render: (value, row) => <>
-      {value || '—'}
-      {ragScopeLabel(row.scope) && <small className="ix-source-name">{ragScopeLabel(row.scope)}</small>}
-    </> },
+    { title: '系统', dataIndex: 'system', render: (value, row) => {
+      const scopeLabel = ragScopeLabel(row.scope);
+      return <>{value || '—'}{scopeLabel && <small className="ix-source-name">{scopeLabel}</small>}</>;
+    } },
     { title: '观测值', align: 'right', key: 'value', render: (_, row) => {
       const ratio = row.metricId === 'QLT-011';
       const value = ratio ? row.value : row.p95 ?? row.value;

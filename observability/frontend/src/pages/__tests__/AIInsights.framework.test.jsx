@@ -74,6 +74,7 @@ import { AuthContext } from '../../security/AuthContext';
 import { emit } from '../../utils/nav';
 import { InsightAgentComparison, InsightCallLedger, InsightPerformanceRanking, InsightTrend } from '../../components/InsightDataPanels';
 import { InsightSlowSessions, InsightTokenDistribution } from '../../components/InsightEvidencePanels';
+import InsightRagPanel, { ragScopeLabel } from '../../components/InsightRagPanel';
 
 const SNAP_ID = 'snap-framework-agnostic-2026-10-03';
 const ALL_SYSTEMS = ['mbank-demo', 'mobile-bank-jiuwen-java', 'langchain-assistant'];
@@ -350,6 +351,25 @@ describe('AI Insights framework-agnostic behavior', () => {
     expect(chart().legend.selected).toBeUndefined();
     fireEvent.change(metrics, { target: { value: 'RUN-011' } });
     expect(chart().legend.selected).toMatchObject({ [hiddenModel]: false });
+  });
+
+  test.each([
+    ['RUN-006', 'index', '索引'],
+    ['RUN-007', 'rerank_model', '重排模型'],
+  ])('同系统同 Top K 的 RAG 切片在明细和趋势中区分 %s', (metricId, dimension, label) => {
+    const names = ['scope-a', 'scope-b'];
+    const observations = names.map((name, index) => ({
+      metricId, system: 'bank', scope: { [dimension]: name, top_k: '8' },
+      at: '2026-10-03T05:05:00Z', p95: 100 + index,
+      points: [{ at: '2026-10-03T05:00:00Z', value: 50 + index }, { at: '2026-10-03T05:05:00Z', value: 100 + index }],
+    }));
+
+    render(<><InsightRagPanel observations={observations} /><InsightTrend title="RAG 时延趋势"
+      observations={observations} labels={{ [metricId]: 'RAG P95' }} unit=" ms" scopeLabel={ragScopeLabel} /></>);
+
+    for (const name of names) expect(screen.getByText(`${label} ${name} · 取前 8 条`)).toBeVisible();
+    const { series } = mocks.captureChartOption.mock.lastCall[0];
+    expect(series.map(item => item.name)).toEqual(names.map(name => `bank · ${label} ${name} · 取前 8 条`));
   });
 
   test('窄图例提供完整意图和真实用量，并支持键盘操作的图例按钮', () => {
