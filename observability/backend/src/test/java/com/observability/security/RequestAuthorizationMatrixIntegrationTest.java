@@ -121,7 +121,7 @@ class RequestAuthorizationMatrixIntegrationTest {
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/v1/sessions"))
                 .andExpect(status().isUnauthorized());
-        mockMvc.perform(get("/api/v1/admin/diagnostics/dead-keys"))
+        mockMvc.perform(get("/api/v1/admin/metric-rejections"))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -309,7 +309,7 @@ class RequestAuthorizationMatrixIntegrationTest {
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/v1/security/roles").session(session))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(get("/api/v1/admin/diagnostics/dead-keys").session(session))
+        mockMvc.perform(get("/api/v1/admin/metric-rejections").session(session))
                 .andExpect(status().isForbidden());
 
         long before = alertRuleRepository.count();
@@ -332,8 +332,10 @@ class RequestAuthorizationMatrixIntegrationTest {
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/security/roles").session(session))
                 .andExpect(status().isOk());
-        mockMvc.perform(get("/api/v1/admin/diagnostics/dead-keys").session(session))
+        mockMvc.perform(get("/api/v1/admin/metric-rejections").session(session))
                 .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/admin/diagnostics/dead-keys").session(session))
+                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -408,12 +410,12 @@ class RequestAuthorizationMatrixIntegrationTest {
     }
 
     @Test
-    void onlyExactPublicPostBypassesMustChangeButProtectedReadsAndLegacyWritesStillEnforceIt() throws Exception {
+    void publicPostBypassesPasswordChangeWhileMachinePostAndProtectedReadsAreDenied() throws Exception {
         AuthUser bootstrap = createUser("VIEWER", true);
         MockHttpSession session = login(bootstrap, password);
         String publicBody = "{\"event_id\":\"task3-must-change-public-" + UUID.randomUUID()
                 + "\",\"event_type\":\"mbank_page_view\",\"page\":\"/must-change\"}";
-        String legacyBody = "{\"event_id\":\"task3-must-change-legacy-" + UUID.randomUUID()
+        String machineBody = "{\"event_id\":\"task3-must-change-machine-" + UUID.randomUUID()
                 + "\",\"event_type\":\"mbank_page_view\",\"page\":\"/must-change-legacy\"}";
         long before = businessEventRepository.count();
 
@@ -423,8 +425,8 @@ class RequestAuthorizationMatrixIntegrationTest {
                 .andExpect(status().isAccepted());
         mockMvc.perform(post("/api/v1/business-events").session(session)
                         .with(remote("198.51.100.93"))
-                        .contentType("application/json").content(legacyBody))
-                .andExpect(status().isForbidden());
+                        .contentType("application/json").content(machineBody))
+                .andExpect(status().isUnauthorized());
         assertThat(businessEventRepository.count()).isEqualTo(before);
 
         mockMvc.perform(get("/api/v1/metrics/catalog").session(session))
