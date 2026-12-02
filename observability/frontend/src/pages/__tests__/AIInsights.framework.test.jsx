@@ -69,6 +69,7 @@ import { AuthContext } from '../../security/AuthContext';
 // eslint-disable-next-line import/first
 import { emit } from '../../utils/nav';
 import { InsightAgentComparison, InsightCallLedger } from '../../components/InsightDataPanels';
+import { InsightSlowSessions } from '../../components/InsightEvidencePanels';
 
 const SNAP_ID = 'snap-framework-agnostic-2026-10-03';
 const ALL_SYSTEMS = ['mbank-demo', 'mobile-bank-jiuwen-java', 'langchain-assistant'];
@@ -281,6 +282,18 @@ describe('AI Insights closed window and viewer access', () => {
 });
 
 describe('AI Insights framework-agnostic behavior', () => {
+  test('会话耗时区分 P90 样本量和较慢会话明细条数', () => {
+    const measurement = { samples: 8, p90Ms: 5000, rows: [
+      { system: 'bank', producer: 'app', sessionId: 'slow-1', startedAt: '2026-10-03T00:00:00Z', durationMs: 5000, turns: 1 },
+    ] };
+    const { rerender } = render(<InsightSlowSessions measurement={measurement} />);
+    expect(screen.getByText('P90 样本 8 个会话')).toBeInTheDocument();
+    expect(screen.getByText('较慢的会话 · 显示 1 条')).toBeInTheDocument();
+    expect(screen.getAllByRole('row')).toHaveLength(2);
+    rerender(<InsightSlowSessions measurement={{ ...measurement, rows: [] }} />);
+    expect(screen.getByText('所选时段暂无慢会话明细')).toBeInTheDocument();
+  });
+
   test('诊断 P95 排行保留仅有时延的 Agent', () => {
     render(<InsightAgentComparison rows={[
       { agent: 'bank/SlowRouter', calls: 3, latencySampleCount: 3, latencyP95: 6200, errorRate: null },

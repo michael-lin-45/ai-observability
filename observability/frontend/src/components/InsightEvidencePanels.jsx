@@ -77,16 +77,19 @@ export function InsightSlowSessions({ measurement, canReplay }) {
   if (!measurement?.samples) return null;
   const rows = measurement.rows || [];
   return <Panel title="会话耗时" testId="insight-slow-sessions" extra={
-    <span className="ix-evidence-total">{phrase('{0} 个会话', [measurement.samples])}</span>
+    <span className="ix-evidence-total">{phrase('P90 样本 {0} 个会话', [formatMetricValue(measurement.samples)])}</span>
   }>
     <div className="ix-latency-lead"><span>P90</span><strong>{formatMetricValue(measurement.p90Ms, undefined, ' ms')}</strong></div>
-    {rows.length > 0 && <EvidenceTable rows={rows} width={425} rowKey={row => JSON.stringify([row.system, row.producer, row.sessionId])}
-      columns={[{ title: '开始时间', dataIndex: 'startedAt', render: formatBeijingTime, width: 110 },
-        { title: '系统', dataIndex: 'system' }, numberColumn('耗时', 'durationMs', ' ms'), numberColumn('轮次', 'turns'),
-        ...(canReplay ? [{ title:'会话', key:'replay', width: 83, render: (_, row) => row.producer && row.sessionId
-          ? <button type="button" className="ix-link-button" onClick={() => openSessionReplay(row.sessionId, { systemKey:row.system, producer:row.producer })}>
-            {phrase('查看会话')}</button> : null }] : []),
-      ]} />}
+    {rows.length > 0 ? <>
+      <div className="ix-subhead">{phrase('较慢的会话 · 显示 {0} 条', [formatMetricValue(rows.length)])}</div>
+      <EvidenceTable rows={rows} width={425} rowKey={row => JSON.stringify([row.system, row.producer, row.sessionId])}
+        columns={[{ title: '开始时间', dataIndex: 'startedAt', render: formatBeijingTime, width: 110 },
+          { title: '系统', dataIndex: 'system' }, numberColumn('耗时', 'durationMs', ' ms'), numberColumn('轮次', 'turns'),
+          ...(canReplay ? [{ title:'会话', key:'replay', width: 83, render: (_, row) => row.producer && row.sessionId
+            ? <button type="button" className="ix-link-button" onClick={() => openSessionReplay(row.sessionId, { systemKey:row.system, producer:row.producer })}>
+              {phrase('查看会话')}</button> : null }] : []),
+        ]} />
+    </> : <p className="ix-chart-note">{phrase('所选时段暂无慢会话明细')}</p>}
   </Panel>;
 }
 
