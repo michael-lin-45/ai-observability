@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import * as securityApi from '../api/security';
+import { setObsDisplayOptions } from '../hooks/useObsDisplayOption';
 import { setAuthSessionInvalidator, resetAuthInvalidation } from '../api/client';
 import { hasPermissions, currentBasename, sanitizeReturnTarget } from './permissionModel';
 import {
@@ -75,6 +76,7 @@ export function AuthProvider({ children }) {
     // into an endless /auth/me refresh loop.
     internalFlagUpdate.current = true;
     try {
+      setObsDisplayOptions(flags);
       setObsAiInsightsEnabled(flags?.aiInsights === true);
       setObsRedactUserData(flags?.redactUserData === true);
     } finally {
@@ -87,7 +89,7 @@ export function AuthProvider({ children }) {
 
   const adoptUser = useCallback((user) => {
     const normalized = normalizeUser(user);
-    setAuthoritativeFlags(normalized?.featureFlags);
+    setAuthoritativeFlags(user?.featureFlags);
     setState({
       status: normalized?.mustChangePassword ? 'mustChangePassword' : 'authenticated',
       user: normalized,
@@ -100,6 +102,7 @@ export function AuthProvider({ children }) {
     invalidated.current = true;
     authGeneration.current += 1;
     requestGeneration.current += 1;
+    setObsDisplayOptions(null);
     setState({ status: 'anonymous', user: null });
     if (location.pathname !== '/login') {
       // T5-D（§N.10.1 规则6）：返回地址保全白名单身份 query，不能只取 pathname 丢身份

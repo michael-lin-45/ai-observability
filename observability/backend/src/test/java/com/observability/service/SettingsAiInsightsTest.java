@@ -127,4 +127,22 @@ class SettingsAiInsightsTest {
         assertThat(settings.isAiInsightsEnabled()).isFalse();
         assertThat(settings.isRedactUserData()).isTrue();
     }
+    @Test
+    void displayOptionsDefaultOffAndPatchWithoutOverwritingOtherOptions() {
+        SettingsService settings = newSettings();
+        SettingsController controller = new SettingsController(settings);
+        assertThat(controller.getSettings().getData().get("displayOptions")).isEqualTo(Map.of(
+                "showDiagnostics", false, "showSessionBusinessResult", false, "showReasoningDiagnostics", false,
+                "showQueryScope", false, "showInsightDiagnostics", false));
+
+        controller.patchSettings(Map.of("displayOptions", Map.of("showDiagnostics", true)));
+        var response = controller.patchSettings(Map.of("displayOptions", Map.of(
+                "showSessionBusinessResult", true, "showReasoningDiagnostics", "true", "unknown", true,
+                "showQueryScope", true, "showInsightDiagnostics", true)));
+        assertThat(response.getData().get("displayOptions")).isEqualTo(Map.of(
+                "showDiagnostics", true, "showSessionBusinessResult", true, "showReasoningDiagnostics", false,
+                "showQueryScope", true, "showInsightDiagnostics", true));
+        assertThat(settings.getFeatureFlags()).containsEntry("showSessionBusinessResult", true)
+                .containsEntry("showQueryScope", true).containsEntry("showInsightDiagnostics", true);
+    }
 }

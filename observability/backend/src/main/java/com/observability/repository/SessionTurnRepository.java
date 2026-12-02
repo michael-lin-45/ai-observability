@@ -31,6 +31,27 @@ public interface SessionTurnRepository extends JpaRepository<SessionTurn, Long> 
     /**
      * 按 traceId 查询轮次
      */
+    @Query("""
+            SELECT DISTINCT t.systemKey, t.traceId, t.intent FROM SessionTurn t
+            WHERE t.systemKey IN :systems AND t.timestamp >= :from AND t.timestamp < :to
+              AND t.traceId IS NOT NULL AND trim(t.traceId) <> ''
+              AND t.intent IS NOT NULL AND trim(t.intent) <> ''
+            """)
+    List<Object[]> insightTraceIntents(@Param("systems") java.util.Collection<String> systems,
+            @Param("from") java.time.Instant from, @Param("to") java.time.Instant to);
+
+    @Query("""
+            SELECT t.systemKey, t.intent, count(t),
+                   sum(case when t.confidence >= 0.0 and t.confidence <= 1.0 then 1 else 0 end),
+                   avg(case when t.confidence >= 0.0 and t.confidence <= 1.0 then t.confidence else null end)
+            FROM SessionTurn t
+            WHERE t.systemKey IN :systems AND t.timestamp >= :from AND t.timestamp < :to
+              AND t.intent IS NOT NULL AND trim(t.intent) <> '' AND upper(t.intent) <> 'UNKNOWN'
+            GROUP BY t.systemKey, t.intent ORDER BY t.systemKey, t.intent
+            """)
+    List<Object[]> insightIntentObservations(@Param("systems") List<String> systems,
+            @Param("from") java.time.Instant from, @Param("to") java.time.Instant to);
+
     List<SessionTurn> findByTraceId(String traceId);
 
     List<SessionTurn> findBySystemKeyAndProducerAndSessionIdAndTraceId(

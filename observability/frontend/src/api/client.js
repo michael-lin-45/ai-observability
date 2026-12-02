@@ -299,8 +299,8 @@ export function fetchAIAccuracyReport(params = {}) {
 }
 
 /** Agent/LLM 性能 — GET /ai/agent-performance?dimension=agent|llm */
-export function fetchAgentPerformance(params = {}) {
-  return client.get('/ai/agent-performance', { params });
+export function fetchAgentPerformance({ includeMeta, signal, ...params } = {}) {
+  return client.get('/ai/agent-performance', { params, includeMeta, signal });
 }
 
 /** Token 成本分析 — GET /ai/token-cost?type=trend|breakdown|detail */

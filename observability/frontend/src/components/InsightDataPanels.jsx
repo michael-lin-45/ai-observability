@@ -1,0 +1,247 @@
+import React, { useMemo, useState } from 'react';
+import Table from 'antd/es/table';
+import EChart from './charts/EChart';
+import { Panel } from './insightPresentation';
+import { toIntentLabel } from '../services/confusionStats';
+import { formatMetricValue } from '../services/insightAdapters';
+import { formatBeijingTime } from '../utils/time';
+import { localizeColumns, phrase } from '../i18n/phrases';
+
+const palette = ['#2563ad', '#159371', '#b36e23', '#8655b6', '#477c9d', '#bc5265'];
+const numeric = (title, dataIndex, unit) => ({
+  title, dataIndex, align: 'right',
+  render: value => <span className="ix-table-value">{formatMetricValue(value, undefined, unit)}</span>,
+});
+
+function dataTableProps(rows, rowKey) {
+  return { className: 'ix-table', dataSource: rows, rowKey,
+    pagination: rows.length > 10 ? { pageSize: 10, hideOnSinglePage: true } : false };
+}
+
+export function InsightTrend({ title, observations, labels, unit, testId }) {
+  const [selected, setSelected] = useState(null);
+  const available = observations?.filter(series => labels[series.metricId] && series.points?.length > 0) || [];
+  if (!available.length) return null;
+  const keys = [...new Set(available.map(row => row.metricId))];
+  const active = keys.includes(selected) ? selected : keys[0];
+  const selectedSeries = available.filter(series => series.metricId === active);
+  const singleObservation = selectedSeries.every(series => series.points.length === 1);
+  const rangeStart = Math.min(...selectedSeries.map(({ points }) => Date.parse(points[0].at)));
+  const rangeEnd = Math.max(...selectedSeries.map(({ points }) => Date.parse(points.at(-1).at)));
+  const bucketMs = 300000;
+  const times = Array.from({ length: Math.min(289, (rangeEnd - rangeStart) / bucketMs + 1) },
+    (_, index) => new Date(rangeStart + index * bucketMs).toISOString());
+  const chart = {
+    color: palette,
+    animation: false,
+    legend: selectedSeries.length > 1 ? { type: 'scroll', top: 0, left: 0, right: 0 } : undefined,
+    grid: { top: selectedSeries.length > 1 ? 39 : 18, left: 64, right: 25, bottom: 38 },
+    tooltip: { trigger: 'axis', axisPointer: { type: 'line' }, renderMode: 'richText',
+      valueFormatter: value => formatMetricValue(value, unit === '%' ? '%' : undefined, unit) },
+    xAxis: { type: 'category', data: times, axisLabel: { hideOverlap: true,
+      formatter: value => formatBeijingTime(value).slice(times.length > 144 ? 5 : 11, 16) } },
+    yAxis: { type: 'value', name: unit === '%' ? '%' : unit?.trim(), min: 0,
+      splitLine: { lineStyle: { color: '#e5edf4', type: 'dashed' } } },
+    series: selectedSeries.map((series, index) => {
+      const points = new Map(series.points.map(point => [new Date(point.at).toISOString(),
+        unit === '%' ? point.value * 100 : point.value]));
+      const identity = [series.model, series.system].filter(Boolean).join(' · ');
+      const duplicate = selectedSeries.some((other, i) => i !== index && other.model === series.model && other.system === series.system);
+      const slice = duplicate ? Object.entries(series.scope || {}).filter(([key]) => key !== 'system_key')
+        .map(([, value]) => value).join(' · ') : '';
+      return { name: [identity, slice].filter(Boolean).join(' · '),
+        type: 'line', symbolSize: 5, connectNulls: false, showSymbol: true,
+        data: times.map(at => points.get(at) ?? null) };
+    }),
+  };
+  return (
+    <Panel title={title} testId={testId} extra={keys.length > 1 && <select className="ix-select"
+      aria-label={phrase('选择指标')} value={active} onChange={event => setSelected(event.target.value)}>
+      {keys.map(metric => <option key={metric} value={metric}>{phrase(labels[metric])}</option>)}
+    </select>}>
+      {singleObservation ? (
+        <div className="ix-observations">
+          {selectedSeries.map((series, index) => {
+            const point = series.points[0];
+            return <div className="ix-observation" key={index}>
+              <div>{[series.model, series.system].filter(Boolean).join(' · ')}</div>
+              <strong>{formatMetricValue(point.value, undefined, unit)}</strong>
+              <small>{formatBeijingTime(point.at)}</small>
+            </div>;
+          })}
+        </div>
+      ) : <EChart option={chart} style={{ height: 236 }} notMerge />}
+    </Panel>
+  );
+}
+
+export function InsightIntentUsage({ rows }) {
+  if (!rows?.length) return null;
+  const columns = [
+    { title: '意图', dataIndex: 'intent', render: code => phrase(toIntentLabel(code)) },
+    { title: '模型', dataIndex: 'model', render: (value, row) => <><strong>{value}</strong><small className="ix-source-name">{row.system}</small></> },
+    ...[['输入 Token', 'inputTokens', 'inputSamples'], ['输出 Token', 'outputTokens', 'outputSamples']]
+      .map(([title, dataIndex, samples]) => ({ ...numeric(title, dataIndex), render: (value, row) => (
+        <span className="ix-table-value">{formatMetricValue(value)}
+          {row[samples] > 0 && row[samples] < row.calls && <small>{phrase('{0}/{1} 次有用量', [row[samples], row.calls])}</small>}
+        </span>
+      ) })),
+  ];
+  return <Panel title="按意图与模型拆解" testId="insight-intent-usage">
+    <Table {...dataTableProps(rows, row => JSON.stringify([row.system, row.intent, row.model]))}
+      columns={localizeColumns(columns)} scroll={{ x: 500 }} />
+  </Panel>;
+}
+
+export function InsightCallLedger({ rows }) {
+  const [selected, setSelected] = useState('all');
+  if (!rows?.length) return null;
+  const kinds = [...new Set(rows.map(row => row.kind))];
+  const displayed = selected === 'all' || !kinds.includes(selected) ? rows : rows.filter(row => row.kind === selected);
+  const columns = [
+    { title: '调用对象', dataIndex: 'name', render: (value, row) => <><strong>{value}</strong><small className="ix-source-name">{row.system}</small></> },
+    { title: '类型', dataIndex: 'kind', render: value => <span className="ix-neutral-tag">{value}</span> },
+    numeric('调用次数', 'calls'),
+    { title: '已记录失败', key: 'failures', align: 'right', render: (_, row) => row.outcomes ? row.failed : '—' },
+    numeric('P95 耗时', 'latencyP95', ' ms'),
+  ];
+  return <Panel title="调用明细" testId="insight-call-ledger">
+    <div className="ix-segments" role="group" aria-label={phrase('调用类型')}>
+      {['all', ...kinds].map(kind => <button key={kind} type="button" aria-pressed={selected === kind}
+        onClick={() => setSelected(kind)}>{kind === 'all' ? phrase('全部') : kind}</button>)}
+    </div>
+    <Table {...dataTableProps(displayed, row => JSON.stringify([row.system, row.kind, row.name]))}
+      columns={localizeColumns(columns)} scroll={{ x: 600 }} />
+  </Panel>;
+}
+
+const cohortStages = [['entered', '进入会话'], ['withTurn', '产生对话'], ['withResponse', '有回复记录'], ['completed', '回复已完成']];
+
+export function InsightSessionCohort({ cohort }) {
+  const [selectedStage, setSelectedStage] = useState(null);
+  const totals = useMemo(() => cohortStages.map(([key, name]) => ({
+    key, name, count: (cohort || []).reduce((sum, row) => sum + row[key], 0),
+  })), [cohort]);
+  if (!totals[0].count) return null;
+  const base = totals[0].count;
+  const rows = totals.map((stage, index) => {
+    const prev = totals[index - 1]?.count;
+    return { ...stage, rate: stage.count / base, drop: prev > 0 ? (prev - stage.count) / prev : null };
+  });
+  const columns = [
+    { title: '环节', dataIndex: 'name', render: name => phrase(name) }, numeric('会话数', 'count'),
+    { title: '占进入会话', dataIndex: 'rate', align: 'right', render: value => formatMetricValue(value, undefined, '%') },
+    { title: '较上阶段减少', dataIndex: 'drop', align: 'right', render: value => formatMetricValue(value, undefined, '%') },
+  ];
+  const motion = !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const option = {
+    animation: motion, animationDuration: 460, animationDurationUpdate: 260,
+    color: ['#274d7d', '#326e9a', '#28838e', '#21836b'],
+    tooltip: { trigger: 'item', renderMode: 'richText', valueFormatter: value => formatMetricValue(value) },
+    series: [{ type: 'funnel', min: 0, max: base, minSize: 0, maxSize: '100%', sort: 'none',
+      left: '6%', width: '88%', top: 16, bottom: 16, gap: 4,
+      label: { position: 'inside', color: '#fff', fontSize: 13, fontWeight: 600,
+        formatter: item => item.value / base >= 0.3 ? `${item.name}  ${formatMetricValue(item.value)}` : '' },
+      emphasis: { itemStyle: { shadowBlur: 12, shadowColor: '#21488655' } },
+      data: rows.map(row => ({ id: row.key, name: phrase(row.name), value: row.count,
+        itemStyle: { borderColor: '#eab96d', borderWidth: selectedStage === row.key ? 2 : 0 } })),
+    }],
+  };
+  return <div className="ix-report-grid" data-testid="insight-session-cohort">
+    <Panel title="会话进展">
+      <div className="ix-chart-surface" data-testid="insight-session-funnel" role="img" aria-label={phrase('会话转化漏斗')}>
+        <EChart option={option} style={{ height: 248 }} onEvents={{ click: event => {
+          const key = event.data?.id;
+          if (key) setSelectedStage(previous => previous === key ? null : key);
+        } }} />
+      </div>
+    </Panel>
+    <Panel title="阶段明细">
+      <Table {...dataTableProps(rows, 'key')} columns={localizeColumns(columns)} scroll={{ x: 390 }}
+        rowClassName={row => row.key === selectedStage ? 'ix-funnel-row--selected' : ''} />
+    </Panel>
+  </div>;
+}
+
+const replyStates = {
+  NO_TURN: '尚无轮次', WAITING_USER: '等待用户补充', FAILED: '轮次失败', CANCELLED: '轮次取消',
+  ACTIVE: '轮次进行中', COMPLETED_WITHOUT_REPLY: '轮次完成但无回复记录', UNRECORDED: '未记录',
+};
+
+export function InsightIncompleteReplies({ profile }) {
+  if (!profile || !(profile.entered > 0)) return null;
+  const { entered, sessions, intents, statuses, rounds } = profile;
+  const shownIntents = (intents || []).slice(0, 5);
+  const otherIntents = (intents || []).slice(5).reduce((sum, row) => sum + row.count, 0);
+  if (otherIntents) shownIntents.push({ key: null, count: otherIntents });
+  const groups = [
+    { title: '末轮意图', rows: shownIntents,
+      label: key => phrase(key === null ? '其他意图' : key === 'UNRECORDED' ? '未记录' : toIntentLabel(key)) },
+    { title: '末轮状态', rows: statuses, label: key => phrase(replyStates[key] || '未记录') },
+    { title: '会话轮次', rows: [...(rounds || [])].sort((a, b) => a.key.localeCompare(b.key)),
+      label: key => key === '3+' ? phrase('3 轮及以上') : phrase('{0} 轮', [key]) },
+  ];
+  return <Panel title="未完成回复的会话" testId="insight-incomplete-replies">
+    <div className="ix-profile-summary">
+      <strong>{formatMetricValue(sessions)}</strong><span>{phrase('个会话未出现已完成回复')}</span>
+      <span className="ix-profile-summary__share">
+        {phrase('占 {0} 个进入会话的 {1}', [formatMetricValue(entered), formatMetricValue(sessions / entered, undefined, '%')])}
+      </span>
+    </div>
+    {sessions > 0 && <div className="ix-profile-grid">{groups.map(group => <section key={group.title} className="ix-profile-group">
+      <h4>{phrase(group.title)}</h4>
+      {group.rows.map(row => <div key={JSON.stringify(row.key)} className="ix-profile-row">
+        <span title={group.label(row.key)}>{group.label(row.key)}</span>
+        <progress max={sessions} value={row.count} aria-label={group.label(row.key)} />
+        <strong>{formatMetricValue(row.count)}</strong>
+      </div>)}
+    </section>)}</div>}
+  </Panel>;
+}
+
+const receiptLabels = {
+  DEMO_QUERY_RESULT: '查询回执', DEMO_SIMULATION_RESULT: '模拟交易回执',
+  DEMO_RECOMMENDATION_RESULT_V1: '理财推荐回执', DEMO_PRODUCT_EXPLANATION_RESULT_V1: '产品解读回执',
+};
+
+export function InsightDemoReceipts({ rows }) {
+  const receipts = (rows || []).filter(row => Object.hasOwn(receiptLabels, row.key));
+  if (!receipts.length) return null;
+  const columns = [
+    { title: '回执类型', dataIndex: 'key', render: key => phrase(receiptLabels[key]) }, numeric('已校验回执数', 'count'),
+  ];
+  return <Panel title="演示业务回执" testId="insight-demo-receipts">
+    <Table {...dataTableProps(receipts, 'key')} columns={localizeColumns(columns)} />
+  </Panel>;
+}
+
+export function InsightAgentComparison({ rows }) {
+  const observed = (rows || []).filter(row => Number.isFinite(row.latencyP95))
+    .sort((a, b) => b.latencyP95 - a.latencyP95).slice(0, 8);
+  if (!observed.length) return null;
+  const paired = observed.filter(row => Number.isFinite(row.errorRate) && row.latencySampleCount === row.calls);
+  const names = observed.map(row => row.agent.slice(row.agent.indexOf('/') + 1));
+  const axisNames = new Set(names).size === names.length ? names : observed.map(row => row.agent);
+  const option = paired.length ? {
+    color: palette,
+    animation: false,
+    grid: { left: 58, right: 24, top: 24, bottom: 40 },
+    tooltip: { trigger: 'item', renderMode: 'richText' },
+    xAxis: { type: 'value', name: 'ms', nameLocation: 'end', nameGap: 6 },
+    yAxis: { type: 'value', name: '%', max: 100 },
+    series: [{ type: 'scatter', symbolSize: 12, data: paired.map(row => ({ name: row.agent, value: [row.latencyP95, row.errorRate] })) }],
+  } : {
+    color: palette,
+    animation: false,
+    grid: { left: 160, right: 32, top: 14, bottom: 26 },
+    tooltip: { trigger: 'axis', renderMode: 'richText', valueFormatter: value => formatMetricValue(value, undefined, ' ms') },
+    xAxis: { type: 'value', min: 0, name: 'ms' },
+    yAxis: { type: 'category', inverse: true, data: axisNames,
+      axisLabel: { width: 145, overflow: 'truncate' } },
+    series: [{ type: 'bar', data: observed.map(row => row.latencyP95), barMaxWidth: 22,
+      label: { show: true, position: 'right', formatter: value => formatMetricValue(value.value, undefined, ' ms') } }],
+  };
+  return <Panel title={paired.length ? 'Agent P95 耗时与错误率' : 'Agent P95 耗时'} testId="insight-agent-comparison">
+    <EChart option={option} style={{ height: 228 }} notMerge />
+  </Panel>;
+}

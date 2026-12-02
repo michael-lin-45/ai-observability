@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * 系统设置服务 — 从 application.yml 读取关键配置项
@@ -34,6 +35,34 @@ public class SettingsService {
      * 需要开启：`OBS_AI_INSIGHTS_ENABLED=true`，或在设置页里临时切（仅本次运行有效）。
      */
     private final AtomicBoolean aiInsightsEnabled;
+
+    private final AtomicReference<Map<String, Boolean>> displayOptions = new AtomicReference<>(Map.of(
+            "showDiagnostics", false,
+            "showSessionBusinessResult", false,
+            "showReasoningDiagnostics", false,
+            "showQueryScope", false,
+            "showInsightDiagnostics", false));
+
+    public Map<String, Boolean> getDisplayOptions() {
+        return displayOptions.get();
+    }
+
+    public void updateDisplayOptions(Map<?, ?> changes) {
+        displayOptions.updateAndGet(current -> {
+            Map<String, Boolean> updated = new LinkedHashMap<>(current);
+            current.keySet().forEach(key -> {
+                if (changes.get(key) instanceof Boolean enabled) updated.put(key, enabled);
+            });
+            return Map.copyOf(updated);
+        });
+    }
+
+    public Map<String, Boolean> getFeatureFlags() {
+        Map<String, Boolean> flags = new LinkedHashMap<>(getDisplayOptions());
+        flags.put("aiInsights", isAiInsightsEnabled());
+        flags.put("redactUserData", isRedactUserData());
+        return Map.copyOf(flags);
+    }
 
     @Value("${spring.datasource.url:jdbc:h2:file:./data/observability}")
     private String datasourceUrl;

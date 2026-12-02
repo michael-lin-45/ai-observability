@@ -1,0 +1,181 @@
+package com.observability.insight;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.observability.model.BusinessEvent;
+import com.observability.model.Session;
+import com.observability.model.SessionTurn;
+import com.observability.model.SpanEntity;
+import com.observability.repository.BusinessEventRepository;
+import com.observability.repository.SessionRepository;
+import com.observability.repository.SessionTurnRepository;
+import com.observability.repository.SpanRepository;
+import com.observability.session.SessionEventIngestRequest;
+import com.observability.session.SessionFactEvent;
+import com.observability.session.SessionFactEventRepository;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@DataJpaTest(showSql = false, properties = {"spring.jpa.hibernate.ddl-auto=create-drop", "spring.sql.init.mode=never"})
+class InsightActivityPersistenceTest {
+    private static final Instant CLOSE = Instant.parse("2026-12-02T12:00:00Z");
+    private static final InsightWindow WINDOW = InsightWindow.of("30m", CLOSE);
+    @Autowired SessionRepository sessions;
+    @Autowired SessionTurnRepository turns;
+    @Autowired SpanRepository spans;
+    @Autowired BusinessEventRepository events;
+    @Autowired SessionFactEventRepository facts;
+
+    @Test
+    void modelEndpointsUseTheSameClosedWindowAndScopeForFullSessionIdentityAndCalls() {
+        insertSession("visible", "a", "reused", 100, 5);
+        insertSession("visible", "b", "reused", 105, 5);
+        insertSession("private", "a", "reused", 100, 5);
+        insertSession("visible", "b", "after-close", 0, -5);
+        insertTurn("visible", "a", "reused", 50, "answer");
+        insertTurn("visible", "b", "reused", -1, "late");
+        insertTurn("private", "a", "reused", 25, "private");
+        insertSpan("visible", "a", "RAG:retrieve", 100, 82, "OK");
+        insertSpan("visible", "b", "tool.run_balance_workflow", 98, 115, "ERROR");
+        insertSpan("private", "c", "RAG:retrieve", 101, 5, "ERROR");
+        insertSpan("visible", "d", "RAG:retrieve", 0, 10, "ERROR");
+
+        var observations = new InsightActivity(sessions, spans, new ObjectMapper())
+                .read(WINDOW, List.of("visible"), Map.of("external", Map.of()));
+        var funnel = (Map<?, ?>) observations.get("funnel");
+        assertThat(funnel.get("cohort")).isEqualTo(List.of(new InsightActivity.Cohort("visible", 2, 1, 1, 1)));
+        assertThat(funnel.get("incompleteReplies")).isEqualTo(new InsightActivity.IncompleteReplies(2, 1,
+                List.of(new InsightActivity.ProfileBucket("UNRECORDED", 1)),
+                List.of(new InsightActivity.ProfileBucket("NO_TURN", 1)),
+                List.of(new InsightActivity.ProfileBucket("0", 1))));
+        assertThat(observations.get("external")).isEqualTo(Map.of("calls", List.of(
+                new InsightActivity.Invocation("visible", "RAG", "RAG:retrieve", 1, 1, 0, 1, 82L, 1),
+                new InsightActivity.Invocation("visible", "TOOL", "tool.run_balance_workflow", 1, 0, 1, 1, 115L, 1))));
+    }
+
+    @Test
+    void attributesIncompleteRepliesToTheLastInWindowTurnEvenAfterTheSessionChanges() {
+        insertSession("visible", "a", "answered", 100, -10);
+        insertSession("visible", "a", "clarifying", 90, -20);
+        insertSession("private", "a", "clarifying", 90, 5);
+        insertTurn("visible", "a", "answered", 50, "completed", "BALANCE", "answer");
+        insertTurn("visible", "a", "answered", -10, "waiting_user", "TRANSFER", "clarify later");
+        insertTurn("visible", "a", "clarifying", 60, "failed", "BALANCE", null);
+        insertTurn("visible", "a", "clarifying", 40, "waiting_user", "TRANSFER", "clarify");
+        insertTurn("visible", "a", "clarifying", 0, "completed", "WEALTH", "after close");
+        insertTurn("private", "a", "clarifying", 40, "completed", "TRANSFER", "private");
+
+        var observations = new InsightActivity(sessions, spans, new ObjectMapper())
+                .read(WINDOW, List.of("visible"), Map.of());
+        var funnel = (Map<?, ?>) observations.get("funnel");
+        assertThat(funnel.get("cohort")).isEqualTo(List.of(new InsightActivity.Cohort("visible", 2, 2, 2, 1)));
+        assertThat(funnel.get("incompleteReplies")).isEqualTo(new InsightActivity.IncompleteReplies(2, 1,
+                List.of(new InsightActivity.ProfileBucket("TRANSFER", 1)),
+                List.of(new InsightActivity.ProfileBucket("WAITING_USER", 1)),
+                List.of(new InsightActivity.ProfileBucket("2", 1))));
+    }
+
+    @Test
+    void projectsScopedTrafficRoutesAndDurationsWithoutResponseContent() {
+        insertVisit("visible", "one", "unique", 20);
+        insertVisit("visible", "two", "unique", 19);
+        insertVisit("private", "other", "unique", 20);
+        insertVisit("visible", "late", "another", 0);
+        insertSession("visible", "a", "short", 10, 8);
+        insertSession("visible", "a", "slow", 10, 1);
+        insertSession("private", "a", "hidden", 20, 1);
+        turns.save(SessionTurn.builder().systemKey("visible").producer("a").sessionId("short")
+                .turnId("next").turnNumber(1).timestamp(CLOSE.minusSeconds(5))
+                .intent("WEALTH_INTERPRET").confidence(0.8).build());
+        turns.save(SessionTurn.builder().systemKey("visible").producer("a").sessionId("slow")
+                .turnId("next").turnNumber(1).timestamp(CLOSE.minusSeconds(4))
+                .intent("WEALTH_INTERPRET").confidence(8.0).build());
+        var observations = new InsightActivity(sessions, spans, new ObjectMapper(), events, turns, facts)
+                .read(WINDOW, List.of("visible"), Map.of());
+        assertThat(((Map<?, ?>) observations.get("funnel")).get("traffic")).isEqualTo(List.of(
+                new InsightActivity.PageTraffic("visible", "wealth", 2, 1L)));
+        assertThat(((Map<?, ?>) observations.get("accuracy")).get("routes")).isEqualTo(List.of(
+                new InsightActivity.IntentActivity("visible", "WEALTH_INTERPRET", 2, 1, 0.8)));
+        assertThat(((Map<?, ?>) observations.get("diagnosis")).get("sessionLatency")).isEqualTo(
+                new InsightActivity.SessionLatency(2, 9000L, List.of(new InsightActivity.SlowSession(
+                        "visible", "a", "slow", CLOSE.minusSeconds(10).toString(), 9000L, null))));
+    }
+
+    @Test
+    void countsOnlyValidatedDemoReceiptsOncePerAttemptWithinScopeAndWindow() {
+        String receipt = """
+                {"business_result_state":"AVAILABLE","business_result":{"schema_version":"1","scope":"DEMO",
+                 "summary":"COMPLETED","operations":[{"operation_id":"operation","tool_call_id":"call","attempt":1,
+                 "tool_name":"query_balance","outcome":"COMPLETED","result_code":"COMPLETED","code_source":"TOOL_STATUS",
+                 "receipt_kind":"DEMO_QUERY_RESULT","receipt":{"currency":"CNY","balance":42}}]}}
+                """;
+        insertReceipt("visible", "a", 1, 30, receipt);
+        insertReceipt("visible", "a", 2, 29, receipt);
+        insertReceipt("visible", "b", 1, 28, receipt);
+        insertReceipt("private", "c", 1, 27, receipt);
+        insertReceipt("visible", "d", 1, 0, receipt);
+        insertReceipt("visible", "e", 1, 26, receipt.replace("\"DEMO\"", "\"LIVE\""));
+        insertReceipt("visible", "f", 1, 25, receipt.replace("\"balance\":42", "\"unexpected\":42"));
+
+        var observations = new InsightActivity(sessions, spans, new ObjectMapper(), events, turns, facts)
+                .read(WINDOW, List.of("visible"), Map.of());
+        assertThat(((Map<?, ?>) observations.get("funnel")).get("demoReceipts"))
+                .isEqualTo(List.of(new InsightActivity.ProfileBucket("DEMO_QUERY_RESULT", 2)));
+    }
+
+    private void insertReceipt(String system, String producer, long sequence, long secondsBeforeClose, String projection) {
+        var request = new SessionEventIngestRequest("1.1", "event-" + sequence, "TURN_COMPLETED",
+                CLOSE.minusSeconds(secondsBeforeClose), producer, "session", "turn", sequence,
+                null, null, null, null, "completed", null, Map.of());
+        var fact = new SessionFactEvent(request, projection, CLOSE);
+        fact.assignSystemKey(system);
+        facts.save(fact);
+    }
+
+    private void insertVisit(String system, String id, String user, long offset) {
+        BusinessEvent event = new BusinessEvent();
+        event.setSystemKey(system);
+        event.setProducer("producer");
+        event.setEventId(id);
+        event.setUserId(user);
+        event.setEventType("mbank_page_view");
+        event.setPage("wealth");
+        event.setCreatedAt(CLOSE.minusSeconds(offset));
+        events.save(event);
+    }
+
+    private void insertSession(String system, String producer, String id, long start, long end) {
+        sessions.save(Session.builder().systemKey(system).producer(producer).sessionId(id)
+                .startTime(CLOSE.minusSeconds(start)).endTime(CLOSE.minusSeconds(end))
+                .durationMs((start - end) * 1000).status("completed").build());
+    }
+
+    private void insertTurn(String system, String producer, String id, long time, String response) {
+        insertTurn(system, producer, id, time, "completed", null, response);
+    }
+
+    private void insertTurn(String system, String producer, String id, long time, String status, String intent,
+                            String response) {
+        turns.save(SessionTurn.builder().systemKey(system).producer(producer).sessionId(id).turnId("turn-" + time)
+                .turnNumber(1).timestamp(CLOSE.minusSeconds(time)).status(status).intent(intent)
+                .aiResponse(response).build());
+    }
+
+    private void insertSpan(String system, String id, String op, long time, long duration, String status) {
+        SpanEntity span = new SpanEntity();
+        span.setSystemKey(system);
+        span.setTraceId("trace-" + id);
+        span.setSpanId("span-" + id);
+        span.setOperationName(op);
+        span.setStartTime(CLOSE.minusSeconds(time));
+        span.setDurationMs(duration);
+        span.setStatusCode(status);
+        spans.save(span);
+    }
+}

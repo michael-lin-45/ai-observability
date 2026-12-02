@@ -178,7 +178,7 @@ export function formatMetricValue(value, unit, displayUnit) {
     const percent = unit === '%' ? value : value * 100;
     return `${Number(percent.toFixed(2))}%`;
   }
-  return `${formatThousands(value)}${displayUnit || ''}`;
+  return `${formatThousands(Number(value.toFixed(2)))}${displayUnit || ''}`;
 }
 
 /**
@@ -225,6 +225,8 @@ export function normalizeInsightSnapshot(payload) {
 
   return {
     ok: notices.length === 0,
+    appliedSystems: Array.isArray(body.appliedSystems) ? body.appliedSystems : [],
+    diagnosisObservations: body.diagnosisObservations ?? null,
     snapshotId: body.snapshotId ?? null,
     window: body.window ?? null,
     catalogVersion: body.catalogVersion ?? null,
@@ -557,6 +559,7 @@ export function normalizeInsightTabSlice(payload) {
     dataReadiness: payload.dataReadiness ?? null,
     metrics: toMetricRows(payload.metrics),
     sliceMetrics: toMetricRows(payload.sliceMetrics ?? payload.metrics),
+    observations: payload.observations ?? null,
     topInsights: Array.isArray(payload.topInsights) ? payload.topInsights : [],
     historicalReferences: normalizeHistoricalReferences(payload.historicalReferences),
     dataBacklog: summarizeDataBacklog(payload.dataBacklog),

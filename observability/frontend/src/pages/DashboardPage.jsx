@@ -4,6 +4,7 @@ import { dashboardZoneName } from '../i18n/metricPresentation';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import MetricCard from '../components/MetricCard';
 import ZoneBadge from '../components/dashboard/ZoneBadge';
+import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import DiagnosisInsightStrip from '../components/dashboard/DiagnosisInsightStrip';
 import { fetchClockSkewRejections, fetchMetricBatch, fetchMetricCatalog } from '../api/client';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
@@ -156,6 +157,7 @@ function DashboardPage() {
   useGlobalRefresh(loadMetrics);
 
   const samples = useMemo(() => buildSamples(batch, null, catalog), [batch, catalog]);
+  const showDiagnostics = useObsDisplayOption('showDiagnostics');
   const diagnosis = useMemo(() => buildDiagnosisInsight({
     config,
     samples,
@@ -194,6 +196,7 @@ function DashboardPage() {
       )}
       {zones.filter(isDashboardZoneVisible).map((zone) => {
         if (zone.kind === 'diagnosis') {
+          if (!showDiagnostics && (loading || diagnosis.severity === 'UNKNOWN')) return null;
           /* ★ 落定信号必须由父级传入（2026-09-18）：`diagnosis` 是 `useMemo` 的产物，
              首屏（数据未到）就是一个非 null 对象 ⇒ 子组件无法靠 `insight == null`
              判断"数据到没到"，会把加载中误读成"确实没有行"。

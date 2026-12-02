@@ -9,6 +9,7 @@ import Typography from 'antd/es/typography';
 import { SettingOutlined } from '@ant-design/icons';
 import { fetchSettings, patchSettings } from '../api/client';
 import { setObsAiInsightsEnabled, setObsRedactUserData } from '../lib/obsSettings';
+import { setObsDisplayOptions } from '../hooks/useObsDisplayOption';
 import PermissionGate from '../components/PermissionGate';
 import { useAuth } from '../security/AuthContext';
 import { useI18n } from '../i18n/I18nProvider';
@@ -16,6 +17,13 @@ import { localizeColumns, phrase } from '../i18n/phrases';
 
 const { Title, Paragraph } = Typography;
 const SETTINGS_WRITE_PERMISSION = 'OBS_SETTINGS_WRITE';
+const DISPLAY_OPTIONS = [
+  ['showDiagnostics', '显示来源与诊断'],
+  ['showSessionBusinessResult', '显示会话业务结果'],
+  ['showReasoningDiagnostics', '显示推理采集诊断'],
+  ['showQueryScope', '显示列表查询范围'],
+  ['showInsightDiagnostics', '显示 AI 洞察诊断详情'],
+];
 
 /**
  * SettingsPage — 系统设置页
@@ -32,6 +40,7 @@ function SettingsPage() {
   const canWrite = hasPermission(SETTINGS_WRITE_PERMISSION);
   const [loading, setLoading] = useState(true);
   const [settings, setSettings] = useState(null);
+  const [saving, setSaving] = useState(false);
   const mounted = useRef(false);
   const requestGeneration = useRef(0);
 
@@ -50,6 +59,7 @@ function SettingsPage() {
       const data = await fetchSettings();
       if (!mounted.current || request !== requestGeneration.current) return;
       setSettings(data);
+      setObsDisplayOptions(data?.displayOptions);
       setObsRedactUserData(!!(data?.redactUserData ?? data?.collection?.redactUserData));
       setObsAiInsightsEnabled(data?.aiInsightsEnabled !== false);
     } catch (err) {
@@ -70,29 +80,21 @@ function SettingsPage() {
   const redactUserData = !!(settings?.redactUserData ?? collection.redactUserData);
   const aiInsightsEnabled = settings?.aiInsightsEnabled !== false;
 
-  const onRedactChange = async (checked) => {
+  const save = async (changes) => {
     const request = ++requestGeneration.current;
+    setSaving(true);
     try {
-      const data = await patchSettings({ redactUserData: checked });
+      const data = await patchSettings(changes);
       if (!mounted.current || request !== requestGeneration.current) return;
       setSettings(data);
-      setObsRedactUserData(!!(data?.redactUserData ?? checked));
-    } catch (err) {
-      if (!mounted.current || request !== requestGeneration.current) return;
-      console.error('Failed to update redact setting:', err);
-    }
-  };
-
-  const onAiInsightsChange = async (checked) => {
-    const request = ++requestGeneration.current;
-    try {
-      const data = await patchSettings({ aiInsightsEnabled: checked });
-      if (!mounted.current || request !== requestGeneration.current) return;
-      setSettings(data);
+      setObsRedactUserData(!!(data?.redactUserData ?? data?.collection?.redactUserData ?? changes.redactUserData));
       setObsAiInsightsEnabled(data?.aiInsightsEnabled !== false);
+      setObsDisplayOptions(data?.displayOptions);
     } catch (err) {
       if (!mounted.current || request !== requestGeneration.current) return;
-      console.error('Failed to update AI insights setting:', err);
+      console.error('Failed to update settings:', err);
+    } finally {
+      if (mounted.current && request === requestGeneration.current) setSaving(false);
     }
   };
 
@@ -124,7 +126,8 @@ function SettingsPage() {
               <PermissionGate allowed={canWrite} code={SETTINGS_WRITE_PERMISSION}>
                 <Switch
                   checked={redactUserData}
-                  onChange={onRedactChange}
+                  disabled={loading || saving || !settings}
+                  onChange={(checked) => save({ redactUserData: checked })}
                   data-testid="settings-redact-switch"
                 />
               </PermissionGate>
@@ -145,10 +148,27 @@ function SettingsPage() {
               <PermissionGate allowed={canWrite} code={SETTINGS_WRITE_PERMISSION}>
                 <Switch
                   checked={aiInsightsEnabled}
-                  onChange={onAiInsightsChange}
+                  disabled={loading || saving || !settings}
+                  onChange={(checked) => save({ aiInsightsEnabled: checked })}
                   data-testid="settings-ai-insights-switch"
                 />
               </PermissionGate>
+            </div>
+          </Card>
+          <Card title={phrase('页面显示')} style={{ gridColumn: '1 / -1' }}
+            extra={<span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>{phrase('默认关闭')}</span>}
+          >
+            <div style={{ display: 'grid', gap: 12 }}>
+              {DISPLAY_OPTIONS.map(([key, label]) => (
+                <div key={key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
+                  <span>{phrase(label)}</span>
+                  <PermissionGate allowed={canWrite} code={SETTINGS_WRITE_PERMISSION}>
+                    <Switch aria-label={phrase(label)} checked={settings?.displayOptions?.[key] === true}
+                      disabled={loading || saving || !settings}
+                      onChange={(checked) => save({ displayOptions: { [key]: checked } })} />
+                  </PermissionGate>
+                </div>
+              ))}
             </div>
           </Card>
           {/* 左: 采集配置 */}

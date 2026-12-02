@@ -1,3 +1,4 @@
+import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import React from 'react';
 import Alert from 'antd/es/alert';
 import Card from 'antd/es/card';
@@ -39,6 +40,7 @@ import { currentBasename } from '../security/permissionModel';
  * 所有 `data-*` 挂点、所有文案**零改动** —— 本组件的挂点被 P0/P3/snapshot 三个 spec 依赖。
  */
 export function InsightGovernedFindings() {
+  const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const {
     loading,
     error,
@@ -57,7 +59,6 @@ export function InsightGovernedFindings() {
     reload,
   } = useInsightSnapshot();
 
-  const withValue = dataReadiness ? dataReadiness.withValue : null;
   const ruleDefined = dataReadiness ? dataReadiness.ruleDefined : null;
 
   /**
@@ -65,14 +66,14 @@ export function InsightGovernedFindings() {
    *   现场 `fresh=2`（USG-016/017 是日批/周批，12h 年龄仍判 FRESH），若按 `fresh === 0`
    *   判定，本提示在最需要它的场景下**根本不出现**（I-29 页面侧自踩过的坑）。
    */
-  const cannotJudgeNow = withValue != null && withValue > 0 && ruleDefined === 0;
+  const cannotJudgeNow = ruleDefined == null || ruleDefined === 0;
   const referenceRows = Array.isArray(historicalReferences) ? historicalReferences : [];
 
   if (loading) {
     return (
       <Card
         size="small"
-        title={<Title />}
+        title={<Title diagnostics={diagnostics} />}
         style={{ borderRadius: 8 }}
         data-testid="governed-findings"
         data-loading="1"
@@ -91,7 +92,7 @@ export function InsightGovernedFindings() {
     return (
       <Card
         size="small"
-        title={<Title />}
+        title={<Title diagnostics={diagnostics} />}
         style={{ borderRadius: 8 }}
         data-testid="governed-findings"
         data-loading="0"
@@ -117,15 +118,15 @@ export function InsightGovernedFindings() {
   return (
     <Card
       size="small"
-      title={<Title />}
-      extra={
+      title={<Title diagnostics={diagnostics} />}
+      extra={diagnostics && (
         /* ★ 这里**不能**用 `.ix-footnote`：那个类自带 `border-top` + `padding-top`，
            放进 antd Card 的 `extra` 槽会在标题栏里画出一条多余横线。
            信封信息要的是"等宽小字"，不是"页脚分隔"。 */
         <span className="ix-mono-note" data-testid="governed-envelope">
           {`快照 ${snapshotId || '—'} · 窗 ${range} · 目录 ${catalogVersion || '—'} · 规则 ${ruleVersion || '—'}`}
         </span>
-      }
+      )}
       /* 顶部一条极浅蓝线曾用来标记「这是受治理区」。现在整页都用同一套卡片边框，
          这圈蓝色描边反而让本卡与相邻卡**不同族**，而它并不是不同族的区块。 */
       style={{ borderRadius: 8 }}
@@ -140,7 +141,7 @@ export function InsightGovernedFindings() {
         <section data-testid="governed-current">
           <SectionTitle
             color="#ff4d4f"
-            text={`当前异常（Top ${Math.min(5, Math.max(topInsights.length, 0)) || 5}）`}
+            text="当前异常"
           />
           {topInsights.length > 0 ? (
             <div
@@ -152,23 +153,18 @@ export function InsightGovernedFindings() {
               ))}
             </div>
           ) : (
-            <Empty
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description={
-                <span data-testid="governed-current-empty" style={{ fontSize: 12 }}>
+            <div className="ix-muted-empty" data-testid="governed-current-empty">
                   {cannotJudgeNow
-                    ? `本窗没有任何可形成当前结论的判定（自动判定 ${ruleDefined} 项，窗口内可取值 ${withValue} 项）`
-                    : '本窗没有越阈且可形成当前结论的项'}
-                </span>
-              }
-            />
+                    ? '当前数据不足，暂无法判定'
+                    : '所选时段暂无可确认的异常'}
+            </div>
           )}
         </section>
 
-        <FactEvidence refs={factEvidenceRefs} status={factEvidenceStatus} />
+        {diagnostics && <FactEvidence refs={factEvidenceRefs} status={factEvidenceStatus} />}
 
         {/* ② 仅历史参考（I-29 ①） */}
-        <section data-testid="governed-references">
+        {diagnostics && <section data-testid="governed-references">
           <SectionTitle
             color="#fa8c16"
             text={`仅历史参考（${referenceRows.length}）· 不得作为当前告警`}
@@ -195,15 +191,15 @@ export function InsightGovernedFindings() {
               }
             />
           )}
-        </section>
+        </section>}
 
         {/* ③ 数据待办 */}
-        <section data-testid="governed-backlog">
+        {diagnostics && <section data-testid="governed-backlog">
           <SectionTitle color="#1677ff" text="数据待办（缺口与责任方，非业务异常）" />
           <BacklogTable backlog={dataBacklog} />
-        </section>
+        </section>}
 
-        {notices.length > 0 && (
+        {diagnostics && notices.length > 0 && (
           <Alert
             type="warning"
             showIcon
@@ -218,22 +214,22 @@ export function InsightGovernedFindings() {
           />
         )}
 
-        <div className="ix-note">
+        {diagnostics && <div className="ix-note">
           {snapshotWindow
             ? `同窗坐标 ${snapshotWindow.from} ~ ${snapshotWindow.to}（步长 ${snapshotWindow.step}）`
             : '未取到窗口坐标'}
           ；本区数值均可定位到同窗受治理指标 ID，逐项明细见「指标实时监控」。
-        </div>
+        </div>}
       </div>
     </Card>
   );
 }
 
-function Title() {
+function Title({ diagnostics }) {
   return (
     <span style={{ fontWeight: 600 }}>
       <AuditOutlined style={{ color: '#1677ff', marginRight: 6 }} />
-      受治理判定（统一证据快照）
+      {diagnostics ? '受治理判定（统一证据快照）' : '异常诊断'}
     </span>
   );
 }
@@ -256,6 +252,7 @@ function SectionTitle({ color, text }) {
 
 /** 当前异常行：只有 `severity` 为 HIGH/MEDIUM/LOW 的项才会走到这里（后端已按候选池过滤）。 */
 function CurrentRow({ insight }) {
+  const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const evidence = Array.isArray(insight.evidence) ? insight.evidence[0] || {} : {};
   const severity = String(insight.severity || 'LOW').toUpperCase();
   const tone = SEVERITY_TONE[severity] || SEVERITY_TONE.LOW;
@@ -278,21 +275,21 @@ function CurrentRow({ insight }) {
         <span className="ix-sev" style={{ background: tone.solid }}>
           {severity}
         </span>
-        <span className="ix-finding__id">{insight.metricId}</span>
+        {diagnostics && <span className="ix-finding__id">{insight.metricId}</span>}
         <span className="ix-finding__meta">
           {insight.category}
-          {insight.ownerDomain ? ` · 责任方 ${insight.ownerDomain}` : ''}
+          {diagnostics && insight.ownerDomain ? ` · 责任方 ${insight.ownerDomain}` : ''}
         </span>
         <span className="ix-finding__value">
           {evidence.statistic} {valueText}
-          {evidence.sampleSize != null ? ` · n=${evidence.sampleSize}` : ''}
+          {diagnostics && evidence.sampleSize != null ? ` · n=${evidence.sampleSize}` : ''}
         </span>
       </div>
 
       {/* 结论：本行唯一的正文，给最实的字色 */}
       <div className="ix-finding__conclusion">{insight.conclusion}</div>
 
-      {insight.factEvidenceRelation === 'WINDOW_CONTEXT' && Array.isArray(insight.fact_evidence_refs) && insight.fact_evidence_refs.length > 0 && (
+      {diagnostics && insight.factEvidenceRelation === 'WINDOW_CONTEXT' && Array.isArray(insight.fact_evidence_refs) && insight.fact_evidence_refs.length > 0 && (
         <a className="ix-finding__foot" href="#governed-fact-context" onClick={(event) => {
           event.preventDefault();
           document.getElementById('governed-fact-context')?.scrollIntoView?.({ block: 'nearest' });
@@ -306,7 +303,7 @@ function CurrentRow({ insight }) {
           <div>建议：{insight.explanation.recommendedAction}</div>
         </div>
       )}
-      {insight.explanation?.status === 'RULE_ONLY' && (
+      {diagnostics && insight.explanation?.status === 'RULE_ONLY' && (
         <div className="ix-finding__foot">仅规则判定 · 模型补充未采用：{insight.explanation.reason}</div>
       )}
 
@@ -314,7 +311,7 @@ function CurrentRow({ insight }) {
       {insight.recommendedAction && (
         <div className="ix-finding__line">建议：{insight.recommendedAction}</div>
       )}
-      {limitations.length > 0 && (
+      {diagnostics && limitations.length > 0 && (
         <div className="ix-finding__foot ix-finding__foot--warn">限制：{limitations.join('；')}</div>
       )}
       {/* 复核条件由**后端**唯一生成（含「连续 N 个窗口」这个策略数字与目录阈值），

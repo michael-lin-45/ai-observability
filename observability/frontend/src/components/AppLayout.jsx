@@ -11,6 +11,7 @@ import Sidebar from './Sidebar';
 import HealthBadge from './HealthBadge';
 import PageSkeleton from './PageSkeleton';
 import SystemScopeSelector from './SystemScopeSelector';
+import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import SourceGovernancePanel from './SourceGovernancePanel';
 import { useAppContext } from '../context/AppContext';
 import { useSystemScope } from '../context/SystemScopeContext';
@@ -160,6 +161,7 @@ function AppLayout() {
   // Real AuthProvider state is projected from `/auth/me` and fails closed.
   // Keep the legacy hook only for isolated pre-auth component tests.
   const legacyAiInsightsEnabled = useAiInsightsEnabled();
+  const showDiagnostics = useObsDisplayOption('showDiagnostics');
   const aiInsightsEnabled = auth.isLegacy
     ? legacyAiInsightsEnabled
     : auth.featureFlags?.aiInsights === true;
@@ -310,7 +312,7 @@ function AppLayout() {
             overflowX: 'hidden',
           }}
         >
-          <SourceGovernancePanel key={scopeKey} />
+          {showDiagnostics && <SourceGovernancePanel key={scopeKey} />}
           <RouteErrorBoundary key={location.pathname} onRetry={() => { /* key 由 location 变化驱动重挂载 */ }}>
             {/* 懒加载兜底：必须是骨架而不是裸文本（0915）。
                 所有路由都是 React.lazy ⇒ 每次切页都会经过这里，

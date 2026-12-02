@@ -159,6 +159,8 @@ class AuthenticationFlowIntegrationTest {
     void meProjectsAuthoritativeFeatureFlagWithoutSettingsPermission() throws Exception {
         boolean previous = settingsService.isAiInsightsEnabled();
         settingsService.setAiInsightsEnabled(false);
+        var previousDisplayOptions = settingsService.getDisplayOptions();
+        settingsService.updateDisplayOptions(java.util.Map.of("showDiagnostics", true));
         try {
             AuthUser viewer = createUser(false, "VIEWER", defaultPassword, 0, null);
             MockHttpSession session = new MockHttpSession();
@@ -170,10 +172,12 @@ class AuthenticationFlowIntegrationTest {
             JsonNode flags = json(result).path("data").path("featureFlags");
             assertThat(flags.path("aiInsights").isBoolean()).isTrue();
             assertThat(flags.path("aiInsights").asBoolean()).isFalse();
+            assertThat(flags.path("showDiagnostics").asBoolean()).isTrue();
             mockMvc.perform(get("/api/v1/settings").session(session))
                     .andExpect(status().isForbidden());
         } finally {
             settingsService.setAiInsightsEnabled(previous);
+            settingsService.updateDisplayOptions(previousDisplayOptions);
         }
     }
 

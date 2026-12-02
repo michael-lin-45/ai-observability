@@ -2,6 +2,7 @@ import React from 'react';
 import Table from 'antd/es/table';
 import Empty from 'antd/es/empty';
 import { Mono, StateTag, PointAgeCell } from './insightSliceAtoms';
+import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import { useI18n } from '../i18n/I18nProvider';
 import { localizeColumns, phrase } from '../i18n/phrases';
 
@@ -100,12 +101,35 @@ export function sliceColumns(firstColumn) {
   return [firstColumn, ...SLICE_COMMON_COLUMNS];
 }
 
+export function insightTableColumns(columns, diagnostics) {
+  if (diagnostics) return columns;
+  const technical = new Set(['statistic', 'sampleSize', 'scope', 'pointAge', 'threshold', 'owner']);
+  return columns.filter(({ key }) => !technical.has(key)).map((column) => {
+    if (column.key === 'metric') return {
+      ...column,
+      render: (_, row) => <span className="ix-table-metric">{row.displayName}</span>,
+    };
+    if (column.key === 'value') return {
+      ...column, width: 164,
+      render: (_, row) => (
+        <span className="ix-table-value">
+          {row.valueText}{row.hasValue && (row.partial || row.sliceCount > 1) && <small>{phrase('部分来源')}</small>}
+        </span>
+      ),
+    };
+    if (column.key === 'state') return { ...column, width: 116,
+      render: (_, row) => <StateTag text={row.stateText === '当窗无观测点' ? phrase('暂无数据') : row.stateText} /> };
+    return column;
+  });
+}
+
 /**
  * 明细表容器：统一空态文案与分页口径（不分页 —— 本表是「当窗有哪些行」的完整清单，
  * 分页会让「行数」与「切片行数」的对账关系失真）。
  */
 export default function InsightSliceTable({ testId, columns, rows, emptyText }) {
   useI18n();
+  const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   return (
     <Table
       /* UI 重设计 2026-09-18：表头从 antd 缺省（14px 深字白底）退成「栏位说明」
@@ -114,13 +138,14 @@ export default function InsightSliceTable({ testId, columns, rows, emptyText }) 
       className="ix-table"
       data-testid={testId}
       data-row-count={rows.length}
-      columns={localizeColumns(columns)}
+      columns={localizeColumns(insightTableColumns(columns, diagnostics))}
       dataSource={rows}
       pagination={false}
-      size="small"
+      size="middle"
+      scroll={{ x: diagnostics ? 940 : undefined }}
       rowKey={(row) => `${row.metricId}|${row.scopeText}`}
       locale={{
-        emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={phrase(emptyText || '本窗无该维度的可显示行')} />,
+        emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={phrase(diagnostics && emptyText ? emptyText : '所选时段暂无数据')} />,
       }}
     />
   );

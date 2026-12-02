@@ -1,3 +1,4 @@
+import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
@@ -80,6 +81,7 @@ function renderExternal() {
 }
 
 beforeEach(() => {
+  setObsDisplayOptions({ showInsightDiagnostics: true });
   mocks.fetchInvocations.mockReset();
   mocks.fetchInsightSnapshot.mockReset();
   mocks.refreshInsightSnapshot.mockReset();

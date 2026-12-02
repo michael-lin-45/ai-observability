@@ -50,7 +50,7 @@ public class AuthController {
     @GetMapping("/me")
     public ApiResponse<AuthUserResponse> me(@AuthenticationPrincipal CurrentUserPrincipal principal) {
         return ApiResponse.ok(AuthUserResponse.from(principal,
-                settingsService.isAiInsightsEnabled(), settingsService.isRedactUserData(),
+                settingsService.getFeatureFlags(),
                 systemScopeService == null ? new SystemScopeView(java.util.List.of(),null)
                         : systemScopeService.snapshot(principal)));
     }

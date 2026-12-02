@@ -38,14 +38,15 @@ public class SettingsController {
                     "collection", collection,
                     "storage", storage,
                     "redactUserData", settingsService.isRedactUserData(),
-                    "aiInsightsEnabled", settingsService.isAiInsightsEnabled()));
+                    "aiInsightsEnabled", settingsService.isAiInsightsEnabled(),
+                    "displayOptions", settingsService.getDisplayOptions()));
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to fetch settings: " + e.getMessage());
         }
     }
 
     /**
-     * 更新可写设置（用户数据脱敏开关 / AI 洞察显隐开关，均为内存态）。
+     * 更新本次运行的系统设置。
      */
     @PatchMapping
     @PreAuthorize("hasAuthority('OBS_SETTINGS_WRITE')")
@@ -60,6 +61,9 @@ public class SettingsController {
                 Object raw = body.get("aiInsightsEnabled");
                 boolean enabled = raw instanceof Boolean b ? b : Boolean.parseBoolean(String.valueOf(raw));
                 settingsService.setAiInsightsEnabled(enabled);
+            }
+            if (body != null && body.get("displayOptions") instanceof Map<?, ?> displayOptions) {
+                settingsService.updateDisplayOptions(displayOptions);
             }
             return getSettings();
         } catch (Exception e) {

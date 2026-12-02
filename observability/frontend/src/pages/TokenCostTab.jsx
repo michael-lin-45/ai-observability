@@ -5,6 +5,11 @@ import Button from 'antd/es/button';
 import Empty from 'antd/es/empty';
 import Spin from 'antd/es/spin';
 import { useInsightSnapshot } from '../context/InsightSnapshotContext';
+import { observationRow } from '../services/insightObservations';
+import useInsightPerformance from '../hooks/useInsightPerformance';
+import { InsightTokenDistribution } from '../components/InsightEvidencePanels';
+import { InsightIntentUsage, InsightTrend } from '../components/InsightDataPanels';
+import InsightPerformanceTable from '../components/InsightPerformanceTable';
 import useInsightTabSlice from '../hooks/useInsightTabSlice';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
 import { InsightSliceKpiCard, InsightWaitingCard } from '../components/InsightSliceCard';
@@ -13,6 +18,7 @@ import InsightReferenceSection from '../components/InsightReferenceSection';
 import InsightSliceTable, { sliceColumns } from '../components/InsightSliceTable';
 import { Panel } from '../components/insightPresentation';
 import { Mono, PointAgeCell } from '../components/insightSliceAtoms';
+import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import { useI18n } from '../i18n/I18nProvider';
 import { localizeColumns, phrase } from '../i18n/phrases';
 
@@ -39,8 +45,11 @@ import { localizeColumns, phrase } from '../i18n/phrases';
  */
 function TokenCostTab() {
   useI18n();
+  const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const snapshot = useInsightSnapshot();
+  const performance = useInsightPerformance(snapshot.window, 'llm', snapshot.generatedAt);
   const { loading, slice, error, windowMismatch, metrics, sliceMetrics, reload } = useInsightTabSlice('token');
+  const usageByIntent = slice?.observations?.byIntent?.length ? slice.observations.byIntent : performance.usageByIntent;
 
   /** ★ 两套一起刷（I-34）：同窗内只刷共享快照不会让本 Hook 重取切片。 */
   const refreshAll = useCallback(
@@ -186,7 +195,7 @@ function TokenCostTab() {
           message={phrase('Token 用量未取到数据')}
           description={
             <>
-              <div>{error}</div>
+              {diagnostics && <div>{error}</div>}
               {/* ★ 「没拿到数」不得被读成「确实没有消耗」（I-16 / I-25 同族） */}
               <div style={{ marginTop: 4 }}>
                 {phrase('此为「没拿到数」，不代表「Token 用量确实为 0」。')}
@@ -204,8 +213,8 @@ function TokenCostTab() {
           data-testid="token-window-mismatch"
           type="warning"
           showIcon
-          message={phrase('本 TAB 与页头摘要条不在同一时间窗')}
-          description={phrase('刚跨过 5 分钟窗口边界。点右上角刷新可对齐；对齐前不要把两处的数字放在一起比较。')}
+          message={phrase(diagnostics ? '本 TAB 与页头摘要条不在同一时间窗' : '时段已更新，请刷新')}
+          description={diagnostics ? phrase('刚跨过 5 分钟窗口边界。点右上角刷新可对齐；对齐前不要把两处的数字放在一起比较。') : undefined}
         />
       )}
 
@@ -214,8 +223,8 @@ function TokenCostTab() {
           data-testid="token-stale-banner"
           type="warning"
           showIcon
-          message={phrase('本窗全部 Token 指标均已超出新鲜度 SLA，仅作历史参考')}
-          description={phrase('下列数字不是当前时刻的用量，不得据此做容量或成本结论；需要当前值请先恢复受治理产出。')}
+          message={phrase(diagnostics ? '本窗全部 Token 指标均已超出新鲜度 SLA，仅作历史参考' : '该时段仅有历史数据')}
+          description={diagnostics ? phrase('下列数字不是当前时刻的用量，不得据此做容量或成本结论；需要当前值请先恢复受治理产出。') : undefined}
         />
       )}
 
@@ -263,7 +272,8 @@ function TokenCostTab() {
                 key={kpi.metricId}
                 testIdPrefix="token-kpi"
                 spec={kpi}
-                row={kpi.row}
+                row={kpi.metricId === 'RUN-024' ? kpi.row
+                  : observationRow(kpi.row, kpi.metricId, slice?.observations, snapshot.appliedSystems)}
                 loading={pending}
               />
             ))}
@@ -272,17 +282,21 @@ function TokenCostTab() {
           {/* ── ③ 按模型切片 ── */}
           {/* ★ 卡头只留名字；「仅列出当前确有 model 标签的行」是这张表的**取值域声明**，
               下沉到卡体首行（§10.7.1 #2）—— 原实现把它塞在标题括号里，与名字同处一行。 */}
-          <Panel title="按模型切片">
+          <InsightTrend title="Token 用量趋势" testId="insight-token-trend"
+            observations={slice?.observations?.trend} labels={{ 'RUN-011': '输入 Token', 'RUN-012': '输出 Token' }} />
+          <Panel title="模型用量">
             <div className="ix-stack ix-stack--tight">
-              <div className="ix-note">{phrase('仅列出当前确有 model 标签的行。')}</div>
-              <div data-testid="token-model-matrix" data-row-count={modelMatrix.length} className="ix-note">
+
+              {diagnostics && <div data-testid="token-model-matrix" data-row-count={modelMatrix.length} className="ix-note">
                 {/* ★ 必须点明切片值不是总量：RUN-011/012 的 displayName 写着「周期总⋯」， */}
                 {/*   但它的值取自单个 model 切片 —— 不写出来读者会把两者当成同口径。 */}
                 {/* ★ 另注：JSX 文本里**不得**写 Markdown 的 `**` 或反引号 —— 它们会被原样 */}
                 {/*   渲染成星号/反引号漏给用户（I-32，本轮 E2E 又一次咬到）。 */}
                 {phrase('RUN-011/RUN-012 按 model 标签切片，每格是「该模型」的用量，不是全模型总量；全模型总量见 RUN-014。')}
-              </div>
-              {modelMatrix.length === 0 ? (
+              </div>}
+              {(!diagnostics || performance.rows.some(row => row.inputTokens != null || row.outputTokens != null)) &&
+                <InsightPerformanceTable response={performance} dimension="llm" tokenOnly />}
+              {diagnostics && (modelMatrix.length === 0 ? (
                 <Empty
                   data-testid="token-model-matrix-empty"
                   image={Empty.PRESENTED_IMAGE_SIMPLE}
@@ -304,8 +318,8 @@ function TokenCostTab() {
                   dataSource={modelMatrix}
                   columns={localizeColumns(MODEL_COLUMNS)}
                 />
-              )}
-              {modelUnsliced.length > 0 && (
+              ))}
+              {diagnostics && modelUnsliced.length > 0 && (
                 <div
                   data-testid="token-unsliced-model"
                   data-count={modelUnsliced.length}
@@ -320,9 +334,14 @@ function TokenCostTab() {
             </div>
           </Panel>
 
+          <div className="ix-report-grid">
+            <InsightTokenDistribution rows={usageByIntent} />
+            <InsightIntentUsage rows={usageByIntent} />
+          </div>
+
           {/* ── ④ 按意图拆解 / 缺合同的项 ── */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-            {intentRows.length > 0 ? (
+          <div className="ix-comparison">
+            {(diagnostics || !usageByIntent?.length) && (intentRows.length > 0 ? (
               <Panel title="按意图拆解">
                 <div data-testid="token-intent-table" data-row-count={intentRows.length}>
                   <InsightSliceTable
@@ -338,7 +357,7 @@ function TokenCostTab() {
                 reason="RUN-014/RUN-024 目录允许 intent，但当前窗口内没有任何带该标签的观测点。"
                 guidance="不暗中改称「模型拆解」充数；待生产者提供 intent 观测点后再开启。"
               />
-            )}
+            ))}
             <InsightWaitingCard
               testId="token-cost-waiting"
               title="人民币成本"
@@ -362,9 +381,9 @@ function TokenCostTab() {
 
 /** §5.1 指定的 Token 首期指标。`kindLabel` 是量纲标签（Token / Token/轮），不是分类摆件。 */
 const KPI_SPECS = [
-  { metricId: 'RUN-011', label: '周期总输入 Token', kindLabel: 'Token', bg: '#f9f0ff' },
-  { metricId: 'RUN-012', label: '周期总输出 Token', kindLabel: 'Token', bg: '#f6ffed' },
-  { metricId: 'RUN-014', label: '周期总 Token 消耗', kindLabel: 'Token', bg: '#f0f5ff' },
+  { metricId: 'RUN-011', label: '输入 Token', kindLabel: 'Token', bg: '#f9f0ff' },
+  { metricId: 'RUN-012', label: '输出 Token', kindLabel: 'Token', bg: '#f6ffed' },
+  { metricId: 'RUN-014', label: '总 Token 用量', kindLabel: 'Token', bg: '#f0f5ff' },
   { metricId: 'RUN-024', label: '单轮交互平均 Token', kindLabel: 'Token/轮', bg: '#fff7e6' },
 ];
 

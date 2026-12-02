@@ -1,3 +1,4 @@
+import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
@@ -68,6 +69,7 @@ const FUNNEL = {
 };
 
 beforeEach(() => {
+  setObsDisplayOptions({ showInsightDiagnostics: true });
   mocks.fetchConversionFunnel.mockReset();
   mocks.fetchInsightSnapshot.mockReset();
   mocks.refreshInsightSnapshot.mockReset();

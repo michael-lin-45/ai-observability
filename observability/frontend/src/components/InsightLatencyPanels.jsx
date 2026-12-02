@@ -1,0 +1,60 @@
+import React from 'react';
+import Table from 'antd/es/table';
+import { phrase, localizeColumns } from '../i18n/phrases';
+import { formatMetricValue } from '../services/insightAdapters';
+import { formatBeijingTime } from '../utils/time';
+import { Panel } from './insightPresentation';
+
+const showMs = (value) => formatMetricValue(value, undefined, " ms");
+
+function latencyLabel(row, dimension) {
+  const scope = row.scope || {};
+  return dimension === 'agent'
+    ? scope.agent_id || scope.agent || scope['agent.name'] || scope['gen_ai.agent.name']
+    : scope.model || scope['gen_ai.request.model'] || scope['gen_ai.response.model'];
+}
+
+export default function InsightLatencyPanels({ observations, dimension, performance }) {
+  const rows = (observations?.latency || []).map((row) => ({ ...row, label: latencyLabel(row, dimension) }));
+  const dimensionRows = rows.some(row => row.label) ? rows.filter(row => row.label) : rows;
+  const ttft = dimensionRows.filter(row => row.metricId === 'RUN-004');
+  const percentiles = ttft.filter(row => [row.p50, row.p95, row.p99].some(Number.isFinite));
+  const paired = performance.rows.filter(row => row.pairedSamples > 0);
+  const scale = Math.max(1, ...percentiles.flatMap(row => [row.p50 || 0, row.p95 || 0, row.p99 || 0]));
+  const source = (row) => [row.label, row.system].filter(Boolean).join(" · ");
+  const pairedColumns = [
+    { title: dimension === 'agent' ? 'Agent' : '模型', dataIndex: dimension === 'agent' ? 'agent' : 'model' },
+    { title: 'TTFT P50', dataIndex: 'pairedTtftP50', align: 'right', render: showMs },
+    { title: 'TPOT P50', dataIndex: 'tpotP50', align: 'right', render: showMs },
+    { title: '流式样本', dataIndex: 'pairedSamples', align: 'right' },
+  ];
+  const rowKey = (row) => JSON.stringify([row.metricId, row.system, row.scope]);
+  return (
+    <div className="ix-comparison" data-testid="perf-latency-panels">
+      <Panel title="TTFT 延迟分布">
+        {percentiles.length ? <div className="ix-latency-bars">
+          {percentiles.map(row => <div key={rowKey(row)} className="ix-latency-group">
+            <div className="ix-latency-source">{source(row)}
+              <small>{formatBeijingTime(row.at)}{row.historical ? ' · ' + phrase('历史参考') : ''}</small>
+            </div>
+            {['p50', 'p95', 'p99'].filter(stat => Number.isFinite(row[stat])).map(stat => (
+              <div className="ix-latency-bar" key={stat}>
+                <span>{stat.toUpperCase()}</span>
+                <meter min={0} max={scale} value={row[stat]} aria-label={stat.toUpperCase()} />
+                <span>{showMs(row[stat])}</span>
+              </div>
+            ))}
+          </div>)}
+        </div> : <div className="ix-muted-empty">{phrase('所选时段暂无 TTFT 数据')}</div>}
+      </Panel>
+      <Panel title="TTFT 与 TPOT">
+        <Table columns={localizeColumns(pairedColumns)} dataSource={paired}
+          rowKey={dimension === 'agent' ? 'agent' : 'model'}
+          size="small" pagination={paired.length > 10 ? { pageSize: 10 } : false} scroll={{ x: 440 }}
+          loading={performance.loading}
+          locale={{ emptyText: phrase(performance.error ? '维度数据加载失败' : '所选时段暂无可配对的流式样本') }} />
+        {paired.length > 0 && <p className="ix-chart-note">{phrase('按同次流式调用的首文本、完成时间及实际输出 Token 统计')}</p>}
+      </Panel>
+    </div>
+  );
+}

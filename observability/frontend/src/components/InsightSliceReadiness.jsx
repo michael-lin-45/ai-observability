@@ -1,4 +1,5 @@
 import React from 'react';
+import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import { useI18n } from '../i18n/I18nProvider';
 import { phrase } from '../i18n/phrases';
 
@@ -44,6 +45,8 @@ export default function InsightSliceReadiness({
   children,
 }) {
   useI18n();
+  const diagnostics = useObsDisplayOption('showInsightDiagnostics');
+  if (!diagnostics) return null;
   const c = counts || {};
   const num = (v) => (pending ? '—' : (v ?? 0));
 

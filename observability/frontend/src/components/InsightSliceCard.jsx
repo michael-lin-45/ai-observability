@@ -2,6 +2,7 @@ import React from 'react';
 import Card from 'antd/es/card';
 import { pointAgeTextOf } from './insightSliceAtoms';
 import { ReasonLines } from './insightPresentation';
+import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import { useI18n } from '../i18n/I18nProvider';
 import { phrase } from '../i18n/phrases';
 
@@ -47,6 +48,7 @@ const BG_ACCENT = {
 
 export function InsightSliceKpiCard({ testIdPrefix, spec, row, loading }) {
   useI18n();
+  const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const hasRow = !!row;
   const hasValue = !!row?.hasValue;
   const valueText = !hasRow ? '—' : hasValue ? row.valueText : '—';
@@ -66,43 +68,34 @@ export function InsightSliceKpiCard({ testIdPrefix, spec, row, loading }) {
       className={dimmed ? 'ix-kpi ix-kpi--muted' : 'ix-kpi'}
       style={accent ? { '--ix-accent': accent } : undefined}
     >
-      {/* ① 身份：名称（主角之一，12px 半粗）+ 量纲标签（小字方框，提示不可相加） */}
       <div className="ix-kpi__top">
-        <span className="ix-kpi__label" title={specLabel}>
-          {specLabel}
-        </span>
-        <span className="ix-kpi__kind" title={phrase('量纲标签：不同量纲的卡不可相加')}>
-          {specKindLabel}
-        </span>
+        <span className="ix-kpi__label" title={specLabel}>{specLabel}</span>
+        {diagnostics && <span className="ix-kpi__kind">{specKindLabel}</span>}
       </div>
-
-      {/* ② 结论：数值。缺值与加载中都走 `—`，绝不渲染 0（I-16） */}
       <div className="ix-kpi__value">{loading ? '—' : valueText}</div>
-
-      {/* ③ 口径凭据：身份 + 统计量 + 样本，合并成**一行**等宽小字。
-          ★ `statistic` 必须兜底（I-45）：后端对「当窗无观测点」的行给 `statistic=null`，
-            直接插值会把**字面量 `null`** 渲染成用户可见文本。
-            E2E 实测（2026-09-17）：`RUN-024` 卡片显示 `RUN-024 · null（5m） · 样本 0`。 */}
-      <div className="ix-kpi__meta">
-        {spec.metricId}
-        {hasRow ? ` · ${row.statistic || '—'}（${row.statisticWindow || '—'}）` : ''}
-        {hasRow ? ` · ${phrase('样本')} ${row.sampleSize ?? '—'}` : ''}
-      </div>
-
-      {/* ④ 新鲜度：状态 + 本行数据点时刻。缺值时转琥珀色 —— 「这一格没有数」要能一眼看出 */}
-      <div className={dimmed ? 'ix-kpi__state ix-kpi__state--warn' : 'ix-kpi__state'}>
-        {phrase('状态')} {loading ? phrase('加载中') : stateText}
-        {hasRow && !loading && pointAge ? ` · ${phrase('数据点')} ${pointAge}` : ''}
-        {hasRow && !loading && !pointAge && hasValue ? ` · ${phrase('数据点时刻未知')}` : ''}
-      </div>
-
-      {/* ⑤ 范围限定：切片必须写在卡上 —— 多切片行取的是「最差切片」，
-          不写出来会被当成总量（设计 §4.1）。只在真的多切片时出现。 */}
-      {hasRow && !loading && row.sliceCount > 1 ? (
-        <div className="ix-kpi__slice">
-          {phrase('取自 {0} 个切片最差者：{1}', [row.sliceCount, row.scopeText])}
+      {diagnostics ? (
+        <>
+          <div className="ix-kpi__meta">
+            {spec.metricId}
+            {hasRow && ` · ${row.statistic || '—'}（${row.statisticWindow || '—'}） · ${phrase('样本')} ${row.sampleSize ?? '—'}`}
+          </div>
+          <div className="ix-kpi__state">
+            {phrase('状态')} {loading ? phrase('加载中') : stateText}
+            {!loading && pointAge && ` · ${phrase('数据点')} ${pointAge}`}
+            {!loading && hasValue && !pointAge && ` · ${phrase('数据点时刻未知')}`}
+          </div>
+          {!loading && row?.sliceCount > 1 && (
+            <div className="ix-kpi__slice">{phrase('取自 {0} 个切片最差者：{1}', [row.sliceCount, row.scopeText])}</div>
+          )}
+        </>
+      ) : !loading && (
+        <div className="ix-kpi__state">
+          {!hasValue ? phrase('暂无数据') : stateText === phrase('有值')
+            ? [row.partial || row.sliceCount > 1 ? phrase('部分来源') : null,
+              row.sampleLabel ? phrase('已评价 {0} / {1}', row.sampleLabel) : null].filter(Boolean).join(' · ')
+            : stateText}
         </div>
-      ) : null}
+      )}
     </div>
   );
 }
@@ -124,6 +117,8 @@ export function InsightSliceKpiCard({ testIdPrefix, spec, row, loading }) {
  */
 export function InsightWaitingCard({ testId, title, reason, guidance }) {
   useI18n();
+  const diagnostics = useObsDisplayOption('showInsightDiagnostics');
+  if (!diagnostics) return null;
   return (
     <Card title={<span className="ix-card__title">{phrase(title)}</span>} styles={{ body: { padding: 14 } }}>
       <div className="ix-hold" data-testid={testId}>

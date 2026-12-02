@@ -43,7 +43,7 @@ public class InsightSnapshotService {
      * 2026-09-19.1：观察项规则不再计入 `DEFINED`/`ruleDefined`（I-71）。
      * 2026-09-19.2：Top 排序同级内按 sampleSize 降序（I-72，主人裁决方案①）。
      */
-    public static final String GENERATOR_VERSION = "aiins-snapshot-2026-10-13.1";
+    public static final String GENERATOR_VERSION = "aiins-snapshot-2026-12-02.3";
 
     /** 「仅历史参考」分区的候选上限：它只用来向运维交代「曾经越阈」，不是待办清单本体。 */
     private static final int HISTORICAL_REFERENCE_LIMIT = 20;
@@ -61,6 +61,7 @@ public class InsightSnapshotService {
     private final InsightSnapshotCache cache;
     private InsightExplanationService explanations = InsightExplanationService.unconfigured();
     private InsightFactEvidenceService factEvidence;
+    private InsightActivity activity;
 
     /**
      * ★ 生产构造器**必须显式标注 `@Autowired`**：本类有多个构造器（生产 3 参、测试 4 参带 Clock），
@@ -75,13 +76,20 @@ public class InsightSnapshotService {
         this(catalog, metricsQueryService, rules, Clock.systemUTC(), new InsightSnapshotCache());
     }
 
+    InsightSnapshotService(BackendMetricCatalog catalog, MetricsQueryService metricsQueryService,
+                           InsightRuleRegistry rules, InsightExplanationService explanations,
+                           InsightFactEvidenceService factEvidence) {
+        this(catalog, metricsQueryService, rules, explanations, factEvidence, null);
+    }
+
     @Autowired
     public InsightSnapshotService(BackendMetricCatalog catalog, MetricsQueryService metricsQueryService,
                                   InsightRuleRegistry rules, InsightExplanationService explanations,
-                                  InsightFactEvidenceService factEvidence) {
+                                  InsightFactEvidenceService factEvidence, InsightActivity activity) {
         this(catalog,metricsQueryService,rules);
         this.explanations=explanations;
         this.factEvidence=factEvidence;
+        this.activity = activity;
     }
 
     InsightSnapshotService(
@@ -286,6 +294,8 @@ public class InsightSnapshotService {
         }).toList();
         List<Map<String, Object>> historicalReferences = buildHistoricalReferences(coverage);
         Map<String, Object> dataBacklog = buildDataBacklog(coverage);
+        var observations = InsightObservations.from(queried, window, scope.appliedSystems());
+        if (activity != null) observations = activity.read(window, scope.appliedSystems(), observations);
         return new InsightSnapshot(
                 snapshotId(window, scope),
                 window,
@@ -305,7 +315,7 @@ public class InsightSnapshotService {
                 scope.authorizationVersion(),
                 facts.refs(),
                 facts.status(),
-                sliceBreakdowns);
+                sliceBreakdowns, observations);
     }
 
     // ------------------------------------------------------------- 查询阶段

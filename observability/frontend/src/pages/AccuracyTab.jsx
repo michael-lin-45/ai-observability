@@ -3,14 +3,18 @@ import Alert from 'antd/es/alert';
 import Button from 'antd/es/button';
 import Spin from 'antd/es/spin';
 import { useInsightSnapshot } from '../context/InsightSnapshotContext';
+import { InsightIntentEvidence } from '../components/InsightEvidencePanels';
+import { InsightTrend } from '../components/InsightDataPanels';
+import { observationRow } from '../services/insightObservations';
 import useInsightTabSlice from '../hooks/useInsightTabSlice';
 import useInsightCatalogRows from '../hooks/useInsightCatalogRows';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
 import InsightSliceReadiness from '../components/InsightSliceReadiness';
 import InsightReferenceSection from '../components/InsightReferenceSection';
-import InsightSliceTable, { sliceColumns } from '../components/InsightSliceTable';
+import InsightSliceTable, { SLICE_COMMON_COLUMNS, sliceColumns } from '../components/InsightSliceTable';
 import { InsightSliceKpiCard, InsightWaitingCard } from '../components/InsightSliceCard';
 import { Panel, Records } from '../components/insightPresentation';
+import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import { useI18n } from '../i18n/I18nProvider';
 import { phrase } from '../i18n/phrases';
 
@@ -43,6 +47,7 @@ import { phrase } from '../i18n/phrases';
  */
 function AccuracyTab() {
   useI18n();
+  const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const snapshot = useInsightSnapshot();
   const { loading, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('accuracy');
 
@@ -57,7 +62,7 @@ function AccuracyTab() {
    * ★ 真实评测准确率的三个指标 **没有判定规则**，因此不在 accuracy 切片里 ——
    *   它们只能从目录覆盖取。若为此单独发一次请求就会引入第二个时间窗（I-34 同族）。
    */
-  const { rowsById, missing } = useInsightCatalogRows(['QLT-003', 'QLT-025', 'QLT-026']);
+  const { rowsById, rows: evalRows, missing } = useInsightCatalogRows(['QLT-003', 'QLT-025', 'QLT-026']);
 
   /**
    * ★ 「可自动判定」只能取**后端**返回的 dataReadiness.ruleDefined，不能前端自己数「有 ruleId 的行数」。
@@ -100,6 +105,15 @@ function AccuracyTab() {
     [metrics]
   );
 
+  const displayKpis = kpis.map((kpi) => ({
+    ...kpi, row: kpi.metricId.startsWith('QLT-02')
+      ? observationRow(kpi.row, kpi.metricId, slice?.observations, snapshot.appliedSystems, kpi.metricId === 'QLT-023' ? '%' : undefined)
+      : kpi.row,
+  }));
+  const feedbackRows = diagnostics ? ruleMetrics : displayKpis.map(({label, row}) => row && ({ ...row, displayName: label })).filter(Boolean);
+  const visibleFeedbackRows = diagnostics ? feedbackRows : feedbackRows.filter(row => row.hasValue);
+  const visibleKpis = diagnostics ? displayKpis : displayKpis.filter(kpi => kpi.row?.hasValue);
+
   const pending = loading || snapshot.loading || !snapshot.snapshotId;
   const verdict = pending ? 'pending' : ruleDefined > 0 ? 'auto' : 'none';
   const allStale = !pending && ruleMetrics.length > 0 && readiness.stale === ruleMetrics.length;
@@ -119,14 +133,8 @@ function AccuracyTab() {
    *   写死的标记会在评测源落地后继续宣称「没有源」，把新到的数据挡在页面之外，
    *   而它恰恰是下游与 E2E 用来判断本页状态的那一位。
    */
-  const hasRealEvalSource = useMemo(
-    () =>
-      ['QLT-003', 'QLT-025', 'QLT-026'].some((metricId) => {
-        const row = rowsById.get(metricId);
-        return !!row && row.value != null;
-      }),
-    [rowsById]
-  );
+  const measuredEvaluations = evalRows.filter(row => row.hasValue);
+  const hasRealEvalSource = measuredEvaluations.length > 0;
 
   return (
     <div
@@ -147,7 +155,7 @@ function AccuracyTab() {
           message={phrase('准确率相关指标未取到数据')}
           description={
             <>
-              <div>{error}</div>
+              {diagnostics && <div>{error}</div>}
               {/* ★「没拿到数」不得被读成「准确率低」 */}
               <div style={{ marginTop: 4 }}>{phrase('此为「没拿到数」，不代表「模型答得不准」。')}</div>
               <Button size="small" style={{ marginTop: 8 }} onClick={refreshAll}>
@@ -163,8 +171,8 @@ function AccuracyTab() {
           data-testid="accuracy-window-mismatch"
           type="warning"
           showIcon
-          message={phrase('本 TAB 与页头摘要条不在同一时间窗')}
-          description={phrase('刚跨过 5 分钟窗口边界。点右上角刷新可对齐；对齐前不要把两处的数字放在一起比较。')}
+          message={phrase(diagnostics ? '本 TAB 与页头摘要条不在同一时间窗' : '时段已更新，请刷新')}
+          description={diagnostics ? phrase('刚跨过 5 分钟窗口边界。点右上角刷新可对齐；对齐前不要把两处的数字放在一起比较。') : undefined}
         />
       )}
 
@@ -173,38 +181,38 @@ function AccuracyTab() {
           data-testid="accuracy-stale-banner"
           type="warning"
           showIcon
-          message={phrase('本窗全部准确率相关指标均已超出新鲜度 SLA，仅作历史参考')}
-          description={phrase('下列数字不是当前时刻的质量情况，不得据此判定准确率。')}
+          message={phrase(diagnostics ? '本窗全部准确率相关指标均已超出新鲜度 SLA，仅作历史参考' : '该时段仅有历史数据')}
+          description={diagnostics ? phrase('下列数字不是当前时刻的质量情况，不得据此判定准确率。') : undefined}
         />
       )}
 
       {/* ── ① 真实评测准确率：等待外部评测源 ── */}
-      <div
+      {diagnostics && measuredEvaluations.length < evalGaps.length && <div
         data-testid="accuracy-real-eval-gaps"
-        data-count="3"
-        style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}
+        data-count={evalGaps.length - measuredEvaluations.length}
+        className="ix-comparison"
       >
-        <InsightWaitingCard
+        {!rowsById.get('QLT-003')?.hasValue && <InsightWaitingCard
           testId="accuracy-eval-accuracy-waiting"
           title={REAL_EVAL_TITLE['QLT-003']}
           reason={gapOf(evalGaps, 'QLT-003')}
           guidance="由带标注样本的评测批次给出，按批次的样本量、模型版本与标注口径成组呈现；页面不自算。"
-        />
-        <InsightWaitingCard
+        />}
+        {!rowsById.get('QLT-025')?.hasValue && <InsightWaitingCard
           testId="accuracy-eval-rewrite-waiting"
           title={REAL_EVAL_TITLE['QLT-025']}
           reason={gapOf(evalGaps, 'QLT-025')}
           guidance="改写是否正确需要标注真值；没有标注合同前，旧实现的「改写准确率分析表」已从本页移除。"
-        />
-        <InsightWaitingCard
+        />}
+        {!rowsById.get('QLT-026')?.hasValue && <InsightWaitingCard
           testId="accuracy-eval-confusion-waiting"
           title={REAL_EVAL_TITLE['QLT-026']}
           reason={gapOf(evalGaps, 'QLT-026')}
           guidance="矩阵需要「实际意图 × 预测意图」的配对标注样本；无样本时不渲染矩阵，也不使用任何默认矩阵填充。"
-        />
-      </div>
+        />}
+      </div>}
 
-      {missing.length > 0 && (
+      {diagnostics && missing.length > 0 && (
         <div data-testid="accuracy-eval-missing" className="ix-note ix-note--warn">
           {phrase('目录中未找到：{0}（这是「目录没有这一项」，不是「这一项没数据」）。', [missing.join('、')])}
         </div>
@@ -228,16 +236,24 @@ function AccuracyTab() {
         {/* ★ UI 重设计第三阶段（§10.7）：纵向节奏由 `.ix-stack` 统一给出 */}
         <div className="ix-stack">
           {/* ── ② 代理信号：标题上就写清「不是准确率」 ── */}
-          <Panel title="代理信号（检索命中与用户反馈 · 不是准确率）">
+          <InsightIntentEvidence rows={slice?.observations?.routes} />
+          <InsightTrend title="检索质量与评价趋势" testId="insight-quality-trend"
+            observations={slice?.observations?.trend} unit="%" labels={{ 'QLT-011': '检索空结果占比', 'QLT-023': '回答评价覆盖率' }} />
+          {hasRealEvalSource && <Panel title="标注评测" dense>
+            <InsightSliceTable testId="accuracy-measured-evaluations" rows={measuredEvaluations} columns={SLICE_COMMON_COLUMNS} />
+          </Panel>}
+          {!diagnostics && !pending && !error && !hasRealEvalSource &&
+            <p className="ix-chart-note">{phrase('所选时段暂无已标注的准确率样本')}</p>}
+          {(diagnostics || visibleKpis.length > 0 || visibleFeedbackRows.length > 0) &&
+            <Panel title={diagnostics ? "代理信号（检索命中与用户反馈 · 不是准确率）" : "检索与反馈"}>
             <div className="ix-stack ix-stack--tight">
               {/* 合规声明由「11px 小字 + 浅黄底整块」改为 `.ix-banner`：同一套警示样式，
                   与其它区块的浅黄声明不再各写各的底色/边框/圆角。 */}
-              <div data-testid="accuracy-proxy-caveat" className="ix-banner">
-                {phrase('下列指标是质量的侧面证据，不是准确率：检索无结果占比只说明检索没召回；点赞与点踩只反映用户主动反馈的那部分回答，覆盖率不足时不能反推整体满意度或正确率。拒答率（QLT-027）与转兜底率（BUS-003）按设计归入诊断与业务质量线索，此处不呈现。')}
-              </div>
-
-              <div data-testid="accuracy-proxy-kpis" className="ix-kpis">
-                {kpis.map((kpi) => (
+              {diagnostics && <p data-testid="accuracy-proxy-caveat" className="ix-chart-note">
+                {phrase('下列指标是质量的侧面证据，不是准确率。覆盖率不足时不能反推整体满意度或正确率。拒答率与转兜底率归入诊断与业务质量线索。')}
+              </p>}
+              {visibleKpis.length > 0 && <div data-testid="accuracy-proxy-kpis" className="ix-kpis">
+                {visibleKpis.map((kpi) => (
                   <InsightSliceKpiCard
                     key={kpi.metricId}
                     testIdPrefix="accuracy-kpi"
@@ -246,23 +262,23 @@ function AccuracyTab() {
                     loading={pending}
                   />
                 ))}
-              </div>
+              </div>}
 
-              <InsightSliceTable
+              {(diagnostics || visibleFeedbackRows.length > 0) && <InsightSliceTable
                 testId="accuracy-proxy-table"
-                rows={ruleMetrics}
+                rows={visibleFeedbackRows}
                 columns={sliceColumns(PROXY_COLUMN)}
                 emptyText="本窗无代理信号行"
-              />
+              />}
             </div>
-          </Panel>
+          </Panel>}
 
           {/* ── ③ 已移除的分析块：说明为什么不在页面上 ──
               ★ UI 重设计第三阶段：原为**三段以 `·` 开头的段落**堆在一个格子里 ——
                 读第三段时已经忘了第一段说的是哪一块，且「哪几块能恢复」完全扫不出来。
                 改用 `.ix-records` 三栏固定列宽（分析块 / 为什么不呈现 / 恢复条件），
                 让三行**竖向可比**。`data-count` 仍报 3（语义不变）。 */}
-          <Panel title="本页已移除的分析块">
+          {diagnostics && <Panel title="本页已移除的分析块">
             <div className="ix-stack ix-stack--tight">
               <div className="ix-note">{phrase('无受治理源：下列三块在旧实现里都有图或表，这里说明它们为什么不在页面上。')}</div>
               <Records
@@ -272,7 +288,7 @@ function AccuracyTab() {
                 items={REMOVED_BLOCKS}
               />
             </div>
-          </Panel>
+          </Panel>}
 
           <InsightReferenceSection
             testIdPrefix="accuracy"

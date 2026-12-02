@@ -1,3 +1,4 @@
+import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
@@ -79,6 +80,7 @@ const governed = (over = {}) => ({
 });
 
 beforeEach(() => {
+  setObsDisplayOptions({ showInsightDiagnostics: true });
   hook.value = governed();
 });
 
@@ -176,9 +178,7 @@ test('★ 有值但可判定 0 项时，「当前异常」空态必须说明「�
   render(<InsightGovernedFindings />);
 
   const empty = screen.getByTestId('governed-current-empty');
-  expect(empty).toHaveTextContent('没有任何可形成当前结论的判定');
-  expect(empty).toHaveTextContent('自动判定 0 项');
-  expect(empty).toHaveTextContent('可取值 44 项');
+  expect(empty).toHaveTextContent('当前数据不足，暂无法判定');
   // 不得把「判不了」写成「一切正常」
   expect(empty.textContent).not.toContain('正常');
   expect(empty.textContent).not.toContain('健康');
@@ -190,8 +190,8 @@ test('有可判定项时，「当前异常」空态改为「本窗没有越阈�
   render(<InsightGovernedFindings />);
 
   const empty = screen.getByTestId('governed-current-empty');
-  expect(empty).toHaveTextContent('本窗没有越阈且可形成当前结论的项');
-  expect(empty.textContent).not.toContain('没有任何可形成当前结论的判定');
+  expect(empty).toHaveTextContent('所选时段暂无可确认的异常');
+  expect(empty.textContent).not.toContain('暂无法判定');
 });
 
 test('当前异常与仅历史参考互不混合：候选只进当前异常区', () => {

@@ -3,14 +3,17 @@ import Alert from 'antd/es/alert';
 import Button from 'antd/es/button';
 import Spin from 'antd/es/spin';
 import { useInsightSnapshot } from '../context/InsightSnapshotContext';
+import { InsightTrafficEvidence } from '../components/InsightEvidencePanels';
+import { InsightDemoReceipts, InsightIncompleteReplies, InsightSessionCohort } from '../components/InsightDataPanels';
 import useInsightTabSlice from '../hooks/useInsightTabSlice';
 import useInsightCatalogRows from '../hooks/useInsightCatalogRows';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
 import InsightSliceReadiness from '../components/InsightSliceReadiness';
 import InsightReferenceSection from '../components/InsightReferenceSection';
-import InsightSliceTable, { sliceColumns } from '../components/InsightSliceTable';
+import InsightSliceTable, { SLICE_COMMON_COLUMNS, sliceColumns } from '../components/InsightSliceTable';
 import { InsightWaitingCard } from '../components/InsightSliceCard';
 import { Panel } from '../components/insightPresentation';
+import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import { useI18n } from '../i18n/I18nProvider';
 import { phrase } from '../i18n/phrases';
 
@@ -34,10 +37,11 @@ import { phrase } from '../i18n/phrases';
  * ★ 另两条不得违反的呈现纪律：
  *   - `BUS-020`（外部真实办结）目录状态是 `WAITING_EXTERNAL` ⇒ **不得**用会话 `completed`
  *     冒充交易办结，也不得把它画进任何「转化成功」的位置；
- *   - 流失画像需要**合法同群事件切片**，当前没有 ⇒ 显式等待，不用时间/渠道分布拼一个假的。
+ *   - 未达回复画像来自同一批进入会话，以时段内实际记录的最后一轮分类。
  */
 function FunnelTab() {
   useI18n();
+  const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const snapshot = useInsightSnapshot();
   const { loading, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('funnel');
 
@@ -102,6 +106,12 @@ function FunnelTab() {
   }, [metrics]);
 
   const settleRow = rowsById.get('BUS-020') || null;
+  const hasSettlements = Boolean(settleRow?.hasValue);
+  const activity = slice?.observations;
+  const hasCohort = Boolean(activity?.cohort?.length);
+  const hasLineage = lineage.some(row => row.hasValue);
+  const hasActivity = hasCohort || activity?.traffic?.length || activity?.demoReceipts?.length || hasLineage || hasSettlements;
+  const diagnosticGaps = Number(!hasCohort) + Number(!activity?.incompleteReplies) + Number(!hasSettlements);
 
   return (
     <div
@@ -121,7 +131,7 @@ function FunnelTab() {
           message={phrase('业务转化未取到数据')}
           description={
             <>
-              <div>{error}</div>
+              {diagnostics && <div>{error}</div>}
               {/* ★「没拿到数」不得被读成「确实没有转化」（I-16 / I-25 同族） */}
               <div style={{ marginTop: 4 }}>{phrase('此为「没拿到数」，不代表「本窗没有转化发生」。')}</div>
               <Button size="small" style={{ marginTop: 8 }} onClick={refreshAll}>
@@ -137,8 +147,8 @@ function FunnelTab() {
           data-testid="funnel-window-mismatch"
           type="warning"
           showIcon
-          message={phrase('本 TAB 与页头摘要条不在同一时间窗')}
-          description={phrase('刚跨过 5 分钟窗口边界。点右上角刷新可对齐；对齐前不要把两处的数字放在一起比较。')}
+          message={phrase(diagnostics ? '本 TAB 与页头摘要条不在同一时间窗' : '时段已更新，请刷新')}
+          description={diagnostics ? phrase('刚跨过 5 分钟窗口边界。点右上角刷新可对齐；对齐前不要把两处的数字放在一起比较。') : undefined}
         />
       )}
 
@@ -147,8 +157,8 @@ function FunnelTab() {
           data-testid="funnel-stale-banner"
           type="warning"
           showIcon
-          message={phrase('本窗全部业务转化指标均已超出新鲜度 SLA，仅作历史参考')}
-          description={phrase('下列数字不是当前时刻的转化情况，不得据此判定业务健康或漏斗断点。')}
+          message={phrase(diagnostics ? '本窗全部业务转化指标均已超出新鲜度 SLA，仅作历史参考' : '该时段仅有历史数据')}
+          description={diagnostics ? phrase('下列数字不是当前时刻的转化情况，不得据此判定业务健康或漏斗断点。') : undefined}
         />
       )}
 
@@ -173,9 +183,18 @@ function FunnelTab() {
           {/* ── ② 业务环节线索：并列呈现，不首尾相接（口径不同即不得拼漏斗） ── */}
           {/* ★ 卡头只留**名字**（「业务环节线索」）；原卡头括号里的「各环节独立口径，并列不入同一分母」
               与表格下方的禁令同属「口径规矩」，下沉到卡体内的说明行 —— 标题与限定条件不再同处一行。 */}
-          <Panel title="业务环节线索" dense>
+          <InsightTrafficEvidence rows={activity?.traffic} />
+          <InsightSessionCohort cohort={activity?.cohort} />
+          <InsightIncompleteReplies profile={activity?.incompleteReplies} />
+          <InsightDemoReceipts rows={activity?.demoReceipts} />
+          {hasSettlements && <Panel title="外部业务办结" dense>
+            <InsightSliceTable testId="funnel-external-settlements" rows={[settleRow]} columns={SLICE_COMMON_COLUMNS} />
+          </Panel>}
+          {!diagnostics && !pending && !error && !hasActivity
+            && <div className="ix-muted-empty">{phrase('所选时段暂无会话进展数据')}</div>}
+          {(diagnostics || hasLineage) && <Panel title="业务环节指标" dense>
             <div className="ix-stack ix-stack--tight">
-              <div className="ix-note">{phrase('各环节独立口径，并列不入同一分母。')}</div>
+              <div className="ix-note">{phrase(diagnostics ? '各环节独立口径，并列不入同一分母。' : '各环节按独立样本统计')}</div>
               {lineage.length === 0 ? (
                 <div data-testid="funnel-lineage-empty" className="ix-note">
                   {phrase('本窗没有业务转化环节的受治理指标行。')}
@@ -183,30 +202,30 @@ function FunnelTab() {
               ) : (
                 <InsightSliceTable
                   testId="funnel-lineage-table"
-                  rows={lineage}
+                  rows={diagnostics ? lineage : lineage.filter(row => row.hasValue)}
                   columns={sliceColumns(STAGE_COLUMN)}
                   emptyText="本窗无业务转化环节行"
                 />
               )}
-              <div className="ix-note">
+              {diagnostics && <div className="ix-note">
                 {phrase('上表各行取的是「该环节自己的事件口径」，不是同一批人逐级收敛 —— 因此不给出总转化率，也不把各行数值相加。')}
-              </div>
+              </div>}
             </div>
-          </Panel>
+          </Panel>}
 
           {/* ── ③ 需要合同才能给的三块：显式等待，不画替代图 ── */}
-          <div
+          {diagnostics && diagnosticGaps > 0 && <div
             data-testid="funnel-contract-gaps"
-            data-count="3"
-            style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}
+            data-count={diagnosticGaps}
+            className="ix-comparison"
           >
-            <InsightWaitingCard
+            {!hasCohort && <InsightWaitingCard
               testId="funnel-cohort-waiting"
               title="同 cohort 漏斗与总进入"
               reason="缺「单一 cohort 的逐阶段事件合同」：现有环节是各自独立的指标口径，不保证是同一批人。"
               guidance="设计 §5.1 要求总进入只取首阶段去重群体、且禁止逐阶段求和；合同就位前不拼漏斗。"
-            />
-            <InsightWaitingCard
+            />}
+            {!hasSettlements && <InsightWaitingCard
               testId="funnel-settle-waiting"
               title="真实办结率（BUS-020）"
               reason={
@@ -218,14 +237,13 @@ function FunnelTab() {
                   : '目录中未找到 BUS-020，无法确认其状态。'
               }
               guidance="外部真实办结以外部系统回传为准；会话 completed 不冒充交易办结。"
-            />
-            <InsightWaitingCard
+            />}
+            {!activity?.incompleteReplies && <InsightWaitingCard
               testId="funnel-churn-waiting"
-              title="流失画像（按意图 / 渠道 / 时段）"
-              reason="缺合法同群事件切片：流失画像要求「同一批进入者」在维度上的分布。"
-              guidance="不使用会话特征或全站分布拼替代画像；同群切片就位后再启用。"
-            />
-          </div>
+              title="未完成回复的会话"
+              reason="所选时段暂无同一批进入会话的完整分布。"
+            />}
+          </div>}
 
           <InsightReferenceSection
             testIdPrefix="funnel"

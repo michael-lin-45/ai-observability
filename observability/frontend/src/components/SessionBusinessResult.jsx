@@ -1,11 +1,17 @@
 import React from 'react';
+import useObsDisplayOption from '../hooks/useObsDisplayOption';
+import { phrase } from '../i18n/phrases';
 import { normalizeBusinessResult } from '../api/normalizers';
 import { maskSensitiveText } from '../utils/observabilityView';
 
 /** Read-only display of governed reliable facts, shared by the existing two session views. */
 export default function SessionBusinessResult({ turn }) {
+  const visible = useObsDisplayOption('showSessionBusinessResult');
+  if (!visible) return null;
   const { businessResult: result, businessResultState: state, businessResultReason: reason } = normalizeBusinessResult(turn);
   const reasonText = { NOT_ENABLED: '推荐只读回执未启用', UNSUPPORTED_RECEIPT_KIND: '不支持的回执类型', INVALID_EXTENSION: '回执校验失败' }[reason];
+  const awaitingReply = !result && state === 'WAITING_SOURCE' && reason === 'NO_EXTENSION'
+    && String(turn?.status).toUpperCase() === 'WAITING_USER';
   const stateText = { NOT_RECEIVED: '未收到', NOT_IMPLEMENTED: '未实现', WAITING_SOURCE: reasonText || '缺源' }[state];
   const partial = state === 'WAITING_SOURCE' && result;
   const text = value => maskSensitiveText(String(value));
@@ -18,7 +24,7 @@ export default function SessionBusinessResult({ turn }) {
       <span>业务结果</span>
       {result && <span style={{ color: '#ad6800' }}>{productExplanation ? '理财解读'
         : demoQuery ? 'DEMO 查询结果' : result.scope === 'DEMO' ? 'DEMO 演示结果' : 'LIVE 业务结果'}</span>}
-      {stateText && <span style={{ color: '#8c6c24' }}>{partial ? '结果不完整 · ' : ''}{stateText}{reason ? `（${text(reason)}）` : ''}</span>}
+      {awaitingReply ? <span>{phrase('等待用户回复')}</span> : stateText && <span style={{ color: '#8c6c24' }}>{partial ? '结果不完整 · ' : ''}{stateText}{reason ? `（${text(reason)}）` : ''}</span>}
       {endedCancellation && <span>本轮已结束 / 业务已取消（未执行）</span>}
       {result?.summary === 'MIXED' && <span>多项结果不一致，请逐项查看</span>}
     </div>

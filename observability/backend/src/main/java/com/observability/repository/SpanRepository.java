@@ -44,6 +44,21 @@ import java.util.List;
  */
 @Repository
 public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
+    @Query("""
+            SELECT s FROM SpanEntity s
+            WHERE s.systemKey IN :systems AND s.startTime >= :from AND s.startTime < :to
+              AND (lower(s.operationName) like 'rag:%' or lower(s.operationName) like 'tool.%'
+                or lower(s.operationName) like 'tool:%' or lower(s.operationName) like 'skill:%'
+                or lower(s.operationName) like 'mcp:%' or s.kind in ('RAG', 'TOOL', 'SKILL', 'MCP')
+                or s.attributes like '%"rag.retriever"%' or s.attributes like '%"rag.doc.count"%'
+                or s.attributes like '%"mcp.tool.name"%' or s.attributes like '%"tool.name"%'
+                or s.attributes like '%"skill.name"%' or s.attributes like '%"execute_tool"%'
+                or s.attributes like '%"retriever"%' or s.attributes like '%"RETRIEVER"%')
+            ORDER BY s.startTime DESC
+            """)
+    List<SpanEntity> insightInvocationCandidates(@Param("systems") List<String> systems,
+            @Param("from") Instant from, @Param("to") Instant to, org.springframework.data.domain.Pageable limit);
+
     List<SpanEntity> findByTraceIdAndSystemKeyOrderByStartTimeAsc(String traceId,String systemKey);
     List<SpanEntity> findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(Collection<String> systems,Instant from,Instant to);
 

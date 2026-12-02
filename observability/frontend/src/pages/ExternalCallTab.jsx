@@ -3,6 +3,8 @@ import Alert from 'antd/es/alert';
 import Button from 'antd/es/button';
 import Spin from 'antd/es/spin';
 import { useInsightSnapshot } from '../context/InsightSnapshotContext';
+import { InsightCallLedger, InsightTrend } from '../components/InsightDataPanels';
+import InsightRagPanel from '../components/InsightRagPanel';
 import useInsightTabSlice from '../hooks/useInsightTabSlice';
 import useInsightCatalogRows from '../hooks/useInsightCatalogRows';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
@@ -11,6 +13,7 @@ import InsightReferenceSection from '../components/InsightReferenceSection';
 import InsightSliceTable, { sliceColumns } from '../components/InsightSliceTable';
 import { InsightSliceKpiCard, InsightWaitingCard } from '../components/InsightSliceCard';
 import { Panel } from '../components/insightPresentation';
+import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import { useI18n } from '../i18n/I18nProvider';
 import { phrase } from '../i18n/phrases';
 
@@ -34,6 +37,7 @@ import { phrase } from '../i18n/phrases';
  */
 function ExternalCallTab() {
   useI18n();
+  const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const snapshot = useInsightSnapshot();
   const { loading, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('external');
 
@@ -104,6 +108,7 @@ function ExternalCallTab() {
     [metrics]
   );
 
+  const displayedKpis = diagnostics ? kpis : kpis.filter((kpi) => kpi.metricId !== 'QLT-011' && kpi.row?.hasValue);
   const pending = loading || snapshot.loading || !snapshot.snapshotId;
   const verdict = pending ? 'pending' : ruleDefined > 0 ? 'auto' : 'none';
   const allStale = !pending && ruleMetrics.length > 0 && readiness.stale === ruleMetrics.length;
@@ -139,7 +144,7 @@ function ExternalCallTab() {
           message={phrase('外部调用未取到数据')}
           description={
             <>
-              <div>{error}</div>
+              {diagnostics && <div>{error}</div>}
               {/* ★「没拿到数」不得被读成「确实没有外部调用」 */}
               <div style={{ marginTop: 4 }}>{phrase('此为「没拿到数」，不代表「本窗没有外部调用」。')}</div>
               <Button size="small" style={{ marginTop: 8 }} onClick={refreshAll}>
@@ -155,8 +160,8 @@ function ExternalCallTab() {
           data-testid="external-window-mismatch"
           type="warning"
           showIcon
-          message={phrase('本 TAB 与页头摘要条不在同一时间窗')}
-          description={phrase('刚跨过 5 分钟窗口边界。点右上角刷新可对齐；对齐前不要把两处的数字放在一起比较。')}
+          message={phrase(diagnostics ? '本 TAB 与页头摘要条不在同一时间窗' : '时段已更新，请刷新')}
+          description={diagnostics ? phrase('刚跨过 5 分钟窗口边界。点右上角刷新可对齐；对齐前不要把两处的数字放在一起比较。') : undefined}
         />
       )}
 
@@ -165,8 +170,8 @@ function ExternalCallTab() {
           data-testid="external-stale-banner"
           type="warning"
           showIcon
-          message={phrase('本窗全部外部调用指标均已超出新鲜度 SLA，仅作历史参考')}
-          description={phrase('下列数字不是当前时刻的调用情况，不得据此判定外部依赖健康。')}
+          message={phrase(diagnostics ? '本窗全部外部调用指标均已超出新鲜度 SLA，仅作历史参考' : '该时段仅有历史数据')}
+          description={diagnostics ? phrase('下列数字不是当前时刻的调用情况，不得据此判定外部依赖健康。') : undefined}
         />
       )}
 
@@ -190,8 +195,8 @@ function ExternalCallTab() {
             不再逐块手写 `marginBottom: 16` —— 漏一处就会出现「有的挤、有的空」。 */}
         <div className="ix-stack">
           {/* ── ② 关键量：逐项标量纲，不拼同一分母 ── */}
-          <div data-testid="external-kpis" className="ix-kpis">
-            {kpis.map((kpi) => (
+          {displayedKpis.length > 0 && <div data-testid="external-kpis" className="ix-kpis">
+            {displayedKpis.map((kpi) => (
               <InsightSliceKpiCard
                 key={kpi.metricId}
                 testIdPrefix="external-kpi"
@@ -200,23 +205,34 @@ function ExternalCallTab() {
                 loading={pending}
               />
             ))}
-          </div>
+          </div>}
 
           {/* ── ③ 分来源明细：外部服务 / RAG 链路 / 检索质量各自成组 ── */}
-          {groups.map((group) => (
+          {groups.filter(group => diagnostics || (group.key === 'service' && group.rows.some(row => row.hasValue))).map((group) => (
             <Panel key={group.key} title={group.title} dense>
               {/* 分组的「口径规矩」是伴生说明，不是标题 —— 下沉到卡体首行（§10.7.1 #2） */}
               <div className="ix-stack ix-stack--tight">
-                <div className="ix-note">{phrase(group.note)}</div>
+                {diagnostics && <div className="ix-note">{phrase(group.note)}</div>}
                 <InsightSliceTable
                   testId={`external-group-${group.key}`}
-                  rows={group.rows}
+                  rows={diagnostics ? group.rows : group.rows.filter(row => row.hasValue)}
                   columns={sliceColumns(METRIC_COLUMN)}
                   emptyText="本窗无该来源的可显示行"
                 />
               </div>
             </Panel>
           ))}
+
+          <InsightCallLedger rows={slice?.observations?.calls} />
+          <InsightRagPanel observations={slice?.observations?.rag} calls={slice?.observations?.calls} />
+          <div className="ix-report-grid">
+            <InsightTrend title="RAG 时延趋势" observations={slice?.observations?.trend} unit=" ms"
+              labels={{ 'RUN-006': '向量检索 P95', 'RUN-007': '结果重排 P95', 'RUN-008': '检索链路 P95' }} />
+            <InsightTrend title="检索空结果趋势" observations={slice?.observations?.trend} unit="%"
+              labels={{ 'QLT-011': '检索空结果占比' }} />
+          </div>
+          {!diagnostics && !pending && !error && !slice?.observations?.calls?.length && !slice?.observations?.rag?.length
+            && !groups.some(group => group.rows.some(row => row.hasValue)) && <div className="ix-muted-empty">{phrase('所选时段暂无调用数据')}</div>}
 
           {/* ── ④ 调用级排名：缺受治理源 ⇒ 显式等待，且**不再**用 seed 台账充数 ── */}
           <div className="ix-stack ix-stack--tight">
@@ -226,7 +242,7 @@ function ExternalCallTab() {
               reason={rankingGap}
               guidance="调用级真实埋点接入前不显示排名。已移除旧的固定 DEMO 台账视图（provenance=seed 的 10 行与真实运行无关，只允许出现在独立 DEMO 模式）；seed 数字不得作为当前调用出现。"
             />
-            {missing.length > 0 && (
+            {diagnostics && missing.length > 0 && (
               <div data-testid="external-ranking-missing" className="ix-note ix-note--warn">
                 {phrase('目录中未找到：{0}（这是「目录没有这一项」，不是「这一项没数据」）。', [missing.join('、')])}
               </div>
@@ -268,7 +284,7 @@ const SOURCE_GROUPS = [
     key: 'rag',
     title: 'RAG 链路耗时',
     metricIds: ['RUN-006', 'RUN-007', 'RUN-008'],
-    note: '检索 / 重排 / 生成三段耗时。三段是链路的不同环节，不是同一段的多次测量，不取平均。',
+    note: '分阶段展示检索、重排及 RAG 检索链路总耗时。' ,
   },
   {
     key: 'retrieval',
@@ -292,7 +308,7 @@ const SOURCE_LABEL = {
   'REL-018': '模型服务 · 错误率',
   'RUN-006': 'RAG · 检索',
   'RUN-007': 'RAG · 重排',
-  'RUN-008': 'RAG · 生成',
+  'RUN-008': 'RAG · 检索总耗时',
   'QLT-011': '检索 · 无结果占比',
 };
 

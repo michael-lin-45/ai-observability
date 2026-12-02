@@ -1,3 +1,6 @@
+import useObsDisplayOption from '../hooks/useObsDisplayOption';
+import { formatMetricValue } from '../services/insightAdapters';
+import { formatBeijingTime } from '../utils/time';
 import React from 'react';
 import Card from 'antd/es/card';
 import { useI18n } from '../i18n/I18nProvider';
@@ -39,12 +42,14 @@ export default function InsightReferenceSection({
   title = '仅历史参考（越阈但已过新鲜度 SLA）',
 }) {
   useI18n();
+  const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const rows = Array.isArray(references) ? references : [];
+  if (!diagnostics && rows.length === 0) return null;
   return (
     <Card
       data-testid={`${testIdPrefix}-references`}
       data-count={rows.length}
-      title={<span className="ix-card__title">{phrase(title)}</span>}
+      title={<span className="ix-card__title">{phrase(diagnostics ? title : '历史异常')}</span>}
       styles={{ body: { padding: 14 } }}
     >
       {rows.length === 0 ? (
@@ -58,7 +63,7 @@ export default function InsightReferenceSection({
             data-testid={`${testIdPrefix}-reference-warning`}
             style={{ marginBottom: 8 }}
           >
-            {phrase('已超出新鲜度 SLA，不得作为当前告警，也不得据此处置。')}
+            {phrase(diagnostics ? '已超出新鲜度 SLA，不得作为当前告警，也不得据此处置。' : '历史记录，仅供参考')}
           </div>
           <div className="ix-rows">
             {rows.map((reference) => (
@@ -73,16 +78,18 @@ export default function InsightReferenceSection({
                       形如 `toContainText('（RUN-024）')` 的断言无谓变红 —— 只调间距不调文本。 */}
                 <div className="ix-row__head">
                   <span className="ix-row__name">{reference.displayName}</span>
-                  <span className="ix-row__badge">（{reference.metricId}）</span>
+                  {diagnostics && <span className="ix-row__badge">（{reference.metricId}）</span>}
                   <span className="ix-row__badge">
-                    {reference.ageText} · {phrase('当时')} {reference.thresholdStatus} · {phrase('参考档')}{' '}
-                    {reference.referenceSeverity}
+                    {diagnostics ? reference.ageText : reference.observedAt && formatBeijingTime(reference.observedAt)}
+                    {diagnostics && (' · ' + reference.thresholdStatus + ' · ' + reference.referenceSeverity)}
                   </span>
                 </div>
                 {/* 结论行：本行唯一的正文，给最实的字色 */}
-                <div className="ix-row__body">{reference.conclusion}</div>
+                {diagnostics ? <div className="ix-row__body">{reference.conclusion}</div> : (
+                  <HistoricalValue reference={reference} />
+                )}
                 {/* 脚注：责任域 —— 要能查到，不是要读到 */}
-                <div className="ix-row__foot">{phrase('责任域')} {reference.ownerDomain || '—'}</div>
+                {diagnostics && <div className="ix-row__foot">{phrase('责任域')} {reference.ownerDomain || '—'}</div>}
               </div>
             ))}
           </div>
@@ -90,4 +97,13 @@ export default function InsightReferenceSection({
       )}
     </Card>
   );
+}
+
+function HistoricalValue({ reference }) {
+  const evidence = Array.isArray(reference.evidence) ? reference.evidence.find(item => Number.isFinite(item?.value)) : reference.evidence;
+  if (!Number.isFinite(evidence?.value)) return null;
+  return <div className="ix-row__body">
+    {evidence.statistic?.startsWith('P') ? evidence.statistic + ' ' : ''}
+    {formatMetricValue(evidence.value, evidence.unit, evidence.displayUnit)}
+  </div>;
 }

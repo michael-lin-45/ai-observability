@@ -1,3 +1,4 @@
+import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -130,6 +131,7 @@ function metricRow(overrides = {}) {
 }
 
 beforeEach(() => {
+  setObsDisplayOptions({ showInsightDiagnostics: true });
   vi.clearAllMocks();
   mocks.fetchInsightSnapshot.mockResolvedValue(overviewPayload());
   mocks.refreshInsightSnapshot.mockResolvedValue(overviewPayload());

@@ -142,6 +142,8 @@ export function InsightSnapshotProvider({ children, range: rangeProp }) {
       ruleVersion: snapshot?.ruleVersion ?? null,
       generatedAt: snapshot?.generatedAt ?? null,
       window: snapshot?.window ?? null,
+      appliedSystems: snapshot?.appliedSystems ?? [],
+      diagnosisObservations: snapshot?.diagnosisObservations ?? null,
       coverage: snapshot?.coverage ?? [],
       dataReadiness: snapshot?.dataReadiness ?? null,
       topInsights: snapshot?.topInsights ?? [],

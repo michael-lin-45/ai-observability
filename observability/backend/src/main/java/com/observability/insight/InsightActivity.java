@@ -1,0 +1,276 @@
+package com.observability.insight;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.observability.ingest.BusinessResultProjectionValidator;
+import com.observability.model.SpanEntity;
+import com.observability.repository.BusinessEventRepository;
+import com.observability.repository.SessionRepository;
+import com.observability.repository.SessionTurnRepository;
+import com.observability.repository.SpanRepository;
+import com.observability.session.SessionFactEventRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/** Authorized persisted activity. These observations are separate from directory metric judgments. */
+@Service
+final class InsightActivity {
+    private static final Logger LOG = LoggerFactory.getLogger(InsightActivity.class);
+    private static final int READ_LIMIT = 10_000;
+    private static final int RECEIPT_READ_LIMIT = 1_000;
+    private static final Set<String> KINDS = Set.of("RAG", "TOOL", "SKILL", "MCP");
+    private final SessionRepository sessions;
+    private final SpanRepository spans;
+    private final ObjectMapper mapper;
+    private final BusinessEventRepository events;
+    private final SessionTurnRepository turns;
+    private final SessionFactEventRepository facts;
+
+    InsightActivity(SessionRepository sessions, SpanRepository spans, ObjectMapper mapper) {
+        this(sessions, spans, mapper, null, null, null);
+    }
+
+    @Autowired
+    InsightActivity(SessionRepository sessions, SpanRepository spans, ObjectMapper mapper,
+                    BusinessEventRepository events, SessionTurnRepository turns, SessionFactEventRepository facts) {
+        this.sessions = sessions;
+        this.spans = spans;
+        this.mapper = mapper;
+        this.events = events;
+        this.turns = turns;
+        this.facts = facts;
+    }
+
+    Map<String, Object> read(InsightWindow window, List<String> systems, Map<String, Object> observations) {
+        if (systems.isEmpty()) return observations;
+        Map<String, Object> output = new LinkedHashMap<>(observations);
+        try {
+            List<Cohort> cohort = sessions.insightSessionActivity(systems, window.from(), window.to()).stream()
+                    .map(row -> new Cohort((String) row[0], count(row[1]), count(row[2]), count(row[3]), count(row[4])))
+                    .toList();
+            section(output, "funnel").put("cohort", cohort);
+            long entered = cohort.stream().mapToLong(Cohort::entered).sum();
+            long incomplete = entered - cohort.stream().mapToLong(Cohort::completed).sum();
+            if (entered > 0 && incomplete <= READ_LIMIT) {
+                List<Object[]> profile = incomplete == 0 ? List.of() : sessions.insightIncompleteReplyProfile(
+                        systems, window.from(), window.to(), PageRequest.of(0, READ_LIMIT + 1));
+                if (profile.size() == incomplete) {
+                    section(output, "funnel").put("incompleteReplies", incompleteReplies(entered, profile));
+                }
+            }
+        } catch (RuntimeException failure) {
+            LOG.warn("Insight session cohort query failed", failure);
+        }
+        if (events != null) {
+            try {
+                List<PageTraffic> traffic = events.insightPageViews(systems, window.from(), window.to()).stream()
+                        .map(row -> new PageTraffic((String) row[0], (String) row[1], count(row[2]),
+                                count(row[3]) == 0 ? null : count(row[3])))
+                        .toList();
+                section(output, "funnel").put("traffic", traffic);
+            } catch (RuntimeException failure) {
+                LOG.warn("Insight page activity query failed", failure);
+            }
+        }
+        if (turns != null) {
+            try {
+                List<IntentActivity> routes = turns.insightIntentObservations(systems, window.from(), window.to()).stream()
+                        .map(row -> new IntentActivity((String) row[0], (String) row[1], count(row[2]), count(row[3]),
+                                row[4] instanceof Number average ? average.doubleValue() : null))
+                        .toList();
+                section(output, "accuracy").put("routes", routes);
+            } catch (RuntimeException failure) {
+                LOG.warn("Insight intent activity query failed", failure);
+            }
+        }
+        if (facts != null) {
+            try {
+                var candidates = facts.insightReceiptCandidates(systems, window.from(), window.to(),
+                        PageRequest.of(0, RECEIPT_READ_LIMIT + 1));
+                if (candidates.size() <= RECEIPT_READ_LIMIT) {
+                    section(output, "funnel").put("demoReceipts", countDemoReceipts(candidates));
+                }
+            } catch (RuntimeException failure) {
+                LOG.warn("Insight demo receipt query failed", failure);
+            }
+        }
+        try {
+            var durations = sessions.insightSessionDurations(systems, window.from(), window.to(),
+                    PageRequest.of(0, READ_LIMIT + 1));
+            if (!durations.isEmpty() && durations.size() <= READ_LIMIT) {
+                long p90 = count(durations.get(durations.size() - (int) Math.ceil(durations.size() * 0.9))[4]);
+                List<SlowSession> slow = durations.stream().filter(row -> count(row[4]) > 3000).limit(10)
+                        .map(row -> new SlowSession((String) row[0], (String) row[1], (String) row[2],
+                                ((java.time.Instant) row[3]).toString(), count(row[4]),
+                                row[5] instanceof Number n ? n.intValue() : null))
+                        .toList();
+                section(output, "diagnosis").put("sessionLatency", new SessionLatency(durations.size(), p90, slow));
+            }
+        } catch (RuntimeException failure) {
+            LOG.warn("Insight session latency query failed", failure);
+        }
+        try {
+            List<SpanEntity> candidates = spans.insightInvocationCandidates(systems, window.from(), window.to(),
+                    PageRequest.of(0, READ_LIMIT + 1));
+            if (candidates.size() <= READ_LIMIT) section(output, "external").put("calls", aggregate(candidates));
+        } catch (RuntimeException failure) {
+            LOG.warn("Insight invocation query failed", failure);
+        }
+        return output;
+    }
+
+    private static Map<String, Object> section(Map<String, Object> output, String key) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        if (output.get(key) instanceof Map<?, ?> existing) {
+            existing.forEach((name, value) -> result.put((String) name, value));
+        }
+        output.put(key, result);
+        return result;
+    }
+
+    private List<Invocation> aggregate(List<SpanEntity> spans) {
+        Map<Identity, Measurements> groups = new LinkedHashMap<>();
+        for (SpanEntity span : spans) {
+            JsonNode attrs = attributes(span.getAttributes());
+            String name = span.getOperationName();
+            if (name == null || name.isBlank() || name.length() > 256) continue;
+            String kind = kind(span.getKind(), name, attrs);
+            if (kind == null) continue;
+            Measurements values = groups.computeIfAbsent(new Identity(span.getSystemKey(), kind, name), ignored -> new Measurements());
+            values.calls++;
+            if ("ERROR".equalsIgnoreCase(span.getStatusCode())) values.failed++;
+            if ("OK".equalsIgnoreCase(span.getStatusCode())) values.succeeded++;
+            Long duration = span.getDurationMs();
+            if (duration != null && duration >= 0 && span.getClockSkewReason() == null) values.durations.add(duration);
+        }
+        return groups.entrySet().stream().map(entry -> entry.getValue().summarize(entry.getKey()))
+                .sorted(Comparator.comparingLong(Invocation::calls).reversed().thenComparing(Invocation::name))
+                .toList();
+    }
+
+    private static String kind(String spanKind, String name, JsonNode attrs) {
+        String declared = attrs.path("ai.span.kind").asText("").toUpperCase(Locale.ROOT);
+        if (KINDS.contains(declared)) return declared;
+        if (!declared.isEmpty()) return null;
+        String lower = name.toLowerCase(Locale.ROOT);
+        if (lower.startsWith("mcp:") || attrs.hasNonNull("mcp.tool.name")) return "MCP";
+        if (lower.startsWith("skill:") || attrs.hasNonNull("skill.name")) return "SKILL";
+        String semantic = attrs.path("gen_ai.span.kind").asText("").toLowerCase(Locale.ROOT);
+        if (semantic.isBlank()) semantic = attrs.path("gen_ai.span.type").asText("").toLowerCase(Locale.ROOT);
+        if (semantic.isBlank()) semantic = attrs.path("gen_ai.operation.name").asText("").toLowerCase(Locale.ROOT);
+        if (semantic.equals("retriever") || lower.startsWith("rag:")
+                || attrs.hasNonNull("rag.retriever") || attrs.hasNonNull("rag.doc.count")) return "RAG";
+        if (semantic.equals("tool") || semantic.equals("execute_tool") || lower.startsWith("tool:")
+                || lower.startsWith("tool.") || attrs.hasNonNull("tool.name")) return "TOOL";
+        return spanKind != null && KINDS.contains(spanKind) ? spanKind : null;
+    }
+
+    private JsonNode attributes(String raw) {
+        if (raw != null) {
+            try {
+                JsonNode value = mapper.readTree(raw);
+                if (value != null && value.isObject()) return value;
+            } catch (java.io.IOException invalid) {
+                // Older spans without usable attributes can still carry a recognized operation name.
+            }
+        }
+        return mapper.createObjectNode();
+    }
+
+    private static long count(Object value) { return value == null ? 0 : ((Number) value).longValue(); }
+
+    private List<ProfileBucket> countDemoReceipts(List<Object[]> candidates) {
+        Map<ReceiptAttempt, String> receipts = new LinkedHashMap<>();
+        for (Object[] row : candidates) {
+            try {
+                Map<String, Object> projection = mapper.readValue((String) row[3], new TypeReference<>() {});
+                Map<String, Object> business = BusinessResultProjectionValidator.validateEnvelope(projection);
+                if (business == null || !"DEMO".equals(business.get("scope"))) continue;
+                for (Object item : (List<?>) business.get("operations")) {
+                    Map<?, ?> operation = (Map<?, ?>) item;
+                    String kind = (String) operation.get("receipt_kind");
+                    ReceiptAttempt attempt = new ReceiptAttempt((String) row[0], (String) row[1], (String) row[2],
+                            (String) operation.get("operation_id"), (Integer) operation.get("attempt"));
+                    receipts.merge(attempt, kind == null ? "" : kind, (first, next) -> first.equals(next) ? first : "");
+                }
+            } catch (IllegalArgumentException | JsonProcessingException invalid) {
+                // Historical invalid projections do not contribute to validated receipt counts.
+            }
+        }
+        Map<String, Long> counts = new LinkedHashMap<>();
+        for (String kind : receipts.values()) {
+            if (!kind.isEmpty()) counts.merge(kind, 1L, Long::sum);
+        }
+        return buckets(counts);
+    }
+
+    private static IncompleteReplies incompleteReplies(long entered, List<Object[]> rows) {
+        Map<String, Long> intents = new LinkedHashMap<>();
+        Map<String, Long> statuses = new LinkedHashMap<>();
+        Map<String, Long> rounds = new LinkedHashMap<>();
+        for (Object[] row : rows) {
+            String intent = row[0] instanceof String value && !value.isBlank() ? value : "UNRECORDED";
+            long turnCount = count(row[2]);
+            intents.merge(intent, 1L, Long::sum);
+            statuses.merge(turnCount == 0 ? "NO_TURN" : profileStatus((String) row[1]), 1L, Long::sum);
+            rounds.merge(turnCount >= 3 ? "3+" : Long.toString(turnCount), 1L, Long::sum);
+        }
+        return new IncompleteReplies(entered, rows.size(), buckets(intents), buckets(statuses), buckets(rounds));
+    }
+
+    private static String profileStatus(String status) {
+        if (status == null) return "UNRECORDED";
+        return switch (status) {
+            case "waiting", "waiting_user" -> "WAITING_USER";
+            case "failed", "error" -> "FAILED";
+            case "cancelled" -> "CANCELLED";
+            case "active" -> "ACTIVE";
+            case "completed" -> "COMPLETED_WITHOUT_REPLY";
+            default -> "UNRECORDED";
+        };
+    }
+
+    private static List<ProfileBucket> buckets(Map<String, Long> counts) {
+        return counts.entrySet().stream().map(entry -> new ProfileBucket(entry.getKey(), entry.getValue()))
+                .sorted(Comparator.comparingLong(ProfileBucket::count).reversed().thenComparing(ProfileBucket::key))
+                .toList();
+    }
+
+    record Cohort(String system, long entered, long withTurn, long withResponse, long completed) {}
+    record IncompleteReplies(long entered, long sessions, List<ProfileBucket> intents,
+                             List<ProfileBucket> statuses, List<ProfileBucket> rounds) {}
+    record ProfileBucket(String key, long count) {}
+    private record ReceiptAttempt(String system, String producer, String session, String operation, int attempt) {}
+    record PageTraffic(String system, String page, long visits, Long knownVisitors) {}
+    record IntentActivity(String system, String intent, long turns, long confidenceSamples, Double averageConfidence) {}
+    record SlowSession(String system, String producer, String sessionId, String startedAt, long durationMs, Integer turns) {}
+    record SessionLatency(long samples, long p90Ms, List<SlowSession> rows) {}
+    record Invocation(String system, String kind, String name, long calls, long succeeded, long failed,
+                      long outcomes, Long latencyP95, long latencySamples) {}
+    private record Identity(String system, String kind, String name) {}
+
+    private static final class Measurements {
+        long calls, succeeded, failed;
+        final List<Long> durations = new ArrayList<>();
+
+        Invocation summarize(Identity key) {
+            durations.sort(Long::compareTo);
+            Long p95 = durations.isEmpty() ? null : durations.get((int) Math.ceil(durations.size() * 0.95) - 1);
+            return new Invocation(key.system(), key.kind(), key.name(), calls, succeeded, failed,
+                    succeeded + failed, p95, durations.size());
+        }
+    }
+}

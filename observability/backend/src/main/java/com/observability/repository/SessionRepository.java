@@ -42,6 +42,59 @@ public interface SessionRepository extends JpaRepository<Session, Long>, JpaSpec
     List<Session> findScopedByTimeRange(@Param("systems") java.util.Collection<String> systems,
             @Param("from") Instant from,@Param("to") Instant to);
 
+    /** Cohort enters within [from,to), and every stage uses that exact session identity. */
+    @Query("""
+            SELECT s.systemKey, count(s),
+                   sum(case when exists (select t.id from SessionTurn t
+                       where t.systemKey = s.systemKey and t.producer = s.producer and t.sessionId = s.sessionId
+                         and t.timestamp >= s.startTime and t.timestamp < :to) then 1 else 0 end),
+                   sum(case when exists (select t.id from SessionTurn t
+                       where t.systemKey = s.systemKey and t.producer = s.producer and t.sessionId = s.sessionId
+                         and t.timestamp >= s.startTime and t.timestamp < :to
+                         and length(trim(t.aiResponse)) > 0) then 1 else 0 end),
+                   sum(case when exists (select t.id from SessionTurn t
+                       where t.systemKey = s.systemKey and t.producer = s.producer and t.sessionId = s.sessionId
+                         and t.timestamp >= s.startTime and t.timestamp < :to and t.status = 'completed'
+                         and length(trim(t.aiResponse)) > 0) then 1 else 0 end)
+            FROM Session s
+            WHERE s.systemKey IN :systems AND s.startTime >= :from AND s.startTime < :to
+            GROUP BY s.systemKey ORDER BY s.systemKey
+            """)
+    List<Object[]> insightSessionActivity(@Param("systems") List<String> systems,
+            @Param("from") Instant from, @Param("to") Instant to);
+
+    /** Profiles use the last recorded turn before the window closes for the same entering cohort. */
+    @Query("""
+            SELECT t.intent, t.status, (select count(round.id) from SessionTurn round
+                   where round.systemKey = s.systemKey and round.producer = s.producer and round.sessionId = s.sessionId
+                     and round.timestamp >= s.startTime and round.timestamp < :to)
+            FROM Session s
+            LEFT JOIN SessionTurn t ON t.systemKey = s.systemKey and t.producer = s.producer and t.sessionId = s.sessionId
+                 and t.timestamp >= s.startTime and t.timestamp < :to
+            WHERE s.systemKey IN :systems AND s.startTime >= :from AND s.startTime < :to
+              AND NOT EXISTS (select reply.id from SessionTurn reply
+                   where reply.systemKey = s.systemKey and reply.producer = s.producer and reply.sessionId = s.sessionId
+                     and reply.timestamp >= s.startTime and reply.timestamp < :to
+                     and reply.status = 'completed' and length(trim(reply.aiResponse)) > 0)
+              AND (t.id IS NULL OR NOT EXISTS (select later.id from SessionTurn later
+                   where later.systemKey = s.systemKey and later.producer = s.producer and later.sessionId = s.sessionId
+                     and later.timestamp >= s.startTime and later.timestamp < :to
+                     and (later.timestamp > t.timestamp or (later.timestamp = t.timestamp and later.id > t.id))))
+            ORDER BY s.id
+            """)
+    List<Object[]> insightIncompleteReplyProfile(@Param("systems") List<String> systems,
+            @Param("from") Instant from, @Param("to") Instant to, Pageable limit);
+
+    @Query("""
+            SELECT s.systemKey, s.producer, s.sessionId, s.startTime, s.durationMs, s.turnCount
+            FROM Session s WHERE s.systemKey IN :systems
+              AND s.startTime >= :from AND s.startTime < :to AND s.endTime >= s.startTime AND s.endTime < :to
+              AND s.durationMs >= 0
+            ORDER BY s.durationMs DESC, s.startTime DESC
+            """)
+    List<Object[]> insightSessionDurations(@Param("systems") List<String> systems,
+            @Param("from") Instant from, @Param("to") Instant to, Pageable limit);
+
     /**
      * 按 sessionId 集合批量查询（0905 性能修复：trace 列表消除每 trace 一次的 session N+1 查询）
      */

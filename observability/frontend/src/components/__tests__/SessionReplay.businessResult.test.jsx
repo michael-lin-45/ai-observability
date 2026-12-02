@@ -1,6 +1,8 @@
 import React from 'react';
 import { act, cleanup, render, screen } from '@testing-library/react';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
+import SessionBusinessResult from '../SessionBusinessResult';
 import SessionReplay from '../SessionReplay';
 import SessionDetailModal from '../SessionDetailModal';
 import { emit } from '../../utils/nav';
@@ -8,7 +10,8 @@ import { normalizeSessionTurn } from '../../api/normalizers';
 import { fetchSessionDetail } from '../../api/client';
 
 vi.mock('../../api/client', () => ({ fetchSessionDetail: vi.fn(), submitSatisfaction: vi.fn() }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+beforeEach(() => setObsDisplayOptions({ showSessionBusinessResult: true }));
+afterEach(() => { cleanup(); setObsDisplayOptions(null); vi.clearAllMocks(); });
 
 const operation = { operationId: 'op-bank', toolCallId: 'call-bank', attempt: 1, toolName: 'query_balance',
   outcome: 'COMPLETED', resultCode: 'COMPLETED', codeSource: 'TOOL_STATUS',
@@ -16,6 +19,25 @@ const operation = { operationId: 'op-bank', toolCallId: 'call-bank', attempt: 1,
 const turn = { turnNumber: 1, status: 'completed', businessResultState: 'AVAILABLE', businessResultReason: null,
   businessResult: { schemaVersion: '1', scope: 'DEMO', summary: 'COMPLETED', operations: [operation] } };
 const session = (item) => ({ sessionId: 'bank-session', systemKey: 'bank-a', producer: 'owner-a', turns: [item] });
+
+test('session cards are hidden by default and update when the display setting changes', () => {
+  setObsDisplayOptions(null);
+  render(<SessionBusinessResult turn={turn} />);
+  expect(screen.queryByRole('region', { name: '业务结果' })).not.toBeInTheDocument();
+  act(() => setObsDisplayOptions({ showSessionBusinessResult: true }));
+  expect(screen.getByRole('region', { name: '业务结果' })).toBeInTheDocument();
+  act(() => setObsDisplayOptions({ showSessionBusinessResult: false }));
+  expect(screen.queryByRole('region', { name: '业务结果' })).not.toBeInTheDocument();
+});
+
+test('an explicit waiting turn differs from a final turn with missing evidence', () => {
+  const waiting = { status: 'waiting_user', businessResultState: 'WAITING_SOURCE', businessResultReason: 'NO_EXTENSION' };
+  const view = render(<SessionBusinessResult turn={waiting} />);
+  expect(screen.getByText('等待用户回复')).toBeInTheDocument();
+  expect(screen.queryByText(/缺源/)).not.toBeInTheDocument();
+  view.rerender(<SessionBusinessResult turn={{ ...waiting, status: 'COMPLETED' }} />);
+  expect(screen.getByText(/缺源.*NO_EXTENSION/)).toBeInTheDocument();
+});
 
 test('original Replay shows DEMO query receipt and source while preserving real zero', async () => {
   fetchSessionDetail.mockResolvedValue(session(turn)); render(<SessionReplay />);
@@ -91,7 +113,8 @@ test('declared source capability gaps retain their governed absence reason witho
 
 
 test('recommendation V1 shows actual tool candidates without success or quality language', () => {
-  const rec = { ...operation, toolName: 'recommend_wealth', receiptKind: 'DEMO_RECOMMENDATION_RESULT_V1', receipt: { recommendation_count: 2 } };
+  const rec = { ...operation, toolName: 'recommend_wealth', receiptKind: 'DEMO_RECOMMENDATION_RESULT_V1',
+    receipt: { recommendation_count: 2 }, resultReturnedAtUtc: '2026-12-01T16:20:00.123456Z' };
   render(<SessionDetailModal session={session({ ...turn, businessResult: { ...turn.businessResult, operations: [rec] } })} visible onClose={() => {}} />);
   expect(screen.getByText('工具返回 2 条候选')).toBeInTheDocument();
   expect(screen.queryByText(/推荐成功|命中率|质量评分/)).not.toBeInTheDocument();
@@ -115,6 +138,7 @@ test('recommendation V1 rejects extra product fields, other tool, LIVE and unkno
   for (const raw of [
     { ...turn.businessResult, operations: [{ ...rec, receipt: { ...rec.receipt, product: 'x' } }] },
     { ...turn.businessResult, operations: [{ ...rec, product: 'x' }] },
+    { ...turn.businessResult, operations: [{ ...rec, resultReturnedAtUtc: 'unknown' }] },
     { ...turn.businessResult, operations: [{ ...rec, toolName: 'query_balance' }] },
     { ...turn.businessResult, scope: 'LIVE', operations: [rec] },
   ]) expect(normalizeSessionTurn({ ...turn, businessResult: raw }).businessResultReason).toBe('INVALID_EXTENSION');

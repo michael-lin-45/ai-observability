@@ -5,6 +5,10 @@ import Button from 'antd/es/button';
 import Empty from 'antd/es/empty';
 import Spin from 'antd/es/spin';
 import { useInsightSnapshot } from '../context/InsightSnapshotContext';
+import useObsDisplayOption from '../hooks/useObsDisplayOption';
+import useInsightPerformance from '../hooks/useInsightPerformance';
+import InsightLatencyPanels from '../components/InsightLatencyPanels';
+import InsightPerformanceTable from '../components/InsightPerformanceTable';
 import useInsightTabSlice from '../hooks/useInsightTabSlice';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
 // ★ P2-3：公共件已抽到 `components/`（设计 §6「第 3 个 Tab 接入时抽公共组件」）。
@@ -34,17 +38,23 @@ import { localizeColumns, phrase } from '../i18n/phrases';
  */
 function AgentPerfTab() {
   useI18n();
+  const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const snapshot = useInsightSnapshot();
   const { loading, slice, error, windowMismatch, metrics, sliceMetrics, reload } = useInsightTabSlice('perf');
   const [dimension, setDimension] = useState('agent');
   const isAgent = dimension === 'agent';
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const performance = useInsightPerformance(snapshot.window, dimension, refreshVersion);
 
   /**
    * ★ 必须两套一起刷（I-34）：同一个 5 分钟窗口内共享快照的 `snapshotId` 不变，
    *   只刷共享快照不会让本 Hook 重取切片 ⇒ 表格会停在旧数据上而页头已更新。
    */
   const refreshAll = useCallback(
-    () => Promise.allSettled([snapshot.reload(), reload()]),
+    () => {
+      setRefreshVersion((version) => version + 1);
+      return Promise.allSettled([snapshot.reload(), reload()]);
+    },
     [snapshot, reload]
   );
   useGlobalRefresh(refreshAll);
@@ -123,6 +133,7 @@ function AgentPerfTab() {
     [metrics]
   );
 
+  const displayedKpis = diagnostics ? kpis : kpis.filter((kpi) => kpi.row?.hasValue);
   const pending = loading || snapshot.loading || !snapshot.snapshotId;
 
   /**
@@ -149,7 +160,7 @@ function AgentPerfTab() {
           message={phrase('Agent 性能未取到数据')}
           description={
             <>
-              <div>{error}</div>
+              {diagnostics && <div>{error}</div>}
               {/* ★ 「没拿到数」不得被读成「确实没有数」（I-16 / I-25 同族） */}
               <div style={{ marginTop: 4 }}>
                 {phrase('此为「没拿到数」，不代表「Agent 性能确实没有异常」。')}
@@ -167,8 +178,8 @@ function AgentPerfTab() {
           data-testid="perf-window-mismatch"
           type="warning"
           showIcon
-          message={phrase('本 TAB 与页头摘要条不在同一时间窗')}
-          description={phrase('刚跨过 5 分钟窗口边界。点右上角刷新可对齐；对齐前不要把两处的数字放在一起比较。')}
+          message={phrase(diagnostics ? '本 TAB 与页头摘要条不在同一时间窗' : '时段已更新，请刷新')}
+          description={diagnostics ? phrase('刚跨过 5 分钟窗口边界。点右上角刷新可对齐；对齐前不要把两处的数字放在一起比较。') : undefined}
         />
       )}
 
@@ -208,8 +219,8 @@ function AgentPerfTab() {
         {/* ★ UI 重设计第三阶段（§10.7）：纵向节奏由 `.ix-stack` 统一给出 */}
         <div className="ix-stack">
           {/* ── ② KPI（逐项标量纲，不拼同一分母） ── */}
-          <div data-testid="perf-kpis" className="ix-kpis">
-            {kpis.map((kpi) => (
+          {displayedKpis.length > 0 && <div data-testid="perf-kpis" className="ix-kpis">
+            {displayedKpis.map((kpi) => (
               <InsightSliceKpiCard
                 key={kpi.metricId}
                 testIdPrefix="perf-kpi"
@@ -218,7 +229,7 @@ function AgentPerfTab() {
                 loading={pending}
               />
             ))}
-          </div>
+          </div>}
 
           {/* ── ③ 维度明细 ──
               ★ UI 重设计第三阶段：原为**两张 Card**（一张只放维度切换条 + 一行说明，
@@ -239,6 +250,9 @@ function AgentPerfTab() {
                 label="LLM 维度"
               />
             </div>
+            {(!diagnostics || performance.rows.length > 0) &&
+              <InsightPerformanceTable response={performance} dimension={dimension} />}
+            {diagnostics && (
             <div className="ix-stack ix-stack--tight">
               <div className="ix-note">
                 {isAgent
@@ -286,11 +300,12 @@ function AgentPerfTab() {
                   {unsliced.map((row) => row.metricId).join('、')}
                 </div>
               )}
-            </div>
+            </div>)}
           </Panel>
 
-          {/* ── ④ 分布图：数据合同不满足，显式等待态 ── */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+          {slice?.observations ? <InsightLatencyPanels observations={slice.observations} dimension={dimension} performance={performance} /> : (
+          /* ── ④ 分布图：数据合同不满足，显式等待态 ── */
+          <div className="ix-comparison">
             <InsightWaitingCard
               testId="perf-boxplot-waiting"
               title={isAgent ? 'TTFT 延迟分布' : 'LLM TTFT 分布'}
@@ -303,7 +318,7 @@ function AgentPerfTab() {
               reason="该图需要同一请求的 TTFT 与 TPOT 配对样本；当前无此合同。"
               guidance="已移除旧实现（它把「调用次数 × 平均耗时」画在 TTFT/TPOT 轴上，轴标签与数据不符）。"
             />
-          </div>
+          </div>)}
 
           {/* ── 越阈但已过期的项：只作历史参考 ── */}
           <InsightReferenceSection

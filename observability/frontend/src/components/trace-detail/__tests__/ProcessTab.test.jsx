@@ -1,5 +1,7 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach } from 'vitest';
+import { setObsDisplayOptions } from '../../../hooks/useObsDisplayOption';
 import TraceDetailDrawer from '../TraceDetailDrawer';
 
 const spanTree = [{
@@ -82,7 +84,13 @@ function evidence(overrides = {}) {
   };
 }
 
-async function openProcessTab(trace) {
+afterEach(() => {
+  cleanup();
+  setObsDisplayOptions(null);
+});
+
+async function openProcessTab(trace, diagnostics = true) {
+  setObsDisplayOptions({ showReasoningDiagnostics: diagnostics });
   const utils = render(<TraceDetailDrawer trace={trace} visible onClose={() => {}} />);
   fireEvent.click(await screen.findByRole('tab', { name: '推理过程', exact: true }));
   return utils;
@@ -118,6 +126,14 @@ function readableData(source, text) {
     content_redaction_version: TYPED('redact-v1'),
   };
 }
+
+test('过程诊断默认隐藏，开启后显示采集元数据并保留实际过程', async () => {
+  await openProcessTab({ ...baseTrace, processEvidence: evidence() }, false);
+  expect(screen.queryByTestId('tvd-process-summary')).not.toBeInTheDocument();
+  expect(screen.getByTestId('tvd-process-plan')).toBeInTheDocument();
+  act(() => setObsDisplayOptions({ showReasoningDiagnostics: true }));
+  expect(screen.getByTestId('tvd-process-summary')).toBeInTheDocument();
+});
 
 test('三条能力表述各自带状态，SDK 原生映射恒为 NOT_PROVEN', async () => {
   await openProcessTab({ ...baseTrace, processEvidence: evidence() });

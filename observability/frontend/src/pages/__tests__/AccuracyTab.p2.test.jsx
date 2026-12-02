@@ -1,3 +1,4 @@
+import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
@@ -158,6 +159,7 @@ function renderAccuracy(coverage = coverageWithEvalGap()) {
 }
 
 beforeEach(() => {
+  setObsDisplayOptions({ showInsightDiagnostics: true });
   chartSpy.options.length = 0;
   mocks.fetchInsightSnapshot.mockReset();
   mocks.refreshInsightSnapshot.mockReset();
@@ -335,12 +337,14 @@ test('P2-8 页头标记本页当前没有真实评测源（供下游与 E2E 对�
 });
 
 test('P2-8 真实评测源一旦落地，标记必须能翻成 1（不是永久写死 0）', async () => {
+  setObsDisplayOptions({ showInsightDiagnostics: false });
   const overview = overviewPayload(SNAP_ID);
   overview.coverage = coverageWithEvalGap().map((row) => ({
     ...row,
     queryStatus: 'FRESH',
     ruleStatus: 'DEFINED',
-    value: 0.942,
+    value: row.metricId === 'QLT-025' ? 0 : row.metricId === 'QLT-026' ? 23 : 0.942,
+    displayUnit: row.metricId === 'QLT-026' ? undefined : '%',
   }));
   mocks.fetchInsightSnapshot.mockResolvedValue(overview);
   mocks.fetchInsightTab.mockResolvedValue(accuracySlice(SNAP_ID));
@@ -355,6 +359,11 @@ test('P2-8 真实评测源一旦落地，标记必须能翻成 1（不是永久�
   // ★ 写死 '0' 会在评测源落地后继续宣称「没有源」，把新到的数据挡在页面之外，
   //   而这一位正是下游与 E2E 用来判断本页状态的地方。故由目录取值现算。
   expect(screen.getByTestId('accuracy-tab').getAttribute('data-has-real-eval-source')).toBe('1');
+  const evaluations = screen.getByTestId('accuracy-measured-evaluations');
+  expect(evaluations).toHaveTextContent('94.2%');
+  expect(evaluations).toHaveTextContent('0%');
+  expect(evaluations).toHaveTextContent('23');
+  expect(screen.queryByText('所选时段暂无已标注的准确率样本')).not.toBeInTheDocument();
 });
 
 test('P2-8 取数失败：显式区分「没拿到数」与「答得不准」', async () => {

@@ -1,6 +1,7 @@
 import React from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
 import SettingsPage from '../SettingsPage';
 import { getObsAiInsightsEnabled, setObsAiInsightsEnabled } from '../../lib/obsSettings';
 
@@ -20,6 +21,7 @@ vi.mock('../../api/client', async (importOriginal) => {
 
 afterEach(() => {
   setObsAiInsightsEnabled(true);
+  setObsDisplayOptions(null);
   mocks.fetchSettings.mockReset();
   mocks.patchSettings.mockReset();
 });
@@ -104,4 +106,18 @@ test('卸载后迟到的设置保存不会广播旧会话的开关值', async ()
   });
 
   expect(getObsAiInsightsEnabled()).toBe(true);
+});
+
+test('页面显示开关默认关闭，只提交当前选项', async () => {
+  mocks.fetchSettings.mockResolvedValue({ collection: {}, storage: {}, displayOptions: {} });
+  mocks.patchSettings.mockResolvedValue({ collection: {}, storage: {}, displayOptions: { showSessionBusinessResult: true } });
+  render(<SettingsPage />);
+  const results = screen.getByRole('switch', { name: '显示会话业务结果' });
+  await waitFor(() => expect(results).toBeEnabled());
+  expect(results).toHaveAttribute('aria-checked', 'false');
+  expect(screen.getByRole('switch', { name: '显示来源与诊断' })).toHaveAttribute('aria-checked', 'false');
+  expect(screen.getByRole('switch', { name: '显示推理采集诊断' })).toHaveAttribute('aria-checked', 'false');
+  fireEvent.click(results);
+  await waitFor(() => expect(mocks.patchSettings).toHaveBeenCalledWith({ displayOptions: { showSessionBusinessResult: true } }));
+  await waitFor(() => expect(results).toHaveAttribute('aria-checked', 'true'));
 });

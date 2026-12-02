@@ -1,3 +1,4 @@
+import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
 import React, { StrictMode, useEffect, useRef } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -66,6 +67,7 @@ function renderPage(page, { single = false, keys = ['mbank-demo', 'crm'] } = {})
 }
 
 beforeEach(() => {
+  setObsDisplayOptions({});
   vi.clearAllMocks();
   fetchSessions.mockResolvedValue({ content: [], totalElements: 0 });
   fetchTraces.mockResolvedValue({ content: [], totalElements: 0 });
@@ -78,6 +80,9 @@ describe('列表三页共享范围接线', () => {
     fetchSessions.mockResolvedValue({ data: { content: [], totalElements: 0 },
       meta: { appliedSystems: ['crm', 'mbank-demo'], scopeKind: 'all' } });
     renderPage(<SessionViewerPage />);
+    await waitFor(() => expect(fetchSessions).toHaveBeenCalled());
+    expect(screen.queryByTestId('applied-systems')).not.toBeInTheDocument();
+    setObsDisplayOptions({ showQueryScope: true });
     const applied = await screen.findByTestId('applied-systems');
     expect(applied).toHaveTextContent('crm');
     expect(applied).toHaveTextContent('mbank-demo');
@@ -85,6 +90,7 @@ describe('列表三页共享范围接线', () => {
   });
 
   test('FE-05响应范围校验失败不得回显未授权范围或保留旧汇总', async () => {
+    setObsDisplayOptions({ showQueryScope: true });
     fetchSessions.mockResolvedValue({ data: { content: [], totalElements: 0 },
       meta: { appliedSystems: ['crm', 'foreign-secret'], scopeKind: 'all' } });
     renderPage(<SessionViewerPage />);

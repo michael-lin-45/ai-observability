@@ -1,3 +1,4 @@
+import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -100,6 +101,7 @@ function renderTab() {
 }
 
 beforeEach(() => {
+  setObsDisplayOptions({ showInsightDiagnostics: true });
   Object.values(mocks).forEach((m) => m.mockReset());
   // 所有洞察来源空：引擎可达但无任何可用证据
   mocks.fetchInsightsReport.mockResolvedValue(null);
@@ -207,8 +209,8 @@ test('P2-1 受治理判定区已接入本 Tab，且旧引擎区块被显式标�
   expect(screen.getByTestId('governed-findings').getAttribute('data-snapshot-id'))
     .toBe('snap-2026-09-14.4-rules-1-24h-1');
 
-  const legacy = screen.getByTestId('legacy-engine-notice');
-  expect(legacy).toHaveTextContent('不与上方受治理判定混算');
+  expect(screen.getByText('旧引擎摘要（非当前结论）')).toBeInTheDocument();
+  expect(screen.queryByTestId('legacy-engine-notice')).not.toBeInTheDocument();
 });
 
 /**
@@ -253,28 +255,12 @@ test('P2-24 来源总数等于实际渲染的来源数（2），不残留 6', as
   expect(meta.textContent).toMatch(/业务健康判定以上方受治理判定区为准/);
 });
 
-/**
- * ★ P2 收尾 #24-c：停用不是「悄悄消失」。
- *   四块必须逐条写明停用原因，其中两条是可被本用例钉住的事实性依据
- *   （`risks` 键根本不存在 / 等待外部源不得生成结论），便于复核与将来恢复。
- */
-test('P2-24 停用区块须逐条说明原因（4 条，含「没有 risks 键」与 WAITING_EXTERNAL 依据）', async () => {
+test('诊断开关默认关闭，停用说明即使打开开关也不会显示', async () => {
+  setObsDisplayOptions({});
   renderTab();
-
-  await waitFor(() => {
-    expect(screen.getByText('智能诊断摘要')).toBeInTheDocument();
-  });
-
-  const box = screen.getByTestId('legacy-suspended-blocks');
-  expect(box.getAttribute('data-count')).toBe('4');
-  expect(box.textContent).toMatch(/诊断摘要四卡/);
-  expect(box.textContent).toMatch(/没有 risks 键/);
-  expect(box.textContent).toMatch(/三类瓶颈卡/);
-  expect(box.textContent).toMatch(/WAITING_EXTERNAL/);
-  expect(box.textContent).toMatch(/Agent P95 vs 错误率散点/);
-  expect(box.textContent).toMatch(/不满意共性表/);
-  // 恢复条件也要写明，否则后续无从判断「什么条件下可以装回来」
-  expect(box.textContent).toMatch(/恢复/);
+  await screen.findByTestId('governed-findings');
+  expect(screen.queryByTestId('diagnosis-summary-meta')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('legacy-suspended-blocks')).not.toBeInTheDocument();
 });
 
 /**

@@ -7,6 +7,7 @@ import SessionDetailModal from '../components/SessionDetailModal';
 import { fetchSessions, fetchSessionDetail } from '../api/client';
 import { formatBeijingTime } from '../utils/time';
 import { resolveListPage } from '../utils/listQuery';
+import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
 import { isQueryableScope } from '../context/SystemScopeContext';
 import { fetchWithScopeValidation, useScopedQuery } from '../hooks/useScopedQuery';
@@ -22,6 +23,7 @@ import { openTraceDetail } from '../utils/nav';
  */
 function SessionViewerPage() {
   useI18n();
+  const showQueryScope = useObsDisplayOption('showQueryScope');
   // L8 §N.10.1 规则2/3：列表查询随共享范围（systemKey 收窄 + generation 代际 + abort）
   const { ready, mode, systemKey, scopeGeneration, expectedSystems, validateScope, scope, isCurrent } = useScopedQuery();
   const [filters, setFilters] = useState({
@@ -338,7 +340,7 @@ function SessionViewerPage() {
           justifyContent: 'space-between',
         }}>
           <span>{phrase('会话列表')}</span>
-          {appliedSystems.length > 0 && (
+          {showQueryScope && appliedSystems.length > 0 && (
             <span data-testid="applied-systems" role="status" style={{ fontSize: 12, color: 'rgba(0,0,0,.65)', maxWidth: '70%', overflowWrap: 'anywhere' }}>
               实际查询范围：{appliedSystems.join('、')}
             </span>

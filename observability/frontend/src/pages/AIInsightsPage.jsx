@@ -1,11 +1,14 @@
 import React, { useState, useEffect, Suspense } from 'react';
 import Alert from 'antd/es/alert';
 import Button from 'antd/es/button';
-import Card from 'antd/es/card';
 import Spin from 'antd/es/spin';
 import Tabs from 'antd/es/tabs';
 import InsightReadinessBar from '../components/InsightReadinessBar';
-import { InsightSnapshotProvider } from '../context/InsightSnapshotContext';
+import { ReloadOutlined } from '@ant-design/icons';
+import useObsDisplayOption from '../hooks/useObsDisplayOption';
+import { formatBeijingTime } from '../utils/time';
+import { InsightSnapshotProvider, useInsightSnapshot } from '../context/InsightSnapshotContext';
+import { dispatchGlobalRefresh } from '../lib/pageRefresh';
 import { on } from '../utils/nav';
 import { TAB_ITEMS } from './aiInsights.tabs';
 import { useI18n } from '../i18n/I18nProvider';
@@ -61,10 +64,6 @@ const AIInsightsPage = () => {
         <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           {tab.icon}
           <span>{phrase(tab.label)}</span>
-          {/* 角色标签（诊断看 / 算法看 / …）只在**激活态**显示：
-              七个 TAB 各带一枚灰字会在导航上形成第二道文字墙，而角色只对
-              「正在看的这一个」有用（`insightConsole.css` 里用 CSS 收起，不动数据结构）。 */}
-          <span className="ix-tab-role">{phrase(tab.subtitle)}</span>
         </span>
       ),
       children: (
@@ -84,22 +83,9 @@ const AIInsightsPage = () => {
   return (
     /* 统一证据快照（P1-4）：本次页面访问只取一份，七个 Tab 共享同一 from/to、目录版本与快照 ID（设计 §4.1） */
     <InsightSnapshotProvider>
-      <div className="ix-scope" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        {/* 页头 —— UI 重设计 0918：原来只有一行 12px 面包屑，页面**没有标题层级**
-            （读者拿不到"我在哪、这一页多大范围"的第一眼信息）。现在标题与面包屑分开：
-            面包屑降为等宽小字，并把「数据以接口为准」这条口径声明固定到右端。 */}
-        <div className="ix-pagehead">
-          <span className="ix-crumb">
-            home / <span className="ix-crumb__here">{phrase('AI 洞察')}</span>
-          </span>
-          <span className="ix-pagehead__note">{phrase('数据以接口为准')}</span>
-        </div>
-
-        {/* 覆盖 / 新鲜度 / 规则覆盖摘要（I-09：顶栏探针徽章不能替代业务数据健康判断） */}
-        <InsightReadinessBar />
-
-        {/* TAB 导航 + 内容 */}
-        <Card styles={{ body: { padding: '18px 20px 14px' } }}>
+      <div className="ix-scope ix-console">
+        <InsightHeader />
+        <div className="ix-workspace">
           <Tabs
             className="insights-tabs"
             activeKey={activeKey}
@@ -110,14 +96,36 @@ const AIInsightsPage = () => {
               }
             }}
             items={tabItems}
-            size="large"
-            tabBarStyle={{ marginBottom: 16, borderBottom: '1px solid #f0f0f0' }}
+            more={{ icon: <span aria-label={phrase('更多')}>···</span> }}
           />
-        </Card>
+        </div>
       </div>
     </InsightSnapshotProvider>
   );
 };
+
+function InsightHeader() {
+  const { window, loading } = useInsightSnapshot();
+  const diagnostics = useObsDisplayOption('showInsightDiagnostics');
+  return (
+    <>
+      <header className="ix-hero">
+        <h1>{phrase('AI 洞察')}</h1>
+        <div className="ix-hero__controls">
+          {window?.from && window.to && (
+            <span className="ix-hero__window">
+              {formatBeijingTime(window.from)} – {formatBeijingTime(window.to)} (UTC+8)
+            </span>
+          )}
+          <Button icon={<ReloadOutlined />} loading={loading} onClick={dispatchGlobalRefresh}>
+            {phrase('刷新')}
+          </Button>
+        </div>
+      </header>
+      {diagnostics && <InsightReadinessBar />}
+    </>
+  );
+}
 
 /** 已加载过的 TAB keys 缓存 */
 const loadedTabs = new Set();
@@ -175,14 +183,6 @@ class TabErrorBoundary extends React.Component {
           showIcon
           style={{ borderRadius: 8, marginTop: 8 }}
           message={phrase('该 TAB 加载失败')}
-          description={
-            <span>
-              {this.state.error?.message || phrase('未知错误')}
-              <div style={{ marginTop: 8, fontSize: 12, color: 'rgba(0,0,0,.45)' }}>
-                {phrase('错误已记录到浏览器控制台（console），可贴出具体报错以便最终定位根因。')}
-              </div>
-            </span>
-          }
           action={
             <Button size="small" danger onClick={this.handleRetry}>
               {phrase('重试')}

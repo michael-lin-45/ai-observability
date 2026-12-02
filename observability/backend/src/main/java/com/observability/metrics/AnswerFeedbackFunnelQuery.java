@@ -167,7 +167,8 @@ public final class AnswerFeedbackFunnelQuery {
                 : numerator;
         Instant updatedAt = latestSourceTimestamp(eligibleAnswers.values(), latestFeedback.values());
         return new ObservedPoint(
-                new MetricPoint(evaluationTime, value, null, null, null, null, null, Map.of()),
+                new MetricPoint(evaluationTime, value, "QLT-023".equals(metricId) ? (double) denominator : null,
+                        null, null, null, null, Map.of()),
                 updatedAt);
     }
 

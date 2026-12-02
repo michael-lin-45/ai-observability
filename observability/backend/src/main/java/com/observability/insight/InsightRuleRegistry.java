@@ -34,7 +34,7 @@ import static com.observability.insight.InsightTabKey.TOKEN_COST;
 public class InsightRuleRegistry {
 
     /** 规则表版本：任何门禁/文案变更都必须推进此版本，快照据此失效重算。 */
-    public static final String RULE_VERSION = "aiins-rules-2026-09-17.2";
+    public static final String RULE_VERSION = "aiins-rules-2026-12-02.1";
 
     private final List<InsightRule> rules;
     private final Map<String, InsightRule> byMetricId;
@@ -122,9 +122,9 @@ public class InsightRuleRegistry {
                         "模型平台/SRE"),
                 InsightRule.judged("RULE-RUN-008-P95", "RUN-008", List.of(EXTERNAL_CALL),
                         InsightEvidenceService.Statistic.P95, 10, "时延",
-                        "RAG 生成耗时 P95 达 {value}{unit}，高于目录阈值（{threshold}）。",
-                        "生成阶段成为回答链路瓶颈。",
-                        "核对模型侧限流与上下文长度。",
+                        "RAG 检索总耗时 P95 达 {value}{unit}，高于目录阈值（{threshold}）。",
+                        "检索链路耗时较高。",
+                        "核对检索与重排各阶段耗时。",
                         "模型平台/SRE"),
                 InsightRule.judged("RULE-REL-005-RATE", "REL-005", List.of(AGENT_PERF, EXTERNAL_CALL),
                         InsightEvidenceService.Statistic.LAST_VALUE, 20, "错误率",

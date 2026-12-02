@@ -1,3 +1,4 @@
+import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
@@ -68,7 +69,7 @@ const SAT = {
 
 function pieOption() {
   return chartSpy.options.find(
-    (option) => Array.isArray(option?.series) && option.series.some((s) => s && s.type === 'pie')
+    (option) => option?.series?.some((series) => series.id === 'unsatisfied-reasons')
   );
 }
 
@@ -97,6 +98,7 @@ function renderSatisfaction() {
 }
 
 beforeEach(() => {
+  setObsDisplayOptions({ showInsightDiagnostics: true });
   chartSpy.options.length = 0;
   mocks.fetchSatisfaction.mockReset();
   mocks.fetchInsightSnapshot.mockReset();

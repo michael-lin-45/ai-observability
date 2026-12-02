@@ -1,5 +1,6 @@
+import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 /**
@@ -115,11 +116,11 @@ function coverageWithBus020() {
   ];
 }
 
-function renderFunnel(snapshotId = SNAP_ID, coverage = coverageWithBus020()) {
+function renderFunnel(snapshotId = SNAP_ID, coverage = coverageWithBus020(), observations) {
   const overview = overviewPayload(snapshotId);
   overview.coverage = coverage;
   mocks.fetchInsightSnapshot.mockResolvedValue(overview);
-  mocks.fetchInsightTab.mockResolvedValue(funnelSlice(snapshotId));
+  mocks.fetchInsightTab.mockResolvedValue({ ...funnelSlice(snapshotId), observations });
   return render(
     <InsightSnapshotProvider range="24h">
       <FunnelTab />
@@ -128,12 +129,36 @@ function renderFunnel(snapshotId = SNAP_ID, coverage = coverageWithBus020()) {
 }
 
 beforeEach(() => {
+  setObsDisplayOptions({ showInsightDiagnostics: true });
   mocks.fetchInsightSnapshot.mockReset();
   mocks.refreshInsightSnapshot.mockReset();
   mocks.fetchInsightTab.mockReset();
   mocks.fetchConversionFunnel.mockReset();
   mocks.refreshInsightSnapshot.mockResolvedValue({});
   mocks.fetchConversionFunnel.mockResolvedValue({});
+});
+
+test('真实会话分布和已校验回执始终可见，诊断开关只增减技术说明', async () => {
+  setObsDisplayOptions({ showInsightDiagnostics: false });
+  renderFunnel(SNAP_ID, coverageWithBus020(), {
+    cohort: [{ system: 'visible', entered: 4, withTurn: 3, withResponse: 2, completed: 1 }],
+    incompleteReplies: {
+      entered: 4, sessions: 3, intents: [{ key: 'TRANSFER', count: 3 }],
+      statuses: [{ key: 'WAITING_USER', count: 3 }], rounds: [{ key: '2', count: 3 }],
+    },
+    demoReceipts: [{ key: 'DEMO_QUERY_RESULT', count: 2 }],
+  });
+  await waitSettled('funnel-tab');
+
+  const profile = within(screen.getByTestId('insight-incomplete-replies'));
+  expect(profile.getByText(/75%/)).toBeInTheDocument();
+  expect(profile.getByLabelText('等待用户补充')).toHaveAttribute('value', '3');
+  expect(within(screen.getByTestId('insight-demo-receipts')).getByText('查询回执')).toBeInTheDocument();
+  expect(screen.queryByTestId('funnel-settle-waiting')).not.toBeInTheDocument();
+  act(() => setObsDisplayOptions({ showInsightDiagnostics: true }));
+  expect(screen.getByTestId('insight-incomplete-replies')).toBeInTheDocument();
+  expect(screen.getByTestId('insight-demo-receipts')).toBeInTheDocument();
+  expect(screen.getByTestId('funnel-settle-waiting')).toBeInTheDocument();
 });
 
 test('P2-5 不再调用旧漏斗接口（运行态全 0 空壳），只消费 v2 切片', async () => {
@@ -194,6 +219,16 @@ test('P2-5 BUS-020 的等待原因取自目录真实状态，不是写死文案'
   const card = screen.getByTestId('funnel-settle-waiting');
   expect(card.textContent).toContain('WAITING_EXTERNAL');
   expect(card.textContent).toContain('等待外部系统回传办结真值');
+});
+
+test('同窗收到外部办结率时展示观测值，保留实测的零', async () => {
+  setObsDisplayOptions({ showInsightDiagnostics: false });
+  const [row] = coverageWithBus020();
+  renderFunnel(SNAP_ID, [{ ...row, queryStatus: 'FRESH', value: 0, sampleSize: 4 }]);
+  await waitSettled('funnel-tab');
+  expect(screen.getByTestId('funnel-external-settlements')).toHaveTextContent('0%');
+  expect(screen.queryByTestId('funnel-settle-waiting')).not.toBeInTheDocument();
+  expect(screen.queryByText('所选时段暂无会话进展数据')).not.toBeInTheDocument();
 });
 
 test('P2-5 BUS-020 若不在目录覆盖里，必须说「目录未找到」而不是编一个状态', async () => {

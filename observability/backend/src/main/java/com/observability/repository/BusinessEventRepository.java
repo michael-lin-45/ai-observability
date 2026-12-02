@@ -34,4 +34,16 @@ public interface BusinessEventRepository extends JpaRepository<BusinessEvent, Lo
     long countByEventType(String eventType);
 
     List<BusinessEvent> findByCreatedAtGreaterThanEqualAndCreatedAtLessThanEqual(Instant from, Instant to);
+
+    @org.springframework.data.jpa.repository.Query("""
+            SELECT e.systemKey, e.page, count(e), count(distinct nullif(trim(e.userId), ''))
+            FROM BusinessEvent e
+            WHERE e.systemKey IN :systems AND e.producer IS NOT NULL AND e.eventId IS NOT NULL
+              AND e.eventType = 'mbank_page_view' AND e.page IS NOT NULL
+              AND e.createdAt >= :from AND e.createdAt < :to
+            GROUP BY e.systemKey, e.page ORDER BY e.systemKey, e.page
+            """)
+    List<Object[]> insightPageViews(@org.springframework.data.repository.query.Param("systems") List<String> systems,
+            @org.springframework.data.repository.query.Param("from") Instant from,
+            @org.springframework.data.repository.query.Param("to") Instant to);
 }

@@ -3,6 +3,7 @@ import { phrase } from '../../i18n/phrases';
 import React, { useEffect, useRef, useState } from 'react';
 import { TVD_KIND, ic, fmtD, fmtTok, fmtInt } from './tvdTokens';
 import { selfDuration, IO_RAW_ENABLED, ioEmptyReason, pairContextTurns, isTraceOverviewSpan, wallClockWindow, parseRagIo, displayDuration } from './tvdModel';
+import useObsDisplayOption from '../../hooks/useObsDisplayOption';
 import { getObsRedactUserData } from '../../lib/obsSettings';
 import { maskSensitiveText } from '../../utils/observabilityView';
 import { formatCalendarDateTime } from '../../utils/time';
@@ -1001,6 +1002,7 @@ function ProcessRecordList({ rows }) {
  * 到期以 expires_at-evaluated_at-RTT 计算，非正值/校时字段缺失都隐藏记录；到期文案只表示
  * 平台不再返回，绝不表述为“已删除”。SDK 原生映射恒标 NOT_PROVEN。
  */
+  const showReasoningDiagnostics = useObsDisplayOption('showReasoningDiagnostics');
 function ProcessTab({ tvd, span }) {
   const [tick, setTick] = useState(0);
   const expiredEvidence = useRef(null);
@@ -1058,40 +1060,42 @@ function ProcessTab({ tvd, span }) {
 
   return (
     <div data-testid="tvd-tab-pr" data-tick={tick}>
-      <div className="tvd-sec" data-testid="tvd-process-summary">
-        <div className="tvd-mtag" data-testid="tvd-process-capture">采集状态：{expired ? 'EXPIRED' : evidence.captureState}</div>
-        <div className="tvd-mtag" data-testid="tvd-process-reasoning-metadata">
-          供应商推理元数据：{reasoningDisabled ? '未启用' : (observed.length > 0 ? '已观测' : '未观察到独立推理')}
+      {showReasoningDiagnostics && (
+        <div className="tvd-sec" data-testid="tvd-process-summary">
+          <div className="tvd-mtag" data-testid="tvd-process-capture">采集状态：{expired ? 'EXPIRED' : evidence.captureState}</div>
+          <div className="tvd-mtag" data-testid="tvd-process-reasoning-metadata">
+            供应商推理元数据：{reasoningDisabled ? '未启用' : (observed.length > 0 ? '已观测' : '未观察到独立推理')}
+          </div>
+          {readable && (
+            <div className="tvd-mtag" data-testid="tvd-process-readable-content">
+              可读推理摘要：{'可查看'}
+            </div>
+          )}
+          <div className="tvd-mtag" data-testid="tvd-process-native-reasoning">
+            SDK 原生映射：{evidence.capabilities?.nativeReasoning || 'NOT_PROVEN'}
+          </div>
+          {visibleSystems.map((s) => (
+            <div key={s.systemKey} className="tvd-mtag">
+              来源 {s.systemKey}：{formatSystemStatus(s.status)}
+            </div>
+          ))}
+          {(evidence.capabilities?.channels || []).length > 0 && (
+            <div className="tvd-mtag">
+              通道：{(evidence.capabilities.channels || []).map((c) => `${c.channel}=${c.status}`).join('，')}
+            </div>
+          )}
+          {retention && (
+            <div className="tvd-mtag" data-testid="tvd-process-retention">
+              内容期限：{processTimeLabel(retention.expiresAt)}（到期只表示平台不再返回）
+            </div>
+          )}
         </div>
-        {readable && (
-          <div className="tvd-mtag" data-testid="tvd-process-readable-content">
-            可读推理摘要：{'可查看'}
-          </div>
-        )}
-        <div className="tvd-mtag" data-testid="tvd-process-native-reasoning">
-          SDK 原生映射：{evidence.capabilities?.nativeReasoning || 'NOT_PROVEN'}
+      )}
+      {reasons.length > 0 && (
+        <div className="tvd-empty" data-testid="tvd-process-reasons">
+          {reasons.map((code) => `${processReasonLabel(code)}（${code}）`).join('；')}
         </div>
-        {visibleSystems.map((s) => (
-          <div key={s.systemKey} className="tvd-mtag">
-            来源 {s.systemKey}：{formatSystemStatus(s.status)}
-          </div>
-        ))}
-        {(evidence.capabilities?.channels || []).length > 0 && (
-          <div className="tvd-mtag">
-            通道：{(evidence.capabilities.channels || []).map((c) => `${c.channel}=${c.status}`).join('，')}
-          </div>
-        )}
-        {retention && (
-          <div className="tvd-mtag" data-testid="tvd-process-retention">
-            内容期限：{processTimeLabel(retention.expiresAt)}（到期只表示平台不再返回）
-          </div>
-        )}
-        {reasons.length > 0 && (
-          <div className="tvd-empty" data-testid="tvd-process-reasons">
-            {reasons.map((code) => `${processReasonLabel(code)}（${code}）`).join('；')}
-          </div>
-        )}
-      </div>
+      )}
 
       {expired && (
         <div className="tvd-empty" data-testid="tvd-process-expired">

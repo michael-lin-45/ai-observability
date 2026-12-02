@@ -1,9 +1,10 @@
 import React from 'react';
-import { beforeEach, expect, test, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppProvider } from '../../context/AppContext';
 import { setObsAiInsightsEnabled } from '../../lib/obsSettings';
+import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
 import AppLayout from '../AppLayout';
 
 const mocks = vi.hoisted(() => ({ fetchSettings: vi.fn() }));
@@ -29,6 +30,10 @@ vi.mock('../../api/client', async (importOriginal) => {
 // 只关心路由归属，不加载两个重页面（DashboardPage 会拉全量指标 + echarts）。
 vi.mock('../../pages/DashboardPage', () => ({ default: () => <div data-testid="dashboard-page" /> }));
 vi.mock('../../pages/AIInsightsPage', () => ({ default: () => <div data-testid="ai-insights-page" /> }));
+
+vi.mock('../SourceGovernancePanel', () => ({ default: () => <div data-testid="source-governance-panel" /> }));
+
+afterEach(() => { cleanup(); setObsDisplayOptions(null); });
 
 beforeEach(() => {
   setObsAiInsightsEnabled(true);
@@ -65,4 +70,12 @@ test('关闭时 /insight 直链被拦回总览大屏', async () => {
   await waitFor(() => {
     expect(screen.queryByTestId('ai-insights-page')).toBeNull();
   });
+});
+
+test('全局来源与诊断面板默认隐藏，开启后跨页面显示', async () => {
+  renderAt('/insight');
+  expect(await findRouteTarget('ai-insights-page')).toBeInTheDocument();
+  expect(screen.queryByTestId('source-governance-panel')).not.toBeInTheDocument();
+  act(() => setObsDisplayOptions({ showDiagnostics: true }));
+  expect(screen.getByTestId('source-governance-panel')).toBeInTheDocument();
 });
