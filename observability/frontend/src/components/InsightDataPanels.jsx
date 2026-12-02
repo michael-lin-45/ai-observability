@@ -7,7 +7,7 @@ import { formatMetricValue } from '../services/insightAdapters';
 import { formatBeijingTime } from '../utils/time';
 import { localizeColumns, phrase } from '../i18n/phrases';
 
-const palette = ['#2563ad', '#159371', '#b36e23', '#8655b6', '#477c9d', '#bc5265'];
+const palette = ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de', '#9a60b4'];
 const numeric = (title, dataIndex, unit) => ({
   title, dataIndex, align: 'right',
   render: value => <span className="ix-table-value">{formatMetricValue(value, undefined, unit)}</span>,
@@ -18,7 +18,7 @@ function dataTableProps(rows, rowKey) {
     pagination: rows.length > 10 ? { pageSize: 10, hideOnSinglePage: true } : false };
 }
 
-export function InsightTrend({ title, observations, labels, unit, testId }) {
+export function InsightTrend({ title, observations, labels, unit, testId, plotSinglePoint = false }) {
   const [selected, setSelected] = useState(null);
   const available = observations?.filter(series => labels[series.metricId] && series.points?.length > 0) || [];
   if (!available.length) return null;
@@ -26,6 +26,7 @@ export function InsightTrend({ title, observations, labels, unit, testId }) {
   const active = keys.includes(selected) ? selected : keys[0];
   const selectedSeries = available.filter(series => series.metricId === active);
   const singleObservation = selectedSeries.every(series => series.points.length === 1);
+  const showLegend = plotSinglePoint || selectedSeries.length > 1;
   const rangeStart = Math.min(...selectedSeries.map(({ points }) => Date.parse(points[0].at)));
   const rangeEnd = Math.max(...selectedSeries.map(({ points }) => Date.parse(points.at(-1).at)));
   const bucketMs = 300000;
@@ -34,11 +35,11 @@ export function InsightTrend({ title, observations, labels, unit, testId }) {
   const chart = {
     color: palette,
     animation: false,
-    legend: selectedSeries.length > 1 ? { type: 'scroll', top: 0, left: 0, right: 0 } : undefined,
-    grid: { top: selectedSeries.length > 1 ? 39 : 18, left: 64, right: 25, bottom: 38 },
+    legend: showLegend ? { type: 'scroll', top: 7, left: 15, right: 15 } : undefined,
+    grid: { top: showLegend ? 43 : 18, left: 66, right: 24, bottom: 36 },
     tooltip: { trigger: 'axis', axisPointer: { type: 'line' }, renderMode: 'richText',
       valueFormatter: value => formatMetricValue(value, unit === '%' ? '%' : undefined, unit) },
-    xAxis: { type: 'category', data: times, axisLabel: { hideOverlap: true,
+    xAxis: { type: 'category', data: times, boundaryGap: times.length === 1, axisLabel: { hideOverlap: true,
       formatter: value => formatBeijingTime(value).slice(times.length > 144 ? 5 : 11, 16) } },
     yAxis: { type: 'value', name: unit === '%' ? '%' : unit?.trim(), min: 0,
       splitLine: { lineStyle: { color: '#e5edf4', type: 'dashed' } } },
@@ -50,7 +51,8 @@ export function InsightTrend({ title, observations, labels, unit, testId }) {
       const slice = duplicate ? Object.entries(series.scope || {}).filter(([key]) => key !== 'system_key')
         .map(([, value]) => value).join(' · ') : '';
       return { name: [identity, slice].filter(Boolean).join(' · '),
-        type: 'line', symbolSize: 5, connectNulls: false, showSymbol: true,
+        type: 'line', symbol: 'emptyCircle', symbolSize: singleObservation ? 9 : 5,
+        lineStyle: { width: 2 }, connectNulls: false, showSymbol: true,
         data: times.map(at => points.get(at) ?? null) };
     }),
   };
@@ -59,7 +61,7 @@ export function InsightTrend({ title, observations, labels, unit, testId }) {
       aria-label={phrase('选择指标')} value={active} onChange={event => setSelected(event.target.value)}>
       {keys.map(metric => <option key={metric} value={metric}>{phrase(labels[metric])}</option>)}
     </select>}>
-      {singleObservation ? (
+      {singleObservation && !plotSinglePoint ? (
         <div className="ix-observations">
           {selectedSeries.map((series, index) => {
             const point = series.points[0];
@@ -70,7 +72,7 @@ export function InsightTrend({ title, observations, labels, unit, testId }) {
             </div>;
           })}
         </div>
-      ) : <EChart option={chart} style={{ height: 236 }} notMerge />}
+      ) : <div role="img" aria-label={phrase(title)}><EChart option={chart} style={{ height: 248 }} notMerge /></div>}
     </Panel>
   );
 }
@@ -100,7 +102,7 @@ export function InsightCallLedger({ rows }) {
   const displayed = selected === 'all' || !kinds.includes(selected) ? rows : rows.filter(row => row.kind === selected);
   const columns = [
     { title: '调用对象', dataIndex: 'name', render: (value, row) => <><strong>{value}</strong><small className="ix-source-name">{row.system}</small></> },
-    { title: '类型', dataIndex: 'kind', render: value => <span className="ix-neutral-tag">{value}</span> },
+    { title: '类型', dataIndex: 'kind', render: value => <span className="ix-neutral-tag" data-kind={value}>{value}</span> },
     numeric('调用次数', 'calls'),
     { title: '已记录失败', key: 'failures', align: 'right', render: (_, row) => row.outcomes ? row.failed : '—' },
     numeric('P95 耗时', 'latencyP95', ' ms'),
@@ -148,6 +150,41 @@ function FunnelStageChart({ rows, base, selectedStage, selectStage, label, testI
   </div>;
 }
 
+function StageDropChart({ rows, selectedStage, selectStage, title = '分阶段放弃率' }) {
+  const stages = rows.slice(1).flatMap((row, index) => {
+    const previous = rows[index].count;
+    return previous > 0 && row.count != null
+      ? [{ ...row, value: (previous - row.count) / previous * 100 }] : [];
+  });
+  if (!stages.length) return null;
+  const maximum = Math.max(...stages.map(stage => stage.value));
+  const percent = value => formatMetricValue(value, '%', '%');
+  const option = {
+    animation: !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+    grid: { top: 26, left: 48, right: 20, bottom: 38 },
+    tooltip: { trigger: 'axis', renderMode: 'richText', axisPointer: { type: 'shadow' }, valueFormatter: percent },
+    xAxis: { type: 'category', data: stages.map(stage => phrase(stage.name)), axisTick: { show: false },
+      axisLabel: { interval: 0, hideOverlap: true, fontSize: 11 } },
+    yAxis: { type: 'value', min: 0, max: maximum === 0 ? 100 : undefined, axisLabel: { formatter: '{value}%' },
+      splitLine: { lineStyle: { color: '#e7ebf1' } } },
+    series: [{ type: 'bar', name: phrase('较上阶段减少'), barMaxWidth: 36,
+      label: { show: true, position: 'top', color: '#344054', formatter: item => percent(item.value) },
+      data: stages.map((stage, index) => ({ id: stage.key, value: stage.value, itemStyle: {
+        color: stage.value > 0 && stage.value === maximum ? '#ff4d4f' : ['#52c41a', '#faad14', '#13c2c2'][index],
+        borderColor: '#6623a8', borderWidth: selectedStage === stage.key ? 2 : 0, borderRadius: [4, 4, 0, 0],
+      } })),
+    }],
+  };
+  return <Panel title={title}>
+    <div role="img" aria-label={phrase(title)} data-testid="insight-stage-drop-chart">
+      <EChart option={option} style={{ height: 248 }} notMerge onEvents={{ click: event => {
+        const key = event.data?.id;
+        if (key) selectStage(previous => previous === key ? null : key);
+      } }} />
+    </div>
+  </Panel>;
+}
+
 export function InsightWealthPurchaseFunnel({ counts, diagnostics }) {
   const [selectedStage, selectStage] = useState(null);
   const base = counts?.impressions;
@@ -174,15 +211,20 @@ export function InsightWealthPurchaseFunnel({ counts, diagnostics }) {
       {phrase(row.reference)}{diagnostics && <small className="ix-source-name">{row.metricId}</small>}
     </> },
   ];
-  return <Panel title="理财购买漏斗" testId="insight-wealth-purchase">
-    <div className="ix-purchase-funnel">
-      <FunnelStageChart rows={rows} base={base} selectedStage={selectedStage} selectStage={selectStage}
-        label="理财购买漏斗" testId="insight-purchase-funnel-chart" />
+  return <div className="ix-stack" data-testid="insight-wealth-purchase">
+    <div className="ix-report-grid">
+      <Panel title="理财购买漏斗">
+        <FunnelStageChart rows={rows} base={base} selectedStage={selectedStage} selectStage={selectStage}
+          label="理财购买漏斗" testId="insight-purchase-funnel-chart" />
+      </Panel>
+      <StageDropChart rows={rows} selectedStage={selectedStage} selectStage={selectStage} />
+    </div>
+    <Panel title="漏斗明细">
       <Table {...dataTableProps([...rows, settlement], 'key')} columns={localizeColumns(columns)} scroll={{ x: 525 }}
         rowClassName={row => row.key === selectedStage ? 'ix-funnel-row--selected' : ''} />
-    </div>
-    <p className="ix-chart-note">{phrase('按同一批理财产品曝光统计')}</p>
-  </Panel>;
+      <p className="ix-chart-note">{phrase('按同一批理财产品曝光统计')}</p>
+    </Panel>
+  </div>;
 }
 
 export function InsightSessionCohort({ cohort }) {
@@ -201,12 +243,15 @@ export function InsightSessionCohort({ cohort }) {
     { title: '占进入会话', dataIndex: 'rate', align: 'right', render: value => formatMetricValue(value, undefined, '%') },
     { title: '较上阶段减少', dataIndex: 'drop', align: 'right', render: value => formatMetricValue(value, undefined, '%') },
   ];
-  return <div className="ix-report-grid" data-testid="insight-session-cohort">
-    <Panel title="会话进展">
-      <FunnelStageChart rows={rows} base={base} selectedStage={selectedStage} selectStage={setSelectedStage}
-        label="会话转化漏斗" testId="insight-session-funnel" />
-    </Panel>
-    <Panel title="阶段明细">
+  return <div className="ix-stack" data-testid="insight-session-cohort">
+    <div className="ix-report-grid">
+      <Panel title="会话进展">
+        <FunnelStageChart rows={rows} base={base} selectedStage={selectedStage} selectStage={setSelectedStage}
+          label="会话转化漏斗" testId="insight-session-funnel" />
+      </Panel>
+      <StageDropChart rows={rows} selectedStage={selectedStage} selectStage={setSelectedStage} title="较上阶段减少" />
+    </div>
+    <Panel title="漏斗明细">
       <Table {...dataTableProps(rows, 'key')} columns={localizeColumns(columns)} scroll={{ x: 390 }}
         rowClassName={row => row.key === selectedStage ? 'ix-funnel-row--selected' : ''} />
     </Panel>
@@ -279,7 +324,9 @@ export function InsightAgentComparison({ rows }) {
     tooltip: { trigger: 'item', renderMode: 'richText' },
     xAxis: { type: 'value', name: 'ms', nameLocation: 'end', nameGap: 6 },
     yAxis: { type: 'value', name: '%', max: 100 },
-    series: [{ type: 'scatter', symbolSize: 12, data: paired.map(row => ({ name: row.agent, value: [row.latencyP95, row.errorRate] })) }],
+    series: [{ type: 'scatter', symbolSize: 12, data: paired.map((row, index) => ({
+      name: row.agent, value: [row.latencyP95, row.errorRate], itemStyle: { color: palette[index % palette.length] },
+    })) }],
   } : {
     color: palette,
     animation: false,
@@ -288,7 +335,8 @@ export function InsightAgentComparison({ rows }) {
     xAxis: { type: 'value', min: 0, name: 'ms' },
     yAxis: { type: 'category', inverse: true, data: axisNames,
       axisLabel: { width: 145, overflow: 'truncate' } },
-    series: [{ type: 'bar', data: observed.map(row => row.latencyP95), barMaxWidth: 22,
+    series: [{ type: 'bar', data: observed.map((row, index) => ({ value: row.latencyP95,
+      itemStyle: { color: palette[index % palette.length], borderRadius: [0, 4, 4, 0] } })), barMaxWidth: 22,
       label: { show: true, position: 'right', formatter: value => formatMetricValue(value.value, undefined, ' ms') } }],
   };
   return <Panel title={paired.length ? 'Agent P95 耗时与错误率' : 'Agent P95 耗时'} testId="insight-agent-comparison">

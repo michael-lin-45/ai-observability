@@ -27,8 +27,14 @@ export default function InsightPerformanceTable({ response, dimension, tokenOnly
     ...(!tokenOnly ? [
       { title: '模型调用', dataIndex: 'calls', align: 'right', render: digits() },
       { title: '平均耗时', dataIndex: 'totalLatency', align: 'right', render: digits(' ms') },
-      { title: 'P95 耗时', dataIndex: 'latencyP95', align: 'right', render: digits(' ms') },
-      { title: '错误率', dataIndex: 'errorRate', align: 'right', render: digits('%') },
+      { title: 'P95 耗时', dataIndex: 'latencyP95', align: 'right', render: value => (
+        <span className="ix-table-value ix-perf-p95">{formatMetricValue(value, undefined, ' ms')}</span>
+      ) },
+      { title: '错误率', dataIndex: 'errorRate', align: 'right', render: value => (
+        <span className="ix-table-value" data-error={value > 0 ? 'some' : value === 0 ? 'none' : undefined}>
+          {formatMetricValue(value, '%', '%')}
+        </span>
+      ) },
     ] : []),
     { title: '输入 Token', dataIndex: 'inputTokens', align: 'right', render: tokenUsage('inputTokenSamples') },
     { title: '输出 Token', dataIndex: 'outputTokens', align: 'right', render: tokenUsage('outputTokenSamples') },

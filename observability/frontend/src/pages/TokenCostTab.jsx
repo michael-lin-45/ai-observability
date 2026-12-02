@@ -282,12 +282,12 @@ function TokenCostTab() {
           {/* ── ③ 按模型切片 ── */}
           {/* ★ 卡头只留名字；「仅列出当前确有 model 标签的行」是这张表的**取值域声明**，
               下沉到卡体首行（§10.7.1 #2）—— 原实现把它塞在标题括号里，与名字同处一行。 */}
-          <InsightTrend title="Token 用量趋势" testId="insight-token-trend"
-            observations={slice?.observations?.trend} labels={{ 'RUN-011': '输入 Token', 'RUN-012': '输出 Token' }} />
-          <div className="ix-report-grid">
+          <div className="ix-report-grid ix-token-charts">
+            <InsightTrend title="Token 用量趋势" testId="insight-token-trend" plotSinglePoint
+              observations={slice?.observations?.trend} labels={{ 'RUN-011': '输入 Token', 'RUN-012': '输出 Token' }} />
             <InsightTokenDistribution rows={usageByIntent} />
-            <InsightIntentUsage rows={usageByIntent} />
           </div>
+          <InsightIntentUsage rows={usageByIntent} />
           <Panel title="模型用量">
             <div className="ix-stack ix-stack--tight">
 

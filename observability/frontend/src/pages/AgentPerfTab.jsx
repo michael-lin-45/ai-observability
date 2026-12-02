@@ -241,7 +241,6 @@ function AgentPerfTab() {
             <DimensionTab testId="perf-dim-agent" active={isAgent} onClick={() => setDimension('agent')} label="Agent 维度" />
             <DimensionTab testId="perf-dim-llm" active={!isAgent} onClick={() => setDimension('llm')} label="LLM 维度" />
           </div>
-          {slice?.observations && <InsightLatencyPanels observations={slice.observations} dimension={dimension} performance={performance} />}
           <Panel title="维度明细">
             {(!diagnostics || performance.rows.length > 0) &&
               <InsightPerformanceTable response={performance} dimension={dimension} />}
@@ -304,6 +303,8 @@ function AgentPerfTab() {
               )}
             </div>)}
           </Panel>
+
+          {slice?.observations && <InsightLatencyPanels observations={slice.observations} dimension={dimension} performance={performance} />}
 
           {!slice?.observations && (
           /* ── ④ 分布图：数据合同不满足，显式等待态 ── */

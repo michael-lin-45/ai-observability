@@ -22,6 +22,8 @@ import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import { useI18n } from '../i18n/I18nProvider';
 import { localizeColumns, phrase } from '../i18n/phrases';
 
+const ratingColors = { satisfied: '#52c41a', neutral: '#faad14', unsatisfied: '#ff4d4f' };
+
 /**
  * SatisfactionTab — 用户满意度 TAB（P2-6：迁移到统一受治理快照）。
  *
@@ -309,35 +311,10 @@ function SatisfactionTab() {
                 {samplesText(samples, sessionState.loading, diagnostics)}
               </div>
 
-              <div className="ix-rating-overview">
-                <SessionRatingChart distribution={distribution} samples={samples} />
-                <div className="ix-bars">
-                  <SatisfactionStat
-                    count={distribution.satisfied ?? null}
-                    share={shareOf('satisfied')}
-                    label="满意"
-                    color="#23907d"
-                  />
-                  <SatisfactionStat
-                    count={distribution.neutral ?? null}
-                    share={shareOf('neutral')}
-                    label="一般"
-                    color="#c48937"
-                  />
-                  <SatisfactionStat
-                    count={distribution.unsatisfied ?? null}
-                    share={shareOf('unsatisfied')}
-                    label="不满意"
-                    color="#bf5a69"
-                  />
+              <div className="ix-report-grid ix-rating-charts">
+                <div className="ix-chart-box ix-rating-overview">
+                  <SessionRatingChart distribution={distribution} samples={samples} />
                 </div>
-              </div>
-
-              {diagnostics && <div className="ix-note">
-                {phrase('会话评分的分母是「已评会话」，与上方回答级反馈的样本不是同一批：两处的比率不得互相代入。')}
-              </div>}
-
-              {(diagnostics || hasRatingsTrend || dailyCoverage.length > 0 || reasons.length > 0) && <div className="ix-comparison">
                 {(diagnostics || hasRatingsTrend) && <div className="ix-chart-box">
                   <div className="ix-subhead">{phrase('满意率趋势（会话级 · 近 7 天）')}</div>
                   <SatTrendChart data={trend} />
@@ -346,10 +323,35 @@ function SatisfactionTab() {
                   <div className="ix-subhead">{phrase('会话评价覆盖')}</div>
                   <SessionCoverageChart rows={dailyCoverage} />
                 </div>}
-                {(diagnostics || reasons.length > 0) && <div className="ix-chart-box">
-                  <div className="ix-subhead">{phrase('不满意原因分布（会话级）')}</div>
-                  <SatReasonPieChart data={reasons} />
-                </div>}
+              </div>
+              <div className="ix-bars">
+                <SatisfactionStat
+                  count={distribution.satisfied ?? null}
+                  share={shareOf('satisfied')}
+                  label="满意"
+                  color={ratingColors.satisfied}
+                />
+                <SatisfactionStat
+                  count={distribution.neutral ?? null}
+                  share={shareOf('neutral')}
+                  label="一般"
+                  color={ratingColors.neutral}
+                />
+                <SatisfactionStat
+                  count={distribution.unsatisfied ?? null}
+                  share={shareOf('unsatisfied')}
+                  label="不满意"
+                  color={ratingColors.unsatisfied}
+                />
+              </div>
+
+              {diagnostics && <div className="ix-note">
+                {phrase('会话评分的分母是「已评会话」，与上方回答级反馈的样本不是同一批：两处的比率不得互相代入。')}
+              </div>}
+
+              {(diagnostics || reasons.length > 0) && <div className="ix-chart-box">
+                <div className="ix-subhead">{phrase('不满意原因分布（会话级）')}</div>
+                <SatReasonPieChart data={reasons} />
               </div>}
             </div>
           </Panel>
@@ -610,7 +612,7 @@ function SatisfactionStat({ count, share, label, color }) {
 
 function SessionCoverageChart({ rows }) {
   const option = {
-    color: ['#2b8068', '#8ba6bf'],
+    color: [ratingColors.satisfied, '#c7d2e2'],
     tooltip: { trigger: 'axis', renderMode: 'richText', axisPointer: { type: 'shadow' } },
     legend: { top: 0 },
     grid: { left: 48, right: 18, top: 34, bottom: 28 },
@@ -631,14 +633,8 @@ function SatTrendChart({ data }) {
     );
   }
 
-  const numeric = (data.values || []).filter(Number.isFinite);
-  const lo = numeric.length > 0 ? Math.min(...numeric) : 0;
-  const hi = numeric.length > 0 ? Math.max(...numeric) : 100;
-  const yMin = data.yAxisMin != null ? data.yAxisMin : Math.max(0, Math.floor(lo - 5));
-  const yMax = data.yAxisMax != null ? data.yAxisMax : Math.min(100, Math.ceil(hi + 5));
-
   const option = {
-    tooltip: { trigger: 'axis', textStyle: { fontSize: 11, color: 'rgba(0,0,0,.65)' } },
+    tooltip: { trigger: 'axis', renderMode: 'richText', valueFormatter: value => value == null ? '—' : `${value}%` },
     grid: { left: 40, right: 15, top: 15, bottom: 25 },
     xAxis: {
       type: 'category',
@@ -650,18 +646,19 @@ function SatTrendChart({ data }) {
     },
     yAxis: {
       type: 'value',
-      min: yMin,
-      max: yMax,
+      min: 0,
+      max: 100,
       axisLabel: { fontSize: 10, color: 'rgba(0,0,0,.45)', formatter: '{value}%' },
       splitLine: { lineStyle: { color: '#f0f0f0' } },
     },
     series: [
       {
         type: 'line',
-        smooth: true,
+        symbol: 'emptyCircle',
+        symbolSize: 5,
         data: data.values || [],
-        itemStyle: { color: '#52c41a' },
-        areaStyle: { color: '#52c41a', opacity: 0.1 },
+        itemStyle: { color: '#5470c6' },
+        areaStyle: { color: '#5470c6', opacity: 0.24 },
       },
     ],
   };
@@ -671,9 +668,9 @@ function SatTrendChart({ data }) {
 
 function SessionRatingChart({ distribution, samples }) {
   const knownRatings = [
-    { name: phrase('满意'), value: distribution.satisfied, color: '#23907d' },
-    { name: phrase('一般'), value: distribution.neutral, color: '#c48937' },
-    { name: phrase('不满意'), value: distribution.unsatisfied, color: '#bf5a69' },
+    { name: phrase('满意'), value: distribution.satisfied, color: ratingColors.satisfied },
+    { name: phrase('一般'), value: distribution.neutral, color: ratingColors.neutral },
+    { name: phrase('不满意'), value: distribution.unsatisfied, color: ratingColors.unsatisfied },
   ];
   const validRatings = knownRatings.every(({ value }) => Number.isFinite(value) && value >= 0);
   const rated = validRatings && knownRatings.reduce((sum, item) => sum + item.value, 0);
@@ -681,22 +678,23 @@ function SessionRatingChart({ distribution, samples }) {
   const hasCoverage = samples?.total > 0 && samples?.rated >= 0 && samples?.unrated >= 0
     && Number.isFinite(samples.rated) && Number.isFinite(samples.unrated)
     && samples.rated + samples.unrated === samples.total;
-  if (!hasRatings && !hasCoverage) return null;
+  if (!hasRatings && !hasCoverage) return <div className="ix-muted-empty">{phrase('暂无已评样本')}</div>;
 
   const title = phrase(hasRatings ? '会话评分分布' : '会话评价覆盖');
   const items = hasRatings ? knownRatings : [
-    { name: phrase('已评'), value: samples.rated, color: '#23907d' },
-    { name: phrase('未评'), value: samples.unrated, color: '#b9cddd' },
+    { name: phrase('已评'), value: samples.rated, color: ratingColors.satisfied },
+    { name: phrase('未评'), value: samples.unrated, color: '#c7d2e2' },
   ];
   const option = {
+    animation: !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
     animationDuration: 360, color: items.map(item => item.color),
     tooltip: { trigger: 'item', renderMode: 'richText' },
-    series: [{ id: 'session-rating-breakdown', type: 'pie', minAngle: 0, radius: ['65%', '86%'], center: ['50%', '50%'],
+    series: [{ id: 'session-rating-breakdown', type: 'pie', minAngle: 0, radius: ['51%', '75%'], center: ['50%', '50%'],
       label: { show: false }, labelLine: { show: false }, itemStyle: { borderColor: '#fff', borderWidth: 2 },
       data: items.map(({ name, value }) => ({ name, value })) }],
   };
   return <figure className="ix-rating-ring" data-testid="insight-rating-distribution" aria-label={title}>
-    <ReactEChartsCore option={option} style={{ height: 142 }} notMerge />
+    <ReactEChartsCore option={option} style={{ height: 200 }} notMerge />
     <div className="ix-rating-ring__value" aria-hidden="true">
       <strong>{(hasRatings ? rated : samples.total).toLocaleString()}</strong>
       <span>{hasRatings ? phrase('已评') : phrase('已评价 {0} / {1}', [samples.rated, samples.total])}</span>
@@ -715,6 +713,7 @@ function SatReasonPieChart({ data }) {
   }
 
   const option = {
+    color: ['#ff4d4f', '#faad14', '#fa8c16', '#8c8c8c', '#722ed1'],
     tooltip: { trigger: 'item', textStyle: { fontSize: 11, color: 'rgba(0,0,0,.65)' } },
     legend: { bottom: 0, textStyle: { fontSize: 11 } },
     series: [

@@ -38,7 +38,7 @@ export default function InsightLatencyPanels({ observations, dimension, performa
               <small>{formatBeijingTime(row.at)}{row.historical ? ' · ' + phrase('历史参考') : ''}</small>
             </div>
             {['p50', 'p95', 'p99'].filter(stat => Number.isFinite(row[stat])).map(stat => (
-              <div className="ix-latency-bar" key={stat}>
+              <div className="ix-latency-bar" key={stat} data-percentile={stat}>
                 <span>{stat.toUpperCase()}</span>
                 <meter min={0} max={scale} value={row[stat]} aria-label={stat.toUpperCase()} />
                 <span>{showMs(row[stat])}</span>
@@ -48,7 +48,7 @@ export default function InsightLatencyPanels({ observations, dimension, performa
         </div> : <div className="ix-muted-empty">{phrase('所选时段暂无 TTFT 数据')}</div>}
       </Panel>
       <Panel title="TTFT 与 TPOT">
-        <Table columns={localizeColumns(pairedColumns)} dataSource={paired}
+        <Table className="ix-table" columns={localizeColumns(pairedColumns)} dataSource={paired}
           rowKey={dimension === 'agent' ? 'agent' : 'model'}
           size="small" pagination={paired.length > 10 ? { pageSize: 10 } : false} scroll={{ x: 440 }}
           loading={performance.loading}

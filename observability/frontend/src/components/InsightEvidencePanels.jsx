@@ -112,22 +112,26 @@ export function InsightTokenDistribution({ rows }) {
   const items = ranked.slice(0, 5);
   if (ranked.length > 5) items.push({ name: phrase('其他意图'), ...ranked.slice(5).reduce(add, empty()) });
   const total = ranked.reduce((sum, item) => sum + item.value, 0);
+  const hasSlices = total > 0;
   const option = {
-    animationDuration: 380, color: ['#2f659f', '#31a292'],
-    legend: { top: 5, right: 10, icon: 'roundRect' },
-    tooltip: { trigger: 'axis', renderMode: 'richText', axisPointer: { type: 'shadow' },
-      valueFormatter: value => formatMetricValue(value) },
-    grid: { left: 108, right: 22, top: 48, bottom: 30 },
-    xAxis: { type: 'value', splitLine: { lineStyle: { color: '#e5edf4', type: 'dashed' } } },
-    yAxis: { type: 'category', inverse: true, data: items.map(item => item.name),
-      axisLabel: { width: 88, overflow: 'truncate' }, axisTick: { show: false } },
-    series: fields.map((field, index) => ({ type: 'bar', stack: 'token', barMaxWidth: 22,
-      name: phrase(index === 0 ? '输入 Token' : '输出 Token'), data: items.map(item => item[field]) })),
+    animation: !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+    animationDuration: 380, color: ['#1677ff', '#52c41a', '#722ed1', '#13c2c2', '#faad14', '#8c8c8c'],
+    legend: hasSlices ? { type: 'scroll', bottom: 5, left: 12, right: 12, icon: 'circle' } : undefined,
+    tooltip: { show: hasSlices, trigger: 'item', renderMode: 'richText',
+      formatter: item => `${item.name}\n${formatMetricValue(item.value)} Token · ${item.percent}%` },
+    series: [{ type: 'pie', center: ['50%', '45%'], radius: hasSlices ? '63%' : ['43%', '59%'],
+      minShowLabelAngle: 7, label: { show: hasSlices, alignTo: 'edge', edgeDistance: '8%', color: '#344054' },
+      labelLine: { show: hasSlices, length: 12, length2: 10 }, avoidLabelOverlap: true,
+      itemStyle: { borderColor: '#fff', borderWidth: 2 }, silent: !hasSlices,
+      data: hasSlices ? items.filter(item => item.value > 0).map(({ name, value }) => ({ name, value }))
+        : [{ value: 0, itemStyle: { color: '#ebeff4' } }],
+    }],
   };
   return <Panel title="已归属 Token 分布" testId="insight-token-distribution"
     extra={<strong className="ix-evidence-total">{formatMetricValue(total)}</strong>}>
-    <div className="ix-chart-surface" role="img" aria-label={phrase('已归属 Token 分布')}>
-      <EChart option={option} style={{ height: Math.max(194, items.length * 36 + 78) }} notMerge />
+    <div className="ix-token-pie" role="img" aria-label={phrase('已归属 Token 分布')}>
+      <EChart option={option} style={{ height: 248 }} notMerge />
+      {!hasSlices && <strong className="ix-token-pie__zero">0 Token</strong>}
     </div>
   </Panel>;
 }
