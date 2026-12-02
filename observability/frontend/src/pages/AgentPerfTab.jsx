@@ -39,13 +39,15 @@ import { localizeColumns, phrase } from '../i18n/phrases';
  */
 const modelName = key => typeof key === 'string' ? key.slice(key.indexOf('/') + 1) : '';
 
-function AgentPerfTab() {
+function AgentPerfTab({ selectedDimension, selectedModelFilter, onDimensionChange, onModelChange } = {}) {
   useI18n();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const snapshot = useInsightSnapshot();
   const { loading, slice, error, windowMismatch, metrics, sliceMetrics, reload } = useInsightTabSlice('perf');
-  const [dimension, setDimension] = useState('agent');
-  const [modelFilter, setModelFilter] = useState('');
+  const [localDimension, setLocalDimension] = useState('agent');
+  const [localModel, setLocalModel] = useState('');
+  const dimension = selectedDimension ?? localDimension;
+  const modelFilter = selectedModelFilter ?? localModel;
   const isAgent = dimension === 'agent';
   const [refreshVersion, setRefreshVersion] = useState(0);
   const performance = useInsightPerformance(snapshot.window, dimension, refreshVersion);
@@ -250,8 +252,8 @@ function AgentPerfTab() {
           </section>}
 
           <div className="ix-subtabs ix-dimension-toolbar">
-            <DimensionTab testId="perf-dim-agent" active={isAgent} onClick={() => setDimension('agent')} label="Agent 维度" />
-            <DimensionTab testId="perf-dim-llm" active={!isAgent} onClick={() => setDimension('llm')} label="LLM 维度" />
+            <DimensionTab testId="perf-dim-agent" active={isAgent} onClick={() => (onDimensionChange ?? setLocalDimension)('agent')} label="Agent 维度" />
+            <DimensionTab testId="perf-dim-llm" active={!isAgent} onClick={() => (onDimensionChange ?? setLocalDimension)('llm')} label="LLM 维度" />
           </div>
           <Panel title="维度明细">
             {!isAgent && performance.kpis && <p className="ix-perf-overview-title">{phrase('全部模型汇总')}</p>}
@@ -260,7 +262,7 @@ function AgentPerfTab() {
               <InsightModelPerformance
                 models={models}
                 selectedModel={selectedModel}
-                onModelChange={setModelFilter}
+                onModelChange={onModelChange ?? setLocalModel}
                 rows={selectedRows}
                 snapshotWindow={slice?.window}
               />

@@ -40,14 +40,15 @@ const AIInsightsPage = () => {
   const handleTabRetry = () => setRetryTick((t) => t + 1);
 
   // 订阅总览大屏下钻（itab('diagnosis') 等）→ 切换对应 TAB（兼容历史别名 rag -> external, agent -> perf）
-  const selectTab = useCallback(key => {
+  const setRouteParam = useCallback((name, value) => {
     setParams(previous => {
       const next = new URLSearchParams(previous);
-      if (key === 'diagnosis') next.delete('tab');
-      else next.set('tab', key);
+      if (!value) next.delete(name);
+      else next.set(name, value);
       return next;
     }, { replace: true });
   }, [setParams]);
+  const selectTab = useCallback(key => setRouteParam('tab', key === 'diagnosis' ? '' : key), [setRouteParam]);
   useEffect(() => on('ai-insights:tab', event => {
     const key = resolveTab(event.detail?.tabKey);
     if (key && key !== activeKey) selectTab(key);
@@ -59,16 +60,19 @@ const AIInsightsPage = () => {
     window.scrollTo({ top: y, behavior: 'instant' });
   }, [activeKey, historyKey]);
 
-  const externalProps = {
-    callType: params.get('callType'),
-    onCallTypeChange: type => setParams(previous => {
-      const next = new URLSearchParams(previous);
-      if (type === 'all') next.delete('callType');
-      else next.set('callType', type);
-      return next;
-    }, { replace: true }),
-    onOpenFailure: y => { traceReturn = { key: historyKey, y }; },
-    onCallsReady: restoreTraceScroll,
+  const panelProps = {
+    external: {
+      callType: params.get('callType'),
+      onCallTypeChange: type => setRouteParam('callType', type === 'all' ? '' : type),
+      onOpenFailure: y => { traceReturn = { key: historyKey, y }; },
+      onCallsReady: restoreTraceScroll,
+    },
+    perf: {
+      selectedDimension: params.get('perfDimension') === 'llm' ? 'llm' : 'agent',
+      selectedModelFilter: params.get('perfModel') ?? '',
+      onDimensionChange: dimension => setRouteParam('perfDimension', dimension === 'agent' ? '' : dimension),
+      onModelChange: model => setRouteParam('perfModel', model),
+    },
   };
 
   function moveTab(event, index) {
@@ -103,7 +107,7 @@ const AIInsightsPage = () => {
               className="ix-tab-panel" tabIndex={0} hidden={activeKey !== key}>
               {loadedTabs.current.has(key) && (
                 <TabErrorBoundary key={`${key}-${retryTick}`} onReset={handleTabRetry}>
-                  <Suspense fallback={<TabLoading />}><TabComponent {...(key === 'external' ? externalProps : {})} /></Suspense>
+                  <Suspense fallback={<TabLoading />}><TabComponent {...panelProps[key]} /></Suspense>
                 </TabErrorBoundary>
               )}
             </section>

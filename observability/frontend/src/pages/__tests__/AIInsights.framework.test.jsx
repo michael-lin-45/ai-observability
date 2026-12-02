@@ -185,7 +185,7 @@ beforeEach(() => {
   });
 });
 
-function renderViewerInsights() {
+function renderViewerInsights(initialEntry = '/') {
   const permissions = ['OBS_INSIGHT_READ', 'OBS_METRICS_READ'];
   const viewer = {
     ...authValue(),
@@ -193,7 +193,7 @@ function renderViewerInsights() {
     hasPermission: (permission) => permissions.includes(permission),
   };
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <AuthContext.Provider value={viewer}>
         <SystemScopeContext.Provider value={scopeValue('mbank-demo')}>
           <AIInsightsPage />
@@ -335,6 +335,20 @@ describe('AI Insights framework-agnostic behavior', () => {
     expect(first).toHaveAttribute('aria-selected', 'true');
     expect(document.activeElement).toBe(first);
     expect(screen.getByRole('tabpanel', { name: '智能诊断' })).toHaveAttribute('id', first.getAttribute('aria-controls'));
+  });
+
+  test('洞察地址可恢复 LLM 维度及所选模型', async () => {
+    const overview = overviewPayload(['mbank-demo']);
+    mocks.fetchInsightSnapshot.mockResolvedValue(overview);
+    mocks.fetchInsightTab.mockResolvedValue({ ...overview, tabKey: 'perf', metrics: [], sliceMetrics: [
+      metricRow({ metricId: 'RUN-004', scope: { model: 'bank/model' }, value: 250 }),
+    ] });
+    renderViewerInsights('/insight?tab=perf&perfDimension=llm&perfModel=bank%2Fmodel');
+
+    expect(await screen.findByTestId('perf-model-RUN-004')).toHaveTextContent('250 ms');
+    expect(screen.getByRole('tab', { name: 'Agent 性能', selected: true })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'LLM 维度' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('combobox', { name: '按模型筛选' })).toHaveValue('bank/model');
   });
 
   test('AIInsightsPage maps legacy rag/agent tab deep-links without blanking', async () => {
