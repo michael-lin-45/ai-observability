@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Button from 'antd/es/button';
 import Card from 'antd/es/card';
 import Descriptions from 'antd/es/descriptions';
@@ -61,6 +61,8 @@ const CATALOG_RULE_COPY = {
     confirmSync: '确认同步', previewVersion: '目录版本', manualSource: '手工规则',
     created: '新增规则', updated: '更新规则', deactivated: '停用规则',
     unchanged: '保持不变', skippedCustom: '跳过手工规则', skippedLocked: '跳过锁定规则',
+    observations: '当前系统观测状态', noObservations: '暂无系统观测', evaluatedAt: '评估时间',
+    eventStatuses: { FIRING: '告警中', ACKED: '已确认', RESOLVED: '已恢复', SUPPRESSED: '已抑制' },
   },
   'en-US': {
     locked: 'Locked', drift: 'Catalog changed', version: 'Bound catalog',
@@ -74,6 +76,8 @@ const CATALOG_RULE_COPY = {
     confirmSync: 'Confirm sync', previewVersion: 'Catalog version', manualSource: 'Manual rule',
     created: 'Rules to add', updated: 'Rules to update', deactivated: 'Rules to disable',
     unchanged: 'Unchanged', skippedCustom: 'Custom rules skipped', skippedLocked: 'Locked rules skipped',
+    observations: 'System observations', noObservations: 'No system observations', evaluatedAt: 'Evaluated at',
+    eventStatuses: { FIRING: 'Firing', ACKED: 'Acknowledged', RESOLVED: 'Resolved', SUPPRESSED: 'Suppressed' },
   },
 };
 
@@ -89,10 +93,18 @@ function AlertRulesPage() {
   const catalogRuleCopy = CATALOG_RULE_COPY[locale] ?? CATALOG_RULE_COPY['zh-CN'];
   const { hasPermission } = useAuth();
   const scope = useSystemScope();
+  const { selectedSystemKey, generation, snapshotRef, readableSystemKeys = [] } = scope;
+  const canQuery = isQueryableScope(scope);
   const canWrite = hasPermission(ALERT_WRITE_PERMISSION);
-  const [rules, setRules] = useState([]);
-  const [events, setEvents] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [view, setView] = useState({ generation: null, rules: [], events: [] });
+  const [requestLoading, setRequestLoading] = useState(true);
+  const loadVersion = useRef(0);
+  const renderedGeneration = useRef(generation);
+  renderedGeneration.current = generation;
+  const currentView = canQuery && view.generation === generation;
+  const rules = currentView ? view.rules : [];
+  const events = currentView ? view.events : [];
+  const loading = canQuery && (requestLoading || !currentView);
   const [syncing, setSyncing] = useState(false);
   const [syncPreview, setSyncPreview] = useState(null);
   const [evaluating, setEvaluating] = useState(false);
@@ -106,37 +118,34 @@ function AlertRulesPage() {
   const [form] = Form.useForm();
 
   const loadData = useCallback(async ({ silent = false } = {}) => {
-    if (!silent) {
-      setLoading(true);
-    }
+    const currentGeneration = () => snapshotRef?.current?.generation ?? renderedGeneration.current;
+    if (currentGeneration() !== generation) return;
+    const request = ++loadVersion.current;
+    const next = { generation, rules: [], events: [] };
+    if (!silent) setRequestLoading(true);
     try {
-      const eventParams = scope.selectedSystemKey ? { systemKey: scope.selectedSystemKey } : {};
-      const shouldQueryEvents = isQueryableScope(scope);
-      const [rulesRes, eventsRes] = await Promise.allSettled([
-        fetchAlertRules(),
-        shouldQueryEvents ? fetchAlertEvents(eventParams) : Promise.resolve({ content: [] }),
-      ]);
-      if (rulesRes.status === 'fulfilled' && rulesRes.value) {
-        setRules(Array.isArray(rulesRes.value) ? rulesRes.value : []);
-      } else {
-        setRules([]);
-      }
-      if (eventsRes.status === 'fulfilled' && eventsRes.value) {
-        setEvents(eventsRes.value.content || []);
-      } else {
-        setEvents([]);
+      if (canQuery) {
+        const params = selectedSystemKey ? { systemKey: selectedSystemKey } : {};
+        const [rulesRes, eventsRes] = await Promise.allSettled([
+          fetchAlertRules(params),
+          fetchAlertEvents(params),
+        ]);
+        if (rulesRes.status === 'fulfilled' && Array.isArray(rulesRes.value)) next.rules = rulesRes.value;
+        if (eventsRes.status === 'fulfilled') next.events = eventsRes.value?.content ?? [];
       }
     } catch (err) {
       console.error('Failed to load alert data:', err);
-      setRules([]);
-      setEvents([]);
     } finally {
-      setLoading(false);
+      if (request === loadVersion.current && currentGeneration() === generation) {
+        setView(next);
+        setRequestLoading(false);
+      }
     }
-  }, [scope]);
+  }, [canQuery, generation, selectedSystemKey, snapshotRef]);
 
   useEffect(() => {
     loadData();
+    return () => { loadVersion.current += 1; };
   }, [loadData]);
 
   useGlobalRefresh(loadData, { enabled: !modalVisible });
@@ -309,6 +318,49 @@ function AlertRulesPage() {
       ),
     },
     {
+      title: catalogRuleCopy.observations,
+      dataIndex: 'systemStates',
+      key: 'systemStates',
+      width: 176,
+      render: (states) => {
+        const assigned = Array.isArray(states) ? states.filter((state) =>
+          readableSystemKeys.includes(state?.systemKey)
+          && (!selectedSystemKey || state.systemKey === selectedSystemKey)) : [];
+        if (!assigned.length) {
+          return <Typography.Text type="secondary">{catalogRuleCopy.noObservations}</Typography.Text>;
+        }
+        return (
+          <div role="list" aria-label={catalogRuleCopy.observations} style={{ display: 'grid', gap: 8 }}>
+            {assigned.map((state) => (
+              <div key={state.systemKey} role="listitem" style={{ display: 'grid', gap: 2 }}>
+                <Typography.Text strong style={{ fontSize: 11, overflowWrap: 'anywhere' }}>
+                  {state.systemKey}
+                </Typography.Text>
+                <Space size={4} wrap>
+                  <DataSourceStatusBadge
+                    status={state.dataSourceStatus}
+                    value={typeof state.currentValue === 'number' ? state.currentValue : null}
+                    compact
+                  />
+                  {state.activeEventStatus && (
+                    <Tag color={alertStatusColor(state.activeEventStatus)} style={{ margin: 0 }}>
+                      {catalogRuleCopy.eventStatuses[state.activeEventStatus] ?? state.activeEventStatus}
+                    </Tag>
+                  )}
+                </Space>
+                {state.lastEvaluatedAt && (
+                  <time dateTime={state.lastEvaluatedAt} title={catalogRuleCopy.evaluatedAt}
+                    style={{ fontSize: 10, color: 'rgba(0,0,0,.6)' }}>
+                    {formatBeijingTime(state.lastEvaluatedAt)}
+                  </time>
+                )}
+              </div>
+            ))}
+          </div>
+        );
+      },
+    },
+    {
       title: phrase('来源'),
       dataIndex: 'source',
       key: 'source',
@@ -426,10 +478,11 @@ function AlertRulesPage() {
         </Paragraph>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: 16 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
         {/* 左: 告警规则表 */}
         <Card
           title={phrase('告警规则')}
+          style={{ flex: '3 1 640px', minWidth: 0 }}
           extra={(
             <Space wrap>
               <PermissionGate allowed={canWrite} code={ALERT_WRITE_PERMISSION}>
@@ -467,12 +520,13 @@ function AlertRulesPage() {
             rowKey="id"
             pagination={false}
             size="small"
+            scroll={{ x: 680 }}
             locale={{ emptyText: <Empty description={phrase('暂无告警规则')} /> }}
           />
         </Card>
 
         {/* 右: 告警闭环时间线 */}
-        <Card title={phrase('告警闭环')} loading={loading}>
+        <Card title={phrase('告警闭环')} loading={loading} style={{ flex: '2 1 360px', minWidth: 0 }}>
           {events.length > 0 ? (
             <div style={{ fontSize: 13 }}>
               {events.map((evt, idx) => {

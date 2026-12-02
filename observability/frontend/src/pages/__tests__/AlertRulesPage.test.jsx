@@ -1,6 +1,7 @@
 import React from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { SystemScopeContext } from '../../context/SystemScopeContext';
 import { I18nProvider } from '../../i18n/I18nProvider';
 import { setActiveLocale } from '../../i18n/locale';
 
@@ -265,4 +266,87 @@ test.each([
   for (const [name, operation] of Object.entries(api)) {
     if (!name.startsWith('fetch')) expect(operation).not.toHaveBeenCalled();
   }
+});
+
+
+const SPRING_SYSTEM = 'mbank-demo';
+const JIUWEN_SYSTEM = 'mobile-bank-jiuwen-java';
+
+function scopedPage(mode, generation, selectedSystemKey = null, readableSystemKeys = [SPRING_SYSTEM, JIUWEN_SYSTEM]) {
+  return (
+    <SystemScopeContext.Provider value={{ mode, generation, selectedSystemKey, readableSystemKeys }}>
+      <I18nProvider><AlertRulesPage /></I18nProvider>
+    </SystemScopeContext.Provider>
+  );
+}
+
+function observedState(systemKey, currentValue, dataSourceStatus, activeEventStatus = null) {
+  return { systemKey, currentValue, dataSourceStatus, activeEventStatus, lastEvaluatedAt: '2026-12-03T01:45:00Z' };
+}
+
+test('shows assigned observations, including a measured zero, without using global values or filling missing ones', async () => {
+  api.fetchAlertRules.mockResolvedValue([
+    {
+      ...RULES[0],
+      currentValue: 999,
+      systemStates: [
+        observedState(SPRING_SYSTEM, 0, 'FRESH', 'FIRING'),
+        observedState(JIUWEN_SYSTEM, 0, 'NO_DATA'),
+        observedState('unassigned-fixture', 777, 'FRESH'),
+      ],
+    },
+    { ...RULES[1], currentValue: 444 },
+  ]);
+
+  render(scopedPage('all', 0));
+  const row = within(await screen.findByRole('row', { name: /RUN-003/ }));
+  const spring = within(row.getByText(SPRING_SYSTEM).closest('[role="listitem"]'));
+  expect(spring.getByText('0', { exact: true })).toBeVisible();
+  expect(spring.getByText('实时')).toBeVisible();
+  expect(spring.getByText('告警中')).toBeVisible();
+  const jiuwen = within(row.getByText(JIUWEN_SYSTEM).closest('[role="listitem"]'));
+  expect(jiuwen.getByText('暂无数据')).toBeVisible();
+  expect(jiuwen.getByText('—')).toBeVisible();
+  expect(jiuwen.queryByText('0', { exact: true })).toBeNull();
+  expect(row.queryByText('unassigned-fixture')).toBeNull();
+  expect(screen.queryByText('999', { exact: true })).toBeNull();
+  expect(screen.queryByText('444', { exact: true })).toBeNull();
+  expect(screen.getByText('暂无系统观测')).toBeVisible();
+  expect(api.fetchAlertRules).toHaveBeenCalledWith({});
+  expect(api.fetchAlertEvents).toHaveBeenCalledWith({});
+});
+
+test('narrows both reads on system selection and discards an older response that finishes afterward', async () => {
+  let resolveSpring;
+  api.fetchAlertRules.mockImplementation(({ systemKey }) => {
+    if (systemKey === SPRING_SYSTEM) {
+      return new Promise((resolve) => { resolveSpring = resolve; });
+    }
+    return Promise.resolve([{ ...RULES[0], systemStates: [
+      observedState(JIUWEN_SYSTEM, 2000, 'FRESH'),
+      observedState(SPRING_SYSTEM, 3000, 'FRESH'),
+    ] }]);
+  });
+  api.fetchAlertEvents.mockResolvedValue({ content: [] });
+
+  const view = render(scopedPage('single', 1, SPRING_SYSTEM));
+  await waitFor(() => expect(api.fetchAlertRules).toHaveBeenCalledWith({ systemKey: SPRING_SYSTEM }));
+  view.rerender(scopedPage('single', 2, JIUWEN_SYSTEM));
+  await screen.findByText('2000', { exact: true });
+  expect(api.fetchAlertRules).toHaveBeenLastCalledWith({ systemKey: JIUWEN_SYSTEM });
+  expect(api.fetchAlertEvents).toHaveBeenLastCalledWith({ systemKey: JIUWEN_SYSTEM });
+
+  await act(async () => {
+    resolveSpring([{ ...RULES[0], systemStates: [observedState(SPRING_SYSTEM, 1000, 'FRESH')] }]);
+  });
+  const row = within(screen.getByRole('row', { name: /RUN-003/ }));
+  expect(row.getByText(JIUWEN_SYSTEM)).toBeVisible();
+  expect(row.queryByText(SPRING_SYSTEM)).toBeNull();
+  expect(row.queryByText('1000', { exact: true })).toBeNull();
+  expect(row.queryByText('3000', { exact: true })).toBeNull();
+
+  const calls = [api.fetchAlertRules.mock.calls.length, api.fetchAlertEvents.mock.calls.length];
+  view.rerender(scopedPage('none', 3, null, []));
+  expect(screen.queryByText('2000', { exact: true })).toBeNull();
+  expect([api.fetchAlertRules.mock.calls.length, api.fetchAlertEvents.mock.calls.length]).toEqual(calls);
 });

@@ -493,8 +493,9 @@ export function fetchHealth() {
 // ── Alert Rules API ──
 
 /** 获取告警规则列表 — GET /alerts/rules */
-export function fetchAlertRules() {
-  return client.get('/alerts/rules').then((rules) => (Array.isArray(rules) ? rules.map(normalizeAlertRule) : []));
+export function fetchAlertRules({ systemKey } = {}) {
+  return client.get('/alerts/rules', { params: systemKey ? { systemKey } : undefined })
+    .then((rules) => (Array.isArray(rules) ? rules.map(normalizeAlertRule) : []));
 }
 
 /** 创建告警规则 — POST /alerts/rules */
