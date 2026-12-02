@@ -146,15 +146,19 @@ public class SessionEventIngestService {
     /** Transport capability is not an identity or authorization source. */
     public SessionEventIngestResult ingest(SessionEventIngestRequest rawRequest, boolean rootCancelBoundary) {
         SessionEventIngestRequest request = canonicalize(rawRequest);
+        var replayAccess = new ReplayAccess();
         try {
             if (coordinator == null || request == null || validateEnvelope(request) != null) {
-                return transactionTemplate.execute(status -> doIngest(request, rootCancelBoundary));
+                return transactionTemplate.execute(status -> doIngest(request, rootCancelBoundary, replayAccess));
             }
             // Producer registration is unique; serialize the producer/session identity before
             // duplicate checks, fact writes and projection reads, including first-ever sessions.
             return coordinator.execute("session", request.producer(), request.sessionId(),
-                    () -> transactionTemplate.execute(status -> doIngest(request, rootCancelBoundary)));
+                    () -> transactionTemplate.execute(status -> doIngest(request, rootCancelBoundary, replayAccess)));
         } catch (DataAccessException race) {
+            if (!replayAccess.allowed) {
+                throw race;
+            }
             SessionEventIngestResult classified = classifyIntegrityRace(request);
             if (classified != null) {
                 log.warn(
@@ -220,7 +224,8 @@ public class SessionEventIngestService {
         return null;
     }
 
-    private SessionEventIngestResult doIngest(SessionEventIngestRequest request, boolean rootCancelBoundary) {
+    private SessionEventIngestResult doIngest(
+            SessionEventIngestRequest request, boolean rootCancelBoundary, ReplayAccess replayAccess) {
         String envelopeError = validateEnvelope(request);
         if (envelopeError != null) {
             return SessionEventIngestResult.invalid(request == null ? null : request.eventId(), envelopeError);
@@ -288,6 +293,22 @@ public class SessionEventIngestService {
             }
         }
 
+        SystemResolution resolution = registeredOwnerSystem == null ? resolveSystem(request.producer()) : null;
+        String systemKey = resolution == null ? registeredOwnerSystem : resolution.systemKey();
+        var machineAuthentication = SecurityContextHolder.getContext().getAuthentication();
+        if (machineAuthentication != null && machineAuthentication.getPrincipal() instanceof IngestServicePrincipal machine
+                && !machine.allowsSystem(systemKey)) {
+            recordUnregistered(request.producer(), resolution);
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "INGEST_SYSTEM_DENIED");
+        }
+        if (isInputSchema(request) && (systemResolver == null || systemKey == null || systemKey.isBlank()
+                || SystemResolution.UNKNOWN.equalsIgnoreCase(systemKey))) {
+            recordUnregistered(request.producer(), resolution);
+            return SessionEventIngestResult.invalid(request.eventId(), "REGISTERED_OWNER_REQUIRED");
+        }
+
+        // Only an authorized attempt may inspect stored events, including after a rolled-back write.
+        replayAccess.allowed = true;
         if (inboxRepository.existsByProducerAndEventId(request.producer(), request.eventId())) {
             return classifyDuplicate(request);
         }
@@ -303,16 +324,7 @@ public class SessionEventIngestService {
         }
 
         Instant receivedAt = Instant.now();
-        String systemKey = registeredOwnerSystem != null ? registeredOwnerSystem : stampSystem(request.producer());
-        var machineAuthentication = SecurityContextHolder.getContext().getAuthentication();
-        if (machineAuthentication != null && machineAuthentication.getPrincipal() instanceof IngestServicePrincipal machine
-                && !machine.allowsSystem(systemKey)) {
-            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "INGEST_SYSTEM_DENIED");
-        }
-        if (isInputSchema(request) && (systemResolver == null || systemKey == null || systemKey.isBlank()
-                || SystemResolution.UNKNOWN.equalsIgnoreCase(systemKey))) {
-            return SessionEventIngestResult.invalid(request.eventId(), "REGISTERED_OWNER_REQUIRED");
-        }
+        recordUnregistered(request.producer(), resolution);
         var existingFacts = factRepository.findBySystemKeyAndProducerAndSessionIdOrderBySequenceNoAsc(
                 systemKey, request.producer(), request.sessionId());
         for (SessionFactEvent existing : existingFacts) {
@@ -594,14 +606,24 @@ public class SessionEventIngestService {
     }
 
     private String stampSystem(String producer) {
-        if (systemResolver == null) {
-            return "mbank-demo";
-        }
-        SystemResolution resolution = systemResolver.resolveProducer(producer);
-        if (!resolution.matched() && rejectionLedger != null) {
+        SystemResolution resolution = resolveSystem(producer);
+        recordUnregistered(producer, resolution);
+        return resolution.systemKey();
+    }
+
+    private SystemResolution resolveSystem(String producer) {
+        return systemResolver == null ? SystemResolution.matched(DemoSystemRegistrar.DEMO_SYSTEM_KEY)
+                : systemResolver.resolveProducer(producer);
+    }
+
+    private void recordUnregistered(String producer, SystemResolution resolution) {
+        if (resolution != null && !resolution.matched() && rejectionLedger != null) {
             rejectionLedger.record(resolution.systemKey(), producer, "UNREGISTERED_SYSTEM", null);
         }
-        return resolution.systemKey();
+    }
+
+    private static final class ReplayAccess {
+        private boolean allowed;
     }
 
     static final class SpringAttemptScopeDenied extends ResponseStatusException {
