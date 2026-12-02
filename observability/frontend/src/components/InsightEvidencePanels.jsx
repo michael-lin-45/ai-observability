@@ -203,29 +203,37 @@ export function InsightTokenDistribution({ rows, sourceNote }) {
   };
   const byIntent = new Map();
   for (const row of rows || []) {
-    byIntent.set(row.intent, add(byIntent.get(row.intent) || empty(), row));
+    const intent = row.intent ?? '';
+    byIntent.set(intent, add(byIntent.get(intent) || empty(), row));
   }
-  const ranked = [...byIntent].map(([name, values]) => ({ name: displayIntent(name), ...values }))
+  const ranked = [...byIntent].map(([intent, values]) => ({
+    id: JSON.stringify(['intent', intent]), intent, label: displayIntent(intent || 'UNKNOWN'), ...values,
+  }))
     .filter(entry => fields.some(field => entry[field] !== null))
     .sort((a, b) => b.value - a.value);
   if (!ranked.length) return null;
   const items = ranked.slice(0, 5);
-  if (ranked.length > 5) items.push({ name: phrase('其他意图'), ...ranked.slice(5).reduce(add, empty()) });
+  if (ranked.length > 5) items.push({ id: 'other-intents', label: phrase('其他意图'), ...ranked.slice(5).reduce(add, empty()) });
   const total = ranked.reduce((sum, item) => sum + item.value, 0);
   const hasSlices = total > 0;
   const chartItems = items.filter(item => item.value > 0);
-  const displayedTotal = chartItems.filter(item => selected[item.name] !== false).reduce((sum, item) => sum + item.value, 0);
+  const labels = new Map(chartItems.map(item => [item.id, item.intent !== undefined
+    && chartItems.some(other => other.id !== item.id && other.label === item.label)
+    ? `${item.label} · ${item.intent || phrase('未记录')}` : item.label]));
+  const labelFor = id => labels.get(id) || '';
+  const displayedTotal = chartItems.filter(item => selected[item.id] !== false).reduce((sum, item) => sum + item.value, 0);
   const option = {
     animation: !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
     animationDuration: 380, color: tokenPieColors,
-    legend: hasSlices ? { type: 'scroll', bottom: 5, left: 12, right: 12, icon: 'circle', selected } : undefined,
+    legend: hasSlices ? { type: 'scroll', bottom: 5, left: 12, right: 12, icon: 'circle', selected, formatter: labelFor } : undefined,
     tooltip: { show: hasSlices, trigger: 'item', renderMode: 'richText',
-      formatter: item => `${item.name}\n${formatMetricValue(item.value)} Token · ${phrase('占已归属用量 {0}', [formatMetricValue(item.value / total, undefined, '%')])}` },
+      formatter: item => `${labelFor(item.name)}\n${formatMetricValue(item.value)} Token · ${phrase('占已归属用量 {0}', [formatMetricValue(item.value / total, undefined, '%')])}` },
     series: [{ type: 'pie', center: ['50%', '45%'], radius: hasSlices ? '63%' : ['43%', '59%'],
-      minShowLabelAngle: 7, label: { show: hasSlices, alignTo: 'edge', edgeDistance: '8%', color: '#344054' },
+      minShowLabelAngle: 7, label: { show: hasSlices, alignTo: 'edge', edgeDistance: '8%', color: '#344054',
+        formatter: item => labelFor(item.name) },
       labelLine: { show: hasSlices, length: 12, length2: 10 }, avoidLabelOverlap: true,
       itemStyle: { borderColor: '#fff', borderWidth: 2 }, silent: !hasSlices,
-      data: hasSlices ? chartItems.map(({ name, value }) => ({ name, value }))
+      data: hasSlices ? chartItems.map(({ id, value }) => ({ name: id, value }))
         : [{ value: 0, itemStyle: { color: '#ebeff4' } }],
     }],
   };
@@ -244,12 +252,12 @@ export function InsightTokenDistribution({ rows, sourceNote }) {
         {!hasSlices && <strong className="ix-token-pie__zero">0 Token</strong>}
       </div>
       {hasSlices && <div className="ix-token-pie-legend" role="group" aria-label={phrase('已归属 Token 分布')}>
-        {chartItems.map(({ name, value }, index) => <button type="button" key={name}
-          aria-pressed={selected[name] !== false} onClick={() => setSelected(previous => ({
-            ...previous, [name]: previous[name] === false,
+        {chartItems.map(({ id, value }, index) => <button type="button" key={id}
+          aria-pressed={selected[id] !== false} onClick={() => setSelected(previous => ({
+            ...previous, [id]: previous[id] === false,
           }))}>
           <span className="ix-token-pie-swatch" style={{ background: tokenPieColors[index] }} />
-          <span>{name}</span><strong>{formatMetricValue(value)}</strong>
+          <span>{labelFor(id)}</span><strong>{formatMetricValue(value)}</strong>
         </button>)}
       </div>}
     </div>

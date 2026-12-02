@@ -335,10 +335,28 @@ describe('AI Insights framework-agnostic behavior', () => {
     fireEvent.click(item);
     expect(item).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByTestId('insight-token-visible-share')).toHaveTextContent('图中显示 3 / 23 Token');
-    const { tooltip } = mocks.captureChartOption.mock.lastCall[0].baseOption;
-    expect(tooltip.formatter({ name: '理财筛选', value: 3, percent: 100 })).toContain('占已归属用量 13.04%');
+    const { series, tooltip } = mocks.captureChartOption.mock.lastCall[0].baseOption;
+    const remaining = series[0].data.find(item => item.value === 3);
+    expect(tooltip.formatter({ ...remaining, percent: 100 })).toContain('理财筛选\n3 Token · 占已归属用量 13.04%');
     fireEvent.click(item);
     expect(screen.queryByTestId('insight-token-visible-share')).not.toBeInTheDocument();
+  });
+
+  test('同名意图图例分别保留两种意图码和筛选状态', () => {
+    render(<InsightTokenDistribution rows={[
+      { intent: 'CHAT', inputTokens: 20, outputTokens: 0 },
+      { intent: 'CHITCHAT', inputTokens: 5, outputTokens: 0 },
+    ]} />);
+    const group = within(screen.getByRole('group', { name: '已归属 Token 分布' }));
+    const chat = group.getByRole('button', { name: /闲聊 · CHAT.*20/ });
+    const chitchat = group.getByRole('button', { name: /闲聊 · CHITCHAT.*5/ });
+    fireEvent.click(chat);
+    expect(chat).toHaveAttribute('aria-pressed', 'false');
+    expect(chitchat).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('insight-token-visible-share')).toHaveTextContent('图中显示 5 / 25 Token');
+    const { legend, series } = mocks.captureChartOption.mock.lastCall[0].baseOption;
+    expect(series[0].data.map(item => [legend.formatter(item.name), legend.selected[item.name] !== false]))
+      .toEqual([['闲聊 · CHAT', false], ['闲聊 · CHITCHAT', true]]);
   });
 
   test('会话耗时区分 P90 样本量和较慢会话明细条数', () => {
