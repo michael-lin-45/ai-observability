@@ -1,6 +1,6 @@
 import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 /** 本组件的职责是「拿到快照后怎么呈现」，故直接替换消费 hook，聚焦呈现纪律 */
@@ -12,6 +12,7 @@ vi.mock('../../context/InsightSnapshotContext', async (importOriginal) => {
 
 import InsightGovernedFindings from '../InsightGovernedFindings';
 import { normalizeInsightSnapshot } from '../../services/insightAdapters';
+import { AuthContext } from '../../security/AuthContext';
 
 /** 现场形态：44 项有值、可判定 0 项、4 项越阈但已过期（RISK 全落在 STALE 上） */
 const reference = (over = {}) => ({
@@ -86,7 +87,8 @@ beforeEach(() => {
 
 test('低样本新鲜值作为线索，历史值和无样本不进入该区', () => {
   hook.value = governed({ coverage: [
-    { metricId: 'RUN-001', queryStatus: 'FRESH', ruleStatus: 'SAMPLE_BELOW_MINIMUM', value: 42, sampleSize: 4, displayUnit: 'ms' },
+    { metricId: 'RUN-001', displayName: '会话耗时', queryStatus: 'FRESH', ruleStatus: 'SAMPLE_BELOW_MINIMUM',
+      value: 42, sampleSize: 4, displayUnit: 'ms', reason: '距规则门禁还差 16 个样本' },
     { metricId: 'RUN-003', queryStatus: 'STALE', ruleStatus: 'SAMPLE_BELOW_MINIMUM', value: 10, sampleSize: 4 },
     { metricId: 'RUN-004', queryStatus: 'FRESH', ruleStatus: 'SAMPLE_BELOW_MINIMUM', value: 10, sampleSize: 0 },
   ] });
@@ -95,6 +97,7 @@ test('低样本新鲜值作为线索，历史值和无样本不进入该区', ()
   expect(clues).toHaveTextContent('RUN-001');
   expect(clues).toHaveTextContent('样本 4');
   expect(clues).toHaveTextContent('不是当前自动结论');
+  expect(clues).toHaveTextContent('距规则门禁还差 16 个样本');
   expect(clues).not.toHaveTextContent('RUN-003');
   expect(clues).not.toHaveTextContent('RUN-004');
   const link = new URL(screen.getByRole('link', { name: '查看指标' }).getAttribute('href'), 'https://example.test');
@@ -105,6 +108,26 @@ test('低样本新鲜值作为线索，历史值和无样本不进入该区', ()
     evidenceTo: '2026-09-17T07:10:00.000Z',
     evidenceStep: '5m',
   });
+});
+
+test('默认保留低样本观测值，隐藏技术说明及无权使用的下钻', () => {
+  setObsDisplayOptions({ showInsightDiagnostics: false });
+  hook.value = governed({ coverage: [
+    { metricId: 'RUN-001', displayName: '会话耗时', queryStatus: 'FRESH', ruleStatus: 'SAMPLE_BELOW_MINIMUM',
+      value: 0, sampleSize: 4, displayUnit: ' ms', reason: '距规则门禁还差 16 个样本' },
+  ] });
+  render(<AuthContext.Provider value={{ hasPermission: code => code === 'OBS_INSIGHT_READ' }}>
+    <InsightGovernedFindings />
+  </AuthContext.Provider>);
+
+  const clues = screen.getByTestId('governed-low-sample');
+  expect(clues).toHaveTextContent('样本量不足，暂无法判断是否异常。');
+  expect(clues).toHaveTextContent('会话耗时');
+  expect(clues).toHaveTextContent('0 ms');
+  expect(clues).toHaveTextContent('样本 4');
+  expect(clues).not.toHaveTextContent('RUN-001');
+  expect(clues).not.toHaveTextContent('距规则门禁');
+  expect(within(clues).queryByRole('link', { name: '查看指标' })).not.toBeInTheDocument();
 });
 
 test('v2归一化保留事实引用和缺源原因，不把缺合同洗成已确认空集合', () => {

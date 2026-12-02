@@ -11,6 +11,7 @@ import { formatObservedAge } from './InsightReadinessBar';
 import { InsightFindingActions } from './InsightFindingActions';
 import { sw, openSessionReplay } from '../utils/nav';
 import { metricEvidenceWindow } from '../pages/metric-monitor/metricMonitorModel';
+import { useAuth } from '../security/AuthContext';
 import { currentBasename } from '../security/permissionModel';
 import { phrase } from '../i18n/phrases';
 
@@ -43,6 +44,8 @@ import { phrase } from '../i18n/phrases';
  */
 export function InsightGovernedFindings() {
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
+  const { hasPermission } = useAuth();
+  const canReadMetrics = hasPermission('OBS_METRICS_READ');
   const {
     loading,
     error,
@@ -143,31 +146,37 @@ export function InsightGovernedFindings() {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         {lowSampleRows.length > 0 && (
           <section data-testid="governed-low-sample">
-            <SectionTitle color="#ad6800" text="低样本观测线索" />
-            <p>样本未达到规则门禁，仅供排查，不是当前自动结论。</p>
-            {lowSampleRows.map((row) => {
-              const params = new URLSearchParams({ metricId: row.metricId });
-              if (clueWindow) {
-                params.set('evidenceFrom', clueWindow.from);
-                params.set('evidenceTo', clueWindow.to);
-                params.set('evidenceStep', clueWindow.step);
-              }
-              const path = `/catalog?${params}`;
-              const basename = currentBasename();
-              return (
-                <div key={row.metricId}>{row.displayName || row.metricId}（{row.metricId}）：
-                  {formatMetricValue(row.value, row.unit, row.displayUnit)} · 样本 {row.sampleSize}
-                  {row.reason ? ` · ${row.reason}` : ''}{' '}
-                  <a href={`${basename === '/' ? '' : basename}${path}`} onClick={(event) => {
-                    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                    event.preventDefault();
-                    sw(path);
-                  }}>
-                    查看指标
-                  </a>
-                </div>
-              );
-            })}
+            <SectionTitle color="#ad6800" text={phrase(diagnostics ? '低样本观测线索' : '样本不足的观测')} />
+            <div className="ix-note">{diagnostics ? '样本未达到规则门禁，仅供排查，不是当前自动结论。'
+              : phrase('样本量不足，暂无法判断是否异常。')}</div>
+            <div className="ix-rows">
+              {lowSampleRows.map((row) => {
+                const params = new URLSearchParams({ metricId: row.metricId });
+                if (clueWindow) {
+                  params.set('evidenceFrom', clueWindow.from);
+                  params.set('evidenceTo', clueWindow.to);
+                  params.set('evidenceStep', clueWindow.step);
+                }
+                const path = `/catalog?${params}`;
+                const basename = currentBasename();
+                return (
+                  <div key={row.metricId} className="ix-row">
+                    <div className="ix-row__head">
+                      <span className="ix-row__name">{row.displayName || row.metricId}</span>
+                      {diagnostics && row.displayName && <span className="ix-row__badge">{row.metricId}</span>}
+                      <strong>{formatMetricValue(row.value, row.unit, row.displayUnit)}</strong>
+                      <span className="ix-row__badge">{phrase('样本 {0}', [formatMetricValue(row.sampleSize)])}</span>
+                      {canReadMetrics && <a href={`${basename === '/' ? '' : basename}${path}`} onClick={(event) => {
+                        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                        event.preventDefault();
+                        sw(path);
+                      }}>{phrase('查看指标')}</a>}
+                    </div>
+                    {diagnostics && row.reason && <div className="ix-row__foot">{row.reason}</div>}
+                  </div>
+                );
+              })}
+            </div>
           </section>
         )}
         {/* ① 当前异常 Top5 */}
