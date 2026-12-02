@@ -279,12 +279,15 @@ function StageDropChart({ rows, selectedStage, selectStage, title = '分阶段�
   const sample = stage => `${formatMetricValue(stage.dropped)}/${formatMetricValue(stage.previous)}`;
   const accessibleLabel = [phrase(title), ...stages.map(stage =>
     phrase('{0}，{1}（{2}）', [phrase(stage.name), percent(stage.value), sample(stage)]))].join(' · ');
+  const wideGrid = { top: 40, left: 48, right: 20, bottom: 38 };
+  const wideLabels = { interval: 0, hideOverlap: true, fontSize: 11, width: 150, overflow: 'truncate', lineHeight: 14 };
+  const wrappedLabels = { hideOverlap: false, overflow: 'break', fontSize: 11, lineHeight: 14 };
   const option = {
     animation: !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
-    grid: { top: 40, left: 48, right: 20, bottom: 38 },
+    grid: wideGrid,
     tooltip: { trigger: 'axis', renderMode: 'richText', axisPointer: { type: 'shadow' }, valueFormatter: percent },
     xAxis: { type: 'category', data: stages.map(stage => phrase(stage.name)), axisTick: { show: false },
-      axisLabel: { interval: 0, hideOverlap: true, fontSize: 11 } },
+      axisLabel: wideLabels },
     yAxis: { type: 'value', min: 0, max: 100, axisLabel: { formatter: '{value}%' },
       splitLine: { lineStyle: { color: '#e7ebf1' } } },
     series: [{ type: 'bar', name: phrase(title), barMaxWidth: 36,
@@ -296,9 +299,20 @@ function StageDropChart({ rows, selectedStage, selectStage, title = '分阶段�
       } })),
     }],
   };
+  const responsiveOption = { baseOption: option, media: [
+    { query: { maxWidth: 350 }, option: {
+      grid: { ...wideGrid, left: 39, right: 10, bottom: 56 },
+      xAxis: { axisLabel: { ...wrappedLabels, width: 66 } },
+    } },
+    { query: { maxWidth: 260 }, option: {
+      grid: { bottom: 66 },
+      xAxis: { axisLabel: { fontSize: 10, width: 46 } },
+    } },
+    { option: { grid: wideGrid, xAxis: { axisLabel: wideLabels } } },
+  ] };
   return <Panel title={title}>
     <div role="img" aria-label={accessibleLabel} data-testid="insight-stage-drop-chart">
-      <EChart option={option} style={{ height: 248 }} notMerge onEvents={{ click: event => {
+      <EChart option={responsiveOption} style={{ height: 248 }} notMerge onEvents={{ click: event => {
         const key = event.data?.id;
         if (key) selectStage(previous => previous === key ? null : key);
       } }} />
