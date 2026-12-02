@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import Table from 'antd/es/table';
 import EChart from './charts/EChart';
 import { Panel } from './insightPresentation';
@@ -93,7 +93,10 @@ export function InsightSlowSessions({ measurement, canReplay }) {
   </Panel>;
 }
 
+const tokenPieColors = ['#1677ff', '#52c41a', '#722ed1', '#13c2c2', '#faad14', '#8c8c8c'];
+
 export function InsightTokenDistribution({ rows, sourceNote }) {
+  const [selected, setSelected] = useState({});
   const fields = ['inputTokens', 'outputTokens'];
   const empty = () => ({ value: 0, inputTokens: null, outputTokens: null });
   const add = (entry, row) => {
@@ -118,25 +121,44 @@ export function InsightTokenDistribution({ rows, sourceNote }) {
   if (ranked.length > 5) items.push({ name: phrase('其他意图'), ...ranked.slice(5).reduce(add, empty()) });
   const total = ranked.reduce((sum, item) => sum + item.value, 0);
   const hasSlices = total > 0;
+  const visibleItems = items.filter(item => item.value > 0);
   const option = {
     animation: !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
-    animationDuration: 380, color: ['#1677ff', '#52c41a', '#722ed1', '#13c2c2', '#faad14', '#8c8c8c'],
-    legend: hasSlices ? { type: 'scroll', bottom: 5, left: 12, right: 12, icon: 'circle' } : undefined,
+    animationDuration: 380, color: tokenPieColors,
+    legend: hasSlices ? { type: 'scroll', bottom: 5, left: 12, right: 12, icon: 'circle', selected } : undefined,
     tooltip: { show: hasSlices, trigger: 'item', renderMode: 'richText',
       formatter: item => `${item.name}\n${formatMetricValue(item.value)} Token · ${item.percent}%` },
     series: [{ type: 'pie', center: ['50%', '45%'], radius: hasSlices ? '63%' : ['43%', '59%'],
       minShowLabelAngle: 7, label: { show: hasSlices, alignTo: 'edge', edgeDistance: '8%', color: '#344054' },
       labelLine: { show: hasSlices, length: 12, length2: 10 }, avoidLabelOverlap: true,
       itemStyle: { borderColor: '#fff', borderWidth: 2 }, silent: !hasSlices,
-      data: hasSlices ? items.filter(item => item.value > 0).map(({ name, value }) => ({ name, value }))
+      data: hasSlices ? visibleItems.map(({ name, value }) => ({ name, value }))
         : [{ value: 0, itemStyle: { color: '#ebeff4' } }],
     }],
   };
+  const responsiveOption = hasSlices ? { baseOption: option, media: [
+    { query: { maxWidth: 420 }, option: { legend: { show: false },
+      series: [{ center: ['50%', '50%'], label: { show: false }, labelLine: { show: false } }] } },
+    { option: { legend: { show: true },
+      series: [{ center: ['50%', '45%'], label: { show: true }, labelLine: { show: true } }] } },
+  ] } : option;
   return <Panel title="已归属 Token 分布" testId="insight-token-distribution"
     extra={<strong className="ix-evidence-total">{formatMetricValue(total)}</strong>}>
-    <div className="ix-token-pie" role="img" aria-label={phrase('已归属 Token 分布')}>
-      <EChart option={option} style={{ height: 248 }} notMerge />
-      {!hasSlices && <strong className="ix-token-pie__zero">0 Token</strong>}
+    <div className="ix-token-pie-container">
+      <div className="ix-token-pie" role="img" aria-label={phrase('已归属 Token 分布')}>
+        <EChart option={responsiveOption} style={{ height: 248 }} notMerge
+          onEvents={{ legendselectchanged: event => setSelected(event.selected) }} />
+        {!hasSlices && <strong className="ix-token-pie__zero">0 Token</strong>}
+      </div>
+      {hasSlices && <div className="ix-token-pie-legend" role="group" aria-label={phrase('已归属 Token 分布')}>
+        {visibleItems.map(({ name, value }, index) => <button type="button" key={name}
+          aria-pressed={selected[name] !== false} onClick={() => setSelected(previous => ({
+            ...previous, [name]: previous[name] === false,
+          }))}>
+          <span className="ix-token-pie-swatch" style={{ background: tokenPieColors[index] }} />
+          <span>{name}</span><strong>{formatMetricValue(value)}</strong>
+        </button>)}
+      </div>}
     </div>
     {sourceNote && <p className="ix-chart-note">{phrase(sourceNote)}</p>}
   </Panel>;

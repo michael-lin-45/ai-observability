@@ -69,7 +69,7 @@ import { AuthContext } from '../../security/AuthContext';
 // eslint-disable-next-line import/first
 import { emit } from '../../utils/nav';
 import { InsightAgentComparison, InsightCallLedger } from '../../components/InsightDataPanels';
-import { InsightSlowSessions } from '../../components/InsightEvidencePanels';
+import { InsightSlowSessions, InsightTokenDistribution } from '../../components/InsightEvidencePanels';
 
 const SNAP_ID = 'snap-framework-agnostic-2026-10-03';
 const ALL_SYSTEMS = ['mbank-demo', 'mobile-bank-jiuwen-java', 'langchain-assistant'];
@@ -282,6 +282,19 @@ describe('AI Insights closed window and viewer access', () => {
 });
 
 describe('AI Insights framework-agnostic behavior', () => {
+  test('窄图例提供完整意图和真实用量，并支持键盘操作的图例按钮', () => {
+    render(<InsightTokenDistribution rows={[
+      { intent: 'WEALTH_INTERPRET', inputTokens: 16, outputTokens: 4 },
+      { intent: 'WEALTH_FILTER', inputTokens: 3, outputTokens: 0 },
+    ]} />);
+    const legend = within(screen.getByRole('group', { name: '已归属 Token 分布' }));
+    const item = legend.getByRole('button', { name: /理财解读.*20/ });
+    expect(legend.getAllByRole('button')).toHaveLength(2);
+    expect(item).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(item);
+    expect(item).toHaveAttribute('aria-pressed', 'false');
+  });
+
   test('会话耗时区分 P90 样本量和较慢会话明细条数', () => {
     const measurement = { samples: 8, p90Ms: 5000, rows: [
       { system: 'bank', producer: 'app', sessionId: 'slow-1', startedAt: '2026-10-03T00:00:00Z', durationMs: 5000, turns: 1 },
