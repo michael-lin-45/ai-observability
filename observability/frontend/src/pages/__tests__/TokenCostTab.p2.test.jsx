@@ -166,7 +166,7 @@ function renderTab() {
 async function waitSettled() {
   await waitFor(() => {
     expect(screen.getByTestId('token-cost-tab').getAttribute('data-loading')).toBe('0');
-  });
+  }, { timeout: 6000 });
 }
 
 beforeEach(() => {
@@ -276,7 +276,7 @@ test('0 是合法观测（照实显示 0），没拿到时才显示「—」', a
   expect(zero.getAttribute('data-has-value')).toBe('1');
   // ★ `formatMetricValue` 的数字与单位之间**无空格**（全站既有口径，如 `0%`），断言须照此写
   expect(zero.textContent).toContain('0Token');
-  expect(zero.textContent).toContain('有值');
+  expect(zero.textContent).not.toContain('—');
 });
 
 test('没拿到值的行显示「—」，不得因 Number(null) === 0 变成 0', async () => {

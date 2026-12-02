@@ -63,14 +63,17 @@ export function InsightGovernedFindings() {
   } = useInsightSnapshot();
 
   const clueWindow = metricEvidenceWindow(snapshotWindow || undefined);
-  const ruleDefined = dataReadiness ? dataReadiness.ruleDefined : null;
+  const { ruleDefined, withValue, stale, sampleBelowMinimum, unavailable } = dataReadiness ?? {};
 
   /**
    * ★ 判据是「当窗可判定的规则数」，**不是** `topInsights.length === 0`。
    *   现场 `fresh=2`（USG-016/017 是日批/周批，12h 年龄仍判 FRESH），若按 `fresh === 0`
    *   判定，本提示在最需要它的场景下**根本不出现**（I-29 页面侧自踩过的坑）。
    */
-  const cannotJudgeNow = ruleDefined == null || ruleDefined === 0;
+  let currentEmptyText = '所选时段暂无可确认的异常';
+  if (ruleDefined == null || ruleDefined === 0) {
+    currentEmptyText = withValue === 0 ? '已闭合窗口内暂无可用观测值' : '当前数据不足，暂无法判定';
+  }
   const referenceRows = Array.isArray(historicalReferences) ? historicalReferences : [];
   const lowSampleRows = (coverage || []).filter((row) => row.queryStatus === 'FRESH'
     && row.ruleStatus === 'SAMPLE_BELOW_MINIMUM' && row.value != null && row.sampleSize > 0);
@@ -183,9 +186,10 @@ export function InsightGovernedFindings() {
             </div>
           ) : (
             <div className="ix-muted-empty" data-testid="governed-current-empty">
-                  {cannotJudgeNow
-                    ? '当前数据不足，暂无法判定'
-                    : '所选时段暂无可确认的异常'}
+              {currentEmptyText}
+              {stale > 0 && <span> {stale} 项观测已过期，仅供历史参考</span>}
+              {sampleBelowMinimum > 0 && <span> {sampleBelowMinimum} 项样本未达到规则要求</span>}
+              {unavailable > 0 && <span> {unavailable} 项源查询不可用</span>}
             </div>
           )}
         </section>
