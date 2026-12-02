@@ -316,6 +316,18 @@ CREATE TABLE IF NOT EXISTS alert_rules (
     PRIMARY KEY (id)
 );
 
+-- Pending breach anchors for registered systems (ALRT-EVAL-03).
+CREATE TABLE IF NOT EXISTS alert_rule_system_states (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    rule_id BIGINT NOT NULL,
+    system_key VARCHAR(64) NOT NULL,
+    rule_version INT NOT NULL,
+    breach_started_at TIMESTAMP(9),
+    CONSTRAINT uk_alert_rule_system_state UNIQUE (rule_id, system_key),
+    CONSTRAINT fk_alert_rule_system_state_rule FOREIGN KEY (rule_id)
+        REFERENCES alert_rules(id) ON DELETE CASCADE
+);
+
 -- 8. alert_events — 告警事件记录表
 CREATE TABLE IF NOT EXISTS alert_events (
     id BIGINT AUTO_INCREMENT,
@@ -448,6 +460,8 @@ ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS rule_version INT DEFAULT 1;
 ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS breach_started_at TIMESTAMP;
 ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS source VARCHAR(32) DEFAULT 'CUSTOM';
 ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS catalog_metric_id VARCHAR(32);
+ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS sync_mode VARCHAR(16) NOT NULL DEFAULT 'AUTO';
+ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS catalog_operator_at_lock VARCHAR(16);
 
 ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS notified_channels VARCHAR(128);
 ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS notify_result VARCHAR(64);
@@ -463,6 +477,7 @@ ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS evidence_window_start TIMESTAM
 ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS evidence_window_end TIMESTAMP;
 ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS source_status VARCHAR(32);
 ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS evidence_source VARCHAR(64);
+ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS resolve_reason VARCHAR(64);
 CREATE UNIQUE INDEX IF NOT EXISTS uk_alert_event_fingerprint ON alert_events(fingerprint);
 CREATE INDEX IF NOT EXISTS idx_ae_system_time ON alert_events(system_key, triggered_at);
 

@@ -10,6 +10,7 @@ import { formatMetricValue, normalizeFindingLinks } from '../services/insightAda
 import { formatObservedAge } from './InsightReadinessBar';
 import { InsightFindingActions } from './InsightFindingActions';
 import { sw, openSessionReplay } from '../utils/nav';
+import { metricEvidenceWindow } from '../pages/metric-monitor/metricMonitorModel';
 import { currentBasename } from '../security/permissionModel';
 
 /**
@@ -44,8 +45,10 @@ export function InsightGovernedFindings() {
   const {
     loading,
     error,
+    errorKind,
     notices,
     dataReadiness,
+    coverage,
     topInsights,
     factEvidenceRefs,
     factEvidenceStatus,
@@ -59,6 +62,7 @@ export function InsightGovernedFindings() {
     reload,
   } = useInsightSnapshot();
 
+  const clueWindow = metricEvidenceWindow(snapshotWindow || undefined);
   const ruleDefined = dataReadiness ? dataReadiness.ruleDefined : null;
 
   /**
@@ -68,6 +72,8 @@ export function InsightGovernedFindings() {
    */
   const cannotJudgeNow = ruleDefined == null || ruleDefined === 0;
   const referenceRows = Array.isArray(historicalReferences) ? historicalReferences : [];
+  const lowSampleRows = (coverage || []).filter((row) => row.queryStatus === 'FRESH'
+    && row.ruleStatus === 'SAMPLE_BELOW_MINIMUM' && row.value != null && row.sampleSize > 0);
 
   if (loading) {
     return (
@@ -89,6 +95,7 @@ export function InsightGovernedFindings() {
   }
 
   if (error) {
+    const accessBlocked = errorKind && errorKind !== 'query';
     return (
       <Card
         size="small"
@@ -100,16 +107,9 @@ export function InsightGovernedFindings() {
         <Alert
           type="warning"
           showIcon
-          message="受治理判定未取到数据"
-          description={
-            <span>
-              {error}
-              <div className="ix-note" style={{ marginTop: 6 }}>
-                此为「没拿到数」，不代表「确实没有数」；本区在拿到统一快照前不作任何结论。
-              </div>
-            </span>
-          }
-          action={<a onClick={() => reload()}>重试</a>}
+          message={accessBlocked ? '当前账号或系统范围暂无法读取洞察判定' : '受治理判定未取到数据'}
+          description={accessBlocked ? '请查看上方的洞察快照访问提示。' : `${error}。没拿到数，请重新读取快照。`}
+          action={!accessBlocked && <a onClick={() => reload()}>重试</a>}
         />
       </Card>
     );
@@ -123,9 +123,9 @@ export function InsightGovernedFindings() {
         /* ★ 这里**不能**用 `.ix-footnote`：那个类自带 `border-top` + `padding-top`，
            放进 antd Card 的 `extra` 槽会在标题栏里画出一条多余横线。
            信封信息要的是"等宽小字"，不是"页脚分隔"。 */
-        <span className="ix-mono-note" data-testid="governed-envelope">
+        <details className="ix-mono-note" data-testid="governed-envelope"><summary>快照详情</summary>
           {`快照 ${snapshotId || '—'} · 窗 ${range} · 目录 ${catalogVersion || '—'} · 规则 ${ruleVersion || '—'}`}
-        </span>
+        </details>
       )}
       /* 顶部一条极浅蓝线曾用来标记「这是受治理区」。现在整页都用同一套卡片边框，
          这圈蓝色描边反而让本卡与相邻卡**不同族**，而它并不是不同族的区块。 */
@@ -137,6 +137,35 @@ export function InsightGovernedFindings() {
       data-reference-count={referenceRows.length}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {lowSampleRows.length > 0 && (
+          <section data-testid="governed-low-sample">
+            <SectionTitle color="#ad6800" text="低样本观测线索" />
+            <p>样本未达到规则门禁，仅供排查，不是当前自动结论。</p>
+            {lowSampleRows.map((row) => {
+              const params = new URLSearchParams({ metricId: row.metricId });
+              if (clueWindow) {
+                params.set('evidenceFrom', clueWindow.from);
+                params.set('evidenceTo', clueWindow.to);
+                params.set('evidenceStep', clueWindow.step);
+              }
+              const path = `/catalog?${params}`;
+              const basename = currentBasename();
+              return (
+                <div key={row.metricId}>{row.displayName || row.metricId}（{row.metricId}）：
+                  {formatMetricValue(row.value, row.unit, row.displayUnit)} · 样本 {row.sampleSize}
+                  {row.reason ? ` · ${row.reason}` : ''}{' '}
+                  <a href={`${basename === '/' ? '' : basename}${path}`} onClick={(event) => {
+                    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                    event.preventDefault();
+                    sw(path);
+                  }}>
+                    查看指标
+                  </a>
+                </div>
+              );
+            })}
+          </section>
+        )}
         {/* ① 当前异常 Top5 */}
         <section data-testid="governed-current">
           <SectionTitle

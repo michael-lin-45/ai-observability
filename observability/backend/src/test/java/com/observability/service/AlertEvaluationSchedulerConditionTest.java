@@ -6,6 +6,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -52,6 +53,11 @@ class AlertEvaluationSchedulerConditionTest {
         @Bean
         AlertEngineService alertEngineService() {
             return mock(AlertEngineService.class);
+        }
+
+        @Bean
+        PlatformTransactionManager platformTransactionManager() {
+            return mock(PlatformTransactionManager.class);
         }
 
         @Bean("prometheusRuleEvaluationAdapter")

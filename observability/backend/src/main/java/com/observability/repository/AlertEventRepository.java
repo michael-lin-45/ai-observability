@@ -4,6 +4,8 @@ import com.observability.model.AlertEvent;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -75,6 +77,8 @@ public interface AlertEventRepository extends JpaRepository<AlertEvent, Long> {
      */
     long countByRuleIdAndStatus(Long ruleId, String status);
 
+    boolean existsByRuleIdAndStatusIn(Long ruleId, List<String> statuses);
+
     /**
      * T-B：查询某规则处于给定状态集合中的事件（按触发时间倒序），用于状态机恢复判定
      */
@@ -86,6 +90,26 @@ public interface AlertEventRepository extends JpaRepository<AlertEvent, Long> {
             Long ruleId,
             String systemKey,
             List<String> statuses);
+
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE AlertEvent e SET e.status = 'ACKED' WHERE e.id = :id "
+            + "AND (e.status IS NULL OR UPPER(e.status) <> 'RESOLVED')")
+    int acknowledgeUnresolved(@Param("id") Long id);
+
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE AlertEvent e SET e.status = 'RESOLVED', "
+            + "e.resolvedAt = COALESCE(e.resolvedAt, :resolvedAt), e.resolveReason = :reason "
+            + "WHERE e.id = :id AND (e.status IS NULL OR UPPER(e.status) <> 'RESOLVED')")
+    int resolveUnresolved(@Param("id") Long id, @Param("resolvedAt") Instant resolvedAt,
+                          @Param("reason") AlertEvent.ResolveReason reason);
+
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE AlertEvent e SET e.status = 'RESOLVED', e.resolvedAt = :resolvedAt, "
+            + "e.resolveReason = :reason WHERE e.ruleId = :ruleId AND e.status IN ('FIRING', 'ACKED')")
+    int resolveOpenForRule(@Param("ruleId") Long ruleId, @Param("resolvedAt") Instant resolvedAt,
+                           @Param("reason") AlertEvent.ResolveReason reason);
 
     boolean existsByFingerprint(String fingerprint);
 

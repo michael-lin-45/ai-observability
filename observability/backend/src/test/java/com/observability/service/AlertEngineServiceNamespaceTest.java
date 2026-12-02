@@ -6,12 +6,14 @@ import com.observability.model.AlertRule;
 import com.observability.redis.ObservabilityRedisKeys;
 import com.observability.repository.AlertEventRepository;
 import com.observability.repository.AlertRuleRepository;
+import com.observability.repository.AlertRuleSystemStateRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -45,6 +47,7 @@ class AlertEngineServiceNamespaceTest {
                 .version(1)
                 .build();
         when(rules.findByEnabledTrue()).thenReturn(List.of(rule));
+        when(rules.findEnabledForEvaluation(7L)).thenReturn(Optional.of(rule));
         when(metrics.getLatencyStats("6h")).thenReturn(Map.of("p95", 2000.0));
         when(events.findByRuleIdAndStatusInOrderByTriggeredAtDesc(any(), any())).thenReturn(List.of());
         when(events.existsByFingerprint(any())).thenReturn(false);
@@ -55,7 +58,7 @@ class AlertEngineServiceNamespaceTest {
         MetricThresholdEvaluator evaluator = mock(MetricThresholdEvaluator.class);
         when(evaluator.from(any())).thenReturn(MetricThresholdEvaluator.Target.activeHighBad(800, 1500));
         AlertEngineService engine = new AlertEngineService(
-                rules, events, notifier, redis, metrics,
+                rules, events, mock(AlertRuleSystemStateRepository.class), notifier, redis, metrics,
                 new ObservabilityRedisKeys("workbuddy:obs:v1:blue"),
                 new BackendMetricCatalog(),
                 evaluator);
@@ -89,8 +92,9 @@ class AlertEngineServiceNamespaceTest {
                 .version(1)
                 .build();
         when(rules.findByEnabledTrue()).thenReturn(List.of(rule));
+        when(rules.findEnabledForEvaluation(7L)).thenReturn(Optional.of(rule));
         AlertEngineService engine = new AlertEngineService(
-                rules, events, notifier, redis, metrics,
+                rules, events, mock(AlertRuleSystemStateRepository.class), notifier, redis, metrics,
                 new ObservabilityRedisKeys("workbuddy:obs:v1:blue"),
                 new BackendMetricCatalog(),
                 new MetricThresholdEvaluator());

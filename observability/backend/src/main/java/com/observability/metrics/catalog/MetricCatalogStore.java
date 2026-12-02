@@ -14,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -199,6 +200,13 @@ public class MetricCatalogStore {
                 .orElseThrow(() -> new IllegalStateException("Draft metric catalog version is missing")));
     }
 
+    VersionSnapshot draftVersionForPublication() {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            return snapshot(draftForUpdate());
+        }
+        return draftVersion();
+    }
+
     @Transactional(readOnly = true)
     public List<MetricCatalogDocument> listAll(Long versionId) {
         return entries.findByVersionIdOrderByMetricIdAsc(versionId).stream()
@@ -232,8 +240,7 @@ public class MetricCatalogStore {
     public VersionSnapshot replaceDraft(
             List<MetricCatalogDocument> documents,
             long expectedRevision) {
-        MetricCatalogVersionRecord draft = versions.findByState("DRAFT")
-                .orElseThrow(() -> new IllegalStateException("Draft metric catalog version is missing"));
+        MetricCatalogVersionRecord draft = draftForUpdate();
         if (draft.getRevision() != expectedRevision) {
             throw new CatalogRevisionConflictException(expectedRevision, draft.getRevision());
         }
@@ -265,8 +272,7 @@ public class MetricCatalogStore {
             String changeSummary) {
         MetricCatalogVersionRecord active = versions.findByState("ACTIVE")
                 .orElseThrow(() -> new IllegalStateException("Active metric catalog version is missing"));
-        MetricCatalogVersionRecord draft = versions.findByState("DRAFT")
-                .orElseThrow(() -> new IllegalStateException("Draft metric catalog version is missing"));
+        MetricCatalogVersionRecord draft = draftForUpdate();
         if (draft.getRevision() != expectedRevision) {
             throw new CatalogRevisionConflictException(expectedRevision, draft.getRevision());
         }
@@ -289,6 +295,11 @@ public class MetricCatalogStore {
                 draft.getSourceSha256(), draft.getId(), documents, now);
         saveEntries(nextDraft.getId(), documents);
         return new PublishStoreResult(snapshot(draft), snapshot(nextDraft), documents);
+    }
+
+    private MetricCatalogVersionRecord draftForUpdate() {
+        return versions.findDraftForUpdate()
+                .orElseThrow(() -> new IllegalStateException("Draft metric catalog version is missing"));
     }
 
     public String contentSha256(List<MetricCatalogDocument> documents) {

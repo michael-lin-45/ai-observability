@@ -30,7 +30,7 @@ function completeResults(metricIds, payload, query, systemKey) {
   ]));
 }
 
-export default function useMetricMonitorData(rangeKey) {
+export default function useMetricMonitorData(rangeKey, fixedWindow = null) {
   const {
     ready, mode, systemKey, scopeGeneration, validateScope, expectedSystems, scope, isCurrent,
   } = useScopedQuery();
@@ -45,7 +45,7 @@ export default function useMetricMonitorData(rangeKey) {
   const [error, setError] = useState(null);
   const [refreshToken, setRefreshToken] = useState(0);
   const batchAbortRef = useRef(null);
-  const queryKey = `${scopeGeneration}:${rangeKey}`;
+  const queryKey = `${scopeGeneration}:${fixedWindow ? `${fixedWindow.from}/${fixedWindow.to}/${fixedWindow.step}` : rangeKey}`;
   const visibleBatch = ready && batch?.queryKey === queryKey ? batch : null;
 
   const refresh = useCallback(() => setRefreshToken((token) => token + 1), []);
@@ -89,7 +89,7 @@ export default function useMetricMonitorData(rangeKey) {
     batchAbortRef.current?.abort();
     const controller = new AbortController();
     batchAbortRef.current = controller;
-    const query = rangeToQuery(rangeKey, new Date());
+    const query = fixedWindow ?? rangeToQuery(rangeKey, new Date());
     setBatch(previous => previous?.queryKey === queryKey ? previous : null);
     setLoading(true);
     setError(null);
@@ -131,7 +131,7 @@ export default function useMetricMonitorData(rangeKey) {
       });
     return () => { controller.abort(); };
     // scopeGeneration 进依赖：generation 变化强制重取；scope 只取 refreshScope（稳定）。
-  }, [catalogLoaded, catalogState.metrics, rangeKey, queryKey, refreshToken, ready, mode, systemKey, scopeGeneration, validateScope, expectedSystems, scope.refreshScope, isCurrent]);
+  }, [catalogLoaded, catalogState.metrics, rangeKey, fixedWindow, queryKey, refreshToken, ready, mode, systemKey, scopeGeneration, validateScope, expectedSystems, scope.refreshScope, isCurrent]);
 
   useGlobalRefresh(refresh);
 

@@ -207,7 +207,8 @@ public final class RecordingRuleDerivedQuery {
         LinkedHashMap<String, String> successTags = new LinkedHashMap<>(baseTags);
         successTags.put("result", "success");
         MetricQueryResult success = sources.apply(sourceQuery(target, "AGT-016", successTags));
-        MetricQueryResult total = sources.apply(sourceQuery(target, "AGT-016", baseTags));
+        MetricQueryResult total = sources.apply(
+                rawSourceQuery(target, Wave5RawLifecycleProjection.RAW_SKILL_STARTED_ID, baseTags));
         List<MetricQueryResult> witnesses = new ArrayList<>();
         if (isUsable(total)) {
             for (String failureResult : List.of("error", "timeout", "failed", "cancelled")) {

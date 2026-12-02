@@ -71,7 +71,7 @@ export default function InsightSliceReadiness({
       <div className="ix-stats">
         <Chip label={phrase('切片')} value={num(c.slice)} hint={phrase('本 Tab 规则覆盖的目录项')} />
         <Chip label={phrase('可判定口径')} value={num(c.governed)} hint={phrase('有判定规则、可产出结论的项')} />
-        <Chip label={phrase('有值')} value={num(c.withValue)} hint={phrase('当窗拿到数（0 也算有值）')} tone="ok" />
+        <Chip label={phrase('有值')} value={num(c.withValue)} hint={phrase('当窗拿到数（0 也算有值）')} />
         <Chip label={phrase('观察项')} value={num(c.observationOnly)} hint={phrase('目录未定义阈值，只呈现不判定')} />
         <Chip
           label={phrase('缺口')}
@@ -124,10 +124,11 @@ export default function InsightSliceReadiness({
       {children}
 
       {/* ── 信封：同窗同版本的凭据，小字不抢视线 ── */}
-      <div className="ix-footnote" data-testid={`${testIdPrefix}-envelope`}>
+      <details className="ix-footnote" data-testid={`${testIdPrefix}-envelope`}>
+        <summary>{phrase('快照详情')}</summary>
         {snapshot?.snapshotId || '—'} · {phrase('窗')} {snapshot?.range || '—'} · {phrase('目录')}{' '}
         {snapshot?.catalogVersion || '—'} · {phrase('规则')} {snapshot?.ruleVersion || '—'}
-      </div>
+      </details>
     </div>
   );
 }

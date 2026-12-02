@@ -62,6 +62,7 @@ export function InsightSnapshotProvider({ children, range: rangeProp }) {
           status: 'error',
           snapshot: null,
           notices: [],
+          errorKind: mode === 'none' || mode === 'selection-required' ? 'scope' : 'scope-pending',
           error: mode === 'none'
             ? '尚未获系统授权，洞察数据查询已停用。'
             : mode === 'selection-required'
@@ -78,6 +79,7 @@ export function InsightSnapshotProvider({ children, range: rangeProp }) {
         ...prev,
         status: prev.snapshot ? 'refreshing' : 'loading',
         error: null,
+        errorKind: null,
       }));
       try {
         const scopeParams = { range, ...(systemKey ? { systemKey } : {}), signal: controller.signal };
@@ -103,10 +105,17 @@ export function InsightSnapshotProvider({ children, range: rangeProp }) {
         if (seq !== requestSeq.current || controller.signal.aborted || !isCurrent(scopeGeneration)) {
           return; // abort 产生的取消不是业务失败
         }
+        const status = err?.response?.status;
+        const code = err?.response?.data?.code;
+        let errorKind = 'query';
+        if (status === 401 || code === 401) errorKind = 'unauthenticated';
+        else if (status === 403 || code === 403) errorKind = 'forbidden';
+        else if (err?.code === 'OBS_SCOPE_MISMATCH') errorKind = 'scope';
         setState({
           status: 'error',
           snapshot: null,
           notices: [],
+          errorKind,
           error: err?.message || '统一快照加载失败',
         });
       }
@@ -135,6 +144,7 @@ export function InsightSnapshotProvider({ children, range: rangeProp }) {
       /** LOADING / REFRESHING 期间都为 true；只读挂点须据此挂 `data-loading`（I-16） */
       loading: state.status === 'loading' || state.status === 'refreshing',
       error: state.error,
+      errorKind: state.errorKind ?? null,
       notices,
       snapshotId: snapshot?.snapshotId ?? null,
       catalogVersion: snapshot?.catalogVersion ?? null,

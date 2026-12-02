@@ -12,6 +12,7 @@ import java.util.regex.Pattern;
  */
 public final class Wave5RawLifecycleProjection {
 
+    public static final String RAW_SKILL_STARTED_ID = "__raw_skill_started";
     public static final String RAW_SKILL_LOAD_FAILED_ID = "__raw_skill_load_failed";
     public static final String RAW_SKILL_LOAD_ATTEMPT_ID = "__raw_skill_load_attempt";
     public static final String RAW_INTENT_ROUTING_ID = "__raw_intent_routing";
@@ -19,6 +20,7 @@ public final class Wave5RawLifecycleProjection {
     public static final String RAW_BUSINESS_RETRIEVAL_ID = "__raw_business_retrieval";
     public static final String RAW_BUSINESS_RETRIEVAL_EMPTY_ID = "__raw_business_retrieval_empty";
 
+    public static final String RAW_SKILL_STARTED_NAME = "ai.skill.execution.started.total";
     public static final String RAW_SKILL_LOAD_FAILED_NAME = "ai.skill.load.failed.total";
     public static final String RAW_SKILL_LOAD_ATTEMPT_NAME = "ai.skill.load.attempt.total";
     public static final String RAW_INTENT_ROUTING_NAME = "ai.intent.routing.total";
@@ -36,6 +38,7 @@ public final class Wave5RawLifecycleProjection {
             "success", "error", "client_error", "timeout", "rejected", "fallback", "cancelled");
 
     private static final Set<String> INTERNAL_METRIC_IDS = Set.of(
+            RAW_SKILL_STARTED_ID,
             RAW_SKILL_LOAD_FAILED_ID,
             RAW_SKILL_LOAD_ATTEMPT_ID,
             RAW_INTENT_ROUTING_ID,
@@ -44,6 +47,7 @@ public final class Wave5RawLifecycleProjection {
             RAW_BUSINESS_RETRIEVAL_EMPTY_ID);
 
     private static final Map<String, Set<String>> ALLOWED_TAGS_BY_NAME = Map.of(
+            RAW_SKILL_STARTED_NAME, Set.of("skill_name"),
             RAW_SKILL_LOAD_FAILED_NAME, Set.of("skill_name", "error_type"),
             RAW_SKILL_LOAD_ATTEMPT_NAME, Set.of("skill_name", "result", "error_type"),
             RAW_INTENT_ROUTING_NAME, Set.of(
@@ -75,6 +79,7 @@ public final class Wave5RawLifecycleProjection {
             return null;
         }
         return switch (metricName) {
+            case RAW_SKILL_STARTED_NAME -> RAW_SKILL_STARTED_ID;
             case RAW_SKILL_LOAD_FAILED_NAME -> RAW_SKILL_LOAD_FAILED_ID;
             case RAW_SKILL_LOAD_ATTEMPT_NAME -> RAW_SKILL_LOAD_ATTEMPT_ID;
             case RAW_INTENT_ROUTING_NAME -> RAW_INTENT_ROUTING_ID;
@@ -90,6 +95,7 @@ public final class Wave5RawLifecycleProjection {
             return null;
         }
         return switch (metricId) {
+            case RAW_SKILL_STARTED_ID -> RAW_SKILL_STARTED_NAME;
             case RAW_SKILL_LOAD_FAILED_ID -> RAW_SKILL_LOAD_FAILED_NAME;
             case RAW_SKILL_LOAD_ATTEMPT_ID -> RAW_SKILL_LOAD_ATTEMPT_NAME;
             case RAW_INTENT_ROUTING_ID -> RAW_INTENT_ROUTING_NAME;

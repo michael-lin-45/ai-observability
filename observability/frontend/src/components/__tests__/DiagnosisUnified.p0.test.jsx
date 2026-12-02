@@ -162,6 +162,7 @@ test('AIINS-P0-07 数据源全空时不得标「实时」，且已移除的四�
 
   // 诚实性契约落到替代者身上：加载结束后必须如实给出「已就绪数」而不是任何伪装
   const meta = screen.getByTestId('diagnosis-summary-meta');
+  expect(meta.closest('details')).not.toHaveAttribute('open');
   expect(meta.getAttribute('data-loading')).toBe('0');
   expect(meta.getAttribute('data-ready-sources')).toBe('0');
 });

@@ -456,9 +456,12 @@ function optionalNumber(value) {
 /** 一句话说明「本窗拿到的是什么」——页面必须能区分「有值 / 等待 / 没拿到 / 无点」。 */
 export function describeMetricState(row) {
   if (!row) return '—';
-  if (row.isWaiting) return '等外部源';
+  if (row.queryStatus === 'WAITING_SOURCE') return '等待来源';
+  if (row.queryStatus === 'WAITING_EXTERNAL') return '等待外部依赖';
+  if (row.isWaiting) return '等待接入';
   if (row.queryStatus === 'UNAVAILABLE') return '没拿到数';
   if (row.queryStatus === 'NO_DATA') return '当窗无观测点';
+  if (row.queryStatus === 'STALE') return row.hasValue ? '历史参考' : '过期（无值）';
   if (row.hasValue) return '有值';
   // 兜底：查询有状态但没值 ⇒ 仍是「没拿到数」，绝不能因为 `Number(null) === 0` 而显示成 0
   return '没拿到数';

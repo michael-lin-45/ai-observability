@@ -67,6 +67,7 @@ export const additionalPhrases = {
   '模型平均耗时': 'Mean model latency',
   '总 Token 用量': 'Total token usage',
   '各环节按独立样本统计': 'Each stage uses its own sample',
+  "更多": "More",
   "Trace 概览": "Trace overview",
   "当前图运行": "Selected graph run",
   "Trace 时长来源：业务包络": "Trace duration source: business envelope",

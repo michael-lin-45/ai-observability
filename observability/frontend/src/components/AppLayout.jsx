@@ -150,6 +150,7 @@ function AppLayout() {
   const auth = useAuth();
   const scope = useSystemScope();
   const location = useLocation();
+  const insightHeader = location.pathname === '/insight';
   const navigate = useNavigate();
   const screens = useBreakpoint();
   const compactSidebar = screens.lg === false;
@@ -254,12 +255,12 @@ function AppLayout() {
             >
               {phrase(routeMeta.title)}
             </Title>
-            {!narrowHeader && (
+            {!narrowHeader && !insightHeader && (
               <span style={{ color: 'rgba(255,255,255,.55)', fontSize: 11 }}>{phrase(routeMeta.subtitle)}</span>
             )}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            {!narrowHeader && <HealthBadge />}
+            {!narrowHeader && !insightHeader && <HealthBadge />}
             {/* L8：系统范围选择器（登录主体存在时呈现；窄屏也保留核心范围控制） */}
             {auth.user && <SystemScopeSelector />}
             {!narrowHeader && (
@@ -284,7 +285,7 @@ function AppLayout() {
               size="small"
               popupMatchSelectWidth={false}
             />
-            {auth.user && (
+            {auth.user && !insightHeader && (
               <>
                 <span style={{ color: 'rgba(255,255,255,.82)', fontSize: 12 }}>
                   {auth.user.displayName || auth.user.username}
@@ -292,6 +293,16 @@ function AppLayout() {
                 <Button size="small" onClick={() => navigate('/change-password')}>{phrase('修改密码')}</Button>
                 <Button size="small" aria-label={phrase('退出')} onClick={() => { void auth.logout(); }}>{phrase('退出')}</Button>
               </>
+            )}
+            {auth.user && insightHeader && (
+              <details style={{ position: 'relative', color: '#fff' }} data-testid="insight-account-menu">
+                <summary style={{ cursor: 'pointer', whiteSpace: 'nowrap' }}>{auth.user.displayName || auth.user.username}</summary>
+                <div style={{ position: 'absolute', right: 0, top: '100%', zIndex: 100, background: '#fff', padding: 12, display: 'grid', gap: 8, minWidth: 150, boxShadow: '0 4px 12px #0003' }}>
+                  <HealthBadge />
+                  <Button size="small" onClick={() => navigate('/change-password')}>{phrase('修改密码')}</Button>
+                  <Button size="small" aria-label={phrase('退出')} onClick={() => { void auth.logout(); }}>{phrase('退出')}</Button>
+                </div>
+              </details>
             )}
             <Button
               icon={<ReloadOutlined spin={refreshing} />}

@@ -24,6 +24,9 @@ match_rules:
   - source_name: ai.skill.load.failed.total
     match: exact
     metric_id: __raw_skill_load_failed
+  - source_name: ai.skill.execution.started.total
+    match: exact
+    metric_id: __raw_skill_started
   - source_name: ai.skill.load.attempt.total
     match: exact
     metric_id: __raw_skill_load_attempt

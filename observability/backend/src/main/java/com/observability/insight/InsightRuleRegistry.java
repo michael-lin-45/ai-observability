@@ -176,6 +176,17 @@ public class InsightRuleRegistry {
                         "业务运营/交易系统"),
 
                 // ---------------- 仅观测规则：目录无阈值，只做「已扫描」 ----------------
+                // Wave-5: expose governed values without inventing threshold judgments.
+                InsightRule.observed("RULE-AGT-016-OBS", "AGT-016", List.of(EXTERNAL_CALL), "Skill 调用", "Agent平台"),
+                InsightRule.observed("RULE-AGT-017-OBS", "AGT-017", List.of(EXTERNAL_CALL), "Skill 耗时", "Agent平台"),
+                InsightRule.observed("RULE-AGT-018-OBS", "AGT-018", List.of(EXTERNAL_CALL), "Skill 成功率", "Agent平台"),
+                InsightRule.observed("RULE-AGT-019-OBS", "AGT-019", List.of(EXTERNAL_CALL), "Skill 加载失败率", "Agent平台"),
+                InsightRule.observed("RULE-AGT-020-OBS", "AGT-020", List.of(EXTERNAL_CALL), "工具调用", "Agent平台"),
+                InsightRule.observed("RULE-REL-003-OBS", "REL-003", List.of(AGENT_PERF, EXTERNAL_CALL), "请求成功率", "平台工程"),
+                InsightRule.observed("RULE-REL-006-OBS", "REL-006", List.of(AGENT_PERF, EXTERNAL_CALL), "业务结局", "平台工程"),
+                InsightRule.observed("RULE-REL-015-OBS", "REL-015", List.of(EXTERNAL_CALL), "依赖耗时", "平台工程"),
+                InsightRule.observed("RULE-QLT-024-OBS", "QLT-024", List.of(ACCURACY), "意图路由线索", "模型质量"),
+                InsightRule.observed("RULE-BUS-019-OBS", "BUS-019", List.of(EXTERNAL_CALL, ACCURACY), "检索质量", "模型质量/知识工程"),
                 InsightRule.observed("RULE-RUN-002-OBS", "RUN-002", List.of(AGENT_PERF),
                         "时延", "平台工程/模型平台"),
                 InsightRule.observed("RULE-RUN-005-OBS", "RUN-005", List.of(AGENT_PERF),
