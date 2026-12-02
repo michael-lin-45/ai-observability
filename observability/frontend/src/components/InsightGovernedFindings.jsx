@@ -171,11 +171,11 @@ export function InsightGovernedFindings() {
           </section>
         )}
         {/* ① 当前异常 Top5 */}
-        <section className="ix-priority" data-testid="governed-current">
-          <SectionTitle
+        <section className={topInsights.length ? 'ix-priority' : 'ix-priority ix-priority--empty'} data-testid="governed-current">
+          {topInsights.length > 0 && <SectionTitle
             color="#722ed1"
             text={phrase('优先行动建议 TOP5')}
-          />
+          />}
           {topInsights.length > 0 ? (
             <div
               style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
@@ -186,7 +186,7 @@ export function InsightGovernedFindings() {
               ))}
             </div>
           ) : (
-            <div className="ix-muted-empty" data-testid="governed-current-empty">
+            <div data-testid="governed-current-empty">
               {currentEmptyText}
               {stale > 0 && <span> {stale} 项观测已过期，仅供历史参考</span>}
               {sampleBelowMinimum > 0 && <span> {sampleBelowMinimum} 项样本未达到规则要求</span>}

@@ -31,7 +31,7 @@ export default function InsightLatencyPanels({ observations, dimension, performa
   const rowKey = (row) => JSON.stringify([row.metricId, row.system, row.scope]);
   return (
     <div className="ix-comparison" data-testid="perf-latency-panels">
-      <Panel title="TTFT 延迟分布">
+      <Panel title="TTFT 延迟分布" extra={<span className="ix-period-tag">{phrase('最近指标观测')}</span>}>
         {percentiles.length ? <div className="ix-latency-bars">
           {percentiles.map(row => <div key={rowKey(row)} className="ix-latency-group">
             <div className="ix-latency-source">{source(row)}
@@ -47,7 +47,7 @@ export default function InsightLatencyPanels({ observations, dimension, performa
           </div>)}
         </div> : <div className="ix-muted-empty">{phrase('所选时段暂无 TTFT 数据')}</div>}
       </Panel>
-      <Panel title="TTFT 与 TPOT">
+      <Panel title="TTFT 与 TPOT" extra={<span className="ix-period-tag">{phrase('所选时段 · 流式调用')}</span>}>
         <Table className="ix-table" columns={localizeColumns(pairedColumns)} dataSource={paired}
           rowKey={dimension === 'agent' ? 'agent' : 'model'}
           size="small" pagination={paired.length > 10 ? { pageSize: 10 } : false} scroll={{ x: 440 }}

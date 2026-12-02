@@ -13,7 +13,6 @@ import InsightSliceReadiness from '../components/InsightSliceReadiness';
 import InsightReferenceSection from '../components/InsightReferenceSection';
 import InsightSliceTable, { sliceColumns } from '../components/InsightSliceTable';
 import { InsightSliceKpiCard, InsightWaitingCard } from '../components/InsightSliceCard';
-import { Panel } from '../components/insightPresentation';
 import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import { useI18n } from '../i18n/I18nProvider';
 import { phrase } from '../i18n/phrases';
@@ -36,7 +35,7 @@ import { phrase } from '../i18n/phrases';
  * ★ 分来源呈现（设计 §5.1）：外部服务（REL-016/005/018）、RAG 链路（RUN-006/007/008）、
  *   检索质量（QLT-011）三组**各自成组**，不把「请求数」与「耗时」拼进同一分母。
  */
-function ExternalCallTab() {
+function ExternalCallTab({ callType, onCallTypeChange, onOpenFailure, onCallsReady } = {}) {
   useI18n();
   const { hasPermission } = useAuth();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
@@ -197,7 +196,7 @@ function ExternalCallTab() {
             不再逐块手写 `marginBottom: 16` —— 漏一处就会出现「有的挤、有的空」。 */}
         <div className="ix-stack">
           {/* ── ② 关键量：逐项标量纲，不拼同一分母 ── */}
-          {displayedKpis.length > 0 && <div data-testid="external-kpis" className="ix-kpis">
+          {displayedKpis.length > 0 && <div data-testid="external-kpis" className="ix-kpis ix-kpis--compact">
             {displayedKpis.map((kpi) => (
               <InsightSliceKpiCard
                 key={kpi.metricId}
@@ -209,12 +208,13 @@ function ExternalCallTab() {
             ))}
           </div>}
 
-          <InsightCallLedger rows={slice?.observations?.calls}
+          <InsightCallLedger rows={slice?.observations?.calls} callType={callType} onCallTypeChange={onCallTypeChange}
+            onOpenFailure={onOpenFailure} onCallsReady={onCallsReady}
             failureTraces={hasPermission('OBS_TRACE_READ') ? slice?.observations?.failureTraces : undefined} />
           {/* ── ③ 分来源明细：外部服务 / RAG 链路 / 检索质量各自成组 ── */}
           {groups.filter(group => diagnostics || (group.key === 'service' && group.rows.some(row => row.hasValue))).map((group) => (
-            <Panel key={group.key} title={group.title} dense>
-              {/* 分组的「口径规矩」是伴生说明，不是标题 —— 下沉到卡体首行（§10.7.1 #2） */}
+            <details key={group.key} className="ix-card ix-detail-disclosure" open={diagnostics || undefined}>
+              <summary>{phrase(group.title)}{!diagnostics && ` · ${phrase('指标明细')}`}</summary>
               <div className="ix-stack ix-stack--tight">
                 {diagnostics && <div className="ix-note">{phrase(group.note)}</div>}
                 <InsightSliceTable
@@ -224,7 +224,7 @@ function ExternalCallTab() {
                   emptyText="本窗无该来源的可显示行"
                 />
               </div>
-            </Panel>
+            </details>
           ))}
 
           <InsightRagPanel observations={slice?.observations?.rag} calls={slice?.observations?.calls} />

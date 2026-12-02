@@ -250,16 +250,6 @@ function SatisfactionTab() {
         />
       )}
 
-      {allStale && !error && (
-        <Alert
-          data-testid="satisfaction-stale-banner"
-          type="warning"
-          showIcon
-          message={phrase(diagnostics ? '本窗全部满意度指标均已超出新鲜度 SLA，仅作历史参考' : '该时段仅有历史数据')}
-          description={diagnostics ? phrase('下列数字不是当前时刻的反馈情况，不得据此判定用户满意度趋势。') : undefined}
-        />
-      )}
-
       <InsightSliceReadiness
         testIdPrefix="satisfaction"
         counts={readiness}
@@ -279,7 +269,8 @@ function SatisfactionTab() {
             三个分区各自的卡头由 antd Card（min-height 44px）换成 `Panel`（9px 内距）。 */}
         <div className="ix-stack">
           {/* ── ① 会话级评价（另一来源 · 固定 7 天 · 与回答级反馈使用独立分母） ── */}
-          <Panel title={diagnostics ? "会话级评价（会话评分 · 固定近 7 天，不随顶栏周期）" : "会话评价 · 近 7 天"}>
+          <Panel title={diagnostics ? "会话级评价（会话评分 · 固定近 7 天，不随顶栏周期）" : "会话评价"}
+            extra={!diagnostics && <span className="ix-period-tag">{phrase('固定近 7 天')}</span>}>
             <div className="ix-stack ix-stack--tight">
               {sessionState.error && (
                 <Alert
@@ -324,7 +315,7 @@ function SatisfactionTab() {
                   <SessionCoverageChart rows={dailyCoverage} />
                 </div>}
               </div>
-              <div className="ix-bars">
+              {(diagnostics || ratedTotal > 0) ? <div className="ix-bars">
                 <SatisfactionStat
                   count={distribution.satisfied ?? null}
                   share={shareOf('satisfied')}
@@ -343,7 +334,9 @@ function SatisfactionTab() {
                   label="不满意"
                   color={ratingColors.unsatisfied}
                 />
-              </div>
+              </div> : !sessionState.loading && !sessionState.error && (
+                <p className="ix-inline-status">{phrase('暂无已评样本')}</p>
+              )}
 
               {diagnostics && <div className="ix-note">
                 {phrase('会话评分的分母是「已评会话」，与上方回答级反馈的样本不是同一批：两处的比率不得互相代入。')}
@@ -357,8 +350,14 @@ function SatisfactionTab() {
           </Panel>
 
           {/* ── ② 回答级反馈（受治理 · 当窗） ── */}
-          <Panel title={diagnostics ? "回答级反馈（受治理指标 · 与页头同窗）" : "回答反馈与转人工"}>
+          <Panel title={diagnostics ? "回答级反馈（受治理指标 · 与页头同窗）" : "回答反馈与转人工"}
+            extra={!diagnostics && <span className="ix-period-tag">{phrase('所选时段')}</span>}>
             <div className="ix-stack ix-stack--tight">
+              {allStale && !error && <Alert
+                data-testid="satisfaction-stale-banner" type="warning" showIcon
+                message={phrase(diagnostics ? '本窗全部满意度指标均已超出新鲜度 SLA，仅作历史参考' : '回答反馈与转人工仅有历史观测')}
+                description={diagnostics ? phrase('下列数字不是当前时刻的反馈情况，不得据此判定用户满意度趋势。') : undefined}
+              />}
               <div data-testid="satisfaction-kpis" className="ix-kpis">
                 {displayKpis.map((kpi) => (
                   <InsightSliceKpiCard
@@ -459,7 +458,7 @@ const FEEDBACK_LABEL = {
   'QLT-021': '回答级 · 点赞',
   'QLT-022': '回答级 · 点踩',
   'QLT-023': '回答级 · 覆盖率',
-  'BUS-001': '会话级 · 转人工',
+  'BUS-001': '请求级 · 转人工',
 };
 
 function metricOf(metrics, metricId) {

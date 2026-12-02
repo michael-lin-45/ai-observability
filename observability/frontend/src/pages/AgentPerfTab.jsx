@@ -227,7 +227,7 @@ function AgentPerfTab() {
           {/* ── ② KPI（逐项标量纲，不拼同一分母） ── */}
           {displayedKpis.length > 0 && <section aria-label={phrase('全链路运行概览')}>
             <h3 className="ix-perf-overview-title">{phrase('全链路运行概览')}</h3>
-            <div data-testid="perf-kpis" className="ix-kpis">
+            <div data-testid="perf-kpis" className="ix-kpis ix-kpis--compact">
             {displayedKpis.map((kpi) => (
               <InsightSliceKpiCard
                 key={kpi.metricId}

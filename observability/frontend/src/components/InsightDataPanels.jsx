@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Table from 'antd/es/table';
 import Dropdown from 'antd/es/dropdown';
 import EChart from './charts/EChart';
@@ -22,6 +22,7 @@ function dataTableProps(rows, rowKey) {
 
 export function InsightTrend({ title, observations, labels, unit, testId, window, scopeLabel, plotSinglePoint = false }) {
   const [selected, setSelected] = useState(null);
+  const [focusSamples, setFocusSamples] = useState(false);
   const available = observations?.filter(series => labels[series.metricId] && series.points?.length > 0) || [];
   if (!available.length) return null;
   const keys = [...new Set(available.map(row => row.metricId))];
@@ -35,8 +36,9 @@ export function InsightTrend({ title, observations, labels, unit, testId, window
   const from = Date.parse(window?.from);
   const to = Date.parse(window?.to);
   const scoped = Number.isFinite(from) && Number.isFinite(to) && from < to;
-  const rangeStart = scoped ? from : firstPoint;
-  const rangeEnd = scoped ? to : lastPoint;
+  const canFocus = scoped && lastPoint > firstPoint && lastPoint - firstPoint < to - from;
+  const rangeStart = scoped && !(canFocus && focusSamples) ? from : firstPoint;
+  const rangeEnd = scoped && !(canFocus && focusSamples) ? to : lastPoint;
   const chart = {
     color: palette,
     animation: false,
@@ -68,10 +70,14 @@ export function InsightTrend({ title, observations, labels, unit, testId, window
     }),
   };
   return (
-    <Panel title={title} testId={testId} extra={keys.length > 1 && <select className="ix-select"
-      aria-label={phrase('选择指标')} value={active} onChange={event => setSelected(event.target.value)}>
-      {keys.map(metric => <option key={metric} value={metric}>{phrase(labels[metric])}</option>)}
-    </select>}>
+    <Panel title={title} testId={testId} extra={(keys.length > 1 || canFocus) && <span className="ix-chart-controls">
+      {canFocus && <button type="button" className="ix-action-link" aria-pressed={focusSamples}
+        onClick={() => setFocusSamples(value => !value)}>{phrase('聚焦有采样区间')}</button>}
+      {keys.length > 1 && <select className="ix-select"
+        aria-label={phrase('选择指标')} value={active} onChange={event => setSelected(event.target.value)}>
+        {keys.map(metric => <option key={metric} value={metric}>{phrase(labels[metric])}</option>)}
+      </select>}
+    </span>}>
       {singleObservation && !plotSinglePoint ? (
         <div className="ix-observations">
           {selectedSeries.map((series, index) => {
@@ -109,10 +115,19 @@ export function InsightIntentUsage({ rows }) {
   </Panel>;
 }
 
-export function InsightCallLedger({ rows, failureTraces = [] }) {
-  const [selected, setSelected] = useState('all');
-  if (!Array.isArray(rows)) return null;
-  const kinds = ['all', 'RAG', 'TOOL', 'SKILL', 'MCP'];
+const callKinds = ['all', 'RAG', 'TOOL', 'SKILL', 'MCP'];
+
+export function InsightCallLedger({ rows, failureTraces = [], callType, onCallTypeChange, onOpenFailure, onCallsReady }) {
+  const [localType, setLocalType] = useState('all');
+  const menuOrigin = useRef(null);
+  const hasRows = Array.isArray(rows);
+  useEffect(() => {
+    if (!hasRows || !onCallsReady) return undefined;
+    const frame = window.requestAnimationFrame(onCallsReady);
+    return () => window.cancelAnimationFrame(frame);
+  }, [hasRows, onCallsReady]);
+  if (!hasRows) return null;
+  const selected = onCallTypeChange ? (callKinds.includes(callType) ? callType : 'all') : localType;
   const displayed = selected === 'all' ? rows : rows.filter(row => row.kind === selected);
   const identity = row => JSON.stringify([row.system, row.kind, row.name]);
   const traceIdsByCall = new Map(failureTraces.map(row => [identity(row), row.traceIds]));
@@ -124,9 +139,14 @@ export function InsightCallLedger({ rows, failureTraces = [] }) {
     { title: '已记录失败', key: 'failures', align: 'right', render: (_, row) => {
       const traceIds = traceIdsByCall.get(identity(row));
       if (!traceIds?.length) return row.outcomes ? row.failed : '—';
-      return <Dropdown trigger={['click']} menu={{
+      return <Dropdown trigger={['click']} onOpenChange={open => {
+        if (open) menuOrigin.current = window.scrollY;
+      }} menu={{
         items: traceIds.map(id => ({ key: id, label: `Trace ${id.slice(0, 12)}…` })),
-        onClick: ({ key }) => openTraceDetail(key, { sourceSystemKey: row.system }),
+        onClick: ({ key }) => {
+          onOpenFailure?.(menuOrigin.current ?? window.scrollY);
+          openTraceDetail(key, { sourceSystemKey: row.system });
+        },
       }}>
         <button className="ix-action-link" type="button">
           {phrase('查看 {0} 次失败', [formatMetricValue(row.failed)])}
@@ -140,8 +160,8 @@ export function InsightCallLedger({ rows, failureTraces = [] }) {
     <span className="ix-chart-note">{phrase('已记录调用 {0} 次', [formatMetricValue(count)])}</span>
   }>
     <div className="ix-segments" role="group" aria-label={phrase('调用类型')}>
-      {kinds.map(kind => <button key={kind} type="button" aria-pressed={selected === kind}
-        onClick={() => setSelected(kind)}>{kind === 'all' ? phrase('全部') : kind}</button>)}
+      {callKinds.map(kind => <button key={kind} type="button" aria-pressed={selected === kind}
+        onClick={() => (onCallTypeChange || setLocalType)(kind)}>{kind === 'all' ? phrase('全部') : kind}</button>)}
     </div>
     <Table {...dataTableProps(displayed, identity)}
       columns={localizeColumns(columns)} scroll={{ x: 700 }}
@@ -173,8 +193,8 @@ function FunnelStageChart({ rows, base, selectedStage, selectStage, label, testI
     tooltip: { trigger: 'item', renderMode: 'richText', valueFormatter: value => formatMetricValue(value) },
     series: [{ type: 'funnel', min: 0, max: base, minSize: 0, maxSize: '100%', sort: 'none',
       left: '5%', width: '64%', top: 16, bottom: 16, gap: 3,
-      label: { position: 'right', color: '#262626', fontSize: 11, width: 100, overflow: 'truncate',
-        formatter: item => item.value > 0 ? item.name : '' },
+      label: { position: 'right', color: '#262626', fontSize: 11, width: 120, overflow: 'truncate',
+        formatter: item => item.value > 0 ? `${item.name} · ${formatMetricValue(item.value)}` : '' },
       labelLine: { show: true, length: 8, length2: 8 },
       emphasis: { itemStyle: { shadowBlur: 12, shadowColor: '#21488655' } },
       data: rows.map(row => ({ id: row.key, name: phrase(row.name), value: row.count,
@@ -206,7 +226,7 @@ function StageDropChart({ rows, selectedStage, selectStage, title = '分阶段�
       axisLabel: { interval: 0, hideOverlap: true, fontSize: 11 } },
     yAxis: { type: 'value', min: 0, max: maximum === 0 ? 100 : undefined, axisLabel: { formatter: '{value}%' },
       splitLine: { lineStyle: { color: '#e7ebf1' } } },
-    series: [{ type: 'bar', name: phrase('较上阶段减少'), barMaxWidth: 36,
+    series: [{ type: 'bar', name: phrase(title), barMaxWidth: 36,
       label: { show: true, position: 'top', color: '#344054', formatter: item => percent(item.value) },
       data: stages.map((stage, index) => ({ id: stage.key, value: stage.value, itemStyle: {
         color: stage.value > 0 && stage.value === maximum ? '#ff4d4f' : ['#52c41a', '#faad14', '#13c2c2'][index],
@@ -252,11 +272,14 @@ export function InsightWealthPurchaseFunnel({ counts, diagnostics }) {
   ];
   return <div className="ix-stack" data-testid="insight-wealth-purchase">
     <div className="ix-report-grid">
-      <Panel title="理财购买漏斗">
+      <Panel title="理财购买漏斗" extra={<span className="ix-chart-note">{phrase('按关联曝光统计')}</span>}>
         <FunnelStageChart rows={rows} base={base} selectedStage={selectedStage} selectStage={selectStage}
           label="理财购买漏斗" testId="insight-purchase-funnel-chart" />
+        <div className="ix-funnel-pending"><span>{phrase('实际成交')}</span>
+          <span className="ix-purchase-waiting">{phrase('等待交易系统回传')}</span>
+        </div>
       </Panel>
-      <StageDropChart rows={rows} selectedStage={selectedStage} selectStage={selectStage} />
+      <StageDropChart rows={rows} selectedStage={selectedStage} selectStage={selectStage} title="未进入下一阶段" />
     </div>
     <Panel title="漏斗明细">
       <Table {...dataTableProps([...rows, settlement], 'key')} columns={localizeColumns(columns)} scroll={{ x: 525 }}
@@ -356,7 +379,7 @@ export function InsightAgentComparison({ rows }) {
   const paired = observed.filter(row => Number.isFinite(row.errorRate) && row.latencySampleCount === row.calls);
   const names = observed.map(row => row.agent.slice(row.agent.indexOf('/') + 1));
   const axisNames = new Set(names).size === names.length ? names : observed.map(row => row.agent);
-  const option = paired.length ? {
+  const option = {
     color: palette,
     animation: false,
     grid: { left: 58, right: 24, top: 24, bottom: 40 },
@@ -366,19 +389,18 @@ export function InsightAgentComparison({ rows }) {
     series: [{ type: 'scatter', symbolSize: 12, data: paired.map((row, index) => ({
       name: row.agent, value: [row.latencyP95, row.errorRate], itemStyle: { color: palette[index % palette.length] },
     })) }],
-  } : {
-    color: palette,
-    animation: false,
-    grid: { left: 160, right: 32, top: 14, bottom: 26 },
-    tooltip: { trigger: 'axis', renderMode: 'richText', valueFormatter: value => formatMetricValue(value, undefined, ' ms') },
-    xAxis: { type: 'value', min: 0, name: 'ms' },
-    yAxis: { type: 'category', inverse: true, data: axisNames,
-      axisLabel: { width: 145, overflow: 'truncate' } },
-    series: [{ type: 'bar', data: observed.map((row, index) => ({ value: row.latencyP95,
-      itemStyle: { color: palette[index % palette.length], borderRadius: [0, 4, 4, 0] } })), barMaxWidth: 22,
-      label: { show: true, position: 'right', formatter: value => formatMetricValue(value.value, undefined, ' ms') } }],
   };
-  return <Panel title={paired.length ? 'Agent P95 耗时与错误率' : 'Agent P95 耗时'} testId="insight-agent-comparison">
-    <EChart option={option} style={{ height: 228 }} notMerge />
+  return <Panel title="Agent P95 耗时" testId="insight-agent-comparison">
+    <ol className="ix-agent-ranking">
+      {observed.map((row, index) => <li key={row.agent}>
+        <span>{axisNames[index]}</span>
+        <meter max={observed[0].latencyP95 || 1} value={row.latencyP95} aria-label={axisNames[index]} />
+        <strong>{formatMetricValue(row.latencyP95, undefined, ' ms')}</strong>
+      </li>)}
+    </ol>
+    {paired.length > 1 && <details className="ix-detail-disclosure">
+      <summary>{phrase('Agent P95 耗时与错误率')} · {phrase('{0} 个 Agent', [paired.length])}</summary>
+      <EChart option={option} style={{ height: 228 }} notMerge />
+    </details>}
   </Panel>;
 }

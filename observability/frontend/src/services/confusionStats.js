@@ -24,6 +24,7 @@ export const INTENT_CODE_LABELS = {
   BILL_QUERY: '账单',
   WEALTH_CONSULT: '理财咨询',
   WEALTH_FILTER: '理财筛选',
+  BILL_ACCOUNT_QUERY: '账户余额查询',
   WEALTH_INTERPRET: '理财解读',
   CHAT: '闲聊',
   UNSUPPORTED: '不支持',

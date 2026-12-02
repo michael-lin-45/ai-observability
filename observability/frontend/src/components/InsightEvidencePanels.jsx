@@ -52,10 +52,15 @@ export function InsightTrafficEvidence({ rows }) {
 
 export function InsightIntentEvidence({ rows }) {
   if (!rows?.length) return null;
-  const intents = new Map();
-  for (const row of rows) intents.set(row.intent, (intents.get(row.intent) || 0) + row.turns);
-  const ranked = [...intents].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
-  const columns = [{ title: '意图', dataIndex: 'intent', render: displayIntent }, { title: '系统', dataIndex: 'system' }, numberColumn('记录轮次', 'turns')];
+  const sorted = [...rows].sort((a, b) => b.turns - a.turns);
+  const columns = [
+    { title: '意图', dataIndex: 'intent', render: displayIntent },
+    { title: '系统', dataIndex: 'system' },
+    { ...numberColumn('记录轮次', 'turns'), render: (value, row) => <div className="ix-intent-volume">
+      <meter max={sorted[0].turns || 1} value={value} aria-label={displayIntent(row.intent)} />
+      <strong>{formatMetricValue(value)}</strong>
+    </div> },
+  ];
   if (rows.some(row => row.confidenceSamples > 0)) {
     columns.push({ ...numberColumn('平均置信度', 'averageConfidence', '%'), render: (value, row) => (
       <span className="ix-table-value">{formatMetricValue(value, undefined, '%')}
@@ -63,12 +68,9 @@ export function InsightIntentEvidence({ rows }) {
       </span>
     ) });
   }
-  return <div className="ix-report-grid" data-testid="insight-intent-evidence">
-    <Panel title="路由意图分布"><NamedCounts items={ranked.slice(0, 10)} unit="轮" displayName={displayIntent} /></Panel>
-    <Panel title="路由意图明细">
-      <EvidenceTable rows={rows} rowKey={row => JSON.stringify([row.system, row.intent])} columns={columns} />
-    </Panel>
-  </div>;
+  return <Panel title="路由意图分布" testId="insight-intent-evidence">
+    <EvidenceTable rows={sorted} rowKey={row => JSON.stringify([row.system, row.intent])} columns={columns} />
+  </Panel>;
 }
 
 export function InsightSlowSessions({ measurement, canReplay }) {
@@ -78,10 +80,10 @@ export function InsightSlowSessions({ measurement, canReplay }) {
     <span className="ix-evidence-total">{phrase('{0} 个会话', [measurement.samples])}</span>
   }>
     <div className="ix-latency-lead"><span>P90</span><strong>{formatMetricValue(measurement.p90Ms, undefined, ' ms')}</strong></div>
-    {rows.length > 0 && <EvidenceTable rows={rows} width={495} rowKey={row => JSON.stringify([row.system, row.producer, row.sessionId])}
-      columns={[{ title: '开始时间', dataIndex: 'startedAt', render: formatBeijingTime },
+    {rows.length > 0 && <EvidenceTable rows={rows} width={425} rowKey={row => JSON.stringify([row.system, row.producer, row.sessionId])}
+      columns={[{ title: '开始时间', dataIndex: 'startedAt', render: formatBeijingTime, width: 110 },
         { title: '系统', dataIndex: 'system' }, numberColumn('耗时', 'durationMs', ' ms'), numberColumn('轮次', 'turns'),
-        ...(canReplay ? [{ title:'会话', key:'replay', render: (_, row) => row.producer && row.sessionId
+        ...(canReplay ? [{ title:'会话', key:'replay', width: 83, render: (_, row) => row.producer && row.sessionId
           ? <button type="button" className="ix-link-button" onClick={() => openSessionReplay(row.sessionId, { systemKey:row.system, producer:row.producer })}>
             {phrase('查看会话')}</button> : null }] : []),
       ]} />}

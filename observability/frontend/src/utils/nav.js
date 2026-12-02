@@ -57,7 +57,7 @@ export function itab(tabKey) {
     return;
   }
   emit('ai-insights:tab', { tabKey });
-  sw('/insight');
+  sw(tabKey && tabKey !== 'diagnosis' ? `/insight?${new URLSearchParams({ tab: tabKey })}` : '/insight');
 }
 
 /**

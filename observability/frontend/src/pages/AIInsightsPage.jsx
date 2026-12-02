@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef, Suspense } from 'react';
+import React, { useCallback, useState, useEffect, useRef, Suspense } from 'react';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import Alert from 'antd/es/alert';
 import Button from 'antd/es/button';
 import Spin from 'antd/es/spin';
@@ -28,32 +29,47 @@ import '../styles/insightConsole.css';
  */
 const AIInsightsPage = () => {
   useI18n();
-  const [activeKey, setActiveKey] = useState('diagnosis');
-  const loadedTabs = useRef(new Set(['diagnosis']));
+  const [params, setParams] = useSearchParams();
+  const { key: historyKey } = useLocation();
+  const activeKey = resolveTab(params.get('tab')) ?? 'diagnosis';
+  const loadedTabs = useRef(new Set());
+  loadedTabs.current.add(activeKey);
   const tabButtons = useRef({});
   // 重试计数器：点击错误边界「重试」时自增，使对应 TAB 错误边界以新 key 重新挂载并重新加载 lazy chunk
   const [retryTick, setRetryTick] = useState(0);
   const handleTabRetry = () => setRetryTick((t) => t + 1);
 
   // 订阅总览大屏下钻（itab('diagnosis') 等）→ 切换对应 TAB（兼容历史别名 rag -> external, agent -> perf）
-  useEffect(() => {
-    const TAB_ALIASES = { rag: 'external', agent: 'perf' };
-    const VALID_KEYS = new Set(TAB_ITEMS.map((t) => t.key));
-    const off = on('ai-insights:tab', (e) => {
-      const rawKey = e.detail && e.detail.tabKey;
-      const tabKey = TAB_ALIASES[rawKey] || rawKey;
-      if (tabKey && VALID_KEYS.has(tabKey)) {
-        loadedTabs.current.add(tabKey);
-        setActiveKey(tabKey);
-      }
-    });
-    return off;
-  }, []);
+  const selectTab = useCallback(key => {
+    setParams(previous => {
+      const next = new URLSearchParams(previous);
+      if (key === 'diagnosis') next.delete('tab');
+      else next.set('tab', key);
+      return next;
+    }, { replace: true });
+  }, [setParams]);
+  useEffect(() => on('ai-insights:tab', event => {
+    const key = resolveTab(event.detail?.tabKey);
+    if (key && key !== activeKey) selectTab(key);
+  }), [activeKey, selectTab]);
+  const restoreTraceScroll = useCallback(() => {
+    if (activeKey !== 'external' || traceReturn?.key !== historyKey) return;
+    const { y } = traceReturn;
+    traceReturn = null;
+    window.scrollTo({ top: y, behavior: 'instant' });
+  }, [activeKey, historyKey]);
 
-  function selectTab(key) {
-    loadedTabs.current.add(key);
-    setActiveKey(key);
-  }
+  const externalProps = {
+    callType: params.get('callType'),
+    onCallTypeChange: type => setParams(previous => {
+      const next = new URLSearchParams(previous);
+      if (type === 'all') next.delete('callType');
+      else next.set('callType', type);
+      return next;
+    }, { replace: true }),
+    onOpenFailure: y => { traceReturn = { key: historyKey, y }; },
+    onCallsReady: restoreTraceScroll,
+  };
 
   function moveTab(event, index) {
     const last = TAB_ITEMS.length - 1;
@@ -87,7 +103,7 @@ const AIInsightsPage = () => {
               className="ix-tab-panel" tabIndex={0} hidden={activeKey !== key}>
               {loadedTabs.current.has(key) && (
                 <TabErrorBoundary key={`${key}-${retryTick}`} onReset={handleTabRetry}>
-                  <Suspense fallback={<TabLoading />}><TabComponent /></Suspense>
+                  <Suspense fallback={<TabLoading />}><TabComponent {...(key === 'external' ? externalProps : {})} /></Suspense>
                 </TabErrorBoundary>
               )}
             </section>
@@ -97,6 +113,15 @@ const AIInsightsPage = () => {
     </InsightSnapshotProvider>
   );
 };
+
+const tabAliases = { rag: 'external', agent: 'perf' };
+const validTabs = new Set(TAB_ITEMS.map(tab => tab.key));
+let traceReturn;
+
+function resolveTab(key) {
+  const resolved = tabAliases[key] ?? key;
+  return validTabs.has(resolved) ? resolved : null;
+}
 
 function InsightHeader() {
   const { window, loading } = useInsightSnapshot();

@@ -68,6 +68,7 @@ import { SystemScopeContext } from '../../context/SystemScopeContext';
 import { AuthContext } from '../../security/AuthContext';
 // eslint-disable-next-line import/first
 import { emit } from '../../utils/nav';
+import { InsightAgentComparison } from '../../components/InsightDataPanels';
 
 const SNAP_ID = 'snap-framework-agnostic-2026-10-03';
 const ALL_SYSTEMS = ['mbank-demo', 'mobile-bank-jiuwen-java', 'langchain-assistant'];
@@ -280,6 +281,17 @@ describe('AI Insights closed window and viewer access', () => {
 });
 
 describe('AI Insights framework-agnostic behavior', () => {
+  test('诊断 P95 排行保留仅有时延的 Agent', () => {
+    render(<InsightAgentComparison rows={[
+      { agent: 'bank/SlowRouter', calls: 3, latencySampleCount: 3, latencyP95: 6200, errorRate: null },
+      { agent: 'bank/PairedAgent', calls: 3, latencySampleCount: 3, latencyP95: 2500, errorRate: 0 },
+    ]} />);
+    const ranking = within(screen.getByTestId('insight-agent-comparison'));
+    expect(ranking.getAllByRole('listitem')).toHaveLength(2);
+    expect(ranking.getAllByRole('listitem')[0]).toHaveTextContent('SlowRouter');
+    expect(ranking.queryByText('Agent P95 耗时与错误率')).not.toBeInTheDocument();
+  });
+
   test('七个一级页签常驻并支持方向键、Home 和 End', async () => {
     renderViewerInsights();
     const navigation = within(screen.getByRole('tablist', { name: 'AI 洞察' }));

@@ -98,7 +98,7 @@
   }
   .app-topbar--insight .app-topbar-actions {
     display: grid !important;
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto;
     gap: 6px 8px !important;
   }
   .app-topbar--insight [data-testid="system-scope-selector"] {

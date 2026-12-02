@@ -299,7 +299,7 @@ function TokenCostTab() {
             <InsightTrend title="Token 用量趋势" testId="insight-token-trend" unit=" Token" plotSinglePoint
               window={snapshot.window} observations={slice?.observations?.trend}
               labels={{ 'RUN-011': '输入 Token', 'RUN-012': '输出 Token' }} />
-            <InsightTokenDistribution rows={usageByIntent} sourceNote="仅统计可归属到意图的 Token 用量" />
+            <InsightTokenDistribution rows={usageByIntent} sourceNote="统计带意图归属的观测用量，覆盖范围以明细为准。" />
           </div>
           <InsightIntentUsage rows={usageByIntent} />
           <Panel title="模型用量">

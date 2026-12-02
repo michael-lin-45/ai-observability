@@ -179,7 +179,9 @@ test('理财购买单独显示可信阶段、转化率和实际成交来源状�
   const purchase = within(screen.getByTestId('insight-wealth-purchase'));
   expect(purchase.getByRole('row', { name: /点击购买.*2.*50%.*搜索结果卡片点击率/ })).toBeInTheDocument();
   expect(purchase.getByRole('row', { name: /模拟订单受理.*1.*50%/ })).toBeInTheDocument();
-  expect(purchase.getByText('等待交易系统回传')).toBeInTheDocument();
+  expect(purchase.getByRole('row', { name: /实际成交.*等待交易系统回传/ })).toBeInTheDocument();
+  expect(within(purchase.getByTestId('insight-purchase-funnel-chart').closest('section'))
+    .getByText('等待交易系统回传')).toBeInTheDocument();
   expect(purchase.queryByText(/BUS-020/)).not.toBeInTheDocument();
 });
 
