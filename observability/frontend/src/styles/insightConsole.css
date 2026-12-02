@@ -1277,7 +1277,7 @@
   background: var(--ix-section-tint);
   border-radius: 10px 10px 0 0;
 }
-.ix-tab-panel .ix-card__title,
+.ix-tab-panel .ix-card__head > .ix-card__title,
 .ix-tab-panel .ant-card-head-title { border-inline-start: 3px solid var(--ix-section-accent); padding-inline-start: 9px; }
 .ix-tab-panel .ant-card-head-title { line-height: 1.3; }
 .ix-tab-panel .ix-kpi__label { min-height: 2em; }
