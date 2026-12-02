@@ -1,9 +1,11 @@
 package com.observability.controller;
 
+import com.observability.dto.AlertRuleListEntry;
 import com.observability.dto.ApiResponse;
 import com.observability.model.AlertEvent;
 import com.observability.model.AlertRule;
 import com.observability.security.CurrentUserPrincipal;
+import com.observability.security.ScopedReadResponse;
 import com.observability.security.SecurityAuditService;
 import com.observability.service.AlertCatalogSyncService;
 import com.observability.service.AlertEngineService;
@@ -53,12 +55,22 @@ public class AlertController {
 
     // ==================== 规则 CRUD ====================
 
-    /** 规则列表 */
+    /** 全局规则定义和当前账号在授权系统内的已评估状态。 */
     @GetMapping("/rules")
     @PreAuthorize("hasAuthority('OBS_ALERT_READ')")
-    public ApiResponse<List<AlertRule>> listRules() {
+    public ApiResponse<List<AlertRuleListEntry>> listRules(
+            @RequestParam(required = false) String systemKey,
+            @AuthenticationPrincipal CurrentUserPrincipal principal) {
+        var scope = ScopedReadResponse.scope(systemScopeService, systemKey, principal);
         try {
-            return configurationResponse(alertService.listRules().stream().map(this::configurationView).toList(),null);
+            List<AlertRule> rules = alertService.listRules();
+            var states = alertService.listSystemStates(rules.stream().map(AlertRule::getId).toList(),
+                    scope.readableSystemKeys());
+            List<AlertRuleListEntry> entries = rules.stream()
+                    .map(rule -> new AlertRuleListEntry(configurationView(rule),
+                            states.getOrDefault(rule.getId(), List.of())))
+                    .toList();
+            return ScopedReadResponse.withScope(ApiResponse.ok(entries), scope);
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to list alert rules: " + e.getMessage());
         }

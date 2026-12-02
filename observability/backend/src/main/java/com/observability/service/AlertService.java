@@ -1,5 +1,6 @@
 package com.observability.service;
 
+import com.observability.dto.AlertRuleSystemStateView;
 import com.observability.metrics.BackendMetricCatalog;
 import com.observability.metrics.CatalogAlertThresholds;
 import com.observability.metrics.MetricThresholdEvaluator;
@@ -7,8 +8,10 @@ import com.observability.model.AlertEvent;
 import com.observability.model.AlertRule;
 import com.observability.repository.AlertEventRepository;
 import com.observability.repository.AlertRuleRepository;
+import com.observability.repository.AlertRuleSystemStateRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -16,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * 告警服务 — 规则 CRUD + 事件查询
@@ -28,6 +32,8 @@ public class AlertService {
     private final AlertEventRepository alertEventRepository;
     private final BackendMetricCatalog catalog;
     private final MetricThresholdEvaluator thresholdEvaluator;
+    @Autowired
+    private AlertRuleSystemStateRepository alertRuleSystemStateRepository;
 
     public AlertService(AlertRuleRepository alertRuleRepository,
                         AlertEventRepository alertEventRepository,
@@ -45,6 +51,15 @@ public class AlertService {
     public List<AlertRule> listRules() {
         return catalog.withStablePublication(() ->
                 alertRuleRepository.findAll().stream().map(this::overlayCatalogThreshold).toList());
+    }
+
+    public Map<Long, List<AlertRuleSystemStateView>> listSystemStates(List<Long> ruleIds,
+                                                                    List<String> readableSystemKeys) {
+        if (ruleIds.isEmpty() || readableSystemKeys.isEmpty()) {
+            return Map.of();
+        }
+        return alertRuleSystemStateRepository.findAssignedViews(ruleIds, readableSystemKeys).stream()
+                .collect(Collectors.groupingBy(AlertRuleSystemStateView::ruleId));
     }
 
     /** 获取单条规则 */
