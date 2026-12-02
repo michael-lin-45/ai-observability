@@ -8,7 +8,7 @@ import com.observability.model.MetricsAgg;
 import com.observability.model.SpanEntity;
 import com.observability.metrics.BackendMetricCatalog;
 import com.observability.metrics.BusinessEventFunnelQuery;
-import com.observability.metrics.AnswerFeedbackFunnelQuery;
+import com.observability.metrics.SatisfactionFunnelQueryAdapter;
 import com.observability.metrics.DerivedMetricEvaluator;
 import com.observability.metrics.MetricDataStatus;
 import com.observability.metrics.CachedMetricQueryService;
@@ -450,7 +450,7 @@ public class MetricsQueryService {
     }
 
     private MetricQueryResult queryProjectionPorts(MetricQuery query) {
-        if (query != null && AnswerFeedbackFunnelQuery.supports(query.metricId())
+        if (query != null && SatisfactionFunnelQueryAdapter.supports(query.metricId())
                 && satisfactionFunnelQueryPort != null) {
             return satisfactionFunnelQueryPort.query(query);
         }
@@ -475,7 +475,7 @@ public class MetricsQueryService {
     private static boolean isAuthoritativeProjectionMetric(MetricQuery query) {
         return query != null
                 && (BusinessEventFunnelQuery.supports(query.metricId())
-                || AnswerFeedbackFunnelQuery.supports(query.metricId()));
+                || SatisfactionFunnelQueryAdapter.supports(query.metricId()));
     }
 
     /** Bounded, order-preserving batch query with per-item failure isolation. */

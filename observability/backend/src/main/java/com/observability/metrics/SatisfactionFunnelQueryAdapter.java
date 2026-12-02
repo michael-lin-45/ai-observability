@@ -79,7 +79,7 @@ public class SatisfactionFunnelQueryAdapter implements MetricQueryPort {
 
     @Override
     public MetricQueryResult query(MetricQuery query) {
-        if (query == null || !AnswerFeedbackFunnelQuery.supports(query.metricId())) {
+        if (query == null || !supports(query.metricId())) {
             return MetricQueryResult.noData(query, "answer-feedback");
         }
         MetricDataStatus directoryStatus = catalog.describe(query.metricId()).directoryDataStatus();
@@ -94,6 +94,12 @@ public class SatisfactionFunnelQueryAdapter implements MetricQueryPort {
             if (query.systemKey() == null && readable.size() > 1) {
                 return ScopedMetricQueryResults.queryEachSystem(query, this::query);
             }
+        }
+        if (SessionCsatQuery.METRIC_ID.equals(query.metricId())) {
+            MetricQueryResult result = SessionCsatQuery.evaluate(query,
+                    legacyRepository.findAllByLastActivityBetween(query.from(), query.to()),
+                    clock.instant(), catalog.freshnessThreshold(query.metricId(), freshnessThreshold));
+            return withSingleSystemState(query, result);
         }
         Instant lookbackStart = query.from().minus(Duration.ofDays(40));
         if (sessionTurnRepository == null || answerFeedbackRepository == null
@@ -120,6 +126,10 @@ public class SatisfactionFunnelQueryAdapter implements MetricQueryPort {
                 clock.instant(),
                 catalog.freshnessThreshold(query.metricId(), freshnessThreshold));
         return withSingleSystemState(query, result);
+    }
+
+    public static boolean supports(String metricId) {
+        return SessionCsatQuery.METRIC_ID.equals(metricId) || AnswerFeedbackFunnelQuery.supports(metricId);
     }
 
     private List<AnswerPresented> filterAnswersByScope(MetricQuery query, List<AnswerPresented> answers) {

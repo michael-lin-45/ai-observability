@@ -54,7 +54,7 @@ public final class MetricCatalogGenerator {
      * 升 .4 是因为工作簿新增共享物理 Instrument description 字段，避免同名 Token
      * Instrument 使用不同业务定义作为 OTLP description。
      */
-    private static final String CATALOG_VERSION = "2026-10-31.1";
+    private static final String CATALOG_VERSION = "2026-10-31.3";
     private static final String INSTRUMENT_DESCRIPTION_HEADER = "物理Instrument描述";
 
     private static final List<String> DIMENSION_SHEETS = List.of(
@@ -180,7 +180,11 @@ public final class MetricCatalogGenerator {
             Map<String, String> dimension = source.row();
             Map<String, String> master = masterById.getOrDefault(id, Map.of());
             Map<String, String> dictionary = dictionaryById.get(id);
-            String semanticType = normalizeSemanticType(firstValue(dimension, dictionary, "指标类型"));
+            EvidenceRow evidence = evidenceById.get(id);
+            String implementationStatus = evidence.implementationStatus();
+            boolean sessionCsat = "BUS-015".equals(id) && "AVAILABLE".equals(implementationStatus);
+            // The workbook permits mean score or top-box rate. Stored session feedback uses top-box rate.
+            String semanticType = sessionCsat ? "RATIO" : normalizeSemanticType(firstValue(dimension, dictionary, "指标类型"));
             String instrument = instrumentFor(semanticType);
             LinkedHashSet<String> allowedTags = parseTags(firstValue(dimension, dictionary, "关键切片"));
             LinkedHashMap<String, String> fixedTags = new LinkedHashMap<>();
@@ -192,21 +196,20 @@ public final class MetricCatalogGenerator {
                 fixedTags.put("gen_ai.token.type", "output");
             }
 
-            EvidenceRow evidence = evidenceById.get(id);
-            String implementationStatus = evidence.implementationStatus();
             String implementationPriority = LOW_IMPLEMENTATION_PRIORITY_IDS.contains(id) ? "LOW" : "STANDARD";
             List<Double> buckets = instrument.equals("TIMER") ? DEFAULT_TIMER_BUCKETS_MS : List.of();
             List<Double> percentiles = instrument.equals("TIMER") || instrument.equals("DISTRIBUTION_SUMMARY")
                     ? DEFAULT_PERCENTILES : List.of();
             String displayName = firstValue(dimension, dictionary, "指标名称");
             String canonicalName = firstValue(master, dictionary, "指标命名");
-            String instrumentDescription = firstValue(master, dictionary, INSTRUMENT_DESCRIPTION_HEADER);
+            String instrumentDescription = sessionCsat ? "已评价终态会话中满意会话的比例。"
+                    : firstValue(master, dictionary, INSTRUMENT_DESCRIPTION_HEADER);
             require(!instrumentDescription.isBlank(),
                     "Missing physical Instrument description for " + id);
             String definition = firstValue(dimension, dictionary, "定义/口径");
-            String numerator = firstValue(dimension, dictionary, "分子");
+            String numerator = sessionCsat ? "满意评价数" : firstValue(dimension, dictionary, "分子");
             String denominator = firstValue(dimension, dictionary, "分母");
-            String aggregation = firstValue(dimension, dictionary, "聚合方式");
+            String aggregation = sessionCsat ? "Top-box Rate" : firstValue(dimension, dictionary, "聚合方式");
             String notes = firstValue(dimension, dictionary, "备注");
             String target = firstValue(dimension, dictionary, "目标/阈值");
             String warningThreshold = firstValue(dimension, dictionary, "预警阈值");
@@ -226,7 +229,7 @@ public final class MetricCatalogGenerator {
             String thresholdOperator = thresholdOperator(
                     target, targetStatus, direction, warningThreshold, riskThreshold);
             String unit = normalizeUnit(firstValue(dimension, dictionary, "单位"));
-            String displayUnit = firstValue(dimension, dictionary, "单位");
+            String displayUnit = sessionCsat ? "%" : firstValue(dimension, dictionary, "单位");
 
             String derivedFormula = derivedFormula(id, instrument, numerator, denominator, aggregation, notes);
             List<String> derivedSourceIds = derivedSourceIds(

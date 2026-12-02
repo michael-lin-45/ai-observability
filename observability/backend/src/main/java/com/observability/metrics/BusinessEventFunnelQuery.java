@@ -772,7 +772,7 @@ public final class BusinessEventFunnelQuery {
                 && !createdAt.isAfter(evaluationTime);
     }
 
-    private static Duration parseWindow(String window) {
+    static Duration parseWindow(String window) {
         if (window == null || window.length() < 2) {
             return Duration.ofMinutes(5);
         }

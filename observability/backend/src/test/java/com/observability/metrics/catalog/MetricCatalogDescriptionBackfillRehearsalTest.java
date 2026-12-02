@@ -124,29 +124,17 @@ class MetricCatalogDescriptionBackfillRehearsalTest {
                 .as("两侧同缺 ⇒ publish 被校验挡（CatalogValidationException）")
                 .isInstanceOf(CatalogValidationException.class);
 
-        // 2) 只补 DRAFT（"方案 A 字面"）：会被发布闸门拒
+        // 2) DRAFT 恢复为当前制品内嵌契约后，允许通过受控发布修复 ACTIVE。
         restoreFromBaseline(store.draftVersion().id());
         assertThat(service.releaseCheck().status())
-                .as("ACTIVE 仍缺、DRAFT 已补 ⇒ 技术上差异非空")
-                .isEqualTo(MetricCatalogReleaseGate.REQUIRES_DEPLOYMENT);
-        assertThatThrownBy(() -> service.publishDraft(
-                "只补 DRAFT", store.draftVersion().revision()))
-                .as("★方案 A 字面不成立：被技术契约闸门拒")
-                .isInstanceOf(TechnicalContractChangeException.class)
-                .hasMessageContaining("TECHNICAL_CONTRACT_REQUIRES_DEPLOYMENT");
-
-        // 3) out-of-band 回填 ACTIVE + reset DRAFT ⇒ 闸门转 READY ⇒ publish 成功
-        restoreFromBaseline(store.activeVersion().id());
-        service.resetDraft(store.draftVersion().revision());
-        assertThat(service.releaseCheck().status())
-                .as("ACTIVE 追平 YAML、DRAFT 跟随 ACTIVE ⇒ 无技术差异")
+                .as("DRAFT 与制品契约一致，旧 ACTIVE 仍待发布回填")
                 .isEqualTo(MetricCatalogReleaseGate.READY);
 
         MetricDictionaryService.PublishResult result = service.publishDraft(
                 "补齐 instrumentDescription（缺陷 B 回填）", store.draftVersion().revision());
-        assertThat(result.active().versionCode()).isEqualTo("2026-10-31.2");
+        assertThat(result.active().versionCode()).isEqualTo("2026-10-31.4");
 
-        // 4) 漂移归零：ACTIVE 已追平内嵌 YAML
+        // 3) 发布后 ACTIVE 与内嵌 YAML 的漂移归零。
         assertThat(store.baselineStatus().baselineDriftCount())
                 .as("回填后 ACTIVE == 内嵌 YAML ⇒ drift 0")
                 .isZero();
