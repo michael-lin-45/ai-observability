@@ -110,6 +110,52 @@ class InsightActivityPersistenceTest {
     }
 
     @Test
+    void groupsRoutedTurnsOnlyUnderOneObservedExecutionAgentInTheSameSystem() {
+        insertRouteTurn("assigned-a", "trace-a", 5, 0.0);
+        insertRouteTurn("assigned-b", "trace-b", 5, 0.8);
+        insertRouteTurn("ambiguous", "trace-ambiguous", 4, null);
+        insertRouteTurn("shared-first", "trace-shared", 3, null);
+        insertRouteTurn("shared-later", "trace-shared", 0, null);
+        insertRouteTurn("no-local-agent", "trace-private", 2, 2.0);
+        insertRouteSpan("visible", "trace-a", "a1", "L2", "AdviceAgent");
+        insertRouteSpan("visible", "trace-a", "a2", "L2", "AdviceAgent");
+        insertRouteSpan("visible", "trace-a", "a3", "L1", "Router");
+        insertRouteSpan("visible", "trace-b", "b1", "L2", "TransferAgent");
+        insertRouteSpan("visible", "trace-ambiguous", "m1", "L2", "AdviceAgent");
+        insertRouteSpan("visible", "trace-ambiguous", "m2", "L2", "TransferAgent");
+        insertRouteSpan("visible", "trace-shared", "s1", "L2", "AdviceAgent");
+        insertRouteSpan("private", "trace-private", "p1", "L2", "PrivateAgent");
+
+        var observations = new InsightActivity(sessions, spans, new ObjectMapper(), events, turns, facts)
+                .read(WINDOW, List.of("visible"), Map.of());
+        var accuracy = (Map<?, ?>) observations.get("accuracy");
+        assertThat(accuracy.get("routes")).isEqualTo(List.of(
+                new InsightActivity.IntentActivity("visible", "WEALTH_INTERPRET", 5, 2, 0.4)));
+        assertThat((List<?>) accuracy.get("agentRoutes")).hasSize(3);
+        assertThat(accuracy.get("agentRoutes")).isEqualTo(List.of(
+                new InsightActivity.AgentIntentActivity("visible", "WEALTH_INTERPRET", "AdviceAgent", 1, 1, 0.0),
+                new InsightActivity.AgentIntentActivity("visible", "WEALTH_INTERPRET", "TransferAgent", 1, 1, 0.8),
+                new InsightActivity.AgentIntentActivity("visible", "WEALTH_INTERPRET", null, 3, 0, null)));
+    }
+
+    private void insertRouteTurn(String id, String trace, long offset, Double confidence) {
+        turns.save(SessionTurn.builder().systemKey("visible").producer("producer").sessionId(id)
+                .turnId(id).turnNumber(1).traceId(trace).timestamp(CLOSE.minusSeconds(offset))
+                .intent("WEALTH_INTERPRET").confidence(confidence).build());
+    }
+
+    private void insertRouteSpan(String system, String trace, String id, String layer, String name) {
+        var span = new SpanEntity();
+        span.setSystemKey(system);
+        span.setTraceId(trace);
+        span.setSpanId(id);
+        span.setOperationName(name);
+        span.setStartTime(CLOSE.minusSeconds(10));
+        span.setAttributes("{\"agent.layer\":\"%s\",\"agent.name\":\"%s\"}".formatted(layer, name));
+        spans.save(span);
+    }
+
+    @Test
     void countsOnlyValidatedDemoReceiptsOncePerAttemptWithinScopeAndWindow() {
         String receipt = """
                 {"business_result_state":"AVAILABLE","business_result":{"schema_version":"1","scope":"DEMO",

@@ -50,9 +50,36 @@ export function InsightTrafficEvidence({ rows }) {
   </div>;
 }
 
-export function InsightIntentEvidence({ rows }) {
+const INTENT_CHART_LIMIT = 8;
+const routeAgentKey = row => JSON.stringify([row.system, row.agent]);
+
+export function InsightIntentEvidence({ rows, agentRows }) {
+  const [agentFilter, setAgentFilter] = useState('');
   if (!rows?.length) return null;
-  const sorted = [...rows].sort((a, b) => b.turns - a.turns);
+  const agents = new Map();
+  let attributedTurns = 0;
+  let unassignedTurns = 0;
+  for (const row of agentRows || []) {
+    if (row.agent) {
+      agents.set(routeAgentKey(row), `${row.agent} · ${row.system}`);
+      attributedTurns += row.turns;
+    } else {
+      unassignedTurns += row.turns;
+    }
+  }
+  if (agents.size && unassignedTurns) agents.set('unassigned', phrase('未归属智能体'));
+  const selected = agents.has(agentFilter) ? agentFilter : '';
+  const scopedRows = selected ? agentRows.filter(row => selected === 'unassigned' ? !row.agent : routeAgentKey(row) === selected) : rows;
+  const sorted = [...scopedRows].sort((a, b) => b.turns - a.turns);
+  const counts = new Map();
+  for (const row of sorted) counts.set(row.intent, (counts.get(row.intent) || 0) + row.turns);
+  const ranking = [...counts].map(([key, value]) => ({ key, value, label: displayIntent(key) }))
+    .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label));
+  const total = ranking.reduce((sum, intent) => sum + intent.value, 0);
+  const shown = ranking.slice(0, INTENT_CHART_LIMIT);
+  if (ranking.length > INTENT_CHART_LIMIT) {
+    shown.push({ label: phrase('其他意图'), value: ranking.slice(INTENT_CHART_LIMIT).reduce((sum, intent) => sum + intent.value, 0) });
+  }
   const columns = [
     { title: '意图', dataIndex: 'intent', render: (intent, row) => <>
       <strong className="ix-table-metric">{displayIntent(intent)}</strong>
@@ -72,8 +99,32 @@ export function InsightIntentEvidence({ rows }) {
     ) });
   }
   return <Panel title="路由意图分布" testId="insight-intent-evidence">
-    <EvidenceTable rows={sorted} rowKey={row => JSON.stringify([row.system, row.intent])} columns={columns}
-      className="ix-table ix-intent-table" width={null} />
+    <div className="ix-route-overview">
+      <span>{phrase('共 {0} 类意图 · {1} 轮', [formatMetricValue(ranking.length), formatMetricValue(total)])}</span>
+      {agents.size > 0 && <select className="ix-select" aria-label={phrase('执行智能体')} value={selected}
+        onChange={event => setAgentFilter(event.target.value)}>
+        <option value="">{phrase('全部智能体')}</option>
+        {[...agents].sort((a, b) => a[1].localeCompare(b[1])).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+      </select>}
+    </div>
+    {selected && <p className="ix-route-selected-agent">{agents.get(selected)}</p>}
+    {!selected && unassignedTurns > 0 && attributedTurns > 0 && <p className="ix-chart-note">
+      {phrase('已归属智能体 {0} / {1} 轮', [formatMetricValue(attributedTurns), formatMetricValue(total)])}
+    </p>}
+    {!agents.size && <p className="ix-chart-note">{phrase('暂无智能体归属数据')}</p>}
+    <ul className="ix-route-bars" aria-label={phrase('路由意图分布')}>
+      {shown.map((intent) => <li key={intent.key == null ? 'other:' : `intent:${intent.key}`}>
+        <span>{intent.label}</span>
+        <meter aria-hidden="true" max={Math.max(1, total)} value={intent.value} />
+        <strong>{formatMetricValue(intent.value)}</strong>
+        <span>{formatMetricValue(total > 0 ? intent.value / total : null, undefined, '%')}</span>
+      </li>)}
+    </ul>
+    <details className="ix-route-details">
+      <summary>{phrase('路由意图明细')}</summary>
+      <EvidenceTable rows={sorted} rowKey={row => JSON.stringify([row.system, row.intent])} columns={columns}
+        className="ix-table ix-intent-table" width={null} />
+    </details>
   </Panel>;
 }
 

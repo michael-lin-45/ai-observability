@@ -1416,9 +1416,26 @@
 .ix-failure-links { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; column-gap: 6px; }
 .ix-intent-volume { grid-template-columns: minmax(0, 1fr) auto; }
 .ix-intent-volume meter { justify-self: end; max-width: 240px; }
+.ix-route-overview { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; color: #435773; }
+.ix-route-overview select { max-width: 100%; }
+.ix-route-selected-agent { display: none; }
+.ix-route-bars { display: grid; gap: 9px; margin: 14px 0; padding: 0; list-style: none; font-size: 13px; }
+.ix-route-bars li { display: grid; grid-template-columns: minmax(100px, 20%) minmax(40px, 1fr) minmax(4ch, auto) minmax(5ch, auto);
+  align-items: center; gap: 10px; overflow-wrap: anywhere; }
+.ix-route-bars meter { width: 100%; height: 16px; }
+.ix-route-bars meter::-webkit-meter-optimum-value { background: var(--ix-section-accent, #396da7); }
+.ix-route-bars meter::-moz-meter-bar { background: var(--ix-section-accent, #396da7); }
+.ix-route-bars li > :nth-last-child(-n+2) { text-align: end; font-variant-numeric: tabular-nums; }
+.ix-route-bars li > :last-child { color: #5d708a; }
+.ix-route-details { border-top: 1px solid #e6eef5; padding-top: 9px; }
+.ix-route-details summary { color: #294767; cursor: pointer; font-weight: 600; }
+.ix-route-details[open] summary { margin-bottom: 10px; }
 .ix-intent-table .ant-table-cell { overflow-wrap: anywhere; }
 .ix-intent-table .ix-intent-system-name { display: none; }
 @container insight-workspace (max-width: 420px) {
+  .ix-route-selected-agent { display: block; margin: 5px 0 0; color: #5d708a; font-size: 12px; overflow-wrap: anywhere; }
+  .ix-route-bars li { grid-template-columns: minmax(0, 1fr) minmax(3ch, auto) minmax(5ch, auto); gap: 3px 6px; }
+  .ix-route-bars meter { grid-area: 2 / 1 / 3 / -1; }
   .ix-intent-table table { table-layout: fixed !important; }
   .ix-intent-table .ant-table-cell { padding-inline: 6px !important; }
   .ix-intent-table .ant-table-thead > tr > th { white-space: normal; }

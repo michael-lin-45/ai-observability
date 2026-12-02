@@ -60,6 +60,14 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
             @Param("from") Instant from, @Param("to") Instant to, org.springframework.data.domain.Pageable limit);
 
     List<SpanEntity> findByTraceIdAndSystemKeyOrderByStartTimeAsc(String traceId,String systemKey);
+
+    @Query("""
+            SELECT s.systemKey, s.traceId, s.attributes FROM SpanEntity s
+            WHERE s.systemKey IN :systems AND s.traceId IN :traces
+              AND s.attributes LIKE '%"agent.layer"%' AND s.attributes LIKE '%"agent.name"%'
+            """)
+    List<Object[]> insightRouteAgentSpans(@Param("systems") List<String> systems,
+            @Param("traces") List<String> traces, org.springframework.data.domain.Pageable limit);
     List<SpanEntity> findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(Collection<String> systems,Instant from,Instant to);
 
     @Query(value="SELECT start_time, operation_name, status_code, attributes, system_key FROM spans "

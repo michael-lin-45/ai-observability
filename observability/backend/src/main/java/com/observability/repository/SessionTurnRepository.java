@@ -52,6 +52,19 @@ public interface SessionTurnRepository extends JpaRepository<SessionTurn, Long> 
     List<Object[]> insightIntentObservations(@Param("systems") List<String> systems,
             @Param("from") java.time.Instant from, @Param("to") java.time.Instant to);
 
+    @Query("""
+            SELECT t.systemKey, t.intent, t.confidence,
+                   case when exists (select other.id from SessionTurn other
+                        where other.systemKey = t.systemKey and other.traceId = t.traceId and other.id <> t.id)
+                        then null else t.traceId end
+            FROM SessionTurn t
+            WHERE t.systemKey IN :systems AND t.timestamp >= :from AND t.timestamp < :to
+              AND t.intent IS NOT NULL AND trim(t.intent) <> '' AND upper(t.intent) <> 'UNKNOWN'
+            ORDER BY t.id
+            """)
+    List<Object[]> insightRouteAgentTurns(@Param("systems") List<String> systems,
+            @Param("from") Instant from, @Param("to") Instant to, org.springframework.data.domain.Pageable limit);
+
     List<SessionTurn> findByTraceId(String traceId);
 
     List<SessionTurn> findBySystemKeyAndProducerAndSessionIdAndTraceId(

@@ -1,6 +1,7 @@
 import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
 import React from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { InsightIntentEvidence } from '../../components/InsightEvidencePanels';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 /**
@@ -191,6 +192,7 @@ test('路由意图将系统与意图同列显示，轮次和置信度仍按系�
   await waitSettled('accuracy-tab');
 
   const table = within(screen.getByTestId('insight-intent-evidence'));
+  fireEvent.click(table.getByText('路由意图明细'));
   const jiuwen = within(table.getByRole('row', { name: /mobile-bank-jiuwen-java/ }));
   expect(jiuwen.getByRole('cell', { name: /理财筛选.*mobile-bank-jiuwen-java/ })).toBeInTheDocument();
   expect(jiuwen.getByText('7', { exact: true })).toBeInTheDocument();
@@ -198,6 +200,26 @@ test('路由意图将系统与意图同列显示，轮次和置信度仍按系�
   const bank = within(table.getByRole('row', { name: /mbank-demo/ }));
   expect(bank.getByText('3', { exact: true })).toBeInTheDocument();
   expect(bank.getByRole('cell', { name: '—' })).toBeInTheDocument();
+});
+
+test('意图图表汇总数量和长尾，并按同名智能体的所属系统筛选', () => {
+  const rows = Array.from({ length: 10 }, (_, index) => ({ system: 'bank-a', intent: `intent-${index}`, turns: 1 }));
+  rows.push({ system: 'bank-b', intent: 'intent-0', turns: 5 });
+  const agentRows = rows.map((row, index) => ({ ...row, agent: index < 2 || index === 10 ? 'Agent-A' : null }));
+  render(<InsightIntentEvidence rows={rows} agentRows={agentRows} />);
+
+  const chart = within(screen.getByRole('list', { name: '路由意图分布' }));
+  expect(chart.getAllByRole('listitem')).toHaveLength(9);
+  expect(chart.getAllByRole('listitem')[0]).toHaveTextContent(/intent-0.*6.*40%/);
+  expect(chart.getAllByRole('listitem').at(-1)).toHaveTextContent(/其他意图.*2/);
+  expect(screen.getByText('已归属智能体 7 / 15 轮')).toBeInTheDocument();
+  const filter = screen.getByRole('combobox', { name: '执行智能体' });
+  fireEvent.change(filter, { target: { value: JSON.stringify(['bank-b', 'Agent-A']) } });
+  expect(chart.getAllByRole('listitem')).toHaveLength(1);
+  expect(chart.getByRole('listitem')).toHaveTextContent(/intent-0.*5.*100%/);
+  fireEvent.change(filter, { target: { value: 'unassigned' } });
+  expect(chart.getAllByRole('listitem')).toHaveLength(8);
+  expect(screen.getByText('共 8 类意图 · 8 轮')).toBeInTheDocument();
 });
 
 test('P2-8 不再请求旧的 accuracy-report（全空壳），只消费 v2 切片', async () => {

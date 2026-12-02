@@ -33,6 +33,7 @@ final class InsightActivity {
     private static final int READ_LIMIT = 10_000;
     private static final int RECEIPT_READ_LIMIT = 1_000;
     private static final int FAILED_TRACE_LIMIT = 5;
+    private static final int TRACE_BATCH_SIZE = 250;
     private static final Set<String> KINDS = Set.of("RAG", "TOOL", "SKILL", "MCP");
     private final SessionRepository sessions;
     private final SpanRepository spans;
@@ -97,14 +98,23 @@ final class InsightActivity {
             }
         }
         if (turns != null) {
+            List<IntentActivity> routes = null;
             try {
-                List<IntentActivity> routes = turns.insightIntentObservations(systems, window.from(), window.to()).stream()
+                routes = turns.insightIntentObservations(systems, window.from(), window.to()).stream()
                         .map(row -> new IntentActivity((String) row[0], (String) row[1], count(row[2]), count(row[3]),
                                 row[4] instanceof Number average ? average.doubleValue() : null))
                         .toList();
                 section(output, "accuracy").put("routes", routes);
             } catch (RuntimeException failure) {
                 LOG.warn("Insight intent activity query failed", failure);
+            }
+            if (routes != null) {
+                try {
+                    List<AgentIntentActivity> agentRoutes = routeAgents(systems, window, routes);
+                    if (agentRoutes != null) section(output, "accuracy").put("agentRoutes", agentRoutes);
+                } catch (RuntimeException failure) {
+                    LOG.warn("Insight route agent query failed", failure);
+                }
             }
         }
         if (facts != null) {
@@ -141,6 +151,41 @@ final class InsightActivity {
             LOG.warn("Insight invocation query failed", failure);
         }
         return output;
+    }
+
+    private List<AgentIntentActivity> routeAgents(List<String> systems, InsightWindow window,
+                                                  List<IntentActivity> routes) {
+        long total = routes.stream().mapToLong(IntentActivity::turns).sum();
+        if (total == 0 || total > READ_LIMIT) return null;
+        var candidates = turns.insightRouteAgentTurns(systems, window.from(), window.to(), PageRequest.of(0, READ_LIMIT + 1));
+        if (candidates.size() != total) return null;
+        var traces = candidates.stream().map(row -> (String) row[3])
+                .filter(trace -> trace != null && !trace.isBlank()).distinct().toList();
+        Map<RouteTrace, Set<String>> agents = new LinkedHashMap<>();
+        int spanBudget = READ_LIMIT;
+        for (int start = 0; start < traces.size(); start += TRACE_BATCH_SIZE) {
+            var batch = spans.insightRouteAgentSpans(systems,
+                    traces.subList(start, Math.min(start + TRACE_BATCH_SIZE, traces.size())), PageRequest.of(0, spanBudget + 1));
+            if (batch.size() > spanBudget) return null;
+            spanBudget -= batch.size();
+            for (Object[] span : batch) {
+                JsonNode attrs = attributes((String) span[2]);
+                if (!"L2".equalsIgnoreCase(attrs.path("agent.layer").asText())) continue;
+                String name = attrs.path("agent.name").asText("").strip();
+                if (name.isEmpty()) continue;
+                agents.computeIfAbsent(new RouteTrace((String) span[0], (String) span[1]), ignored -> new LinkedHashSet<>())
+                        .add(name);
+            }
+        }
+        Map<RouteAgent, RouteAgentStats> groups = new LinkedHashMap<>();
+        for (Object[] row : candidates) {
+            String system = (String) row[0];
+            Set<String> names = agents.get(new RouteTrace(system, (String) row[3]));
+            String agent = names != null && names.size() == 1 ? names.iterator().next() : null;
+            groups.computeIfAbsent(new RouteAgent(system, (String) row[1], agent), ignored -> new RouteAgentStats())
+                    .add((Number) row[2]);
+        }
+        return groups.entrySet().stream().map(entry -> entry.getValue().summarize(entry.getKey())).toList();
     }
 
     private static Map<String, Object> section(Map<String, Object> output, String key) {
@@ -279,6 +324,31 @@ final class InsightActivity {
     private record ReceiptAttempt(String system, String producer, String session, String operation, int attempt) {}
     record PageTraffic(String system, String page, long visits, Long knownVisitors) {}
     record IntentActivity(String system, String intent, long turns, long confidenceSamples, Double averageConfidence) {}
+    record AgentIntentActivity(String system, String intent, String agent, long turns, long confidenceSamples,
+                               Double averageConfidence) {}
+    private record RouteTrace(String system, String traceId) {}
+    private record RouteAgent(String system, String intent, String agent) {}
+
+    private static final class RouteAgentStats {
+        private long turns;
+        private long confidenceSamples;
+        private double confidenceTotal;
+
+        private void add(Number sample) {
+            turns++;
+            if (sample == null) return;
+            double value = sample.doubleValue();
+            if (value >= 0 && value <= 1) {
+                confidenceSamples++;
+                confidenceTotal += value;
+            }
+        }
+
+        private AgentIntentActivity summarize(RouteAgent key) {
+            return new AgentIntentActivity(key.system(), key.intent(), key.agent(), turns, confidenceSamples,
+                    confidenceSamples == 0 ? null : confidenceTotal / confidenceSamples);
+        }
+    }
     record SlowSession(String system, String producer, String sessionId, String startedAt, long durationMs, Integer turns) {}
     record SessionLatency(long samples, long p90Ms, List<SlowSession> rows) {}
     record Invocation(String system, String kind, String name, long calls, long succeeded, long failed,
