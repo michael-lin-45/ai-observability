@@ -263,6 +263,7 @@ const EN = {
   '向量库 {0}': 'Vector store {0}',
   '候选 {0} 条': '{0} candidates',
   '取前 {0} 条': 'Top {0}',
+  '不满意原因分布（会话级）': 'Reasons for dissatisfaction (sessions)',
   '时间范围': 'Time range',
   '所选时段模型用量': 'Model usage in selected period',
   '合计 Token': 'Total tokens',

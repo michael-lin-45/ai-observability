@@ -1616,6 +1616,14 @@
 .ix-rating-ring__value strong { font-size: 24px; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .ix-rating-ring__value span, .ix-rating-ring figcaption { font-size: 12px; }
 .ix-rating-ring figcaption { margin: -5px 0 4px; color: #415d78; }
+.ix-reason-layout { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.ix-reason-plot { flex: 0 1 148px; min-width: 0; margin-inline: auto; }
+.ix-reason-legend { flex: 1 1 200px; min-width: 0; max-height: 195px; overflow: auto; margin: 0; padding: 0; list-style: none; }
+.ix-reason-legend li { display: grid; grid-template-columns: 8px minmax(0, 1fr) max-content max-content; align-items: baseline;
+  gap: 7px; padding: 6px 4px; border-bottom: 1px solid #e5edf4; color: #435773; font-size: 12px; font-variant-numeric: tabular-nums; }
+.ix-reason-legend li i { width: 8px; height: 8px; border-radius: 50%; }
+.ix-reason-legend li span { overflow-wrap: anywhere; }
+.ix-reason-legend li strong { color: #233e60; }
 .ix-profile-summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 10px; color: #284564; }
 .ix-profile-summary > strong { font-size: 28px; line-height: 1; font-variant-numeric: tabular-nums; }
 .ix-profile-summary__share { margin-left: auto; color: #546b84; font-size: 13px; }

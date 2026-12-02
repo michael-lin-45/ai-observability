@@ -721,23 +721,38 @@ function SatReasonPieChart({ data }) {
     );
   }
 
+  const colors = ['#ff4d4f', '#faad14', '#fa8c16', '#8c8c8c', '#722ed1'];
+  const total = data.reduce((sum, item) => sum + item.value, 0);
+  const share = value => formatMetricValue(value / total, undefined, '%');
   const option = {
-    color: ['#ff4d4f', '#faad14', '#fa8c16', '#8c8c8c', '#722ed1'],
-    tooltip: { trigger: 'item', textStyle: { fontSize: 11, color: 'rgba(0,0,0,.65)' } },
-    legend: { bottom: 0, textStyle: { fontSize: 11 } },
+    color: colors,
+    tooltip: { trigger: 'item', renderMode: 'richText',
+      valueFormatter: value => `${formatMetricValue(value)} · ${share(value)}` },
     series: [
       {
         id: 'unsatisfied-reasons',
         type: 'pie',
-        radius: ['35%', '60%'],
-        center: ['50%', '42%'],
+        radius: ['48%', '78%'],
         data,
-        label: { fontSize: 11 },
+        label: { show: false },
+        labelLine: { show: false },
       },
     ],
   };
 
-  return <ReactEChartsCore option={option} style={{ height: 200 }} notMerge lazyUpdate />;
+  return <div className="ix-reason-layout">
+    <div className="ix-reason-plot" aria-hidden="true">
+      <ReactEChartsCore option={option} style={{ height: 148 }} notMerge lazyUpdate />
+    </div>
+    <ul className="ix-reason-legend" aria-label={phrase('不满意原因分布（会话级）')} tabIndex={0}>
+      {data.map(({ name, value }, index) => <li key={name}>
+        <i aria-hidden="true" style={{ backgroundColor: colors[index % colors.length] }} />
+        <span>{name}</span>
+        <strong>{formatMetricValue(value)}</strong>
+        <span>{share(value)}</span>
+      </li>)}
+    </ul>
+  </div>;
 }
 
 /**

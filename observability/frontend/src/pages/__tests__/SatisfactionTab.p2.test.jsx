@@ -329,6 +329,12 @@ test('P2-6 差评原因读 unsatisfiedReasons（AIINS-P0-06 回归），饼图�
     { name: '答非所问', value: 8 },
     { name: '响应太慢', value: 7 },
   ]);
+  const legend = within(screen.getByRole('list', { name: '不满意原因分布（会话级）' }));
+  const [first, second] = legend.getAllByRole('listitem').map(item => within(item));
+  expect(first.getByText('答非所问')).toBeVisible();
+  expect(first.getByText('8', { exact: true })).toBeVisible();
+  expect(first.getByText('53.33%')).toBeVisible();
+  expect(second.getByText('46.67%')).toBeVisible();
 });
 
 test('P2-6 会话满意度趋势读 [{date,satisfiedRate}]，不得退回默认周轴', async () => {
