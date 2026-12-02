@@ -372,6 +372,8 @@ const EN = {
   '技能（SKILL）': 'Skills (SKILL)',
   '连接工具（MCP）': 'Connected tools (MCP)',
   '输入与输出占比': 'Input and output share',
+  '占已归属用量 {0}': '{0} of attributed usage',
+  '图中显示 {0} / {1} Token': 'Showing {0} of {1} tokens',
   '其他页面': 'Other pages',
   '回答反馈明细': 'Answer feedback details',
   '模型 P95 耗时': 'Model P95 latency',

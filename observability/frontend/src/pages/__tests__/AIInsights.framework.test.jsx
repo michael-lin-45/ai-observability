@@ -331,8 +331,14 @@ describe('AI Insights framework-agnostic behavior', () => {
     const item = legend.getByRole('button', { name: /理财解读.*20/ });
     expect(legend.getAllByRole('button')).toHaveLength(2);
     expect(item).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByTestId('insight-token-visible-share')).not.toBeInTheDocument();
     fireEvent.click(item);
     expect(item).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('insight-token-visible-share')).toHaveTextContent('图中显示 3 / 23 Token');
+    const { tooltip } = mocks.captureChartOption.mock.lastCall[0].baseOption;
+    expect(tooltip.formatter({ name: '理财筛选', value: 3, percent: 100 })).toContain('占已归属用量 13.04%');
+    fireEvent.click(item);
+    expect(screen.queryByTestId('insight-token-visible-share')).not.toBeInTheDocument();
   });
 
   test('会话耗时区分 P90 样本量和较慢会话明细条数', () => {

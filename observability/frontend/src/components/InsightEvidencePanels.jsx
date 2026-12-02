@@ -213,18 +213,19 @@ export function InsightTokenDistribution({ rows, sourceNote }) {
   if (ranked.length > 5) items.push({ name: phrase('其他意图'), ...ranked.slice(5).reduce(add, empty()) });
   const total = ranked.reduce((sum, item) => sum + item.value, 0);
   const hasSlices = total > 0;
-  const visibleItems = items.filter(item => item.value > 0);
+  const chartItems = items.filter(item => item.value > 0);
+  const displayedTotal = chartItems.filter(item => selected[item.name] !== false).reduce((sum, item) => sum + item.value, 0);
   const option = {
     animation: !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
     animationDuration: 380, color: tokenPieColors,
     legend: hasSlices ? { type: 'scroll', bottom: 5, left: 12, right: 12, icon: 'circle', selected } : undefined,
     tooltip: { show: hasSlices, trigger: 'item', renderMode: 'richText',
-      formatter: item => `${item.name}\n${formatMetricValue(item.value)} Token · ${item.percent}%` },
+      formatter: item => `${item.name}\n${formatMetricValue(item.value)} Token · ${phrase('占已归属用量 {0}', [formatMetricValue(item.value / total, undefined, '%')])}` },
     series: [{ type: 'pie', center: ['50%', '45%'], radius: hasSlices ? '63%' : ['43%', '59%'],
       minShowLabelAngle: 7, label: { show: hasSlices, alignTo: 'edge', edgeDistance: '8%', color: '#344054' },
       labelLine: { show: hasSlices, length: 12, length2: 10 }, avoidLabelOverlap: true,
       itemStyle: { borderColor: '#fff', borderWidth: 2 }, silent: !hasSlices,
-      data: hasSlices ? visibleItems.map(({ name, value }) => ({ name, value }))
+      data: hasSlices ? chartItems.map(({ name, value }) => ({ name, value }))
         : [{ value: 0, itemStyle: { color: '#ebeff4' } }],
     }],
   };
@@ -243,7 +244,7 @@ export function InsightTokenDistribution({ rows, sourceNote }) {
         {!hasSlices && <strong className="ix-token-pie__zero">0 Token</strong>}
       </div>
       {hasSlices && <div className="ix-token-pie-legend" role="group" aria-label={phrase('已归属 Token 分布')}>
-        {visibleItems.map(({ name, value }, index) => <button type="button" key={name}
+        {chartItems.map(({ name, value }, index) => <button type="button" key={name}
           aria-pressed={selected[name] !== false} onClick={() => setSelected(previous => ({
             ...previous, [name]: previous[name] === false,
           }))}>
@@ -252,6 +253,9 @@ export function InsightTokenDistribution({ rows, sourceNote }) {
         </button>)}
       </div>}
     </div>
+    {displayedTotal < total && <p className="ix-chart-note" data-testid="insight-token-visible-share">
+      {phrase('图中显示 {0} / {1} Token', [formatMetricValue(displayedTotal), formatMetricValue(total)])}
+    </p>}
     {sourceNote && <p className="ix-chart-note">{phrase(sourceNote)}</p>}
   </Panel>;
 }
