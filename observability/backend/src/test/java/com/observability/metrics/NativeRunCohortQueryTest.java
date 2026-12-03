@@ -8,11 +8,15 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 
 import static com.observability.metrics.NativeRunCohortQuery.TechnicalOutcome.CANCELLED;
 import static com.observability.metrics.NativeRunCohortQuery.TechnicalOutcome.FAILURE;
 import static com.observability.metrics.NativeRunCohortQuery.TechnicalOutcome.SUCCESS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NativeRunCohortQueryTest {
@@ -98,6 +102,54 @@ class NativeRunCohortQueryTest {
             throw new AssertionError("unrecognized producer filter reached the proof source");
         }, CLOCK);
         assertWaiting(port.query(filtered));
+    }
+
+    @Test
+    void run016DeclaresOnlyItsVerifiedProducerFilterAndPreservesBothStacksAggregate() {
+        var catalog = new BackendMetricCatalog();
+        assertEquals(Set.of("producer_id"), catalog.describe("RUN-016").allowedTags());
+        for (String unproved : List.of("model", "context_window", "session_length")) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> catalog.governQuery("RUN-016", null, FROM, TO, "5m", Map.of(unproved, "example")));
+        }
+
+        var owners = Map.of(BANK, OWNER, "mobile-bank-jiuwen-java", "mobile-bank-jiuwen-java-workflow");
+        owners.forEach((system, owner) -> {
+            var runs = IntStream.rangeClosed(1, 5)
+                    .mapToObj(index -> new NativeRunCohortQuery.Run(system, owner, "session", "admission-" + index))
+                    .toList();
+            var starts = runs.stream().map(run -> admission(run, 1)).toList();
+            var terminals = runs.stream().map(run -> {
+                boolean contextFailure = run.equals(runs.get(0));
+                return new NativeRunCohortQuery.Terminal(run, FROM.plusSeconds(20),
+                        contextFailure ? FAILURE : SUCCESS, contextFailure
+                                ? NativeRunCohortQuery.Inference.CONTEXT_LIMIT_FAILURE : NativeRunCohortQuery.Inference.ENTERED);
+            }).toList();
+            var reads = new AtomicInteger();
+            var port = new NativeRunCohortQuery((requestedSystem, requestedOwner, from, to) -> {
+                assertEquals(system, requestedSystem);
+                assertEquals(owner, requestedOwner);
+                reads.incrementAndGet();
+                return Optional.of(new NativeRunCohortQuery.Snapshot(system, owner, from, to, AS_OF, 5, starts, terminals));
+            }, CLOCK);
+
+            var aggregate = port.query(run016Query(catalog, system, Map.of()));
+            var filtered = port.query(run016Query(catalog, system, Map.of("producer_id", owner)));
+            assertEquals(MetricDataStatus.FRESH, aggregate.status());
+            assertEquals(aggregate, filtered);
+            var point = aggregate.points().get(0);
+            assertEquals(5.0, point.count());
+            assertEquals(1.0, point.sum());
+            assertEquals(0.2, point.value());
+            assertEquals(Map.of("producer_id", owner), point.tags());
+            assertWaiting(port.query(run016Query(catalog, system, Map.of("producer_id", "other-owner"))));
+            assertEquals(2, reads.get());
+        });
+    }
+
+    private static MetricQuery run016Query(BackendMetricCatalog catalog, String system, Map<String, String> tags) {
+        return catalog.governQuery("RUN-016", null, FROM, TO, "5m", tags)
+                .withSystemKey(system).withGrantedSystemKeys(List.of(system));
     }
 
     private static MetricQueryResult result(int admitted, List<NativeRunCohortQuery.Admission> starts,

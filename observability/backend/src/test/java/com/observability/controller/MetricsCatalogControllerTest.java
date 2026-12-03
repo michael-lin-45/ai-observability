@@ -37,7 +37,7 @@ class MetricsCatalogControllerTest {
                 .isInstanceOf(BackendMetricCatalog.MetricCatalogEnvelope.class);
         BackendMetricCatalog.MetricCatalogEnvelope envelope =
                 (BackendMetricCatalog.MetricCatalogEnvelope) response.getData();
-        assertThat(envelope.catalogVersion()).isEqualTo("2026-10-31.4");
+        assertThat(envelope.catalogVersion()).isEqualTo("2026-12-03.1");
         assertThat(envelope.sourceSha256()).hasSize(64);
         assertThat(envelope.contentSha256()).hasSize(64);
         assertThat(envelope.metrics()).hasSize(16)

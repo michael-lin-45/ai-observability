@@ -132,7 +132,7 @@ class MetricCatalogDescriptionBackfillRehearsalTest {
 
         MetricDictionaryService.PublishResult result = service.publishDraft(
                 "补齐 instrumentDescription（缺陷 B 回填）", store.draftVersion().revision());
-        assertThat(result.active().versionCode()).isEqualTo("2026-10-31.5");
+        assertThat(result.active().versionCode()).isEqualTo("2026-12-03.2");
 
         // 3) 发布后 ACTIVE 与内嵌 YAML 的漂移归零。
         assertThat(store.baselineStatus().baselineDriftCount())

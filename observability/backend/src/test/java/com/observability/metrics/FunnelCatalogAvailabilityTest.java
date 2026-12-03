@@ -12,7 +12,7 @@ class FunnelCatalogAvailabilityTest {
 
     @Test
     void generatedYamlKeepsDesign24FunnelMetricsAvailableAndSeedsSloOnlyWhereTheWorkbookDeclaresIt() {
-        assertThat(catalog.catalogVersion()).isEqualTo("2026-10-31.4");
+        assertThat(catalog.catalogVersion()).isEqualTo("2026-12-03.1");
 
         Map<String, String> expectedNames = Map.of(
                 "BUS-017", "搜索结果卡片点击率",

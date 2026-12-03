@@ -56,7 +56,7 @@ class MetricCatalogStoreTest {
 
         MetricCatalogStore.VersionSnapshot active = store.activeVersion();
         MetricCatalogStore.VersionSnapshot draft = store.draftVersion();
-        assertThat(active.versionCode()).isEqualTo("2026-10-31.4");
+        assertThat(active.versionCode()).isEqualTo("2026-12-03.1");
         assertThat(active.state()).isEqualTo("ACTIVE");
         assertThat(active.rowCount()).isEqualTo(99);
         assertThat(active.sourceSha256()).hasSize(64);
@@ -88,7 +88,7 @@ class MetricCatalogStoreTest {
         store.initializeRuntimeCatalog();
 
         assertThat(entries.count()).isEqualTo(entryCount);
-        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-10-31.4");
+        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-12-03.1");
         assertThat(store.activeVersion().contentSha256()).isEqualTo(activeHash);
         assertThat(store.find(store.activeVersion().id(), "BUS-018"))
                 .hasValueSatisfying(document ->
@@ -152,7 +152,7 @@ class MetricCatalogStoreTest {
                 .hasValueSatisfying(document ->
                         assertThat(document.displayName()).isEqualTo("数据库保留的版本名称"));
         // 设计 75 DIAG-STATUS-001（RED 锚点）：health headline `status` 必须由**技术状态**推导，
-        // 不再等于内容状态。本场景 embedded 2026-10-31.4 > active 2026-09-11.9，两侧仅
+        // 不再等于内容状态。本场景内嵌目录新版大于 active 2026-09-11.9，两侧仅
         // displayName 不同（不在 TECHNICAL_FIELDS）⇒ 技术 drift = 0；旧实现的 status 取内容
         // 状态 ⇒ EMBEDDED_AHEAD（不可行动的恒亮误报），新契约要求 MATCH。
         assertThat(store.baselineStatus().baselineTechnicalStatus()).isEqualTo("MATCH");
