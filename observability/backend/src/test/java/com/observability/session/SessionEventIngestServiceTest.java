@@ -1,12 +1,17 @@
 package com.observability.session;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.observability.metrics.BackendMetricCatalog;
+import com.observability.metrics.MetricDataStatus;
+import com.observability.metrics.MetricPoint;
+import com.observability.metrics.SatisfactionFunnelQueryAdapter;
 import com.observability.model.Session;
 import com.observability.model.SessionTurn;
 import com.observability.model.SpanEntity;
@@ -91,6 +96,53 @@ class SessionEventIngestServiceTest {
         context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
                 new IngestServicePrincipal("telemetry-ingest", systems), null, List.of()));
         SecurityContextHolder.setContext(context);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SESSION_COMPLETED", "SESSION_CANCELLED"})
+    void lateRatingUpdatesCoverageInTheOriginalSessionWindow(String terminalEvent) {
+        String sessionId = "late-rating";
+        String producer = "mobile-ai-bank-agent";
+        String system = "mbank-demo";
+        Instant from = Instant.parse("2026-12-02T12:00:00Z");
+        Instant started = from.plusSeconds(30);
+        Instant ended = from.plusSeconds(100);
+        Instant to = from.plusSeconds(300);
+        Instant rated = from.plusSeconds(660);
+        var identity = new SessionIdentity(system, producer, sessionId);
+        var catalog = new BackendMetricCatalog();
+        var adapter = new SatisfactionFunnelQueryAdapter(sessionRepository, catalog, Duration.ofHours(1));
+        var originalWindow = catalog.governQuery("BUS-021", null, from, to, "5m", Map.of())
+                .withSystemKey(system).withGrantedSystemKeys(List.of(system));
+        var ratingWindow = catalog.governQuery("BUS-021", null, to, rated.plusSeconds(60), "5m", Map.of())
+                .withSystemKey(system).withGrantedSystemKeys(List.of(system));
+
+        factRepository.saveAllAndFlush(List.of(
+                storedSessionFact(producer, sessionId, 1, "SESSION_STARTED", started, "{}"),
+                storedSessionFact(producer, sessionId, 2, terminalEvent, ended, "{}")));
+        materializer.rebuild(identity);
+        assertThat(adapter.query(originalWindow).points()).extracting(MetricPoint::count, MetricPoint::sum)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(1.0, 0.0));
+
+        factRepository.saveAndFlush(storedSessionFact(producer, sessionId, 3, "USER_FEEDBACK_RECORDED", rated,
+                "{\"feedback_rating\":\"satisfied\"}"));
+        materializer.rebuild(identity);
+
+        var session = sessionRepository.findBySystemKeyAndProducerAndSessionId(system, producer, sessionId)
+                .orElseThrow();
+        assertThat(session.getEndTime()).isEqualTo(ended);
+        assertThat(session.getDurationSeconds()).isEqualTo(70L);
+        assertThat(session.getSatisfactionRating()).isEqualTo("satisfied");
+        assertThat(adapter.query(originalWindow).points()).extracting(MetricPoint::count, MetricPoint::sum)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(1.0, 1.0));
+        assertThat(adapter.query(ratingWindow).status()).isEqualTo(MetricDataStatus.NO_DATA);
+    }
+
+    private static SessionFactEvent storedSessionFact(String producer, String sessionId, long sequence,
+            String eventType, Instant occurredAt, String projection) {
+        var request = new SessionEventIngestRequest("1.0", sessionId + "-" + sequence, eventType, occurredAt,
+                producer, sessionId, null, sequence, null, null, null, null, null, null, Map.of());
+        return new SessionFactEvent(request, projection, occurredAt);
     }
 
     @Test

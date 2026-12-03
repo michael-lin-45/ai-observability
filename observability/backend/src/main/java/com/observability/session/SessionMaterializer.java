@@ -79,6 +79,8 @@ public class SessionMaterializer {
 
         Instant firstOccurredAt = null;
         Instant lastOccurredAt = null;
+        Instant firstFeedbackAt = null;
+        Instant lastFeedbackAt = null;
         String channel = session.getChannel() == null ? "chat" : session.getChannel();
         String userId = session.getUserId();
         String sessionStatus = "active";
@@ -89,15 +91,20 @@ public class SessionMaterializer {
         Map<String, TurnState> turnStates = new LinkedHashMap<>();
 
         for (SessionFactEvent fact : facts) {
-            firstOccurredAt = earlier(firstOccurredAt, fact.getOccurredAt());
-            lastOccurredAt = later(lastOccurredAt, fact.getOccurredAt());
+            String eventType = fact.getEventType();
+            if ("USER_FEEDBACK_RECORDED".equals(eventType)) {
+                firstFeedbackAt = earlier(firstFeedbackAt, fact.getOccurredAt());
+                lastFeedbackAt = later(lastFeedbackAt, fact.getOccurredAt());
+            } else {
+                firstOccurredAt = earlier(firstOccurredAt, fact.getOccurredAt());
+                lastOccurredAt = later(lastOccurredAt, fact.getOccurredAt());
+            }
             Map<String, Object> projection = readProjection(fact.getSafeProjectionJson());
 
             channel = text(projection.get("channel"), channel);
             userId = text(projection.get("user_id_token"), userId);
             sessionRerouted = sessionRerouted || bool(projection.get("rerouted"));
 
-            String eventType = fact.getEventType();
             TurnState existingTurn = fact.getTurnId() == null ? null : turnStates.get(fact.getTurnId());
             // Session lifecycle signals may carry a task/turn identity too. Check it before
             // setting the session status, otherwise a late SESSION_COMPLETED revives a
@@ -219,6 +226,12 @@ public class SessionMaterializer {
             }
         }
 
+        // Feedback can arrive after a session has ended. Only feedback-only projections
+        // need its timestamp, since they have no activity window of their own.
+        if (firstOccurredAt == null) {
+            firstOccurredAt = firstFeedbackAt;
+            lastOccurredAt = lastFeedbackAt;
+        }
         session.setUserId(userId == null ? "unknown" : userId);
         session.setChannel(channel);
         session.setStartTime(firstOccurredAt);
