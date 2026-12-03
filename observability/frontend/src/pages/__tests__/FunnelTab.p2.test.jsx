@@ -240,6 +240,11 @@ test('理财购买单独显示可信阶段、转化率和实际成交来源状�
   expect(dropOption.baseOption.tooltip.formatter([{ dataIndex: 1 }]))
     .toBe('点击购买 → 进入购买流程\n未进入下一阶段 0%（0/2）');
   expect(dropOption.media[0].option.xAxis.axisLabel).toMatchObject({ hideOverlap: false, overflow: 'break' });
+  const firstStage = { value: 50, dataIndex: 0 };
+  expect(dropOption.baseOption.series[0].label.formatter(firstStage)).toBe('50%\n2/4');
+  expect(dropOption.media.find(item => item.query?.maxWidth === 260).option.series[0].label.formatter(firstStage))
+    .toBe('50%');
+  expect(dropOption.media.at(-1).option.series[0].label.formatter(firstStage)).toBe('50%\n2/4');
   const purchaseChart = purchaseOption.baseOption.series[0];
   expect(purchaseChart.data.at(-2).value).toBe(1);
   expect(purchaseChart.data.at(-1)).toMatchObject({

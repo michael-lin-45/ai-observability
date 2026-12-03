@@ -49,6 +49,8 @@ const EN = {
   '所选时段记录到 {0} 次可关联的理财产品曝光。': '{0} linkable wealth product impressions recorded in this period.',
   '暂未取得理财购买数据。': 'Wealth purchase data is unavailable.',
   '暂未取得调用明细。': 'Call records are unavailable.',
+  '查询类型 {0}': 'Query type {0}',
+  '模型调用仅记录了部分用量，合计暂不可用。': 'Only some model usage was recorded. The total is unavailable.',
   '可用': 'Available',
   '等待外部系统': 'Waiting for external system',
   '等待数据源': 'Waiting for data source',

@@ -255,7 +255,14 @@ describe('AI Insights closed window and viewer access', () => {
     expect(mocks.refreshInsightSnapshot).not.toHaveBeenCalled();
     expect(screen.getByTestId(`finding-action-${findingId}-CONFIRMED`)).toBeDisabled();
     fireEvent.click(metricLink);
-    expect(window.location.hash).toBe('#/catalog?metricId=BUS-017');
+    const target = new URL(window.location.hash.slice(1), window.location.origin);
+    expect(target.pathname).toBe('/catalog');
+    expect(Object.fromEntries(target.searchParams)).toMatchObject({
+      metricId: 'BUS-017',
+      evidenceFrom: '2026-11-30T09:45:00.000Z',
+      evidenceTo: '2026-12-01T09:45:00.000Z',
+      evidenceStep: '5m',
+    });
     expect(mocks.recordInsightAudit).not.toHaveBeenCalled();
     window.location.hash = '';
   });
@@ -375,12 +382,12 @@ describe('AI Insights framework-agnostic behavior', () => {
   });
 
   test.each([
-    ['RUN-006', 'index', '索引'],
-    ['RUN-007', 'rerank_model', '重排模型'],
-  ])('同系统同 Top K 的 RAG 切片在明细和趋势中区分 %s', (metricId, dimension, label) => {
-    const names = ['scope-a', 'scope-b'];
+    ['RUN-006', 'index', '索引', ['scope-a', 'scope-b'], {}, ''],
+    ['RUN-007', 'rerank_model', '重排模型', ['scope-a', 'scope-b'], {}, ''],
+    ['RUN-006', 'query_type', '查询类型', ['text', 'hybrid'], { index: 'wealth' }, '索引 wealth · '],
+  ])('同系统同 Top K 的 RAG 切片在明细和趋势中区分 %s %s', (metricId, dimension, label, names, scope, prefix) => {
     const observations = names.map((name, index) => ({
-      metricId, system: 'bank', scope: { [dimension]: name, top_k: '8' },
+      metricId, system: 'bank', scope: { ...scope, [dimension]: name, top_k: '8' },
       at: '2026-10-03T05:05:00Z', p95: 100 + index,
       points: [{ at: '2026-10-03T05:00:00Z', value: 50 + index }, { at: '2026-10-03T05:05:00Z', value: 100 + index }],
     }));
@@ -388,9 +395,10 @@ describe('AI Insights framework-agnostic behavior', () => {
     render(<><InsightRagPanel observations={observations} /><InsightTrend title="RAG 时延趋势"
       observations={observations} labels={{ [metricId]: 'RAG P95' }} unit=" ms" scopeLabel={ragScopeLabel} /></>);
 
-    for (const name of names) expect(screen.getByText(`${label} ${name} · 取前 8 条`)).toBeVisible();
+    for (const name of names) expect(screen.getByText(`${prefix}${label} ${name} · 取前 8 条`)).toBeVisible();
     const { series } = mocks.captureChartOption.mock.lastCall[0];
-    expect(series.map(item => item.name)).toEqual(names.map(name => `bank · ${label} ${name} · 取前 8 条`));
+    expect(series.map(item => item.name)).toEqual(names.map(name => `bank · ${prefix}${label} ${name} · 取前 8 条`));
+    expect(series.map(item => item.data.at(-1)[1])).toEqual([100, 101]);
   });
 
   test.each([
@@ -857,6 +865,35 @@ describe('AI Insights framework-agnostic behavior', () => {
     act(() => { window.dispatchEvent(new Event('global-refresh')); });
     expect(await screen.findByText('311', { exact: true })).toBeInTheDocument();
     expect(mocks.fetchAgentPerformance).toHaveBeenCalledTimes(3);
+  });
+
+  test.each([
+    [null, ['0', '25', '—'], true],
+    [25, ['0', '25', '25'], false],
+  ])('模型用量按实际记录区分部分汇总与完整汇总（合计 %s）', async (totalTokens, numbers, partial) => {
+    const system = 'mbank-demo';
+    const overview = overviewPayload([system]);
+    mocks.fetchInsightSnapshot.mockResolvedValue(overview);
+    mocks.fetchInsightTab.mockResolvedValue({
+      snapshotId: SNAP_ID, tabKey: 'token', window: overview.window,
+      appliedSystems: [system], dataReadiness: { ruleDefined: 0 }, metrics: [],
+    });
+    mocks.fetchAgentPerformance.mockResolvedValue({
+      data: {
+        kpis: { inputTokens: 0, outputTokens: 25, totalTokens },
+        tables: { llm: [
+          { model: `${system}/alpha`, inputTokens: 0, outputTokens: 20 },
+          { model: `${system}/beta`, inputTokens: partial ? null : 0, outputTokens: 5 },
+        ] },
+      },
+      meta: { appliedSystems: [system] },
+    });
+    renderViewerInsights('/insight?tab=token');
+
+    const totals = await screen.findByTestId('insight-token-window-total');
+    expect(Array.from(totals.querySelectorAll('.ix-observation strong'), value => value.textContent)).toEqual(numbers);
+    expect(Boolean(within(totals).queryByText('模型调用仅记录了部分用量，合计暂不可用。'))).toBe(partial);
+    expect(Boolean(within(totals).queryByTestId('insight-token-direction-mix'))).toBe(!partial);
   });
 
   test('TokenCostTab separates model rows by system and fills intent attribution from traces only for uncovered systems', async () => {

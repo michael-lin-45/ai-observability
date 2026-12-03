@@ -101,7 +101,7 @@ export function InsightTrend({ title, observations, labels, unit, testId, window
           })}
         </div>
       ) : <>
-        {plotSinglePoint && !showLegend && chart.series[0].name && (
+        {!showLegend && chart.series[0].name && (
           <div className="ix-trend-source" style={{ '--ix-trend-color': palette[0] }}>
             {chart.series[0].name}
           </div>
@@ -316,6 +316,7 @@ function StageDropChart({ rows, selectedStage, selectStage, title = '分阶段�
   const percent = value => formatMetricValue(value, '%', '%');
   const sample = stage => `${formatMetricValue(stage.dropped)}/${formatMetricValue(stage.previous)}`;
   const transition = stage => `${phrase(stage.previousName)} → ${phrase(stage.name)}`;
+  const detailValueLabel = { formatter: item => `${percent(item.value)}\n${sample(stages[item.dataIndex])}` };
   const accessibleLabel = [phrase(title), ...stages.map(stage =>
     phrase('{0}，{1}（{2}）', [transition(stage), percent(stage.value), sample(stage)]))].join(' · ');
   const wideGrid = { top: 40, left: 48, right: 20, bottom: 38 };
@@ -334,8 +335,7 @@ function StageDropChart({ rows, selectedStage, selectStage, title = '分阶段�
     yAxis: { type: 'value', min: 0, max: 100, axisLabel: { formatter: '{value}%' },
       splitLine: { lineStyle: { color: '#e7ebf1' } } },
     series: [{ type: 'bar', name: phrase(title), barMaxWidth: 36,
-      label: { show: true, position: 'top', color: '#344054', fontSize: 11, lineHeight: 14,
-        formatter: item => `${percent(item.value)}\n${sample(stages[item.dataIndex])}` },
+      label: { show: true, position: 'top', color: '#344054', fontSize: 11, lineHeight: 14, ...detailValueLabel },
       data: stages.map(stage => ({ id: stage.key, value: stage.value, itemStyle: {
         color: stage.value > 0 ? funnelColors[4] : funnelColors[3],
         borderColor: '#6623a8', borderWidth: selectedStage === stage.key ? 2 : 0, borderRadius: [4, 4, 0, 0],
@@ -346,12 +346,14 @@ function StageDropChart({ rows, selectedStage, selectStage, title = '分阶段�
     { query: { maxWidth: 350 }, option: {
       grid: { ...wideGrid, left: 39, right: 10, bottom: 56 },
       xAxis: { axisLabel: { ...wrappedLabels, width: 66 } },
+      series: [{ label: detailValueLabel }],
     } },
     { query: { maxWidth: 260 }, option: {
       grid: { bottom: 66 },
       xAxis: { axisLabel: { fontSize: 10, width: 46 } },
+      series: [{ label: { formatter: item => percent(item.value) } }],
     } },
-    { option: { grid: wideGrid, xAxis: { axisLabel: wideLabels } } },
+    { option: { grid: wideGrid, xAxis: { axisLabel: wideLabels }, series: [{ label: detailValueLabel }] } },
   ] };
   return <Panel title={title}>
     <div role="img" aria-label={accessibleLabel} data-testid="insight-stage-drop-chart">

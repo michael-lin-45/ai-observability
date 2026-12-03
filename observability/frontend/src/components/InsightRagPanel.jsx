@@ -18,6 +18,7 @@ export function ragScopeLabel(scope) {
     scope.index && phrase('索引 {0}', [scope.index]),
     scope.rerank_model && phrase('重排模型 {0}', [scope.rerank_model]),
     scope.vector_store && phrase('向量库 {0}', [scope.vector_store]),
+    scope.query_type && phrase('查询类型 {0}', [scope.query_type]),
     scope.candidate_count != null && phrase('候选 {0} 条', [scope.candidate_count]),
     scope.top_k != null && phrase('取前 {0} 条', [scope.top_k]),
   ].filter(Boolean).join(' · ');

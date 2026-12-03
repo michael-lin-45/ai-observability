@@ -140,6 +140,19 @@ function lineOption() {
   );
 }
 
+test.each([
+  [{ satisfied: 0, neutral: 0, unsatisfied: 0 }, { rated: 0, unrated: 0, total: 0 }, 1, false],
+  [{ satisfied: 3, unsatisfied: 0 }, { rated: 3, unrated: null, total: null }, 0, true],
+  [{}, undefined, 0, false],
+])('会话评价区分零样本、部分评分和未取到评分 %o', async (distribution, sessionSamples, emptyCount, incomplete) => {
+  setObsDisplayOptions({ showInsightDiagnostics: false });
+  renderSatisfaction({ session: { distribution, sessionSamples, trend: [] } });
+  await waitFor(() => expect(screen.getByTestId('satisfaction-session-hooks')).toHaveAttribute('data-loading', '0'));
+  expect(screen.queryAllByText('暂无已评样本', { exact: true })).toHaveLength(emptyCount);
+  expect(Boolean(screen.queryByText('评分分布数据不完整，暂不计算占比'))).toBe(incomplete);
+  expect(screen.queryByTestId('insight-rating-distribution')).not.toBeInTheDocument();
+});
+
 test('会话评价覆盖保留零会话和缺少覆盖记录的日期', async () => {
   setObsDisplayOptions({ showInsightDiagnostics: false });
   renderSatisfaction({ session: {

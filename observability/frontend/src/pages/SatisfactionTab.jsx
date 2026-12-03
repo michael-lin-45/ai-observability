@@ -213,6 +213,9 @@ function SatisfactionTab() {
   const ratedTotal = samples?.rated == null || samples.rated === distributionTotal ? distributionTotal : null;
   const hasKnownRatings = ratingCounts.some(value => Number.isInteger(value) && value > 0);
   const incompleteRatings = ratedTotal == null && (hasKnownRatings || samples?.rated > 0);
+  const hasRatingCoverage = samples?.total > 0 && Number.isFinite(samples.rated) && samples.rated >= 0
+    && Number.isFinite(samples.unrated) && samples.unrated >= 0 && samples.rated + samples.unrated === samples.total;
+  const showRatingOverview = ratedTotal > 0 || hasRatingCoverage;
   const shareOf = key => ratedTotal > 0 ? distribution[key] / ratedTotal * 100 : null;
   const showSessionContent = !sessionState.loading && !sessionState.error;
 
@@ -308,9 +311,9 @@ function SatisfactionTab() {
               </div>}
 
               {showSessionContent && <div className="ix-report-grid ix-rating-charts">
-                <div className="ix-chart-box ix-rating-overview">
+                {showRatingOverview && <div className="ix-chart-box ix-rating-overview">
                   <SessionRatingChart distribution={distribution} samples={samples} ratedTotal={ratedTotal} />
-                </div>
+                </div>}
                 {(diagnostics || hasRatingsTrend) && <div className="ix-chart-box">
                   <div className="ix-subhead">{phrase('满意率趋势（会话级 · 近 7 天）')}</div>
                   <SatTrendChart data={trend} coverage={dailyCoverage} />
@@ -343,7 +346,7 @@ function SatisfactionTab() {
               {showSessionContent && incompleteRatings && (
                 <p className="ix-inline-status">{phrase('评分分布数据不完整，暂不计算占比')}</p>
               )}
-              {showSessionContent && !diagnostics && !hasKnownRatings && !incompleteRatings && (
+              {showSessionContent && !incompleteRatings && (ratedTotal === 0 || samples?.rated === 0) && (
                 <p className="ix-inline-status">{phrase('暂无已评样本')}</p>
               )}
 
@@ -697,11 +700,6 @@ function SessionRatingChart({ distribution, samples, ratedTotal }) {
     { name: phrase('不满意'), value: distribution.unsatisfied, color: ratingColors.unsatisfied },
   ];
   const hasRatings = ratedTotal > 0;
-  const hasCoverage = samples?.total > 0 && samples?.rated >= 0 && samples?.unrated >= 0
-    && Number.isFinite(samples.rated) && Number.isFinite(samples.unrated)
-    && samples.rated + samples.unrated === samples.total;
-  if (!hasRatings && !hasCoverage) return <div className="ix-muted-empty">{phrase('暂无已评样本')}</div>;
-
   const title = phrase(hasRatings ? '会话评分分布' : '会话评价覆盖');
   const coverageLabel = !hasRatings && phrase('已评价 {0} / {1}', [samples.rated, samples.total]);
   const items = hasRatings ? knownRatings : [

@@ -184,7 +184,7 @@ test('只有一种检索观测时仍明确显示指标名称', async () => {
   expect(trend).not.toHaveTextContent('采样范围');
 });
 
-test('准确率分析的曲线默认按查询时段展示，可以聚焦至采样范围', async () => {
+test('准确率分析的单条曲线标明数据来源，默认展示查询时段并可聚焦采样范围', async () => {
   setObsDisplayOptions({ showInsightDiagnostics: false });
   const slice = accuracySlice(SNAP_ID);
   const from = Date.parse(slice.window.from);
@@ -198,7 +198,9 @@ test('准确率分析的曲线默认按查询时段展示，可以聚焦至采�
   await waitSettled('accuracy-tab');
 
   expect(chartSpy.options.slice(-2).map(chart => [chart.xAxis.min, chart.xAxis.max])).toEqual([[from, to], [from, to]]);
+  expect(within(screen.getByTestId('insight-quality-trend')).getByText('bank')).toBeVisible();
   const trend = within(screen.getByTestId('insight-feedback-trend'));
+  expect(trend.getByText('bank')).toBeVisible();
   fireEvent.click(trend.getByRole('button', { name: '聚焦有采样区间' }));
   expect(chartSpy.options.at(-1).xAxis).toMatchObject({ min: times[0], max: times[1] });
 });

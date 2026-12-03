@@ -47,6 +47,7 @@ export function InsightGovernedFindings() {
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const { hasPermission } = useAuth();
   const canReadMetrics = hasPermission('OBS_METRICS_READ');
+  const canReadSessions = hasPermission('OBS_SESSION_READ');
   const {
     loading,
     error,
@@ -67,7 +68,7 @@ export function InsightGovernedFindings() {
     reload,
   } = useInsightSnapshot();
 
-  const clueWindow = metricEvidenceWindow(snapshotWindow || undefined);
+  const evidenceWindow = metricEvidenceWindow(snapshotWindow || undefined);
   const { ruleDefined, withValue, stale, sampleBelowMinimum, unavailable } = dataReadiness ?? {};
 
   /**
@@ -157,10 +158,10 @@ export function InsightGovernedFindings() {
             <div className="ix-rows">
               {lowSampleRows.map((row) => {
                 const params = new URLSearchParams({ metricId: row.metricId });
-                if (clueWindow) {
-                  params.set('evidenceFrom', clueWindow.from);
-                  params.set('evidenceTo', clueWindow.to);
-                  params.set('evidenceStep', clueWindow.step);
+                if (evidenceWindow) {
+                  params.set('evidenceFrom', evidenceWindow.from);
+                  params.set('evidenceTo', evidenceWindow.to);
+                  params.set('evidenceStep', evidenceWindow.step);
                 }
                 const path = `/catalog?${params}`;
                 const basename = currentBasename();
@@ -196,7 +197,8 @@ export function InsightGovernedFindings() {
               data-testid="governed-current-list"
             >
               {topInsights.slice(0, 5).map((insight, index) => (
-                <CurrentRow key={String(insight.insightId || insight.metricId)} insight={insight} rank={index + 1} />
+                <CurrentRow key={String(insight.insightId || insight.metricId)} insight={insight} rank={index + 1}
+                  links={findingLinks(insight.links, hasPermission, evidenceWindow)} />
               ))}
             </div>
           ) : (
@@ -209,7 +211,7 @@ export function InsightGovernedFindings() {
           )}
         </section>
 
-        {diagnostics && <FactEvidence refs={factEvidenceRefs} status={factEvidenceStatus} />}
+        {diagnostics && <FactEvidence refs={factEvidenceRefs} status={factEvidenceStatus} canReadSessions={canReadSessions} />}
 
         {/* ② 仅历史参考（I-29 ①） */}
         {diagnostics && <section data-testid="governed-references">
@@ -225,7 +227,8 @@ export function InsightGovernedFindings() {
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {referenceRows.map((reference) => (
-                  <ReferenceRow key={reference.referenceId} reference={reference} />
+                  <ReferenceRow key={reference.referenceId} reference={reference}
+                    links={findingLinks(reference.links, hasPermission)} />
                 ))}
               </div>
             </>
@@ -298,8 +301,28 @@ function SectionTitle({ color, text }) {
   );
 }
 
+const FINDING_LINK_PERMISSIONS = new Map([
+  ['/catalog', 'OBS_METRICS_READ'],
+  ['/session', 'OBS_SESSION_READ'],
+  ['/trace', 'OBS_TRACE_READ'],
+]);
+
+function findingLinks(links, hasPermission, evidenceWindow) {
+  return normalizeFindingLinks(links).flatMap(link => {
+    const path = typeof link.href === 'string' ? link.href.split(/[?#]/, 1)[0] : null;
+    const permission = FINDING_LINK_PERMISSIONS.get(path);
+    if (permission && !hasPermission(permission)) return [];
+    if (path !== '/catalog' || !evidenceWindow) return [link];
+    const url = new URL(link.href, window.location.origin);
+    url.searchParams.set('evidenceFrom', evidenceWindow.from);
+    url.searchParams.set('evidenceTo', evidenceWindow.to);
+    url.searchParams.set('evidenceStep', evidenceWindow.step);
+    return [{ ...link, href: `${url.pathname}${url.search}${url.hash}` }];
+  });
+}
+
 /** 当前异常行：只有 `severity` 为 HIGH/MEDIUM/LOW 的项才会走到这里（后端已按候选池过滤）。 */
-function CurrentRow({ insight, rank }) {
+function CurrentRow({ insight, rank, links }) {
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const evidence = Array.isArray(insight.evidence) ? insight.evidence[0] || {} : {};
   const severity = String(insight.severity || 'LOW').toUpperCase();
@@ -380,7 +403,7 @@ function CurrentRow({ insight, rank }) {
         ruleId={insight.ruleId || null}
         snapshotId={insight.snapshotId || null}
         detectedAt={evidence.latestPointAt || null}
-        links={normalizeFindingLinks(insight.links)}
+        links={links}
         onNavigate={sw}
       />
     </div>
@@ -397,7 +420,7 @@ const FACT_STATUS_TEXT = {
   IDENTITY_UNAVAILABLE: '部分事实身份不可安全绑定，未生成对应下钻链接',
 };
 
-function FactEvidence({ refs, status }) {
+function FactEvidence({ refs, status, canReadSessions }) {
   const rows = Array.isArray(refs) ? refs.slice(0, 50) : [];
   const base = currentBasename();
   const sessionPath = `${base === '/' ? '' : base}/session`;
@@ -412,7 +435,7 @@ function FactEvidence({ refs, status }) {
         return (
           <div key={ref.refId} className="ix-finding__foot" data-fact-ref={ref.refId}>
             {ref.eventType} · {ref.systemKey} / {ref.producer} · {ref.occurredAt}{' '}
-            {bound && <a href={`${sessionPath}?${params.toString()}`} onClick={(event) => {
+            {bound && canReadSessions && <a href={`${sessionPath}?${params.toString()}`} onClick={(event) => {
               event.preventDefault();
               openSessionReplay(ref.sessionId, { systemKey: ref.systemKey, producer: ref.producer });
             }}>查看事实会话</a>}
@@ -434,7 +457,7 @@ function FactEvidence({ refs, status }) {
  *   而当前异常用**实心**徽标 + 严重度色 —— 如果两族都用实心红/橙徽标，
  *   运维扫一眼色就分不出哪条现在要动手。
  */
-function ReferenceRow({ reference }) {
+function ReferenceRow({ reference, links }) {
   const evidence = reference.evidence && typeof reference.evidence === 'object' ? reference.evidence : {};
   const valueText = formatMetricValue(
     typeof evidence.value === 'number' ? evidence.value : null,
@@ -488,20 +511,22 @@ function ReferenceRow({ reference }) {
       {/* ★ 历史参考行**只给下钻链接，不给处置动作**：它没有「当前待办」语义，
           给它一个「确认」按钮等于把历史事实升格成当前工单。
           下钻仍是必要的 —— 运维要能一步查到该指标现在的样子（AIINS-E2E-02）。 */}
-      {normalizeFindingLinks(reference.links).length > 0 && (
+      {links.length > 0 && (
         <div
           data-testid={`governed-reference-${reference.metricId}-links`}
           style={{ marginTop: 4, display: 'flex', gap: 10, fontSize: 11 }}
         >
-          {normalizeFindingLinks(reference.links).map((link) => (
-            <a
+          {links.map((link) => (
+            <button
+              type="button"
+              className="ix-action-link"
               key={link.kind || link.href}
               data-testid={`governed-reference-${reference.metricId}-link-${link.kind}`}
               data-href={link.href}
               onClick={() => sw(link.href)}
             >
               {link.label}
-            </a>
+            </button>
           ))}
         </div>
       )}

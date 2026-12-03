@@ -130,6 +130,58 @@ test('默认保留低样本观测值，隐藏技术说明及无权使用的下�
   expect(within(clues).queryByRole('link', { name: '查看指标' })).not.toBeInTheDocument();
 });
 
+test('当前异常下钻保留证据窗，历史参考入口可聚焦并沿用原指标链接', () => {
+  hook.value = governed({
+    topInsights: [{
+      insightId: 'AIINS-RUN-004-P95', metricId: 'RUN-004', conclusion: '首 Token 延迟越阈', severity: 'HIGH',
+      links: [{ kind: 'metric-catalog', label: '查看当前指标', href: '/catalog?metricId=RUN-004' }],
+    }],
+    historicalReferences: [reference({ links: [{ kind: 'metric-catalog', label: '查看历史指标', href: '/catalog?metricId=RUN-001' }] })],
+  });
+  render(<InsightGovernedFindings />);
+
+  const current = screen.getByRole('button', { name: '查看当前指标' });
+  const path = new URL(current.getAttribute('data-href'), 'https://example.test');
+  expect(path.pathname).toBe('/catalog');
+  expect(Object.fromEntries(path.searchParams)).toEqual({
+    metricId: 'RUN-004',
+    evidenceFrom: '2026-09-16T07:10:00.000Z',
+    evidenceTo: '2026-09-17T07:10:00.000Z',
+    evidenceStep: '5m',
+  });
+  const historical = screen.getByRole('button', { name: '查看历史指标' });
+  expect(historical).toHaveAttribute('data-href', '/catalog?metricId=RUN-001');
+  historical.focus();
+  expect(historical).toHaveFocus();
+});
+
+test.each([
+  [[], false, false],
+  [['OBS_METRICS_READ'], true, false],
+  [['OBS_SESSION_READ'], false, true],
+])('诊断与事实下钻分别受目标页读取权限约束 %j', (permissions, metricAvailable, sessionAvailable) => {
+  hook.value = governed({
+    topInsights: [{
+      insightId: 'AIINS-RUN-004-P95', metricId: 'RUN-004', conclusion: '首 Token 延迟越阈', severity: 'HIGH',
+      links: [{ kind: 'metric-catalog', label: '查看当前指标', href: '/catalog?metricId=RUN-004' }],
+    }],
+    historicalReferences: [reference({ links: [{ kind: 'metric-catalog', label: '查看历史指标', href: '/catalog?metricId=RUN-001' }] })],
+    factEvidenceStatus: 'AVAILABLE',
+    factEvidenceRefs: [{
+      refId: 'fact-v1:' + 'a'.repeat(64), relation: 'WINDOW_CONTEXT', eventType: 'CONTEXT_COMMITTED',
+      systemKey: 'system-a', producer: 'producer-a', sessionId: 'safe-session', occurredAt: '2026-10-13T10:00:00Z',
+    }],
+  });
+  render(<AuthContext.Provider value={{ hasPermission: code => code === 'OBS_INSIGHT_READ' || permissions.includes(code) }}>
+    <InsightGovernedFindings />
+  </AuthContext.Provider>);
+  expect(screen.getByText('首 Token 延迟越阈')).toBeInTheDocument();
+  expect(screen.getByText(/CONTEXT_COMMITTED/)).toBeInTheDocument();
+  expect(Boolean(screen.queryByRole('button', { name: '查看当前指标' }))).toBe(metricAvailable);
+  expect(Boolean(screen.queryByRole('button', { name: '查看历史指标' }))).toBe(metricAvailable);
+  expect(Boolean(screen.queryByRole('link', { name: '查看事实会话' }))).toBe(sessionAvailable);
+});
+
 test('v2归一化保留事实引用和缺源原因，不把缺合同洗成已确认空集合', () => {
   const result = normalizeInsightSnapshot({ fact_evidence_refs: [{ refId: 'fact-v1:' + 'a'.repeat(64) }], factEvidenceStatus: 'TRUNCATED' });
   expect(result.factEvidenceRefs).toHaveLength(1);

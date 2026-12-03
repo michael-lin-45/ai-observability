@@ -56,6 +56,8 @@ function TokenCostTab() {
   const traceUsageByIntent = windowMismatch && metricUsageByIntent.length ? [] : (performance.usageByIntent ?? []);
   const usageByIntent = [...metricUsageByIntent, ...traceUsageByIntent.filter(row => !systemsWithMetrics.has(row.system))];
   const modelTotals = performance.kpis;
+  const partialModelTotals = modelTotals?.totalTokens == null
+    && (Number.isFinite(modelTotals?.inputTokens) || Number.isFinite(modelTotals?.outputTokens));
 
   // 同窗重新读取时，快照生成时间可能不变；读取序号变化后会重取模型统计。
   const refreshAll = useCallback(
@@ -275,7 +277,9 @@ function TokenCostTab() {
                 { label: '输出 Token', value: modelTotals.outputTokens, color: '#16877f' },
               ]} />
             )}
-            <p className="ix-chart-note">{phrase('按模型调用记录累计')}</p>
+            <p className="ix-chart-note">{phrase(partialModelTotals
+              ? '模型调用仅记录了部分用量，合计暂不可用。'
+              : '按模型调用记录累计')}</p>
           </Panel>}
           {allStale && !error && <Alert
             data-testid="token-stale-banner"
