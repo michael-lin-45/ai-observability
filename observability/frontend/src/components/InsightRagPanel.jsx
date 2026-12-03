@@ -43,10 +43,11 @@ export default function InsightRagPanel({ observations = [], calls = [] }) {
     } },
     { title: '观测值', align: 'right', key: 'value', render: (_, row) => {
       const ratio = row.metricId === 'QLT-011';
-      const value = ratio ? row.value : row.p95 ?? row.value;
+      const percentile = !ratio && ['p95', 'p50', 'p99'].find(key => Number.isFinite(row[key]));
+      const value = percentile ? row[percentile] : row.value;
       return <span className="ix-table-value">
         {formatMetricValue(value, undefined, ratio ? '%' : ' ms')}
-        {Number.isFinite(row.p95) && !ratio && <small>P95</small>}
+        {percentile && <small>{percentile.toUpperCase()}</small>}
       </span>;
     } },
     { title: '观测时间或来源', key: 'at', render: (_, row) => row.at

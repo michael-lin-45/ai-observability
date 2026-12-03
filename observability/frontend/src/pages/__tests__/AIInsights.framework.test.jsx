@@ -356,6 +356,24 @@ describe('AI Insights framework-agnostic behavior', () => {
     expect(chart().legend.selected).toMatchObject({ [hiddenModel]: false });
   });
 
+  test('RAG 明细保留实际有值的时延百分位和空结果比例', () => {
+    const at = '2026-10-03T05:05:00Z';
+    const observation = (metricId, index, values) => ({ metricId, system: 'bank', scope: { index }, at, ...values });
+    render(<InsightRagPanel observations={[
+      observation('RUN-006', 'median', { p50: 0 }),
+      observation('RUN-006', 'tail', { p99: 140 }),
+      observation('RUN-006', 'preferred', { p50: 10, p95: 95, p99: 110 }),
+      observation('RUN-006', 'value', { value: 20 }),
+      observation('QLT-011', 'ratio', { value: 0 }),
+    ]} />);
+    const valueCell = index => within(screen.getByRole('row', { name: new RegExp(`索引 ${index}`) })).getAllByRole('cell')[2];
+    expect(valueCell('median')).toHaveTextContent('0 msP50');
+    expect(valueCell('tail')).toHaveTextContent('140 msP99');
+    expect(valueCell('preferred')).toHaveTextContent('95 msP95');
+    expect(valueCell('value')).toHaveTextContent(/^20 ms$/);
+    expect(valueCell('ratio')).toHaveTextContent(/^0%$/);
+  });
+
   test.each([
     ['RUN-006', 'index', '索引'],
     ['RUN-007', 'rerank_model', '重排模型'],
