@@ -408,11 +408,11 @@ test('同系统的同名会话按生产者区分，分别打开对应回放', as
   }
 });
 
-test('P2-6 会话级取数失败时只影响 ② 区，① 区的受治理行照常呈现', async () => {
+test('会话评价取数失败时隐藏空样本提示，重试只刷新会话评价', async () => {
   const overview = overviewPayload(SNAP_ID);
   mocks.fetchInsightSnapshot.mockResolvedValue(overview);
   mocks.fetchInsightTab.mockResolvedValue(satisfactionSlice());
-  mocks.fetchSatisfaction.mockRejectedValue(new Error('sat down'));
+  mocks.fetchSatisfaction.mockRejectedValueOnce(new Error('sat down')).mockResolvedValue(SESSION_OK);
 
   render(
     <InsightSnapshotProvider range="24h">
@@ -421,8 +421,20 @@ test('P2-6 会话级取数失败时只影响 ② 区，① 区的受治理行照
   );
   await waitSettled('satisfaction-tab');
 
-  expect(screen.getByTestId('satisfaction-session-error')).toBeInTheDocument();
+  const warning = await screen.findByTestId('satisfaction-session-error');
+  expect(warning).toHaveTextContent('会话评价暂时无法加载');
+  expect(screen.queryByTestId('satisfaction-session-samples')).not.toBeInTheDocument();
+  expect(screen.queryByText('暂无已评样本')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('satisfaction-low-sessions')).not.toBeInTheDocument();
   expect(screen.getByTestId('satisfaction-answer-table').getAttribute('data-row-count')).toBe('4');
+  const overviewCalls = mocks.fetchInsightSnapshot.mock.calls.length;
+  const sliceCalls = mocks.fetchInsightTab.mock.calls.length;
+  fireEvent.click(within(warning).getByRole('button', { name: '重试加载会话评价' }));
+  expect(await screen.findByTestId('insight-rating-distribution')).toBeInTheDocument();
+  expect(screen.queryByTestId('satisfaction-session-error')).not.toBeInTheDocument();
+  expect(mocks.fetchSatisfaction).toHaveBeenCalledTimes(2);
+  expect(mocks.fetchInsightSnapshot).toHaveBeenCalledTimes(overviewCalls);
+  expect(mocks.fetchInsightTab).toHaveBeenCalledTimes(sliceCalls);
 });
 
 test('P2-6 受治理取数失败：显式区分「没拿到数」与「本窗没有用户反馈」', async () => {

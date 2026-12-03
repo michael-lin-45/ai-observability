@@ -38,6 +38,8 @@ const EN = {
   'AI 业务可观测总览': 'AI observability overview',
   '理财购买明细': 'Wealth purchase details',
   '会话进展明细': 'Session progress details',
+  '会话评价暂时无法加载': 'Session ratings could not be loaded',
+  '重试加载会话评价': 'Retry loading session ratings',
   '可用': 'Available',
   '等待外部系统': 'Waiting for external system',
   '等待数据源': 'Waiting for data source',

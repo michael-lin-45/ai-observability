@@ -214,6 +214,7 @@ function SatisfactionTab() {
   const hasKnownRatings = ratingCounts.some(value => Number.isInteger(value) && value > 0);
   const incompleteRatings = ratedTotal == null && (hasKnownRatings || samples?.rated > 0);
   const shareOf = key => ratedTotal > 0 ? distribution[key] / ratedTotal * 100 : null;
+  const showSessionContent = !sessionState.loading && !sessionState.error;
 
   return (
     <div
@@ -281,8 +282,8 @@ function SatisfactionTab() {
                   data-testid="satisfaction-session-error"
                   type="warning"
                   showIcon
-                  message={phrase('会话评价值没拿到')}
-                  description={diagnostics ? phrase('这一块与上方受治理指标不是同一来源；它没拿到不影响上方的呈现，也不代表没有评分。') : undefined}
+                  message={phrase('会话评价暂时无法加载')}
+                  action={<Button size="small" aria-label={phrase('重试加载会话评价')} onClick={loadSession}>{phrase('重试')}</Button>}
                 />
               )}
 
@@ -299,14 +300,14 @@ function SatisfactionTab() {
               />
 
               {/* 分母先行：`.ix-note--strong` 是「要被读到的数字」，与上下方的伴生说明分档 */}
-              <div
+              {!sessionState.error && <div
                 data-testid="satisfaction-session-samples"
                 className="ix-note ix-note--strong"
               >
                 {samplesText(samples, sessionState.loading, diagnostics)}
-              </div>
+              </div>}
 
-              <div className="ix-report-grid ix-rating-charts">
+              {showSessionContent && <div className="ix-report-grid ix-rating-charts">
                 <div className="ix-chart-box ix-rating-overview">
                   <SessionRatingChart distribution={distribution} samples={samples} ratedTotal={ratedTotal} />
                 </div>
@@ -318,8 +319,8 @@ function SatisfactionTab() {
                   <div className="ix-subhead">{phrase('会话评价覆盖')}</div>
                   <SessionCoverageChart rows={dailyCoverage} />
                 </div>}
-              </div>
-              {(diagnostics || hasKnownRatings) && <div className="ix-bars">
+              </div>}
+              {showSessionContent && (diagnostics || hasKnownRatings) && <div className="ix-bars">
                 <SatisfactionStat
                   count={distribution.satisfied ?? null}
                   share={shareOf('satisfied')}
@@ -339,18 +340,18 @@ function SatisfactionTab() {
                   color={ratingColors.unsatisfied}
                 />
               </div>}
-              {!sessionState.loading && !sessionState.error && incompleteRatings && (
+              {showSessionContent && incompleteRatings && (
                 <p className="ix-inline-status">{phrase('评分分布数据不完整，暂不计算占比')}</p>
               )}
-              {!diagnostics && !sessionState.loading && !sessionState.error && !hasKnownRatings && !incompleteRatings && (
+              {showSessionContent && !diagnostics && !hasKnownRatings && !incompleteRatings && (
                 <p className="ix-inline-status">{phrase('暂无已评样本')}</p>
               )}
 
-              {diagnostics && <div className="ix-note">
+              {showSessionContent && diagnostics && <div className="ix-note">
                 {phrase('会话评分的分母是「已评会话」，与上方回答级反馈的样本不是同一批：两处的比率不得互相代入。')}
               </div>}
 
-              {(diagnostics || reasons.length > 0) && <div className="ix-chart-box">
+              {showSessionContent && (diagnostics || reasons.length > 0) && <div className="ix-chart-box">
                 <div className="ix-subhead">{phrase('不满意原因分布（会话级）')}</div>
                 <SatReasonPieChart data={reasons} />
               </div>}
@@ -414,7 +415,7 @@ function SatisfactionTab() {
           </Panel>
 
           {/* ── ③ 低评价会话（脱敏 · 可回放） ── */}
-          {(diagnostics || sessionState.data?.lowScoreSessions?.length > 0) && <Panel title="低评价会话（需关注）">
+          {showSessionContent && (diagnostics || sessionState.data?.lowScoreSessions?.length > 0) && <Panel title="低评价会话（需关注）">
             <div className="ix-stack ix-stack--tight">
               <Table
                 className="ix-table"
