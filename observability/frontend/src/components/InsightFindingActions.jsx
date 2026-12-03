@@ -200,14 +200,16 @@ export function InsightFindingActions({
             style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}
           >
             {links.map((link) => (
-              <a
+              <button
+                type="button"
+                className="ix-action-link"
                 key={link.kind || link.href}
                 data-testid={`finding-link-${findingId}-${link.kind}`}
                 data-href={link.href}
                 onClick={() => handleNavigate(link.href)}
               >
                 {link.label || link.href}
-              </a>
+              </button>
             ))}
           </span>
         )}

@@ -139,7 +139,7 @@ describe('P3 处置动作与留痕', () => {
     const onNavigate = vi.fn();
     renderActions({ onNavigate });
 
-    fireEvent.click(await screen.findByTestId('finding-link-AIINS-RUN-001-P95-metric-catalog'));
+    fireEvent.click(await screen.findByRole('button', { name: '在指标实时监控中查看 RUN-001' }));
 
     await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('/catalog?metricId=RUN-001'));
     expect(mocks.recordInsightAudit.mock.calls[0][0].action).toBe('NAVIGATED');
@@ -171,7 +171,10 @@ describe('P3 处置动作与留痕', () => {
       </AuthContext.Provider>,
     );
 
-    fireEvent.click(await screen.findByTestId('finding-link-AIINS-RUN-001-P95-metric-catalog'));
+    const drilldown = await screen.findByRole('button', { name: '在指标实时监控中查看 RUN-001' });
+    drilldown.focus();
+    expect(drilldown).toHaveFocus();
+    fireEvent.click(drilldown);
 
     await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('/catalog?metricId=RUN-001'));
     expect(mocks.recordInsightAudit).not.toHaveBeenCalled();
