@@ -35,9 +35,12 @@ const AIInsightsPage = () => {
   const loadedTabs = useRef(new Set());
   loadedTabs.current.add(activeKey);
   const tabButtons = useRef({});
-  // 重试计数器：点击错误边界「重试」时自增，使对应 TAB 错误边界以新 key 重新挂载并重新加载 lazy chunk
-  const [retryTick, setRetryTick] = useState(0);
-  const handleTabRetry = () => setRetryTick((t) => t + 1);
+  // 渲染失败时只重新挂载出错的页签，保留其他已访问页签的状态。
+  const [retryCounts, setRetryCounts] = useState({});
+  const handleTabRetry = key => setRetryCounts(counts => ({
+    ...counts,
+    [key]: (counts[key] ?? 0) + 1,
+  }));
 
   // 订阅总览大屏下钻（itab('diagnosis') 等）→ 切换对应 TAB（兼容历史别名 rag -> external, agent -> perf）
   const setRouteParam = useCallback((name, value, resetParam) => {
@@ -119,7 +122,7 @@ const AIInsightsPage = () => {
             <section key={key} role="tabpanel" id={`insight-panel-${key}`} aria-labelledby={`insight-tab-${key}`}
               className="ix-tab-panel" tabIndex={0} hidden={activeKey !== key}>
               {loadedTabs.current.has(key) && (
-                <TabErrorBoundary key={`${key}-${retryTick}`} onReset={handleTabRetry}>
+                <TabErrorBoundary key={`${key}-${retryCounts[key] ?? 0}`} onReset={() => handleTabRetry(key)}>
                   <Suspense fallback={<TabLoading />}><TabComponent {...panelProps[key]} /></Suspense>
                 </TabErrorBoundary>
               )}
