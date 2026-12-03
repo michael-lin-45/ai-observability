@@ -367,8 +367,11 @@ export function InsightWealthPurchaseFunnel({ counts, diagnostics }) {
   const [selectedStage, selectStage] = useState(null);
   const base = counts?.impressions;
   if (!(base > 0)) {
+    const message = base === 0
+      ? phrase('所选时段记录到 {0} 次可关联的理财产品曝光。', [formatMetricValue(base)])
+      : phrase('暂未取得理财购买数据。');
     return <Panel title="理财购买漏斗" testId="insight-wealth-purchase">
-      <p className="ix-chart-note">{phrase('所选时段暂无可关联的理财产品曝光数据')}</p>
+      <p className="ix-chart-note">{message}</p>
     </Panel>;
   }
   const rows = purchaseStages.map(([key, name, reference, metricId], index) => {

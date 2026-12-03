@@ -207,6 +207,17 @@ test('页面访问用次数和占比概览，已识别访客保留在明细', as
   expect(traffic.querySelector('thead th:last-child')).toHaveTextContent('可识别访客');
 });
 
+test.each([
+  [{ impressions: 0, clicks: 0, started: 0, accepted: 0 }, '所选时段记录到 0 次可关联的理财产品曝光。'],
+  [undefined, '暂未取得理财购买数据。'],
+])('理财购买区分零次曝光与未取得数据 %o', async (wealthPurchase, expectedMessage) => {
+  renderFunnel(SNAP_ID, coverageWithBus020(), { wealthPurchase });
+  await waitSettled('funnel-tab');
+  const purchase = within(screen.getByTestId('insight-wealth-purchase'));
+  expect(purchase.getByText(expectedMessage)).toBeInTheDocument();
+  expect(purchase.queryByTestId('insight-purchase-funnel-chart')).not.toBeInTheDocument();
+});
+
 test('理财购买单独显示可信阶段、转化率和实际成交来源状态', async () => {
   setObsDisplayOptions({ showInsightDiagnostics: false });
   renderFunnel(SNAP_ID, coverageWithBus020(), {
