@@ -42,7 +42,7 @@ public final class BusinessEventFunnelQuery {
      */
     private static final Set<String> SELECTED_PERIOD_METRICS = Set.of(
             "USG-001", "USG-006", "USG-008", "USG-011", "USG-014", "USG-015", "USG-016", "USG-017",
-            "BUS-003", "BUS-008", "BUS-009", "BUS-018", "QLT-027");
+            "BUS-003", "BUS-008", "BUS-009", "BUS-017", "BUS-018", "QLT-027");
 
     private static final Duration BUSINESS_ATTRIBUTION_WINDOW = Duration.ofHours(24);
     private static final Set<String> REFUSAL_REASONS = Set.of(
@@ -93,7 +93,8 @@ public final class BusinessEventFunnelQuery {
             }
         }
         Duration window = parseWindow(query.window());
-        List<Instant> times = evaluationTimes(query.from(), query.to(), window, businessStartUsers);
+        boolean includeEnd = businessStartUsers || "BUS-017".equals(query.metricId());
+        List<Instant> times = evaluationTimes(query.from(), query.to(), window, includeEnd);
         boolean selectedPeriodMetric = usesSelectedPeriod(query.metricId());
         List<ObservedPoint> observed = new ArrayList<>();
         for (Instant evaluationTime : times) {

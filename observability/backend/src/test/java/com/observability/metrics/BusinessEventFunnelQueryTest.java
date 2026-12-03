@@ -443,6 +443,61 @@ class BusinessEventFunnelQueryTest {
     }
 
     @Test
+    void searchResultClickRateMatchesAndDeduplicatesAcrossBuckets() {
+        Instant from = T0.minus(Duration.ofMinutes(10));
+        List<BusinessEvent> events = List.of(
+                cardEvent("mbank_result_card_impression", 0, from.plusSeconds(240)),
+                cardEvent("mbank_result_card_impression", 0, from.plusSeconds(241)),
+                cardEvent("mbank_result_card_impression", 1, from.plusSeconds(242)),
+                cardEvent("mbank_result_card_click", 0, from.plusSeconds(360)),
+                cardEvent("mbank_result_card_click", 0, from.plusSeconds(361)),
+                cardEvent("mbank_result_card_click", 2, from.plusSeconds(362)));
+
+        MetricQueryResult result = BusinessEventFunnelQuery.evaluate(
+                queryWindow("BUS-017", "ai.agent.search.result.card.click.rate", from, T0),
+                events, T0, Duration.ofMinutes(10));
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(result.points()).extracting(MetricPoint::value).containsExactly(0.0, 0.5);
+        assertThat(result.points()).extracting(MetricPoint::count).containsOnlyNulls();
+    }
+
+    @Test
+    void searchResultClickRateIncludesClicksInThePartialFinalBucket() {
+        Instant from = T0.minus(Duration.ofMinutes(7));
+        List<BusinessEvent> events = List.of(
+                cardEvent("mbank_result_card_impression", 0, from.plusSeconds(240)),
+                cardEvent("mbank_result_card_click", 0, from.plusSeconds(360)));
+
+        MetricQueryResult result = BusinessEventFunnelQuery.evaluate(
+                queryWindow("BUS-017", "ai.agent.search.result.card.click.rate", from, T0),
+                events, T0, Duration.ofMinutes(10));
+
+        assertThat(result.points()).extracting(MetricPoint::value).containsExactly(0.0, 1.0);
+        assertThat(result.points()).last().extracting(MetricPoint::timestamp).isEqualTo(T0);
+    }
+
+    @Test
+    void searchResultClickRateDoesNotJoinAnExposureToAClickFromAnotherSystem() {
+        String spring = "mbank-demo";
+        String jiuwen = "mobile-bank-jiuwen-java";
+        Instant from = T0.minus(Duration.ofMinutes(10));
+        BusinessEvent impression = cardEvent("mbank_result_card_impression", 0, from.plusSeconds(240));
+        impression.setSystemKey(spring);
+        BusinessEvent click = cardEvent("mbank_result_card_click", 0, from.plusSeconds(360));
+        click.setSystemKey(jiuwen);
+        MetricQuery query = queryWindow("BUS-017", "ai.agent.search.result.card.click.rate", from, T0)
+                .withGrantedSystemKeys(List.of(spring, jiuwen));
+
+        var result = BusinessEventFunnelQuery.evaluate(query, List.of(impression, click), T0, Duration.ofMinutes(10));
+
+        assertThat(result.sourceStates()).containsEntry(spring, MetricDataStatus.FRESH)
+                .containsEntry(jiuwen, MetricDataStatus.NO_DATA);
+        assertThat(result.points()).extracting(MetricPoint::systemKey).containsOnly(spring);
+        assertThat(result.points()).extracting(MetricPoint::value).containsExactly(0.0, 0.0);
+    }
+
+    @Test
     void accountAndTransactionCardsCannotEnterBus017EvenWithCorrelationFields() {
         BusinessEvent account = cardEvent("mbank_result_card_impression", 0, T0.minusSeconds(40));
         account.setCardType("account");
