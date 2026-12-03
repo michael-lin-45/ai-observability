@@ -123,8 +123,9 @@ export function InsightTrend({ title, observations, labels, unit, testId, window
 
 export function InsightIntentUsage({ rows }) {
   if (!rows?.length) return null;
+  const intentLabels = readableIntentLabels(rows.map(row => row.intent ?? ''), false);
   const columns = [
-    { title: '意图', dataIndex: 'intent', render: code => phrase(toIntentLabel(code)) },
+    { title: '意图', dataIndex: 'intent', render: code => intentLabels.get(code ?? '') },
     { title: '模型', dataIndex: 'model', render: (value, row) => <><strong>{value}</strong><small className="ix-source-name">{row.system}</small></> },
     ...[['输入 Token', 'inputTokens', 'inputSamples'], ['输出 Token', 'outputTokens', 'outputSamples']]
       .map(([title, dataIndex, samples]) => ({ ...numeric(title, dataIndex), render: (value, row) => (

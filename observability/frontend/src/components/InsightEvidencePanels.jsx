@@ -256,7 +256,7 @@ export function InsightTokenDistribution({ rows, sourceNote }) {
   const total = ranked.reduce((sum, item) => sum + item.value, 0);
   const hasSlices = total > 0;
   const chartItems = items.filter(item => item.value > 0);
-  const intentLabels = readableIntentLabels(chartItems.flatMap(item => item.intent === undefined ? [] : [item.intent]),
+  const intentLabels = readableIntentLabels(byIntent.keys(),
     chartItems.some(item => item.id === 'other-intents'));
   const labels = new Map(chartItems.map(item => [item.id, intentLabels.get(item.intent) || phrase('其他意图')]));
   const labelFor = id => labels.get(id) || '';

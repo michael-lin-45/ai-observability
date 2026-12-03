@@ -74,7 +74,7 @@ import { SystemScopeContext } from '../../context/SystemScopeContext';
 import { AuthContext } from '../../security/AuthContext';
 // eslint-disable-next-line import/first
 import { emit } from '../../utils/nav';
-import { InsightAgentComparison, InsightCallLedger, InsightPerformanceRanking, InsightTrend } from '../../components/InsightDataPanels';
+import { InsightAgentComparison, InsightCallLedger, InsightIntentUsage, InsightPerformanceRanking, InsightTrend } from '../../components/InsightDataPanels';
 import { InsightSlowSessions, InsightTokenDistribution } from '../../components/InsightEvidencePanels';
 import InsightRagPanel, { ragScopeLabel } from '../../components/InsightRagPanel';
 
@@ -425,14 +425,20 @@ describe('AI Insights framework-agnostic behavior', () => {
     expect(screen.queryByTestId('insight-token-visible-share')).not.toBeInTheDocument();
   });
 
-  test('同名意图图例分别保留两种意图码和筛选状态', () => {
-    render(<InsightTokenDistribution rows={[
+  test('同名意图在 Token 图例和明细中均可区分，图例各自保留筛选状态', () => {
+    const rows = [
       { intent: 'CHAT', inputTokens: 20, outputTokens: 0 },
       { intent: 'CHITCHAT', inputTokens: 5, outputTokens: 0 },
-    ]} />);
+      { intent: 'TRANSFER', inputTokens: 0, outputTokens: 0 },
+    ].map(row => ({ ...row, system: 'bank', model: 'test-model' }));
+    render(<><InsightTokenDistribution rows={rows} /><InsightIntentUsage rows={rows} /></>);
     const group = within(screen.getByRole('group', { name: '已归属 Token 分布' }));
     const chat = group.getByRole('button', { name: /闲聊 · CHAT.*20/ });
     const chitchat = group.getByRole('button', { name: /闲聊 · CHITCHAT.*5/ });
+    const details = within(screen.getByTestId('insight-intent-usage'));
+    expect(details.getByRole('row', { name: /闲聊 · CHAT .*20 0/ })).toBeInTheDocument();
+    expect(details.getByRole('row', { name: /闲聊 · CHITCHAT .*5 0/ })).toBeInTheDocument();
+    expect(details.getByRole('cell', { name: '转账', exact: true })).toBeInTheDocument();
     fireEvent.click(chat);
     expect(chat).toHaveAttribute('aria-pressed', 'false');
     expect(chitchat).toHaveAttribute('aria-pressed', 'true');
