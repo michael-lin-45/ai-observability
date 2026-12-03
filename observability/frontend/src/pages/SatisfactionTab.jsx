@@ -607,7 +607,10 @@ function normalizeTrend(trend) {
  */
 function SatisfactionStat({ count, share, label, color }) {
   const hasCount = Number.isInteger(count) && count >= 0;
-  const percent = hasCount && Number.isFinite(share) ? Math.round(share) : null;
+  const percent = hasCount && Number.isFinite(share) ? share : null;
+  const rounded = percent == null ? null : Number(percent.toFixed(2));
+  const shareLabel = percent > 0 && rounded === 0 ? '<0.01'
+    : percent < 100 && rounded === 100 ? '>99.99' : rounded;
   return (
     <div className={hasCount ? 'ix-bar' : 'ix-bar ix-bar--muted'}>
       <div className="ix-bar__top">
@@ -618,7 +621,7 @@ function SatisfactionStat({ count, share, label, color }) {
         <div className="ix-bar__track">
           <div className="ix-bar__fill" style={{ '--ix-accent': color, width: `${percent}%` }} />
         </div>
-        <div className="ix-bar__foot">{phrase('占已评 {0}%', [percent])}</div>
+        <div className="ix-bar__foot">{phrase('占已评 {0}%', [shareLabel])}</div>
       </>}
     </div>
   );

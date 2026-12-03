@@ -153,6 +153,24 @@ test.each([
   expect(screen.queryByTestId('insight-rating-distribution')).not.toBeInTheDocument();
 });
 
+test.each([
+  [300, '99.67%', '0.33%'],
+  [50000, '>99.99%', '<0.01%'],
+])('会话评价区分少量差评和零评价（%i 个已评）', async (rated, satisfied, unsatisfied) => {
+  const { container } = renderSatisfaction({ session: {
+    ...SESSION_OK,
+    distribution: { satisfied: rated - 1, neutral: 0, unsatisfied: 1 },
+    sessionSamples: { rated, unrated: 0, total: rated },
+  } });
+
+  await screen.findByText(`占已评 ${unsatisfied}`);
+  const [positive, neutral, negative] = container.querySelectorAll('.ix-bars .ix-bar');
+  expect(positive).toHaveTextContent(`占已评 ${satisfied}`);
+  expect(neutral).toHaveTextContent('占已评 0%');
+  expect(neutral.querySelector('.ix-bar__fill')).toHaveStyle({ width: '0%' });
+  expect(parseFloat(negative.querySelector('.ix-bar__fill').style.width)).toBeGreaterThan(0);
+});
+
 test('会话评价覆盖保留零会话和缺少覆盖记录的日期', async () => {
   setObsDisplayOptions({ showInsightDiagnostics: false });
   renderSatisfaction({ session: {

@@ -258,6 +258,7 @@ const EN = {
   '检索质量与评价观测': 'Retrieval quality and feedback observations',
   '检索空结果占比': 'Empty retrieval rate',
   '回答评价覆盖率': 'Answer feedback coverage',
+  '占已评 {0}%': '{0}% of rated sessions',
   'RAG 时延趋势': 'RAG latency trend',
   '检索空结果趋势': 'Empty retrieval trend',
   '向量检索 P95': 'Vector retrieval P95',
