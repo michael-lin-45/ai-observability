@@ -236,9 +236,9 @@ function AccuracyTab() {
           <InsightIntentEvidence rows={slice?.observations?.routes} agentRows={slice?.observations?.agentRoutes} />
           <div className="ix-report-grid">
             <InsightTrend title="检索空结果占比" testId="insight-quality-trend"
-              observations={slice?.observations?.trend} unit="%" labels={{ 'QLT-011': '检索空结果占比' }} />
+              window={slice?.window} observations={slice?.observations?.trend} unit="%" labels={{ 'QLT-011': '检索空结果占比' }} />
             <InsightTrend title="回答评价覆盖率" testId="insight-feedback-trend"
-              observations={slice?.observations?.trend} unit="%" labels={{ 'QLT-023': '回答评价覆盖率' }} />
+              window={slice?.window} observations={slice?.observations?.trend} unit="%" labels={{ 'QLT-023': '回答评价覆盖率' }} />
           </div>
           {(diagnostics || visibleKpis.length > 0 || visibleFeedbackRows.length > 0) &&
             <Panel title={diagnostics ? "代理信号（检索命中与用户反馈 · 不是准确率）" : "检索与反馈"}>

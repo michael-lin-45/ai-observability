@@ -228,9 +228,9 @@ function ExternalCallTab({ callType, onCallTypeChange, onOpenFailure, onCallsRea
 
           <InsightRagPanel observations={slice?.observations?.rag} calls={slice?.observations?.calls} />
           <div className="ix-report-grid">
-            <InsightTrend title="RAG 时延趋势" observations={slice?.observations?.trend} unit=" ms" scopeLabel={ragScopeLabel}
+            <InsightTrend title="RAG 时延趋势" window={slice?.window} observations={slice?.observations?.trend} unit=" ms" scopeLabel={ragScopeLabel}
               labels={{ 'RUN-006': '向量检索 P95', 'RUN-007': '结果重排 P95', 'RUN-008': '检索链路 P95' }} />
-            <InsightTrend title="检索空结果趋势" observations={slice?.observations?.trend} unit="%"
+            <InsightTrend title="检索空结果趋势" window={slice?.window} observations={slice?.observations?.trend} unit="%"
               labels={{ 'QLT-011': '检索空结果占比' }} />
           </div>
           {!diagnostics && !pending && !error && !Array.isArray(slice?.observations?.calls) && !slice?.observations?.rag?.length

@@ -181,6 +181,26 @@ test('只有一种检索观测时仍明确显示指标名称', async () => {
   expect(trend).toHaveTextContent('检索空结果占比');
   expect(trend).toHaveTextContent('100%');
   expect(trend.querySelector('select')).not.toBeInTheDocument();
+  expect(trend).not.toHaveTextContent('采样范围');
+});
+
+test('准确率分析的曲线默认按查询时段展示，可以聚焦至采样范围', async () => {
+  setObsDisplayOptions({ showInsightDiagnostics: false });
+  const slice = accuracySlice(SNAP_ID);
+  const from = Date.parse(slice.window.from);
+  const to = Date.parse(slice.window.to);
+  const times = [to - 600000, to - 300000];
+  const points = times.map((at, index) => ({ at: new Date(at).toISOString(), value: index / 2 }));
+  renderAccuracy(undefined, { ...slice, observations: { trend: [
+    { metricId: 'QLT-011', system: 'bank', points },
+    { metricId: 'QLT-023', system: 'bank', points },
+  ] } });
+  await waitSettled('accuracy-tab');
+
+  expect(chartSpy.options.slice(-2).map(chart => [chart.xAxis.min, chart.xAxis.max])).toEqual([[from, to], [from, to]]);
+  const trend = within(screen.getByTestId('insight-feedback-trend'));
+  fireEvent.click(trend.getByRole('button', { name: '聚焦有采样区间' }));
+  expect(chartSpy.options.at(-1).xAxis).toMatchObject({ min: times[0], max: times[1] });
 });
 
 test.each([false, true])('历史提示按展示的检索与反馈取值决定（当窗反馈 %s）', async hasFeedback => {

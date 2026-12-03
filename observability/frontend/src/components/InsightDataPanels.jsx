@@ -34,6 +34,7 @@ export function InsightTrend({ title, observations, labels, unit, testId, window
   const singleMetricLabel = keys.length === 1 && distinctLabel;
   const selectedSeries = available.filter(series => series.metricId === active);
   const singleObservation = selectedSeries.every(series => series.points.length === 1);
+  const showChart = plotSinglePoint || !singleObservation;
   const showLegend = selectedSeries.length > 1;
   const pointTimes = selectedSeries.flatMap(series => series.points.map(point => Date.parse(point.at)));
   const firstPoint = Math.min(...pointTimes);
@@ -41,7 +42,7 @@ export function InsightTrend({ title, observations, labels, unit, testId, window
   const from = Date.parse(window?.from);
   const to = Date.parse(window?.to);
   const scoped = Number.isFinite(from) && Number.isFinite(to) && from < to;
-  const canFocus = scoped && lastPoint > firstPoint && lastPoint - firstPoint < to - from;
+  const canFocus = showChart && scoped && lastPoint > firstPoint && lastPoint - firstPoint < to - from;
   const rangeStart = scoped && !(canFocus && focusSamples) ? from : firstPoint;
   const rangeEnd = scoped && !(canFocus && focusSamples) ? to : lastPoint;
   const chart = {
@@ -88,7 +89,7 @@ export function InsightTrend({ title, observations, labels, unit, testId, window
         {keys.map(metric => <option key={metric} value={metric}>{phrase(labels[metric])}</option>)}
       </select>}
     </span>}>
-      {singleObservation && !plotSinglePoint ? (
+      {!showChart ? (
         <div className="ix-observations">
           {selectedSeries.map((series, index) => {
             const point = series.points[0];
@@ -113,7 +114,7 @@ export function InsightTrend({ title, observations, labels, unit, testId, window
           } : undefined} />
         </div>
       </>}
-      {scoped && <p className="ix-chart-note">
+      {showChart && scoped && <p className="ix-chart-note">
         {phrase('采样范围 {0} 至 {1}。空白处暂无采样。', [formatBeijingTime(firstPoint), formatBeijingTime(lastPoint)])}
       </p>}
     </Panel>
