@@ -69,7 +69,12 @@ export function advanceScope(prev, user) {
   const next = { ...prev, identity, generation: prev.generation + 1 };
   if (!user || !keys) {
     // 未登录或 me 未携带范围字段：fail closed，绝不沿用旧账户范围。
-    return { ...next, mode: user ? 'loading' : 'none', selectedSystemKey: null };
+    return {
+      ...next,
+      mode: user ? 'loading' : 'none',
+      selectedSystemKey: null,
+      requireExplicitSelection: Boolean(user && prev.requireExplicitSelection),
+    };
   }
   if (keys.length === 0) {
     return { ...next, mode: 'none', selectedSystemKey: null };
@@ -158,13 +163,20 @@ export function SystemScopeProvider({ children }) {
   // Keep the selection on this history entry for one reload. New authorization is read before mounting queries.
   const saveScopeForReload = useCallback(() => {
     const { mode, selectedSystemKey } = stateRef.current;
-    if (mode !== 'single' && mode !== 'selection-required') return true;
-    const currentUser = userRef.current;
+    const preserveSelection = mode === 'single' || mode === 'selection-required';
+    if (!preserveSelection && !reloadScopeHint()) return true;
     try {
-      window.history.replaceState({
-        ...window.history.state,
-        [RELOAD_SCOPE_KEY]: { subject: currentUser?.id ?? currentUser?.username, systemKey: selectedSystemKey },
-      }, '');
+      const historyState = { ...window.history.state };
+      if (preserveSelection) {
+        const currentUser = userRef.current;
+        historyState[RELOAD_SCOPE_KEY] = {
+          subject: currentUser?.id ?? currentUser?.username,
+          systemKey: selectedSystemKey,
+        };
+      } else {
+        delete historyState[RELOAD_SCOPE_KEY];
+      }
+      window.history.replaceState(historyState, '');
       return true;
     } catch {
       return false;

@@ -111,18 +111,47 @@ test.each([
   expect(await screen.findByTestId('mode')).toHaveTextContent(expectedMode);
   expect(selected()).toBe(expectedKey);
   expect(window.history.state).toEqual(entry);
-  if (expectedMode === 'single') {
-    fireEvent.click(screen.getByRole('button', { name: 'auth-logout' }));
-    await waitFor(() => expect(mode()).toBe('none'));
-    api.me.mockResolvedValue(BOB);
-    fireEvent.click(screen.getByRole('button', { name: 'auth-login' }));
-    await waitFor(() => expect(mode()).toBe('all'));
-  }
+  fireEvent.click(screen.getByRole('button', { name: 'auth-logout' }));
+  await waitFor(() => expect(mode()).toBe('none'));
+  api.me.mockResolvedValue(BOB);
+  fireEvent.click(screen.getByRole('button', { name: 'auth-login' }));
+  await waitFor(() => expect(mode()).toBe('all'));
   reloaded.unmount();
 
   renderScopeChain();
   expect(await screen.findByTestId('mode')).toHaveTextContent('all');
   expect(selected()).toBe('');
+});
+
+test('模块重载的旧提示无法清除时，选择全部系统后再次重载不沿用旧选项', async () => {
+  const entry = { idx: 3, key: 'insight-fixture', usr: { restoreExternalTraceScroll: true } };
+  window.history.replaceState({ ...entry, obsScopeForReload: { subject: 'alice', systemKey: 'mbank-demo' } }, '');
+  api.me.mockResolvedValue(ALICE);
+  const replace = vi.spyOn(window.history, 'replaceState').mockImplementationOnce(() => {
+    throw new DOMException('History write denied', 'SecurityError');
+  });
+  try {
+    const reloaded = renderScopeChain();
+    expect(await screen.findByTestId('mode')).toHaveTextContent('single');
+    expect(selected()).toBe('mbank-demo');
+    expect(window.history.state.obsScopeForReload).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'select-all' }));
+    expect(mode()).toBe('all');
+    replace.mockImplementationOnce(() => {
+      throw new DOMException('History write denied', 'SecurityError');
+    });
+    expect(lastScope.saveScopeForReload()).toBe(false);
+    expect(lastScope.saveScopeForReload()).toBe(true);
+    expect(window.history.state).toEqual(entry);
+
+    reloaded.unmount();
+    renderScopeChain();
+    expect(await screen.findByTestId('mode')).toHaveTextContent('all');
+    expect(selected()).toBe('');
+  } finally {
+    replace.mockRestore();
+  }
 });
 
 test('me 携带范围字段：初始化为 all（授权全集），generation 从 1 起', async () => {
