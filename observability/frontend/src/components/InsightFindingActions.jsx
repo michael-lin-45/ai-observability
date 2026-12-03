@@ -3,6 +3,8 @@ import Button from 'antd/es/button';
 import Input from 'antd/es/input';
 import { CheckOutlined, CloseOutlined, FlagOutlined } from '@ant-design/icons';
 import { fetchInsightAudit, recordInsightAudit } from '../api/client';
+import useObsDisplayOption from '../hooks/useObsDisplayOption';
+import { phrase } from '../i18n/phrases';
 import PermissionGate from './PermissionGate';
 import { useAuth } from '../security/AuthContext';
 
@@ -38,6 +40,7 @@ export function InsightFindingActions({
 }) {
   const { hasPermission } = useAuth();
   const canAct = hasPermission(INSIGHT_ACTION_PERMISSION);
+  const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const [timeline, setTimeline] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [note, setNote] = useState('');
@@ -221,8 +224,10 @@ export function InsightFindingActions({
         <div
           data-testid={`finding-audit-error-${findingId}`}
           className="ix-actions__error"
+          role="alert"
         >
-          留痕写入失败：{submitError}（重试会复用同一幂等键，不会重复留痕）
+          {phrase('暂未确认保存结果，请重试。')}
+          {diagnostics && <div>{phrase('保存错误详情：{0}', [submitError])}</div>}
         </div>
       )}
     </div>

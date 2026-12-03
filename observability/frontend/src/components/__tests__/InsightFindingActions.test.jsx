@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 /**
@@ -23,6 +23,7 @@ vi.mock('../../api/client', () => mocks);
 import { InsightFindingActions, formatDuration } from '../InsightFindingActions';
 // eslint-disable-next-line import/first
 import { AuthContext } from '../../security/AuthContext';
+import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
 
 const LINKS = [
   { kind: 'metric-catalog', label: '在指标实时监控中查看 RUN-001', href: '/catalog?metricId=RUN-001' },
@@ -71,12 +72,18 @@ describe('P3 处置动作与留痕', () => {
   });
 
   test('写入失败后重试必须复用同一个 eventId（否则一次网络抖动留下两条痕）', async () => {
+    setObsDisplayOptions({ showInsightDiagnostics: false });
     mocks.recordInsightAudit.mockRejectedValueOnce(new Error('network down'));
     renderActions();
 
     const button = await screen.findByTestId('finding-action-AIINS-RUN-001-P95-CONFIRMED');
     fireEvent.click(button);
-    await waitFor(() => expect(screen.getByTestId('finding-audit-error-AIINS-RUN-001-P95')).toBeInTheDocument());
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('暂未确认保存结果，请重试。');
+    expect(alert).not.toHaveTextContent('network down');
+    act(() => setObsDisplayOptions({ showInsightDiagnostics: true }));
+    expect(alert).toHaveTextContent('保存错误详情：network down');
+    act(() => setObsDisplayOptions({ showInsightDiagnostics: false }));
 
     fireEvent.click(button);
     await waitFor(() => expect(mocks.recordInsightAudit).toHaveBeenCalledTimes(2));
