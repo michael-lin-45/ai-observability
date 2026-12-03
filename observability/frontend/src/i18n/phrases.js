@@ -43,6 +43,7 @@ const EN = {
   '重试加载维度数据': 'Retry loading performance breakdown',
   '满意率 {0}': 'Satisfaction rate {0}',
   '未按当前维度分组': 'Not grouped by this dimension',
+  '已计时 {0}/{1} 次': '{0}/{1} calls timed',
   '可用': 'Available',
   '等待外部系统': 'Waiting for external system',
   '等待数据源': 'Waiting for data source',

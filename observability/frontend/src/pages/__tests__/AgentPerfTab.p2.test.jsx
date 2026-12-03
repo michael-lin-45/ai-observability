@@ -555,6 +555,21 @@ test.each([{}, { agent_id: 'shared-agent' }])('TTFT 观测区分同一系统下�
   expect(within(second).getByText('200 ms')).toBeInTheDocument();
 });
 
+test('维度明细标明平均耗时只基于部分调用，区分实测零和未计时', async () => {
+  mocks.performance.mockReturnValue({ rows: [
+    { agent: 'bank/partial', calls: 10, totalLatency: 250, latencyP95: 280, latencySampleCount: 2 },
+    { agent: 'bank/full', calls: 4, totalLatency: 0, latencyP95: 0, latencySampleCount: 4 },
+    { agent: 'bank/missing', calls: 3, totalLatency: null, latencyP95: null, latencySampleCount: 0 },
+  ] });
+  renderTab();
+  await waitSettled();
+
+  const averageCell = name => within(screen.getByRole('row', { name: new RegExp(name) })).getAllByRole('cell')[2];
+  expect(averageCell('partial')).toHaveTextContent('250 ms已计时 2/10 次');
+  expect(averageCell('full')).toHaveTextContent(/^0 ms$/);
+  expect(averageCell('missing')).toHaveTextContent(/^—$/);
+});
+
 test('TTFT 在各系统独立选择维度观测或未分组观测，模型筛选保持精确', async () => {
   const payload = perfSlice();
   const observation = { metricId: 'RUN-004', at: payload.window.to };

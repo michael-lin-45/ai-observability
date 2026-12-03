@@ -48,7 +48,15 @@ export default function InsightPerformanceTable({ response, dimension, tokenOnly
     },
     ...(!tokenOnly ? [
       { title: '模型调用', dataIndex: 'calls', align: 'right', render: digits() },
-      { title: '平均耗时', dataIndex: 'totalLatency', align: 'right', render: digits(' ms') },
+      { title: '平均耗时', dataIndex: 'totalLatency', align: 'right', render: (value, row) => {
+        const { calls, latencySampleCount } = row;
+        const partial = Number.isFinite(value) && Number.isInteger(calls)
+          && Number.isInteger(latencySampleCount) && latencySampleCount > 0 && latencySampleCount < calls;
+        return <span className="ix-table-value">
+          {formatMetricValue(value, undefined, ' ms')}
+          {partial && <small>{phrase('已计时 {0}/{1} 次', [formatMetricValue(latencySampleCount), formatMetricValue(calls)])}</small>}
+        </span>;
+      } },
       { title: 'P95 耗时', dataIndex: 'latencyP95', align: 'right', render: (value, row) => (
         <div className="ix-p95-value">
           <span className="ix-table-value ix-perf-p95" data-latency={latencyBand(value)}>{formatMetricValue(value, undefined, ' ms')}</span>
