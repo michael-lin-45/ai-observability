@@ -38,6 +38,11 @@ vi.mock('../../api/client', async (importOriginal) => {
   };
 });
 
+vi.mock('../../components/charts/EChart', () => ({
+  default: ({ option }) => <div data-testid="echart-window"
+    data-from={option.xAxis?.min} data-to={option.xAxis?.max} />,
+}));
+
 // eslint-disable-next-line import/first
 import TokenCostTab from '../TokenCostTab';
 // eslint-disable-next-line import/first
@@ -223,6 +228,24 @@ test('落定后暴露同窗快照身份与切片计数', async () => {
   expect(root.getAttribute('data-model-slice-count')).toBe('2');
   expect(screen.getByTestId('token-envelope').textContent).toContain(SNAP_ID);
   expect(screen.getByTestId('token-envelope').textContent).toContain('aiins-rules-2026-09-17.2');
+});
+
+test('Token 趋势使用返回切片的窗口，保留摘要窗口之前的边缘样本', async () => {
+  const slice = tokenSlice(`${SNAP_ID}-previous`);
+  const window = { ...slice.window, from: '2026-09-16T15:55:00Z', to: '2026-09-17T15:55:00Z' };
+  mocks.fetchInsightTab.mockResolvedValue({ ...slice, window, observations: { trend: [{
+    metricId: 'RUN-011', system: 'bank', points: [
+      { at: '2026-09-16T15:55:00Z', value: 80 },
+      { at: '2026-09-16T16:00:00Z', value: 120 },
+    ],
+  }] } });
+
+  renderTab();
+  await waitSettled();
+
+  const chart = within(screen.getByTestId('insight-token-trend')).getByTestId('echart-window');
+  expect(chart).toHaveAttribute('data-from', String(Date.parse(window.from)));
+  expect(chart).toHaveAttribute('data-to', String(Date.parse(window.to)));
 });
 
 test('扫过但无规则的指标不得计入受治理分母，且必须单独点名', async () => {
