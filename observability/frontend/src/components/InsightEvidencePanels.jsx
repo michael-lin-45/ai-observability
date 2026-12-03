@@ -87,7 +87,14 @@ const routeAgentKey = row => JSON.stringify([row.system, row.agent]);
 export function InsightIntentEvidence({ rows, agentRows, routeAgent, onRouteAgentChange }) {
   const [localAgent, setLocalAgent] = useState('');
   const agentFilter = routeAgent ?? localAgent;
-  if (!rows?.length) return null;
+  const routesAvailable = Array.isArray(rows);
+  if (!routesAvailable || rows.length === 0) {
+    return <Panel title="路由意图分布" testId="insight-intent-evidence" dense>
+      <p className="ix-inline-status">{phrase(routesAvailable
+        ? '所选时段无路由意图记录'
+        : '暂未取得路由意图数据')}</p>
+    </Panel>;
+  }
   const agents = new Map();
   let attributedTurns = 0;
   let unassignedTurns = 0;

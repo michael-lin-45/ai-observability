@@ -319,6 +319,18 @@ describe('AI Insights framework-agnostic behavior', () => {
     expect(series[0].data.map(point => point[1])).toEqual([0, 0]);
   });
 
+  test('只有一个观测点时，检索空结果率仍按查询类型区分同系统切片', () => {
+    const at = '2026-10-03T05:05:00Z';
+    const observation = { metricId: 'QLT-011', system: 'bank' };
+    render(<InsightTrend title="检索空结果占比" testId="quality-trend" observations={[
+      { ...observation, scope: { knowledge_base: 'catalog', query_type: 'keyword' }, points: [{ at, value: 0 }] },
+      { ...observation, scope: { knowledge_base: 'catalog', query_type: 'hybrid' }, points: [{ at, value: 0.25 }] },
+    ]} labels={{ 'QLT-011': '检索空结果占比' }} unit="%" />);
+    const panel = within(screen.getByTestId('quality-trend'));
+    expect(panel.getByText('bank · catalog · keyword').closest('.ix-observation')).toHaveTextContent('0%');
+    expect(panel.getByText('bank · catalog · hybrid').closest('.ix-observation')).toHaveTextContent('25%');
+  });
+
   test('Token 趋势单模型显示完整系列名，多模型保留图例选择', () => {
     const first = { metricId: 'RUN-011', system: 'mobile-bank-jiuwen-java',
       model: 'qwen3.6-flash-2026-04-16', points: [{ at: '2026-10-03T05:05:00Z', value: 8 }] };
@@ -503,6 +515,12 @@ describe('AI Insights framework-agnostic behavior', () => {
     expect(screen.getByText('已记录调用 1 次')).toBeInTheDocument();
     expect(screen.queryByRole('row', { name: /retrieve/ })).not.toBeInTheDocument();
     expect(composition.getAllByRole('listitem')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'MCP' }));
+    expect(screen.getByText('所选时段暂无 MCP 调用记录')).toBeInTheDocument();
+    expect(composition.getAllByRole('listitem')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: '全部' }));
+    expect(screen.getByRole('row', { name: /retrieve/ })).toBeInTheDocument();
+    expect(screen.queryByText('所选时段暂无 MCP 调用记录')).not.toBeInTheDocument();
   });
 
   test('模型时延排行按 P95 排序并保留同名模型的系统区分', () => {
@@ -894,6 +912,48 @@ describe('AI Insights framework-agnostic behavior', () => {
     expect(Array.from(totals.querySelectorAll('.ix-observation strong'), value => value.textContent)).toEqual(numbers);
     expect(Boolean(within(totals).queryByText('模型调用仅记录了部分用量，合计暂不可用。'))).toBe(partial);
     expect(Boolean(within(totals).queryByTestId('insight-token-direction-mix'))).toBe(!partial);
+  });
+
+  test('Token model usage pairs directions by full scope regardless of row and tag order', async () => {
+    const baseScope = { model: 'shared-model', system_key: 'mbank-demo', modality: 'text' };
+    const row = (direction, agent, version, value) => metricRow({
+      metricId: direction === 'input' ? 'RUN-011' : 'RUN-012',
+      unit: '{token}',
+      value,
+      scope: direction === 'input'
+        ? { ...baseScope, agent_id: agent, model_version: version, 'gen_ai.token.type': direction }
+        : { 'gen_ai.token.type': direction, model_version: version, agent_id: agent, ...baseScope },
+    });
+    mocks.fetchInsightSnapshot.mockResolvedValue(overviewPayload(['mbank-demo']));
+    mocks.fetchInsightTab.mockResolvedValue({
+      snapshotId: SNAP_ID,
+      tabKey: 'token',
+      window: { range: '24h' },
+      appliedSystems: ['mbank-demo'],
+      metrics: [],
+      sliceMetrics: [row('input', 'agent-a', 'v1', 100), row('input', 'agent-b', 'v1', 300),
+        row('output', 'agent-b', 'v1', 80), row('output', 'agent-a', 'v1', 40), row('output', 'agent-a', 'v2', 90)],
+    });
+
+    render(
+      <MemoryRouter>
+        <SystemScopeContext.Provider value={scopeValue('mbank-demo')}>
+          <InsightSnapshotProvider>
+            <TokenCostTab />
+          </InsightSnapshotProvider>
+        </SystemScopeContext.Provider>
+      </MemoryRouter>
+    );
+
+    const table = await screen.findByTestId('token-table-model');
+    expect(table).toHaveAttribute('data-row-count', '3');
+    const cells = (name) => within(within(table).getByRole('row', { name })).getAllByRole('cell');
+    expect(cells(/agent-a · v1/)[1]).toHaveTextContent('100');
+    expect(cells(/agent-a · v1/)[2]).toHaveTextContent('40');
+    expect(cells(/agent-b · v1/)[1]).toHaveTextContent('300');
+    expect(cells(/agent-b · v1/)[2]).toHaveTextContent('80');
+    expect(cells(/text · agent-a · v2/)[1]).toHaveTextContent('本模型无该切片');
+    expect(cells(/text · agent-a · v2/)[2]).toHaveTextContent('90');
   });
 
   test('TokenCostTab separates model rows by system and fills intent attribution from traces only for uncovered systems', async () => {

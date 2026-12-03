@@ -94,7 +94,7 @@ export function InsightTrend({ title, observations, labels, unit, testId, window
           {selectedSeries.map((series, index) => {
             const point = series.points[0];
             return <div className="ix-observation" key={index}>
-              <div>{[series.model, series.system, scopeLabel?.(series.scope)].filter(Boolean).join(' · ')}</div>
+              <div>{chart.series[index].name}</div>
               <strong>{formatMetricValue(point.value, undefined, unit)}</strong>
               <small>{formatBeijingTime(point.at)}</small>
             </div>;
@@ -236,7 +236,9 @@ export function InsightCallLedger({
     )}
     <Table {...table} pagination={pagination}
       columns={localizeColumns(columns)} scroll={{ x: showUnrecorded ? 785 : 700 }}
-      locale={{ emptyText: phrase('所选时段暂无调用记录') }} />
+      locale={{ emptyText: selected === 'all'
+        ? phrase('所选时段暂无调用记录')
+        : phrase('所选时段暂无 {0} 调用记录', [selected]) }} />
   </Panel>;
 }
 

@@ -150,6 +150,32 @@ export function InsightGovernedFindings() {
       data-reference-count={referenceRows.length}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {/* ① 当前异常 Top5 */}
+        <section className={topInsights.length ? 'ix-priority' : 'ix-priority ix-priority--empty'} data-testid="governed-current">
+          {topInsights.length > 0 && <SectionTitle
+            color="#722ed1"
+            text={phrase('优先行动建议 TOP5')}
+          />}
+          {topInsights.length > 0 ? (
+            <div
+              style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+              data-testid="governed-current-list"
+            >
+              {topInsights.slice(0, 5).map((insight, index) => (
+                <CurrentRow key={String(insight.insightId || insight.metricId)} insight={insight} rank={index + 1}
+                  links={findingLinks(insight.links, hasPermission, evidenceWindow)} />
+              ))}
+            </div>
+          ) : (
+            <div data-testid="governed-current-empty">
+              {currentEmptyText}
+              {stale > 0 && <span> {stale} 项观测已过期，仅供历史参考</span>}
+              {sampleBelowMinimum > 0 && <span> {sampleBelowMinimum} 项样本未达到规则要求</span>}
+              {unavailable > 0 && <span> {unavailable} 项源查询不可用</span>}
+            </div>
+          )}
+        </section>
+
         {lowSampleRows.length > 0 && (
           <section data-testid="governed-low-sample">
             <SectionTitle color="#ad6800" text={phrase(diagnostics ? '低样本观测线索' : '样本不足的观测')} />
@@ -185,31 +211,6 @@ export function InsightGovernedFindings() {
             </div>
           </section>
         )}
-        {/* ① 当前异常 Top5 */}
-        <section className={topInsights.length ? 'ix-priority' : 'ix-priority ix-priority--empty'} data-testid="governed-current">
-          {topInsights.length > 0 && <SectionTitle
-            color="#722ed1"
-            text={phrase('优先行动建议 TOP5')}
-          />}
-          {topInsights.length > 0 ? (
-            <div
-              style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
-              data-testid="governed-current-list"
-            >
-              {topInsights.slice(0, 5).map((insight, index) => (
-                <CurrentRow key={String(insight.insightId || insight.metricId)} insight={insight} rank={index + 1}
-                  links={findingLinks(insight.links, hasPermission, evidenceWindow)} />
-              ))}
-            </div>
-          ) : (
-            <div data-testid="governed-current-empty">
-              {currentEmptyText}
-              {stale > 0 && <span> {stale} 项观测已过期，仅供历史参考</span>}
-              {sampleBelowMinimum > 0 && <span> {sampleBelowMinimum} 项样本未达到规则要求</span>}
-              {unavailable > 0 && <span> {unavailable} 项源查询不可用</span>}
-            </div>
-          )}
-        </section>
 
         {diagnostics && <FactEvidence refs={factEvidenceRefs} status={factEvidenceStatus} canReadSessions={canReadSessions} />}
 

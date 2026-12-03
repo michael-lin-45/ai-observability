@@ -570,6 +570,31 @@ test('维度明细标明平均耗时只基于部分调用，区分实测零和�
   expect(averageCell('missing')).toHaveTextContent(/^—$/);
 });
 
+test('TTFT 在 Agent 和模型维度均区分同一来源的流式、非流式及未标注观测', async () => {
+  const payload = perfSlice();
+  const observation = { metricId: 'RUN-004', system: 'bank-a', at: payload.window.to };
+  const scope = { agent_id: 'Router', model: 'model-a' };
+  payload.observations = { latency: [
+    { ...observation, scope: { ...scope, streaming: 'true' }, p95: 120 },
+    { ...observation, scope: { ...scope, streaming: 'false' }, p95: 400 },
+    { ...observation, scope, p95: 270 },
+  ] };
+  mocks.fetchInsightTab.mockResolvedValue(payload);
+  renderTab();
+  await waitSettled();
+
+  const panel = within(screen.getByTestId('perf-latency-panels'));
+  const sourceNote = value => panel.getByText(value).closest('.ix-latency-group').querySelector('small');
+  const expectStreamLabels = () => {
+    expect(sourceNote('120 ms')).toHaveTextContent(/^流式 · /);
+    expect(sourceNote('400 ms')).toHaveTextContent(/^非流式 · /);
+    expect(sourceNote('270 ms')).not.toHaveTextContent('流式');
+  };
+  expectStreamLabels();
+  fireEvent.click(screen.getByRole('button', { name: 'LLM 维度' }));
+  expectStreamLabels();
+});
+
 test('TTFT 在各系统独立选择维度观测或未分组观测，模型筛选保持精确', async () => {
   const payload = perfSlice();
   const observation = { metricId: 'RUN-004', at: payload.window.to };

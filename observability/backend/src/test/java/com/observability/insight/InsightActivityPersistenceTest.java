@@ -62,6 +62,30 @@ class InsightActivityPersistenceTest {
     }
 
     @Test
+    void countsInvocationKindsDeclaredBySpanAttributesWithoutAnOperationPrefix() {
+        insertSpan("visible", "a", "customerLookup", 100, 10, "OK", "CLIENT", "{\"ai.span.kind\":\"MCP\"}");
+        insertSpan("visible", "b", "mortgageGuide", 99, 20, "OK", "INTERNAL", "{\"ai.span.kind\":\"sKiLl\"}");
+        insertSpan("visible", "c", "dify-node-tool", 98, 30, "ERROR", "INTERNAL", "{\"gen_ai.span.kind\":\"TOOL\"}");
+        insertSpan("visible", "d", "searchProducts", 97, 40, "OK", "CLIENT", "{\"ai.span.kind\":\"RAG\"}");
+        insertSpan("visible", "e", "findBalance", 96, 50, "OK", "INTERNAL", "{\"ai.span.kind\":\"TOOL\"}");
+        insertSpan("visible", "f", "unrelated", 95, 60, "OK", "INTERNAL", "{\"other\":\"TOOL\"}");
+        insertSpan("private", "1", "privateLookup", 94, 70, "OK", "CLIENT", "{\"ai.span.kind\":\"MCP\"}");
+        insertSpan("visible", "2", "afterClose", 0, 80, "OK", "CLIENT", "{\"ai.span.kind\":\"MCP\"}");
+
+        var observations = new InsightActivity(sessions, spans, new ObjectMapper())
+                .read(WINDOW, List.of("visible"), Map.of());
+
+        assertThat(observations.get("external")).isEqualTo(Map.of("calls", List.of(
+                        new InsightActivity.Invocation("visible", "MCP", "customerLookup", 1, 1, 0, 1, 10L, 1),
+                        new InsightActivity.Invocation("visible", "TOOL", "dify-node-tool", 1, 0, 1, 1, 30L, 1),
+                        new InsightActivity.Invocation("visible", "TOOL", "findBalance", 1, 1, 0, 1, 50L, 1),
+                        new InsightActivity.Invocation("visible", "SKILL", "mortgageGuide", 1, 1, 0, 1, 20L, 1),
+                        new InsightActivity.Invocation("visible", "RAG", "searchProducts", 1, 1, 0, 1, 40L, 1)),
+                "failureTraces", List.of(new InsightActivity.FailedInvocation(
+                        "visible", "TOOL", "dify-node-tool", List.of("0".repeat(31) + "c")))));
+    }
+
+    @Test
     void attributesIncompleteRepliesToTheLastInWindowTurnEvenAfterTheSessionChanges() {
         insertSession("visible", "a", "answered", 100, -10);
         insertSession("visible", "a", "clarifying", 90, -20);
@@ -262,6 +286,11 @@ class InsightActivityPersistenceTest {
     }
 
     private void insertSpan(String system, String id, String op, long time, long duration, String status) {
+        insertSpan(system, id, op, time, duration, status, null, null);
+    }
+
+    private void insertSpan(String system, String id, String op, long time, long duration, String status,
+                            String kind, String attributes) {
         SpanEntity span = new SpanEntity();
         span.setSystemKey(system);
         span.setTraceId("0".repeat(31) + id);
@@ -270,6 +299,8 @@ class InsightActivityPersistenceTest {
         span.setStartTime(CLOSE.minusSeconds(time));
         span.setDurationMs(duration);
         span.setStatusCode(status);
+        span.setKind(kind);
+        span.setAttributes(attributes);
         spans.save(span);
     }
 }

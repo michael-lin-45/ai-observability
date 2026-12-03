@@ -233,8 +233,10 @@ function AccuracyTab({ routeAgent, onRouteAgentChange } = {}) {
           </Panel>}
           {!diagnostics && !pending && !error && !hasRealEvalSource &&
             <p className="ix-inline-status">{phrase('所选时段暂无已标注的准确率样本')}</p>}
-          <InsightIntentEvidence rows={slice?.observations?.routes} agentRows={slice?.observations?.agentRoutes}
-            routeAgent={routeAgent} onRouteAgentChange={onRouteAgentChange} />
+          {!pending && !error && !windowMismatch && slice?.snapshotId === snapshot.snapshotId && (
+            <InsightIntentEvidence rows={slice.observations?.routes} agentRows={slice.observations?.agentRoutes}
+              routeAgent={routeAgent} onRouteAgentChange={onRouteAgentChange} />
+          )}
           <div className="ix-report-grid">
             <InsightTrend title="检索空结果占比" testId="insight-quality-trend"
               window={slice?.window} observations={slice?.observations?.trend} unit="%" labels={{ 'QLT-011': '检索空结果占比' }} />

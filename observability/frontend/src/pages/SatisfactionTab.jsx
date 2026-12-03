@@ -564,9 +564,10 @@ function normalizeReasons(list) {
       const rawValue = item?.value != null ? item.value : item?.count;
       const value = Number(rawValue);
       if (name == null || !isFinite(value) || value <= 0) return null;
-      return { name, value };
+      return { name: String(name), value };
     })
-    .filter(Boolean);
+    .filter(Boolean)
+    .sort((left, right) => right.value - left.value || left.name.localeCompare(right.name));
 }
 
 function normalizeTrend(trend) {
@@ -734,9 +735,17 @@ function SatReasonPieChart({ data }) {
   }
 
   const colors = ['#ff4d4f', '#faad14', '#fa8c16', '#8c8c8c', '#722ed1'];
+  const otherReasons = data.length > colors.length ? data.slice(colors.length - 1) : [];
+  const showOthers = otherReasons.length > 0;
+  const otherLabel = phrase('其他原因（{0} 类）', [otherReasons.length]);
+  const visibleReasons = showOthers ? [
+    ...data.slice(0, colors.length - 1),
+    { name: otherLabel, value: otherReasons.reduce((sum, reason) => sum + reason.value, 0), grouped: true },
+  ] : data;
   const total = data.reduce((sum, item) => sum + item.value, 0);
   const share = value => formatMetricValue(value / total, undefined, '%');
   const option = {
+    animation: !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
     color: colors,
     tooltip: { trigger: 'item', renderMode: 'richText',
       valueFormatter: value => `${formatMetricValue(value)} · ${share(value)}` },
@@ -745,26 +754,36 @@ function SatReasonPieChart({ data }) {
         id: 'unsatisfied-reasons',
         type: 'pie',
         radius: ['48%', '78%'],
-        data,
+        data: visibleReasons.map(({ name, value }) => ({ name, value })),
         label: { show: false },
         labelLine: { show: false },
       },
     ],
   };
 
-  return <div className="ix-reason-layout">
-    <div className="ix-reason-plot" aria-hidden="true">
-      <ReactEChartsCore option={option} style={{ height: 148 }} notMerge lazyUpdate />
-    </div>
-    <ul className="ix-reason-legend" aria-label={phrase('不满意原因分布（会话级）')} tabIndex={0}>
-      {data.map(({ name, value }, index) => <li key={name}>
-        <i aria-hidden="true" style={{ backgroundColor: colors[index % colors.length] }} />
+  const renderLegend = (rows, label, withColors = false) => (
+    <ul className="ix-reason-legend" aria-label={label} tabIndex={0}>
+      {rows.map(({ name, value, grouped }, index) => <li key={grouped ? `other:${name}` : `reason:${name}`}>
+        <i aria-hidden="true" style={withColors ? { backgroundColor: colors[index] } : undefined} />
         <span>{name}</span>
         <strong>{formatMetricValue(value)}</strong>
         <span>{share(value)}</span>
       </li>)}
     </ul>
-  </div>;
+  );
+
+  return <>
+    <div className="ix-reason-layout">
+      <div className="ix-reason-plot" aria-hidden="true">
+        <ReactEChartsCore option={option} style={{ height: 148 }} notMerge lazyUpdate />
+      </div>
+      {renderLegend(visibleReasons, phrase('不满意原因分布（会话级）'), true)}
+    </div>
+    {showOthers && <details className="ix-business-details">
+      <summary>{phrase('查看其他原因')}</summary>
+      {renderLegend(otherReasons, otherLabel)}
+    </details>}
+  </>;
 }
 
 /**

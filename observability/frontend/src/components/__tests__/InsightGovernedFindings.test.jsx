@@ -130,6 +130,26 @@ test('默认保留低样本观测值，隐藏技术说明及无权使用的下�
   expect(within(clues).queryByRole('link', { name: '查看指标' })).not.toBeInTheDocument();
 });
 
+test('当前异常的优先行动建议排在样本不足的观测之前', () => {
+  setObsDisplayOptions({ showInsightDiagnostics: false });
+  hook.value = governed({
+    topInsights: [{
+      insightId: 'AIINS-RUN-004-P95', metricId: 'RUN-004', conclusion: '首 Token 延迟越阈', severity: 'HIGH',
+    }],
+    coverage: [{
+      metricId: 'RUN-001', displayName: '会话耗时', queryStatus: 'FRESH', ruleStatus: 'SAMPLE_BELOW_MINIMUM',
+      value: 42, sampleSize: 4, displayUnit: 'ms',
+    }],
+  });
+  render(<InsightGovernedFindings />);
+
+  const priority = screen.getByTestId('governed-current');
+  const observations = screen.getByTestId('governed-low-sample');
+  expect(priority).toHaveTextContent('首 Token 延迟越阈');
+  expect(observations).toHaveTextContent('会话耗时');
+  expect(priority.compareDocumentPosition(observations) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
 test('当前异常下钻保留证据窗，历史参考入口可聚焦并沿用原指标链接', () => {
   hook.value = governed({
     topInsights: [{

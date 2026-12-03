@@ -184,6 +184,36 @@ test('只有一种检索观测时仍明确显示指标名称', async () => {
   expect(trend).not.toHaveTextContent('采样范围');
 });
 
+test.each([
+  [{ routes: [] }, '所选时段无路由意图记录'],
+  [{}, '暂未取得路由意图数据'],
+])('路由意图空态区分无记录与数据未取到（%j）', async (observations, message) => {
+  setObsDisplayOptions({ showInsightDiagnostics: false });
+  renderAccuracy(undefined, { ...accuracySlice(), observations });
+  await waitSettled('accuracy-tab');
+
+  const panel = within(screen.getByTestId('insight-intent-evidence'));
+  expect(panel.getByText('路由意图分布')).toBeVisible();
+  expect(panel.getByText(message)).toBeVisible();
+  expect(panel.queryByRole('list')).not.toBeInTheDocument();
+  expect(panel.queryByRole('combobox')).not.toBeInTheDocument();
+});
+
+test('切片加载中或无权读取切片时，路由意图卡不显示空态', async () => {
+  setObsDisplayOptions({ showInsightDiagnostics: false });
+  let rejectSlice;
+  mocks.fetchInsightTab.mockReturnValueOnce(new Promise((_, reject) => { rejectSlice = reject; }));
+  renderAccuracy();
+  await waitFor(() => expect(mocks.fetchInsightTab).toHaveBeenCalled());
+
+  expect(screen.getByTestId('accuracy-tab')).toHaveAttribute('data-loading', '1');
+  expect(screen.queryByTestId('insight-intent-evidence')).not.toBeInTheDocument();
+
+  rejectSlice(Object.assign(new Error('Forbidden'), { response: { status: 403 } }));
+  expect(await screen.findByTestId('accuracy-error')).toBeVisible();
+  expect(screen.queryByTestId('insight-intent-evidence')).not.toBeInTheDocument();
+});
+
 test('准确率分析的单条曲线标明数据来源，默认展示查询时段并可聚焦采样范围', async () => {
   setObsDisplayOptions({ showInsightDiagnostics: false });
   const slice = accuracySlice(SNAP_ID);

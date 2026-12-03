@@ -53,7 +53,14 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
                 or s.attributes like '%"rag.retriever"%' or s.attributes like '%"rag.doc.count"%'
                 or s.attributes like '%"mcp.tool.name"%' or s.attributes like '%"tool.name"%'
                 or s.attributes like '%"skill.name"%' or s.attributes like '%"execute_tool"%'
-                or s.attributes like '%"retriever"%' or s.attributes like '%"RETRIEVER"%')
+                or s.attributes like '%"retriever"%' or s.attributes like '%"RETRIEVER"%'
+                or replace(lower(s.attributes), ' ', '') like '%"ai.span.kind":"rag"%'
+                or replace(lower(s.attributes), ' ', '') like '%"ai.span.kind":"tool"%'
+                or replace(lower(s.attributes), ' ', '') like '%"ai.span.kind":"skill"%'
+                or replace(lower(s.attributes), ' ', '') like '%"ai.span.kind":"mcp"%'
+                or replace(lower(s.attributes), ' ', '') like '%"gen_ai.span.kind":"tool"%'
+                or replace(lower(s.attributes), ' ', '') like '%"gen_ai.span.type":"tool"%'
+                or replace(lower(s.attributes), ' ', '') like '%"gen_ai.operation.name":"tool"%')
             ORDER BY s.startTime DESC
             """)
     List<SpanEntity> insightInvocationCandidates(@Param("systems") List<String> systems,

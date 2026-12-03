@@ -12,7 +12,9 @@ function latencyIdentity(row, dimension) {
   const agent = scope.agent_id || scope.agent || scope['agent.name'] || scope['gen_ai.agent.name'];
   const model = scope.model || scope['gen_ai.request.model'] || scope['gen_ai.response.model'];
   const labels = dimension === 'agent' ? [agent, model] : [model, agent];
-  return { label: labels[0], source: [...labels, row.system].filter(Boolean).join(' · ') };
+  const streaming = String(scope.streaming);
+  const streamLabel = streaming === 'true' ? '流式' : streaming === 'false' ? '非流式' : null;
+  return { label: labels[0], source: [...labels, row.system].filter(Boolean).join(' · '), streamLabel };
 }
 
 export default function InsightLatencyPanels({ observations, dimension, performance, model }) {
@@ -43,7 +45,8 @@ export default function InsightLatencyPanels({ observations, dimension, performa
         {percentiles.length ? <div className="ix-latency-bars">
           {percentiles.map(row => <div key={rowKey(row)} className="ix-latency-group">
             <div className="ix-latency-source">{row.source}
-              <small>{!row.label && `${phrase('未按当前维度分组')} · `}
+              <small>{row.streamLabel && `${phrase(row.streamLabel)} · `}
+                {!row.label && `${phrase('未按当前维度分组')} · `}
                 {formatBeijingTime(row.at)}{row.historical ? ' · ' + phrase('历史参考') : ''}</small>
             </div>
             {['p50', 'p95', 'p99'].filter(stat => Number.isFinite(row[stat])).map(stat => (

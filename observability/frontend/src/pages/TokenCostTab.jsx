@@ -136,11 +136,12 @@ function TokenCostTab() {
     );
     const byModel = new Map();
     tokenRows.forEach((row) => {
-      const model = row.scope.model;
-      const systemKey = row.scope.system_key || '';
-      const modality = row.scope.modality || '';
-      const key = `${systemKey}|${model}|${modality}`;
-      if (!byModel.has(key)) byModel.set(key, { key, model, systemKey, input: null, output: null });
+      // Input and output are comparable only when they describe the same slice.
+      const scopeEntries = Object.entries(row.scope)
+        .filter(([tag]) => tag !== 'gen_ai.token.type')
+        .sort(([left], [right]) => left.localeCompare(right));
+      const key = JSON.stringify(scopeEntries);
+      if (!byModel.has(key)) byModel.set(key, { key, scope: row.scope, input: null, output: null });
       const entry = byModel.get(key);
       if (row.metricId === 'RUN-011') entry.input = row;
       if (row.metricId === 'RUN-012') entry.output = row;
@@ -341,7 +342,7 @@ function TokenCostTab() {
                 <Table
                   data-testid="token-table-model"
                   data-row-count={modelMatrix.length}
-                  rowKey={(row) => row.key || row.model}
+                  rowKey="key"
                   pagination={false}
                   size="small"
                   dataSource={modelMatrix}
@@ -440,9 +441,8 @@ const MODEL_COLUMNS = [
     key: 'model',
     render: (_, row) => (
       <span data-testid="token-model-slice" style={{ fontSize: 12, fontWeight: 500, color: '#722ed1' }}>
-        {row.model}
-        {row.systemKey ? ` · ${row.systemKey}` : ''}
-        {row.input?.scope?.modality ? ` · ${row.input.scope.modality}` : ''}
+        {[row.scope.model, row.scope.system_key, row.scope.modality, row.scope.agent_id, row.scope.model_version]
+          .filter(Boolean).join(' · ')}
       </span>
     ),
   },

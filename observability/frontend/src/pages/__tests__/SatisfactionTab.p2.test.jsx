@@ -350,6 +350,45 @@ test('P2-6 差评原因读 unsatisfiedReasons（AIINS-P0-06 回归），饼图�
   expect(second.getByText('46.67%')).toBeVisible();
 });
 
+test('差评原因突出最常见的四类，并可展开低频原因查看原始计数与占比', async () => {
+  const unsatisfiedReasons = [
+    { reason: '等待过久', count: 1 },
+    { reason: '内容偏离问题', count: 2 },
+    { reason: '业务办理失败', count: 157 },
+    { reason: '页面跳转失败', count: 10 },
+    { reason: '费用信息不全', count: 3 },
+    { reason: '流程复杂', count: 4 },
+    { reason: '转人工等待过长', count: 15 },
+  ];
+  renderSatisfaction({ session: {
+    ...SESSION_OK,
+    distribution: { satisfied: 0, neutral: 0, unsatisfied: 192 },
+    sessionSamples: { rated: 192, unrated: 0, total: 192, ratedRate: 100 },
+    unsatisfiedReasons,
+  } });
+  await waitFor(() => expect(pieOption()).toBeTruthy(), WAIT);
+
+  const option = pieOption();
+  const { data } = option.series.find(series => series.type === 'pie');
+  expect(data.map(({ name, value }) => [name, value])).toEqual([
+    ['业务办理失败', 157], ['转人工等待过长', 15], ['页面跳转失败', 10], ['流程复杂', 4], ['其他原因（3 类）', 6],
+  ]);
+  expect(data.reduce((sum, item) => sum + item.value, 0)).toBe(192);
+  expect(new Set(option.color.slice(0, data.length)).size).toBe(data.length);
+
+  const legend = screen.getByRole('list', { name: '不满意原因分布（会话级）' });
+  expect(within(legend).getAllByRole('listitem')[0]).toHaveTextContent('81.77%');
+  expect(within(legend).getAllByRole('listitem').at(-1)).toHaveTextContent('3.13%');
+  const summary = screen.getByText('查看其他原因');
+  expect(summary.closest('details')).not.toHaveAttribute('open');
+  fireEvent.click(summary);
+  const details = screen.getByRole('list', { name: '其他原因（3 类）' });
+  const [first, second, third] = within(details).getAllByRole('listitem');
+  expect(first).toHaveTextContent(/费用信息不全.*3.*1\.56%/);
+  expect(second).toHaveTextContent(/内容偏离问题.*2.*1\.04%/);
+  expect(third).toHaveTextContent(/等待过久.*1.*0\.52%/);
+});
+
 test('P2-6 会话满意度趋势读 [{date,satisfiedRate}]，不得退回默认周轴', async () => {
   renderSatisfaction();
   await waitSettled('satisfaction-tab');

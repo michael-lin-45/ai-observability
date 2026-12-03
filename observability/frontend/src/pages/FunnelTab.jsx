@@ -108,10 +108,11 @@ function FunnelTab() {
   const settleRow = rowsById.get('BUS-020') || null;
   const hasSettlements = Boolean(settleRow?.hasValue);
   const activity = slice?.observations;
-  const hasCohort = Boolean(activity?.cohort?.length);
+  const cohortAvailable = Array.isArray(activity?.cohort);
+  const hasCohort = cohortAvailable && activity.cohort.some(row => row.entered > 0);
   const hasLineage = lineage.some(row => row.hasValue);
-  const hasActivity = hasCohort || activity?.traffic?.length || activity?.demoReceipts?.length || hasLineage || hasSettlements || activity?.wealthPurchase?.impressions;
-  const diagnosticGaps = Number(!hasCohort) + Number(!activity?.incompleteReplies) + Number(!hasSettlements);
+  const missingReplyProfile = !activity?.incompleteReplies && (!cohortAvailable || hasCohort);
+  const diagnosticGaps = Number(!cohortAvailable) + Number(missingReplyProfile) + Number(!hasSettlements);
 
   return (
     <div
@@ -175,7 +176,14 @@ function FunnelTab() {
               与表格下方的禁令同属「口径规矩」，下沉到卡体内的说明行 —— 标题与限定条件不再同处一行。 */}
           {!pending && !error && <InsightWealthPurchaseFunnel counts={activity?.wealthPurchase} diagnostics={diagnostics} />}
           <InsightTrafficEvidence rows={activity?.traffic} />
-          <InsightSessionCohort cohort={activity?.cohort} />
+          {hasCohort && <InsightSessionCohort cohort={activity.cohort} />}
+          {!hasCohort && !pending && !error && (
+            <Panel title="会话进展" dense testId="insight-session-cohort-status">
+              <p className="ix-chart-note">{cohortAvailable
+                ? phrase('该时段记录到 {0} 个进入会话。', [0])
+                : phrase('暂未取得会话进展数据。')}</p>
+            </Panel>
+          )}
           <InsightIncompleteReplies profile={activity?.incompleteReplies} />
           <div className="ix-report-grid">
             <InsightDemoReceipts rows={activity?.demoReceipts} />
@@ -183,8 +191,6 @@ function FunnelTab() {
               <InsightSliceTable testId="funnel-external-settlements" rows={[settleRow]} columns={SLICE_COMMON_COLUMNS} />
             </Panel>}
           </div>
-          {!diagnostics && !pending && !error && !hasActivity
-            && <div className="ix-muted-empty">{phrase('所选时段暂无会话进展数据')}</div>}
           {(diagnostics || hasLineage) && <Panel title="业务环节指标" dense>
             <div className="ix-stack ix-stack--tight">
               {allStale && !error && <Alert
@@ -218,7 +224,7 @@ function FunnelTab() {
             data-count={diagnosticGaps}
             className="ix-comparison"
           >
-            {!hasCohort && <InsightWaitingCard
+            {!cohortAvailable && <InsightWaitingCard
               testId="funnel-cohort-waiting"
               title="同 cohort 漏斗与总进入"
               reason="缺「单一 cohort 的逐阶段事件合同」：现有环节是各自独立的指标口径，不保证是同一批人。"
@@ -237,7 +243,7 @@ function FunnelTab() {
               }
               guidance="外部真实办结以外部系统回传为准；会话 completed 不冒充交易办结。"
             />}
-            {!activity?.incompleteReplies && <InsightWaitingCard
+            {missingReplyProfile && <InsightWaitingCard
               testId="funnel-churn-waiting"
               title="未完成回复的会话"
               reason="所选时段暂无同一批进入会话的完整分布。"

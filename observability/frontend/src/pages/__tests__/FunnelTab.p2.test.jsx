@@ -208,6 +208,27 @@ test('页面访问用次数和占比概览，已识别访客保留在明细', as
 });
 
 test.each([
+  ['零个进入会话', { cohort: [] }, '该时段记录到 0 个进入会话。', false],
+  ['未取得会话数据', {}, '暂未取得会话进展数据。', true],
+])('页面访问与会话进展独立呈现：%s', async (_label, observations, message, waiting) => {
+  setObsDisplayOptions({ showInsightDiagnostics: false });
+  renderFunnel(SNAP_ID, coverageWithBus020(), {
+    ...observations,
+    traffic: [{ system: 'bank-a', page: 'wealth', visits: 3, knownVisitors: 2 }],
+  });
+  await waitSettled('funnel-tab');
+
+  expect(screen.getByTestId('insight-traffic')).toHaveTextContent('共 3 次访问');
+  expect(screen.getByTestId('insight-session-cohort-status')).toHaveTextContent(message);
+  expect(screen.queryByTestId('insight-session-cohort')).not.toBeInTheDocument();
+
+  act(() => setObsDisplayOptions({ showInsightDiagnostics: true }));
+  for (const id of ['funnel-cohort-waiting', 'funnel-churn-waiting']) {
+    expect(Boolean(screen.queryByTestId(id))).toBe(waiting);
+  }
+});
+
+test.each([
   [{ impressions: 0, clicks: 0, started: 0, accepted: 0 }, '所选时段记录到 0 次可关联的理财产品曝光。'],
   [undefined, '暂未取得理财购买数据。'],
 ])('理财购买区分零次曝光与未取得数据 %o', async (wealthPurchase, expectedMessage) => {
