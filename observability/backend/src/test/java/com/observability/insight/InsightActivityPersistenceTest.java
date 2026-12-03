@@ -15,6 +15,7 @@ import com.observability.session.SessionFactEventRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.data.domain.PageRequest;
 
 import java.time.Instant;
 import java.util.List;
@@ -83,6 +84,41 @@ class InsightActivityPersistenceTest {
                         new InsightActivity.Invocation("visible", "RAG", "searchProducts", 1, 1, 0, 1, 40L, 1)),
                 "failureTraces", List.of(new InsightActivity.FailedInvocation(
                         "visible", "TOOL", "dify-node-tool", List.of("0".repeat(31) + "c")))));
+    }
+
+    @Test
+    void readsMixedCaseInvocationValuesFromPersistedSemanticAttributes() {
+        insertSpan("visible", "a", "productLookup", 100, 10, "OK", "INTERNAL",
+                "{\"gen_ai.span.kind\":\"ReTrIeVeR\"}");
+        insertSpan("visible", "b", "balanceLookup", 99, 20, "OK", "INTERNAL",
+                "{\"gen_ai.span.type\":\"ExEcUtE_ToOl\"}");
+        insertSpan("visible", "c", "mortgageLookup", 98, 30, "ERROR", "INTERNAL",
+                "{\n  \"gen_ai.operation.name\"\t:\n  \"ReTrIeVeR\"\n}");
+        insertSpan("visible", "d", "customerLookup", 97, 40, "OK", "CLIENT",
+                "{ \"ai.span.kind\"\t:\n\"mCp\" }");
+        insertSpan("visible", "e", "unrelatedValue", 96, 50, "OK", "INTERNAL",
+                "{\"message\":\"execute_tool\"}");
+        insertSpan("visible", "f", "unrelatedKey", 95, 60, "OK", "INTERNAL",
+                "{\"GEN_AI.SPAN.KIND\":\"tool\"}");
+        insertSpan("private", "1", "privateLookup", 94, 70, "OK", "CLIENT",
+                "{\"gen_ai.span.kind\":\"ReTrIeVeR\"}");
+        insertSpan("visible", "2", "afterClose", 0, 80, "OK", "CLIENT",
+                "{\"gen_ai.span.kind\":\"ReTrIeVeR\"}");
+        spans.flush();
+
+        assertThat(spans.insightInvocationCandidates(List.of("visible"), WINDOW.from(), WINDOW.to(), PageRequest.of(0, 20)))
+                .extracting(SpanEntity::getOperationName)
+                .containsExactly("customerLookup", "mortgageLookup", "balanceLookup", "productLookup");
+
+        var observations = new InsightActivity(sessions, spans, new ObjectMapper())
+                .read(WINDOW, List.of("visible"), Map.of());
+        assertThat(observations.get("external")).isEqualTo(Map.of("calls", List.of(
+                        new InsightActivity.Invocation("visible", "TOOL", "balanceLookup", 1, 1, 0, 1, 20L, 1),
+                        new InsightActivity.Invocation("visible", "MCP", "customerLookup", 1, 1, 0, 1, 40L, 1),
+                        new InsightActivity.Invocation("visible", "RAG", "mortgageLookup", 1, 0, 1, 1, 30L, 1),
+                        new InsightActivity.Invocation("visible", "RAG", "productLookup", 1, 1, 0, 1, 10L, 1)),
+                "failureTraces", List.of(new InsightActivity.FailedInvocation(
+                        "visible", "RAG", "mortgageLookup", List.of("0".repeat(31) + "c")))));
     }
 
     @Test
