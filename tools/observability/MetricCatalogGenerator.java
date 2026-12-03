@@ -46,15 +46,11 @@ import java.util.zip.ZipFile;
  */
 public final class MetricCatalogGenerator {
 
-    private static final int EXPECTED_METRIC_COUNT = 97;
+    private static final int EXPECTED_METRIC_COUNT = 99;
     /** Bump together with the workbook whenever a new SLO round seeds more threshold pairs. */
     private static final int SLO_SEEDED_METRIC_COUNT = 15;
     private static final String SCHEMA_VERSION = "2.0";
-    /**
-     * 升 .4 是因为工作簿新增共享物理 Instrument description 字段，避免同名 Token
-     * Instrument 使用不同业务定义作为 OTLP description。
-     */
-    private static final String CATALOG_VERSION = "2026-10-31.3";
+    private static final String CATALOG_VERSION = "2026-10-31.4";
     private static final String INSTRUMENT_DESCRIPTION_HEADER = "物理Instrument描述";
 
     private static final List<String> DIMENSION_SHEETS = List.of(
@@ -715,7 +711,9 @@ public final class MetricCatalogGenerator {
             List<String> derivedSourceIds) {
         String governedCollection = switch (metricId) {
             case "BUS-001" -> "BankControllerKeywordHandoff";
-            case "QLT-021", "QLT-022", "QLT-023" -> "AnswerPresentedEvent + AnswerFeedbackEvent";
+            case "QLT-021", "QLT-022", "QLT-023", "QLT-031" -> "AnswerPresentedEvent + AnswerFeedbackEvent";
+            case "BUS-021" -> "TerminalSession + SessionRating";
+            case "RUN-016" -> "NativeAppInferenceTurnCohort";
             case "QLT-027" -> "QuestionSubmitEvent + TurnOutcomeEvent";
             case "BUS-002", "BUS-003" -> "TurnOutcomeEvent";
             case "BUS-007", "BUS-008" -> "SuggestionImpressionEvent + SuggestionClickEvent";

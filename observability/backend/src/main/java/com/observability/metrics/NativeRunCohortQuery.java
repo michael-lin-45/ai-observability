@@ -10,12 +10,13 @@ import java.util.Optional;
 import java.util.TreeMap;
 
 /**
- * AGT-002 for native APP chat. Only an atomic, verified roster and the matching
+ * AGT-002 and RUN-016 for native APP chat. Only an atomic, verified roster and the matching
  * technical terminals establish a value. Business outcomes and unpaired
  * telemetry counts have no source adapter for this port.
  */
 public final class NativeRunCohortQuery implements MetricQueryPort {
     private static final String SOURCE = "native-run-cohort-v1";
+    private static final String CONTEXT_LIMIT = "RUN-016";
     private static final Duration BUCKET = Duration.ofMinutes(5);
     private static final Map<String, String> OWNERS = Map.of(
             "mbank-demo", "mobile-ai-bank-agent",
@@ -34,14 +35,18 @@ public final class NativeRunCohortQuery implements MetricQueryPort {
     }
 
     public static boolean includesNativeScope(MetricQuery query) {
-        return "AGT-002".equals(query.metricId()) && query.hasResolvedSystemScope()
+        return supports(query.metricId()) && query.hasResolvedSystemScope()
                 && query.readableSystemKeys().stream().anyMatch(OWNERS::containsKey);
+    }
+
+    private static boolean supports(String metricId) {
+        return "AGT-002".equals(metricId) || CONTEXT_LIMIT.equals(metricId);
     }
 
     @Override
     public MetricQueryResult query(MetricQuery query) {
         List<String> scope = query.readableSystemKeys();
-        if (!"AGT-002".equals(query.metricId()) || scope.size() != 1 || !OWNERS.containsKey(scope.get(0))) {
+        if (!supports(query.metricId()) || scope.size() != 1 || !OWNERS.containsKey(scope.get(0))) {
             return MetricQueryResult.waitingSource(query, SOURCE);
         }
         String system = scope.get(0);
@@ -61,10 +66,14 @@ public final class NativeRunCohortQuery implements MetricQueryPort {
             return MetricQueryResult.waitingSource(query, SOURCE);
         }
         Map<Run, Admission> admissions = verifiedRoster.get();
+        boolean contextLimit = CONTEXT_LIMIT.equals(query.metricId());
         Map<Run, Terminal> terminals = new HashMap<>();
         for (Terminal terminal : snapshot.terminals()) {
             Admission start = admissions.get(terminal.run());
             if (start == null || terminal.outcome() == null || terminal.at() == null
+                    || (contextLimit && (terminal.inference() == null
+                            || (terminal.inference() == Inference.CONTEXT_LIMIT_FAILURE
+                                && terminal.outcome() != TechnicalOutcome.FAILURE)))
                     || terminal.at().isBefore(start.at()) || terminal.at().isAfter(snapshot.asOf())
                     || !putExact(terminals, terminal.run(), terminal)) {
                 return MetricQueryResult.waitingSource(query, SOURCE);
@@ -75,14 +84,18 @@ public final class NativeRunCohortQuery implements MetricQueryPort {
         }
         Map<Instant, Counts> windows = new TreeMap<>();
         for (Admission start : admissions.values()) {
+            Terminal terminal = terminals.get(start.run());
+            if (contextLimit && terminal.inference() == Inference.NOT_ENTERED) continue;
             Instant end = bucketEnd(query.from(), query.to(), start.at());
-            windows.computeIfAbsent(end, ignored -> new Counts()).add(terminals.get(start.run()).outcome());
+            boolean counted = contextLimit ? terminal.inference() == Inference.CONTEXT_LIMIT_FAILURE
+                    : terminal.outcome() == TechnicalOutcome.SUCCESS;
+            windows.computeIfAbsent(end, ignored -> new Counts()).add(counted);
         }
         if (windows.isEmpty()) {
             return MetricQueryResult.noData(query, SOURCE);
         }
         List<MetricPoint> points = windows.entrySet().stream()
-                .map(entry -> entry.getValue().point(entry.getKey(), producer, system)).toList();
+                .map(entry -> entry.getValue().point(entry.getKey(), producer, system, contextLimit)).toList();
         return new MetricQueryResult(query.metricId(), query.canonicalName(), query.window(), points,
                 MetricDataStatus.FRESH, snapshot.asOf(), Duration.between(snapshot.asOf(), now).toSeconds(), SOURCE);
     }
@@ -130,15 +143,16 @@ public final class NativeRunCohortQuery implements MetricQueryPort {
 
     private static final class Counts {
         private int started;
-        private int succeeded;
+        private int matched;
 
-        void add(TechnicalOutcome outcome) {
+        void add(boolean counted) {
             started++;
-            if (outcome == TechnicalOutcome.SUCCESS) succeeded++;
+            if (counted) matched++;
         }
 
-        MetricPoint point(Instant timestamp, String producer, String system) {
-            return new MetricPoint(timestamp, (double) succeeded / started, (double) started, null,
+        MetricPoint point(Instant timestamp, String producer, String system, boolean contextLimit) {
+            return new MetricPoint(timestamp, (double) matched / started, (double) started,
+                    contextLimit ? (double) matched : null,
                     null, null, null, Map.of("producer_id", producer), system);
         }
     }
@@ -164,7 +178,10 @@ public final class NativeRunCohortQuery implements MetricQueryPort {
 
     public record Admission(Run run, Instant at) { }
 
-    public record Terminal(Run run, Instant at, TechnicalOutcome outcome) { }
+    public record Terminal(Run run, Instant at, TechnicalOutcome outcome, Inference inference) {
+        public Terminal(Run run, Instant at, TechnicalOutcome outcome) { this(run, at, outcome, null); }
+    }
 
     public enum TechnicalOutcome { SUCCESS, FAILURE, CANCELLED }
+    public enum Inference { NOT_ENTERED, ENTERED, CONTEXT_LIMIT_FAILURE }
 }

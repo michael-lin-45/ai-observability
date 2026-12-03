@@ -66,7 +66,7 @@ class MetricDictionaryWorkbookServiceTest {
             assertThat(workbook.getSheet("指标主数据")).isNotNull();
             assertThat(workbook.getSheet("指标总览")).isNotNull();
             assertThat(workbook.getSheet("导出说明")).isNotNull();
-            assertThat(workbook.getSheet("指标字典").getLastRowNum()).isEqualTo(97);
+            assertThat(workbook.getSheet("指标字典").getLastRowNum()).isEqualTo(99);
             var headers = workbook.getSheet("指标字典").getRow(0);
             var headerValues = new java.util.HashSet<String>();
             for (var cell : headers) {
@@ -82,12 +82,12 @@ class MetricDictionaryWorkbookServiceTest {
         MetricDictionaryWorkbookService.ImportPreview preview = service.validateImport(
                 "metric-dictionary.xlsx", bytes, store.draftVersion().revision());
         assertThat(preview.errors()).isEmpty();
-        assertThat(preview.rows()).isEqualTo(97);
+        assertThat(preview.rows()).isEqualTo(99);
         assertThat(preview.diff().added()).isZero();
         assertThat(preview.diff().removed()).isZero();
         assertThat(preview.diff().changed()).isZero();
         service.commitImport(preview.jobId(), store.draftVersion().revision());
-        assertThat(store.listAll(store.draftVersion().id())).hasSize(97);
+        assertThat(store.listAll(store.draftVersion().id())).hasSize(99);
     }
 
     @Test
@@ -170,7 +170,7 @@ class MetricDictionaryWorkbookServiceTest {
                 workbook.getFileName().toString(), Files.readAllBytes(workbook),
                 store.draftVersion().revision());
 
-        assertThat(preview.rows()).isEqualTo(97);
+        assertThat(preview.rows()).isEqualTo(99);
         assertThat(preview.errors()).isEmpty();
     }
 

@@ -317,6 +317,9 @@ public class MetricsQueryService {
         if (usesNativeRunCohort(query)) {
             return nativeRunCohortQuery.query(query);
         }
+        if ("RUN-016".equals(query.metricId())) {
+            return MetricQueryResult.waitingSource(query, "native-run-cohort-v1");
+        }
         // The business/feedback projections are authoritative for their stable
         // IDs.  Even NO_DATA is meaningful here (there is no valid fact yet);
         // never fall through to an old Prometheus series or Redis cache that

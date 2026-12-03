@@ -70,6 +70,25 @@ class AnswerFeedbackFunnelQueryTest {
     }
 
     @Test
+    void likeShareCountsFinalVotesAndLeavesUnratedCohortsEmpty() {
+        var from = T0.minusSeconds(300);
+        var answers = List.of(answer("s", "a", "u", from.plusSeconds(10)),
+                answer("s", "b", "u", from.plusSeconds(11)), answer("s", "c", "u", from.plusSeconds(12)));
+        var query = queryWindow("QLT-031", from, T0);
+        var votes = List.of(feedback("s", "a", "u", "unsatisfied", from.plusSeconds(20)),
+                feedback("s", "a", "u", "satisfied", from.plusSeconds(21)),
+                feedback("s", "b", "u", "unsatisfied", from.plusSeconds(22)));
+        var result = AnswerFeedbackFunnelQuery.evaluate(query, answers, votes, T0, Duration.ofHours(1));
+        assertThat(result.points()).last().satisfies(point -> {
+            assertThat(point.value()).isEqualTo(0.5);
+            assertThat(point.count()).isEqualTo(2.0);
+            assertThat(point.sum()).isEqualTo(1.0);
+        });
+        assertThat(AnswerFeedbackFunnelQuery.evaluate(query, answers, List.of(), T0, Duration.ofHours(1)).status())
+                .isEqualTo(MetricDataStatus.NO_DATA);
+    }
+
+    @Test
     void coverageUsesTheWholeSelectedPeriodWhenLatestBucketHasNoFeedback() {
         List<AnswerPresented> answers = List.of(
                 answer("s-1", "a-1", "user-hash", T0.minus(Duration.ofMinutes(14))),

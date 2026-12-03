@@ -47,6 +47,23 @@ class SessionCsatQueryTest {
     }
 
     @Test
+    void ratingCoverageCountsUnratedTerminalSessionsButOmitsActiveAndOtherSystems() {
+        var query = new MetricQuery("BUS-021", "ai.agent.feedback.session.rating.coverage.rate",
+                FROM, TO, "5m", Map.of(), SPRING, List.of(SPRING));
+        var result = SessionCsatQuery.evaluate(query, List.of(
+                        session(SPRING, "one", "completed", "neutral", 31),
+                        session(SPRING, "two", "error", null, 32),
+                        session(SPRING, "three", "active", "satisfied", 33),
+                        session(JIUWEN, "foreign", "completed", "satisfied", 34)),
+                TO, Duration.ofHours(1));
+        assertThat(result.points()).singleElement().satisfies(point -> {
+            assertThat(point.count()).isEqualTo(2.0);
+            assertThat(point.sum()).isEqualTo(1.0);
+            assertThat(point.value()).isEqualTo(0.5);
+        });
+    }
+
+    @Test
     void neverTreatsMissingRatingAsAZeroAndPreservesMeasurementTime() {
         var selected = query(SPRING, Map.of("channel", "app"));
         var closed = session(SPRING, "one", "completed", "satisfied", 50);

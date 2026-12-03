@@ -66,6 +66,31 @@ class NativeRunCohortQueryTest {
     }
 
     @Test
+    void countsDistinctInferenceTurnsAndRequiresProviderClassificationCoverage() {
+        var query = new MetricQuery("RUN-016", "ai.agent.context.limit.failure.rate",
+                FROM, TO, "5m", Map.of(), BANK, List.of(BANK));
+        var third = run("non-model");
+        var starts = List.of(admission(FIRST, 1), admission(SECOND, 2), admission(third, 3));
+        var explicit = new NativeRunCohortQuery.Terminal(FIRST, FROM.plusSeconds(20), FAILURE,
+                NativeRunCohortQuery.Inference.CONTEXT_LIMIT_FAILURE);
+        var otherFailure = new NativeRunCohortQuery.Terminal(SECOND, FROM.plusSeconds(21), FAILURE,
+                NativeRunCohortQuery.Inference.ENTERED);
+        var knownNoInference = new NativeRunCohortQuery.Terminal(third, FROM.plusSeconds(22), SUCCESS,
+                NativeRunCohortQuery.Inference.NOT_ENTERED);
+        var source = new NativeRunCohortQuery((system, owner, from, to) -> Optional.of(
+                new NativeRunCohortQuery.Snapshot(system, owner, from, to, AS_OF, 3, starts,
+                        List.of(explicit, otherFailure, knownNoInference))), CLOCK);
+        var point = source.query(query).points().get(0);
+        assertEquals(2.0, point.count());
+        assertEquals(1.0, point.sum());
+        assertEquals(0.5, point.value());
+        var oldSource = new NativeRunCohortQuery((system, owner, from, to) -> Optional.of(
+                new NativeRunCohortQuery.Snapshot(system, owner, from, to, AS_OF, 3, starts,
+                        List.of(terminal(FIRST, 20, FAILURE), otherFailure, knownNoInference))), CLOCK);
+        assertWaiting(oldSource.query(query));
+    }
+
+    @Test
     void nativeQueryRejectsUnprovedDimensionWithoutReadingSource() {
         var filtered = new MetricQuery("AGT-002", "ai.agent.run.success.rate", FROM, TO,
                 "5m", Map.of("producer_id", "other-agent"), BANK, List.of(BANK));

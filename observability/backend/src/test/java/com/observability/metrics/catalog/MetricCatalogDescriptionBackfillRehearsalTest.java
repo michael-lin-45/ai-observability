@@ -115,7 +115,7 @@ class MetricCatalogDescriptionBackfillRehearsalTest {
         strip(store.activeVersion().id());
         strip(store.draftVersion().id());
         assertThat(store.baselineStatus().baselineDriftCount())
-                .as("ACTIVE 缺描述 ⇒ 与内嵌 YAML 的 97 处技术漂移").isEqualTo(97);
+                .as("ACTIVE 缺描述 ⇒ 与内嵌 YAML 的 99 处技术漂移").isEqualTo(99);
         assertThat(service.releaseCheck().status())
                 .as("缺陷 A 修复后：不再因'两侧同缺'而误报 READY")
                 .isEqualTo(MetricCatalogReleaseGate.REQUIRES_DEPLOYMENT);
@@ -132,7 +132,7 @@ class MetricCatalogDescriptionBackfillRehearsalTest {
 
         MetricDictionaryService.PublishResult result = service.publishDraft(
                 "补齐 instrumentDescription（缺陷 B 回填）", store.draftVersion().revision());
-        assertThat(result.active().versionCode()).isEqualTo("2026-10-31.4");
+        assertThat(result.active().versionCode()).isEqualTo("2026-10-31.5");
 
         // 3) 发布后 ACTIVE 与内嵌 YAML 的漂移归零。
         assertThat(store.baselineStatus().baselineDriftCount())

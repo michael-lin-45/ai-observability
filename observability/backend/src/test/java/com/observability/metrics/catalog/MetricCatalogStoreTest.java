@@ -56,16 +56,16 @@ class MetricCatalogStoreTest {
 
         MetricCatalogStore.VersionSnapshot active = store.activeVersion();
         MetricCatalogStore.VersionSnapshot draft = store.draftVersion();
-        assertThat(active.versionCode()).isEqualTo("2026-10-31.3");
+        assertThat(active.versionCode()).isEqualTo("2026-10-31.4");
         assertThat(active.state()).isEqualTo("ACTIVE");
-        assertThat(active.rowCount()).isEqualTo(97);
+        assertThat(active.rowCount()).isEqualTo(99);
         assertThat(active.sourceSha256()).hasSize(64);
         assertThat(active.contentSha256()).hasSize(64);
         assertThat(active.contentHashVersion()).isEqualTo(2);
         assertThat(draft.state()).isEqualTo("DRAFT");
-        assertThat(draft.rowCount()).isEqualTo(97);
-        assertThat(store.listAll(active.id())).hasSize(97);
-        assertThat(store.listAll(draft.id())).hasSize(97);
+        assertThat(draft.rowCount()).isEqualTo(99);
+        assertThat(store.listAll(active.id())).hasSize(99);
+        assertThat(store.listAll(draft.id())).hasSize(99);
         // BUS-009 is a workbook row without a declared SLO pair, so it must persist no threshold.
         assertThat(store.find(active.id(), "BUS-009"))
                 .hasValueSatisfying(document ->
@@ -88,7 +88,7 @@ class MetricCatalogStoreTest {
         store.initializeRuntimeCatalog();
 
         assertThat(entries.count()).isEqualTo(entryCount);
-        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-10-31.3");
+        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-10-31.4");
         assertThat(store.activeVersion().contentSha256()).isEqualTo(activeHash);
         assertThat(store.find(store.activeVersion().id(), "BUS-018"))
                 .hasValueSatisfying(document ->
@@ -107,7 +107,7 @@ class MetricCatalogStoreTest {
         store.initializeIfEmpty();
 
         assertThat(versions.count()).isEqualTo(2);
-        assertThat(entries.count()).isEqualTo(194);
+        assertThat(entries.count()).isEqualTo(198);
         var reversed = new ArrayList<>(store.listAll(store.activeVersion().id()));
         Collections.reverse(reversed);
         assertThat(store.contentSha256(reversed))
@@ -152,7 +152,7 @@ class MetricCatalogStoreTest {
                 .hasValueSatisfying(document ->
                         assertThat(document.displayName()).isEqualTo("数据库保留的版本名称"));
         // 设计 75 DIAG-STATUS-001（RED 锚点）：health headline `status` 必须由**技术状态**推导，
-        // 不再等于内容状态。本场景 embedded 2026-10-31.3 > active 2026-09-11.9，两侧仅
+        // 不再等于内容状态。本场景 embedded 2026-10-31.4 > active 2026-09-11.9，两侧仅
         // displayName 不同（不在 TECHNICAL_FIELDS）⇒ 技术 drift = 0；旧实现的 status 取内容
         // 状态 ⇒ EMBEDDED_AHEAD（不可行动的恒亮误报），新契约要求 MATCH。
         assertThat(store.baselineStatus().baselineTechnicalStatus()).isEqualTo("MATCH");

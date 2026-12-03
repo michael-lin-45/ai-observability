@@ -23,7 +23,8 @@ import java.util.Set;
  */
 public final class AnswerFeedbackFunnelQuery {
 
-    static final Set<String> METRIC_IDS = Set.of("QLT-021", "QLT-022", "QLT-023");
+    private static final String LIKE_SHARE = "QLT-031";
+    static final Set<String> METRIC_IDS = Set.of("QLT-021", "QLT-022", "QLT-023", LIKE_SHARE);
     private static final Set<String> VALID_RATINGS = Set.of("satisfied", "neutral", "unsatisfied");
     private static final Set<String> FAILED_STATUSES = Set.of(
             "error", "failed", "failure", "cancelled", "canceled", "interrupted", "timeout");
@@ -49,13 +50,13 @@ public final class AnswerFeedbackFunnelQuery {
         List<AnswerFeedback> safeFeedback = feedback == null ? List.of() : List.copyOf(feedback);
         Duration window = parseWindow(query.window());
         List<Instant> times = evaluationTimes(query.from(), query.to(), window);
-        boolean coverage = "QLT-023".equals(query.metricId());
+        boolean selectedPeriod = "QLT-023".equals(query.metricId()) || LIKE_SHARE.equals(query.metricId());
         List<ObservedPoint> observed = new ArrayList<>();
         Instant bucketStart = query.from();
         for (Instant evaluationTime : times) {
-            Instant answerStart = coverage ? query.from() : bucketStart;
+            Instant answerStart = selectedPeriod ? query.from() : bucketStart;
             // Counts are assigned to the presentation bucket, using the final vote in the selected period.
-            Instant feedbackEnd = coverage ? evaluationTime : query.to();
+            Instant feedbackEnd = selectedPeriod ? evaluationTime : query.to();
             ObservedPoint point = pointAt(query.metricId(), safeAnswers, safeFeedback,
                     answerStart, evaluationTime, feedbackEnd);
             bucketStart = evaluationTime;
@@ -147,28 +148,32 @@ public final class AnswerFeedbackFunnelQuery {
             feedbackByAnswer.merge(key, row, AnswerFeedbackFunnelQuery::latestFeedback);
         }
 
-        long denominator = eligibleAnswers.size();
-        long numerator;
-        if ("QLT-023".equals(metricId)) {
-            numerator = feedbackByAnswer.values().stream()
-                    .map(AnswerFeedback::getRating)
-                    .map(AnswerFeedbackFunnelQuery::normalizeRating)
-                    .filter(rating -> rating.equals("satisfied") || rating.equals("unsatisfied"))
-                    .count();
-        } else {
-            String targetRating = "QLT-021".equals(metricId) ? "satisfied" : "unsatisfied";
-            numerator = feedbackByAnswer.values().stream()
-                    .filter(row -> targetRating.equals(normalizeRating(row.getRating())))
-                    .count();
+        long likes = feedbackByAnswer.values().stream()
+                .filter(row -> "satisfied".equals(normalizeRating(row.getRating()))).count();
+        long dislikes = feedbackByAnswer.values().stream()
+                .filter(row -> "unsatisfied".equals(normalizeRating(row.getRating()))).count();
+        long votes = likes + dislikes;
+        if (LIKE_SHARE.equals(metricId) && votes == 0) return null;
+        double value = switch (metricId) {
+            case "QLT-023" -> (double) votes / eligibleAnswers.size();
+            case LIKE_SHARE -> (double) likes / votes;
+            case "QLT-021" -> likes;
+            default -> dislikes;
+        };
+        Double count = null;
+        Double sum = null;
+        if (LIKE_SHARE.equals(metricId)) {
+            count = (double) votes;
+            sum = (double) likes;
+        } else if ("QLT-023".equals(metricId)) {
+            count = (double) eligibleAnswers.size();
         }
-
-        double value = "QLT-023".equals(metricId)
-                ? (double) numerator / (double) denominator
-                : numerator;
-        Instant updatedAt = latestSourceTimestamp(eligibleAnswers.values(), latestFeedback.values());
+        Instant updatedAt = LIKE_SHARE.equals(metricId)
+                ? latestSourceTimestamp(List.of(), feedbackByAnswer.values().stream()
+                    .filter(vote -> !"neutral".equals(normalizeRating(vote.getRating()))).toList())
+                : latestSourceTimestamp(eligibleAnswers.values(), latestFeedback.values());
         return new ObservedPoint(
-                new MetricPoint(evaluationTime, value, "QLT-023".equals(metricId) ? (double) denominator : null,
-                        null, null, null, null, Map.of()),
+                new MetricPoint(evaluationTime, value, count, sum, null, null, null, Map.of()),
                 updatedAt);
     }
 

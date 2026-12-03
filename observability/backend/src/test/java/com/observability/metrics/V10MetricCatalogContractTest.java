@@ -21,7 +21,7 @@ class V10MetricCatalogContractTest {
 
     @Test
     void backendProjectionMustExposeTheCompleteTypedV10Contract() {
-        assertThat(catalog.listCatalog()).hasSize(97);
+        assertThat(catalog.listCatalog()).hasSize(99);
         BackendMetricCatalog.MetricCatalogEntry security = catalog.listCatalog().stream()
                 .filter(item -> item.metricId().equals("GOV-016"))
                 .findFirst()
@@ -52,10 +52,10 @@ class V10MetricCatalogContractTest {
         assertThat(run024.testRef()).contains("PrometheusGovernedMetricRuleContractTest.java");
 
         BackendMetricCatalog.MetricCatalogEnvelope envelope = catalog.catalogEnvelope();
-        assertThat(envelope.catalogVersion()).isEqualTo("2026-10-31.3");
+        assertThat(envelope.catalogVersion()).isEqualTo("2026-10-31.4");
         assertThat(catalog.describe("BUS-015").status()).isEqualTo(BackendMetricCatalog.ImplementationStatus.AVAILABLE);
         assertThat(envelope.sourceSha256()).hasSize(64);
-        assertThat(envelope.metrics()).hasSize(97);
+        assertThat(envelope.metrics()).hasSize(99);
     }
 
     @Test

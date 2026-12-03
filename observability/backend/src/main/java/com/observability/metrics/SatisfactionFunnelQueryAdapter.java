@@ -95,7 +95,7 @@ public class SatisfactionFunnelQueryAdapter implements MetricQueryPort {
                 return ScopedMetricQueryResults.queryEachSystem(query, this::query);
             }
         }
-        if (SessionCsatQuery.METRIC_ID.equals(query.metricId())) {
+        if (SessionCsatQuery.supports(query.metricId())) {
             MetricQueryResult result = SessionCsatQuery.evaluate(query,
                     legacyRepository.findAllByLastActivityBetween(query.from(), query.to()),
                     clock.instant(), catalog.freshnessThreshold(query.metricId(), freshnessThreshold));
@@ -129,7 +129,7 @@ public class SatisfactionFunnelQueryAdapter implements MetricQueryPort {
     }
 
     public static boolean supports(String metricId) {
-        return SessionCsatQuery.METRIC_ID.equals(metricId) || AnswerFeedbackFunnelQuery.supports(metricId);
+        return SessionCsatQuery.supports(metricId) || AnswerFeedbackFunnelQuery.supports(metricId);
     }
 
     private List<AnswerPresented> filterAnswersByScope(MetricQuery query, List<AnswerPresented> answers) {
