@@ -7,7 +7,7 @@ import InsightReadinessBar from '../components/InsightReadinessBar';
 import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import { formatBeijingTime } from '../utils/time';
 import { InsightSnapshotProvider, useInsightSnapshot } from '../context/InsightSnapshotContext';
-import { on } from '../utils/nav';
+import { on, openTraceDetail } from '../utils/nav';
 import { TAB_ITEMS } from './aiInsights.tabs';
 import { useI18n } from '../i18n/I18nProvider';
 import { phrase } from '../i18n/phrases';
@@ -28,7 +28,9 @@ import '../styles/insightConsole.css';
 const AIInsightsPage = () => {
   useI18n();
   const [params, setParams] = useSearchParams();
-  const { key: historyKey } = useLocation();
+  const { key: historyKey, state: historyState } = useLocation();
+  const callType = params.get('callType');
+  const callPage = params.get('callPage');
   const activeKey = resolveTab(params.get('tab')) ?? 'diagnosis';
   const loadedTabs = useRef(new Set());
   loadedTabs.current.add(activeKey);
@@ -53,11 +55,14 @@ const AIInsightsPage = () => {
     if (key && key !== activeKey) selectTab(key);
   }), [activeKey, selectTab]);
   const restoreTraceScroll = useCallback(() => {
-    if (activeKey !== 'external' || traceReturn?.key !== historyKey) return;
+    if (activeKey !== 'external' || !traceReturn) return;
+    const returnedFromDrawer = historyState?.restoreExternalTraceScroll
+      && callType === traceReturn.callType && callPage === traceReturn.callPage;
+    if (traceReturn.key !== historyKey && !returnedFromDrawer) return;
     const { y } = traceReturn;
     traceReturn = null;
     window.scrollTo({ top: y, behavior: 'instant' });
-  }, [activeKey, historyKey]);
+  }, [activeKey, callPage, callType, historyKey, historyState]);
 
   const panelProps = {
     accuracy: {
@@ -65,11 +70,14 @@ const AIInsightsPage = () => {
       onRouteAgentChange: agent => setRouteParam('routeAgent', agent),
     },
     external: {
-      callType: params.get('callType'),
+      callType,
       onCallTypeChange: type => setRouteParam('callType', type === 'all' ? '' : type, 'callPage'),
-      callPage: params.get('callPage'),
+      callPage,
       onCallPageChange: page => setRouteParam('callPage', page > 1 ? String(page) : ''),
-      onOpenFailure: y => { traceReturn = { key: historyKey, y }; },
+      onOpenFailure: (traceId, sourceSystemKey, y) => {
+        traceReturn = { key: historyKey, callType, callPage, y };
+        openTraceDetail(traceId, { sourceSystemKey, returnTo: 'insight-external', callType, callPage, lang: params.get('lang') });
+      },
       onCallsReady: restoreTraceScroll,
     },
     perf: {

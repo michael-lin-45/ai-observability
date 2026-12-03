@@ -64,6 +64,18 @@ test('带身份的会话来源：关闭抽屉回跳 restore URL 保全三元组'
 const sessionReturn = 'returnTo=session&returnSessionId=sess-1&returnSystemKey=crm&returnProducer=producer-a';
 
 test.each([
+  ['&returnCallType=TOOL&returnCallPage=2&returnLang=en-US', '/insight?tab=external&callType=TOOL&callPage=2&lang=en-US'],
+  ['&returnCallType=unknown&returnCallPage=0&returnUrl=https://example.test', '/insight?tab=external'],
+])('外部调用关闭回到台账，只恢复允许的参数（%s）', async (params, path) => {
+  window.history.replaceState(null, '', `/trace?traceId=trace-1&returnTo=insight-external${params}#trace=trace-1`);
+  render(<TraceExplorerPage />);
+  await screen.findByTestId('trace-drawer');
+  fireEvent.click(screen.getByRole('button', { name: '关闭 Trace' }));
+
+  expect(sw).toHaveBeenCalledWith(path, { replace: true, state: { restoreExternalTraceScroll: true } });
+});
+
+test.each([
   `/trace?traceId=trace-1&${sessionReturn}`,
   `/trace?${sessionReturn}#trace=trace-1`,
 ])('会话来源深链拒绝仅归另一系统的同 ID Trace：%s', async (url) => {

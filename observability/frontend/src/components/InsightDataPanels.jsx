@@ -7,6 +7,7 @@ import { Panel } from './insightPresentation';
 import { toIntentLabel } from '../services/confusionStats';
 import { formatMetricValue } from '../services/insightAdapters';
 import { formatBeijingTime } from '../utils/time';
+import { getActiveLocale } from '../i18n/locale';
 import { localizeColumns, phrase } from '../i18n/phrases';
 import { openTraceDetail } from '../utils/nav';
 
@@ -191,8 +192,8 @@ export function InsightCallLedger({
         }} menu={{
           items: traceIds.map(id => ({ key: id, label: `Trace ${id.slice(0, 12)}…` })),
           onClick: ({ key }) => {
-            onOpenFailure?.(menuOrigin.current ?? window.scrollY);
-            openTraceDetail(key, { sourceSystemKey: row.system });
+            if (onOpenFailure) onOpenFailure(key, row.system, menuOrigin.current ?? window.scrollY);
+            else openTraceDetail(key, { sourceSystemKey: row.system });
           },
         }}>
           <button className="ix-action-link" type="button">
@@ -260,6 +261,7 @@ function funnelStageColumn(selectedStage, selectStage) {
 
 function FunnelStageChart({ rows, base, selectedStage, selectStage, label, testId }) {
   const motion = !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const countFirst = getActiveLocale() === 'en-US';
   const chartHeight = 248;
   const inset = 16;
   const stageGap = 3;
@@ -279,7 +281,11 @@ function FunnelStageChart({ rows, base, selectedStage, selectStage, label, testI
     series: [{ type: 'funnel', min: 0, max: base, minSize: 0, maxSize: '100%', sort: 'none',
       ...wideLayout, top: inset, bottom: inset, gap: stageGap,
       label: { position: 'right', color: '#262626', fontSize: 11, width: 120, overflow: 'truncate',
-        formatter: item => item.value > 0 ? `${item.name} · ${formatMetricValue(item.value)}` : '' },
+        formatter: ({ name, value }) => {
+          if (!(value > 0)) return '';
+          const count = formatMetricValue(value);
+          return countFirst ? `${count} · ${name}` : `${name} · ${count}`;
+        } },
       labelLine: { show: true, length: 8, length2: 8 },
       emphasis: { itemStyle: { shadowBlur: 12, shadowColor: '#21488655' } },
       data,

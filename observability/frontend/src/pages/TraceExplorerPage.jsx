@@ -19,6 +19,18 @@ function readSessionReturnContext(params) {
   return { sessionId, systemKey: params.get('returnSystemKey'), producer: params.get('returnProducer') };
 }
 
+function readExternalReturnPath(params) {
+  if (params.get('returnTo') !== 'insight-external') return null;
+  const restore = new URLSearchParams({ tab: 'external' });
+  const callType = params.get('returnCallType');
+  const callPage = params.get('returnCallPage');
+  const lang = params.get('returnLang');
+  if (['all', 'RAG', 'TOOL', 'SKILL', 'MCP'].includes(callType)) restore.set('callType', callType);
+  if (/^[1-9][0-9]*$/.test(callPage ?? '') && Number.isSafeInteger(Number(callPage))) restore.set('callPage', callPage);
+  if (['zh-CN', 'en-US'].includes(lang)) restore.set('lang', lang);
+  return `/insight?${restore}`;
+}
+
 function sessionSourceSystem(context) {
   return context?.sessionId && context.producer ? context.systemKey ?? null : null;
 }
@@ -294,6 +306,9 @@ function TraceExplorerPage() {
       url.searchParams.delete('returnSessionId');
       url.searchParams.delete('returnSystemKey');
       url.searchParams.delete('returnProducer');
+      url.searchParams.delete('returnCallType');
+      url.searchParams.delete('returnCallPage');
+      url.searchParams.delete('returnLang');
     }
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`);
   }, []);
@@ -318,6 +333,12 @@ function TraceExplorerPage() {
         restoreParams.push(`producer=${encodeURIComponent(returnContext.producer)}`);
       }
       sw(`/session?${restoreParams.join('&')}`, { replace: true });
+      return;
+    }
+
+    const externalReturnPath = readExternalReturnPath(new URLSearchParams(window.location.search));
+    if (externalReturnPath) {
+      sw(externalReturnPath, { replace: true, state: { restoreExternalTraceScroll: true } });
       return;
     }
 

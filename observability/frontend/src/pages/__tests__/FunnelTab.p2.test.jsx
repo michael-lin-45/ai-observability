@@ -2,6 +2,7 @@ import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
 import React from 'react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
+import { getActiveLocale, setActiveLocale } from '../../i18n/locale';
 
 /**
  * P2-5 — 业务转化漏斗 TAB 迁移到统一受治理快照。
@@ -267,6 +268,7 @@ test('理财购买单独显示可信阶段、转化率和实际成交来源状�
     .toBe('50%');
   expect(dropOption.media.at(-1).option.series[0].label.formatter(firstStage)).toBe('50%\n2/4');
   const purchaseChart = purchaseOption.baseOption.series[0];
+  expect(purchaseChart.label.formatter(purchaseChart.data[0])).toBe('理财产品曝光 · 4');
   expect(purchaseChart.data.at(-2).value).toBe(1);
   expect(purchaseChart.data.at(-1)).toMatchObject({
     value: 1, itemStyle: { height: 0, opacity: 0 }, tooltip: { show: false },
@@ -277,6 +279,27 @@ test('理财购买单独显示可信阶段、转化率和实际成交来源状�
   expect(purchaseOption.media[0].option.series[0].label.show).toBe(false);
   expect(within(chart).getByRole('button', { name: '进入购买流程 2' })).toHaveAttribute('aria-pressed', 'false');
   expect(purchase.queryByText(/BUS-020/)).not.toBeInTheDocument();
+});
+
+test('英文漏斗把数字放在可截断的阶段名称前面', async () => {
+  const previousLocale = getActiveLocale();
+  setActiveLocale('en-US');
+  try {
+    renderFunnel(SNAP_ID, coverageWithBus020(), {
+      wealthPurchase: { impressions: 3600, clicks: 2400, started: 1600, accepted: 1056 },
+    });
+    await waitSettled('funnel-tab');
+
+    const option = mocks.captureChartOption.mock.calls.map(([entry]) => entry)
+      .find(entry => entry.baseOption?.series[0].data[0].name === 'Wealth product impressions');
+    const { data, label } = option.baseOption.series[0];
+    expect(data.slice(0, 4).map(label.formatter)).toEqual([
+      '3,600 · Wealth product impressions', '2,400 · Purchase clicks',
+      '1,600 · Purchase starts', '1,056 · Demo orders accepted',
+    ]);
+  } finally {
+    setActiveLocale(previousLocale);
+  }
 });
 
 test('P2-5 逐阶段求和 280 与错误口径 4/280 得到的 1.4% 都不得出现', async () => {

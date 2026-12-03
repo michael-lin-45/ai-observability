@@ -78,6 +78,12 @@ export function openTraceDetail(traceId, returnContext = null) {
       params.set('returnProducer', returnContext.producer);
     }
   }
+  if (returnContext?.returnTo === 'insight-external') {
+    params.set('returnTo', 'insight-external');
+    if (returnContext.callType) params.set('returnCallType', returnContext.callType);
+    if (returnContext.callPage) params.set('returnCallPage', returnContext.callPage);
+    if (returnContext.lang) params.set('returnLang', returnContext.lang);
+  }
   emit('trace:open', { traceId, returnContext });
   sw(`/trace?${params.toString()}`);
 }

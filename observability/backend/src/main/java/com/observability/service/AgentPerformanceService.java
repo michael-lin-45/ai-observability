@@ -236,10 +236,15 @@ public class AgentPerformanceService {
             var sourceResult=scopedMetrics.query(id,from,to,"5m",scope);agg.sourceStates.put(id,sourceResult.status().name());
             agg.systemSourceStates.put(id,sourceResult.sourceStates());
             for(MetricsAgg row:scopedMetrics.rows(sourceResult)) {
-                String model=extractTagValue(row.getTags(),"model"), agent=extractTagValue(row.getTags(),"agent.name");
+                String model = extractTagValue(row.getTags(), "model");
+                String agent = extractTagValue(row.getTags(), "agent.name");
+                if (agent == null || agent.isBlank()) agent = extractTagValue(row.getTags(), "agent_id");
                 Agg modelAgg=agg.byModel.computeIfAbsent(row.getSystemKey()+"/"+(model==null?"unknown":model),k -> new Agg());
                 addScopedTokens(modelAgg,id,row.getValue().longValue());
-                if(agent!=null) addScopedTokens(agg.byAgent.computeIfAbsent(row.getSystemKey()+"/"+agent,k -> new Agg()),id,row.getValue().longValue());
+                if (agent != null && !agent.isBlank()) {
+                    addScopedTokens(agg.byAgent.computeIfAbsent(row.getSystemKey() + "/" + agent, k -> new Agg()),
+                            id, row.getValue().longValue());
+                }
             }
             }
             var ttftResult=scopedMetrics.query("RUN-004",from,to,"5m",scope);agg.sourceStates.put("RUN-004",ttftResult.status().name());

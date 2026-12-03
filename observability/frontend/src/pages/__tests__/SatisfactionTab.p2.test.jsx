@@ -262,7 +262,7 @@ test('P2-6 回答级反馈只消费 v2 切片，不再走 fetchMetricBatch 的�
 test('同一快照内一次顶栏刷新只重读一次各数据源', async () => {
   renderSatisfaction();
   await waitSettled('satisfaction-tab');
-  await screen.findByText('已评 5 / 未评 17 / 共 22 个会话（已评占比 22.7%）。');
+  await screen.findByText('已评 5 / 未评 17 / 共 22 个会话（已评占比 22.73%）。');
   mocks.fetchInsightSnapshot.mockClear();
   mocks.fetchInsightTab.mockClear();
   mocks.fetchSatisfaction.mockClear();
@@ -332,10 +332,27 @@ test('P2-6 会话级样本带出已评 / 未评 / 总数，覆盖率不足时不
   expect(text).toContain('已评 5');
   expect(text).toContain('未评 17');
   expect(text).toContain('共 22');
-  expect(text).toContain('22.7%');
+  expect(text).toContain('22.73%');
   const hooks = screen.getByTestId('satisfaction-session-hooks');
   expect(hooks.getAttribute('data-unrated')).toBe('17');
   expect(hooks.getAttribute('data-total')).toBe('22');
+});
+
+test.each([
+  [{ rated: 1, unrated: 2499, total: 2500, ratedRate: 0 }, '0.04%'],
+  [{ rated: 1, unrated: 49999, total: 50000, ratedRate: 0 }, '<0.01%'],
+  [{ rated: 0, unrated: 2500, total: 2500, ratedRate: 0 }, '0%'],
+  [{ rated: 0, unrated: 0, total: 0, ratedRate: 0 }, '不可计算'],
+  [{ rated: 1, unrated: 2499, ratedRate: 0 }, '不可计算'],
+  [{ rated: 1, unrated: 2498, total: 2500, ratedRate: 0 }, '不可计算'],
+])('已评会话覆盖按有效分母计算：%o', async (sessionSamples, rate) => {
+  renderSatisfaction({ session: {
+    sessionSamples,
+    distribution: { satisfied: sessionSamples.rated, neutral: 0, unsatisfied: 0 },
+    trend: [],
+  } });
+  await waitFor(() => expect(screen.getByTestId('satisfaction-session-samples'))
+    .toHaveTextContent(`已评占比 ${rate}）。`), WAIT);
 });
 
 test('P2-6 后端未返回 sessionSamples 时必须说「口径未返回」，不得显示 0 个未评', async () => {

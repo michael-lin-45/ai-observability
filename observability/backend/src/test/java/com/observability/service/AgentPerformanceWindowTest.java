@@ -23,15 +23,67 @@ class AgentPerformanceWindowTest {
     private final SpanRepository spans = mock(SpanRepository.class);
 
     private AgentPerformanceService service() {
+        return service(q -> MetricQueryResult.noData(q, "window-fixture"));
+    }
+
+    private AgentPerformanceService service(MetricQueryPort data) {
         var mapper = new ObjectMapper();
         var adapter = new ScopedAuxiliaryMetrics(q -> {
             queries.add(q);
-            return MetricQueryResult.noData(q, "window-fixture");
+            return data.query(q);
         }, new BackendMetricCatalog(), mapper);
         var service = new AgentPerformanceService(null, spans, null, mapper);
         ReflectionTestUtils.setField(service, "scopedMetrics", adapter);
         return service;
     }
+
+    @Test void assignsNativeTokenFactsToTheDeclaredAgentWithoutGuessingUnattributedUsage() {
+        String jiuwen = "mobile-bank-jiuwen-java";
+        var model = modelSpan("jiuwen-model", """
+                {"gen_ai.operation.name":"chat","gen_ai.request.model":"qwen","agent_id":"wealth",
+                 "gen_ai.usage.input_tokens":100,"gen_ai.usage.output_tokens":40}
+                """);
+        model.setSystemKey(jiuwen);
+        when(spans.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(any(), any(), any()))
+                .thenReturn(List.of(model));
+        var service = service(q -> {
+            boolean input = "RUN-011".equals(q.metricId());
+            if (!input && !"RUN-012".equals(q.metricId())) return MetricQueryResult.noData(q, "window-fixture");
+            return new MetricQueryResult(q.metricId(), q.canonicalName(), q.window(), List.of(
+                    tokenPoint(jiuwen, input, input ? 100d : 40d, Map.of("agent_id", "wealth")),
+                    tokenPoint("mbank-demo", input, input ? 60d : 20d, Map.of("agent_id", "wealth")),
+                    tokenPoint(jiuwen, input, input ? 12d : 4d,
+                            Map.of("gen_ai.agent.name", "named-router", "agent_id", "id-alias")),
+                    tokenPoint(jiuwen, input, input ? 8d : 2d, Map.of())
+            ), MetricDataStatus.FRESH, end, 0, "window-fixture");
+        });
+        var bothSystems = new SystemQueryScope(null, Set.of(jiuwen, "mbank-demo"));
+
+        var agent = service.getPerformance(null, end, "agent", bothSystems);
+        @SuppressWarnings("unchecked")
+        var agentTables = (Map<String, List<Map<String, Object>>>) agent.get("tables");
+        assertThat(agentTables.get("agent")).extracting(row -> row.get("agent"), row -> row.get("inputTokens"),
+                row -> row.get("outputTokens"), row -> row.get("totalTokens")).containsExactlyInAnyOrder(
+                        tuple(jiuwen + "/wealth", 100L, 40L, 140L),
+                        tuple("mbank-demo/wealth", 60L, 20L, 80L),
+                        tuple(jiuwen + "/named-router", 12L, 4L, 16L));
+
+        var llm = service.getPerformance(null, end, "llm", bothSystems);
+        @SuppressWarnings("unchecked")
+        var llmTables = (Map<String, List<Map<String, Object>>>) llm.get("tables");
+        assertThat(llmTables.get("llm")).extracting(row -> row.get("model"), row -> row.get("inputTokens"),
+                row -> row.get("outputTokens")).containsExactlyInAnyOrder(
+                        tuple(jiuwen + "/qwen", 120L, 46L), tuple("mbank-demo/qwen", 60L, 20L));
+        assertThat(queries).allSatisfy(query -> assertThat(query.grantedSystemKeys()).containsExactlyInAnyOrder(jiuwen, "mbank-demo"));
+    }
+
+    private MetricPoint tokenPoint(String system, boolean input, double value, Map<String, String> labels) {
+        var tags = new LinkedHashMap<>(labels);
+        tags.put("gen_ai.request.model", "qwen");
+        tags.put("gen_ai.token.type", input ? "input" : "output");
+        return new MetricPoint(end, value, null, null, null, null, null, tags, system);
+    }
+
     @Test void onlyPairsStreamingTextWithObservedOutputTokens() {
         var streamed = modelSpan("stream", """
                 {"gen_ai.operation.name":"chat","gen_ai.response.model":"qwen","agent.name":"wealth",

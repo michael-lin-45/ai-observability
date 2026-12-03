@@ -537,8 +537,11 @@ function normalizeSessionSamples(raw) {
   const unrated = num(raw.unrated);
   const total = num(raw.total);
   if (rated == null && unrated == null && total == null) return null;
-  const ratedRate = num(raw.ratedRate) ?? (total > 0 && rated != null && rated >= 0 && rated <= total
-    ? Math.round(rated / total * 1000) / 10 : null);
+  // The received percentage may already be rounded to one decimal place.
+  const calculable = Number.isInteger(total) && total > 0
+    && Number.isInteger(rated) && rated >= 0 && rated <= total
+    && (unrated == null || unrated === total - rated);
+  const ratedRate = calculable ? rated / total * 100 : null;
   return { rated, unrated, total, ratedRate };
 }
 
@@ -552,7 +555,7 @@ function samplesText(samples, loading, diagnostics) {
   const ratedText = samples.rated == null ? '—' : samples.rated;
   const unratedText = samples.unrated == null ? '—' : samples.unrated;
   const totalText = samples.total == null ? '—' : samples.total;
-  const rateText = samples.ratedRate == null ? phrase('不可计算') : `${samples.ratedRate}%`;
+  const rateText = samples.ratedRate == null ? phrase('不可计算') : `${formatShareLabel(samples.ratedRate)}%`;
   return phrase('已评 {0} / 未评 {1} / 共 {2} 个会话（已评占比 {3}）。', [ratedText, unratedText, totalText, rateText]);
 }
 
@@ -605,12 +608,15 @@ function normalizeTrend(trend) {
  *   把宽度搬进 CSS 变量（`--ix-width`）会让它扫不到任何百分比，红成「期望含 60%、实际空」。
  *   设计 39 §10.7.3 已把这条写成纪律。
  */
+function formatShareLabel(percent) {
+  const rounded = Number(percent.toFixed(2));
+  return percent > 0 && rounded === 0 ? '<0.01'
+    : percent < 100 && rounded === 100 ? '>99.99' : rounded;
+}
+
 function SatisfactionStat({ count, share, label, color }) {
   const hasCount = Number.isInteger(count) && count >= 0;
   const percent = hasCount && Number.isFinite(share) ? share : null;
-  const rounded = percent == null ? null : Number(percent.toFixed(2));
-  const shareLabel = percent > 0 && rounded === 0 ? '<0.01'
-    : percent < 100 && rounded === 100 ? '>99.99' : rounded;
   return (
     <div className={hasCount ? 'ix-bar' : 'ix-bar ix-bar--muted'}>
       <div className="ix-bar__top">
@@ -621,7 +627,7 @@ function SatisfactionStat({ count, share, label, color }) {
         <div className="ix-bar__track">
           <div className="ix-bar__fill" style={{ '--ix-accent': color, width: `${percent}%` }} />
         </div>
-        <div className="ix-bar__foot">{phrase('占已评 {0}%', [shareLabel])}</div>
+        <div className="ix-bar__foot">{phrase('占已评 {0}%', [formatShareLabel(percent)])}</div>
       </>}
     </div>
   );
