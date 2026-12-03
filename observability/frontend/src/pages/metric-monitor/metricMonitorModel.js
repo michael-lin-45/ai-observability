@@ -261,6 +261,25 @@ function seriesKey(point) {
   return JSON.stringify(Object.entries(point?.tags || {}).sort(([left], [right]) => left.localeCompare(right)));
 }
 
+function hasUnmergeableStaggeredTimerSeries(points, seriesCount) {
+  if (seriesCount < 2) return false;
+  const hasComparableMeans = points.every((point) => {
+    const sum = finiteMetricNumber(point.sum);
+    return finiteMetricNumber(point.value) !== null
+      && finiteMetricNumber(point.count) > 0 && sum !== null && sum >= 0;
+  });
+  if (hasComparableMeans) return false;
+
+  const seriesByTime = new Map();
+  for (const point of points) {
+    const time = new Date(point.timestamp).getTime();
+    if (!seriesByTime.has(time)) seriesByTime.set(time, new Set());
+    seriesByTime.get(time).add(seriesKey(point));
+  }
+  // Percentile-only observations from changing model groups cannot supply one timer trend.
+  return seriesByTime.size > 1 && [...seriesByTime.values()].some((series) => series.size < seriesCount);
+}
+
 export function aggregationKind(entry) {
   const semanticType = String(entry?.semanticType || '').trim().toUpperCase();
   if (semanticType === 'DISTINCT_COUNT') return 'DISTINCT_COUNT';
@@ -352,16 +371,14 @@ export function reduceMetricResult(entry, result) {
 
   const latest = rawPoints[rawPoints.length - 1];
   const latestTs = new Date(latest.timestamp).getTime();
-  const latestSeriesCount = new Set(
-    rawPoints.filter((point) => new Date(point.timestamp).getTime() === latestTs).map(seriesKey),
-  ).size;
   const seriesCount = new Set(rawPoints.map(seriesKey)).size;
   const kind = aggregationKind(entry);
   const isCounter = kind === 'SUM';
   const isTimer = entry?.instrument === 'TIMER';
-  const dimensionCount = isTimer ? latestSeriesCount : seriesCount;
-  // TIMER 总览要全体模型的耗时；同秒多 model 不得打成 MULTI_DIMENSION 把 P95 卡掏空。
-  if (dimensionCount > 1 && !isCounter && !isTimer) {
+  const needsDimension = isTimer
+    ? hasUnmergeableStaggeredTimerSeries(rawPoints, seriesCount)
+    : seriesCount > 1;
+  if (!isCounter && needsDimension) {
     return { value: null, status: 'MULTI_DIMENSION' };
   }
 
@@ -442,10 +459,10 @@ export function toMetricView(entry, result) {
   const deltaPct = latestBucketValue !== null && first
     ? ((latestBucketValue - first.value) / Math.abs(first.value)) * 100
     : null;
-  const classification = classifyMetric(
-    entry,
-    requiresDimensionSelection ? { ...viewResult, points: [] } : viewResult,
-  );
+  const observed = classifyMetric(entry, viewResult);
+  const classification = requiresDimensionSelection
+    ? { ...observed, thresholdState: 'UNKNOWN', includeInHealth: false }
+    : observed;
   const presentation = requiresSystemSelection || requiresDimensionSelection
     ? { label: requiresSystemSelection ? phrase('请选择一个已授权系统') : phrase('{0} 个维度序列', [seriesCount]),
         kind: 'multi', bar: '#722ed1', text: '#722ed1', bg: '#f9f0ff' }

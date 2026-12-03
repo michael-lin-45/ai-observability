@@ -410,8 +410,13 @@ describe('display conversion', () => {
       requiresDimensionSelection: true,
       requiresSystemSelection: false,
       seriesCount: 2,
-      classification: { dataState: 'NO_DATA', thresholdState: 'UNKNOWN', includeInHealth: false },
+      classification: { dataState: 'FRESH', thresholdState: 'UNKNOWN', includeInHealth: false },
       presentation: { kind: 'multi', label: '2 个维度序列' },
+    });
+    expect(toMetricView(entry, { ...result, status: 'STALE' })).toMatchObject({
+      current: null,
+      points: [],
+      classification: { dataState: 'STALE', thresholdState: 'UNKNOWN', includeInHealth: false },
     });
 
     expect(toMetricView(entry, { ...result, points: [result.points[1]] })).toMatchObject({
@@ -419,6 +424,53 @@ describe('display conversion', () => {
       points: [{ value: 0.5 }],
       requiresDimensionSelection: false,
       classification: { dataState: 'FRESH', thresholdState: 'RISK', includeInHealth: true },
+    });
+  });
+
+  test('does not stitch staggered P95-only timer dimensions into one trend', () => {
+    const entry = { ...availableEntry, instrument: 'TIMER', semanticType: 'DURATION', displayUnit: 'ms', aggregation: 'P50/P95' };
+    const result = {
+      status: 'FRESH',
+      thresholdStatus: 'RISK',
+      points: [
+        { timestamp: '2026-08-30T02:55:00.000Z', p95: 100, tags: { model: 'a' } },
+        { timestamp: NOW.toISOString(), p95: 900, tags: { model: 'b' } },
+      ],
+    };
+    expect(reduceMetricResult(entry, result)).toEqual({ value: null, status: 'MULTI_DIMENSION' });
+    expect(toMetricView(entry, result)).toMatchObject({
+      current: null,
+      points: [],
+      deltaPct: null,
+      requiresDimensionSelection: true,
+      classification: { dataState: 'FRESH', thresholdState: 'UNKNOWN', includeInHealth: false },
+    });
+
+    const oneModel = result.points.map(point => ({ ...point, tags: { model: 'a' } }));
+    expect(toMetricView(entry, { ...result, points: oneModel })).toMatchObject({
+      current: 900,
+      points: [{ value: 100 }, { value: 900 }],
+      deltaPct: 800,
+      requiresDimensionSelection: false,
+    });
+  });
+
+  test('keeps weighted timer mean and trend when staggered buckets have comparable values', () => {
+    const entry = { ...availableEntry, instrument: 'TIMER', semanticType: 'DURATION', displayUnit: 'ms', aggregation: 'P50/P95' };
+    const result = {
+      status: 'FRESH',
+      thresholdStatus: 'OK',
+      points: [
+        { timestamp: '2026-08-30T02:55:00.000Z', value: 100, count: 1, sum: 100, tags: { model: 'a' } },
+        { timestamp: NOW.toISOString(), value: 900, count: 3, sum: 2700, tags: { model: 'b' } },
+      ],
+    };
+    expect(toMetricView(entry, result)).toMatchObject({
+      current: 700,
+      points: [{ value: 100 }, { value: 900 }],
+      deltaPct: 800,
+      requiresDimensionSelection: false,
+      classification: { dataState: 'FRESH', thresholdState: 'OK', includeInHealth: true },
     });
   });
 
