@@ -35,7 +35,7 @@ import { phrase } from '../i18n/phrases';
  * ★ 分来源呈现（设计 §5.1）：外部服务（REL-016/005/018）、RAG 链路（RUN-006/007/008）、
  *   检索质量（QLT-011）三组**各自成组**，不把「请求数」与「耗时」拼进同一分母。
  */
-function ExternalCallTab({ callType, onCallTypeChange, onOpenFailure, onCallsReady } = {}) {
+function ExternalCallTab({ callType, onCallTypeChange, callPage, onCallPageChange, onOpenFailure, onCallsReady } = {}) {
   useI18n();
   const { hasPermission } = useAuth();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
@@ -208,6 +208,7 @@ function ExternalCallTab({ callType, onCallTypeChange, onOpenFailure, onCallsRea
           </div>}
 
           <InsightCallLedger rows={slice?.observations?.calls} callType={callType} onCallTypeChange={onCallTypeChange}
+            callPage={callPage} onCallPageChange={onCallPageChange}
             onOpenFailure={onOpenFailure} onCallsReady={onCallsReady}
             failureTraces={hasPermission('OBS_TRACE_READ') ? slice?.observations?.failureTraces : undefined} />
           {/* ── ③ 分来源明细：外部服务 / RAG 链路 / 检索质量各自成组 ── */}

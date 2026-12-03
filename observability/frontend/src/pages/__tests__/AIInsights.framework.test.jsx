@@ -557,6 +557,33 @@ describe('AI Insights framework-agnostic behavior', () => {
     expect(screen.getByRole('combobox', { name: '按模型筛选' })).toHaveValue('bank/model');
   });
 
+  test('外部调用根据地址恢复分页，切换调用类型后从第一页开始', async () => {
+    const system = 'mbank-demo';
+    const calls = ['TOOL', 'RAG'].flatMap(kind => Array.from({ length: 12 }, (_, i) => ({
+      system, kind, name: `${kind}-${i + 1}`, calls: 1, outcomes: 1, succeeded: 1, failed: 0,
+    })));
+    mocks.fetchInsightSnapshot.mockResolvedValue(overviewPayload([system]));
+    mocks.fetchInsightTab.mockResolvedValue({
+      snapshotId: SNAP_ID,
+      tabKey: 'external',
+      window: { range: '24h' },
+      appliedSystems: [system],
+      dataReadiness: { ruleDefined: 0 },
+      metrics: [],
+      observations: { calls },
+    });
+    renderViewerInsights('/insight?tab=external&callType=TOOL&callPage=2');
+
+    const ledger = within(await screen.findByTestId('insight-call-ledger'));
+    expect(ledger.getByText('TOOL-11')).toBeInTheDocument();
+    expect(ledger.queryByText('TOOL-1')).not.toBeInTheDocument();
+    fireEvent.click(ledger.getByRole('button', { name: 'TOOL', exact: true }));
+    expect(ledger.getByText('TOOL-11')).toBeInTheDocument();
+    fireEvent.click(ledger.getByRole('button', { name: 'RAG', exact: true }));
+    expect(await ledger.findByText('RAG-1')).toBeInTheDocument();
+    expect(ledger.queryByText('RAG-11')).not.toBeInTheDocument();
+  });
+
   test('AIInsightsPage maps legacy rag/agent tab deep-links without blanking', async () => {
     mocks.fetchInsightTab.mockResolvedValue({
       snapshotId: SNAP_ID,

@@ -38,11 +38,12 @@ const AIInsightsPage = () => {
   const handleTabRetry = () => setRetryTick((t) => t + 1);
 
   // 订阅总览大屏下钻（itab('diagnosis') 等）→ 切换对应 TAB（兼容历史别名 rag -> external, agent -> perf）
-  const setRouteParam = useCallback((name, value) => {
+  const setRouteParam = useCallback((name, value, resetParam) => {
     setParams(previous => {
       const next = new URLSearchParams(previous);
       if (!value) next.delete(name);
       else next.set(name, value);
+      if (resetParam) next.delete(resetParam);
       return next;
     }, { replace: true });
   }, [setParams]);
@@ -61,7 +62,9 @@ const AIInsightsPage = () => {
   const panelProps = {
     external: {
       callType: params.get('callType'),
-      onCallTypeChange: type => setRouteParam('callType', type === 'all' ? '' : type),
+      onCallTypeChange: type => setRouteParam('callType', type === 'all' ? '' : type, 'callPage'),
+      callPage: params.get('callPage'),
+      onCallPageChange: page => setRouteParam('callPage', page > 1 ? String(page) : ''),
       onOpenFailure: y => { traceReturn = { key: historyKey, y }; },
       onCallsReady: restoreTraceScroll,
     },

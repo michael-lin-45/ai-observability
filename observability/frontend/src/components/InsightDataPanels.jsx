@@ -151,7 +151,9 @@ function unrecordedOutcomes({ calls, outcomes }) {
   return calls - outcomes;
 }
 
-export function InsightCallLedger({ rows, failureTraces = [], callType, onCallTypeChange, onOpenFailure, onCallsReady }) {
+export function InsightCallLedger({
+  rows, failureTraces = [], callType, onCallTypeChange, callPage, onCallPageChange, onOpenFailure, onCallsReady,
+}) {
   const [localType, setLocalType] = useState('all');
   const menuOrigin = useRef(null);
   const hasRows = Array.isArray(rows);
@@ -165,6 +167,14 @@ export function InsightCallLedger({ rows, failureTraces = [], callType, onCallTy
   const displayed = selected === 'all' ? rows : rows.filter(row => row.kind === selected);
   const showUnrecorded = displayed.some(row => unrecordedOutcomes(row) > 0);
   const identity = row => JSON.stringify([row.system, row.kind, row.name]);
+  const table = dataTableProps(displayed, identity);
+  const requestedPage = Number(callPage);
+  const currentPage = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+  const pagination = table.pagination && onCallPageChange ? {
+    ...table.pagination,
+    current: Math.min(currentPage, Math.ceil(displayed.length / table.pagination.pageSize)),
+    onChange: onCallPageChange,
+  } : table.pagination;
   const traceIdsByCall = new Map(failureTraces.map(row => [identity(row), row.traceIds]));
   const columns = [
     { title: '调用对象', dataIndex: 'name', render: (value, row) => <><strong>{value}</strong><small className="ix-source-name">{row.system}</small></> },
@@ -217,12 +227,14 @@ export function InsightCallLedger({ rows, failureTraces = [], callType, onCallTy
     <InsightComposition title="全部调用类型分布" parts={callMix} testId="insight-call-mix" />
     <div className="ix-segments" role="group" aria-label={phrase('调用类型')}>
       {callKinds.map(kind => <button key={kind} type="button" aria-pressed={selected === kind}
-        onClick={() => (onCallTypeChange || setLocalType)(kind)}>{kind === 'all' ? phrase('全部') : kind}</button>)}
+        onClick={() => {
+          if (kind !== selected) (onCallTypeChange || setLocalType)(kind);
+        }}>{kind === 'all' ? phrase('全部') : kind}</button>)}
     </div>
     {displayed.some(row => row.kind === 'RAG' && row.calls > 0) && (
       <p className="ix-chart-note">{phrase('调用明细按执行记录所属系统汇总。共享检索的阶段指标按指标来源单独展示。')}</p>
     )}
-    <Table {...dataTableProps(displayed, identity)}
+    <Table {...table} pagination={pagination}
       columns={localizeColumns(columns)} scroll={{ x: showUnrecorded ? 785 : 700 }}
       locale={{ emptyText: phrase('所选时段暂无调用记录') }} />
   </Panel>;
