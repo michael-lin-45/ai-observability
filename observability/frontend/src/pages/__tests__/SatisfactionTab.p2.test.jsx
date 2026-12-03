@@ -439,7 +439,7 @@ test('P2-6 会话满意度趋势读 [{date,satisfiedRate}]，不得退回默认�
   expect(line.xAxis.data).not.toContain('周一');
 });
 
-test('满意率趋势提示按日期显示已评与总样本，保留实测零和缺失', async () => {
+test('满意率趋势提示和可展开明细按日期保留已评、总样本、实测零和缺失', async () => {
   renderSatisfaction({ session: {
     ...SESSION_OK,
     trend: [
@@ -464,6 +464,21 @@ test('满意率趋势提示按日期显示已评与总样本，保留实测零�
     '2026-09-14\n满意率 60%',
     '2026-09-15\n满意率 0.04%\n已评价 2,500 / 2,500',
     '2026-09-16\n满意率 <0.01%\n已评价 50,000 / 50,000',
+  ]);
+
+  const summary = screen.getByText('每日评价明细', { exact: true });
+  expect(summary.closest('details')).not.toHaveAttribute('open');
+  fireEvent.click(summary);
+  const details = within(screen.getByRole('table', { name: '每日评价明细' }));
+  const values = details.getAllByRole('row').slice(1)
+    .map(row => within(row).getAllByRole('cell').map(cell => cell.textContent));
+  expect(values).toEqual([
+    ['2026-09-11', '100%', '1 / 100'],
+    ['2026-09-12', '0%', '10 / 10'],
+    ['2026-09-13', '—', '0 / 10'],
+    ['2026-09-14', '60%', '—'],
+    ['2026-09-15', '0.04%', '2,500 / 2,500'],
+    ['2026-09-16', '<0.01%', '50,000 / 50,000'],
   ]);
 });
 

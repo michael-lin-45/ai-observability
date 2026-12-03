@@ -660,13 +660,22 @@ function SatTrendChart({ data, coverage }) {
   }
 
   const coverageByDate = new Map(coverage.map(row => [row.date, row]));
+  const dates = Array.isArray(data.categories) && data.categories.length > 0
+    ? data.categories : data.values.map((_, index) => `#${index + 1}`);
+  const rateText = value => Number.isFinite(value) ? `${formatShareLabel(value)}%` : '—';
+  const detailsTitle = phrase('每日评价明细');
+  const dailyRows = dates.map((date, index) => {
+    const sample = coverageByDate.get(date);
+    const counts = sample?.rated == null ? '—'
+      : `${formatMetricValue(sample.rated)} / ${formatMetricValue(sample.total)}`;
+    return { index, date, rate: rateText(data.values[index]), counts };
+  });
   const option = {
     tooltip: { trigger: 'axis', renderMode: 'richText', formatter: ([point]) => {
       if (!point) return '';
       const date = point.axisValue ?? point.axisValueLabel;
       const sample = coverageByDate.get(date);
-      const rate = Number.isFinite(point.value) ? `${formatShareLabel(point.value)}%` : '—';
-      const lines = [date, phrase('满意率 {0}', [rate])];
+      const lines = [date, phrase('满意率 {0}', [rateText(point.value)])];
       if (sample?.rated != null) {
         lines.push(phrase('已评价 {0} / {1}', [formatMetricValue(sample.rated), formatMetricValue(sample.total)]));
       }
@@ -675,10 +684,7 @@ function SatTrendChart({ data, coverage }) {
     grid: { left: 40, right: 15, top: 15, bottom: 25 },
     xAxis: {
       type: 'category',
-      data:
-        data.categories && data.categories.length > 0
-          ? data.categories
-          : (data.values || []).map((_, index) => `#${index + 1}`),
+      data: dates,
       axisLabel: { fontSize: 10, color: 'rgba(0,0,0,.45)', hideOverlap: true,
         showMinLabel: true, showMaxLabel: true, formatter: shortDateLabel },
     },
@@ -694,14 +700,25 @@ function SatTrendChart({ data, coverage }) {
         type: 'line',
         symbol: 'emptyCircle',
         symbolSize: 5,
-        data: data.values || [],
+        data: data.values,
         itemStyle: { color: '#5470c6' },
         areaStyle: { color: '#5470c6', opacity: 0.24 },
       },
     ],
   };
 
-  return <ReactEChartsCore option={option} style={{ height: 200 }} notMerge lazyUpdate />;
+  return <>
+    <ReactEChartsCore option={option} style={{ height: 200 }} notMerge lazyUpdate />
+    <details className="ix-business-details">
+      <summary>{detailsTitle}</summary>
+      <Table className="ix-table ix-rating-trend-table" aria-label={detailsTitle} dataSource={dailyRows} rowKey="index"
+        size="small" tableLayout="fixed" pagination={false} columns={localizeColumns([
+          { title: '日期', dataIndex: 'date', width: '36%' },
+          { title: '满意率', dataIndex: 'rate', width: '26%', align: 'right' },
+          { title: '已评 / 总会话', dataIndex: 'counts', width: '38%', align: 'right' },
+        ])} />
+    </details>
+  </>;
 }
 
 function SessionRatingChart({ distribution, samples, ratedTotal }) {
