@@ -350,6 +350,28 @@ test('P2-6 会话满意度趋势读 [{date,satisfiedRate}]，不得退回默认�
   expect(line.xAxis.data).not.toContain('周一');
 });
 
+test('满意率趋势提示按日期显示已评与总样本，保留实测零和缺失', async () => {
+  renderSatisfaction({ session: {
+    ...SESSION_OK,
+    trend: [
+      { date: '2026-09-11', satisfiedRate: 100, rated: 1, unrated: 99, total: 100 },
+      { date: '2026-09-12', satisfiedRate: 0, rated: 10, unrated: 0, total: 10 },
+      { date: '2026-09-13', satisfiedRate: null, rated: 0, unrated: 10, total: 10 },
+      { date: '2026-09-14', satisfiedRate: 60 },
+    ],
+  } });
+  await waitFor(() => expect(lineOption()).toBeTruthy(), WAIT);
+  const line = lineOption();
+  const help = line.series[0].data.map((value, index) =>
+    line.tooltip.formatter([{ axisValue: line.xAxis.data[index], value }]));
+  expect(help).toEqual([
+    '2026-09-11\n满意率 100%\n已评价 1 / 100',
+    '2026-09-12\n满意率 0%\n已评价 10 / 10',
+    '2026-09-13\n满意率 —\n已评价 0 / 10',
+    '2026-09-14\n满意率 60%',
+  ]);
+});
+
 test('P2-6 会话两区窗口必须分别标注：受治理区同窗，会话区固定 7 天', async () => {
   renderSatisfaction();
   await waitSettled('satisfaction-tab');

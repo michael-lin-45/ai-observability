@@ -41,6 +41,7 @@ const EN = {
   '会话评价暂时无法加载': 'Session ratings could not be loaded',
   '重试加载会话评价': 'Retry loading session ratings',
   '重试加载维度数据': 'Retry loading performance breakdown',
+  '满意率 {0}': 'Satisfaction rate {0}',
   '可用': 'Available',
   '等待外部系统': 'Waiting for external system',
   '等待数据源': 'Waiting for data source',

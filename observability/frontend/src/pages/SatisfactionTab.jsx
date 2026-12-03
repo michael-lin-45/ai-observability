@@ -313,7 +313,7 @@ function SatisfactionTab() {
                 </div>
                 {(diagnostics || hasRatingsTrend) && <div className="ix-chart-box">
                   <div className="ix-subhead">{phrase('满意率趋势（会话级 · 近 7 天）')}</div>
-                  <SatTrendChart data={trend} />
+                  <SatTrendChart data={trend} coverage={dailyCoverage} />
                 </div>}
                 {!hasRatingsTrend && dailyCoverage.some(day => day.total > 0) && <div className="ix-chart-box">
                   <div className="ix-subhead">{phrase('会话评价覆盖')}</div>
@@ -635,7 +635,7 @@ function SessionCoverageChart({ rows }) {
   return <ReactEChartsCore option={option} style={{ height: 200 }} notMerge lazyUpdate />;
 }
 
-function SatTrendChart({ data }) {
+function SatTrendChart({ data, coverage }) {
   if (!data) {
     return (
       <div className="ix-empty">
@@ -644,8 +644,18 @@ function SatTrendChart({ data }) {
     );
   }
 
+  const coverageByDate = new Map(coverage.map(row => [row.date, row]));
   const option = {
-    tooltip: { trigger: 'axis', renderMode: 'richText', valueFormatter: value => value == null ? '—' : `${value}%` },
+    tooltip: { trigger: 'axis', renderMode: 'richText', formatter: ([point]) => {
+      if (!point) return '';
+      const date = point.axisValueLabel ?? point.axisValue;
+      const sample = coverageByDate.get(date);
+      const lines = [date, phrase('满意率 {0}', [formatMetricValue(point.value, '%', '%')])];
+      if (sample?.rated != null) {
+        lines.push(phrase('已评价 {0} / {1}', [formatMetricValue(sample.rated), formatMetricValue(sample.total)]));
+      }
+      return lines.join('\n');
+    } },
     grid: { left: 40, right: 15, top: 15, bottom: 25 },
     xAxis: {
       type: 'category',
