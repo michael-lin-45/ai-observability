@@ -98,6 +98,7 @@ export function InsightSnapshotProvider({ children, range: rangeProp }) {
         setState({
           status: 'ready',
           snapshot,
+          readVersion: seq,
           notices: snapshot.notices || [],
           error: snapshot.ok ? null : snapshot.notices?.[0] || '统一快照数据不完整',
         });
@@ -151,6 +152,7 @@ export function InsightSnapshotProvider({ children, range: rangeProp }) {
       sourceSha256: snapshot?.sourceSha256 ?? null,
       ruleVersion: snapshot?.ruleVersion ?? null,
       generatedAt: snapshot?.generatedAt ?? null,
+      readVersion: state.readVersion ?? null,
       window: snapshot?.window ?? null,
       appliedSystems: snapshot?.appliedSystems ?? [],
       diagnosisObservations: snapshot?.diagnosisObservations ?? null,

@@ -805,6 +805,37 @@ describe('AI Insights framework-agnostic behavior', () => {
     expect(llmCells.some((t) => t.includes('gpt-4o'))).toBe(true);
   });
 
+  test('同一快照内刷新 Token 用量会重新读取模型统计', async () => {
+    const system = 'mbank-demo';
+    const overview = overviewPayload([system]);
+    const performance = inputTokens => ({
+      data: { kpis: { inputTokens, outputTokens: 5, totalTokens: inputTokens + 5 }, tables: { llm: [] } },
+      meta: { appliedSystems: [system] },
+    });
+    mocks.fetchInsightSnapshot.mockResolvedValue(overview);
+    mocks.fetchInsightTab.mockResolvedValue({
+      snapshotId: SNAP_ID, tabKey: 'token', window: overview.window,
+      appliedSystems: [system], dataReadiness: { ruleDefined: 0 }, metrics: [],
+    });
+    mocks.fetchAgentPerformance
+      .mockResolvedValueOnce(performance(111))
+      .mockResolvedValueOnce(performance(211))
+      .mockResolvedValue(performance(311));
+    renderViewerInsights('/insight?tab=token');
+
+    const totals = within(await screen.findByTestId('insight-token-window-total'));
+    expect(totals.getByText('111', { exact: true })).toBeInTheDocument();
+    act(() => { window.dispatchEvent(new Event('global-refresh')); });
+    expect(await screen.findByText('211', { exact: true })).toBeInTheDocument();
+    expect(mocks.fetchAgentPerformance.mock.calls.map(([args]) => [args.from, args.to]))
+      .toEqual(Array(2).fill([overview.window.from, overview.window.to]));
+
+    mocks.fetchInsightSnapshot.mockResolvedValue({ ...overview, generatedAt: '2026-10-03T00:01:00Z' });
+    act(() => { window.dispatchEvent(new Event('global-refresh')); });
+    expect(await screen.findByText('311', { exact: true })).toBeInTheDocument();
+    expect(mocks.fetchAgentPerformance).toHaveBeenCalledTimes(3);
+  });
+
   test('TokenCostTab separates model rows by system and fills intent attribution from traces only for uncovered systems', async () => {
     mocks.fetchInsightSnapshot.mockResolvedValue(overviewPayload(ALL_SYSTEMS));
     mocks.fetchAgentPerformance.mockResolvedValue({

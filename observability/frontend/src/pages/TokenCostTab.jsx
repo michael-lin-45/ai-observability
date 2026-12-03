@@ -48,7 +48,7 @@ function TokenCostTab() {
   useI18n();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const snapshot = useInsightSnapshot();
-  const performance = useInsightPerformance(snapshot.window, 'llm', snapshot.generatedAt);
+  const performance = useInsightPerformance(snapshot.window, 'llm', snapshot.readVersion);
   const { loading, slice, error, windowMismatch, metrics, sliceMetrics, reload } = useInsightTabSlice('token');
   const metricUsageByIntent = slice?.observations?.byIntent ?? [];
   const systemsWithMetrics = new Set(metricUsageByIntent.map(row => row.system));
@@ -57,7 +57,7 @@ function TokenCostTab() {
   const usageByIntent = [...metricUsageByIntent, ...traceUsageByIntent.filter(row => !systemsWithMetrics.has(row.system))];
   const modelTotals = performance.kpis;
 
-  /** ★ 两套一起刷（I-34）：同窗内只刷共享快照不会让本 Hook 重取切片。 */
+  // 同窗重新读取时，快照生成时间可能不变；读取序号变化后会重取模型统计。
   const refreshAll = useCallback(
     () => Promise.allSettled([snapshot.reload(), reload()]),
     [snapshot, reload]
