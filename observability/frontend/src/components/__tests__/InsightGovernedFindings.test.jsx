@@ -1,6 +1,6 @@
 import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
 import React from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 /** 本组件的职责是「拿到快照后怎么呈现」，故直接替换消费 hook，聚焦呈现纪律 */
@@ -301,8 +301,36 @@ test('加载失败时说明「没拿到数」而非「确实没有数」（三�
 
   expect(screen.getByText(/受治理判定未取到数据/)).toBeInTheDocument();
   expect(screen.getByText(/没拿到数/)).toBeInTheDocument();
+  expect(screen.getByText(/不支持的洞察时间窗：7d/)).toBeInTheDocument();
   // 失败态不得出现任何「0 条」结论
   expect(screen.queryByTestId('governed-current-empty')).not.toBeInTheDocument();
+});
+
+test('默认查询失败隐藏技术详情，并提供可聚焦的重试按钮', () => {
+  setObsDisplayOptions({ showInsightDiagnostics: false });
+  const reload = vi.fn();
+  hook.value = governed({ error: 'FIXTURE_DIAGNOSTIC', errorKind: 'query', reload });
+  render(<InsightGovernedFindings />);
+
+  const alert = screen.getByRole('alert');
+  expect(alert).toHaveTextContent('暂无法加载异常诊断');
+  expect(alert).not.toHaveTextContent('FIXTURE_DIAGNOSTIC');
+  const retry = within(alert).getByRole('button', { name: /重\s*试/ });
+  retry.focus();
+  expect(retry).toHaveFocus();
+  fireEvent.click(retry);
+  expect(reload).toHaveBeenCalledOnce();
+});
+
+test('默认访问受限提示不指向隐藏的快照区', () => {
+  setObsDisplayOptions({ showInsightDiagnostics: false });
+  hook.value = governed({ error: 'Forbidden', errorKind: 'forbidden' });
+  render(<InsightGovernedFindings />);
+
+  const alert = screen.getByRole('alert');
+  expect(alert).toHaveTextContent('当前账号或系统范围暂无法读取洞察判定');
+  expect(alert).not.toHaveTextContent('请查看上方');
+  expect(within(alert).queryByRole('button')).not.toBeInTheDocument();
 });
 
 test('落定后信封可见：快照 ID / 窗口 / 目录版本 / 规则版本齐备，便于同窗对账', () => {

@@ -1,6 +1,7 @@
 import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import React from 'react';
 import Alert from 'antd/es/alert';
+import Button from 'antd/es/button';
 import Card from 'antd/es/card';
 import Empty from 'antd/es/empty';
 import Spin from 'antd/es/spin';
@@ -94,7 +95,7 @@ export function InsightGovernedFindings() {
         <div className="ix-hold">
           <Spin size="small" />
           <div className="ix-hold__meta" style={{ marginTop: 8 }}>
-            受治理判定加载中…（待统一快照返回）
+            {phrase(diagnostics ? '受治理判定加载中…（待统一快照返回）' : '正在加载异常诊断…')}
           </div>
         </div>
       </Card>
@@ -103,6 +104,10 @@ export function InsightGovernedFindings() {
 
   if (error) {
     const accessBlocked = errorKind && errorKind !== 'query';
+    const message = accessBlocked ? '当前账号或系统范围暂无法读取洞察判定'
+      : diagnostics ? '受治理判定未取到数据' : '暂无法加载异常诊断';
+    const description = accessBlocked ? (diagnostics ? phrase('请查看上方的洞察快照访问提示。') : undefined)
+      : diagnostics ? `${error}。没拿到数，请重新读取快照。` : phrase('请重试，重新读取所选时段的诊断数据。');
     return (
       <Card
         size="small"
@@ -114,9 +119,9 @@ export function InsightGovernedFindings() {
         <Alert
           type="warning"
           showIcon
-          message={accessBlocked ? '当前账号或系统范围暂无法读取洞察判定' : '受治理判定未取到数据'}
-          description={accessBlocked ? '请查看上方的洞察快照访问提示。' : `${error}。没拿到数，请重新读取快照。`}
-          action={!accessBlocked && <a onClick={() => reload()}>重试</a>}
+          message={phrase(message)}
+          description={description}
+          action={!accessBlocked && <Button size="small" onClick={() => reload()}>{phrase('重试')}</Button>}
         />
       </Card>
     );
