@@ -218,12 +218,16 @@ test('理财购买单独显示可信阶段、转化率和实际成交来源状�
   expect(purchaseDetails.getByRole('row', { name: /点击购买.*2.*50%.*搜索结果卡片点击率/ })).toBeInTheDocument();
   expect(purchaseDetails.getByRole('row', { name: /模拟订单受理.*1.*50%/ })).toBeInTheDocument();
   expect(purchase.getByTestId('insight-stage-drop-chart')).toHaveAccessibleName(
-    '未进入下一阶段 · 点击购买，50%（2/4） · 进入购买流程，0%（0/2） · 模拟订单受理，50%（1/2）');
+    '未进入下一阶段 · 理财产品曝光 → 点击购买，50%（2/4） · 点击购买 → 进入购买流程，0%（0/2） · 进入购买流程 → 模拟订单受理，50%（1/2）');
   const purchaseOption = mocks.captureChartOption.mock.calls.map(([option]) => option)
     .find(option => option.baseOption?.series[0].data[0].name === '理财产品曝光');
   const dropOption = mocks.captureChartOption.mock.calls.map(([option]) => option)
     .find(option => option.baseOption?.series[0].name === '未进入下一阶段');
   expect(dropOption.baseOption.xAxis.data).toEqual(['点击购买', '进入购买流程', '模拟订单受理']);
+  expect(dropOption.baseOption.tooltip.formatter([{ dataIndex: 0 }]))
+    .toBe('理财产品曝光 → 点击购买\n未进入下一阶段 50%（2/4）');
+  expect(dropOption.baseOption.tooltip.formatter([{ dataIndex: 1 }]))
+    .toBe('点击购买 → 进入购买流程\n未进入下一阶段 0%（0/2）');
   expect(dropOption.media[0].option.xAxis.axisLabel).toMatchObject({ hideOverlap: false, overflow: 'break' });
   const purchaseChart = purchaseOption.baseOption.series[0];
   expect(purchaseChart.data.at(-2).value).toBe(1);

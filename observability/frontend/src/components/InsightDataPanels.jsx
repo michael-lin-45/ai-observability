@@ -307,23 +307,28 @@ function FunnelStageChart({ rows, base, selectedStage, selectStage, label, testI
 
 function StageDropChart({ rows, selectedStage, selectStage, title = '分阶段放弃率' }) {
   const stages = rows.slice(1).flatMap((row, index) => {
-    const previous = rows[index].count;
+    const { name: previousName, count: previous } = rows[index];
     if (!(previous > 0) || row.count == null) return [];
     const dropped = previous - row.count;
-    return [{ ...row, previous, dropped, value: dropped / previous * 100 }];
+    return [{ ...row, previousName, previous, dropped, value: dropped / previous * 100 }];
   });
   if (!stages.length) return null;
   const percent = value => formatMetricValue(value, '%', '%');
   const sample = stage => `${formatMetricValue(stage.dropped)}/${formatMetricValue(stage.previous)}`;
+  const transition = stage => `${phrase(stage.previousName)} → ${phrase(stage.name)}`;
   const accessibleLabel = [phrase(title), ...stages.map(stage =>
-    phrase('{0}，{1}（{2}）', [phrase(stage.name), percent(stage.value), sample(stage)]))].join(' · ');
+    phrase('{0}，{1}（{2}）', [transition(stage), percent(stage.value), sample(stage)]))].join(' · ');
   const wideGrid = { top: 40, left: 48, right: 20, bottom: 38 };
   const wideLabels = { interval: 0, hideOverlap: true, fontSize: 11, width: 150, overflow: 'truncate', lineHeight: 14 };
   const wrappedLabels = { hideOverlap: false, overflow: 'break', fontSize: 11, lineHeight: 14 };
   const option = {
     animation: !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
     grid: wideGrid,
-    tooltip: { trigger: 'axis', renderMode: 'richText', axisPointer: { type: 'shadow' }, valueFormatter: percent },
+    tooltip: { trigger: 'axis', renderMode: 'richText', confine: true, axisPointer: { type: 'shadow' },
+      formatter: ([item]) => {
+        const stage = stages[item?.dataIndex];
+        return stage ? `${transition(stage)}\n${phrase(title)} ${percent(stage.value)}（${sample(stage)}）` : '';
+      } },
     xAxis: { type: 'category', data: stages.map(stage => phrase(stage.name)), axisTick: { show: false },
       axisLabel: wideLabels },
     yAxis: { type: 'value', min: 0, max: 100, axisLabel: { formatter: '{value}%' },
