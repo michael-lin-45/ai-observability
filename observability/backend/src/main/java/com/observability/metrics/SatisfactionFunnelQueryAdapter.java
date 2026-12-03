@@ -6,6 +6,7 @@ import com.observability.repository.AnswerFeedbackRepository;
 import com.observability.repository.AnswerPresentedRepository;
 import com.observability.model.AnswerFeedback;
 import com.observability.model.AnswerPresented;
+import com.observability.model.Session;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -14,7 +15,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 @Component("satisfactionFunnelQueryAdapter")
 public class SatisfactionFunnelQueryAdapter implements MetricQueryPort {
@@ -137,40 +140,35 @@ public class SatisfactionFunnelQueryAdapter implements MetricQueryPort {
             return answers;
         }
         List<String> readable = query.readableSystemKeys();
-        boolean includesDemo = readable.contains(com.observability.ingest.DemoSystemRegistrar.DEMO_SYSTEM_KEY);
         if (legacyRepository == null) {
-            return includesDemo ? answers : List.of();
+            return List.of();
         }
         List<String> sessionIds = answers.stream()
+                .filter(Objects::nonNull)
                 .map(AnswerPresented::getSessionId)
                 .filter(id -> id != null && !id.isBlank())
                 .distinct()
                 .toList();
-        java.util.Map<String, java.util.Set<String>> systemsBySession = new java.util.HashMap<>();
-        if (!sessionIds.isEmpty()) {
-            List<com.observability.model.Session> owners = legacyRepository.findBySessionIdIn(sessionIds);
-            if (owners != null) {
-                for (var session : owners) {
-                    if (session != null && session.getSessionId() != null && session.getSystemKey() != null) {
-                        systemsBySession
-                                .computeIfAbsent(session.getSessionId(), k -> new java.util.HashSet<>())
-                                .add(session.getSystemKey());
-                    }
-                }
-            }
-        }
+        if (sessionIds.isEmpty()) return List.of();
+        List<Session> owners = legacyRepository.findBySessionIdIn(sessionIds);
+        if (owners == null || owners.isEmpty()) return List.of();
+        Map<String, List<Session>> ownersBySession = owners.stream()
+                .filter(owner -> owner != null && owner.getSessionId() != null)
+                .collect(Collectors.groupingBy(Session::getSessionId));
+
+        // A bare answer session key is safe to project only when it resolves to one session identity.
+        // Resolve against all owners before applying the caller's system filter.
         return answers.stream()
-                .filter(answer -> {
-                    if (answer == null || answer.getSessionId() == null) {
-                        return false;
-                    }
-                    java.util.Set<String> owners = systemsBySession.get(answer.getSessionId());
-                    if (owners == null || owners.isEmpty()) {
-                        return includesDemo;
-                    }
-                    return owners.stream().anyMatch(readable::contains);
-                })
+                .filter(Objects::nonNull)
+                .filter(answer -> hasUniqueReadableOwner(ownersBySession.get(answer.getSessionId()), readable))
                 .toList();
+    }
+
+    private static boolean hasUniqueReadableOwner(List<Session> owners, List<String> readable) {
+        if (owners == null || owners.size() != 1) return false;
+        Session owner = owners.get(0);
+        return owner.getSystemKey() != null && owner.getProducer() != null && !owner.getProducer().isBlank()
+                && readable.contains(owner.getSystemKey());
     }
 
     private static MetricQueryResult withSingleSystemState(MetricQuery query, MetricQueryResult result) {

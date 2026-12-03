@@ -115,4 +115,47 @@ class FrameworkAgnosticFunnelScopeTest {
         assertThat(res.status()).isEqualTo(MetricDataStatus.FRESH);
         assertThat(res.points().get(res.points().size() - 1).value()).isEqualTo(1.0);
     }
+
+    @Test
+    void answerFeedbackRequiresAnUnambiguousSessionOwnerForEveryScopedMetric() {
+        String spring = "mbank-demo";
+        String jiuwen = "mobile-bank-jiuwen-java";
+        String sharedSession = "shared-session";
+        var sessionRepo = mock(SessionRepository.class);
+        var answerRepo = mock(AnswerPresentedRepository.class);
+        var feedbackRepo = mock(AnswerFeedbackRepository.class);
+        var shown = AnswerPresented.builder().sessionId(sharedSession).answerId("a-1")
+                .userIdHash("uh-1").answerStatus("COMPLETED").presentedAt(NOW.minusSeconds(30)).build();
+        var rating = AnswerFeedback.builder().sessionId(sharedSession).answerId("a-1")
+                .userIdHash("uh-1").rating("satisfied").createdAt(NOW.minusSeconds(20)).build();
+        var springOwner = Session.builder().sessionId(sharedSession).systemKey(spring).producer("spring").build();
+        var jiuwenOwner = Session.builder().sessionId(sharedSession).systemKey(jiuwen).producer("jiuwen").build();
+        var otherSpringOwner = Session.builder().sessionId(sharedSession).systemKey(spring).producer("other").build();
+        when(answerRepo.findAllByPresentedAtBetween(any(), any())).thenReturn(List.of(shown));
+        when(feedbackRepo.findAllByCreatedAtBetween(any(), any())).thenReturn(List.of(rating));
+
+        var adapter = new SatisfactionFunnelQueryAdapter(sessionRepo, mock(SessionTurnRepository.class),
+                feedbackRepo, answerRepo, new BackendMetricCatalog(), Clock.fixed(NOW, ZoneOffset.UTC),
+                Duration.ofMinutes(10));
+        for (String metricId : List.of("QLT-021", "QLT-022", "QLT-023", "QLT-031")) {
+            var query = new MetricQuery(metricId, metricId, NOW.minusSeconds(300), NOW, "5m", Map.of(),
+                    null, List.of(spring, jiuwen));
+
+            when(sessionRepo.findBySessionIdIn(List.of(sharedSession))).thenReturn(List.of());
+            assertThat(adapter.query(query.withSystemKey(spring)).points()).as("unknown owner %s", metricId).isEmpty();
+
+            when(sessionRepo.findBySessionIdIn(List.of(sharedSession))).thenReturn(List.of(springOwner, jiuwenOwner));
+            assertThat(adapter.query(query).points()).as("all-system %s", metricId).isEmpty();
+            assertThat(adapter.query(query.withSystemKey(spring)).points()).as("Spring %s", metricId).isEmpty();
+            assertThat(adapter.query(query.withSystemKey(jiuwen)).points()).as("Jiuwen %s", metricId).isEmpty();
+
+            when(sessionRepo.findBySessionIdIn(List.of(sharedSession)))
+                    .thenReturn(List.of(springOwner, otherSpringOwner));
+            assertThat(adapter.query(query.withSystemKey(spring)).points()).as("producer collision %s", metricId).isEmpty();
+
+            when(sessionRepo.findBySessionIdIn(List.of(sharedSession))).thenReturn(List.of(jiuwenOwner));
+            assertThat(adapter.query(query.withSystemKey(jiuwen)).status()).isEqualTo(MetricDataStatus.FRESH);
+            assertThat(adapter.query(query.withSystemKey(spring)).points()).isEmpty();
+        }
+    }
 }
