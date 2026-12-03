@@ -419,7 +419,7 @@ export function toMetricView(entry, result) {
     byTimestamp.get(timestamp).push(point);
   });
   const digits = chartDigits(entry);
-  const points = [...byTimestamp.entries()]
+  const bucketPoints = [...byTimestamp.entries()]
     .map(([timestamp, group]) => ({
       timestamp,
       value: roundChartNumber(toDisplayValue(aggregateValue(entry, group), entry), digits),
@@ -427,28 +427,24 @@ export function toMetricView(entry, result) {
     }))
     .filter((point) => point.value !== null)
     .sort((left, right) => new Date(left.timestamp).getTime() - new Date(right.timestamp).getTime());
-  const requiresDimensionSelection = rawPoints.length > 0 && points.length === 0 && seriesCount > 1;
   const rangeSample = reduceMetricResult(entry, result);
-  const latestPointValue = points.length > 0 ? points[points.length - 1].value : null;
-  const reducedValue = rangeSample?.status === 'MULTI_DIMENSION'
-    ? null
-    : rangeSample?.value;
-  const current = roundChartNumber(
-    toDisplayValue(reducedValue ?? latestPointValue, entry),
-    digits,
+  const requiresDimensionSelection = !requiresSystemSelection && (
+    rangeSample?.status === 'MULTI_DIMENSION' || (bucketPoints.length === 0 && seriesCount > 1)
   );
+  const points = requiresDimensionSelection ? [] : bucketPoints;
+  const latestBucketValue = points.at(-1)?.value ?? null;
+  const current = roundChartNumber(toDisplayValue(rangeSample?.value, entry), digits) ?? latestBucketValue;
   // A trend needs an earlier bucket; the last point cannot be its own baseline.
   const first = points.slice(0, -1).find((point) => point.value !== 0);
   // ★ 0919 全景审核 PANO-1：旧实现拿「窗口聚合值」（COUNTER 是 24h 总量）对比「首个 5m 桶」，
   //   对求和型指标环比必然虚高数十倍。改为**桶间同口径**（末桶 vs 首个非零桶），
   //   与 dashboardSpark 的「末桶 vs 首桶」口径一致；页面上该项语义是「窗内趋势」。
-  const latestBucketValue = points.length > 0 ? points[points.length - 1].value : null;
   const deltaPct = latestBucketValue !== null && first
     ? ((latestBucketValue - first.value) / Math.abs(first.value)) * 100
     : null;
   const classification = classifyMetric(
     entry,
-    viewResult,
+    requiresDimensionSelection ? { ...viewResult, points: [] } : viewResult,
   );
   const presentation = requiresSystemSelection || requiresDimensionSelection
     ? { label: requiresSystemSelection ? phrase('请选择一个已授权系统') : phrase('{0} 个维度序列', [seriesCount]),
@@ -461,6 +457,10 @@ export function toMetricView(entry, result) {
     AVG: '窗口均值',
     DISTINCT_COUNT: '窗口去重数',
   };
+  const kind = aggregationKind(entry);
+  const valueLabel = entry?.semanticType === 'RATIO' && kind === 'DISTINCT_COUNT'
+    ? '当前值'
+    : valueLabelMap[kind] || '当前值';
   return {
     entry,
     result,
@@ -468,7 +468,7 @@ export function toMetricView(entry, result) {
     current,
     // ★ 0919 全景审核 PANO-2：`current` 是**窗口聚合值**（COUNTER=区间求和、AVG=区间均值…），
     //   旧版一律标「当前值」会把 24h 总量读成瞬时值。按聚合口径给标签，不许再造一个统一叫法。
-    valueLabel: phrase(valueLabelMap[aggregationKind(entry)] || '当前值'),
+    valueLabel: phrase(valueLabel),
     deltaPct,
     classification,
     presentation,

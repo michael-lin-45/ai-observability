@@ -391,6 +391,37 @@ describe('display conversion', () => {
     expect(view.presentation.label).toBe('2 个维度序列');
   });
 
+  test('keeps staggered dimension buckets out of the headline, trend and threshold health', () => {
+    const entry = { ...availableEntry, instrument: 'GAUGE', semanticType: 'RATIO' };
+    const result = {
+      status: 'FRESH',
+      thresholdStatus: 'RISK',
+      points: [
+        { timestamp: '2026-08-30T02:55:00.000Z', value: 0.004, tags: { channel: 'app' } },
+        { timestamp: NOW.toISOString(), value: 0.005, tags: { channel: 'web' } },
+      ],
+    };
+
+    expect(reduceMetricResult(entry, result)).toEqual({ value: null, status: 'MULTI_DIMENSION' });
+    expect(toMetricView(entry, result)).toMatchObject({
+      current: null,
+      points: [],
+      deltaPct: null,
+      requiresDimensionSelection: true,
+      requiresSystemSelection: false,
+      seriesCount: 2,
+      classification: { dataState: 'NO_DATA', thresholdState: 'UNKNOWN', includeInHealth: false },
+      presentation: { kind: 'multi', label: '2 个维度序列' },
+    });
+
+    expect(toMetricView(entry, { ...result, points: [result.points[1]] })).toMatchObject({
+      current: 0.5,
+      points: [{ value: 0.5 }],
+      requiresDimensionSelection: false,
+      classification: { dataState: 'FRESH', thresholdState: 'RISK', includeInHealth: true },
+    });
+  });
+
 test('sums compatible counter dimensions into one card value', () => {
     const view = toMetricView({ ...availableEntry, instrument: 'COUNTER', semanticType: 'COUNT', displayUnit: '次' }, {
       status: 'FRESH',
@@ -610,6 +641,24 @@ test('monitor current for a counter represents the selected range, not the last 
       { ...latest, semanticType: 'DISTINCT_COUNT' },
       result,
     ).valueLabel).toBe('窗口去重数');
+  });
+
+  test('labels BUS-017 as a ratio even when it uses deduplicated exposure counts', () => {
+    const entry = {
+      metricId: 'BUS-017',
+      status: 'AVAILABLE',
+      semanticType: 'RATIO',
+      instrument: 'DERIVED',
+      unit: '1',
+      displayUnit: '%',
+      aggregation: 'Distinct Exposure Ratio',
+    };
+    const result = {
+      status: 'FRESH',
+      points: [{ timestamp: NOW.toISOString(), value: 0.25 }],
+    };
+
+    expect(toMetricView(entry, result)).toMatchObject({ current: 25, unit: '%', valueLabel: '当前值' });
   });
 
   test('keeps stale data in its own bucket instead of merging into empty', () => {
