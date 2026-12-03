@@ -171,8 +171,8 @@ test.each([
   expect(parseFloat(negative.querySelector('.ix-bar__fill').style.width)).toBeGreaterThan(0);
 });
 
-test('会话评价覆盖保留零会话和缺少覆盖记录的日期', async () => {
-  setObsDisplayOptions({ showInsightDiagnostics: false });
+test.each([false, true])('会话评价覆盖保留零会话和缺失日期（诊断=%s）', async diagnostics => {
+  setObsDisplayOptions({ showInsightDiagnostics: diagnostics });
   renderSatisfaction({ session: {
     ...SESSION_OK, sessionSamples: { rated: 0, unrated: 5, total: 5 },
     distribution: { satisfied: 0, neutral: 0, unsatisfied: 0 },
@@ -191,7 +191,22 @@ test('会话评价覆盖保留零会话和缺少覆盖记录的日期', async ()
   });
   expect(screen.getByTestId('insight-rating-distribution')).toHaveTextContent('0%');
   expect(screen.getByTestId('insight-rating-distribution')).toHaveAccessibleName('会话评价覆盖 · 已评价 0 / 5');
-  expect(screen.getByTestId('satisfaction-answer-table').closest('details')).not.toHaveAttribute('open');
+  if (!diagnostics) {
+    expect(screen.getByTestId('satisfaction-answer-table').closest('details')).not.toHaveAttribute('open');
+  }
+
+  const summary = screen.getByText('每日评价明细', { exact: true });
+  expect(summary.closest('details')).not.toHaveAttribute('open');
+  fireEvent.click(summary);
+  const details = within(screen.getByRole('table', { name: '每日评价明细' }));
+  const values = details.getAllByRole('row').slice(1)
+    .map(row => within(row).getAllByRole('cell').map(cell => cell.textContent));
+  expect(values).toEqual([
+    ['2026-09-14', '—', '0 / 3'],
+    ['2026-09-15', '—', '0 / 0'],
+    ['2026-09-16', '—', '—'],
+    ['2026-09-17', '—', '0 / 2'],
+  ]);
 });
 
 test.each([

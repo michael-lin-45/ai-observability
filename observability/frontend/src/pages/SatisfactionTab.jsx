@@ -316,11 +316,12 @@ function SatisfactionTab() {
                 </div>}
                 {(diagnostics || hasRatingsTrend) && <div className="ix-chart-box">
                   <div className="ix-subhead">{phrase('满意率趋势（会话级 · 近 7 天）')}</div>
-                  <SatTrendChart data={trend} coverage={dailyCoverage} />
+                  <SatTrendChart data={trend} coverage={dailyCoverage} showDetails={hasRatingsTrend} />
                 </div>}
                 {!hasRatingsTrend && dailyCoverage.some(day => day.total > 0) && <div className="ix-chart-box">
                   <div className="ix-subhead">{phrase('会话评价覆盖')}</div>
                   <SessionCoverageChart rows={dailyCoverage} />
+                  <DailyRatingDetails rows={dailyCoverage} />
                 </div>}
               </div>}
               {showSessionContent && (diagnostics || hasKnownRatings) && <div className="ix-bars">
@@ -634,6 +635,7 @@ function SatisfactionStat({ count, share, label, color }) {
 }
 
 const shortDateLabel = date => /^\d{4}-\d{2}-\d{2}$/.test(date) ? date.slice(5) : date;
+const rateText = value => Number.isFinite(value) ? `${formatShareLabel(value)}%` : '—';
 
 function SessionCoverageChart({ rows }) {
   const option = {
@@ -650,7 +652,7 @@ function SessionCoverageChart({ rows }) {
   return <ReactEChartsCore option={option} style={{ height: 200 }} notMerge lazyUpdate />;
 }
 
-function SatTrendChart({ data, coverage }) {
+function SatTrendChart({ data, coverage, showDetails }) {
   if (!data) {
     return (
       <div className="ix-empty">
@@ -662,14 +664,6 @@ function SatTrendChart({ data, coverage }) {
   const coverageByDate = new Map(coverage.map(row => [row.date, row]));
   const dates = Array.isArray(data.categories) && data.categories.length > 0
     ? data.categories : data.values.map((_, index) => `#${index + 1}`);
-  const rateText = value => Number.isFinite(value) ? `${formatShareLabel(value)}%` : '—';
-  const detailsTitle = phrase('每日评价明细');
-  const dailyRows = dates.map((date, index) => {
-    const sample = coverageByDate.get(date);
-    const counts = sample?.rated == null ? '—'
-      : `${formatMetricValue(sample.rated)} / ${formatMetricValue(sample.total)}`;
-    return { index, date, rate: rateText(data.values[index]), counts };
-  });
   const option = {
     tooltip: { trigger: 'axis', renderMode: 'richText', formatter: ([point]) => {
       if (!point) return '';
@@ -709,6 +703,21 @@ function SatTrendChart({ data, coverage }) {
 
   return <>
     <ReactEChartsCore option={option} style={{ height: 200 }} notMerge lazyUpdate />
+    {showDetails && <DailyRatingDetails rows={dates.map((date, index) => ({
+      ...coverageByDate.get(date), date, rate: data.values[index],
+    }))} />}
+  </>;
+}
+
+function DailyRatingDetails({ rows }) {
+  const detailsTitle = phrase('每日评价明细');
+  const dailyRows = rows.map(({ date, rate, rated, total }, index) => ({
+    index,
+    date,
+    rate: rateText(rate),
+    counts: rated == null ? '—' : `${formatMetricValue(rated)} / ${formatMetricValue(total)}`,
+  }));
+  return (
     <details className="ix-business-details">
       <summary>{detailsTitle}</summary>
       <Table className="ix-table ix-rating-trend-table" aria-label={detailsTitle} dataSource={dailyRows} rowKey="index"
@@ -718,7 +727,7 @@ function SatTrendChart({ data, coverage }) {
           { title: '已评 / 总会话', dataIndex: 'counts', width: '38%', align: 'right' },
         ])} />
     </details>
-  </>;
+  );
 }
 
 function SessionRatingChart({ distribution, samples, ratedTotal }) {
