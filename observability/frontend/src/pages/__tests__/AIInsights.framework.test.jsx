@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   fetchInsightSnapshot: vi.fn(),
   refreshInsightSnapshot: vi.fn(),
   fetchInsightTab: vi.fn(),
+  fetchAgentPerformance: vi.fn(),
   fetchInsightsReport: vi.fn(),
   fetchInsightsActions: vi.fn(),
   refreshInsights: vi.fn(),
@@ -27,6 +28,7 @@ vi.mock('../../api/client', async (importOriginal) => {
     fetchInsightSnapshot: mocks.fetchInsightSnapshot,
     refreshInsightSnapshot: mocks.refreshInsightSnapshot,
     fetchInsightTab: mocks.fetchInsightTab,
+    fetchAgentPerformance: mocks.fetchAgentPerformance,
     fetchInsightsReport: mocks.fetchInsightsReport,
     fetchInsightsActions: mocks.fetchInsightsActions,
     refreshInsights: mocks.refreshInsights,
@@ -144,6 +146,7 @@ function metricRow(overrides = {}) {
 beforeEach(() => {
   setObsDisplayOptions({ showInsightDiagnostics: true });
   vi.clearAllMocks();
+  mocks.fetchAgentPerformance.mockReset();
   mocks.fetchInsightSnapshot.mockResolvedValue(overviewPayload());
   mocks.refreshInsightSnapshot.mockResolvedValue(overviewPayload());
   mocks.fetchInsightAudit.mockResolvedValue({ hasAny: false });
@@ -710,14 +713,24 @@ describe('AI Insights framework-agnostic behavior', () => {
     expect(llmCells.some((t) => t.includes('gpt-4o'))).toBe(true);
   });
 
-  test('TokenCostTab separates same-model rows across systems and renders intent slices when present', async () => {
+  test('TokenCostTab separates model rows by system and fills intent attribution from traces only for uncovered systems', async () => {
     mocks.fetchInsightSnapshot.mockResolvedValue(overviewPayload(ALL_SYSTEMS));
+    mocks.fetchAgentPerformance.mockResolvedValue({
+      data: { usageByIntent: [
+        { system: 'mobile-bank-jiuwen-java', intent: 'WEALTH_FILTER', model: 'overlapping-trace-model', inputTokens: 900, outputTokens: 10 },
+        { system: 'mbank-demo', intent: 'TRANSFER', model: 'fallback-model', inputTokens: 50, outputTokens: 10 },
+      ] },
+      meta: { appliedSystems: ALL_SYSTEMS },
+    });
     mocks.fetchInsightTab.mockResolvedValue({
       snapshotId: SNAP_ID,
       tabKey: 'token',
       window: { range: '24h' },
       appliedSystems: ALL_SYSTEMS,
       dataReadiness: { ruleDefined: 0 },
+      observations: { byIntent: [
+        { system: 'mobile-bank-jiuwen-java', intent: 'WEALTH_FILTER', model: 'published-model', inputTokens: 80, outputTokens: 20 },
+      ] },
       metrics: [
         metricRow({
           metricId: 'RUN-011',
@@ -788,5 +801,10 @@ describe('AI Insights framework-agnostic behavior', () => {
     expect(modelCells.some((t) => t.includes('langchain-assistant'))).toBe(true);
     expect(screen.getByTestId('token-intent-table')).toHaveAttribute('data-row-count', '1');
     expect(within(screen.getByTestId('token-intent-table')).getByTestId('token-intent-slice')).toHaveTextContent('transfer_limit');
+    const usage = within(screen.getByTestId('insight-intent-usage'));
+    expect(await usage.findByText('fallback-model')).toBeVisible();
+    expect(usage.getByText('published-model')).toBeVisible();
+    expect(usage.queryByText('overlapping-trace-model')).not.toBeInTheDocument();
+    expect(screen.getByTestId('insight-token-distribution').querySelector('.ix-evidence-total')).toHaveTextContent('160');
   });
 });

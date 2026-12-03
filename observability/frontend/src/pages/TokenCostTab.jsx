@@ -50,7 +50,11 @@ function TokenCostTab() {
   const snapshot = useInsightSnapshot();
   const performance = useInsightPerformance(snapshot.window, 'llm', snapshot.generatedAt);
   const { loading, slice, error, windowMismatch, metrics, sliceMetrics, reload } = useInsightTabSlice('token');
-  const usageByIntent = slice?.observations?.byIntent?.length ? slice.observations.byIntent : performance.usageByIntent;
+  const metricUsageByIntent = slice?.observations?.byIntent ?? [];
+  const systemsWithMetrics = new Set(metricUsageByIntent.map(row => row.system));
+  // Use one intent-usage source per system so a trace fallback cannot recount the same calls.
+  const traceUsageByIntent = windowMismatch && metricUsageByIntent.length ? [] : (performance.usageByIntent ?? []);
+  const usageByIntent = [...metricUsageByIntent, ...traceUsageByIntent.filter(row => !systemsWithMetrics.has(row.system))];
   const modelTotals = performance.kpis;
 
   /** ★ 两套一起刷（I-34）：同窗内只刷共享快照不会让本 Hook 重取切片。 */
