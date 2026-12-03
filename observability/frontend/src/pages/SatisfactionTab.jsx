@@ -58,7 +58,7 @@ function SatisfactionTab() {
   const { hasPermission } = useAuth();
   const canReplay = hasPermission('OBS_SESSION_READ');
   const snapshot = useInsightSnapshot();
-  const { loading, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('satisfaction');
+  const { pending, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('satisfaction');
   const { systemKey, ready: scopeReady, scopeGeneration, isCurrent } = useScopedQuery();
 
   /* ── ② 会话级评价（另一来源）：独立请求，独立失败，不影响 ① 的呈现 ── */
@@ -147,7 +147,6 @@ function SatisfactionTab() {
   }));
   const feedbackRows = diagnostics ? ruleMetrics : displayKpis.map(({ label, row }) => row && ({ ...row, displayName: label })).filter(Boolean);
 
-  const pending = loading || snapshot.loading || !snapshot.snapshotId;
   const verdict = pending ? 'pending' : ruleDefined > 0 ? 'auto' : 'none';
   const feedbackWithValues = displayKpis.map(({ row }) => row).filter((row) => row?.hasValue);
   const allStale = !pending && feedbackWithValues.length > 0
@@ -260,6 +259,7 @@ function SatisfactionTab() {
 
       <InsightSliceReadiness
         testIdPrefix="satisfaction"
+        error={error}
         counts={readiness}
         unruledIds={unruledMetrics.map((row) => row.metricId)}
         verdict={verdict}

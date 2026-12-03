@@ -33,6 +33,7 @@ import { phrase } from '../i18n/phrases';
  * @param {'pending'|'none'|'auto'} props.verdict
  * @param {object} props.snapshot           `{snapshotId, range, catalogVersion, ruleVersion}`
  * @param {boolean} props.pending           LOADING / REFRESHING 期间为 true
+ * @param {string} [props.error]             切片读取失败时不展示本窗计数
  * @param {React.ReactNode} [props.children] 额外的说明行（放「本 Tab 特有的口径提示」）
  */
 export default function InsightSliceReadiness({
@@ -42,11 +43,12 @@ export default function InsightSliceReadiness({
   verdict,
   snapshot,
   pending,
+  error,
   children,
 }) {
   useI18n();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
-  if (!diagnostics) return null;
+  if (!diagnostics || error) return null;
   const c = counts || {};
   const num = (v) => (pending ? '—' : (v ?? 0));
 

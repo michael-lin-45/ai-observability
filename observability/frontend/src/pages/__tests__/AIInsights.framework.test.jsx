@@ -221,6 +221,38 @@ describe('AI Insights closed window and viewer access', () => {
     dataReadiness: { withValue: 0, fresh: 0, stale: 0, noData: 1, ruleDefined: 0 },
   });
 
+  test.each([
+    ['accuracy', 'accuracy-tab', 'accuracy-error'],
+    ['external', 'external-tab', 'external-error'],
+    ['funnel', 'funnel-tab', 'funnel-error'],
+    ['satisfaction', 'satisfaction-tab', 'satisfaction-error'],
+    ['perf', 'agent-perf-tab', 'perf-error'],
+    ['token', 'token-cost-tab', 'token-error'],
+  ])('摘要请求失败后 %s 结束加载，重试恢复该页签', async (tabKey, root, error) => {
+    const overview = initialSnapshot();
+    mocks.fetchInsightSnapshot.mockRejectedValueOnce(new Error('fixture overview unavailable'))
+      .mockResolvedValue(overview);
+    mocks.fetchInsightTab.mockResolvedValue({
+      snapshotId: overview.snapshotId, tabKey, window: overview.window,
+      appliedSystems: ['mbank-demo'], metrics: [],
+    });
+    renderViewerInsights(`/insight?tab=${tabKey}`);
+
+    const alert = await screen.findByTestId(error, {}, { timeout: 6000 });
+    expect(screen.getByTestId(root)).toHaveAttribute('data-loading', '0');
+    expect(screen.queryByTestId(`${tabKey}-readiness`)).not.toBeInTheDocument();
+    expect(mocks.fetchInsightTab).not.toHaveBeenCalled();
+    fireEvent.click(within(alert).getByRole('button', { name: /重\s*试/ }));
+    await waitFor(() => {
+      expect(screen.queryByTestId(error)).not.toBeInTheDocument();
+      expect(screen.getByTestId(root)).toHaveAttribute('data-loading', '0');
+      expect(screen.getByTestId(`${tabKey}-readiness`)).toBeVisible();
+      expect(mocks.fetchInsightTab).toHaveBeenCalledWith(tabKey, expect.objectContaining({
+        snapshotId: overview.snapshotId, systemKey: 'mbank-demo',
+      }));
+    }, { timeout: 6000 });
+  }, 15000);
+
   test('viewer sees the returned boundary, reloads by GET and can open a qualifying diagnosis', async () => {
     const findingId = 'BUS-017-replay';
     mocks.fetchInsightSnapshot

@@ -26,6 +26,7 @@ export default function useInsightTabSlice(tabKey) {
   const {
     range,
     snapshotId,
+    loading: snapshotLoading,
     status: snapshotStatus,
     error: snapshotError,
     reload: reloadSnapshot,
@@ -123,6 +124,7 @@ export default function useInsightTabSlice(tabKey) {
 
   return {
     ...state,
+    pending: !state.error && (state.loading || snapshotLoading || !snapshotId),
     /** 与页头摘要条同窗同版本的切片；未落定时为 null */
     metrics: state.slice?.metrics ?? [],
     sliceMetrics: state.slice?.sliceMetrics ?? state.slice?.metrics ?? [],

@@ -49,7 +49,7 @@ function AccuracyTab({ routeAgent, onRouteAgentChange } = {}) {
   useI18n();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const snapshot = useInsightSnapshot();
-  const { loading, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('accuracy');
+  const { pending, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('accuracy');
 
   /** ★ 两套一起刷（I-34）：同窗内只刷共享快照不会让本 Hook 重取切片。 */
   const refreshAll = useCallback(
@@ -114,7 +114,6 @@ function AccuracyTab({ routeAgent, onRouteAgentChange } = {}) {
   const visibleFeedbackRows = diagnostics ? feedbackRows : feedbackRows.filter(row => row.hasValue);
   const visibleKpis = diagnostics ? displayKpis : displayKpis.filter(kpi => kpi.row?.hasValue);
 
-  const pending = loading || snapshot.loading || !snapshot.snapshotId;
   const verdict = pending ? 'pending' : ruleDefined > 0 ? 'auto' : 'none';
   const proxyWithValues = visibleKpis.map(({ row }) => row).filter(row => row?.hasValue);
   const allStale = !pending && proxyWithValues.length > 0
@@ -212,6 +211,7 @@ function AccuracyTab({ routeAgent, onRouteAgentChange } = {}) {
 
       <InsightSliceReadiness
         testIdPrefix="accuracy"
+        error={error}
         counts={readiness}
         unruledIds={unruledMetrics.map((row) => row.metricId)}
         verdict={verdict}

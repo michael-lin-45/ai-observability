@@ -48,8 +48,7 @@ function TokenCostTab() {
   useI18n();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const snapshot = useInsightSnapshot();
-  const { loading, slice, error, windowMismatch, metrics, sliceMetrics, reload } = useInsightTabSlice('token');
-  const pending = !error && (loading || snapshot.loading || !snapshot.snapshotId);
+  const { pending, slice, error, windowMismatch, metrics, sliceMetrics, reload } = useInsightTabSlice('token');
   const tokenWindow = resolveInsightTabWindow(slice, snapshot);
   const performance = useInsightPerformance(
     !pending && !error && (!tokenWindow?.range || tokenWindow.range === snapshot.range) ? tokenWindow : null,
@@ -242,6 +241,7 @@ function TokenCostTab() {
           `-observation-only` / `-envelope`）完全不变。 */}
       <InsightSliceReadiness
         testIdPrefix="token"
+        error={error}
         counts={{
           slice: metrics.length,
           governed: readiness.ruleDefined,

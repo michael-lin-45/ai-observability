@@ -41,7 +41,7 @@ function ExternalCallTab({ callType, onCallTypeChange, callPage, onCallPageChang
   const { hasPermission } = useAuth();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const snapshot = useInsightSnapshot();
-  const { loading, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('external');
+  const { pending, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('external');
 
   /** ★ 两套一起刷（I-34）：同窗内只刷共享快照不会让本 Hook 重取切片。 */
   const refreshAll = useCallback(
@@ -111,7 +111,6 @@ function ExternalCallTab({ callType, onCallTypeChange, callPage, onCallPageChang
   );
 
   const displayedKpis = diagnostics ? kpis : kpis.filter((kpi) => kpi.metricId !== 'QLT-011' && kpi.row?.hasValue);
-  const pending = loading || snapshot.loading || !snapshot.snapshotId;
   const calls = slice?.observations?.calls;
   const verdict = pending ? 'pending' : ruleDefined > 0 ? 'auto' : 'none';
   const kpisWithValues = displayedKpis.map(({ row }) => row).filter(row => row?.hasValue);
@@ -173,6 +172,7 @@ function ExternalCallTab({ callType, onCallTypeChange, callPage, onCallPageChang
       {/* ── ① 本窗口径 ── */}
       <InsightSliceReadiness
         testIdPrefix="external"
+        error={error}
         counts={readiness}
         unruledIds={unruledMetrics.map((row) => row.metricId)}
         verdict={verdict}

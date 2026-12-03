@@ -45,13 +45,12 @@ function AgentPerfTab({ selectedDimension, selectedModelFilter, onDimensionChang
   useI18n();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const snapshot = useInsightSnapshot();
-  const { loading, slice, error, windowMismatch, metrics, sliceMetrics, reload } = useInsightTabSlice('perf');
+  const { pending, slice, error, windowMismatch, metrics, sliceMetrics, reload } = useInsightTabSlice('perf');
   const [localDimension, setLocalDimension] = useState('agent');
   const [localModel, setLocalModel] = useState('');
   const dimension = selectedDimension ?? localDimension;
   const modelFilter = selectedModelFilter ?? localModel;
   const isAgent = dimension === 'agent';
-  const pending = !error && (loading || snapshot.loading || !snapshot.snapshotId);
   const tabWindow = resolveInsightTabWindow(slice, snapshot);
   const performanceWindow = !pending && !error && (!tabWindow?.range || tabWindow.range === snapshot.range)
     ? tabWindow : null;
@@ -220,6 +219,7 @@ function AgentPerfTab({ selectedDimension, selectedModelFilter, onDimensionChang
           目录未定义阈值的项必须显式说「不产出判定」）。 */}
       <InsightSliceReadiness
         testIdPrefix="perf"
+        error={error}
         counts={{
           slice: metrics.length,
           governed: readiness.ruleDefined,

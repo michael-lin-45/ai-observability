@@ -43,7 +43,7 @@ function FunnelTab() {
   useI18n();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const snapshot = useInsightSnapshot();
-  const { loading, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('funnel');
+  const { pending, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('funnel');
 
   /** ★ 两套一起刷（I-34）：同窗内只刷共享快照不会让本 Hook 重取切片。 */
   const refreshAll = useCallback(
@@ -94,7 +94,6 @@ function FunnelTab() {
     };
   }, [metrics, ruleMetrics, unruledMetrics, ruleDefined]);
 
-  const pending = loading || snapshot.loading || !snapshot.snapshotId;
   const verdict = pending ? 'pending' : ruleDefined > 0 ? 'auto' : 'none';
   const allStale = !pending && ruleMetrics.length > 0 && readiness.stale === ruleMetrics.length;
 
@@ -156,6 +155,7 @@ function FunnelTab() {
       {/* ── ① 本窗口径（紧凑筹码 + 一行结论，替代原来的长段落） ── */}
       <InsightSliceReadiness
         testIdPrefix="funnel"
+        error={error}
         counts={readiness}
         unruledIds={unruledMetrics.map((row) => row.metricId)}
         verdict={verdict}
