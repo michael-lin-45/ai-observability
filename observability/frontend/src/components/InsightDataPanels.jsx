@@ -546,7 +546,8 @@ export function InsightPerformanceRanking({ rows, dimension }) {
 export function InsightAgentComparison({ rows }) {
   const observed = rankedLatencyRows(rows, 'agent');
   if (!observed.length) return null;
-  const paired = observed.filter(row => Number.isFinite(row.errorRate) && row.latencySampleCount === row.calls);
+  const paired = rankedLatencyRows(rows.filter(row => Number.isFinite(row.errorRate)
+    && row.latencySampleCount === row.calls), 'agent');
   const option = {
     color: palette,
     animation: false,

@@ -518,6 +518,27 @@ describe('AI Insights framework-agnostic behavior', () => {
     expect(screen.getAllByRole('menuitem')).toHaveLength(2);
   });
 
+  test('诊断错误率散点先选可比样本，再按 P95 限制数量', () => {
+    const counts = { calls: 10, latencySampleCount: 10 };
+    const slow = Array.from({ length: 8 }, (_, index) => ({
+      ...counts, agent: `bank/slow-${index}`, latencyP95: 5000 - index * 100, errorRate: null,
+    }));
+    render(<InsightAgentComparison rows={[
+      ...slow,
+      { ...counts, agent: 'bank/paired-a', latencyP95: 1800, errorRate: 10 },
+      { ...counts, agent: 'bank/paired-b', latencyP95: 1600, errorRate: 0 },
+      { ...counts, agent: 'bank/partial', latencyP95: 1200, latencySampleCount: 9, errorRate: 20 },
+    ]} />);
+
+    const panel = within(screen.getByTestId('insight-agent-comparison'));
+    expect(panel.getAllByRole('listitem')).toHaveLength(8);
+    expect(panel.getByText('Agent P95 耗时与错误率 · 2 个 Agent')).toBeInTheDocument();
+    const { series } = mocks.captureChartOption.mock.lastCall[0];
+    expect(series[0].data.map(({ name, value }) => [name, value])).toEqual([
+      ['bank/paired-a', [1800, 10]], ['bank/paired-b', [1600, 0]],
+    ]);
+  });
+
   test('外部调用构成汇总同类记录，台账筛选保留完整分母', () => {
     render(<InsightCallLedger rows={[
       { system: 'bank', kind: 'RAG', name: 'retrieve', calls: 2 },
