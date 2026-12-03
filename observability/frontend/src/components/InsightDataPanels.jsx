@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Table from 'antd/es/table';
 import Dropdown from 'antd/es/dropdown';
 import EChart from './charts/EChart';
-import { InsightComposition } from './InsightEvidencePanels';
+import { InsightComposition, readableIntentLabels } from './InsightEvidencePanels';
 import { Panel } from './insightPresentation';
 import { toIntentLabel } from '../services/confusionStats';
 import { formatMetricValue } from '../services/insightAdapters';
@@ -434,10 +434,12 @@ export function InsightIncompleteReplies({ profile }) {
   const { entered, sessions, intents, statuses, rounds } = profile;
   const shownIntents = (intents || []).slice(0, 5);
   const otherIntents = (intents || []).slice(5).reduce((sum, row) => sum + row.count, 0);
+  const intentLabels = readableIntentLabels(shownIntents.map(row => row.key), otherIntents > 0,
+    key => key === 'UNRECORDED' ? phrase('未记录') : phrase(toIntentLabel(key)));
   if (otherIntents) shownIntents.push({ key: null, count: otherIntents });
   const groups = [
     { title: '末轮意图', rows: shownIntents,
-      label: key => phrase(key === null ? '其他意图' : key === 'UNRECORDED' ? '未记录' : toIntentLabel(key)) },
+      label: key => key === null ? phrase('其他意图') : intentLabels.get(key) },
     { title: '末轮状态', rows: statuses, label: key => phrase(replyStates[key] || '未记录') },
     { title: '会话轮次', rows: [...(rounds || [])].sort((a, b) => a.key.localeCompare(b.key)),
       label: key => key === '3+' ? phrase('3 轮及以上') : phrase('{0} 轮', [key]) },

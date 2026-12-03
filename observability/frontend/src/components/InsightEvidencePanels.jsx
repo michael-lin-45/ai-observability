@@ -22,8 +22,8 @@ function EvidenceTable({ rows, rowKey, columns, width = 460, className = 'ix-tab
 const displayIntent = code => phrase(toIntentLabel(code));
 const displayPage = page => phrase(({ chat: '聊天', wealth: '理财', transfer: '转账', bills: '账单' })[page] || page);
 
-function readableIntentLabels(intents, hasOtherBucket) {
-  const labels = new Map([...new Set(intents)].map(intent => [intent, displayIntent(intent || 'UNKNOWN')]));
+export function readableIntentLabels(intents, hasOtherBucket, labelFor = intent => displayIntent(intent || 'UNKNOWN')) {
+  const labels = new Map([...new Set(intents)].map(intent => [intent, labelFor(intent)]));
   const counts = new Map(hasOtherBucket ? [[phrase('其他意图'), 1]] : []);
   for (const label of labels.values()) counts.set(label, (counts.get(label) || 0) + 1);
   return new Map([...labels].map(([intent, label]) => [intent, counts.get(label) > 1

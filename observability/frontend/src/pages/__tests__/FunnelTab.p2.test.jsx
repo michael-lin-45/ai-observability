@@ -168,6 +168,22 @@ test('真实会话分布和已校验回执始终可见，诊断开关只增减�
   expect(screen.getByTestId('funnel-settle-waiting')).toBeInTheDocument();
 });
 
+test('未完成回复画像区分同名末轮意图并保留各自次数', async () => {
+  renderFunnel(SNAP_ID, coverageWithBus020(), {
+    incompleteReplies: {
+      entered: 8, sessions: 6,
+      intents: [{ key: 'CHAT', count: 3 }, { key: 'CHITCHAT', count: 2 }, { key: 'UNRECORDED', count: 1 }],
+      statuses: [{ key: 'WAITING_USER', count: 6 }],
+      rounds: [{ key: '1', count: 6 }],
+    },
+  });
+  await waitSettled('funnel-tab');
+  const profile = within(screen.getByTestId('insight-incomplete-replies'));
+  expect(profile.getByRole('progressbar', { name: '闲聊 · CHAT' })).toHaveAttribute('value', '3');
+  expect(profile.getByRole('progressbar', { name: '闲聊 · CHITCHAT' })).toHaveAttribute('value', '2');
+  expect(profile.getByRole('progressbar', { name: '未记录' })).toHaveAttribute('value', '1');
+});
+
 test('P2-5 不再调用旧漏斗接口（运行态全 0 空壳），只消费 v2 切片', async () => {
   renderFunnel();
   await waitSettled('funnel-tab');
