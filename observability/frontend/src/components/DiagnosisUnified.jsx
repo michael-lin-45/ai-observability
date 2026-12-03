@@ -40,7 +40,7 @@ function DiagnosisUnified() {
   // ★ 受治理判定区的共享快照：本 Tab 同页有两套数据源（受治理快照 + 旧洞察引擎），
   //   刷新必须**一起**刷，否则点一次按钮就会让上下两区停在不同时点而页面不提示这一点
   const governed = useInsightSnapshot();
-  const comparisons = useInsightPerformance(diagnostics ? null : governed.window, 'agent', governed.generatedAt);
+  const comparisons = useInsightPerformance(diagnostics ? null : governed.window, 'agent', governed.readVersion);
   const { systemKey, ready: scopeReady, scopeGeneration, isCurrent } = useScopedQuery();
 
   const [loading, setLoading] = useState(true);

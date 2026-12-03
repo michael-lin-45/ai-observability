@@ -649,6 +649,29 @@ describe('AI Insights framework-agnostic behavior', () => {
     });
   });
 
+  test('同一查询时段刷新智能诊断时重新读取 Agent 耗时排行', async () => {
+    setObsDisplayOptions({ showInsightDiagnostics: false });
+    const system = 'mbank-demo';
+    const overview = overviewPayload([system]);
+    const performance = latencyP95 => ({
+      data: { tables: { agent: [{ agent: `${system}/fixture-router`, calls: 2, latencySampleCount: 2, latencyP95 }] } },
+      meta: { appliedSystems: [system] },
+    });
+    mocks.fetchInsightSnapshot.mockResolvedValue(overview);
+    mocks.fetchAgentPerformance
+      .mockResolvedValueOnce(performance(125))
+      .mockResolvedValue(performance(225));
+    renderViewerInsights('/insight');
+
+    const ranking = within(await screen.findByTestId('insight-agent-comparison'));
+    expect(ranking.getByText('125 ms')).toBeInTheDocument();
+    act(() => { window.dispatchEvent(new Event('global-refresh')); });
+    expect(await screen.findByText('225 ms')).toBeInTheDocument();
+    expect(mocks.fetchAgentPerformance.mock.calls.map(([args]) => [args.dimension, args.from, args.to]))
+      .toEqual(Array(2).fill(['agent', overview.window.from, overview.window.to]));
+    expect(mocks.fetchInsightsReport).not.toHaveBeenCalled();
+  });
+
   test('DiagnosisUnified passes selected systemKey to insights APIs and trace jump', async () => {
     mocks.fetchInsightTab.mockResolvedValue({
       snapshotId: SNAP_ID,
