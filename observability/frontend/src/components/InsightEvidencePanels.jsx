@@ -225,12 +225,13 @@ function TokenPieChart({ option, onLegendSelectionChange }) {
 
 export function InsightTokenDistribution({ rows, sourceNote }) {
   const [selected, setSelected] = useState({});
-  const fields = ['inputTokens', 'outputTokens'];
+  const fields = [['inputTokens', 'inputSamples'], ['outputTokens', 'outputSamples']];
+  const hasCount = value => Number.isFinite(value) && value >= 0;
   const empty = () => ({ value: 0, inputTokens: null, outputTokens: null });
   const add = (entry, row) => {
-    for (const field of fields) {
+    for (const [field] of fields) {
       const value = row[field];
-      if (Number.isFinite(value) && value >= 0) {
+      if (hasCount(value)) {
         entry[field] = (entry[field] ?? 0) + value;
         entry.value += value;
       }
@@ -245,9 +246,11 @@ export function InsightTokenDistribution({ rows, sourceNote }) {
   const ranked = [...byIntent].map(([intent, values]) => ({
     id: JSON.stringify(['intent', intent]), intent, ...values,
   }))
-    .filter(entry => fields.some(field => entry[field] !== null))
+    .filter(entry => fields.some(([field]) => entry[field] !== null))
     .sort((a, b) => b.value - a.value);
   if (!ranked.length) return null;
+  const partialUsage = rows.some(row => fields.some(([field, samples]) => !hasCount(row[field])
+    || (Number.isInteger(row.calls) && Number.isInteger(row[samples]) && row[samples] < row.calls)));
   const items = ranked.slice(0, 5);
   if (ranked.length > 5) items.push({ id: 'other-intents', ...ranked.slice(5).reduce(add, empty()) });
   const total = ranked.reduce((sum, item) => sum + item.value, 0);
@@ -280,7 +283,9 @@ export function InsightTokenDistribution({ rows, sourceNote }) {
       series: [{ center: ['50%', '45%'], label: { show: true }, labelLine: { show: true } }] } },
   ] } : option;
   return <Panel title="已归属 Token 分布" testId="insight-token-distribution"
-    extra={<strong className="ix-evidence-total">{formatMetricValue(total)}</strong>}>
+    extra={<strong className="ix-evidence-total">
+      {partialUsage ? phrase('已记录 {0} Token', [formatMetricValue(total)]) : formatMetricValue(total)}
+    </strong>}>
     <div className="ix-token-pie-container">
       <div className="ix-token-pie" role="img" aria-label={phrase('已归属 Token 分布')}>
         <TokenPieChart option={responsiveOption}
@@ -300,6 +305,7 @@ export function InsightTokenDistribution({ rows, sourceNote }) {
     {displayedTotal < total && <p className="ix-chart-note" data-testid="insight-token-visible-share">
       {phrase('图中显示 {0} / {1} Token', [formatMetricValue(displayedTotal), formatMetricValue(total)])}
     </p>}
+    {partialUsage && <p className="ix-chart-note">{phrase('部分输入或输出用量未记录。')}</p>}
     {sourceNote && <p className="ix-chart-note">{phrase(sourceNote)}</p>}
   </Panel>;
 }

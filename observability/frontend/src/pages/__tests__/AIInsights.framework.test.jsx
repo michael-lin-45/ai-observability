@@ -375,6 +375,18 @@ describe('AI Insights framework-agnostic behavior', () => {
     expect(series.map(item => item.name)).toEqual(names.map(name => `bank · ${label} ${name} · 取前 8 条`));
   });
 
+  test.each([
+    [{ inputTokens: 0, outputTokens: 0 }, '0', false],
+    [{ inputTokens: 0, outputTokens: null }, '已记录 0 Token', true],
+    [{ inputTokens: 12, outputTokens: 3, calls: 4, inputSamples: 4, outputSamples: 2 }, '已记录 15 Token', true],
+  ])('Token 分布区分完整观测与部分用量 %o', (usage, total, partial) => {
+    render(<InsightTokenDistribution rows={[{ intent: 'WEALTH_FILTER', ...usage }]} />);
+    const distribution = screen.getByTestId('insight-token-distribution');
+    expect(distribution.querySelector('.ix-evidence-total')).toHaveTextContent(total);
+    const note = within(distribution).queryByText('部分输入或输出用量未记录。');
+    expect(Boolean(note)).toBe(partial);
+  });
+
   test('窄图例提供完整意图和真实用量，并支持键盘操作的图例按钮', () => {
     render(<InsightTokenDistribution rows={[
       { intent: 'WEALTH_INTERPRET', inputTokens: 16, outputTokens: 4 },

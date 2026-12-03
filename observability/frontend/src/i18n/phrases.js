@@ -271,6 +271,8 @@ const EN = {
   '环节指标的历史观测仅供参考': 'Historical observations for stage metrics are for reference only',
   '检索与反馈指标仅有历史观测': 'Only historical retrieval and feedback metrics are available',
   '调用概览指标仅有历史观测': 'Only historical metrics are available for this call summary',
+  '已记录 {0} Token': '{0} tokens recorded',
+  '部分输入或输出用量未记录。': 'Some input or output token usage was not recorded.',
   '正在加载异常诊断…': 'Loading anomaly diagnosis…',
   '暂无法加载异常诊断': 'Unable to load anomaly diagnosis',
   '请重试，重新读取所选时段的诊断数据。': 'Retry to load diagnosis for the selected period.',
