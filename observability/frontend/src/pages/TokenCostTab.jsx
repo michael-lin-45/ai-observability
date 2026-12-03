@@ -31,7 +31,7 @@ import { formatBeijingTime } from '../utils/time';
  *   当前一件都没有。旧实现里的 `costEstimate` / 「成本拆解」饼图因此是无源数据，
  *   本 Tab 直接去掉，改名为「Token 用量与效率」，人民币成本单列为待接入项。
  *
- * 快照提供五分钟观测。模型明细按所选窗口汇总模型调用记录。
+ * 快照提供五分钟观测。模型明细按本页切片的窗口汇总模型调用记录。
  *   旧的 `GET /api/v1/ai/token-cost`（trend/breakdown/detail 三种 type）已停止调用 ——
  *   它读 `metrics_agg`，而该表因 `obs.ingest.legacy-dual-write=false` 恒为 0 行，
  *   运行态实测三种 type 全部返回 `{totalInput:0,totalOutput:0,totalCost:0,breakdown:[]}`：
@@ -48,12 +48,20 @@ function TokenCostTab() {
   useI18n();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const snapshot = useInsightSnapshot();
-  const performance = useInsightPerformance(snapshot.window, 'llm', snapshot.readVersion);
   const { loading, slice, error, windowMismatch, metrics, sliceMetrics, reload } = useInsightTabSlice('token');
+  const pending = !error && (loading || snapshot.loading || !snapshot.snapshotId);
+  const sliceWindow = slice?.window;
+  // Legacy slices can inherit the overview window only when both describe the same snapshot.
+  const tokenWindow = sliceWindow?.from && sliceWindow?.to ? sliceWindow
+    : slice && slice.snapshotId === snapshot.snapshotId ? snapshot.window : null;
+  const performance = useInsightPerformance(
+    !pending && !error && (!tokenWindow?.range || tokenWindow.range === snapshot.range) ? tokenWindow : null,
+    'llm', snapshot.readVersion,
+  );
   const metricUsageByIntent = slice?.observations?.byIntent ?? [];
   const systemsWithMetrics = new Set(metricUsageByIntent.map(row => row.system));
   // Use one intent-usage source per system so a trace fallback cannot recount the same calls.
-  const traceUsageByIntent = windowMismatch && metricUsageByIntent.length ? [] : (performance.usageByIntent ?? []);
+  const traceUsageByIntent = performance.usageByIntent ?? [];
   const usageByIntent = [...metricUsageByIntent, ...traceUsageByIntent.filter(row => !systemsWithMetrics.has(row.system))];
   const modelTotals = performance.kpis;
   const partialModelTotals = modelTotals?.totalTokens == null
@@ -173,8 +181,6 @@ function TokenCostTab() {
     () => detailedMetrics.filter((row) => row.scope && row.scope.intent != null),
     [detailedMetrics]
   );
-
-  const pending = loading || snapshot.loading || !snapshot.snapshotId;
 
   /**
    * 判定档：`pending`（还没取到）/ `none`（当窗没有可形成结论的判定）/ `auto`。
@@ -309,7 +315,7 @@ function TokenCostTab() {
               下沉到卡体首行（§10.7.1 #2）—— 原实现把它塞在标题括号里，与名字同处一行。 */}
           <div className="ix-report-grid ix-token-charts">
             <InsightTrend title="Token 用量趋势" testId="insight-token-trend" unit=" Token" plotSinglePoint
-              window={slice?.window} observations={slice?.observations?.trend}
+              window={tokenWindow} observations={slice?.observations?.trend}
               labels={{ 'RUN-011': '输入 Token', 'RUN-012': '输出 Token' }} />
             <InsightTokenDistribution rows={usageByIntent} sourceNote="统计带意图归属的观测用量，覆盖范围以明细为准。" />
           </div>

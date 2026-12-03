@@ -993,19 +993,30 @@ describe('AI Insights framework-agnostic behavior', () => {
     expect(cells(/text · agent-a · v2/)[2]).toHaveTextContent('90');
   });
 
-  test('TokenCostTab separates model rows by system and fills intent attribution from traces only for uncovered systems', async () => {
-    mocks.fetchInsightSnapshot.mockResolvedValue(overviewPayload(ALL_SYSTEMS));
-    mocks.fetchAgentPerformance.mockResolvedValue({
-      data: { usageByIntent: [
-        { system: 'mobile-bank-jiuwen-java', intent: 'WEALTH_FILTER', model: 'overlapping-trace-model', inputTokens: 900, outputTokens: 10 },
-        { system: 'mbank-demo', intent: 'TRANSFER', model: 'fallback-model', inputTokens: 50, outputTokens: 10 },
-      ] },
-      meta: { appliedSystems: ALL_SYSTEMS },
+  test.each([true, false])('TokenCostTab uses the confirmed window for model and intent usage (different slice: %s)', async mismatch => {
+    const overview = overviewPayload(ALL_SYSTEMS);
+    const sliceWindow = { ...overview.window, from: '2026-10-01T23:55:00Z', to: '2026-10-02T23:55:00Z' };
+    const expectedWindow = mismatch ? sliceWindow : overview.window;
+    mocks.fetchInsightSnapshot.mockResolvedValue(overview);
+    mocks.fetchAgentPerformance.mockImplementation(async ({ from, to }) => {
+      const matches = from === expectedWindow.from && to === expectedWindow.to;
+      const inputTokens = matches ? 371 : 999;
+      return {
+        data: {
+          kpis: { inputTokens, outputTokens: 5, totalTokens: inputTokens + 5 },
+          tables: { llm: [{ model: matches ? 'expected-window-model' : 'wrong-window-model', inputTokens: 50, outputTokens: 10 }] },
+          usageByIntent: [
+            { system: 'mobile-bank-jiuwen-java', intent: 'WEALTH_FILTER', model: 'overlapping-trace-model', inputTokens: 900, outputTokens: 10 },
+            { system: 'mbank-demo', intent: 'TRANSFER', model: 'fallback-model', inputTokens: 50, outputTokens: 10 },
+          ],
+        },
+        meta: { appliedSystems: ALL_SYSTEMS },
+      };
     });
     mocks.fetchInsightTab.mockResolvedValue({
-      snapshotId: SNAP_ID,
+      snapshotId: mismatch ? `${SNAP_ID}-previous` : SNAP_ID,
       tabKey: 'token',
-      window: { range: '24h' },
+      window: mismatch ? sliceWindow : { range: '24h' },
       appliedSystems: ALL_SYSTEMS,
       dataReadiness: { ruleDefined: 0 },
       observations: { byIntent: [
@@ -1073,18 +1084,23 @@ describe('AI Insights framework-agnostic behavior', () => {
       </MemoryRouter>
     );
 
-    await waitFor(() => {
-      expect(screen.getByTestId('token-table-model')).toHaveAttribute('data-row-count', '2');
-    });
+    if (mismatch) expect(await screen.findByTestId('token-window-mismatch', {}, { timeout: 10000 })).toBeVisible();
+    expect(await screen.findByTestId('token-table-model', {}, { timeout: 10000 })).toHaveAttribute('data-row-count', '2');
     const modelCells = screen.getAllByTestId('token-model-slice').map((el) => el.textContent);
     expect(modelCells.some((t) => t.includes('mobile-bank-jiuwen-java'))).toBe(true);
     expect(modelCells.some((t) => t.includes('langchain-assistant'))).toBe(true);
     expect(screen.getByTestId('token-intent-table')).toHaveAttribute('data-row-count', '1');
     expect(within(screen.getByTestId('token-intent-table')).getByTestId('token-intent-slice')).toHaveTextContent('transfer_limit');
+    const totals = within(await screen.findByTestId('insight-token-window-total', {}, { timeout: 10000 }));
+    expect(totals.getByText('371', { exact: true })).toBeVisible();
+    expect(screen.getByText('expected-window-model', { exact: true })).toBeVisible();
+    expect(screen.queryByText('wrong-window-model', { exact: true })).not.toBeInTheDocument();
+    expect(mocks.fetchAgentPerformance.mock.calls.map(([args]) => [args.from, args.to]))
+      .toEqual([[expectedWindow.from, expectedWindow.to]]);
     const usage = within(screen.getByTestId('insight-intent-usage'));
     expect(await usage.findByText('fallback-model')).toBeVisible();
     expect(usage.getByText('published-model')).toBeVisible();
     expect(usage.queryByText('overlapping-trace-model')).not.toBeInTheDocument();
     expect(screen.getByTestId('insight-token-distribution').querySelector('.ix-evidence-total')).toHaveTextContent('160');
-  });
+  }, 20000);
 });
