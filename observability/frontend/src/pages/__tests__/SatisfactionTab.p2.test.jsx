@@ -346,6 +346,8 @@ test('P2-6 会话满意度趋势读 [{date,satisfiedRate}]，不得退回默认�
   }, WAIT);
   const line = lineOption();
   expect(line.xAxis.data).toEqual(['2026-09-11', '2026-09-12']);
+  expect(line.xAxis.axisLabel.formatter('2026-09-11')).toBe('09-11');
+  expect(line.xAxis.axisLabel.formatter('#1')).toBe('#1');
   expect(line.series.find((s) => s.type === 'line').data).toEqual([55.0, 60.0]);
   expect(line.xAxis.data).not.toContain('周一');
 });
@@ -362,8 +364,10 @@ test('满意率趋势提示按日期显示已评与总样本，保留实测零�
   } });
   await waitFor(() => expect(lineOption()).toBeTruthy(), WAIT);
   const line = lineOption();
-  const help = line.series[0].data.map((value, index) =>
-    line.tooltip.formatter([{ axisValue: line.xAxis.data[index], value }]));
+  const help = line.series[0].data.map((value, index) => {
+    const axisValue = line.xAxis.data[index];
+    return line.tooltip.formatter([{ axisValue, axisValueLabel: line.xAxis.axisLabel.formatter(axisValue), value }]);
+  });
   expect(help).toEqual([
     '2026-09-11\n满意率 100%\n已评价 1 / 100',
     '2026-09-12\n满意率 0%\n已评价 10 / 10',

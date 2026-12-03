@@ -620,6 +620,8 @@ function SatisfactionStat({ count, share, label, color }) {
   );
 }
 
+const shortDateLabel = date => /^\d{4}-\d{2}-\d{2}$/.test(date) ? date.slice(5) : date;
+
 function SessionCoverageChart({ rows }) {
   const option = {
     color: [ratingColors.satisfied, '#c7d2e2'],
@@ -627,7 +629,7 @@ function SessionCoverageChart({ rows }) {
     legend: { top: 0 },
     grid: { left: 48, right: 18, top: 34, bottom: 28 },
     xAxis: { type: 'category', data: rows.map(row => row.date), axisLabel: { hideOverlap: true,
-      fontSize: 11, formatter: date => date.slice(5) } },
+      fontSize: 11, formatter: shortDateLabel } },
     yAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: '#e5edf4' } } },
     series: [{ name: phrase('已评'), type: 'bar', stack: 'sessions', data: rows.map(row => row.rated) },
       { name: phrase('未评'), type: 'bar', stack: 'sessions', data: rows.map(row => row.unrated) }],
@@ -648,7 +650,7 @@ function SatTrendChart({ data, coverage }) {
   const option = {
     tooltip: { trigger: 'axis', renderMode: 'richText', formatter: ([point]) => {
       if (!point) return '';
-      const date = point.axisValueLabel ?? point.axisValue;
+      const date = point.axisValue ?? point.axisValueLabel;
       const sample = coverageByDate.get(date);
       const lines = [date, phrase('满意率 {0}', [formatMetricValue(point.value, '%', '%')])];
       if (sample?.rated != null) {
@@ -663,7 +665,8 @@ function SatTrendChart({ data, coverage }) {
         data.categories && data.categories.length > 0
           ? data.categories
           : (data.values || []).map((_, index) => `#${index + 1}`),
-      axisLabel: { fontSize: 10, color: 'rgba(0,0,0,.45)' },
+      axisLabel: { fontSize: 10, color: 'rgba(0,0,0,.45)', hideOverlap: true,
+        showMinLabel: true, showMaxLabel: true, formatter: shortDateLabel },
     },
     yAxis: {
       type: 'value',
