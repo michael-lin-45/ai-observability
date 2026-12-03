@@ -170,6 +170,35 @@ beforeEach(() => {
   displayConfigState.config = null;
 });
 
+
+test('sorts finite change magnitudes before missing or non-finite changes and keeps real zero', async () => {
+  const entries = ['USG-007', 'USG-010', 'USG-005', 'USG-004', 'USG-002'].map(metricId => ({
+    ...SAMPLE_CATALOG[0], metricId, canonicalMetricId: metricId, displayName: metricId + ' sample',
+  }));
+  mockOk(entries);
+  fetchMetricBatch.mockResolvedValue({
+    'USG-007': { ...fresh('USG-007', []), status: 'NO_DATA' },
+    'USG-010': fresh('USG-010', [1, 1e308]),
+    'USG-005': fresh('USG-005', [10, 10]),
+    'USG-004': fresh('USG-004', [100, 75]),
+    'USG-002': fresh('USG-002', [10, 15]),
+  });
+
+  render(<MetricsMonitorPage />);
+  await screen.findByText(/50\.0%/);
+  fireEvent.click(screen.getByRole('radio', { name: '按变化幅度' }));
+
+  const ordered = [...entries]
+    .sort((left, right) => (
+      screen.getByText(left.metricId, { exact: true }).compareDocumentPosition(
+        screen.getByText(right.metricId, { exact: true }),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
+    ))
+    .map(entry => entry.metricId);
+  expect(ordered).toEqual(['USG-002', 'USG-004', 'USG-005', 'USG-007', 'USG-010']);
+});
+
+
 test('dimension sort consumes configured module and in-module metric order', async () => {
   const orderedCatalog = [
     { ...SAMPLE_CATALOG[0], metricId: 'USG-001', canonicalMetricId: 'USG-001', displayName: '访问用户', subDimension: '访问' },

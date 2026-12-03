@@ -490,8 +490,11 @@ export default function MetricsMonitorPage() {
       return applyMonitorOrder(list, displayConfig?.monitor, catalog);
     }
     if (sortBy === 'delta') {
-      return [...list].sort((left, right) =>
-        Math.abs(views[right.metricId].deltaPct ?? -Infinity) - Math.abs(views[left.metricId].deltaPct ?? -Infinity));
+      const magnitude = ({ metricId }) => {
+        const deltaPct = views[metricId].deltaPct;
+        return Number.isFinite(deltaPct) ? Math.abs(deltaPct) : -1;
+      };
+      return [...list].sort((left, right) => magnitude(right) - magnitude(left));
     }
     const rank = { RISK: 0, WARN: 1, UNAVAILABLE: 2, WAITING: 3, EMPTY: 4, STALE: 5, OK: 6, FRESH: 7 };
     return [...list].sort((left, right) => {
