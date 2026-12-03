@@ -392,6 +392,22 @@ test('只有洞察权限时保留低评价明细并隐藏回放列', async () =>
   expect(table.queryByRole('button', { name: '查看回放' })).not.toBeInTheDocument();
 });
 
+test('同系统的同名会话按生产者区分，分别打开对应回放', async () => {
+  const session = { ...SESSION_OK, lowScoreSessions: ['producer-a', 'producer-b'].map(producer => ({
+    ...SESSION_OK.lowScoreSessions[0], systemKey: 'bank', producer, reason: producer,
+  })) };
+  renderSatisfaction({ session, permissions: ['OBS_INSIGHT_READ', 'OBS_SESSION_READ'] });
+  await screen.findByText('producer-b');
+
+  const table = within(screen.getByTestId('satisfaction-low-sessions'));
+  for (const producer of ['producer-a', 'producer-b']) {
+    const row = table.getByRole('row', { name: new RegExp(producer) });
+    expect(row).toHaveAttribute('data-row-key', JSON.stringify(['bank', producer, 'sess-abcdef']));
+    fireEvent.click(within(row).getByRole('button', { name: '查看回放' }));
+    expect(mocks.openSessionReplay).toHaveBeenLastCalledWith('sess-abcdef', { systemKey: 'bank', producer });
+  }
+});
+
 test('P2-6 会话级取数失败时只影响 ② 区，① 区的受治理行照常呈现', async () => {
   const overview = overviewPayload(SNAP_ID);
   mocks.fetchInsightSnapshot.mockResolvedValue(overview);
