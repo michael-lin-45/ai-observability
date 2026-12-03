@@ -11,6 +11,16 @@ import {
 
 const h = React.createElement;
 
+export class InsightTabLoadError extends Error {
+  constructor(cause) {
+    super('Unable to load the Insights tab module', { cause });
+  }
+}
+
+function lazyTab(load) {
+  return lazy(() => load().catch(cause => { throw new InsightTabLoadError(cause); }));
+}
+
 /**
  * aiInsights.tabs — AI 洞察页 TAB 清单（集中管理键名与顺序）。
  *
@@ -29,21 +39,21 @@ export const TAB_ITEMS = [
     label: '智能诊断',
     icon: h(SafetyCertificateOutlined),
     subtitle: '诊断看',
-    component: lazy(() => import('../components/DiagnosisUnified')),
+    component: lazyTab(() => import('../components/DiagnosisUnified')),
   },
   {
     key: 'accuracy',
     label: '准确率分析',
     icon: h(CheckCircleOutlined),
     subtitle: '算法看',
-    component: lazy(() => import('./AccuracyTab')),
+    component: lazyTab(() => import('./AccuracyTab')),
   },
   {
     key: 'perf',
     label: 'Agent 性能',
     icon: h(ThunderboltOutlined),
     subtitle: '开发看',
-    component: lazy(() => import('./AgentPerfTab')),
+    component: lazyTab(() => import('./AgentPerfTab')),
   },
   {
     key: 'token',
@@ -56,28 +66,28 @@ export const TAB_ITEMS = [
     label: 'Token 用量',
     icon: h(BarChartOutlined),
     subtitle: '用量看',
-    component: lazy(() => import('./TokenCostTab')),
+    component: lazyTab(() => import('./TokenCostTab')),
   },
   {
     key: 'external',
     label: '外部调用',
     icon: h(ApiOutlined),
     subtitle: '调用链看',
-    component: lazy(() => import('./ExternalCallTab')),
+    component: lazyTab(() => import('./ExternalCallTab')),
   },
   {
     key: 'funnel',
     label: '业务转化漏斗',
     icon: h(FunnelPlotOutlined),
     subtitle: '产品看',
-    component: lazy(() => import('./FunnelTab')),
+    component: lazyTab(() => import('./FunnelTab')),
   },
   {
     key: 'satisfaction',
     label: '用户满意度',
     icon: h(SmileOutlined),
     subtitle: '体验看',
-    component: lazy(() => import('./SatisfactionTab')),
+    component: lazyTab(() => import('./SatisfactionTab')),
   },
 ];
 

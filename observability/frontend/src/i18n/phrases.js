@@ -113,6 +113,8 @@ const EN = {
   '页面渲染失败': 'This page failed to render',
   '未知错误': 'Unknown error',
   '重试': 'Retry',
+  '重新加载页面': 'Reload page',
+  '该 TAB 加载失败': 'This tab failed to load',
   '数据加载失败': 'Failed to load data',
   '（已自动重试，不影响其他区块展示）': 'Automatic retry did not change other sections.',
   '健康': 'Healthy',

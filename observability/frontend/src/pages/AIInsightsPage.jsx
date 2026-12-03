@@ -8,7 +8,7 @@ import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import { formatBeijingTime } from '../utils/time';
 import { InsightSnapshotProvider, useInsightSnapshot } from '../context/InsightSnapshotContext';
 import { on, openTraceDetail } from '../utils/nav';
-import { TAB_ITEMS } from './aiInsights.tabs';
+import { InsightTabLoadError, TAB_ITEMS } from './aiInsights.tabs';
 import { useI18n } from '../i18n/I18nProvider';
 import { phrase } from '../i18n/phrases';
 import '../styles/insightConsole.css';
@@ -178,8 +178,8 @@ function TabLoading() {
  *   - 不再拖垮整页的其他 TAB
  *   - componentDidCatch 记录报错本身（不含组件栈），便于浏览器 console 排错
  *
- * key 用 `${tab.key}-${retryTick}` 隔离各 TAB 实例；点击重试通过 onReset 清
- * 错误态并自增 retryTick → 边界以新 key 重挂载，lazy chunk 重新 import。
+ * 渲染出错时，onReset 触发边界重新挂载。模块加载失败由 React.lazy 和浏览器记住，
+ * 需要重新加载当前地址，才能在新页面内再次请求该模块。
  */
 class TabErrorBoundary extends React.Component {
   constructor(props) {
@@ -197,6 +197,10 @@ class TabErrorBoundary extends React.Component {
   }
 
   handleRetry = () => {
+    if (this.state.error instanceof InsightTabLoadError) {
+      window.location.reload();
+      return;
+    }
     this.setState({ hasError: false, error: null });
     if (typeof this.props.onReset === 'function') {
       this.props.onReset();
@@ -205,6 +209,7 @@ class TabErrorBoundary extends React.Component {
 
   render() {
     if (this.state.hasError) {
+      const loadFailed = this.state.error instanceof InsightTabLoadError;
       return (
         <Alert
           type="error"
@@ -213,7 +218,7 @@ class TabErrorBoundary extends React.Component {
           message={phrase('该 TAB 加载失败')}
           action={
             <Button size="small" danger onClick={this.handleRetry}>
-              {phrase('重试')}
+              {phrase(loadFailed ? '重新加载页面' : '重试')}
             </Button>
           }
         />
