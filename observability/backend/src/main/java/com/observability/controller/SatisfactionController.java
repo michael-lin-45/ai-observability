@@ -2,6 +2,7 @@ package com.observability.controller;
 
 import com.observability.dto.ApiResponse;
 import com.observability.ingest.ConsoleSatisfactionRequest;
+import com.observability.security.PermissionCodes;
 import com.observability.service.SatisfactionService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -48,10 +49,12 @@ public class SatisfactionController {
             @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
         var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
         try {
-            Map<String, Object> result = satisfactionService.getSatisfaction(from, to,scope);
+            boolean canReplay = principal != null
+                    && principal.getPermissionCodes().contains(PermissionCodes.OBS_SESSION_READ);
+            Map<String, Object> result = satisfactionService.getSatisfaction(from, to, scope, canReplay);
             return com.observability.security.ScopedReadResponse.withScope(ApiResponse.ok(result),scope);
         } catch (Exception e) {
-            return ApiResponse.error(500, "Failed to fetch satisfaction data: " + e.getMessage());
+            return ApiResponse.error(500, "Failed to fetch satisfaction data");
         }
     }
 

@@ -2,7 +2,7 @@ package com.observability.service;
 
 import com.observability.model.Session;
 import com.observability.repository.SessionRepository;
-import com.observability.repository.SessionTurnRepository;
+import com.observability.security.SystemQueryScope;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -35,9 +36,6 @@ class SatisfactionServiceSessionSampleTest {
 
     @Mock
     private SessionRepository sessionRepository;
-
-    @Mock
-    private SessionTurnRepository sessionTurnRepository;
 
     @InjectMocks
     private SatisfactionService service;
@@ -110,5 +108,43 @@ class SatisfactionServiceSessionSampleTest {
         assertThat(samples.get("total")).isEqualTo(0L);
         assertThat(samples.get("rated")).isEqualTo(0L);
         assertThat(samples.get("ratedRate")).isNull();
+    }
+
+    @Test
+    void scopedLowScoresGroupReasonsAndExposeReplayIdentityOnlyWithPermission() {
+        String system = "mbank-demo";
+        Session scored = Session.builder().sessionId("synthetic-low").systemKey(system)
+                .producer("mobile-ai-bank-agent").userId("1234567890abcdef1234567890abcdef")
+                .intentFlow("synthetic private reason category").build();
+        scored.setSatisfactionRating("unsatisfied");
+        scored.setSatisfactionReason("synthetic private reason");
+        Session noReason = Session.builder().sessionId("synthetic-unclassified").systemKey(system).build();
+        noReason.setSatisfactionRating("unsatisfied");
+        when(sessionRepository.findScopedByTimeRange(any(), any(), any())).thenReturn(List.of(scored, noReason));
+
+        var scope = new SystemQueryScope(system, Set.of(system));
+        var from = Instant.parse("2026-09-10T00:00:00Z");
+        var to = from.plusSeconds(3600);
+        var insight = service.getSatisfaction(from, to, scope);
+        var authorized = service.getSatisfaction(from, to, scope, true);
+
+        for (Map<String, Object> view : List.of(insight, authorized)) {
+            assertThat(rows(view, "unsatisfiedReasons")).containsExactlyInAnyOrder(
+                    Map.of("reason", "已记录（内容隐藏）", "count", 1L, "percentage", 50.0),
+                    Map.of("reason", "未注明", "count", 1L, "percentage", 50.0));
+            assertThat(rows(view, "lowScoreSessions").get(0)).doesNotContainKey("query")
+                    .containsEntry("domain", system).containsEntry("reason", "已记录（内容隐藏）");
+            assertThat(rows(view, "lowScoreSessions").get(0).get("userId")).isNotEqualTo(scored.getUserId());
+        }
+        assertThat(rows(insight, "lowScoreSessions")).allSatisfy(row -> assertThat(row).doesNotContainKeys("sessionId", "producer"));
+        assertThat(rows(authorized, "lowScoreSessions").get(0)).containsEntry("sessionId", "synthetic-low")
+                .containsEntry("systemKey", system).containsEntry("producer", "mobile-ai-bank-agent");
+        assertThat(rows(authorized, "lowScoreSessions").get(1)).doesNotContainKeys("sessionId", "producer");
+        assertThat(insight.get("sessionSamples")).isEqualTo(authorized.get("sessionSamples"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> rows(Map<String, Object> result, String key) {
+        return (List<Map<String, Object>>) result.get(key);
     }
 }

@@ -18,7 +18,6 @@ import static org.mockito.Mockito.*;
 class Task1ReviewSourceSqlTest {
     @Autowired MetricFactRepository facts;
     @Autowired SessionRepository sessions;
-    @Autowired SessionTurnRepository turns;
     @Autowired SpanRepository spans;
     final BackendMetricCatalog catalog=new BackendMetricCatalog();
     final ObjectMapper mapper=new ObjectMapper();
@@ -85,7 +84,7 @@ class Task1ReviewSourceSqlTest {
         Instant from=Instant.parse("2026-10-01T16:00:00Z"),to=from.plusSeconds(172799);
         sessions.saveAndFlush(Session.builder().systemKey("a").producer("p").sessionId("unrated")
                 .startTime(from.plusSeconds(60)).satisfactionRating("invalid-rating").build());
-        var result=new SatisfactionService(sessions,turns).getSatisfaction(from,to,scope);
+        var result=new SatisfactionService(sessions,null,null).getSatisfaction(from,to,scope);
         @SuppressWarnings("unchecked") var trend=(List<Map<String,Object>>)result.get("trend");
         assertThat(trend).hasSize(2).allSatisfy(day -> {
             assertThat(day.get("satisfiedRate")).isNull();

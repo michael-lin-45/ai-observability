@@ -17,7 +17,7 @@ class ScopedAuxiliaryBoundariesTest {
         var sessions=mock(com.observability.repository.SessionRepository.class);
         when(sessions.findScopedByTimeRange(any(),any(),any())).thenReturn(List.of());
         var scope=new SystemQueryScope(null,Set.of("a"));
-        var satisfaction=new SatisfactionService(sessions,null).getSatisfaction(null,null,scope);
+        var satisfaction=new SatisfactionService(sessions,null,null).getSatisfaction(null,null,scope);
         assertThat(satisfaction.get("satisfiedRate")).isNull();
         var funnel=new ConversionFunnelService(sessions).getFunnel(null,null,scope);
         assertThat((List<?>)funnel.get("stages")).allSatisfy(row -> assertThat(((Map<?,?>)row).get("rate")).isNull());

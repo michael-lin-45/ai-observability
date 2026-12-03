@@ -1,13 +1,13 @@
 package com.observability.service;
 
 import com.observability.model.Session;
-import com.observability.model.SessionTurn;
+import com.observability.ingest.IngestMaskingPolicy;
 import com.observability.model.AnswerFeedback;
 import com.observability.model.AnswerPresented;
 import com.observability.repository.AnswerPresentedRepository;
 import com.observability.repository.SessionRepository;
-import com.observability.repository.SessionTurnRepository;
 import com.observability.repository.AnswerFeedbackRepository;
+import com.observability.security.SystemQueryScope;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -25,31 +25,19 @@ import java.util.*;
 @Service
 public class SatisfactionService {
 
+    private static final String REASON_RECORDED = "已记录（内容隐藏）";
+    private static final String REASON_UNSPECIFIED = "未注明";
+
     private final SessionRepository sessionRepository;
-    private final SessionTurnRepository sessionTurnRepository;
     private final AnswerFeedbackRepository answerFeedbackRepository;
     private final AnswerPresentedRepository answerPresentedRepository;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.observability.ingest.SystemDirectory systemDirectory;
 
     public SatisfactionService(SessionRepository sessionRepository,
-                               SessionTurnRepository sessionTurnRepository) {
-        this(sessionRepository, sessionTurnRepository, null, null);
-    }
-
-    public SatisfactionService(SessionRepository sessionRepository,
-                               SessionTurnRepository sessionTurnRepository,
-                               AnswerFeedbackRepository answerFeedbackRepository) {
-        this(sessionRepository, sessionTurnRepository, answerFeedbackRepository, null);
-    }
-
-    @org.springframework.beans.factory.annotation.Autowired
-    public SatisfactionService(SessionRepository sessionRepository,
-                               SessionTurnRepository sessionTurnRepository,
                                AnswerFeedbackRepository answerFeedbackRepository,
                                AnswerPresentedRepository answerPresentedRepository) {
         this.sessionRepository = sessionRepository;
-        this.sessionTurnRepository = sessionTurnRepository;
         this.answerFeedbackRepository = answerFeedbackRepository;
         this.answerPresentedRepository = answerPresentedRepository;
     }
@@ -61,15 +49,22 @@ public class SatisfactionService {
      * @param to   结束时间
      */
     Map<String, Object> getSatisfaction(Instant from, Instant to) {
-        return getSatisfactionInternal(from,to,null);
+        return getSatisfactionInternal(from, to, null, false);
     }
 
-    public Map<String,Object> getSatisfaction(Instant from,Instant to,com.observability.security.SystemQueryScope scope) {
-        if(scope==null || scope.readableSystemKeys().isEmpty()) throw new org.springframework.security.access.AccessDeniedException("NO_SYSTEM_SCOPE");
-        return getSatisfactionInternal(from,to,scope);
+    public Map<String, Object> getSatisfaction(Instant from, Instant to, SystemQueryScope scope) {
+        return getSatisfaction(from, to, scope, false);
     }
 
-    private Map<String,Object> getSatisfactionInternal(Instant from,Instant to,com.observability.security.SystemQueryScope scope) {
+    public Map<String, Object> getSatisfaction(Instant from, Instant to, SystemQueryScope scope, boolean canReplay) {
+        if (scope == null || scope.readableSystemKeys().isEmpty()) {
+            throw new org.springframework.security.access.AccessDeniedException("NO_SYSTEM_SCOPE");
+        }
+        return getSatisfactionInternal(from, to, scope, canReplay);
+    }
+
+    private Map<String, Object> getSatisfactionInternal(
+            Instant from, Instant to, SystemQueryScope scope, boolean canReplay) {
         if (from == null) from = Instant.now().minusSeconds(604800); // 默认7天
         if (to == null) to = Instant.now();
 
@@ -101,7 +96,7 @@ public class SatisfactionService {
         List<Map<String, Object>> reasons = buildUnsatisfiedReasons(sessions);
 
         // 低分会话列表
-        List<Map<String, Object>> lowScoreSessions = buildLowScoreSessions(sessions);
+        List<Map<String, Object>> lowScoreSessions = buildLowScoreSessions(sessions, canReplay);
 
         // ★ 会话级评价的**样本口径**（设计 39 §5.1「会话评分单独标会话评价，显示已评/未评样本」）。
         //   此前 `unrated` 被算出来却从未出口 —— 页面因此拿不到「有多少会话根本没评分」，
@@ -317,12 +312,7 @@ public class SatisfactionService {
         for (Session s : sessions) {
             if ("unsatisfied".equals(s.getSatisfactionRating())) {
                 totalUnsatisfied++;
-                String reason = s.getSatisfactionReason();
-                if (reason != null && !reason.isBlank()) {
-                    reasonCounts.merge(reason, 1L, Long::sum);
-                } else {
-                    reasonCounts.merge("未注明", 1L, Long::sum);
-                }
+                reasonCounts.merge(hasRecordedReason(s) ? REASON_RECORDED : REASON_UNSPECIFIED, 1L, Long::sum);
             }
         }
 
@@ -341,30 +331,29 @@ public class SatisfactionService {
         return reasons;
     }
 
-    private List<Map<String, Object>> buildLowScoreSessions(List<Session> sessions) {
+    private List<Map<String, Object>> buildLowScoreSessions(List<Session> sessions, boolean canReplay) {
         List<Map<String, Object>> result = new ArrayList<>();
         int count = 0;
 
         for (Session s : sessions) {
             if ("unsatisfied".equals(s.getSatisfactionRating()) && count < 20) {
                 Map<String, Object> item = new LinkedHashMap<>();
-                item.put("sessionId", s.getSessionId());
+                if (canReplay && s.getProducer() != null && !s.getProducer().isBlank()) {
+                    item.put("sessionId", s.getSessionId());
+                    item.put("producer", s.getProducer());
+                }
                 item.put("systemKey", s.getSystemKey());
-                item.put("producer", s.getProducer());
-                item.put("userId", s.getUserId());
+                String userId = s.getUserId();
+                if (userId != null && !userId.isBlank()) {
+                    // Namespace the token so legacy IDs matching the token format are also pseudonymized.
+                    item.put("userId", IngestMaskingPolicy.stableUserToken("satisfaction:" + userId));
+                }
                 item.put("rating", s.getSatisfactionRating());
-                item.put("reason", s.getSatisfactionReason());
-                item.put("domain", extractDomain(s));
+                item.put("reason", hasRecordedReason(s) ? REASON_RECORDED : null);
+                // Intent flow is not a governed public domain category.
+                item.put("domain", s.getSystemKey());
                 item.put("durationSeconds", s.getDurationSeconds());
                 item.put("duration", formatDurationSeconds(s.getDurationSeconds()));
-
-                // 获取第一条用户消息作为 query
-                List<SessionTurn> turns = sessionTurnRepository != null
-                        ? sessionTurnRepository.findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(
-                                s.getSystemKey(), s.getProducer(), s.getSessionId())
-                        : List.of();
-                String firstQuery = turns.isEmpty() ? "" : turns.get(0).getUserMessage();
-                item.put("query", firstQuery != null ? firstQuery : "");
 
                 result.add(item);
                 count++;
@@ -374,14 +363,8 @@ public class SatisfactionService {
         return result;
     }
 
-    private static String extractDomain(Session s) {
-        if (s == null) return "";
-        String intentFlow = s.getIntentFlow();
-        if (intentFlow != null && !intentFlow.isBlank()) {
-            String first = intentFlow.split("->|→|,")[0].trim();
-            if (!first.isEmpty()) return first;
-        }
-        return s.getSystemKey() != null ? s.getSystemKey() : "";
+    private static boolean hasRecordedReason(Session session) {
+        return session.getSatisfactionReason() != null && !session.getSatisfactionReason().isBlank();
     }
 
     private static String formatDurationSeconds(Long durationSeconds) {

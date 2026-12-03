@@ -121,7 +121,6 @@ class FrameworkAgnosticInsightsAuditTest {
     @Test
     void satisfactionOverviewPopulatesDomainAndDurationAndSubmitsWithoutDemoHardcode() {
         SessionRepository sessionRepo = mock(SessionRepository.class);
-        SessionTurnRepository turnRepo = mock(SessionTurnRepository.class);
         SystemQueryScope scope = mock(SystemQueryScope.class);
         when(scope.readableSystemKeys()).thenReturn(List.of("mobile-bank-jiuwen-java"));
 
@@ -139,16 +138,12 @@ class FrameworkAgnosticInsightsAuditTest {
         when(sessionRepo.findScopedByTimeRange(eq(List.of("mobile-bank-jiuwen-java")), any(), any()))
                 .thenReturn(List.of(s));
         when(sessionRepo.findBySessionIdIn(List.of("sess-jw-unsat"))).thenReturn(List.of(s));
-        when(turnRepo.findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(
-                "mobile-bank-jiuwen-java", "jiuwen-prod", "sess-jw-unsat"))
-                .thenReturn(List.of(SessionTurn.builder().userMessage("分期费率是多少").build()));
-
-        SatisfactionService service = new SatisfactionService(sessionRepo, turnRepo);
+        SatisfactionService service = new SatisfactionService(sessionRepo, null, null);
         Map<String, Object> overview = service.getSatisfaction(null, null, scope);
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> lowScore = (List<Map<String, Object>>) overview.get("lowScoreSessions");
         assertThat(lowScore).hasSize(1);
-        assertThat(lowScore.get(0)).containsEntry("domain", "信用卡分期");
+        assertThat(lowScore.get(0)).containsEntry("domain", "mobile-bank-jiuwen-java");
         assertThat(lowScore.get(0)).containsEntry("durationSeconds", 125L);
         assertThat(lowScore.get(0)).containsEntry("duration", "2m 5s");
         assertThat(lowScore.get(0)).containsEntry("systemKey", "mobile-bank-jiuwen-java");

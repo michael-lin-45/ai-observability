@@ -95,7 +95,12 @@ class SystemScopeHttpContractTest {
                 .sessionId("scope-session").turnId("visible-turn").turnNumber(2).userMessage("visible-input").timestamp(Instant.now()).build());
         JsonNode satisfaction=mapper.readTree(send(client,"GET","/api/v1/ai/satisfaction",null,null).body());
         checks.assertThat(satisfaction.path("data").path("sessionSamples").path("total").asLong()).isEqualTo(1);
-        checks.assertThat(satisfaction.toString()).doesNotContain("hidden-reason","hidden-input","hidden-q-input").contains("visible-input");
+        JsonNode lowScore = satisfaction.path("data").path("lowScoreSessions").path(0);
+        checks.assertThat(lowScore.path("systemKey").asText()).isEqualTo("mbank-demo");
+        checks.assertThat(lowScore.path("userId").asText()).isNotBlank().isNotEqualTo("visible");
+        checks.assertThat(lowScore.has("firstQuery")).isFalse();
+        checks.assertThat(satisfaction.toString())
+                .doesNotContain("hidden-reason", "hidden-input", "hidden-q-input", "visible-input");
         checks.assertThat(satisfaction.path("meta").path("applied_systems").toString()).isEqualTo("[\"mbank-demo\"]");
         JsonNode funnel=mapper.readTree(send(client,"GET","/api/v1/ai/conversion-funnel",null,null).body()).path("data");
         checks.assertThat(funnel.path("stages").get(0).path("count").asLong()).isEqualTo(1);
