@@ -84,11 +84,45 @@ const keys = () => screen.getByTestId('keys').textContent;
 const generation = () => Number(screen.getByTestId('generation').textContent);
 
 beforeEach(() => {
+  window.history.replaceState(null, '');
   vi.clearAllMocks();
   api.me.mockReset(); // a failed assertion must not leak queued refresh responses into the next test
   api.getCsrf.mockResolvedValue({ token: 'csrf-fixture', headerName: 'X-XSRF-TOKEN' });
   api.login.mockResolvedValue({});
   api.logout.mockResolvedValue({});
+});
+
+test.each([
+  ['同一账户仍有授权', ALICE, 'single', 'mbank-demo'],
+  ['同一账户的授权已撤回', { ...ALICE, readableSystemKeys: ['crm'], systemScopeRevision: 'rev-2' }, 'selection-required', 'mbank-demo'],
+  ['已切换账户，即使新账户可见原系统', { ...BOB, readableSystemKeys: ['mbank-demo', 'crm'] }, 'selection-required', ''],
+])('模块重载恢复系统范围：%s', async (_, accountAfterReload, expectedMode, expectedKey) => {
+  const entry = { idx: 3, key: 'insight-fixture', usr: { restoreExternalTraceScroll: true } };
+  window.history.replaceState(entry, '');
+  api.me.mockResolvedValue(ALICE);
+  const before = renderScopeChain();
+  await screen.findByTestId('mode');
+  fireEvent.click(screen.getByRole('button', { name: 'select-mbank' }));
+  expect(lastScope.saveScopeForReload()).toBe(true);
+  before.unmount();
+
+  api.me.mockResolvedValue(accountAfterReload);
+  const reloaded = renderScopeChain();
+  expect(await screen.findByTestId('mode')).toHaveTextContent(expectedMode);
+  expect(selected()).toBe(expectedKey);
+  expect(window.history.state).toEqual(entry);
+  if (expectedMode === 'single') {
+    fireEvent.click(screen.getByRole('button', { name: 'auth-logout' }));
+    await waitFor(() => expect(mode()).toBe('none'));
+    api.me.mockResolvedValue(BOB);
+    fireEvent.click(screen.getByRole('button', { name: 'auth-login' }));
+    await waitFor(() => expect(mode()).toBe('all'));
+  }
+  reloaded.unmount();
+
+  renderScopeChain();
+  expect(await screen.findByTestId('mode')).toHaveTextContent('all');
+  expect(selected()).toBe('');
 });
 
 test('me 携带范围字段：初始化为 all（授权全集），generation 从 1 起', async () => {

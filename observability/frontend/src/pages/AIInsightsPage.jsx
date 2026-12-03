@@ -7,6 +7,7 @@ import InsightReadinessBar from '../components/InsightReadinessBar';
 import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import { formatBeijingTime } from '../utils/time';
 import { InsightSnapshotProvider, useInsightSnapshot } from '../context/InsightSnapshotContext';
+import { useSystemScope } from '../context/SystemScopeContext';
 import { on, openTraceDetail } from '../utils/nav';
 import { InsightTabLoadError, TAB_ITEMS } from './aiInsights.tabs';
 import { useI18n } from '../i18n/I18nProvider';
@@ -27,6 +28,7 @@ import '../styles/insightConsole.css';
  */
 const AIInsightsPage = () => {
   useI18n();
+  const { saveScopeForReload } = useSystemScope();
   const [params, setParams] = useSearchParams();
   const { key: historyKey, state: historyState } = useLocation();
   const callType = params.get('callType');
@@ -122,7 +124,8 @@ const AIInsightsPage = () => {
             <section key={key} role="tabpanel" id={`insight-panel-${key}`} aria-labelledby={`insight-tab-${key}`}
               className="ix-tab-panel" tabIndex={0} hidden={activeKey !== key}>
               {loadedTabs.current.has(key) && (
-                <TabErrorBoundary key={`${key}-${retryCounts[key] ?? 0}`} onReset={() => handleTabRetry(key)}>
+                <TabErrorBoundary key={`${key}-${retryCounts[key] ?? 0}`} onReset={() => handleTabRetry(key)}
+                  saveScopeForReload={saveScopeForReload}>
                   <Suspense fallback={<TabLoading />}><TabComponent {...panelProps[key]} /></Suspense>
                 </TabErrorBoundary>
               )}
@@ -187,7 +190,7 @@ function TabLoading() {
 class TabErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { hasError: false, error: null };
+    this.state = { hasError: false, error: null, reloadBlocked: false };
   }
 
   static getDerivedStateFromError(error) {
@@ -201,6 +204,10 @@ class TabErrorBoundary extends React.Component {
 
   handleRetry = () => {
     if (this.state.error instanceof InsightTabLoadError) {
+      if (this.props.saveScopeForReload?.() === false) {
+        this.setState({ reloadBlocked: true });
+        return;
+      }
       window.location.reload();
       return;
     }
@@ -219,6 +226,7 @@ class TabErrorBoundary extends React.Component {
           showIcon
           style={{ borderRadius: 8, marginTop: 8 }}
           message={phrase('该 TAB 加载失败')}
+          description={this.state.reloadBlocked ? phrase('暂时无法保留当前系统范围，请重试。') : undefined}
           action={
             <Button size="small" danger onClick={this.handleRetry}>
               {phrase(loadFailed ? '重新加载页面' : '重试')}

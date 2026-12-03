@@ -22,6 +22,7 @@ import { SYSTEM_SCOPE_FORBIDDEN } from '../lib/systemScopeEvents';
 export const ALL_AUTHORIZED = 'ALL_AUTHORIZED';
 
 export const SystemScopeContext = createContext(null);
+const RELOAD_SCOPE_KEY = 'obsScopeForReload';
 
 const EMPTY_SCOPE = {
   identity: null,
@@ -39,6 +40,18 @@ function scopeIdentity(user) {
   return `${subject}|${user.systemScopeRevision ?? ''}|${keys.join('\u0000')}`;
 }
 
+function reloadScopeHint() {
+  return typeof window === 'undefined' ? null : window.history.state?.[RELOAD_SCOPE_KEY];
+}
+
+function initialScope(user, hint) {
+  if (!hint) return advanceScope(EMPTY_SCOPE, user);
+  const subject = user?.id ?? user?.username;
+  const selectedSystemKey = subject != null && subject === hint.subject && typeof hint.systemKey === 'string'
+    ? hint.systemKey : null;
+  return advanceScope({ ...EMPTY_SCOPE, selectedSystemKey, requireExplicitSelection: true }, user);
+}
+
 /**
  * 纯函数：由 me 主体推导下一代范围状态（便于独立钉住状态规则）。
  * identity 未变化时原样返回（generation 不递增）。
@@ -53,7 +66,7 @@ export function advanceScope(prev, user) {
   if (prev.identity === identity) return prev;
 
   const keys = Array.isArray(user?.readableSystemKeys) ? user.readableSystemKeys : null;
-  const next = { identity, selectedSystemKey: prev.selectedSystemKey, generation: prev.generation + 1 };
+  const next = { ...prev, identity, generation: prev.generation + 1 };
   if (!user || !keys) {
     // 未登录或 me 未携带范围字段：fail closed，绝不沿用旧账户范围。
     return { ...next, mode: user ? 'loading' : 'none', selectedSystemKey: null };
@@ -66,7 +79,10 @@ export function advanceScope(prev, user) {
     return { ...next, mode: 'selection-required' };
   }
   if (prev.selectedSystemKey) {
-    return { ...next, mode: 'single' };
+    return { ...next, mode: 'single', requireExplicitSelection: false };
+  }
+  if (prev.requireExplicitSelection) {
+    return { ...next, mode: 'selection-required' };
   }
   return { ...next, mode: 'all', selectedSystemKey: null };
 }
@@ -81,13 +97,24 @@ export function SystemScopeProvider({ children }) {
   authRef.current = auth;
   userRef.current = user;
 
-  const [state, setState] = useState(() => advanceScope(EMPTY_SCOPE, user));
+  const [state, setState] = useState(() => initialScope(user, reloadScopeHint()));
   // Do not render old scope for one commit while waiting for a passive effect to consume new me.
   const effectiveState = advanceScope(state, user);
 
   useEffect(() => {
     setState((prev) => advanceScope(prev, user));
   }, [user]);
+
+  useEffect(() => {
+    if (!reloadScopeHint()) return;
+    const historyState = { ...window.history.state };
+    delete historyState[RELOAD_SCOPE_KEY];
+    try {
+      window.history.replaceState(historyState, '');
+    } catch {
+      // The restored selection is already active if this document cannot update its history entry.
+    }
+  }, []);
 
   const stateRef = useRef(effectiveState);
   stateRef.current = effectiveState;
@@ -111,6 +138,7 @@ export function SystemScopeProvider({ children }) {
       if (prev.mode !== 'all' && Array.isArray(visible) && visible.length > 0) {
         setState({
           ...prev, mode: 'all', selectedSystemKey: null, generation: prev.generation + 1,
+          requireExplicitSelection: false,
         });
         return true;
       }
@@ -120,10 +148,27 @@ export function SystemScopeProvider({ children }) {
       if (prev.mode === 'single' && prev.selectedSystemKey === key) return true;
       setState({
         ...prev, mode: 'single', selectedSystemKey: key, generation: prev.generation + 1,
+        requireExplicitSelection: false,
       });
       return true;
     }
     return false;
+  }, []);
+
+  // Keep the selection on this history entry for one reload. New authorization is read before mounting queries.
+  const saveScopeForReload = useCallback(() => {
+    const { mode, selectedSystemKey } = stateRef.current;
+    if (mode !== 'single' && mode !== 'selection-required') return true;
+    const currentUser = userRef.current;
+    try {
+      window.history.replaceState({
+        ...window.history.state,
+        [RELOAD_SCOPE_KEY]: { subject: currentUser?.id ?? currentUser?.username, systemKey: selectedSystemKey },
+      }, '');
+      return true;
+    } catch {
+      return false;
+    }
   }, []);
 
   /** 授权撤销/窗口聚焦时对账：拉新 me，由 effect 重新推导范围与 generation。 */
@@ -170,9 +215,10 @@ export function SystemScopeProvider({ children }) {
     generation: effectiveState.generation,
     selectSystem,
     refreshScope,
+    saveScopeForReload,
     snapshotRef,
     isLegacy: false,
-  }), [effectiveState, user, selectSystem, refreshScope, snapshotRef]);
+  }), [effectiveState, user, selectSystem, refreshScope, saveScopeForReload, snapshotRef]);
 
   return <SystemScopeContext.Provider value={value}>{children}</SystemScopeContext.Provider>;
 }
