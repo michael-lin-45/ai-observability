@@ -555,6 +555,32 @@ test.each([{}, { agent_id: 'shared-agent' }])('TTFT 观测区分同一系统下�
   expect(within(second).getByText('200 ms')).toBeInTheDocument();
 });
 
+test('TTFT 在各系统独立选择维度观测或未分组观测，模型筛选保持精确', async () => {
+  const payload = perfSlice();
+  const observation = { metricId: 'RUN-004', at: payload.window.to };
+  payload.observations = { latency: [
+    { ...observation, system: 'bank-a', scope: { agent_id: 'Router', model: 'qwen3-14b' }, p95: 100 },
+    { ...observation, system: 'bank-a', scope: {}, p95: 130 },
+    { ...observation, system: 'bank-b', scope: { agent_id: 'no-percentiles' } },
+    { ...observation, system: 'bank-b', scope: {}, p95: 270 },
+  ] };
+  mocks.fetchInsightTab.mockResolvedValue(payload);
+  renderTab();
+  await waitSettled();
+
+  const panel = within(screen.getByTestId('perf-latency-panels'));
+  expect(panel.getByText('100 ms')).toBeInTheDocument();
+  expect(panel.queryByText('130 ms')).not.toBeInTheDocument();
+  expect(panel.getByText('270 ms')).toBeInTheDocument();
+  expect(panel.getByText(/未按当前维度分组/)).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'LLM 维度' }));
+  expect(panel.getByText('270 ms')).toBeInTheDocument();
+  fireEvent.change(screen.getByRole('combobox', { name: '按模型筛选' }), { target: { value: 'qwen3-14b' } });
+  expect(panel.getByText('100 ms')).toBeInTheDocument();
+  expect(panel.queryByText('270 ms')).not.toBeInTheDocument();
+});
+
 test('独立配对样本仅进入配对面板，保持通用模型选择并区分 0 和缺值', async () => {
   const payload = perfSlice();
   payload.observations = { latency: [] };

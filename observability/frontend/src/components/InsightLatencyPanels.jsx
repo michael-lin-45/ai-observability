@@ -16,10 +16,13 @@ function latencyIdentity(row, dimension) {
 }
 
 export default function InsightLatencyPanels({ observations, dimension, performance, model }) {
-  const rows = (observations?.latency || []).map(row => ({ ...row, ...latencyIdentity(row, dimension) }));
-  const dimensionRows = rows.some(row => row.label) ? rows.filter(row => row.label) : rows;
-  const ttft = dimensionRows.filter(row => row.metricId === 'RUN-004' && (!model || row.label === model));
-  const percentiles = ttft.filter(row => [row.p50, row.p95, row.p99].some(Number.isFinite));
+  const ttft = (observations?.latency || [])
+    .filter(row => row.metricId === 'RUN-004' && [row.p50, row.p95, row.p99].some(Number.isFinite))
+    .map(row => ({ ...row, ...latencyIdentity(row, dimension) }));
+  const dimensionSystems = new Set(ttft.filter(row => row.label).map(row => row.system));
+  const percentiles = ttft.filter(row => model
+    ? row.label === model
+    : row.label || !dimensionSystems.has(row.system));
   const timingRows = performance.pairedTimingRows === undefined ? performance.rows : performance.pairedTimingRows;
   const paired = (Array.isArray(timingRows) ? timingRows : []).filter(row => {
     if (!(row?.pairedSamples > 0)) return false;
@@ -40,7 +43,8 @@ export default function InsightLatencyPanels({ observations, dimension, performa
         {percentiles.length ? <div className="ix-latency-bars">
           {percentiles.map(row => <div key={rowKey(row)} className="ix-latency-group">
             <div className="ix-latency-source">{row.source}
-              <small>{formatBeijingTime(row.at)}{row.historical ? ' · ' + phrase('历史参考') : ''}</small>
+              <small>{!row.label && `${phrase('未按当前维度分组')} · `}
+                {formatBeijingTime(row.at)}{row.historical ? ' · ' + phrase('历史参考') : ''}</small>
             </div>
             {['p50', 'p95', 'p99'].filter(stat => Number.isFinite(row[stat])).map(stat => (
               <div className="ix-latency-bar" key={stat} data-percentile={stat}>
