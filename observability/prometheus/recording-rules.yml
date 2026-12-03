@@ -226,6 +226,68 @@ groups:
           statistic: p95
           instrument: distribution_summary
 
+      # Evaluate after the RUN-002 and REL-016 projections in this group so
+      # REL-003 reads their current 5m observations in either group order.
+      # REL-003 接口调用成功率（按 system_key 分组；优先 ai.request.outcome.total，无此序列时回退 RUN-002/REL-016）
+      - record: workbuddy:metric:window_value
+        expr: |
+          (
+            (
+              sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, status_class, error_type, endpoint, intent, agent_id, modality, result) (
+                increase(workbuddy_ai_request_outcome_total{outcome="success"}[5m])
+              )
+              or
+              0 * (
+                sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, status_class, error_type, endpoint, intent, agent_id, modality, result) (
+                  increase(workbuddy_ai_request_outcome_total{outcome=~"fallback|rejected|client_error|timeout|error|cancelled"}[5m])
+                ) > 0
+              )
+            )
+            /
+            (
+              (sum by (system_key) (
+                workbuddy:metric:window_value{metric_id="REL-016",window="5m",statistic="value"}
+              ) > 0)
+              or
+              (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, status_class, error_type, endpoint, intent, agent_id, modality, result) (
+                increase(workbuddy_ai_request_outcome_total{outcome=~"success|fallback|rejected|client_error|timeout|error|cancelled"}[5m])
+              ) > 0)
+            )
+          )
+          or
+          (
+            (
+              (
+                sum without (metric_id, statistic, instrument, window, result, endpoint, intent, agent_id, model, modality, producer_id, application) (
+                  workbuddy:metric:window_value{metric_id="RUN-002",window="5m",statistic="count",result="completed"}
+                ) > 0
+                or
+                0 * (
+                  sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, result, endpoint, intent, agent_id, model, modality, producer_id, application) (
+                    increase({__name__=~"workbuddy_.*_(seconds|milliseconds)_count",ai_metric_id="RUN-002",ai_metric_kind="timer",result=~"error|cancelled"}[5m])
+                  ) > 0
+                )
+              )
+              /
+              (
+                sum without (metric_id, statistic, instrument, window, endpoint, intent, agent_id, modality, result, producer_id, application) (
+                  workbuddy:metric:window_value{metric_id="REL-016",window="5m",statistic="value"}
+                ) > 0
+              )
+            )
+            unless on (system_key)
+              (workbuddy:metric:window_value{metric_id="RUN-002",window="5m",statistic="count",system_key="mobile-bank-jiuwen-java",endpoint=~"/query|/v1/query"} > 0)
+            unless on (system_key)
+              (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, status_class, error_type, endpoint, intent, agent_id, modality, result) (
+                increase(workbuddy_ai_request_outcome_total[5m])
+              ) > 0)
+          )
+        labels:
+          metric_id: REL-003
+          window: 5m
+          statistic: value
+          instrument: derived
+
   # ── 20260830 指标接线扩展（RUN-004/005/011/012/014、REL-015/018；AGT-002 无 run 级数据源暂撤）──
   # 来源序列不含 ai_metric_id 标签，按 __name__ 匹配后 label_replace 固定 metric_id。
   # 单位注意：_milliseconds 序列本身已是 ms，一律不再乘 1000；比率为 0-1 值（目录 unit="1"）。
@@ -1678,66 +1740,6 @@ groups:
           window: 5m
           statistic: value
           instrument: counter
-
-      # REL-003 接口调用成功率（按 system_key 分组；优先 ai.request.outcome.total，无此序列时回退 RUN-002/REL-016）
-      - record: workbuddy:metric:window_value
-        expr: |
-          (
-            (
-              sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, status_class, error_type, endpoint, intent, agent_id, modality, result) (
-                increase(workbuddy_ai_request_outcome_total{outcome="success"}[5m])
-              )
-              or
-              0 * (
-                sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, status_class, error_type, endpoint, intent, agent_id, modality, result) (
-                  increase(workbuddy_ai_request_outcome_total{outcome=~"fallback|rejected|client_error|timeout|error|cancelled"}[5m])
-                ) > 0
-              )
-            )
-            /
-            (
-              (sum without (metric_id, statistic, instrument, window, endpoint, intent, agent_id, modality, result, producer_id, application) (
-                workbuddy:metric:window_value{metric_id="REL-016",window="5m",statistic="value"}
-              ) > 0)
-              or
-              (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, status_class, error_type, endpoint, intent, agent_id, modality, result) (
-                increase(workbuddy_ai_request_outcome_total{outcome=~"success|fallback|rejected|client_error|timeout|error|cancelled"}[5m])
-              ) > 0)
-            )
-          )
-          or
-          (
-            (
-              (
-                sum without (metric_id, statistic, instrument, window, result, endpoint, intent, agent_id, model, modality, producer_id, application) (
-                  workbuddy:metric:window_value{metric_id="RUN-002",window="5m",statistic="count",result="completed"}
-                ) > 0
-                or
-                0 * (
-                  sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, result, endpoint, intent, agent_id, model, modality, producer_id, application) (
-                    increase({__name__=~"workbuddy_.*_(seconds|milliseconds)_count",ai_metric_id="RUN-002",ai_metric_kind="timer",result=~"error|cancelled"}[5m])
-                  ) > 0
-                )
-              )
-              /
-              (
-                sum without (metric_id, statistic, instrument, window, endpoint, intent, agent_id, modality, result, producer_id, application) (
-                  workbuddy:metric:window_value{metric_id="REL-016",window="5m",statistic="value"}
-                ) > 0
-              )
-            )
-            unless on (system_key)
-              (workbuddy:metric:window_value{metric_id="RUN-002",window="5m",statistic="count",system_key="mobile-bank-jiuwen-java",endpoint=~"/query|/v1/query"} > 0)
-            unless on (system_key)
-              (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, status_class, error_type, endpoint, intent, agent_id, modality, result) (
-                increase(workbuddy_ai_request_outcome_total[5m])
-              ) > 0)
-          )
-        labels:
-          metric_id: REL-003
-          window: 5m
-          statistic: value
-          instrument: derived
 
       # REL-006 请求型服务可用率（按 system_key 分组；严格校验互斥结局白名单，未知结局 fail-closed）
       - record: workbuddy:metric:window_value

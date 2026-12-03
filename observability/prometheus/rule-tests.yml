@@ -684,3 +684,30 @@ tests:
             value: 10
           - labels: 'workbuddy:metric:window_value{dependency="redis",instrument="timer",metric_id="REL-015",statistic="count",system_key="legacy-redis",window="5m"}'
             value: 10
+
+  - name: Spring REL-003 uses the same-system request count with production SDK labels
+    interval: 1m
+    input_series:
+      - series: 'workbuddy_ai_agent_http_request_count_total{system_key="mbank-demo",ai_metric_id="REL-016",ai_metric_kind="counter",application="mobile-ai-demo",platform="workbuddy",producer_id="mobile-ai-bank-agent",service="bank-ai-agent",telemetry_sdk_language="java",telemetry_sdk_name="io.micrometer",telemetry_sdk_version="1.15.3"}'
+        values: '0+4x10'
+      - series: 'workbuddy_ai_request_outcome_total{system_key="mbank-demo",outcome="success",application="mobile-ai-demo",platform="workbuddy",producer_id="mobile-ai-bank-agent",service="bank-ai-agent",telemetry_sdk_language="java",telemetry_sdk_name="io.micrometer",telemetry_sdk_version="1.15.3"}'
+        values: '0+2x10'
+      - series: 'workbuddy_ai_request_outcome_total{system_key="mbank-demo",outcome="fallback",application="mobile-ai-demo",platform="workbuddy",producer_id="mobile-ai-bank-agent",service="bank-ai-agent",telemetry_sdk_language="java",telemetry_sdk_name="io.micrometer",telemetry_sdk_version="1.15.3"}'
+        values: '0+1x10'
+      - series: 'workbuddy_ai_request_outcome_total{system_key="explicit-only",outcome="success"}'
+        values: '0+1x10'
+      - series: 'workbuddy_ai_request_outcome_total{system_key="explicit-only",outcome="timeout"}'
+        values: '0+3x10'
+    promql_expr_test:
+      - expr: 'workbuddy:metric:window_value{metric_id="REL-003",window="5m",statistic="value"}'
+        eval_time: 5m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{instrument="derived",metric_id="REL-003",statistic="value",system_key="mbank-demo",window="5m"}'
+            value: 0.5
+          - labels: 'workbuddy:metric:window_value{instrument="derived",metric_id="REL-003",statistic="value",system_key="explicit-only",window="5m"}'
+            value: 0.25
+      - expr: 'workbuddy:metric:window_value{metric_id="REL-006",window="5m",statistic="value",system_key="mbank-demo"}'
+        eval_time: 5m
+        exp_samples:
+          - labels: 'workbuddy:metric:window_value{instrument="derived",metric_id="REL-006",statistic="value",system_key="mbank-demo",window="5m"}'
+            value: 0.6666666666666666
