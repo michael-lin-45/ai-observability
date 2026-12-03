@@ -547,7 +547,7 @@ export function resolveInsightTabWindow(slice, snapshot) {
   const window = slice?.window;
   if (window?.from && window?.to) return window;
   // Older responses can inherit the overview window when the snapshot IDs match.
-  return slice && slice.snapshotId === snapshot.snapshotId ? snapshot.window : null;
+  return snapshot.snapshotId && slice?.snapshotId === snapshot.snapshotId ? snapshot.window : null;
 }
 
 /**

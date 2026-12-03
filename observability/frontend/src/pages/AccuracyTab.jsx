@@ -7,6 +7,7 @@ import { InsightIntentEvidence } from '../components/InsightEvidencePanels';
 import { InsightTrend } from '../components/InsightDataPanels';
 import { observationRow } from '../services/insightObservations';
 import useInsightTabSlice from '../hooks/useInsightTabSlice';
+import { resolveInsightTabWindow } from '../services/insightAdapters';
 import useInsightCatalogRows from '../hooks/useInsightCatalogRows';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
 import InsightSliceReadiness from '../components/InsightSliceReadiness';
@@ -50,6 +51,7 @@ function AccuracyTab({ routeAgent, onRouteAgentChange } = {}) {
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const snapshot = useInsightSnapshot();
   const { pending, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('accuracy');
+  const trendWindow = resolveInsightTabWindow(slice, snapshot);
 
   /** ★ 两套一起刷（I-34）：同窗内只刷共享快照不会让本 Hook 重取切片。 */
   const refreshAll = useCallback(
@@ -239,9 +241,9 @@ function AccuracyTab({ routeAgent, onRouteAgentChange } = {}) {
           )}
           <div className="ix-report-grid">
             <InsightTrend title="检索空结果占比" testId="insight-quality-trend"
-              window={slice?.window} observations={slice?.observations?.trend} unit="%" labels={{ 'QLT-011': '检索空结果占比' }} />
+              window={trendWindow} observations={slice?.observations?.trend} unit="%" labels={{ 'QLT-011': '检索空结果占比' }} />
             <InsightTrend title="回答评价覆盖率" testId="insight-feedback-trend"
-              window={slice?.window} observations={slice?.observations?.trend} unit="%" labels={{ 'QLT-023': '回答评价覆盖率' }} />
+              window={trendWindow} observations={slice?.observations?.trend} unit="%" labels={{ 'QLT-023': '回答评价覆盖率' }} />
           </div>
           {(diagnostics || visibleKpis.length > 0 || visibleFeedbackRows.length > 0) &&
             <Panel title={diagnostics ? "代理信号（检索命中与用户反馈 · 不是准确率）" : "检索与反馈"}>

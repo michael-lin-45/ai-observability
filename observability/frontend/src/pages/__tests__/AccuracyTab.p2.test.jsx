@@ -214,14 +214,14 @@ test('切片加载中或无权读取切片时，路由意图卡不显示空态',
   expect(screen.queryByTestId('insight-intent-evidence')).not.toBeInTheDocument();
 });
 
-test('准确率分析的单条曲线标明数据来源，默认展示查询时段并可聚焦采样范围', async () => {
+test.each([true, false])('准确率趋势默认展示查询时段并可聚焦（切片附带窗口 %s）', async hasWindow => {
   setObsDisplayOptions({ showInsightDiagnostics: false });
   const slice = accuracySlice(SNAP_ID);
   const from = Date.parse(slice.window.from);
   const to = Date.parse(slice.window.to);
   const times = [to - 600000, to - 300000];
   const points = times.map((at, index) => ({ at: new Date(at).toISOString(), value: index / 2 }));
-  renderAccuracy(undefined, { ...slice, observations: { trend: [
+  renderAccuracy(undefined, { ...slice, window: hasWindow ? slice.window : null, observations: { trend: [
     { metricId: 'QLT-011', system: 'bank', points },
     { metricId: 'QLT-023', system: 'bank', points },
   ] } });

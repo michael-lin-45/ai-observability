@@ -8,6 +8,7 @@ import { InsightCallLedger, InsightTrend } from '../components/InsightDataPanels
 import InsightRagPanel, { ragScopeLabel } from '../components/InsightRagPanel';
 import { Panel } from '../components/insightPresentation';
 import useInsightTabSlice from '../hooks/useInsightTabSlice';
+import { resolveInsightTabWindow } from '../services/insightAdapters';
 import useInsightCatalogRows from '../hooks/useInsightCatalogRows';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
 import InsightSliceReadiness from '../components/InsightSliceReadiness';
@@ -42,6 +43,7 @@ function ExternalCallTab({ callType, onCallTypeChange, callPage, onCallPageChang
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const snapshot = useInsightSnapshot();
   const { pending, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('external');
+  const trendWindow = resolveInsightTabWindow(slice, snapshot);
 
   /** ★ 两套一起刷（I-34）：同窗内只刷共享快照不会让本 Hook 重取切片。 */
   const refreshAll = useCallback(
@@ -235,9 +237,9 @@ function ExternalCallTab({ callType, onCallTypeChange, callPage, onCallPageChang
 
           <InsightRagPanel observations={slice?.observations?.rag} calls={calls} />
           <div className="ix-report-grid">
-            <InsightTrend title="RAG 时延趋势" window={slice?.window} observations={slice?.observations?.trend} unit=" ms" scopeLabel={ragScopeLabel}
+            <InsightTrend title="RAG 时延趋势" window={trendWindow} observations={slice?.observations?.trend} unit=" ms" scopeLabel={ragScopeLabel}
               labels={{ 'RUN-006': '向量检索 P95', 'RUN-007': '结果重排 P95', 'RUN-008': '检索链路 P95' }} />
-            <InsightTrend title="检索空结果趋势" window={slice?.window} observations={slice?.observations?.trend} unit="%"
+            <InsightTrend title="检索空结果趋势" window={trendWindow} observations={slice?.observations?.trend} unit="%"
               labels={{ 'QLT-011': '检索空结果占比' }} />
           </div>
           {/* ── ④ 调用级排名：缺受治理源 ⇒ 显式等待，且**不再**用 seed 台账充数 ── */}

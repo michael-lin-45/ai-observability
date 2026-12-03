@@ -35,6 +35,10 @@ vi.mock('../../api/client', async (importOriginal) => {
   };
 });
 
+vi.mock('../../components/charts/EChart', () => ({
+  default: ({ option }) => <div data-testid="trend-axis" data-from={option.xAxis?.min} data-to={option.xAxis?.max} />,
+}));
+
 // eslint-disable-next-line import/first
 import ExternalCallTab from '../ExternalCallTab';
 // eslint-disable-next-line import/first
@@ -247,6 +251,43 @@ test.each([false, true])('独立区分调用明细未取到与查到零条（已
     expect(screen.queryByTestId('insight-call-ledger')).not.toBeInTheDocument();
   }
 });
+
+test.each([
+  { label: '同快照缺窗', matches: true, hasWindow: false },
+  { label: '异快照自带窗口', matches: false, hasWindow: true },
+  { label: '异快照缺窗', matches: false, hasWindow: false },
+])('RAG 趋势只使用已确认的查询窗：$label', async ({ matches, hasWindow }) => {
+  setObsDisplayOptions({ showInsightDiagnostics: false });
+  const slice = externalSlice(matches ? SNAP_ID : `${SNAP_ID}-later`);
+  const overviewWindow = overviewPayload(SNAP_ID).window;
+  const shift = time => new Date(Date.parse(time) + 300000).toISOString();
+  const sliceWindow = { ...overviewWindow, from: shift(overviewWindow.from), to: shift(overviewWindow.to) };
+  const sampleTimes = [Date.parse(overviewWindow.to) - 600000, Date.parse(overviewWindow.to) - 300000];
+  const points = sampleTimes.map((at, index) => ({ at: new Date(at).toISOString(), value: index ? 0.5 : 0 }));
+  renderExternal(undefined, { ...slice, window: hasWindow ? sliceWindow : null, observations: { trend: [
+    { metricId: 'RUN-006', system: 'bank', points },
+    { metricId: 'QLT-011', system: 'bank', points },
+  ] } });
+  await waitSettled('external-tab');
+
+  expect(Boolean(screen.queryByTestId('external-window-mismatch'))).toBe(!matches);
+  const actualWindow = matches ? overviewWindow : hasWindow ? sliceWindow : null;
+  for (const title of ['RAG 时延趋势', '检索空结果趋势']) {
+    const panel = within(screen.getByText(title, { exact: true }).closest('section'));
+    const axis = panel.getByTestId('trend-axis');
+    expect(axis).toHaveAttribute('data-from', String(actualWindow ? Date.parse(actualWindow.from) : sampleTimes[0]));
+    expect(axis).toHaveAttribute('data-to', String(actualWindow ? Date.parse(actualWindow.to) : sampleTimes[1]));
+    const focus = panel.queryByRole('button', { name: '聚焦有采样区间' });
+    if (actualWindow) {
+      expect(focus).toBeVisible();
+      fireEvent.click(focus);
+      expect(panel.getByTestId('trend-axis')).toHaveAttribute('data-from', String(sampleTimes[0]));
+      expect(panel.getByTestId('trend-axis')).toHaveAttribute('data-to', String(sampleTimes[1]));
+    } else {
+      expect(focus).not.toBeInTheDocument();
+    }
+  }
+}, 15000);
 
 test('P2-7 彻底不再请求 /invocations（seed 台账整条路径移除）', async () => {
   renderExternal();
