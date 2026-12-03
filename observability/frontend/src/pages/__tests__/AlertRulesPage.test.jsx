@@ -1,4 +1,5 @@
 import React from 'react';
+import ConfigProvider from 'antd/es/config-provider';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { SystemScopeContext } from '../../context/SystemScopeContext';
@@ -72,6 +73,8 @@ const EVENTS = [
   },
 ];
 
+const PREVIEW_REVISION = 'a'.repeat(64);
+
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
@@ -82,6 +85,7 @@ beforeEach(() => {
   api.fetchAlertEvents.mockResolvedValue({ content: EVENTS });
   api.syncAlertRulesFromCatalog.mockImplementation(async ({ dryRun }) => ({
     dryRun,
+    previewRevision: dryRun ? PREVIEW_REVISION : null,
     catalogVersion: '2026-10-31.4',
     createdCount: 3,
     updatedCount: 1,
@@ -138,7 +142,7 @@ test('renders catalog sync and custom provenance tags and triggers sync/evaluate
   await screen.findByText('2026-10-31.4', {}, { timeout: 10000 });
   fireEvent.click(screen.getByRole('button', { name: '确认同步' }));
   await waitFor(() => expect(api.syncAlertRulesFromCatalog.mock.calls).toEqual([
-    [{ dryRun: true }], [{ dryRun: true }], [{ dryRun: false }],
+    [{ dryRun: true }], [{ dryRun: true }], [{ dryRun: false, previewRevision: PREVIEW_REVISION }],
   ]));
 
   fireEvent.click(screen.getByRole('button', { name: /立即评估/ }));
@@ -166,6 +170,33 @@ test('renders catalog sync and custom provenance tags and triggers sync/evaluate
   fireEvent.click(screen.getByRole('button', { name: /解决告警/ }));
   await waitFor(() => expect(api.resolveAlertEvent).toHaveBeenCalledWith(10, { systemKey: 'mobile-bank-jiuwen-java' }));
 }, 30000);
+
+test('invalidates a conflicting catalog sync preview and requires a new confirmation', async () => {
+  const nextRevision = 'b'.repeat(64);
+  api.fetchAlertRules.mockResolvedValue([]);
+  api.fetchAlertEvents.mockResolvedValue({ content: [] });
+  api.syncAlertRulesFromCatalog
+    .mockResolvedValueOnce({ dryRun: true, previewRevision: PREVIEW_REVISION })
+    .mockRejectedValueOnce({ response: { status: 409 } })
+    .mockResolvedValueOnce({ dryRun: true, previewRevision: nextRevision });
+  render(<ConfigProvider theme={{ token: { motion: false } }}><I18nProvider><AlertRulesPage /></I18nProvider></ConfigProvider>);
+
+  const openPreview = screen.getByRole('button', { name: /从指标字典同步/ });
+  fireEvent.click(openPreview);
+  fireEvent.click(await screen.findByRole('button', { name: '确认同步' }));
+  const reloadPreview = (await screen.findByText('重新预览', { selector: 'button span' })).closest('button');
+  const conflictDialog = within(reloadPreview.closest('[role="dialog"]'));
+  expect(conflictDialog.getByText('目录或告警规则已变化，请重新预览后再确认。')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '确认同步' })).toBeNull();
+  expect(api.syncAlertRulesFromCatalog).toHaveBeenCalledTimes(2);
+
+  fireEvent.click(reloadPreview);
+  const renewedConfirm = (await screen.findByText('确认同步', { selector: 'button span' })).closest('button');
+  expect(screen.queryByText('目录或告警规则已变化，请重新预览后再确认。')).toBeNull();
+  expect(api.syncAlertRulesFromCatalog).toHaveBeenLastCalledWith({ dryRun: true });
+  fireEvent.click(renewedConfirm);
+  expect(api.syncAlertRulesFromCatalog).toHaveBeenLastCalledWith({ dryRun: false, previewRevision: nextRevision });
+});
 
 test('changes managed-rule sync mode only after confirmation through its dedicated API', async () => {
   let syncMode = 'AUTO';

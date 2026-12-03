@@ -153,18 +153,24 @@ public class AlertController {
     /** 按全局已发布指标字典同步受管规则；OBS_ALERT_WRITE 授权此配置操作。 */
     @PostMapping({"/rules/sync-from-catalog", "/rules/sync-from-dictionary"})
     @PreAuthorize("hasAuthority('OBS_ALERT_WRITE')")
-    public ApiResponse<AlertCatalogSyncService.SyncResult> syncFromCatalog(
-            @RequestParam(defaultValue = "false") boolean dryRun) {
+    public ResponseEntity<ApiResponse<AlertCatalogSyncService.SyncResult>> syncFromCatalog(
+            @RequestParam(defaultValue = "false") boolean dryRun,
+            @RequestParam(required = false) String previewRevision) {
         if (alertCatalogSyncService == null) {
-            return ApiResponse.error(503, "Alert catalog sync service unavailable");
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(ApiResponse.error(503, "Alert catalog sync service unavailable"));
         }
         try {
             if (dryRun) {
-                return ApiResponse.ok(alertCatalogSyncService.previewFromCatalog(), "Alert rule sync preview");
+                return ResponseEntity.ok(ApiResponse.ok(alertCatalogSyncService.previewFromCatalog(), "Alert rule sync preview"));
             }
-            return ApiResponse.ok(alertCatalogSyncService.syncFromCatalog(), "Alert rules synced from catalog");
+            return ResponseEntity.ok(ApiResponse.ok(alertCatalogSyncService.syncFromCatalog(previewRevision),
+                    "Alert rules synced from catalog"));
+        } catch (AlertCatalogSyncService.PreviewConflict conflict) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(409, conflict.getMessage()));
         } catch (Exception e) {
-            return ApiResponse.error(500, "Failed to sync alert rules from catalog: " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error(500, "Failed to sync alert rules from catalog: " + e.getMessage()));
         }
     }
 

@@ -178,8 +178,15 @@ class AlertCatalogSyncIntegrationTest {
         assertThat(preview.path("created").asInt()).isGreaterThanOrEqualTo(14);
         assertThat(preview.path("items").size()).isEqualTo(preview.path("created").asInt());
         assertThat(alertRuleRepository.count()).isEqualTo(ruleCountBefore);
+        String previewRevision = preview.path("previewRevision").asText();
+        assertThat(previewRevision).matches("[0-9a-f]{64}");
+        mockMvc.perform(post("/api/v1/alerts/rules/sync-from-catalog").session(opSession)
+                        .cookie(opCsrf.cookie()).header(opCsrf.header(), opCsrf.token()))
+                .andExpect(status().isConflict());
+        assertThat(alertRuleRepository.count()).isEqualTo(ruleCountBefore);
 
         MvcResult syncRes = mockMvc.perform(post("/api/v1/alerts/rules/sync-from-catalog").session(opSession)
+                        .param("previewRevision", previewRevision)
                         .cookie(opCsrf.cookie()).header(opCsrf.header(), opCsrf.token()))
                 .andExpect(status().isOk())
                 .andReturn();
@@ -191,13 +198,19 @@ class AlertCatalogSyncIntegrationTest {
         AlertRule run003Rule = alertRuleRepository.findByCatalogMetricId("RUN-003").stream()
                 .findFirst()
                 .orElseThrow();
+        String beforeEdit = alertCatalogSync.previewFromCatalog().previewRevision();
         mockMvc.perform(put("/api/v1/alerts/rules/" + run003Rule.getId()).session(opSession)
                         .cookie(opCsrf.cookie()).header(opCsrf.header(), opCsrf.token())
                         .contentType("application/json")
                         .content("{\"ruleName\":\"自定义首响规则\",\"metricId\":\"RUN-003\",\"operator\":\">\",\"threshold\":4500.0,\"severity\":\"WARNING\",\"enabled\":true}"))
                 .andExpect(status().isOk());
 
+        mockMvc.perform(post("/api/v1/alerts/rules/sync-from-catalog").session(opSession)
+                        .param("previewRevision", beforeEdit)
+                        .cookie(opCsrf.cookie()).header(opCsrf.header(), opCsrf.token()))
+                .andExpect(status().isConflict());
         MvcResult resyncRes = mockMvc.perform(post("/api/v1/alerts/rules/sync-from-catalog").session(opSession)
+                        .param("previewRevision", alertCatalogSync.previewFromCatalog().previewRevision())
                         .cookie(opCsrf.cookie()).header(opCsrf.header(), opCsrf.token()))
                 .andExpect(status().isOk())
                 .andReturn();
@@ -398,7 +411,7 @@ class AlertCatalogSyncIntegrationTest {
     @Test
     @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
     void publicationRollsBackDictionaryAndFlushedAlertChangesBeforeRetry() {
-        alertCatalogSync.syncFromCatalog();
+        alertCatalogSync.syncFromCatalog(alertCatalogSync.previewFromCatalog().previewRevision());
         String metricId = "RUN-004";
         AlertRule managed = alertRuleRepository.findByCatalogMetricId(metricId).get(0);
         AlertEvent event = alertEventRepository.saveAndFlush(AlertEvent.builder()
@@ -463,9 +476,10 @@ class AlertCatalogSyncIntegrationTest {
     @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
     void concurrentPublicationAppliesTheSameEditedDraftOnlyOnce() throws Exception {
         String metricId = "QLT-011";
-        alertCatalogSync.syncFromCatalog();
+        alertCatalogSync.syncFromCatalog(alertCatalogSync.previewFromCatalog().previewRevision());
         AlertRule before = alertRuleRepository.findByCatalogMetricId(metricId).get(0);
         assertThat(before.getThreshold()).isEqualTo(0.08);
+        String beforePublication = alertCatalogSync.previewFromCatalog().previewRevision();
         updateDraftThreshold(metricId, "riskThreshold", "6%");
         var originalActive = catalogStore.activeVersion();
         var submittedDraft = catalogStore.draftVersion();
@@ -473,7 +487,7 @@ class AlertCatalogSyncIntegrationTest {
 
         CountDownLatch ruleWriteFlushed = new CountDownLatch(1);
         CountDownLatch allowCommit = new CountDownLatch(1);
-        CountDownLatch contendersStarted = new CountDownLatch(2);
+        CountDownLatch contendersStarted = new CountDownLatch(3);
         AlertCatalogSyncService syncTarget = AopTestUtils.getUltimateTargetObject(alertCatalogSync);
         doAnswer(invocation -> {
             var result = invocation.callRealMethod();
@@ -483,7 +497,7 @@ class AlertCatalogSyncIntegrationTest {
             return result;
         }).when(syncTarget).syncPublication(any());
 
-        var workers = Executors.newFixedThreadPool(3);
+        var workers = Executors.newFixedThreadPool(4);
         try {
             var first = workers.submit(() -> dictionary.publishDraft("submitted draft", submittedDraft.revision()));
             assertThat(ruleWriteFlushed.await(20, TimeUnit.SECONDS)).isTrue();
@@ -496,9 +510,15 @@ class AlertCatalogSyncIntegrationTest {
                 contendersStarted.countDown();
                 return alertCatalogSync.previewFromCatalog();
             });
+            var staleConfirmation = workers.submit(() -> {
+                contendersStarted.countDown();
+                return alertCatalogSync.syncFromCatalog(beforePublication);
+            });
 
             assertThat(contendersStarted.await(10, TimeUnit.SECONDS)).isTrue();
             assertThatThrownBy(() -> preview.get(250, TimeUnit.MILLISECONDS))
+                    .isInstanceOf(TimeoutException.class);
+            assertThatThrownBy(() -> staleConfirmation.get(250, TimeUnit.MILLISECONDS))
                     .isInstanceOf(TimeoutException.class);
             assertThat(catalogStore.activeVersion()).isEqualTo(originalActive);
             assertThat(catalog.catalogEnvelope().catalogVersion()).isEqualTo(originalActive.versionCode());
@@ -510,6 +530,9 @@ class AlertCatalogSyncIntegrationTest {
             assertThatThrownBy(() -> second.get(20, TimeUnit.SECONDS))
                     .isInstanceOf(ExecutionException.class)
                     .hasCauseInstanceOf(CatalogRevisionConflictException.class);
+            assertThatThrownBy(() -> staleConfirmation.get(20, TimeUnit.SECONDS))
+                    .isInstanceOf(ExecutionException.class)
+                    .hasCauseInstanceOf(AlertCatalogSyncService.PreviewConflict.class);
 
             var active = catalogStore.activeVersion();
             assertThat(active.id()).isEqualTo(submittedDraft.id());
@@ -559,7 +582,7 @@ class AlertCatalogSyncIntegrationTest {
     @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
     void riskOnlyPublicationSynchronizesTheRuleAndPersistsItsCatalogVersion() throws Exception {
         String metricId = "QLT-011";
-        alertCatalogSync.syncFromCatalog();
+        alertCatalogSync.syncFromCatalog(alertCatalogSync.previewFromCatalog().previewRevision());
         AlertRule before = alertRuleRepository.findByCatalogMetricId(metricId).get(0);
         assertThat(before.getThreshold()).isEqualTo(0.08);
         assertThat(before.getThresholdTier()).isEqualTo(AlertRule.ThresholdTier.RISK);

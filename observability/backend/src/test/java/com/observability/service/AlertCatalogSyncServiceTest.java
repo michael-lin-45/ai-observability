@@ -48,7 +48,7 @@ class AlertCatalogSyncServiceTest {
 
     @Test
     void syncFromCatalogCreatesManagedRulesIdempotentlyAndExcludesExternalOrObservationMetrics() {
-        AlertCatalogSyncService.SyncResult first = syncService.syncFromCatalog();
+        AlertCatalogSyncService.SyncResult first = syncService.syncFromCatalog(syncService.previewFromCatalog().previewRevision());
 
         assertThat(first.totalAlertableMetrics()).isGreaterThanOrEqualTo(14);
         assertThat(first.createdCount()).isEqualTo(first.totalAlertableMetrics());
@@ -87,7 +87,7 @@ class AlertCatalogSyncServiceTest {
                 .doesNotContain("GOV-008", "GOV-010", "QLT-020", "BUS-018", "REL-016", "RUN-017", "BUS-009");
 
         // Second sync must be strictly idempotent
-        AlertCatalogSyncService.SyncResult second = syncService.syncFromCatalog();
+        AlertCatalogSyncService.SyncResult second = syncService.syncFromCatalog(syncService.previewFromCatalog().previewRevision());
         assertThat(second.createdCount()).isZero();
         assertThat(second.updatedCount()).isZero();
         assertThat(second.unchangedCount()).isEqualTo(first.totalAlertableMetrics());
@@ -106,7 +106,7 @@ class AlertCatalogSyncServiceTest {
                 .build());
         assertThat(custom.getSource()).isEqualTo(AlertCatalogSyncService.SOURCE_CUSTOM);
 
-        syncService.syncFromCatalog();
+        syncService.syncFromCatalog(syncService.previewFromCatalog().previewRevision());
 
         // User-created custom rule remains untouched
         AlertRule reloadedCustom = ruleRepository.findById(custom.getId()).orElseThrow();
@@ -129,7 +129,7 @@ class AlertCatalogSyncServiceTest {
         assertThat(edited.getCatalogVersion()).isNull();
 
         // Next sync skips the manually overridden RUN-001 rule without overwriting or duplicating it
-        AlertCatalogSyncService.SyncResult resync = syncService.syncFromCatalog();
+        AlertCatalogSyncService.SyncResult resync = syncService.syncFromCatalog(syncService.previewFromCatalog().previewRevision());
         assertThat(resync.skippedCustomCount()).isEqualTo(1);
         assertThat(resync.createdCount()).isZero();
 
@@ -171,7 +171,7 @@ class AlertCatalogSyncServiceTest {
         assertThat(eventRepository.findById(firing).orElseThrow().getStatus()).isEqualTo("FIRING");
         assertThat(eventRepository.findById(acknowledged).orElseThrow().getStatus()).isEqualTo("ACKED");
 
-        assertThat(syncService.syncFromCatalog().deactivatedCount()).isEqualTo(1);
+        assertThat(syncService.syncFromCatalog(syncService.previewFromCatalog().previewRevision()).deactivatedCount()).isEqualTo(1);
         entityManager.clear();
         assertThat(ruleRepository.findById(managed.getId()).orElseThrow())
                 .satisfies(rule -> {
@@ -186,7 +186,7 @@ class AlertCatalogSyncServiceTest {
         });
         Instant firstClose = eventRepository.findById(firing).orElseThrow().getResolvedAt();
 
-        assertThat(syncService.syncFromCatalog().deactivatedCount()).isZero();
+        assertThat(syncService.syncFromCatalog(syncService.previewFromCatalog().previewRevision()).deactivatedCount()).isZero();
         entityManager.clear();
         assertThat(eventRepository.findById(firing).orElseThrow().getResolvedAt()).isEqualTo(firstClose);
         assertThat(eventRepository.findById(previouslyResolved).orElseThrow()).satisfies(event -> {
@@ -258,7 +258,7 @@ class AlertCatalogSyncServiceTest {
 
     @Test
     void lockedCatalogRulesKeepTheirOwnThresholdAndActiveEventsAcrossSync() {
-        syncService.syncFromCatalog();
+        syncService.syncFromCatalog(syncService.previewFromCatalog().previewRevision());
         AlertRule active = ruleRepository.findByCatalogMetricId("QLT-023").stream().findFirst().orElseThrow();
         active.setThreshold(0.60);
         alertService.updateSyncMode(active.getId(), AlertRule.SyncMode.LOCKED);

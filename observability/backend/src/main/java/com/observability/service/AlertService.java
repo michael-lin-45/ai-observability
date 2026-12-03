@@ -15,10 +15,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.*;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -32,6 +37,7 @@ public class AlertService {
     private final AlertEventRepository alertEventRepository;
     private final BackendMetricCatalog catalog;
     private final MetricThresholdEvaluator thresholdEvaluator;
+    private TransactionOperations configurationWrites = TransactionOperations.withoutTransaction();
     @Autowired
     private AlertRuleSystemStateRepository alertRuleSystemStateRepository;
 
@@ -43,6 +49,17 @@ public class AlertService {
         this.alertEventRepository = alertEventRepository;
         this.catalog = catalog;
         this.thresholdEvaluator = thresholdEvaluator;
+    }
+
+    @Autowired
+    void configureConfigurationWrites(PlatformTransactionManager transactionManager) {
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        configurationWrites = template;
+    }
+
+    private <T> T writeAlongsideStablePublication(Supplier<T> write) {
+        return catalog.withStablePublication(() -> configurationWrites.execute(transaction -> write.get()));
     }
 
     // ==================== 规则 CRUD ====================
@@ -69,8 +86,11 @@ public class AlertService {
     }
 
     /** 创建规则 */
-    @Transactional
     public AlertRule createRule(AlertRule rule) {
+        return writeAlongsideStablePublication(() -> createConfiguration(rule));
+    }
+
+    private AlertRule createConfiguration(AlertRule rule) {
         if (rule.getEnabled() == null) rule.setEnabled(true);
         if (rule.getSeverity() == null || rule.getSeverity().isBlank()) rule.setSeverity("WARNING");
         if (rule.getAggregation() == null || rule.getAggregation().isBlank()) rule.setAggregation("LAST_VALUE");
@@ -92,8 +112,11 @@ public class AlertService {
     }
 
     /** 更新规则 */
-    @Transactional
     public AlertRule updateRule(Long id, AlertRule update) {
+        return writeAlongsideStablePublication(() -> updateConfiguration(id, update));
+    }
+
+    private AlertRule updateConfiguration(Long id, AlertRule update) {
         AlertRule existing = alertRuleRepository.findForConfigurationUpdate(id).orElse(null);
         if (existing == null) return null;
 
@@ -127,9 +150,8 @@ public class AlertService {
         return overlayCatalogThreshold(alertRuleRepository.save(existing));
     }
 
-    @Transactional
     public AlertRule updateSyncMode(Long id, AlertRule.SyncMode mode) {
-        return catalog.withStablePublication(() -> updateSyncModeFromPublishedCatalog(id, mode));
+        return writeAlongsideStablePublication(() -> updateSyncModeFromPublishedCatalog(id, mode));
     }
 
     private AlertRule updateSyncModeFromPublishedCatalog(Long id, AlertRule.SyncMode mode) {
@@ -177,21 +199,23 @@ public class AlertService {
     }
 
     /** 手动解决告警事件（状态机 FIRING/ACKED → RESOLVED） */
-    @Transactional
     public AlertEvent resolveEvent(Long id) {
-        if (alertEventRepository.resolveUnresolved(id, Instant.now(), AlertEvent.ResolveReason.MANUAL_RESOLVED) > 0) {
-            log.info("[Alert] Event id={} resolved", id);
-        }
-        return getEvent(id);
+        return writeAlongsideStablePublication(() -> {
+            if (alertEventRepository.resolveUnresolved(id, Instant.now(), AlertEvent.ResolveReason.MANUAL_RESOLVED) > 0) {
+                log.info("[Alert] Event id={} resolved", id);
+            }
+            return getEvent(id);
+        });
     }
 
     /** 删除规则 */
-    @Transactional
     public boolean deleteRule(Long id) {
-        if (!alertRuleRepository.existsById(id)) return false;
-        alertRuleRepository.deleteById(id);
-        log.info("[Alert] Deleted rule id={}", id);
-        return true;
+        return writeAlongsideStablePublication(() -> {
+            if (!alertRuleRepository.existsById(id)) return false;
+            alertRuleRepository.deleteById(id);
+            log.info("[Alert] Deleted rule id={}", id);
+            return true;
+        });
     }
 
     // ==================== 事件查询 ====================

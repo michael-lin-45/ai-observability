@@ -533,8 +533,8 @@ function toAlertRulePayload(data = {}) {
 }
 
 /** 从已发布指标字典同步受管告警规则 — POST /alerts/rules/sync-from-catalog */
-export function syncAlertRulesFromCatalog({ dryRun = false } = {}) {
-  return client.post('/alerts/rules/sync-from-catalog', null, { params: { dryRun } });
+export function syncAlertRulesFromCatalog({ dryRun = false, previewRevision } = {}) {
+  return client.post('/alerts/rules/sync-from-catalog', null, { params: { dryRun, previewRevision } });
 }
 
 /** 手动触发一次立即评估 — POST /alerts/evaluate */

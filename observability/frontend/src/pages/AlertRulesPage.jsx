@@ -50,6 +50,7 @@ const { Option } = Select;
 const ALERT_WRITE_PERMISSION = 'OBS_ALERT_WRITE';
 const ACK_NOTE_MAX_LENGTH = 512;
 const EMPTY_READ = { generation: null, rows: [], failed: false, loading: false };
+const STALE_PREVIEW = Symbol('stale catalog sync preview');
 const CATALOG_RULE_COPY = {
   'zh-CN': {
     locked: '已锁定', drift: '字典已更新', version: '绑定目录',
@@ -60,7 +61,8 @@ const CATALOG_RULE_COPY = {
     previewTitle: '字典同步预览',
     previewScope: '范围为已发布的指标字典和全局告警规则。',
     previewError: '未能取得字典同步预览：',
-    confirmSync: '确认同步', previewVersion: '目录版本', manualSource: '手工规则',
+    previewConflict: '目录或告警规则已变化，请重新预览后再确认。',
+    confirmSync: '确认同步', refreshPreview: '重新预览', previewVersion: '目录版本', manualSource: '手工规则',
     created: '新增规则', updated: '更新规则', deactivated: '停用规则',
     unchanged: '保持不变', skippedCustom: '跳过手工规则', skippedLocked: '跳过锁定规则',
     observations: '当前系统观测状态', noObservations: '暂无系统观测', evaluatedAt: '评估时间',
@@ -77,7 +79,8 @@ const CATALOG_RULE_COPY = {
     previewTitle: 'Preview catalog sync',
     previewScope: 'Applies to the published metric catalog and global alert rules.',
     previewError: 'Could not preview catalog sync: ',
-    confirmSync: 'Confirm sync', previewVersion: 'Catalog version', manualSource: 'Manual rule',
+    previewConflict: 'The catalog sync preview has changed. Open a new preview and then confirm.',
+    confirmSync: 'Confirm sync', refreshPreview: 'Open a new preview', previewVersion: 'Catalog version', manualSource: 'Manual rule',
     created: 'Rules to add', updated: 'Rules to update', deactivated: 'Rules to disable',
     unchanged: 'Unchanged', skippedCustom: 'Custom rules skipped', skippedLocked: 'Locked rules skipped',
     observations: 'System observations', noObservations: 'No system observations', evaluatedAt: 'Evaluated at',
@@ -114,6 +117,7 @@ function AlertRulesPage() {
   const eventsLoading = canQuery && (eventRead === EMPTY_READ || eventRead.loading);
   const [syncing, setSyncing] = useState(false);
   const [syncPreview, setSyncPreview] = useState(null);
+  const syncPreviewConflict = syncPreview === STALE_PREVIEW;
   const [evaluating, setEvaluating] = useState(false);
   const [eventBusyId, setEventBusyId] = useState(null);
   const [acknowledgingEvent, setAcknowledgingEvent] = useState(null);
@@ -205,7 +209,7 @@ function AlertRulesPage() {
     setSyncing(true);
     try {
       const result = await syncAlertRulesFromCatalog({ dryRun: true });
-      if (result?.dryRun !== true) {
+      if (result?.dryRun !== true || !/^[0-9a-f]{64}$/.test(result.previewRevision)) {
         message.error(catalogRuleCopy.previewError + phrase('数据不可用'));
         return;
       }
@@ -218,10 +222,10 @@ function AlertRulesPage() {
   };
 
   const handleSyncFromCatalog = async () => {
-    if (!syncPreview || syncing) return;
+    if (!syncPreview || syncPreviewConflict || syncing) return;
     setSyncing(true);
     try {
-      const result = await syncAlertRulesFromCatalog({ dryRun: false });
+      const result = await syncAlertRulesFromCatalog({ dryRun: false, previewRevision: syncPreview.previewRevision });
       setSyncPreview(null);
       const created = result?.createdCount ?? 0;
       const updated = result?.updatedCount ?? 0;
@@ -229,7 +233,11 @@ function AlertRulesPage() {
       message.success(phrase('同步完成：新增 {0} 条，更新 {1} 条，跳过自定义 {2} 条', [created, updated, skipped]));
       await loadData({ silent: true });
     } catch (err) {
-      message.error(phrase('同步失败: ') + err.message);
+      if (err?.response?.status === 409) {
+        setSyncPreview(STALE_PREVIEW);
+      } else {
+        message.error(phrase('同步失败: ') + err.message);
+      }
     } finally {
       setSyncing(false);
     }
@@ -659,10 +667,10 @@ function AlertRulesPage() {
 
       <Modal
         title={catalogRuleCopy.previewTitle}
-        open={syncPreview !== null}
-        onOk={handleSyncFromCatalog}
+        open={canWrite && syncPreview !== null}
+        onOk={syncPreviewConflict ? handlePreviewSync : handleSyncFromCatalog}
         onCancel={() => setSyncPreview(null)}
-        okText={catalogRuleCopy.confirmSync}
+        okText={syncPreviewConflict ? catalogRuleCopy.refreshPreview : catalogRuleCopy.confirmSync}
         cancelText={phrase('取消')}
         confirmLoading={syncing}
         cancelButtonProps={{ disabled: syncing }}
@@ -670,7 +678,8 @@ function AlertRulesPage() {
         maskClosable={!syncing}
         keyboard={!syncing}
       >
-        {syncPreview && (
+        {syncPreviewConflict && <Alert type="warning" showIcon message={catalogRuleCopy.previewConflict} />}
+        {syncPreview && !syncPreviewConflict && (
           <>
             <Paragraph type="secondary">{catalogRuleCopy.previewScope}</Paragraph>
             <Descriptions size="small" column={{ xs: 1, sm: 2, md: 2, lg: 2, xl: 2, xxl: 2 }}>

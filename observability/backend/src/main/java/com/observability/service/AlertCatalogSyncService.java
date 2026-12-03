@@ -1,6 +1,8 @@
 package com.observability.service;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observability.metrics.BackendMetricCatalog;
 import com.observability.metrics.MetricThresholdEvaluator;
 import com.observability.model.AlertEvent;
@@ -9,12 +11,22 @@ import com.observability.model.AlertRule.ThresholdTier;
 import com.observability.repository.AlertEventRepository;
 import com.observability.repository.AlertRuleRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -35,10 +47,13 @@ public class AlertCatalogSyncService {
     public static final String SOURCE_CATALOG_SYNC = "CATALOG_SYNC";
     public static final String SOURCE_CUSTOM = "CUSTOM";
     private static final String SLO_INACTIVE = "SLO_INACTIVE";
+    private static final List<String> OPEN_STATUSES = List.of("FIRING", "ACKED");
+    private static final ObjectMapper REVISION_MAPPER = new ObjectMapper();
 
     private final BackendMetricCatalog catalog;
     private final AlertRuleRepository alertRuleRepository;
     private final AlertEventRepository alertEventRepository;
+    private TransactionOperations manualTransactions = TransactionOperations.withoutTransaction();
 
     public AlertCatalogSyncService(BackendMetricCatalog catalog,
                                    AlertRuleRepository alertRuleRepository,
@@ -46,6 +61,13 @@ public class AlertCatalogSyncService {
         this.catalog = catalog;
         this.alertRuleRepository = alertRuleRepository;
         this.alertEventRepository = alertEventRepository;
+    }
+
+    @Autowired
+    void configureManualTransactions(PlatformTransactionManager transactionManager) {
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        manualTransactions = template;
     }
 
     public record SyncResult(
@@ -59,7 +81,8 @@ public class AlertCatalogSyncService {
             int deactivatedCount,
             List<String> syncedMetricIds,
             boolean dryRun,
-            List<SyncChange> items) {
+            List<SyncChange> items,
+            String previewRevision) {
         @JsonProperty("created")
         public int created() { return createdCount; }
 
@@ -80,10 +103,25 @@ public class AlertCatalogSyncService {
         public enum Action { CREATE, UPDATE, DISABLE, RESOLVE_OPEN_EVENTS }
     }
 
-    @Transactional
-    public SyncResult syncFromCatalog() {
-        return catalog.withStablePublication(() -> sync(
-                alertRuleRepository.findAllForCatalogSync(), catalog.catalogEnvelope(), false));
+    public static final class PreviewConflict extends RuntimeException {
+        public PreviewConflict() {
+            super("Alert catalog sync requires a current preview");
+        }
+    }
+
+    public SyncResult syncFromCatalog(String previewRevision) {
+        if (previewRevision == null || !previewRevision.matches("[0-9a-f]{64}")) {
+            throw new PreviewConflict();
+        }
+        return catalog.withExclusivePublication(() -> manualTransactions.execute(transaction -> {
+            var snapshot = catalog.catalogEnvelope();
+            var rules = alertRuleRepository.findAllForCatalogSync();
+            var preview = sync(rules, snapshot, true);
+            if (!previewRevision.equals(revision(snapshot, rules, preview))) {
+                throw new PreviewConflict();
+            }
+            return sync(rules, snapshot, false);
+        }));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -91,10 +129,37 @@ public class AlertCatalogSyncService {
         return sync(alertRuleRepository.findAllForCatalogSync(), preparedCatalog, false);
     }
 
-    @Transactional(readOnly = true)
     public SyncResult previewFromCatalog() {
-        return catalog.withStablePublication(() -> sync(
-                alertRuleRepository.findAll(), catalog.catalogEnvelope(), true));
+        return catalog.withExclusivePublication(() -> manualTransactions.execute(transaction -> {
+            var snapshot = catalog.catalogEnvelope();
+            var rules = alertRuleRepository.findAllForCatalogSync();
+            var preview = sync(rules, snapshot, true);
+            return new SyncResult(preview.catalogVersion(), preview.totalAlertableMetrics(), preview.createdCount(),
+                    preview.updatedCount(), preview.unchangedCount(), preview.skippedCustomCount(),
+                    preview.skippedLockedCount(), preview.deactivatedCount(), preview.syncedMetricIds(), true,
+                    preview.items(), revision(snapshot, rules, preview));
+        }));
+    }
+
+    private String revision(BackendMetricCatalog.MetricCatalogEnvelope snapshot, List<AlertRule> rules, SyncResult preview) {
+        // Include stored configuration and affected event identities. Evaluation timestamps and observed values
+        // can advance without invalidating a preview that still describes the same change.
+        var configurations = rules.stream().sorted(Comparator.comparing(AlertRule::getId)).map(rule -> Arrays.asList(
+                rule.getId(), rule.getVersion(), rule.getSource(), rule.getRuleName(), rule.getMetricId(),
+                rule.getMetricName(), rule.getCatalogMetricId(), rule.getCatalogVersion(), rule.getThresholdTier(),
+                rule.getSyncMode(), rule.getCatalogOperatorAtLock(), rule.getEnabled(), rule.getThreshold(),
+                rule.getOperator(), rule.getSeverity(), rule.getScopeJson(), rule.getAggregation(), rule.getWindow(),
+                rule.getDurationSeconds(), rule.getNotifyChannels(), rule.getLabelsJson(), rule.getEvaluationInterval())).toList();
+        var openEventIds = preview.items().stream().filter(change -> change.action() == SyncChange.Action.RESOLVE_OPEN_EVENTS)
+                .map(change -> alertEventRepository.findByRuleIdAndStatusInOrderByTriggeredAtDesc(change.ruleId(), OPEN_STATUSES)
+                        .stream().map(AlertEvent::getId).sorted().toList()).toList();
+        var input = Arrays.asList(snapshot.catalogVersion(), snapshot.sourceSha256(), snapshot.contentSha256(),
+                configurations, preview.items(), openEventIds);
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(REVISION_MAPPER.writeValueAsBytes(input)));
+        } catch (NoSuchAlgorithmException | JsonProcessingException exception) {
+            throw new IllegalStateException("Cannot identify alert catalog sync preview", exception);
+        }
     }
 
     private SyncResult sync(List<AlertRule> existingRules, BackendMetricCatalog.MetricCatalogEnvelope snapshot,
@@ -197,7 +262,7 @@ public class AlertCatalogSyncService {
                 alertRuleRepository.save(rule);
             }
             boolean closesEvents = dryRun
-                    ? alertEventRepository.existsByRuleIdAndStatusIn(rule.getId(), List.of("FIRING", "ACKED"))
+                    ? alertEventRepository.existsByRuleIdAndStatusIn(rule.getId(), OPEN_STATUSES)
                     : alertEventRepository.resolveOpenForRule(rule.getId(), disabledAt, AlertEvent.ResolveReason.SLO_DISABLED) > 0;
             if (closesEvents) {
                 changes.add(new SyncChange(rule.getCatalogMetricId(), rule.getId(), SyncChange.Action.RESOLVE_OPEN_EVENTS));
@@ -218,7 +283,8 @@ public class AlertCatalogSyncService {
                 deactivated,
                 List.copyOf(syncedMetricIds),
                 dryRun,
-                List.copyOf(changes));
+                List.copyOf(changes),
+                null);
     }
 
     private static boolean isManaged(AlertRule rule) {
