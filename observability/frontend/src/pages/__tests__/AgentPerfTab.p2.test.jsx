@@ -702,6 +702,36 @@ test('独立配对样本仅进入配对面板，保持通用模型选择并区�
   expect(summary).toHaveTextContent('13');
 });
 
+test.each([
+  { label: '专用字段有样本', dedicated: [{ model: 'system-a/model-a', pairedSamples: 2, pairedTtftP50: 0, tpotP50: null }],
+    expected: ['system-a/model-a', '0 ms', '—', '2'] },
+  { label: '省略专用字段时取旧行', dedicated: undefined,
+    expected: ['system-a/model-a', '57 ms', '6 ms/token', '3'] },
+  { label: '专用字段显式为空时不回退旧行', dedicated: [], expected: null },
+  { label: '旧行显式记录零样本', dedicated: undefined, legacyCount: 0, expected: null },
+])('旧切片没有 observations 仍按配对协议展示：$label', async ({ dedicated, expected, legacyCount = 3 }) => {
+  setObsDisplayOptions({ showInsightDiagnostics: false });
+  mocks.fetchInsightTab.mockResolvedValue({ ...perfSlice(), window: null });
+  mocks.performance.mockImplementation((window, dimension) => window && dimension === 'llm' ? {
+    rows: [{ model: 'system-a/model-a', calls: 3, pairedSamples: legacyCount, pairedTtftP50: 57, tpotP50: 6 }],
+    pairedTimingRows: dedicated,
+  } : { rows: [] });
+
+  renderTab();
+  await waitSettled();
+  fireEvent.click(screen.getByRole('button', { name: 'LLM 维度' }));
+  const cards = within(screen.getByTestId('perf-latency-panels'));
+  expect(cards.getByText('所选时段暂无 TTFT 数据')).toBeInTheDocument();
+  expect(screen.queryByTestId('perf-scatter-waiting')).not.toBeInTheDocument();
+  if (expected) {
+    const row = cards.getByRole('row', { name: /system-a\/model-a/ });
+    expect(within(row).getAllByRole('cell').map(cell => cell.textContent)).toEqual(expected);
+  } else {
+    expect(cards.queryByRole('row', { name: /system-a\/model-a/ })).not.toBeInTheDocument();
+    expect(cards.getByText('所选时段暂无可配对的流式样本')).toBeInTheDocument();
+  }
+});
+
 test('配对面板按选定的完整模型名称过滤独立样本', async () => {
   const payload = perfSlice();
   const row = metricRow({ metricId: 'RUN-004', value: 125, scope: { model: 'vendor/shared' } });

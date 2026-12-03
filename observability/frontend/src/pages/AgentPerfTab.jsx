@@ -57,6 +57,13 @@ function AgentPerfTab({ selectedDimension, selectedModelFilter, onDimensionChang
     ? tabWindow : null;
   const [refreshVersion, setRefreshVersion] = useState(0);
   const performance = useInsightPerformance(performanceWindow, dimension, [snapshot.readVersion, refreshVersion]);
+  const hasPairedTiming = Array.isArray(performance.pairedTimingRows) || (
+    performance.pairedTimingRows === undefined
+    && performance.rows.some(row => Number.isInteger(row?.pairedSamples) && row.pairedSamples >= 0)
+  );
+  const showLatencyPanels = slice?.observations || (
+    performanceWindow && (hasPairedTiming || performance.loading || performance.error)
+  );
   const retryPerformance = useCallback(() => setRefreshVersion(version => version + 1), []);
 
   /**
@@ -332,10 +339,8 @@ function AgentPerfTab({ selectedDimension, selectedModelFilter, onDimensionChang
             </div>)}
           </Panel>
 
-          {slice?.observations && <InsightLatencyPanels observations={slice.observations} dimension={dimension}
-            performance={visiblePerformance} model={selectedModel} />}
-
-          {!slice?.observations && (
+          {showLatencyPanels ? <InsightLatencyPanels observations={slice?.observations} dimension={dimension}
+            performance={visiblePerformance} model={selectedModel} /> : (
           /* ── ④ 分布图：数据合同不满足，显式等待态 ── */
           <div className="ix-comparison">
             <InsightWaitingCard
