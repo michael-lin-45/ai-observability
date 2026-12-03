@@ -186,7 +186,7 @@ test('加载中不得出现任何「已完成」结论，也不得把未取到�
 
 test.each([false, true])('维度请求失败后可单独重试（诊断开关 %s）', async diagnostics => {
   setObsDisplayOptions({ showInsightDiagnostics: diagnostics });
-  mocks.performance.mockImplementation((_window, _dimension, version) => ({ rows: [], error: version === 0 }));
+  mocks.performance.mockImplementation((window, _dimension, [, retry]) => ({ rows: [], error: !!window && retry === 0 }));
   renderTab();
   await waitSettled();
 
@@ -198,7 +198,7 @@ test.each([false, true])('维度请求失败后可单独重试（诊断开关 %s
   const sliceCalls = mocks.fetchInsightTab.mock.calls.length;
 
   fireEvent.click(within(warning).getByRole('button', { name: '重试加载维度数据' }));
-  expect(mocks.performance).toHaveBeenLastCalledWith(SNAP_WINDOW, 'agent', 1);
+  expect(mocks.performance).toHaveBeenLastCalledWith(SNAP_WINDOW, 'agent', [expect.any(Number), 1]);
   expect(screen.queryByTestId('perf-dimension-error')).not.toBeInTheDocument();
   expect(mocks.fetchInsightSnapshot).toHaveBeenCalledTimes(overviewCalls);
   expect(mocks.fetchInsightTab).toHaveBeenCalledTimes(sliceCalls);
@@ -220,10 +220,40 @@ test('切片与页头跨过窗口边界时，先推进共享快照让二者收�
   expect(mocks.fetchInsightSnapshot.mock.calls.length).toBeGreaterThan(1);
 });
 
+test('同一快照内的顶栏刷新也重新查询维度数据', async () => {
+  renderTab();
+  await waitSettled();
+  const originalVersion = mocks.performance.mock.lastCall[2][0];
+  const initialSliceReads = mocks.fetchInsightTab.mock.calls.length;
+
+  fireEvent(window, new Event('global-refresh'));
+  await waitFor(() => {
+    const [window, dimension, [readVersion, retry]] = mocks.performance.mock.lastCall;
+    expect(window).toEqual(SNAP_WINDOW);
+    expect(dimension).toBe('agent');
+    expect(readVersion).toBeGreaterThan(originalVersion);
+    expect(retry).toBe(0);
+  });
+  expect(mocks.fetchInsightTab.mock.calls.length).toBeGreaterThan(initialSliceReads);
+});
+
 test('收敛不了时如实标出「不在同一时间窗」，不得永久停在加载中', async () => {
   // 页头始终停在旧窗、切片始终是新窗：3 次重对齐后必须落定并说明，而不是一直转圈
+  const window = { ...SNAP_WINDOW, from: '2026-09-16T16:05:00Z', to: '2026-09-17T16:05:00Z' };
   mocks.fetchInsightSnapshot.mockResolvedValue(overviewPayload(SNAP_ID));
-  mocks.fetchInsightTab.mockResolvedValue(perfSlice('snap-…-24h-1789633500'));
+  mocks.fetchInsightTab.mockResolvedValue({
+    ...perfSlice('snap-…-24h-1789633500'), window, observations: { latency: [] },
+  });
+  mocks.performance.mockImplementation((queryWindow, dimension) => {
+    if (!queryWindow) return { rows: [] };
+    const expected = queryWindow.from === window.from && queryWindow.to === window.to;
+    const group = dimension === 'agent' ? 'agent' : 'model';
+    return {
+      rows: [{ [group]: expected ? 'system-a/slice-group' : 'system-a/overview-group', calls: 3 }],
+      pairedTimingRows: [{ [group]: expected ? 'system-a/slice-group' : 'system-a/overview-group',
+        pairedSamples: 1, pairedTtftP50: expected ? 37 : 999, tpotP50: 5 }],
+    };
+  });
 
   renderTab();
 
@@ -238,6 +268,14 @@ test('收敛不了时如实标出「不在同一时间窗」，不得永久停�
   // 这是「窗口错位」不是「取数失败」：不得报成加载失败
   expect(screen.queryByTestId('perf-error')).toBeNull();
   expect(mocks.fetchInsightSnapshot.mock.calls.length).toBeGreaterThan(1);
+  expect(within(screen.getByTestId('perf-latency-panels')).getByText('37 ms')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'LLM 维度' }));
+  const models = screen.getByRole('combobox', { name: '按模型筛选' });
+  expect(within(models).getByRole('option', { name: 'slice-group' })).toBeInTheDocument();
+  expect(within(screen.getByTestId('perf-latency-panels')).getByText('37 ms')).toBeInTheDocument();
+  const queries = mocks.performance.mock.calls.filter(([selectedWindow]) => selectedWindow);
+  expect([...new Set(queries.map(([, dimension]) => dimension))]).toEqual(['agent', 'llm']);
+  expect(queries.every(([selectedWindow]) => selectedWindow === window)).toBe(true);
 });
 
 test('落定后暴露同窗快照身份，并给出覆盖与可判定性', async () => {
@@ -463,6 +501,7 @@ test.each([null, { ...SNAP_WINDOW, step: '1h' }])('证据窗缺失或无效时�
   const evidence = screen.getByTestId('perf-model-RUN-004');
   expect(evidence).toHaveTextContent('P95 · 5m');
   expect(within(evidence).queryByRole('link')).toBeNull();
+  expect(mocks.performance).toHaveBeenLastCalledWith(window ?? SNAP_WINDOW, 'llm', expect.any(Array));
 });
 
 test('洞察只读账号没有指标全景权限时，仍可看模型证据且不显示全景链接', async () => {
@@ -533,6 +572,7 @@ test('取数失败必须说「没拿到数」，不得说成「确实没有数�
   expect(within(alert).getByRole('button').textContent.replace(/\s/g, '')).toBe('重试');
   // 表格不得渲染出「0 项」这类结论
   expect(screen.getByTestId('perf-table-agent').getAttribute('data-row-count')).toBe('0');
+  expect(mocks.performance.mock.calls.every(([window]) => window == null)).toBe(true);
 });
 
 test.each([{}, { agent_id: 'shared-agent' }])('TTFT 观测区分同一系统下的不同模型 %o', async agent => {

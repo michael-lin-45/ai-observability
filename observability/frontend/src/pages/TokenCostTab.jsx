@@ -20,7 +20,7 @@ import { Mono, PointAgeCell } from '../components/insightSliceAtoms';
 import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import { useI18n } from '../i18n/I18nProvider';
 import { localizeColumns, phrase } from '../i18n/phrases';
-import { formatMetricValue } from '../services/insightAdapters';
+import { formatMetricValue, resolveInsightTabWindow } from '../services/insightAdapters';
 import { formatBeijingTime } from '../utils/time';
 
 /**
@@ -50,10 +50,7 @@ function TokenCostTab() {
   const snapshot = useInsightSnapshot();
   const { loading, slice, error, windowMismatch, metrics, sliceMetrics, reload } = useInsightTabSlice('token');
   const pending = !error && (loading || snapshot.loading || !snapshot.snapshotId);
-  const sliceWindow = slice?.window;
-  // Legacy slices can inherit the overview window only when both describe the same snapshot.
-  const tokenWindow = sliceWindow?.from && sliceWindow?.to ? sliceWindow
-    : slice && slice.snapshotId === snapshot.snapshotId ? snapshot.window : null;
+  const tokenWindow = resolveInsightTabWindow(slice, snapshot);
   const performance = useInsightPerformance(
     !pending && !error && (!tokenWindow?.range || tokenWindow.range === snapshot.range) ? tokenWindow : null,
     'llm', snapshot.readVersion,

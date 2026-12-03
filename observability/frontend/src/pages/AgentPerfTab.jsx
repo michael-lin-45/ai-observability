@@ -10,6 +10,7 @@ import useInsightPerformance from '../hooks/useInsightPerformance';
 import InsightLatencyPanels from '../components/InsightLatencyPanels';
 import InsightPerformanceTable, { InsightPerformanceSummary } from '../components/InsightPerformanceTable';
 import useInsightTabSlice from '../hooks/useInsightTabSlice';
+import { resolveInsightTabWindow } from '../services/insightAdapters';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
 // ★ P2-3：公共件已抽到 `components/`（设计 §6「第 3 个 Tab 接入时抽公共组件」）。
 //   本 Tab 的 `data-testid` 一律不变，只换实现来源 —— 抽件不得顺手改挂点。
@@ -50,8 +51,12 @@ function AgentPerfTab({ selectedDimension, selectedModelFilter, onDimensionChang
   const dimension = selectedDimension ?? localDimension;
   const modelFilter = selectedModelFilter ?? localModel;
   const isAgent = dimension === 'agent';
+  const pending = !error && (loading || snapshot.loading || !snapshot.snapshotId);
+  const tabWindow = resolveInsightTabWindow(slice, snapshot);
+  const performanceWindow = !pending && !error && (!tabWindow?.range || tabWindow.range === snapshot.range)
+    ? tabWindow : null;
   const [refreshVersion, setRefreshVersion] = useState(0);
-  const performance = useInsightPerformance(snapshot.window, dimension, refreshVersion);
+  const performance = useInsightPerformance(performanceWindow, dimension, [snapshot.readVersion, refreshVersion]);
   const retryPerformance = useCallback(() => setRefreshVersion(version => version + 1), []);
 
   /**
@@ -59,11 +64,8 @@ function AgentPerfTab({ selectedDimension, selectedModelFilter, onDimensionChang
    *   只刷共享快照不会让本 Hook 重取切片 ⇒ 表格会停在旧数据上而页头已更新。
    */
   const refreshAll = useCallback(
-    () => {
-      retryPerformance();
-      return Promise.allSettled([snapshot.reload(), reload()]);
-    },
-    [retryPerformance, snapshot, reload]
+    () => Promise.allSettled([snapshot.reload(), reload()]),
+    [snapshot, reload]
   );
   useGlobalRefresh(refreshAll);
 
@@ -136,8 +138,7 @@ function AgentPerfTab({ selectedDimension, selectedModelFilter, onDimensionChang
     ...llmRows.map(row => row.scope.model),
     ...(!isAgent ? performance.rows.map(row => modelName(row.model)).filter(Boolean) : []),
   ])].sort(), [isAgent, llmRows, performance.rows]);
-  const pending = loading || snapshot.loading || !snapshot.snapshotId;
-  const showModelFilter = !isAgent && !pending && !error && !windowMismatch;
+  const showModelFilter = !isAgent && !pending && !error && (!windowMismatch || performanceWindow != null);
   const selectedModel = showModelFilter && models.includes(modelFilter) ? modelFilter : '';
   const selectedRows = selectedModel ? llmRows.filter((row) => row.scope.model === selectedModel) : llmRows;
   const visiblePerformance = selectedModel ? {
