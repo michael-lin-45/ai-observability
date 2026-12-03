@@ -184,6 +184,26 @@ test('加载中不得出现任何「已完成」结论，也不得把未取到�
   await waitSettled();
 });
 
+test.each([false, true])('维度请求失败后可单独重试（诊断开关 %s）', async diagnostics => {
+  setObsDisplayOptions({ showInsightDiagnostics: diagnostics });
+  mocks.performance.mockImplementation((_window, _dimension, version) => ({ rows: [], error: version === 0 }));
+  renderTab();
+  await waitSettled();
+
+  const warning = screen.getByTestId('perf-dimension-error');
+  expect(warning).toHaveTextContent('维度数据加载失败');
+  expect(within(warning.closest('section')).queryByText('所选时段暂无数据')).not.toBeInTheDocument();
+  expect(screen.getByTestId('perf-kpis')).toBeInTheDocument();
+  const overviewCalls = mocks.fetchInsightSnapshot.mock.calls.length;
+  const sliceCalls = mocks.fetchInsightTab.mock.calls.length;
+
+  fireEvent.click(within(warning).getByRole('button', { name: '重试加载维度数据' }));
+  expect(mocks.performance).toHaveBeenLastCalledWith(SNAP_WINDOW, 'agent', 1);
+  expect(screen.queryByTestId('perf-dimension-error')).not.toBeInTheDocument();
+  expect(mocks.fetchInsightSnapshot).toHaveBeenCalledTimes(overviewCalls);
+  expect(mocks.fetchInsightTab).toHaveBeenCalledTimes(sliceCalls);
+});
+
 test('切片与页头跨过窗口边界时，先推进共享快照让二者收敛，不误报不一致', async () => {
   const NEXT_ID = 'snap-2026-09-14.8-aiins-rules-2026-09-17.2-24h-1789633500';
   // 页头先进新窗，切片在同一窗 ⇒ 二者应收敛到同一 ID

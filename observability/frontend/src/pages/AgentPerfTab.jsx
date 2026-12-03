@@ -52,6 +52,7 @@ function AgentPerfTab({ selectedDimension, selectedModelFilter, onDimensionChang
   const isAgent = dimension === 'agent';
   const [refreshVersion, setRefreshVersion] = useState(0);
   const performance = useInsightPerformance(snapshot.window, dimension, refreshVersion);
+  const retryPerformance = useCallback(() => setRefreshVersion(version => version + 1), []);
 
   /**
    * ★ 必须两套一起刷（I-34）：同一个 5 分钟窗口内共享快照的 `snapshotId` 不变，
@@ -59,10 +60,10 @@ function AgentPerfTab({ selectedDimension, selectedModelFilter, onDimensionChang
    */
   const refreshAll = useCallback(
     () => {
-      setRefreshVersion((version) => version + 1);
+      retryPerformance();
       return Promise.allSettled([snapshot.reload(), reload()]);
     },
-    [snapshot, reload]
+    [retryPerformance, snapshot, reload]
   );
   useGlobalRefresh(refreshAll);
 
@@ -269,7 +270,15 @@ function AgentPerfTab({ selectedDimension, selectedModelFilter, onDimensionChang
               />
             )}
             <InsightPerformanceRanking rows={visiblePerformance.rows} dimension={dimension} />
-            {(!diagnostics || performance.rows.length > 0) &&
+            {performance.error ? <Alert
+              data-testid="perf-dimension-error"
+              type="warning"
+              showIcon
+              message={phrase('维度数据加载失败')}
+              action={<Button size="small" aria-label={phrase('重试加载维度数据')} onClick={retryPerformance}>
+                {phrase('重试')}
+              </Button>}
+            /> : (!diagnostics || performance.rows.length > 0) &&
               <InsightPerformanceTable response={visiblePerformance} dimension={dimension} />}
             {diagnostics && (
             <div className="ix-stack ix-stack--tight">
