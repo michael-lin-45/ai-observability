@@ -665,7 +665,8 @@ function SatTrendChart({ data, coverage }) {
       if (!point) return '';
       const date = point.axisValue ?? point.axisValueLabel;
       const sample = coverageByDate.get(date);
-      const lines = [date, phrase('满意率 {0}', [formatMetricValue(point.value, '%', '%')])];
+      const rate = Number.isFinite(point.value) ? `${formatShareLabel(point.value)}%` : '—';
+      const lines = [date, phrase('满意率 {0}', [rate])];
       if (sample?.rated != null) {
         lines.push(phrase('已评价 {0} / {1}', [formatMetricValue(sample.rated), formatMetricValue(sample.total)]));
       }

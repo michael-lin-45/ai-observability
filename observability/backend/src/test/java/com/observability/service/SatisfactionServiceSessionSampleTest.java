@@ -111,6 +111,28 @@ class SatisfactionServiceSessionSampleTest {
     }
 
     @Test
+    void dailyTrendKeepsSmallPositiveRatesSeparateFromZeroAndMissingRatings() {
+        String system = "mbank-demo";
+        Instant from = Instant.parse("2026-09-10T00:00:00Z");
+        var sessions = new ArrayList<Session>();
+        for (int index = 0; index < 2500; index++) {
+            sessions.add(Session.builder().sessionId("trend-" + index).systemKey(system)
+                    .startTime(from).satisfactionRating(index == 0 ? "satisfied" : "neutral").build());
+        }
+        sessions.add(Session.builder().sessionId("trend-zero").systemKey(system)
+                .startTime(from.plusSeconds(86400)).satisfactionRating("neutral").build());
+        when(sessionRepository.findScopedByTimeRange(any(), any(), any())).thenReturn(sessions);
+
+        var result = service.getSatisfaction(from, from.plusSeconds(172800),
+                new SystemQueryScope(system, Set.of(system)));
+
+        var days = rows(result, "trend");
+        assertThat(days.get(0)).containsEntry("satisfiedRate", 0.04).containsEntry("rated", 2500L);
+        assertThat(days.get(1)).containsEntry("satisfiedRate", 0.0).containsEntry("rated", 1L);
+        assertThat(days.get(2)).containsEntry("satisfiedRate", null).containsEntry("rated", 0L);
+    }
+
+    @Test
     void scopedLowScoresGroupReasonsAndExposeReplayIdentityOnlyWithPermission() {
         String system = "mbank-demo";
         Session scored = Session.builder().sessionId("synthetic-low").systemKey(system)

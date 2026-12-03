@@ -447,6 +447,8 @@ test('满意率趋势提示按日期显示已评与总样本，保留实测零�
       { date: '2026-09-12', satisfiedRate: 0, rated: 10, unrated: 0, total: 10 },
       { date: '2026-09-13', satisfiedRate: null, rated: 0, unrated: 10, total: 10 },
       { date: '2026-09-14', satisfiedRate: 60 },
+      { date: '2026-09-15', satisfiedRate: 0.04, rated: 2500, unrated: 0, total: 2500 },
+      { date: '2026-09-16', satisfiedRate: 0.002, rated: 50000, unrated: 0, total: 50000 },
     ],
   } });
   await waitFor(() => expect(lineOption()).toBeTruthy(), WAIT);
@@ -460,6 +462,8 @@ test('满意率趋势提示按日期显示已评与总样本，保留实测零�
     '2026-09-12\n满意率 0%\n已评价 10 / 10',
     '2026-09-13\n满意率 —\n已评价 0 / 10',
     '2026-09-14\n满意率 60%',
+    '2026-09-15\n满意率 0.04%\n已评价 2,500 / 2,500',
+    '2026-09-16\n满意率 <0.01%\n已评价 50,000 / 50,000',
   ]);
 });
 

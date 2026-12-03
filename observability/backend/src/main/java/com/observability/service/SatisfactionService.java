@@ -296,7 +296,7 @@ public class SatisfactionService {
 
             Map<String,Object> day=new LinkedHashMap<>();
             day.put("date",date.toString());
-            day.put("satisfiedRate",dayTotal>0?Math.round(daySat*1000.0/dayTotal)/10.0:null);
+            day.put("satisfiedRate", dayTotal > 0 ? daySat * 100.0 / dayTotal : null);
             day.put("rated",dayTotal);day.put("unrated",(long)daySessions.size()-dayTotal);
             day.put("total",(long)daySessions.size());day.put("sourceStatus",dayTotal==0?"NO_DATA":"FRESH");
             trend.add(day);
