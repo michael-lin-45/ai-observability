@@ -60,6 +60,10 @@ const AIInsightsPage = () => {
   }, [activeKey, historyKey]);
 
   const panelProps = {
+    accuracy: {
+      routeAgent: params.get('routeAgent') ?? '',
+      onRouteAgentChange: agent => setRouteParam('routeAgent', agent),
+    },
     external: {
       callType: params.get('callType'),
       onCallTypeChange: type => setRouteParam('callType', type === 'all' ? '' : type, 'callPage'),

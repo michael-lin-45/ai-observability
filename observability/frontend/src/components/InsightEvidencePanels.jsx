@@ -84,8 +84,9 @@ export function InsightTrafficEvidence({ rows }) {
 const DISTRIBUTION_LIMIT = 8;
 const routeAgentKey = row => JSON.stringify([row.system, row.agent]);
 
-export function InsightIntentEvidence({ rows, agentRows }) {
-  const [agentFilter, setAgentFilter] = useState('');
+export function InsightIntentEvidence({ rows, agentRows, routeAgent, onRouteAgentChange }) {
+  const [localAgent, setLocalAgent] = useState('');
+  const agentFilter = routeAgent ?? localAgent;
   if (!rows?.length) return null;
   const agents = new Map();
   let attributedTurns = 0;
@@ -136,7 +137,7 @@ export function InsightIntentEvidence({ rows, agentRows }) {
     <div className="ix-route-overview">
       <span>{phrase('共 {0} 类意图 · {1} 轮', [formatMetricValue(ranking.length), formatMetricValue(total)])}</span>
       {agents.size > 0 && <select className="ix-select" aria-label={phrase('执行智能体')} value={selected}
-        onChange={event => setAgentFilter(event.target.value)}>
+        onChange={event => (onRouteAgentChange ?? setLocalAgent)(event.target.value)}>
         <option value="">{phrase('全部智能体')}</option>
         {[...agents].sort((a, b) => a[1].localeCompare(b[1])).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select>}

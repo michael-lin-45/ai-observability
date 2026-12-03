@@ -45,7 +45,7 @@ import { phrase } from '../i18n/phrases';
  * ★ QLT-027（拒答率）与 BUS-003（转兜底率）**刻意不进本页**：设计 §5.1 把它们划归
  *   诊断 / 业务质量线索。把它们摆进准确率页会让读者以为「拒答率低 = 答得准」。
  */
-function AccuracyTab() {
+function AccuracyTab({ routeAgent, onRouteAgentChange } = {}) {
   useI18n();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const snapshot = useInsightSnapshot();
@@ -233,7 +233,8 @@ function AccuracyTab() {
           </Panel>}
           {!diagnostics && !pending && !error && !hasRealEvalSource &&
             <p className="ix-inline-status">{phrase('所选时段暂无已标注的准确率样本')}</p>}
-          <InsightIntentEvidence rows={slice?.observations?.routes} agentRows={slice?.observations?.agentRoutes} />
+          <InsightIntentEvidence rows={slice?.observations?.routes} agentRows={slice?.observations?.agentRoutes}
+            routeAgent={routeAgent} onRouteAgentChange={onRouteAgentChange} />
           <div className="ix-report-grid">
             <InsightTrend title="检索空结果占比" testId="insight-quality-trend"
               window={slice?.window} observations={slice?.observations?.trend} unit="%" labels={{ 'QLT-011': '检索空结果占比' }} />

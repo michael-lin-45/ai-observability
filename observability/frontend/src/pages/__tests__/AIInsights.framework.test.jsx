@@ -584,6 +584,35 @@ describe('AI Insights framework-agnostic behavior', () => {
     expect(ledger.queryByText('RAG-11')).not.toBeInTheDocument();
   });
 
+  test('准确率分析根据地址恢复智能体，并按当前选择统计路由意图', async () => {
+    const system = 'mbank-demo';
+    const agent = 'fixture-router';
+    const route = { system, intent: 'TRANSFER', turns: 7 };
+    mocks.fetchInsightSnapshot.mockResolvedValue(overviewPayload([system]));
+    mocks.fetchInsightTab.mockResolvedValue({
+      snapshotId: SNAP_ID,
+      tabKey: 'accuracy',
+      window: { range: '24h' },
+      appliedSystems: [system],
+      dataReadiness: { ruleDefined: 0 },
+      metrics: [],
+      observations: {
+        routes: [route],
+        agentRoutes: [{ ...route, agent, turns: 3 }, { ...route, agent: null, turns: 4 }],
+      },
+    });
+    const filter = JSON.stringify([system, agent]);
+    const params = new URLSearchParams({ tab: 'accuracy', routeAgent: filter });
+    renderViewerInsights(`/insight?${params}`);
+
+    const report = within(await screen.findByTestId('insight-intent-evidence'));
+    const selector = report.getByRole('combobox', { name: '执行智能体' });
+    expect(selector).toHaveValue(filter);
+    expect(report.getByText('共 1 类意图 · 3 轮')).toBeInTheDocument();
+    fireEvent.change(selector, { target: { value: '' } });
+    expect(report.getByText('共 1 类意图 · 7 轮')).toBeInTheDocument();
+  });
+
   test('AIInsightsPage maps legacy rag/agent tab deep-links without blanking', async () => {
     mocks.fetchInsightTab.mockResolvedValue({
       snapshotId: SNAP_ID,
