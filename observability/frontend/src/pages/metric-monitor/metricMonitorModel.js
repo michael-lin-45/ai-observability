@@ -9,6 +9,8 @@ const WAITING_STATES = new Set([
   'WAITING_EVALUATION',
   'WAITING_EXTERNAL',
 ]);
+// Each answer-feedback ratio point already covers the range up to its timestamp.
+const CUMULATIVE_FEEDBACK_RATIOS = new Set(['QLT-023', 'QLT-031']);
 
 export function normalizeCatalogPayload(payload) {
   if (Array.isArray(payload)) {
@@ -328,8 +330,8 @@ function isSplitSystemRatio(entry, result) {
  * sample. Sum metrics are range totals; distinct counts use the latest
  * cumulative period sample; Max/Min/Avg metrics use the named range
  * aggregation; timers use a weighted mean and retain the latest percentile
- * fields; ratios use denominator-weighted values when the source provides the
- * denominator, otherwise the latest point. A non-counter with multiple tag
+ * fields; bucket ratios use denominator-weighted values when the source provides
+ * the denominator. Cumulative feedback ratios use the final point. A non-counter with multiple tag
  * series is deliberately left unresolved so a dashboard never picks one
  * dimension and presents it as an overall value.
  */
@@ -382,7 +384,8 @@ export function reduceMetricResult(entry, result) {
   } else if (kind === 'AVG') {
     value = rawPoints.reduce((total, point) => total + pointValue(point), 0) / rawPoints.length;
   } else {
-    value = entry?.semanticType === 'RATIO'
+    const bucketRatio = entry?.semanticType === 'RATIO' && !CUMULATIVE_FEEDBACK_RATIOS.has(entry.metricId);
+    value = bucketRatio
       ? (weightedRatio(rawPoints) ?? pointValue(latest))
       : pointValue(latest);
     p50 = finiteMetricNumber(latest.p50);

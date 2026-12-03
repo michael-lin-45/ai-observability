@@ -50,6 +50,22 @@ test('buildSamples does not require realtime and skips empty batch', () => {
   expect(samples['COCKPIT.BUSINESS_COMPLETION']).toBeUndefined();
 });
 
+test('dashboard feedback ratios and disjoint session buckets keep their own range semantics', () => {
+  const samples = buildSamples({
+    'QLT-031': { status: 'FRESH', source: 'answer-feedback', points: [
+      { timestamp: '2026-12-03T13:05:00Z', value: 1, count: 1 },
+      { timestamp: '2026-12-03T13:10:00Z', value: 0.5, count: 2 },
+    ] },
+    'BUS-021': { status: 'FRESH', source: 'session-csat', points: [
+      { timestamp: '2026-12-03T13:05:00Z', value: 1, count: 1 },
+      { timestamp: '2026-12-03T13:10:00Z', value: 0.25, count: 4 },
+    ] },
+  }, null, ['QLT-031', 'BUS-021'].map(metricId => ({ metricId, instrument: 'DERIVED', semanticType: 'RATIO' })));
+
+  expect(samples['QLT-031'].value).toBe(0.5);
+  expect(samples['BUS-021'].value).toBe(0.4);
+});
+
 test('maps the business completion cockpit alias to BUS-020 and preserves external wait state', () => {
   const samples = buildSamples({
     'BUS-020': { status: 'WAITING_EXTERNAL', points: [] },

@@ -33,7 +33,13 @@ test('builds exact governed query ranges', () => {
     to: '2026-08-30T03:00:00.000Z',
     step: '5m',
   });
-  expect(() => rangeToQuery('7d', NOW)).toThrow(/range/i);
+  expect(rangeToQuery('7d', NOW)).toEqual({
+    from: '2026-08-23T03:00:00.000Z',
+    to: '2026-08-30T03:00:00.000Z',
+    step: '5m',
+    displayWindow: 'DEMO_7D',
+  });
+  expect(() => rangeToQuery('14d', NOW)).toThrow(/range/i);
 });
 
 test('aligns a moving clock to the five-minute query bucket for cache reuse', () => {
@@ -73,6 +79,21 @@ test('reduces selected-range counter points instead of using the last 5m bucket'
     },
   );
   expect(sample).toMatchObject({ value: 12, status: 'FRESH' });
+});
+
+test.each(['QLT-023', 'QLT-031'])('uses the final cumulative feedback ratio for %s', (metricId) => {
+  const entry = { metricId, instrument: 'DERIVED', semanticType: 'RATIO', displayUnit: '%' };
+  const result = {
+    status: 'FRESH',
+    source: 'answer-feedback',
+    points: [
+      { timestamp: '2026-12-03T13:05:00Z', value: 1, count: 1 },
+      { timestamp: '2026-12-03T13:10:00Z', value: 0.5, count: 2 },
+    ],
+  };
+
+  expect(reduceMetricResult(entry, result)).toMatchObject({ value: 0.5, status: 'FRESH' });
+  expect(toMetricView(entry, result)).toMatchObject({ current: 50, points: [{ value: 100 }, { value: 50 }] });
 });
 
 test('does not sum distinct-count samples across the selected range', () => {
