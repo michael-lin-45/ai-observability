@@ -229,6 +229,25 @@ test('RAG 调用依据已归属的执行记录，调用层说明保留未知结�
   }
 });
 
+test.each([false, true])('独立区分调用明细未取到与查到零条（已取到 %s）', async receivedCalls => {
+  setObsDisplayOptions({ showInsightDiagnostics: false });
+  const slice = externalSlice();
+  renderExternal(undefined, { ...slice, observations: {
+    rag: [{ metricId: 'RUN-006', system: 'bank', p95: 100, at: slice.window.to }],
+    ...(receivedCalls && { calls: [] }),
+  } });
+  await waitSettled('external-tab');
+  expect(screen.getByTestId('external-rag-observations')).toHaveTextContent('100 ms');
+
+  if (receivedCalls) {
+    expect(within(screen.getByTestId('insight-call-ledger')).getByText('已记录调用 0 次')).toBeInTheDocument();
+    expect(screen.queryByText('暂未取得调用明细。')).not.toBeInTheDocument();
+  } else {
+    expect(screen.getByText('暂未取得调用明细。')).toBeInTheDocument();
+    expect(screen.queryByTestId('insight-call-ledger')).not.toBeInTheDocument();
+  }
+});
+
 test('P2-7 彻底不再请求 /invocations（seed 台账整条路径移除）', async () => {
   renderExternal();
   await waitSettled('external-tab');

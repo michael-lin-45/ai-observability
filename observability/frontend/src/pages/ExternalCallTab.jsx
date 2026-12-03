@@ -6,6 +6,7 @@ import { useInsightSnapshot } from '../context/InsightSnapshotContext';
 import { useAuth } from '../security/AuthContext';
 import { InsightCallLedger, InsightTrend } from '../components/InsightDataPanels';
 import InsightRagPanel, { ragScopeLabel } from '../components/InsightRagPanel';
+import { Panel } from '../components/insightPresentation';
 import useInsightTabSlice from '../hooks/useInsightTabSlice';
 import useInsightCatalogRows from '../hooks/useInsightCatalogRows';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
@@ -111,6 +112,7 @@ function ExternalCallTab({ callType, onCallTypeChange, callPage, onCallPageChang
 
   const displayedKpis = diagnostics ? kpis : kpis.filter((kpi) => kpi.metricId !== 'QLT-011' && kpi.row?.hasValue);
   const pending = loading || snapshot.loading || !snapshot.snapshotId;
+  const calls = slice?.observations?.calls;
   const verdict = pending ? 'pending' : ruleDefined > 0 ? 'auto' : 'none';
   const kpisWithValues = displayedKpis.map(({ row }) => row).filter(row => row?.hasValue);
   const allStale = !pending && kpisWithValues.length > 0
@@ -207,10 +209,14 @@ function ExternalCallTab({ callType, onCallTypeChange, callPage, onCallPageChang
             ))}
           </div>}
 
-          <InsightCallLedger rows={slice?.observations?.calls} callType={callType} onCallTypeChange={onCallTypeChange}
+          <InsightCallLedger rows={calls} callType={callType} onCallTypeChange={onCallTypeChange}
             callPage={callPage} onCallPageChange={onCallPageChange}
             onOpenFailure={onOpenFailure} onCallsReady={onCallsReady}
             failureTraces={hasPermission('OBS_TRACE_READ') ? slice?.observations?.failureTraces : undefined} />
+          {!pending && !error && !windowMismatch && !Array.isArray(calls) &&
+            <Panel title="调用明细">
+              <p className="ix-chart-note">{phrase('暂未取得调用明细。')}</p>
+            </Panel>}
           {/* ── ③ 分来源明细：外部服务 / RAG 链路 / 检索质量各自成组 ── */}
           {groups.filter(group => diagnostics || (group.key === 'service' && group.rows.some(row => row.hasValue))).map((group) => (
             <details key={group.key} className="ix-card ix-detail-disclosure" open={diagnostics || undefined}>
@@ -227,16 +233,13 @@ function ExternalCallTab({ callType, onCallTypeChange, callPage, onCallPageChang
             </details>
           ))}
 
-          <InsightRagPanel observations={slice?.observations?.rag} calls={slice?.observations?.calls} />
+          <InsightRagPanel observations={slice?.observations?.rag} calls={calls} />
           <div className="ix-report-grid">
             <InsightTrend title="RAG 时延趋势" window={slice?.window} observations={slice?.observations?.trend} unit=" ms" scopeLabel={ragScopeLabel}
               labels={{ 'RUN-006': '向量检索 P95', 'RUN-007': '结果重排 P95', 'RUN-008': '检索链路 P95' }} />
             <InsightTrend title="检索空结果趋势" window={slice?.window} observations={slice?.observations?.trend} unit="%"
               labels={{ 'QLT-011': '检索空结果占比' }} />
           </div>
-          {!diagnostics && !pending && !error && !Array.isArray(slice?.observations?.calls) && !slice?.observations?.rag?.length
-            && !groups.some(group => group.rows.some(row => row.hasValue)) && <div className="ix-muted-empty">{phrase('所选时段暂无调用数据')}</div>}
-
           {/* ── ④ 调用级排名：缺受治理源 ⇒ 显式等待，且**不再**用 seed 台账充数 ── */}
           <div className="ix-stack ix-stack--tight">
             <InsightWaitingCard
