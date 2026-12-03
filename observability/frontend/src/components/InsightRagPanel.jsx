@@ -1,5 +1,6 @@
 import React from 'react';
 import Table from 'antd/es/table';
+import { toIntentLabel } from '../services/confusionStats';
 import { formatMetricValue } from '../services/insightAdapters';
 import { formatBeijingTime } from '../utils/time';
 import { localizeColumns, phrase } from '../i18n/phrases';
@@ -15,10 +16,13 @@ const STAGES = [
 export function ragScopeLabel(scope) {
   if (!scope) return '';
   return [
+    scope.knowledge_base && phrase('知识库 {0}', [scope.knowledge_base]),
     scope.index && phrase('索引 {0}', [scope.index]),
     scope.rerank_model && phrase('重排模型 {0}', [scope.rerank_model]),
     scope.vector_store && phrase('向量库 {0}', [scope.vector_store]),
     scope.query_type && phrase('查询类型 {0}', [scope.query_type]),
+    scope.intent && phrase('业务意图 {0}', [phrase(toIntentLabel(scope.intent))]),
+    scope.modality && phrase('内容类型 {0}', [scope.modality]),
     scope.candidate_count != null && phrase('候选 {0} 条', [scope.candidate_count]),
     scope.top_k != null && phrase('取前 {0} 条', [scope.top_k]),
   ].filter(Boolean).join(' · ');

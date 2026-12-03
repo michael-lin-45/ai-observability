@@ -393,6 +393,22 @@ describe('AI Insights framework-agnostic behavior', () => {
     expect(valueCell('ratio')).toHaveTextContent(/^0%$/);
   });
 
+  test('RAG 空结果占比按知识库区分同系统同查询类型的明细', () => {
+    const observation = { metricId: 'QLT-011', system: 'bank', at: '2026-10-03T05:05:00Z' };
+    const scope = { query_type: 'hybrid', intent: 'TRANSFER', modality: 'text' };
+    render(<InsightRagPanel observations={[
+      { ...observation, scope: { ...scope, knowledge_base: 'products' }, value: 0 },
+      { ...observation, scope: { ...scope, knowledge_base: 'services' }, value: 0.25 },
+    ]} />);
+    const products = screen.getByRole('row', { name: /知识库 products/ });
+    expect(products).toHaveTextContent('查询类型 hybrid');
+    expect(products).toHaveTextContent('业务意图');
+    expect(products).toHaveTextContent('内容类型 text');
+    expect(within(products).getByText('0%', { exact: true })).toBeVisible();
+    const services = screen.getByRole('row', { name: /知识库 services/ });
+    expect(within(services).getByText('25%', { exact: true })).toBeVisible();
+  });
+
   test.each([
     ['RUN-006', 'index', '索引', ['scope-a', 'scope-b'], {}, ''],
     ['RUN-007', 'rerank_model', '重排模型', ['scope-a', 'scope-b'], {}, ''],
