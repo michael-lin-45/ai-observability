@@ -219,22 +219,28 @@ public final class BusinessEventFunnelQuery {
 
     private static List<MetricPoint> resultCardClickRate(
             Instant timestamp, List<BusinessEvent> inWindow) {
-        Set<CardExposure> impressions = inWindow.stream()
-                .filter(event -> "mbank_result_card_impression".equals(event.getEventType()))
-                .map(BusinessEventFunnelQuery::cardExposureIdentity)
-                .filter(identity -> identity != null)
-                .collect(Collectors.toCollection(LinkedHashSet::new));
+        Map<CardExposure, Instant> impressions = new LinkedHashMap<>();
+        for (BusinessEvent event : inWindow) {
+            if (!"mbank_result_card_impression".equals(event.getEventType())) continue;
+            CardExposure identity = cardExposureIdentity(event);
+            if (identity != null) {
+                impressions.merge(identity, event.getCreatedAt(),
+                        (earliest, observed) -> earliest.isAfter(observed) ? observed : earliest);
+            }
+        }
         if (impressions.isEmpty()) {
             return List.of();
         }
-        long clickedExposures = inWindow.stream()
-                .filter(event -> "mbank_result_card_click".equals(event.getEventType()))
-                .map(BusinessEventFunnelQuery::cardExposureIdentity)
-                .filter(identity -> identity != null)
-                .filter(impressions::contains)
-                .collect(Collectors.toCollection(LinkedHashSet::new))
-                .size();
-        return ratio(timestamp, clickedExposures, impressions.size());
+        Set<CardExposure> clickedExposures = new LinkedHashSet<>();
+        for (BusinessEvent event : inWindow) {
+            if (!"mbank_result_card_click".equals(event.getEventType())) continue;
+            CardExposure identity = cardExposureIdentity(event);
+            Instant shownAt = impressions.get(identity);
+            if (shownAt != null && event.getCreatedAt().isAfter(shownAt)) {
+                clickedExposures.add(identity);
+            }
+        }
+        return ratio(timestamp, clickedExposures.size(), impressions.size());
     }
 
     private static List<MetricPoint> businessStartUserCount(

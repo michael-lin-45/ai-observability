@@ -446,6 +446,7 @@ class BusinessEventFunnelQueryTest {
     void searchResultClickRateMatchesAndDeduplicatesAcrossBuckets() {
         Instant from = T0.minus(Duration.ofMinutes(10));
         List<BusinessEvent> events = List.of(
+                cardEvent("mbank_result_card_impression", 0, from.plusSeconds(390)),
                 cardEvent("mbank_result_card_impression", 0, from.plusSeconds(240)),
                 cardEvent("mbank_result_card_impression", 0, from.plusSeconds(241)),
                 cardEvent("mbank_result_card_impression", 1, from.plusSeconds(242)),
@@ -460,6 +461,26 @@ class BusinessEventFunnelQueryTest {
         assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
         assertThat(result.points()).extracting(MetricPoint::value).containsExactly(0.0, 0.5);
         assertThat(result.points()).extracting(MetricPoint::count).containsOnlyNulls();
+    }
+
+    @Test
+    void searchResultClickRateRequiresAStrictlyEarlierEligibleExposure() {
+        Instant from = T0.minus(Duration.ofMinutes(10));
+        BusinessEvent ineligibleExposure = cardEvent("mbank_result_card_impression", 0, from.plusSeconds(60));
+        ineligibleExposure.setCardType("balance");
+        List<BusinessEvent> events = List.of(
+                cardEvent("mbank_result_card_impression", 0, from.plusSeconds(360)),
+                ineligibleExposure,
+                cardEvent("mbank_result_card_click", 0, from.plusSeconds(240)),
+                cardEvent("mbank_result_card_impression", 1, from.plusSeconds(370)),
+                cardEvent("mbank_result_card_click", 1, from.plusSeconds(370)));
+
+        MetricQueryResult result = BusinessEventFunnelQuery.evaluate(
+                queryWindow("BUS-017", "ai.agent.search.result.card.click.rate", from, T0),
+                events, T0, Duration.ofMinutes(10));
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(result.points()).extracting(MetricPoint::value).containsExactly(0.0);
     }
 
     @Test
