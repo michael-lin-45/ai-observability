@@ -112,7 +112,9 @@ function ExternalCallTab({ callType, onCallTypeChange, onOpenFailure, onCallsRea
   const displayedKpis = diagnostics ? kpis : kpis.filter((kpi) => kpi.metricId !== 'QLT-011' && kpi.row?.hasValue);
   const pending = loading || snapshot.loading || !snapshot.snapshotId;
   const verdict = pending ? 'pending' : ruleDefined > 0 ? 'auto' : 'none';
-  const allStale = !pending && ruleMetrics.length > 0 && readiness.stale === ruleMetrics.length;
+  const kpisWithValues = displayedKpis.map(({ row }) => row).filter(row => row?.hasValue);
+  const allStale = !pending && kpisWithValues.length > 0
+    && kpisWithValues.every(row => row.queryStatus === 'STALE');
 
   /** 缺源责任方来自目录真实状态，不写死。 */
   const rankingGap = useMemo(() => {
@@ -166,16 +168,6 @@ function ExternalCallTab({ callType, onCallTypeChange, onOpenFailure, onCallsRea
         />
       )}
 
-      {allStale && !error && (
-        <Alert
-          data-testid="external-stale-banner"
-          type="warning"
-          showIcon
-          message={phrase(diagnostics ? '本窗全部外部调用指标均已超出新鲜度 SLA，仅作历史参考' : '该时段仅有历史数据')}
-          description={diagnostics ? phrase('下列数字不是当前时刻的调用情况，不得据此判定外部依赖健康。') : undefined}
-        />
-      )}
-
       {/* ── ① 本窗口径 ── */}
       <InsightSliceReadiness
         testIdPrefix="external"
@@ -197,6 +189,13 @@ function ExternalCallTab({ callType, onCallTypeChange, onOpenFailure, onCallsRea
         <div className="ix-stack">
           {/* ── ② 关键量：逐项标量纲，不拼同一分母 ── */}
           {displayedKpis.length > 0 && <div data-testid="external-kpis" className="ix-kpis ix-kpis--compact">
+            {allStale && !error && <Alert
+              data-testid="external-stale-banner"
+              type="warning"
+              showIcon
+              message={phrase('调用概览指标仅有历史观测')}
+              style={{ gridColumn: '1 / -1' }}
+            />}
             {displayedKpis.map((kpi) => (
               <InsightSliceKpiCard
                 key={kpi.metricId}

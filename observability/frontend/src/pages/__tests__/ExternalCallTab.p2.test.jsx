@@ -166,11 +166,11 @@ function coverageWithRankingGap() {
   ];
 }
 
-function renderExternal(coverage = coverageWithRankingGap()) {
+function renderExternal(coverage = coverageWithRankingGap(), slice = externalSlice(SNAP_ID)) {
   const overview = overviewPayload(SNAP_ID);
   overview.coverage = coverage;
   mocks.fetchInsightSnapshot.mockResolvedValue(overview);
-  mocks.fetchInsightTab.mockResolvedValue(externalSlice(SNAP_ID));
+  mocks.fetchInsightTab.mockResolvedValue(slice);
   return render(
     <InsightSnapshotProvider range="24h">
       <ExternalCallTab />
@@ -255,6 +255,28 @@ test('P2-7 分来源呈现：外部服务 / RAG 链路 / 检索质量三组各�
   expect(screen.getByTestId('external-group-service').getAttribute('data-row-count')).toBe('3');
   expect(screen.getByTestId('external-group-rag').getAttribute('data-row-count')).toBe('3');
   expect(screen.getByTestId('external-group-retrieval').getAttribute('data-row-count')).toBe('1');
+});
+
+test.each([false, true])('历史提示只跟随调用概览指标（含当窗指标 %s）', async hasFreshMetric => {
+  setObsDisplayOptions({ showInsightDiagnostics: false });
+  const slice = externalSlice();
+  const metrics = [metricRow({ metricId: 'REL-016', value: 8,
+    queryStatus: 'STALE', ruleStatus: 'STALE_REFERENCE_ONLY' })];
+  if (hasFreshMetric) metrics.push(metricRow({ metricId: 'REL-005', value: 0,
+    queryStatus: 'FRESH', ruleStatus: 'SCANNED_UNDEFINED', ruleId: null, unit: '1', displayUnit: '%' }));
+  renderExternal(undefined, { ...slice, metrics, observations: { calls: [
+    { system: 'bank', kind: 'RAG', name: 'rag:retrieve', calls: 3, succeeded: 3, failed: 0, outcomes: 3 },
+  ] } });
+  await waitSettled('external-tab');
+
+  expect(within(screen.getByTestId('insight-call-ledger')).getByText('已记录调用 3 次')).toBeVisible();
+  if (hasFreshMetric) {
+    expect(screen.getByTestId('external-kpi-REL-005')).toHaveAttribute('data-state', 'FRESH');
+    expect(screen.queryByTestId('external-stale-banner')).not.toBeInTheDocument();
+  } else {
+    const banner = within(screen.getByTestId('external-kpis')).getByTestId('external-stale-banner');
+    expect(banner).toHaveTextContent('调用概览指标仅有历史观测');
+  }
 });
 
 test('P2-7 四张 KPI 逐项标量纲，请求量与错误率不得共用同一分母', async () => {

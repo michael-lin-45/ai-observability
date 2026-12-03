@@ -270,6 +270,7 @@ const EN = {
   '查看指标': 'View metric',
   '环节指标的历史观测仅供参考': 'Historical observations for stage metrics are for reference only',
   '检索与反馈指标仅有历史观测': 'Only historical retrieval and feedback metrics are available',
+  '调用概览指标仅有历史观测': 'Only historical metrics are available for this call summary',
   '时间范围': 'Time range',
   '所选时段模型用量': 'Model usage in selected period',
   '合计 Token': 'Total tokens',
