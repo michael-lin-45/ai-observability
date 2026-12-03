@@ -359,6 +359,7 @@ export function InsightWealthPurchaseFunnel({ counts, diagnostics }) {
   });
   const settlement = { key: 'settlement', name: '实际成交', count: null, conversion: null,
     reference: 'Agent业务办结率', metricId: 'BUS-020' };
+  const detailsTitle = phrase('理财购买明细');
   const columns = [
     funnelStageColumn(selectedStage, selectStage),
     { ...numeric('关联曝光数', 'count'), render: value => value == null
@@ -381,8 +382,9 @@ export function InsightWealthPurchaseFunnel({ counts, diagnostics }) {
       </Panel>
       <StageDropChart rows={rows} selectedStage={selectedStage} selectStage={selectStage} title="未进入下一阶段" />
     </div>
-    <Panel title="漏斗明细">
-      <Table {...dataTableProps([...rows, settlement], 'key')} columns={localizeColumns(columns)} scroll={{ x: 525 }}
+    <Panel title={detailsTitle}>
+      <Table {...dataTableProps([...rows, settlement], 'key')} aria-label={detailsTitle}
+        columns={localizeColumns(columns)} scroll={{ x: 525 }}
         rowClassName={row => row.key === selectedStage ? 'ix-funnel-row--selected' : ''} />
       <p className="ix-chart-note">{phrase('按同一批理财产品曝光统计')}</p>
     </Panel>
@@ -400,6 +402,7 @@ export function InsightSessionCohort({ cohort }) {
     const prev = totals[index - 1]?.count;
     return { ...stage, rate: stage.count / base, drop: prev > 0 ? (prev - stage.count) / prev : null };
   });
+  const detailsTitle = phrase('会话进展明细');
   const columns = [
     funnelStageColumn(selectedStage, setSelectedStage), numeric('会话数', 'count'),
     { title: '占进入会话', dataIndex: 'rate', align: 'right', render: value => formatMetricValue(value, undefined, '%') },
@@ -413,8 +416,9 @@ export function InsightSessionCohort({ cohort }) {
       </Panel>
       <StageDropChart rows={rows} selectedStage={selectedStage} selectStage={setSelectedStage} title="较上阶段减少" />
     </div>
-    <Panel title="漏斗明细">
-      <Table {...dataTableProps(rows, 'key')} columns={localizeColumns(columns)} scroll={{ x: 390 }}
+    <Panel title={detailsTitle}>
+      <Table {...dataTableProps(rows, 'key')} aria-label={detailsTitle}
+        columns={localizeColumns(columns)} scroll={{ x: 390 }}
         rowClassName={row => row.key === selectedStage ? 'ix-funnel-row--selected' : ''} />
     </Panel>
   </div>;

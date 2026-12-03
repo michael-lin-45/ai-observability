@@ -155,6 +155,9 @@ test('真实会话分布和已校验回执始终可见，诊断开关只增减�
   await waitSettled('funnel-tab');
 
   const profile = within(screen.getByTestId('insight-incomplete-replies'));
+  const cohort = within(screen.getByTestId('insight-session-cohort'));
+  const sessionDetails = within(cohort.getByRole('table', { name: '会话进展明细' }));
+  expect(sessionDetails.getByRole('row', { name: /进入会话.*4/ })).toBeInTheDocument();
   expect(profile.getByText(/75%/)).toBeInTheDocument();
   expect(profile.getByLabelText('等待用户补充')).toHaveAttribute('value', '3');
   expect(within(screen.getByTestId('insight-demo-receipts')).getByText('查询回执')).toBeInTheDocument();
@@ -195,8 +198,9 @@ test('理财购买单独显示可信阶段、转化率和实际成交来源状�
   });
   await waitSettled('funnel-tab');
   const purchase = within(screen.getByTestId('insight-wealth-purchase'));
-  expect(purchase.getByRole('row', { name: /点击购买.*2.*50%.*搜索结果卡片点击率/ })).toBeInTheDocument();
-  expect(purchase.getByRole('row', { name: /模拟订单受理.*1.*50%/ })).toBeInTheDocument();
+  const purchaseDetails = within(purchase.getByRole('table', { name: '理财购买明细' }));
+  expect(purchaseDetails.getByRole('row', { name: /点击购买.*2.*50%.*搜索结果卡片点击率/ })).toBeInTheDocument();
+  expect(purchaseDetails.getByRole('row', { name: /模拟订单受理.*1.*50%/ })).toBeInTheDocument();
   expect(purchase.getByTestId('insight-stage-drop-chart')).toHaveAccessibleName(
     '未进入下一阶段 · 点击购买，50%（2/4） · 进入购买流程，0%（0/2） · 模拟订单受理，50%（1/2）');
   const purchaseOption = mocks.captureChartOption.mock.calls.map(([option]) => option)
@@ -210,7 +214,7 @@ test('理财购买单独显示可信阶段、转化率和实际成交来源状�
   expect(purchaseChart.data.at(-1)).toMatchObject({
     value: 1, itemStyle: { height: 0, opacity: 0 }, tooltip: { show: false },
   });
-  expect(purchase.getByRole('row', { name: /实际成交.*等待交易系统回传/ })).toBeInTheDocument();
+  expect(purchaseDetails.getByRole('row', { name: /实际成交.*等待交易系统回传/ })).toBeInTheDocument();
   const chart = purchase.getByTestId('insight-purchase-funnel-chart');
   expect(within(chart.closest('section')).getByText('等待交易系统回传')).toBeInTheDocument();
   expect(purchaseOption.media[0].option.series[0].label.show).toBe(false);

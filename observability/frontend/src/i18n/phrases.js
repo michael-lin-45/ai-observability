@@ -36,6 +36,8 @@ const EN = {
   '最近7天（DEMO）': 'Last 7 days (DEMO)',
   '请选择一个已授权系统': 'Select one authorized system',
   'AI 业务可观测总览': 'AI observability overview',
+  '理财购买明细': 'Wealth purchase details',
+  '会话进展明细': 'Session progress details',
   '可用': 'Available',
   '等待外部系统': 'Waiting for external system',
   '等待数据源': 'Waiting for data source',
