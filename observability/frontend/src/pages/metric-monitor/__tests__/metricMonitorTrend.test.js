@@ -18,6 +18,26 @@ test('one retained STALE bucket has no independent trend baseline', () => {
 });
 
 test.each([
+  ['percentage calculation', [0.1, 1e306]],
+  ['bucket rounding', [1, 1e308]],
+])('overflow in %s leaves finite buckets and FRESH data intact', (_label, values) => {
+  const result = structuredClone(retained.data['RUN-005']);
+  result.status = 'FRESH';
+  result.points = values.map((value, index) => ({
+    ...result.points[0], timestamp: new Date(Date.UTC(2026, 10, 7, 6, index * 5)).toISOString(),
+    value, count: 1, sum: value,
+  }));
+
+  const view = toMetricView(entry, result);
+
+  expect(view.points.map(point => point.value)).toEqual(values);
+  expect(Number.isFinite(view.current)).toBe(true);
+  expect(view.classification.dataState).toBe('FRESH');
+  expect(view.deltaPct).toBeNull();
+  expect(formatDeltaSemantic(view.deltaPct, view.direction).text).toBe('无前值');
+});
+
+test.each([
   ['one zero', [0], null],
   ['two genuine equal buckets', [2, 2], 0],
   ['a genuine fall to zero', [2, 0], -100],

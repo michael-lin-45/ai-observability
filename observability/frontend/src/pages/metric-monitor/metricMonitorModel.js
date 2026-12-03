@@ -146,7 +146,8 @@ export function roundChartNumber(value, digits = 2) {
   if (numeric === null) return null;
   const places = Math.min(2, Math.max(0, Number.isFinite(Number(digits)) ? Number(digits) : 2));
   const factor = 10 ** places;
-  return Math.round(numeric * factor) / factor;
+  const scaled = numeric * factor;
+  return Number.isFinite(scaled) ? Math.round(scaled) / factor : numeric;
 }
 
 export function formatChartNumber(value, digits = 2) {
@@ -457,7 +458,7 @@ export function toMetricView(entry, result) {
   //   对求和型指标环比必然虚高数十倍。改为**桶间同口径**（末桶 vs 首个非零桶），
   //   与 dashboardSpark 的「末桶 vs 首桶」口径一致；页面上该项语义是「窗内趋势」。
   const deltaPct = latestBucketValue !== null && first
-    ? ((latestBucketValue - first.value) / Math.abs(first.value)) * 100
+    ? finiteMetricNumber(((latestBucketValue - first.value) / Math.abs(first.value)) * 100)
     : null;
   const observed = classifyMetric(entry, viewResult);
   const classification = requiresDimensionSelection
