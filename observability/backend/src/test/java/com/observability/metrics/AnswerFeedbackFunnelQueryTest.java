@@ -89,6 +89,42 @@ class AnswerFeedbackFunnelQueryTest {
     }
 
     @Test
+    void likeShareDoesNotReturnAnEarlierRatioWhenNoFinalVotesRemain() {
+        var query = queryWindow("QLT-031", T0.minusSeconds(600), T0);
+        var shown = answer("s", "a", "u", T0.minusSeconds(590));
+        var earlierLike = feedback("s", "a", "u", "satisfied", T0.minusSeconds(580));
+        var finalNeutral = feedback("s", "a", "u", "neutral", T0.minusSeconds(20));
+
+        var result = AnswerFeedbackFunnelQuery.evaluate(query, List.of(shown), List.of(earlierLike, finalNeutral),
+                T0, Duration.ofMinutes(10));
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.NO_DATA);
+        assertThat(result.points()).isEmpty();
+    }
+
+    @Test
+    void likeShareFreshnessTracksAnUpdatedNeutralRatingThatCanRemoveAVote() {
+        var query = queryWindow("QLT-031", T0.minusSeconds(1800), T0);
+        var shown = List.of(answer("s", "like", "u", T0.minusSeconds(1700)),
+                answer("s", "changed", "u", T0.minusSeconds(1600)),
+                answer("s", "initial-neutral", "u", T0.minusSeconds(15)));
+        var oldLike = feedback("s", "like", "u", "satisfied", T0.minusSeconds(1500));
+        var changed = feedback("s", "changed", "u", "neutral", T0.minusSeconds(1400));
+        changed.setUpdatedAt(T0.minusSeconds(30));
+        var initialNeutral = feedback("s", "initial-neutral", "u", "neutral", T0.minusSeconds(10));
+
+        var result = AnswerFeedbackFunnelQuery.evaluate(query, shown, List.of(oldLike, changed, initialNeutral),
+                T0, Duration.ofMinutes(10));
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(result.sourceUpdatedAt()).isEqualTo(T0.minusSeconds(30));
+        assertThat(result.points()).last().satisfies(point -> {
+            assertThat(point.value()).isEqualTo(1.0);
+            assertThat(point.count()).isEqualTo(1.0);
+        });
+    }
+
+    @Test
     void coverageUsesTheWholeSelectedPeriodWhenLatestBucketHasNoFeedback() {
         List<AnswerPresented> answers = List.of(
                 answer("s-1", "a-1", "user-hash", T0.minus(Duration.ofMinutes(14))),

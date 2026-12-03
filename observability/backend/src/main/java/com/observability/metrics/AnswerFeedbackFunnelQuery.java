@@ -50,7 +50,8 @@ public final class AnswerFeedbackFunnelQuery {
         List<AnswerFeedback> safeFeedback = feedback == null ? List.of() : List.copyOf(feedback);
         Duration window = parseWindow(query.window());
         List<Instant> times = evaluationTimes(query.from(), query.to(), window);
-        boolean selectedPeriod = "QLT-023".equals(query.metricId()) || LIKE_SHARE.equals(query.metricId());
+        boolean likeShare = LIKE_SHARE.equals(query.metricId());
+        boolean selectedPeriod = "QLT-023".equals(query.metricId()) || likeShare;
         List<ObservedPoint> observed = new ArrayList<>();
         Instant bucketStart = query.from();
         for (Instant evaluationTime : times) {
@@ -60,6 +61,10 @@ public final class AnswerFeedbackFunnelQuery {
             ObservedPoint point = pointAt(query.metricId(), safeAnswers, safeFeedback,
                     answerStart, evaluationTime, feedbackEnd);
             bucketStart = evaluationTime;
+            // An earlier valid ratio cannot stand in for a window with no final likes or dislikes.
+            if (likeShare && point == null && evaluationTime.equals(query.to())) {
+                return MetricQueryResult.noData(query, "answer-feedback");
+            }
             if (point != null && point.point().value() != null
                     && Double.isFinite(point.point().value())) {
                 observed.add(point);
@@ -170,11 +175,18 @@ public final class AnswerFeedbackFunnelQuery {
         }
         Instant updatedAt = LIKE_SHARE.equals(metricId)
                 ? latestSourceTimestamp(List.of(), feedbackByAnswer.values().stream()
-                    .filter(vote -> !"neutral".equals(normalizeRating(vote.getRating()))).toList())
+                    .filter(AnswerFeedbackFunnelQuery::observesLikeShare).toList())
                 : latestSourceTimestamp(eligibleAnswers.values(), latestFeedback.values());
         return new ObservedPoint(
                 new MetricPoint(evaluationTime, value, count, sum, null, null, null, Map.of()),
                 updatedAt);
+    }
+
+    private static boolean observesLikeShare(AnswerFeedback feedback) {
+        // An initial neutral does not enter the ratio. A newer neutral update can remove a vote.
+        return !"neutral".equals(normalizeRating(feedback.getRating()))
+                || (feedback.getCreatedAt() != null && feedback.getUpdatedAt() != null
+                    && feedback.getUpdatedAt().isAfter(feedback.getCreatedAt()));
     }
 
     private static Instant latestSourceTimestamp(
