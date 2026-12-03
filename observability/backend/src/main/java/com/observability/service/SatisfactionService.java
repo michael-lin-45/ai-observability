@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 /**
@@ -234,10 +235,10 @@ public class SatisfactionService {
             } else {
                 return false; // absent presentation storage cannot authorize an answer write.
             }
-            Instant now = Instant.now();
             AnswerFeedback feedback = answerFeedbackRepository
                     .findByAnswerIdAndUserIdHash(normalizedAnswerId, userIdHash)
                     .orElse(null);
+            Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
             if (feedback != null) {
                 if (feedback.getSessionId() != null
                         && !normalizedSessionId.equals(feedback.getSessionId())) {
@@ -245,9 +246,14 @@ public class SatisfactionService {
                     return false;
                 }
                 feedback.setSessionId(normalizedSessionId);
-                feedback.setRating(normalizedRating);
+                if (!normalizedRating.equals(feedback.getRating())) {
+                    answerFeedbackRepository.preserveCurrentRating(feedback.getId());
+                    Instant previous = feedback.getUpdatedAt();
+                    feedback.setUpdatedAt(now.isAfter(previous) ? now
+                            : previous.plus(1, ChronoUnit.MICROS));
+                    feedback.setRating(normalizedRating);
+                }
                 feedback.setReason(reason);
-                feedback.setUpdatedAt(now);
             } else {
                 feedback = AnswerFeedback.builder()
                         .sessionId(normalizedSessionId)

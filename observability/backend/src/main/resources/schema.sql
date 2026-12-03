@@ -207,6 +207,16 @@ CREATE TABLE IF NOT EXISTS answer_feedback (
 CREATE INDEX IF NOT EXISTS idx_answer_feedback_session ON answer_feedback(session_id);
 CREATE INDEX IF NOT EXISTS idx_answer_feedback_created ON answer_feedback(created_at);
 
+-- Preserve replaced ratings for end-of-window feedback queries.
+CREATE TABLE IF NOT EXISTS answer_feedback_revision (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    feedback_id BIGINT NOT NULL,
+    rating VARCHAR(16) NOT NULL,
+    effective_at TIMESTAMP NOT NULL,
+    CONSTRAINT fk_answer_feedback_revision FOREIGN KEY (feedback_id) REFERENCES answer_feedback(id) ON DELETE CASCADE,
+    CONSTRAINT uk_answer_feedback_revision UNIQUE (feedback_id, effective_at)
+);
+
 -- 2b. answer_presented — 客户端实际呈现且可评价的回答事实（QLT-021/022/023）
 CREATE TABLE IF NOT EXISTS answer_presented (
     id BIGINT AUTO_INCREMENT,

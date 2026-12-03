@@ -5,6 +5,7 @@ import com.observability.repository.SessionTurnRepository;
 import com.observability.repository.AnswerFeedbackRepository;
 import com.observability.repository.AnswerPresentedRepository;
 import com.observability.model.AnswerFeedback;
+import com.observability.model.AnswerFeedbackRevision;
 import com.observability.model.AnswerPresented;
 import com.observability.model.Session;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Component;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -197,11 +199,16 @@ public class SatisfactionFunnelQueryAdapter implements MetricQueryPort {
                     .findAllByPresentedAtBetween(from, to);
             List<AnswerFeedback> feedback = answerFeedbackRepository
                     .findAllByCreatedAtBetween(from, to);
+            List<AnswerFeedback> versions = new ArrayList<>(feedback);
+            // Read live rows first. A concurrent update can add a duplicate prior version,
+            // which the projection deduplicates, while keeping the earlier snapshot complete.
+            answerFeedbackRepository.findRevisionsForFeedbackCreatedBetween(from, to).stream()
+                    .map(AnswerFeedbackRevision::asFeedback).forEach(versions::add);
             AnswerSnapshot loaded = new AnswerSnapshot(
                     key,
                     now,
                     answers == null ? List.of() : List.copyOf(answers),
-                    feedback == null ? List.of() : List.copyOf(feedback));
+                    List.copyOf(versions));
             snapshot = loaded;
             return loaded;
         }

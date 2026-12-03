@@ -14,6 +14,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.List;
 
@@ -72,12 +73,16 @@ class SatisfactionServiceAnswerFeedbackTest {
     @Test
     void sameAnswerAndUserIsUpdatedIdempotently() {
         Session session = Session.builder().sessionId("s-1").systemKey("mbank-demo").producer("mobile-ai-bank-agent").userId("user-1").build();
+        Instant firstVoteAt = Instant.parse("2026-12-03T10:00:00Z");
         AnswerFeedback existing = AnswerFeedback.builder()
+                .id(1L)
                 .sessionId("s-1")
                 .answerId("a-1")
                 .userIdHash("8b3f2b2f6e7b9f7f6d3e2c17f0db2f6f2e5a9b7f2e1f6a6d1d8d7c6b5a4f3e2d")
                 .rating("satisfied")
                 .reason("old")
+                .createdAt(firstVoteAt)
+                .updatedAt(firstVoteAt)
                 .build();
         when(sessionRepository.findBySessionIdIn(List.of("s-1"))).thenReturn(List.of(session));
         when(answerPresentedRepository.findBySessionIdAndAnswerIdOrderByPresentationVersionDescPresentedAtDesc("s-1", "a-1"))
@@ -87,6 +92,7 @@ class SatisfactionServiceAnswerFeedbackTest {
 
         assertThat(service.submitSatisfaction("s-1", "a-1", "unsatisfied", "changed")).isTrue();
 
+        verify(answerFeedbackRepository).preserveCurrentRating(1L);
         verify(answerFeedbackRepository).save(existing);
         assertThat(existing.getRating()).isEqualTo("unsatisfied");
         assertThat(existing.getReason()).isEqualTo("changed");
