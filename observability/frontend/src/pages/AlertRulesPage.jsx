@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import Alert from 'antd/es/alert';
 import Button from 'antd/es/button';
 import Card from 'antd/es/card';
 import Descriptions from 'antd/es/descriptions';
@@ -48,6 +49,7 @@ const { Title, Paragraph } = Typography;
 const { Option } = Select;
 const ALERT_WRITE_PERMISSION = 'OBS_ALERT_WRITE';
 const ACK_NOTE_MAX_LENGTH = 512;
+const EMPTY_READ = { generation: null, rows: [], failed: false, loading: false };
 const CATALOG_RULE_COPY = {
   'zh-CN': {
     locked: '已锁定', drift: '字典已更新', version: '绑定目录',
@@ -62,6 +64,8 @@ const CATALOG_RULE_COPY = {
     created: '新增规则', updated: '更新规则', deactivated: '停用规则',
     unchanged: '保持不变', skippedCustom: '跳过手工规则', skippedLocked: '跳过锁定规则',
     observations: '当前系统观测状态', noObservations: '暂无系统观测', evaluatedAt: '评估时间',
+    rulesReadError: '告警规则加载失败', eventsReadError: '告警事件加载失败',
+    previousResults: '当前显示上次成功加载的数据。', retry: '重试',
     eventStatuses: { FIRING: '告警中', ACKED: '已确认', RESOLVED: '已恢复', SUPPRESSED: '已抑制' },
   },
   'en-US': {
@@ -77,6 +81,8 @@ const CATALOG_RULE_COPY = {
     created: 'Rules to add', updated: 'Rules to update', deactivated: 'Rules to disable',
     unchanged: 'Unchanged', skippedCustom: 'Custom rules skipped', skippedLocked: 'Locked rules skipped',
     observations: 'System observations', noObservations: 'No system observations', evaluatedAt: 'Evaluated at',
+    rulesReadError: 'Could not load alert rules', eventsReadError: 'Could not load alert events',
+    previousResults: 'Showing the last successfully loaded data.', retry: 'Retry',
     eventStatuses: { FIRING: 'Firing', ACKED: 'Acknowledged', RESOLVED: 'Resolved', SUPPRESSED: 'Suppressed' },
   },
 };
@@ -96,15 +102,16 @@ function AlertRulesPage() {
   const { selectedSystemKey, generation, snapshotRef, readableSystemKeys = [] } = scope;
   const canQuery = isQueryableScope(scope);
   const canWrite = hasPermission(ALERT_WRITE_PERMISSION);
-  const [view, setView] = useState({ generation: null, rules: [], events: [] });
-  const [requestLoading, setRequestLoading] = useState(true);
-  const loadVersion = useRef(0);
+  const [view, setView] = useState({ rules: EMPTY_READ, events: EMPTY_READ });
+  const loadVersion = useRef({ rules: 0, events: 0 });
   const renderedGeneration = useRef(generation);
   renderedGeneration.current = generation;
-  const currentView = canQuery && view.generation === generation;
-  const rules = currentView ? view.rules : [];
-  const events = currentView ? view.events : [];
-  const loading = canQuery && (requestLoading || !currentView);
+  const ruleRead = canQuery && view.rules.generation === generation ? view.rules : EMPTY_READ;
+  const eventRead = canQuery && view.events.generation === generation ? view.events : EMPTY_READ;
+  const rules = ruleRead.rows;
+  const events = eventRead.rows;
+  const rulesLoading = canQuery && (ruleRead === EMPTY_READ || ruleRead.loading);
+  const eventsLoading = canQuery && (eventRead === EMPTY_READ || eventRead.loading);
   const [syncing, setSyncing] = useState(false);
   const [syncPreview, setSyncPreview] = useState(null);
   const [evaluating, setEvaluating] = useState(false);
@@ -117,38 +124,56 @@ function AlertRulesPage() {
   const [saving, setSaving] = useState(false);
   const [form] = Form.useForm();
 
-  const loadData = useCallback(async ({ silent = false } = {}) => {
+  const loadList = useCallback(async (list, { silent = false } = {}) => {
     const currentGeneration = () => snapshotRef?.current?.generation ?? renderedGeneration.current;
-    if (currentGeneration() !== generation) return;
-    const request = ++loadVersion.current;
-    const next = { generation, rules: [], events: [] };
-    if (!silent) setRequestLoading(true);
-    try {
-      if (canQuery) {
-        const params = selectedSystemKey ? { systemKey: selectedSystemKey } : {};
-        const [rulesRes, eventsRes] = await Promise.allSettled([
-          fetchAlertRules(params),
-          fetchAlertEvents(params),
-        ]);
-        if (rulesRes.status === 'fulfilled' && Array.isArray(rulesRes.value)) next.rules = rulesRes.value;
-        if (eventsRes.status === 'fulfilled') next.events = eventsRes.value?.content ?? [];
-      }
-    } catch (err) {
-      console.error('Failed to load alert data:', err);
-    } finally {
-      if (request === loadVersion.current && currentGeneration() === generation) {
-        setView(next);
-        setRequestLoading(false);
-      }
+    if (!canQuery || currentGeneration() !== generation) return;
+    const request = ++loadVersion.current[list];
+    if (!silent) {
+      setView(previous => {
+        const current = previous[list].generation === generation ? previous[list] : EMPTY_READ;
+        return { ...previous, [list]: { ...current, generation, loading: true } };
+      });
     }
+    let rows;
+    try {
+      const params = selectedSystemKey ? { systemKey: selectedSystemKey } : {};
+      rows = list === 'rules' ? await fetchAlertRules(params) : (await fetchAlertEvents(params))?.content;
+    } catch {
+      // A failed read keeps the last result for this authorization generation.
+    }
+    if (request !== loadVersion.current[list] || currentGeneration() !== generation) return;
+    const failed = !Array.isArray(rows);
+    setView(previous => {
+      const current = previous[list].generation === generation ? previous[list] : EMPTY_READ;
+      return { ...previous, [list]: { generation, rows: failed ? current.rows : rows, failed, loading: false } };
+    });
   }, [canQuery, generation, selectedSystemKey, snapshotRef]);
+
+  const loadData = useCallback(options => Promise.all([
+    loadList('rules', options),
+    loadList('events', options),
+  ]), [loadList]);
 
   useEffect(() => {
     loadData();
-    return () => { loadVersion.current += 1; };
+    return () => {
+      loadVersion.current.rules += 1;
+      loadVersion.current.events += 1;
+    };
   }, [loadData]);
 
   useGlobalRefresh(loadData, { enabled: !modalVisible });
+
+  const renderReadError = (list, read, title) => (
+    <Alert
+      type={read.rows.length ? 'warning' : 'error'}
+      showIcon
+      message={title}
+      description={read.rows.length ? catalogRuleCopy.previousResults : undefined}
+      action={<Button size="small" onClick={() => loadList(list)}>{catalogRuleCopy.retry}</Button>}
+      style={{ marginBottom: read.rows.length ? 12 : 0 }}
+    />
+  );
 
   const handleCreate = () => {
     setEditingRule(null);
@@ -512,21 +537,25 @@ function AlertRulesPage() {
               </PermissionGate>
             </Space>
           )}
-          loading={loading}
+          loading={rulesLoading}
         >
-          <Table
-            dataSource={rules}
-            columns={localizeColumns(rulesColumns)}
-            rowKey="id"
-            pagination={false}
-            size="small"
-            scroll={{ x: 680 }}
-            locale={{ emptyText: <Empty description={phrase('暂无告警规则')} /> }}
-          />
+          {ruleRead.failed && renderReadError('rules', ruleRead, catalogRuleCopy.rulesReadError)}
+          {(!ruleRead.failed || rules.length > 0) && (
+            <Table
+              dataSource={rules}
+              columns={localizeColumns(rulesColumns)}
+              rowKey="id"
+              pagination={false}
+              size="small"
+              scroll={{ x: 680 }}
+              locale={{ emptyText: <Empty description={phrase('暂无告警规则')} /> }}
+            />
+          )}
         </Card>
 
         {/* 右: 告警闭环时间线 */}
-        <Card title={phrase('告警闭环')} loading={loading} style={{ flex: '2 1 360px', minWidth: 0 }}>
+        <Card title={phrase('告警闭环')} loading={eventsLoading} style={{ flex: '2 1 360px', minWidth: 0 }}>
+          {eventRead.failed && renderReadError('events', eventRead, catalogRuleCopy.eventsReadError)}
           {events.length > 0 ? (
             <div style={{ fontSize: 13 }}>
               {events.map((evt, idx) => {
@@ -622,7 +651,7 @@ function AlertRulesPage() {
                 );
               })}
             </div>
-          ) : (
+          ) : !eventRead.failed && (
             <Empty description={phrase('暂无告警事件')} />
           )}
         </Card>

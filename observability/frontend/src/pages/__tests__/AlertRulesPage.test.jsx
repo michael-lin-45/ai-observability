@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { SystemScopeContext } from '../../context/SystemScopeContext';
 import { I18nProvider } from '../../i18n/I18nProvider';
 import { setActiveLocale } from '../../i18n/locale';
+import { GLOBAL_REFRESH_EVENT } from '../../lib/pageRefresh';
 
 const api = vi.hoisted(() => ({
   fetchAlertRules: vi.fn(),
@@ -283,6 +284,50 @@ function scopedPage(mode, generation, selectedSystemKey = null, readableSystemKe
 function observedState(systemKey, currentValue, dataSourceStatus, activeEventStatus = null) {
   return { systemKey, currentValue, dataSourceStatus, activeEventStatus, lastEvaluatedAt: '2026-12-03T01:45:00Z' };
 }
+
+test.each([
+  { read: 'fetchAlertRules', other: 'fetchAlertEvents', error: '告警规则加载失败', empty: '暂无告警规则', recovered: [], unaffected: EVENTS[0].message },
+  { read: 'fetchAlertEvents', other: 'fetchAlertRules', error: '告警事件加载失败', empty: '暂无告警事件', recovered: { content: [] }, unaffected: RULES[1].name },
+])('retries $read independently and shows an empty state only after a successful read', async ({ read, other, error, empty, recovered, unaffected }) => {
+  api[read].mockRejectedValueOnce(new Error('read failed')).mockResolvedValueOnce(recovered);
+  render(scopedPage('single', 1, JIUWEN_SYSTEM));
+
+  const notice = await screen.findByRole('alert');
+  expect(within(notice).getByText(error)).toBeVisible();
+  expect(screen.queryByText(empty)).toBeNull();
+  expect(await screen.findByText(unaffected)).toBeVisible();
+
+  fireEvent.click(within(notice).getByRole('button', { name: /重\s*试/ }));
+
+  expect(await screen.findByText(empty)).toBeVisible();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(api[read]).toHaveBeenCalledTimes(2);
+  expect(api[read]).toHaveBeenLastCalledWith({ systemKey: JIUWEN_SYSTEM });
+  expect(api[other]).toHaveBeenCalledTimes(1);
+});
+
+test('keeps previous results while a refresh fails only in the current authorization scope', async () => {
+  const view = render(scopedPage('single', 1, JIUWEN_SYSTEM));
+  expect(await screen.findByText(RULES[1].name)).toBeVisible();
+  expect(await screen.findByText(EVENTS[0].message)).toBeVisible();
+
+  api.fetchAlertRules.mockRejectedValue(new Error('rules unavailable'));
+  api.fetchAlertEvents.mockRejectedValue(new Error('events unavailable'));
+  await act(async () => window.dispatchEvent(new Event(GLOBAL_REFRESH_EVENT)));
+
+  expect(screen.getAllByText('当前显示上次成功加载的数据。')).toHaveLength(2);
+  expect(screen.getByText(RULES[1].name)).toBeVisible();
+  expect(screen.getByText(EVENTS[0].message)).toBeVisible();
+
+  view.rerender(scopedPage('single', 2, SPRING_SYSTEM));
+  expect(await screen.findByText('告警规则加载失败')).toBeVisible();
+  expect(await screen.findByText('告警事件加载失败')).toBeVisible();
+  expect(screen.queryByText('当前显示上次成功加载的数据。')).toBeNull();
+  expect(screen.queryByText(RULES[1].name)).toBeNull();
+  expect(screen.queryByText(EVENTS[0].message)).toBeNull();
+  expect(api.fetchAlertRules).toHaveBeenLastCalledWith({ systemKey: SPRING_SYSTEM });
+  expect(api.fetchAlertEvents).toHaveBeenLastCalledWith({ systemKey: SPRING_SYSTEM });
+});
 
 test('shows assigned observations, including a measured zero, without using global values or filling missing ones', async () => {
   api.fetchAlertRules.mockResolvedValue([
