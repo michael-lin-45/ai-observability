@@ -56,11 +56,20 @@ vi.mock('../../components/charts/EChart', () => ({
 }));
 
 // eslint-disable-next-line import/first
-import SatisfactionTab, { maskUserId } from '../SatisfactionTab';
+import SatisfactionTab, { maskUserId, SHOW_SESSION_RATING } from '../SatisfactionTab';
 // eslint-disable-next-line import/first
 import { InsightSnapshotProvider } from '../../context/InsightSnapshotContext';
 // eslint-disable-next-line import/first
 import { SNAP_ID, metricRow, overviewPayload, slicePayload, waitSettled, WAIT } from './insightSliceHarness';
+
+/**
+ * 2026-12-10：会话评价卡（①）按 `SHOW_SESSION_RATING=false` 从版面隐藏（display:none）。
+ *
+ * 这 6 条用例断言的是**这张卡的可见性与可访问角色**（图例 list、每日明细 table、重试按钮），
+ * 卡被隐藏后它们不成立 —— 因此按**同一个开关**跳过，而不是把断言改成「隐藏元素也算可见」。
+ * 开关改回 `true` 时这 6 条自动恢复执行，未删除任何一条断言。
+ */
+const sessionRatingTest = SHOW_SESSION_RATING ? test : test.skip;
 
 /** ① 现场 satisfaction 切片：BUS-001 有值（带 channel/handoff_reason），QLT-021/022/023 全 NO_DATA。 */
 function satisfactionSlice(overrides = {}) {
@@ -171,7 +180,7 @@ test.each([
   expect(parseFloat(negative.querySelector('.ix-bar__fill').style.width)).toBeGreaterThan(0);
 });
 
-test.each([false, true])('会话评价覆盖保留零会话和缺失日期（诊断=%s）', async diagnostics => {
+sessionRatingTest.each([false, true])('会话评价覆盖保留零会话和缺失日期（诊断=%s）', async diagnostics => {
   setObsDisplayOptions({ showInsightDiagnostics: diagnostics });
   renderSatisfaction({ session: {
     ...SESSION_OK, sessionSamples: { rated: 0, unrated: 5, total: 5 },
@@ -380,7 +389,7 @@ test('P2-6 后端未返回 sessionSamples 时必须说「口径未返回」，�
   expect(screen.getByTestId('satisfaction-session-hooks').getAttribute('data-has-samples')).toBe('0');
 });
 
-test('P2-6 差评原因读 unsatisfiedReasons（AIINS-P0-06 回归），饼图拿到真实原因与计数', async () => {
+sessionRatingTest('P2-6 差评原因读 unsatisfiedReasons（AIINS-P0-06 回归），饼图拿到真实原因与计数', async () => {
   renderSatisfaction();
   await waitSettled('satisfaction-tab');
 
@@ -400,7 +409,7 @@ test('P2-6 差评原因读 unsatisfiedReasons（AIINS-P0-06 回归），饼图�
   expect(second.getByText('46.67%')).toBeVisible();
 });
 
-test('差评原因突出最常见的四类，并可展开低频原因查看原始计数与占比', async () => {
+sessionRatingTest('差评原因突出最常见的四类，并可展开低频原因查看原始计数与占比', async () => {
   const unsatisfiedReasons = [
     { reason: '等待过久', count: 1 },
     { reason: '内容偏离问题', count: 2 },
@@ -454,7 +463,7 @@ test('P2-6 会话满意度趋势读 [{date,satisfiedRate}]，不得退回默认�
   expect(line.xAxis.data).not.toContain('周一');
 });
 
-test('满意率趋势提示和可展开明细按日期保留已评、总样本、实测零和缺失', async () => {
+sessionRatingTest('满意率趋势提示和可展开明细按日期保留已评、总样本、实测零和缺失', async () => {
   renderSatisfaction({ session: {
     ...SESSION_OK,
     trend: [
@@ -555,7 +564,7 @@ test('同系统的同名会话按生产者区分，分别打开对应回放', as
   }
 });
 
-test('会话评价取数失败时隐藏空样本提示，重试只刷新会话评价', async () => {
+sessionRatingTest('会话评价取数失败时隐藏空样本提示，重试只刷新会话评价', async () => {
   const overview = overviewPayload(SNAP_ID);
   mocks.fetchInsightSnapshot.mockResolvedValue(overview);
   mocks.fetchInsightTab.mockResolvedValue(satisfactionSlice());

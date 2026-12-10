@@ -27,6 +27,18 @@ import { localizeColumns, phrase } from '../i18n/phrases';
 const ratingColors = { satisfied: '#52c41a', neutral: '#faad14', unsatisfied: '#ff4d4f' };
 
 /**
+ * 2026-12-10：**会话评价（①）这张卡先隐藏**（主人要求的局部版面裁剪）。
+ *
+ * 只裁剪版面，不裁剪取数与口径：
+ *   - ③「低评价会话」复用同一份 `sessionState`，**取数不能删**，否则 ③ 一起空掉；
+ *   - 卡片、钩子（`satisfaction-session-*`）与既有断言仍留在 DOM 里，只是 `display:none`，
+ *     所以本次改动不动设计 39 §5.1 的三区口径，也不删既有回归覆盖；
+ *   - 恢复只需把开关改回 `true`，无需回退其它代码；`SatisfactionTab.p2` 里依赖该卡 DOM 的
+ *     用例按同一个开关 `skipIf`，改回 `true` 即自动恢复运行（不是删用例）。
+ */
+export const SHOW_SESSION_RATING = false;
+
+/**
  * SatisfactionTab — 用户满意度 TAB（P2-6：迁移到统一受治理快照）。
  *
  * 设计 39 §5.1 把本 Tab 拆成**三个互不相通的分区**，这是迁移的全部要点：
@@ -276,7 +288,13 @@ function SatisfactionTab() {
         {/* ★ UI 重设计第三阶段（§10.7）：纵向节奏由 `.ix-stack` 统一给出，
             三个分区各自的卡头由 antd Card（min-height 44px）换成 `Panel`（9px 内距）。 */}
         <div className="ix-stack">
-          {/* ── ① 会话级评价（另一来源 · 固定 7 天 · 与回答级反馈使用独立分母） ── */}
+          {/* ── ① 会话级评价（另一来源 · 固定 7 天 · 与回答级反馈使用独立分母）
+                2026-12-10：按主人要求先隐藏这张卡（见 SHOW_SESSION_RATING 注释）。 ── */}
+          <div
+            data-testid="satisfaction-session-section"
+            data-visible={SHOW_SESSION_RATING ? '1' : '0'}
+            style={SHOW_SESSION_RATING ? undefined : { display: 'none' }}
+          >
           <Panel title={diagnostics ? "会话级评价（会话评分 · 固定近 7 天，不随顶栏周期）" : "会话评价"}
             extra={!diagnostics && <span className="ix-period-tag">{phrase('固定近 7 天')}</span>}>
             <div className="ix-stack ix-stack--tight">
@@ -361,6 +379,7 @@ function SatisfactionTab() {
               </div>}
             </div>
           </Panel>
+          </div>
 
           {/* ── ② 回答级反馈（受治理 · 当窗） ── */}
           <Panel title={diagnostics ? "回答级反馈（受治理指标 · 与页头同窗）" : "回答反馈与转人工"}
