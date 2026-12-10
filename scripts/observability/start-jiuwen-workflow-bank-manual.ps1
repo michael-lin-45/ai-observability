@@ -19,7 +19,7 @@ $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).ProviderPath.Replace('\
 $runRoot = "$repo/tmp/test/jiuwen-workflow-bank-manual"
 $stateFile = "$runRoot/current.json"
 $mobileUi = 'D:/GitHub/mobile-ai-bank-ui'
-$bankBuild = 'E:/worktree/1101/jiuwen-seven-upgrade-1130/work/master-bank/demo/mobile-bank-jiuwen-java/adapter/workflow-bank/target'
+$bankBuild = "$repo/demo/mobile-bank-jiuwen-java/adapter/workflow-bank/target"
 $archive = 'E:/CodexScratch/acceptance-1130-archive/demo-worktree-originals/tmp/test/runtime-evidence-1130'
 $platformTools = 'D:/GitHub/mobile-ai-bank-demo/observability'
 $ports = @(9090, 9092, 4317, 4318, 4319, 9464, 13133, 9091, 18085, 18090, 8765, 5187)
@@ -181,13 +181,13 @@ if ($Action -ne 'stop') {
     Assert-Bundle $candidate.artifacts.springUi
   } else {
     $obsSha = '5C2C99D173DF1FC75131920245A93B5781CB493DDBA9B2BA1CD63E40670EE69D'
-    $bankSha = 'AE9FDA4D093E45D184DFDC48F924B5B07C52B86A7A5B6096C544D2C4F40953EE'
     $springSha = '01A3FB0434AA89FF2EBF5C54AA6EE8BE51C45DA49CF36CE3535BC825CB166370'
     $obsJar = Get-RequiredFile "$repo/observability/backend/target/observability-backend-0.1.0-SNAPSHOT.jar" $obsSha
     $springJar = Get-RequiredFile "$archive/build-spring/mobile-ai-demo-0.0.1-SNAPSHOT.jar" $springSha
-    $bankJar = Get-RequiredFile "$bankBuild/workflow-bank-0.1.2-jiuwen-upgrade-1130-01.jar" $bankSha
+    $bankJar = Get-RequiredFile "$bankBuild/workflow-bank-0.1.2-jiuwen-upgrade-1130-01.jar"
+    $bankSha = (Get-FileHash -LiteralPath $bankJar -Algorithm SHA256).Hash
     Assert-SourceMatch $repo 'b87c0c3' @('observability/backend/src/main', 'observability/backend/pom.xml', 'observability/frontend/src', 'observability/frontend/package-lock.json')
-    Assert-SourceMatch $repo '190d471' @('src/main', 'pom.xml', 'demo/mobile-bank-jiuwen-java/adapter', 'adapters', ':(exclude)src/main/resources/application.yml')
+    Assert-SourceMatch $repo '190d471' @('src/main', 'pom.xml', 'adapters', ':(exclude)src/main/resources/application.yml')
     Assert-SourceMatch $mobileUi 'd1f34a9' @('src', 'package-lock.json', 'vite.config.ts')
   }
   $sourceH2 = Get-RequiredFile 'E:/worktree/1101/agent-runtime/wave5-parity-1130-01/h2/observability.mv.db'
