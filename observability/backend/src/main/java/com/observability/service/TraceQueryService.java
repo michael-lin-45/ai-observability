@@ -585,17 +585,20 @@ public class TraceQueryService {
         vo.setMissingParentCount(missingParents);
         vo.setTelemetryCompleteness(missingParents > 0 ? "PARTIAL" : "NOT_PROVEN");
 
-        // ── 增强字段：从根 Span url.query 提取 sessionId，仅关联 Session 表取 userId ──
-        String sessionId = extractSessionIdFromUrl(firstSpan.getAttributes());
-        String userId = null;
-
-        // 兜底：从跨 Span 属性提取 userId / sessionId
-        Map<String, String> attrs = extractBusinessAttributes(spans, firstSpan.getAttributes());
+        // ── 增强字段：与列表同一身份投影（入口 span 优先），再关联 Session 表取 userId ──
+        // 旧实现从 firstSpan（最早 span，可能是 L0）取 sessionId，且跨 span 聚合会跳过无 parent 的根
+        // （workflow.input 正是这种根），于是同一条 trace 会出现「列表空、详情也空、但属性里明明有值」。
+        SpanEntity entrySpan = semanticEntrySpan(spans, null);
+        String[] identity = resolveTraceIdentity(spans, null, null);
+        String sessionId = identity[0];
+        String userId = identity[1];
+        Map<String, String> attrs = extractBusinessAttributes(spans,
+                entrySpan != null ? entrySpan.getAttributes() : firstSpan.getAttributes());
         if (userId == null || userId.isBlank()) {
-            userId = attrs.getOrDefault("user_id", attrs.getOrDefault("userId", "未采集"));
+            userId = "未采集";
         }
         if (sessionId == null || sessionId.isBlank()) {
-            sessionId = attrs.getOrDefault("session_id", attrs.getOrDefault("sessionId", "未采集"));
+            sessionId = "未采集";
         }
         // The approved bank binding only projects the business header. Do not
         // expand session user/IO/token borrowing through this new source alias.
@@ -2214,6 +2217,100 @@ public class TraceQueryService {
     }
 
     /**
+     * trace 的「入口 span」：代表这次请求进来的那一层，也就是身份属性（session/user）该在的位置。
+     *
+     * <p>为什么不能直接取「最早 span」：Spring AI 的入口是真正的 SERVER/HTTP span，由 HTTP
+     * instrumentation 在业务之前建，天然最早，所以按最早 span 读一直是对的；jiuwen 的入口是
+     * 载体自己造的 {@code workflow.input}（kind=INTERNAL + {@code ai.span.kind=HTTP}），它与 SDK
+     * 的 {@code L0-DomainRouter} 落在同一毫秒，落库毫秒精度截断后排序由入库顺序决定 ——
+     * 于是「最早 span」有约一半概率是 L0，读不到 session/user，列表就显示 "-"（2026-12-10 实测 9/18）。
+     *
+     * <p>判定顺序：真实 SERVER 根 → {@code ai.span.kind=HTTP} 且带 {@code url.path} →
+     * {@code operationName=workflow.input}。{@code systemKey} 非空时只在同一系统内挑，
+     * 避免跨系统多根 trace 把另一段分支的身份投影到本行。
+     */
+    private SpanEntity semanticEntrySpan(List<SpanEntity> spans, String systemKey) {
+        if (spans == null) return null;
+        SpanEntity byServer = null;
+        SpanEntity byHttpKind = null;
+        SpanEntity byName = null;
+        for (SpanEntity span : spans) {
+            if (span == null) continue;
+            if (systemKey != null && !systemKey.equals(span.getSystemKey())) continue;
+            if (byServer == null && "SERVER".equalsIgnoreCase(span.getKind())) {
+                byServer = span;
+                continue;
+            }
+            if (byName == null && "workflow.input".equals(span.getOperationName())) {
+                byName = span;
+            }
+            if (byHttpKind == null) {
+                Map<String, String> attrs = parseAttributes(span.getAttributes());
+                if ("HTTP".equalsIgnoreCase(attrs.getOrDefault("ai.span.kind", ""))
+                        && attrs.containsKey("url.path")) {
+                    byHttpKind = span;
+                }
+            }
+        }
+        if (byServer != null) return byServer;
+        return byHttpKind != null ? byHttpKind : byName;
+    }
+
+    /**
+     * trace 身份投影（{@code [sessionId, userId]}，缺省为 null）。**入口 span 优先**，
+     * 其余按退化顺序补齐，保证 Spring AI 与 jiuwen 两种根形状都能读到：
+     * ① 语义入口 span（见 {@link #semanticEntrySpan}）；
+     * ② 最早业务 span；③ 最早 span；
+     * ④ 跨全部 span 聚合（与详情侧同一口径，覆盖身份只写在非根 span 的框架）。
+     *
+     * <p>只做展示投影：授权过滤在调用方已经完成；session→user 的表关联仍走
+     * {@link #trustedSessionIdentity} 的 systemKey/producer 校验，这里不放宽。
+     */
+    private String[] resolveTraceIdentity(List<SpanEntity> spans, String systemKey, SpanEntity businessSpan) {
+        String sessionId = null;
+        String userId = null;
+        List<SpanEntity> candidates = new ArrayList<>(3);
+        SpanEntity entry = semanticEntrySpan(spans, systemKey);
+        if (entry != null) candidates.add(entry);
+        if (businessSpan != null) candidates.add(businessSpan);
+        if (!spans.isEmpty()) candidates.add(spans.get(0));
+        for (SpanEntity candidate : candidates) {
+            if (sessionId == null) {
+                String fromUrl = extractSessionIdFromUrl(candidate.getAttributes());
+                if (isPresent(fromUrl)) sessionId = fromUrl;
+            }
+            Map<String, String> attrs = parseAttributes(candidate.getAttributes());
+            if (sessionId == null) {
+                sessionId = attrs.containsKey("session_id") ? attrs.get("session_id") : attrs.get("sessionId");
+            }
+            if (userId == null) {
+                userId = attrs.containsKey("user_id") ? attrs.get("user_id") : attrs.get("userId");
+            }
+            if (isPresent(sessionId) && isPresent(userId)) break;
+        }
+        if (!isPresent(sessionId) || !isPresent(userId)) {
+            // 只在本行所属系统内聚合：一条 trace 若跨系统，另一段分支的身份不得投影到本行。
+            List<SpanEntity> scoped = spans;
+            if (systemKey != null) {
+                scoped = new ArrayList<>(spans.size());
+                for (SpanEntity span : spans) {
+                    if (systemKey.equals(span.getSystemKey())) scoped.add(span);
+                }
+            }
+            String rootAttributes = entry != null ? entry.getAttributes()
+                    : (scoped.isEmpty() ? null : scoped.get(0).getAttributes());
+            Map<String, String> merged = extractBusinessAttributes(scoped, rootAttributes);
+            if (!isPresent(sessionId)) {
+                sessionId = merged.containsKey("session_id") ? merged.get("session_id") : merged.get("sessionId");
+            }
+            if (!isPresent(userId)) {
+                userId = merged.containsKey("user_id") ? merged.get("user_id") : merged.get("userId");
+            }
+        }
+        return new String[]{sessionId, userId};
+    }
+
+    /**
      * 从一个 trace 的全部 spans 聚合出列表 VO（不依赖根 span）。
      * 仅当 trace 含至少一条业务 span（L0/L1/L2/llm）时才返回，否则返回 null（排除 OTLP 导出自 trace）。
      */
@@ -2252,24 +2349,13 @@ public class TraceQueryService {
         vo.setRetryRecovered(traceStatus.retryRecovered());
         vo.setStatusDot("ERROR".equalsIgnoreCase(traceStatus.statusCode()) ? "ERR" : "OK");
 
-        // sessionId / userId：优先业务 span 属性，回退 Session 表
+        // sessionId / userId：入口 span 优先（见 resolveTraceIdentity），回退 Session 表。
+        // 旧实现只读 firstBiz，并在 biz != first 时才回退 first —— jiuwen 的 L0-DomainRouter
+        // 恰好同时是 firstBiz 与 first（与根 workflow.input 同毫秒），回退分支永不触发，两列双空。
         SpanEntity biz = firstBiz != null ? firstBiz : first;
-        String sessionId = extractSessionIdFromUrl(biz.getAttributes());
-        Map<String, String> attrs = parseAttributes(biz.getAttributes());
-        if (sessionId == null || sessionId.isBlank()) sessionId = attrs.getOrDefault("session_id", attrs.getOrDefault("sessionId", null));
-        String userId = attrs.getOrDefault("user_id", attrs.getOrDefault("userId", null));
-        // Standard OTel context attributes are usually attached to the HTTP root
-        // rather than the first business span.  Merge the root as a fallback so
-        // trace list rows retain the session/user join and filters remain useful.
-        if (biz != first) {
-            Map<String, String> rootAttrs = parseAttributes(first.getAttributes());
-            if (sessionId == null || sessionId.isBlank()) {
-                sessionId = rootAttrs.getOrDefault("session_id", rootAttrs.getOrDefault("sessionId", null));
-            }
-            if (userId == null || userId.isBlank()) {
-                userId = rootAttrs.getOrDefault("user_id", rootAttrs.getOrDefault("userId", null));
-            }
-        }
+        String[] identity = resolveTraceIdentity(spans, first.getSystemKey(), biz);
+        String sessionId = identity[0];
+        String userId = identity[1];
         // 0905 性能修复：session 的 userId 兜底改为调用方批量预取（原为每 trace 一次 findBySessionId 的 N+1）；
         // sessionDomain 在该路径为死赋值（buildTraceSummaryFromSpans 不消费），一并移除
         vo.setUserId(userId);
@@ -2514,8 +2600,10 @@ public class TraceQueryService {
             for (SpanEntity span : authorizedSpans) {
                 if (span.getAttributes() == null || span.getAttributes().isBlank()) continue;
 
-                // 跳过根 Span 自身（已解析过）
-                if (span.getParentSpanId() == null || span.getParentSpanId().isEmpty()) continue;
+                // 只跳过「已经解析过的那一个 span」，不能按「无 parent」判定：真正的 trace 根恰好没有
+                // parent（jiuwen 的 workflow.input 就是这种根），跳过它等于把唯一带 session/user 的
+                // span 一起丢掉 —— 详情曾因此显示「未采集」，而同一份属性在列表/详情里明明可读。
+                if (rootAttributes != null && rootAttributes.equals(span.getAttributes())) continue;
 
                 Map<String, String> childAttrs = parseAttributes(span.getAttributes());
                 for (String key : keyAttrs) {
