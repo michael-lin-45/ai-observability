@@ -108,6 +108,12 @@ export function normalizeBusinessResult(turn = {}) {
       || !Array.isArray(raw.operations) || raw.operations.length < 1 || raw.operations.length > 16) return invalid();
   const operations = [];
   const attempts = new Set();
+  const typedReceiptOperationFields = new Set([
+    'operationId', 'operation_id', 'toolCallId', 'tool_call_id', 'attempt', 'toolName', 'tool_name',
+    'outcome', 'resultCode', 'result_code', 'codeSource', 'code_source', 'confirmationDecision', 'confirmation_decision',
+    'confirmationWaitMs', 'confirmation_wait_ms', 'receiptKind', 'receipt_kind', 'receipt',
+    'resultReturnedAtUtc', 'result_returned_at_utc',
+  ]);
   const validExplanationText = value => typeof value === 'string' && value.trim().length > 0
     && value.length <= 128 && !/[\u0000-\u001f\u007f-\u009f]/u.test(value);
   for (const row of raw.operations) {
@@ -146,10 +152,8 @@ export function normalizeBusinessResult(turn = {}) {
       }
       if (operation.outcome !== 'COMPLETED'
           || !row.receipt || typeof row.receipt !== 'object' || Array.isArray(row.receipt)) return invalid();
-      if (operation.receiptKind === 'DEMO_PRODUCT_EXPLANATION_RESULT_V1') {
-        const allowed = ['operationId', 'operation_id', 'toolCallId', 'tool_call_id', 'attempt', 'toolName', 'tool_name',
-          'outcome', 'resultCode', 'result_code', 'codeSource', 'code_source', 'confirmationDecision', 'confirmation_decision',
-          'confirmationWaitMs', 'confirmation_wait_ms', 'receiptKind', 'receipt_kind', 'receipt', 'resultReturnedAtUtc', 'result_returned_at_utc'];
+      if (['DEMO_PRODUCT_EXPLANATION_RESULT_V1', 'DEMO_RECOMMENDATION_RESULT_V1'].includes(operation.receiptKind)) {
+        if (Object.keys(row).some(key => !typedReceiptOperationFields.has(key))) return invalid();
         // Existing typed API/SDK metadata is outside the three governed receipt fields.
         for (const key of ['resultReturnedAtUtc', 'result_returned_at_utc']) {
           const value = row[key];
@@ -157,17 +161,14 @@ export function normalizeBusinessResult(turn = {}) {
               || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/.test(value)
               || !Number.isFinite(Date.parse(value)))) return invalid();
         }
+      }
+      if (operation.receiptKind === 'DEMO_PRODUCT_EXPLANATION_RESULT_V1') {
         const fields = ['product_code', 'document_id', 'source_version'];
-        if (Object.keys(row).some(key => !allowed.includes(key))) return invalid();
         if (raw.scope !== 'DEMO' || operation.toolName !== 'shared_product_knowledge' || operation.codeSource !== 'TOOL_STATUS'
             || Object.keys(row.receipt).length !== fields.length || fields.some(key => !Object.hasOwn(row.receipt, key))
             || fields.some(key => !validExplanationText(row.receipt[key]))) return invalid();
         operation.receipt = Object.fromEntries(fields.map(key => [key, row.receipt[key]]));
       } else if (operation.receiptKind === 'DEMO_RECOMMENDATION_RESULT_V1') {
-        const allowed = ['operationId', 'operation_id', 'toolCallId', 'tool_call_id', 'attempt', 'toolName', 'tool_name',
-          'outcome', 'resultCode', 'result_code', 'codeSource', 'code_source', 'confirmationDecision', 'confirmation_decision',
-          'confirmationWaitMs', 'confirmation_wait_ms', 'receiptKind', 'receipt_kind', 'receipt'];
-        if (Object.keys(row).some(key => !allowed.includes(key))) return invalid();
         if (raw.scope !== 'DEMO' || operation.toolName !== 'recommend_wealth' || operation.codeSource !== 'TOOL_STATUS'
             || Object.keys(row.receipt).length !== 1 || !Object.hasOwn(row.receipt, 'recommendation_count')
             || !Number.isInteger(row.receipt.recommendation_count)

@@ -12,6 +12,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Set;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Locale;
@@ -79,6 +81,70 @@ public class BusinessEventService {
                         req.getSystemKey(), req.getProducer(), req.getSessionId(), Instant.now())
                 .map(BusinessEvent::getUserId).filter(req.getUserId()::equals).isPresent();
     }
+
+    private static final Set<String> ADMITTED_BROWSER_EVENTS = Set.of(
+            "mbank_suggestion_impression", "mbank_suggestion_click",
+            "mbank_result_card_impression", "mbank_result_card_click",
+            "mbank_business_flow_started", "mbank_business_flow_completed");
+
+    /**
+     * A browser event can enter the metric funnel only when this session was
+     * already admitted by the bank. The system and producer come from that
+     * visit, never from the anonymous payload. Unmatched events stay quarantined.
+     */
+    @Transactional
+    public boolean ingestAdmittedBrowserEvent(BusinessEventIngestRequest req) {
+        if (req == null || req.getSessionId() == null || req.getSessionId().isBlank()
+                || !ADMITTED_BROWSER_EVENTS.contains(req.getEventType())) {
+            return false;
+        }
+        AdmittedVisit visit = admittedVisit(req.getSessionId());
+        if (visit == null) {
+            return false;
+        }
+        if (req.getUserId() != null && !req.getUserId().isBlank() && !visit.userId().equals(req.getUserId())) {
+            return false;
+        }
+        req.setUserId(visit.userId());
+        req.setSystemKey(visit.systemKey());
+        req.setProducer(visit.producer());
+        req.setSource("admitted-browser-event");
+        ingest(req, visit.systemKey(), visit.producer());
+        return true;
+    }
+
+    private AdmittedVisit admittedVisit(String sessionId) {
+        AdmittedVisit fromPage = uniqueVisit(repository.findByEventTypeAndSourceAndSessionId(
+                "mbank_page_view", "demo-page-visit", sessionId));
+        if (fromPage != null) {
+            return fromPage;
+        }
+        return uniqueVisit(repository.findByEventTypeAndSourceAndSessionId(
+                "mbank_question_submit", "demo-accepted-turn", sessionId));
+    }
+
+    private static AdmittedVisit uniqueVisit(List<BusinessEvent> events) {
+        AdmittedVisit matched = null;
+        if (events == null) {
+            return null;
+        }
+        for (BusinessEvent event : events) {
+            if (event.getSystemKey() == null || event.getSystemKey().isBlank()
+                    || event.getProducer() == null || event.getProducer().isBlank()
+                    || event.getUserId() == null || event.getUserId().isBlank()) {
+                continue;
+            }
+            AdmittedVisit candidate = new AdmittedVisit(event.getSystemKey(), event.getProducer(), event.getUserId());
+            if (matched == null) {
+                matched = candidate;
+            } else if (!matched.equals(candidate)) {
+                return null;
+            }
+        }
+        return matched;
+    }
+
+    private record AdmittedVisit(String systemKey, String producer, String userId) { }
 
     @Transactional
     public boolean ingestScopedSuggestionImpression(BusinessEventIngestRequest req) {

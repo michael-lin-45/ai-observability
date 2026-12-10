@@ -262,6 +262,16 @@ function seriesKey(point) {
   return JSON.stringify(Object.entries(point?.tags || {}).sort(([left], [right]) => left.localeCompare(right)));
 }
 
+/** system_key is the authorized-system scope, not a business dimension. */
+function businessSeriesKey(point) {
+  const tags = Object.entries(point?.tags || {}).filter(([key]) => key !== 'system_key');
+  return JSON.stringify(tags.sort(([left], [right]) => left.localeCompare(right)));
+}
+
+function systemsIn(points) {
+  return new Set(points.map(pointSystem).filter(Boolean));
+}
+
 function hasUnmergeableStaggeredTimerSeries(points, seriesCount) {
   if (seriesCount < 2) return false;
   const hasComparableMeans = points.every((point) => {
@@ -275,10 +285,15 @@ function hasUnmergeableStaggeredTimerSeries(points, seriesCount) {
   for (const point of points) {
     const time = new Date(point.timestamp).getTime();
     if (!seriesByTime.has(time)) seriesByTime.set(time, new Set());
-    seriesByTime.get(time).add(seriesKey(point));
+    seriesByTime.get(time).add(businessSeriesKey(point));
   }
   // Percentile-only observations from changing model groups cannot supply one timer trend.
   return seriesByTime.size > 1 && [...seriesByTime.values()].some((series) => series.size < seriesCount);
+}
+
+function isRatioMetric(entry) {
+  if (String(entry?.semanticType || '').trim().toUpperCase() === 'RATIO') return true;
+  return String(entry?.aggregation || '').trim().toLowerCase() === 'ratio';
 }
 
 export function aggregationKind(entry) {
@@ -297,6 +312,12 @@ export function aggregationKind(entry) {
 function aggregateValue(entry, group) {
   const values = group.map(pointValue).filter((value) => value !== null);
   if (values.length !== group.length || values.length === 0) return null;
+  if (values.length === 1 && !isRatioMetric(entry)) return values[0];
+  if (isRatioMetric(entry)) {
+    const weighted = weightedRatio(group);
+    if (weighted !== null) return weighted;
+    return values.length === 1 ? values[0] : null;
+  }
   if (values.length === 1) return values[0];
 
   if (entry?.instrument === 'TIMER') {
@@ -338,11 +359,29 @@ function weightedRatio(group) {
   ) / denominator;
 }
 
+function pointSystem(point) {
+  return point?.system_key ?? point?.systemKey ?? point?.tags?.system_key;
+}
+
 function isSplitSystemRatio(entry, result) {
-  if (entry?.semanticType !== 'RATIO') return false;
+  if (!isRatioMetric(entry)) return false;
   const systems = Object.keys(result?.source_states || {});
-  return systems.length > 1 && Array.isArray(result?.points) && result.points.some((point) =>
-    systems.includes(point?.system_key ?? point?.systemKey ?? point?.tags?.system_key));
+  if (systems.length < 2 || !Array.isArray(result?.points)) return false;
+  const tagged = result.points.filter((point) =>
+    systems.includes(pointSystem(point)) && pointValue(point) !== null);
+  if (tagged.length === 0) return false;
+  const byTimestamp = new Map();
+  tagged.forEach((point) => {
+    const key = point.timestamp;
+    if (!byTimestamp.has(key)) byTimestamp.set(key, []);
+    byTimestamp.get(key).push(point);
+  });
+  // Same-bucket ratios from several systems can be weighted by their denominators.
+  // Only an unweighted collision still needs a single system.
+  return [...byTimestamp.values()].some((group) => {
+    const distinct = new Set(group.map(pointSystem));
+    return distinct.size > 1 && weightedRatio(group) === null;
+  });
 }
 
 /**
@@ -372,13 +411,17 @@ export function reduceMetricResult(entry, result) {
 
   const latest = rawPoints[rawPoints.length - 1];
   const latestTs = new Date(latest.timestamp).getTime();
-  const seriesCount = new Set(rawPoints.map(seriesKey)).size;
+  const seriesCount = new Set(rawPoints.map(businessSeriesKey)).size;
   const kind = aggregationKind(entry);
+  if (kind === 'DISTINCT_COUNT' && systemsIn(rawPoints).size > 1) {
+    return { value: null, status: 'MULTI_DIMENSION' };
+  }
   const isCounter = kind === 'SUM';
   const isTimer = entry?.instrument === 'TIMER';
+  const weightedAcrossSystems = isRatioMetric(entry) && weightedRatio(rawPoints) !== null;
   const needsDimension = isTimer
     ? hasUnmergeableStaggeredTimerSeries(rawPoints, seriesCount)
-    : seriesCount > 1;
+    : seriesCount > 1 && !weightedAcrossSystems;
   if (!isCounter && needsDimension) {
     return { value: null, status: 'MULTI_DIMENSION' };
   }
@@ -400,9 +443,12 @@ export function reduceMetricResult(entry, result) {
   } else if (kind === 'MIN') {
     value = Math.min(...rawPoints.map(pointValue));
   } else if (kind === 'AVG') {
-    value = rawPoints.reduce((total, point) => total + pointValue(point), 0) / rawPoints.length;
+    const weighted = weightedRatio(rawPoints);
+    value = systemsIn(rawPoints).size > 1 && weighted !== null
+      ? weighted
+      : rawPoints.reduce((total, point) => total + pointValue(point), 0) / rawPoints.length;
   } else {
-    const bucketRatio = entry?.semanticType === 'RATIO' && !CUMULATIVE_FEEDBACK_RATIOS.has(entry.metricId);
+    const bucketRatio = isRatioMetric(entry) && !CUMULATIVE_FEEDBACK_RATIOS.has(entry.metricId);
     value = bucketRatio
       ? (weightedRatio(rawPoints) ?? pointValue(latest))
       : pointValue(latest);
@@ -413,12 +459,14 @@ export function reduceMetricResult(entry, result) {
   if (!isValidMetricValue(value, entry)) {
     return { value: null, status: 'NO_DATA' };
   }
+  // An authorized system with no activity must not hide systems that did report.
+  const resolvedStatus = status === 'NO_DATA' ? 'FRESH' : status;
   return {
     value: Number(value),
     p50,
     p95,
     p99,
-    status,
+    status: resolvedStatus,
   };
 }
 
@@ -429,7 +477,7 @@ export function toMetricView(entry, result) {
     .filter((point) => pointValue(point) !== null)
     .sort((left, right) => new Date(left.timestamp).getTime() - new Date(right.timestamp).getTime());
   const rawPoints = sourcePoints.filter((point) => isValidMetricValue(pointValue(point), entry));
-  const seriesCount = new Set(rawPoints.map(seriesKey)).size;
+  const seriesCount = new Set(rawPoints.map(businessSeriesKey)).size;
   const byTimestamp = new Map();
   rawPoints.forEach((point) => {
     const timestamp = point.timestamp;
@@ -446,6 +494,9 @@ export function toMetricView(entry, result) {
     .filter((point) => point.value !== null)
     .sort((left, right) => new Date(left.timestamp).getTime() - new Date(right.timestamp).getTime());
   const rangeSample = reduceMetricResult(entry, result);
+  const classifiedResult = rangeSample?.status === 'FRESH' && viewResult?.status === 'NO_DATA'
+    ? { ...viewResult, status: 'FRESH' }
+    : viewResult;
   const requiresDimensionSelection = !requiresSystemSelection && (
     rangeSample?.status === 'MULTI_DIMENSION' || (bucketPoints.length === 0 && seriesCount > 1)
   );
@@ -460,7 +511,7 @@ export function toMetricView(entry, result) {
   const deltaPct = latestBucketValue !== null && first
     ? finiteMetricNumber(((latestBucketValue - first.value) / Math.abs(first.value)) * 100)
     : null;
-  const observed = classifyMetric(entry, viewResult);
+  const observed = classifyMetric(entry, classifiedResult);
   const classification = requiresDimensionSelection
     ? { ...observed, thresholdState: 'UNKNOWN', includeInHealth: false }
     : observed;

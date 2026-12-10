@@ -160,7 +160,8 @@ class MetricsQueryServiceGovernedQueryTest {
     void configuredNativeCohortDoesNotFallbackToAnUnpairedHotOrSqlRatio() {
         BackendMetricCatalog catalog = new BackendMetricCatalog();
         MetricsQueryService service = service(catalog);
-        ReflectionTestUtils.setField(service, "nativeRunCohortQuery", new NativeRunCohortQuery(null));
+        ReflectionTestUtils.setField(service, "nativeRunCohortQuery",
+                new NativeRunCohortQuery(null, java.util.Set.of("mbank-demo", "mobile-bank-jiuwen-java")));
         service.configureGovernedMetricPorts(query -> {
             throw new AssertionError("native AGT-002 must not fall through to Prometheus");
         }, query -> {

@@ -28,6 +28,8 @@ public interface BusinessEventRepository extends JpaRepository<BusinessEvent, Lo
     /** 按 event_type 查询全部（聚合时由 Service 内存按时间/维度过滤） */
     List<BusinessEvent> findByEventType(String eventType);
 
+    List<BusinessEvent> findByEventTypeAndSourceAndSessionId(String eventType, String source, String sessionId);
+
     /** 按 event_type + 时间范围计数（getEventCount 核心方法） */
     long countByEventTypeAndCreatedAtBetween(String eventType, Instant from, Instant to);
 

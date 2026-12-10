@@ -129,16 +129,16 @@ export default function WaterfallView({
           </button>
         </div>
         <div className="tvd-column-head time" role="columnheader">
-          <span>{phrase('时长分布')}</span>
-          <span className="tvd-column-count" data-testid="tvd-waterfall-duration">{tvd.durationReason === 'BUSINESS_ENVELOPE' ? phrase('业务包络时长') : 'E2E'} {tvd.totalDurationMs == null ? phrase("不可用") : fmtD(tvd.totalDurationMs)}</span>
-        </div>
-      </div>
-      <div className="tvd-axiswrap">
-        <div className="tvd-axis" id="tvd-axis">
-          {!timeScaleAvailable && <span className="tvd-column-count" data-testid="tvd-time-scale-unavailable">{phrase('无可信时间尺度')}</span>}
-          {ticks.map((t) => (
-            <span key={`tick-${t.left}`} className={`tick${t.end ? ' end' : ''}`} style={{ left: t.left }}>{t.label}</span>
-          ))}
+          <div className="tvd-time-heading">
+            <span>{phrase('时长分布')}</span>
+            <span className="tvd-column-count" data-testid="tvd-waterfall-duration">{tvd.durationReason === 'BUSINESS_ENVELOPE' ? phrase('业务包络时长') : 'E2E'} {tvd.totalDurationMs == null ? phrase("不可用") : fmtD(tvd.totalDurationMs)}</span>
+          </div>
+          <div className="tvd-axis" id="tvd-axis">
+            {!timeScaleAvailable && <span className="tvd-column-count" data-testid="tvd-time-scale-unavailable">{phrase('无可信时间尺度')}</span>}
+            {ticks.map((t) => (
+              <span key={`tick-${t.left}`} className={`tick${t.end ? ' end' : ''}`} style={{ left: t.left }}>{t.label}</span>
+            ))}
+          </div>
         </div>
       </div>
       <div className="tvd-stage" id="tvd-stage">
@@ -205,9 +205,6 @@ function Row({ span, tvd, total, timeScaleAvailable, expanded, hasChildren, sele
   const dShow = displayDuration(span, tvd);
   const geom = barGeom({ ...span, d: dShow }, total);
   const sel = selected;
-  const badgeTok = span.loopRep && span.loopTokens > 0
-    ? fmtTok(span.loopTokens)
-    : (span.tok ? fmtTok((span.tok[0] || 0) + (span.tok[1] || 0)) : null);
 
   return (
     <div
@@ -256,6 +253,7 @@ function StructureCell({ span, tvd, expanded, hasChildren, rank, agg, loopExpand
   const k = TVD_KIND[span.type];
   const isLoopRep = !!span.loopRep;
   const loopOpen = !!loopExpanded;
+  const compactLlm = span.type === 'llm';
   const badgeTok = span.loopRep && span.loopTokens > 0
     ? fmtTok(span.loopTokens)
     : (span.tok ? fmtTok((span.tok[0] || 0) + (span.tok[1] || 0)) : null);
@@ -277,7 +275,13 @@ function StructureCell({ span, tvd, expanded, hasChildren, rank, agg, loopExpand
       <span className="tvd-kbadge" title={k.en} style={{ '--kind': k.c, '--kind-ink': k.ink, '--kind-rgb': k.rgb }}>
         {phrase(k.label)}
       </span>
-      <span className={`tvd-name${span.id === tvd.rootId ? ' rootname' : ''}`} title={span.name}>{span.name}</span>
+      {(!compactLlm || (!span.model && !span.attributes?.['display.name'])) && (
+        <span className={`tvd-name${span.id === tvd.rootId ? ' rootname' : ''}`} title={span.name}>{span.name}</span>
+      )}
+      {compactLlm && (span.model
+        ? <span className="tvd-modeltag tvd-llm-model" title={span.model}>{span.model}</span>
+        : <span className="tvd-model-missing" title={span.name}>{phrase('模型未采集')}</span>
+      )}
       {span.clockSkewReason && (
         <span
           className="tvd-subtag tvd-clock-skew"
@@ -292,9 +296,9 @@ function StructureCell({ span, tvd, expanded, hasChildren, rank, agg, loopExpand
       {rank != null && <span className="tvd-slowb" title={phrase('耗时 ≥ 2s')}>{phrase('慢')}</span>}
       {agg > 0 && <span className="tvd-slowb agg" title={phrase('子树含 ≥2s 节点，展开查看')}>{phrase('含慢×')}{agg}</span>}
       <span className="tvd-mini">
-        {badgeTok && <span className="tvd-tok">{badgeTok}</span>}
-        {span.model && <span className="tvd-modeltag">{span.model}</span>}
-        {span.cache != null && span.cache > 0 && <span className="tvd-cachetag">{phrase('缓存')} {fmtTok(span.cache)}</span>}
+        {!compactLlm && badgeTok && <span className="tvd-tok">{badgeTok}</span>}
+        {!compactLlm && span.model && <span className="tvd-modeltag">{span.model}</span>}
+        {!compactLlm && span.cache != null && span.cache > 0 && <span className="tvd-cachetag">{phrase('缓存')} {fmtTok(span.cache)}</span>}
         <span className="du">{fmtSpanDuration(displayDuration(span, tvd), { subMs: (tvd.totalDurationMs || 0) > 0 && span.id !== tvd.rootId })}</span>
       </span>
     </div>

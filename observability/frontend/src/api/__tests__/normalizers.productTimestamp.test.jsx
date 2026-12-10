@@ -3,9 +3,13 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, test } from 'vitest';
 import { normalizeBusinessResult } from '../normalizers';
 import SessionDetailModal from '../../components/SessionDetailModal';
+import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
 import actual from './fixtures/product-normal-6292-api.json';
 
-afterEach(cleanup);
+afterEach(() => {
+ cleanup();
+ setObsDisplayOptions(null);
+});
 const actualTurn=actual.data.turns[0];
 test('unchanged actual authenticated API product receipt renders AVAILABLE in the real Modal',()=>{
  expect(actualTurn.traceId).toBe('57582ca5e8c06ada308e3f4eb19e7c5d');
@@ -15,6 +19,7 @@ test('unchanged actual authenticated API product receipt renders AVAILABLE in th
  expect(value.businessResultReason).toBeNull();
  expect(value.businessResult.operations).toHaveLength(1);
  expect(value.businessResult.operations[0].receipt).toEqual({product_code:'519066',document_id:'product:519066',source_version:'demo-catalog-2026-11-25-v1'});
+ setObsDisplayOptions({ showSessionBusinessResult: true });
  render(<SessionDetailModal session={actual.data} visible onClose={()=>{}}/>);
  expect(screen.getByText('商品代码：519066')).toBeInTheDocument();
  expect(screen.getByText('文档 ID：product:519066')).toBeInTheDocument();

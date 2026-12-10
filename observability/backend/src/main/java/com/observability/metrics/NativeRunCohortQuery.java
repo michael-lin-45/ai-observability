@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -25,13 +26,34 @@ public final class NativeRunCohortQuery implements MetricQueryPort {
     private final Source source;
     private final Clock clock;
 
+    private final Set<String> configuredSystems;
+
     public NativeRunCohortQuery(Source source) {
-        this(source, Clock.systemUTC());
+        this(source, Clock.systemUTC(), Set.of());
+    }
+
+    /** A system is covered only after its owner roster endpoint is configured. */
+    public NativeRunCohortQuery(Source source, Set<String> configuredSystems) {
+        this(source, Clock.systemUTC(), configuredSystems);
     }
 
     NativeRunCohortQuery(Source source, Clock clock) {
+        this(source, clock, Set.of());
+    }
+
+    NativeRunCohortQuery(Source source, Clock clock, Set<String> configuredSystems) {
         this.source = source;
         this.clock = clock;
+        this.configuredSystems = configuredSystems == null ? Set.of() : Set.copyOf(configuredSystems);
+    }
+
+    /**
+     * The roster replaces the governed ratio only for systems whose reader is configured.
+     * An unconfigured owner keeps the existing SQL or Prometheus ratio.
+     */
+    public boolean covers(MetricQuery query) {
+        return query != null && supports(query.metricId()) && query.hasResolvedSystemScope()
+                && query.readableSystemKeys().stream().anyMatch(configuredSystems::contains);
     }
 
     public static boolean includesNativeScope(MetricQuery query) {

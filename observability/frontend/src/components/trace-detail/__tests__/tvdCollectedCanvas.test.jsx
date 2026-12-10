@@ -95,3 +95,59 @@ describe('已采集调用页面', () => {
     expect(screen.getByTestId('tvd-tabgraph')).toHaveAttribute('aria-selected', 'true');
   });
 });
+
+describe('无业务图的银行请求路由顺序', () => {
+  const input = { spanId: 'request', operationName: 'workflow.input', spanKind: 'OTHER', durationMs: 3000, attributes: { intent: 'CHAT' } };
+  const domain = { spanId: 'domain', parentSpanId: 'request', operationName: 'L0-DomainRouter', spanKind: 'AGENT', durationMs: 0, attributes: { 'routing.domain': 'CHAT' } };
+  const context = { spanId: 'context', parentSpanId: 'request', operationName: 'L1-ContextRouter', spanKind: 'AGENT', durationMs: 0, attributes: { 'routing.decision': 'SWITCH' } };
+  const subgraph = { spanId: 'subgraph', parentSpanId: 'request', operationName: 'L1-SubGraphRouter', spanKind: 'AGENT', durationMs: 2950, attributes: { 'routing.intent': 'CHAT' } };
+  const llm = { spanId: 'call', parentSpanId: 'subgraph', operationName: 'layered-routing.model', spanKind: 'GEN_AI', durationMs: 2950, attributes: { 'gen_ai.request.model': 'qwen-test' } };
+
+  function openRoute(input, stages, calls = []) {
+    const collectedSpans = [input, ...stages, ...calls];
+    const toTree = raw => ({ ...raw, children: collectedSpans.filter(span => span.parentSpanId === raw.spanId).map(toTree) });
+    const trace = { traceId: 'bank-route-without-graph', durationMs: 3000, collectedSpans,
+      spanTree: [toTree(input)], waterfallSpans: collectedSpans.map(span => ({ spanId: span.spanId, startOffsetMs: 0 })) };
+    window.history.replaceState(null, '', '/trace');
+    const { container } = render(<TraceDetailDrawer visible trace={trace} onClose={() => {}} />);
+    fireEvent.click(screen.getByTestId('tvd-tabgraph'));
+    return container;
+  }
+
+  function routingEdges(container) {
+    return Array.from(container.querySelectorAll('[data-edge-state="ROUTING_ORDER"]'),
+      edge => [edge.getAttribute('data-from'), edge.getAttribute('data-to')]);
+  }
+
+  test('同毫秒且原始列表乱序时，路由按领域、上下文、子图展示，LLM 归属子图路由', () => {
+    const container = openRoute(input, [subgraph, context, domain], [llm]);
+    expect(screen.getByTestId('tvd-routing-path-title')).toHaveTextContent('本次路由顺序');
+    expect(routingEdges(container)).toEqual([['request', 'L0-DomainRouter'],
+      ['L0-DomainRouter', 'L1-ContextRouter'], ['L1-ContextRouter', 'L1-SubGraphRouter']]);
+    expect(container.querySelectorAll('[data-edge-state="COLLECTED_PARENT"], [data-edge-state="OBSERVED"]')).toHaveLength(0);
+    expect(screen.queryByTestId('tvd-replay')).not.toBeInTheDocument();
+    expect(screen.queryByText('人工客服指引')).not.toBeInTheDocument();
+    const model = screen.getByRole('button', { name: /qwen-test/ });
+    expect(model).toHaveAttribute('data-llm', '3-0');
+    fireEvent.click(model);
+    expect(screen.getByTestId('tvd-span-id')).toHaveTextContent('call');
+  });
+
+  test('Spring 显式转人工可直接从领域路由到指引处理，按已采集阶段绘制', () => {
+    const request = { ...input, operationName: 'POST /api/bank/chat', spanKind: 'HTTP' };
+    const handler = { ...context, spanId: 'handoff', operationName: 'L1-ChatService',
+      attributes: { 'routing.mode': 'keyword_handoff', intent: 'CHAT' } };
+    const container = openRoute(request, [handler, domain]);
+    expect(routingEdges(container)).toEqual([['request', 'L0-DomainRouter'], ['L0-DomainRouter', 'L1-ChatService']]);
+    expect(screen.getByText('人工客服指引')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /L1-SubGraphRouter/ })).not.toBeInTheDocument();
+  });
+
+  test('缺少合法 SWITCH 证据时仍展示原始父子调用', () => {
+    const follow = { ...context, attributes: { 'routing.decision': 'FOLLOW' } };
+    const container = openRoute(input, [domain, follow, subgraph], [llm]);
+    expect(screen.getByTestId('tvd-collected-title')).toHaveTextContent('已采集调用');
+    expect(routingEdges(container)).toHaveLength(0);
+    expect(container.querySelectorAll('[data-edge-state="COLLECTED_PARENT"]')).toHaveLength(4);
+  });
+});

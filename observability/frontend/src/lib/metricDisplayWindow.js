@@ -25,9 +25,11 @@ export function rangeToQuery(rangeKey, now = new Date()) {
   const demoWindow = rangeKey === DEMO_METRIC_RANGE;
   const duration = demoWindow ? DEMO_METRIC_RANGE_MS : STANDARD_METRIC_RANGE_MS[rangeKey];
   const rawTo = now instanceof Date ? new Date(now.getTime()) : new Date(now);
-  // Batch-cache keys are window based; keep the moving wall clock out of the
-  // key while preserving the governed five-minute sampling contract.
-  const to = new Date(Math.floor(rawTo.getTime() / (5 * 60 * 1000)) * (5 * 60 * 1000));
+  // Keep the cache key on a five-minute boundary, but round the end upward so
+  // an event recorded in the still-open bucket is inside the query. Flooring
+  // the end hid every business event until the next boundary.
+  const bucketMs = 5 * 60 * 1000;
+  const to = new Date(Math.ceil(rawTo.getTime() / bucketMs) * bucketMs);
   if (!Number.isFinite(duration) || Number.isNaN(to.getTime())) {
     throw new Error('Invalid metric monitor range');
   }

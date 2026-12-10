@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { fetchNativeToolSource } from '../api/client';
 import { fetchWithScopeValidation, useScopedQuery } from '../hooks/useScopedQuery';
 import { useAuth } from '../security/AuthContext';
@@ -15,7 +15,8 @@ export default function NativeToolSourcePreview() {
   const [state, setState] = useState(null);
   const active = useRef(null);
   const sequence = useRef(0);
-  useEffect(() => {
+  // Clear the previous scope before the newly displayed query button can be used.
+  useLayoutEffect(() => {
     sequence.current++;
     active.current?.abort();
     setState(null);

@@ -1,6 +1,7 @@
 package com.observability.ingest;
 
 import com.observability.dto.ApiResponse;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -15,9 +16,18 @@ import org.springframework.web.bind.annotation.RestController;
 public class PublicBusinessEventController {
 
     private final PublicBusinessEventQuarantine quarantine;
+    private final com.observability.service.BusinessEventService admittedEvents;
 
-    public PublicBusinessEventController(PublicBusinessEventQuarantine quarantine) {
+    @Autowired
+    public PublicBusinessEventController(PublicBusinessEventQuarantine quarantine,
+                                         com.observability.service.BusinessEventService admittedEvents) {
         this.quarantine = quarantine;
+        this.admittedEvents = admittedEvents;
+    }
+
+    /** Tests for the unbound boundary do not admit any browser event. */
+    PublicBusinessEventController(PublicBusinessEventQuarantine quarantine) {
+        this(quarantine, null);
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -27,6 +37,9 @@ public class PublicBusinessEventController {
             return ResponseEntity.badRequest().body(ApiResponse.error(40001, error));
         }
         try {
+            if (admittedEvents != null && admittedEvents.ingestAdmittedBrowserEvent(request)) {
+                return ResponseEntity.ok(ApiResponse.ok(null, "admitted"));
+            }
             quarantine.record(request.getEventType());
             return ResponseEntity.status(HttpStatus.ACCEPTED)
                     .body(ApiResponse.ok(null, "quarantined"));

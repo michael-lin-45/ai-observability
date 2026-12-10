@@ -42,12 +42,12 @@ test('builds exact governed query ranges', () => {
   expect(() => rangeToQuery('14d', NOW)).toThrow(/range/i);
 });
 
-test('aligns a moving clock to the five-minute query bucket for cache reuse', () => {
+test('includes the open five-minute bucket so a just-recorded event is queryable', () => {
   const unaligned = new Date('2026-08-30T03:04:37.123Z');
 
   expect(rangeToQuery('1h', unaligned)).toEqual({
-    from: '2026-08-30T02:00:00.000Z',
-    to: '2026-08-30T03:00:00.000Z',
+    from: '2026-08-30T02:05:00.000Z',
+    to: '2026-08-30T03:05:00.000Z',
     step: '5m',
   });
 });
@@ -270,21 +270,21 @@ test('does not select one gauge dimension as an overall dashboard value', () => 
 const cohortRatio = { metricId: 'AGT-002', semanticType: 'RATIO', instrument: 'DERIVED', displayUnit: '%' };
 const springRatio = { timestamp: NOW.toISOString(), value: 0.75, count: 4, system_key: 'mbank-demo' };
 
-test('keeps a fresh system point out of the combined headline and trend when another system has no coverage', () => {
+test('shows the reporting system when another authorized system has no coverage', () => {
   const result = {
     status: 'NO_DATA',
     source: 'scoped-derived',
     source_states: { 'mbank-demo': 'FRESH', 'mobile-bank-jiuwen-java': 'NO_DATA' },
     points: [springRatio],
   };
-  expect(reduceMetricResult(cohortRatio, result)).toEqual({ value: null, status: 'NO_DATA' });
+  expect(reduceMetricResult(cohortRatio, result)).toMatchObject({ value: 0.75, status: 'FRESH' });
   expect(toMetricView(cohortRatio, result)).toMatchObject({
-    current: null, points: [], deltaPct: null, requiresSystemSelection: true,
-    classification: { dataState: 'NO_DATA', includeInHealth: false },
+    current: 75, requiresSystemSelection: false,
+    classification: { dataState: 'FRESH', includeInHealth: false },
   });
 });
 
-test('does not connect two systems as one ratio trend even when both sources are fresh', () => {
+test('weights ratios from authorized systems into one summary', () => {
   const result = {
     status: 'FRESH',
     thresholdStatus: 'OK',
@@ -294,10 +294,58 @@ test('does not connect two systems as one ratio trend even when both sources are
       tags: { system_key: 'mobile-bank-jiuwen-java' },
     }],
   };
-  expect(reduceMetricResult(cohortRatio, result)).toEqual({ value: null, status: 'MULTI_DIMENSION' });
+  expect(reduceMetricResult(cohortRatio, result)).toMatchObject({ value: 0.8, status: 'FRESH' });
   expect(toMetricView(cohortRatio, result)).toMatchObject({
-    current: null, points: [], deltaPct: null, requiresSystemSelection: true,
-    classification: { includeInHealth: false },
+    current: 80, requiresSystemSelection: false,
+    classification: { dataState: 'FRESH' },
+  });
+  expect(toMetricView(cohortRatio, result).points).toHaveLength(2);
+});
+
+test('keeps a count visible when authorized systems are separate series', () => {
+  const entry = { metricId: 'AGT-001', semanticType: 'COUNT', instrument: 'COUNTER', aggregation: 'Sum', displayUnit: '次' };
+  const result = {
+    status: 'FRESH',
+    source_states: { 'mbank-demo': 'FRESH', 'mobile-bank-jiuwen-java': 'FRESH' },
+    points: [
+      { timestamp: NOW.toISOString(), value: 3, tags: { system_key: 'mbank-demo' } },
+      { timestamp: NOW.toISOString(), value: 2, tags: { system_key: 'mobile-bank-jiuwen-java' } },
+    ],
+  };
+  expect(reduceMetricResult(entry, result)).toMatchObject({ value: 5, status: 'FRESH' });
+  expect(toMetricView(entry, result).requiresDimensionSelection).toBe(false);
+});
+
+test('does not add distinct users across authorized systems', () => {
+  const entry = { metricId: 'USG-001', semanticType: 'DISTINCT_COUNT', aggregation: 'Distinct', displayUnit: '人' };
+  const result = {
+    status: 'FRESH',
+    source_states: { 'mbank-demo': 'FRESH', 'mobile-bank-jiuwen-java': 'FRESH' },
+    points: [
+      { timestamp: NOW.toISOString(), value: 4, tags: { system_key: 'mbank-demo' } },
+      { timestamp: NOW.toISOString(), value: 1, tags: { system_key: 'mobile-bank-jiuwen-java' } },
+    ],
+  };
+  expect(reduceMetricResult(entry, result)).toEqual({ value: null, status: 'MULTI_DIMENSION' });
+});
+
+test('averages token-per-turn across authorized systems by turn count', () => {
+  const entry = {
+    metricId: 'RUN-024', semanticType: 'DERIVED', instrument: 'DERIVED',
+    aggregation: 'Ratio', displayUnit: 'Token/轮',
+  };
+  const result = {
+    status: 'NO_DATA',
+    source_states: { 'mbank-demo': 'FRESH', 'mobile-bank-jiuwen-java': 'NO_DATA' },
+    points: [
+      { timestamp: NOW.toISOString(), value: 100, count: 4, system_key: 'mbank-demo' },
+      { timestamp: '2026-08-30T03:05:00.000Z', value: 20, count: 1, tags: { system_key: 'mobile-bank-jiuwen-java' } },
+    ],
+  };
+  expect(reduceMetricResult(entry, result)).toMatchObject({ value: 84, status: 'FRESH' });
+  expect(toMetricView(entry, result)).toMatchObject({
+    current: 84, requiresSystemSelection: false,
+    classification: { dataState: 'FRESH' },
   });
 });
 

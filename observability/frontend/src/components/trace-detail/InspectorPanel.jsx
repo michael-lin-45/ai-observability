@@ -86,6 +86,7 @@ export default function InspectorPanel({
   const roundMembers = span.grp ? (tvd.loopGroups.find((g) => g.key === span.grp)?.members || []) : [];
   const showRtabs = roundMembers.length >= 2 && !isAttrsTab;
   const tabsSpan = isAttrsTab ? span : shown;
+  const title = shown.type === 'llm' ? shown.model || shown.name : shown.name;
 
   return (
     <aside className="tvd-detail" id="tvd-detail" data-testid="tvd-detail">
@@ -94,11 +95,9 @@ export default function InspectorPanel({
           <span className="tvd-kbadge" title={k.en} style={{ '--kind': k.c, '--kind-ink': k.ink, '--kind-rgb': k.rgb }}>
             {phrase(k.label)}
           </span>
-          {' '}
-          {shown.name}
+          <span>{title}</span>
         </div>
         <div className="tvd-dmeta" data-testid="tvd-dmeta">
-          <span className="tvd-tag" data-testid="tvd-span-id">{shown.id}</span>
           <span className={`tvd-chip ${chip.cls}`}>
             <span dangerouslySetInnerHTML={ic('check')} />
             {phrase(chip.label)}
@@ -129,7 +128,8 @@ export default function InspectorPanel({
             <span className="tvd-tag" data-testid="tvd-wall-end">{phrase('Trace 结束')} {wallEnd}</span>
           )}
           {!isRoot && !isOverview && <span className="tvd-tag">{phrase('起点 +')}{fmtD(shown.s || 0)}</span>}
-          {!isOverview && shown.model && <span className="tvd-tag">{shown.model}</span>}
+          {shown.type === 'llm' && !shown.model && <span className="tvd-tag">{phrase('模型未采集')}</span>}
+          {!isOverview && shown.model && shown.model !== title && <span className="tvd-tag">{shown.model}</span>}
           {!isOverview && shown.tok && (
             <span className="tvd-tag">
               Tokens <EvidenceValue field="trace.headerTokens" evidence={tvd.fieldEvidence?.tokens}
@@ -137,6 +137,7 @@ export default function InspectorPanel({
             </span>
           )}
           {!isOverview && shown.stream && shown.ttft != null && <span className="tvd-tag">{phrase('首 token')} {fmtD(shown.ttft)}</span>}
+          <span className="tvd-tag" data-testid="tvd-span-id">{shown.id}</span>
           {!isOverview && shown.nodeId && <span className="tvd-tag">node_id={shown.nodeId}</span>}
           {!isOverview && shown.loopCount > 1 && <span className="tvd-tag">{phrase('循环组 ×')}{shown.loopCount}</span>}
           {isOverview && (
@@ -145,8 +146,6 @@ export default function InspectorPanel({
               <span className="tvd-tag" data-testid="tvd-graph-source">{tvd.graphDef ? phrase('图定义快照') : phrase('业务步骤链')}</span>
             </>
           )}
-        </div>
-        <div className="tvd-dactions">
           {showLocate !== false && (
             <button className="tvd-dbtn" id="tvd-dloc" type="button" onClick={onLocate} data-testid="tvd-dloc">
               {phrase('在瀑布中定位')}
@@ -199,7 +198,7 @@ export default function InspectorPanel({
         ))}
       </div>
 
-      <div className="tvd-dbody" id="tvd-body" data-testid="tvd-dbody">
+      <div className={'tvd-dbody' + (activeTab === 'in' || activeTab === 'out' ? ' tvd-dbody-io' : '')} id="tvd-body" data-testid="tvd-dbody">
         {activeTab === 'in' && <IoTab tvd={tvd} span={tabsSpan} isRoot={isRoot} isOverview={isOverview} tone="in" onOpenReader={onOpenReader} />}
         {activeTab === 'out' && <IoTab tvd={tvd} span={tabsSpan} isRoot={isRoot} isOverview={isOverview} tone="out" onOpenReader={onOpenReader} />}
         {activeTab === 'mt' && <MetricsTab tvd={tvd} span={tabsSpan} isOverview={isOverview} childrenList={isAttrsTab ? tvd.childrenOf.get(span.id) || [] : children} />}

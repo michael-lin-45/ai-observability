@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -32,7 +33,7 @@ class NativeRunCohortConfiguration {
             Reader reader = readers.get(system);
             if (reader == null) return Optional.empty();
             return read(client, mapper, reader, system, producer, from, to);
-        });
+        }, Set.copyOf(readers.keySet()));
     }
 
     private static void register(Map<String, Reader> readers, Environment environment, String stack, String system) {

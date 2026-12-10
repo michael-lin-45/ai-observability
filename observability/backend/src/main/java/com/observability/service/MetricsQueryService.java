@@ -307,7 +307,7 @@ public class MetricsQueryService {
     }
 
     private boolean usesNativeRunCohort(MetricQuery query) {
-        return nativeRunCohortQuery != null && NativeRunCohortQuery.includesNativeScope(query);
+        return nativeRunCohortQuery != null && nativeRunCohortQuery.covers(query);
     }
 
     private MetricQueryResult queryGovernedUncached(MetricQuery query, Set<String> derivationStack, QueryWindow queryWindow) {

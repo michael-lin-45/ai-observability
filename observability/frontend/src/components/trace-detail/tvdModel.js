@@ -313,13 +313,27 @@ export function pairContextTurns(history) {
   return turns;
 }
 
+function readModelName(value) {
+  const name = typeof value === 'string' ? value.trim() : '';
+  return name && !/^(?:unknown|n\/?a|none|null|undefined|—|-)$/i.test(name) ? name : null;
+}
+
+function llmModelName(attributes, ...operationNames) {
+  for (const key of ['gen_ai.response.model', 'gen_ai.request.model', 'model.name']) {
+    const name = readModelName(attributes[key]);
+    if (name && !/(?:^|-)LLM:/i.test(name)) return name;
+  }
+  // Legacy SpanNodeVO duplicates the raw operation in agentName. Display aliases are not model evidence.
+  for (const operation of operationNames) {
+    const name = readModelName(/(?:^|-)LLM:\s*(\S+)\s*$/i.exec(String(operation || ''))?.[1]);
+    if (name) return name;
+  }
+  return null;
+}
+
 /** 结构树/对象头 LLM 展示名：去掉 `{caller}-LLM:`，只留模型。 */
 export function displayLlmTitle(title, attributes = {}) {
-  const model = attributes['gen_ai.request.model'] || attributes['gen_ai.response.model'];
-  if (model && !/-LLM:/i.test(String(model))) return String(model);
-  const raw = String(title || '');
-  const stripped = raw.replace(/^.+-LLM:/i, '');
-  return stripped || raw;
+  return llmModelName(attributes, title) || String(title || '');
 }
 
 /**
@@ -385,6 +399,8 @@ function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, s
     const attributes = node.attributes && typeof node.attributes === 'object' ? node.attributes : {};
     const presentation = getSpanPresentation(node);
     const type = toTvdType(node.spanKind, attributes, node.operationName);
+    const model = type === 'llm' ? llmModelName(attributes, node.operationName, node.agentName)
+      : attributes['gen_ai.request.model'] || attributes['gen_ai.response.model'] || null;
     const s = Object.prototype.hasOwnProperty.call(startMap, node.spanId)
       ? startMap[node.spanId]
       : (parentId ? null : 0); // 缺失起点：待父级回退（第二遍填充）；根缺省 0
@@ -406,7 +422,7 @@ function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, s
       parentId,
       depth,
       type,
-      name: type === 'llm' ? displayLlmTitle(presentation.title, attributes) : presentation.title,
+      name: (type === 'llm' && model) || presentation.title,
       operationName: node.operationName || '',
       rawKind: String(node.spanKind || '').toUpperCase(),
       s,
@@ -418,7 +434,7 @@ function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, s
       err: isErrSpan(node),
       stream: attributes['gen_ai.response.stream'] === 'true' || ttft != null,
       ttft,
-      model: attributes['gen_ai.request.model'] || attributes['gen_ai.response.model'] || null,
+      model,
       nodeId: node.nodeId || null,
       graphId: node.graphId || attributes['graph.id'] || null,
       graphRunId: node.graphRunId || attributes['graph.run.id'] || null,
@@ -540,6 +556,9 @@ export function buildTvdTrace(trace, opts = {}) {
     out: withMessages(projectIo(pickIoText(trace.ioOutput, trace.outputText), ioOpts)),
   };
 
+  const runCanvas = selectRunCanvas(trace);
+  const routingPath = runCanvas === 'collected' ? selectChatRoutingPath(trace) : null;
+
   return {
     traceId: trace.traceId,
     systemKey: trace.systemKey || null,
@@ -568,7 +587,8 @@ export function buildTvdTrace(trace, opts = {}) {
     // 组件内存持有，关闭/切换 Trace 时随 tvD 一起释放，不写入任何持久缓存。
     processEvidence: trace.processEvidence && typeof trace.processEvidence === 'object'
       ? trace.processEvidence : null,
-    runCanvas: selectRunCanvas(trace),
+    runCanvas: routingPath ? 'routing' : runCanvas,
+    routingPath,
     occ: executedNodeSequence({ spans }),
     visits: executedNodeVisits({ spans }),
   };
@@ -750,11 +770,52 @@ export function selectRunCanvas(trace) {
   return 'collected';
 }
 
+/** Ordered, collected bank routing stages for a graphless CHAT request. */
+function selectChatRoutingPath(trace) {
+  const spans = trace.collectedSpans;
+  if (trace.graphDefinitionUnavailableReason || spans.some(isCollectedGraphRun)) return null;
+  const byId = new Map(spans.map(span => [span?.spanId, span]));
+  if (byId.size !== spans.length || spans.some(span => !span?.spanId || String(span.spanId).startsWith('virt:')
+      || (span.parentSpanId && !byId.has(span.parentSpanId)))) return null;
+  const roots = spans.filter(span => !span.parentSpanId);
+  if (roots.length !== 1) return null;
+  const [input] = roots;
+  if (collectedKind(input) !== 'http' || !/^(?:workflow\.input|(?:https?\s+)?(?:POST\s+)?\/api\/bank\/chat)$/i.test(input.operationName || '')) return null;
+  const systems = new Set([trace.systemKey, ...spans.map(span => span.systemKey || span.attributes?.['system.key'])].filter(Boolean));
+  if (systems.size > 1 || spans.some(span => String(span.spanKind || '').toUpperCase() === 'GRAPH_NODE')) return null;
+
+  const children = spans.filter(span => span.parentSpanId === input.spanId);
+  const childrenByName = new Map(children.map(span => [span.operationName, span]));
+  if (childrenByName.size !== children.length) return null;
+  const domain = childrenByName.get('L0-DomainRouter');
+  const context = childrenByName.get('L1-ContextRouter');
+  const subgraph = childrenByName.get('L1-SubGraphRouter');
+  const chat = childrenByName.get('L1-ChatService');
+  if (!domain || (domain.attributes?.['routing.domain'] || domain.attributes?.intent) !== 'CHAT') return null;
+
+  const handoffHandler = chat?.attributes?.['routing.mode'] === 'keyword_handoff';
+  let stages;
+  if (handoffHandler && children.length === 2) {
+    stages = [domain, chat];
+  } else if (children.length === (handoffHandler ? 4 : 3) && context?.attributes?.['routing.decision'] === 'SWITCH'
+      && subgraph && (handoffHandler || input.attributes?.intent === 'CHAT')) {
+    stages = handoffHandler ? [domain, context, subgraph, chat] : [domain, context, subgraph];
+  } else {
+    return null;
+  }
+  const stageIds = new Set(stages.map(span => span.spanId));
+  const llmCalls = spans.filter(span => stageIds.has(span.parentSpanId) && collectedKind(span) === 'llm');
+  if (stages.some(span => isErrSpan(span) || collectedKind(span) !== 'agent')) return null;
+  const handoff = handoffHandler || ['HUMAN_SERVICE', 'TRANSFER_TO_HUMAN'].includes(subgraph?.attributes?.['routing.intent']);
+  return { input, stages, llmCalls, handoff };
+}
+
 /** 已采集调用：只连原始 parentSpanId，孤儿并排，不补时间边。 */
 function collectedKind(span) {
   const kind = String(span?.spanKind || span?.attributes?.['ai.span.kind'] || '').toUpperCase();
   if (kind.includes('LLM') || kind === 'GEN_AI' || kind === 'SPRING_AI_CALL') return 'llm';
-  if (kind === 'SERVER' || kind === 'CLIENT' || kind === 'HTTP') return 'http';
+  if (kind === 'SERVER' || kind === 'CLIENT' || kind === 'HTTP'
+      || /^workflow\.input$/i.test(span?.operationName || '')) return 'http';
   if (kind === 'TOOL') return 'tool';
   if (kind === 'AGENT') return 'agent';
   return 'node';
@@ -822,11 +883,15 @@ export function layoutCollectedForest(spans) {
 
 export function collectedSpanRecord(raw) {
   if (!raw || !raw.spanId) return null;
+  const attributes = raw.attributes || {};
+  const type = collectedKind(raw);
+  const model = type === 'llm' ? llmModelName(attributes, raw.operationName, raw.agentName) : null;
   return {
     id: raw.spanId,
     parentId: raw.parentSpanId || null,
-    name: raw.operationName || raw.spanId,
-    type: collectedKind(raw),
+    name: model || raw.operationName || raw.spanId,
+    type,
+    model,
     status: raw.statusCode || 'UNSET',
     d: Math.max(0, raw.durationMs ?? 0),
     rawDurationMs: raw.durationMs ?? null,
