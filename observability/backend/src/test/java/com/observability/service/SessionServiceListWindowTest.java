@@ -96,6 +96,49 @@ class SessionServiceListWindowTest {
         assertThat(page.get("totalElements")).isEqualTo(1L);
     }
 
+    @Test
+    void omittingFromAndToReturnsAllHistoricalSessionsWithoutSevenDayCutoff() {
+        sessionRepository.save(session(
+                "recent-session",
+                NOW.minus(Duration.ofHours(2)),
+                NOW.minus(Duration.ofMinutes(10))));
+        sessionRepository.save(session(
+                "older-than-7d",
+                NOW.minus(Duration.ofDays(45)),
+                NOW.minus(Duration.ofDays(40))));
+        sessionRepository.save(session(
+                "older-than-90d",
+                NOW.minus(Duration.ofDays(120)),
+                NOW.minus(Duration.ofDays(115))));
+
+        SessionService service = new SessionService(
+                sessionRepository,
+                sessionTurnRepository,
+                mock(SpanRepository.class));
+
+        Map<String, Object> allPage = service.listSessions(
+                null, null, null, null, null,
+                null, null, null, 0, 10, new com.observability.security.SystemQueryScope(null,
+                        java.util.Set.of("mbank-demo", "openjiuwen")));
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> allContent = (List<Map<String, Object>>) allPage.get("content");
+        assertThat(allContent).extracting(row -> row.get("sessionId"))
+                .containsExactly("recent-session", "older-than-7d", "older-than-90d");
+        assertThat(allPage.get("totalElements")).isEqualTo(3L);
+
+        Map<String, Object> last90dPage = service.listSessions(
+                NOW.minus(Duration.ofDays(90)), null, null, null, null,
+                null, null, null, 0, 10, new com.observability.security.SystemQueryScope(null,
+                        java.util.Set.of("mbank-demo", "openjiuwen")));
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> last90dContent = (List<Map<String, Object>>) last90dPage.get("content");
+        assertThat(last90dContent).extracting(row -> row.get("sessionId"))
+                .containsExactly("recent-session", "older-than-7d");
+        assertThat(last90dPage.get("totalElements")).isEqualTo(2L);
+    }
+
     private static Session session(String sessionId, Instant start, Instant end) {
         return Session.builder()
                 .sessionId(sessionId)

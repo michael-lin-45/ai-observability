@@ -69,7 +69,7 @@ function cellText(value) {
 
 function TraceTable({ traces = [], onViewDetail, loading }) {
   useI18n();
-  if (loading) {
+  if (loading && traces.length === 0) {
     return (
       <div style={{ padding: 24, textAlign: 'center', color: 'rgba(0,0,0,.45)' }}>
         {phrase('加载中...')}
@@ -86,7 +86,25 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
   }
 
   return (
-    <div style={{ overflowX: 'hidden', width: '100%' }}>
+    <div style={{ position: 'relative', overflowX: 'hidden', width: '100%' }}>
+      {loading && (
+        <div
+          role="status"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background: 'rgba(255,255,255,.65)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: 'rgba(0,0,0,.65)',
+            fontSize: 13,
+            zIndex: 1,
+          }}
+        >
+          {phrase('加载中...')}
+        </div>
+      )}
       <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', fontSize: 13 }}>
         <colgroup>
           <col style={{ width: '12%' }} />
@@ -300,4 +318,4 @@ function dedupAgentChain(chain) {
 }
 
 
-export default TraceTable;
+export default React.memo(TraceTable);

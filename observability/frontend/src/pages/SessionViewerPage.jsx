@@ -7,6 +7,7 @@ import SessionDetailModal from '../components/SessionDetailModal';
 import { fetchSessions, fetchSessionDetail } from '../api/client';
 import { formatBeijingTime } from '../utils/time';
 import { resolveListPage } from '../utils/listQuery';
+import { resolveTimeRangeFrom } from '../utils/timeRange';
 import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
 import { isQueryableScope } from '../context/SystemScopeContext';
@@ -33,6 +34,7 @@ function SessionViewerPage() {
     intent: '',
     agent: '',
     status: '',
+    timeRange: '',
   });
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -71,8 +73,11 @@ function SessionViewerPage() {
     setError(null);
     setAppliedSystems([]);
     try {
+      const { timeRange, ...restFilters } = filters;
+      const from = resolveTimeRangeFrom(timeRange);
       const result = await fetchWithScopeValidation(() => fetchSessions({
-        ...filters,
+        ...restFilters,
+        ...(from ? { from } : {}),
         page: nextPage,
         size: pageSize,
         ...(systemKey ? { systemKey } : {}),

@@ -250,10 +250,10 @@ export function fetchTraceDetail(traceId, { signal, includeProcess = false } = {
 // ── Session API ──
 
 export function fetchSessions(params = {}) {
-  const { userId, sessionId, channel, intent, agent, status, page, size = 10, systemKey, signal, includeMeta = false } = params;
+  const { from, to, userId, sessionId, channel, intent, agent, status, page, size = 10, systemKey, signal, includeMeta = false } = params;
   return client.get('/sessions', {
     params: compactQuery({
-      userId, sessionId, channel, intent, agentLevel: agent, status,
+      from, to, userId, sessionId, channel, intent, agentLevel: agent, status,
       page: resolveListPage(page), size, systemKey,
     }),
     signal,

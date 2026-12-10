@@ -1,14 +1,15 @@
 import { useI18n } from "../i18n/I18nProvider";
 import { phrase } from "../i18n/phrases";
 import React from 'react';
+import { LIST_TIME_RANGE_OPTIONS } from '../utils/timeRange';
 
 /**
  * SessionFilter — 会话回放筛选栏
  *
- * 6个筛选：Session ID / User ID / 渠道 / 意图 / 智能体 / 状态
+ * 7个筛选：Session ID / User ID / 渠道 / 意图 / 智能体 / 状态 / 时间范围
  *
  * Props:
- * - filters: { sessionId, userId, channel, intent, agent, status }
+ * - filters: { sessionId, userId, channel, intent, agent, status, timeRange }
  * - onChange: (name, value) => void
  * - onSearch: () => void
  */
@@ -105,6 +106,24 @@ function SessionFilter({ filters = {}, onChange, onSearch }) {
         <option value="error">{phrase("异常")}</option>
         <option value="slow">{phrase("偏慢")}</option>
       </select>
+      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flex: '1 1 160px', minWidth: 150 }}>
+        <span style={{ fontSize: 12, color: 'rgba(0,0,0,.65)', whiteSpace: 'nowrap' }}>
+          {phrase("时间范围")}
+        </span>
+        <select
+          aria-label={phrase("时间范围")}
+          data-testid="session-time-range"
+          style={{ ...selectStyle, flex: '1 1 96px', minWidth: 96 }}
+          value={filters.timeRange || ''}
+          onChange={handleChange('timeRange')}
+        >
+          {LIST_TIME_RANGE_OPTIONS.map((opt) => (
+            <option key={opt.value || 'all'} value={opt.value}>
+              {phrase(opt.label)}
+            </option>
+          ))}
+        </select>
+      </label>
       <button
         onClick={onSearch}
         style={{

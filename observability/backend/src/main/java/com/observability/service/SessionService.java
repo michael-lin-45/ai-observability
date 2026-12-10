@@ -94,8 +94,7 @@ public class SessionService {
             return Map.of("content", List.of(), "totalElements", 0L,
                     "totalPages", 0, "number", page, "applied_systems", List.of());
         }
-        if (from == null) from = Instant.now().minusSeconds(7 * 86400);
-        if (to == null) to = Instant.now();
+        // 0915 静态记录口径对齐：from / to 缺省时不限时间（全量静态分页），仅显式传入时按时间范围过滤。
         if (size <= 0) size = 20;
         if (size > 200) size = 200;
         if (page < 0) page = 0;
@@ -152,11 +151,12 @@ public class SessionService {
 
         // B1-R05：token 按 **复合身份**（systemKey+producer+sessionId）汇总 —— 裸 sessionId 可跨
         // 系统/跨 producer 合法碰撞，按裸 id 汇总会把别的身份的 token 并进行这一行。
-        List<Map<String, Object>> content = new ArrayList<>();
+        // 性能优化：多条分页时批量拉取本页全部 turns 再按三元组精确分组，消除每页 N+1 查询。
+        Map<String, List<SessionTurn>> turnsByIdentity = loadTurnsByIdentityForPage(pageSlice);
+        List<Map<String, Object>> content = new ArrayList<>(pageSlice.size());
         for (Session s : pageSlice) {
-            List<SessionTurn> turns = sessionTurnRepository
-                    .findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(
-                            s.getSystemKey(), s.getProducer(), s.getSessionId());
+            List<SessionTurn> turns = turnsByIdentity.getOrDefault(
+                    sessionIdentityKey(s.getSystemKey(), s.getProducer(), s.getSessionId()), List.of());
             content.add(toSessionListVO(s, tokensForRead(s, turns), turns));
         }
 
@@ -167,6 +167,41 @@ public class SessionService {
                 "number", page,
                 "applied_systems", readableSystems
         );
+    }
+
+    private Map<String, List<SessionTurn>> loadTurnsByIdentityForPage(List<Session> pageSlice) {
+        if (pageSlice.isEmpty()) return Map.of();
+        if (pageSlice.size() == 1) {
+            Session s = pageSlice.get(0);
+            List<SessionTurn> turns = sessionTurnRepository
+                    .findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(
+                            s.getSystemKey(), s.getProducer(), s.getSessionId());
+            return Map.of(sessionIdentityKey(s.getSystemKey(), s.getProducer(), s.getSessionId()),
+                    turns == null ? List.of() : turns);
+        }
+        Set<String> systemKeys = new LinkedHashSet<>();
+        Set<String> sessionIds = new LinkedHashSet<>();
+        for (Session s : pageSlice) {
+            if (s.getSystemKey() != null) systemKeys.add(s.getSystemKey());
+            if (s.getSessionId() != null) sessionIds.add(s.getSessionId());
+        }
+        if (systemKeys.isEmpty() || sessionIds.isEmpty()) return Map.of();
+        List<SessionTurn> batch = sessionTurnRepository
+                .findBySystemKeyInAndSessionIdInOrderByTurnNumberAsc(systemKeys, sessionIds);
+        if (batch == null || batch.isEmpty()) return Map.of();
+        Map<String, List<SessionTurn>> grouped = new HashMap<>();
+        for (SessionTurn t : batch) {
+            grouped.computeIfAbsent(
+                    sessionIdentityKey(t.getSystemKey(), t.getProducer(), t.getSessionId()),
+                    k -> new ArrayList<>()).add(t);
+        }
+        return grouped;
+    }
+
+    private static String sessionIdentityKey(String systemKey, String producer, String sessionId) {
+        return (systemKey == null ? "" : systemKey) + '\0'
+                + (producer == null ? "" : producer) + '\0'
+                + (sessionId == null ? "" : sessionId);
     }
 
     // ── L-3 deep link resolution (§N.7.1): precise triple read or legacy bare-id resolution ──

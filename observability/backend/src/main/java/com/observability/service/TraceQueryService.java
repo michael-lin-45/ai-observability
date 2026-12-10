@@ -126,7 +126,11 @@ public class TraceQueryService {
         List<TraceListVO> all = collectTraceListVOs(from, intent, sessionId, userId, statusCode,
                 traceId, agent, limit, readable);
         sortTracesByTimestampDesc(all);
-        return all.size() > limit ? all.subList(0, limit) : all;
+        if (all.size() > limit) {
+            all = all.subList(0, limit);
+        }
+        fillMissingUserIds(all, null);
+        return all;
     }
 
     /**
@@ -193,8 +197,10 @@ public class TraceQueryService {
         int fromIdx = page * size;
         int toIdx = Math.min(fromIdx + size, total);
         List<TraceListVO> pageContent = (fromIdx < total)
-                ? all.subList(fromIdx, toIdx)
+                ? new ArrayList<>(all.subList(fromIdx, toIdx))
                 : new ArrayList<>();
+        // 仅对当前页切片补全缺失 userId，避免对筛选命中的数百/数千条全量做二次查库
+        fillMissingUserIds(pageContent, null);
 
         return traceListEnvelope(pageContent, total, totalPages, page, size, appliedFilters, readable);
     }
@@ -280,7 +286,7 @@ public class TraceQueryService {
                 TraceListVO vo = buildTraceListVOFromSpans(spans);
                 if (vo != null) pageContent.add(vo);
             }
-            fillMissingUserIds(pageContent);
+            fillMissingUserIds(pageContent, spansByTrace);
             // SpanDurationNormalizer 可能微调 start_time，按 VO 时间戳重排一次对齐旧口径
             sortTracesByTimestampDesc(pageContent);
         }
@@ -323,18 +329,73 @@ public class TraceQueryService {
         });
     }
 
-    /** 批量补全缺失 userId：按页内 sessionId 预取 Session（替代逐 trace N+1 查询）。 */
-    private void fillMissingUserIds(List<TraceListVO> vos) {
+    /**
+     * 批量补全缺失 userId：优先复用已装载的 spansByTrace（零额外 spans 查库），
+     * 再按本页候选 sessionId 一次批量查询 sessions 表并按 (systemKey, producer, sessionId)
+     * 三元组精确匹配，消除逐 trace N+1 查询。
+     */
+    private void fillMissingUserIds(List<TraceListVO> vos, Map<String, List<SpanEntity>> spansByTrace) {
+        if (vos == null || vos.isEmpty()) return;
+        List<TraceListVO> missing = new ArrayList<>();
         for (TraceListVO vo : vos) {
             if (vo.getSessionId() != null && !vo.getSessionId().isBlank()
+                    && !"未采集".equals(vo.getSessionId())
                     && (vo.getUserId() == null || vo.getUserId().isBlank())) {
-                List<SpanEntity> ownSpans=spanRepository.findByTraceIdAndSystemKeyOrderByStartTimeAsc(
-                        vo.getTraceId(),vo.getSystemKey());
-                var identity=trustedSessionIdentity(ownSpans,vo.getSessionId());
-                if(identity!=null) {
-                    sessionRepository.findBySystemKeyAndProducerAndSessionId(identity.systemKey(),
-                            identity.producer(),identity.sessionId()).ifPresent(s -> vo.setUserId(s.getUserId()));
+                missing.add(vo);
+            }
+        }
+        if (missing.isEmpty()) return;
+
+        Map<TraceListVO, com.observability.session.SessionIdentity> identities = new LinkedHashMap<>();
+        for (TraceListVO vo : missing) {
+            List<SpanEntity> ownSpans = null;
+            if (spansByTrace != null) {
+                List<SpanEntity> cached = spansByTrace.get(vo.getTraceId());
+                if (cached != null) {
+                    ownSpans = cached.stream()
+                            .filter(s -> Objects.equals(s.getSystemKey(), vo.getSystemKey()))
+                            .toList();
                 }
+            }
+            if (ownSpans == null) {
+                ownSpans = spanRepository.findByTraceIdAndSystemKeyOrderByStartTimeAsc(
+                        vo.getTraceId(), vo.getSystemKey());
+            }
+            var identity = trustedSessionIdentity(ownSpans, vo.getSessionId());
+            if (identity != null) {
+                identities.put(vo, identity);
+            }
+        }
+        if (identities.isEmpty()) return;
+
+        if (identities.size() == 1) {
+            var entry = identities.entrySet().iterator().next();
+            var id = entry.getValue();
+            sessionRepository.findBySystemKeyAndProducerAndSessionId(
+                    id.systemKey(), id.producer(), id.sessionId())
+                    .ifPresent(s -> entry.getKey().setUserId(s.getUserId()));
+            return;
+        }
+
+        Set<String> sessionIds = new LinkedHashSet<>();
+        for (var id : identities.values()) {
+            sessionIds.add(id.sessionId());
+        }
+        List<Session> sessions = sessionRepository.findBySessionIdIn(sessionIds);
+        if (sessions == null || sessions.isEmpty()) return;
+        Map<com.observability.session.SessionIdentity, String> userByIdentity = new HashMap<>();
+        for (Session s : sessions) {
+            if (s.getSystemKey() != null && s.getProducer() != null && s.getSessionId() != null
+                    && s.getUserId() != null && !s.getUserId().isBlank()) {
+                userByIdentity.put(
+                        com.observability.session.SessionIdentity.of(s.getSystemKey(), s.getProducer(), s.getSessionId()),
+                        s.getUserId());
+            }
+        }
+        for (var entry : identities.entrySet()) {
+            String uid = userByIdentity.get(entry.getValue());
+            if (uid != null) {
+                entry.getKey().setUserId(uid);
             }
         }
     }
@@ -2088,40 +2149,42 @@ public class TraceQueryService {
                 return new ArrayList<>();
             }
         }
-        List<SpanEntity> allSpans = onlyReadableSpans(spanRepository.findByTraceIdIn(traceIds), readable);
-        Map<String, List<SpanEntity>> spansByTrace = groupSpansByTrace(allSpans);
-
+        // 分批加载 spans 建 VO 并筛选：每批 200 条 traceId，解析后立刻释放大 CLOB，
+        // 避免大筛选（最多 5000~20000 条 trace）一次性将全量 span attributes 驻留内存。
+        final int batchSize = 200;
         List<TraceListVO> result = new ArrayList<>();
-        for (String tid : traceIds) {
-            List<SpanEntity> spans = spansByTrace.get(tid);
-            if (spans == null || spans.isEmpty()) continue;
-            spans.sort(Comparator.comparing(SpanEntity::getStartTime,
-                    Comparator.nullsLast(Comparator.naturalOrder())));
-            TraceListVO vo = buildTraceListVOFromSpans(spans);
-            if (vo == null) continue;
+        for (int start = 0; start < traceIds.size(); start += batchSize) {
+            List<String> batchIds = traceIds.subList(start, Math.min(start + batchSize, traceIds.size()));
+            List<SpanEntity> batchSpans = onlyReadableSpans(spanRepository.findByTraceIdIn(batchIds), readable);
+            Map<String, List<SpanEntity>> spansByTrace = groupSpansByTrace(batchSpans);
 
-            if (intent != null && !intent.isBlank()) {
-                if (vo.getIntent() == null || !vo.getIntent().toUpperCase().contains(intent.toUpperCase())) continue;
+            for (String tid : batchIds) {
+                List<SpanEntity> spans = spansByTrace.get(tid);
+                if (spans == null || spans.isEmpty()) continue;
+                spans.sort(Comparator.comparing(SpanEntity::getStartTime,
+                        Comparator.nullsLast(Comparator.naturalOrder())));
+                TraceListVO vo = buildTraceListVOFromSpans(spans);
+                if (vo == null) continue;
+
+                if (intent != null && !intent.isBlank()) {
+                    if (vo.getIntent() == null || !vo.getIntent().toUpperCase().contains(intent.toUpperCase())) continue;
+                }
+                if (sessionId != null && !sessionId.isBlank()) {
+                    if (vo.getSessionId() == null || !vo.getSessionId().contains(sessionId)) continue;
+                }
+                if (userId != null && !userId.isBlank()) {
+                    if (vo.getUserId() == null || !vo.getUserId().contains(userId)) continue;
+                }
+                if (statusCode != null && !statusCode.isBlank()) {
+                    if (vo.getStatusCode() == null || !vo.getStatusCode().equalsIgnoreCase(statusCode)) continue;
+                }
+                if (agent != null && !agent.isBlank()) {
+                    String chain = vo.getAgentChain() == null ? "" : vo.getAgentChain();
+                    if (!chain.toUpperCase().contains(agent.toUpperCase())) continue;
+                }
+                result.add(vo);
             }
-            if (sessionId != null && !sessionId.isBlank()) {
-                if (vo.getSessionId() == null || !vo.getSessionId().contains(sessionId)) continue;
-            }
-            if (userId != null && !userId.isBlank()) {
-                if (vo.getUserId() == null || !vo.getUserId().contains(userId)) continue;
-            }
-            if (statusCode != null && !statusCode.isBlank()) {
-                if (vo.getStatusCode() == null || !vo.getStatusCode().equalsIgnoreCase(statusCode)) continue;
-            }
-            if (agent != null && !agent.isBlank()) {
-                String chain = vo.getAgentChain() == null ? "" : vo.getAgentChain();
-                if (!chain.toUpperCase().contains(agent.toUpperCase())) continue;
-            }
-            result.add(vo);
         }
-
-        // 0905 性能修复：按页内出现的 sessionId 批量预取 Session，兜底补全缺失的 userId
-        // （替代原 buildTraceListVOFromSpans 内每 trace 一次 findBySessionId 的 N+1 查询）
-        fillMissingUserIds(result);
         return result;
     }
 

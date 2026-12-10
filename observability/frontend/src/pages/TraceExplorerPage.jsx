@@ -5,6 +5,7 @@ import TraceTable from '../components/TraceTable';
 import { fetchTraces, fetchTraceDetail } from '../api/client';
 import { on, sw } from '../utils/nav';
 import { resolveListPage } from '../utils/listQuery';
+import { LIST_TIME_RANGE_OPTIONS, resolveTimeRangeFrom } from '../utils/timeRange';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
 import { fetchWithScopeValidation, useScopedQuery } from '../hooks/useScopedQuery';
 import { normalizeScopeMeta } from '../api/normalizers';
@@ -51,6 +52,7 @@ function TraceExplorerPage() {
     traceId: '',
     intent: '',
     agent: '',
+    timeRange: '',
   });
   const [traces, setTraces] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -93,8 +95,11 @@ function TraceExplorerPage() {
       const effectiveFilters = typeof traceIdOverride === 'string'
         ? { ...filters, traceId: traceIdOverride }
         : { ...filters, ...(traceIdOverride || {}) };
+      const { timeRange, ...restFilters } = effectiveFilters;
+      const from = resolveTimeRangeFrom(timeRange);
       const result = await fetchWithScopeValidation(() => fetchTraces({
-        ...effectiveFilters,
+        ...restFilters,
+        ...(from ? { from } : {}),
         page,
         size: pageSize,
         ...(systemKey ? { systemKey } : {}),
@@ -461,6 +466,24 @@ function TraceExplorerPage() {
           <option value="TransferService">TransferService</option>
           <option value="BillService">BillService</option>
         </select>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <span style={{ fontSize: 12, color: 'rgba(0,0,0,.65)', whiteSpace: 'nowrap' }}>
+            {phrase('时间范围')}
+          </span>
+          <select
+            aria-label={phrase('时间范围')}
+            data-testid="trace-time-range"
+            value={filters.timeRange}
+            onChange={(e) => setFilters(prev => ({ ...prev, timeRange: e.target.value }))}
+            style={selectStyle}
+          >
+            {LIST_TIME_RANGE_OPTIONS.map((opt) => (
+              <option key={opt.value || 'all'} value={opt.value}>
+                {phrase(opt.label)}
+              </option>
+            ))}
+          </select>
+        </label>
         <button type="button" onClick={() => handleSearch(0)} style={btnStyle}>{phrase('查询')}</button>
       </div>
 

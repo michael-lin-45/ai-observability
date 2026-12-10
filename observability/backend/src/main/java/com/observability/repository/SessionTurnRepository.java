@@ -97,4 +97,11 @@ public interface SessionTurnRepository extends JpaRepository<SessionTurn, Long> 
 
     List<SessionTurn> findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(
             String systemKey, String producer, String sessionId);
+
+    /**
+     * 批量按 (systemKey, sessionId) 拉取当前页全部会话轮次（调用方按 systemKey+producer+sessionId 三元组分组，
+     * 消除会话列表每页 10~200 次 N+1 查询，且绝不跨系统/跨 producer 混淆）。
+     */
+    List<SessionTurn> findBySystemKeyInAndSessionIdInOrderByTurnNumberAsc(
+            java.util.Collection<String> systemKeys, java.util.Collection<String> sessionIds);
 }

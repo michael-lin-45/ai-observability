@@ -1069,3 +1069,9 @@ CREATE TABLE IF NOT EXISTS public_business_event_quarantine (
     first_seen_at TIMESTAMP NOT NULL,
     last_seen_at TIMESTAMP NOT NULL
 );
+
+-- 会话回放全量/时间范围分页与批量轮次查询复合索引（消除全表扫与 N+1）
+CREATE INDEX IF NOT EXISTS idx_sessions_system_end_start
+    ON sessions(system_key, end_time, start_time);
+CREATE INDEX IF NOT EXISTS idx_turns_system_sid
+    ON session_turns(system_key, session_id);
