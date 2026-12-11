@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
 
-/** Derivation stays per system; a ratio/quantile is never averaged across systems. */
+/** Derivation stays per system. An empty system must not hide systems that reported. */
 public final class ScopedMetricQueryResults {
     private ScopedMetricQueryResults() { }
     public static MetricQueryResult queryEachSystem(MetricQuery target,Function<MetricQuery,MetricQueryResult> source) {
@@ -31,8 +31,8 @@ public final class ScopedMetricQueryResults {
                 }
             }
         }
-        // An all-systems view must not expose a healthy subset as the complete aggregate,
-        // or let a later empty system overwrite the precise refusal diagnostic.
+        // UNAVAILABLE still outranks a sibling that returned points.
+        // NO_DATA means that system had no activity; it must not clear the others.
         if(incompleteTimerSource!=null) return new MetricQueryResult(target.metricId(),target.canonicalName(),
                 target.window(),List.of(),MetricDataStatus.UNAVAILABLE,updated,freshness,incompleteTimerSource)
                 .withSourceStates(states);
@@ -42,7 +42,7 @@ public final class ScopedMetricQueryResults {
     }
     private static int severity(MetricDataStatus status) {
         return switch(status) {
-            case FRESH -> 0; case NO_DATA -> 1; case STALE -> 2; case WAITING_SOURCE -> 3;
+            case NO_DATA -> 0; case FRESH -> 1; case STALE -> 2; case WAITING_SOURCE -> 3;
             case WAITING_EVALUATION -> 4; case WAITING_EXTERNAL -> 5; case NOT_IMPLEMENTED -> 6; case UNAVAILABLE -> 7;
         };
     }

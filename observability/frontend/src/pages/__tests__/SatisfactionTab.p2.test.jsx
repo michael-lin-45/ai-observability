@@ -201,7 +201,7 @@ sessionRatingTest.each([false, true])('会话评价覆盖保留零会话和缺�
   expect(screen.getByTestId('insight-rating-distribution')).toHaveTextContent('0%');
   expect(screen.getByTestId('insight-rating-distribution')).toHaveAccessibleName('会话评价覆盖 · 已评价 0 / 5');
   if (!diagnostics) {
-    expect(screen.getByTestId('satisfaction-answer-table').closest('details')).not.toHaveAttribute('open');
+    expect(screen.getByTestId('satisfaction-answer-table').closest('details')).toHaveAttribute('open');
   }
 
   const summary = screen.getByText('每日评价明细', { exact: true });

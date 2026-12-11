@@ -1,4 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import Button from 'antd/es/button';
+import Input from 'antd/es/input';
+import { useNavigate } from 'react-router-dom';
 import Card from 'antd/es/card';
 import Empty from 'antd/es/empty';
 import Spin from 'antd/es/spin';
@@ -36,10 +39,12 @@ const DISPLAY_OPTIONS = [
  */
 function SettingsPage() {
   useI18n();
-  const { hasPermission } = useAuth();
+  const navigate = useNavigate();
+  const { hasPermission, refreshMe } = useAuth();
   const canWrite = hasPermission(SETTINGS_WRITE_PERMISSION);
   const [loading, setLoading] = useState(true);
   const [settings, setSettings] = useState(null);
+  const [systemDraft, setSystemDraft] = useState([]);
   const [saving, setSaving] = useState(false);
   const mounted = useRef(false);
   const requestGeneration = useRef(0);
@@ -59,6 +64,7 @@ function SettingsPage() {
       const data = await fetchSettings();
       if (!mounted.current || request !== requestGeneration.current) return;
       setSettings(data);
+      setSystemDraft(Array.isArray(data?.authorizedSystems) ? data.authorizedSystems : []);
       setObsDisplayOptions(data?.displayOptions);
       setObsRedactUserData(!!(data?.redactUserData ?? data?.collection?.redactUserData));
       setObsAiInsightsEnabled(data?.aiInsightsEnabled !== false);
@@ -87,9 +93,11 @@ function SettingsPage() {
       const data = await patchSettings(changes);
       if (!mounted.current || request !== requestGeneration.current) return;
       setSettings(data);
+      setSystemDraft(Array.isArray(data?.authorizedSystems) ? data.authorizedSystems : []);
       setObsRedactUserData(!!(data?.redactUserData ?? data?.collection?.redactUserData ?? changes.redactUserData));
       setObsAiInsightsEnabled(data?.aiInsightsEnabled !== false);
       setObsDisplayOptions(data?.displayOptions);
+      if (changes.authorizedSystems) await refreshMe?.();
     } catch (err) {
       if (!mounted.current || request !== requestGeneration.current) return;
       console.error('Failed to update settings:', err);
@@ -115,6 +123,14 @@ function SettingsPage() {
           <Empty description={phrase('暂无设置数据')} image={Empty.PRESENTED_IMAGE_SIMPLE} style={{ marginBottom: 16 }} />
         )}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+          <Card title={phrase('账号')}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
+              <Paragraph type="secondary" style={{ marginBottom: 0, fontSize: 12 }}>
+                {phrase('修改当前登录账号的密码')}
+              </Paragraph>
+              <Button type="primary" onClick={() => navigate('/change-password')}>{phrase('修改密码')}</Button>
+            </div>
+          </Card>
           <Card title={phrase('数据脱敏')} extra={<span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>{phrase('默认关闭')}</span>}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
               <div>
@@ -170,6 +186,58 @@ function SettingsPage() {
                 </div>
               ))}
             </div>
+          </Card>
+          <Card title={phrase('全部授权系统')} style={{ gridColumn: '1 / -1' }}
+            extra={<span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>{phrase('保存后立即生效')}</span>}
+          >
+            <Paragraph type="secondary" style={{ marginTop: 0, fontSize: 12 }}>
+              {phrase('全部授权系统不是单独的配置项，而是当前账号已授权、且勾选计入汇总的系统。显示名会保留；是否计入汇总在本次运行内立即生效，重启后恢复为全部计入。')}
+            </Paragraph>
+            {systemDraft.length === 0 ? (
+              <Empty description={phrase('当前账号没有可配置的授权系统')} image={Empty.PRESENTED_IMAGE_SIMPLE} />
+            ) : (
+              <div style={{ display: 'grid', gap: 12 }}>
+                {systemDraft.map((system, index) => (
+                  <div key={system.systemKey} style={{ display: 'grid', gridTemplateColumns: '180px 1fr auto', gap: 12, alignItems: 'center' }}>
+                    <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12 }}>{system.systemKey}</span>
+                    <Input
+                      aria-label={`${system.systemKey} ${phrase('显示名')}`}
+                      value={system.displayName || ''}
+                      disabled={!canWrite || saving}
+                      maxLength={128}
+                      onChange={(event) => {
+                        const displayName = event.target.value;
+                        setSystemDraft((current) => current.map((item, itemIndex) => (
+                          itemIndex === index ? { ...item, displayName } : item
+                        )));
+                      }}
+                    />
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                      <span style={{ fontSize: 12 }}>{phrase('计入汇总')}</span>
+                      <PermissionGate allowed={canWrite} code={SETTINGS_WRITE_PERMISSION}>
+                        <Switch
+                          aria-label={`${system.systemKey} ${phrase('计入汇总')}`}
+                          checked={system.includedInAll !== false}
+                          disabled={saving}
+                          onChange={(checked) => {
+                            setSystemDraft((current) => current.map((item, itemIndex) => (
+                              itemIndex === index ? { ...item, includedInAll: checked } : item
+                            )));
+                          }}
+                        />
+                      </PermissionGate>
+                    </span>
+                  </div>
+                ))}
+                <div>
+                  <PermissionGate allowed={canWrite} code={SETTINGS_WRITE_PERMISSION}>
+                    <Button type="primary" disabled={saving || !settings} onClick={() => save({ authorizedSystems: systemDraft })}>
+                      {phrase('保存授权系统')}
+                    </Button>
+                  </PermissionGate>
+                </div>
+              </div>
+            )}
           </Card>
           {/* 左: 采集配置 */}
           <Card

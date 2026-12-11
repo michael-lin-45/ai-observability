@@ -4,6 +4,7 @@ import com.observability.dto.ApiResponse;
 import com.observability.security.dto.AuthUserResponse;
 import com.observability.security.dto.ChangePasswordRequest;
 import com.observability.security.dto.CsrfResponse;
+import com.observability.service.AuthorizedSystemSettings;
 import com.observability.service.SettingsService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
@@ -26,6 +27,12 @@ public class AuthController {
     private final SecuritySessionService sessionService;
     private final SettingsService settingsService;
     private final SystemScopeService systemScopeService;
+    private AuthorizedSystemSettings authorizedSystemSettings;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setAuthorizedSystemSettings(AuthorizedSystemSettings authorizedSystemSettings) {
+        this.authorizedSystemSettings = authorizedSystemSettings;
+    }
 
     public AuthController(SecuritySessionService sessionService, SettingsService settingsService) {
         this(sessionService,settingsService,null);
@@ -49,10 +56,18 @@ public class AuthController {
 
     @GetMapping("/me")
     public ApiResponse<AuthUserResponse> me(@AuthenticationPrincipal CurrentUserPrincipal principal) {
+        java.util.Map<String, String> names = authorizedSystemSettings == null || principal == null
+                ? java.util.Map.of()
+                : authorizedSystemSettings.displayNames(principal);
+        java.util.List<String> rollup = systemScopeService == null || principal == null
+                ? java.util.List.of()
+                : systemScopeService.rollupSystemKeys(principal);
         return ApiResponse.ok(AuthUserResponse.from(principal,
                 settingsService.getFeatureFlags(),
                 systemScopeService == null ? new SystemScopeView(java.util.List.of(),null)
-                        : systemScopeService.snapshot(principal)));
+                        : systemScopeService.snapshot(principal),
+                names,
+                rollup));
     }
 
     @PostMapping("/change-password")

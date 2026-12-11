@@ -59,7 +59,12 @@ public final class RecordingRuleDerivedQuery {
             return MetricQueryResult.noData(query, "sql-derived");
         }
         if(query.hasResolvedSystemScope() && query.systemKey()==null) {
-            return ScopedMetricQueryResults.queryEachSystem(query, scoped -> evaluate(scoped,sources));
+            // Peak TPS is the peak of the combined per-minute counts, not the max of each system's own peak.
+            if ("REL-001".equals(query.metricId())) {
+                return rel001(query, sources);
+            }
+            return collapseAuthorizedSystems(query,
+                    ScopedMetricQueryResults.queryEachSystem(query, scoped -> evaluate(scoped, sources)));
         }
         return switch (query.metricId()) {
             case "AGT-002" -> ratioCountOverValue(
@@ -618,6 +623,66 @@ public final class RecordingRuleDerivedQuery {
             }
         }
         return found && Double.isFinite(total) ? total : null;
+    }
+
+    /**
+     * One all-systems series. Ratios stay weighted by the denominator each system already carried.
+     * Token totals add. A system that returned no points is absent, not a zero that clears the card.
+     */
+    private static MetricQueryResult collapseAuthorizedSystems(MetricQuery query, MetricQueryResult split) {
+        if (split == null || split.points() == null || split.points().isEmpty()) {
+            return split;
+        }
+        boolean ratio = BOUNDED_RATIO_METRICS.contains(query.metricId()) || "RUN-024".equals(query.metricId());
+        Map<Instant, List<MetricPoint>> byTime = new LinkedHashMap<>();
+        for (MetricPoint point : split.points()) {
+            if (point.timestamp() == null || !finite(point.value())) {
+                continue;
+            }
+            byTime.computeIfAbsent(point.timestamp(), ignored -> new ArrayList<>()).add(point);
+        }
+        List<MetricPoint> collapsed = new ArrayList<>();
+        for (Map.Entry<Instant, List<MetricPoint>> entry : byTime.entrySet()) {
+            List<MetricPoint> group = entry.getValue();
+            if (group.size() == 1) {
+                collapsed.add(group.get(0));
+                continue;
+            }
+            if (ratio) {
+                double denominator = 0.0;
+                double numerator = 0.0;
+                boolean weighted = true;
+                for (MetricPoint point : group) {
+                    if (!finite(point.count()) || point.count() <= 0.0) {
+                        weighted = false;
+                        break;
+                    }
+                    denominator += point.count();
+                    numerator += point.value() * point.count();
+                }
+                if (!weighted || denominator <= 0.0) {
+                    collapsed.addAll(group);
+                    continue;
+                }
+                collapsed.add(new MetricPoint(
+                        entry.getKey(), numerator / denominator, denominator, numerator,
+                        null, null, null, Map.of()));
+                continue;
+            }
+            double sum = 0.0;
+            for (MetricPoint point : group) {
+                sum += point.value();
+            }
+            collapsed.add(new MetricPoint(entry.getKey(), sum, null, sum, null, null, null, Map.of()));
+        }
+        if (collapsed.isEmpty()) {
+            return split;
+        }
+        collapsed.sort(Comparator.comparing(MetricPoint::timestamp));
+        return new MetricQueryResult(
+                split.metricId(), split.canonicalName(), split.window(), collapsed,
+                split.status(), split.sourceUpdatedAt(), split.freshnessSeconds(), split.source(),
+                split.thresholdStatus(), split.sourceStates(), split.rangeSummary());
     }
 
     private static MetricQueryResult derivedResult(

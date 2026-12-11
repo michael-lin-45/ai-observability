@@ -298,6 +298,9 @@ function isRatioMetric(entry) {
 
 export function aggregationKind(entry) {
   const semanticType = String(entry?.semanticType || '').trim().toUpperCase();
+  // "Distinct Exposure Ratio" is still a ratio. The word Distinct must not
+  // turn it into a headcount and add the percentages across systems.
+  if (semanticType === 'RATIO') return 'RATIO';
   if (semanticType === 'DISTINCT_COUNT') return 'DISTINCT_COUNT';
   const aggregation = String(entry?.aggregation || '').trim().toLowerCase();
   if (/distinct|unique|去重/.test(aggregation)) return 'DISTINCT_COUNT';
@@ -330,9 +333,14 @@ function aggregateValue(entry, group) {
 
   const kind = aggregationKind(entry);
   if (kind === 'DISTINCT_COUNT') {
-    // Multiple same-timestamp series represent dimensions, not additional
-    // time buckets. Do not invent a global UV by summing them.
-    return group.length === 1 ? values[0] : null;
+    if (group.length === 1) return values[0];
+    const systems = group.map(pointSystem);
+    // The same business series reported once per authorized system adds up.
+    // Two real dimensions in one system stay unresolved.
+    if (new Set(systems).size === group.length && systems.every(Boolean)) {
+      return values.reduce((total, value) => total + value, 0);
+    }
+    return null;
   }
   if (kind === 'SUM') {
     return values.reduce((total, value) => total + value, 0);
@@ -363,25 +371,22 @@ function pointSystem(point) {
   return point?.system_key ?? point?.systemKey ?? point?.tags?.system_key;
 }
 
-function isSplitSystemRatio(entry, result) {
-  if (!isRatioMetric(entry)) return false;
-  const systems = Object.keys(result?.source_states || {});
-  if (systems.length < 2 || !Array.isArray(result?.points)) return false;
-  const tagged = result.points.filter((point) =>
-    systems.includes(pointSystem(point)) && pointValue(point) !== null);
-  if (tagged.length === 0) return false;
-  const byTimestamp = new Map();
-  tagged.forEach((point) => {
-    const key = point.timestamp;
-    if (!byTimestamp.has(key)) byTimestamp.set(key, []);
-    byTimestamp.get(key).push(point);
+function sumLatestPerSystem(points) {
+  const bySystem = new Map();
+  points.forEach((point) => {
+    const system = pointSystem(point) || '';
+    const ts = new Date(point.timestamp).getTime();
+    const previous = bySystem.get(system);
+    if (!previous || ts >= previous.ts) bySystem.set(system, { ts, value: pointValue(point) });
   });
-  // Same-bucket ratios from several systems can be weighted by their denominators.
-  // Only an unweighted collision still needs a single system.
-  return [...byTimestamp.values()].some((group) => {
-    const distinct = new Set(group.map(pointSystem));
-    return distinct.size > 1 && weightedRatio(group) === null;
-  });
+  return [...bySystem.values()].reduce((total, item) => total + item.value, 0);
+}
+
+function isSplitSystemRatio() {
+  // Same-timestamp points from authorized systems are merged by the metric's
+  // aggregation. An empty sibling must not replace that headline with
+  // "select one system".
+  return false;
 }
 
 /**
@@ -413,7 +418,7 @@ export function reduceMetricResult(entry, result) {
   const latestTs = new Date(latest.timestamp).getTime();
   const seriesCount = new Set(rawPoints.map(businessSeriesKey)).size;
   const kind = aggregationKind(entry);
-  if (kind === 'DISTINCT_COUNT' && systemsIn(rawPoints).size > 1) {
+  if (kind === 'DISTINCT_COUNT' && seriesCount > 1) {
     return { value: null, status: 'MULTI_DIMENSION' };
   }
   const isCounter = kind === 'SUM';
@@ -447,10 +452,17 @@ export function reduceMetricResult(entry, result) {
     value = systemsIn(rawPoints).size > 1 && weighted !== null
       ? weighted
       : rawPoints.reduce((total, point) => total + pointValue(point), 0) / rawPoints.length;
+  } else if (kind === 'DISTINCT_COUNT') {
+    value = sumLatestPerSystem(rawPoints);
   } else {
     const bucketRatio = isRatioMetric(entry) && !CUMULATIVE_FEEDBACK_RATIOS.has(entry.metricId);
+    const latestWeighted = weightedRatio(latestGroup);
     value = bucketRatio
-      ? (weightedRatio(rawPoints) ?? pointValue(latest))
+      ? (systemsIn(latestGroup).size > 1 && latestWeighted !== null
+        ? latestWeighted
+        : (systemsIn(rawPoints).size > 1
+          ? (weightedRatio(rawPoints) ?? pointValue(latest))
+          : pointValue(latest)))
       : pointValue(latest);
     p50 = finiteMetricNumber(latest.p50);
     p95 = finiteMetricNumber(latest.p95);

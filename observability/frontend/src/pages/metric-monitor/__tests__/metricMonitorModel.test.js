@@ -316,7 +316,7 @@ test('keeps a count visible when authorized systems are separate series', () => 
   expect(toMetricView(entry, result).requiresDimensionSelection).toBe(false);
 });
 
-test('does not add distinct users across authorized systems', () => {
+test('adds per-system distinct counts when the only split is the authorized system', () => {
   const entry = { metricId: 'USG-001', semanticType: 'DISTINCT_COUNT', aggregation: 'Distinct', displayUnit: '人' };
   const result = {
     status: 'FRESH',
@@ -326,7 +326,60 @@ test('does not add distinct users across authorized systems', () => {
       { timestamp: NOW.toISOString(), value: 1, tags: { system_key: 'mobile-bank-jiuwen-java' } },
     ],
   };
-  expect(reduceMetricResult(entry, result)).toEqual({ value: null, status: 'MULTI_DIMENSION' });
+  expect(reduceMetricResult(entry, result)).toMatchObject({ value: 5, status: 'FRESH' });
+});
+
+test('does not add BUS-017 ratios across authorized systems', () => {
+  const entry = {
+    metricId: 'BUS-017', semanticType: 'RATIO', instrument: 'DERIVED',
+    aggregation: 'Distinct Exposure Ratio', displayUnit: '%',
+  };
+  const result = {
+    status: 'FRESH',
+    source_states: { 'mbank-demo': 'FRESH', 'mobile-bank-jiuwen-java': 'FRESH' },
+    points: [
+      { timestamp: NOW.toISOString(), value: 0.5, count: 2, tags: { system_key: 'mbank-demo' } },
+      { timestamp: NOW.toISOString(), value: 1, count: 2, tags: { system_key: 'mobile-bank-jiuwen-java' } },
+    ],
+  };
+  expect(reduceMetricResult(entry, result)).toMatchObject({ value: 0.75, status: 'FRESH' });
+  expect(toMetricView(entry, result)).toMatchObject({ current: 75, requiresSystemSelection: false });
+});
+
+test('weights a business ratio across authorized systems by its denominator', () => {
+  const entry = { metricId: 'BUS-008', semanticType: 'RATIO', aggregation: 'Ratio', displayUnit: '%' };
+  const result = {
+    status: 'FRESH',
+    source_states: { 'mbank-demo': 'FRESH', 'mobile-bank-jiuwen-java': 'FRESH' },
+    points: [
+      { timestamp: '2026-08-30T02:55:00.000Z', value: 0.5, count: 4, tags: { system_key: 'mbank-demo' } },
+      { timestamp: '2026-08-30T02:55:00.000Z', value: 1, count: 1, tags: { system_key: 'mobile-bank-jiuwen-java' } },
+      { timestamp: NOW.toISOString(), value: 0.25, count: 4, tags: { system_key: 'mbank-demo' } },
+      { timestamp: NOW.toISOString(), value: 1, count: 4, tags: { system_key: 'mobile-bank-jiuwen-java' } },
+    ],
+  };
+  expect(reduceMetricResult(entry, result)).toMatchObject({ value: 0.625, status: 'FRESH' });
+  expect(toMetricView(entry, result).requiresSystemSelection).toBe(false);
+});
+
+test('keeps an all-systems peak when one authorized system has no samples', () => {
+  const entry = {
+    metricId: 'REL-001', instrument: 'DERIVED', semanticType: 'RATE',
+    aggregation: 'Max/P95', displayUnit: 'req/s',
+  };
+  const result = {
+    status: 'NO_DATA',
+    source_states: { 'mbank-demo': 'FRESH', 'mobile-bank-jiuwen-java': 'NO_DATA' },
+    points: [
+      { timestamp: NOW.toISOString(), value: 0.2, system_key: 'mbank-demo' },
+      { timestamp: NOW.toISOString(), value: 0.5, system_key: 'mobile-bank-jiuwen-java' },
+    ],
+  };
+  expect(reduceMetricResult(entry, result)).toMatchObject({ value: 0.5, status: 'FRESH' });
+  expect(toMetricView(entry, result)).toMatchObject({
+    current: 0.5, requiresSystemSelection: false,
+    classification: { dataState: 'FRESH' },
+  });
 });
 
 test('averages token-per-turn across authorized systems by turn count', () => {

@@ -19,6 +19,11 @@ vi.mock('../../api/client', async (importOriginal) => {
   };
 });
 
+vi.mock('react-router-dom', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, useNavigate: () => vi.fn() };
+});
+
 afterEach(() => {
   setObsAiInsightsEnabled(true);
   setObsDisplayOptions(null);
@@ -120,4 +125,25 @@ test('页面显示开关默认关闭，只提交当前选项', async () => {
   fireEvent.click(results);
   await waitFor(() => expect(mocks.patchSettings).toHaveBeenCalledWith({ displayOptions: { showSessionBusinessResult: true } }));
   await waitFor(() => expect(results).toHaveAttribute('aria-checked', 'true'));
+});
+
+test('保存授权系统会提交显示名和是否计入汇总', async () => {
+  mocks.fetchSettings.mockResolvedValue({
+    collection: {},
+    storage: {},
+    authorizedSystems: [{ systemKey: 'mbank-demo', displayName: 'Spring AI', includedInAll: true }],
+  });
+  mocks.patchSettings.mockResolvedValue({
+    collection: {},
+    storage: {},
+    authorizedSystems: [{ systemKey: 'mbank-demo', displayName: '手机银行', includedInAll: false }],
+  });
+  render(<SettingsPage />);
+  const name = await screen.findByRole('textbox', { name: 'mbank-demo 显示名' });
+  fireEvent.change(name, { target: { value: '手机银行' } });
+  fireEvent.click(screen.getByRole('switch', { name: 'mbank-demo 计入汇总' }));
+  fireEvent.click(screen.getByRole('button', { name: '保存授权系统' }));
+  await waitFor(() => expect(mocks.patchSettings).toHaveBeenCalledWith({
+    authorizedSystems: [{ systemKey: 'mbank-demo', displayName: '手机银行', includedInAll: false }],
+  }));
 });

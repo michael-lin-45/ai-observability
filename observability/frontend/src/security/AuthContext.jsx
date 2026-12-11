@@ -53,6 +53,11 @@ function normalizeUser(user) {
         .filter((key) => typeof key === 'string' && key.trim() !== '')
         .map((key) => key.trim())
       : undefined,
+    rollupSystemKeys: Array.isArray(user.rollupSystemKeys)
+      ? user.rollupSystemKeys
+        .filter((key) => typeof key === 'string' && key.trim() !== '')
+        .map((key) => key.trim())
+      : undefined,
     systemScopeRevision: typeof user.systemScopeRevision === 'string' && user.systemScopeRevision
       ? user.systemScopeRevision
       : undefined,

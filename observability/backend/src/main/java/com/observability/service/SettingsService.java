@@ -8,7 +8,9 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -36,6 +38,22 @@ public class SettingsService {
      */
     private final AtomicBoolean aiInsightsEnabled;
     private final boolean demoMetricWindow7dEnabled;
+
+    /** Systems left out of the all-authorized aggregate. Empty means every granted system is included. Lost on restart. */
+    private final AtomicReference<Set<String>> excludedFromAll = new AtomicReference<>(Set.of());
+
+    public Set<String> excludedFromAll() {
+        return excludedFromAll.get();
+    }
+
+    public void setExcludedFromAll(Set<String> excluded) {
+        Set<String> next = new LinkedHashSet<>();
+        if (excluded != null) {
+            excluded.stream().filter(key -> key != null && !key.isBlank()).map(String::trim).forEach(next::add);
+        }
+        excludedFromAll.set(Set.copyOf(next));
+        log.info("[Settings] excludedFromAll={}", next);
+    }
 
     private final AtomicReference<Map<String, Boolean>> displayOptions = new AtomicReference<>(Map.of(
             "showDiagnostics", false,

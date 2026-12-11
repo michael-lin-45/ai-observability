@@ -22,6 +22,12 @@ public class SystemScopeService {
     private final UserSystemScopeRepository scopeRepository;
     private final SystemDirectory systemDirectory;
     private final com.observability.session.SessionMigrationQueryGate migrationGate;
+    private com.observability.service.SettingsService settingsService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSettingsService(com.observability.service.SettingsService settingsService) {
+        this.settingsService = settingsService;
+    }
 
     public SystemScopeService(UserSystemScopeRepository scopeRepository, SystemDirectory systemDirectory) {
         this.scopeRepository = scopeRepository;
@@ -66,6 +72,9 @@ public class SystemScopeService {
     /** Human list/aggregate contract: a missing grant is a refusal, never a measured empty result. */
     public java.util.List<String> requireReadableSystems(String key, CurrentUserPrincipal principal) {
         java.util.List<String> readable=new SystemQueryScope(key,visibleSystemKeys(principal)).readableSystemKeys();
+        if (key == null || key.isBlank()) {
+            readable = withoutSystemsExcludedFromAll(readable);
+        }
         if(readable.isEmpty()) throw new org.springframework.security.access.AccessDeniedException("NO_SYSTEM_SCOPE");
         if (readable.size() > 1) {
             if (migrationGate == null) throw new org.springframework.security.access.AccessDeniedException("SESSION_IDENTITY_MIGRATION_NOT_READY");
@@ -98,5 +107,22 @@ public class SystemScopeService {
                 .map(ObsUserSystemScope::getSystemKey)
                 .filter(registered::contains)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    private java.util.List<String> withoutSystemsExcludedFromAll(java.util.List<String> readable) {
+        if (settingsService == null || readable == null || readable.isEmpty()) {
+            return readable;
+        }
+        java.util.Set<String> excluded = settingsService.excludedFromAll();
+        if (excluded.isEmpty()) {
+            return readable;
+        }
+        return readable.stream().filter(key -> !excluded.contains(key)).toList();
+    }
+
+    /** Systems included when the caller asks for every authorized system. */
+    public java.util.List<String> rollupSystemKeys(CurrentUserPrincipal principal) {
+        java.util.List<String> visible = visibleSystemKeys(principal).stream().sorted().toList();
+        return withoutSystemsExcludedFromAll(visible);
     }
 }

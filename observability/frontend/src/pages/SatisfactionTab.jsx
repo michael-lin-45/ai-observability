@@ -425,7 +425,7 @@ function SatisfactionTab() {
                 </div>
               )}
 
-              <details className="ix-business-details" open={diagnostics || undefined}>
+              <details className="ix-business-details" open>
                 <summary>{phrase('回答反馈明细')}</summary>
                 <InsightSliceTable
                   testId="satisfaction-answer-table"

@@ -1,10 +1,16 @@
 package com.observability.controller;
 
 import com.observability.dto.ApiResponse;
+import com.observability.security.CurrentUserPrincipal;
+import com.observability.service.AuthorizedSystemSettings;
 import com.observability.service.SettingsService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.security.access.prepost.PreAuthorize;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -18,9 +24,15 @@ import java.util.Map;
 public class SettingsController {
 
     private final SettingsService settingsService;
+    private AuthorizedSystemSettings authorizedSystemSettings;
 
     public SettingsController(SettingsService settingsService) {
         this.settingsService = settingsService;
+    }
+
+    @Autowired(required = false)
+    void setAuthorizedSystemSettings(AuthorizedSystemSettings authorizedSystemSettings) {
+        this.authorizedSystemSettings = authorizedSystemSettings;
     }
 
     /**
@@ -39,7 +51,8 @@ public class SettingsController {
                     "storage", storage,
                     "redactUserData", settingsService.isRedactUserData(),
                     "aiInsightsEnabled", settingsService.isAiInsightsEnabled(),
-                    "displayOptions", settingsService.getDisplayOptions()));
+                    "displayOptions", settingsService.getDisplayOptions(),
+                    "authorizedSystems", authorizedSystems()));
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to fetch settings: " + e.getMessage());
         }
@@ -65,10 +78,32 @@ public class SettingsController {
             if (body != null && body.get("displayOptions") instanceof Map<?, ?> displayOptions) {
                 settingsService.updateDisplayOptions(displayOptions);
             }
+            if (body != null && body.get("authorizedSystems") instanceof List<?> rows) {
+                CurrentUserPrincipal principal = currentUser();
+                if (authorizedSystemSettings != null && principal != null) {
+                    authorizedSystemSettings.update(principal, rows);
+                }
+            }
             return getSettings();
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to update settings: " + e.getMessage());
         }
+    }
+
+    private List<Map<String, Object>> authorizedSystems() {
+        CurrentUserPrincipal principal = currentUser();
+        if (authorizedSystemSettings == null || principal == null) {
+            return List.of();
+        }
+        return authorizedSystemSettings.list(principal);
+    }
+
+    private static CurrentUserPrincipal currentUser() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null && authentication.getPrincipal() instanceof CurrentUserPrincipal principal) {
+            return principal;
+        }
+        return null;
     }
 
     /**

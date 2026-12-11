@@ -36,7 +36,7 @@ function appliedSystemsOf(meta) {
 export function useScopedQuery() {
   const scope = useSystemScope();
   const {
-    mode, selectedSystemKey, readableSystemKeys, generation, isLegacy,
+    mode, selectedSystemKey, readableSystemKeys, rollupSystemKeys, generation, isLegacy,
   } = scope;
   const isSingle = mode === 'single'
     && typeof selectedSystemKey === 'string' && selectedSystemKey !== '';
@@ -53,9 +53,12 @@ export function useScopedQuery() {
     return mounted.current && readyNow && captured === generationNow;
   }, [snapshotRef]);
   /** 内容键：期望集合不变 ⇒ expectedSystems 引用不变（否则消费方 effect 会被无谓重触发） */
+  const allKeys = mode === 'all'
+    ? (Array.isArray(rollupSystemKeys) ? rollupSystemKeys : readableSystemKeys)
+    : null;
   const expectedKey = isSingle
     ? selectedSystemKey
-    : (mode === 'all' && Array.isArray(readableSystemKeys) ? readableSystemKeys.join('\u0000') : '');
+    : (Array.isArray(allKeys) ? allKeys.join('\u0000') : '');
   const expectedSystems = useMemo(() => expectedKey === '' ? [] : expectedKey.split('\u0000'), [expectedKey]);
 
   return useMemo(() => ({

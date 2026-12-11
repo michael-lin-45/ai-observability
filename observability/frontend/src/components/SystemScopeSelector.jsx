@@ -20,9 +20,10 @@ export default function SystemScopeSelector() {
     ? scope.selectedSystemKey
     : scope.mode === 'all' ? ALL_AUTHORIZED : undefined;
   const placeholder = MODE_HINTS[scope.mode] || '请选择系统';
+  const displays = scope.systemDisplays || {};
   const options = [
     { value: ALL_AUTHORIZED, label: '全部授权系统' },
-    ...(scope.readableSystemKeys || []).map((key) => ({ value: key, label: key })),
+    ...(scope.readableSystemKeys || []).map((key) => ({ value: key, label: displays[key] || key })),
   ];
 
   return (

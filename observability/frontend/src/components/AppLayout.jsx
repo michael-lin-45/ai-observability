@@ -5,7 +5,6 @@ import Button from 'antd/es/button';
 import Grid from 'antd/es/grid';
 import Layout from 'antd/es/layout';
 import Select from 'antd/es/select';
-import Typography from 'antd/es/typography';
 import { ReloadOutlined } from '@ant-design/icons';
 import Sidebar from './Sidebar';
 import HealthBadge from './HealthBadge';
@@ -26,13 +25,12 @@ import { useI18n } from '../i18n/I18nProvider';
 import { phrase } from '../i18n/phrases';
 import RequireAuth from '../security/RequireAuth';
 import RequirePermission from '../security/RequirePermission';
-import { ROUTE_MANIFEST, routeMetaByPath } from '../security/routeManifest';
+import { ROUTE_MANIFEST } from '../security/routeManifest';
 import { getFirstAccessibleRoute } from '../security/permissionModel';
 import LoginPage from '../pages/LoginPage';
 import ChangePasswordPage from '../pages/ChangePasswordPage';
 
 const { Content } = Layout;
-const { Title } = Typography;
 const { useBreakpoint } = Grid;
 
 export const TIME_OPTIONS = [
@@ -162,7 +160,6 @@ function AppLayout() {
   const demoMetricHeader = metricHeader && auth.featureFlags?.demoMetricWindow7d === true;
   const compactHeader = insightHeader || (narrowHeader && demoMetricHeader);
   const sidebarWidth = compactSidebar ? 72 : 200;
-  const routeMeta = routeMetaByPath(location.pathname) || routeMetaByPath('/dashboard');
   const [refreshing, setRefreshing] = useState(false);
   // 「AI 洞察」显隐（系统设置可切）：关闭时 /insight 路由整体不可达，回落总览大屏。
   // Real AuthProvider state is projected from `/auth/me` and fails closed.
@@ -268,27 +265,8 @@ function AppLayout() {
             zIndex: 50,
           }}
         >
-          <div className="app-topbar-title" style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-            <Title
-              level={insightHeader ? 1 : 5}
-              style={{
-                margin: 0,
-                fontSize: narrowHeader ? 14 : 16,
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                color: '#fff',
-                letterSpacing: '.3px',
-              }}
-            >
-              {phrase(routeMeta.title)}
-            </Title>
-            {!narrowHeader && !insightHeader && (
-              <span style={{ color: 'rgba(255,255,255,.55)', fontSize: 11 }}>{phrase(routeMeta.subtitle)}</span>
-            )}
-          </div>
-          <div className="app-topbar-actions" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            {!narrowHeader && !insightHeader && <HealthBadge />}
+          {!narrowHeader && !insightHeader && <HealthBadge />}
+          <div className="app-topbar-actions" style={{ display: 'flex', alignItems: 'center', gap: 12, marginLeft: 'auto' }}>
             {/* L8：系统范围选择器（登录主体存在时呈现；窄屏也保留核心范围控制） */}
             {auth.user && <SystemScopeSelector />}
             {(!narrowHeader || compactHeader) && (
@@ -324,7 +302,6 @@ function AppLayout() {
                 <span style={{ color: 'rgba(255,255,255,.82)', fontSize: 12 }}>
                   {auth.user.displayName || auth.user.username}
                 </span>
-                <Button size="small" onClick={() => navigate('/change-password')}>{phrase('修改密码')}</Button>
                 <Button size="small" aria-label={phrase('退出')} onClick={() => { void auth.logout(); }}>{phrase('退出')}</Button>
               </>
             )}
@@ -333,7 +310,6 @@ function AppLayout() {
                 <summary style={{ cursor: 'pointer', whiteSpace: 'nowrap' }}>{auth.user.displayName || auth.user.username}</summary>
                 <div style={{ position: 'absolute', right: 0, top: '100%', zIndex: 100, background: '#fff', padding: 12, display: 'grid', gap: 8, minWidth: 150, boxShadow: '0 4px 12px #0003' }}>
                   <HealthBadge />
-                  <Button size="small" onClick={() => navigate('/change-password')}>{phrase('修改密码')}</Button>
                   <Button size="small" aria-label={phrase('退出')} onClick={() => { void auth.logout(); }}>{phrase('退出')}</Button>
                 </div>
               </details>

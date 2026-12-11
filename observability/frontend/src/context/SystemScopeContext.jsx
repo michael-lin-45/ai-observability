@@ -224,6 +224,8 @@ export function SystemScopeProvider({ children }) {
     mode: effectiveState.mode,
     selectedSystemKey: effectiveState.selectedSystemKey,
     readableSystemKeys: Array.isArray(user?.readableSystemKeys) ? user.readableSystemKeys : [],
+    rollupSystemKeys: Array.isArray(user?.rollupSystemKeys) ? user.rollupSystemKeys : null,
+    systemDisplays: user?.systemDisplays && typeof user.systemDisplays === 'object' ? user.systemDisplays : {},
     generation: effectiveState.generation,
     selectSystem,
     refreshScope,

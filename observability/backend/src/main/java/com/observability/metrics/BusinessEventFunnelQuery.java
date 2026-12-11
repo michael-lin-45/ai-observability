@@ -763,10 +763,12 @@ public final class BusinessEventFunnelQuery {
     }
 
     private static List<MetricPoint> ratio(Instant timestamp, double numerator, double denominator) {
-        if (denominator <= 0) {
+        if (denominator <= 0 || !Double.isFinite(numerator) || !Double.isFinite(denominator)) {
             return List.of();
         }
-        return List.of(point(timestamp, numerator / denominator, Map.of()));
+        // count is the denominator so an all-systems view can weight each system's ratio.
+        return List.of(new MetricPoint(
+                timestamp, numerator / denominator, denominator, numerator, null, null, null, Map.of()));
     }
 
     private static MetricPoint point(Instant timestamp, double value, Map<String, String> tags) {

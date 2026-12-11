@@ -102,7 +102,7 @@ test('洞察顶栏将账号操作和健康状态收进可展开菜单', async ()
   fireEvent.click(menu.querySelector('summary'));
   expect(menu).toHaveAttribute('open');
   expect(menu).toHaveTextContent('health');
-  expect(menu).toHaveTextContent('修改密码');
+  expect(menu).not.toHaveTextContent('修改密码');
   expect(menu.querySelector('[aria-label="退出"]')).toBeInTheDocument();
 });
 

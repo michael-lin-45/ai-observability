@@ -58,7 +58,8 @@ export function getMenuItems(alertCount, subject = {}) {
  * - 底部状态：LIVE 脉冲指示器 + 版本信息
  */
 function Sidebar({ collapsed = false }) {
-  useI18n();
+  const { locale } = useI18n();
+  const brand = locale === 'en-US' ? 'AI Observability' : 'AI可观测平台';
   const location = useLocation();
   const navigate = useNavigate();
   const { state } = useAppContext();
@@ -118,31 +119,30 @@ function Sidebar({ collapsed = false }) {
           borderBottom: '1px solid rgba(255,255,255,.08)',
         }}
       >
-        <div
-          style={{
-            width: 28,
-            height: 28,
-            background: 'linear-gradient(135deg,#d4af37 0%,#b8860b 100%)',
-            borderRadius: 6,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontSize: 13,
-            fontWeight: 800,
-            color: '#122449',
-            letterSpacing: '.5px',
-          }}
-        >
-          BA
-        </div>
-        {!collapsed && <div>
+        <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true" style={{ flex: '0 0 auto' }}>
+          <defs>
+            <linearGradient id="obs-mark" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="#ffe14a" />
+              <stop offset="1" stopColor="#f0b000" />
+            </linearGradient>
+          </defs>
+          <rect width="28" height="28" rx="7" fill="url(#obs-mark)" />
+          <g fill="none" stroke="#1b2a4a" strokeWidth="0.7">
+            <circle cx="14" cy="14" r="9.2" />
+            <circle cx="14" cy="14" r="6.1" />
+            <circle cx="14" cy="14" r="3.1" />
+          </g>
+          <circle cx="7.2" cy="11.4" r="0.7" fill="#1b2a4a" />
+          <circle cx="11.6" cy="6.6" r="0.55" fill="#1b2a4a" />
+          <path d="M14 14 L20.6 7.6" stroke="#1b2a4a" strokeWidth="0.7" strokeLinecap="round" />
+          <path d="M5.2 14.2 H8.4 L9.5 14.2 L10.5 11.1 L11.7 17.4 L12.7 12.2 L13.6 14.2 H16.2 L17.2 10.6 L18.4 17.8 L19.4 13.2 L20.2 14.2 H22.8" fill="none" stroke="#c4891a" strokeWidth="1.05" strokeLinejoin="round" strokeLinecap="round" />
+          <circle cx="14" cy="14" r="1.05" fill="#1b2a4a" />
+        </svg>
+        {!collapsed && (
           <div style={{ fontWeight: 600, fontSize: 14, color: '#e8edf4', lineHeight: 1.2 }}>
-            Bank AI
+            {brand}
           </div>
-          <div style={{ fontSize: 10, color: 'rgba(255,255,255,.45)', fontFamily: "'JetBrains Mono', monospace" }}>
-            observability
-          </div>
-        </div>}
+        )}
       </div>
 
       {/* 导航菜单 */}

@@ -45,10 +45,24 @@ class RecordingRuleScopeRetentionTest {
             return new MetricQueryResult(q.metricId(),q.canonicalName(),q.window(),points,
                     MetricDataStatus.FRESH,at,0,"fixture");
         });
-        assertThat(result.points()).hasSize(2);
-        assertThat(result.points()).filteredOn(p -> "a".equals(p.tags().get("system_key")))
-                .singleElement().extracting(MetricPoint::value).isEqualTo(0.5);
-        assertThat(result.points()).filteredOn(p -> "b".equals(p.tags().get("system_key")))
-                .singleElement().extracting(MetricPoint::value).isEqualTo(1.0);
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(result.points()).singleElement().satisfies(point -> {
+            assertThat(point.value()).isEqualTo(2.0 / 3.0);
+            assertThat(point.count()).isEqualTo(3.0);
+        });
+    }
+
+    @Test
+    void anEmptySystemDoesNotClearAnotherSystemsPoints() {
+        Instant at=Instant.parse("2026-10-03T02:00:00Z");
+        MetricQuery target=new BackendMetricCatalog().governQuery("RUN-014",null,at.minusSeconds(300),at,"5m",Map.of())
+                .withGrantedSystemKeys(List.of("a","b"));
+        var result=ScopedMetricQueryResults.queryEachSystem(target,q -> "b".equals(q.systemKey())
+                ? MetricQueryResult.noData(q,"fixture")
+                : new MetricQueryResult(q.metricId(),q.canonicalName(),q.window(),List.of(new MetricPoint(at,12.0,null,12.0,
+                null,null,null,Map.of(),"a")),MetricDataStatus.FRESH,at,0,"fixture"));
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(result.sourceStates()).containsEntry("b",MetricDataStatus.NO_DATA);
+        assertThat(result.points()).singleElement().extracting(MetricPoint::value).isEqualTo(12.0);
     }
 }
