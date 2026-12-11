@@ -5,10 +5,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
+import jakarta.annotation.PostConstruct;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -39,8 +42,35 @@ public class SettingsService {
     private final AtomicBoolean aiInsightsEnabled;
     private final boolean demoMetricWindow7dEnabled;
 
-    /** Systems left out of the all-authorized aggregate. Empty means every granted system is included. Lost on restart. */
+    /**
+     * Systems left out of the all-authorized rollup.
+     * Empty means every granted system is included.
+     * Stored in {@code obs_rollup_exclusion} so a process restart keeps the choice.
+     * Jiuwen's business system key remains {@code mobile-bank-jiuwen-java};
+     * its producer id remains {@code mobile-bank-jiuwen-java-workflow}.
+     */
     private final AtomicReference<Set<String>> excludedFromAll = new AtomicReference<>(Set.of());
+    private JdbcTemplate jdbc;
+
+    @Autowired(required = false)
+    public void setJdbcTemplate(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    @PostConstruct
+    void loadExcludedFromAll() {
+        if (jdbc == null) {
+            return;
+        }
+        jdbc.execute("""
+                CREATE TABLE IF NOT EXISTS obs_rollup_exclusion (
+                    system_key VARCHAR(64) PRIMARY KEY
+                )""");
+        List<String> stored = jdbc.queryForList("SELECT system_key FROM obs_rollup_exclusion", String.class);
+        Set<String> next = new LinkedHashSet<>();
+        stored.stream().filter(key -> key != null && !key.isBlank()).map(String::trim).forEach(next::add);
+        excludedFromAll.set(Set.copyOf(next));
+    }
 
     public Set<String> excludedFromAll() {
         return excludedFromAll.get();
@@ -52,6 +82,12 @@ public class SettingsService {
             excluded.stream().filter(key -> key != null && !key.isBlank()).map(String::trim).forEach(next::add);
         }
         excludedFromAll.set(Set.copyOf(next));
+        if (jdbc != null) {
+            jdbc.update("DELETE FROM obs_rollup_exclusion");
+            for (String key : next) {
+                jdbc.update("INSERT INTO obs_rollup_exclusion (system_key) VALUES (?)", key);
+            }
+        }
         log.info("[Settings] excludedFromAll={}", next);
     }
 

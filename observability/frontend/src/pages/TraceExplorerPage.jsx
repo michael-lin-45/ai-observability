@@ -6,6 +6,7 @@ import { fetchTraces, fetchTraceDetail } from '../api/client';
 import { on, sw } from '../utils/nav';
 import { resolveListPage } from '../utils/listQuery';
 import { LIST_TIME_RANGE_OPTIONS, resolveTimeRangeFrom } from '../utils/timeRange';
+import { EXECUTING_AGENT_OPTIONS } from '../components/agentFilterOptions';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
 import { fetchWithScopeValidation, useScopedQuery } from '../hooks/useScopedQuery';
 import { normalizeScopeMeta } from '../api/normalizers';
@@ -419,7 +420,7 @@ function TraceExplorerPage() {
       )}
 
       {/* 筛选栏（0910：压缩宽度让「查询」与筛选项保持同行，窄窗口 flexWrap 自然回退） */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'nowrap', overflowX: 'auto' }}>
         <input
           placeholder="user.id"
           value={filters.userId}
@@ -462,9 +463,9 @@ function TraceExplorerPage() {
           style={selectStyle}
         >
           <option value="">{phrase('全部智能体')}</option>
-          <option value="L0">L0</option>
-          <option value="TransferService">TransferService</option>
-          <option value="BillService">BillService</option>
+          {EXECUTING_AGENT_OPTIONS.map((agent) => (
+            <option key={agent} value={agent}>{agent}</option>
+          ))}
         </select>
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           <span style={{ fontSize: 12, color: 'rgba(0,0,0,.65)', whiteSpace: 'nowrap' }}>

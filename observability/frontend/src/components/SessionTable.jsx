@@ -103,17 +103,17 @@ function SessionTable({ sessions = [], onViewSession, loading }) {
       )}
       <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', fontSize: 13 }}>
         <colgroup>
-          <col style={{ width: '14%' }} />
+          <col style={{ width: '9%' }} />
+          <col style={{ width: '8%' }} />
+          <col style={{ width: '5%' }} />
+          <col style={{ width: '16%' }} />
           <col style={{ width: '11%' }} />
           <col style={{ width: '6%' }} />
-          <col style={{ width: '13%' }} />
-          <col style={{ width: '12%' }} />
-          <col style={{ width: '7%' }} />
-          <col style={{ width: '5%' }} />
-          <col style={{ width: '12%' }} />
-          <col style={{ width: '5%' }} />
-          <col style={{ width: '7%' }} />
+          <col style={{ width: '4%' }} />
+          <col style={{ width: '22%' }} />
+          <col style={{ width: '6%' }} />
           <col style={{ width: '8%' }} />
+          <col style={{ width: '5%' }} />
         </colgroup>
         <thead>
           <tr>
@@ -150,30 +150,11 @@ function SessionTable({ sessions = [], onViewSession, loading }) {
                 <span style={MONO_STYLE}>{cellText(s.userId)}</span>
               </td>
               <td style={TD_STYLE}>{cellText(s.channel)}</td>
-              <td style={TD_STYLE} title={s.systemKey ? `${s.systemKey} / ${s.producer || ''}`.trim() : undefined}>
-                <span
-                  data-testid="session-attribution"
-                  style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4, minWidth: 0, maxWidth: '100%' }}
-                >
-                  {s.systemKey ? (
-                    <span style={{ ...MONO_STYLE, whiteSpace: 'normal', overflowWrap: 'anywhere', maxWidth: '100%' }}>{s.systemKey}</span>
-                  ) : '-'}
+              <td style={TD_STYLE} title={s.systemKey ? `${s.systemKey}${s.producer ? ` / ${s.producer}` : ''}` : undefined}>
+                <span data-testid="session-attribution" style={{ ...MONO_STYLE, display: 'block', minWidth: 0 }}>
+                  {s.systemKey ? s.systemKey : '-'}
                   {s.systemKey && s.producer ? (
-                    <span
-                      title={s.producer}
-                      style={{
-                        padding: '1px 6px',
-                        borderRadius: 4,
-                        fontSize: 11,
-                        whiteSpace: 'normal',
-                        overflowWrap: 'anywhere',
-                        maxWidth: '100%',
-                        boxSizing: 'border-box',
-                        background: '#f6ffed',
-                        color: '#389e0d',
-                        border: '1px solid #b7eb8f',
-                      }}
-                    >
+                    <span style={{ marginLeft: 6, padding: '0 6px', borderRadius: 4, fontSize: 11, background: '#f6ffed', color: '#389e0d', border: '1px solid #b7eb8f' }}>
                       {s.producer}
                     </span>
                   ) : null}

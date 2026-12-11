@@ -2,6 +2,7 @@ import { useI18n } from "../i18n/I18nProvider";
 import { phrase } from "../i18n/phrases";
 import React from 'react';
 import { LIST_TIME_RANGE_OPTIONS } from '../utils/timeRange';
+import { EXECUTING_AGENT_OPTIONS } from './agentFilterOptions';
 
 /**
  * SessionFilter — 会话回放筛选栏
@@ -20,16 +21,16 @@ function SessionFilter({ filters = {}, onChange, onSearch }) {
     border: '1px solid #d9d9d9',
     borderRadius: 6,
     fontSize: 13,
-    flex: '1 1 130px',
-    minWidth: 120,
+    flex: '1 1 100px',
+    minWidth: 88,
     height: 32,
     outline: 'none',
     boxSizing: 'border-box',
   };
 
   const selectStyle = {
-    flex: '1 1 110px',
-    minWidth: 110,
+    flex: '0 1 120px',
+    minWidth: 96,
     height: 32,
     padding: '6px 28px 6px 12px',
     border: '1px solid #d9d9d9',
@@ -47,9 +48,9 @@ function SessionFilter({ filters = {}, onChange, onSearch }) {
   };
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'nowrap', overflowX: 'auto' }}>
       <input
-        style={{ ...inputStyle, flex: '1.5 1 180px', minWidth: 160, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}
+        style={{ ...inputStyle, flex: '1 1 140px', minWidth: 120, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}
         placeholder="session.id"
         value={filters.sessionId || ''}
         onChange={handleChange('sessionId')}
@@ -64,15 +65,6 @@ function SessionFilter({ filters = {}, onChange, onSearch }) {
         onFocus={(e) => { e.target.style.borderColor = '#1677ff'; e.target.style.boxShadow = '0 0 0 2px rgba(22,119,255,.1)'; }}
         onBlur={(e) => { e.target.style.borderColor = '#d9d9d9'; e.target.style.boxShadow = 'none'; }}
       />
-      <select
-        style={selectStyle}
-        value={filters.channel || ''}
-        onChange={handleChange('channel')}
-      >
-        <option value="">{phrase("全部渠道")}</option>
-        <option value="app">APP</option>
-        <option value="miniprogram">{phrase("小程序")}</option>
-      </select>
       <select
         style={selectStyle}
         value={filters.intent || ''}
@@ -91,10 +83,9 @@ function SessionFilter({ filters = {}, onChange, onSearch }) {
         onChange={handleChange('agent')}
       >
         <option value="">{phrase("全部智能体")}</option>
-        <option value="L0">L0</option>
-        <option value="TransferService">TransferService</option>
-        <option value="BillService">BillService</option>
-        <option value="WealthConsult">WealthConsult</option>
+        {EXECUTING_AGENT_OPTIONS.map((agent) => (
+          <option key={agent} value={agent}>{agent}</option>
+        ))}
       </select>
       <select
         style={selectStyle}
@@ -106,7 +97,7 @@ function SessionFilter({ filters = {}, onChange, onSearch }) {
         <option value="error">{phrase("异常")}</option>
         <option value="slow">{phrase("偏慢")}</option>
       </select>
-      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flex: '1 1 160px', minWidth: 150 }}>
+      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flex: '0 1 150px', minWidth: 132 }}>
         <span style={{ fontSize: 12, color: 'rgba(0,0,0,.65)', whiteSpace: 'nowrap' }}>
           {phrase("时间范围")}
         </span>

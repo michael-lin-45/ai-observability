@@ -1134,7 +1134,7 @@ public class TraceQueryService {
             int r = layerRankOf(s);
             if (r > maxRank) maxRank = r;
         }
-        if (maxRank <= 0) return null;
+        if (maxRank <= 0) return attributeFirstResponseMs(spans, rootSpan);
 
         // 4) 最深层：只收集真正产出 Token 的 span，按 startTime 选择最终 answer span
         List<SpanEntity> answerSpans = new ArrayList<>();
@@ -1147,6 +1147,8 @@ public class TraceQueryService {
                 s.getStartTime() == null ? Instant.EPOCH : s.getStartTime()));
 
         if (answerSpans.isEmpty()) {
+            Long fromAttributes = attributeFirstResponseMs(spans, rootSpan);
+            if (fromAttributes != null) return fromAttributes;
             // 最深层无 answer span → 用 Agent span 的 startTime 作为兜底
             SpanEntity agentSpan = findAgentSpanForLayer(spans, maxRank);
             if (agentSpan != null && agentSpan.getStartTime() != null) {
@@ -1160,7 +1162,7 @@ public class TraceQueryService {
         long ttft = firstTokenAbsMs(finalAnswer, rootStart) - rootStart;
 
         // 5) 护栏
-        if (ttft <= 0) return null;
+        if (ttft <= 0) return attributeFirstResponseMs(spans, rootSpan);
         if (ttft > totalDurationMs) {
             // 属性异常时回退到最终 answer span 起点 − 请求起点
             log.debug("[TraceQuery] computeTTFT guardrail: ttft={}ms exceeds totalDuration={}ms, "
@@ -1212,7 +1214,8 @@ public class TraceQueryService {
     private boolean isAnswerProducing(SpanEntity s) {
         Map<String, String> attrs = parseAttributes(s.getAttributes());
         if (attrs.containsKey("llm.first_token_time")) return true;
-        if (attrs.containsKey("ai.token.output")) return true;
+        if (attrs.containsKey("ai.token.output") || attrs.containsKey("gen_ai.usage.output_tokens")
+                || attrs.containsKey("gen_ai.usage.completion_tokens")) return true;
         String op = s.getOperationName();
         if (op == null) return false;
         return op.startsWith("llm:") || op.contains("-LLM");
@@ -1284,6 +1287,52 @@ public class TraceQueryService {
             }
         }
         return s.getStartTime() != null ? s.getStartTime().toEpochMilli() : rootStart;
+    }
+
+    private Long attributeFirstResponseMs(List<SpanEntity> spans, SpanEntity rootSpan) {
+        if (rootSpan == null || rootSpan.getStartTime() == null) return null;
+        long rootStart = rootSpan.getStartTime().toEpochMilli();
+        long totalDurationMs = traceTotalDurationMs(spans, rootSpan);
+        Long best = null;
+        for (SpanEntity span : spans) {
+            Long delta = explicitFirstResponseMs(span, rootStart);
+            if (delta == null && hasModelUsage(parseAttributes(span.getAttributes())) && span.getEndTime() != null) {
+                delta = span.getEndTime().toEpochMilli() - rootStart;
+            }
+            if (delta == null || delta <= 0) continue;
+            if (totalDurationMs > 0 && delta > totalDurationMs) continue;
+            best = best == null ? delta : Math.min(best, delta);
+        }
+        return best;
+    }
+
+    private Long explicitFirstResponseMs(SpanEntity span, long rootStart) {
+        Map<String, String> attrs = parseAttributes(span.getAttributes());
+        String firstToken = attrs.get("llm.first_token_time");
+        if (firstToken != null) {
+            try {
+                long value = Long.parseLong(firstToken.trim());
+                long absolute = value >= 1_000_000_000_000L ? value : rootStart + value;
+                return absolute - rootStart;
+            } catch (NumberFormatException ignored) {
+                // Fall through to the other first-response attributes.
+            }
+        }
+        String chunkMs = attrs.get("gen_ai.client.operation.time_to_first_chunk_ms");
+        if (chunkMs != null && chunkMs.trim().matches("[0-9]+")) {
+            return Long.valueOf(chunkMs.trim());
+        }
+        String outputNs = attrs.get("bank.model.time_to_first_output_ns");
+        if (outputNs != null && outputNs.trim().matches("[0-9]+")) {
+            return Long.parseLong(outputNs.trim()) / 1_000_000L;
+        }
+        return null;
+    }
+
+    private boolean hasModelUsage(Map<String, String> attrs) {
+        return firstToken(attrs, "ai.token.input", "ai.token.output",
+                "gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens",
+                "gen_ai.usage.prompt_tokens", "gen_ai.usage.completion_tokens") > 0;
     }
 
     /** 整体 trace 总时长（墙钟跨度，用于 TTFT 护栏上界）。 */
@@ -1987,18 +2036,19 @@ public class TraceQueryService {
     private long aggregateTokenTotal(List<SpanEntity> spans) {
         long total = 0;
         for (var s : spans) {
-            String op = s.getOperationName();
-            if (op == null) continue;
-            if (op.contains("-LLM:") || op.contains("-llm:")
-                    || op.startsWith("L0:") || op.startsWith("L1") || op.startsWith("L2:") || op.startsWith("llm:")) {
-                Map<String, String> a = parseAttributes(s.getAttributes());
-                total += firstToken(a, "ai.token.input", "gen_ai.usage.input_tokens",
-                        "gen_ai.usage.prompt_tokens");
-                total += firstToken(a, "ai.token.output", "gen_ai.usage.output_tokens",
-                        "gen_ai.usage.completion_tokens");
-                total += parseIntSafe(a.get("ai.token.system"));
-                total += parseIntSafe(a.get("ai.token.context"));
-            }
+            String op = s.getOperationName() == null ? "" : s.getOperationName();
+            Map<String, String> a = parseAttributes(s.getAttributes());
+            boolean namedModelSpan = op.contains("-LLM:") || op.contains("-llm:")
+                    || op.startsWith("L0:") || op.startsWith("L0-")
+                    || op.startsWith("L1") || op.startsWith("L2:") || op.startsWith("L2-")
+                    || op.startsWith("llm:") || op.startsWith("layered-routing");
+            if (!namedModelSpan && !hasModelUsage(a)) continue;
+            total += firstToken(a, "ai.token.input", "gen_ai.usage.input_tokens",
+                    "gen_ai.usage.prompt_tokens");
+            total += firstToken(a, "ai.token.output", "gen_ai.usage.output_tokens",
+                    "gen_ai.usage.completion_tokens");
+            total += parseIntSafe(a.get("ai.token.system"));
+            total += parseIntSafe(a.get("ai.token.context"));
         }
         return total;
     }
@@ -2183,12 +2233,22 @@ public class TraceQueryService {
                 }
                 if (agent != null && !agent.isBlank()) {
                     String chain = vo.getAgentChain() == null ? "" : vo.getAgentChain();
-                    if (!chain.toUpperCase().contains(agent.toUpperCase())) continue;
+                    if (!agentChainMatches(chain, agent)) continue;
                 }
                 result.add(vo);
             }
         }
         return result;
+    }
+
+    private static boolean agentChainMatches(String chain, String agent) {
+        String normalized = chain == null ? "" : chain.toUpperCase();
+        String needle = agent.trim().toUpperCase();
+        if (normalized.contains(needle)) return true;
+        if (needle.startsWith("WEALTH") && needle.length() > "WEALTH".length()) return normalized.contains("WEALTH");
+        if (needle.startsWith("BILL") && needle.length() > "BILL".length()) return normalized.contains("BILL");
+        if (needle.startsWith("TRANSFER") && needle.length() > "TRANSFER".length()) return normalized.contains("TRANSFER");
+        return false;
     }
 
     /**

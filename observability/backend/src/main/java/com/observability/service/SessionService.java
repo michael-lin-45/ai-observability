@@ -132,8 +132,15 @@ public class SessionService {
                         "%" + intentFilter.toUpperCase().replace("%", "\\%") + "%"));
             }
             if (lvlFilter != null) {
-                preds.add(cb.like(root.get("intentFlow"),
-                        "%" + lvlFilter.replace("%", "\\%") + "%"));
+                String needle = lvlFilter.replace("%", "\\%").toUpperCase();
+                String family = agentFamily(needle);
+                if (family == null) {
+                    preds.add(cb.like(cb.upper(root.get("intentFlow")), "%" + needle + "%"));
+                } else {
+                    preds.add(cb.or(
+                            cb.like(cb.upper(root.get("intentFlow")), "%" + needle + "%"),
+                            cb.like(cb.upper(root.get("intentFlow")), "%" + family + "%")));
+                }
             }
             if (query != null
                     && query.getResultType() != Long.class
@@ -630,8 +637,13 @@ public class SessionService {
             vo.put("intent", null);
             vo.put("domainSwitches", 0);
         }
-        // 执行智能体：每轮最终 L2 业务名（无 L2 则 L1），连续相同折叠交由前端 dedupAgents
-        vo.put("agents", buildExecutingAgents(s));
+        // 执行智能体：优先用已记录的 L2 业务名，没有则回看本轮链路，和 Spring 的领域名同一口径。
+        List<SpanEntity> spans = spansFor(s, turns);
+        vo.put("agents", buildExecutingAgents(turns, spans));
+        if (isUnknownUser(s.getUserId())) {
+            String recovered = userIdFromSpans(spans);
+            if (recovered != null) vo.put("userId", recovered);
+        }
 
         return vo;
     }
@@ -646,27 +658,138 @@ public class SessionService {
      * - B1-R05：turn 按 **复合身份** 取数 —— 裸 sessionId 撞 id 时不得把别的身份的
      *   执行智能体混进这一行。
      */
-    private List<String> buildExecutingAgents(Session session) {
-        List<String> exec = new ArrayList<>();
+    private List<SessionTurn> loadTurns(Session session) {
         try {
-            List<SessionTurn> turns = sessionTurnRepository
-                    .findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(
-                            session.getSystemKey(), session.getProducer(), session.getSessionId());
-            for (var t : turns) {
-                String intent = t.getIntent();
-                exec.add(isBusinessDomain(intent) ? intent : "L1");
-            }
+            return sessionTurnRepository.findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(
+                    session.getSystemKey(), session.getProducer(), session.getSessionId());
         } catch (Exception e) {
-            log.debug("[Session] Failed to build executing agents for sessionId={}: {}",
-                    session.getSessionId(), e.getMessage());
+            log.debug("[Session] Failed to load turns for sessionId={}: {}", session.getSessionId(), e.getMessage());
+            return List.of();
+        }
+    }
+
+    private List<SpanEntity> spansFor(Session session, List<SessionTurn> turns) {
+        List<String> traces = new ArrayList<>();
+        for (SessionTurn turn : turns) {
+            if (turn.getTraceId() != null && !turn.getTraceId().isBlank() && !traces.contains(turn.getTraceId())) {
+                traces.add(turn.getTraceId());
+            }
+        }
+        if (traces.isEmpty() || session.getSystemKey() == null) return List.of();
+        try {
+            return spanRepository.findByTraceIdInAndSystemKeyIn(traces, List.of(session.getSystemKey()));
+        } catch (Exception e) {
+            log.debug("[Session] Failed to load spans for sessionId={}: {}", session.getSessionId(), e.getMessage());
+            return List.of();
+        }
+    }
+
+    /**
+     * 构建「执行智能体」列表。Spring 写入的是领域名（BILL/WEALTH/TRANSFER）。
+     * 九问写入的是 L2:WEALTH_INTERPRET 这类路径；没有路径时再从本轮 span 的 intent/agent.name 取。
+     * 未到达业务智能体时仍显示 L1。
+     */
+    private List<String> buildExecutingAgents(List<SessionTurn> turns, List<SpanEntity> spans) {
+        List<String> exec = new ArrayList<>();
+        for (SessionTurn turn : turns) {
+            String name = lastBusinessAgent(turn.getAgentPath());
+            if (name == null) name = businessIntent(turn.getIntent());
+            if (name == null) name = businessIntentFromSpans(spans, turn.getTraceId());
+            exec.add(name == null ? "L1" : displayAgent(name));
         }
         return exec;
+    }
+
+    private static String lastBusinessAgent(String path) {
+        if (path == null || path.isBlank()) return null;
+        String last = null;
+        for (String part : path.split("\\s*(?:→|->)\\s*")) {
+            String token = part.trim();
+            int marker = token.toUpperCase().indexOf("L2");
+            if (marker < 0) continue;
+            String name = token.substring(marker + 2).replaceAll("^[:(]+", "").replaceAll("[)]+$", "").trim();
+            if (!name.isBlank()) last = name;
+        }
+        return last;
+    }
+
+    private String businessIntent(String intent) {
+        return isBusinessDomain(intent) ? intent : null;
+    }
+
+    private String businessIntentFromSpans(List<SpanEntity> spans, String traceId) {
+        if (traceId == null || traceId.isBlank()) return null;
+        String found = null;
+        for (SpanEntity span : spans) {
+            if (!traceId.equals(span.getTraceId())) continue;
+            String intent = spanAttribute(span, "intent");
+            if (isBusinessDomain(intent)) found = intent;
+            if (found == null) {
+                String agent = spanAttribute(span, "agent.name");
+                if (isBusinessDomain(agent)) found = agent;
+            }
+        }
+        return found;
+    }
+
+    private static String displayAgent(String name) {
+        String up = name.toUpperCase(Locale.ROOT);
+        if (up.contains("ORCHESTR")) return "ORCHESTRATION";
+        if (up.contains("WEALTH")) return "WEALTH";
+        if (up.contains("TRANSFER")) return "TRANSFER";
+        if (up.contains("BILL")) return "BILL";
+        if (up.contains("ACCOUNT")) return "ACCOUNT";
+        return up;
+    }
+
+    private static boolean isUnknownUser(String userId) {
+        return userId == null || userId.isBlank() || "unknown".equalsIgnoreCase(userId);
+    }
+
+    private String userIdFromSpans(List<SpanEntity> spans) {
+        for (SpanEntity span : spans) {
+            for (String key : List.of("user.id", "enduser.id", "user_id")) {
+                String value = spanAttribute(span, key);
+                if (!isUnknownUser(value)) return value.trim();
+            }
+        }
+        return null;
+    }
+
+    private String spanAttribute(SpanEntity span, String key) {
+        String raw = span.getAttributes();
+        if (raw == null || raw.isBlank()) return null;
+        try {
+            JsonNode node = attributeMapper.readTree(raw);
+            if (node.has(key) && node.get(key).isTextual()) return node.get(key).asText();
+            if (node.isArray()) {
+                for (JsonNode item : node) {
+                    if (key.equals(item.path("key").asText()) && item.path("value").has("stringValue")) {
+                        return item.path("value").path("stringValue").asText();
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            return null;
+        }
+        return null;
     }
 
     private boolean isBusinessDomain(String intent) {
         if (intent == null || intent.isBlank()) return false;
         String up = intent.toUpperCase();
-        return !up.equals("CHAT") && !up.equals("UNKNOWN") && !up.equals("UNSUPPORTED");
+        return !up.equals("CHAT") && !up.equals("UNKNOWN") && !up.equals("UNSUPPORTED")
+                && !up.equals("L0") && !up.equals("L1") && !up.equals("L2")
+                && !up.equals("DOMAINROUTER") && !up.equals("CONTEXTROUTER")
+                && !up.equals("SUBGRAPHROUTER") && !up.equals("CHATSERVICE");
+    }
+
+    /** Trace chains collapse WEALTH_* to WEALTH and BILL_* to BILL. */
+    private static String agentFamily(String needle) {
+        if (needle.startsWith("WEALTH") && needle.length() > "WEALTH".length()) return "WEALTH";
+        if (needle.startsWith("BILL") && needle.length() > "BILL".length()) return "BILL";
+        if (needle.startsWith("TRANSFER") && needle.length() > "TRANSFER".length()) return "TRANSFER";
+        return null;
     }
 
     private Map<String, Object> toSessionDetailVO(Session s, List<SessionTurn> turns) {

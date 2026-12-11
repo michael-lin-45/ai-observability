@@ -17,7 +17,7 @@ const EN = {
   '系统设置': 'Settings',
   '全部授权系统': 'All authorized systems',
   '保存后立即生效': 'Applies immediately after save',
-  '全部授权系统不是单独的配置项，而是当前账号已授权、且勾选计入汇总的系统。显示名会保留；是否计入汇总在本次运行内立即生效，重启后恢复为全部计入。': 'All authorized systems is the set this account may read and that is included in the rollup. Display names are kept. Membership applies immediately for this run and includes every system again after a restart.',
+  '全部授权系统不是单独的配置项，而是当前账号已授权、且勾选计入汇总的系统。显示名和是否计入汇总都会保留，保存后立即生效，重启后仍然有效。九问的系统键是 mobile-bank-jiuwen-java，生产方标识是 mobile-bank-jiuwen-java-workflow。': 'All authorized systems is the set this account may read and that is included in the rollup. Display names and rollup membership are kept, apply immediately, and survive restart. The Jiuwen system key is mobile-bank-jiuwen-java and its producer id is mobile-bank-jiuwen-java-workflow.',
   '当前账号没有可配置的授权系统': 'This account has no authorized systems to configure',
   '显示名': 'Display name',
   '计入汇总': 'Include in rollup',

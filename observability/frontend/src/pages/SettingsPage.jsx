@@ -191,7 +191,7 @@ function SettingsPage() {
             extra={<span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>{phrase('保存后立即生效')}</span>}
           >
             <Paragraph type="secondary" style={{ marginTop: 0, fontSize: 12 }}>
-              {phrase('全部授权系统不是单独的配置项，而是当前账号已授权、且勾选计入汇总的系统。显示名会保留；是否计入汇总在本次运行内立即生效，重启后恢复为全部计入。')}
+              {phrase('全部授权系统不是单独的配置项，而是当前账号已授权、且勾选计入汇总的系统。显示名和是否计入汇总都会保留，保存后立即生效，重启后仍然有效。九问的系统键是 mobile-bank-jiuwen-java，生产方标识是 mobile-bank-jiuwen-java-workflow。')}
             </Paragraph>
             {systemDraft.length === 0 ? (
               <Empty description={phrase('当前账号没有可配置的授权系统')} image={Empty.PRESENTED_IMAGE_SIMPLE} />
