@@ -84,10 +84,10 @@ describe('总览大屏共享范围接线', () => {
     const sourceUpdatedAt = new Date(Date.now() - 3 * day).toISOString();
     authState.value.featureFlags = { demoMetricWindow7d: true };
     const responseMeta = { applied_systems: ['crm', 'mbank-demo'], scope_kind: 'all' };
-    fetchMetricBatch.mockImplementation(async ({ displayWindow }) => ({
+    fetchMetricBatch.mockImplementation(async ({ from, to }) => ({
       meta: responseMeta,
       data: {
-        'USG-002': displayWindow === 'DEMO_7D'
+        'USG-002': Date.parse(to) - Date.parse(from) === 7 * day
           ? { status: 'STALE', sourceUpdatedAt, points: [{ timestamp: sourceUpdatedAt, value: 42, tags: {} }] }
           : { status: 'NO_DATA', points: [] },
       },
@@ -98,7 +98,8 @@ describe('总览大屏共享范围接线', () => {
     expect(screen.getByText('数据陈旧')).toBeInTheDocument();
     expect(view.container.querySelector('time')).toHaveAttribute('datetime', sourceUpdatedAt);
     const weekly = fetchMetricBatch.mock.calls.at(-1)[0];
-    expect(weekly).toEqual(expect.objectContaining({ displayWindow: 'DEMO_7D', step: '5m', includeMeta: true }));
+    expect(weekly).toEqual(expect.objectContaining({ step: '5m', includeMeta: true }));
+    expect(weekly).not.toHaveProperty('displayWindow');
     expect(weekly).not.toHaveProperty('systemKey');
     expect(Date.parse(weekly.to) - Date.parse(weekly.from)).toBe(7 * day);
     expect(Date.parse(weekly.to) % 300_000).toBe(0);

@@ -110,7 +110,7 @@ class MetricsBatchQueryControllerTest {
     void batchRejectsUnsupportedRangeAndStep() {
         ApiResponse<Map<String, MetricQueryResult>> tooWide = controller.queryBatch(
                 new MetricBatchQueryRequest(
-                        List.of("RUN-002"), TO.minus(Duration.ofHours(25)), TO, "5m"), null);
+                        List.of("RUN-002"), TO.minus(Duration.ofDays(91)), TO, "5m"), null);
         ApiResponse<Map<String, MetricQueryResult>> badStep = controller.queryBatch(
                 new MetricBatchQueryRequest(
                         List.of("RUN-002"), TO.minusSeconds(300), TO, "1m"), null);
@@ -151,7 +151,14 @@ class MetricsBatchQueryControllerTest {
             return Map.of();
         });
 
+        when(service.queryGovernedBatch(anyMap())).thenReturn(Map.of());
         assertThat(optedIn.queryBatch(weeklyRequest(null, Duration.ofDays(7), "5m"), principal).getCode())
+                .isZero();
+        assertThat(optedIn.queryBatch(weeklyRequest(null, Duration.ofDays(30), "5m"), principal).getCode())
+                .isZero();
+        assertThat(optedIn.queryBatch(weeklyRequest(null, Duration.ofDays(90), "5m"), principal).getCode())
+                .isZero();
+        assertThat(optedIn.queryBatch(weeklyRequest(null, Duration.ofDays(91), "5m"), principal).getCode())
                 .isEqualTo(400);
         assertThat(optedIn.queryBatch(weeklyRequest("DEMO_7D", Duration.ofDays(7).plusNanos(1), "5m"), principal).getCode())
                 .isEqualTo(400);

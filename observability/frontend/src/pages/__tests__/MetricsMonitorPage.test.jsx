@@ -274,7 +274,7 @@ test('DEMO shows the stale retained sample with its source time and keeps missin
   });
   render(<MetricsMonitorPage />);
 
-  const label = '最近7天（DEMO）';
+  const label = '近 7d';
   expect(await screen.findByText(label, { exact: false })).toBeInTheDocument();
   const tile = await screen.findByRole('button', { name: /查看 USG-002/ });
   await waitFor(() => expect(within(tile).getByTestId('metric-value')).toHaveTextContent('42'));
@@ -285,7 +285,8 @@ test('DEMO shows the stale retained sample with its source time and keeps missin
   expect(waiting.querySelector('time')).toBeNull();
 
   const weekly = fetchMetricBatch.mock.calls.at(-1)[0];
-  expect(weekly).toEqual(expect.objectContaining({ displayWindow: 'DEMO_7D', step: '5m' }));
+  expect(weekly).toEqual(expect.objectContaining({ step: '5m' }));
+  expect(weekly).not.toHaveProperty('displayWindow');
   expect(Date.parse(weekly.to) - Date.parse(weekly.from)).toBe(7 * day);
   expect(Date.parse(weekly.to) - Date.parse(sourceUpdatedAt)).toBeGreaterThan(day);
 });
@@ -347,9 +348,18 @@ test('uses the shared global range: defaults to 24h and follows topbar changes',
     expect(new Date(last.to).getTime() - new Date(last.from).getTime()).toBe(30 * 60_000);
   });
 
-  // 历史/非法持久化值（如已下线的 7d）回落默认 24h，不静默换成别的窗口
+  // 顶栏已支持 7 天；非法持久化值仍回落默认 24h
   view.unmount();
   appState.timeRange = '7d';
+  view = render(<MetricsMonitorPage />);
+  await waitFor(() => {
+    const last = fetchMetricBatch.mock.calls.at(-1)[0];
+    expect(new Date(last.to).getTime() - new Date(last.from).getTime()).toBe(7 * 24 * 3600_000);
+  });
+  expect(screen.getByTestId('metrics-monitor-page')).toHaveTextContent('批量取数 · 近 7d');
+
+  view.unmount();
+  appState.timeRange = '14d';
   view = render(<MetricsMonitorPage />);
   await waitFor(() => {
     const last = fetchMetricBatch.mock.calls.at(-1)[0];

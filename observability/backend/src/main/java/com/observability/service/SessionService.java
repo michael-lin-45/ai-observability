@@ -1047,10 +1047,24 @@ public class SessionService {
                 if (!Objects.equals(session.getSystemKey(), span.getSystemKey())) continue;
                 String attrs = span.getAttributes();
                 if (attrs == null || attrs.isBlank()) continue;
-                for (String key : List.of("ai.token.system", "ai.token.context", "ai.token.output")) {
-                    if (attrs.contains(key)) {
-                        found = true;
-                        total += extractTokenValue(attrs, key);
+                if (attrs.contains("gen_ai.usage.input_tokens") || attrs.contains("gen_ai.usage.output_tokens")
+                        || attrs.contains("gen_ai.usage.prompt_tokens") || attrs.contains("gen_ai.usage.completion_tokens")) {
+                    found = true;
+                    total += extractTokenValue(attrs, "gen_ai.usage.input_tokens");
+                    if (attrs.contains("gen_ai.usage.output_tokens")) {
+                        total += extractTokenValue(attrs, "gen_ai.usage.output_tokens");
+                    } else {
+                        total += extractTokenValue(attrs, "gen_ai.usage.completion_tokens");
+                    }
+                    if (!attrs.contains("gen_ai.usage.input_tokens")) {
+                        total += extractTokenValue(attrs, "gen_ai.usage.prompt_tokens");
+                    }
+                } else {
+                    for (String key : List.of("ai.token.system", "ai.token.context", "ai.token.output")) {
+                        if (attrs.contains(key)) {
+                            found = true;
+                            total += extractTokenValue(attrs, key);
+                        }
                     }
                 }
             }
@@ -1086,7 +1100,8 @@ public class SessionService {
         if (any) {
             return new TokenRead(null, "WAITING_SOURCE");
         }
-        if ("mbank-demo".equals(session.getSystemKey())) {
+        if ("mbank-demo".equals(session.getSystemKey())
+                || "mobile-bank-jiuwen-java".equals(session.getSystemKey())) {
             Long fromSpans = sumTokensFromSpans(session);
             if (fromSpans != null) return new TokenRead(fromSpans, "TRACE_TELEMETRY");
         }

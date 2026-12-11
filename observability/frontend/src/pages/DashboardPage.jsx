@@ -22,7 +22,7 @@ import {
 import { presentDashboardCard } from './display-config/dashboardPresentation';
 import { presentDashboardDelta, sparkDisplaySeries } from './display-config/dashboardSpark';
 import { buildDiagnosisInsight } from './display-config/diagnosisInsight';
-import { DEMO_METRIC_RANGE, rangeToQuery } from '../lib/metricDisplayWindow';
+import { rangeToQuery } from '../lib/metricDisplayWindow';
 import { windowSecondsForRange } from './display-config/displayFormula';
 import { visibleLetters } from './display-config/displayConfigModel';
 
@@ -30,8 +30,11 @@ const WINDOW_LABEL = {
   '30m': '近 30m',
   '1h': '近 1h',
   '6h': '近 6h',
+  '12h': '近 12h',
   '24h': '近 24h',
   '7d': '近 7d',
+  '30d': '近 30d',
+  '90d': '近 90d',
 };
 const EMPTY_BATCH = Object.freeze({});
 const DEMO_SOURCE_LABEL = Object.freeze({ FRESH: '新鲜', STALE: '数据陈旧' });
@@ -59,7 +62,7 @@ function DashboardPage() {
   const queryKey = `${scopeGeneration}:${dashboardRange}`;
   const batch = ready && batchState?.queryKey === queryKey ? batchState.results : EMPTY_BATCH;
   const loading = loadingMetrics || (ready && queryKey !== batchState?.queryKey);
-  const demoWindow = dashboardRange === DEMO_METRIC_RANGE;
+  const demoWindow = ['7d', '30d', '90d'].includes(dashboardRange);
   const windowSeconds = windowSecondsForRange(dashboardRange);
   const catalogById = useMemo(
     () => new Map((catalog || []).filter((entry) => entry?.metricId).map((entry) => [entry.metricId, entry])),

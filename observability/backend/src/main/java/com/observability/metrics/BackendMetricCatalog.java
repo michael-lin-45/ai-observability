@@ -32,7 +32,7 @@ public class BackendMetricCatalog {
 
     private static final String RESOURCE = "observability/metric-catalog-v1.yaml";
     public enum QueryWindow {
-        STANDARD(Duration.ofHours(24)),
+        STANDARD(Duration.ofDays(90)),
         DEMO_7D(Duration.ofDays(7));
 
         private final Duration maximumRange;

@@ -171,5 +171,14 @@ export function lastSample(result) {
 }
 
 export function windowSecondsForRange(rangeKey) {
-  return { '30m': 1800, '1h': 3600, '6h': 21600, '24h': 86400, '7d': 604800 }[rangeKey] || 21600;
+  return {
+    '30m': 1800,
+    '1h': 3600,
+    '6h': 21600,
+    '12h': 43200,
+    '24h': 86400,
+    '7d': 604800,
+    '30d': 2592000,
+    '90d': 7776000,
+  }[rangeKey] || 21600;
 }

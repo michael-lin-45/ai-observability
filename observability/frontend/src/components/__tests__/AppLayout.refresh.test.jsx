@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { AppProvider } from '../../context/AppContext';
 import { I18nProvider } from '../../i18n/I18nProvider';
 import { setActiveLocale } from '../../i18n/locale';
-import AppLayout, { TIME_OPTIONS } from '../AppLayout';
+import AppLayout, { METRIC_TIME_OPTIONS, TIME_OPTIONS } from '../AppLayout';
 
 const demoFeature = vi.hoisted(() => ({ enabled: false }));
 vi.mock('../../security/AuthContext', async (importOriginal) => {
@@ -84,6 +84,9 @@ test('topbar does not show P1 DEMO', () => {
 
 test('global time options match the governed batch query ranges', () => {
   expect(TIME_OPTIONS.map((option) => option.value)).toEqual(['30m', '1h', '6h', '24h']);
+  expect(METRIC_TIME_OPTIONS.map((option) => option.value)).toEqual([
+    '30m', '1h', '6h', '12h', '24h', '7d', '30d', '90d',
+  ]);
 });
 
 function RouteControls() {

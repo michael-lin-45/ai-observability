@@ -1107,7 +1107,16 @@ public class TraceQueryService {
     public Long computeTTFT(List<SpanEntity> spans) {
         if (spans == null || spans.isEmpty()) return null;
         if (ProviderFirstOutputTiming.handles(spans)) {
-            return ProviderFirstOutputTiming.resolve(spans).map(ProviderFirstOutputTiming.Verified::requestMs).orElse(null);
+            var verified = ProviderFirstOutputTiming.resolve(spans);
+            if (verified.isPresent()) {
+                return verified.get().requestMs();
+            }
+            // A partial frozen witness must not be replaced by an earlier model or a span end.
+            // Ordinary Jiuwen calls record usage without that witness; those still use the attribute path.
+            if (spans.stream().anyMatch(span -> span.getAttributes() != null
+                    && span.getAttributes().contains("bank.model.first_output.source"))) {
+                return null;
+            }
         }
 
         // 1) 请求时间基：HTTP 根 span

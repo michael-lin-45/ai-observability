@@ -40,7 +40,6 @@ import { readRangeSummary } from './metric-monitor/rangeSummary';
 import { useDisplayConfig } from './display-config/DisplayConfigContext';
 import { applyMonitorOrder } from './display-config/displayOrder';
 import useMetricDisplayRange from '../hooks/useMetricDisplayRange';
-import { DEMO_METRIC_RANGE } from '../lib/metricDisplayWindow';
 import { sw } from '../utils/nav';
 
 const { useBreakpoint } = Grid;
@@ -71,8 +70,11 @@ const RANGE_LABEL = {
   '30m': '近 30m',
   '1h': '近 1h',
   '6h': '近 6h',
+  '12h': '近 12h',
   '24h': '近 24h',
-  [DEMO_METRIC_RANGE]: '最近7天（DEMO）',
+  '7d': '近 7d',
+  '30d': '近 30d',
+  '90d': '近 90d',
 };
 
 const DATA_BUCKETS = [
@@ -432,7 +434,7 @@ export default function MetricsMonitorPage() {
   const [deepLinkMissing, setDeepLinkMissing] = useState(null);
   const handledDeepLinkRef = useRef(null);
 
-  const demoWindow = !fixedWindow && rangeKey === DEMO_METRIC_RANGE;
+  const demoWindow = !fixedWindow && ['7d', '30d', '90d'].includes(rangeKey);
 
   const {
     catalogVersion,

@@ -40,6 +40,18 @@ export const TIME_OPTIONS = [
   { value: '24h', label: '最近24小时' },
 ];
 
+/** 总览大屏和指标全景。时长与会话、链路筛选项对齐，并保留 30 分钟。 */
+export const METRIC_TIME_OPTIONS = [
+  { value: '30m', label: '最近30分钟' },
+  { value: '1h', label: '最近1小时' },
+  { value: '6h', label: '最近6小时' },
+  { value: '12h', label: '最近12小时' },
+  { value: '24h', label: '最近24小时' },
+  { value: '7d', label: '最近7天' },
+  { value: '30d', label: '最近30天' },
+  { value: '90d', label: '最近90天' },
+];
+
 /**
  * RouteErrorBoundary — 路由级错误边界（Task B：止血整页白屏）。
  *
@@ -272,14 +284,18 @@ function AppLayout() {
             {(!narrowHeader || compactHeader) && (
               <Select
                 aria-label={phrase('时间范围')}
-                value={metricHeader ? metricDisplayRange(state, demoMetricHeader) : state.timeRange}
+                value={metricHeader
+                  ? metricDisplayRange(state, demoMetricHeader)
+                  : (TIME_OPTIONS.some(option => option.value === state.timeRange) ? state.timeRange : '24h')}
                 onChange={handleTimeChange}
                 labelRender={demoMetricHeader ? renderTimeRangeLabel : undefined}
-                options={[
-                  ...TIME_OPTIONS,
-                  ...(demoMetricHeader ? [{ value: DEMO_METRIC_RANGE, label: '最近7天（DEMO）' }] : []),
-                ].map(option => ({ ...option, label: phrase(option.label) }))}
-                style={{ width: 150 }}
+                options={(metricHeader ? METRIC_TIME_OPTIONS : TIME_OPTIONS).map(option => ({
+                  ...option,
+                  label: phrase(demoMetricHeader && option.value === DEMO_METRIC_RANGE
+                    ? '最近7天（DEMO）'
+                    : option.label),
+                }))}
+                style={{ width: metricHeader ? 168 : 150 }}
                 size="small"
                 popupMatchSelectWidth={false}
                 className="app-topbar-select app-topbar-time"

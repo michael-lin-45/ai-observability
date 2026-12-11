@@ -16,7 +16,7 @@ test.each([
   [from, '5m'],
   ['2026-12-02T14:30:00Z', '5m'],
   ['2026-12-02T14:46:00Z', '5m'],
-  ['2026-12-03T14:40:00Z', '5m'],
+  ['2027-03-04T14:35:00Z', '5m'],
   ['2026-12-02T14:45:00Z', '1m'],
   ['invalid', '5m'],
 ])('rejects invalid or unsupported evidence ending %s at %s', (to, step) => {

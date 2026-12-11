@@ -37,7 +37,16 @@ test('builds exact governed query ranges', () => {
     from: '2026-08-23T03:00:00.000Z',
     to: '2026-08-30T03:00:00.000Z',
     step: '5m',
-    displayWindow: 'DEMO_7D',
+  });
+  expect(rangeToQuery('30d', NOW)).toEqual({
+    from: '2026-07-31T03:00:00.000Z',
+    to: '2026-08-30T03:00:00.000Z',
+    step: '5m',
+  });
+  expect(rangeToQuery('90d', NOW)).toEqual({
+    from: '2026-06-01T03:00:00.000Z',
+    to: '2026-08-30T03:00:00.000Z',
+    step: '5m',
   });
   expect(() => rangeToQuery('14d', NOW)).toThrow(/range/i);
 });
