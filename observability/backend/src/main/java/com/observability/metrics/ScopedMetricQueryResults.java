@@ -11,20 +11,28 @@ public final class ScopedMetricQueryResults {
         List<MetricPoint> points=new ArrayList<>();
         Instant updated=null;
         long freshness=-1;
-        MetricDataStatus status=null;
         Map<String,MetricDataStatus> states=new TreeMap<>();
+        Set<String> reporting=new TreeSet<>();
+        // Timing of the reporting systems that are FRESH; used when they decide the merged state.
+        Instant freshUpdated=null;
+        long freshFreshness=-1;
         String sourceName="scoped-derived";
         String incompleteTimerSource=null;
         for(String system:target.readableSystemKeys()) {
             MetricQueryResult result=source.apply(target.withSystemKey(system).withGrantedSystemKeys(List.of(system)));
             states.put(system,result.status());
-            if(status==null || severity(result.status())>severity(status)) status=result.status();
             sourceName=result.source();
             if(SqlMetricQueryAdapter.INCOMPLETE_TIMER_BASELINE_SOURCE.equals(result.source()))
                 incompleteTimerSource=result.source();
             freshness=Math.max(freshness,result.freshnessSeconds());
             if(result.sourceUpdatedAt()!=null && (updated==null || result.sourceUpdatedAt().isBefore(updated))) updated=result.sourceUpdatedAt();
             if(!result.points().isEmpty()) {
+                reporting.add(system);
+                if(result.status()==MetricDataStatus.FRESH) {
+                    freshFreshness=Math.max(freshFreshness,result.freshnessSeconds());
+                    if(result.sourceUpdatedAt()!=null && (freshUpdated==null || result.sourceUpdatedAt().isBefore(freshUpdated)))
+                        freshUpdated=result.sourceUpdatedAt();
+                }
                 for(MetricPoint p:result.points()) {
                     Map<String,String> tags=new LinkedHashMap<>(p.tags()); tags.put("system_key",system);
                     points.add(new MetricPoint(p.timestamp(),p.value(),p.count(),p.sum(),p.p50(),p.p95(),p.p99(),tags,system));
@@ -32,13 +40,16 @@ public final class ScopedMetricQueryResults {
             }
         }
         // UNAVAILABLE still outranks a sibling that returned points.
-        // NO_DATA means that system had no activity; it must not clear the others.
         if(incompleteTimerSource!=null) return new MetricQueryResult(target.metricId(),target.canonicalName(),
                 target.window(),List.of(),MetricDataStatus.UNAVAILABLE,updated,freshness,incompleteTimerSource)
                 .withSourceStates(states);
         points.sort(Comparator.comparing(MetricPoint::timestamp).thenComparing(MetricPoint::systemKey));
+        MetricDataStatus status=overall(states,reporting);
+        // A FRESH merged result is only as old as the systems that reported FRESH; a stale or
+        // waiting sibling must not lend it its age.
+        if(status==MetricDataStatus.FRESH && freshUpdated!=null) { updated=freshUpdated; freshness=freshFreshness; }
         return new MetricQueryResult(target.metricId(),target.canonicalName(),target.window(),points,
-                status==null?MetricDataStatus.NO_DATA:status,updated,freshness,sourceName).withSourceStates(states);
+                status,updated,freshness,sourceName).withSourceStates(states);
     }
     private static int severity(MetricDataStatus status) {
         return switch(status) {
@@ -48,5 +59,31 @@ public final class ScopedMetricQueryResults {
     }
     public static MetricDataStatus strongest(Collection<MetricDataStatus> states) {
         return states.stream().max(Comparator.comparingInt(ScopedMetricQueryResults::severity)).orElse(MetricDataStatus.NO_DATA);
+    }
+    /** Systems that returned points in the queried period. */
+    public static Set<String> reportingSystems(Collection<MetricPoint> points) {
+        Set<String> systems=new TreeSet<>();
+        for(MetricPoint point:points==null?List.<MetricPoint>of():points) if(point.systemKey()!=null) systems.add(point.systemKey());
+        return systems;
+    }
+    /**
+     * All-systems state, decided 2026-12-13: a valid value in the period is data. Systems that
+     * returned points decide the state, and any reporting FRESH system keeps the merged result
+     * FRESH, so a sibling without values (NO_DATA, WAITING_*) or with only old values (STALE)
+     * no longer replaces it. A system that could not be queried, or a metric that is not
+     * implemented, still outranks a reporting sibling. Each system keeps its own state in
+     * {@code source_states}; nothing is rewritten per system here.
+     */
+    public static MetricDataStatus overall(Map<String,MetricDataStatus> states,Set<String> reporting) {
+        if(states==null||states.isEmpty()) return MetricDataStatus.NO_DATA;
+        if(states.containsValue(MetricDataStatus.UNAVAILABLE)||states.containsValue(MetricDataStatus.NOT_IMPLEMENTED))
+            return strongest(states.values());
+        List<MetricDataStatus> reported=new ArrayList<>();
+        for(String system:reporting==null?Set.<String>of():reporting) {
+            MetricDataStatus state=states.get(system);
+            if(state!=null) reported.add(state);
+        }
+        if(reported.isEmpty()) return strongest(states.values());
+        return reported.contains(MetricDataStatus.FRESH)?MetricDataStatus.FRESH:strongest(reported);
     }
 }

@@ -714,11 +714,17 @@ public class MetricsQueryService {
                 ? Math.max(0, java.time.Duration.between(latestValidAt, Instant.now()).toSeconds())
                 : result.freshnessSeconds();
         if (!states.isEmpty()) {
-            // A newer valid B point must not wash out A's rejected latest observation.
-            status = com.observability.metrics.ScopedMetricQueryResults.strongest(states.values());
+            // A system with valid values decides the merged state. A's rejected latest
+            // observation stays visible in A's own state instead of replacing B's fresh data.
+            java.util.Set<String> reporting = new java.util.HashSet<>();
+            for (MetricPoint point : validPoints) {
+                String system = pointSystem(query, point);
+                if (system != null) reporting.add(system);
+            }
+            status = com.observability.metrics.ScopedMetricQueryResults.overall(states, reporting);
             sourceUpdatedAt = result.sourceUpdatedAt();
             freshnessSeconds = result.freshnessSeconds();
-            if (invalidatedAt != null) {
+            if (invalidatedAt != null && status != MetricDataStatus.FRESH) {
                 if (sourceUpdatedAt == null || invalidatedAt.isBefore(sourceUpdatedAt)) sourceUpdatedAt = invalidatedAt;
                 freshnessSeconds = Math.max(freshnessSeconds,
                         Math.max(0, java.time.Duration.between(invalidatedAt, Instant.now()).toSeconds()));

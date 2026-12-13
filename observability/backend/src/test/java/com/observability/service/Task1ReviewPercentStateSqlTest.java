@@ -57,8 +57,11 @@ class Task1ReviewPercentStateSqlTest {
         });
         assertThat(result.sourceStates()).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "a",MetricDataStatus.NO_DATA,"b",MetricDataStatus.FRESH));
-        assertThat(result.status()).isEqualTo(MetricDataStatus.NO_DATA);
-        assertThat(result.thresholdStatus()).isEqualTo(MetricThresholdStatus.UNKNOWN);
+        // B's valid value decides the merged state; A keeps NO_DATA in its own state (2026-12-13 decision).
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+        // A FRESH merged result is judged on B's valid value instead of being left unevaluated.
+        assertThat(result.thresholdStatus()).isNotEqualTo(MetricThresholdStatus.UNKNOWN);
+        assertThat(result.points()).extracting(MetricPoint::systemKey).containsOnly("b");
         assertThat(response.getMeta().get("applied_systems")).isEqualTo(List.of("a","b"));
     }
     @Test void actualSqlInvalidADoesNotEraseStaleBInBatchResult() {
@@ -80,7 +83,8 @@ class Task1ReviewPercentStateSqlTest {
         var result=service().queryGoverned(query());
         assertThat(result.sourceStates()).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "a",MetricDataStatus.STALE,"b",MetricDataStatus.FRESH));
-        assertThat(result.status()).isEqualTo(MetricDataStatus.STALE);
+        // B's fresh value decides the merged state; A's rejected observation stays in A's own state.
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
         assertThat(result.points()).extracting(MetricPoint::value).containsExactlyInAnyOrder(0.4,0.6);
     }
     @Test void actualSqlOlderInvalidADoesNotDowngradeItsLatestValidObservation() {

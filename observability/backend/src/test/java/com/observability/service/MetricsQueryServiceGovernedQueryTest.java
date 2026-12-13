@@ -220,7 +220,8 @@ class MetricsQueryServiceGovernedQueryTest {
         jdbc.update("update obs_sdk_root_source_coverage set covered_through=? where system_key=?", toMs - 1, bank);
         assertThat(service.queryGoverned(both.withSystemKey(bank)).status()).isEqualTo(MetricDataStatus.NO_DATA);
         MetricQueryResult partial = service.queryGoverned(both);
-        assertThat(partial.status()).isEqualTo(MetricDataStatus.NO_DATA);
+        // A system with a valid value keeps the merged result FRESH; the empty system keeps its own state.
+        assertThat(partial.status()).isEqualTo(MetricDataStatus.FRESH);
         assertThat(partial.sourceStates()).containsExactlyInAnyOrderEntriesOf(
                 Map.of(spring, MetricDataStatus.FRESH, bank, MetricDataStatus.NO_DATA));
         assertThat(partial.points()).singleElement().extracting(MetricPoint::systemKey).isEqualTo(spring);

@@ -29,13 +29,15 @@ class Task1ReviewSourceSqlTest {
         Instant at=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).minusSeconds(90);
         fact("a",at,Instant.now(),"RUN-011");fact("b",at,Instant.now().minusSeconds(2000),"RUN-011");
         var result=adapter().query("RUN-011",at.minusSeconds(300),at.plusSeconds(30),"5m",scope);
-        assertThat(result.status()).isEqualTo(MetricDataStatus.STALE);
+        // A's valid value decides the merged state (2026-12-13); B keeps STALE in its own state.
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
         assertThat(result.sourceStates()).containsEntry("a",MetricDataStatus.FRESH).containsEntry("b",MetricDataStatus.STALE);
         var token=new TokenCostService(null,null,null,mapper);
         org.springframework.test.util.ReflectionTestUtils.setField(token,"scopedMetrics",adapter());
         var tokenResult=token.getTrend(at.minusSeconds(300),at.plusSeconds(30),"model",scope);
         assertThat(tokenResult).containsKey("system_source_states");
-        assertThat(tokenResult.get("sourceStatus")).isEqualTo("STALE");
+        // The page state follows the per-metric merged state; B's STALE stays in system_source_states.
+        assertThat(tokenResult.get("sourceStatus")).isEqualTo("FRESH");
         assertSourceStates(tokenResult,"RUN-011");
         var agent=new AgentPerformanceService(null,spans,null,mapper);
         org.springframework.test.util.ReflectionTestUtils.setField(agent,"scopedMetrics",adapter());

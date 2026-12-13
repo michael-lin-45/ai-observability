@@ -65,4 +65,47 @@ class RecordingRuleScopeRetentionTest {
         assertThat(result.sourceStates()).containsEntry("b",MetricDataStatus.NO_DATA);
         assertThat(result.points()).singleElement().extracting(MetricPoint::value).isEqualTo(12.0);
     }
+
+    // 2026-12-13 decision, all-systems scope: a valid value in the period is data.
+    private static MetricQueryResult report(MetricQuery q,String system,Instant at,MetricDataStatus state,Instant updated) {
+        return new MetricQueryResult(q.metricId(),q.canonicalName(),q.window(),
+                List.of(new MetricPoint(at,1.0,null,null,null,null,null,Map.of(),system)),state,updated,60,"fixture");
+    }
+    private static MetricQuery twoSystems() {
+        Instant at=Instant.parse("2026-10-03T02:00:00Z");
+        return new BackendMetricCatalog().governQuery("RUN-014",null,at.minusSeconds(300),at,"5m",Map.of())
+                .withGrantedSystemKeys(List.of("a","b"));
+    }
+    @Test
+    void aFreshSystemKeepsTheMergedResultFreshWhenItsSiblingOnlyHasOldValues() {
+        Instant at=Instant.parse("2026-10-03T02:00:00Z"),old=at.minusSeconds(7200);
+        var result=ScopedMetricQueryResults.queryEachSystem(twoSystems(),q -> "b".equals(q.systemKey())
+                ? report(q,"b",at,MetricDataStatus.STALE,old) : report(q,"a",at,MetricDataStatus.FRESH,at));
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(result.sourceStates()).containsEntry("a",MetricDataStatus.FRESH).containsEntry("b",MetricDataStatus.STALE);
+        assertThat(result.points()).hasSize(2);
+        // The stale sibling does not lend its age to a fresh merged result.
+        assertThat(result.sourceUpdatedAt()).isEqualTo(at);
+        assertThat(result.freshnessSeconds()).isEqualTo(60L);
+    }
+    @Test
+    void aSystemWithoutValuesDoesNotReplaceAFreshOrStaleReportingSystem() {
+        Instant at=Instant.parse("2026-10-03T02:00:00Z");
+        var fresh=ScopedMetricQueryResults.queryEachSystem(twoSystems(),q -> "b".equals(q.systemKey())
+                ? MetricQueryResult.waitingExternal(q,"fixture") : report(q,"a",at,MetricDataStatus.FRESH,at));
+        assertThat(fresh.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(fresh.sourceStates()).containsEntry("b",MetricDataStatus.WAITING_EXTERNAL);
+        var onlyOld=ScopedMetricQueryResults.queryEachSystem(twoSystems(),q -> "a".equals(q.systemKey())
+                ? MetricQueryResult.noData(q,"fixture") : report(q,"b",at,MetricDataStatus.STALE,at.minusSeconds(7200)));
+        // No fresh value exists, so the reporting system's own state stands.
+        assertThat(onlyOld.status()).isEqualTo(MetricDataStatus.STALE);
+        assertThat(onlyOld.sourceUpdatedAt()).isEqualTo(at.minusSeconds(7200));
+    }
+    @Test
+    void noValidValueAnywhereKeepsTheStrongestDeclaredState() {
+        var result=ScopedMetricQueryResults.queryEachSystem(twoSystems(),q -> "b".equals(q.systemKey())
+                ? MetricQueryResult.noData(q,"fixture") : MetricQueryResult.waitingExternal(q,"fixture"));
+        assertThat(result.status()).isEqualTo(MetricDataStatus.WAITING_EXTERNAL);
+        assertThat(result.points()).isEmpty();
+    }
 }

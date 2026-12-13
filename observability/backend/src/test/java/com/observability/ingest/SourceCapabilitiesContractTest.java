@@ -59,7 +59,8 @@ class SourceCapabilitiesContractTest {
                 .withSourceStates(Map.of("a",MetricDataStatus.FRESH,"b",MetricDataStatus.NO_DATA));
         var mixed = (MetricQueryResult) method.invoke(registry, query, populated);
         assertThat(mixed.points()).isEqualTo(populated.points());
-        assertThat(mixed.status()).isEqualTo(MetricDataStatus.WAITING_SOURCE);
+        // A reported value decides the merged state (2026-12-13); B's declared gap stays in its own state.
+        assertThat(mixed.status()).isEqualTo(MetricDataStatus.FRESH);
         assertThat(mixed.sourceStates()).containsEntry("a",MetricDataStatus.FRESH).containsEntry("b",MetricDataStatus.WAITING_SOURCE);
     }
 }

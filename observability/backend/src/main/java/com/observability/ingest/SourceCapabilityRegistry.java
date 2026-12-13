@@ -77,7 +77,9 @@ public final class SourceCapabilityRegistry {
             }
         }
         if (reasons.isEmpty()) return result;
-        MetricDataStatus overall = ScopedMetricQueryResults.strongest(states.values());
+        // A system with valid values keeps the merged state FRESH; the declared gap stays in source_states.
+        MetricDataStatus overall = ScopedMetricQueryResults.overall(states,
+                ScopedMetricQueryResults.reportingSystems(result.points()));
         return new MetricQueryResult(result.metricId(), result.canonicalName(), result.window(), result.points(), overall,
                 result.sourceUpdatedAt(), result.freshnessSeconds(), result.source() + ":source-capability:" + String.join(",", reasons),
                 result.thresholdStatus(), states);
