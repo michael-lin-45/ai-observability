@@ -2,7 +2,9 @@ package com.observability.metrics;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.observability.model.MetricDailyRollup;
 import com.observability.model.MetricFact;
+import com.observability.repository.MetricDailyRollupRepository;
 import com.observability.repository.MetricFactRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,8 +14,11 @@ import org.springframework.stereotype.Component;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -35,7 +40,13 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
     private final Clock clock;
     private final Duration freshnessThreshold;
     private final BackendMetricCatalog catalog;
+    private MetricDailyRollupRepository dailyRollupRepository;
     private boolean rangeSummaryV1Enabled;
+
+    @Autowired(required = false)
+    void setDailyRollupRepository(MetricDailyRollupRepository dailyRollupRepository) {
+        this.dailyRollupRepository = dailyRollupRepository;
+    }
 
     @Autowired(required=false)
     void enableRangeSummaryV1(Run005RangeSummaryV1 enabled) {
@@ -139,6 +150,14 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
             }
         } else {
             catalog.describe(query.metricId());
+        }
+        if ("1d".equals(query.window()) && dailyRollupRepository != null
+                && !privateLlmOperand && !privateWave5Operand
+                && !RagHitRateProjection.DERIVED_METRIC_ID.equals(query.metricId())) {
+            MetricQueryResult rolledUp = queryWithDailyRollup(query, readable);
+            if (rolledUp != null) {
+                return rolledUp;
+            }
         }
         // One authorized physical read per request. Partition before aggregation so independent
         // cumulative baselines, ratios, freshness and coverage keep their per-system semantics.
@@ -474,6 +493,16 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
             Instant evaluationTime,
             Duration window,
             DecodedFacts decoded) {
+        AggregatedWindow aggregated = aggregateAtDetailed(key, series, evaluationTime, window, decoded);
+        return aggregated == null ? null : aggregated.point();
+    }
+
+    private AggregatedWindow aggregateAtDetailed(
+            SeriesKey key,
+            SeriesIndex series,
+            Instant evaluationTime,
+            Duration window,
+            DecodedFacts decoded) {
         Instant windowStart = evaluationTime.minus(window);
         List<MetricFact> selected = new ArrayList<>();
         int lower = upperBound(series.ends, windowStart);
@@ -489,9 +518,9 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         selected.addAll(series.facts.subList(lower, upper));
         if (key.instrument() == MetricInstrument.GAUGE) {
             MetricFact latest = selected.get(selected.size() - 1);
-            return new MetricPoint(
+            return new AggregatedWindow(new MetricPoint(
                     evaluationTime, latest.getValue(), null, null,
-                    null, null, null, key.tags(), key.systemKey());
+                    null, null, null, key.tags(), key.systemKey()), List.of());
         }
 
         boolean safeTokens = "mobile-bank-jiuwen-java".equals(key.systemKey())
@@ -527,12 +556,207 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
             }
             previousBySource.put(identity, current);
         }
-        return aggregate.freeze(evaluationTime, key.tags(), selected.get(selected.size() - 1));
+        return new AggregatedWindow(
+                aggregate.freeze(evaluationTime, key.tags(), selected.get(selected.size() - 1)),
+                aggregate.mergedBucketList());
         } catch (TokenSafeIntegerRangeExceeded unsupported) {
             decoded.invalidTokenSystems.add(key.systemKey());
             return null;
         }
     }
+
+    /**
+     * Hybrid 1d read: reads pre-aggregated closed historical days from {@code metric_daily_rollup}
+     * and only queries {@code metric_fact} for uncovered days (typically open T0). Returns {@code null}
+     * when no pre-aggregated rows exist so the caller falls back transparently to live {@code metric_fact}.
+     */
+    private MetricQueryResult queryWithDailyRollup(MetricQuery query, List<String> readable) {
+        BackendMetricCatalog.MetricDescriptor descriptor = catalog.describe(query.metricId());
+        Set<String> governedNames = catalog.physicalCanonicalNames(query.metricId());
+        Instant todayStart = clock.instant().truncatedTo(ChronoUnit.DAYS);
+        Instant rollupUpper = query.to().isBefore(todayStart) ? query.to() : todayStart;
+        if (rollupUpper.isBefore(query.from())) {
+            return null;
+        }
+        List<MetricDailyRollup> rollups = dailyRollupRepository
+                .findByMetricIdAndSystemKeyInAndDayEndBetweenOrderByDayEndAsc(
+                        query.metricId(), readable, query.from(), rollupUpper)
+                .stream()
+                .filter(row -> row.getSystemKey() != null && readable.contains(row.getSystemKey()))
+                .filter(row -> governedNames.contains(row.getCanonicalName()))
+                .filter(row -> matches(readTags(row.getTagsJson()), query.tags()))
+                .toList();
+        if (rollups.isEmpty()) {
+            return null;
+        }
+
+        List<MetricPoint> points = new ArrayList<>();
+        Set<Instant> coveredDays = new HashSet<>();
+        Instant latestObservedAt = null;
+        MetricDataStatus latestStatus = MetricDataStatus.FRESH;
+        for (MetricDailyRollup row : rollups) {
+            Map<String, String> tags = readTags(row.getTagsJson());
+            MetricPoint point = new MetricPoint(
+                    row.getDayEnd(), row.getValue(), row.getSampleCount(), row.getSampleSum(),
+                    row.getP50(), row.getP95(), row.getP99(), tags, row.getSystemKey());
+            if (point.hasObservation()) {
+                points.add(point);
+            }
+            coveredDays.add(row.getDayEnd());
+            if (row.getLatestObservedAt() != null
+                    && (latestObservedAt == null || row.getLatestObservedAt().isAfter(latestObservedAt))) {
+                latestObservedAt = row.getLatestObservedAt();
+                latestStatus = row.getStatus() == null ? MetricDataStatus.FRESH : row.getStatus();
+            }
+        }
+
+        Duration step = Duration.ofDays(1);
+        List<Instant> allTimes = evaluationTimes(query.from(), query.to(), step);
+        List<Instant> uncoveredTimes = allTimes.stream().filter(t -> !coveredDays.contains(t)).toList();
+        if (!uncoveredTimes.isEmpty()) {
+            Instant tailFrom = uncoveredTimes.get(0);
+            Instant tailTo = uncoveredTimes.get(uncoveredTimes.size() - 1);
+            List<MetricFact> tailFacts = deduplicateFacts(
+                    repository.findByMetricIdAndSystemKeyInAndWindowEndBetweenOrderByWindowEndAsc(
+                                    query.metricId(), readable, tailFrom.minus(step.multipliedBy(2)), tailTo)
+                            .stream()
+                            .filter(fact -> fact.getSystemKey() != null && readable.contains(fact.getSystemKey()))
+                            .filter(fact -> governedNames.contains(fact.getCanonicalName()))
+                            .toList(),
+                    query.canonicalName());
+            DecodedFacts decoded = new DecodedFacts();
+            Map<SeriesKey, List<MetricFact>> bySeries = new LinkedHashMap<>();
+            for (MetricFact fact : tailFacts) {
+                if (!matches(decoded.tags(fact), query.tags())) continue;
+                SeriesKey key = new SeriesKey(
+                        fact.getSystemKey(), decoded.tags(fact), fact.getInstrument(), decoded.bounds(fact));
+                bySeries.computeIfAbsent(key, ignored -> new ArrayList<>()).add(fact);
+            }
+            Map<SeriesKey, SeriesIndex> indexed = indexSeries(bySeries);
+            for (Map.Entry<SeriesKey, SeriesIndex> entry : indexed.entrySet()) {
+                for (Instant evalTime : uncoveredTimes) {
+                    MetricPoint point = aggregateAt(entry.getKey(), entry.getValue(), evalTime, step, decoded);
+                    if (point != null && point.hasObservation()) {
+                        points.add(point);
+                    }
+                }
+            }
+            for (MetricFact fact : tailFacts) {
+                if (!fact.getWindowEnd().isAfter(query.to())
+                        && (latestObservedAt == null || fact.getObservedAt().isAfter(latestObservedAt))) {
+                    latestObservedAt = fact.getObservedAt();
+                    latestStatus = fact.getStatus();
+                }
+            }
+        }
+
+        if (points.isEmpty() || latestObservedAt == null) {
+            return descriptor.directoryDataStatus() == null
+                    ? noData(query)
+                    : MetricQueryResult.empty(query, descriptor.directoryDataStatus(), "catalog");
+        }
+        points.sort(Comparator.comparing(MetricPoint::timestamp)
+                .thenComparing(point -> canonicalTags(point.tags()))
+                .thenComparing(point -> String.valueOf(point.systemKey())));
+        long freshness = freshnessSeconds(latestObservedAt);
+        Duration allowedFreshness = catalog.freshnessThreshold(query.metricId(), freshnessThreshold);
+        MetricDataStatus status = latestStatus == MetricDataStatus.FRESH
+                && freshness > allowedFreshness.toSeconds()
+                ? MetricDataStatus.STALE : latestStatus;
+        Map<String, MetricDataStatus> sourceStates = new LinkedHashMap<>();
+        for (String sys : readable) {
+            sourceStates.put(sys, status);
+        }
+        return new MetricQueryResult(
+                query.metricId(), query.canonicalName(), query.window(), List.copyOf(points),
+                status, latestObservedAt, freshness, "sql-daily-rollup")
+                .withSourceStates(sourceStates);
+    }
+
+    /**
+     * Aggregates raw {@code metric_fact} rows for a single closed UTC day {@code [dayEnd - 1d, dayEnd]}
+     * (caller passes facts including up to 2d prior baseline for cumulative deltas).
+     */
+    List<DailyRollupCandidate> aggregateClosedDay(List<MetricFact> rawFacts, Instant dayEnd) {
+        if (rawFacts == null || rawFacts.isEmpty()) {
+            return List.of();
+        }
+        Duration day = Duration.ofDays(1);
+        Instant dayStart = dayEnd.minus(day);
+        Map<String, List<MetricFact>> byMetricCanonical = new LinkedHashMap<>();
+        for (MetricFact fact : rawFacts) {
+            if (fact.getSystemKey() == null || fact.getMetricId() == null || fact.getCanonicalName() == null) {
+                continue;
+            }
+            String groupKey = fact.getSystemKey() + "|" + fact.getMetricId() + "|" + fact.getCanonicalName();
+            byMetricCanonical.computeIfAbsent(groupKey, ignored -> new ArrayList<>()).add(fact);
+        }
+        List<DailyRollupCandidate> candidates = new ArrayList<>();
+        DecodedFacts decoded = new DecodedFacts();
+        for (List<MetricFact> group : byMetricCanonical.values()) {
+            String canonicalName = group.get(0).getCanonicalName();
+            String metricId = group.get(0).getMetricId();
+            List<MetricFact> deduped = deduplicateFacts(group, canonicalName);
+            Map<SeriesKey, List<MetricFact>> bySeries = new LinkedHashMap<>();
+            for (MetricFact fact : deduped) {
+                SeriesKey key = new SeriesKey(
+                        fact.getSystemKey(), decoded.tags(fact), fact.getInstrument(), decoded.bounds(fact));
+                bySeries.computeIfAbsent(key, ignored -> new ArrayList<>()).add(fact);
+            }
+            Map<SeriesKey, SeriesIndex> indexed = indexSeries(bySeries);
+            for (Map.Entry<SeriesKey, SeriesIndex> entry : indexed.entrySet()) {
+                SeriesKey key = entry.getKey();
+                SeriesIndex series = entry.getValue();
+                if (mixedCumulativeGenerations(series, dayEnd, day)) {
+                    continue;
+                }
+                AggregatedWindow aggregated = aggregateAtDetailed(key, series, dayEnd, day, decoded);
+                if (aggregated == null || aggregated.point() == null || !aggregated.point().hasObservation()) {
+                    continue;
+                }
+                Instant latestObserved = series.facts.stream()
+                        .filter(f -> f.getWindowEnd().isAfter(dayStart) && !f.getWindowEnd().isAfter(dayEnd))
+                        .map(MetricFact::getObservedAt)
+                        .max(Comparator.naturalOrder())
+                        .orElse(dayEnd);
+                MetricDataStatus status = series.facts.stream()
+                        .filter(f -> f.getWindowEnd().isAfter(dayStart) && !f.getWindowEnd().isAfter(dayEnd))
+                        .max(Comparator.comparing(MetricFact::getObservedAt))
+                        .map(MetricFact::getStatus)
+                        .orElse(MetricDataStatus.FRESH);
+                candidates.add(new DailyRollupCandidate(
+                        key.systemKey(),
+                        metricId,
+                        canonicalName,
+                        dayStart,
+                        dayEnd,
+                        key.instrument(),
+                        writeJson(new java.util.TreeMap<>(key.tags())),
+                        aggregated.point(),
+                        aggregated.mergedBuckets().isEmpty() ? null : writeJson(aggregated.mergedBuckets()),
+                        key.bounds().isEmpty() ? null : writeJson(key.bounds()),
+                        status,
+                        latestObserved));
+            }
+        }
+        return candidates;
+    }
+
+    private record AggregatedWindow(MetricPoint point, List<Long> mergedBuckets) {}
+
+    record DailyRollupCandidate(
+            String systemKey,
+            String metricId,
+            String canonicalName,
+            Instant dayStart,
+            Instant dayEnd,
+            MetricInstrument instrument,
+            String tagsJson,
+            MetricPoint point,
+            String bucketCountsJson,
+            String explicitBoundsJson,
+            MetricDataStatus status,
+            Instant latestObservedAt) {}
 
     private MetricQueryResult noData(MetricQuery query) {
         return MetricQueryResult.noData(query, "sql");
@@ -824,6 +1048,17 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
                 buckets[index] += currentValue >= previousValue
                         ? currentValue - previousValue : currentValue;
             }
+        }
+
+        private List<Long> mergedBucketList() {
+            if (buckets.length == 0 || Arrays.stream(buckets).sum() <= 0) {
+                return List.of();
+            }
+            List<Long> copy = new ArrayList<>(buckets.length);
+            for (long b : buckets) {
+                copy.add(b);
+            }
+            return copy;
         }
 
         private MetricPoint freeze(Instant timestamp, Map<String, String> tags, MetricFact latest) {

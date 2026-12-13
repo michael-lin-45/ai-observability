@@ -2,7 +2,11 @@ import React, {
   createContext, useCallback, useEffect, useMemo, useRef, useState,
 } from 'react';
 import { useOptionalAuth } from '../security/AuthContext';
-import { SYSTEM_SCOPE_FORBIDDEN } from '../lib/systemScopeEvents';
+import {
+  SYSTEM_SCOPE_CHANNEL,
+  SYSTEM_SCOPE_FORBIDDEN,
+  SYSTEM_SCOPE_UPDATED,
+} from '../lib/systemScopeEvents';
 
 /**
  * L8 共享系统范围（§N.10.1 单元2）。
@@ -31,13 +35,16 @@ const EMPTY_SCOPE = {
   generation: 0,
 };
 
-/** 范围身份：主体 + revision + 授权 key 集合，内容相同即视为同一代。 */
+/** 范围身份：主体 + revision + 授权 key 集合（及启用汇总子集），内容相同即视为同一代。 */
 function scopeIdentity(user) {
   if (!user) return 'unauthenticated';
   const keys = Array.isArray(user.readableSystemKeys) ? user.readableSystemKeys : null;
   const subject = user.id ?? user.username ?? '';
   if (!keys) return `unscoped|${subject}`;
-  return `${subject}|${user.systemScopeRevision ?? ''}|${keys.join('\u0000')}`;
+  const rollupPart = Array.isArray(user.rollupSystemKeys)
+    ? `|rollup:${user.rollupSystemKeys.join('\u0000')}`
+    : '';
+  return `${subject}|${user.systemScopeRevision ?? ''}|${keys.join('\u0000')}${rollupPart}`;
 }
 
 function reloadScopeHint() {
@@ -66,6 +73,7 @@ export function advanceScope(prev, user) {
   if (prev.identity === identity) return prev;
 
   const keys = Array.isArray(user?.readableSystemKeys) ? user.readableSystemKeys : null;
+  const rollupKeys = Array.isArray(user?.rollupSystemKeys) ? user.rollupSystemKeys : null;
   const next = { ...prev, identity, generation: prev.generation + 1 };
   if (!user || !keys) {
     // 未登录或 me 未携带范围字段：fail closed，绝不沿用旧账户范围。
@@ -76,12 +84,16 @@ export function advanceScope(prev, user) {
       requireExplicitSelection: Boolean(user && prev.requireExplicitSelection),
     };
   }
-  if (keys.length === 0) {
+  if (keys.length === 0 || (rollupKeys && rollupKeys.length === 0)) {
     return { ...next, mode: 'none', selectedSystemKey: null };
   }
   if (prev.selectedSystemKey && !keys.includes(prev.selectedSystemKey)) {
     // 选中系统不再可见：保留 stale key 供展示，但业务查询按 selection-required 拒绝。
     return { ...next, mode: 'selection-required' };
+  }
+  if (prev.selectedSystemKey && rollupKeys && !rollupKeys.includes(prev.selectedSystemKey)) {
+    // 账号仍有授权，但该系统在设置中被移出计入汇总：回到全部授权系统汇总视图。
+    return { ...next, mode: 'all', selectedSystemKey: null, requireExplicitSelection: false };
   }
   if (prev.selectedSystemKey) {
     return { ...next, mode: 'single', requireExplicitSelection: false };
@@ -131,14 +143,16 @@ export function SystemScopeProvider({ children }) {
   const refreshInFlight = useRef(null);
   const keysRef = useRef(user?.readableSystemKeys);
   keysRef.current = user?.readableSystemKeys;
+  const rollupRef = useRef(user?.rollupSystemKeys);
+  rollupRef.current = user?.rollupSystemKeys;
 
   /**
-   * 仅接受 ALL_AUTHORIZED 或当前可见 key；all 请求省略 systemKey，single 显式传 key。
+   * 仅接受 ALL_AUTHORIZED 或当前可选 key；all 请求省略 systemKey，single 显式传 key。
    * 真实切换递增 generation（旧查询失效）；重复选择幂等不递增。
    */
   const selectSystem = useCallback((key) => {
     const prev = stateRef.current;
-    const visible = keysRef.current;
+    const visible = Array.isArray(rollupRef.current) ? rollupRef.current : keysRef.current;
     if (key === ALL_AUTHORIZED) {
       if (prev.mode !== 'all' && Array.isArray(visible) && visible.length > 0) {
         setState({
@@ -214,9 +228,25 @@ export function SystemScopeProvider({ children }) {
     const refresh = () => { void refreshScope().catch(() => {}); };
     window.addEventListener('focus', refresh);
     window.addEventListener(SYSTEM_SCOPE_FORBIDDEN, refresh);
+    window.addEventListener(SYSTEM_SCOPE_UPDATED, refresh);
+    let channel = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        channel = new BroadcastChannel(SYSTEM_SCOPE_CHANNEL);
+        channel.onmessage = refresh;
+      } catch {
+        channel = null;
+      }
+    }
     return () => {
       window.removeEventListener('focus', refresh);
       window.removeEventListener(SYSTEM_SCOPE_FORBIDDEN, refresh);
+      window.removeEventListener(SYSTEM_SCOPE_UPDATED, refresh);
+      try {
+        channel?.close();
+      } catch {
+        // ignore close errors
+      }
     };
   }, [user, refreshScope]);
 

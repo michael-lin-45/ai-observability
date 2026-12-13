@@ -178,6 +178,7 @@ public class InsightSnapshotController {
         body.put("judgedRuleCount", rules.judgedCount());
         body.put("supportedRanges", InsightWindow.supportedRanges());
         body.put("step", InsightWindow.STEP);
+        body.put("stepByRange", InsightWindow.stepByRange());
         body.put("tabKeys", InsightTabKey.orderedKeys());
         body.put("rules", rules.rules().stream().map(rule -> {
             LinkedHashMap<String, Object> row = new LinkedHashMap<>();

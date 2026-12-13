@@ -37,7 +37,7 @@ import { phrase } from '../i18n/phrases';
  * ★ 分来源呈现（设计 §5.1）：外部服务（REL-016/005/018）、RAG 链路（RUN-006/007/008）、
  *   检索质量（QLT-011）三组**各自成组**，不把「请求数」与「耗时」拼进同一分母。
  */
-function ExternalCallTab({ callType, onCallTypeChange, callPage, onCallPageChange, onOpenFailure, onCallsReady } = {}) {
+function ExternalCallTab({ active = true, callType, onCallTypeChange, callPage, onCallPageChange, onOpenFailure, onCallsReady } = {}) {
   useI18n();
   const { hasPermission } = useAuth();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
@@ -50,7 +50,7 @@ function ExternalCallTab({ callType, onCallTypeChange, callPage, onCallPageChang
     () => Promise.allSettled([snapshot.reload(), reload()]),
     [snapshot, reload]
   );
-  useGlobalRefresh(refreshAll);
+  useGlobalRefresh(refreshAll, { enabled: active });
 
   /**
    * ★ 目录覆盖里取本 Tab 规则**未覆盖**的调用级排名指标：

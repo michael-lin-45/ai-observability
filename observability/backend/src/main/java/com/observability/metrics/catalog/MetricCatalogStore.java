@@ -24,10 +24,13 @@ import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.ArrayList;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 @Service
 public class MetricCatalogStore {
@@ -240,6 +243,29 @@ public class MetricCatalogStore {
     public VersionSnapshot replaceDraft(
             List<MetricCatalogDocument> documents,
             long expectedRevision) {
+        return replaceDraftInternal(expectedRevision, documents, false, null, null);
+    }
+
+    @Transactional
+    public VersionSnapshot resetDraft(long expectedRevision) {
+        VersionSnapshot active = activeVersion();
+        return replaceDraftInternal(
+                expectedRevision, listAll(active.id()), true, active.sourceSha256(), "MANUAL");
+    }
+
+    @Transactional
+    public VersionSnapshot syncDraftFromBaseline(long expectedRevision) {
+        return replaceDraftInternal(
+                expectedRevision, embeddedBaselineDocuments, true,
+                embeddedBaselineSourceSha256, "BASELINE_SYNC");
+    }
+
+    private VersionSnapshot replaceDraftInternal(
+            long expectedRevision,
+            List<MetricCatalogDocument> documents,
+            boolean updateSourceMetadata,
+            String sourceSha256,
+            String sourceType) {
         MetricCatalogVersionRecord draft = draftForUpdate();
         if (draft.getRevision() != expectedRevision) {
             throw new CatalogRevisionConflictException(expectedRevision, draft.getRevision());
@@ -247,6 +273,10 @@ public class MetricCatalogStore {
         entries.deleteByVersionId(draft.getId());
         entries.flush();
         saveEntries(draft.getId(), documents);
+        if (updateSourceMetadata) {
+            draft.setSourceSha256(sourceSha256);
+            draft.setSourceType(sourceType);
+        }
         draft.setRevision(draft.getRevision() + 1);
         draft.setRowCount(documents.size());
         draft.setContentSha256(contentSha256(documents));
@@ -255,15 +285,12 @@ public class MetricCatalogStore {
         return snapshot(draft);
     }
 
-    @Transactional
-    public VersionSnapshot resetDraft(long expectedRevision) {
-        VersionSnapshot active = activeVersion();
-        return replaceDraft(listAll(active.id()), expectedRevision);
-    }
-
     @Transactional(readOnly = true)
     public String nextVersionCode() {
-        return incrementVersion(activeVersion().versionCode());
+        VersionSnapshot active = activeVersion();
+        VersionSnapshot draft = draftVersion();
+        return resolveNextVersionCode(
+                active.versionCode(), draft.sourceSha256(), draft.sourceType());
     }
 
     @Transactional
@@ -278,13 +305,14 @@ public class MetricCatalogStore {
         }
         List<MetricCatalogDocument> documents = listAll(draft.getId());
         Instant now = clock.instant();
-        String versionCode = incrementVersion(active.getVersionCode());
+        String versionCode = resolveNextVersionCode(
+                active.getVersionCode(), draft.getSourceSha256(), draft.getSourceType());
 
         active.setState("ARCHIVED");
         versions.save(active);
         draft.setVersionCode(versionCode);
         draft.setState("ACTIVE");
-        draft.setSourceType("MANUAL");
+        draft.setSourceType("BASELINE_SYNC".equals(draft.getSourceType()) ? "BASELINE_SYNC" : "MANUAL");
         draft.setPublishedBy("admin");
         draft.setPublishedAt(now);
         draft.setChangeSummary(changeSummary);
@@ -295,6 +323,26 @@ public class MetricCatalogStore {
                 draft.getSourceSha256(), draft.getId(), documents, now);
         saveEntries(nextDraft.getId(), documents);
         return new PublishStoreResult(snapshot(draft), snapshot(nextDraft), documents);
+    }
+
+    private String resolveNextVersionCode(
+            String activeVersionCode,
+            String draftSourceSha256,
+            String draftSourceType) {
+        String candidate = incrementVersion(activeVersionCode);
+        boolean syncedFromBaseline = Objects.equals(draftSourceSha256, embeddedBaselineSourceSha256)
+                || "BASELINE_SYNC".equals(draftSourceType);
+        if (syncedFromBaseline
+                && compareCatalogVersions(embeddedBaselineVersion, candidate) > 0) {
+            candidate = embeddedBaselineVersion;
+        }
+        Set<String> existingCodes = versions.findAll().stream()
+                .map(MetricCatalogVersionRecord::getVersionCode)
+                .collect(Collectors.toSet());
+        while (existingCodes.contains(candidate) || existingCodes.contains(candidate + "-draft")) {
+            candidate = incrementVersion(candidate);
+        }
+        return candidate;
     }
 
     private MetricCatalogVersionRecord draftForUpdate() {

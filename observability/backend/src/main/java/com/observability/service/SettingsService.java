@@ -43,18 +43,29 @@ public class SettingsService {
     private final boolean demoMetricWindow7dEnabled;
 
     /**
-     * Systems left out of the all-authorized rollup.
-     * Empty means every granted system is included.
-     * Stored in {@code obs_rollup_exclusion} so a process restart keeps the choice.
-     * Jiuwen's business system key remains {@code mobile-bank-jiuwen-java};
-     * its producer id remains {@code mobile-bank-jiuwen-java-workflow}.
+     * Explicit per-system rollup membership overrides stored in {@code obs_rollup_policy}.
+     * When a system has no explicit override yet, {@link #isIncludedInAllByDefault(String)}
+     * applies the startup baseline: {@code credit-mall-lc} and {@code test.*} systems default
+     * to excluded from rollup, while core demo systems ({@code jiuwenclaw}, {@code mbank-demo},
+     * {@code mobile-bank-jiuwen-java}) default to included.
      */
-    private final AtomicReference<Set<String>> excludedFromAll = new AtomicReference<>(Set.of());
+    private static final Set<String> DEFAULT_EXCLUDED_SYSTEM_KEYS = Set.of("credit-mall-lc");
+    private static final String TEST_SYSTEM_PREFIX = "test.";
+
+    private final AtomicReference<Map<String, Boolean>> rollupPolicy = new AtomicReference<>(Map.of());
     private JdbcTemplate jdbc;
 
     @Autowired(required = false)
     public void setJdbcTemplate(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    public static boolean isIncludedInAllByDefault(String systemKey) {
+        if (systemKey == null || systemKey.isBlank()) {
+            return false;
+        }
+        String trimmed = systemKey.trim();
+        return !DEFAULT_EXCLUDED_SYSTEM_KEYS.contains(trimmed) && !trimmed.startsWith(TEST_SYSTEM_PREFIX);
     }
 
     @PostConstruct
@@ -66,29 +77,98 @@ public class SettingsService {
                 CREATE TABLE IF NOT EXISTS obs_rollup_exclusion (
                     system_key VARCHAR(64) PRIMARY KEY
                 )""");
-        List<String> stored = jdbc.queryForList("SELECT system_key FROM obs_rollup_exclusion", String.class);
-        Set<String> next = new LinkedHashSet<>();
-        stored.stream().filter(key -> key != null && !key.isBlank()).map(String::trim).forEach(next::add);
-        excludedFromAll.set(Set.copyOf(next));
+        jdbc.execute("""
+                CREATE TABLE IF NOT EXISTS obs_rollup_policy (
+                    system_key VARCHAR(64) PRIMARY KEY,
+                    included_in_all BOOLEAN NOT NULL
+                )""");
+        Map<String, Boolean> loaded = new LinkedHashMap<>();
+        jdbc.query("SELECT system_key, included_in_all FROM obs_rollup_policy", rs -> {
+            String key = rs.getString("system_key");
+            if (key != null && !key.isBlank()) {
+                loaded.put(key.trim(), rs.getBoolean("included_in_all"));
+            }
+        });
+        if (loaded.isEmpty()) {
+            List<String> legacyExcluded = jdbc.queryForList("SELECT system_key FROM obs_rollup_exclusion", String.class);
+            for (String key : legacyExcluded) {
+                if (key != null && !key.isBlank()) {
+                    String trimmed = key.trim();
+                    loaded.put(trimmed, false);
+                    jdbc.update("INSERT INTO obs_rollup_policy (system_key, included_in_all) VALUES (?, ?)", trimmed, false);
+                }
+            }
+        }
+        rollupPolicy.set(Map.copyOf(loaded));
+    }
+
+    public boolean isIncludedInAll(String systemKey) {
+        if (systemKey == null || systemKey.isBlank()) {
+            return false;
+        }
+        String trimmed = systemKey.trim();
+        Boolean explicit = rollupPolicy.get().get(trimmed);
+        return explicit != null ? explicit : isIncludedInAllByDefault(trimmed);
+    }
+
+    public void updateRollupPolicy(Map<String, Boolean> changes) {
+        if (changes == null || changes.isEmpty()) {
+            return;
+        }
+        Map<String, Boolean> next = new LinkedHashMap<>(rollupPolicy.get());
+        for (Map.Entry<String, Boolean> entry : changes.entrySet()) {
+            String key = entry.getKey();
+            if (key != null && !key.isBlank() && entry.getValue() != null) {
+                next.put(key.trim(), entry.getValue());
+            }
+        }
+        persistRollupPolicy(next);
     }
 
     public Set<String> excludedFromAll() {
-        return excludedFromAll.get();
+        Set<String> excluded = new LinkedHashSet<>(DEFAULT_EXCLUDED_SYSTEM_KEYS);
+        for (Map.Entry<String, Boolean> entry : rollupPolicy.get().entrySet()) {
+            if (Boolean.TRUE.equals(entry.getValue())) {
+                excluded.remove(entry.getKey());
+            } else {
+                excluded.add(entry.getKey());
+            }
+        }
+        return Set.copyOf(excluded);
     }
 
     public void setExcludedFromAll(Set<String> excluded) {
-        Set<String> next = new LinkedHashSet<>();
+        Set<String> normalized = new LinkedHashSet<>();
         if (excluded != null) {
-            excluded.stream().filter(key -> key != null && !key.isBlank()).map(String::trim).forEach(next::add);
+            excluded.stream().filter(key -> key != null && !key.isBlank()).map(String::trim).forEach(normalized::add);
         }
-        excludedFromAll.set(Set.copyOf(next));
+        Map<String, Boolean> next = new LinkedHashMap<>();
+        for (String key : rollupPolicy.get().keySet()) {
+            next.put(key, !normalized.contains(key));
+        }
+        for (String key : DEFAULT_EXCLUDED_SYSTEM_KEYS) {
+            next.put(key, !normalized.contains(key));
+        }
+        for (String key : normalized) {
+            next.put(key, false);
+        }
+        persistRollupPolicy(next);
+    }
+
+    private void persistRollupPolicy(Map<String, Boolean> next) {
+        rollupPolicy.set(Map.copyOf(next));
         if (jdbc != null) {
+            jdbc.update("DELETE FROM obs_rollup_policy");
             jdbc.update("DELETE FROM obs_rollup_exclusion");
-            for (String key : next) {
-                jdbc.update("INSERT INTO obs_rollup_exclusion (system_key) VALUES (?)", key);
+            for (Map.Entry<String, Boolean> entry : next.entrySet()) {
+                jdbc.update("INSERT INTO obs_rollup_policy (system_key, included_in_all) VALUES (?, ?)",
+                        entry.getKey(), entry.getValue());
+                if (!Boolean.TRUE.equals(entry.getValue())) {
+                    jdbc.update("INSERT INTO obs_rollup_exclusion (system_key) VALUES (?)", entry.getKey());
+                }
             }
         }
-        log.info("[Settings] excludedFromAll={}", next);
+        log.info("[Settings] rollupPolicy={}", next);
     }
 
     private final AtomicReference<Map<String, Boolean>> displayOptions = new AtomicReference<>(Map.of(
@@ -132,6 +212,15 @@ public class SettingsService {
     @Value("${server.port:9090}")
     private int serverPort;
 
+    @Value("${observability.metrics.query-source:prometheus}")
+    private String metricQuerySource = "prometheus";
+
+    @Value("${observability.metrics.cache.enabled:true}")
+    private boolean metricCacheEnabled = true;
+
+    @Value("${observability.retention.days:0}")
+    private int configuredRetentionDays = 0;
+
     private StringRedisTemplate redis;
 
     public SettingsService(Environment env) {
@@ -167,7 +256,8 @@ public class SettingsService {
         config.put("samplingRate", 100);
         config.put("tagStrategy", "full");
         config.put("promptStorageEnabled", true);
-        config.put("retentionDays", 30);
+        config.put("promptStorage", "enabled");
+        config.put("retentionDays", configuredRetentionDays);
         config.put("otlpReceiverPort", serverPort);
         config.put("redactUserData", redactUserData.get());
         return config;
@@ -198,19 +288,36 @@ public class SettingsService {
     public Map<String, Object> getStorageConfig() {
         Map<String, Object> config = new LinkedHashMap<>();
 
-        // 数据库类型解析
+        // 数据库类型解析（优先匹配 jdbc:h2，避免 MODE=MySQL 被误判为 MySQL）
         String dbType = "H2";
-        if (datasourceUrl.contains("postgresql")) dbType = "PostgreSQL";
-        else if (datasourceUrl.contains("mysql")) dbType = "MySQL";
-        else if (datasourceUrl.contains("h2")) dbType = "H2";
+        String lowerUrl = datasourceUrl == null ? "" : datasourceUrl.toLowerCase(java.util.Locale.ROOT);
+        if (lowerUrl.startsWith("jdbc:h2:") || lowerUrl.contains(":h2:")) dbType = "H2";
+        else if (lowerUrl.contains("postgresql")) dbType = "PostgreSQL";
+        else if (lowerUrl.contains("mysql")) dbType = "MySQL";
+
+        String redisStatus = pingRedis();
+        StringBuilder metricsBackend = new StringBuilder(dbType).append(" (metric_fact)");
+        if ("prometheus".equalsIgnoreCase(metricQuerySource)) {
+            metricsBackend.append(" · Prometheus");
+        }
+        if (metricCacheEnabled) {
+            metricsBackend.append(" · Redis (").append(redisStatus).append(")");
+        }
 
         config.put("databaseType", dbType);
         config.put("redisHost", redisHost + ":" + redisPort);
-        config.put("redisStatus", pingRedis());
+        config.put("redisStatus", redisStatus);
+        config.put("metricQuerySource", metricQuerySource);
+        config.put("metricCacheEnabled", metricCacheEnabled);
+        config.put("retentionDays", configuredRetentionDays);
         config.put("metricsRetentionHours", 24);
         config.put("traceRetentionDays", 7);
         config.put("logRetentionDays", 30);
         config.put("datasourceUrl", datasourceUrl);
+        config.put("metrics", metricsBackend.toString());
+        config.put("trace", dbType + " (spans)");
+        config.put("logs", dbType + " (logs)");
+        config.put("profile", dbType + " (sessions / business_events)");
 
         return config;
     }

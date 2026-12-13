@@ -58,6 +58,12 @@ export default function InsightReferenceSection({
         </div>
       ) : (
         <>
+          {!diagnostics && <p className="ix-note" data-testid={`${testIdPrefix}-reference-compact`}>
+            {phrase('历史参考 {0} 项：越阈但已过新鲜度 SLA，仅供追溯。', [rows.length])}
+          </p>}
+          <details className="ix-business-details" open={diagnostics}
+            data-testid={`${testIdPrefix}-reference-details`}>
+          <summary>{phrase('展开历史参考明细')}</summary>
           <div
             className="ix-note ix-note--warn"
             data-testid={`${testIdPrefix}-reference-warning`}
@@ -93,6 +99,7 @@ export default function InsightReferenceSection({
               </div>
             ))}
           </div>
+          </details>
         </>
       )}
     </Card>

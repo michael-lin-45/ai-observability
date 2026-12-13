@@ -56,7 +56,7 @@ class MetricCatalogStoreTest {
 
         MetricCatalogStore.VersionSnapshot active = store.activeVersion();
         MetricCatalogStore.VersionSnapshot draft = store.draftVersion();
-        assertThat(active.versionCode()).isEqualTo("2026-12-03.1");
+        assertThat(active.versionCode()).isEqualTo("2026-12-12.1");
         assertThat(active.state()).isEqualTo("ACTIVE");
         assertThat(active.rowCount()).isEqualTo(99);
         assertThat(active.sourceSha256()).hasSize(64);
@@ -88,7 +88,7 @@ class MetricCatalogStoreTest {
         store.initializeRuntimeCatalog();
 
         assertThat(entries.count()).isEqualTo(entryCount);
-        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-12-03.1");
+        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-12-12.1");
         assertThat(store.activeVersion().contentSha256()).isEqualTo(activeHash);
         assertThat(store.find(store.activeVersion().id(), "BUS-018"))
                 .hasValueSatisfying(document ->

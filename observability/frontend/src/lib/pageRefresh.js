@@ -5,7 +5,7 @@ export const PAGE_REFRESH_MS = {
   '/trace': 30_000,
   '/logs': 30_000,
   '/alerts': 30_000,
-  '/insight': 60_000,
+  '/insight': 0,
   '/catalog': 60_000,
   '/display-config': 0,
   '/settings': 0,

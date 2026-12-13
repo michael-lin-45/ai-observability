@@ -38,27 +38,76 @@ public interface BusinessEventRepository extends JpaRepository<BusinessEvent, Lo
 
     List<BusinessEvent> findByCreatedAtGreaterThanEqualAndCreatedAtLessThanEqual(Instant from, Instant to);
 
+    /**
+     * Page visits within a chosen window, restricted to countable visitors (WP-7).
+     *
+     * <p>The filter is the SQL form of {@code BusinessEventFunnelQuery.countableUser}: a blank,
+     * {@code unknown}, {@code 未采集}, {@code test-*} or {@code ui-user-ephemeral*} identity is a
+     * probe/placeholder, not a visitor. Without it the insight header counted automation traffic
+     * that the platform dashboard (USG-001) had already excluded.</p>
+     */
     @org.springframework.data.jpa.repository.Query("""
-            SELECT e.systemKey, e.page, count(e), count(distinct nullif(trim(e.userId), ''))
+            SELECT e.systemKey, e.page, count(e), count(distinct trim(e.userId))
             FROM BusinessEvent e
             WHERE e.systemKey IN :systems AND e.producer IS NOT NULL AND e.eventId IS NOT NULL
               AND e.eventType = 'mbank_page_view' AND e.page IS NOT NULL
               AND e.createdAt >= :from AND e.createdAt < :to
+              AND e.userId IS NOT NULL AND trim(e.userId) <> ''
+              AND lower(trim(e.userId)) <> 'unknown'
+              AND trim(e.userId) <> '未采集'
+              AND lower(trim(e.userId)) NOT LIKE 'test-%'
+              AND lower(trim(e.userId)) NOT LIKE 'ui-user-ephemeral%'
             GROUP BY e.systemKey, e.page ORDER BY e.systemKey, e.page
             """)
     List<Object[]> insightPageViews(@org.springframework.data.repository.query.Param("systems") List<String> systems,
             @org.springframework.data.repository.query.Param("from") Instant from,
             @org.springframework.data.repository.query.Param("to") Instant to);
 
+    /**
+     * Product purchase candidates for the three-step funnel (WP-2).
+     *
+     * <p>Any trusted write counts ({@code producer} and {@code eventId} present), so the ordinary
+     * BFF machine channel and the legacy {@code bound} channel both feed the funnel while
+     * anonymously quarantined rows never do. The card-type filter is a product-card set instead of
+     * the old wealth-only constant.</p>
+     */
     @org.springframework.data.jpa.repository.Query("""
             SELECT e FROM BusinessEvent e
-            WHERE e.systemKey IN :systems AND e.source = 'bound' AND e.cardType = 'WEALTH_PRODUCT'
+            WHERE e.systemKey IN :systems
+              AND e.producer IS NOT NULL AND e.eventId IS NOT NULL
               AND e.createdAt >= :from AND e.createdAt < :to
               AND e.eventType IN ('mbank_result_card_impression', 'mbank_result_card_click',
-                                 'mbank_business_flow_started', 'mbank_business_flow_completed')
-            ORDER BY e.createdAt, e.id
+                                  'mbank_business_flow_started', 'mbank_business_flow_completed')
+              AND (
+                e.cardType IN ('WEALTH_PRODUCT', 'FUND_PRODUCT', 'PRODUCT')
+                OR e.businessType IN ('WEALTH_PURCHASE', 'fund_purchase', 'product_purchase')
+              )
+            ORDER BY e.createdAt ASC, e.id ASC
             """)
     List<BusinessEvent> insightPurchaseEvents(@org.springframework.data.repository.query.Param("systems") List<String> systems,
             @org.springframework.data.repository.query.Param("from") Instant from,
             @org.springframework.data.repository.query.Param("to") Instant to, Pageable limit);
+
+    /**
+     * Closed turns for RUN-016 / AGT-002 (WP-6). A row is a fact only when the bank pushed all
+     * three closure fields; it is bucketed by the server-side admission instant, not the client
+     * clock and not the settlement time.
+     */
+    @org.springframework.data.jpa.repository.Query("""
+            SELECT e.systemKey, e.producer, e.admittedAt, e.technicalOutcome, e.inferenceStatus, e.createdAt
+            FROM BusinessEvent e
+            WHERE e.eventType = 'mbank_turn_outcome'
+              AND e.systemKey IN :systems
+              AND e.producer IS NOT NULL AND e.eventId IS NOT NULL
+              AND e.admittedAt IS NOT NULL
+              AND e.technicalOutcome IS NOT NULL
+              AND e.inferenceStatus IS NOT NULL
+              AND e.admittedAt >= :from AND e.admittedAt <= :to
+            ORDER BY e.admittedAt ASC, e.id ASC
+            """)
+    List<Object[]> settledTurnOutcomes(
+            @org.springframework.data.repository.query.Param("systems") List<String> systems,
+            @org.springframework.data.repository.query.Param("from") Instant from,
+            @org.springframework.data.repository.query.Param("to") Instant to);
 }
+

@@ -41,6 +41,28 @@ class BusinessEventContractTest {
     }
 
     @Test
+    void bindsSnakeCaseTrustedAttributionInsteadOfSilentlyGoingAnonymous() {
+        // 银行栈与本地脚本都写 system_key；缺别名时 Jackson 绑定为 null，
+        // 请求会悄悄落到匿名分支，事件没有 system/producer，永远进不了受治理漏斗。
+        String json = """
+                {
+                  "event_id": "pv-1",
+                  "event_type": "mbank_page_view",
+                  "page": "home",
+                  "system_key": "mbank-demo",
+                  "producer": "mobile-ai-bank-agent"
+                }
+                """;
+
+        assertThatNoException().isThrownBy(() -> {
+            BusinessEventIngestRequest request = new ObjectMapper()
+                    .readValue(json, BusinessEventIngestRequest.class);
+            assertThat(request.getSystemKey()).isEqualTo("mbank-demo");
+            assertThat(request.getProducer()).isEqualTo("mobile-ai-bank-agent");
+        });
+    }
+
+    @Test
     void acceptsControlledPageSessionHeartbeatAndClientTimingEvents() {
         BusinessEventService service = mock(BusinessEventService.class);
         when(service.ingest(org.mockito.ArgumentMatchers.any())).thenReturn(true);

@@ -64,7 +64,7 @@ export const SHOW_SESSION_RATING = false;
  *   - **会话级样本必须有分母**：后端 `sessionSamples`（rated / unrated / total）缺省时
  *     不当作 0 处理，而是明说「样本口径未返回」。
  */
-function SatisfactionTab() {
+function SatisfactionTab({ active = true } = {}) {
   useI18n();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const { hasPermission } = useAuth();
@@ -110,7 +110,7 @@ function SatisfactionTab() {
     () => Promise.allSettled([snapshot.reload(), reload(), loadSession()]),
     [snapshot, reload, loadSession]
   );
-  useGlobalRefresh(refreshEverything);
+  useGlobalRefresh(refreshEverything, { enabled: active });
 
   /**
    * ★ 「可自动判定」只能取**后端**返回的 dataReadiness.ruleDefined，不能前端自己数「有 ruleId 的行数」。
@@ -296,7 +296,7 @@ function SatisfactionTab() {
             style={SHOW_SESSION_RATING ? undefined : { display: 'none' }}
           >
           <Panel title={diagnostics ? "会话级评价（会话评分 · 固定近 7 天，不随顶栏周期）" : "会话评价"}
-            extra={!diagnostics && <span className="ix-period-tag">{phrase('固定近 7 天')}</span>}>
+            extra={<span className="ix-period-tag">{phrase('会话评分 · 近 7 天')}</span>}>
             <div className="ix-stack ix-stack--tight">
               {sessionState.error && (
                 <Alert
@@ -332,14 +332,10 @@ function SatisfactionTab() {
                 {showRatingOverview && <div className="ix-chart-box ix-rating-overview">
                   <SessionRatingChart distribution={distribution} samples={samples} ratedTotal={ratedTotal} />
                 </div>}
-                {(diagnostics || hasRatingsTrend) && <div className="ix-chart-box">
-                  <div className="ix-subhead">{phrase('满意率趋势（会话级 · 近 7 天）')}</div>
-                  <SatTrendChart data={trend} coverage={dailyCoverage} showDetails={hasRatingsTrend} />
-                </div>}
-                {!hasRatingsTrend && dailyCoverage.some(day => day.total > 0) && <div className="ix-chart-box">
-                  <div className="ix-subhead">{phrase('会话评价覆盖')}</div>
-                  <SessionCoverageChart rows={dailyCoverage} />
-                  <DailyRatingDetails rows={dailyCoverage} />
+                {(diagnostics || hasRatingsTrend || dailyCoverage.some(day => day.total > 0)) && <div className="ix-chart-box">
+                  <div className="ix-subhead">{phrase('满意率趋势与日评价覆盖（双轴 · 会话级 · 近 7 天）')}</div>
+                  <SatTrendChart data={trend} coverage={dailyCoverage}
+                    showDetails={hasRatingsTrend || dailyCoverage.some(day => day.total > 0)} />
                 </div>}
               </div>}
               {showSessionContent && (diagnostics || hasKnownRatings) && <div className="ix-bars">
@@ -383,7 +379,7 @@ function SatisfactionTab() {
 
           {/* ── ② 回答级反馈（受治理 · 当窗） ── */}
           <Panel title={diagnostics ? "回答级反馈（受治理指标 · 与页头同窗）" : "回答反馈与转人工"}
-            extra={!diagnostics && <span className="ix-period-tag">{phrase('所选时段')}</span>}>
+            extra={<span className="ix-period-tag">{phrase('回答反馈 · 与页头同窗')}</span>}>
             <div className="ix-stack ix-stack--tight">
               {allStale && !error && <Alert
                 data-testid="satisfaction-stale-banner" type="warning" showIcon
@@ -656,74 +652,74 @@ function SatisfactionStat({ count, share, label, color }) {
 const shortDateLabel = date => /^\d{4}-\d{2}-\d{2}$/.test(date) ? date.slice(5) : date;
 const rateText = value => Number.isFinite(value) ? `${formatShareLabel(value)}%` : '—';
 
-function SessionCoverageChart({ rows }) {
-  const option = {
-    color: [ratingColors.satisfied, '#c7d2e2'],
-    tooltip: { trigger: 'axis', renderMode: 'richText', axisPointer: { type: 'shadow' } },
-    legend: { top: 0 },
-    grid: { left: 48, right: 18, top: 34, bottom: 28 },
-    xAxis: { type: 'category', data: rows.map(row => row.date), axisLabel: { hideOverlap: true,
-      fontSize: 11, formatter: shortDateLabel } },
-    yAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: '#e5edf4' } } },
-    series: [{ name: phrase('已评'), type: 'bar', stack: 'sessions', data: rows.map(row => row.rated) },
-      { name: phrase('未评'), type: 'bar', stack: 'sessions', data: rows.map(row => row.unrated) }],
-  };
-  return <ReactEChartsCore option={option} style={{ height: 200 }} notMerge lazyUpdate />;
-}
-
+/**
+ * 满意率趋势 + 日评价覆盖 —— 双轴组合图。
+ *
+ * 旧实现是两张图上下摞（趋势折线 + 覆盖堆叠柱），页面高度多出一屏而**两张图讲的是同一批日期**：
+ * 读者要在两个坐标系之间来回对日期。合并后左轴是会话数（柱，已评/未评堆叠），右轴是满意率
+ * （线），同一天的「量」与「率」落在同一条竖线上 —— 覆盖率低的那天，满意率的波动也就不用猜了。
+ */
 function SatTrendChart({ data, coverage, showDetails }) {
-  if (!data) {
+  const rows = Array.isArray(coverage) ? coverage : [];
+  const coverageByDate = new Map(rows.map(row => [row.date, row]));
+  const dates = Array.isArray(data?.categories) && data.categories.length > 0
+    ? data.categories
+    : Array.isArray(data?.values) && data.values.length > 0
+      ? data.values.map((_, index) => `#${index + 1}`)
+      : rows.map(row => row.date);
+  if (!dates.length) {
     return (
       <div className="ix-empty">
         <Empty description={phrase('暂无趋势数据')} image={Empty.PRESENTED_IMAGE_SIMPLE} />
       </div>
     );
   }
-
-  const coverageByDate = new Map(coverage.map(row => [row.date, row]));
-  const dates = Array.isArray(data.categories) && data.categories.length > 0
-    ? data.categories : data.values.map((_, index) => `#${index + 1}`);
+  const hasRate = Array.isArray(data?.values) && data.values.length > 0;
+  const rated = dates.map(date => coverageByDate.get(date)?.rated ?? 0);
+  const unrated = dates.map(date => coverageByDate.get(date)?.unrated ?? 0);
   const option = {
-    tooltip: { trigger: 'axis', renderMode: 'richText', formatter: ([point]) => {
-      if (!point) return '';
-      const date = point.axisValue ?? point.axisValueLabel;
+    color: [ratingColors.satisfied, '#c7d2e2', '#5470c6'],
+    tooltip: { trigger: 'axis', renderMode: 'richText', formatter: points => {
+      const list = Array.isArray(points) ? points : [points];
+      const date = list[0]?.axisValue ?? list[0]?.axisValueLabel;
       const sample = coverageByDate.get(date);
-      const lines = [date, phrase('满意率 {0}', [rateText(point.value)])];
-      if (sample?.rated != null) {
+      const lines = [date];
+      if (sample) {
         lines.push(phrase('已评价 {0} / {1}', [formatMetricValue(sample.rated), formatMetricValue(sample.total)]));
       }
+      const ratePoint = list.find(point => point.seriesName === phrase('满意率'));
+      if (ratePoint) lines.push(phrase('满意率 {0}', [rateText(ratePoint.value)]));
       return lines.join('\n');
     } },
-    grid: { left: 40, right: 15, top: 15, bottom: 25 },
+    legend: { top: 0, textStyle: { fontSize: 11 } },
+    grid: { left: 48, right: 44, top: 34, bottom: 28 },
     xAxis: {
       type: 'category',
       data: dates,
       axisLabel: { fontSize: 10, color: 'rgba(0,0,0,.45)', hideOverlap: true,
         showMinLabel: true, showMaxLabel: true, formatter: shortDateLabel },
     },
-    yAxis: {
-      type: 'value',
-      min: 0,
-      max: 100,
-      axisLabel: { fontSize: 10, color: 'rgba(0,0,0,.45)', formatter: '{value}%' },
-      splitLine: { lineStyle: { color: '#f0f0f0' } },
-    },
+    yAxis: [
+      { type: 'value', minInterval: 1, name: phrase('会话数'), nameGap: 8, nameTextStyle: { fontSize: 10 },
+        axisLabel: { fontSize: 10, color: 'rgba(0,0,0,.45)' },
+        splitLine: { lineStyle: { color: '#f0f0f0' } } },
+      ...(hasRate ? [{ type: 'value', min: 0, max: 100, name: '%', nameGap: 8,
+        nameTextStyle: { fontSize: 10 },
+        axisLabel: { fontSize: 10, color: 'rgba(0,0,0,.45)', formatter: '{value}%' },
+        splitLine: { show: false } }] : []),
+    ],
     series: [
-      {
-        type: 'line',
-        symbol: 'emptyCircle',
-        symbolSize: 5,
-        data: data.values,
-        itemStyle: { color: '#5470c6' },
-        areaStyle: { color: '#5470c6', opacity: 0.24 },
-      },
+      { name: phrase('已评'), type: 'bar', stack: 'sessions', barMaxWidth: 26, data: rated },
+      { name: phrase('未评'), type: 'bar', stack: 'sessions', barMaxWidth: 26, data: unrated },
+      ...(hasRate ? [{ name: phrase('满意率'), type: 'line', yAxisIndex: 1, symbol: 'emptyCircle',
+        symbolSize: 5, lineStyle: { width: 2 }, data: data.values }] : []),
     ],
   };
 
   return <>
-    <ReactEChartsCore option={option} style={{ height: 200 }} notMerge lazyUpdate />
+    <ReactEChartsCore option={option} style={{ height: 220 }} notMerge lazyUpdate />
     {showDetails && <DailyRatingDetails rows={dates.map((date, index) => ({
-      ...coverageByDate.get(date), date, rate: data.values[index],
+      ...coverageByDate.get(date), date, rate: hasRate ? data.values[index] : undefined,
     }))} />}
   </>;
 }

@@ -590,6 +590,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_be_purchase_order ON business_events(purcha
 ALTER TABLE business_events ADD COLUMN IF NOT EXISTS business_type VARCHAR(64);
 ALTER TABLE business_events ADD COLUMN IF NOT EXISTS action_type VARCHAR(32);
 ALTER TABLE business_events ADD COLUMN IF NOT EXISTS outcome_reason VARCHAR(32);
+-- Settled-turn push (WP-6): the bank stack closes each admitted turn once with these three
+-- facts, so RUN-016 / AGT-002 read the platform database instead of pulling process memory.
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS admitted_at TIMESTAMP;
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS technical_outcome VARCHAR(16);
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS inference_status VARCHAR(32);
+CREATE INDEX IF NOT EXISTS idx_be_settled_turn
+    ON business_events(system_key, event_type, admitted_at);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_be_event_id ON business_events(event_id);
 CREATE INDEX IF NOT EXISTS idx_be_type_time ON business_events(event_type, created_at);
 CREATE INDEX IF NOT EXISTS idx_be_sid       ON business_events(session_id);
@@ -1075,3 +1082,31 @@ CREATE INDEX IF NOT EXISTS idx_sessions_system_end_start
     ON sessions(system_key, end_time, start_time);
 CREATE INDEX IF NOT EXISTS idx_turns_system_sid
     ON session_turns(system_key, session_id);
+
+-- 指标自然日预聚合表（T-1 及更早历史自然日，加速 30d/90d 周期复盘查询；存合并直方图桶以精确计算分位）
+CREATE TABLE IF NOT EXISTS metric_daily_rollup (
+    id BIGINT AUTO_INCREMENT,
+    rollup_key VARCHAR(64) NOT NULL,
+    system_key VARCHAR(64) NOT NULL,
+    metric_id VARCHAR(32) NOT NULL,
+    canonical_name VARCHAR(192) NOT NULL,
+    day_start TIMESTAMP NOT NULL,
+    day_end TIMESTAMP NOT NULL,
+    instrument_type VARCHAR(32) NOT NULL,
+    tags_json CLOB,
+    metric_value DOUBLE,
+    sample_count DOUBLE,
+    sample_sum DOUBLE,
+    p50 DOUBLE,
+    p95 DOUBLE,
+    p99 DOUBLE,
+    bucket_counts_json CLOB,
+    explicit_bounds_json CLOB,
+    status VARCHAR(32) NOT NULL,
+    latest_observed_at TIMESTAMP NOT NULL,
+    rolled_up_at TIMESTAMP NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_metric_daily_rollup_key UNIQUE (rollup_key)
+);
+CREATE INDEX IF NOT EXISTS idx_metric_daily_rollup_query
+    ON metric_daily_rollup(metric_id, system_key, day_end);

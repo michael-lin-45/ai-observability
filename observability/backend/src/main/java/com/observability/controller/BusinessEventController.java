@@ -65,11 +65,20 @@ public class BusinessEventController {
             "UPSTREAM_ERROR", "REROUTE_EXHAUSTED");
     private static final Set<String> ACTION_TYPES = Set.of(
             "open", "primary_action", "secondary_action");
-    private static final Map<String, String> DEMO_VISIT_OWNERS = Map.of(
-            "mbank-demo", "mobile-ai-bank-agent",
-            "mobile-bank-jiuwen-java", "mobile-bank-jiuwen-java-workflow");
-    private static final Set<String> DEMO_PAGES = Set.of("chat", "transfer", "wealth", "account");
-    private static final Set<String> DEMO_TERMINAL_RESULTS = Set.of("completed", "chitchat", "fallback", "error");
+    /**
+     * Server-authority events. A browser reaches the platform only through the bank BFF, and the
+     * BFF refuses these three, so the machine channel is the only writer.
+     */
+    private static final Set<String> SERVER_EVENTS = Set.of(QUESTION_SUBMIT, ANSWER_PRESENTED, TURN_OUTCOME);
+    /** Actual mobile-bank routes; {@code home} was missing and broke every non-chat visit. */
+    private static final Set<String> DEMO_PAGES = Set.of("home", "account", "wealth", "transfer", "chat");
+    private static final Set<String> TERMINAL_RESULTS = Set.of(
+            "completed", "chitchat", "fallback", "error", "cancelled");
+    private static final Set<String> SETTLED_OUTCOMES = Set.of("SUCCESS", "FAILURE", "CANCELLED");
+    private static final Set<String> SETTLED_INFERENCE = Set.of(
+            "NOT_ENTERED", "ENTERED", "CONTEXT_LIMIT_FAILURE");
+    /** Placeholder identities that must never become a real visitor row. */
+    private static final Set<String> PLACEHOLDER_USERS = Set.of("unknown", "未采集");
 
     private final BusinessEventService businessEventService;
     private final BusinessEventQueryService queryService;
@@ -90,8 +99,15 @@ public class BusinessEventController {
         if (SESSION_INTERRUPTED.equals(eventType) && !scoped) {
             return ApiResponse.error(40002, "client interruption requires demo scope");
         }
-        if (scoped && !validScopedDemoEvent(req)) {
-            return ApiResponse.error(40002, "invalid scoped demo event");
+        if (scoped) {
+            String scopeError = trustedScopeError(req);
+            if (scopeError != null) {
+                return ApiResponse.error(40002, scopeError);
+            }
+            String settledError = settledTurnError(req);
+            if (settledError != null) {
+                return ApiResponse.error(40002, settledError);
+            }
         }
         if (!EVENT_TYPES.contains(eventType) && !EXTENDED_EVENT_TYPES.contains(eventType)) {
             return ApiResponse.error(40001, "invalid event_type");
@@ -195,47 +211,110 @@ public class BusinessEventController {
             boolean inserted;
             if (!scoped) {
                 inserted = businessEventService.ingest(req);
-            } else if (PAGE_VIEW.equals(eventType)) {
-                inserted = businessEventService.ingestScopedPageView(req);
-            } else if (TURN_OUTCOME.equals(eventType)) {
-                inserted = businessEventService.ingestScopedOutcome(req);
-            } else if (SUGGESTION_IMPRESSION.equals(eventType)) {
-                inserted = businessEventService.ingestScopedSuggestionImpression(req);
-            } else if (SESSION_INTERRUPTED.equals(eventType)) {
-                inserted = businessEventService.ingestScopedSessionInterruption(req);
             } else {
-                inserted = businessEventService.ingestScopedQuestion(req);
+                inserted = dispatchTrusted(req);
             }
             return ApiResponse.ok(null, inserted ? "ok" : "duplicate");
         } catch (BusinessEventService.UnattributedDemoTurn e) {
             return ApiResponse.error(40002, "event does not match an admitted demo visit or turn");
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(40002, e.getMessage());
         } catch (Exception e) {
             return ApiResponse.error(500, "ingest failed");
         }
     }
 
-    private boolean validScopedDemoEvent(BusinessEventIngestRequest req) {
+    /**
+     * One trusted machine-write branch for every controlled event type.
+     *
+     * <p>The previous implementation hard-coded five admitted types; every other attributed
+     * event fell through to the {@code question_submit} admission gate and returned 40002, which
+     * is why the browser funnel went dark after the anonymous entry was quarantined.</p>
+     */
+    private boolean dispatchTrusted(BusinessEventIngestRequest req) {
+        String eventType = req.getEventType();
+        if (TURN_OUTCOME.equals(eventType) && hasSettledTriple(req)) {
+            return businessEventService.ingestSettledTurnOutcome(req);
+        }
+        return switch (eventType) {
+            case PAGE_VIEW -> businessEventService.ingestScopedPageView(req);
+            case SESSION_INTERRUPTED -> businessEventService.ingestScopedSessionInterruption(req);
+            case SUGGESTION_IMPRESSION -> businessEventService.ingestScopedSuggestionImpression(req);
+            case TURN_OUTCOME -> businessEventService.ingestScopedOutcome(req);
+            case QUESTION_SUBMIT -> businessEventService.ingestScopedQuestion(req);
+            case ANSWER_PRESENTED -> businessEventService.ingestTrustedAnswerPresented(req);
+            default -> businessEventService.ingestTrustedBrowserEvent(req);
+        };
+    }
+
+    /**
+     * Directory-backed identity check for a trusted write. The producer must be registered to
+     * exactly the system it claims, so both bank stacks pass and a forged system never does.
+     */
+    private String trustedScopeError(BusinessEventIngestRequest req) {
         String system = req.getSystemKey();
         String producer = req.getProducer();
-        if (system == null || producer == null || !producer.equals(DEMO_VISIT_OWNERS.get(system))
-                || !boundedId(req.getEventId(), 100) || !boundedId(req.getUserId(), 64)) {
-            return false;
+        if (isBlank(system) || isBlank(producer)) {
+            return "trusted ingest requires system_key and producer";
         }
-        return req.getEventType() != null && systemDirectory != null
-                && systemDirectory.systemKeyForProducer(producer).filter(system::equals).isPresent()
-                && switch (req.getEventType()) {
-                    case PAGE_VIEW -> req.getPage() != null && DEMO_PAGES.contains(req.getPage())
-                            && (req.getSessionId() == null || boundedId(req.getSessionId(), 64));
-                    case QUESTION_SUBMIT -> boundedId(req.getSessionId(), 64) && boundedId(req.getTurnId(), 96);
-                    case SESSION_INTERRUPTED -> boundedId(req.getSessionId(), 64);
-                    case TURN_OUTCOME -> boundedId(req.getSessionId(), 64) && boundedId(req.getTurnId(), 96)
-                            && req.getResult() != null && DEMO_TERMINAL_RESULTS.contains(req.getResult());
-                    case SUGGESTION_IMPRESSION -> boundedId(req.getSessionId(), 64)
-                            && boundedId(req.getExposureId(), 80) && req.getSuggestionId() != null
-                            && req.getSuggestionId().matches("prompt-(home|post-answer)-[0-3]")
-                            && "chat".equals(req.getPage());
-                    default -> false;
-                };
+        if (!boundedId(system, 64) || !boundedId(producer, 64)) {
+            return "invalid trusted system or producer identity";
+        }
+        if (systemDirectory == null
+                || systemDirectory.systemKeyForProducer(producer).filter(system::equals).isEmpty()) {
+            return "producer is not registered for the claimed system";
+        }
+        if (req.getEventId() != null && !boundedId(req.getEventId(), 128)) {
+            return "invalid event_id";
+        }
+        if (req.getPage() != null && !DEMO_PAGES.contains(req.getPage())) {
+            return "unknown page";
+        }
+        if (!isBlank(req.getUserId()) && req.getUserId().length() > 64) {
+            return "invalid user_id";
+        }
+        return null;
+    }
+
+    /** A settled-turn closure is all three fields or none; a partial one is a contract error. */
+    private String settledTurnError(BusinessEventIngestRequest req) {
+        boolean any = !isBlank(req.getAdmittedAt())
+                || !isBlank(req.getTechnicalOutcome())
+                || !isBlank(req.getInferenceStatus());
+        if (!any) {
+            return null;
+        }
+        if (!TURN_OUTCOME.equals(req.getEventType())) {
+            return "settled closure fields are only valid on mbank_turn_outcome";
+        }
+        if (isBlank(req.getAdmittedAt()) || isBlank(req.getTechnicalOutcome())
+                || isBlank(req.getInferenceStatus())) {
+            return "settled turn requires admitted_at, technical_outcome and inference_status";
+        }
+        if (!SETTLED_OUTCOMES.contains(req.getTechnicalOutcome().trim().toUpperCase(java.util.Locale.ROOT))) {
+            return "technical_outcome must be SUCCESS, FAILURE or CANCELLED";
+        }
+        if (!SETTLED_INFERENCE.contains(req.getInferenceStatus().trim().toUpperCase(java.util.Locale.ROOT))) {
+            return "inference_status must be NOT_ENTERED, ENTERED or CONTEXT_LIMIT_FAILURE";
+        }
+        if (parseInstant(req.getAdmittedAt()) == null) {
+            return "admitted_at must be an ISO-8601 instant";
+        }
+        if (!isBlank(req.getResult())
+                && !TERMINAL_RESULTS.contains(req.getResult().trim().toLowerCase(java.util.Locale.ROOT))) {
+            return "settled turn result is not a controlled terminal";
+        }
+        return null;
+    }
+
+    private static boolean hasSettledTriple(BusinessEventIngestRequest req) {
+        return !isBlank(req.getAdmittedAt()) && !isBlank(req.getTechnicalOutcome())
+                && !isBlank(req.getInferenceStatus());
+    }
+
+    static boolean isPlaceholderUser(String userId) {
+        return !isBlank(userId)
+                && PLACEHOLDER_USERS.contains(userId.trim().toLowerCase(java.util.Locale.ROOT));
     }
 
     private static boolean boundedId(String value, int maxLength) {

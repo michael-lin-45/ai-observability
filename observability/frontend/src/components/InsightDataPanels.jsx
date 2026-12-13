@@ -35,6 +35,9 @@ export function InsightTrend({ title, observations, labels, unit, testId, window
   const singleMetricLabel = keys.length === 1 && distinctLabel;
   const selectedSeries = available.filter(series => series.metricId === active);
   const singleObservation = selectedSeries.every(series => series.points.length === 1);
+  // 稀疏点折线只会在空白坐标系里拖出一条几乎水平的线；<= 3 个有效点改用柱状图。
+  const observedPoints = selectedSeries.reduce((sum, series) => sum + (series.points?.length || 0), 0);
+  const sparseTimeline = observedPoints > 1 && observedPoints <= 3;
   const showChart = plotSinglePoint || !singleObservation;
   const showLegend = selectedSeries.length > 1;
   const pointTimes = selectedSeries.flatMap(series => series.points.map(point => Date.parse(point.at)));
@@ -75,9 +78,12 @@ export function InsightTrend({ title, observations, labels, unit, testId, window
       const slice = scopeLabel ? scopeLabel(series.scope) : duplicate ? Object.entries(series.scope || {}).filter(([key]) => key !== 'system_key')
         .map(([, value]) => value).join(' · ') : '';
       return { name: [identity, slice].filter(Boolean).join(' · '),
-        type: 'line', symbol: 'emptyCircle', symbolSize: singleObservation ? 9 : 5,
+        type: sparseTimeline ? 'bar' : 'line', symbol: 'emptyCircle', symbolSize: singleObservation ? 9 : 5,
         lineStyle: { width: 2 }, connectNulls: false, showSymbol: true,
-        data: points };
+        barMaxWidth: 36, ...(sparseTimeline
+          ? { data: series.points.map(point => [Date.parse(point.at),
+              unit === '%' ? point.value * 100 : point.value]) }
+          : { data: points }) };
     }),
   };
   return (
@@ -244,11 +250,12 @@ export function InsightCallLedger({
 }
 
 const cohortStages = [['entered', '进入会话'], ['withTurn', '产生对话'], ['withResponse', '有回复记录'], ['completed', '回复已完成']];
+// 三步口径：合并了旧的「点击购买 / 进入购买流程」与「模拟订单受理 / 实际成交」两组重复台阶。
+// 分母是**推荐轮次**，不是单张产品卡：一轮推荐 3 个产品、买成 1 个 = 100%，不是 33.3%。
 const purchaseStages = [
-  ['impressions', '理财产品曝光', '搜索结果卡片点击率', 'BUS-017'],
-  ['clicks', '点击购买', '搜索结果卡片点击率', 'BUS-017'],
-  ['started', '进入购买流程', '办理流程启动用户数 / 次数', 'BUS-009 / BUS-018'],
-  ['accepted', '模拟订单受理', '业务跳转转化率', 'BUS-012'],
+  ['impressions', '产品曝光', '搜索结果卡片曝光', 'BUS-017'],
+  ['clicks', '点击购买', '搜索结果卡片点击 / 办理启动', 'BUS-017 / BUS-009'],
+  ['succeeded', '购买成功', '业务跳转转化率（含模拟受理）', 'BUS-012'],
 ];
 const funnelColors = ['#1677ff', '#722ed1', '#13c2c2', '#52c41a', '#faad14'];
 
@@ -313,7 +320,7 @@ function FunnelStageChart({ rows, base, selectedStage, selectStage, label, testI
   </div>;
 }
 
-function StageDropChart({ rows, selectedStage, selectStage, title = '分阶段放弃率' }) {
+function StageDropChart({ rows, selectedStage, selectStage, title = '分步流失率（相对前一漏斗步骤）', periodLabel }) {
   const stages = rows.slice(1).flatMap((row, index) => {
     const { name: previousName, count: previous } = rows[index];
     if (!(previous > 0) || row.count == null) return [];
@@ -324,6 +331,9 @@ function StageDropChart({ rows, selectedStage, selectStage, title = '分阶段�
   const percent = value => formatMetricValue(value, '%', '%');
   const sample = stage => `${formatMetricValue(stage.dropped)}/${formatMetricValue(stage.previous)}`;
   const transition = stage => `${phrase(stage.previousName)} → ${phrase(stage.name)}`;
+  // 自适应上限：11% 的柱子在锁死 100% 的坐标系里只有一小截，读者会误以为"几乎没有流失"。
+  const peak = Math.max(...stages.map(stage => stage.value));
+  const yMax = Math.max(20, Math.min(100, Math.ceil(peak * 1.3)));
   const detailValueLabel = { formatter: item => `${percent(item.value)}\n${sample(stages[item.dataIndex])}` };
   const accessibleLabel = [phrase(title), ...stages.map(stage =>
     phrase('{0}，{1}（{2}）', [transition(stage), percent(stage.value), sample(stage)]))].join(' · ');
@@ -340,7 +350,7 @@ function StageDropChart({ rows, selectedStage, selectStage, title = '分阶段�
       } },
     xAxis: { type: 'category', data: stages.map(stage => phrase(stage.name)), axisTick: { show: false },
       axisLabel: wideLabels },
-    yAxis: { type: 'value', min: 0, max: 100, axisLabel: { formatter: '{value}%' },
+    yAxis: { type: 'value', min: 0, max: yMax, axisLabel: { formatter: '{value}%' },
       splitLine: { lineStyle: { color: '#e7ebf1' } } },
     series: [{ type: 'bar', name: phrase(title), barMaxWidth: 36,
       label: { show: true, position: 'top', color: '#344054', fontSize: 11, lineHeight: 14, ...detailValueLabel },
@@ -363,7 +373,9 @@ function StageDropChart({ rows, selectedStage, selectStage, title = '分阶段�
     } },
     { option: { grid: wideGrid, xAxis: { axisLabel: wideLabels }, series: [{ label: detailValueLabel }] } },
   ] };
-  return <Panel title={title}>
+  return <Panel title={title} extra={periodLabel
+    ? <span className="ix-period-tag" data-testid="insight-stage-drop-period">{phrase(periodLabel)}</span>
+    : undefined}>
     <div role="img" aria-label={accessibleLabel} data-testid="insight-stage-drop-chart">
       <EChart option={responsiveOption} style={{ height: 248 }} notMerge onEvents={{ click: event => {
         const key = event.data?.id;
@@ -373,15 +385,21 @@ function StageDropChart({ rows, selectedStage, selectStage, title = '分阶段�
   </Panel>;
 }
 
-export function InsightWealthPurchaseFunnel({ counts, diagnostics }) {
+export function InsightWealthPurchaseFunnel({ counts, diagnostics, periodLabel }) {
   const [selectedStage, selectStage] = useState(null);
   const base = counts?.impressions;
-  if (!(base > 0)) {
+  const hasData = base > 0;
+  if (!hasData) {
     const message = base === 0
-      ? phrase('所选时段记录到 {0} 次可关联的理财产品曝光。', [formatMetricValue(base)])
-      : phrase('暂未取得理财购买数据。');
-    return <Panel title="理财购买漏斗" testId="insight-wealth-purchase">
-      <p className="ix-chart-note">{message}</p>
+      ? phrase('所选时段记录到 {0} 次可关联的产品曝光。', [formatMetricValue(base)])
+      : phrase('暂未取得产品购买数据。');
+    return <Panel title="产品购买漏斗" testId="insight-wealth-purchase">
+      <p className="ix-chart-note" data-testid="insight-product-purchase-empty">{message}</p>
+      {base === 0 && (
+        <p className="ix-chart-note">
+          {phrase('仅统计经受信任通道上报的产品推荐卡曝光；若本时段未触发产品推荐，漏斗为空是真实结果，不是缺数。')}
+        </p>
+      )}
     </Panel>;
   }
   const rows = purchaseStages.map(([key, name, reference, metricId], index) => {
@@ -389,41 +407,41 @@ export function InsightWealthPurchaseFunnel({ counts, diagnostics }) {
     const previous = index > 0 ? counts[purchaseStages[index - 1][0]] : 0;
     return { key, name, count, reference, metricId, conversion: previous > 0 ? count / previous : null };
   });
-  const settlement = { key: 'settlement', name: '实际成交', count: null, conversion: null,
-    reference: 'Agent业务办结率', metricId: 'BUS-020' };
-  const detailsTitle = phrase('理财购买明细');
+  const detailsTitle = phrase('产品购买明细');
   const columns = [
     funnelStageColumn(selectedStage, selectStage),
-    { ...numeric('关联曝光数', 'count'), render: value => value == null
-      ? <span className="ix-purchase-waiting">{phrase('等待交易系统回传')}</span>
+    { ...numeric('推荐轮次数', 'count'), render: value => value == null
+      ? <span className="ix-purchase-waiting">{phrase('未取得')}</span>
       : <span className="ix-table-value">{formatMetricValue(value)}</span> },
-    { title: '较上阶段转化率', dataIndex: 'conversion', align: 'right',
+    { title: '较上一步转化率', dataIndex: 'conversion', align: 'right',
       render: value => formatMetricValue(value, undefined, '%') },
     { title: '对应业务指标', key: 'reference', render: (_, row) => <>
       {phrase(row.reference)}{diagnostics && <small className="ix-source-name">{row.metricId}</small>}
     </> },
   ];
-  return <div className="ix-stack" data-testid="insight-wealth-purchase">
+  return <div className="ix-stack" data-testid="insight-wealth-purchase" data-product-purchase="1">
     <div className="ix-report-grid">
-      <Panel title="理财购买漏斗" extra={<span className="ix-chart-note">{phrase('按关联曝光统计')}</span>}>
+      <Panel title="产品购买漏斗" extra={<span className="ix-chart-note">{phrase(periodLabel || '所选时段内')}</span>}>
         <FunnelStageChart rows={rows} base={base} selectedStage={selectedStage} selectStage={selectStage}
-          label="理财购买漏斗" testId="insight-purchase-funnel-chart" />
-        <div className="ix-funnel-pending"><span>{phrase('实际成交')}</span>
-          <span className="ix-purchase-waiting">{phrase('等待交易系统回传')}</span>
+          label="产品购买漏斗" testId="insight-purchase-funnel-chart" />
+        <div className="ix-funnel-pending" data-testid="insight-product-purchase-demo">
+          <span>{phrase('购买成功')}</span>
+          <span className="ix-demo-badge">{phrase('Demo 环境：当前为模拟受理')}</span>
         </div>
       </Panel>
-      <StageDropChart rows={rows} selectedStage={selectedStage} selectStage={selectStage} title="未进入下一阶段" />
+      <StageDropChart rows={rows} selectedStage={selectedStage} selectStage={selectStage}
+        title="分步流失率（相对前一漏斗步骤）" periodLabel={periodLabel} />
     </div>
     <Panel title={detailsTitle}>
-      <Table {...dataTableProps([...rows, settlement], 'key')} aria-label={detailsTitle}
+      <Table {...dataTableProps(rows, 'key')} aria-label={detailsTitle}
         columns={localizeColumns(columns)} scroll={{ x: 525 }}
         rowClassName={row => row.key === selectedStage ? 'ix-funnel-row--selected' : ''} />
-      <p className="ix-chart-note">{phrase('按同一批理财产品曝光统计')}</p>
+      <p className="ix-chart-note">{phrase('按同一批推荐轮次去重统计：一轮推荐展示多个产品也只记 1 次。')}</p>
     </Panel>
   </div>;
 }
 
-export function InsightSessionCohort({ cohort }) {
+export function InsightSessionCohort({ cohort, periodLabel }) {
   const [selectedStage, setSelectedStage] = useState(null);
   const totals = useMemo(() => cohortStages.map(([key, name]) => ({
     key, name, count: (cohort || []).reduce((sum, row) => sum + row[key], 0),
@@ -438,7 +456,7 @@ export function InsightSessionCohort({ cohort }) {
   const columns = [
     funnelStageColumn(selectedStage, setSelectedStage), numeric('会话数', 'count'),
     { title: '占进入会话', dataIndex: 'rate', align: 'right', render: value => formatMetricValue(value, undefined, '%') },
-    { title: '较上阶段减少', dataIndex: 'drop', align: 'right', render: value => formatMetricValue(value, undefined, '%') },
+    { title: '分步流失率', dataIndex: 'drop', align: 'right', render: value => formatMetricValue(value, undefined, '%') },
   ];
   return <div className="ix-stack" data-testid="insight-session-cohort">
     <div className="ix-report-grid">
@@ -446,7 +464,8 @@ export function InsightSessionCohort({ cohort }) {
         <FunnelStageChart rows={rows} base={base} selectedStage={selectedStage} selectStage={setSelectedStage}
           label="会话转化漏斗" testId="insight-session-funnel" />
       </Panel>
-      <StageDropChart rows={rows} selectedStage={selectedStage} selectStage={setSelectedStage} title="较上阶段减少" />
+      <StageDropChart rows={rows} selectedStage={selectedStage} selectStage={setSelectedStage}
+        title="分步流失率（相对前一漏斗步骤）" periodLabel={periodLabel} />
     </div>
     <Panel title={detailsTitle}>
       <Table {...dataTableProps(rows, 'key')} aria-label={detailsTitle}
@@ -557,7 +576,17 @@ export function InsightAgentComparison({ rows }) {
     yAxis: { type: 'value', name: '%', max: 100 },
     series: [{ type: 'scatter', symbolSize: 12, data: paired.map((row, index) => ({
       name: row.agent, value: [row.latencyP95, row.errorRate], itemStyle: { color: palette[index % palette.length] },
-    })) }],
+    })),
+      // 象限参考线：右上角 = 又慢又易错，优先排查。
+      markLine: {
+        silent: true, symbol: 'none', label: { show: true, formatter: ({ name }) => name, fontSize: 10 },
+        lineStyle: { type: 'dashed', color: '#98a2b3' },
+        data: [
+          { name: phrase('P95 3000ms'), xAxis: 3000 },
+          { name: phrase('错误率 1%'), yAxis: 1 },
+        ],
+      },
+    }],
   };
   return <Panel title="Agent P95 耗时" testId="insight-agent-comparison">
     <LatencyBars rows={observed} group="agent" />

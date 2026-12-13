@@ -113,11 +113,7 @@ public class SystemScopeService {
         if (settingsService == null || readable == null || readable.isEmpty()) {
             return readable;
         }
-        java.util.Set<String> excluded = settingsService.excludedFromAll();
-        if (excluded.isEmpty()) {
-            return readable;
-        }
-        return readable.stream().filter(key -> !excluded.contains(key)).toList();
+        return readable.stream().filter(settingsService::isIncludedInAll).toList();
     }
 
     /** Systems included when the caller asks for every authorized system. */

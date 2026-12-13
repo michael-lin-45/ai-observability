@@ -1,6 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import Table from 'antd/es/table';
-import EChart from './charts/EChart';
 import { Panel } from './insightPresentation';
 import { toIntentLabel } from '../services/confusionStats';
 import { formatMetricValue } from '../services/insightAdapters';
@@ -20,7 +19,10 @@ function EvidenceTable({ rows, rowKey, columns, width = 460, className = 'ix-tab
 }
 
 const displayIntent = code => phrase(toIntentLabel(code));
-const displayPage = page => phrase(({ chat: '聊天', wealth: '理财', transfer: '转账', bills: '账单' })[page] || page);
+// 页面白名单与 WP-1 的 DEMO_PAGES 对齐：home/account 此前落在兜底分支，直接显示英文路由名。
+const displayPage = page => phrase(({
+  home: '首页', account: '账户', chat: '聊天', wealth: '理财', transfer: '转账', bills: '账单',
+})[page] || page);
 
 export function readableIntentLabels(intents, hasOtherBucket, labelFor = intent => displayIntent(intent || 'UNKNOWN')) {
   const labels = new Map([...new Set(intents)].map(intent => [intent, labelFor(intent)]));
@@ -66,11 +68,24 @@ export function InsightTrafficEvidence({ rows }) {
   const pages = new Map();
   for (const row of rows) pages.set(row.page, (pages.get(row.page) || 0) + row.visits);
   const ranked = [...pages].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
+  const counts = <span className="ix-evidence-total">{phrase('共 {0} 次访问', [formatMetricValue(total)])}</span>;
+  // 只有 1 类页面时不再画一条 100% 的满屏进度条：那不是"分布"，读不出任何比较信息。
+  if (ranked.length <= 1) {
+    const only = ranked[0];
+    const visitors = rows.reduce((sum, row) => sum + (row.knownVisitors || 0), 0);
+    return <Panel title="页面访问分布" testId="insight-traffic" extra={counts}>
+      <p className="ix-inline-status" data-testid="insight-traffic-compact" data-page-count="1">
+        {phrase('所选时段仅记录到 1 类页面：{0} · {1} 次访问', [displayPage(only.name), formatMetricValue(only.value)])}
+        {visitors > 0 && phrase(' · 可识别访客 {0} 人', [formatMetricValue(visitors)])}
+      </p>
+    </Panel>;
+  }
   const displayed = ranked.slice(0, DISTRIBUTION_LIMIT);
   if (ranked.length > DISTRIBUTION_LIMIT) displayed.push({ name: '其他页面', value: ranked.slice(DISTRIBUTION_LIMIT).reduce((sum, row) => sum + row.value, 0) });
-  return <Panel title="页面访问分布" testId="insight-traffic"
-    extra={<span className="ix-evidence-total">{phrase('共 {0} 次访问', [formatMetricValue(total)])}</span>}>
-    <NamedCounts items={displayed} unit="次" displayName={displayPage} />
+  return <Panel title="页面访问分布" testId="insight-traffic" extra={counts}>
+    <div data-testid="insight-traffic-distribution" data-page-count={ranked.length}>
+      <NamedCounts items={displayed} unit="次" displayName={displayPage} />
+    </div>
     <details className="ix-business-details">
       <summary>{phrase('页面访问明细')}</summary>
       <EvidenceTable rows={rows} rowKey={row => JSON.stringify([row.system, row.page])} columns={[
@@ -204,35 +219,15 @@ export function InsightSlowSessions({ measurement, canReplay }) {
   </Panel>;
 }
 
-const tokenPieColors = ['#1677ff', '#52c41a', '#722ed1', '#13c2c2', '#faad14', '#8c8c8c'];
+const tokenBarColors = ['#1677ff', '#52c41a', '#722ed1', '#13c2c2', '#faad14', '#8c8c8c'];
 
-function TokenPieChart({ option, onLegendSelectionChange }) {
-  const [chart, setChart] = useState(null);
-  const observesSize = typeof ResizeObserver !== 'undefined';
-
-  useEffect(() => {
-    if (!observesSize || !chart) return undefined;
-    const host = chart.getDom();
-    const syncSize = () => {
-      if (chart.isDisposed()) return;
-      const { clientWidth: width, clientHeight: height } = host;
-      if (width > 0 && height > 0 && (chart.getWidth() !== width || chart.getHeight() !== height)) {
-        chart.resize({ width, height });
-      }
-    };
-    // The wrapper skips its first size notification, which can be the first real resize.
-    syncSize();
-    const observer = new ResizeObserver(syncSize);
-    observer.observe(host);
-    return () => observer.disconnect();
-  }, [chart, observesSize]);
-
-  return <EChart option={option} style={{ height: 248 }} notMerge autoResize={!observesSize}
-    onChartReady={setChart} onEvents={{ legendselectchanged: onLegendSelectionChange }} />;
-}
-
+/**
+ * 已归属 Token 分布 —— 水平降序条形图。
+ *
+ * 旧实现是实心饼图：意图一多，扇形角度差异几乎读不出来，越小的意图越像同一条细缝。
+ * 条形图共享同一基线，长度可直接比较，排序本身也给出「谁最耗 Token」的结论。
+ */
 export function InsightTokenDistribution({ rows, sourceNote }) {
-  const [selected, setSelected] = useState({});
   const fields = [['inputTokens', 'inputSamples'], ['outputTokens', 'outputSamples']];
   const hasCount = value => Number.isFinite(value) && value >= 0;
   const empty = () => ({ value: 0, inputTokens: null, outputTokens: null });
@@ -251,68 +246,30 @@ export function InsightTokenDistribution({ rows, sourceNote }) {
     const intent = row.intent ?? '';
     byIntent.set(intent, add(byIntent.get(intent) || empty(), row));
   }
-  const ranked = [...byIntent].map(([intent, values]) => ({
-    id: JSON.stringify(['intent', intent]), intent, ...values,
-  }))
+  const ranked = [...byIntent].map(([intent, values]) => ({ intent, ...values }))
     .filter(entry => fields.some(([field]) => entry[field] !== null))
     .sort((a, b) => b.value - a.value);
   if (!ranked.length) return null;
   const partialUsage = rows.some(row => fields.some(([field, samples]) => !hasCount(row[field])
     || (Number.isInteger(row.calls) && Number.isInteger(row[samples]) && row[samples] < row.calls)));
-  const items = ranked.slice(0, 5);
-  if (ranked.length > 5) items.push({ id: 'other-intents', ...ranked.slice(5).reduce(add, empty()) });
   const total = ranked.reduce((sum, item) => sum + item.value, 0);
-  const hasSlices = total > 0;
-  const chartItems = items.filter(item => item.value > 0);
-  const intentLabels = readableIntentLabels(byIntent.keys(),
-    chartItems.some(item => item.id === 'other-intents'));
-  const labels = new Map(chartItems.map(item => [item.id, intentLabels.get(item.intent) || phrase('其他意图')]));
-  const labelFor = id => labels.get(id) || '';
-  const displayedTotal = chartItems.filter(item => selected[item.id] !== false).reduce((sum, item) => sum + item.value, 0);
-  const option = {
-    animation: !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
-    animationDuration: 380, color: tokenPieColors,
-    legend: hasSlices ? { type: 'scroll', bottom: 5, left: 12, right: 12, icon: 'circle', selected, formatter: labelFor } : undefined,
-    tooltip: { show: hasSlices, trigger: 'item', renderMode: 'richText',
-      formatter: item => `${labelFor(item.name)}\n${formatMetricValue(item.value)} Token · ${phrase('占已归属用量 {0}', [formatMetricValue(item.value / total, undefined, '%')])}` },
-    series: [{ type: 'pie', center: ['50%', '45%'], radius: hasSlices ? '63%' : ['43%', '59%'],
-      minShowLabelAngle: 7, label: { show: hasSlices, alignTo: 'edge', edgeDistance: '8%', color: '#344054',
-        formatter: item => labelFor(item.name) },
-      labelLine: { show: hasSlices, length: 12, length2: 10 }, avoidLabelOverlap: true,
-      itemStyle: { borderColor: '#fff', borderWidth: 2 }, silent: !hasSlices,
-      data: hasSlices ? chartItems.map(({ id, value }) => ({ name: id, value }))
-        : [{ value: 0, itemStyle: { color: '#ebeff4' } }],
-    }],
-  };
-  const responsiveOption = hasSlices ? { baseOption: option, media: [
-    { query: { maxWidth: 420 }, option: { legend: { show: false },
-      series: [{ center: ['50%', '50%'], label: { show: false }, labelLine: { show: false } }] } },
-    { option: { legend: { show: true },
-      series: [{ center: ['50%', '45%'], label: { show: true }, labelLine: { show: true } }] } },
-  ] } : option;
+  const intentLabels = readableIntentLabels(byIntent.keys(), false);
+  const labelFor = intent => intentLabels.get(intent) || phrase('其他意图');
   return <Panel title="已归属 Token 分布" testId="insight-token-distribution"
     extra={<strong className="ix-evidence-total">
       {partialUsage ? phrase('已记录 {0} Token', [formatMetricValue(total)]) : formatMetricValue(total)}
     </strong>}>
-    <div className="ix-token-pie-container">
-      <div className="ix-token-pie" role="img" aria-label={phrase('已归属 Token 分布')}>
-        <TokenPieChart option={responsiveOption}
-          onLegendSelectionChange={event => setSelected(event.selected)} />
-        {!hasSlices && <strong className="ix-token-pie__zero">0 Token</strong>}
-      </div>
-      {hasSlices && <div className="ix-token-pie-legend" role="group" aria-label={phrase('已归属 Token 分布')}>
-        {chartItems.map(({ id, value }, index) => <button type="button" key={id}
-          aria-pressed={selected[id] !== false} onClick={() => setSelected(previous => ({
-            ...previous, [id]: previous[id] === false,
-          }))}>
-          <span className="ix-token-pie-swatch" style={{ background: tokenPieColors[index] }} />
-          <span>{labelFor(id)}</span><strong>{formatMetricValue(value)}</strong>
-        </button>)}
-      </div>}
+    <div className="ix-stage-list" data-testid="insight-token-bars" role="list">
+      {ranked.map((item, index) => <div className="ix-evidence-count" role="listitem"
+        key={item.intent || 'unrecorded'}>
+        <span title={labelFor(item.intent)}>{labelFor(item.intent)}</span>
+        <meter max={total || 1} value={item.value} aria-hidden="true" />
+        <strong>{formatMetricValue(item.value)}</strong>
+        <small style={{ color: tokenBarColors[index % tokenBarColors.length] }}>
+          {formatMetricValue(total ? item.value / total : null, undefined, '%')}
+        </small>
+      </div>)}
     </div>
-    {displayedTotal < total && <p className="ix-chart-note" data-testid="insight-token-visible-share">
-      {phrase('图中显示 {0} / {1} Token', [formatMetricValue(displayedTotal), formatMetricValue(total)])}
-    </p>}
     {partialUsage && <p className="ix-chart-note">{phrase('部分输入或输出用量未记录。')}</p>}
     {sourceNote && <p className="ix-chart-note">{phrase(sourceNote)}</p>}
   </Panel>;

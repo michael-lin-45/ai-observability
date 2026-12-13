@@ -61,14 +61,19 @@ const EMPTY_REPORT = {
   confusion: { labels: [], matrix: [], totalSamples: 0 },
 };
 
-/** 现场 accuracy 切片：4 行（QLT-011/021/022/023）全 NO_DATA。 */
+/**
+ * 现场 accuracy 切片：2 行（QLT-024 低置信度路由 / QLT-027 拒答·兜底）全 NO_DATA。
+ *
+ * 检索空结果（QLT-011）已归外部调用页、回答反馈（QLT-021/022/023）已归用户满意度页 ——
+ * 本页只留能支撑「路由是否犹豫、是否答不出来」的两项。
+ */
 function accuracySlice(snapshotId = SNAP_ID) {
   return slicePayload(
     'accuracy',
     [
       metricRow({
-        metricId: 'QLT-011',
-        displayName: '检索空结果占比',
+        metricId: 'QLT-024',
+        displayName: '低置信度路由占比',
         unit: '1',
         displayUnit: '%',
         value: null,
@@ -77,28 +82,8 @@ function accuracySlice(snapshotId = SNAP_ID) {
         ruleStatus: 'NO_DATA',
       }),
       metricRow({
-        metricId: 'QLT-021',
-        displayName: '答案点赞数',
-        unit: '{count}',
-        displayUnit: '条',
-        value: null,
-        sampleSize: 0,
-        queryStatus: 'NO_DATA',
-        ruleStatus: 'NO_DATA',
-      }),
-      metricRow({
-        metricId: 'QLT-022',
-        displayName: '答案点踩数',
-        unit: '{count}',
-        displayUnit: '条',
-        value: null,
-        sampleSize: 0,
-        queryStatus: 'NO_DATA',
-        ruleStatus: 'NO_DATA',
-      }),
-      metricRow({
-        metricId: 'QLT-023',
-        displayName: '有评价回答覆盖率',
+        metricId: 'QLT-027',
+        displayName: '拒答/兜底占比',
         unit: '1',
         displayUnit: '%',
         value: null,
@@ -170,18 +155,21 @@ beforeEach(() => {
   mocks.fetchAIAccuracyReport.mockResolvedValue(EMPTY_REPORT);
 });
 
-test('只有一种检索观测时仍明确显示指标名称', async () => {
+test('检索空结果与回答反馈的图都不在本页（各自归外部调用与用户满意度）', async () => {
   setObsDisplayOptions({ showInsightDiagnostics: false });
   const slice = accuracySlice(SNAP_ID);
-  renderAccuracy(undefined, { ...slice, observations: { trend: [{
-    metricId: 'QLT-011', system: 'bank', points: [{ at: slice.window.to, value: 1 }],
-  }] } });
+  renderAccuracy(undefined, { ...slice, observations: { trend: [
+    { metricId: 'QLT-011', system: 'bank', points: [{ at: slice.window.to, value: 1 }] },
+    { metricId: 'QLT-023', system: 'bank', points: [{ at: slice.window.to, value: 0.5 }] },
+  ] } });
   await waitSettled('accuracy-tab');
-  const trend = screen.getByTestId('insight-quality-trend');
-  expect(trend).toHaveTextContent('检索空结果占比');
-  expect(trend).toHaveTextContent('100%');
-  expect(trend.querySelector('select')).not.toBeInTheDocument();
-  expect(trend).not.toHaveTextContent('采样范围');
+
+  expect(screen.queryByTestId('insight-quality-trend')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('insight-feedback-trend')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('accuracy-kpi-QLT-011')).not.toBeInTheDocument();
+  for (const id of ['QLT-021', 'QLT-022', 'QLT-023']) {
+    expect(screen.queryByTestId(`accuracy-kpi-${id}`)).not.toBeInTheDocument();
+  }
 });
 
 test.each([
@@ -214,51 +202,31 @@ test('切片加载中或无权读取切片时，路由意图卡不显示空态',
   expect(screen.queryByTestId('insight-intent-evidence')).not.toBeInTheDocument();
 });
 
-test.each([true, false])('准确率趋势默认展示查询时段并可聚焦（切片附带窗口 %s）', async hasWindow => {
-  setObsDisplayOptions({ showInsightDiagnostics: false });
-  const slice = accuracySlice(SNAP_ID);
-  const from = Date.parse(slice.window.from);
-  const to = Date.parse(slice.window.to);
-  const times = [to - 600000, to - 300000];
-  const points = times.map((at, index) => ({ at: new Date(at).toISOString(), value: index / 2 }));
-  renderAccuracy(undefined, { ...slice, window: hasWindow ? slice.window : null, observations: { trend: [
-    { metricId: 'QLT-011', system: 'bank', points },
-    { metricId: 'QLT-023', system: 'bank', points },
-  ] } });
-  await waitSettled('accuracy-tab');
+test.each([['STALE', true], ['FRESH', false]])(
+  '历史提示按本页置信度/拒答取值决定（目录状态 %s）',
+  async (queryStatus, showsBanner) => {
+    setObsDisplayOptions({ showInsightDiagnostics: false });
+    const slice = accuracySlice(SNAP_ID);
+    const state = queryStatus === 'STALE'
+      ? { queryStatus: 'STALE', ruleStatus: 'STALE_REFERENCE_ONLY', value: 0.05 }
+      : { queryStatus: 'FRESH', ruleStatus: 'DEFINED', value: 0.05 };
+    renderAccuracy(undefined, { ...slice, metrics: [
+      metricRow({ ...state, metricId: 'QLT-024', unit: '1', displayUnit: '%' }),
+      metricRow({ ...state, metricId: 'QLT-027', unit: '1', displayUnit: '%' }),
+    ], observations: {
+      routes: [{ system: 'bank', intent: 'WEALTH_FILTER', turns: 7 }],
+    } });
+    await waitSettled('accuracy-tab');
 
-  expect(chartSpy.options.slice(-2).map(chart => [chart.xAxis.min, chart.xAxis.max])).toEqual([[from, to], [from, to]]);
-  expect(within(screen.getByTestId('insight-quality-trend')).getByText('bank')).toBeVisible();
-  const trend = within(screen.getByTestId('insight-feedback-trend'));
-  expect(trend.getByText('bank')).toBeVisible();
-  fireEvent.click(trend.getByRole('button', { name: '聚焦有采样区间' }));
-  expect(chartSpy.options.at(-1).xAxis).toMatchObject({ min: times[0], max: times[1] });
-});
-
-test.each([false, true])('历史提示按展示的检索与反馈取值决定（当窗反馈 %s）', async hasFeedback => {
-  setObsDisplayOptions({ showInsightDiagnostics: false });
-  const slice = accuracySlice(SNAP_ID);
-  const stale = { queryStatus: 'STALE', ruleStatus: 'STALE_REFERENCE_ONLY' };
-  renderAccuracy(undefined, { ...slice, metrics: [
-    metricRow({ ...stale, metricId: 'QLT-011', value: 0.05, unit: '1', displayUnit: '%' }),
-    metricRow({ ...stale, metricId: 'QLT-021', value: 2 }),
-  ], observations: {
-    routes: [{ system: 'bank', intent: 'WEALTH_FILTER', turns: 7 }],
-    ...(hasFeedback ? { 'QLT-021': { value: 0, systems: ['bank'] } } : {}),
-  } });
-  await waitSettled('accuracy-tab');
-
-  expect(screen.getByTestId('insight-intent-evidence')).toHaveTextContent('7 轮');
-  if (hasFeedback) {
-    expect(screen.getByTestId('accuracy-kpi-QLT-021')).toHaveAttribute('data-state', 'OBSERVED');
-    expect(screen.getByTestId('accuracy-kpi-QLT-021')).toHaveTextContent('0');
-    expect(screen.queryByTestId('accuracy-stale-banner')).not.toBeInTheDocument();
-  } else {
-    const banner = screen.getByTestId('accuracy-stale-banner');
-    expect(banner).toHaveTextContent('检索与反馈指标仅有历史观测');
-    expect(banner.closest('.ix-card')).toContainElement(screen.getByTestId('accuracy-proxy-kpis'));
-  }
-});
+    expect(screen.getByTestId('insight-intent-evidence')).toHaveTextContent('7 轮');
+    if (showsBanner) {
+      const banner = screen.getByTestId('accuracy-stale-banner');
+      expect(banner).toHaveTextContent('路由与拒答指标仅有历史观测');
+      expect(banner.closest('.ix-card')).toContainElement(screen.getByTestId('accuracy-proxy-kpis'));
+    } else {
+      expect(screen.queryByTestId('accuracy-stale-banner')).not.toBeInTheDocument();
+    }
+  });
 
 test('路由意图将系统与意图同列显示，轮次和置信度仍按系统呈现', async () => {
   const slice = accuracySlice(SNAP_ID);
@@ -422,37 +390,29 @@ test('P2-8 代理信号区在标题上就写清「不是准确率」', async () 
   renderAccuracy();
   await waitSettled('accuracy-tab');
 
-  expect(screen.getByText(/代理信号（检索命中与用户反馈 · 不是准确率）/)).toBeInTheDocument();
+  expect(screen.getByText(/代理信号（路由置信度与拒答 · 不是准确率）/)).toBeInTheDocument();
   const caveat = screen.getByTestId('accuracy-proxy-caveat').textContent;
   expect(caveat).toContain('不是');
-  expect(caveat).toContain('覆盖率不足时不能反推整体满意度或正确率');
+  expect(caveat).toContain('置信度不足时不能反推整体正确率');
 });
 
-test('P2-8 拒答率 QLT-027 与转兜底率 BUS-003 不得作为指标行 / KPI 进入本页', async () => {
+test('P2-8 本页 KPI 恰为低置信度 QLT-024 与拒答 QLT-027，转兜底 BUS-003 不入本页', async () => {
   const { container } = renderAccuracy();
   await waitSettled('accuracy-tab');
 
-  // ★ 断言对象是「有没有把它们当指标呈现」，不是「有没有提到它们」：
-  //   口径说明里必须提到它们被放去了哪里，否则读者会以为漏了。
-  expect(screen.queryByTestId('accuracy-kpi-QLT-027')).not.toBeInTheDocument();
+  expect(screen.getByTestId('accuracy-kpi-QLT-024')).toBeInTheDocument();
+  expect(screen.getByTestId('accuracy-kpi-QLT-027')).toBeInTheDocument();
   expect(screen.queryByTestId('accuracy-kpi-BUS-003')).not.toBeInTheDocument();
-  expect(screen.getByTestId('accuracy-proxy-table').textContent).not.toContain('QLT-027');
-  expect(screen.getByTestId('accuracy-proxy-table').textContent).not.toContain('BUS-003');
-  expect(screen.queryByTestId('accuracy-proxy-table')).not.toBeNull();
-  // 代理信号区的 4 张 KPI 恰为 QLT-011/021/022/023，没有第 5 项混入
-  expect(screen.getByTestId('accuracy-kpi-QLT-011')).toBeInTheDocument();
-  expect(container.querySelectorAll('[data-testid^="accuracy-kpi-"]')).toHaveLength(4);
-  expect(screen.getByTestId('accuracy-proxy-caveat').textContent).toContain('归入诊断与业务质量线索');
+  expect(container.querySelectorAll('[data-testid^="accuracy-kpi-"]')).toHaveLength(2);
+  expect(screen.getByTestId('accuracy-proxy-caveat').textContent).toContain('归外部调用页');
 });
 
-test('P2-8 代理信号四张 KPI 逐项标量纲，占比与计数不混', async () => {
+test('P2-8 两张代理 KPI 均标「占比」，不与计数混用同一量纲', async () => {
   renderAccuracy();
   await waitSettled('accuracy-tab');
 
-  expect(screen.getByTestId('accuracy-kpi-QLT-011').textContent).toContain('占比');
-  expect(screen.getByTestId('accuracy-kpi-QLT-021').textContent).toContain('计数');
-  expect(screen.getByTestId('accuracy-kpi-QLT-022').textContent).toContain('计数');
-  expect(screen.getByTestId('accuracy-kpi-QLT-023').textContent).toContain('占比');
+  expect(screen.getByTestId('accuracy-kpi-QLT-024').textContent).toContain('占比');
+  expect(screen.getByTestId('accuracy-kpi-QLT-027').textContent).toContain('占比');
 });
 
 test('P2-8 不渲染混淆矩阵（无样本时必须显式等待，不得用默认矩阵填充）', async () => {
@@ -472,7 +432,7 @@ test('P2-8 无观测点的行显示「—」且状态为 NO_DATA，不当成 0 �
   renderAccuracy();
   await waitSettled('accuracy-tab');
 
-  const card = screen.getByTestId('accuracy-kpi-QLT-011');
+  const card = screen.getByTestId('accuracy-kpi-QLT-024');
   expect(card.getAttribute('data-has-value')).toBe('0');
   expect(card.getAttribute('data-state')).toBe('NO_DATA');
   expect(card.textContent).toContain('—');
@@ -493,7 +453,7 @@ test('P2-8 页头标记本页当前没有真实评测源（供下游与 E2E 对�
   await waitSettled('accuracy-tab');
 
   expect(screen.getByTestId('accuracy-tab').getAttribute('data-has-real-eval-source')).toBe('0');
-  expect(screen.getByTestId('accuracy-tab').getAttribute('data-metric-count')).toBe('4');
+  expect(screen.getByTestId('accuracy-tab').getAttribute('data-metric-count')).toBe('2');
 });
 
 test('P2-8 真实评测源一旦落地，标记必须能翻成 1（不是永久写死 0）', async () => {
@@ -559,6 +519,6 @@ test('P2-8 加载中不显示任何 0 或结论；LOADING 与 NO_DATA 分开', a
   await waitFor(() => {
     expect(screen.getByTestId('accuracy-tab').getAttribute('data-loading')).toBe('1');
   }, WAIT);
-  expect(screen.getByTestId('accuracy-kpi-QLT-011').textContent).toContain('—');
+  expect(screen.getByTestId('accuracy-kpi-QLT-024').textContent).toContain('—');
   expect(screen.getByTestId('accuracy-verdict').textContent).toContain('尚未取到');
 });

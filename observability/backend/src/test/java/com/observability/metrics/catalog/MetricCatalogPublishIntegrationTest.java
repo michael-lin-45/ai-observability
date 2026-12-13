@@ -67,7 +67,7 @@ class MetricCatalogPublishIntegrationTest {
                 "rename RUN-024", store.draftVersion().revision());
 
         // Publishing increments the embedded version and seeds a draft from the new active snapshot.
-        assertThat(result.active().versionCode()).isEqualTo("2026-12-03.2");
+        assertThat(result.active().versionCode()).isEqualTo("2026-12-12.2");
         assertThat(store.activeVersion().versionCode()).isEqualTo(result.active().versionCode());
         assertThat(store.draftVersion().versionCode()).isEqualTo(result.active().versionCode() + "-draft");
         assertThat(catalog.catalogVersion()).isEqualTo(result.active().versionCode());
@@ -96,7 +96,7 @@ class MetricCatalogPublishIntegrationTest {
         MetricDictionaryService.PublishResult result = service.publishDraft(
                 "整表导入保留空枚举字面量", store.draftVersion().revision());
 
-        assertThat(result.active().versionCode()).isEqualTo("2026-12-03.2");
+        assertThat(result.active().versionCode()).isEqualTo("2026-12-12.2");
         assertThat(catalog.catalogVersion()).isEqualTo(result.active().versionCode());
         assertThat(catalog.describe("RUN-003").targetStatus())
                 .isEqualTo(BackendMetricCatalog.TargetStatus.UNSET);
@@ -125,7 +125,7 @@ class MetricCatalogPublishIntegrationTest {
                 .isInstanceOf(CatalogValidationException.class)
                 .hasMessageContaining("RUN-024")
                 .hasMessageContaining("display_config");
-        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-12-03.1");
+        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-12-12.1");
         assertThat(catalog.catalogVersion()).isEqualTo(store.activeVersion().versionCode());
     }
 
@@ -146,7 +146,7 @@ class MetricCatalogPublishIntegrationTest {
                 .isInstanceOf(TechnicalContractChangeException.class)
                 .hasMessageContaining("TECHNICAL_CONTRACT_REQUIRES_DEPLOYMENT")
                 .hasMessageContaining("canonicalName");
-        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-12-03.1");
+        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-12-12.1");
         assertThat(catalog.catalogVersion()).isEqualTo(store.activeVersion().versionCode());
     }
 }

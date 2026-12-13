@@ -39,7 +39,7 @@ import { phrase } from '../i18n/phrases';
  *     冒充交易办结，也不得把它画进任何「转化成功」的位置；
  *   - 未达回复画像来自同一批进入会话，以时段内实际记录的最后一轮分类。
  */
-function FunnelTab() {
+function FunnelTab({ active = true } = {}) {
   useI18n();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const snapshot = useInsightSnapshot();
@@ -50,7 +50,7 @@ function FunnelTab() {
     () => Promise.allSettled([snapshot.reload(), reload()]),
     [snapshot, reload]
   );
-  useGlobalRefresh(refreshAll);
+  useGlobalRefresh(refreshAll, { enabled: active });
 
   /**
    * ★ 从**目录覆盖**取本 Tab 规则未覆盖、但必须据实呈现的项：
@@ -107,6 +107,9 @@ function FunnelTab() {
   const settleRow = rowsById.get('BUS-020') || null;
   const hasSettlements = Boolean(settleRow?.hasValue);
   const activity = slice?.observations;
+  /** 统计时段徽标：分步流失率右侧必须写明这是哪一段时间的口径，避免跨窗混读。 */
+  const rangeLabel = typeof snapshot.range === 'string' ? snapshot.range : '';
+  const periodLabel = rangeLabel ? `${phrase('所选时段内')} · ${rangeLabel}` : phrase('所选时段内');
   const cohortAvailable = Array.isArray(activity?.cohort);
   const hasCohort = cohortAvailable && activity.cohort.some(row => row.entered > 0);
   const hasLineage = lineage.some(row => row.hasValue);
@@ -174,9 +177,10 @@ function FunnelTab() {
           {/* ── ② 业务环节线索：并列呈现，不首尾相接（口径不同即不得拼漏斗） ── */}
           {/* ★ 卡头只留**名字**（「业务环节线索」）；原卡头括号里的「各环节独立口径，并列不入同一分母」
               与表格下方的禁令同属「口径规矩」，下沉到卡体内的说明行 —— 标题与限定条件不再同处一行。 */}
-          {!pending && !error && <InsightWealthPurchaseFunnel counts={activity?.wealthPurchase} diagnostics={diagnostics} />}
+          {!pending && !error && <InsightWealthPurchaseFunnel counts={activity?.wealthPurchase}
+            diagnostics={diagnostics} periodLabel={periodLabel} />}
           <InsightTrafficEvidence rows={activity?.traffic} />
-          {hasCohort && <InsightSessionCohort cohort={activity.cohort} />}
+          {hasCohort && <InsightSessionCohort cohort={activity.cohort} periodLabel={periodLabel} />}
           {!hasCohort && !pending && !error && (
             <Panel title="会话进展" dense testId="insight-session-cohort-status">
               <p className="ix-chart-note">{cohortAvailable
@@ -191,7 +195,10 @@ function FunnelTab() {
               <InsightSliceTable testId="funnel-external-settlements" rows={[settleRow]} columns={SLICE_COMMON_COLUMNS} />
             </Panel>}
           </div>
-          {(diagnostics || hasLineage) && <Panel title="业务环节指标" dense>
+          {(diagnostics || hasLineage) && <Panel title="业务环节指标" dense
+            extra={<span className="ix-chart-note">{phrase('默认收拢，展开查看逐环节明细')}</span>}>
+            <details className="ix-business-details" open={diagnostics}>
+              <summary>{phrase('展开业务环节明细表')}</summary>
             <div className="ix-stack ix-stack--tight">
               {allStale && !error && <Alert
                 data-testid="funnel-stale-banner"
@@ -216,6 +223,7 @@ function FunnelTab() {
                 {phrase('上表各行取的是「该环节自己的事件口径」，不是同一批人逐级收敛 —— 因此不给出总转化率，也不把各行数值相加。')}
               </div>}
             </div>
+            </details>
           </Panel>}
 
           {/* ── ③ 需要合同才能给的三块：显式等待，不画替代图 ── */}

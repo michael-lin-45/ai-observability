@@ -51,7 +51,7 @@ public class InsightSnapshotCache {
      * 「每次都重算、只是串行」，但也不能长到跨过窗口边界 —— 窗口边界本身由键保证，
      * 所以这个值只用来兜住「同一 5 分钟窗内重复访问」。
      */
-    public static final Duration DEFAULT_TTL = Duration.ofMinutes(2);
+    public static final Duration DEFAULT_TTL = Duration.ofMinutes(5);
 
     /**
      * 最多保留多少份快照。正常同窗只需要 1 份，跨窗/跨 range 访问会累积；
@@ -111,14 +111,20 @@ public class InsightSnapshotCache {
 
     private static final class Entry {
         private final CompletableFuture<InsightSnapshot> future;
+        private final Duration entryTtl;
         private volatile Instant storedAt;
 
-        private Entry() {
+        private Entry(Duration entryTtl) {
             this.future = new CompletableFuture<>();
+            this.entryTtl = entryTtl;
         }
 
         private CompletableFuture<InsightSnapshot> future() {
             return future;
+        }
+
+        private Duration entryTtl() {
+            return entryTtl;
         }
 
         private Instant storedAt() {
@@ -134,6 +140,12 @@ public class InsightSnapshotCache {
      * @param loader 真正的计算过程（全目录扫描）
      */
     public Outcome resolve(String key, Supplier<InsightSnapshot> loader) {
+        return resolve(key, this.ttl, loader);
+    }
+
+    /** 支持按时间窗步长指定条目 TTL（5m -> 5m，1h -> 15m，1d -> 60m）。 */
+    public Outcome resolve(String key, Duration entryTtl, Supplier<InsightSnapshot> loader) {
+        Duration effectiveTtl = entryTtl != null ? entryTtl : this.ttl;
         for (int attempt = 0; attempt < 2; attempt++) {
             Entry existing = entries.get(key);
             if (existing != null) {
@@ -150,7 +162,7 @@ public class InsightSnapshotCache {
                 // 已完成但已过期：移除后重算。用 (key, entry) 两参 remove，避免把别人刚发布的新条目删掉
                 drop(key, existing);
             }
-            Entry candidate = new Entry();
+            Entry candidate = new Entry(effectiveTtl);
             if (entries.putIfAbsent(key, candidate) == null) {
                 return compute(key, candidate, loader);
             }
@@ -262,7 +274,8 @@ public class InsightSnapshotCache {
         if (storedAt == null) {
             return false;
         }
-        return Duration.between(storedAt, clock.instant()).compareTo(ttl) < 0;
+        Duration effectiveTtl = entry.entryTtl() != null ? entry.entryTtl() : ttl;
+        return Duration.between(storedAt, clock.instant()).compareTo(effectiveTtl) < 0;
     }
 
     private InsightSnapshot await(Entry entry) {

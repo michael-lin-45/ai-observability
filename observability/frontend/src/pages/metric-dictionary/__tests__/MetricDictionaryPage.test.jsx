@@ -18,6 +18,7 @@ const api = vi.hoisted(() => ({
   deleteMetricDictionaryEntry: vi.fn(),
   validateMetricDictionaryDraft: vi.fn(),
   resetMetricDictionaryDraft: vi.fn(),
+  syncMetricDictionaryBaseline: vi.fn(),
   publishMetricDictionaryDraft: vi.fn(),
   exportMetricDictionary: vi.fn(),
 }));
@@ -163,4 +164,74 @@ test('an open destructive confirmation follows locale without confirming or disc
   expect(api.deleteMetricDictionaryEntry).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Cancel', exact: true }));
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete draft item' })).not.toBeInTheDocument());
+});
+
+test('shows baseline sync actions for writers on drift, confirms modal, and refreshes dictionary state', async () => {
+  localStorage.setItem('obs.locale', 'zh-CN');
+  api.fetchMetricDictionaryReleaseCheck.mockResolvedValue({
+    status: 'READY', changes: [], message: '可发布',
+    baselineContentStatus: 'EMBEDDED_AHEAD', baselineTechnicalStatus: 'EMBEDDED_AHEAD',
+    baselineDriftCount: 2, embeddedVersion: '2026-12-12.1',
+  });
+  api.syncMetricDictionaryBaseline.mockResolvedValue({
+    id: 2, versionCode: '2026-10-31.1-draft', state: 'DRAFT', sourceType: 'BASELINE_SYNC', revision: 4,
+  });
+
+  render(<ConfigProvider theme={{ token: { motion: false } }}><I18nProvider><MetricDictionaryPage /></I18nProvider></ConfigProvider>);
+  const alert = await screen.findByTestId('metric-baseline-drift');
+  expect(within(alert).getByTestId('metric-baseline-drift-sync')).toBeInTheDocument();
+  expect(screen.getByTestId('metric-sync-baseline')).toBeEnabled();
+
+  fireEvent.click(within(alert).getByTestId('metric-baseline-drift-sync'));
+  expect(await screen.findByText('从内置 YAML 基线同步到草稿？', { selector: '.ant-modal-confirm-title' })).toBeInTheDocument();
+  expect(screen.getByText(/2026-12-12\.1/)).toBeInTheDocument();
+  expect(screen.getByText(/不会直接改动线上生效版本（ACTIVE）/)).toBeInTheDocument();
+  expect(api.syncMetricDictionaryBaseline).not.toHaveBeenCalled();
+
+  api.fetchMetricDictionaryReleaseCheck.mockResolvedValue({
+    status: 'READY', changes: [], message: '可发布',
+    baselineContentStatus: 'MATCH', baselineTechnicalStatus: 'MATCH',
+    baselineDriftCount: 0,
+  });
+  fireEvent.click(screen.getByRole('button', { name: '确认同步' }));
+  await waitFor(() => expect(api.syncMetricDictionaryBaseline).toHaveBeenCalledWith(3));
+  expect(await screen.findByText('已从内置基线同步到草稿，请检查后发布')).toBeInTheDocument();
+  await waitFor(() => expect(api.fetchMetricDictionaryReleaseCheck).toHaveBeenCalledTimes(2));
+  expect(api.fetchMetricDictionaryEntries).toHaveBeenCalledTimes(2);
+  expect(api.fetchMetricDictionaryFacets).toHaveBeenCalledTimes(2);
+  expect(api.fetchMetricDictionaryVersions).toHaveBeenCalledTimes(2);
+});
+
+test('disables toolbar baseline sync and hides alert sync action for read-only users', async () => {
+  localStorage.setItem('obs.locale', 'zh-CN');
+  auth.hasPermission.mockImplementation((code) => code === 'OBS_METRIC_DICT_READ');
+  api.fetchMetricDictionaryReleaseCheck.mockResolvedValue({
+    status: 'READY', changes: [], message: '可发布',
+    baselineContentStatus: 'EMBEDDED_AHEAD', baselineTechnicalStatus: 'EMBEDDED_AHEAD',
+    baselineDriftCount: 1,
+  });
+
+  render(<ConfigProvider theme={{ token: { motion: false } }}><I18nProvider><MetricDictionaryPage /></I18nProvider></ConfigProvider>);
+  await screen.findByTestId('metric-baseline-drift');
+
+  const toolbarBtn = screen.getByTestId('metric-sync-baseline');
+  expect(toolbarBtn).toBeDisabled();
+  expect(toolbarBtn).toHaveAttribute('aria-disabled', 'true');
+  expect(screen.queryByTestId('metric-baseline-drift-sync')).not.toBeInTheDocument();
+  fireEvent.click(toolbarBtn);
+  expect(screen.queryByText('从内置 YAML 基线同步到草稿？', { selector: '.ant-modal-confirm-title' })).not.toBeInTheDocument();
+  expect(api.syncMetricDictionaryBaseline).not.toHaveBeenCalled();
+});
+
+test('cancelling English baseline sync confirmation never calls sync API', async () => {
+  localStorage.setItem('obs.locale', 'en-US');
+  render(<ConfigProvider theme={{ token: { motion: false } }}><I18nProvider><MetricDictionaryPage /></I18nProvider></ConfigProvider>);
+  await screen.findByText('RUN-024');
+
+  fireEvent.click(screen.getByTestId('metric-sync-baseline'));
+  expect(await screen.findByText('Sync draft from embedded YAML baseline?', { selector: '.ant-modal-confirm-title' })).toBeInTheDocument();
+  expect(screen.getByText('This will overwrite the current draft with the embedded YAML baseline; unpublished draft changes will be replaced. The live ACTIVE version will not change until you click Publish draft.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel', exact: true }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Sync now' })).not.toBeInTheDocument());
+  expect(api.syncMetricDictionaryBaseline).not.toHaveBeenCalled();
 });

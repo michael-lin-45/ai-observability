@@ -111,6 +111,18 @@ public class BusinessEvent {
     @Column(name = "outcome_reason", length = 32)
     private String outcomeReason;
 
+    /** Settled-turn push: server-side admission instant of the turn (never the client clock). */
+    @Column(name = "admitted_at")
+    private Instant admittedAt;
+
+    /** Settled-turn push: SUCCESS / FAILURE / CANCELLED technical terminal. */
+    @Column(name = "technical_outcome", length = 16)
+    private String technicalOutcome;
+
+    /** Settled-turn push: NOT_ENTERED / ENTERED / CONTEXT_LIMIT_FAILURE inference state. */
+    @Column(name = "inference_status", length = 32)
+    private String inferenceStatus;
+
     @Column(name = "created_at")
     private Instant createdAt;
 
@@ -210,6 +222,15 @@ public class BusinessEvent {
 
     public String getOutcomeReason() { return outcomeReason; }
     public void setOutcomeReason(String outcomeReason) { this.outcomeReason = outcomeReason; }
+
+    public Instant getAdmittedAt() { return admittedAt; }
+    public void setAdmittedAt(Instant admittedAt) { this.admittedAt = admittedAt; }
+
+    public String getTechnicalOutcome() { return technicalOutcome; }
+    public void setTechnicalOutcome(String technicalOutcome) { this.technicalOutcome = technicalOutcome; }
+
+    public String getInferenceStatus() { return inferenceStatus; }
+    public void setInferenceStatus(String inferenceStatus) { this.inferenceStatus = inferenceStatus; }
 
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }

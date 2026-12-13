@@ -126,7 +126,7 @@ const AIInsightsPage = () => {
               {loadedTabs.current.has(key) && (
                 <TabErrorBoundary key={`${key}-${retryCounts[key] ?? 0}`} onReset={() => handleTabRetry(key)}
                   saveScopeForReload={saveScopeForReload}>
-                  <Suspense fallback={<TabLoading />}><TabComponent {...panelProps[key]} /></Suspense>
+                  <Suspense fallback={<TabLoading />}><TabComponent active={activeKey === key} {...panelProps[key]} /></Suspense>
                 </TabErrorBoundary>
               )}
             </section>
@@ -149,6 +149,7 @@ function resolveTab(key) {
 function InsightHeader() {
   const { window } = useInsightSnapshot();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
+  const isReviewWindow = window?.mode === 'review' || window?.step === '1h' || window?.step === '1d';
   return (
     <>
       {window?.from && window.to && (
@@ -157,6 +158,11 @@ function InsightHeader() {
           {' – '}
           <time dateTime={window.to}>{formatBeijingTime(window.to)}</time>
           {' (UTC+8)'}
+          {isReviewWindow && (
+            <span className="ix-period-tag" data-testid="insight-review-mode-tag" style={{ marginLeft: 8 }}>
+              {phrase('周期复盘')} · {window.step}
+            </span>
+          )}
         </p>
       )}
       {diagnostics && <InsightReadinessBar />}

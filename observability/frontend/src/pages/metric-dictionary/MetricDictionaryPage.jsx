@@ -23,7 +23,7 @@ import Tag from 'antd/es/tag';
 import Tooltip from 'antd/es/tooltip';
 import {
   CheckCircleOutlined, CloudUploadOutlined, DeleteOutlined, DownloadOutlined,
-  EditOutlined, PlusOutlined, RollbackOutlined, SendOutlined,
+  EditOutlined, PlusOutlined, RollbackOutlined, SendOutlined, SyncOutlined,
 } from '@ant-design/icons';
 import {
   commitMetricDictionaryImport,
@@ -36,6 +36,7 @@ import {
   fetchMetricDictionaryVersions,
   publishMetricDictionaryDraft,
   resetMetricDictionaryDraft,
+  syncMetricDictionaryBaseline,
   updateMetricDictionaryEntry,
   validateMetricDictionaryDraft,
   validateMetricDictionaryImport,
@@ -216,6 +217,33 @@ export default function MetricDictionaryPage() {
     onOk: async () => { await resetMetricDictionaryDraft(data.revision); message.success(phrase('草稿已重置')); await load(); },
   });
 
+  const embeddedVersion = releaseCheck?.embeddedVersion;
+
+  const syncBaseline = () => modal.confirm({
+    title: <ConfirmationCopy text="从内置 YAML 基线同步到草稿？" />,
+    content: embeddedVersion ? (
+      <ConfirmationCopy
+        text="将使用当前部署包内置的 YAML 基线（{0}）覆盖当前草稿，未发布的草稿修改将被替换。同步后不会直接改动线上生效版本（ACTIVE），确认无误后仍需点击「发布草稿」才会正式生效。"
+        values={[embeddedVersion]}
+      />
+    ) : (
+      <ConfirmationCopy
+        text="将使用当前部署包内置的 YAML 基线覆盖当前草稿，未发布的草稿修改将被替换。同步后不会直接改动线上生效版本（ACTIVE），确认无误后仍需点击「发布草稿」才会正式生效。"
+      />
+    ),
+    okText: <ConfirmationCopy text="确认同步" />,
+    cancelText: <ConfirmationCopy text="取消" />,
+    onOk: async () => {
+      try {
+        await syncMetricDictionaryBaseline(data.revision);
+        message.success(phrase('已从内置基线同步到草稿，请检查后发布'));
+        await load();
+      } catch (nextError) {
+        message.error(<LocalizedErrorNotice error={nextError} />);
+      }
+    },
+  });
+
   const validateImport = async (file) => {
     setImporting(true);
     try {
@@ -315,6 +343,17 @@ export default function MetricDictionaryPage() {
           showIcon
           message={phrase('YAML 基线存在内容漂移')}
           description={phrase('内容状态：{0}；技术状态：{1}；技术漂移 {2} 项。该诊断不阻断展示字段发布。', [releaseCheck.baselineContentStatus, releaseCheck.baselineTechnicalStatus || phrase('未知'), releaseCheck.baselineDriftCount || 0])}
+          action={canWriteDraft ? (
+            <Button
+              size="small"
+              type="primary"
+              data-testid="metric-baseline-drift-sync"
+              icon={<SyncOutlined />}
+              onClick={syncBaseline}
+            >
+              {phrase('同步基线到草稿')}
+            </Button>
+          ) : null}
           style={{ marginBottom: 12 }}
         />
       )}
@@ -344,6 +383,9 @@ export default function MetricDictionaryPage() {
               </PermissionGate>
               <PermissionGate allowed={canPublishDraft} code={DRAFT_PUBLISH_PERMISSION}>
                 <Button aria-label={phrase('发布草稿')} icon={<SendOutlined />} onClick={validateAndOpenPublish}>{phrase('发布草稿')}</Button>
+              </PermissionGate>
+              <PermissionGate allowed={canWriteDraft} code={DRAFT_WRITE_PERMISSION}>
+                <Button data-testid="metric-sync-baseline" aria-label={phrase('从内置基线同步到草稿')} icon={<SyncOutlined />} onClick={syncBaseline}>{phrase('从内置基线同步到草稿')}</Button>
               </PermissionGate>
               <PermissionGate allowed={canWriteDraft} code={DRAFT_WRITE_PERMISSION}>
                 <Button aria-label={phrase('重置草稿')} icon={<RollbackOutlined />} danger onClick={reset}>{phrase('重置草稿')}</Button>

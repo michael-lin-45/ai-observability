@@ -126,6 +126,12 @@ public class MetricDictionaryController {
         return ApiResponse.ok(dictionary.resetDraft(request.revision()));
     }
 
+    @PostMapping("/sync-baseline")
+    @PreAuthorize("hasAuthority('OBS_METRIC_DICT_WRITE')")
+    public ApiResponse<?> syncBaseline(@RequestBody RevisionRequest request) {
+        return ApiResponse.ok(dictionary.syncDraftToBaseline(request.revision()));
+    }
+
     @PostMapping("/publish")
     @PreAuthorize("hasAuthority('OBS_METRIC_DICT_PUBLISH')")
     public ApiResponse<?> publish(@RequestBody PublishRequest request) {

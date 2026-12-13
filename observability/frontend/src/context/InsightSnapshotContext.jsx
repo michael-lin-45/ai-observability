@@ -26,7 +26,7 @@ import { fetchWithScopeValidation, useScopedQuery } from '../hooks/useScopedQuer
  */
 
 /** 与后端 `InsightWindow.RANGES` 及 `InsightTabKey` 对齐；顶栏非法值时回落 */
-export const SUPPORTED_INSIGHT_RANGES = ['30m', '1h', '6h', '24h'];
+export const SUPPORTED_INSIGHT_RANGES = ['30m', '1h', '6h', '24h', '7d', '30d', '90d'];
 export const DEFAULT_INSIGHT_RANGE = '24h';
 
 const InsightSnapshotContext = createContext(null);

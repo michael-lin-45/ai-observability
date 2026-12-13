@@ -23,6 +23,28 @@ class BusinessEventFunnelQueryTest {
     }
 
     @Test
+    void settledTurnLedgerRowsNeverInflateBusinessOutcomeDenominators() {
+        // 业务终态（BUS-002/003、QLT-027）与闭合账本是两条事实流：
+        // 闭合账本行带确定性 result 与不透明 run 身份，若混入业务分母，同一轮会被计两次。
+        BusinessEvent question = event("mbank_question_submit", "user-a", T0.minusSeconds(60));
+        question.setTurnId("turn-1");
+        BusinessEvent businessOutcome = event("mbank_turn_outcome", "user-a", T0.minusSeconds(30));
+        businessOutcome.setTurnId("turn-1");
+        businessOutcome.setResult("fallback");
+        businessOutcome.setOutcomeReason("UNABLE_TO_ANSWER");
+
+        BusinessEvent settledLedger = event("mbank_turn_outcome", "user-a", T0.minusSeconds(20));
+        settledLedger.setTurnId("settled-run-9");
+        settledLedger.setResult("completed");
+        settledLedger.setSource("settled-turn-push");
+        settledLedger.setTechnicalOutcome("SUCCESS");
+        settledLedger.setInferenceStatus("ENTERED");
+
+        // 兜底率只看被受理的那 1 轮：1/1 = 100%，闭合账本行不参与。
+        assertThat(lastValue("BUS-003", List.of(question, businessOutcome, settledLedger))).isEqualTo(1.0);
+    }
+
+    @Test
     void uvMetricsReturnNoDataWhenThereAreNoCountablePageViews() {
         MetricQueryResult users = BusinessEventFunnelQuery.evaluate(
                 query("USG-001", "ai.agent.access.user.count"),
@@ -195,13 +217,17 @@ class BusinessEventFunnelQueryTest {
         MetricQuery query = queryWindow(
                 "BUS-018", "ai.agent.business.guide.count",
                 T0.minus(Duration.ofMinutes(10)), T0);
+        BusinessEvent clickFirst = cardEvent(
+                "mbank_result_card_click", 1, T0.minus(Duration.ofMinutes(8)));
         BusinessEvent first = flowEvent(
                 "mbank_business_flow_started", 1, T0.minus(Duration.ofMinutes(7)));
+        BusinessEvent clickSecond = cardEvent(
+                "mbank_result_card_click", 2, T0.minus(Duration.ofMinutes(3)));
         BusinessEvent second = flowEvent(
                 "mbank_business_flow_started", 2, T0.minus(Duration.ofMinutes(2)));
 
         MetricQueryResult result = BusinessEventFunnelQuery.evaluate(
-                query, List.of(first, second), T0, Duration.ofMinutes(10));
+                query, List.of(clickFirst, first, clickSecond, second), T0, Duration.ofMinutes(10));
 
         assertThat(result.points()).isNotEmpty();
         assertThat(result.points().get(result.points().size() - 1).value()).isEqualTo(2.0);
@@ -460,7 +486,8 @@ class BusinessEventFunnelQueryTest {
 
         assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
         assertThat(result.points()).extracting(MetricPoint::value).containsExactly(0.0, 0.5);
-        assertThat(result.points()).extracting(MetricPoint::count).containsOnlyNulls();
+        // ratio() sets count=denominator so multi-system rollup can weight each system's ratio (0835770eb).
+        assertThat(result.points()).extracting(MetricPoint::count).containsExactly(2.0, 2.0);
     }
 
     @Test
@@ -611,6 +638,8 @@ class BusinessEventFunnelQueryTest {
 
     @Test
     void conversionCohortSurvivesFiveMinuteBoundary() {
+        BusinessEvent click = cardEvent(
+                "mbank_result_card_click", 1, T0.minus(Duration.ofMinutes(14)).minusSeconds(30));
         BusinessEvent started = flowEvent("mbank_business_flow_started", 1, T0.minus(Duration.ofMinutes(14)));
         BusinessEvent completed = flowEvent("mbank_business_flow_completed", 1, T0.minus(Duration.ofMinutes(2)));
         completed.setResult("ACCEPTED");
@@ -618,12 +647,112 @@ class BusinessEventFunnelQueryTest {
         MetricQueryResult result = BusinessEventFunnelQuery.evaluate(
                 queryWindow("BUS-012", "ai.agent.funnel.conversion.rate",
                         T0.minus(Duration.ofMinutes(15)), T0),
-                List.of(started, completed),
+                List.of(click, started, completed),
                 T0,
                 Duration.ofMinutes(10));
 
         assertThat(result.points()).isNotEmpty();
         assertThat(result.points().get(result.points().size() - 1).value()).isEqualTo(1.0);
+    }
+
+    @Test
+    void bus018AndBus012RejectUnattributedOrInvalidStartsJustLikeBus009() {
+        BusinessEvent validClick = cardEvent("mbank_result_card_click", 0, T0.minusSeconds(180));
+        BusinessEvent validStart = flowEvent("mbank_business_flow_started", 0, T0.minusSeconds(120));
+
+        BusinessEvent orphanStart = flowEvent("mbank_business_flow_started", 1, T0.minusSeconds(100));
+        BusinessEvent orphanComplete = flowEvent("mbank_business_flow_completed", 1, T0.minusSeconds(50));
+        orphanComplete.setResult("SUCCESS");
+
+        assertThat(BusinessEventFunnelQuery.evaluate(
+                query("BUS-018", "ai.agent.business.guide.count"),
+                List.of(orphanStart, orphanComplete), T0, Duration.ofMinutes(10)).status())
+                .isEqualTo(MetricDataStatus.NO_DATA);
+        assertThat(BusinessEventFunnelQuery.evaluate(
+                query("BUS-012", "ai.agent.funnel.conversion.rate"),
+                List.of(orphanStart, orphanComplete), T0, Duration.ofMinutes(10)).status())
+                .isEqualTo(MetricDataStatus.NO_DATA);
+
+        // Mixed cohort: orphan start + completion must be excluded from both BUS-018 and BUS-012.
+        List<BusinessEvent> mixed = List.of(validClick, validStart, orphanStart, orphanComplete);
+        assertThat(lastValue("BUS-009", mixed)).isEqualTo(1.0);
+        assertThat(lastValue("BUS-018", mixed)).isEqualTo(1.0);
+        assertThat(lastValue("BUS-012", mixed)).isEqualTo(0.0);
+
+        // Start preceding click must be rejected even with matching identifiers.
+        BusinessEvent lateClick = cardEvent("mbank_result_card_click", 2, T0.minusSeconds(60));
+        BusinessEvent earlyStart = flowEvent("mbank_business_flow_started", 2, T0.minusSeconds(120));
+        BusinessEvent earlyComplete = flowEvent("mbank_business_flow_completed", 2, T0.minusSeconds(30));
+        earlyComplete.setResult("ACCEPTED");
+        assertThat(lastValue("BUS-018", List.of(lateClick, earlyStart, earlyComplete))).isEqualTo(0.0);
+        assertThat(BusinessEventFunnelQuery.evaluate(
+                query("BUS-012", "ai.agent.funnel.conversion.rate"),
+                List.of(lateClick, earlyStart, earlyComplete), T0, Duration.ofMinutes(10)).status())
+                .isEqualTo(MetricDataStatus.NO_DATA);
+
+        // Start missing turnId, searchId, or cardId must be rejected.
+        for (String missingField : List.of("turnId", "searchId", "cardId")) {
+            BusinessEvent click = cardEvent("mbank_result_card_click", 3, T0.minusSeconds(180));
+            BusinessEvent badStart = flowEvent("mbank_business_flow_started", 3, T0.minusSeconds(120));
+            BusinessEvent badComplete = flowEvent("mbank_business_flow_completed", 3, T0.minusSeconds(60));
+            badComplete.setResult("SUCCESS");
+            switch (missingField) {
+                case "turnId" -> badStart.setTurnId(null);
+                case "searchId" -> badStart.setSearchId(" ");
+                case "cardId" -> badStart.setCardId("");
+            }
+            assertThat(lastValue("BUS-018", List.of(click, badStart, badComplete))).isEqualTo(0.0);
+            assertThat(BusinessEventFunnelQuery.evaluate(
+                    query("BUS-012", "ai.agent.funnel.conversion.rate"),
+                    List.of(click, badStart, badComplete), T0, Duration.ofMinutes(10)).status())
+                    .isEqualTo(MetricDataStatus.NO_DATA);
+        }
+
+        // Cross-system click must not attribute a start even without explicit grantedSystemKeys.
+        BusinessEvent foreignClick = cardEvent("mbank_result_card_click", 4, T0.minusSeconds(180));
+        foreignClick.setSystemKey("mobile-bank-jiuwen-java");
+        BusinessEvent localStart = flowEvent("mbank_business_flow_started", 4, T0.minusSeconds(120));
+        localStart.setSystemKey("mbank-demo");
+        BusinessEvent localComplete = flowEvent("mbank_business_flow_completed", 4, T0.minusSeconds(60));
+        localComplete.setSystemKey("mbank-demo");
+        localComplete.setResult("SUCCESS");
+        assertThat(lastValue("BUS-018", List.of(foreignClick, localStart, localComplete))).isEqualTo(0.0);
+        assertThat(BusinessEventFunnelQuery.evaluate(
+                query("BUS-012", "ai.agent.funnel.conversion.rate"),
+                List.of(foreignClick, localStart, localComplete), T0, Duration.ofMinutes(10)).status())
+                .isEqualTo(MetricDataStatus.NO_DATA);
+    }
+
+    @Test
+    void bus018ReturnsZeroWhenValidImpressionsHaveNoClicks() {
+        BusinessEvent impression = cardEvent("mbank_result_card_impression", 0, T0.minusSeconds(40));
+        MetricQueryResult result = BusinessEventFunnelQuery.evaluate(
+                query("BUS-018", "ai.agent.business.guide.count"),
+                List.of(impression),
+                T0,
+                Duration.ofMinutes(10));
+
+        assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(result.points()).isNotEmpty();
+        assertThat(result.points().get(result.points().size() - 1).value()).isEqualTo(0.0);
+    }
+
+    @Test
+    void bus018AndBus012RemainAvailableWhenAttributedFlowLacksUserId() {
+        BusinessEvent click = cardEvent("mbank_result_card_click", 0, T0.minusSeconds(180));
+        BusinessEvent started = flowEvent("mbank_business_flow_started", 0, T0.minusSeconds(120));
+        started.setUserId(null);
+        BusinessEvent completed = flowEvent("mbank_business_flow_completed", 0, T0.minusSeconds(60));
+        completed.setUserId(null);
+        completed.setResult("ACCEPTED");
+        List<BusinessEvent> events = List.of(click, started, completed);
+
+        assertThat(BusinessEventFunnelQuery.evaluate(
+                query("BUS-009", "ai.agent.business.process.start.user.count"),
+                events, T0, Duration.ofMinutes(10)).status())
+                .isEqualTo(MetricDataStatus.NO_DATA);
+        assertThat(lastValue("BUS-018", events)).isEqualTo(1.0);
+        assertThat(lastValue("BUS-012", events)).isEqualTo(1.0);
     }
 
     @Test

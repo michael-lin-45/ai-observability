@@ -52,7 +52,7 @@ class V10MetricCatalogContractTest {
         assertThat(run024.testRef()).contains("PrometheusGovernedMetricRuleContractTest.java");
 
         BackendMetricCatalog.MetricCatalogEnvelope envelope = catalog.catalogEnvelope();
-        assertThat(envelope.catalogVersion()).isEqualTo("2026-12-03.1");
+        assertThat(envelope.catalogVersion()).isEqualTo("2026-12-12.1");
         assertThat(catalog.describe("BUS-015").status()).isEqualTo(BackendMetricCatalog.ImplementationStatus.AVAILABLE);
         assertThat(envelope.sourceSha256()).hasSize(64);
         assertThat(envelope.metrics()).hasSize(99);

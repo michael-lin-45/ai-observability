@@ -1,0 +1,331 @@
+#!/usr/bin/env bash
+# 本机开发全栈一键启动（Windows Git Bash / MSYS）。
+#
+# 为什么不用 scripts/deploy/restart-all.sh：那是云端 Kylin 的 systemctl 脚本
+# （/opt/bank、redis/nginx/prometheus 六个 unit），开发机上没有这些 unit，跑不起来。
+#
+# 覆盖 8 个单元（依赖序）：
+#   obs-backend(9090/9092) → otelcol(4317/4318) → spring-ai(8080)
+#   → shared-rag(18085) → jiuwen(18090) → obs-ui(8765) → ui-spring(5173) → ui-jiuwen(5187)
+#
+# 用法：
+#   bash scripts/dev/start-all.sh              # 幂等启动（已在跑的跳过，不 kill 任何进程）
+#   bash scripts/dev/start-all.sh --check       # 只体检，不启动
+#   bash scripts/dev/start-all.sh --dry-run     # 只打印将要执行的命令
+#   bash scripts/dev/start-all.sh --only obs-backend,spring-ai
+#
+# 已固化的四个坑（都是实际踩过的，勿"简化"）：
+#   1. Jiuwen 若不给 --workflow.bank.server-turn-metrics.endpoint 会抛 METER_ENDPOINT_INVALID 起不来。
+#   2. Maven 3.9 已移除 -llr，报错只打 usage、不返回非 0 ⇒ 用
+#      -Daether.enhancedLocalRepository.trackingFilename=none 才能离线解析 jiuwen-closure 私有仓。
+#   3. 9092 常被别的实例占着 ⇒ 管理端口显式固定为 MANAGEMENT_SERVER_PORT。
+#   4. 空库启动 obs-backend 必须带 OBS_BOOTSTRAP_ADMIN_*，否则
+#      "bootstrap administrator credentials are missing or invalid" 直接退出。
+#
+# 判据：就绪一律以**真实端点**为准（health 含 status:UP / 业务接口非 000），
+#   不拿"端口 LISTENING"当就绪，也不拿单次 200 当就绪。
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$ROOT" || exit 1
+
+# ── 集中配置（全部可用环境变量覆盖） ───────────────────────────────
+OBS_PORT="${OBS_PORT:-9090}"
+OBS_MGMT_PORT="${OBS_MGMT_PORT:-9092}"
+OTEL_HTTP_PORT="${OTEL_HTTP_PORT:-4318}"
+OBS_UI_PORT="${OBS_UI_PORT:-8765}"
+APP_PORT="${APP_PORT:-8080}"
+SHARED_RAG_PORT="${SHARED_RAG_PORT:-18085}"
+JIUWEN_PORT="${JIUWEN_PORT:-18090}"
+UI_SPRING_PORT="${UI_SPRING_PORT:-5173}"
+UI_JIUWEN_PORT="${UI_JIUWEN_PORT:-5187}"
+
+OBS_DB="${OBS_DB:-$ROOT/tmp/run-1210/db-new/observability}"
+OBS_INGEST_TOKEN="${OBS_INGEST_TOKEN:-REDACTED_WP104}"
+OBS_ADMIN_USER="${OBS_BOOTSTRAP_ADMIN_USERNAME:-admin}"
+OBS_ADMIN_PASS="${OBS_BOOTSTRAP_ADMIN_PASSWORD:-REDACTED_WP104}"
+
+# 平台专属构建目录：绝不与根工程（手机银行）共用 —— 共用时根工程的 logback-spring.xml
+# 会被带进平台的 classes，平台启动即 ClassNotFoundException（RedactingLogFilter）。
+OBS_BUILD_DIR="${OBS_BUILD_DIR:-$ROOT/tmp/dev-run/build/obs-backend}"
+# 共享 RAG 用独立构建目录：与 8080 主实例同时跑 mvn 时共用一个 target 会互相覆盖 classes。
+SPRING_AI_RAG_BUILD_DIR="${SPRING_AI_RAG_BUILD_DIR:-$ROOT/tmp/dev-run/build/spring-ai-rag}"
+# SharedProductKnowledgeController 要求 [A-Za-z0-9_-]{24,}
+SHARED_RAG_TOKEN="${SHARED_RAG_TOKEN:-REDACTED_WP104}"
+SPRING_AI_BUILD_DIR="${SPRING_AI_BUILD_DIR:-$ROOT/tmp/dev-run/build/spring-ai}"
+AGENT_JAR="${AGENT_JAR:-$ROOT/observability/opentelemetry-javaagent.jar}"
+JIUWEN_JAR="${JIUWEN_JAR:-$ROOT/demo/mobile-bank-jiuwen-java/adapter/workflow-bank/target/workflow-bank-0.1.2-jiuwen-upgrade-1130-01.jar}"
+UI_DIR="${UI_DIR:-/d/GitHub/mobile-ai-bank-ui}"
+ACCOUNT_DB="${ACCOUNT_DB:-$ROOT/scripts/wealth/db/customer_risk.db}"
+CUSTOMER_ID="${BANKING_CUSTOMER_ID:-沈砚}"
+
+# ── 代理：LLM / MaaS 端点一律直连 ─────────────────────────────────
+# 本机开着 HTTP(S)_PROXY=http://127.0.0.1:50488（VPN）。经它访问国内 MaaS
+# （maas-api.cn-huabei-1.xf-yun.com / token.sensenova.cn）会被拦或超时，
+# 典型症状是 embedding 请求挂起、RAG 索引建不完。
+# Java 进程默认不读这些变量，但 javaagent 与部分 HTTP 客户端会读，统一在启动环境里摘掉；
+# 同时把两个模型域名放进 NO_PROXY，给仍会读环境变量的组件兜底。
+unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
+export NO_PROXY="127.0.0.1,localhost,::1,.xf-yun.com,.sensenova.cn"
+
+RUN_DIR="${RUN_DIR:-$ROOT/tmp/dev-run}"
+LOG_DIR="$RUN_DIR/logs"
+PID_DIR="$RUN_DIR/pids"
+READY_TIMEOUT="${READY_TIMEOUT:-180}"
+
+MODE=start
+ONLY=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --check) MODE=check ;;
+    --dry-run) MODE=dryrun ;;
+    --only) shift; ONLY="${1:-}" ;;
+    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
+    *) echo "未知参数：$1（用 --help）" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+ts() { date '+%H:%M:%S'; }
+say() { printf '[%s] %s\n' "$(ts)" "$*"; }
+mkdir -p "$LOG_DIR" "$PID_DIR"
+
+# 端口 → PID（Windows netstat）；空表示空闲
+port_pid() {
+  netstat -ano 2>/dev/null | grep -E ":$1[[:space:]].*LISTENING" | head -1 | awk '{print $5}'
+}
+
+# 期望的单元清单，按依赖序
+UNITS=(obs-backend otelcol spring-ai shared-rag jiuwen obs-ui ui-spring ui-jiuwen)
+primary_port() {
+  case "$1" in
+    obs-backend) echo "$OBS_PORT" ;;
+    otelcol) echo "$OTEL_HTTP_PORT" ;;
+    spring-ai) echo "$APP_PORT" ;;
+    shared-rag) echo "$SHARED_RAG_PORT" ;;
+    jiuwen) echo "$JIUWEN_PORT" ;;
+    obs-ui) echo "$OBS_UI_PORT" ;;
+    ui-spring) echo "$UI_SPRING_PORT" ;;
+    ui-jiuwen) echo "$UI_JIUWEN_PORT" ;;
+  esac
+}
+
+selected() {
+  [ -z "$ONLY" ] && return 0
+  case ",$ONLY," in *",$1,"*) return 0 ;; esac
+  return 1
+}
+
+# ── 就绪判据：真实端点 ─────────────────────────────────────────────
+# $1=unit  → 0 就绪 / 1 未就绪
+probe() {
+  case "$1" in
+    obs-backend)
+      # 只验 health:UP 会被"占着 9090 的其它 Spring 应用"骗过（它们也暴露 actuator）。
+      # 平台身份以匿名入口的 202 隔离策略为准，两条都必须成立。
+      curl -s -m 3 "http://127.0.0.1:$OBS_MGMT_PORT/actuator/health" 2>/dev/null | grep -q '"status":"UP"' || return 1
+      local c; c=$(curl -s -o /dev/null -w '%{http_code}' -m 3 \
+        -X POST "http://127.0.0.1:$OBS_PORT/api/v1/public/business-events" \
+        -H 'Content-Type: application/json' \
+        -d "{\"event_id\":\"probe-$(date +%s)\",\"event_type\":\"mbank_page_view\",\"page\":\"home\",\"session_id\":\"probe\",\"user_id\":\"probe_user\"}" 2>/dev/null)
+      [ "$c" = "202" ] ;;
+    otelcol)
+      # 采集器没有 health 路由（13133 视配置而定），用 OTLP/HTTP 端口的 TCP 可达性判定
+      [ -n "$(port_pid "$OTEL_HTTP_PORT")" ] ;;
+    spring-ai)
+      local c; c=$(curl -s -o /dev/null -w '%{http_code}' -m 3 "http://127.0.0.1:$APP_PORT/api/bank/accounts" 2>/dev/null)
+      [ "$c" != "000" ] && [ -n "$c" ] ;;
+    shared-rag)
+      netstat -ano 2>/dev/null | grep -qE ":$SHARED_RAG_PORT[[:space:]].*LISTENING" ;;
+    jiuwen)
+      # 判 jiuwen 自己是否起来：Tomcat 监听 + 有 HTTP 响应即可。
+      # 不能用 BFF 的 204 当判据 —— BFF 依赖下游平台，平台没起时它回 503，
+      # 那会把"平台故障"错报成"jiuwen 未就绪"（昨天就是这么误判的）。
+      netstat -ano 2>/dev/null | grep -qE ":$JIUWEN_PORT[[:space:]].*LISTENING" ;;
+    obs-ui|ui-spring|ui-jiuwen)
+      local c; c=$(curl -s -o /dev/null -w '%{http_code}' -m 3 "http://127.0.0.1:$(primary_port "$1")/" 2>/dev/null)
+      [ "$c" = "200" ] ;;
+    *) return 1 ;;
+  esac
+}
+
+wait_ready() { # $1=unit
+  local unit="$1" limit="$READY_TIMEOUT" i=0
+  while [ "$i" -lt "$limit" ]; do
+    if probe "$unit"; then return 0; fi
+    sleep 3; i=$((i + 3))
+  done
+  return 1
+}
+
+# ── 各单元启动命令 ─────────────────────────────────────────────────
+# 每个 startup_<unit> 只负责"把命令丢到后台并写 pid 文件"，不做就绪判断。
+startup_obs_backend() {
+  # ★ 必须在 observability/backend 里执行：在仓根跑 `mvn spring-boot:run` 拉起的是
+  #   根工程的手机银行应用，它会占住 9090/9092 并自带 /actuator/health，
+  #   于是健康探针照样 READY —— 平台其实从未启动，BFF 转发全部 404/503。
+  # 平台自身没有 logback-spring.xml；classes 里出现它，一定是根工程资源混入，必须清掉。
+  if [ -f "$OBS_BUILD_DIR/classes/logback-spring.xml" ]; then
+    rm -f "$OBS_BUILD_DIR/classes/logback-spring.xml"
+    say "已清除构建目录中混入的 logback-spring.xml（来自根工程）"
+  fi
+  ( cd "$ROOT/observability/backend" || exit 1
+    OBS_INGEST_TOKEN="$OBS_INGEST_TOKEN" \
+    OBS_BOOTSTRAP_ADMIN_USERNAME="$OBS_ADMIN_USER" \
+    OBS_BOOTSTRAP_ADMIN_PASSWORD="$OBS_ADMIN_PASS" \
+    SERVER_PORT="$OBS_PORT" MANAGEMENT_SERVER_PORT="$OBS_MGMT_PORT" \
+    SPRING_DATASOURCE_URL="jdbc:h2:file:$OBS_DB;MODE=MySQL;DATABASE_TO_LOWER=TRUE" \
+    MAVEN_OPTS="-Dfile.encoding=UTF-8" \
+    nohup mvn -o -Dobservability.build.dir="$OBS_BUILD_DIR" spring-boot:run \
+      > "$LOG_DIR/obs-backend.log" 2>&1 & echo $! > "$PID_DIR/obs-backend.pid" )
+}
+startup_otelcol() {
+  ( cd "$ROOT/observability" || exit 1
+    OBS_INGEST_TOKEN="$OBS_INGEST_TOKEN" \
+    nohup ./otelcol-contrib.exe --config otel-collector/config-demo.yaml \
+      > "$LOG_DIR/otelcol.log" 2>&1 & echo $! > "$PID_DIR/otelcol.pid" )
+}
+startup_spring_ai() {
+  ( cd "$ROOT" || exit 1
+    OBS_INGEST_TOKEN="$OBS_INGEST_TOKEN" \
+    OTEL_SERVICE_NAME="mobile-ai-bank-agent" \
+    OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:$OTEL_HTTP_PORT" \
+    OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf" \
+    OTEL_TRACES_EXPORTER="otlp" OTEL_METRICS_EXPORTER="none" OTEL_LOGS_EXPORTER="none" \
+    MAVEN_OPTS="-Dfile.encoding=UTF-8" \
+    nohup mvn -o -DskipTests -Dobservability.build.dir="$SPRING_AI_BUILD_DIR" \
+      -Dspring-boot.run.jvmArguments="-javaagent:$AGENT_JAR" spring-boot:run \
+      > "$LOG_DIR/spring-ai.log" 2>&1 & echo $! > "$PID_DIR/spring-ai.pid" )
+}
+startup_shared_rag() {
+  # 共享 RAG = 同一个手机银行应用的第二个实例，只是打开 bank.shared-rag.enabled。
+  # 它给 Jiuwen 栈提供产品知识检索入口（既往 18085），不是独立服务。
+  ( cd "$ROOT" || exit 1
+    OBS_INGEST_TOKEN="$OBS_INGEST_TOKEN" \
+    OTEL_SERVICE_NAME="mobile-ai-bank-agent-shared-rag" \
+    OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:$OTEL_HTTP_PORT" \
+    OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf" \
+    OTEL_TRACES_EXPORTER="otlp" OTEL_METRICS_EXPORTER="none" OTEL_LOGS_EXPORTER="none" \
+    MAVEN_OPTS="-Dfile.encoding=UTF-8" \
+    nohup mvn -o -DskipTests -Dobservability.build.dir="$SPRING_AI_RAG_BUILD_DIR" \
+      -Dspring-boot.run.jvmArguments="-javaagent:$AGENT_JAR" \
+      -Dspring-boot.run.arguments="--server.port=$SHARED_RAG_PORT --bank.shared-rag.enabled=true --bank.shared-rag.token=$SHARED_RAG_TOKEN" \
+      spring-boot:run > "$LOG_DIR/shared-rag.log" 2>&1 & echo $! > "$PID_DIR/shared-rag.pid" )
+}
+
+startup_jiuwen() {
+  # 坑 1：server-turn-metrics.endpoint 必须给，否则 METER_ENDPOINT_INVALID
+  ( WORKFLOW_BANK_ACCOUNT_DB="$ACCOUNT_DB" BANKING_CUSTOMER_ID="$CUSTOMER_ID" \
+    OTEL_SERVICE_NAME="mobile-bank-jiuwen-java-workflow" \
+    OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:$OTEL_HTTP_PORT" \
+    OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf" \
+    OTEL_TRACES_EXPORTER="otlp" OTEL_METRICS_EXPORTER="none" OTEL_LOGS_EXPORTER="none" \
+    nohup java -javaagent:"$AGENT_JAR" -jar "$JIUWEN_JAR" \
+      --server.port="$JIUWEN_PORT" --server.address=127.0.0.1 \
+      --workflow.bank.platform-base-url="http://127.0.0.1:$OBS_PORT" \
+      --workflow.bank.ingest-token="$OBS_INGEST_TOKEN" \
+      --workflow.bank.shared-rag-url="http://127.0.0.1:$SHARED_RAG_PORT/internal/bank/product-knowledge" \
+      --workflow.bank.shared-rag-token="$SHARED_RAG_TOKEN" \
+      --workflow.bank.owner-registered=true \
+      --workflow.bank.input-execution.observation-enabled=true \
+      --workflow.bank.server-turn-metrics.enabled=true \
+      --workflow.bank.server-turn-metrics.endpoint="http://127.0.0.1:$OTEL_HTTP_PORT/v1/metrics" \
+      --workflow.bank.data-dir="$RUN_DIR/jiuwen-data" \
+      > "$LOG_DIR/jiuwen.log" 2>&1 & echo $! > "$PID_DIR/jiuwen.pid" )
+}
+startup_obs_ui() {
+  ( cd "$ROOT/observability/frontend" || exit 1
+    OBS_UI_PORT="$OBS_UI_PORT" OBS_API_PROXY_TARGET="http://127.0.0.1:$OBS_PORT" \
+    nohup npx vite --port "$OBS_UI_PORT" --host 127.0.0.1 \
+      > "$LOG_DIR/obs-ui.log" 2>&1 & echo $! > "$PID_DIR/obs-ui.pid" )
+}
+startup_ui_spring() {
+  ( cd "$UI_DIR" || exit 1
+    VITE_BACKEND_PORT="$APP_PORT" VITE_API_PATH=/api/bank/chat \
+    nohup npx vite --port "$UI_SPRING_PORT" --host 127.0.0.1 \
+      > "$LOG_DIR/ui-spring.log" 2>&1 & echo $! > "$PID_DIR/ui-spring.pid" )
+}
+startup_ui_jiuwen() {
+  ( cd "$UI_DIR" || exit 1
+    VITE_BACKEND_PORT="$JIUWEN_PORT" VITE_API_PATH=/api/jiuwen/workflow-bank/chat \
+    nohup npx vite --port "$UI_JIUWEN_PORT" --host 127.0.0.1 \
+      > "$LOG_DIR/ui-jiuwen.log" 2>&1 & echo $! > "$PID_DIR/ui-jiuwen.pid" )
+}
+
+# ── 前置检查 ───────────────────────────────────────────────────────
+preflight() {
+  local missing=0
+  for bin in mvn java curl netstat; do
+    command -v "$bin" >/dev/null 2>&1 || { echo "缺少命令：$bin" >&2; missing=1; }
+  done
+  [ -f "$AGENT_JAR" ] || { echo "缺少 javaagent：$AGENT_JAR" >&2; missing=1; }
+  [ -d "$UI_DIR" ] || { echo "缺少手机银行前端仓：$UI_DIR（可用 UI_DIR= 覆盖）" >&2; missing=1; }
+  [ -f "${OBS_DB}.mv.db" ] || echo "提示：${OBS_DB}.mv.db 不存在，将按空库启动（引导管理员已配）"
+  [ -f "$JIUWEN_JAR" ] || echo "提示：Jiuwen jar 不存在，18090 会跳过。先跑：cd demo/mobile-bank-jiuwen-java/adapter && mvn -o -Daether.enhancedLocalRepository.trackingFilename=none -DskipTests -pl workflow-bank -am package"
+  return "$missing"
+}
+
+# ── --check ────────────────────────────────────────────────────────
+if [ "$MODE" = "check" ]; then
+  rc=0
+  printf '%-13s %-7s %-8s %-9s %s\n' UNIT PORT PID READY 地址
+  for u in "${UNITS[@]}"; do
+    p=$(primary_port "$u"); pid=$(port_pid "$p")
+    if probe "$u"; then state="READY"; else state="NOT_READY"; [ -n "$pid" ] || rc=1; fi
+    [ "$state" = "READY" ] || rc=1
+    printf '%-13s %-7s %-8s %-9s http://127.0.0.1:%s\n' "$u" "$p" "${pid:--}" "$state" "$p"
+  done
+  echo
+  # 匿名入口探针必须发**合法且无 system_key** 的 body：缺字段会先撞参数校验返回 400，
+  # 那样测到的是"参数错"而不是"隔离策略"，等于什么都没验。
+  anon_body="{\"event_id\":\"ready-probe-$(date +%s)\",\"event_type\":\"mbank_page_view\",\"page\":\"home\",\"session_id\":\"ready-probe\",\"user_id\":\"probe_user\"}"
+  anon_code=$(curl -s -o /dev/null -w '%{http_code}' -m 3 \
+    -X POST "http://127.0.0.1:$OBS_PORT/api/v1/public/business-events" \
+    -H 'Content-Type: application/json' -d "$anon_body" 2>/dev/null)
+  printf '平台匿名入口 /api/v1/public/business-events -> %s（期望 202 隔离）' "$anon_code"
+  if [ "$anon_code" = "202" ]; then echo " ✅"; else echo " ❌ 隔离策略可能被改动"; rc=1; fi
+  exit "$rc"
+fi
+
+# ── 启动 / dry-run ─────────────────────────────────────────────────
+preflight || { echo "前置检查未通过，终止。" >&2; exit 1; }
+
+say "全栈启动（MODE=$MODE，日志 $LOG_DIR）"
+failed=()
+for u in "${UNITS[@]}"; do
+  selected "$u" || continue
+  p=$(primary_port "$u"); pid=$(port_pid "$p")
+  if [ -n "$pid" ]; then
+    say "$u：端口 $p 已被 PID $pid 占用，跳过（不 kill）"
+    continue
+  fi
+  if [ "$MODE" = "dryrun" ]; then
+    say "$u：将启动（端口 $p）"
+    continue
+  fi
+  say "$u：启动中（端口 $p）…"
+  "startup_${u//-/_}"
+  if wait_ready "$u"; then
+    # ★ pid 文件必须写**真正监听端口的进程**：mvn spring-boot:run 会 fork 子 java，
+    #   `$!` 只拿到 mvn 包装进程，记错了 stop-all.sh 的 live==rec 校验就永远不成立，
+    #   表现是"能起不能停"。此处在就绪后用端口占用者覆盖。
+    real_pid=$(port_pid "$p")
+    [ -n "$real_pid" ] && echo "$real_pid" > "$PID_DIR/$u.pid"
+    say "$u：READY（PID ${real_pid:-未知}）"
+  else
+    say "$u：${READY_TIMEOUT}s 内未就绪，看 $LOG_DIR/$u.log"
+    failed+=("$u")
+  fi
+done
+
+echo
+if [ "$MODE" = "dryrun" ]; then
+  say "干跑结束：以上为将启动的单元，本次未启动任何进程。"
+  exit 0
+fi
+if [ ${#failed[@]} -eq 0 ]; then
+  say "全部就绪。入口：观测 http://127.0.0.1:$OBS_UI_PORT  手机银行 http://127.0.0.1:$UI_SPRING_PORT / http://127.0.0.1:$UI_JIUWEN_PORT"
+  exit 0
+fi
+say "未就绪：${failed[*]}"
+exit 1

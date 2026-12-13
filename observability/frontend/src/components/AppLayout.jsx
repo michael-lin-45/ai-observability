@@ -40,6 +40,17 @@ export const TIME_OPTIONS = [
   { value: '24h', label: '最近24小时' },
 ];
 
+/** AI 洞察：实时诊断（30m~24h，5m 步长）+ 周期复盘（7d 1h / 30d·90d 1d）。 */
+export const INSIGHT_TIME_OPTIONS = [
+  { value: '30m', label: '最近30分钟' },
+  { value: '1h', label: '最近1小时' },
+  { value: '6h', label: '最近6小时' },
+  { value: '24h', label: '最近24小时' },
+  { value: '7d', label: '最近7天' },
+  { value: '30d', label: '最近30天' },
+  { value: '90d', label: '最近90天' },
+];
+
 /** 总览大屏和指标全景。时长与会话、链路筛选项对齐，并保留 30 分钟。 */
 export const METRIC_TIME_OPTIONS = [
   { value: '30m', label: '最近30分钟' },
@@ -286,10 +297,12 @@ function AppLayout() {
                 aria-label={phrase('时间范围')}
                 value={metricHeader
                   ? metricDisplayRange(state, demoMetricHeader)
-                  : (TIME_OPTIONS.some(option => option.value === state.timeRange) ? state.timeRange : '24h')}
+                  : ((insightHeader ? INSIGHT_TIME_OPTIONS : TIME_OPTIONS).some(option => option.value === state.timeRange)
+                    ? state.timeRange
+                    : '24h')}
                 onChange={handleTimeChange}
                 labelRender={demoMetricHeader ? renderTimeRangeLabel : undefined}
-                options={(metricHeader ? METRIC_TIME_OPTIONS : TIME_OPTIONS).map(option => ({
+                options={(metricHeader ? METRIC_TIME_OPTIONS : insightHeader ? INSIGHT_TIME_OPTIONS : TIME_OPTIONS).map(option => ({
                   ...option,
                   label: phrase(demoMetricHeader && option.value === DEMO_METRIC_RANGE
                     ? '最近7天（DEMO）'

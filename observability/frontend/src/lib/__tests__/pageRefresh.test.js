@@ -10,8 +10,8 @@ describe('refreshIntervalForPath', () => {
     expect(refreshIntervalForPath('/alerts')).toBe(30_000);
   });
 
-  test('maps heavy aggregation pages to 60s', () => {
-    expect(refreshIntervalForPath('/insight')).toBe(60_000);
+  test('maps heavy aggregation pages appropriately and disables auto-refresh on /insight', () => {
+    expect(refreshIntervalForPath('/insight')).toBe(0);
     expect(refreshIntervalForPath('/catalog')).toBe(60_000);
   });
 

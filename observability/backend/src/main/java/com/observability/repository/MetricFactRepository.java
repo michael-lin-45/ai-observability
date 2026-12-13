@@ -30,4 +30,9 @@ public interface MetricFactRepository extends JpaRepository<MetricFact, Long> {
      */
     List<MetricFact> findByMetricIdAndWindowEndBetweenOrderByWindowEndAsc(
             String metricId, Instant from, Instant to);
+
+    /**
+     * Internal closed-day rollup batch read only; never exposed to governed query APIs.
+     */
+    List<MetricFact> findByWindowEndBetweenOrderByWindowEndAsc(Instant from, Instant to);
 }

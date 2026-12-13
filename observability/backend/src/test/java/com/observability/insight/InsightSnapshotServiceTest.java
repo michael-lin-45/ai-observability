@@ -315,18 +315,22 @@ class InsightSnapshotServiceTest {
 
     @Test
     void unsupportedWindowIsRejectedInsteadOfSilentlyFallingBackToTwentyFourHours() {
-        assertThat(InsightWindow.supportedRanges()).containsExactly("30m", "1h", "6h", "24h");
+        assertThat(InsightWindow.supportedRanges()).containsExactly("30m", "1h", "6h", "24h", "7d", "30d", "90d");
+        assertThat(InsightWindow.of("7d", NOW).step()).isEqualTo("1h");
+        assertThat(InsightWindow.of("7d", NOW).mode()).isEqualTo(InsightWindow.MODE_REVIEW);
+        assertThat(InsightWindow.of("30d", NOW).step()).isEqualTo("1d");
+        assertThat(InsightWindow.of("90d", NOW).step()).isEqualTo("1d");
 
-        List<String> rejected = new ArrayList<>();
-        for (String range : List.of("7d", "30d", "", "1H")) {
+        List<String> accepted = new ArrayList<>();
+        for (String range : List.of("14d", "120d", "", "1H")) {
             try {
                 service.build(range, NOW, SCOPE);
-                rejected.add(range);
+                accepted.add(range);
             } catch (IllegalArgumentException expected) {
                 // 期望被显式拒绝
             }
         }
-        assertThat(rejected).isEmpty();
+        assertThat(accepted).isEmpty();
     }
 
     // ─────────────────────────────────────────────── P2-1：仅历史参考 / 数据待办分区

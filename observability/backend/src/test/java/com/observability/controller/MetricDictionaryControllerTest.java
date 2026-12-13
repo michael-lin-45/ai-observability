@@ -1,6 +1,7 @@
 package com.observability.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.observability.dto.MetricDictionaryDtos.RevisionRequest;
 import com.observability.metrics.catalog.CatalogRevisionConflictException;
 import com.observability.metrics.catalog.MetricCatalogDocument;
 import com.observability.metrics.catalog.MetricCatalogStore;
@@ -8,7 +9,14 @@ import com.observability.metrics.catalog.MetricDictionaryService;
 import com.observability.metrics.catalog.MetricDictionaryWorkbookService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -16,11 +24,15 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -96,6 +108,67 @@ class MetricDictionaryControllerTest {
                         .content(new ObjectMapper().writeValueAsBytes(Map.of("revision", 3))))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CATALOG_REVISION_CONFLICT"));
+    }
+
+    @Test
+    void syncBaselineUpdatesDraftAndMapsRevisionConflicts() throws Exception {
+        MetricCatalogStore.VersionSnapshot synced = new MetricCatalogStore.VersionSnapshot(
+                2L, "2026-10-31.1-draft", "DRAFT", "BASELINE_SYNC",
+                "c".repeat(64), "d".repeat(64), 1L, 95, 4L, Instant.EPOCH, null, null);
+        when(dictionary.syncDraftToBaseline(3L)).thenReturn(synced);
+
+        mvc.perform(post("/api/v1/metric-dictionary/sync-baseline")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(new ObjectMapper().writeValueAsBytes(Map.of("revision", 3))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.sourceType").value("BASELINE_SYNC"))
+                .andExpect(jsonPath("$.data.revision").value(4));
+        verify(dictionary).syncDraftToBaseline(3L);
+
+        when(dictionary.syncDraftToBaseline(5L)).thenThrow(new CatalogRevisionConflictException(5L, 6L));
+        mvc.perform(post("/api/v1/metric-dictionary/sync-baseline")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(new ObjectMapper().writeValueAsBytes(Map.of("revision", 5))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CATALOG_REVISION_CONFLICT"));
+    }
+
+    @Test
+    void syncBaselineRequiresMetricDictionaryWriteAuthority() throws Exception {
+        PreAuthorize annotation = MetricDictionaryController.class
+                .getMethod("syncBaseline", RevisionRequest.class)
+                .getAnnotation(PreAuthorize.class);
+        assertThat(annotation).isNotNull();
+        assertThat(annotation.value()).isEqualTo("hasAuthority('OBS_METRIC_DICT_WRITE')");
+
+        when(dictionary.syncDraftToBaseline(3L)).thenReturn(
+                version(2L, "2026-10-31.1-draft", "DRAFT", 4L));
+        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+            context.register(SecuredControllerConfig.class);
+            context.registerBean(MetricDictionaryController.class,
+                    () -> new MetricDictionaryController(dictionary, workbooks, store));
+            context.refresh();
+
+            MetricDictionaryController secured = context.getBean(MetricDictionaryController.class);
+            SecurityContextHolder.getContext().setAuthentication(
+                    new TestingAuthenticationToken("reader", "n/a", "OBS_METRIC_DICT_READ"));
+            assertThatThrownBy(() -> secured.syncBaseline(new RevisionRequest(3L)))
+                    .isInstanceOf(AccessDeniedException.class);
+            verify(dictionary, never()).syncDraftToBaseline(anyLong());
+
+            SecurityContextHolder.getContext().setAuthentication(
+                    new TestingAuthenticationToken("writer", "n/a", "OBS_METRIC_DICT_WRITE"));
+            assertThat(secured.syncBaseline(new RevisionRequest(3L))).isNotNull();
+            verify(dictionary).syncDraftToBaseline(3L);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Configuration
+    @EnableMethodSecurity
+    static class SecuredControllerConfig {
     }
 
     private static MetricCatalogStore.VersionSnapshot version(

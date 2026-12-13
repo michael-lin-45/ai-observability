@@ -361,3 +361,23 @@ test('业务查询403刷新me并清空已撤销范围，但不伪装为退出登
     client.defaults.adapter = oldAdapter;
   }
 });
+
+test('计入汇总列表（rollupSystemKeys）变化时递增 generation；若原选中系统被移出汇总则回到 all', async () => {
+  api.me
+    .mockResolvedValueOnce({ ...ALICE, rollupSystemKeys: ['mbank-demo', 'crm'] })
+    .mockResolvedValueOnce({ ...ALICE, rollupSystemKeys: ['mbank-demo'] });
+
+  renderScopeChain();
+  expect(await screen.findByTestId('mode')).toHaveTextContent('all');
+  expect(generation()).toBe(1);
+
+  fireEvent.click(screen.getByText('select-crm'));
+  expect(mode()).toBe('single');
+  expect(selected()).toBe('crm');
+  expect(generation()).toBe(2);
+
+  fireEvent.click(screen.getByText('refresh-scope'));
+  await waitFor(() => expect(mode()).toBe('all'));
+  expect(selected()).toBe('');
+  expect(generation()).toBe(3);
+});

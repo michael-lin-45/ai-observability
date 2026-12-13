@@ -50,7 +50,7 @@ public final class MetricCatalogGenerator {
     /** Bump together with the workbook whenever a new SLO round seeds more threshold pairs. */
     private static final int SLO_SEEDED_METRIC_COUNT = 15;
     private static final String SCHEMA_VERSION = "2.0";
-    private static final String CATALOG_VERSION = "2026-12-03.1";
+    private static final String CATALOG_VERSION = "2026-12-12.1";
     private static final String INSTRUMENT_DESCRIPTION_HEADER = "物理Instrument描述";
 
     private static final List<String> DIMENSION_SHEETS = List.of(

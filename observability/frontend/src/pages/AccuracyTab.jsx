@@ -4,10 +4,7 @@ import Button from 'antd/es/button';
 import Spin from 'antd/es/spin';
 import { useInsightSnapshot } from '../context/InsightSnapshotContext';
 import { InsightIntentEvidence } from '../components/InsightEvidencePanels';
-import { InsightTrend } from '../components/InsightDataPanels';
-import { observationRow } from '../services/insightObservations';
 import useInsightTabSlice from '../hooks/useInsightTabSlice';
-import { resolveInsightTabWindow } from '../services/insightAdapters';
 import useInsightCatalogRows from '../hooks/useInsightCatalogRows';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
 import InsightSliceReadiness from '../components/InsightSliceReadiness';
@@ -46,19 +43,18 @@ import { phrase } from '../i18n/phrases';
  * ★ QLT-027（拒答率）与 BUS-003（转兜底率）**刻意不进本页**：设计 §5.1 把它们划归
  *   诊断 / 业务质量线索。把它们摆进准确率页会让读者以为「拒答率低 = 答得准」。
  */
-function AccuracyTab({ routeAgent, onRouteAgentChange } = {}) {
+function AccuracyTab({ active = true, routeAgent, onRouteAgentChange } = {}) {
   useI18n();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const snapshot = useInsightSnapshot();
   const { pending, slice, error, windowMismatch, metrics, reload } = useInsightTabSlice('accuracy');
-  const trendWindow = resolveInsightTabWindow(slice, snapshot);
 
   /** ★ 两套一起刷（I-34）：同窗内只刷共享快照不会让本 Hook 重取切片。 */
   const refreshAll = useCallback(
     () => Promise.allSettled([snapshot.reload(), reload()]),
     [snapshot, reload]
   );
-  useGlobalRefresh(refreshAll);
+  useGlobalRefresh(refreshAll, { enabled: active });
 
   /**
    * ★ 真实评测准确率的三个指标 **没有判定规则**，因此不在 accuracy 切片里 ——
@@ -107,11 +103,8 @@ function AccuracyTab({ routeAgent, onRouteAgentChange } = {}) {
     [metrics]
   );
 
-  const displayKpis = kpis.map((kpi) => ({
-    ...kpi, row: kpi.metricId.startsWith('QLT-02')
-      ? observationRow(kpi.row, kpi.metricId, slice?.observations, snapshot.appliedSystems, kpi.metricId === 'QLT-023' ? '%' : undefined)
-      : kpi.row,
-  }));
+  // QLT-021/022/023 归入用户满意度页后，本页不再从观测里回填反馈类代理值。
+  const displayKpis = kpis.map((kpi) => ({ ...kpi, row: kpi.row }));
   const feedbackRows = diagnostics ? ruleMetrics : displayKpis.map(({label, row}) => row && ({ ...row, displayName: label })).filter(Boolean);
   const visibleFeedbackRows = diagnostics ? feedbackRows : feedbackRows.filter(row => row.hasValue);
   const visibleKpis = diagnostics ? displayKpis : displayKpis.filter(kpi => kpi.row?.hasValue);
@@ -239,25 +232,19 @@ function AccuracyTab({ routeAgent, onRouteAgentChange } = {}) {
             <InsightIntentEvidence rows={slice.observations?.routes} agentRows={slice.observations?.agentRoutes}
               routeAgent={routeAgent} onRouteAgentChange={onRouteAgentChange} />
           )}
-          <div className="ix-report-grid">
-            <InsightTrend title="检索空结果占比" testId="insight-quality-trend"
-              window={trendWindow} observations={slice?.observations?.trend} unit="%" labels={{ 'QLT-011': '检索空结果占比' }} />
-            <InsightTrend title="回答评价覆盖率" testId="insight-feedback-trend"
-              window={trendWindow} observations={slice?.observations?.trend} unit="%" labels={{ 'QLT-023': '回答评价覆盖率' }} />
-          </div>
           {(diagnostics || visibleKpis.length > 0 || visibleFeedbackRows.length > 0) &&
-            <Panel title={diagnostics ? "代理信号（检索命中与用户反馈 · 不是准确率）" : "检索与反馈"}>
+            <Panel title={diagnostics ? "代理信号（路由置信度与拒答 · 不是准确率）" : "路由置信与拒答"}>
             <div className="ix-stack ix-stack--tight">
               {allStale && !error && <Alert
                 data-testid="accuracy-stale-banner"
                 type="warning"
                 showIcon
-                message={phrase('检索与反馈指标仅有历史观测')}
+                message={phrase('路由与拒答指标仅有历史观测')}
               />}
               {/* 合规声明由「11px 小字 + 浅黄底整块」改为 `.ix-banner`：同一套警示样式，
                   与其它区块的浅黄声明不再各写各的底色/边框/圆角。 */}
               {diagnostics && <p data-testid="accuracy-proxy-caveat" className="ix-chart-note">
-                {phrase('下列指标是质量的侧面证据，不是准确率。覆盖率不足时不能反推整体满意度或正确率。拒答率与转兜底率归入诊断与业务质量线索。')}
+                {phrase('下列指标是质量的侧面证据，不是准确率。置信度不足时不能反推整体正确率；检索空结果归外部调用页，点赞/点踩归用户满意度页。')}
               </p>}
               {visibleKpis.length > 0 && <div data-testid="accuracy-proxy-kpis" className="ix-kpis">
                 {visibleKpis.map((kpi) => (
@@ -311,10 +298,8 @@ function AccuracyTab({ routeAgent, onRouteAgentChange } = {}) {
 
 /** §5.1 划给本页的代理信号指标。`kindLabel` 是量纲标签：占比与计数不可相加。 */
 const PROXY_SPECS = [
-  { metricId: 'QLT-011', label: '检索空结果占比', kindLabel: '占比', bg: '#f9f0ff' },
-  { metricId: 'QLT-021', label: '答案点赞数', kindLabel: '计数', bg: '#f6ffed' },
-  { metricId: 'QLT-022', label: '答案点踩数', kindLabel: '计数', bg: '#fff2f0' },
-  { metricId: 'QLT-023', label: '有评价回答覆盖率', kindLabel: '占比', bg: '#f0f5ff' },
+  { metricId: 'QLT-024', label: '低置信度路由占比', kindLabel: '占比', bg: '#f9f0ff' },
+  { metricId: 'QLT-027', label: '拒答/兜底占比', kindLabel: '占比', bg: '#fff2f0' },
 ];
 
 const PROXY_COLUMN = {
@@ -325,11 +310,10 @@ const PROXY_COLUMN = {
   ),
 };
 
+// 检索空结果（QLT-011）只留在外部调用页；回答反馈（QLT-021/022/023）只留在用户满意度页。
 const PROXY_LABEL = {
-  'QLT-011': '检索 · 无结果占比',
-  'QLT-021': '反馈 · 点赞',
-  'QLT-022': '反馈 · 点踩',
-  'QLT-023': '反馈 · 覆盖率',
+  'QLT-024': '路由 · 低置信度',
+  'QLT-027': '拒答 · 兜底',
 };
 
 /**

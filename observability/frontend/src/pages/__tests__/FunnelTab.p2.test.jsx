@@ -230,9 +230,9 @@ test.each([
 });
 
 test.each([
-  [{ impressions: 0, clicks: 0, started: 0, accepted: 0 }, '所选时段记录到 0 次可关联的理财产品曝光。'],
-  [undefined, '暂未取得理财购买数据。'],
-])('理财购买区分零次曝光与未取得数据 %o', async (wealthPurchase, expectedMessage) => {
+  [{ impressions: 0, clicks: 0, succeeded: 0 }, '所选时段记录到 0 次可关联的产品曝光。'],
+  [undefined, '暂未取得产品购买数据。'],
+])('产品购买漏斗区分零次曝光与未取得数据 %o', async (wealthPurchase, expectedMessage) => {
   renderFunnel(SNAP_ID, coverageWithBus020(), { wealthPurchase });
   await waitSettled('funnel-tab');
   const purchase = within(screen.getByTestId('insight-wealth-purchase'));
@@ -240,45 +240,57 @@ test.each([
   expect(purchase.queryByTestId('insight-purchase-funnel-chart')).not.toBeInTheDocument();
 });
 
-test('理财购买单独显示可信阶段、转化率和实际成交来源状态', async () => {
+test('产品购买漏斗只呈现三步、模拟受理标注与轮次去重说明', async () => {
   setObsDisplayOptions({ showInsightDiagnostics: false });
   renderFunnel(SNAP_ID, coverageWithBus020(), {
-    wealthPurchase: { impressions: 4, clicks: 2, started: 2, accepted: 1 },
+    // 一轮推荐 3 个产品、买成 1 个 => 1/1/1 的轮次口径；这里用 4/2/1 校验三步呈现。
+    wealthPurchase: { impressions: 4, clicks: 2, succeeded: 1 },
   });
   await waitSettled('funnel-tab');
   const purchase = within(screen.getByTestId('insight-wealth-purchase'));
-  const purchaseDetails = within(purchase.getByRole('table', { name: '理财购买明细' }));
-  expect(purchaseDetails.getByRole('row', { name: /点击购买.*2.*50%.*搜索结果卡片点击率/ })).toBeInTheDocument();
-  expect(purchaseDetails.getByRole('row', { name: /模拟订单受理.*1.*50%/ })).toBeInTheDocument();
+
+  expect(purchase.getByText('产品购买漏斗')).toBeInTheDocument();
+  const details = within(purchase.getByRole('table', { name: '产品购买明细' }));
+  expect(details.getByRole('row', { name: /产品曝光.*4/ })).toBeInTheDocument();
+  expect(details.getByRole('row', { name: /点击购买.*2.*50%/ })).toBeInTheDocument();
+  expect(details.getByRole('row', { name: /购买成功.*1.*50%/ })).toBeInTheDocument();
+
+  // 旧口径的两组重复台阶与「等待交易系统回传」不得再出现。
+  expect(purchase.queryByText('进入购买流程')).not.toBeInTheDocument();
+  expect(purchase.queryByText('实际成交')).not.toBeInTheDocument();
+  expect(purchase.queryByText(/等待交易系统回传/)).not.toBeInTheDocument();
+  expect(purchase.getByTestId('insight-product-purchase-demo')).toHaveTextContent('Demo 环境：当前为模拟受理');
+
   expect(purchase.getByTestId('insight-stage-drop-chart')).toHaveAccessibleName(
-    '未进入下一阶段 · 理财产品曝光 → 点击购买，50%（2/4） · 点击购买 → 进入购买流程，0%（0/2） · 进入购买流程 → 模拟订单受理，50%（1/2）');
+    '分步流失率（相对前一漏斗步骤） · 产品曝光 → 点击购买，50%（2/4） · 点击购买 → 购买成功，50%（1/2）');
+  expect(purchase.getByTestId('insight-stage-drop-period')).toHaveTextContent('所选时段内');
+
   const purchaseOption = mocks.captureChartOption.mock.calls.map(([option]) => option)
-    .find(option => option.baseOption?.series[0].data[0].name === '理财产品曝光');
+    .find(option => option.baseOption?.series[0].data[0].name === '产品曝光');
+  // 同页还有一个会话漏斗的流失率图，按阶段名挑出产品购买漏斗自己那张。
   const dropOption = mocks.captureChartOption.mock.calls.map(([option]) => option)
-    .find(option => option.baseOption?.series[0].name === '未进入下一阶段');
-  expect(dropOption.baseOption.xAxis.data).toEqual(['点击购买', '进入购买流程', '模拟订单受理']);
+    .filter(option => (option.baseOption?.xAxis?.data || []).includes('购买成功')).at(-1);
+  expect(dropOption.baseOption.series[0].name).toBe('分步流失率（相对前一漏斗步骤）');
+  expect(dropOption.baseOption.xAxis.data).toEqual(['点击购买', '购买成功']);
   expect(dropOption.baseOption.tooltip.formatter([{ dataIndex: 0 }]))
-    .toBe('理财产品曝光 → 点击购买\n未进入下一阶段 50%（2/4）');
-  expect(dropOption.baseOption.tooltip.formatter([{ dataIndex: 1 }]))
-    .toBe('点击购买 → 进入购买流程\n未进入下一阶段 0%（0/2）');
-  expect(dropOption.media[0].option.xAxis.axisLabel).toMatchObject({ hideOverlap: false, overflow: 'break' });
-  const firstStage = { value: 50, dataIndex: 0 };
-  expect(dropOption.baseOption.series[0].label.formatter(firstStage)).toBe('50%\n2/4');
-  expect(dropOption.media.find(item => item.query?.maxWidth === 260).option.series[0].label.formatter(firstStage))
-    .toBe('50%');
-  expect(dropOption.media.at(-1).option.series[0].label.formatter(firstStage)).toBe('50%\n2/4');
+    .toBe('产品曝光 → 点击购买\n分步流失率（相对前一漏斗步骤） 50%（2/4）');
+  // 峰值 50% => ceil(50 * 1.3) = 65：坐标轴跟着数据走，不再锁死 100%。
+  expect(dropOption.baseOption.yAxis.max).toBe(65);
+
   const purchaseChart = purchaseOption.baseOption.series[0];
-  expect(purchaseChart.label.formatter(purchaseChart.data[0])).toBe('理财产品曝光 · 4');
+  expect(purchaseChart.label.formatter(purchaseChart.data[0])).toBe('产品曝光 · 4');
   expect(purchaseChart.data.at(-2).value).toBe(1);
-  expect(purchaseChart.data.at(-1)).toMatchObject({
-    value: 1, itemStyle: { height: 0, opacity: 0 }, tooltip: { show: false },
+});
+
+test('分步流失率柱状图 Y 轴按峰值自适应', async () => {
+  renderFunnel(SNAP_ID, coverageWithBus020(), {
+    wealthPurchase: { impressions: 9, clicks: 8, succeeded: 7 },
   });
-  expect(purchaseDetails.getByRole('row', { name: /实际成交.*等待交易系统回传/ })).toBeInTheDocument();
-  const chart = purchase.getByTestId('insight-purchase-funnel-chart');
-  expect(within(chart.closest('section')).getByText('等待交易系统回传')).toBeInTheDocument();
-  expect(purchaseOption.media[0].option.series[0].label.show).toBe(false);
-  expect(within(chart).getByRole('button', { name: '进入购买流程 2' })).toHaveAttribute('aria-pressed', 'false');
-  expect(purchase.queryByText(/BUS-020/)).not.toBeInTheDocument();
+  await waitSettled('funnel-tab');
+  const dropOption = mocks.captureChartOption.mock.calls.map(([option]) => option)
+    .filter(option => (option.baseOption?.xAxis?.data || []).includes('购买成功')).at(-1);
+  // 峰值 12.5% => ceil(12.5 * 1.3) = 17，但下限 20。
+  expect(dropOption.baseOption.yAxis.max).toBe(20);
 });
 
 test('英文漏斗把数字放在可截断的阶段名称前面', async () => {
@@ -286,16 +298,15 @@ test('英文漏斗把数字放在可截断的阶段名称前面', async () => {
   setActiveLocale('en-US');
   try {
     renderFunnel(SNAP_ID, coverageWithBus020(), {
-      wealthPurchase: { impressions: 3600, clicks: 2400, started: 1600, accepted: 1056 },
+      wealthPurchase: { impressions: 3600, clicks: 2400, succeeded: 1056 },
     });
     await waitSettled('funnel-tab');
 
     const option = mocks.captureChartOption.mock.calls.map(([entry]) => entry)
-      .find(entry => entry.baseOption?.series[0].data[0].name === 'Wealth product impressions');
+      .find(entry => entry.baseOption?.series[0].data[0].name === 'Product impressions');
     const { data, label } = option.baseOption.series[0];
-    expect(data.slice(0, 4).map(label.formatter)).toEqual([
-      '3,600 · Wealth product impressions', '2,400 · Purchase clicks',
-      '1,600 · Purchase starts', '1,056 · Demo orders accepted',
+    expect(data.slice(0, 3).map(label.formatter)).toEqual([
+      '3,600 · Product impressions', '2,400 · Purchase clicks', '1,056 · Purchase success',
     ]);
   } finally {
     setActiveLocale(previousLocale);
@@ -393,7 +404,7 @@ test.each([false, true])('历史提示只跟随环节指标表，独立的会话
   mocks.fetchInsightSnapshot.mockResolvedValue(overview);
   mocks.fetchInsightTab.mockResolvedValue({ ...slicePayload('funnel', rows), observations: {
     cohort: [{ system: 'bank', entered: 12, withTurn: 10, withResponse: 9, completed: 8 }],
-    wealthPurchase: { impressions: 11, clicks: 8, started: 5, accepted: 2 },
+    wealthPurchase: { impressions: 11, clicks: 8, succeeded: 5 },
   } });
 
   render(

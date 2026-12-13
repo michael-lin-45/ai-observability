@@ -19,6 +19,7 @@ import com.observability.metrics.MetricQuery;
 import com.observability.metrics.MetricQueryPort;
 import com.observability.metrics.SdkRootCohortQuery;
 import com.observability.metrics.NativeRunCohortQuery;
+import com.observability.metrics.SettledTurnCohortQuery;
 import com.observability.metrics.MetricQueryResult;
 import com.observability.metrics.MetricThresholdEvaluator;
 import com.observability.metrics.RecordingRuleDerivedQuery;
@@ -88,7 +89,10 @@ public class MetricsQueryService {
     private MetricQueryPort sqlMetricQueryPort;
     @Autowired(required = false)
     private SdkRootCohortQuery sdkRootCohortQuery;
-    // The native APP systems wait when their producer roster is missing or incomplete.
+    // Persisted settled-turn facts are the current source for RUN-016 / AGT-002.
+    @Autowired(required = false)
+    private SettledTurnCohortQuery settledTurnCohortQuery;
+    // Legacy reverse pull; only answers for systems whose roster reader is still configured.
     @Autowired(required = false)
     private NativeRunCohortQuery nativeRunCohortQuery;
     private MetricQueryPort businessEventFunnelQueryPort;
@@ -239,7 +243,7 @@ public class MetricsQueryService {
         if (catalogState != null) {
             return catalogState;
         }
-        if ((usesSdkRootCohort(query) || usesNativeRunCohort(query))
+        if ((usesSettledTurnCohort(query) || usesSdkRootCohort(query) || usesNativeRunCohort(query))
                 && query.systemKey() == null && query.readableSystemKeys().size() > 1) {
             return com.observability.metrics.ScopedMetricQueryResults.queryEachSystem(query,
                     scoped -> queryGoverned(scoped, derivationStack, queryWindow)).withSource("scoped-derived");
@@ -282,7 +286,8 @@ public class MetricsQueryService {
         // percentage such as the former 133.33% AGT-002 value.
         // Demo week reads go directly to their ordinary source without writing long-range cache entries.
         if (queryWindow == QueryWindow.DEMO_7D
-                || usesSdkRootCohort(query) || usesNativeRunCohort(query) || "RUN-005".equals(query.metricId())
+                || usesSettledTurnCohort(query) || usesSdkRootCohort(query)
+                || usesNativeRunCohort(query) || "RUN-005".equals(query.metricId())
                 // V1 range evidence bypasses historical cache payloads until cache compatibility
                 // is separately verified. Keep authorization and the configured source route.
                 || isAuthoritativeProjectionMetric(query)
@@ -306,11 +311,18 @@ public class MetricsQueryService {
                 && query.readableSystemKeys().contains(sdkRootCohortQuery.systemKey());
     }
 
+    private boolean usesSettledTurnCohort(MetricQuery query) {
+        return settledTurnCohortQuery != null && settledTurnCohortQuery.covers(query);
+    }
+
     private boolean usesNativeRunCohort(MetricQuery query) {
         return nativeRunCohortQuery != null && nativeRunCohortQuery.covers(query);
     }
 
     private MetricQueryResult queryGovernedUncached(MetricQuery query, Set<String> derivationStack, QueryWindow queryWindow) {
+        if (usesSettledTurnCohort(query)) {
+            return settledTurnCohortQuery.query(query);
+        }
         if (usesSdkRootCohort(query)) {
             return sdkRootCohortQuery.query(query);
         }
@@ -318,7 +330,9 @@ public class MetricsQueryService {
             return nativeRunCohortQuery.query(query);
         }
         if ("RUN-016".equals(query.metricId())) {
-            return MetricQueryResult.waitingSource(query, "native-run-cohort-v1");
+            // The settled-turn facts live in the platform database, so an empty window is NO_DATA,
+            // never "waiting for a bank process to expose its memory".
+            return MetricQueryResult.noData(query, "settled-turn-push-v1");
         }
         // The business/feedback projections are authoritative for their stable
         // IDs.  Even NO_DATA is meaningful here (there is no valid fact yet);
@@ -335,7 +349,7 @@ public class MetricsQueryService {
             var derived = derivedRecordingFallback(query, null, derivationStack, queryWindow);
             return derived != null ? derived : MetricQueryResult.noData(query, "sql-private-raw");
         }
-        if ("sql".equalsIgnoreCase(governedQuerySource)) {
+        if ("sql".equalsIgnoreCase(governedQuerySource) || !"5m".equals(query.window())) {
             MetricQueryResult projected = queryProjectionPorts(query);
             if (projected != null) {
                 return projected;

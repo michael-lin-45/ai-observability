@@ -44,14 +44,14 @@ import { formatBeijingTime } from '../utils/time';
  *   ③ 按模型切片：只收**当前确有 `model` 标签**的行，并点明切片值不是总量；
  *   ④ 缺合同的项（按意图拆解 / 人民币成本）显式等待态，不画替代图。
  */
-function TokenCostTab() {
+function TokenCostTab({ active = true } = {}) {
   useI18n();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const snapshot = useInsightSnapshot();
   const { pending, slice, error, windowMismatch, metrics, sliceMetrics, reload } = useInsightTabSlice('token');
   const tokenWindow = resolveInsightTabWindow(slice, snapshot);
   const performance = useInsightPerformance(
-    !pending && !error && (!tokenWindow?.range || tokenWindow.range === snapshot.range) ? tokenWindow : null,
+    Boolean(slice) && !error && (!tokenWindow?.range || tokenWindow.range === snapshot.range) ? tokenWindow : null,
     'llm', snapshot.readVersion,
   );
   const metricUsageByIntent = slice?.observations?.byIntent ?? [];
@@ -68,7 +68,7 @@ function TokenCostTab() {
     () => Promise.allSettled([snapshot.reload(), reload()]),
     [snapshot, reload]
   );
-  useGlobalRefresh(refreshAll);
+  useGlobalRefresh(refreshAll, { enabled: active });
 
   /** 受治理判据：**有 `ruleId`** 才算进分母（`SCANNED_UNDEFINED` 是缺口，不是已治理，I-39）。 */
   const ruleMetrics = useMemo(() => metrics.filter((row) => !!row.ruleId), [metrics]);
@@ -292,7 +292,10 @@ function TokenCostTab() {
             message={phrase('Token 采样指标已过期，仅作历史参考')}
             description={diagnostics ? phrase('下列采样数字不是当前时刻的用量。') : undefined}
           />}
-          {/* ── ② KPI（逐项标量纲，不拼同一分母） ── */}
+          {/* ── ② 受治理采样明细：最近 5 分钟桶，默认收拢 ──
+              首屏主视图是「所选时段模型累计用量」，不再让 4 组不同口径的数字同时争夺注意力。 */}
+          <details className="ix-business-details" data-testid="token-sampling-details">
+            <summary>{phrase('受治理采样明细 · 最近 5 分钟桶')}</summary>
           <div data-testid="token-kpis" className="ix-kpis ix-kpis--sampling">
             {kpis.map((kpi) => (
               <InsightSliceKpiCard
@@ -306,6 +309,7 @@ function TokenCostTab() {
               />
             ))}
           </div>
+          </details>
 
           {/* ── ③ 按模型切片 ── */}
           {/* ★ 卡头只留名字；「仅列出当前确有 model 标签的行」是这张表的**取值域声明**，
@@ -329,7 +333,9 @@ function TokenCostTab() {
               </div>}
               {(!diagnostics || performance.rows.some(row => row.inputTokens != null || row.outputTokens != null)) &&
                 <InsightPerformanceTable response={performance} dimension="llm" tokenOnly />}
-              {diagnostics && (modelMatrix.length === 0 ? (
+              {diagnostics && <details className="ix-business-details" data-testid="token-sampling-model">
+                <summary>{phrase('受治理采样明细 · 最近 5 分钟桶 · 按模型切片')}</summary>
+              {(modelMatrix.length === 0 ? (
                 <Empty
                   data-testid="token-model-matrix-empty"
                   image={Empty.PRESENTED_IMAGE_SIMPLE}
@@ -352,6 +358,7 @@ function TokenCostTab() {
                   columns={localizeColumns(MODEL_COLUMNS)}
                 />
               ))}
+              </details>}
               {diagnostics && modelUnsliced.length > 0 && (
                 <div
                   data-testid="token-unsliced-model"

@@ -124,7 +124,7 @@ public class InsightSnapshotService {
     public InsightSnapshot build(String range, InsightScopeContext scope) {
         Instant now = clock.instant();
         InsightWindow window = InsightWindow.of(range, now);
-        return cache.resolve(cacheKey(window, scope), () -> build(range, now, scope)).snapshot();
+        return cache.resolve(cacheKey(window, scope), window.cacheTtl(), () -> build(range, now, scope)).snapshot();
     }
 
     /**

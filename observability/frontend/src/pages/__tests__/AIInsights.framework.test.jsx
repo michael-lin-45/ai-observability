@@ -473,47 +473,41 @@ describe('AI Insights framework-agnostic behavior', () => {
     expect(Boolean(note)).toBe(partial);
   });
 
-  test('窄图例提供完整意图和真实用量，并支持键盘操作的图例按钮', () => {
+  test('已归属 Token 分布用水平降序条形图，标签含完整意图与真实用量', () => {
     render(<InsightTokenDistribution rows={[
       { intent: 'WEALTH_INTERPRET', inputTokens: 16, outputTokens: 4 },
       { intent: 'WEALTH_FILTER', inputTokens: 3, outputTokens: 0 },
     ]} />);
-    const legend = within(screen.getByRole('group', { name: '已归属 Token 分布' }));
-    const item = legend.getByRole('button', { name: /理财解读.*20/ });
-    expect(legend.getAllByRole('button')).toHaveLength(2);
-    expect(item).toHaveAttribute('aria-pressed', 'true');
+    const bars = within(screen.getByTestId('insight-token-bars'));
+    const items = bars.getAllByRole('listitem');
+    // 降序：20 Token 的理财解读排在 3 Token 的理财筛选之前。
+    expect(items[0]).toHaveTextContent('理财解读');
+    expect(items[0]).toHaveTextContent('20');
+    expect(items[1]).toHaveTextContent('理财筛选');
+    expect(items[1]).toHaveTextContent('3');
+    expect(items[0].querySelector('meter')).toHaveAttribute('value', '20');
+    expect(items[0]).toHaveTextContent('86.96%');
+    // 条形图不需要图例筛选，也不再有"图中显示 X / Y"的隐藏份额提示。
     expect(screen.queryByTestId('insight-token-visible-share')).not.toBeInTheDocument();
-    fireEvent.click(item);
-    expect(item).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByTestId('insight-token-visible-share')).toHaveTextContent('图中显示 3 / 23 Token');
-    const { series, tooltip } = mocks.captureChartOption.mock.lastCall[0].baseOption;
-    const remaining = series[0].data.find(item => item.value === 3);
-    expect(tooltip.formatter({ ...remaining, percent: 100 })).toContain('理财筛选\n3 Token · 占已归属用量 13.04%');
-    fireEvent.click(item);
-    expect(screen.queryByTestId('insight-token-visible-share')).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: '已归属 Token 分布' })).not.toBeInTheDocument();
   });
 
-  test('同名意图在 Token 图例和明细中均可区分，图例各自保留筛选状态', () => {
+  test('同名意图在 Token 条形与明细中均可区分', () => {
     const rows = [
       { intent: 'CHAT', inputTokens: 20, outputTokens: 0 },
       { intent: 'CHITCHAT', inputTokens: 5, outputTokens: 0 },
       { intent: 'TRANSFER', inputTokens: 0, outputTokens: 0 },
     ].map(row => ({ ...row, system: 'bank', model: 'test-model' }));
     render(<><InsightTokenDistribution rows={rows} /><InsightIntentUsage rows={rows} /></>);
-    const group = within(screen.getByRole('group', { name: '已归属 Token 分布' }));
-    const chat = group.getByRole('button', { name: /闲聊 · CHAT.*20/ });
-    const chitchat = group.getByRole('button', { name: /闲聊 · CHITCHAT.*5/ });
+    const bars = within(screen.getByTestId('insight-token-bars'));
+    const items = bars.getAllByRole('listitem');
+    expect(items[0]).toHaveTextContent('闲聊 · CHAT');
+    expect(items[1]).toHaveTextContent('闲聊 · CHITCHAT');
+    expect(items[0].textContent).not.toEqual(items[1].textContent);
     const details = within(screen.getByTestId('insight-intent-usage'));
     expect(details.getByRole('row', { name: /闲聊 · CHAT .*20 0/ })).toBeInTheDocument();
     expect(details.getByRole('row', { name: /闲聊 · CHITCHAT .*5 0/ })).toBeInTheDocument();
     expect(details.getByRole('cell', { name: '转账', exact: true })).toBeInTheDocument();
-    fireEvent.click(chat);
-    expect(chat).toHaveAttribute('aria-pressed', 'false');
-    expect(chitchat).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByTestId('insight-token-visible-share')).toHaveTextContent('图中显示 5 / 25 Token');
-    const { legend, series } = mocks.captureChartOption.mock.lastCall[0].baseOption;
-    expect(series[0].data.map(item => [legend.formatter(item.name), legend.selected[item.name] !== false]))
-      .toEqual([['闲聊 · CHAT', false], ['闲聊 · CHITCHAT', true]]);
   });
 
   test('会话耗时区分 P90 样本量和较慢会话明细条数', () => {

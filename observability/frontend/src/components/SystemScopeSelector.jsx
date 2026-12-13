@@ -1,10 +1,12 @@
 import React from 'react';
 import Select from 'antd/es/select';
 import { ALL_AUTHORIZED, useSystemScope } from '../context/SystemScopeContext';
+import { useI18n } from '../i18n/I18nProvider';
+import { phrase } from '../i18n/phrases';
 
 /**
  * L8 顶栏系统范围选择器（§N.10.1 单元2）。
- * 放在顶栏时间选择器旁；默认"全部授权系统"只代表授权全集，不是全库。
+ * 放在顶栏时间选择器旁；默认"全部授权系统"只代表当前启用汇总的授权集合，不是全库。
  * loading/none 禁用并提示；selection-required 警示但保持可改选。
  */
 const MODE_HINTS = {
@@ -13,6 +15,7 @@ const MODE_HINTS = {
 };
 
 export default function SystemScopeSelector() {
+  useI18n();
   const scope = useSystemScope();
 
   const disabled = scope.mode === 'loading' || scope.mode === 'none';
@@ -21,9 +24,12 @@ export default function SystemScopeSelector() {
     : scope.mode === 'all' ? ALL_AUTHORIZED : undefined;
   const placeholder = MODE_HINTS[scope.mode] || '请选择系统';
   const displays = scope.systemDisplays || {};
+  const selectableKeys = Array.isArray(scope.rollupSystemKeys)
+    ? scope.rollupSystemKeys
+    : (scope.readableSystemKeys || []);
   const options = [
-    { value: ALL_AUTHORIZED, label: '全部授权系统' },
-    ...(scope.readableSystemKeys || []).map((key) => ({ value: key, label: displays[key] || key })),
+    { value: ALL_AUTHORIZED, label: phrase('全部授权系统') },
+    ...selectableKeys.map((key) => ({ value: key, label: displays[key] || key })),
   ];
 
   return (

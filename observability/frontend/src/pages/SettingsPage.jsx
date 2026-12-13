@@ -12,6 +12,7 @@ import Typography from 'antd/es/typography';
 import { SettingOutlined } from '@ant-design/icons';
 import { fetchSettings, patchSettings } from '../api/client';
 import { setObsAiInsightsEnabled, setObsRedactUserData } from '../lib/obsSettings';
+import { notifySystemScopeUpdated } from '../lib/systemScopeEvents';
 import { setObsDisplayOptions } from '../hooks/useObsDisplayOption';
 import PermissionGate from '../components/PermissionGate';
 import { useAuth } from '../security/AuthContext';
@@ -97,7 +98,10 @@ function SettingsPage() {
       setObsRedactUserData(!!(data?.redactUserData ?? data?.collection?.redactUserData ?? changes.redactUserData));
       setObsAiInsightsEnabled(data?.aiInsightsEnabled !== false);
       setObsDisplayOptions(data?.displayOptions);
-      if (changes.authorizedSystems) await refreshMe?.();
+      if (changes.authorizedSystems) {
+        await refreshMe?.();
+        notifySystemScopeUpdated();
+      }
     } catch (err) {
       if (!mounted.current || request !== requestGeneration.current) return;
       console.error('Failed to update settings:', err);
@@ -191,47 +195,109 @@ function SettingsPage() {
             extra={<span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>{phrase('保存后立即生效')}</span>}
           >
             <Paragraph type="secondary" style={{ marginTop: 0, fontSize: 12 }}>
-              {phrase('全部授权系统不是单独的配置项，而是当前账号已授权、且勾选计入汇总的系统。显示名和是否计入汇总都会保留，保存后立即生效，重启后仍然有效。九问的系统键是 mobile-bank-jiuwen-java，生产方标识是 mobile-bank-jiuwen-java-workflow。')}
+              {phrase('全部授权系统不是单独的系统项，而是当前账号已授权、且开启「计入汇总」的系统集合。展示名称与计入汇总设置保存后立即生效，重启后仍然保留；系统键与生产方标识为系统接入标识，仅供查看不可修改。')}
             </Paragraph>
             {systemDraft.length === 0 ? (
               <Empty description={phrase('当前账号没有可配置的授权系统')} image={Empty.PRESENTED_IMAGE_SIMPLE} />
             ) : (
               <div style={{ display: 'grid', gap: 12 }}>
-                {systemDraft.map((system, index) => (
-                  <div key={system.systemKey} style={{ display: 'grid', gridTemplateColumns: '180px 1fr auto', gap: 12, alignItems: 'center' }}>
-                    <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12 }}>{system.systemKey}</span>
-                    <Input
-                      aria-label={`${system.systemKey} ${phrase('显示名')}`}
-                      value={system.displayName || ''}
-                      disabled={!canWrite || saving}
-                      maxLength={128}
-                      onChange={(event) => {
-                        const displayName = event.target.value;
-                        setSystemDraft((current) => current.map((item, itemIndex) => (
-                          itemIndex === index ? { ...item, displayName } : item
-                        )));
-                      }}
-                    />
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ fontSize: 12 }}>{phrase('计入汇总')}</span>
-                      <PermissionGate allowed={canWrite} code={SETTINGS_WRITE_PERMISSION}>
-                        <Switch
-                          aria-label={`${system.systemKey} ${phrase('计入汇总')}`}
-                          checked={system.includedInAll !== false}
-                          disabled={saving}
-                          onChange={(checked) => {
-                            setSystemDraft((current) => current.map((item, itemIndex) => (
-                              itemIndex === index ? { ...item, includedInAll: checked } : item
+                <Table
+                  rowKey="systemKey"
+                  dataSource={systemDraft}
+                  pagination={false}
+                  size="small"
+                  columns={[
+                    {
+                      title: phrase('展示名称'),
+                      dataIndex: 'displayName',
+                      key: 'displayName',
+                      width: '32%',
+                      render: (_, system) => (
+                        <Input
+                          aria-label={`${system.systemKey} ${phrase('显示名')}`}
+                          value={system.displayName || ''}
+                          disabled={!canWrite || saving}
+                          maxLength={128}
+                          onChange={(event) => {
+                            const displayName = event.target.value;
+                            setSystemDraft((current) => current.map((item) => (
+                              item.systemKey === system.systemKey ? { ...item, displayName } : item
                             )));
                           }}
                         />
-                      </PermissionGate>
-                    </span>
-                  </div>
-                ))}
+                      ),
+                    },
+                    {
+                      title: phrase('系统键'),
+                      dataIndex: 'systemKey',
+                      key: 'systemKey',
+                      width: '24%',
+                      render: (value) => (
+                        <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, color: 'rgba(0,0,0,.75)' }}>
+                          {value}
+                        </span>
+                      ),
+                    },
+                    {
+                      title: phrase('生产方标识'),
+                      dataIndex: 'producers',
+                      key: 'producers',
+                      width: '30%',
+                      render: (producers) => {
+                        const items = Array.isArray(producers) ? producers.filter(Boolean) : [];
+                        if (items.length === 0) {
+                          return <span style={{ color: 'rgba(0,0,0,.35)', fontSize: 12 }}>—</span>;
+                        }
+                        return (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                            {items.map((producer) => (
+                              <Tag
+                                key={producer}
+                                style={{ margin: 0, fontFamily: "'JetBrains Mono', monospace", fontSize: 11 }}
+                              >
+                                {producer}
+                              </Tag>
+                            ))}
+                          </div>
+                        );
+                      },
+                    },
+                    {
+                      title: phrase('计入汇总'),
+                      dataIndex: 'includedInAll',
+                      key: 'includedInAll',
+                      width: 110,
+                      align: 'center',
+                      render: (_, system) => (
+                        <PermissionGate allowed={canWrite} code={SETTINGS_WRITE_PERMISSION}>
+                          <Switch
+                            aria-label={`${system.systemKey} ${phrase('计入汇总')}`}
+                            checked={system.includedInAll !== false}
+                            disabled={saving}
+                            onChange={(checked) => {
+                              setSystemDraft((current) => current.map((item) => (
+                                item.systemKey === system.systemKey ? { ...item, includedInAll: checked } : item
+                              )));
+                            }}
+                          />
+                        </PermissionGate>
+                      ),
+                    },
+                  ]}
+                />
                 <div>
                   <PermissionGate allowed={canWrite} code={SETTINGS_WRITE_PERMISSION}>
-                    <Button type="primary" disabled={saving || !settings} onClick={() => save({ authorizedSystems: systemDraft })}>
+                    <Button
+                      type="primary"
+                      disabled={saving || !settings}
+                      onClick={() => save({
+                        authorizedSystems: systemDraft.map(({ systemKey, displayName, includedInAll }) => ({
+                          systemKey,
+                          displayName,
+                          includedInAll: includedInAll !== false,
+                        })),
+                      })}
+                    >
                       {phrase('保存授权系统')}
                     </Button>
                   </PermissionGate>
@@ -242,14 +308,14 @@ function SettingsPage() {
           {/* 左: 采集配置 */}
           <Card
             title={phrase('采集配置')}
-            extra={<span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>Spring AI Alibaba</span>}
+            extra={<span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>{phrase('只读运行态')}</span>}
           >
             <Table
               dataSource={[
                 { key: 'collector', label: 'OTel Collector', value: collection.collectorStatus || '—' },
-                { key: 'sampling', label: phrase('Trace 采样率'), value: collection.samplingRate || '—' },
+                { key: 'sampling', label: phrase('Trace 采样率'), value: formatSamplingRate(collection.samplingRate) },
                 { key: 'tag', label: phrase('Metric Tag 策略'), value: collection.tagStrategy || '—' },
-                { key: 'prompt', label: phrase('Prompt 存储'), value: collection.promptStorage || '—' },
+                { key: 'prompt', label: phrase('Prompt 存储'), value: formatPromptStorage(collection) },
               ]}
               columns={localizeColumns(SETTINGS_COLUMNS)}
               pagination={false}
@@ -259,13 +325,16 @@ function SettingsPage() {
           </Card>
 
           {/* 右: 存储后端 */}
-          <Card title={phrase('存储后端')}>
+          <Card
+            title={phrase('存储后端')}
+            extra={<span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>{phrase('只读运行态')}</span>}
+          >
             <Table
               dataSource={[
-                { key: 'metrics', label: 'Metrics', value: storage.metrics || '—' },
-                { key: 'trace', label: 'Trace', value: storage.trace || '—' },
-                { key: 'logs', label: 'Logs', value: storage.logs || '—' },
-                { key: 'profile', label: phrase('业务画像'), value: storage.profile || '—' },
+                { key: 'metrics', label: 'Metrics', value: formatMetricsStorage(storage) },
+                { key: 'trace', label: 'Trace', value: storage.trace || (storage.databaseType ? `${storage.databaseType} (spans)` : '—') },
+                { key: 'logs', label: 'Logs', value: storage.logs || (storage.databaseType ? `${storage.databaseType} (logs)` : '—') },
+                { key: 'profile', label: phrase('业务画像'), value: storage.profile || (storage.databaseType ? `${storage.databaseType} (sessions / business_events)` : '—') },
               ]}
               columns={localizeColumns(SETTINGS_COLUMNS)}
               pagination={false}
@@ -277,6 +346,29 @@ function SettingsPage() {
       </Spin>
     </div>
   );
+}
+
+function formatSamplingRate(rate) {
+  if (rate === null || rate === undefined || rate === '') return '—';
+  return typeof rate === 'number' ? `${rate}%` : String(rate);
+}
+
+function formatPromptStorage(collection) {
+  const raw = collection?.promptStorage;
+  if (raw === 'enabled' || (raw == null && collection?.promptStorageEnabled === true)) {
+    return phrase('已启用');
+  }
+  if (raw === 'disabled' || (raw == null && collection?.promptStorageEnabled === false)) {
+    return phrase('已关闭');
+  }
+  return raw || '—';
+}
+
+function formatMetricsStorage(storage) {
+  if (storage?.metrics) return storage.metrics;
+  if (!storage?.databaseType) return '—';
+  const redisPart = storage.redisStatus ? ` · Redis (${storage.redisStatus})` : '';
+  return `${storage.databaseType} (metric_fact)${redisPart}`;
 }
 
 const SETTINGS_COLUMNS = [
@@ -293,7 +385,7 @@ const SETTINGS_COLUMNS = [
     key: 'value',
     render: (v) => {
       // OTel Collector 状态特殊处理
-      if (v === 'online' || v === 'Online') {
+      if (v === 'online' || v === 'Online' || v === 'running') {
         return (
           <span style={{
             display: 'inline-flex', alignItems: 'center', gap: 4,
@@ -301,7 +393,7 @@ const SETTINGS_COLUMNS = [
             background: '#f6ffed', color: '#52c41a', border: '1px solid #b7eb8f',
           }}>
             <span style={{ width: 6, height: 6, borderRadius: '50%', display: 'inline-block', background: '#52c41a' }} />
-            online
+            {String(v).toLowerCase()}
           </span>
         );
       }

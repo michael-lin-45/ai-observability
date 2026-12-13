@@ -44,7 +44,7 @@ public class BackendMetricCatalog {
 
     private static final int MAX_QUERY_TAGS = 8;
     private static final int MAX_TAG_VALUE_LENGTH = 128;
-    private static final Set<String> QUERY_WINDOWS = Set.of("5m");
+    private static final Set<String> QUERY_WINDOWS = Set.of("5m", "1h", "1d");
     private static final Set<ImplementationStatus> NON_REALTIME_STATUSES = Set.of(
             ImplementationStatus.WAITING_SOURCE,
             ImplementationStatus.WAITING_EXTERNAL,

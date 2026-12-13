@@ -109,12 +109,13 @@ public class TraceQueryController {
             @RequestParam(required = false) String systemKey,
             @AuthenticationPrincipal CurrentUserPrincipal principal) {
         try {
-            systemScopeService.requireReadableSystems(systemKey,principal);
+            SystemQueryScope scope = com.observability.security.ScopedReadResponse.scope(
+                    systemScopeService, systemKey, principal);
             Instant fromInstant = parseInstantOrNull(from);
             Map<String, Object> result = traceQueryService.listTracesPaginated(
                     fromInstant, intent, sessionId, userId, statusCode, traceId, agent,
                     limit, parseNonNegativeInt(page, 0), parseNonNegativeInt(size, 10),
-                    new SystemQueryScope(systemKey, systemScopeService.visibleSystemKeys(principal)));
+                    scope);
             return ApiResponse.ok(result);
         } catch (AccessDeniedException denied) {
             // 必须原样上抛：下面的 catch (Exception) 会把「显式 systemKey 越权」压成 200 错误体，

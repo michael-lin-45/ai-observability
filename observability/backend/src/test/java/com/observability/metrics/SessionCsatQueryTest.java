@@ -10,8 +10,10 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -43,7 +45,41 @@ class SessionCsatQueryTest {
         assertThat(result.points()).extracting(MetricPoint::count).containsExactly(2.0, 1.0);
         assertThat(result.points()).extracting(MetricPoint::sum).containsExactly(1.0, 0.0);
         assertThat(adapter.query(query(JIUWEN, Map.of())).points()).extracting(MetricPoint::value).containsExactly(0.0);
-        assertThat(adapter.query(query(SPRING, Map.of("agent_id", "unknown"))).status()).isEqualTo(MetricDataStatus.NO_DATA);
+        assertThat(adapter.query(new MetricQuery(
+                "BUS-015", "ai.agent.feedback.csat", FROM, TO, "5m",
+                Map.of("agent_id", "unknown"), SPRING, List.of(SPRING))).status())
+                .isEqualTo(MetricDataStatus.NO_DATA);
+    }
+
+    @Test
+    void bus015DeclaresOnlySupportedChannelFilterAndRejectsUnsupportedTags() {
+        assertThat(catalog.describe("BUS-015").allowedTags()).isEqualTo(Set.of("channel"));
+        assertThat(catalog.listCatalog())
+                .filteredOn(entry -> "BUS-015".equals(entry.metricId()))
+                .singleElement()
+                .satisfies(entry -> assertThat(entry.allowedTags()).containsExactly("channel"));
+        for (String unsupported : List.of("intent", "modality", "agent_id", "task_type")) {
+            assertThatThrownBy(() -> catalog.governQuery(
+                    "BUS-015", null, FROM, TO, "5m", Map.of(unsupported, "example")))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+
+        Session appSatisfied = session(SPRING, "app-1", "completed", "satisfied", 10);
+        appSatisfied.setChannel("app");
+        Session webUnsatisfied = session(SPRING, "web-1", "completed", "unsatisfied", 20);
+        webUnsatisfied.setChannel("web");
+
+        var appResult = SessionCsatQuery.evaluate(
+                query(SPRING, Map.of("channel", "app")),
+                List.of(appSatisfied, webUnsatisfied),
+                TO,
+                Duration.ofHours(1));
+        assertThat(appResult.status()).isEqualTo(MetricDataStatus.FRESH);
+        assertThat(appResult.points()).singleElement().satisfies(point -> {
+            assertThat(point.value()).isEqualTo(1.0);
+            assertThat(point.count()).isEqualTo(1.0);
+            assertThat(point.tags()).isEqualTo(Map.of("channel", "app"));
+        });
     }
 
     @Test

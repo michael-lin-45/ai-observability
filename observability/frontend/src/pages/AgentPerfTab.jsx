@@ -41,7 +41,7 @@ import { localizeColumns, phrase } from '../i18n/phrases';
  */
 const modelName = key => typeof key === 'string' ? key.slice(key.indexOf('/') + 1) : '';
 
-function AgentPerfTab({ selectedDimension, selectedModelFilter, onDimensionChange, onModelChange } = {}) {
+function AgentPerfTab({ active = true, selectedDimension, selectedModelFilter, onDimensionChange, onModelChange } = {}) {
   useI18n();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const snapshot = useInsightSnapshot();
@@ -52,7 +52,7 @@ function AgentPerfTab({ selectedDimension, selectedModelFilter, onDimensionChang
   const modelFilter = selectedModelFilter ?? localModel;
   const isAgent = dimension === 'agent';
   const tabWindow = resolveInsightTabWindow(slice, snapshot);
-  const performanceWindow = !pending && !error && (!tabWindow?.range || tabWindow.range === snapshot.range)
+  const performanceWindow = Boolean(slice) && !error && (!tabWindow?.range || tabWindow.range === snapshot.range)
     ? tabWindow : null;
   const [refreshVersion, setRefreshVersion] = useState(0);
   const performance = useInsightPerformance(performanceWindow, dimension, [snapshot.readVersion, refreshVersion]);
@@ -73,7 +73,7 @@ function AgentPerfTab({ selectedDimension, selectedModelFilter, onDimensionChang
     () => Promise.allSettled([snapshot.reload(), reload()]),
     [snapshot, reload]
   );
-  useGlobalRefresh(refreshAll);
+  useGlobalRefresh(refreshAll, { enabled: active });
 
   /**
    * ★ 判据必须是「有 ruleId」，不能是「有 ruleStatus」（P2-2 实测缺陷，I-39）：
@@ -287,7 +287,7 @@ function AgentPerfTab({ selectedDimension, selectedModelFilter, onDimensionChang
                 {phrase('重试')}
               </Button>}
             /> : (!diagnostics || performance.rows.length > 0) &&
-              <InsightPerformanceTable response={visiblePerformance} dimension={dimension} />}
+              <InsightPerformanceTable response={visiblePerformance} dimension={dimension} hideTokens={!isAgent} />}
             {diagnostics && (
             <div className="ix-stack ix-stack--tight">
               <div className="ix-note">

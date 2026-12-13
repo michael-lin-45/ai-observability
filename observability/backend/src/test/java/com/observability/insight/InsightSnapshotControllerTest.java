@@ -172,11 +172,35 @@ class InsightSnapshotControllerTest {
 
     @Test
     void unsupportedRangeIsRejectedWithFourHundredAndAnExplicitMessage() throws Exception {
-        mockMvc.perform(get("/api/v1/ai/insights/v2/overview").param("range", "7d"))
+        mockMvc.perform(get("/api/v1/ai/insights/v2/overview").param("range", "120d"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(400))
                 // 消息必须点明支持范围，否则调用方只能靠猜
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("30m")));
+    }
+
+    @Test
+    void reviewWindowsSevenThirtyNinetyDaysUseHourlyAndDailySteps() throws Exception {
+        mockMvc.perform(get("/api/v1/ai/insights/v2/overview").param("range", "7d"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.window.range").value("7d"))
+                .andExpect(jsonPath("$.data.window.step").value("1h"))
+                .andExpect(jsonPath("$.data.window.mode").value("review"));
+
+        mockMvc.perform(get("/api/v1/ai/insights/v2/overview").param("range", "30d"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.window.range").value("30d"))
+                .andExpect(jsonPath("$.data.window.step").value("1d"))
+                .andExpect(jsonPath("$.data.window.mode").value("review"));
+
+        mockMvc.perform(get("/api/v1/ai/insights/v2/overview").param("range", "90d"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.window.range").value("90d"))
+                .andExpect(jsonPath("$.data.window.step").value("1d"))
+                .andExpect(jsonPath("$.data.window.mode").value("review"));
     }
 
     @Test
@@ -215,7 +239,7 @@ class InsightSnapshotControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.ruleVersion").value(rules.version()))
-                .andExpect(jsonPath("$.data.supportedRanges.length()").value(4))
+                .andExpect(jsonPath("$.data.supportedRanges.length()").value(7))
                 .andExpect(jsonPath("$.data.tabKeys.length()").value(InsightTabKey.values().length))
                 .andExpect(jsonPath("$.data.rules.length()").value(rules.size()));
     }

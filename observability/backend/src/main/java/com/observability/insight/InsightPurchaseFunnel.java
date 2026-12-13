@@ -4,84 +4,206 @@ import com.observability.model.BusinessEvent;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
-/** Counts progress of the same trusted product exposure through the demo purchase path. */
+/**
+ * 「产品购买漏斗」三步口径（WP-2）。
+ *
+ * <p>旧口径有四个结构性问题：只认 {@code WEALTH_PRODUCT}；把「点击购买 / 进入购买流程」拆成两个
+ * 台阶、又把「模拟受理 / 实际成交」拆成两个；分母按单个产品卡 {@code exposureId} 计（1 轮推荐 3 个
+ * 产品买 1 个就变成 33.3%）；强绑 {@code source='bound'}。</p>
+ *
+ * <p>现行口径：</p>
+ * <ol>
+ *   <li><b>产品曝光</b> — 产品品类集合内的 {@code mbank_result_card_impression}；</li>
+ *   <li><b>点击购买</b> — {@code mbank_result_card_click(primary_action)} 或
+ *       {@code mbank_business_flow_started} 任一到达即算（合并原两个台阶）；</li>
+ *   <li><b>购买成功</b> — {@code mbank_business_flow_completed} 且结果为 SUCCESS / ACCEPTED。</li>
+ * </ol>
+ *
+ * <p>三步统一按<b>单次推荐轮次</b> {@code (systemKey, producer, sessionId, turnId)} 去重：同一轮展示
+ * N 个产品只记 1 次曝光，轮内点 1 个或 N 个也只记 1 次点击，轮内买成 1 个或 N 个同样只记 1 次成功。
+ * 只有当一个会话的历史样本整轮都没有 {@code turnId} 时才回退 {@code searchId}，同轮绝不混用两种键
+ * （混用会把一轮拆成两个桶，分子分母各自失真）。</p>
+ *
+ * <p>前置因果门禁保证数学不变量 {@code impressions >= clicks >= succeeded}（转化率不超过 100%）：
+ * 点击必须发生在该轮首次曝光之后；成功必须命中已曝光轮次且在首次曝光后 24h 内。没有产品曝光的
+ * 孤儿点击/发起/成交一律不计。服务端直推成交、浏览器侧漏报点击时，命中曝光即同步推进步骤 2 与
+ * 步骤 3，绝不出现 {@code clicks < succeeded}。</p>
+ */
 final class InsightPurchaseFunnel {
     private static final Duration ORDER_WINDOW = Duration.ofHours(24);
+    private static final Set<String> PRODUCT_CARD_TYPES =
+            Set.of("WEALTH_PRODUCT", "FUND_PRODUCT", "PRODUCT");
+    private static final Set<String> PRODUCT_BUSINESS_TYPES =
+            Set.of("WEALTH_PURCHASE", "fund_purchase", "product_purchase");
 
     private InsightPurchaseFunnel() {}
 
+    /**
+     * @param impressions 命中产品曝光的推荐轮次数（步骤 1）
+     * @param clicks      其中又命中点击购买的轮次数（步骤 2）
+     * @param succeeded   其中又达成购买成功的轮次数（步骤 3）
+     */
+    record Counts(long impressions, long clicks, long succeeded) {}
+
     static Counts count(List<BusinessEvent> events) {
-        Map<Exposure, Journey> journeys = new HashMap<>();
-        var stages = events.stream().map(event -> new StageEvent(event, stage(event)))
-                .filter(item -> item.stage() > 0 && hasIdentity(item.event()))
-                .sorted(Comparator.comparing((StageEvent item) -> item.event().getCreatedAt())
-                        .thenComparingInt(StageEvent::stage)).toList();
-        for (StageEvent item : stages) {
-            BusinessEvent event = item.event();
-            var exposure = new Exposure(event.getSystemKey(), event.getProducer(), event.getSessionId(),
-                    event.getSearchId(), event.getCardId(), event.getExposureId());
-            if (item.stage() == 1) {
-                journeys.putIfAbsent(exposure, new Journey(event));
+        if (events == null || events.isEmpty()) {
+            return new Counts(0, 0, 0);
+        }
+        Set<SessionKey> turnScopedSessions = new LinkedHashSet<>();
+        List<StageEvent> candidates = new ArrayList<>();
+        for (BusinessEvent event : events) {
+            int stage = stage(event);
+            if (stage == 0 || !hasTrustedIdentity(event)) {
                 continue;
             }
-            Journey journey = journeys.get(exposure);
-            if (journey != null) journey.advance(item);
+            String turn = trim(event.getTurnId());
+            if (turn != null) {
+                turnScopedSessions.add(new SessionKey(
+                        trim(event.getSystemKey()), normalize(event.getProducer()), trim(event.getSessionId())));
+            }
+            candidates.add(new StageEvent(event, stage));
         }
-        long clicks = 0, starts = 0, orders = 0;
-        for (Journey journey : journeys.values()) {
-            if (journey.stage >= 2) clicks++;
-            if (journey.stage >= 3) starts++;
-            if (journey.stage >= 4) orders++;
+        if (candidates.isEmpty()) {
+            return new Counts(0, 0, 0);
         }
-        return new Counts(journeys.size(), clicks, starts, orders);
+
+        Map<RoundKey, Round> rounds = new LinkedHashMap<>();
+        var ordered = candidates.stream()
+                .sorted(Comparator.comparing((StageEvent item) -> item.event().getCreatedAt())
+                        .thenComparingInt(StageEvent::stage))
+                .toList();
+        for (StageEvent item : ordered) {
+            BusinessEvent event = item.event();
+            SessionKey session = new SessionKey(
+                    trim(event.getSystemKey()), normalize(event.getProducer()), trim(event.getSessionId()));
+            RoundKey key = roundKey(event, session, turnScopedSessions);
+            if (key == null) {
+                // A turn-scoped session must never be split by a mixed searchId key.
+                continue;
+            }
+            Round round = rounds.get(key);
+            if (item.stage() == 1) {
+                if (round == null) {
+                    rounds.put(key, new Round(event.getCreatedAt()));
+                } else if (event.getCreatedAt().isBefore(round.impressedAt)) {
+                    round.impressedAt = event.getCreatedAt();
+                }
+                continue;
+            }
+            if (round == null) {
+                // Orphan click/start/completion: no product exposure in this window, never counted.
+                continue;
+            }
+            Instant at = event.getCreatedAt();
+            if (at.isBefore(round.impressedAt) || at.isAfter(round.impressedAt.plus(ORDER_WINDOW))) {
+                continue;
+            }
+            round.stage = Math.max(round.stage, item.stage());
+        }
+
+        long clicks = 0;
+        long succeeded = 0;
+        for (Round round : rounds.values()) {
+            if (round.stage >= 2) clicks++;
+            if (round.stage >= 3) succeeded++;
+        }
+        return new Counts(rounds.size(), clicks, succeeded);
+    }
+
+    /** Round identity: turn first, search only for payloads that never carried a turn. */
+    private static RoundKey roundKey(BusinessEvent event, SessionKey session, Set<SessionKey> turnScopedSessions) {
+        String turn = trim(event.getTurnId());
+        if (turn != null) {
+            return new RoundKey(session, "turn:" + turn);
+        }
+        if (turnScopedSessions.contains(session)) {
+            return null;
+        }
+        String search = trim(event.getSearchId());
+        return search == null ? null : new RoundKey(session, "search:" + search);
     }
 
     private static int stage(BusinessEvent event) {
-        return switch (event.getEventType()) {
-            case "mbank_result_card_impression" -> 1;
-            case "mbank_result_card_click" -> "primary_action".equals(event.getActionType()) ? 2 : 0;
-            case "mbank_business_flow_started" -> "fund_purchase".equals(event.getBusinessType()) ? 3 : 0;
-            case "mbank_business_flow_completed" -> "fund_purchase".equals(event.getBusinessType())
-                    && "ACCEPTED".equals(event.getResult()) && present(event.getPurchaseOrderKey()) ? 4 : 0;
+        String type = event.getEventType();
+        if (type == null) {
+            return 0;
+        }
+        return switch (type) {
+            case "mbank_result_card_impression" -> isProductCard(event) ? 1 : 0;
+            case "mbank_result_card_click" -> isProductCard(event) && isPrimaryAction(event) ? 2 : 0;
+            case "mbank_business_flow_started" -> isProductFlow(event) ? 2 : 0;
+            case "mbank_business_flow_completed" ->
+                    isProductFlow(event) && isSuccess(event.getResult()) ? 3 : 0;
             default -> 0;
         };
     }
 
-    private static boolean hasIdentity(BusinessEvent event) {
-        return present(event.getEventId()) && event.getCreatedAt() != null
-                && present(event.getSystemKey()) && present(event.getProducer()) && present(event.getSessionId())
-                && present(event.getSearchId()) && present(event.getCardId()) && present(event.getExposureId())
-                && present(event.getFlowId()) && present(event.getProductCode());
+    private static boolean isProductCard(BusinessEvent event) {
+        String cardType = trim(event.getCardType());
+        // Card events must declare a product category; a TRANSFER card is not a product.
+        return cardType != null && PRODUCT_CARD_TYPES.contains(cardType);
     }
 
-    private static boolean present(String value) { return value != null && !value.isBlank(); }
+    private static boolean isPrimaryAction(BusinessEvent event) {
+        String action = trim(event.getActionType());
+        return "primary_action".equals(action);
+    }
 
-    record Counts(long impressions, long clicks, long started, long accepted) {}
-    private record Exposure(String system, String producer, String session, String search, String card, String exposure) {}
+    private static boolean isProductFlow(BusinessEvent event) {
+        String businessType = trim(event.getBusinessType());
+        String cardType = trim(event.getCardType());
+        boolean productBusiness = businessType != null && PRODUCT_BUSINESS_TYPES.contains(businessType);
+        boolean productCard = cardType == null || PRODUCT_CARD_TYPES.contains(cardType);
+        return productBusiness && productCard;
+    }
+
+    private static boolean isSuccess(String result) {
+        String normalized = trim(result);
+        return normalized != null
+                && ("SUCCESS".equalsIgnoreCase(normalized) || "ACCEPTED".equalsIgnoreCase(normalized));
+    }
+
+    /** Trusted attribution only: an anonymously quarantined row has no producer or event id. */
+    private static boolean hasTrustedIdentity(BusinessEvent event) {
+        return event.getCreatedAt() != null
+                && present(event.getSystemKey()) && present(event.getProducer())
+                && present(event.getSessionId()) && present(event.getEventId());
+    }
+
+    private static String normalize(String value) {
+        String trimmed = trim(value);
+        return trimmed == null ? "" : trimmed;
+    }
+
+    private static String trim(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim();
+    }
+
+    private static boolean present(String value) {
+        return value != null && !value.isBlank();
+    }
+
+    private record SessionKey(String system, String producer, String session) {}
+    private record RoundKey(SessionKey session, String round) {}
     private record StageEvent(BusinessEvent event, int stage) {}
 
-    private static final class Journey {
-        private final String flow;
-        private final String product;
+    private static final class Round {
+        private Instant impressedAt;
         private int stage = 1;
-        private Instant startedAt;
 
-        Journey(BusinessEvent impression) {
-            flow = impression.getFlowId();
-            product = impression.getProductCode();
-        }
-
-        void advance(StageEvent item) {
-            BusinessEvent event = item.event();
-            if (item.stage() != stage + 1 || !flow.equals(event.getFlowId()) || !product.equals(event.getProductCode())) return;
-            if (item.stage() == 4 && event.getCreatedAt().isAfter(startedAt.plus(ORDER_WINDOW))) return;
-            stage = item.stage();
-            if (stage == 3) startedAt = event.getCreatedAt();
+        private Round(Instant impressedAt) {
+            this.impressedAt = impressedAt;
         }
     }
 }

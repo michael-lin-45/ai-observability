@@ -61,6 +61,61 @@ public class BusinessEventService {
         return ingest(req, req.getSystemKey(), req.getProducer());
     }
 
+    /** Trusted value the bank BFF stamps on every browser-proxied interaction. */
+    static final String TRUSTED_BFF_SOURCE = "bff";
+
+    /**
+     * Browser interaction proxied by the bank BFF. The platform never trusts a client-supplied
+     * source, so it is overwritten here; identity and system scope were already checked against
+     * the directory by the controller.
+     */
+    @Transactional
+    public boolean ingestTrustedBrowserEvent(BusinessEventIngestRequest req) {
+        req.setSource(TRUSTED_BFF_SOURCE);
+        return ingest(req, req.getSystemKey(), req.getProducer());
+    }
+
+    /** Server-authority answer presentation pushed by the bank dialog engine itself. */
+    @Transactional
+    public boolean ingestTrustedAnswerPresented(BusinessEventIngestRequest req) {
+        req.setSource("server-push");
+        if (req.getEventId() == null || req.getEventId().isBlank()) {
+            req.setEventId(turnEventId("answer-presented", req));
+        }
+        return ingest(req, req.getSystemKey(), req.getProducer());
+    }
+
+    /**
+     * Settled-turn push (WP-6): the bank closes an admitted turn exactly once with
+     * {@code (admittedAt, technicalOutcome, inferenceStatus)}. Unlike {@link #ingestScopedOutcome}
+     * this path does not require a prior {@code mbank_question_submit} or a non-blank user, because
+     * a cancelled or pre-inference short-circuit turn is still a real, closable fact.
+     *
+     * <p>Idempotency is the deterministic {@code (systemKey, producer, turnId)} key, so a replay
+     * after a bank restart is skipped instead of double counted.</p>
+     */
+    @Transactional
+    public boolean ingestSettledTurnOutcome(BusinessEventIngestRequest req) {
+        if (req == null || req.getTurnId() == null || req.getTurnId().isBlank()) {
+            throw new IllegalArgumentException("settled turn requires turn_id");
+        }
+        req.setEventId(settledTurnId(req));
+        req.setSource("settled-turn-push");
+        if (req.getResult() == null || req.getResult().isBlank()) {
+            req.setResult("cancelled");
+        }
+        return ingest(req, req.getSystemKey(), req.getProducer());
+    }
+
+    static String settledTurnId(BusinessEventIngestRequest req) {
+        var turn = text(req.getSystemKey()) + "\0" + text(req.getProducer()) + "\0" + req.getTurnId().trim();
+        return "settled-" + java.util.UUID.nameUUIDFromBytes(turn.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String text(String value) {
+        return value == null ? "" : value.trim();
+    }
+
     @Transactional
     public boolean ingestScopedQuestion(BusinessEventIngestRequest req) {
         if (!matchesCurrentDemoVisit(req)) throw new UnattributedDemoTurn();
@@ -245,7 +300,7 @@ public class BusinessEventService {
         entity.setProducer(producer);
         entity.setSessionId(req.getSessionId());
         entity.setTraceId(req.getTraceId());
-        entity.setUserId(req.getUserId());
+        entity.setUserId(countableIdentity(req.getUserId()));
         entity.setAgent(req.getAgent());
         entity.setEventType(req.getEventType());
         entity.setCardType(req.getCardType());
@@ -266,6 +321,9 @@ public class BusinessEventService {
         entity.setBusinessType(normalize(req.getBusinessType()));
         entity.setActionType(normalize(req.getActionType()));
         entity.setOutcomeReason(normalize(req.getOutcomeReason()));
+        entity.setAdmittedAt(parseSettledInstant(req.getAdmittedAt()));
+        entity.setTechnicalOutcome(normalize(req.getTechnicalOutcome()));
+        entity.setInferenceStatus(normalize(req.getInferenceStatus()));
         Instant createdAt = system == null ? parseTs(req.getTs()) : Instant.now();
         entity.setCreatedAt(createdAt);
         try {
@@ -305,6 +363,33 @@ public class BusinessEventService {
             return null;
         }
         return value.trim();
+    }
+
+    /**
+     * A display placeholder is not an identity. {@code unknown} / {@code 未采集} are what the
+     * client shows when it has no user, so storing them would inflate every distinct-visitor
+     * count (WP-7). Unknown identities stay NULL and are excluded by countable-user filters.
+     */
+    static String countableIdentity(String userId) {
+        String trimmed = normalize(userId);
+        if (trimmed == null) {
+            return null;
+        }
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        return "unknown".equals(lower) || "未采集".equals(trimmed) ? null : trimmed;
+    }
+
+    /** Strict parse: a settled closure without a usable admission instant is not a fact. */
+    private static Instant parseSettledInstant(String value) {
+        String trimmed = normalize(value);
+        if (trimmed == null) {
+            return null;
+        }
+        try {
+            return Instant.parse(trimmed);
+        } catch (Exception invalid) {
+            return null;
+        }
     }
 
     /** Parse an ISO-8601 instant; absent or invalid legacy values use server receipt time. */

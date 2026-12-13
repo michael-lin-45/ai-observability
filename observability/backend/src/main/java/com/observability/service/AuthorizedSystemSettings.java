@@ -1,46 +1,71 @@
 package com.observability.service;
 
 import com.observability.ingest.ObsSystem;
+import com.observability.ingest.ObsSystemProducer;
+import com.observability.ingest.ObsSystemProducerRepository;
 import com.observability.ingest.ObsSystemRepository;
 import com.observability.security.CurrentUserPrincipal;
 import com.observability.security.SystemScopeService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
-/** Display names and all-systems membership for systems the caller may already read. */
+/** Display names, read-only producer identifiers, and all-systems membership for systems the caller may already read. */
 @Service
 public class AuthorizedSystemSettings {
 
+    public static final Map<String, String> DEFAULT_DISPLAY_NAMES = Map.of(
+            "credit-mall-lc", "积分商城-LangGraph",
+            "jiuwenclaw", "WorkSwarm助手",
+            "mbank-demo", "手机银行-Spring AI",
+            "mobile-bank-jiuwen-java", "手机银行-openJiuwen");
+
+    private static final Map<String, Set<String>> LEGACY_SEED_DISPLAY_NAMES = Map.of(
+            "credit-mall-lc", Set.of("credit-mall-lc", "积分商城 LangGraph"),
+            "jiuwenclaw", Set.of("jiuwenclaw", "openJiuwen 高码"),
+            "mbank-demo", Set.of("mbank-demo", "手机银行助手 Demo", "手机银行演示系统"),
+            "mobile-bank-jiuwen-java", Set.of("mobile-bank-jiuwen-java", "Jiuwen Java 高码银行载体"));
+
     private final ObsSystemRepository systems;
+    private final ObsSystemProducerRepository producers;
     private final SystemScopeService scopeService;
     private final SettingsService settingsService;
 
     public AuthorizedSystemSettings(ObsSystemRepository systems, SystemScopeService scopeService,
                                     SettingsService settingsService) {
+        this(systems, null, scopeService, settingsService);
+    }
+
+    @Autowired
+    public AuthorizedSystemSettings(ObsSystemRepository systems, ObsSystemProducerRepository producers,
+                                    SystemScopeService scopeService, SettingsService settingsService) {
         this.systems = systems;
+        this.producers = producers;
         this.scopeService = scopeService;
         this.settingsService = settingsService;
     }
 
     public List<Map<String, Object>> list(CurrentUserPrincipal principal) {
         Set<String> visible = scopeService.visibleSystemKeys(principal);
-        Set<String> excluded = settingsService.excludedFromAll();
+        Map<String, Set<String>> producersBySystem = loadProducersBySystem(visible);
         List<Map<String, Object>> rows = new ArrayList<>();
         for (ObsSystem system : systems.findAll()) {
-            if (system.getSystemKey() == null || !visible.contains(system.getSystemKey())) {
+            String key = system.getSystemKey();
+            if (key == null || !visible.contains(key)) {
                 continue;
             }
             Map<String, Object> row = new LinkedHashMap<>();
-            row.put("systemKey", system.getSystemKey());
-            row.put("displayName", system.getDisplayName() == null ? system.getSystemKey() : system.getDisplayName());
-            row.put("includedInAll", !excluded.contains(system.getSystemKey()));
+            row.put("systemKey", key);
+            row.put("displayName", effectiveDisplayName(system));
+            row.put("producers", List.copyOf(producersBySystem.getOrDefault(key, Set.of())));
+            row.put("includedInAll", settingsService == null || settingsService.isIncludedInAll(key));
             rows.add(row);
         }
         rows.sort((left, right) -> String.valueOf(left.get("systemKey")).compareTo(String.valueOf(right.get("systemKey"))));
@@ -60,7 +85,7 @@ public class AuthorizedSystemSettings {
             return;
         }
         Set<String> visible = scopeService.visibleSystemKeys(principal);
-        Set<String> excluded = new LinkedHashSet<>(settingsService.excludedFromAll());
+        Map<String, Boolean> policyUpdates = new LinkedHashMap<>();
         Instant now = Instant.now();
         for (Object raw : rows) {
             if (!(raw instanceof Map<?, ?> row)) {
@@ -79,14 +104,41 @@ public class AuthorizedSystemSettings {
                 }
             });
             if (row.get("includedInAll") instanceof Boolean included) {
-                if (included) {
-                    excluded.remove(key);
-                } else {
-                    excluded.add(key);
-                }
+                policyUpdates.put(key, included);
             }
         }
-        settingsService.setExcludedFromAll(excluded);
+        if (settingsService != null && !policyUpdates.isEmpty()) {
+            settingsService.updateRollupPolicy(policyUpdates);
+        }
+    }
+
+    static String effectiveDisplayName(ObsSystem system) {
+        String key = system.getSystemKey();
+        String stored = text(system.getDisplayName());
+        String defaultName = key == null ? null : DEFAULT_DISPLAY_NAMES.get(key);
+        if (stored == null) {
+            return defaultName != null ? defaultName : key;
+        }
+        Set<String> legacyNames = key == null ? null : LEGACY_SEED_DISPLAY_NAMES.get(key);
+        if (defaultName != null && legacyNames != null && legacyNames.contains(stored)) {
+            return defaultName;
+        }
+        return stored;
+    }
+
+    private Map<String, Set<String>> loadProducersBySystem(Set<String> visible) {
+        if (producers == null || visible.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Set<String>> grouped = new LinkedHashMap<>();
+        for (ObsSystemProducer mapping : producers.findAll()) {
+            String systemKey = text(mapping.getSystemKey());
+            String producer = text(mapping.getProducer());
+            if (systemKey != null && producer != null && visible.contains(systemKey)) {
+                grouped.computeIfAbsent(systemKey, ignored -> new TreeSet<>()).add(producer);
+            }
+        }
+        return grouped;
     }
 
     private static String text(Object value) {

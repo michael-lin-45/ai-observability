@@ -82,14 +82,19 @@ public final class BusinessEventFunnelQuery {
                     .toList();
         }
         boolean businessStartUsers = "BUS-009".equals(query.metricId());
-        if (businessStartUsers) {
+        boolean businessFlowMetric = businessStartUsers
+                || "BUS-018".equals(query.metricId())
+                || "BUS-012".equals(query.metricId());
+        if (businessFlowMetric) {
             scopedEvents = businessStartEvidence(scopedEvents);
-            boolean missingIdentity = scopedEvents.stream().anyMatch(event ->
-                    "mbank_business_flow_started".equals(event.getEventType())
-                            && inRange(event.getCreatedAt(), query.from(), query.to())
-                            && !knownStartUser(event.getUserId()));
-            if (missingIdentity) {
-                return withSingleSystemState(MetricQueryResult.noData(query, "business-event"), readable);
+            if (businessStartUsers) {
+                boolean missingIdentity = scopedEvents.stream().anyMatch(event ->
+                        "mbank_business_flow_started".equals(event.getEventType())
+                                && inRange(event.getCreatedAt(), query.from(), query.to())
+                                && !knownStartUser(event.getUserId()));
+                if (missingIdentity) {
+                    return withSingleSystemState(MetricQueryResult.noData(query, "business-event"), readable);
+                }
             }
         }
         Duration window = parseWindow(query.window());
@@ -264,11 +269,40 @@ public final class BusinessEventFunnelQuery {
                 .filter(BusinessEventFunnelQuery::isBusinessCardEvidence)
                 .filter(event -> event.getCreatedAt() != null)
                 .collect(Collectors.groupingBy(BusinessEventFunnelQuery::cardAttribution));
-        return events.stream().filter(event -> event.getEventType() != null).filter(event -> switch (event.getEventType()) {
-            case "mbank_result_card_impression", "mbank_result_card_click" -> isBusinessCardEvidence(event);
-            case "mbank_business_flow_started" -> hasAttributedStart(event, clicks);
-            default -> false;
-        }).toList();
+        Map<String, Instant> attributedStartTimes = new LinkedHashMap<>();
+        List<BusinessEvent> evidence = new ArrayList<>();
+        for (BusinessEvent event : events) {
+            String eventType = event.getEventType();
+            if ("mbank_business_flow_started".equals(eventType) && hasAttributedStart(event, clicks)) {
+                String flow = flowIdentity(event);
+                if (flow != null) {
+                    attributedStartTimes.merge(flow, event.getCreatedAt(),
+                            (earliest, observed) -> earliest.isAfter(observed) ? observed : earliest);
+                }
+                evidence.add(event);
+            } else if (("mbank_result_card_impression".equals(eventType)
+                    || "mbank_result_card_click".equals(eventType))
+                    && isBusinessCardEvidence(event)) {
+                evidence.add(event);
+            }
+        }
+        for (BusinessEvent event : events) {
+            if ("mbank_business_flow_completed".equals(event.getEventType())
+                    && isAttributedCompletion(event, attributedStartTimes)) {
+                evidence.add(event);
+            }
+        }
+        return List.copyOf(evidence);
+    }
+
+    private static boolean isAttributedCompletion(
+            BusinessEvent event, Map<String, Instant> attributedStartTimes) {
+        String flow = flowIdentity(event);
+        Instant startedAt = flow == null ? null : attributedStartTimes.get(flow);
+        return startedAt != null
+                && event.getCreatedAt() != null
+                && !event.getCreatedAt().isBefore(startedAt)
+                && !event.getCreatedAt().isAfter(startedAt.plus(BUSINESS_ATTRIBUTION_WINDOW));
     }
 
     private static boolean hasAttributedStart(BusinessEvent start, Map<CardAttribution, List<BusinessEvent>> clicks) {
@@ -295,11 +329,19 @@ public final class BusinessEventFunnelQuery {
     }
 
     private static CardAttribution cardAttribution(BusinessEvent event) {
-        return new CardAttribution(event.getProducer(), event.getSessionId().trim(),
-                event.getSearchId().trim(), event.getCardId().trim());
+        return new CardAttribution(normalizedSystemKey(event), event.getProducer(),
+                event.getSessionId().trim(), event.getSearchId().trim(), event.getCardId().trim());
     }
 
-    private record CardAttribution(String producer, String sessionId, String searchId, String cardId) { }
+    private static String normalizedSystemKey(BusinessEvent event) {
+        String systemKey = event.getSystemKey();
+        return systemKey == null || systemKey.isBlank()
+                ? com.observability.ingest.DemoSystemRegistrar.DEMO_SYSTEM_KEY
+                : systemKey.trim();
+    }
+
+    private record CardAttribution(
+            String systemKey, String producer, String sessionId, String searchId, String cardId) { }
 
     private static List<MetricPoint> businessStartCount(
             Instant timestamp, List<BusinessEvent> inWindow) {
@@ -409,10 +451,22 @@ public final class BusinessEventFunnelQuery {
         return ratio(timestamp, cancelled.size(), started.size());
     }
 
+    /**
+     * Settled-Turn Push rows exist only for the technical ledger (RUN-016 / AGT-002). They carry a
+     * deterministic settlement outcome and an opaque run identity, so letting them into the business
+     * outcome denominators (BUS-002/003, QLT-027) would count the same turn twice.
+     */
+    private static final String SETTLED_TURN_SOURCE = "settled-turn-push";
+
+    private static boolean isBusinessTurnOutcome(BusinessEvent event) {
+        return "mbank_turn_outcome".equals(event.getEventType())
+                && !SETTLED_TURN_SOURCE.equals(event.getSource());
+    }
+
     private static Map<String, BusinessEvent> latestAllTurnOutcomes(List<BusinessEvent> events) {
         Map<String, BusinessEvent> latest = new LinkedHashMap<>();
         events.stream()
-                .filter(event -> "mbank_turn_outcome".equals(event.getEventType()))
+                .filter(BusinessEventFunnelQuery::isBusinessTurnOutcome)
                 .filter(event -> event.getTurnId() != null && !event.getTurnId().isBlank())
                 .sorted(Comparator.comparing(
                         BusinessEvent::getCreatedAt,
@@ -534,7 +588,7 @@ public final class BusinessEventFunnelQuery {
     private static Map<String, BusinessEvent> latestTurnOutcomes(List<BusinessEvent> events) {
         Map<String, BusinessEvent> latest = new LinkedHashMap<>();
         events.stream()
-                .filter(event -> "mbank_turn_outcome".equals(event.getEventType()))
+                .filter(BusinessEventFunnelQuery::isBusinessTurnOutcome)
                 .filter(event -> isTerminalTurnResult(event.getResult()))
                 .sorted(Comparator.comparing(
                         BusinessEvent::getCreatedAt,

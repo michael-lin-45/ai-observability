@@ -30,6 +30,13 @@ public class BusinessEventIngestRequest {
     @JsonAlias("card_type")
     private String cardType;
     private String source;
+    /**
+     * Trusted attribution. {@code system_key} is the snake_case spelling every bank stack and
+     * local script already uses; without the alias Jackson binds NULL and the machine write
+     * silently degrades into the anonymous (<em>unscoped</em>) branch — the event then lands
+     * without system/producer and never reaches a governed funnel.
+     */
+    @JsonAlias("system_key")
     private String systemKey;
     private String producer;
     private String channel;
@@ -68,6 +75,17 @@ public class BusinessEventIngestRequest {
     private String actionType;
     @JsonAlias("outcome_reason")
     private String outcomeReason;
+
+    /**
+     * Settled-turn push closure triple (WP-6). {@code admitted_at} is the server-side
+     * admission instant (ISO-8601 string, same convention as {@link #ts}).
+     */
+    @JsonAlias("admitted_at")
+    private String admittedAt;
+    @JsonAlias("technical_outcome")
+    private String technicalOutcome;
+    @JsonAlias("inference_status")
+    private String inferenceStatus;
 
     /** ISO-8601 时间戳字符串（可带时区偏移）；为空则使用服务端接收时间。 */
     private String ts;
@@ -161,6 +179,15 @@ public class BusinessEventIngestRequest {
 
     public String getOutcomeReason() { return outcomeReason; }
     public void setOutcomeReason(String outcomeReason) { this.outcomeReason = outcomeReason; }
+
+    public String getAdmittedAt() { return admittedAt; }
+    public void setAdmittedAt(String admittedAt) { this.admittedAt = admittedAt; }
+
+    public String getTechnicalOutcome() { return technicalOutcome; }
+    public void setTechnicalOutcome(String technicalOutcome) { this.technicalOutcome = technicalOutcome; }
+
+    public String getInferenceStatus() { return inferenceStatus; }
+    public void setInferenceStatus(String inferenceStatus) { this.inferenceStatus = inferenceStatus; }
 
     public String getTs() { return ts; }
     public void setTs(String ts) { this.ts = ts; }

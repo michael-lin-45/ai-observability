@@ -234,6 +234,13 @@ public class MetricDictionaryService {
         return store.resetDraft(expectedRevision);
     }
 
+    @Transactional
+    public MetricCatalogStore.VersionSnapshot syncDraftToBaseline(long expectedRevision) {
+        requireRevision(expectedRevision, store.draftVersion().revision());
+        validateOrThrow(store.shippedBaselineDocuments());
+        return store.syncDraftFromBaseline(expectedRevision);
+    }
+
     public PublishResult publishDraft(String changeSummary, long expectedRevision) {
         return catalog.withExclusivePublication(() -> {
             PendingPublication published = publicationTransactions.execute(transaction ->

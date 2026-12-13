@@ -238,33 +238,109 @@ class InsightActivityPersistenceTest {
     }
 
     @Test
-    void countsOnlyOrderedPurchaseStagesFromTheSameBoundExposure() {
-        insertPurchaseEvent("visible", "a", "full", "mbank_result_card_impression", 80, "bound", "flow");
-        insertPurchaseEvent("visible", "a", "full", "mbank_result_card_click", 75, "bound", "flow");
-        insertPurchaseEvent("visible", "a", "full", "mbank_result_card_click", 74, "bound", "flow");
-        insertPurchaseEvent("visible", "a", "full", "mbank_business_flow_started", 70, "bound", "flow");
-        insertPurchaseEvent("visible", "a", "full", "mbank_business_flow_completed", 60, "bound", "flow");
-        insertPurchaseEvent("visible", "a", "partial", "mbank_result_card_impression", 80, "bound", "flow-2");
-        insertPurchaseEvent("visible", "b", "partial", "mbank_result_card_click", 70, "bound", "flow-2");
-        insertPurchaseEvent("visible", "a", "partial", "mbank_result_card_click", 69, "legacy", "flow-2");
-        insertPurchaseEvent("visible", "a", "partial", "mbank_result_card_click", 68, "bound", "wrong-flow");
-        insertPurchaseEvent("visible", "a", "partial", "mbank_result_card_click", 0, "bound", "flow-2");
-        insertPurchaseEvent("visible", "a", "partial", "mbank_business_flow_completed", 68, "bound", "flow-2");
-        insertPurchaseEvent("private", "b", "full", "mbank_result_card_impression", 80, "bound", "flow");
+    void countsTrustedPurchaseRoundsAndIgnoresOrphansAndPrivateSystems() {
+        // Round "turn-full": 曝光 + 两次点击 + 发起 + 成交 => 该轮 1/1/1。
+        insertPurchaseEvent("visible", "a", "turn-full", "exp-full", "mbank_result_card_impression", 80, "bound", "flow");
+        insertPurchaseEvent("visible", "a", "turn-full", "exp-full", "mbank_result_card_click", 75, "bound", "flow");
+        insertPurchaseEvent("visible", "a", "turn-full", "exp-full", "mbank_result_card_click", 74, "bound", "flow");
+        insertPurchaseEvent("visible", "a", "turn-full", "exp-full", "mbank_business_flow_started", 70, "bound", "flow");
+        insertPurchaseEvent("visible", "a", "turn-full", "exp-full", "mbank_business_flow_completed", 60, "bound", "flow");
+        // Round "turn-partial": 只有曝光，没有交互 => 只贡献 1 次曝光。
+        insertPurchaseEvent("visible", "a", "turn-partial", "exp-partial", "mbank_result_card_impression", 80, "bound", "flow-2");
+        // 孤儿点击：该轮没有产品曝光 => 绝不计入。
+        insertPurchaseEvent("visible", "a", "turn-orphan", "exp-orphan", "mbank_result_card_click", 70, "bound", "flow-3");
+        // 越权系统的事件不计入。
+        insertPurchaseEvent("private", "b", "turn-private", "exp-private", "mbank_result_card_impression", 80, "bound", "flow");
 
         var observations = new InsightActivity(sessions, spans, new ObjectMapper(), events, turns, facts)
                 .read(WINDOW, List.of("visible"), Map.of());
         assertThat(((Map<?, ?>) observations.get("funnel")).get("wealthPurchase"))
-                .isEqualTo(new InsightPurchaseFunnel.Counts(2, 1, 1, 1));
+                .isEqualTo(new InsightPurchaseFunnel.Counts(2, 1, 1));
     }
 
-    private void insertPurchaseEvent(String system, String producer, String exposure, String eventType, long offset,
-                                     String source, String flow) {
+    @Test
+    void countsAdmittedBrowserProductFunnelAndDeduplicatesDualEmissionByRound() {
+        // 纯浏览器一轮完整产品购买（卡片与流程事件共用同一 turnId）。
+        insertBrowserPurchaseEvent("visible", "browser-p", "sess-brw", "t-brw", "sr-1", "card-1", "exp-1",
+                "mbank_result_card_impression", "WEALTH_PRODUCT", null, null, null, null, 90);
+        insertBrowserPurchaseEvent("visible", "browser-p", "sess-brw", "t-brw", "sr-1", "card-1", "exp-1",
+                "mbank_result_card_click", "WEALTH_PRODUCT", "primary_action", null, null, null, 80);
+        insertBrowserPurchaseEvent("visible", "browser-p", "sess-brw", "t-brw", "sr-1", "card-1", null,
+                "mbank_business_flow_started", null, null, "flow-brw", "WEALTH_PURCHASE", null, 70);
+        insertBrowserPurchaseEvent("visible", "browser-p", "sess-brw", "t-brw", "sr-1", "card-1", null,
+                "mbank_business_flow_completed", null, null, "flow-brw", "WEALTH_PURCHASE", "SUCCESS", 60);
+
+        // 噪声：解读点击 / 转账流程 / 越权系统 / 窗口外 —— 只有那条产品曝光算 1 次曝光。
+        insertBrowserPurchaseEvent("visible", "browser-p", "sess-sec", "t-sec", "sr-2", "card-2", "exp-2",
+                "mbank_result_card_impression", "WEALTH_PRODUCT", null, null, null, null, 85);
+        insertBrowserPurchaseEvent("visible", "browser-p", "sess-sec", "t-sec", "sr-2", "card-2", "exp-2",
+                "mbank_result_card_click", "WEALTH_PRODUCT", "open", null, null, null, 75);
+        insertBrowserPurchaseEvent("visible", "browser-p", "sess-sec", "t-sec", "sr-2", "card-2", null,
+                "mbank_business_flow_started", null, null, "flow-xfer", "TRANSFER", null, 65);
+        insertBrowserPurchaseEvent("private", "browser-p", "sess-priv", "t-priv", "sr-p", "card-p", "exp-p",
+                "mbank_result_card_impression", "WEALTH_PRODUCT", null, null, null, null, 85);
+        insertBrowserPurchaseEvent("visible", "browser-p", "sess-late", "t-late", "sr-l", "card-l", "exp-l",
+                "mbank_result_card_impression", "WEALTH_PRODUCT", null, null, null, null, 0);
+
+        // 同一轮双通道（bound + 浏览器）各自上报：按轮次去重只算 1 轮。
+        insertPurchaseEvent("visible", "dual-p", "t-dual", "exp-dual", "mbank_result_card_impression", 95, "bound", "flow-dual");
+        insertPurchaseEvent("visible", "dual-p", "t-dual", "exp-dual", "mbank_result_card_click", 85, "bound", "flow-dual");
+        insertPurchaseEvent("visible", "dual-p", "t-dual", "exp-dual", "mbank_business_flow_started", 75, "bound", "flow-dual");
+        insertPurchaseEvent("visible", "dual-p", "t-dual", "exp-dual", "mbank_business_flow_completed", 65, "bound", "flow-dual");
+        insertBrowserPurchaseEvent("visible", "dual-p", "session", "t-dual", "search", "card", "exp-dual",
+                "mbank_result_card_impression", "WEALTH_PRODUCT", null, null, null, null, 94);
+        insertBrowserPurchaseEvent("visible", "dual-p", "session", "t-dual", "search", "card", "exp-dual",
+                "mbank_result_card_click", "WEALTH_PRODUCT", "primary_action", null, null, null, 84);
+        insertBrowserPurchaseEvent("visible", "dual-p", "session", "t-dual", "search", "card", null,
+                "mbank_business_flow_started", null, null, "flow-dual-brw", "WEALTH_PURCHASE", null, 74);
+        insertBrowserPurchaseEvent("visible", "dual-p", "session", "t-dual", "search", "card", null,
+                "mbank_business_flow_completed", null, null, "flow-dual-brw", "WEALTH_PURCHASE", "ACCEPTED", 64);
+
+        var fetched = events.insightPurchaseEvents(List.of("visible"), WINDOW.from(), WINDOW.to(), PageRequest.of(0, 100));
+        assertThat(fetched).extracting(BusinessEvent::getEventType)
+                .contains("mbank_business_flow_started", "mbank_business_flow_completed");
+        assertThat(fetched).noneMatch(e -> "TRANSFER".equals(e.getBusinessType()));
+        assertThat(fetched).noneMatch(e -> "private".equals(e.getSystemKey()));
+
+        var observations = new InsightActivity(sessions, spans, new ObjectMapper(), events, turns, facts)
+                .read(WINDOW, List.of("visible"), Map.of());
+        // 轮次：t-brw（完整）+ t-sec（仅曝光）+ t-dual（双通道合并）= 3 曝光；点击/成功：2。
+        assertThat(((Map<?, ?>) observations.get("funnel")).get("wealthPurchase"))
+                .isEqualTo(new InsightPurchaseFunnel.Counts(3, 2, 2));
+    }
+
+    private void insertBrowserPurchaseEvent(String system, String producer, String session, String turn,
+                                            String search, String card,
+                                            String exposure, String eventType, String cardType, String actionType,
+                                            String flowId, String businessType, String result, long offset) {
         var event = new BusinessEvent();
-        event.setEventId(String.join("-", system, producer, exposure, eventType, Long.toString(offset)));
+        event.setEventId(String.join("-", system, producer, session, eventType, Long.toString(offset)));
+        event.setSystemKey(system);
+        event.setProducer(producer);
+        event.setSessionId(session);
+        event.setTurnId(turn);
+        event.setSearchId(search);
+        event.setCardId(card);
+        event.setExposureId(exposure);
+        event.setCardType(cardType);
+        event.setSource("admitted-browser-event");
+        event.setEventType(eventType);
+        event.setActionType(actionType);
+        event.setFlowId(flowId);
+        event.setBusinessType(businessType);
+        event.setResult(result);
+        event.setCreatedAt(CLOSE.minusSeconds(offset));
+        events.save(event);
+    }
+
+    private void insertPurchaseEvent(String system, String producer, String turn, String exposure, String eventType,
+                                     long offset, String source, String flow) {
+        var event = new BusinessEvent();
+        event.setEventId(String.join("-", system, producer, turn, exposure, eventType, Long.toString(offset)));
         event.setSystemKey(system);
         event.setProducer(producer);
         event.setSessionId("session");
+        event.setTurnId(turn);
         event.setSearchId("search");
         event.setCardId("card");
         event.setExposureId(exposure);

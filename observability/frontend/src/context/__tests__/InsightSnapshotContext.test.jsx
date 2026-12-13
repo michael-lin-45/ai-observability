@@ -117,10 +117,18 @@ test('时间窗取自顶栏：切换周期会带着新 range 重新取数', asyn
   expect(api.fetchInsightSnapshot).toHaveBeenCalledTimes(2);
 });
 
-test('非法周期回落 24h，并显式说明回落事实（不静默）', async () => {
+test('周期复盘窗口 7d / 30d / 90d 直接透传不回落', async () => {
   api.fetchInsightSnapshot.mockResolvedValue(snapshotData());
 
   renderWithRange('7d');
+  await waitFor(() => expect(api.fetchInsightSnapshot).toHaveBeenCalledWith(expect.objectContaining({ range: '7d' })));
+  expect(screen.getByTestId('p1-range').textContent).toBe('7d');
+});
+
+test('非法周期回落 24h，并显式说明回落事实（不静默）', async () => {
+  api.fetchInsightSnapshot.mockResolvedValue(snapshotData());
+
+  renderWithRange('120d');
 
   await waitFor(() => expect(api.fetchInsightSnapshot).toHaveBeenCalledWith(expect.objectContaining({ range: '24h' })));
   expect(screen.getByTestId('p1-range').textContent).toBe('24h');

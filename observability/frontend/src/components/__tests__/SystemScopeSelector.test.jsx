@@ -83,3 +83,37 @@ test('selection-required 模式：警示授权变化但保持可改选，不自�
   fireEvent.click(screen.getByText('crm'));
   expect(scope.selectSystem).toHaveBeenCalledWith('crm');
 });
+
+test('rollupSystemKeys 与 systemDisplays 变化时，下拉枚举值立即同步仅展示启用汇总的系统与最新展示名', () => {
+  setScope({
+    readableSystemKeys: ['credit-mall-lc', 'jiuwenclaw', 'mbank-demo', 'test.orders_api-87c7a6d4'],
+    rollupSystemKeys: ['jiuwenclaw', 'mbank-demo'],
+    systemDisplays: {
+      'credit-mall-lc': '积分商城-LangGraph',
+      jiuwenclaw: 'WorkSwarm助手',
+      'mbank-demo': '手机银行-Spring AI',
+    },
+  });
+  const view = render(<SystemScopeSelector />);
+
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '系统范围' }));
+  expect(screen.getByText('WorkSwarm助手')).toBeInTheDocument();
+  expect(screen.getByText('手机银行-Spring AI')).toBeInTheDocument();
+  expect(screen.queryByText('积分商城-LangGraph')).toBeNull();
+  expect(screen.queryByText('test.orders_api-87c7a6d4')).toBeNull();
+
+  // 修改授权系统配置后：开启 credit-mall-lc 并重命名 mbank-demo
+  setScope({
+    readableSystemKeys: ['credit-mall-lc', 'jiuwenclaw', 'mbank-demo', 'test.orders_api-87c7a6d4'],
+    rollupSystemKeys: ['credit-mall-lc', 'jiuwenclaw', 'mbank-demo'],
+    systemDisplays: {
+      'credit-mall-lc': '积分商城-LangGraph',
+      jiuwenclaw: 'WorkSwarm助手',
+      'mbank-demo': '手机银行-SpringAI新版',
+    },
+  });
+  view.rerender(<SystemScopeSelector />);
+
+  expect(screen.getByText('积分商城-LangGraph')).toBeInTheDocument();
+  expect(screen.getByText('手机银行-SpringAI新版')).toBeInTheDocument();
+});

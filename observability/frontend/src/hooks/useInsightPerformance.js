@@ -7,6 +7,7 @@ export default function useInsightPerformance(window, dimension, refreshVersion)
   const { from, to } = window || {};
   const [response, setResponse] = useState(null);
   const refreshScope = scope.refreshScope;
+  const dataKey = JSON.stringify([scopeGeneration, from, to, dimension]);
   const key = JSON.stringify([scopeGeneration, from, to, dimension, refreshVersion]);
 
   useEffect(() => {
@@ -19,6 +20,7 @@ export default function useInsightPerformance(window, dimension, refreshVersion)
       .then(({ data }) => {
         if (current()) setResponse({
           key,
+          dataKey,
           rows: data?.tables?.[dimension] || [],
           pairedTimingRows: data?.pairedTimingRows,
           kpis: data?.kpis,
@@ -27,10 +29,13 @@ export default function useInsightPerformance(window, dimension, refreshVersion)
         });
       })
       .catch(() => {
-        if (current()) setResponse({ key, rows: [], error: true });
+        if (current()) setResponse({ key, dataKey, rows: [], error: true });
       });
     return () => controller.abort();
-  }, [ready, from, to, dimension, key, systemKey, scopeGeneration, expectedSystems, validateScope, isCurrent, refreshScope]);
+  }, [ready, from, to, dimension, key, dataKey, systemKey, scopeGeneration, expectedSystems, validateScope, isCurrent, refreshScope]);
 
-  return ready && response?.key === key ? response : { rows: [], loading: ready && Boolean(from && to) };
+  if (!ready) return { rows: [], loading: false };
+  if (response?.key === key) return response;
+  if (response?.dataKey === dataKey) return { ...response, loading: Boolean(from && to) };
+  return { rows: [], loading: Boolean(from && to) };
 }

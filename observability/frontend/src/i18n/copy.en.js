@@ -11,6 +11,7 @@ export const additionalPhrases = {
   '对应业务指标': 'Related business metric',
   '按同一批理财产品曝光统计': 'Based on the same wealth product impressions',
   '所选时段暂无可关联的理财产品曝光数据': 'No linkable wealth product impressions in this period',
+  '仅统计经受信任绑定通道（bound）上报且带齐曝光身份的理财推荐卡；若本时段未触发理财推荐曝光，或未启用受信任交互密钥配置，此处为 0。': 'Only wealth product cards reported via the trusted bound channel with complete exposure identity are counted; this is 0 if no recommendation card was shown in the period or bound interaction keys are disabled.',
   '实际成交': 'Actual settlement',
   '等待交易系统回传': 'Awaiting transaction system confirmation',
   '会话转化漏斗': 'Session conversion funnel',
@@ -737,5 +738,98 @@ export const additionalPhrases = {
   "操作失败: ": "Action failed: ",
   "编辑字典同步规则后将转为自定义规则，后续同步不会覆盖": "Editing a catalog-synced rule converts it to custom so future syncs will not overwrite it",
   "留空时自动匹配指标字典 SLO": "Leave blank to bind from metric dictionary SLO",
+  "从内置基线同步到草稿": "Sync baseline to draft",
+  "同步基线到草稿": "Sync baseline to draft",
+  "从内置 YAML 基线同步到草稿？": "Sync draft from embedded YAML baseline?",
+  "将使用当前部署包内置的 YAML 基线（{0}）覆盖当前草稿，未发布的草稿修改将被替换。同步后不会直接改动线上生效版本（ACTIVE），确认无误后仍需点击「发布草稿」才会正式生效。": "This will overwrite the current draft with the embedded YAML baseline ({0}); unpublished draft changes will be replaced. The live ACTIVE version will not change until you click Publish draft.",
+  "将使用当前部署包内置的 YAML 基线覆盖当前草稿，未发布的草稿修改将被替换。同步后不会直接改动线上生效版本（ACTIVE），确认无误后仍需点击「发布草稿」才会正式生效。": "This will overwrite the current draft with the embedded YAML baseline; unpublished draft changes will be replaced. The live ACTIVE version will not change until you click Publish draft.",
+  "确认同步": "Sync now",
+  "已从内置基线同步到草稿，请检查后发布": "Synced embedded baseline to draft. Review and publish to apply.",
 
+  '产品购买漏斗':
+    'Product purchase funnel',
+  '产品曝光':
+    'Product impressions',
+  '购买成功':
+    'Purchase success',
+  '搜索结果卡片曝光':
+    'Result card impressions',
+  '搜索结果卡片点击 / 办理启动':
+    'Result card clicks / workflow starts',
+  '业务跳转转化率（含模拟受理）':
+    'Business redirect conversion (incl. demo acceptance)',
+  '暂未取得产品购买数据。':
+    'No product purchase data available yet.',
+  '所选时段记录到 {0} 次可关联的产品曝光。':
+    'No linkable product impressions recorded in this period ({0}).',
+  '仅统计经受信任通道上报的产品推荐卡曝光；若本时段未触发产品推荐，漏斗为空是真实结果，不是缺数。':
+    'Only product cards reported through the trusted channel count as impressions; an empty funnel is a real result, not missing data.',
+  '推荐轮次数':
+    'Recommendation rounds',
+  '未取得':
+    'Not available',
+  '较上一步转化率':
+    'Conversion from previous step',
+  '产品购买明细':
+    'Product purchase details',
+  '按同一批推荐轮次去重统计：一轮推荐展示多个产品也只记 1 次。':
+    'Deduplicated by recommendation round: several products in one round count once.',
+  'Demo 环境：当前为模拟受理':
+    'Demo environment: demo acceptance only',
+  '分步流失率（相对前一漏斗步骤）':
+    'Step drop-off rate (vs. previous funnel step)',
+  '分步流失率':
+    'Step drop-off rate',
+  '所选时段内':
+    'Selected period',
+  'P95 3000ms':
+    'P95 3000 ms',
+  '错误率 1%':
+    'Error rate 1%',
+  '所选时段仅记录到 1 类页面：{0} · {1} 次访问':
+    'Only one page type recorded in this period: {0} · {1} visits',
+  ' · 可识别访客 {0} 人':
+    ' · {0} identified visitors',
+  '受治理采样明细 · 最近 5 分钟桶':
+    'Governed sampling detail · latest 5-minute bucket',
+  '受治理采样明细 · 最近 5 分钟桶 · 按模型切片':
+    'Governed sampling detail · latest 5-minute bucket · by model',
+  '默认收拢，展开查看逐环节明细':
+    'Collapsed by default; expand for per-stage detail',
+  '展开业务环节明细表':
+    'Expand the business stage detail table',
+  '有值 {0} / 缺口 {1}':
+    'With value {0} / gaps {1}',
+  '展开快照与历史参考':
+    'Expand snapshot and historical references',
+  '历史参考 {0} 项：越阈但已过新鲜度 SLA，仅供追溯。':
+    '{0} historical references: past threshold but beyond the freshness SLA, traceability only.',
+  '展开历史参考明细':
+    'Expand historical reference detail',
+  '会话评分 · 近 7 天':
+    'Session ratings · last 7 days',
+  '回答反馈 · 与页头同窗':
+    'Answer feedback · same window as page header',
+  '满意率趋势与日评价覆盖（双轴 · 会话级 · 近 7 天）':
+    'Satisfaction trend and daily rating coverage (dual axis · session level · last 7 days)',
+  '会话数':
+    'Sessions',
+  '满意率':
+    'Satisfaction rate',
+  '满意率 {0}':
+    'Satisfaction rate {0}',
+  '路由 · 低置信度':
+    'Routing · low confidence',
+  '拒答 · 兜底':
+    'Refusal · fallback',
+  '路由置信与拒答':
+    'Routing confidence and refusal',
+  '代理信号（路由置信度与拒答 · 不是准确率）':
+    'Proxy signals (routing confidence and refusal, not accuracy)',
+  '路由与拒答指标仅有历史观测':
+    'Routing and refusal metrics only have historical observations',
+  '下列指标是质量的侧面证据，不是准确率。置信度不足时不能反推整体正确率；检索空结果归外部调用页，点赞/点踩归用户满意度页。':
+    'These are side evidence of quality, not accuracy. Low confidence cannot be inverted into an overall correctness rate; empty retrieval results live on the external call tab and likes/dislikes on the satisfaction tab.',
+  '首页': 'Home',
+  '账户': 'Accounts',
 }

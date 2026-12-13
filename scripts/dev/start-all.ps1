@@ -1,0 +1,330 @@
+﻿#Requires -Version 7.0
+<#
+.SYNOPSIS
+    本机开发全栈一键启停（Windows 原生 detach 版）。
+
+.DESCRIPTION
+    为什么要有 .ps1 版本：
+      `bash start-all.sh` 里的 `nohup ... &` 在本机**绑不住进程** —— 命令一结束，
+      Git Bash 会话/作业对象回收会把 node、java、otelcol 统统带走（实测：启动 20 分钟后
+      8 个单元同时消失，日志里连一句崩溃都没有）。Windows 下唯一可靠的是
+      Start-Process，但它有两个硬要求，缺一个就起不来：
+        1. -RedirectStandardInput 必须指向一个真实文件，否则 esbuild 子进程继承不到
+           有效 stdin，vite 启动即 `write EPIPE: The service was stopped`；
+        2. -RedirectStandardOutput / -RedirectStandardError 不能是同一个文件。
+
+.PARAMETER Check
+    只体检，不启动任何进程。
+
+.PARAMETER DryRun
+    干跑：只打印将要启动/跳过的单元，不启动任何进程。
+
+.PARAMETER Only
+    只处理指定单元，逗号分隔，例如 `-Only obs-backend,spring-ai`。
+
+.EXAMPLE
+    pwsh -File scripts/dev/start-all.ps1
+    pwsh -File scripts/dev/start-all.ps1 -Check
+    pwsh -File scripts/dev/start-all.ps1 -DryRun
+    pwsh -File scripts/dev/start-all.ps1 -Only spring-ai,shared-rag
+#>
+param(
+    [switch]$Check,
+    [switch]$DryRun,
+    [string]$Only = ''
+)
+
+$ErrorActionPreference = 'Stop'
+
+$Root    = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$RunDir  = Join-Path $Root 'tmp\dev-run'
+$LogDir  = Join-Path $RunDir 'logs'
+$PidDir  = Join-Path $RunDir 'pids'
+$BuildDir = Join-Path $RunDir 'build'
+$EmptyIn = Join-Path $LogDir 'empty.stdin'
+foreach ($d in @($RunDir, $LogDir, $PidDir, $BuildDir)) {
+    if (-not (Test-Path $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+}
+if (-not (Test-Path $EmptyIn)) { New-Item -ItemType File -Path $EmptyIn -Force | Out-Null }
+
+# ── 集中配置（可用环境变量覆盖） ───────────────────────────────
+$ObsPort       = if ($env:OBS_PORT)       { [int]$env:OBS_PORT }       else { 9090 }
+$ObsMgmtPort   = if ($env:OBS_MGMT_PORT)  { [int]$env:OBS_MGMT_PORT }  else { 9092 }
+$OtelPort      = if ($env:OTEL_HTTP_PORT) { [int]$env:OTEL_HTTP_PORT } else { 4318 }
+$AppPort       = if ($env:APP_PORT)       { [int]$env:APP_PORT }       else { 8080 }
+$RagPort       = if ($env:SHARED_RAG_PORT){ [int]$env:SHARED_RAG_PORT} else { 18085 }
+$JiuwenPort    = if ($env:JIUWEN_PORT)    { [int]$env:JIUWEN_PORT }    else { 18090 }
+$ObsUiPort     = if ($env:OBS_UI_PORT)    { [int]$env:OBS_UI_PORT }    else { 8765 }
+$UiSpringPort  = if ($env:UI_SPRING_PORT) { [int]$env:UI_SPRING_PORT } else { 5173 }
+$UiJiuwenPort  = if ($env:UI_JIUWEN_PORT) { [int]$env:UI_JIUWEN_PORT } else { 5187 }
+
+$ObsDb      = if ($env:OBS_DB) { $env:OBS_DB } else { Join-Path $Root 'tmp\run-1210\db-new\observability' }
+$IngestTok  = if ($env:OBS_INGEST_TOKEN) { $env:OBS_INGEST_TOKEN } else { 'REDACTED_WP104' }
+$RagToken   = if ($env:SHARED_RAG_TOKEN) { $env:SHARED_RAG_TOKEN } else { 'REDACTED_WP104' }
+$AgentJar   = Join-Path $Root 'observability\opentelemetry-javaagent.jar'
+$JiuwenJar  = Join-Path $Root 'demo\mobile-bank-jiuwen-java\adapter\workflow-bank\target\workflow-bank-0.1.2-jiuwen-upgrade-1130-01.jar'
+$UiRepo     = if ($env:UI_DIR) { $env:UI_DIR } else { 'D:\GitHub\mobile-ai-bank-ui' }
+$AccountDb  = if ($env:ACCOUNT_DB) { $env:ACCOUNT_DB } else { Join-Path $Root 'scripts\wealth\db\customer_risk.db' }
+$CustomerId = if ($env:BANKING_CUSTOMER_ID) { $env:BANKING_CUSTOMER_ID } else { '沈砚' }
+
+$BuildObs   = if ($env:OBS_BUILD_DIR)           { $env:OBS_BUILD_DIR }           else { Join-Path $BuildDir 'obs-backend' }
+$BuildAi    = if ($env:SPRING_AI_BUILD_DIR)     { $env:SPRING_AI_BUILD_DIR }     else { Join-Path $BuildDir 'spring-ai' }
+$BuildRag   = if ($env:SPRING_AI_RAG_BUILD_DIR) { $env:SPRING_AI_RAG_BUILD_DIR } else { Join-Path $BuildDir 'spring-ai-rag' }
+
+$Units = @('obs-backend','otelcol','spring-ai','shared-rag','jiuwen','obs-ui','ui-spring','ui-jiuwen')
+$PortOf = @{
+    'obs-backend' = $ObsPort;  'otelcol'   = $OtelPort;  'spring-ai'  = $AppPort
+    'shared-rag'  = $RagPort;  'jiuwen'    = $JiuwenPort
+    'obs-ui'      = $ObsUiPort; 'ui-spring' = $UiSpringPort; 'ui-jiuwen' = $UiJiuwenPort
+}
+
+function Clear-Env([string[]]$Names) {
+    # 必须逐个判定存在：本机 safe-delete 包装器对"目标不存在"是 fail-closed 直接抛错，
+    # 一条 `Remove-Item Env:A,Env:B` 里只要有一个不存在，整条命令就失败。
+    foreach ($n in $Names) {
+        if (Test-Path "Env:$n") { Remove-Item "Env:$n" -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+function Get-ListeningPid([int]$Port) {
+    $conn = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($null -eq $conn) { return $null }
+    return [int]$conn.OwningProcess
+}
+
+function Test-Listening([int]$Port) {
+    $null -ne (Get-ListeningPid $Port)
+}
+
+function Test-Ready([string]$Unit) {
+    # 用 curl.exe（Windows 自带）而不是 Invoke-WebRequest：后者在本机沙箱里
+    # 受 -NoProxy / -SkipHttpErrorCheck 组合影响，会把已经启动成功的服务判成 NOT_READY，
+    # 实测误导过一整轮排查。
+    $p = $PortOf[$Unit]
+    switch ($Unit) {
+        'obs-backend' {
+            $h = (& curl.exe -s -m 3 "http://127.0.0.1:$ObsMgmtPort/actuator/health" 2>$null) -join ''
+            if ($h -notmatch '"status":"UP"') { return $false }
+            # 只验 health 会被"占着 9090 的其它 Spring 应用"骗过（它们也暴露 actuator），
+            # 平台身份以匿名入口的 202 隔离策略为准。
+            $body = '{"event_id":"probe-' + [guid]::NewGuid().ToString('N') + '","event_type":"mbank_page_view","page":"home","session_id":"probe","user_id":"probe_user"}'
+            $code = (& curl.exe -s -o NUL -w '%{http_code}' -m 3 -X POST "http://127.0.0.1:$ObsPort/api/v1/public/business-events" `
+                        -H 'Content-Type: application/json' -d $body 2>$null) -join ''
+            return ($code -eq '202')
+        }
+        'otelcol'    { return (Test-Listening $p) }
+        'spring-ai'  {
+            $code = (& curl.exe -s -o NUL -w '%{http_code}' -m 3 "http://127.0.0.1:$AppPort/api/bank/accounts" 2>$null) -join ''
+            return ($code -ne '' -and $code -ne '000')
+        }
+        'shared-rag' { return (Test-Listening $p) }
+        # jiuwen 只判自己起来了：BFF 依赖下游平台，平台没起它回 503，不该算 jiuwen 未就绪
+        'jiuwen'     { return (Test-Listening $p) }
+        default {
+            $code = (& curl.exe -s -o NUL -w '%{http_code}' -m 3 "http://127.0.0.1:$p/" 2>$null) -join ''
+            return ($code -eq '200')
+        }
+    }
+}
+
+$script:Started = @()
+
+function Go([string]$Name, [string]$File, [string[]]$CliArgs, [string]$WorkDir) {
+    $p = Start-Process -FilePath $File -ArgumentList $CliArgs -WorkingDirectory $WorkDir `
+            -WindowStyle Hidden -PassThru `
+            -RedirectStandardInput  $EmptyIn `
+            -RedirectStandardOutput (Join-Path $LogDir "$Name.out.log") `
+            -RedirectStandardError  (Join-Path $LogDir "$Name.err.log")
+    Set-Content -Path (Join-Path $PidDir "$Name.pid") -Value $p.Id -NoNewline
+    Write-Host ("[{0}] {1}: started, wrapper PID {2}" -f (Get-Date -Format 'HH:mm:ss'), $Name, $p.Id)
+    $script:Started += $Name
+    Start-Sleep -Milliseconds 600
+}
+
+function Wait-Ready([string]$Unit, [int]$TimeoutSeconds) {
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    while ($sw.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
+        if (Test-Ready $Unit) { return $true }
+        Start-Sleep -Seconds 3
+    }
+    return $false
+}
+
+# ── 公共环境：模型域名一律直连 ─────────────────────────────────
+Clear-Env @('HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','http_proxy','https_proxy','all_proxy')
+$env:NO_PROXY    = '127.0.0.1,localhost,::1,.xf-yun.com,.sensenova.cn'
+$env:MAVEN_OPTS  = '-Dfile.encoding=UTF-8'
+$env:OBS_INGEST_TOKEN = $IngestTok
+$Mvn = (Get-Command mvn.cmd -ErrorAction SilentlyContinue).Source
+
+# ── 体检模式 ───────────────────────────────────────────────────
+if ($Check) {
+    $bad = 0
+    $fmt = '{0,-13} {1,-7} {2,-8} {3}'
+    Write-Host ($fmt -f 'UNIT','PORT','LISTEN','READY')
+    foreach ($u in $Units) {
+        $p   = $PortOf[$u]
+        $lis = Test-Listening $p
+        $rdy = Test-Ready $u
+        if (-not $rdy) { $bad++ }
+        Write-Host ($fmt -f $u, $p, $lis, $(if ($rdy) { 'READY' } else { 'NOT_READY' }))
+    }
+    exit $(if ($bad -eq 0) { 0 } else { 1 })
+}
+
+$targets = if ($Only) { $Only.Split(',') | ForEach-Object { $_.Trim() } } else { $Units }
+$timeout = if ($env:READY_TIMEOUT) { [int]$env:READY_TIMEOUT } else { 240 }
+$failed  = @()
+
+Write-Host ("[{0}] 全栈{1}，目标：{2}" -f (Get-Date -Format 'HH:mm:ss'), $(if ($DryRun) { '干跑' } else { '启动' }), ($targets -join ', '))
+
+foreach ($u in $targets) {
+    if (-not $PortOf.ContainsKey($u)) { Write-Warning "未知单元：$u"; continue }
+    $p = $PortOf[$u]
+    $existingPid = Get-ListeningPid $p
+    if ($null -ne $existingPid) {
+        $existingState = if (Test-Ready $u) { 'READY' } else { 'NOT_READY（请确认现有占用进程）' }
+        Write-Host ("[{0}] {1}: 端口 {2} 已被 PID {3} 占用，跳过（不 kill；当前 {4}）" -f (Get-Date -Format 'HH:mm:ss'), $u, $p, $existingPid, $existingState)
+        continue
+    }
+    if ($DryRun) {
+        Write-Host ("[{0}] {1}: 将启动（端口 {2}）" -f (Get-Date -Format 'HH:mm:ss'), $u, $p)
+        continue
+    }
+
+    $launched = $true
+    switch ($u) {
+        'otelcol' {
+            $env:OBS_INGEST_TOKEN = $IngestTok
+            Go 'otelcol' (Join-Path $Root 'observability\otelcol-contrib.exe') `
+                @('--config','otel-collector/config-demo.yaml') (Join-Path $Root 'observability')
+        }
+        'obs-backend' {
+            # 平台自身没有 logback-spring.xml；classes 里出现它一定是根工程资源混入，会启动即崩
+            $polluted = Join-Path $BuildObs 'classes\logback-spring.xml'
+            if (Test-Path $polluted) { Remove-Item $polluted -Force; Write-Host "  已清除污染文件 logback-spring.xml" }
+            $env:SERVER_PORT = "$ObsPort"; $env:MANAGEMENT_SERVER_PORT = "$ObsMgmtPort"
+            $env:OBS_BOOTSTRAP_ADMIN_USERNAME = 'admin'
+            $env:OBS_BOOTSTRAP_ADMIN_PASSWORD = 'REDACTED_WP104'
+            # ★ JDBC URL 里必须用正斜杠：反斜杠会被 H2 当转义/路径分隔解析成另一个文件，
+            #   表现为 JdbcSQLInvalidAuthorizationSpecException: Wrong user name or password
+            #   （其实连的不是那个库）。bash 版传正斜杠所以一直正常。
+            $ObsDbJdbc = $ObsDb.Replace('\','/')
+            $env:SPRING_DATASOURCE_URL = "jdbc:h2:file:$ObsDbJdbc;MODE=MySQL;DATABASE_TO_LOWER=TRUE"
+            # ★ 必须在 observability\backend 里跑：在仓根跑起的是手机银行应用，它会占住 9090/9092，
+            #   而且它自带 /actuator/health，健康探针会照样 READY —— 平台其实从未启动。
+            # 环境变量经 Start-Process -> mvn.cmd -> fork java 这条链会丢，
+            # 直接以 JVM 系统属性传入（Windows cmd 里 `;` 不是命令分隔符，可安全内联）。
+            $DbUrl = "jdbc:h2:file:$ObsDbJdbc;MODE=MySQL;DATABASE_TO_LOWER=TRUE"
+            # 整个值必须自带双引号：Start-Process 不补引号，含空格会被 mvn 拆成多个选项。
+            $JvmInner = "-Dspring.datasource.url=$DbUrl -Dspring.datasource.username=sa"
+            $JvmArg = '-Dspring-boot.run.jvmArguments="' + $JvmInner + '"'
+            Go 'obs-backend' $Mvn @('-o',"-Dobservability.build.dir=$BuildObs",$JvmArg,'spring-boot:run') (Join-Path $Root 'observability\backend')
+            Clear-Env @('SERVER_PORT','MANAGEMENT_SERVER_PORT','OBS_BOOTSTRAP_ADMIN_USERNAME','OBS_BOOTSTRAP_ADMIN_PASSWORD','SPRING_DATASOURCE_URL')
+        }
+        'spring-ai' {
+            $env:OTEL_SERVICE_NAME = 'mobile-ai-bank-agent'
+            $env:OTEL_EXPORTER_OTLP_ENDPOINT = "http://127.0.0.1:$OtelPort"
+            $env:OTEL_EXPORTER_OTLP_PROTOCOL = 'http/protobuf'
+            $env:OTEL_TRACES_EXPORTER='otlp'; $env:OTEL_METRICS_EXPORTER='none'; $env:OTEL_LOGS_EXPORTER='none'
+            Go 'spring-ai' $Mvn @('-o','-DskipTests',"-Dobservability.build.dir=$BuildAi",
+                "-Dspring-boot.run.jvmArguments=-javaagent:$AgentJar",'spring-boot:run') $Root
+            Clear-Env @('OTEL_SERVICE_NAME','OTEL_EXPORTER_OTLP_ENDPOINT','OTEL_EXPORTER_OTLP_PROTOCOL','OTEL_TRACES_EXPORTER','OTEL_METRICS_EXPORTER','OTEL_LOGS_EXPORTER')
+        }
+        'shared-rag' {
+            $env:OTEL_SERVICE_NAME = 'mobile-ai-bank-agent-shared-rag'
+            $env:OTEL_EXPORTER_OTLP_ENDPOINT = "http://127.0.0.1:$OtelPort"
+            $env:OTEL_EXPORTER_OTLP_PROTOCOL = 'http/protobuf'
+            $env:OTEL_TRACES_EXPORTER='otlp'; $env:OTEL_METRICS_EXPORTER='none'; $env:OTEL_LOGS_EXPORTER='none'
+            # ★ 值必须自带双引号：Start-Process 只做命令行拼接、不补引号，
+            #   否则 mvn 会把 --bank.shared-rag.enabled 当成自己的选项直接报
+            #   "Unrecognized option: --bank.shared-rag.enabled=true"。
+            $sbArgs = '-Dspring-boot.run.arguments="' + "--server.port=$RagPort --bank.shared-rag.enabled=true --bank.shared-rag.token=$RagToken" + '"'
+            Go 'shared-rag' $Mvn @('-o','-DskipTests',"-Dobservability.build.dir=$BuildRag",
+                "-Dspring-boot.run.jvmArguments=-javaagent:$AgentJar",$sbArgs,'spring-boot:run') $Root
+            Clear-Env @('OTEL_SERVICE_NAME','OTEL_EXPORTER_OTLP_ENDPOINT','OTEL_EXPORTER_OTLP_PROTOCOL','OTEL_TRACES_EXPORTER','OTEL_METRICS_EXPORTER','OTEL_LOGS_EXPORTER')
+        }
+        'jiuwen' {
+            if (-not (Test-Path $JiuwenJar)) {
+                Write-Warning "缺少 Jiuwen jar：$JiuwenJar（可先在 demo/mobile-bank-jiuwen-java/adapter 执行 package）"
+                $failed += $u
+                $launched = $false
+                break
+            }
+            $jiuwenSrcDir = Join-Path $Root 'demo\mobile-bank-jiuwen-java\adapter\workflow-bank\src'
+            if (Test-Path $jiuwenSrcDir) {
+                $jarTime = (Get-Item $JiuwenJar).LastWriteTimeUtc
+                $newerSrc = Get-ChildItem -Path $jiuwenSrcDir -Recurse -File -ErrorAction SilentlyContinue |
+                    Where-Object { $_.LastWriteTimeUtc -gt $jarTime } | Select-Object -First 1
+                if ($null -ne $newerSrc) {
+                    Write-Warning "提示：Jiuwen 源码 ($($newerSrc.Name)) 比预编译 jar 更新，如需生效请先重打包 workflow-bank jar。"
+                }
+            }
+            $env:OTEL_SERVICE_NAME = 'mobile-bank-jiuwen-java-workflow'
+            $env:OTEL_EXPORTER_OTLP_ENDPOINT = "http://127.0.0.1:$OtelPort"
+            $env:OTEL_EXPORTER_OTLP_PROTOCOL = 'http/protobuf'
+            $env:OTEL_TRACES_EXPORTER='otlp'; $env:OTEL_METRICS_EXPORTER='none'; $env:OTEL_LOGS_EXPORTER='none'
+            $env:WORKFLOW_BANK_ACCOUNT_DB = $AccountDb
+            $env:BANKING_CUSTOMER_ID = $CustomerId
+            Go 'jiuwen' 'java' @("-javaagent:$AgentJar",'-jar',$JiuwenJar,
+                "--server.port=$JiuwenPort",'--server.address=127.0.0.1',
+                "--workflow.bank.platform-base-url=http://127.0.0.1:$ObsPort",
+                "--workflow.bank.ingest-token=$IngestTok",
+                "--workflow.bank.shared-rag-url=http://127.0.0.1:$RagPort/internal/bank/product-knowledge",
+                "--workflow.bank.shared-rag-token=$RagToken",
+                '--workflow.bank.owner-registered=true',
+                '--workflow.bank.input-execution.observation-enabled=true',
+                '--workflow.bank.server-turn-metrics.enabled=true',
+                "--workflow.bank.server-turn-metrics.endpoint=http://127.0.0.1:$OtelPort/v1/metrics",
+                "--workflow.bank.data-dir=$RunDir\jiuwen-data") $Root
+            Clear-Env @('OTEL_SERVICE_NAME','OTEL_EXPORTER_OTLP_ENDPOINT','OTEL_EXPORTER_OTLP_PROTOCOL','OTEL_TRACES_EXPORTER','OTEL_METRICS_EXPORTER','OTEL_LOGS_EXPORTER','WORKFLOW_BANK_ACCOUNT_DB','BANKING_CUSTOMER_ID')
+        }
+        'obs-ui' {
+            $env:OBS_UI_PORT = "$ObsUiPort"
+            $env:OBS_API_PROXY_TARGET = "http://127.0.0.1:$ObsPort"
+            Go 'obs-ui' 'node' @((Join-Path $Root 'observability\frontend\node_modules\vite\bin\vite.js'),
+                '--port',"$ObsUiPort",'--host','127.0.0.1') (Join-Path $Root 'observability\frontend')
+            Clear-Env @('OBS_UI_PORT','OBS_API_PROXY_TARGET')
+        }
+        'ui-spring' {
+            $env:VITE_BACKEND_PORT = "$AppPort"; $env:VITE_API_PATH = '/api/bank/chat'
+            Go 'ui-spring' 'node' @((Join-Path $UiRepo 'node_modules\vite\bin\vite.js'),
+                '--port',"$UiSpringPort",'--host','127.0.0.1') $UiRepo
+            Clear-Env @('VITE_BACKEND_PORT','VITE_API_PATH')
+        }
+        'ui-jiuwen' {
+            $env:VITE_BACKEND_PORT = "$JiuwenPort"; $env:VITE_API_PATH = '/api/jiuwen/workflow-bank/chat'
+            Go 'ui-jiuwen' 'node' @((Join-Path $UiRepo 'node_modules\vite\bin\vite.js'),
+                '--port',"$UiJiuwenPort",'--host','127.0.0.1') $UiRepo
+            Clear-Env @('VITE_BACKEND_PORT','VITE_API_PATH')
+        }
+    }
+
+    if (-not $launched) { continue }
+
+    if (Wait-Ready $u $timeout) {
+        # ★ 写回真正监听端口的子进程 PID：mvn spring-boot:run 会 fork 子 java.exe，
+        #   只记录包装进程 PID 会导致 stop 脚本的 live == rec 校验跳过该服务。
+        $realPid = Get-ListeningPid $p
+        if ($null -ne $realPid) {
+            Set-Content -Path (Join-Path $PidDir "$u.pid") -Value $realPid -NoNewline
+        }
+        Write-Host ("[{0}] {1}: READY (PID {2})" -f (Get-Date -Format 'HH:mm:ss'), $u, $(if ($null -ne $realPid) { $realPid } else { '未知' }))
+    } else {
+        Write-Host ("[{0}] {1}: NOT READY after {2}s — 看 {3}\{1}.out.log / .err.log" -f (Get-Date -Format 'HH:mm:ss'), $u, $timeout, $LogDir)
+        $failed += $u
+    }
+}
+
+Clear-Env @('OBS_INGEST_TOKEN')
+
+if ($DryRun) {
+    Write-Host ("[{0}] 干跑结束：未启动任何进程。" -f (Get-Date -Format 'HH:mm:ss'))
+    exit 0
+}
+if ($failed.Count -gt 0) {
+    Write-Host ("[{0}] 未就绪单元：{1}" -f (Get-Date -Format 'HH:mm:ss'), ($failed -join ', '))
+    exit 1
+}
+Write-Host ("[{0}] 全部就绪。入口：观测 http://127.0.0.1:{1}  手机银行 http://127.0.0.1:{2} / http://127.0.0.1:{3}" -f (Get-Date -Format 'HH:mm:ss'), $ObsUiPort, $UiSpringPort, $UiJiuwenPort)
+exit 0

@@ -639,6 +639,10 @@ export function resetMetricDictionaryDraft(revision) {
   return client.post('/metric-dictionary/reset', { revision });
 }
 
+export function syncMetricDictionaryBaseline(revision) {
+  return client.post('/metric-dictionary/sync-baseline', { revision });
+}
+
 export function publishMetricDictionaryDraft(revision, changeSummary) {
   return client.post('/metric-dictionary/publish', { revision, changeSummary });
 }

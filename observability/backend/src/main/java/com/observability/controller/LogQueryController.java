@@ -58,11 +58,11 @@ public class LogQueryController {
             @org.springframework.security.core.annotation.AuthenticationPrincipal
                     com.observability.security.CurrentUserPrincipal principal) {
         try {
-            systemScopeService.requireReadableSystems(systemKey,principal);
+            var scope = com.observability.security.ScopedReadResponse.scope(
+                    systemScopeService, systemKey, principal);
             Map<String, Object> result = logQueryService.queryLogs(
                     from, to, level, traceId, userId, sessionId, turnId, q, page, size,
-                    new com.observability.security.SystemQueryScope(
-                            systemKey, systemScopeService.visibleSystemKeys(principal)));
+                    scope);
             return ApiResponse.ok(result);
         } catch (org.springframework.security.access.AccessDeniedException denied) {
             // Keep the 403 mapping and the ACCESS_DENIED audit trail; the generic handler below would

@@ -31,7 +31,7 @@ import '../styles/insightConsole.css';
 /** 清缓存重算与人工处置留痕都走 `OBS_INSIGHT_ACTION`（后端两个 POST 端点同口径）。 */
 const INSIGHT_ACTION_PERMISSION = 'OBS_INSIGHT_ACTION';
 
-function DiagnosisUnified() {
+function DiagnosisUnified({ active = true } = {}) {
   useI18n();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const navigate = useNavigate();
@@ -136,7 +136,7 @@ function DiagnosisUnified() {
     };
   }, [loadAll, scopeGeneration]);
 
-  useGlobalRefresh(refreshAll);
+  useGlobalRefresh(refreshAll, { enabled: active });
 
   const loadRootCause = useCallback(async (sessionId) => {
     if (!sessionId || !scopeReady || rootCauseMap[sessionId]) return;

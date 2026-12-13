@@ -5,6 +5,7 @@ import com.observability.metrics.BackendMetricCatalog;
 import com.observability.metrics.MetricAggregationTemporality;
 import com.observability.metrics.MetricDataStatus;
 import com.observability.metrics.MetricInstrument;
+import com.observability.model.MetricCatalogVersionRecord;
 import com.observability.model.MetricFact;
 import com.observability.repository.AlertRuleRepository;
 import com.observability.repository.DisplayConfigRepository;
@@ -169,6 +170,121 @@ class MetricDictionaryServiceTest {
         assertThat(runtimeCatalog.describe(retainedMetricId).allowedTags()).containsExactlyInAnyOrderElementsOf(retainedTags);
         assertThat(store.find(result.active().id(), retainedMetricId).orElseThrow().payload().get("allowedTags"))
                 .isEqualTo(retainedTags);
+    }
+
+    @Test
+    void syncsEmbeddedBaselineToDraftAndPromotesVersionUponPublish() throws Exception {
+        String expectedEmbeddedVersion = runtimeCatalog.catalogVersion();
+        String expectedEmbeddedSourceSha = runtimeCatalog.sourceSha256();
+        downgradeActiveAndDraftToStaleBaseline("2026-10-31.1", "0".repeat(64));
+
+        assertThat(store.baselineStatus().status()).isEqualTo("EMBEDDED_AHEAD");
+        assertThat(store.baselineStatus().embeddedVersion()).isEqualTo(expectedEmbeddedVersion);
+        assertThat(store.baselineStatus().activeVersion()).isEqualTo("2026-10-31.1");
+        assertThat(runtimeCatalog.describe("AGT-016").status())
+                .isEqualTo(BackendMetricCatalog.ImplementationStatus.WAITING_SOURCE);
+
+        long draftRevision = store.draftVersion().revision();
+        MetricCatalogStore.VersionSnapshot synced = service.syncDraftToBaseline(draftRevision);
+        assertThat(synced.sourceType()).isEqualTo("BASELINE_SYNC");
+        assertThat(synced.sourceSha256()).isEqualTo(expectedEmbeddedSourceSha);
+        assertThat(synced.revision()).isEqualTo(draftRevision + 1);
+        assertThat(store.find(synced.id(), "AGT-016").orElseThrow().implementationStatus())
+                .isEqualTo("AVAILABLE");
+        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-10-31.1");
+        assertThat(runtimeCatalog.describe("AGT-016").status())
+                .isEqualTo(BackendMetricCatalog.ImplementationStatus.WAITING_SOURCE);
+        assertThat(service.releaseCheck().ready()).isTrue();
+        assertThat(store.nextVersionCode()).isEqualTo(expectedEmbeddedVersion);
+
+        MetricDictionaryService.PublishResult published =
+                service.publishDraft("Sync from embedded baseline", synced.revision());
+        assertThat(published.active().versionCode()).isEqualTo(expectedEmbeddedVersion);
+        assertThat(published.active().sourceType()).isEqualTo("BASELINE_SYNC");
+        assertThat(published.active().sourceSha256()).isEqualTo(expectedEmbeddedSourceSha);
+        assertThat(published.draft().versionCode()).isEqualTo(expectedEmbeddedVersion + "-draft");
+        assertThat(published.draft().sourceType()).isEqualTo("MANUAL");
+        assertThat(store.baselineStatus().status()).isEqualTo("MATCH");
+        assertThat(store.baselineStatus().baselineContentStatus()).isEqualTo("MATCH");
+        assertThat(store.baselineStatus().baselineTechnicalStatus()).isEqualTo("MATCH");
+        assertThat(runtimeCatalog.catalogVersion()).isEqualTo(expectedEmbeddedVersion);
+        assertThat(runtimeCatalog.describe("AGT-016").status())
+                .isEqualTo(BackendMetricCatalog.ImplementationStatus.AVAILABLE);
+    }
+
+    @Test
+    void syncDraftToBaselineRejectsStaleRevisionAndResetRevertsBaselineMetadata() throws Exception {
+        String expectedEmbeddedVersion = runtimeCatalog.catalogVersion();
+        String staleSha = "0".repeat(64);
+        downgradeActiveAndDraftToStaleBaseline("2026-10-31.1", staleSha);
+
+        long revision = store.draftVersion().revision();
+        assertThatThrownBy(() -> service.syncDraftToBaseline(revision + 1))
+                .isInstanceOf(CatalogRevisionConflictException.class);
+        assertThat(store.draftVersion().revision()).isEqualTo(revision);
+
+        MetricCatalogStore.VersionSnapshot synced = service.syncDraftToBaseline(revision);
+        assertThat(synced.sourceType()).isEqualTo("BASELINE_SYNC");
+        assertThat(store.nextVersionCode()).isEqualTo(expectedEmbeddedVersion);
+
+        MetricCatalogStore.VersionSnapshot reset = service.resetDraft(synced.revision());
+        assertThat(reset.sourceType()).isEqualTo("MANUAL");
+        assertThat(reset.sourceSha256()).isEqualTo(staleSha);
+        assertThat(store.nextVersionCode()).isEqualTo("2026-10-31.2");
+    }
+
+    @Test
+    void promotesNextVersionPastExistingCollisionWhenPublishingSyncedBaseline() throws Exception {
+        String expectedEmbeddedVersion = runtimeCatalog.catalogVersion();
+        downgradeActiveAndDraftToStaleBaseline("2026-10-31.1", "0".repeat(64));
+
+        MetricCatalogVersionRecord archivedCollision = new MetricCatalogVersionRecord();
+        archivedCollision.setVersionCode(expectedEmbeddedVersion);
+        archivedCollision.setState("ARCHIVED");
+        archivedCollision.setSourceType("MANUAL");
+        archivedCollision.setSourceSha256("1".repeat(64));
+        archivedCollision.setContentSha256("2".repeat(64));
+        archivedCollision.setRowCount(0);
+        archivedCollision.setRevision(0L);
+        archivedCollision.setCreatedBy("admin");
+        archivedCollision.setCreatedAt(Instant.EPOCH);
+        versions.saveAndFlush(archivedCollision);
+
+        MetricCatalogStore.VersionSnapshot synced = service.syncDraftToBaseline(store.draftVersion().revision());
+        String nextCode = store.nextVersionCode();
+        assertThat(nextCode).isNotEqualTo(expectedEmbeddedVersion);
+        assertThat(MetricCatalogStore.compareCatalogVersions(nextCode, expectedEmbeddedVersion))
+                .isGreaterThan(0);
+
+        MetricDictionaryService.PublishResult published =
+                service.publishDraft("Publish past archived version collision", synced.revision());
+        assertThat(published.active().versionCode()).isEqualTo(nextCode);
+        assertThat(published.draft().versionCode()).isEqualTo(nextCode + "-draft");
+    }
+
+    private void downgradeActiveAndDraftToStaleBaseline(String staleVersionCode, String staleSourceSha)
+            throws Exception {
+        MetricCatalogVersionRecord activeRecord = versions.findByState("ACTIVE").orElseThrow();
+        MetricCatalogVersionRecord draftRecord = versions.findByState("DRAFT").orElseThrow();
+        activeRecord.setVersionCode(staleVersionCode);
+        activeRecord.setSourceSha256(staleSourceSha);
+        draftRecord.setVersionCode(staleVersionCode + "-draft");
+        draftRecord.setSourceSha256(staleSourceSha);
+        versions.save(activeRecord);
+        versions.save(draftRecord);
+
+        for (Long versionId : List.of(activeRecord.getId(), draftRecord.getId())) {
+            var stored = entries.findByVersionIdAndMetricId(versionId, "AGT-016").orElseThrow();
+            MetricCatalogDocument doc = store.find(versionId, "AGT-016").orElseThrow();
+            var payload = new LinkedHashMap<>(doc.payload());
+            payload.put("status", "WAITING_SOURCE");
+            stored.setImplementationStatus("WAITING_SOURCE");
+            stored.setPayloadJson(objectMapper.writeValueAsString(payload));
+            entries.save(stored);
+        }
+        entries.flush();
+        versions.flush();
+        store.initializeRuntimeCatalog();
     }
 
     private static MetricCatalogDocument copy(

@@ -48,9 +48,12 @@ export default function InsightSliceReadiness({
 }) {
   useI18n();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
-  if (!diagnostics || error) return null;
+  if (error) return null;
   const c = counts || {};
   const num = (v) => (pending ? '—' : (v ?? 0));
+  const gapCount = num((c.waiting ?? 0) + (c.unavailable ?? 0) + (c.noData ?? 0));
+  // 默认态只占一行：6 个 Tab 顶部各摆一块五数筹码 + 三行声明，首屏全被"元数据"吃掉。
+  const compact = !diagnostics;
 
   return (
     <div
@@ -69,6 +72,12 @@ export default function InsightSliceReadiness({
       data-stale={pending ? '' : (c.stale ?? 0)}
       data-unruled={pending ? '' : (c.undefinedRule ?? 0)}
     >
+      {compact && <p className="ix-inline-status" data-testid={`${testIdPrefix}-readiness-compact`}
+        data-compact="1">
+        {phrase('有值 {0} / 缺口 {1}', [num(c.withValue), gapCount])}
+        {' · '}{phrase('展开快照与历史参考')}
+      </p>}
+      <div hidden={compact} data-testid={`${testIdPrefix}-readiness-detail`}>
       {/* ── 指标格行：五个同档的数（都是「这一窗有多少项」），一屏内可扫 ── */}
       <div className="ix-stats">
         <Chip label={phrase('切片')} value={num(c.slice)} hint={phrase('本 Tab 规则覆盖的目录项')} />
@@ -131,6 +140,7 @@ export default function InsightSliceReadiness({
         {snapshot?.snapshotId || '—'} · {phrase('窗')} {snapshot?.range || '—'} · {phrase('目录')}{' '}
         {snapshot?.catalogVersion || '—'} · {phrase('规则')} {snapshot?.ruleVersion || '—'}
       </details>
+      </div>
     </div>
   );
 }

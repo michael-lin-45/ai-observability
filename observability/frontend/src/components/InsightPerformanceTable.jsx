@@ -27,7 +27,12 @@ const tokenUsage = (field) => (value, row) => (
   </span>
 );
 
-export default function InsightPerformanceTable({ response, dimension, tokenOnly = false }) {
+/**
+ * @param tokenOnly 只有 Token 用量列（Token 页的折叠明细用）。
+ * @param hideTokens 只有时延/TTFT/错误率列（Agent 性能页的 LLM 维度用）——
+ *   Token 用量与趋势已归 Token 页，同一批模型表不在两页重复堆砌。
+ */
+export default function InsightPerformanceTable({ response, dimension, tokenOnly = false, hideTokens = false }) {
   const group = dimension === 'agent' ? 'agent' : 'model';
   const observedLatencies = [...new Set(response.rows.map(row => row.latencyP95).filter(Number.isFinite))]
     .sort((a, b) => a - b);
@@ -71,8 +76,10 @@ export default function InsightPerformanceTable({ response, dimension, tokenOnly
         </span>
       ) },
     ] : []),
-    { title: '输入 Token', dataIndex: 'inputTokens', align: 'right', render: tokenUsage('inputTokenSamples') },
-    { title: '输出 Token', dataIndex: 'outputTokens', align: 'right', render: tokenUsage('outputTokenSamples') },
+    ...(hideTokens ? [] : [
+      { title: '输入 Token', dataIndex: 'inputTokens', align: 'right', render: tokenUsage('inputTokenSamples') },
+      { title: '输出 Token', dataIndex: 'outputTokens', align: 'right', render: tokenUsage('outputTokenSamples') },
+    ]),
   ];
   const rows = response.rows.filter(row => !tokenOnly || row.inputTokens != null || row.outputTokens != null)
     .sort((a, b) => tokenOnly
@@ -89,7 +96,7 @@ export default function InsightPerformanceTable({ response, dimension, tokenOnly
     loading={response.loading}
     pagination={rows.length > 12 ? { pageSize: 12, hideOnSinglePage: true } : false}
     rowKey={group}
-    scroll={{ x: tokenOnly ? 430 : 705 }}
+    scroll={{ x: tokenOnly ? 430 : hideTokens ? 560 : 705 }}
     locale={{ emptyText: phrase(response.error ? '维度数据加载失败' : '所选时段暂无数据') }}
   /></>;
 }
