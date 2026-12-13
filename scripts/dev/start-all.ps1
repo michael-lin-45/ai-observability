@@ -76,7 +76,7 @@ $AgentJar   = Join-Path $Root 'observability\opentelemetry-javaagent.jar'
 $JiuwenJar  = Join-Path $Root 'demo\mobile-bank-jiuwen-java\adapter\workflow-bank\target\workflow-bank-0.1.2-jiuwen-upgrade-1130-01.jar'
 $UiRepo     = if ($env:UI_DIR) { $env:UI_DIR } else { 'D:\GitHub\mobile-ai-bank-ui' }
 $AccountDb  = if ($env:ACCOUNT_DB) { $env:ACCOUNT_DB } else { Join-Path $Root 'scripts\wealth\db\customer_risk.db' }
-$CustomerId = if ($env:BANKING_CUSTOMER_ID) { $env:BANKING_CUSTOMER_ID } else { '沈砚' }
+$CustomerId = if ($env:WORKFLOW_BANK_ACCOUNT_CUSTOMER) { $env:WORKFLOW_BANK_ACCOUNT_CUSTOMER } elseif ($env:BANKING_CUSTOMER_ID) { $env:BANKING_CUSTOMER_ID } else { '沈砚' }
 
 # ── Jiuwen agent 档模型三件套（体验与 Spring AI 对齐的前提）──────────────
 # 不给模型时 Jiuwen 默认 execution-mode=deterministic：agentHost=null，
@@ -299,6 +299,20 @@ foreach ($u in $targets) {
             $JvmInner = "-Dspring.datasource.url=$DbUrl -Dspring.datasource.username=sa"
             # 「AI 洞察」入口开关是进程内存态、缺省关闭：只有带 -AiInsights 才在启动时打开。
             if ($AiInsights) { $JvmInner += ' -Dobs.ai-insights-enabled=true' }
+            # Tomcat 访问日志：登录排障必须看到"请求到底有没有到达后端"。
+            # 12-14 排障实测：浏览器点击后审计零记录 ≠ 请求没到（401 会在认证前斩断、不写审计），
+            # 访问日志是唯一能回答"到达/未到达"的证据面。
+            # ★ 必须走 JVM -D，不能放在 spring-boot:run 之后：mvn 会把 --server.* 当自己的选项，
+            #   直接 "Unrecognized option" 启动失败。pattern 用下划线连接、不带空格与引号，
+            #   避免 Start-Process 不补引号导致的拆分。
+            $AccessDir = (Join-Path $LogDir 'access').Replace('\','/')
+            if (-not (Test-Path $AccessDir)) { New-Item -ItemType Directory -Path $AccessDir -Force | Out-Null }
+            $JvmInner += " -Dserver.tomcat.accesslog.enabled=true"
+            $JvmInner += " -Dserver.tomcat.accesslog.directory=$AccessDir"
+            $JvmInner += " -Dserver.tomcat.accesslog.prefix=obs-access"
+            $JvmInner += " -Dserver.tomcat.accesslog.suffix=.log"
+            $JvmInner += " -Dserver.tomcat.accesslog.file-date-format=yyyyMMdd"
+            $JvmInner += " -Dserver.tomcat.accesslog.pattern=%t_%a_%r_%s_%b"
             $JvmArg = '-Dspring-boot.run.jvmArguments="' + $JvmInner + '"'
             Go 'obs-backend' $Mvn @('-o',"-Dobservability.build.dir=$BuildObs",$JvmArg,'spring-boot:run') (Join-Path $Root 'observability\backend')
             Clear-Env @('SERVER_PORT','MANAGEMENT_SERVER_PORT','OBS_BOOTSTRAP_ADMIN_USERNAME','OBS_BOOTSTRAP_ADMIN_PASSWORD','SPRING_DATASOURCE_URL')
@@ -358,7 +372,7 @@ foreach ($u in $targets) {
             $env:OTEL_EXPORTER_OTLP_PROTOCOL = 'http/protobuf'
             $env:OTEL_TRACES_EXPORTER='otlp'; $env:OTEL_METRICS_EXPORTER='none'; $env:OTEL_LOGS_EXPORTER='none'
             $env:WORKFLOW_BANK_ACCOUNT_DB = $AccountDb
-            $env:BANKING_CUSTOMER_ID = $CustomerId
+            $env:WORKFLOW_BANK_ACCOUNT_CUSTOMER = $CustomerId
             # agent 档模型三件套 + 分层路由注册表（routing.domains/intents）。
             # 缺失后果：① 无模型三件套 → 默认 deterministic，意图路由退化为关键词匹配；
             # ② 无注册表 → BANK_ROUTING_DOMAINS_MISSING 启动失败（jar 内不带）。
@@ -403,7 +417,7 @@ foreach ($u in $targets) {
                 '--workflow.bank.server-turn-metrics.enabled=true',
                 "--workflow.bank.server-turn-metrics.endpoint=http://127.0.0.1:$OtelPort/v1/metrics",
                 "--workflow.bank.data-dir=$RunDir\jiuwen-data") + $modelArgs) $Root
-            Clear-Env @('OTEL_SERVICE_NAME','OTEL_EXPORTER_OTLP_ENDPOINT','OTEL_EXPORTER_OTLP_PROTOCOL','OTEL_TRACES_EXPORTER','OTEL_METRICS_EXPORTER','OTEL_LOGS_EXPORTER','WORKFLOW_BANK_ACCOUNT_DB','BANKING_CUSTOMER_ID')
+            Clear-Env @('OTEL_SERVICE_NAME','OTEL_EXPORTER_OTLP_ENDPOINT','OTEL_EXPORTER_OTLP_PROTOCOL','OTEL_TRACES_EXPORTER','OTEL_METRICS_EXPORTER','OTEL_LOGS_EXPORTER','WORKFLOW_BANK_ACCOUNT_DB','WORKFLOW_BANK_ACCOUNT_CUSTOMER')
         }
         'obs-ui' {
             $env:OBS_UI_PORT = "$ObsUiPort"

@@ -60,7 +60,7 @@ AGENT_JAR="${AGENT_JAR:-$ROOT/observability/opentelemetry-javaagent.jar}"
 JIUWEN_JAR="${JIUWEN_JAR:-$ROOT/demo/mobile-bank-jiuwen-java/adapter/workflow-bank/target/workflow-bank-0.1.2-jiuwen-upgrade-1130-01.jar}"
 UI_DIR="${UI_DIR:-/d/GitHub/mobile-ai-bank-ui}"
 ACCOUNT_DB="${ACCOUNT_DB:-$ROOT/scripts/wealth/db/customer_risk.db}"
-CUSTOMER_ID="${BANKING_CUSTOMER_ID:-沈砚}"
+CUSTOMER_ID="${WORKFLOW_BANK_ACCOUNT_CUSTOMER:-${BANKING_CUSTOMER_ID:-沈砚}}"
 
 # ── Jiuwen agent 档模型三件套（体验与 Spring AI 对齐的前提）──────────────
 # 不给模型时 Jiuwen 默认 execution-mode=deterministic：agentHost=null，
@@ -269,7 +269,7 @@ startup_jiuwen() {
   if ! probe shared-rag; then
     say "警告：shared-rag($SHARED_RAG_PORT) 未就绪，Jiuwen 产品解读/RAG 检索将降级（可先 $0 --only shared-rag）"
   fi
-  ( WORKFLOW_BANK_ACCOUNT_DB="$ACCOUNT_DB" BANKING_CUSTOMER_ID="$CUSTOMER_ID" \
+  ( WORKFLOW_BANK_ACCOUNT_DB="$ACCOUNT_DB" WORKFLOW_BANK_ACCOUNT_CUSTOMER="$CUSTOMER_ID" \
     OTEL_SERVICE_NAME="mobile-bank-jiuwen-java-workflow" \
     OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:$OTEL_HTTP_PORT" \
     OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf" \
