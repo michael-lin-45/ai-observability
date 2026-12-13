@@ -423,7 +423,12 @@ public class SecurityConfig {
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)
                         .sessionFixation(fixation -> fixation.changeSessionId())
-                        .invalidSessionStrategy(new JsonInvalidSessionStrategy(writer))
+                        // 2026-12-14 修复（登录页永久锁死）：不再把"会话 ID 已失效"整请求 401。
+                        // 原 invalidSessionStrategy 对携带失效 OBSSESSION 的**匿名入口**
+                        // （GET /api/v1/auth/csrf、POST /api/v1/auth/login）同样返回 401 并清 Cookie，
+                        // 登录页拿不到 CSRF、登录 POST 根本不发，用户只看到"用户名或密码错误"；
+                        // 且浏览器 A/B/C 实测：任意未知会话 ID 本应退化为匿名（200）。
+                        // 去掉策略后失效会话按匿名处理，受保护接口仍由 AuthenticationEntryPoint 401。
                         .maximumSessions(3)
                         .maxSessionsPreventsLogin(false)
                         .sessionRegistry(sessionRegistry)

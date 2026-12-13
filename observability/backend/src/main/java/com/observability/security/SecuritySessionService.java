@@ -172,12 +172,19 @@ public class SecuritySessionService {
     private void expireSessions(CurrentUserPrincipal principal) {
         for (SessionInformation information : sessionRegistry.getAllSessions(principal, true)) {
             information.expireNow();
+            // 2026-12-14 修复：只 expireNow 会把会话留在"已过期"状态，ConcurrentSessionFilter
+            // 随后对**匿名入口**（GET /api/v1/auth/csrf、POST /api/v1/auth/login）也回 401 并清
+            // Cookie —— 登录页拿不到 CSRF、登录 POST 根本不发，用户只看到"用户名或密码错误"。
+            // 从注册表移除后，该会话 ID 变成"未知会话"直接按匿名处理，改由 AuthVersionFilter
+            // 按版本差拦截受保护接口（匿名入口已放行），强制重登的安全属性不变。
+            sessionRegistry.removeSessionInformation(information.getSessionId());
         }
         Authentication current = SecurityContextHolder.getContext().getAuthentication();
         if (current != null && current.getPrincipal() instanceof CurrentUserPrincipal currentPrincipal
                 && currentPrincipal.equals(principal)) {
             for (SessionInformation information : sessionRegistry.getAllSessions(currentPrincipal, true)) {
                 information.expireNow();
+                sessionRegistry.removeSessionInformation(information.getSessionId());
             }
         }
     }
@@ -190,6 +197,10 @@ public class SecuritySessionService {
             }
             for (SessionInformation information : sessionRegistry.getAllSessions(principal, true)) {
                 information.expireNow();
+                // 与 expireSessions 同因（2026-12-14）：管理员重置密码 / 停用账号走这条路径，
+                // 只标记过期会让 ConcurrentSessionFilter 把匿名入口（/csrf、/login）也 401，
+                // 登录页永久拿不到 CSRF。移除注册表条目 → 该会话退化为匿名，由 AuthVersionFilter 兜底。
+                sessionRegistry.removeSessionInformation(information.getSessionId());
             }
         }
     }
