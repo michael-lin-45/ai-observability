@@ -35,7 +35,7 @@ test('跨系统行的 systemKey 可辨（归属列回显）', () => {
   expect(screen.getByText('mbank-demo')).toBeInTheDocument();
 });
 
-test('同系统多 producer 会话各自显示 producer 徽标', () => {
+test('同系统多 producer 会话：归属列只显示第一个名称，producer 收进悬停提示', () => {
   render(
     <SessionTable
       sessions={[
@@ -46,19 +46,25 @@ test('同系统多 producer 会话各自显示 producer 徽标', () => {
     />,
   );
 
-  expect(screen.getByText('producer-a')).toBeInTheDocument();
-  expect(screen.getByText('producer-c')).toBeInTheDocument();
+  // 2026-12-14 主人要求：归属只显示第一个名称（systemKey），producer 不再占列宽
+  const cells = screen.getAllByTestId('session-attribution');
+  expect(cells).toHaveLength(2);
+  for (const cell of cells) {
+    expect(cell.textContent).toBe('crm');
+  }
+  expect(cells[0].getAttribute('title')).toContain('producer-a');
+  expect(cells[1].getAttribute('title')).toContain('producer-c');
 });
 
-test('长系统和producer在窄归属列内分行换行，不能把来源挤到裁剪区外', () => {
+test('长名称在归属列单行省略，完整信息在 title 中可查', () => {
   const systemKey = 'mobile-bank-jiuwen-java';
   const producer = 'mobile-bank-jiuwen-java-e2e';
   render(<SessionTable sessions={[{ ...baseRow, sessionId: 'long-attribution', systemKey, producer }]} onViewSession={() => {}} />);
   const attribution = screen.getByTestId('session-attribution');
-  expect(attribution).toHaveStyle({ flexDirection: 'column', maxWidth: '100%' });
-  for (const text of [systemKey, producer]) {
-    expect(screen.getByText(text)).toHaveStyle({ whiteSpace: 'normal', overflowWrap: 'anywhere', maxWidth: '100%' });
-  }
+  expect(attribution).toHaveStyle({ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' });
+  expect(attribution.textContent).toBe(systemKey);
+  expect(attribution.getAttribute('title')).toContain(systemKey);
+  expect(attribution.getAttribute('title')).toContain(producer);
 });
 
 test('旧行无身份显示占位符，不渲染假身份', () => {

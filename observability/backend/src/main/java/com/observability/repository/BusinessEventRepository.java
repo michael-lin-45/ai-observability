@@ -3,6 +3,7 @@ package com.observability.repository;
 import com.observability.model.BusinessEvent;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
@@ -27,6 +28,17 @@ public interface BusinessEventRepository extends JpaRepository<BusinessEvent, Lo
 
     /** 按 event_type 查询全部（聚合时由 Service 内存按时间/维度过滤） */
     List<BusinessEvent> findByEventType(String eventType);
+
+    /**
+     * 2026-12-14：会话投影缺 user_id_token 时的兜底（Jiuwen 生产者把用户身份放在业务事件而非
+     * 会话事实里，列表 User ID 显示 unknown）。取该会话最近一条带真实用户的事件。
+     */
+    @Query("select e.userId from BusinessEvent e "
+            + "where e.sessionId = :sessionId "
+            + "and e.userId is not null and trim(e.userId) <> '' "
+            + "and lower(trim(e.userId)) not in ('unknown', '未采集') "
+            + "order by e.createdAt desc, e.id desc")
+    List<String> findKnownUserIdsBySessionId(@org.springframework.data.repository.query.Param("sessionId") String sessionId);
 
     List<BusinessEvent> findByEventTypeAndSourceAndSessionId(String eventType, String source, String sessionId);
 

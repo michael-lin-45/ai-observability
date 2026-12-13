@@ -6,7 +6,8 @@ import { phrase } from '../i18n/phrases';
 /**
  * SessionTable — 会话列表表格
  *
- * 列: Session ID · User ID · 渠道 · 归属(systemKey/producer) · 时间 · 时长 · 轮次 · 执行智能体(→分隔) · Token · 会话状态 · 操作
+ * 列: Session ID · User ID · 归属(systemKey，producer 见悬停提示) · 时间 · 时长 · 轮次 · 执行智能体(→分隔) · Token · 会话状态 · 操作
+ * 2026-12-14 主人要求：渠道列隐藏；归属只显示第一个名称（systemKey），producer 收进 title。
  *
  * Props:
  * - sessions: 会话数组
@@ -105,21 +106,19 @@ function SessionTable({ sessions = [], onViewSession, loading }) {
         <colgroup>
           <col style={{ width: '9%' }} />
           <col style={{ width: '8%' }} />
-          <col style={{ width: '5%' }} />
-          <col style={{ width: '16%' }} />
+          <col style={{ width: '20%' }} />
           <col style={{ width: '11%' }} />
           <col style={{ width: '6%' }} />
           <col style={{ width: '4%' }} />
           <col style={{ width: '22%' }} />
           <col style={{ width: '6%' }} />
-          <col style={{ width: '8%' }} />
+          <col style={{ width: '9%' }} />
           <col style={{ width: '5%' }} />
         </colgroup>
         <thead>
           <tr>
             <th style={TH_STYLE}>Session ID</th>
             <th style={TH_STYLE}>User ID</th>
-            <th style={TH_STYLE}>{phrase('渠道')}</th>
             <th style={TH_STYLE}>{phrase('归属')}</th>
             <th style={TH_STYLE}>{phrase('时间')}</th>
             <th style={TH_STYLE}>{phrase('时长')}</th>
@@ -149,27 +148,15 @@ function SessionTable({ sessions = [], onViewSession, loading }) {
               <td style={TD_STYLE} title={cellText(s.userId)}>
                 <span style={MONO_STYLE}>{cellText(s.userId)}</span>
               </td>
-              <td style={TD_STYLE}>{cellText(s.channel)}</td>
               <td style={TD_STYLE}>
                 <span data-testid="session-attribution"
-                      style={{ ...MONO_STYLE, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, maxWidth: '100%' }}>
-                  {/* 归属两行制（T5-D，设计 72 §N.10.1）：上行=归属系统 system_key（会话属于哪个栈），
-                      下行=上报者 producer（哪个制品进程写入该会话数据）。两栈统一样式；
-                      producer 缺失时明确显示 unknown，不静默隐藏。 */}
-                  {(s.systemKey || s.producer) ? (
-                    <>
-                      <div style={{ color: '#1677ff', whiteSpace: 'normal', overflowWrap: 'anywhere', maxWidth: '100%' }}
-                           title={`归属系统 system_key：${s.systemKey || '-'}`}>
-                        {s.systemKey || '-'}
-                      </div>
-                      <div style={{ fontSize: 11, color: 'rgba(0,0,0,.65)', whiteSpace: 'normal', overflowWrap: 'anywhere', maxWidth: '100%' }}
-                           title={`上报者 producer：${s.producer || 'unknown'}`}>
-                        {s.producer || 'unknown'}
-                      </div>
-                    </>
-                  ) : (
-                    <span>-</span>
-                  )}
+                      title={s.systemKey || s.producer
+                        ? `归属系统 system_key：${s.systemKey || '-'}；上报者 producer：${s.producer || 'unknown'}`
+                        : undefined}
+                      style={{ ...MONO_STYLE, display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%', color: '#1677ff' }}>
+                  {/* 2026-12-14 主人要求：归属只显示第一个名称（system_key = 会话属于哪个栈），
+                      第二行 producer 收进悬停提示，避免同系统多 producer 挤占列宽。 */}
+                  {s.systemKey || s.producer ? (s.systemKey || s.producer) : '-'}
                 </span>
               </td>
               <td style={TD_STYLE}>{formatBeijingTime(s.time) || '-'}</td>

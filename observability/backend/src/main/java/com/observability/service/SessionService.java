@@ -54,6 +54,10 @@ public class SessionService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.observability.ingest.SourceCapabilityRegistry sourceCapabilities;
 
+    /** 2026-12-14：Jiuwen 生产者不在会话事实里带 user_id_token，用业务事件的用户身份兜底。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.observability.repository.BusinessEventRepository businessEventRepository;
+
     public SessionService(SessionRepository sessionRepository,
                           SessionTurnRepository sessionTurnRepository,
                           SpanRepository spanRepository) {
@@ -642,6 +646,7 @@ public class SessionService {
         vo.put("agents", buildExecutingAgents(turns, spans));
         if (isUnknownUser(s.getUserId())) {
             String recovered = userIdFromSpans(spans);
+            if (recovered == null) recovered = userIdFromBusinessEvents(s.getSessionId());
             if (recovered != null) vo.put("userId", recovered);
         }
 
@@ -832,7 +837,30 @@ public class SessionService {
         vo.put("summary", summary);
         vo.put("fieldEvidence", fieldEvidence(s.getSystemKey(), vo));
 
+        // 2026-12-14：详情与列表同一口径 —— 投影缺失时用业务事件的用户身份兜底（Jiuwen 场景）。
+        if (isUnknownUser((String) vo.get("userId"))) {
+            String recovered = userIdFromBusinessEvents(s.getSessionId());
+            if (recovered != null) vo.put("userId", recovered);
+        }
+
         return vo;
+    }
+
+    /**
+     * 2026-12-14：会话投影（SessionFactEvent.safeProjection.user_id_token）缺失时的兜底。
+     * Jiuwen 生产者的用户身份只随业务事件（mbank_answer_presented/page_view 等）上报，
+     * 会话事实里没有，导致列表 User ID 显示 unknown。按会话取最近一条真实用户身份。
+     */
+    private String userIdFromBusinessEvents(String sessionId) {
+        if (businessEventRepository == null || sessionId == null || sessionId.isBlank()) return null;
+        try {
+            for (String candidate : businessEventRepository.findKnownUserIdsBySessionId(sessionId)) {
+                if (!isUnknownUser(candidate)) return candidate.trim();
+            }
+        } catch (RuntimeException ignored) {
+            // 兜底失败不阻断列表/详情。
+        }
+        return null;
     }
 
     private Map<String, Object> fieldEvidence(String systemKey) {
