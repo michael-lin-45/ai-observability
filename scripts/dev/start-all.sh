@@ -59,6 +59,17 @@ UI_DIR="${UI_DIR:-/d/GitHub/mobile-ai-bank-ui}"
 ACCOUNT_DB="${ACCOUNT_DB:-$ROOT/scripts/wealth/db/customer_risk.db}"
 CUSTOMER_ID="${BANKING_CUSTOMER_ID:-沈砚}"
 
+# ── Jiuwen agent 档模型三件套（体验与 Spring AI 对齐的前提）──────────────
+# 不给模型时 Jiuwen 默认 execution-mode=deterministic：agentHost=null，
+# 意图路由退化为纯关键词匹配，「基金XXX怎么样」这类自然说法直接 OUT_OF_SCOPE。
+# 默认与 Spring AI 同网关同模型（token.sensenova.cn + sensenova-6.8-flash-lite，
+# Jiuwen 侧 normalizeApiBase 自动补 /v1/chat/completions，与 Spring AI 实际端点一致）；
+# key 默认从 gitignore 的 config/application-local.yml 解析，脚本与日志不落明文。
+# key 取不到时退回 deterministic 档并告警，不让整个栈起不来。
+JIUWEN_MODEL_BASE_URL="${JIUWEN_MODEL_BASE_URL:-https://token.sensenova.cn}"
+JIUWEN_MODEL_NAME="${JIUWEN_MODEL_NAME:-sensenova-6.8-flash-lite}"
+JIUWEN_MODEL_KEY="${JIUWEN_MODEL_KEY:-$(grep -m1 -oE 'sk-[A-Za-z0-9]+' "$ROOT/config/application-local.yml" 2>/dev/null)}"
+
 # ── 代理：LLM / MaaS 端点一律直连 ─────────────────────────────────
 # 本机开着 HTTP(S)_PROXY=http://127.0.0.1:50488（VPN）。经它访问国内 MaaS
 # （maas-api.cn-huabei-1.xf-yun.com / token.sensenova.cn）会被拦或超时，
@@ -215,6 +226,30 @@ startup_shared_rag() {
 
 startup_jiuwen() {
   # 坑 1：server-turn-metrics.endpoint 必须给，否则 METER_ENDPOINT_INVALID
+  # 坑 5（1226 新增）：execution-mode 必须显式给 agent + 模型三件套，否则默认
+  #   deterministic——agentHost=null、路由退化为关键词匹配，自然语言问法直接 OUT_OF_SCOPE。
+  #   key 缺失时退回 deterministic 档（只告警不炸栈），与"空 key 以规则模式运行"的项目口径一致。
+  local model_args=()
+  if [ -n "$JIUWEN_MODEL_KEY" ]; then
+    # agent 档还必须挂分层路由注册表（routing.domains/intents），缺失即
+    # BANK_ROUTING_DOMAINS_MISSING 启动失败；jar 内不带，kylin 部署走
+    # /opt/bank/config/ 外挂，本地用 additional-location 等价挂入。
+    # cygpath -m 把 /e/... 转成 Java 认识的 E:/... 形式。
+    local root_win="$ROOT"
+    command -v cygpath >/dev/null 2>&1 && root_win="$(cygpath -m "$ROOT")"
+    model_args=(
+      --workflow.bank.execution-mode=agent
+      --workflow.bank.model.api-base="$JIUWEN_MODEL_BASE_URL"
+      --workflow.bank.model.api-key="$JIUWEN_MODEL_KEY"
+      --workflow.bank.model.name="$JIUWEN_MODEL_NAME"
+      --workflow.bank.model.enable-thinking=false
+      --models.thinking.roles.param-extract=false
+      --models.thinking.roles.wealth-interpret=false
+      "--spring.config.additional-location=file:$root_win/scripts/dev/jiuwen-agent.yml"
+    )
+  else
+    say "警告：未取到模型 key（config/application-local.yml 无 sk- 项且未设 JIUWEN_MODEL_KEY），Jiuwen 以 deterministic 档启动，意图路由退化为关键词匹配"
+  fi
   ( WORKFLOW_BANK_ACCOUNT_DB="$ACCOUNT_DB" BANKING_CUSTOMER_ID="$CUSTOMER_ID" \
     OTEL_SERVICE_NAME="mobile-bank-jiuwen-java-workflow" \
     OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:$OTEL_HTTP_PORT" \
@@ -231,6 +266,7 @@ startup_jiuwen() {
       --workflow.bank.server-turn-metrics.enabled=true \
       --workflow.bank.server-turn-metrics.endpoint="http://127.0.0.1:$OTEL_HTTP_PORT/v1/metrics" \
       --workflow.bank.data-dir="$RUN_DIR/jiuwen-data" \
+      "${model_args[@]}" \
       > "$LOG_DIR/jiuwen.log" 2>&1 & echo $! > "$PID_DIR/jiuwen.pid" )
 }
 startup_obs_ui() {

@@ -67,6 +67,23 @@ $UiRepo     = if ($env:UI_DIR) { $env:UI_DIR } else { 'D:\GitHub\mobile-ai-bank-
 $AccountDb  = if ($env:ACCOUNT_DB) { $env:ACCOUNT_DB } else { Join-Path $Root 'scripts\wealth\db\customer_risk.db' }
 $CustomerId = if ($env:BANKING_CUSTOMER_ID) { $env:BANKING_CUSTOMER_ID } else { '沈砚' }
 
+# ── Jiuwen agent 档模型三件套（体验与 Spring AI 对齐的前提）──────────────
+# 不给模型时 Jiuwen 默认 execution-mode=deterministic：agentHost=null，
+# 意图路由退化为纯关键词匹配，「基金XXX怎么样」这类自然说法直接 OUT_OF_SCOPE。
+# 默认与 Spring AI 同网关同模型（token.sensenova.cn + sensenova-6.8-flash-lite）；
+# key 默认从 gitignore 的 config/application-local.yml 解析，脚本与日志不落明文。
+# key 取不到时退回 deterministic 档并告警，不让整个栈起不来。
+$ModelBaseUrl = if ($env:JIUWEN_MODEL_BASE_URL) { $env:JIUWEN_MODEL_BASE_URL } else { 'https://token.sensenova.cn' }
+$ModelName    = if ($env:JIUWEN_MODEL_NAME)    { $env:JIUWEN_MODEL_NAME }    else { 'sensenova-6.8-flash-lite' }
+$ModelKey     = if ($env:JIUWEN_MODEL_KEY)     { $env:JIUWEN_MODEL_KEY }     else {
+    $localCfg = Join-Path $Root 'config\application-local.yml'
+    if (Test-Path $localCfg) {
+        $hit = Select-String -Path $localCfg -Pattern 'sk-[A-Za-z0-9]+' -AllMatches |
+            Select-Object -First 1
+        if ($hit) { $hit.Matches[0].Value } else { '' }
+    } else { '' }
+}
+
 $BuildObs   = if ($env:OBS_BUILD_DIR)           { $env:OBS_BUILD_DIR }           else { Join-Path $BuildDir 'obs-backend' }
 $BuildAi    = if ($env:SPRING_AI_BUILD_DIR)     { $env:SPRING_AI_BUILD_DIR }     else { Join-Path $BuildDir 'spring-ai' }
 $BuildRag   = if ($env:SPRING_AI_RAG_BUILD_DIR) { $env:SPRING_AI_RAG_BUILD_DIR } else { Join-Path $BuildDir 'spring-ai-rag' }
@@ -266,7 +283,27 @@ foreach ($u in $targets) {
             $env:OTEL_TRACES_EXPORTER='otlp'; $env:OTEL_METRICS_EXPORTER='none'; $env:OTEL_LOGS_EXPORTER='none'
             $env:WORKFLOW_BANK_ACCOUNT_DB = $AccountDb
             $env:BANKING_CUSTOMER_ID = $CustomerId
-            Go 'jiuwen' 'java' @("-javaagent:$AgentJar",'-jar',$JiuwenJar,
+            # agent 档模型三件套 + 分层路由注册表（routing.domains/intents）。
+            # 缺失后果：① 无模型三件套 → 默认 deterministic，意图路由退化为关键词匹配；
+            # ② 无注册表 → BANK_ROUTING_DOMAINS_MISSING 启动失败（jar 内不带，
+            #    kylin 部署走 /opt/bank/config/ 外挂，本地挂 scripts/dev/jiuwen-agent.yml）。
+            # Start-Process 不做引号处理：以下值均无空格，可安全直拼。
+            $modelArgs = @()
+            if ($ModelKey) {
+                $modelArgs = @(
+                    '--workflow.bank.execution-mode=agent',
+                    "--workflow.bank.model.api-base=$ModelBaseUrl",
+                    "--workflow.bank.model.api-key=$ModelKey",
+                    "--workflow.bank.model.name=$ModelName",
+                    '--workflow.bank.model.enable-thinking=false',
+                    '--models.thinking.roles.param-extract=false',
+                    '--models.thinking.roles.wealth-interpret=false',
+                    "--spring.config.additional-location=file:$($Root -replace '\\','/')/scripts/dev/jiuwen-agent.yml"
+                )
+            } else {
+                Write-Warning '未取到模型 key（config/application-local.yml 无 sk- 项且未设 JIUWEN_MODEL_KEY），Jiuwen 以 deterministic 档启动，意图路由退化为关键词匹配'
+            }
+            Go 'jiuwen' 'java' (@("-javaagent:$AgentJar",'-jar',$JiuwenJar,
                 "--server.port=$JiuwenPort",'--server.address=127.0.0.1',
                 "--workflow.bank.platform-base-url=http://127.0.0.1:$ObsPort",
                 "--workflow.bank.ingest-token=$IngestTok",
@@ -276,7 +313,7 @@ foreach ($u in $targets) {
                 '--workflow.bank.input-execution.observation-enabled=true',
                 '--workflow.bank.server-turn-metrics.enabled=true',
                 "--workflow.bank.server-turn-metrics.endpoint=http://127.0.0.1:$OtelPort/v1/metrics",
-                "--workflow.bank.data-dir=$RunDir\jiuwen-data") $Root
+                "--workflow.bank.data-dir=$RunDir\jiuwen-data") + $modelArgs) $Root
             Clear-Env @('OTEL_SERVICE_NAME','OTEL_EXPORTER_OTLP_ENDPOINT','OTEL_EXPORTER_OTLP_PROTOCOL','OTEL_TRACES_EXPORTER','OTEL_METRICS_EXPORTER','OTEL_LOGS_EXPORTER','WORKFLOW_BANK_ACCOUNT_DB','BANKING_CUSTOMER_ID')
         }
         'obs-ui' {
