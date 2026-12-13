@@ -63,11 +63,13 @@ import { InsightSnapshotProvider } from '../../context/InsightSnapshotContext';
 import { SNAP_ID, metricRow, overviewPayload, slicePayload, waitSettled, WAIT } from './insightSliceHarness';
 
 /**
- * 2026-12-10：会话评价卡（①）按 `SHOW_SESSION_RATING=false` 从版面隐藏（display:none）。
+ * 2026-12-10：会话评价卡（①）曾按 `SHOW_SESSION_RATING=false` 从版面隐藏（display:none）。
+ * 2026-12-13：主人裁决恢复显示（`true`），以下用例全部恢复执行。
  *
  * 这 6 条用例断言的是**这张卡的可见性与可访问角色**（图例 list、每日明细 table、重试按钮），
- * 卡被隐藏后它们不成立 —— 因此按**同一个开关**跳过，而不是把断言改成「隐藏元素也算可见」。
- * 开关改回 `true` 时这 6 条自动恢复执行，未删除任何一条断言。
+ * 卡被隐藏时它们不成立 —— 因此按**同一个开关**跳过，而不是把断言改成「隐藏元素也算可见」。
+ * 注意：其中趋势/覆盖 3 条断言的是 WP-5 **双轴组合图**的行为（2026-12-13 已按新图更新），
+ * 不是隐藏前的旧单图。
  */
 const sessionRatingTest = SHOW_SESSION_RATING ? test : test.skip;
 
@@ -477,17 +479,23 @@ sessionRatingTest('满意率趋势提示和可展开明细按日期保留已评�
   } });
   await waitFor(() => expect(lineOption()).toBeTruthy(), WAIT);
   const line = lineOption();
-  const help = line.series[0].data.map((value, index) => {
-    const axisValue = line.xAxis.data[index];
-    return line.tooltip.formatter([{ axisValue, axisValueLabel: line.xAxis.axisLabel.formatter(axisValue), value }]);
+  // 双轴组合图（WP-5）：axis 触发时 ECharts 把**全部 series 的点**一起交给 formatter。
+  const help = line.xAxis.data.map((axisValue, index) => {
+    const points = line.series.map(series => ({
+      seriesName: series.name,
+      axisValue,
+      axisValueLabel: line.xAxis.axisLabel.formatter(axisValue),
+      value: series.data[index],
+    }));
+    return line.tooltip.formatter(points);
   });
   expect(help).toEqual([
-    '2026-09-11\n满意率 100%\n已评价 1 / 100',
-    '2026-09-12\n满意率 0%\n已评价 10 / 10',
-    '2026-09-13\n满意率 —\n已评价 0 / 10',
+    '2026-09-11\n已评价 1 / 100\n满意率 100%',
+    '2026-09-12\n已评价 10 / 10\n满意率 0%',
+    '2026-09-13\n已评价 0 / 10\n满意率 —',
     '2026-09-14\n满意率 60%',
-    '2026-09-15\n满意率 0.04%\n已评价 2,500 / 2,500',
-    '2026-09-16\n满意率 <0.01%\n已评价 50,000 / 50,000',
+    '2026-09-15\n已评价 2,500 / 2,500\n满意率 0.04%',
+    '2026-09-16\n已评价 50,000 / 50,000\n满意率 <0.01%',
   ]);
 
   const summary = screen.getByText('每日评价明细', { exact: true });

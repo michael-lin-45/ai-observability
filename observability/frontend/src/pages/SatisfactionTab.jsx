@@ -27,16 +27,16 @@ import { localizeColumns, phrase } from '../i18n/phrases';
 const ratingColors = { satisfied: '#52c41a', neutral: '#faad14', unsatisfied: '#ff4d4f' };
 
 /**
- * 2026-12-10：**会话评价（①）这张卡先隐藏**（主人要求的局部版面裁剪）。
+ * 2026-12-10：会话评价（①）这张卡曾按主人要求隐藏（局部版面裁剪）。
+ * 2026-12-13：**主人裁决恢复显示**（AI 洞察重构清单 WP-5 满意度双轴图随本卡一并可见）。
  *
- * 只裁剪版面，不裁剪取数与口径：
+ * 只裁剪过版面，从未裁剪取数与口径：
  *   - ③「低评价会话」复用同一份 `sessionState`，**取数不能删**，否则 ③ 一起空掉；
  *   - 卡片、钩子（`satisfaction-session-*`）与既有断言仍留在 DOM 里，只是 `display:none`，
  *     所以本次改动不动设计 39 §5.1 的三区口径，也不删既有回归覆盖；
- *   - 恢复只需把开关改回 `true`，无需回退其它代码；`SatisfactionTab.p2` 里依赖该卡 DOM 的
- *     用例按同一个开关 `skipIf`，改回 `true` 即自动恢复运行（不是删用例）。
+ *   - `SatisfactionTab.p2` 里依赖该卡 DOM 的用例按同一个开关 skipIf，`true` 即自动恢复运行（不是删用例）。
  */
-export const SHOW_SESSION_RATING = false;
+export const SHOW_SESSION_RATING = true;
 
 /**
  * SatisfactionTab — 用户满意度 TAB（P2-6：迁移到统一受治理快照）。
@@ -289,7 +289,7 @@ function SatisfactionTab({ active = true } = {}) {
             三个分区各自的卡头由 antd Card（min-height 44px）换成 `Panel`（9px 内距）。 */}
         <div className="ix-stack">
           {/* ── ① 会话级评价（另一来源 · 固定 7 天 · 与回答级反馈使用独立分母）
-                2026-12-10：按主人要求先隐藏这张卡（见 SHOW_SESSION_RATING 注释）。 ── */}
+                2026-12-13：主人裁决恢复显示（曾于 2026-12-10 隐藏，见 SHOW_SESSION_RATING 注释）。 ── */}
           <div
             data-testid="satisfaction-session-section"
             data-visible={SHOW_SESSION_RATING ? '1' : '0'}
@@ -674,9 +674,16 @@ function SatTrendChart({ data, coverage, showDetails }) {
       </div>
     );
   }
-  const hasRate = Array.isArray(data?.values) && data.values.length > 0;
-  const rated = dates.map(date => coverageByDate.get(date)?.rated ?? 0);
-  const unrated = dates.map(date => coverageByDate.get(date)?.unrated ?? 0);
+  const hasRate = Array.isArray(data?.values) && data.values.some(Number.isFinite);
+  // 缺失（无该日记录 / 记录未带数）保留 null：柱状留空隙，与「实测零」在 series 数据上仍可区分。
+  const rated = dates.map(date => {
+    const row = coverageByDate.get(date);
+    return row && row.rated != null ? row.rated : null;
+  });
+  const unrated = dates.map(date => {
+    const row = coverageByDate.get(date);
+    return row && row.unrated != null ? row.unrated : null;
+  });
   const option = {
     color: [ratingColors.satisfied, '#c7d2e2', '#5470c6'],
     tooltip: { trigger: 'axis', renderMode: 'richText', formatter: points => {
@@ -684,7 +691,7 @@ function SatTrendChart({ data, coverage, showDetails }) {
       const date = list[0]?.axisValue ?? list[0]?.axisValueLabel;
       const sample = coverageByDate.get(date);
       const lines = [date];
-      if (sample) {
+      if (sample && sample.rated != null) {
         lines.push(phrase('已评价 {0} / {1}', [formatMetricValue(sample.rated), formatMetricValue(sample.total)]));
       }
       const ratePoint = list.find(point => point.seriesName === phrase('满意率'));

@@ -22,16 +22,22 @@
 .PARAMETER Only
     只处理指定单元，逗号分隔，例如 `-Only obs-backend,spring-ai`。
 
+.PARAMETER AiInsights
+    平台后端启动时打开「AI 洞察」入口（`obs.ai-insights-enabled=true`）。该开关是进程内存态，
+    每次重启都回到默认关闭；不带本开关时，启动后需在「系统设置」里手动打开。
+
 .EXAMPLE
     pwsh -File scripts/dev/start-all.ps1
     pwsh -File scripts/dev/start-all.ps1 -Check
     pwsh -File scripts/dev/start-all.ps1 -DryRun
     pwsh -File scripts/dev/start-all.ps1 -Only spring-ai,shared-rag
+    pwsh -File scripts/dev/start-all.ps1 -AiInsights
 #>
 param(
     [switch]$Check,
     [switch]$DryRun,
     [string]$Only = '',
+    [switch]$AiInsights,
     [switch]$Detached
 )
 
@@ -207,6 +213,7 @@ if ($Check) {
 if (-not $Check -and -not $DryRun -and -not $Detached) {
     $cl = 'pwsh -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}"' -f $PSCommandPath
     if ($Only) { $cl += (' -Only "{0}"' -f $Only) }
+    if ($AiInsights) { $cl += ' -AiInsights' }
     $cl += ' -Detached'
     $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
         CommandLine      = $cl
@@ -290,6 +297,8 @@ foreach ($u in $targets) {
             $DbUrl = "jdbc:h2:file:$ObsDbJdbc;MODE=MySQL;DATABASE_TO_LOWER=TRUE"
             # 整个值必须自带双引号：Start-Process 不补引号，含空格会被 mvn 拆成多个选项。
             $JvmInner = "-Dspring.datasource.url=$DbUrl -Dspring.datasource.username=sa"
+            # 「AI 洞察」入口开关是进程内存态、缺省关闭：只有带 -AiInsights 才在启动时打开。
+            if ($AiInsights) { $JvmInner += ' -Dobs.ai-insights-enabled=true' }
             $JvmArg = '-Dspring-boot.run.jvmArguments="' + $JvmInner + '"'
             Go 'obs-backend' $Mvn @('-o',"-Dobservability.build.dir=$BuildObs",$JvmArg,'spring-boot:run') (Join-Path $Root 'observability\backend')
             Clear-Env @('SERVER_PORT','MANAGEMENT_SERVER_PORT','OBS_BOOTSTRAP_ADMIN_USERNAME','OBS_BOOTSTRAP_ADMIN_PASSWORD','SPRING_DATASOURCE_URL')
