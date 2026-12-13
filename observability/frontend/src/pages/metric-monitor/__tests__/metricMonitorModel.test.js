@@ -367,8 +367,46 @@ test('weights a business ratio across authorized systems by its denominator', ()
       { timestamp: NOW.toISOString(), value: 1, count: 4, tags: { system_key: 'mobile-bank-jiuwen-java' } },
     ],
   };
-  expect(reduceMetricResult(entry, result)).toMatchObject({ value: 0.625, status: 'FRESH' });
+  // 区间加权（2026-12-14 重申）：窗口内全部桶按分母加权 = (0.5×4 + 1×1 + 0.25×4 + 1×4) / 13，
+  // 不再只取末桶（末桶加权是 0.625）。
+  expect(reduceMetricResult(entry, result)).toMatchObject({ status: 'FRESH' });
+  expect(reduceMetricResult(entry, result).value).toBeCloseTo(8 / 13, 12);
   expect(toMetricView(entry, result).requiresSystemSelection).toBe(false);
+});
+
+test('weights a disjoint bucket ratio over the whole range for a single system', () => {
+  const entry = { metricId: 'BUS-021', semanticType: 'RATIO', aggregation: 'Ratio', displayUnit: '%' };
+  const result = {
+    status: 'FRESH',
+    points: [
+      { timestamp: '2026-12-13T13:05:00Z', value: 1, count: 1 },
+      { timestamp: '2026-12-13T13:10:00Z', value: 0.25, count: 4 },
+    ],
+  };
+  // (1×1 + 0.25×4) / 5 = 0.4；末桶是 0.25。
+  expect(reduceMetricResult(entry, result)).toEqual({ value: 0.4, p50: null, p95: null, p99: null, status: 'FRESH' });
+  expect(toMetricView(entry, result)).toMatchObject({ current: 40, valueLabel: '窗口加权比率' });
+});
+
+test('keeps the last point and its label for cumulative feedback ratios and ratios without denominators', () => {
+  const cumulative = { metricId: 'QLT-031', semanticType: 'RATIO', instrument: 'DERIVED', displayUnit: '%' };
+  expect(reduceMetricResult(cumulative, {
+    status: 'FRESH',
+    points: [
+      { timestamp: '2026-12-13T13:05:00Z', value: 1, count: 1 },
+      { timestamp: '2026-12-13T13:10:00Z', value: 0.5, count: 2 },
+    ],
+  }).value).toBe(0.5);
+  const unweighted = { metricId: 'BUS-008', semanticType: 'RATIO', aggregation: 'Ratio', displayUnit: '%' };
+  const result = {
+    status: 'FRESH',
+    points: [
+      { timestamp: '2026-12-13T13:05:00Z', value: 0.8 },
+      { timestamp: '2026-12-13T13:10:00Z', value: 0.3 },
+    ],
+  };
+  expect(reduceMetricResult(unweighted, result).value).toBe(0.3);
+  expect(toMetricView(unweighted, result).valueLabel).toBe('当前值');
 });
 
 test('keeps an all-systems peak when one authorized system has no samples', () => {

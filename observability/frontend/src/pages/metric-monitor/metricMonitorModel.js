@@ -480,14 +480,12 @@ export function reduceMetricResult(entry, result) {
   } else if (kind === 'DISTINCT_COUNT') {
     value = sumLatestPerSystem(rawPoints);
   } else {
+    // 不相交桶比率（每桶自带分母，count 即分母）取「区间加权」（2026-12-03 定，2026-12-14 重申）：
+    // 窗口内 Σ(值×分母)/Σ分母，单系统与多系统同一公式，不随系统数改成末桶。
+    // 来源没给分母时才退回末点。累计型反馈比率每个点已代表「截至该时刻」，仍取末点。
     const bucketRatio = isRatioMetric(entry) && !CUMULATIVE_FEEDBACK_RATIOS.has(entry.metricId);
-    const latestWeighted = weightedRatio(latestGroup);
     value = bucketRatio
-      ? (systemsIn(latestGroup).size > 1 && latestWeighted !== null
-        ? latestWeighted
-        : (systemsIn(rawPoints).size > 1
-          ? (weightedRatio(rawPoints) ?? pointValue(latest))
-          : pointValue(latest)))
+      ? (weightedRatio(rawPoints) ?? pointValue(latest))
       : pointValue(latest);
     p50 = finiteMetricNumber(latest.p50);
     p95 = finiteMetricNumber(latest.p95);
@@ -566,9 +564,14 @@ export function toMetricView(entry, result) {
     DISTINCT_COUNT: '窗口去重数',
   };
   const kind = aggregationKind(entry);
+  // 桶比率的标签跟着实际用的口径走：按分母做了区间加权才是「窗口加权比率」；
+  // 来源没给分母（退回末点）或累计型比率仍是「当前值」。
+  const ratioLabel = weightedRatio(rawPoints) === null ? '当前值' : '窗口加权比率';
   const valueLabel = entry?.semanticType === 'RATIO' && kind === 'DISTINCT_COUNT'
     ? '当前值'
-    : valueLabelMap[kind] || '当前值';
+    : kind === 'RATIO'
+      ? (CUMULATIVE_FEEDBACK_RATIOS.has(entry?.metricId) ? '当前值' : ratioLabel)
+      : valueLabelMap[kind] || '当前值';
   return {
     entry,
     result,
