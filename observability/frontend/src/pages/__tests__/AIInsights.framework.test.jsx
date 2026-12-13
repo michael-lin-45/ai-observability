@@ -238,7 +238,8 @@ describe('AI Insights closed window and viewer access', () => {
     });
     renderViewerInsights(`/insight?tab=${tabKey}`);
 
-    const alert = await screen.findByTestId(error, {}, { timeout: 6000 });
+    // accuracy 是首条用例且页签最重：空闲机器 1–4 秒，16 个 worker 满载时实测 8–18 秒。
+    const alert = await screen.findByTestId(error, {}, { timeout: 15000 });
     expect(screen.getByTestId(root)).toHaveAttribute('data-loading', '0');
     expect(screen.queryByTestId(`${tabKey}-readiness`)).not.toBeInTheDocument();
     expect(mocks.fetchInsightTab).not.toHaveBeenCalled();
@@ -250,8 +251,8 @@ describe('AI Insights closed window and viewer access', () => {
       expect(mocks.fetchInsightTab).toHaveBeenCalledWith(tabKey, expect.objectContaining({
         snapshotId: overview.snapshotId, systemKey: 'mbank-demo',
       }));
-    }, { timeout: 6000 });
-  }, 15000);
+    }, { timeout: 10000 });
+  }, 40000);
 
   test('viewer sees the returned boundary, reloads by GET and can open a qualifying diagnosis', async () => {
     const findingId = 'BUS-017-replay';
@@ -276,7 +277,7 @@ describe('AI Insights closed window and viewer access', () => {
     const windowStatus = await screen.findByTestId('insight-window');
     expect(windowStatus).toHaveTextContent('2026-11-30 17:40:00 至 2026-12-01 17:40:00');
     expect(windowStatus).toHaveTextContent(/最早可在 2026-12-01 17:45:00 闭合后重新读取/);
-    expect(await screen.findByTestId('governed-current-empty')).toHaveTextContent('已闭合窗口内暂无可用观测值');
+    expect(await screen.findByTestId('governed-current-empty', {}, { timeout: 6000 })).toHaveTextContent('已闭合窗口内暂无可用观测值');
     expect(screen.queryByTestId(`finding-link-${findingId}-metric`)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '重新读取快照' }));
@@ -309,7 +310,7 @@ describe('AI Insights closed window and viewer access', () => {
       dataReadiness: { withValue: 2, fresh: 1, stale: 1, ruleDefined: 0, sampleBelowMinimum: 1 },
     });
     renderViewerInsights();
-    const empty = await screen.findByTestId('governed-current-empty');
+    const empty = await screen.findByTestId('governed-current-empty', {}, { timeout: 6000 });
     expect(empty).toHaveTextContent('1 项观测已过期，仅供历史参考');
     expect(empty).toHaveTextContent('1 项样本未达到规则要求');
     expect(screen.queryByTestId('governed-current-list')).not.toBeInTheDocument();

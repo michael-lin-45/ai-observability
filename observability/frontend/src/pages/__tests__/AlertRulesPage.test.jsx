@@ -75,6 +75,13 @@ const EVENTS = [
 
 const PREVIEW_REVISION = 'a'.repeat(64);
 
+// 目录同步弹窗的确定按钮：文字切换后，加载态会稍晚一步才解除，此时点击会被忽略。
+// 每次点它之前都先等加载态结束；默认的 1 秒等待在机器卡顿时不够，统一给 6 秒。
+const clickWhenIdle = async (button) => {
+  await waitFor(() => expect(button).not.toHaveClass('ant-btn-loading'), { timeout: 6000 });
+  return button;
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
@@ -140,13 +147,13 @@ test('renders catalog sync and custom provenance tags and triggers sync/evaluate
   render(<I18nProvider><AlertRulesPage /></I18nProvider>);
   fireEvent.click(await screen.findByRole('button', { name: /从指标字典同步/ }));
   await screen.findByText('2026-10-31.4', {}, { timeout: 10000 });
-  fireEvent.click(screen.getByRole('button', { name: '确认同步' }));
+  fireEvent.click(await clickWhenIdle(screen.getByRole('button', { name: '确认同步' })));
   await waitFor(() => expect(api.syncAlertRulesFromCatalog.mock.calls).toEqual([
     [{ dryRun: true }], [{ dryRun: true }], [{ dryRun: false, previewRevision: PREVIEW_REVISION }],
-  ]));
+  ]), { timeout: 10000 });
 
   fireEvent.click(screen.getByRole('button', { name: /立即评估/ }));
-  await waitFor(() => expect(api.evaluateAlertRulesNow).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(api.evaluateAlertRulesNow).toHaveBeenCalledTimes(1), { timeout: 10000 });
 
   fireEvent.click(screen.getByRole('button', { name: /确认告警/ }));
   const note = await screen.findByRole('textbox', { name: /确认备注/ }, { timeout: 10000 });
@@ -160,16 +167,18 @@ test('renders catalog sync and custom provenance tags and triggers sync/evaluate
     acknowledgedBy: 'operator', acknowledgedAt: '2026-12-03T01:45:00Z', acknowledgmentNote: '检查中' }] });
   fireEvent.click(submitAck);
   await waitFor(() => expect(api.ackAlertEvent).toHaveBeenCalledWith(
-    10, { systemKey: 'mobile-bank-jiuwen-java' }, '检查中'));
-  expect(await screen.findByText('ACKED')).toBeInTheDocument();
+    10, { systemKey: 'mobile-bank-jiuwen-java' }, '检查中'), { timeout: 10000 });
+  expect(await screen.findByText('ACKED', {}, { timeout: 10000 })).toBeInTheDocument();
   expect(screen.getByText('确认人 operator')).toBeInTheDocument();
   expect(screen.getByText(/确认时间/)).toBeInTheDocument();
   expect(screen.getByText('检查中', { selector: 'span' })).toBeInTheDocument();
-  await waitFor(() => expect(screen.getByRole('button', { name: /解决告警/ })).not.toHaveClass('ant-btn-loading'));
+  await waitFor(() => expect(screen.getByRole('button', { name: /解决告警/ })).not.toHaveClass('ant-btn-loading'), { timeout: 10000 });
 
   fireEvent.click(screen.getByRole('button', { name: /解决告警/ }));
-  await waitFor(() => expect(api.resolveAlertEvent).toHaveBeenCalledWith(10, { systemKey: 'mobile-bank-jiuwen-java' }));
-}, 30000);
+  await waitFor(() => expect(api.resolveAlertEvent).toHaveBeenCalledWith(10, { systemKey: 'mobile-bank-jiuwen-java' }), { timeout: 10000 });
+  // 这条流程最长：空闲机器约 11 秒，16 个 worker 满载时 40–50 秒。总超时给足，是因为用例一旦被总超时打断，
+  // 它挂起的后续步骤不会停止，会继续在本文件下一条用例的页面上点击（实测会点下「确认同步」）。
+}, 120000);
 
 test('invalidates a conflicting catalog sync preview and requires a new confirmation', async () => {
   const nextRevision = 'b'.repeat(64);
@@ -183,20 +192,20 @@ test('invalidates a conflicting catalog sync preview and requires a new confirma
 
   const openPreview = screen.getByRole('button', { name: /从指标字典同步/ });
   fireEvent.click(openPreview);
-  fireEvent.click(await screen.findByRole('button', { name: '确认同步' }));
-  const reloadPreview = (await screen.findByText('重新预览', { selector: 'button span' })).closest('button');
+  fireEvent.click(await clickWhenIdle(await screen.findByRole('button', { name: '确认同步' }, { timeout: 6000 })));
+  const reloadPreview = (await screen.findByText('重新预览', { selector: 'button span' }, { timeout: 6000 })).closest('button');
   const conflictDialog = within(reloadPreview.closest('[role="dialog"]'));
   expect(conflictDialog.getByText('目录或告警规则已变化，请重新预览后再确认。')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '确认同步' })).toBeNull();
   expect(api.syncAlertRulesFromCatalog).toHaveBeenCalledTimes(2);
 
-  fireEvent.click(reloadPreview);
-  const renewedConfirm = (await screen.findByText('确认同步', { selector: 'button span' })).closest('button');
+  fireEvent.click(await clickWhenIdle(reloadPreview));
+  const renewedConfirm = (await screen.findByText('确认同步', { selector: 'button span' }, { timeout: 6000 })).closest('button');
   expect(screen.queryByText('目录或告警规则已变化，请重新预览后再确认。')).toBeNull();
   expect(api.syncAlertRulesFromCatalog).toHaveBeenLastCalledWith({ dryRun: true });
-  fireEvent.click(renewedConfirm);
-  expect(api.syncAlertRulesFromCatalog).toHaveBeenLastCalledWith({ dryRun: false, previewRevision: nextRevision });
-});
+  fireEvent.click(await clickWhenIdle(renewedConfirm));
+  await waitFor(() => expect(api.syncAlertRulesFromCatalog).toHaveBeenLastCalledWith({ dryRun: false, previewRevision: nextRevision }), { timeout: 6000 });
+}, 30000);
 
 test('changes managed-rule sync mode only after confirmation through its dedicated API', async () => {
   let syncMode = 'AUTO';
@@ -226,7 +235,7 @@ test('changes managed-rule sync mode only after confirmation through its dedicat
   await waitFor(() => expect(managedRow.queryByText('已锁定')).toBeNull());
   expect(api.updateAlertRuleSyncMode).toHaveBeenCalledTimes(2);
   expect(api.updateAlertRule).not.toHaveBeenCalled();
-});
+}, 30000);
 
 test('renders bilingual English labels when locale is en-US', async () => {
   localStorage.setItem('obs.locale', 'en-US');
