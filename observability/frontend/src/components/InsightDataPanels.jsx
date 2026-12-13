@@ -385,7 +385,7 @@ function StageDropChart({ rows, selectedStage, selectStage, title = '分步流�
   </Panel>;
 }
 
-export function InsightWealthPurchaseFunnel({ counts, diagnostics, periodLabel }) {
+export function InsightWealthPurchaseFunnel({ counts, nearby, diagnostics, periodLabel }) {
   const [selectedStage, selectStage] = useState(null);
   const base = counts?.impressions;
   const hasData = base > 0;
@@ -393,11 +393,22 @@ export function InsightWealthPurchaseFunnel({ counts, diagnostics, periodLabel }
     const message = base === 0
       ? phrase('所选时段记录到 {0} 次可关联的产品曝光。', [formatMetricValue(base)])
       : phrase('暂未取得产品购买数据。');
+    const nearbyRounds = base === 0 && nearby?.impressions > 0 ? nearby : null;
     return <Panel title="产品购买漏斗" testId="insight-wealth-purchase">
       <p className="ix-chart-note" data-testid="insight-product-purchase-empty">{message}</p>
       {base === 0 && (
         <p className="ix-chart-note">
           {phrase('仅统计经受信任通道上报的产品推荐卡曝光；若本时段未触发产品推荐，漏斗为空是真实结果，不是缺数。')}
+        </p>
+      )}
+      {/* ★ 0 必须能被解释：读者要分得清「从没推荐过」和「推荐发生在所选时段之外」。 */}
+      {nearbyRounds && (
+        <p className="ix-chart-note" data-testid="insight-product-purchase-nearby">
+          {phrase('最近 {0} 小时内有 {1} 个推荐轮次记录到产品曝光，最近一次在 {2}，不在当前所选时段内；把时间范围切到更大窗口即可看到漏斗。', [
+            formatMetricValue(nearbyRounds.hours),
+            formatMetricValue(nearbyRounds.impressions),
+            formatBeijingTime(nearbyRounds.lastImpressionAt),
+          ])}
         </p>
       )}
     </Panel>;

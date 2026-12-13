@@ -309,6 +309,26 @@ class InsightActivityPersistenceTest {
                 .isEqualTo(new InsightPurchaseFunnel.Counts(3, 2, 2));
     }
 
+    @Test
+    void pointsFromAnEmptyShortWindowToProductExposureInTheTrailingDay() {
+        // 一小时前有一次产品曝光：它不在 30 分钟窗内，但读者需要知道"不是从没推荐过"。
+        insertBrowserPurchaseEvent("visible", "browser-p", "sess-old", "t-old", "sr-o", "card-o", "exp-o",
+                "mbank_result_card_impression", "WEALTH_PRODUCT", null, null, null, null, 3600);
+
+        var shortFunnel = (Map<?, ?>) new InsightActivity(sessions, spans, new ObjectMapper(), events, turns, facts)
+                .read(WINDOW, List.of("visible"), Map.of()).get("funnel");
+        assertThat(shortFunnel.get("wealthPurchase")).isEqualTo(new InsightPurchaseFunnel.Counts(0, 0, 0));
+        assertThat(shortFunnel.get("wealthPurchaseNearby")).isEqualTo(Map.of(
+                "hours", 24, "impressions", 1L, "clicks", 0L, "succeeded", 0L,
+                "lastImpressionAt", CLOSE.minusSeconds(3600).toString()));
+
+        // 窗口本身已覆盖 24 小时并读到了曝光：没有更宽的窗口可指，也不附加多余键。
+        var dayFunnel = (Map<?, ?>) new InsightActivity(sessions, spans, new ObjectMapper(), events, turns, facts)
+                .read(InsightWindow.of("24h", CLOSE), List.of("visible"), Map.of()).get("funnel");
+        assertThat(dayFunnel.get("wealthPurchase")).isEqualTo(new InsightPurchaseFunnel.Counts(1, 0, 0));
+        assertThat(dayFunnel.containsKey("wealthPurchaseNearby")).isFalse();
+    }
+
     private void insertBrowserPurchaseEvent(String system, String producer, String session, String turn,
                                             String search, String card,
                                             String exposure, String eventType, String cardType, String actionType,

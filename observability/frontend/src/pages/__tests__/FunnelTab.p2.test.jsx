@@ -238,6 +238,21 @@ test.each([
   const purchase = within(screen.getByTestId('insight-wealth-purchase'));
   expect(purchase.getByText(expectedMessage)).toBeInTheDocument();
   expect(purchase.queryByTestId('insight-purchase-funnel-chart')).not.toBeInTheDocument();
+  expect(purchase.queryByTestId('insight-product-purchase-nearby')).not.toBeInTheDocument();
+});
+
+test('零次曝光时指出最近 24 小时内确有产品曝光及其时间', async () => {
+  renderFunnel(SNAP_ID, coverageWithBus020(), {
+    wealthPurchase: { impressions: 0, clicks: 0, succeeded: 0 },
+    wealthPurchaseNearby: { hours: 24, impressions: 5, clicks: 2, succeeded: 0, lastImpressionAt: '2026-12-13T12:03:52Z' },
+  });
+  await waitSettled('funnel-tab');
+  const purchase = within(screen.getByTestId('insight-wealth-purchase'));
+  const nearby = purchase.getByTestId('insight-product-purchase-nearby');
+  expect(nearby).toHaveTextContent('最近 24 小时内有 5 个推荐轮次记录到产品曝光');
+  // 最近一次曝光按北京时间说明，读者才能对上自己操作的时刻。
+  expect(nearby).toHaveTextContent('20:03');
+  expect(purchase.queryByTestId('insight-purchase-funnel-chart')).not.toBeInTheDocument();
 });
 
 test('产品购买漏斗只呈现三步、模拟受理标注与轮次去重说明', async () => {

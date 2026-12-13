@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observability.ingest.BusinessResultProjectionValidator;
+import com.observability.model.BusinessEvent;
 import com.observability.model.SpanEntity;
 import com.observability.repository.BusinessEventRepository;
 import com.observability.repository.SessionRepository;
@@ -17,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -91,7 +93,15 @@ final class InsightActivity {
                 var purchaseEvents = events.insightPurchaseEvents(systems, window.from(), window.to(),
                         PageRequest.of(0, READ_LIMIT + 1));
                 if (purchaseEvents.size() <= READ_LIMIT) {
-                    section(output, "funnel").put("wealthPurchase", InsightPurchaseFunnel.count(purchaseEvents));
+                    InsightPurchaseFunnel.Counts counts = InsightPurchaseFunnel.count(purchaseEvents);
+                    section(output, "funnel").put("wealthPurchase", counts);
+                    if (counts.impressions() == 0) {
+                        // A zero in a short window must say whether product exposure exists just
+                        // outside it; otherwise the reader cannot tell "no recommendations" from
+                        // "wrong time range".
+                        Map<String, Object> nearby = nearbyPurchaseActivity(systems, window);
+                        if (nearby != null) section(output, "funnel").put("wealthPurchaseNearby", nearby);
+                    }
                 }
             } catch (RuntimeException failure) {
                 LOG.warn("Insight purchase funnel query failed", failure);
@@ -151,6 +161,28 @@ final class InsightActivity {
             LOG.warn("Insight invocation query failed", failure);
         }
         return output;
+    }
+
+    /**
+     * Trailing 24h reference for an empty purchase funnel. It is only read when the selected
+     * window is shorter than 24h and holds no product exposure; {@code null} means the window
+     * already covers 24h or the trailing day is empty too.
+     */
+    private Map<String, Object> nearbyPurchaseActivity(List<String> systems, InsightWindow window) {
+        Instant trailingFrom = window.to().minusSeconds(24 * 60 * 60);
+        if (!window.from().isAfter(trailingFrom)) return null;
+        List<BusinessEvent> wider = events.insightPurchaseEvents(systems, trailingFrom, window.to(),
+                PageRequest.of(0, READ_LIMIT + 1));
+        if (wider.size() > READ_LIMIT) return null;
+        InsightPurchaseFunnel.Counts counts = InsightPurchaseFunnel.count(wider);
+        if (counts.impressions() == 0) return null;
+        Map<String, Object> nearby = new LinkedHashMap<>();
+        nearby.put("hours", 24);
+        nearby.put("impressions", counts.impressions());
+        nearby.put("clicks", counts.clicks());
+        nearby.put("succeeded", counts.succeeded());
+        nearby.put("lastImpressionAt", InsightPurchaseFunnel.lastImpression(wider).toString());
+        return nearby;
     }
 
     private List<AgentIntentActivity> routeAgents(List<String> systems, InsightWindow window,

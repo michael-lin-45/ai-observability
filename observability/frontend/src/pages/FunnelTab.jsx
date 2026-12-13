@@ -178,7 +178,7 @@ function FunnelTab({ active = true } = {}) {
           {/* ★ 卡头只留**名字**（「业务环节线索」）；原卡头括号里的「各环节独立口径，并列不入同一分母」
               与表格下方的禁令同属「口径规矩」，下沉到卡体内的说明行 —— 标题与限定条件不再同处一行。 */}
           {!pending && !error && <InsightWealthPurchaseFunnel counts={activity?.wealthPurchase}
-            diagnostics={diagnostics} periodLabel={periodLabel} />}
+            nearby={activity?.wealthPurchaseNearby} diagnostics={diagnostics} periodLabel={periodLabel} />}
           <InsightTrafficEvidence rows={activity?.traffic} />
           {hasCohort && <InsightSessionCohort cohort={activity.cohort} periodLabel={periodLabel} />}
           {!hasCohort && !pending && !error && (

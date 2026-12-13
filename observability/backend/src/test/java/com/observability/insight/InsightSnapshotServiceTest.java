@@ -219,7 +219,7 @@ class InsightSnapshotServiceTest {
                     .extracting(InsightRule::observationOnly).isEqualTo(true);
         }
         assertThat(registry.forMetric("BUS-015")).isEmpty();
-        assertThat(registry.version()).isEqualTo("aiins-rules-2026-11-30.1");
+        assertThat(registry.version()).isEqualTo(InsightRuleRegistry.RULE_VERSION);
     }
 
     @Test

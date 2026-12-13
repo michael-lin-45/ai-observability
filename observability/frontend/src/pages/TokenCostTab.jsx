@@ -6,6 +6,7 @@ import Empty from 'antd/es/empty';
 import Spin from 'antd/es/spin';
 import { useInsightSnapshot } from '../context/InsightSnapshotContext';
 import useInsightPerformance from '../hooks/useInsightPerformance';
+import { tokenSourceReconciliation } from './tokenSources';
 import { InsightComposition, InsightTokenDistribution } from '../components/InsightEvidencePanels';
 import { InsightIntentUsage, InsightTrend } from '../components/InsightDataPanels';
 import InsightPerformanceTable from '../components/InsightPerformanceTable';
@@ -62,6 +63,9 @@ function TokenCostTab({ active = true } = {}) {
   const modelTotals = performance.kpis;
   const partialModelTotals = modelTotals?.totalTokens == null
     && (Number.isFinite(modelTotals?.inputTokens) || Number.isFinite(modelTotals?.outputTokens));
+  /** ★ 同页两组 Token 数口径不同，必须点名（见 tokenSources.js）；相等或缺一侧时不渲染提示。 */
+  const tokenSources = useMemo(
+    () => tokenSourceReconciliation(usageByIntent, modelTotals), [usageByIntent, modelTotals]);
 
   // 同窗重新读取时，快照生成时间可能不变；读取序号变化后会重取模型统计。
   const refreshAll = useCallback(
@@ -320,6 +324,15 @@ function TokenCostTab({ active = true } = {}) {
               labels={{ 'RUN-011': '输入 Token', 'RUN-012': '输出 Token' }} />
             <InsightTokenDistribution rows={usageByIntent} sourceNote="统计带意图归属的观测用量，覆盖范围以明细为准。" />
           </div>
+          {tokenSources && (
+            <p className="ix-chart-note" data-testid="token-source-reconciliation">
+              {phrase('口径提示：意图拆解合计 {0} Token，模型用量合计 {1} Token，相差 {2} Token。意图拆解另含只记录在业务调用包装上的用量，模型用量只统计模型调用记录；两者同窗但不互相校验，不要相加或互相替换。', [
+                formatMetricValue(tokenSources.intentTotal),
+                formatMetricValue(tokenSources.modelTotal),
+                formatMetricValue(tokenSources.diff),
+              ])}
+            </p>
+          )}
           <InsightIntentUsage rows={usageByIntent} />
           <Panel title="模型用量">
             <div className="ix-stack ix-stack--tight">

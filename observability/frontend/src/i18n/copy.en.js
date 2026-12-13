@@ -764,6 +764,10 @@ export const additionalPhrases = {
     'No linkable product impressions recorded in this period ({0}).',
   '仅统计经受信任通道上报的产品推荐卡曝光；若本时段未触发产品推荐，漏斗为空是真实结果，不是缺数。':
     'Only product cards reported through the trusted channel count as impressions; an empty funnel is a real result, not missing data.',
+  '最近 {0} 小时内有 {1} 个推荐轮次记录到产品曝光，最近一次在 {2}，不在当前所选时段内；把时间范围切到更大窗口即可看到漏斗。':
+    'In the last {0} hours, {1} recommendation rounds recorded product impressions (most recently at {2}); they fall outside the selected period. Switch to a wider time range to see the funnel.',
+  '口径提示：意图拆解合计 {0} Token，模型用量合计 {1} Token，相差 {2} Token。意图拆解另含只记录在业务调用包装上的用量，模型用量只统计模型调用记录；两者同窗但不互相校验，不要相加或互相替换。':
+    'Basis note: the intent breakdown totals {0} tokens and the model usage totals {1} tokens, a difference of {2}. The intent breakdown also includes usage recorded only on business-call wrappers, while model usage counts model call records only. They cover the same period but are not reconciled with each other; do not add them together or substitute one for the other.',
   '推荐轮次数':
     'Recommendation rounds',
   '未取得':

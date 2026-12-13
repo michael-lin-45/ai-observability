@@ -118,6 +118,16 @@ final class InsightPurchaseFunnel {
         return new Counts(rounds.size(), clicks, succeeded);
     }
 
+    /** Latest product exposure among the events the funnel counts, or {@code null} when there is none. */
+    static Instant lastImpression(List<BusinessEvent> events) {
+        Instant latest = null;
+        for (BusinessEvent event : events) {
+            if (stage(event) != 1 || !hasTrustedIdentity(event)) continue;
+            if (latest == null || event.getCreatedAt().isAfter(latest)) latest = event.getCreatedAt();
+        }
+        return latest;
+    }
+
     /** Round identity: turn first, search only for payloads that never carried a turn. */
     private static RoundKey roundKey(BusinessEvent event, SessionKey session, Set<SessionKey> turnScopedSessions) {
         String turn = trim(event.getTurnId());
