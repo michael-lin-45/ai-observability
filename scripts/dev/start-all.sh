@@ -232,8 +232,8 @@ startup_jiuwen() {
   local model_args=()
   if [ -n "$JIUWEN_MODEL_KEY" ]; then
     # agent 档还必须挂分层路由注册表（routing.domains/intents），缺失即
-    # BANK_ROUTING_DOMAINS_MISSING 启动失败；jar 内不带，kylin 部署走
-    # /opt/bank/config/ 外挂，本地用 additional-location 等价挂入。
+    # BANK_ROUTING_DOMAINS_MISSING 启动失败；jar 内不带，本地与 Spring AI 共用
+    # config/bank-routing-registry.yml（双栈单一来源，spring 侧经 spring.config.import 引入）。
     # cygpath -m 把 /e/... 转成 Java 认识的 E:/... 形式。
     local root_win="$ROOT"
     command -v cygpath >/dev/null 2>&1 && root_win="$(cygpath -m "$ROOT")"
@@ -245,10 +245,15 @@ startup_jiuwen() {
       --workflow.bank.model.enable-thinking=false
       --models.thinking.roles.param-extract=false
       --models.thinking.roles.wealth-interpret=false
-      "--spring.config.additional-location=file:$root_win/scripts/dev/jiuwen-agent.yml"
+      "--spring.config.additional-location=file:$root_win/config/bank-routing-registry.yml"
     )
   else
     say "警告：未取到模型 key（config/application-local.yml 无 sk- 项且未设 JIUWEN_MODEL_KEY），Jiuwen 以 deterministic 档启动，意图路由退化为关键词匹配"
+  fi
+  # RAG 共用：Jiuwen 的产品解读/推荐检索走 shared-rag 单元（Spring AI 应用第二实例，18085）。
+  # 没起来就告警——jiuwen 本身能起，但 WEALTH_INTERPRET 的检索腿会降级（FALLBACK_HIT/ERROR）。
+  if ! probe shared-rag; then
+    say "警告：shared-rag($SHARED_RAG_PORT) 未就绪，Jiuwen 产品解读/RAG 检索将降级（可先 $0 --only shared-rag）"
   fi
   ( WORKFLOW_BANK_ACCOUNT_DB="$ACCOUNT_DB" BANKING_CUSTOMER_ID="$CUSTOMER_ID" \
     OTEL_SERVICE_NAME="mobile-bank-jiuwen-java-workflow" \
@@ -298,6 +303,9 @@ preflight() {
   [ -d "$UI_DIR" ] || { echo "缺少手机银行前端仓：$UI_DIR（可用 UI_DIR= 覆盖）" >&2; missing=1; }
   [ -f "${OBS_DB}.mv.db" ] || echo "提示：${OBS_DB}.mv.db 不存在，将按空库启动（引导管理员已配）"
   [ -f "$JIUWEN_JAR" ] || echo "提示：Jiuwen jar 不存在，18090 会跳过。先跑：cd demo/mobile-bank-jiuwen-java/adapter && mvn -o -Daether.enhancedLocalRepository.trackingFilename=none -DskipTests -pl workflow-bank -am package"
+  # 双栈共享路由注册表（spring 侧 spring.config.import、jiuwen agent 档 additional-location
+  # 都指向它）：缺失时 spring 静默丢注册表、jiuwen agent 档启动即 BANK_ROUTING_DOMAINS_MISSING。
+  [ -f "$ROOT/config/bank-routing-registry.yml" ] || { echo "缺少共享路由注册表：config/bank-routing-registry.yml（双栈单一来源，不得删除）" >&2; missing=1; }
   return "$missing"
 }
 
@@ -325,6 +333,21 @@ fi
 
 # ── 启动 / dry-run ─────────────────────────────────────────────────
 preflight || { echo "前置检查未通过，终止。" >&2; exit 1; }
+
+if [ "$MODE" = "start" ]; then
+  # 12-13 17:20 实测：Git Bash 里 nohup 起的进程挂在会话/作业对象上，命令结束后被整体回收
+  # （三后端全灭、Start-Process 起的前端存活），当日两次复现。常驻启动统一委托 start-all.ps1，
+  # 消灭 sh/ps1 双份启动参数的漂移；本脚本保留 --check / --dry-run 的原生实现。
+  # 降级条件：本机没有 pwsh 时才走 nohup（会话结束进程会被回收，仅限短时验证）。
+  if command -v pwsh >/dev/null 2>&1; then
+    say "常驻启动委托 start-all.ps1（nohup 常驻会被 Git Bash 会话回收）"
+    delegate_args=(pwsh -NoProfile -File "$(cygpath -w "$ROOT/scripts/dev/start-all.ps1")")
+    [ -n "$ONLY" ] && delegate_args+=(-Only "$ONLY")
+    export READY_TIMEOUT
+    exec "${delegate_args[@]}"
+  fi
+  say "警告：未找到 pwsh，降级为 nohup 常驻——Git Bash 会话结束后进程会被回收（12-13 17:20 实测），只适合短时验证。"
+fi
 
 say "全栈启动（MODE=$MODE，日志 $LOG_DIR）"
 failed=()

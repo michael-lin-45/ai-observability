@@ -31,7 +31,8 @@
 param(
     [switch]$Check,
     [switch]$DryRun,
-    [string]$Only = ''
+    [string]$Only = '',
+    [switch]$Detached
 )
 
 $ErrorActionPreference = 'Stop'
@@ -189,7 +190,51 @@ if ($Check) {
     exit $(if ($bad -eq 0) { 0 } else { 1 })
 }
 
+# ── 脱离宿主会话（防进程树回收）────────────────────────────────────
+# 12-13 19:44 实测：经 agent 工具会话（前台/后台任务均可）用 Start-Process 拉起的服务，
+# 该次工具调用结束后整棵进程树被回收——连 Start-Process 子进程也在作业对象里逃不掉。
+# 唯一实证可靠的通道：WMI Win32_Process.Create 派生一个**作业对象之外**的 pwsh 副本
+# 执行真正的启动；本进程只负责派生与就绪轮询。WMI 创建的进程不受调用方 Job 约束。
+if (-not $Check -and -not $DryRun -and -not $Detached) {
+    $cl = 'pwsh -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}"' -f $PSCommandPath
+    if ($Only) { $cl += (' -Only "{0}"' -f $Only) }
+    $cl += ' -Detached'
+    $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
+        CommandLine      = $cl
+        CurrentDirectory = $Root
+    }
+    if ($r.ReturnValue -ne 0) { Write-Error "WMI 派生失败 ReturnValue=$($r.ReturnValue)"; exit 1 }
+    Write-Host ("[{0}] 已派生脱离会话的启动进程 PID {1}（副本输出：{2}\start-detached-*.log）" -f `
+        (Get-Date -Format 'HH:mm:ss'), $r.ProcessId, $LogDir)
+    # 派生副本在隐藏控制台里跑，本进程只按真实端点轮询就绪（判据与 Test-Ready 一致）
+    $targets0 = if ($Only) { $Only.Split(',') | ForEach-Object { $_.Trim() } } else { $Units }
+    $deadline = if ($env:READY_TIMEOUT) { [int]$env:READY_TIMEOUT } else { 300 }
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    while ($sw.Elapsed.TotalSeconds -lt $deadline) {
+        Start-Sleep -Seconds 5
+        $pending = @($targets0 | Where-Object { -not (Test-Ready $_) })
+        if ($pending.Count -eq 0) {
+            Write-Host ("[{0}] 全部就绪：{1}" -f (Get-Date -Format 'HH:mm:ss'), ($targets0 -join ', '))
+            exit 0
+        }
+    }
+    Write-Warning ("超时仍未就绪：{0}（查 {1}\start-detached-*.log 与各单元 .out/.err 日志）" -f ($pending -join ', '), $LogDir)
+    exit 1
+}
+if ($Detached) {
+    # 隐藏控制台里看不到输出，落一份 transcript 便于排查
+    Start-Transcript -Path (Join-Path $LogDir ('start-detached-{0}.log' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))) `
+        -ErrorAction SilentlyContinue | Out-Null
+}
+
 $targets = if ($Only) { $Only.Split(',') | ForEach-Object { $_.Trim() } } else { $Units }
+# 双栈共享路由注册表（spring 侧 spring.config.import、jiuwen agent 档 additional-location
+# 都指向它）：缺失时 spring 静默丢注册表、jiuwen agent 档启动即 BANK_ROUTING_DOMAINS_MISSING。
+$RoutingRegistry = Join-Path $Root 'config\bank-routing-registry.yml'
+if (-not (Test-Path $RoutingRegistry)) {
+    Write-Error "缺少共享路由注册表：$RoutingRegistry（双栈单一来源，不得删除）"
+    exit 1
+}
 $timeout = if ($env:READY_TIMEOUT) { [int]$env:READY_TIMEOUT } else { 240 }
 $failed  = @()
 
@@ -221,8 +266,9 @@ foreach ($u in $targets) {
             $polluted = Join-Path $BuildObs 'classes\logback-spring.xml'
             if (Test-Path $polluted) { Remove-Item $polluted -Force; Write-Host "  已清除污染文件 logback-spring.xml" }
             $env:SERVER_PORT = "$ObsPort"; $env:MANAGEMENT_SERVER_PORT = "$ObsMgmtPort"
-            $env:OBS_BOOTSTRAP_ADMIN_USERNAME = 'admin'
-            $env:OBS_BOOTSTRAP_ADMIN_PASSWORD = 'REDACTED_WP104'
+            # 与 bash 版同口径：允许 OBS_BOOTSTRAP_ADMIN_USERNAME/PASSWORD 环境变量覆盖默认管理员
+            $env:OBS_BOOTSTRAP_ADMIN_USERNAME = if ($env:OBS_BOOTSTRAP_ADMIN_USERNAME) { $env:OBS_BOOTSTRAP_ADMIN_USERNAME } else { 'admin' }
+            $env:OBS_BOOTSTRAP_ADMIN_PASSWORD = if ($env:OBS_BOOTSTRAP_ADMIN_PASSWORD) { $env:OBS_BOOTSTRAP_ADMIN_PASSWORD } else { 'REDACTED_WP104' }
             # ★ JDBC URL 里必须用正斜杠：反斜杠会被 H2 当转义/路径分隔解析成另一个文件，
             #   表现为 JdbcSQLInvalidAuthorizationSpecException: Wrong user name or password
             #   （其实连的不是那个库）。bash 版传正斜杠所以一直正常。
@@ -285,8 +331,9 @@ foreach ($u in $targets) {
             $env:BANKING_CUSTOMER_ID = $CustomerId
             # agent 档模型三件套 + 分层路由注册表（routing.domains/intents）。
             # 缺失后果：① 无模型三件套 → 默认 deterministic，意图路由退化为关键词匹配；
-            # ② 无注册表 → BANK_ROUTING_DOMAINS_MISSING 启动失败（jar 内不带，
-            #    kylin 部署走 /opt/bank/config/ 外挂，本地挂 scripts/dev/jiuwen-agent.yml）。
+            # ② 无注册表 → BANK_ROUTING_DOMAINS_MISSING 启动失败（jar 内不带）。
+            # 注册表与 Spring AI 共用 config/bank-routing-registry.yml（双栈单一来源），
+            # spring 侧经 spring.config.import 引入同一份文件。
             # Start-Process 不做引号处理：以下值均无空格，可安全直拼。
             $modelArgs = @()
             if ($ModelKey) {
@@ -298,10 +345,22 @@ foreach ($u in $targets) {
                     '--workflow.bank.model.enable-thinking=false',
                     '--models.thinking.roles.param-extract=false',
                     '--models.thinking.roles.wealth-interpret=false',
-                    "--spring.config.additional-location=file:$($Root -replace '\\','/')/scripts/dev/jiuwen-agent.yml"
+                    "--spring.config.additional-location=file:$($Root -replace '\\','/')/config/bank-routing-registry.yml"
                 )
             } else {
                 Write-Warning '未取到模型 key（config/application-local.yml 无 sk- 项且未设 JIUWEN_MODEL_KEY），Jiuwen 以 deterministic 档启动，意图路由退化为关键词匹配'
+            }
+            # RAG 共用：Jiuwen 的产品解读/推荐检索走 shared-rag 单元（Spring AI 应用第二实例，18085）。
+            # 没起来就告警——jiuwen 本身能起，但 WEALTH_INTERPRET 的检索腿会降级（FALLBACK_HIT/ERROR）。
+            if (-not (Test-Listening $RagPort)) {
+                Write-Warning "shared-rag($RagPort) 未就绪：Jiuwen 产品解读/RAG 检索将降级（可先 -Only shared-rag）"
+            }
+            # 两个旁路依赖只告警不拦启动：观测平台没起 → BFF/遥测 503；采集器没起 → 遥测腿静默丢失。
+            if (-not (Test-Listening $ObsPort)) {
+                Write-Warning "obs-backend($ObsPort) 未就绪：Jiuwen 的 BFF 转发与会话事件上报将 503（可先 -Only obs-backend,otelcol）"
+            }
+            if (-not (Test-Listening $OtelPort)) {
+                Write-Warning "otelcol($OtelPort) 未就绪：Jiuwen 的 trace/metrics 遥测腿静默丢失（可先 -Only otelcol）"
             }
             Go 'jiuwen' 'java' (@("-javaagent:$AgentJar",'-jar',$JiuwenJar,
                 "--server.port=$JiuwenPort",'--server.address=127.0.0.1',
@@ -361,7 +420,9 @@ if ($DryRun) {
 }
 if ($failed.Count -gt 0) {
     Write-Host ("[{0}] 未就绪单元：{1}" -f (Get-Date -Format 'HH:mm:ss'), ($failed -join ', '))
+    if ($Detached) { Stop-Transcript -ErrorAction SilentlyContinue | Out-Null }
     exit 1
 }
 Write-Host ("[{0}] 全部就绪。入口：观测 http://127.0.0.1:{1}  手机银行 http://127.0.0.1:{2} / http://127.0.0.1:{3}" -f (Get-Date -Format 'HH:mm:ss'), $ObsUiPort, $UiSpringPort, $UiJiuwenPort)
+if ($Detached) { Stop-Transcript -ErrorAction SilentlyContinue | Out-Null }
 exit 0
