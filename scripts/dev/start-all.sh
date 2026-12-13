@@ -39,6 +39,9 @@ SHARED_RAG_PORT="${SHARED_RAG_PORT:-18085}"
 JIUWEN_PORT="${JIUWEN_PORT:-18090}"
 UI_SPRING_PORT="${UI_SPRING_PORT:-5173}"
 UI_JIUWEN_PORT="${UI_JIUWEN_PORT:-5187}"
+# recording rules 求值器（AGT-002/RUN-024/REL-018 等派生序列唯一来源），纳管为单元
+PROM_PORT="${PROM_PORT:-9091}"
+PROM_EXE="$ROOT/observability/prometheus-3.14.0.windows-386/prometheus.exe"
 
 OBS_DB="${OBS_DB:-$ROOT/tmp/run-1210/db-new/observability}"
 OBS_INGEST_TOKEN="${OBS_INGEST_TOKEN:-REDACTED_WP104}"
@@ -107,11 +110,12 @@ port_pid() {
 }
 
 # 期望的单元清单，按依赖序
-UNITS=(obs-backend otelcol spring-ai shared-rag jiuwen obs-ui ui-spring ui-jiuwen)
+UNITS=(obs-backend otelcol prometheus spring-ai shared-rag jiuwen obs-ui ui-spring ui-jiuwen)
 primary_port() {
   case "$1" in
     obs-backend) echo "$OBS_PORT" ;;
     otelcol) echo "$OTEL_HTTP_PORT" ;;
+    prometheus) echo "$PROM_PORT" ;;
     spring-ai) echo "$APP_PORT" ;;
     shared-rag) echo "$SHARED_RAG_PORT" ;;
     jiuwen) echo "$JIUWEN_PORT" ;;
@@ -143,6 +147,8 @@ probe() {
     otelcol)
       # 采集器没有 health 路由（13133 视配置而定），用 OTLP/HTTP 端口的 TCP 可达性判定
       [ -n "$(port_pid "$OTEL_HTTP_PORT")" ] ;;
+    prometheus)
+      curl -s -m 3 "http://127.0.0.1:$PROM_PORT/-/healthy" 2>/dev/null | grep -q 'Healthy' ;;
     spring-ai)
       local c; c=$(curl -s -o /dev/null -w '%{http_code}' -m 3 "http://127.0.0.1:$APP_PORT/api/bank/accounts" 2>/dev/null)
       [ "$c" != "000" ] && [ -n "$c" ] ;;
@@ -195,6 +201,14 @@ startup_otelcol() {
     OBS_INGEST_TOKEN="$OBS_INGEST_TOKEN" \
     nohup ./otelcol-contrib.exe --config otel-collector/config-demo.yaml \
       > "$LOG_DIR/otelcol.log" 2>&1 & echo $! > "$PID_DIR/otelcol.pid" )
+}
+startup_prometheus() {
+  ( cd "$ROOT" || exit 1
+    nohup "$PROM_EXE" \
+      --config.file "$ROOT/observability/prometheus/prometheus.yml" \
+      --storage.tsdb.path "$ROOT/tmp/dev-run/prometheus-data" \
+      --web.listen-address "127.0.0.1:$PROM_PORT" \
+      > "$LOG_DIR/prometheus.log" 2>&1 & echo $! > "$PID_DIR/prometheus.pid" )
 }
 startup_spring_ai() {
   ( cd "$ROOT" || exit 1

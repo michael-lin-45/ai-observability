@@ -39,12 +39,15 @@ $RagPort      = if ($env:SHARED_RAG_PORT) { [int]$env:SHARED_RAG_PORT } else { 1
 $JiuwenPort   = if ($env:JIUWEN_PORT)     { [int]$env:JIUWEN_PORT }     else { 18090 }
 $UiSpringPort = if ($env:UI_SPRING_PORT)  { [int]$env:UI_SPRING_PORT }  else { 5173 }
 $UiJiuwenPort = if ($env:UI_JIUWEN_PORT)  { [int]$env:UI_JIUWEN_PORT }  else { 5187 }
+# 与 start-all.ps1 的 prometheus 单元对齐（recording rules 求值器）。
+$PromPort     = if ($env:PROM_PORT)       { [int]$env:PROM_PORT }       else { 9091 }
 
-$Units = @('obs-backend','otelcol','spring-ai','shared-rag','jiuwen','obs-ui','ui-spring','ui-jiuwen')
+$Units = @('obs-backend','otelcol','prometheus','spring-ai','shared-rag','jiuwen','obs-ui','ui-spring','ui-jiuwen')
 $PortOf = @{
     'obs-backend' = $ObsPort;  'otelcol'   = $OtelPort;  'spring-ai'  = $AppPort
     'shared-rag'  = $RagPort;  'jiuwen'    = $JiuwenPort
     'obs-ui'      = $ObsUiPort; 'ui-spring' = $UiSpringPort; 'ui-jiuwen' = $UiJiuwenPort
+    'prometheus'  = $PromPort
 }
 
 function Get-ListeningPid([int]$Port) {

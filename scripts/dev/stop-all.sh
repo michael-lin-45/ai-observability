@@ -25,12 +25,15 @@ SHARED_RAG_PORT="${SHARED_RAG_PORT:-18085}"
 JIUWEN_PORT="${JIUWEN_PORT:-18090}"
 UI_SPRING_PORT="${UI_SPRING_PORT:-5173}"
 UI_JIUWEN_PORT="${UI_JIUWEN_PORT:-5187}"
+# 与 start-all 的 prometheus 单元对齐（recording rules 求值器）
+PROM_PORT="${PROM_PORT:-9091}"
 
-UNITS=(obs-backend otelcol spring-ai shared-rag jiuwen obs-ui ui-spring ui-jiuwen)
+UNITS=(obs-backend otelcol prometheus spring-ai shared-rag jiuwen obs-ui ui-spring ui-jiuwen)
 primary_port() {
   case "$1" in
     obs-backend) echo "$OBS_PORT" ;;
     otelcol) echo "$OTEL_HTTP_PORT" ;;
+    prometheus) echo "$PROM_PORT" ;;
     spring-ai) echo "$APP_PORT" ;;
     shared-rag) echo "$SHARED_RAG_PORT" ;;
     jiuwen) echo "$JIUWEN_PORT" ;;
