@@ -421,6 +421,52 @@ test('preserves a genuine single-system zero and an untagged aggregate', () => {
   expect(toMetricView(cohortRatio, aggregate)).toMatchObject({ current: 80, points: [{ value: 80 }] });
 });
 
+// 2026-12-13 裁决：「无数据」按查询范围判定——全部系统看任一系统有无有效数值，单系统看该系统自身。
+describe('NO_DATA by query scope', () => {
+  const single = { status: 'NO_DATA', source_states: { 'mbank-demo': 'FRESH' }, points: [springRatio] };
+
+  test('a single system reported as NO_DATA stays empty even when points are retained', () => {
+    expect(reduceMetricResult(cohortRatio, single)).toEqual({ value: null, status: 'NO_DATA' });
+    expect(toMetricView(cohortRatio, single)).toMatchObject({
+      current: null,
+      points: [],
+      classification: { dataState: 'NO_DATA', includeInHealth: false },
+    });
+    expect(toMetricView(cohortRatio, single).presentation.label).toBe('暂无数据');
+  });
+
+  test('an explicit all-systems query keeps a system that reported in the period', () => {
+    const all = { ...single, querySystemKey: null };
+    expect(reduceMetricResult(cohortRatio, all)).toMatchObject({ value: 0.75, status: 'FRESH' });
+    expect(toMetricView(cohortRatio, all)).toMatchObject({
+      current: 75,
+      points: [{ value: 75 }],
+      classification: { dataState: 'FRESH' },
+    });
+  });
+
+  test('an explicit single-system query does not borrow the all-systems promotion', () => {
+    const scoped = {
+      status: 'NO_DATA',
+      source_states: { 'mbank-demo': 'FRESH', 'mobile-bank-jiuwen-java': 'NO_DATA' },
+      points: [springRatio],
+      querySystemKey: 'mbank-demo',
+    };
+    expect(reduceMetricResult(cohortRatio, scoped)).toEqual({ value: null, status: 'NO_DATA' });
+    expect(toMetricView(cohortRatio, scoped)).toMatchObject({ current: null, points: [] });
+  });
+
+  test('all systems stay NO_DATA when no system has a valid value in the period', () => {
+    const all = {
+      status: 'NO_DATA',
+      source_states: { 'mbank-demo': 'NO_DATA', 'mobile-bank-jiuwen-java': 'NO_DATA' },
+      points: [],
+      querySystemKey: null,
+    };
+    expect(toMetricView(cohortRatio, all).classification.dataState).toBe('NO_DATA');
+  });
+});
+
 test('uses catalog waiting state before a query result exists', () => {
   expect(classifyMetric({ status: 'WAITING_EVALUATION' }, undefined).dataState)
     .toBe('WAITING_EVALUATION');

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchMetricBatch, fetchMetricCatalog } from '../../api/client';
 import useGlobalRefresh from '../../hooks/useGlobalRefresh';
 import { fetchWithScopeValidation, useScopedQuery } from '../../hooks/useScopedQuery';
-import { normalizeCatalogPayload, rangeToQuery } from './metricMonitorModel';
+import { normalizeCatalogPayload, rangeToQuery, withQuerySystemKey } from './metricMonitorModel';
 
 const EMPTY_RESULTS = Object.freeze({});
 
@@ -19,8 +19,8 @@ function unavailableResults(metricIds) {
 }
 
 function completeResults(metricIds, payload, query, systemKey) {
-  const received = payload && typeof payload === 'object' ? payload : {};
-  const fallback = unavailableResults(metricIds);
+  const received = withQuerySystemKey(payload && typeof payload === 'object' ? payload : {}, systemKey);
+  const fallback = withQuerySystemKey(unavailableResults(metricIds), systemKey);
   return Object.fromEntries(metricIds.map((metricId) => [
     metricId,
     metricId === 'RUN-005' ? {

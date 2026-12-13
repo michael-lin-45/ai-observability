@@ -23,6 +23,7 @@ import { presentDashboardCard } from './display-config/dashboardPresentation';
 import { presentDashboardDelta, sparkDisplaySeries } from './display-config/dashboardSpark';
 import { buildDiagnosisInsight } from './display-config/diagnosisInsight';
 import { rangeToQuery } from '../lib/metricDisplayWindow';
+import { withQuerySystemKey } from './metric-monitor/metricMonitorModel';
 import { windowSecondsForRange } from './display-config/displayFormula';
 import { visibleLetters } from './display-config/displayConfigModel';
 
@@ -131,7 +132,7 @@ function DashboardPage() {
       if (controller.signal.aborted) return; // 旧代在途响应不落地
       const errors = [];
       if (batchResult.status === 'fulfilled') {
-        setBatchState({ queryKey, results: batchResult.value || EMPTY_BATCH });
+        setBatchState({ queryKey, results: withQuerySystemKey(batchResult.value || EMPTY_BATCH, systemKey) });
       } else {
         const unavailable = Object.fromEntries(metricIds.map((metricId) => [metricId, { status: 'UNAVAILABLE' }]));
         setBatchState({ queryKey, results: unavailable });

@@ -371,6 +371,26 @@ function pointSystem(point) {
   return point?.system_key ?? point?.systemKey ?? point?.tags?.system_key;
 }
 
+/**
+ * 「无数据」按查询范围判定（2026-12-13 裁决）：
+ *  - 全部系统：任一系统在该周期内有有效数值，就按有数据处理；
+ *  - 单个系统：该周期内没有有效数值（来源判 NO_DATA），就按无数据处理，残留的点不算样本。
+ * 范围优先取查询显式携带的 `querySystemKey`（null = 全部系统）；没有时退回按系统的来源状态
+ * （多于一个系统即全部系统）。
+ */
+export function isAllSystemsResult(result) {
+  if (result?.querySystemKey !== undefined) return result.querySystemKey === null;
+  return Object.keys(result?.source_states || {}).length > 1;
+}
+
+/** Stamp the queried system scope (null = 全部系统) onto every batch result. */
+export function withQuerySystemKey(results, systemKey) {
+  return Object.fromEntries(Object.entries(results || {}).map(([metricId, result]) => [
+    metricId,
+    { ...result, querySystemKey: systemKey || null },
+  ]));
+}
+
 function sumLatestPerSystem(points) {
   const bySystem = new Map();
   points.forEach((point) => {
@@ -412,6 +432,11 @@ export function reduceMetricResult(entry, result) {
     return sourcePoints.length > 0
       ? { value: null, status: 'NO_DATA' }
       : (result?.status ? { value: null, status } : null);
+  }
+  // A single system the source reports as NO_DATA has no valid value in this
+  // period; retained points must not be promoted into a sample.
+  if (status === 'NO_DATA' && !isAllSystemsResult(result)) {
+    return { value: null, status: 'NO_DATA' };
   }
 
   const latest = rawPoints[rawPoints.length - 1];
@@ -471,7 +496,7 @@ export function reduceMetricResult(entry, result) {
   if (!isValidMetricValue(value, entry)) {
     return { value: null, status: 'NO_DATA' };
   }
-  // An authorized system with no activity must not hide systems that did report.
+  // All systems: an authorized system with no activity must not hide systems that did report.
   const resolvedStatus = status === 'NO_DATA' ? 'FRESH' : status;
   return {
     value: Number(value),
@@ -506,13 +531,15 @@ export function toMetricView(entry, result) {
     .filter((point) => point.value !== null)
     .sort((left, right) => new Date(left.timestamp).getTime() - new Date(right.timestamp).getTime());
   const rangeSample = reduceMetricResult(entry, result);
+  const noDataByScope = viewResult?.status === 'NO_DATA' && !isAllSystemsResult(viewResult);
   const classifiedResult = rangeSample?.status === 'FRESH' && viewResult?.status === 'NO_DATA'
     ? { ...viewResult, status: 'FRESH' }
     : viewResult;
   const requiresDimensionSelection = !requiresSystemSelection && (
     rangeSample?.status === 'MULTI_DIMENSION' || (bucketPoints.length === 0 && seriesCount > 1)
   );
-  const points = requiresDimensionSelection ? [] : bucketPoints;
+  // A single system with no valid value has nothing to chart either.
+  const points = requiresDimensionSelection || noDataByScope ? [] : bucketPoints;
   const latestBucketValue = points.at(-1)?.value ?? null;
   const current = roundChartNumber(toDisplayValue(rangeSample?.value, entry), digits) ?? latestBucketValue;
   // A trend needs an earlier bucket; the last point cannot be its own baseline.

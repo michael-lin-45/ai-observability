@@ -123,8 +123,10 @@ export function dashboardCardSourceStatus(card, samples, value, error, options =
   // status so the dashboard badge does not claim the card is realtime.
   if (statuses.includes('STALE')) return 'STALE';
   if (statuses.includes('UNAVAILABLE')) return 'UNAVAILABLE';
-  if ((statuses.includes('NO_DATA') || statuses.includes('EMPTY'))
-      && (value == null || !Number.isFinite(Number(value)))) return 'NO_DATA';
+  // A NO_DATA sample is scoped upstream (reduceMetricResult): all systems keep a
+  // reporting system as FRESH, so a remaining NO_DATA has no valid value and
+  // must win over any retained number.
+  if (statuses.includes('NO_DATA') || statuses.includes('EMPTY')) return 'NO_DATA';
   if (value != null && Number.isFinite(Number(value))) return null;
   if (error || value == null) return 'NO_DATA';
   return null;
