@@ -150,14 +150,26 @@ function SessionTable({ sessions = [], onViewSession, loading }) {
                 <span style={MONO_STYLE}>{cellText(s.userId)}</span>
               </td>
               <td style={TD_STYLE}>{cellText(s.channel)}</td>
-              <td style={TD_STYLE} title={s.systemKey ? `${s.systemKey}${s.producer ? ` / ${s.producer}` : ''}` : undefined}>
-                <span data-testid="session-attribution" style={{ ...MONO_STYLE, display: 'block', minWidth: 0 }}>
-                  {s.systemKey ? s.systemKey : '-'}
-                  {s.systemKey && s.producer ? (
-                    <span style={{ marginLeft: 6, padding: '0 6px', borderRadius: 4, fontSize: 11, background: '#f6ffed', color: '#389e0d', border: '1px solid #b7eb8f' }}>
-                      {s.producer}
-                    </span>
-                  ) : null}
+              <td style={TD_STYLE}>
+                <span data-testid="session-attribution"
+                      style={{ ...MONO_STYLE, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, maxWidth: '100%' }}>
+                  {/* 归属两行制（T5-D，设计 72 §N.10.1）：上行=归属系统 system_key（会话属于哪个栈），
+                      下行=上报者 producer（哪个制品进程写入该会话数据）。两栈统一样式；
+                      producer 缺失时明确显示 unknown，不静默隐藏。 */}
+                  {(s.systemKey || s.producer) ? (
+                    <>
+                      <div style={{ color: '#1677ff', whiteSpace: 'normal', overflowWrap: 'anywhere', maxWidth: '100%' }}
+                           title={`归属系统 system_key：${s.systemKey || '-'}`}>
+                        {s.systemKey || '-'}
+                      </div>
+                      <div style={{ fontSize: 11, color: 'rgba(0,0,0,.65)', whiteSpace: 'normal', overflowWrap: 'anywhere', maxWidth: '100%' }}
+                           title={`上报者 producer：${s.producer || 'unknown'}`}>
+                        {s.producer || 'unknown'}
+                      </div>
+                    </>
+                  ) : (
+                    <span>-</span>
+                  )}
                 </span>
               </td>
               <td style={TD_STYLE}>{formatBeijingTime(s.time) || '-'}</td>
