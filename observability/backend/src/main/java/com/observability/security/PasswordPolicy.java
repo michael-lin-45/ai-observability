@@ -10,7 +10,8 @@ import java.util.regex.Pattern;
  */
 public final class PasswordPolicy {
 
-    public static final int MIN_PASSWORD_LENGTH = 12;
+    /** 2026-12-13 主人产品决定：密码下限从 12 放宽到 8。 */
+    public static final int MIN_PASSWORD_LENGTH = 8;
     public static final int MAX_PASSWORD_LENGTH = 128;
     public static final int MAX_USERNAME_LENGTH = 64;
 

@@ -63,24 +63,31 @@ public class SecuritySessionService {
     /**
      * Records one failed authentication attempt.  The lock transition is audited
      * as its own action so 总体方案 §11's 登录成功/失败/锁定 are three distinguishable
-     * events in the audit trail; the external response stays identical for every
-     * branch, so this precision never leaks account state to the caller.
+     * events in the audit trail.
+     *
+     * <p>2026-12-13 主人产品决定：锁定不再与密码错共用同一外部响应（原设计为反探测
+     * 统一文案，见 B3 验收口径）。登录失败现在区分返回：
+     * {@link LoginFailureKind#ACCOUNT_LOCKED}（含第 5 次错密触发刚刚锁定的那一次）
+     * 会让失败处理器回 401003/ACCOUNT_LOCKED，其余仍为 401002/AUTHENTICATION_FAILED。
+     * 账号存在性依旧不泄漏：未知用户与已知用户错密外部响应一致。</p>
      */
+    public enum LoginFailureKind { UNKNOWN_USER, BAD_CREDENTIALS, ACCOUNT_LOCKED }
+
     @Transactional
-    public void recordLoginFailure(String username, HttpServletRequest request) {
+    public LoginFailureKind recordLoginFailure(String username, HttpServletRequest request) {
         String normalized = normalizeForAudit(username);
         AuthUser user = normalized == null ? null : userRepository.findByUsername(normalized).orElse(null);
         Instant now = Instant.now();
         if (user == null) {
             auditService.record((Long) null, null, "LOGIN_FAILURE", "AUTH_USER", normalized, "DENIED",
                     Map.of("source", "form-login"), request);
-            return;
+            return LoginFailureKind.UNKNOWN_USER;
         }
         if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(now)) {
             auditService.record(CurrentUserPrincipal.from(user), "LOGIN_LOCKED", "AUTH_USER",
                     String.valueOf(user.getId()), "DENIED",
                     Map.of("source", "form-login", "status", "locked"), request);
-            return;
+            return LoginFailureKind.ACCOUNT_LOCKED;
         }
         // 计数交给 SQL：并发撞在同一账号上时，实体写会抛乐观锁异常并把 401 变成 500，
         // 而 bulk 更新既不会丢计数，也不会动管理台读到的 version（AUTH-D-067）。
@@ -94,6 +101,7 @@ public class SecuritySessionService {
                 String.valueOf(after.getId()), "DENIED",
                 justLocked ? Map.of("source", "form-login", "status", "locked")
                         : Map.of("source", "form-login"), request);
+        return justLocked ? LoginFailureKind.ACCOUNT_LOCKED : LoginFailureKind.BAD_CREDENTIALS;
     }
 
     /**

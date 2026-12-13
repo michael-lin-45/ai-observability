@@ -60,7 +60,7 @@ export default function ChangePasswordPage() {
           {field('old-password', '当前密码', oldPassword, setOldPassword, 'current-password')}
           {field('new-password', '新密码', newPassword, setNewPassword, 'new-password')}
           {field('confirm-password', '确认新密码', confirmPassword, setConfirmPassword, 'new-password')}
-          <p className="obs-auth__hint">新密码至少 12 个字符，且不得与用户名相同。</p>
+          <p className="obs-auth__hint">新密码至少 8 个字符，且不得与用户名相同。</p>
 
           {error && (
             <div className="obs-auth__alert" id="change-password-error" role="alert">{error}</div>

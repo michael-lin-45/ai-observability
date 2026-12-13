@@ -13,6 +13,10 @@ import {
 function statusMessage(error) {
   if (error?.response?.status === 429) return '请求过于频繁，请稍后再试';
   if (error?.response?.status === 403) return '登录请求校验失败，请刷新页面后重试';
+  // 2026-12-13 主人产品决定：锁定不再与密码错共用文案（后端 401003/ACCOUNT_LOCKED）
+  if (error?.response?.data?.code === 401003) return '账号已锁定：失败次数过多，请约 15 分钟后再试或联系管理员解锁';
+  // 后端不在/网关错误时不要再冒充"密码错"（12-13 重启窗口实测误导排查）
+  if (!error?.response || error?.response?.status >= 500) return '服务暂时不可用，请稍后再试';
   return '用户名或密码错误';
 }
 
