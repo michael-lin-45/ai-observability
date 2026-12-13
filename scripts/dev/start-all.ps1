@@ -58,6 +58,10 @@ $JiuwenPort    = if ($env:JIUWEN_PORT)    { [int]$env:JIUWEN_PORT }    else { 18
 $ObsUiPort     = if ($env:OBS_UI_PORT)    { [int]$env:OBS_UI_PORT }    else { 8765 }
 $UiSpringPort  = if ($env:UI_SPRING_PORT) { [int]$env:UI_SPRING_PORT } else { 5173 }
 $UiJiuwenPort  = if ($env:UI_JIUWEN_PORT) { [int]$env:UI_JIUWEN_PORT } else { 5187 }
+# ★ Prometheus 是 recording rules（AGT-002/RUN-024/REL-018 等派生序列）的唯一求值器；
+#   2026-12-13 实测它掉线时整批派生指标 NO_DATA 且 start-all 无人拉起它，故纳管为单元。
+$PromPort      = if ($env:PROM_PORT)      { [int]$env:PROM_PORT }      else { 9091 }
+$PromExe       = Join-Path $Root 'observability\prometheus-3.14.0.windows-386\prometheus.exe'
 
 $ObsDb      = if ($env:OBS_DB) { $env:OBS_DB } else { Join-Path $Root 'tmp\run-1210\db-new\observability' }
 $IngestTok  = if ($env:OBS_INGEST_TOKEN) { $env:OBS_INGEST_TOKEN } else { 'REDACTED_WP104' }
@@ -89,11 +93,12 @@ $BuildObs   = if ($env:OBS_BUILD_DIR)           { $env:OBS_BUILD_DIR }          
 $BuildAi    = if ($env:SPRING_AI_BUILD_DIR)     { $env:SPRING_AI_BUILD_DIR }     else { Join-Path $BuildDir 'spring-ai' }
 $BuildRag   = if ($env:SPRING_AI_RAG_BUILD_DIR) { $env:SPRING_AI_RAG_BUILD_DIR } else { Join-Path $BuildDir 'spring-ai-rag' }
 
-$Units = @('obs-backend','otelcol','spring-ai','shared-rag','jiuwen','obs-ui','ui-spring','ui-jiuwen')
+$Units = @('obs-backend','otelcol','prometheus','spring-ai','shared-rag','jiuwen','obs-ui','ui-spring','ui-jiuwen')
 $PortOf = @{
     'obs-backend' = $ObsPort;  'otelcol'   = $OtelPort;  'spring-ai'  = $AppPort
     'shared-rag'  = $RagPort;  'jiuwen'    = $JiuwenPort
     'obs-ui'      = $ObsUiPort; 'ui-spring' = $UiSpringPort; 'ui-jiuwen' = $UiJiuwenPort
+    'prometheus'  = $PromPort
 }
 
 function Clear-Env([string[]]$Names) {
@@ -131,6 +136,10 @@ function Test-Ready([string]$Unit) {
             return ($code -eq '202')
         }
         'otelcol'    { return (Test-Listening $p) }
+        'prometheus' {
+            $h = (& curl.exe -s -m 3 "http://127.0.0.1:$PromPort/-/healthy" 2>$null) -join ''
+            return ($h -match 'Healthy')
+        }
         'spring-ai'  {
             $code = (& curl.exe -s -o NUL -w '%{http_code}' -m 3 "http://127.0.0.1:$AppPort/api/bank/accounts" 2>$null) -join ''
             return ($code -ne '' -and $code -ne '000')
@@ -284,6 +293,18 @@ foreach ($u in $targets) {
             $JvmArg = '-Dspring-boot.run.jvmArguments="' + $JvmInner + '"'
             Go 'obs-backend' $Mvn @('-o',"-Dobservability.build.dir=$BuildObs",$JvmArg,'spring-boot:run') (Join-Path $Root 'observability\backend')
             Clear-Env @('SERVER_PORT','MANAGEMENT_SERVER_PORT','OBS_BOOTSTRAP_ADMIN_USERNAME','OBS_BOOTSTRAP_ADMIN_PASSWORD','SPRING_DATASOURCE_URL')
+        }
+        'prometheus' {
+            if (-not (Test-Path $PromExe)) {
+                Write-Warning "缺少 Prometheus 可执行文件：$PromExe"
+                $failed += $u
+                $launched = $false
+                break
+            }
+            Go 'prometheus' $PromExe @(
+                '--config.file', "$Root\observability\prometheus\prometheus.yml",
+                '--storage.tsdb.path', "$RunDir\prometheus-data",
+                '--web.listen-address', "127.0.0.1:$PromPort") $Root
         }
         'spring-ai' {
             $env:OTEL_SERVICE_NAME = 'mobile-ai-bank-agent'
