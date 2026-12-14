@@ -169,7 +169,8 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
                 <IntentBadge intent={t.intentSequence || t.intent} />
               </td>
               <td style={TD_STYLE} title={formatAgentChain(t.agentChain)}>
-                <span style={{ ...MONO_STYLE, fontSize: 11 }}>{formatAgentChain(t.agentChain)}</span>
+                {/* 整行可点开链路详情：Agents 用蓝色示意可交互（与 TraceID 链接同色） */}
+                <span style={{ ...MONO_STYLE, fontSize: 11, color: '#1677ff' }}>{formatAgentChain(t.agentChain)}</span>
               </td>
               <td style={{ ...TD_STYLE, ...MONO_STYLE, fontSize: 11 }}>
                 {t.durationStatus === 'UNAVAILABLE'

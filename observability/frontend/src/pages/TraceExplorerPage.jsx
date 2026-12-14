@@ -420,7 +420,7 @@ function TraceExplorerPage() {
       )}
 
       {/* 筛选栏（0910：压缩宽度让「查询」与筛选项保持同行，窄窗口 flexWrap 自然回退） */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', rowGap: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'nowrap', overflowX: 'auto' }}>
         <input
           placeholder="user.id"
           value={filters.userId}
@@ -441,14 +441,14 @@ function TraceExplorerPage() {
           placeholder="trace.id"
           value={filters.traceId}
           onChange={(e) => setFilters(prev => ({ ...prev, traceId: e.target.value.trim() }))}
-          style={{ ...inputStyle, width: 220, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}
+          style={{ ...inputStyle, width: 190, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}
           onFocus={focusStyle}
           onBlur={blurStyle}
         />
         <select
           value={filters.intent}
           onChange={(e) => setFilters(prev => ({ ...prev, intent: e.target.value }))}
-          style={selectStyle}
+          style={{ ...selectStyle, maxWidth: 130, flex: 'none' }}
         >
           <option value="">{phrase('全部意图')}</option>
           <option value="TRANSFER">TRANSFER</option>
@@ -461,7 +461,7 @@ function TraceExplorerPage() {
           aria-label={phrase('全部智能体')}
           value={filters.agent}
           onChange={(e) => setFilters(prev => ({ ...prev, agent: e.target.value }))}
-          style={{ ...selectStyle, maxWidth: 170 }}
+          style={{ ...selectStyle, maxWidth: 140, flex: 'none' }}
         >
           <option value="">{phrase('全部智能体')}</option>
           {EXECUTING_AGENT_OPTIONS.map((agent) => (
@@ -477,7 +477,7 @@ function TraceExplorerPage() {
             data-testid="trace-time-range"
             value={filters.timeRange}
             onChange={(e) => setFilters(prev => ({ ...prev, timeRange: e.target.value }))}
-            style={selectStyle}
+            style={{ ...selectStyle, width: 108, flex: 'none' }}
           >
             {LIST_TIME_RANGE_OPTIONS.map((opt) => (
               <option key={opt.value || 'all'} value={opt.value}>
@@ -570,9 +570,10 @@ const inputStyle = {
   border: '1px solid #d9d9d9',
   borderRadius: 6,
   fontSize: 13,
-  width: 150,
+  width: 118,
   outline: 'none',
   boxSizing: 'border-box',
+  flex: 'none',
 };
 
 const selectStyle = {

@@ -106,10 +106,10 @@ function SessionTable({ sessions = [], onViewSession, loading }) {
         <colgroup>
           <col style={{ width: '9%' }} />
           <col style={{ width: '8%' }} />
-          <col style={{ width: '20%' }} />
+          <col style={{ width: '18%' }} />
           <col style={{ width: '11%' }} />
           <col style={{ width: '6%' }} />
-          <col style={{ width: '4%' }} />
+          <col style={{ width: '6%' }} />
           <col style={{ width: '22%' }} />
           <col style={{ width: '6%' }} />
           <col style={{ width: '9%' }} />
@@ -153,13 +153,13 @@ function SessionTable({ sessions = [], onViewSession, loading }) {
                       title={s.systemKey || s.producer
                         ? `归属系统 system_key：${s.systemKey || '-'}；上报者 producer：${s.producer || 'unknown'}`
                         : undefined}
-                      style={{ ...MONO_STYLE, display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%', color: '#1677ff' }}>
+                      style={{ ...MONO_STYLE, display: 'inline-block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%', padding: '0 6px', borderRadius: 4, fontSize: 11, color: 'rgba(0,0,0,.65)', background: '#fafafa', border: '1px solid #d9d9d9' }}>
                   {/* 2026-12-14 主人要求：归属只显示第一个名称（system_key = 会话属于哪个栈），
                       第二行 producer 收进悬停提示，避免同系统多 producer 挤占列宽。 */}
                   {s.systemKey || s.producer ? (s.systemKey || s.producer) : '-'}
                 </span>
               </td>
-              <td style={TD_STYLE}>{formatBeijingTime(s.time) || '-'}</td>
+              <td style={TD_STYLE} title={s.time || undefined}>{formatBeijingTime(s.time) || '-'}</td>
               <td style={TD_STYLE}>{formatDuration(s.duration)}</td>
               <td style={{ ...TD_STYLE, fontFamily: MONO_STYLE.fontFamily }}>{s.rounds ?? '-'}</td>
               <td style={TD_STYLE} title={(dedupAgents(s.agents) || []).join(' → ')}>
