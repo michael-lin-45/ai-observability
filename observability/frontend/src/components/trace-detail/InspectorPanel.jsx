@@ -110,7 +110,7 @@ export default function InspectorPanel({
           {isOverview && shown.type === 'graph' && (
             <span className="tvd-tag" data-testid="tvd-selected-span-duration">{phrase('当前图运行')} {fmtD(displayDuration(shown, tvd))}</span>
           )}
-          {isOverview && tvd.durationReason === 'BUSINESS_ENVELOPE' && <span className="tvd-tag" data-testid="tvd-duration-source">{phrase('Trace 时长来源：业务包络')}</span>}
+          {isOverview && tvd.durationReason === 'BUSINESS_ENVELOPE' && <span className="tvd-tag" data-testid="tvd-duration-source">{phrase('Trace 时长来源：业务网络')}</span>}
           {shown.clockSkewReason && (
             <span
               className="tvd-tag tvd-clock-skew"
@@ -239,6 +239,7 @@ function IoTab({ tvd, span, isRoot, isOverview, tone, onOpenReader }) {
   if (!io || !io.text) {
     return (
       <div>
+        {tone === 'out' && span && span.errInfo && <ErrorBanner errInfo={span.errInfo} />}
         {deterministic && (
           <div className="tvd-empty" data-testid="tvd-io-deterministic">
             {phrase('确定性路由（关键词命中），本层无 LLM 调用。')}
@@ -275,6 +276,7 @@ function IoTab({ tvd, span, isRoot, isOverview, tone, onOpenReader }) {
           {tone === 'in' ? phrase('业务原始输入') : phrase('业务最终输出')}
         </div>
       )}
+      {tone === 'out' && span && span.errInfo && <ErrorBanner errInfo={span.errInfo} />}
 
       {deterministic && (
         <div className="tvd-empty" data-testid="tvd-io-deterministic" style={{ marginBottom: 8 }}>
@@ -1158,6 +1160,23 @@ function ProcessTab({ tvd, span }) {
           );
         });
       })()}
+    </div>
+  );
+}
+
+/** 原始错误框：展示归一化的模型/上游原始错误码与描述（与源头程序无关的通用呈现）。 */
+function ErrorBanner({ errInfo }) {
+  return (
+    <div data-testid="tvd-io-error" role="alert"
+      style={{ border: '1px solid #ffccc7', background: '#fff2f0', color: '#cf1322',
+               borderRadius: 6, padding: '8px 10px', fontSize: 12, overflowWrap: 'anywhere' }}>
+      <strong>{phrase('原始错误')}{errInfo.code ? ` · ${errInfo.code}` : ''}</strong>
+      {errInfo.source ? (
+        <span style={{ color: '#8c6c24', marginInlineStart: 8 }}>
+          {phrase('来源：')}{errInfo.source}
+        </span>
+      ) : null}
+      {errInfo.message ? <div style={{ marginTop: 4 }}>{errInfo.message}</div> : null}
     </div>
   );
 }

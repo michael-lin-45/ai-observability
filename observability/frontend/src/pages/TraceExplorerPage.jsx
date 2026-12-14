@@ -458,9 +458,10 @@ function TraceExplorerPage() {
           <option value="CHAT">CHAT</option>
         </select>
         <select
+          aria-label={phrase('全部智能体')}
           value={filters.agent}
           onChange={(e) => setFilters(prev => ({ ...prev, agent: e.target.value }))}
-          style={selectStyle}
+          style={{ ...selectStyle, maxWidth: 170 }}
         >
           <option value="">{phrase('全部智能体')}</option>
           {EXECUTING_AGENT_OPTIONS.map((agent) => (

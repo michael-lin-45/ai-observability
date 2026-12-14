@@ -1775,12 +1775,99 @@ public class TraceQueryService {
 
         List<SpanEntity> children = childrenMap.getOrDefault(spanId, List.of());
         List<SpanNodeVO> childNodes = new ArrayList<>();
+        Map<SpanNodeVO, SpanEntity> childEntityByNode = new IdentityHashMap<>();
         for (var child : children) {
             SpanNodeVO childNode = buildSpanNode(child, childrenMap, visiting);
-            if (childNode != null) childNodes.add(childNode);
+            if (childNode != null) {
+                childNodes.add(childNode);
+                childEntityByNode.put(childNode, child);
+            }
         }
+        adoptSiblingErrors(childNodes, childEntityByNode);
         node.setChildren(childNodes);
+        // 归一化原始错误摘要（通用能力，与源头程序无关）：ERROR span 自带 error.* / http.* 属性时
+        // 直接取；无 HTTP 状态码时沿失败子 span 继承（如 javaagent 自动生成的 HTTP CLIENT span
+        // 携带 http.response.status_code=429）。仅查询侧推导，存量 trace 立即受益。
+        node.setErrorSummary(deriveErrorSummary(node, childNodes));
         return node;
+    }
+
+    /**
+     * 从任意 producer 的 span 信号推导原始错误摘要：
+     * <ul>
+     *   <li>code：error.http_status → http.response.status_code → 数值型 error.type</li>
+     *   <li>message：error.message → error.exception_message → 非数值 error.type</li>
+     *   <li>本 span 只有异常类名（如 TooManyRequests）而失败子 span 带 HTTP 状态码时，
+     *       优先采用子 span 的 code，message 择优保留 —— HTTP 状态码是更接近根因的信号。</li>
+     * </ul>
+     */
+    private ErrorSummaryVO deriveErrorSummary(SpanNodeVO node, List<SpanNodeVO> childNodes) {
+        if (!"ERROR".equalsIgnoreCase(node.getStatusCode())) return null;
+        Map<String, String> attrs = node.getAttributes() == null ? Map.of() : node.getAttributes();
+        String type = blankToNull(attrs.get("error.type"));
+        String status = blankToNull(attrs.get("error.http_status"));
+        if (status == null) status = blankToNull(attrs.get("http.response.status_code"));
+        if (status == null && type != null && type.matches("\\d{3}")) status = type;
+        String message = blankToNull(attrs.get("error.message"));
+        if (message == null) message = blankToNull(attrs.get("error.exception_message"));
+        if (message == null) message = blankToNull(attrs.get("exception.message"));
+        if (message == null && type != null) message = type;
+
+        String code = status;
+        String source = "span";
+        if (code == null) {
+            // 自身无 HTTP 状态码：沿失败子 span（深度优先）继承最近的数字错误码。
+            for (SpanNodeVO child : childNodes) {
+                ErrorSummaryVO childSummary = child == null ? null : child.getErrorSummary();
+                if (childSummary != null && childSummary.code() != null) {
+                    code = childSummary.code();
+                    if (message == null) message = childSummary.message();
+                    source = "child:" + (child.getOperationName() == null ? "?" : child.getOperationName());
+                    break;
+                }
+            }
+        }
+        if (code == null && message == null) return null;
+        return new ErrorSummaryVO(code, message, source);
+    }
+
+    /**
+     * 兄弟归因：同 parent 下，失败且自身无 HTTP 状态码的 span，可采纳时间区间重叠、
+     * 带数字错误码的 ERROR 兄弟 span（典型：javaagent 自动生成的 HTTP CLIENT span 与
+     * 应用自写的 LLM span 是跨 tracer 的兄弟而非父子）。与源头程序无关的 transport 错误归因。
+     */
+    private void adoptSiblingErrors(List<SpanNodeVO> childNodes, Map<SpanNodeVO, SpanEntity> entityOf) {
+        for (int i = 0; i < childNodes.size(); i++) {
+            SpanNodeVO target = childNodes.get(i);
+            if (!"ERROR".equalsIgnoreCase(target.getStatusCode())) continue;
+            ErrorSummaryVO own = target.getErrorSummary();
+            if (own != null && own.code() != null) continue;
+            SpanEntity targetEntity = entityOf.get(target);
+            for (int j = 0; j < childNodes.size(); j++) {
+                if (j == i) continue;
+                SpanNodeVO sibling = childNodes.get(j);
+                ErrorSummaryVO siblingSummary = sibling.getErrorSummary();
+                if (siblingSummary == null || siblingSummary.code() == null) continue;
+                if (!temporallyOverlaps(targetEntity, entityOf.get(sibling))) continue;
+                target.setErrorSummary(new ErrorSummaryVO(siblingSummary.code(),
+                        own != null && own.message() != null ? own.message() : siblingSummary.message(),
+                        "sibling:" + (sibling.getOperationName() == null ? "?" : sibling.getOperationName())));
+                break;
+            }
+        }
+    }
+
+    private static boolean temporallyOverlaps(SpanEntity a, SpanEntity b) {
+        if (a == null || b == null || a.getStartTime() == null || b.getStartTime() == null) return false;
+        Instant aEnd = a.getEndTime() != null
+                ? a.getEndTime() : a.getStartTime().plusMillis(a.getDurationMs() == null ? 0 : a.getDurationMs());
+        Instant bEnd = b.getEndTime() != null
+                ? b.getEndTime() : b.getStartTime().plusMillis(b.getDurationMs() == null ? 0 : b.getDurationMs());
+        return !a.getStartTime().isAfter(bEnd) && !b.getStartTime().isAfter(aEnd);
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
     }
 
     private SpanNodeVO entityToVO(SpanEntity entity) {

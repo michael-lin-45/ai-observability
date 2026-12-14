@@ -32,6 +32,9 @@ public class SpanNodeVO {
     private String agentName;
     /** Agent 简要描述 */
     private String agentDesc;
+
+    /** 归一化原始错误摘要（仅 statusCode=ERROR 的 span 可能携带；可为 null）。 */
+    private ErrorSummaryVO errorSummary;
     /** Agent 层级：L0 / L1 / L2 */
     private String agentType;
     /** LLM 调用列表（占位，后续从真实数据填充） */
@@ -40,6 +43,8 @@ public class SpanNodeVO {
     public SpanNodeVO() {}
 
     public String getSpanId() { return spanId; }
+    public ErrorSummaryVO getErrorSummary() { return errorSummary; }
+    public void setErrorSummary(ErrorSummaryVO errorSummary) { this.errorSummary = errorSummary; }
     public void setSpanId(String spanId) { this.spanId = spanId; }
     public String getParentSpanId() { return parentSpanId; }
     public void setParentSpanId(String parentSpanId) { this.parentSpanId = parentSpanId; }

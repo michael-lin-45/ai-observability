@@ -448,6 +448,7 @@ function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, s
         out: projectSpanIo(node, attributes, false, ioOpts),
       },
       statusLabel: node.outcome || node.statusCode || null,
+      errInfo: node.errorSummary || null,
       children: [],
     };
     acc.push(span);
