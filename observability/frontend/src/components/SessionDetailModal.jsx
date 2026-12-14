@@ -3,7 +3,6 @@ import ChatBubble from './ChatBubble';
 import ExecutionStatusBadge from './ExecutionStatusBadge';
 import SessionContextChain from './SessionContextChain';
 import SessionBusinessResult from './SessionBusinessResult';
-import SessionRequestAttempts from './SessionRequestAttempts';
 import SessionPresentation from './SessionPresentation';
 import EvidenceValue from './EvidenceValue';
 import { submitSatisfaction } from '../api/client';
@@ -323,7 +322,6 @@ function SessionDetailModal({
                 {/* Turn Body */}
                 <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
                   <SessionBusinessResult turn={turn} />
-                  <SessionRequestAttempts turn={turn} session={session} onTraceClick={onTraceClick} />
                   <SessionPresentation turn={turn} />
                   {turn.traceId && (
                     <div
@@ -546,7 +544,11 @@ function IntentBadge({ intent }) {
     ORCHESTRATION: { bg: '#fff0f6', color: '#c41d7f', border: '#ffadd2' },
     FOLLOW_UP: { bg: '#f6ffed', color: '#52c41a', border: '#b7eb8f' },
   };
-  const meta = map[intent] || { bg: '#f5f5f5', color: 'rgba(0,0,0,.65)', border: '#d9d9d9' };
+  const upper = typeof intent === 'string' ? intent.toUpperCase() : '';
+  const meta = map[upper]
+    || (upper.startsWith('WEALTH') || upper.startsWith('TRANSFER') ? map.WEALTH
+      : (upper.startsWith('BILL') || upper.startsWith('ACCOUNT') ? map.BILL_QUERY
+        : { bg: '#f5f5f5', color: 'rgba(0,0,0,.65)', border: '#d9d9d9' }));
   return (
     <span
       style={{
