@@ -33,6 +33,7 @@ cd "$ROOT" || exit 1
 OBS_PORT="${OBS_PORT:-9090}"
 OBS_MGMT_PORT="${OBS_MGMT_PORT:-9092}"
 OTEL_HTTP_PORT="${OTEL_HTTP_PORT:-4318}"
+OTEL_GRPC_PORT="${OTEL_GRPC_PORT:-4317}"
 OBS_UI_PORT="${OBS_UI_PORT:-8765}"
 APP_PORT="${APP_PORT:-8080}"
 SHARED_RAG_PORT="${SHARED_RAG_PORT:-18085}"
@@ -282,6 +283,7 @@ startup_jiuwen() {
       --workflow.bank.shared-rag-token="$SHARED_RAG_TOKEN" \
       --workflow.bank.owner-registered=true \
       --workflow.bank.input-execution.observation-enabled=true \
+      --workflow.bank.otlp.endpoint="http://127.0.0.1:$OTEL_GRPC_PORT" \
       --workflow.bank.server-turn-metrics.enabled=true \
       --workflow.bank.server-turn-metrics.endpoint="http://127.0.0.1:$OTEL_HTTP_PORT/v1/metrics" \
       --workflow.bank.data-dir="$RUN_DIR/jiuwen-data" \

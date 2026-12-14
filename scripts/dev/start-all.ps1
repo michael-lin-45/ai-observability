@@ -58,6 +58,7 @@ if (-not (Test-Path $EmptyIn)) { New-Item -ItemType File -Path $EmptyIn -Force |
 $ObsPort       = if ($env:OBS_PORT)       { [int]$env:OBS_PORT }       else { 9090 }
 $ObsMgmtPort   = if ($env:OBS_MGMT_PORT)  { [int]$env:OBS_MGMT_PORT }  else { 9092 }
 $OtelPort      = if ($env:OTEL_HTTP_PORT) { [int]$env:OTEL_HTTP_PORT } else { 4318 }
+$OtelGrpcPort  = if ($env:OTEL_GRPC_PORT) { [int]$env:OTEL_GRPC_PORT } else { 4317 }
 $AppPort       = if ($env:APP_PORT)       { [int]$env:APP_PORT }       else { 8080 }
 $RagPort       = if ($env:SHARED_RAG_PORT){ [int]$env:SHARED_RAG_PORT} else { 18085 }
 $JiuwenPort    = if ($env:JIUWEN_PORT)    { [int]$env:JIUWEN_PORT }    else { 18090 }
@@ -414,6 +415,12 @@ foreach ($u in $targets) {
                 "--workflow.bank.shared-rag-token=$RagToken",
                 '--workflow.bank.owner-registered=true',
                 '--workflow.bank.input-execution.observation-enabled=true',
+                # ★ 业务图链路追踪的开关就是这行：ObservedGraphTracer.open 只认 Spring 属性
+                #   workflow.bank.otlp.endpoint（默认空 → tracer=null → trace_enabled:false），
+                #   上面给 javaagent 的 OTEL_EXPORTER_OTLP_ENDPOINT 环境变量喂不到它。
+                #   collector 的 otlp grpc receiver 在 4317（http 在 4318），jiuwen 用的是
+                #   OtlpGrpcSpanExporter，必须指 4317；与 kylin 参考部署 run-jiuwen-bank.sh 一致。
+                "--workflow.bank.otlp.endpoint=http://127.0.0.1:$OtelGrpcPort",
                 '--workflow.bank.server-turn-metrics.enabled=true',
                 "--workflow.bank.server-turn-metrics.endpoint=http://127.0.0.1:$OtelPort/v1/metrics",
                 "--workflow.bank.data-dir=$RunDir\jiuwen-data") + $modelArgs) $Root
