@@ -237,15 +237,17 @@ function IoTab({ tvd, span, isRoot, isOverview, tone, onOpenReader }) {
   const redactOn = getObsRedactUserData();
 
   if (!io || !io.text) {
+    const hasErrorBanner = tone === 'out' && span && span.errInfo;
     return (
       <div>
-        {tone === 'out' && span && span.errInfo && <ErrorBanner errInfo={span.errInfo} />}
+        {hasErrorBanner && <ErrorBanner errInfo={span.errInfo} />}
         {deterministic && (
           <div className="tvd-empty" data-testid="tvd-io-deterministic">
             {phrase('确定性路由（关键词命中），本层无 LLM 调用。')}
           </div>
         )}
-        <div className="tvd-empty">{phrase(ioEmptyReason(span, tone))}</div>
+        {/* 失败 span 已有原始错误框时，"无输出内容"占位是噪音，不再渲染 */}
+        {!hasErrorBanner && <div className="tvd-empty">{phrase(ioEmptyReason(span, tone))}</div>}
       </div>
     );
   }

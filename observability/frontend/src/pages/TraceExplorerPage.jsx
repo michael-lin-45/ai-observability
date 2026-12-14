@@ -420,7 +420,7 @@ function TraceExplorerPage() {
       )}
 
       {/* 筛选栏（0910：压缩宽度让「查询」与筛选项保持同行，窄窗口 flexWrap 自然回退） */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'nowrap', overflowX: 'auto' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', rowGap: 8 }}>
         <input
           placeholder="user.id"
           value={filters.userId}
