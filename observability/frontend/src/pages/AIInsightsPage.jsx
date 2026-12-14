@@ -5,7 +5,6 @@ import Button from 'antd/es/button';
 import Spin from 'antd/es/spin';
 import InsightReadinessBar from '../components/InsightReadinessBar';
 import useObsDisplayOption from '../hooks/useObsDisplayOption';
-import { formatBeijingTime } from '../utils/time';
 import { InsightSnapshotProvider, useInsightSnapshot } from '../context/InsightSnapshotContext';
 import { useSystemScope } from '../context/SystemScopeContext';
 import { on, openTraceDetail } from '../utils/nav';
@@ -152,17 +151,12 @@ function InsightHeader() {
   const isReviewWindow = window?.mode === 'review' || window?.step === '1h' || window?.step === '1d';
   return (
     <>
-      {window?.from && window.to && (
+      {/* 2026-12-14：右上角时间范围文本不再展示（顶部已有「最近N小时」选择器，重复且占位）；仅复盘模式保留模式标签 */}
+      {isReviewWindow && (
         <p className="ix-window-caption">
-          <time dateTime={window.from}>{formatBeijingTime(window.from)}</time>
-          {' – '}
-          <time dateTime={window.to}>{formatBeijingTime(window.to)}</time>
-          {' (UTC+8)'}
-          {isReviewWindow && (
-            <span className="ix-period-tag" data-testid="insight-review-mode-tag" style={{ marginLeft: 8 }}>
-              {phrase('周期复盘')} · {window.step}
-            </span>
-          )}
+          <span className="ix-period-tag" data-testid="insight-review-mode-tag" style={{ marginLeft: 8 }}>
+            {phrase('周期复盘')} · {window.step}
+          </span>
         </p>
       )}
       {diagnostics && <InsightReadinessBar />}
