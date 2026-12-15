@@ -339,8 +339,9 @@ function AgentPerfTab({ active = true, selectedDimension, selectedModelFilter, o
             </div>)}
           </Panel>
 
-          {showLatencyPanels ? <InsightLatencyPanels observations={slice?.observations} dimension={dimension}
-            performance={visiblePerformance} model={selectedModel} /> : (
+          {showLatencyPanels ? <InsightLatencyPanels dimension={dimension}
+            performance={visiblePerformance} model={selectedModel}
+            range={slice?.window?.range || snapshot.range} /> : (
           /* ── ④ 分布图：数据合同不满足，显式等待态 ── */
           <div className="ix-comparison">
             <InsightWaitingCard

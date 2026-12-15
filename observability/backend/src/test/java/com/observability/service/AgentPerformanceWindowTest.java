@@ -106,6 +106,7 @@ class AgentPerformanceWindowTest {
                 .containsEntry("inputTokens", null)
                 .containsEntry("pairedSamples", 1)
                 .containsEntry("pairedTtftP50", 300d)
+                .containsEntry("pairedTtftP99", 300d)
                 .containsEntry("tpotP50", 50d));
     }
 
@@ -127,6 +128,7 @@ class AgentPerformanceWindowTest {
                 .containsEntry("latencySampleCount", 3)
                 .containsEntry("pairedSamples", 1)
                 .containsEntry("pairedTtftP50", 300d)
+                .containsEntry("pairedTtftP99", 300d)
                 .containsEntry("tpotP50", 50d));
     }
 

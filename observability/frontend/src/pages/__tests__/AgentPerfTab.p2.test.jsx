@@ -269,11 +269,11 @@ test('收敛不了时如实标出「不在同一时间窗」，不得永久停�
   // 这是「窗口错位」不是「取数失败」：不得报成加载失败
   expect(screen.queryByTestId('perf-error')).toBeNull();
   expect(mocks.fetchInsightSnapshot.mock.calls.length).toBeGreaterThan(1);
-  expect(within(screen.getByTestId('perf-latency-panels')).getByText('37 ms')).toBeInTheDocument();
+  expect(within(screen.getByTestId('perf-latency-panels')).getAllByText('37 ms').length).toBeGreaterThan(0);
   fireEvent.click(screen.getByRole('button', { name: 'LLM 维度' }));
   const models = screen.getByRole('combobox', { name: '按模型筛选' });
   expect(within(models).getByRole('option', { name: 'slice-group' })).toBeInTheDocument();
-  expect(within(screen.getByTestId('perf-latency-panels')).getByText('37 ms')).toBeInTheDocument();
+  expect(within(screen.getByTestId('perf-latency-panels')).getAllByText('37 ms').length).toBeGreaterThan(0);
   const queries = mocks.performance.mock.calls.filter(([selectedWindow]) => selectedWindow);
   expect([...new Set(queries.map(([, dimension]) => dimension))]).toEqual(['agent', 'llm']);
   expect(queries.every(([selectedWindow]) => selectedWindow === window)).toBe(true);
@@ -425,8 +425,8 @@ test('模型下钻按模型过滤明细，各指标保留其切片、统计量�
   expect(main).toBeInTheDocument();
   expect(screen.queryByRole('row', { name: /model-b.*999 ms.*8 个时延样本/ })).not.toBeInTheDocument();
   const latency = within(screen.getByTestId('perf-latency-panels'));
-  expect(latency.getByText('model-a · system-a')).toBeInTheDocument();
-  expect(latency.queryByText('model-b · system-a')).not.toBeInTheDocument();
+  expect(latency.getByText('所选时段 · 24h')).toBeInTheDocument();
+  expect(latency.queryByText('最近指标观测')).not.toBeInTheDocument();
   expect(latency.getByText('system-a/model-a')).toBeInTheDocument();
   expect(latency.queryByText('system-a/model-b')).not.toBeInTheDocument();
   const firstChunk = screen.getByTestId('perf-model-RUN-004');
@@ -576,24 +576,37 @@ test('取数失败必须说「没拿到数」，不得说成「确实没有数�
   expect(mocks.performance.mock.calls.every(([window]) => window == null)).toBe(true);
 });
 
-test.each([{}, { agent_id: 'shared-agent' }])('TTFT 观测区分同一系统下的不同模型 %o', async agent => {
-  const payload = perfSlice();
-  const observation = { metricId: 'RUN-004', system: 'system-a', at: payload.window.to };
-  payload.observations = { latency: [
-    { ...observation, scope: { ...agent, model: 'model-a' }, p95: 100 },
-    { ...observation, scope: { ...agent, 'gen_ai.response.model': 'model-b' }, p95: 200 },
-  ] };
-  mocks.fetchInsightTab.mockResolvedValue(payload);
+test('TTFT 延迟分布使用所选时段样本，并按与配对表一致的系统/模型格式显示', async () => {
+  mocks.fetchInsightTab.mockResolvedValue(perfSlice());
+  mocks.performance.mockImplementation((_, dimension) => dimension === 'agent' ? {
+    rows: [
+      { agent: 'system-a/agent-a', pairedSamples: 2, pairedTtftP50: 100, pairedTtftP95: 150, pairedTtftP99: 180, tpotP50: 4 },
+    ],
+  } : {
+    rows: [],
+    pairedTimingRows: [
+      { model: 'system-a/model-a', pairedSamples: 2, pairedTtftP50: 120, pairedTtftP95: 200, pairedTtftP99: 240, tpotP50: 5 },
+      { model: 'system-a/model-b', pairedSamples: 1, pairedTtftP50: 220, tpotP50: 6 },
+    ],
+  });
 
   renderTab();
   await waitSettled();
 
   const panel = within(screen.getByTestId('perf-latency-panels'));
-  const prefix = agent.agent_id ? `${agent.agent_id} · ` : '';
-  const first = panel.getByText(`${prefix}model-a · system-a`).closest('.ix-latency-group');
-  const second = panel.getByText(`${prefix}model-b · system-a`).closest('.ix-latency-group');
-  expect(within(first).getByText('100 ms')).toBeInTheDocument();
-  expect(within(second).getByText('200 ms')).toBeInTheDocument();
+  expect(panel.getByText('所选时段 · 24h')).toBeInTheDocument();
+  expect(panel.queryByText('最近指标观测')).not.toBeInTheDocument();
+  const latencyGroup = name => panel.getAllByText(name).map(el => el.closest('.ix-latency-group')).find(Boolean);
+  const agentGroup = latencyGroup('system-a/agent-a');
+  expect(within(agentGroup).getByText('100 ms')).toBeInTheDocument();
+  expect(within(agentGroup).getByText('180 ms')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'LLM 维度' }));
+  const first = latencyGroup('system-a/model-a');
+  expect(within(first).getByText('120 ms')).toBeInTheDocument();
+  expect(within(first).getByText('200 ms')).toBeInTheDocument();
+  expect(within(first).getByText('240 ms')).toBeInTheDocument();
+  expect(panel.getAllByText('system-a/model-b').length).toBeGreaterThan(0);
 });
 
 test('维度明细标明平均耗时只基于部分调用，区分实测零和未计时', async () => {
@@ -611,55 +624,35 @@ test('维度明细标明平均耗时只基于部分调用，区分实测零和�
   expect(averageCell('missing')).toHaveTextContent(/^—$/);
 });
 
-test('TTFT 在 Agent 和模型维度均区分同一来源的流式、非流式及未标注观测', async () => {
-  const payload = perfSlice();
-  const observation = { metricId: 'RUN-004', system: 'bank-a', at: payload.window.to };
-  const scope = { agent_id: 'Router', model: 'model-a' };
-  payload.observations = { latency: [
-    { ...observation, scope: { ...scope, streaming: 'true' }, p95: 120 },
-    { ...observation, scope: { ...scope, streaming: 'false' }, p95: 400 },
-    { ...observation, scope, p95: 270 },
-  ] };
-  mocks.fetchInsightTab.mockResolvedValue(payload);
+test('TTFT 在各系统模型间独立显示，模型筛选保持精确', async () => {
+  mocks.fetchInsightTab.mockResolvedValue(perfSlice());
+  mocks.performance.mockImplementation((_, dimension) => dimension === 'agent' ? {
+    rows: [
+      { agent: 'bank-a/Router', pairedSamples: 1, pairedTtftP50: 100, tpotP50: 4 },
+      { agent: 'bank-b/Other', pairedSamples: 1, pairedTtftP50: 270, tpotP50: 4 },
+    ],
+  } : {
+    rows: [],
+    pairedTimingRows: [
+      { model: 'bank-a/qwen3-14b', pairedSamples: 1, pairedTtftP50: 100, tpotP50: 4 },
+      { model: 'bank-b/other', pairedSamples: 1, pairedTtftP50: 270, tpotP50: 4 },
+    ],
+  });
   renderTab();
   await waitSettled();
 
   const panel = within(screen.getByTestId('perf-latency-panels'));
-  const sourceNote = value => panel.getByText(value).closest('.ix-latency-group').querySelector('small');
-  const expectStreamLabels = () => {
-    expect(sourceNote('120 ms')).toHaveTextContent(/^流式 · /);
-    expect(sourceNote('400 ms')).toHaveTextContent(/^非流式 · /);
-    expect(sourceNote('270 ms')).not.toHaveTextContent('流式');
-  };
-  expectStreamLabels();
-  fireEvent.click(screen.getByRole('button', { name: 'LLM 维度' }));
-  expectStreamLabels();
-});
-
-test('TTFT 在各系统独立选择维度观测或未分组观测，模型筛选保持精确', async () => {
-  const payload = perfSlice();
-  const observation = { metricId: 'RUN-004', at: payload.window.to };
-  payload.observations = { latency: [
-    { ...observation, system: 'bank-a', scope: { agent_id: 'Router', model: 'qwen3-14b' }, p95: 100 },
-    { ...observation, system: 'bank-a', scope: {}, p95: 130 },
-    { ...observation, system: 'bank-b', scope: { agent_id: 'no-percentiles' } },
-    { ...observation, system: 'bank-b', scope: {}, p95: 270 },
-  ] };
-  mocks.fetchInsightTab.mockResolvedValue(payload);
-  renderTab();
-  await waitSettled();
-
-  const panel = within(screen.getByTestId('perf-latency-panels'));
-  expect(panel.getByText('100 ms')).toBeInTheDocument();
-  expect(panel.queryByText('130 ms')).not.toBeInTheDocument();
-  expect(panel.getByText('270 ms')).toBeInTheDocument();
-  expect(panel.getByText(/未按当前维度分组/)).toBeInTheDocument();
+  expect(panel.getAllByText('100 ms').length).toBeGreaterThan(0);
+  expect(panel.getAllByText('270 ms').length).toBeGreaterThan(0);
+  expect(panel.getAllByText('bank-a/Router').length).toBeGreaterThan(0);
+  expect(panel.getAllByText('bank-b/Other').length).toBeGreaterThan(0);
 
   fireEvent.click(screen.getByRole('button', { name: 'LLM 维度' }));
-  expect(panel.getByText('270 ms')).toBeInTheDocument();
+  expect(panel.getAllByText('270 ms').length).toBeGreaterThan(0);
   fireEvent.change(screen.getByRole('combobox', { name: '按模型筛选' }), { target: { value: 'qwen3-14b' } });
-  expect(panel.getByText('100 ms')).toBeInTheDocument();
-  expect(panel.queryByText('270 ms')).not.toBeInTheDocument();
+  expect(panel.getAllByText('100 ms').length).toBeGreaterThan(0);
+  expect(panel.queryAllByText('270 ms')).toHaveLength(0);
+  expect(panel.queryAllByText('bank-b/other')).toHaveLength(0);
 });
 
 test('独立配对样本仅进入配对面板，保持通用模型选择并区分 0 和缺值', async () => {
@@ -679,7 +672,7 @@ test('独立配对样本仅进入配对面板，保持通用模型选择并区�
 
   renderTab();
   await waitSettled();
-  expect(within(screen.getByTestId('perf-latency-panels')).getByText('system-a/only-timing-agent')).toBeInTheDocument();
+  expect(within(screen.getByTestId('perf-latency-panels')).getAllByText('system-a/only-timing-agent').length).toBeGreaterThan(0);
   fireEvent.click(screen.getByRole('button', { name: 'LLM 维度' }));
   const topSelector = screen.getByRole('combobox', { name: '按模型筛选' });
   expect(within(topSelector).getAllByRole('option').map(option => option.value)).toEqual(['', 'qwen3-14b']);
@@ -695,7 +688,7 @@ test('独立配对样本仅进入配对面板，保持通用模型选择并区�
   expect(within(second).getAllByRole('cell').map(cell => cell.textContent)).toEqual([
     'system-a/another-timing-only', '—', '0 ms/token', '1',
   ]);
-  expect(within(screen.getByTestId('agent-perf-tab')).getAllByText('system-a/provider/timing-only')).toHaveLength(1);
+  expect(within(screen.getByTestId('agent-perf-tab')).getAllByText('system-a/provider/timing-only')).toHaveLength(2);
 
   fireEvent.change(topSelector, { target: { value: 'qwen3-14b' } });
   expect(timing.queryByText('system-a/provider/timing-only')).not.toBeInTheDocument();
@@ -722,12 +715,13 @@ test.each([
   await waitSettled();
   fireEvent.click(screen.getByRole('button', { name: 'LLM 维度' }));
   const cards = within(screen.getByTestId('perf-latency-panels'));
-  expect(cards.getByText('所选时段暂无 TTFT 数据')).toBeInTheDocument();
   expect(screen.queryByTestId('perf-scatter-waiting')).not.toBeInTheDocument();
   if (expected) {
+    expect(cards.queryByText('所选时段暂无 TTFT 数据')).not.toBeInTheDocument();
     const row = cards.getByRole('row', { name: /system-a\/model-a/ });
     expect(within(row).getAllByRole('cell').map(cell => cell.textContent)).toEqual(expected);
   } else {
+    expect(cards.getByText('所选时段暂无 TTFT 数据')).toBeInTheDocument();
     expect(cards.queryByRole('row', { name: /system-a\/model-a/ })).not.toBeInTheDocument();
     expect(cards.getByText('所选时段暂无可配对的流式样本')).toBeInTheDocument();
   }
@@ -753,7 +747,7 @@ test('配对面板按选定的完整模型名称过滤独立样本', async () =>
   fireEvent.click(screen.getByRole('button', { name: 'LLM 维度' }));
   fireEvent.change(screen.getByRole('combobox', { name: '按模型筛选' }), { target: { value: 'vendor/shared' } });
   const timing = within(screen.getByTestId('perf-latency-panels'));
-  expect(timing.getByText('system-a/vendor/shared')).toBeInTheDocument();
-  expect(timing.getByText('system-b/vendor/shared')).toBeInTheDocument();
+  expect(timing.getAllByText('system-a/vendor/shared').length).toBeGreaterThan(0);
+  expect(timing.getAllByText('system-b/vendor/shared').length).toBeGreaterThan(0);
   expect(timing.queryByText('system-a/shared')).not.toBeInTheDocument();
 });

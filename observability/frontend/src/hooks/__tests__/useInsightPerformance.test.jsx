@@ -75,7 +75,7 @@ test.each([
     expect(await panel.findByText('所选时段暂无可配对的流式样本')).toBeInTheDocument();
     expect(panel.queryByText(SPRING+'/legacy-span-model')).not.toBeInTheDocument();
   } else {
-    expect(await panel.findByText('111 ms')).toBeInTheDocument();
+    expect((await panel.findAllByText('111 ms')).length).toBeGreaterThan(0);
     expect(panel.getByText('4.5 ms/token')).toBeInTheDocument();
   }
 });
@@ -90,28 +90,28 @@ test('clears old timing on a system change and resize, and rejects an aborted re
   await act(async () => pending[0].resolve(responseFor(SPRING, {
     pairedTimingRows: [timingRow(SPRING, 'old-window-model', 600)],
   })));
-  expect(await screen.findByText('600 ms')).toBeInTheDocument();
+  expect((await screen.findAllByText('600 ms')).length).toBeGreaterThan(0);
 
   rerender(pane(oldScope, NEXT_WINDOW));
   await waitFor(() => expect(pending).toHaveLength(2));
-  expect(screen.queryByText('600 ms')).not.toBeInTheDocument();
+  expect(screen.queryAllByText('600 ms')).toHaveLength(0);
   rerender(pane(newScope, NEXT_WINDOW));
   await waitFor(() => expect(pending).toHaveLength(3));
   expect(pending[1].args.signal.aborted).toBe(true);
   expect(pending[2].args.systemKey).toBe(JIUWEN);
   expect(pending[2].args.to).toBe(NEXT_WINDOW.to);
   fireEvent(window, new Event('resize'));
-  expect(screen.queryByText('600 ms')).not.toBeInTheDocument();
+  expect(screen.queryAllByText('600 ms')).toHaveLength(0);
 
   await act(async () => pending[2].resolve(responseFor(JIUWEN, {
     pairedTimingRows: [timingRow(JIUWEN, 'current-model', 90)],
   })));
-  expect(await screen.findByText(JIUWEN+'/current-model')).toBeInTheDocument();
+  expect((await screen.findAllByText(JIUWEN+'/current-model')).length).toBeGreaterThan(0);
   await act(async () => pending[1].resolve(responseFor(SPRING, {
     pairedTimingRows: [timingRow(SPRING, 'late-window-model', 900)],
   })));
   expect(screen.queryByText(SPRING+'/late-window-model')).not.toBeInTheDocument();
-  expect(screen.getByText('90 ms')).toBeInTheDocument();
+  expect(screen.getAllByText('90 ms').length).toBeGreaterThan(0);
 });
 
 test('window changes invalidate prior timing and keep the newest response when an older request finishes last', async () => {

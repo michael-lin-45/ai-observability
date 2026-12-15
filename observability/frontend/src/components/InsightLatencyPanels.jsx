@@ -2,53 +2,38 @@ import React from 'react';
 import Table from 'antd/es/table';
 import { phrase, localizeColumns } from '../i18n/phrases';
 import { formatMetricValue } from '../services/insightAdapters';
-import { formatBeijingTime } from '../utils/time';
 import { Panel } from './insightPresentation';
 
 const showMs = (value) => formatMetricValue(value, undefined, " ms");
+const firstFinite = (...values) => values.find(Number.isFinite);
 
-function latencyIdentity(row, dimension) {
-  const scope = row.scope || {};
-  const agent = scope.agent_id || scope.agent || scope['agent.name'] || scope['gen_ai.agent.name'];
-  const model = scope.model || scope['gen_ai.request.model'] || scope['gen_ai.response.model'];
-  const labels = dimension === 'agent' ? [agent, model] : [model, agent];
-  const streaming = String(scope.streaming);
-  const streamLabel = streaming === 'true' ? '流式' : streaming === 'false' ? '非流式' : null;
-  return { label: labels[0], source: [...labels, row.system].filter(Boolean).join(' · '), streamLabel };
-}
-
-export default function InsightLatencyPanels({ observations, dimension, performance, model }) {
-  const ttft = (observations?.latency || [])
-    .filter(row => row.metricId === 'RUN-004' && [row.p50, row.p95, row.p99].some(Number.isFinite))
-    .map(row => ({ ...row, ...latencyIdentity(row, dimension) }));
-  const dimensionSystems = new Set(ttft.filter(row => row.label).map(row => row.system));
-  const percentiles = ttft.filter(row => model
-    ? row.label === model
-    : row.label || !dimensionSystems.has(row.system));
+export default function InsightLatencyPanels({ dimension, performance, model, range }) {
   const timingRows = performance.pairedTimingRows === undefined ? performance.rows : performance.pairedTimingRows;
   const paired = (Array.isArray(timingRows) ? timingRows : []).filter(row => {
     if (!(row?.pairedSamples > 0)) return false;
     if (dimension !== 'llm' || !model) return true;
     return typeof row.model === 'string' && row.model.slice(row.model.indexOf('/') + 1) === model;
   });
-  const scale = Math.max(1, ...percentiles.flatMap(row => [row.p50 || 0, row.p95 || 0, row.p99 || 0]));
+  const ttft = paired.map(row => ({
+    key: dimension === 'agent' ? row.agent : row.model,
+    p50: firstFinite(row.pairedTtftP50, row.ttftP50),
+    p95: firstFinite(row.pairedTtftP95, row.ttftP95),
+    p99: firstFinite(row.pairedTtftP99, row.ttftP99),
+  })).filter(row => row.key && [row.p50, row.p95, row.p99].some(Number.isFinite));
+  const scale = Math.max(1, ...ttft.flatMap(row => [row.p50 || 0, row.p95 || 0, row.p99 || 0]));
   const pairedColumns = [
     { title: dimension === 'agent' ? 'Agent' : '模型', dataIndex: dimension === 'agent' ? 'agent' : 'model' },
     { title: 'TTFT P50', dataIndex: 'pairedTtftP50', align: 'right', render: showMs },
     { title: 'TPOT P50', dataIndex: 'tpotP50', align: 'right', render: value => formatMetricValue(value, undefined, ' ms/token') },
     { title: '流式样本', dataIndex: 'pairedSamples', align: 'right' },
   ];
-  const rowKey = (row) => JSON.stringify([row.metricId, row.system, row.scope]);
+  const periodTag = range ? `${phrase('所选时段')} · ${range}` : phrase('所选时段');
   return (
     <div className="ix-comparison" data-testid="perf-latency-panels">
-      <Panel title="TTFT 延迟分布" extra={<span className="ix-period-tag">{phrase('最近指标观测')}</span>}>
-        {percentiles.length ? <div className="ix-latency-bars">
-          {percentiles.map(row => <div key={rowKey(row)} className="ix-latency-group">
-            <div className="ix-latency-source">{row.source}
-              <small>{row.streamLabel && `${phrase(row.streamLabel)} · `}
-                {!row.label && `${phrase('未按当前维度分组')} · `}
-                {formatBeijingTime(row.at)}{row.historical ? ' · ' + phrase('历史参考') : ''}</small>
-            </div>
+      <Panel title="TTFT 延迟分布" extra={<span className="ix-period-tag">{periodTag}</span>}>
+        {ttft.length ? <div className="ix-latency-bars">
+          {ttft.map(row => <div key={row.key} className="ix-latency-group">
+            <div className="ix-latency-source">{row.key}</div>
             {['p50', 'p95', 'p99'].filter(stat => Number.isFinite(row[stat])).map(stat => (
               <div className="ix-latency-bar" key={stat} data-percentile={stat}>
                 <span>{stat.toUpperCase()}</span>

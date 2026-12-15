@@ -422,11 +422,11 @@ public class AgentPerformanceService {
             for(var point:ttftResult.points()) {
                 String model=point.tags().getOrDefault("model",point.tags().getOrDefault("gen_ai.request.model","unknown"));
                 Agg g=agg.byModel.computeIfAbsent(point.systemKey()+"/"+model,k -> new Agg());
-                g.scopedTtftP50=point.p50();g.scopedTtftP95=point.p95();
+                g.scopedTtftP50=point.p50();g.scopedTtftP95=point.p95();g.scopedTtftP99=point.p99();
                 String agent=point.tags().getOrDefault("agent.name",point.tags().get("gen_ai.agent.name"));
                 if(agent!=null) {
                     Agg a=agg.byAgent.computeIfAbsent(point.systemKey()+"/"+agent,k -> new Agg());
-                    a.scopedTtftP50=point.p50();a.scopedTtftP95=point.p95();
+                    a.scopedTtftP50=point.p50();a.scopedTtftP95=point.p95();a.scopedTtftP99=point.p99();
                 }
             }
             agg.byModel.values().forEach(g -> g.scoped=true);agg.byAgent.values().forEach(g -> g.scoped=true);
@@ -690,7 +690,7 @@ public class AgentPerformanceService {
                 row.put("latencyP95", g.durations.isEmpty() ? null : percentile(g.durations, 0.95));
                 row.put("latencySampleCount", g.durations.size());
                 if(g.calls==0 || g.knownOutcomes!=g.calls) row.put("errorRate",null);
-                row.put("ttftP50",g.scopedTtftP50);row.put("ttftP95",g.scopedTtftP95);
+                row.put("ttftP50",g.scopedTtftP50);row.put("ttftP95",g.scopedTtftP95);row.put("ttftP99",g.scopedTtftP99);
                 row.put("inputTokens", g.tokenInObserved ? Long.valueOf(g.tokensIn)
                         : observedSpanTokens(g.spanInputSamples, g.spanInputTotal));
                 row.put("inputTokenSamples", g.tokenInObserved ? null : g.spanInputSamples);
@@ -701,6 +701,7 @@ public class AgentPerformanceService {
                 row.put("tpotP95", g.tpot.isEmpty() ? null : percentile(g.tpot, 0.95));
                 row.put("pairedTtftP50", g.pairedTtft.isEmpty() ? null : percentile(g.pairedTtft, 0.50));
                 row.put("pairedTtftP95", g.pairedTtft.isEmpty() ? null : percentile(g.pairedTtft, 0.95));
+                row.put("pairedTtftP99", g.pairedTtft.isEmpty() ? null : percentile(g.pairedTtft, 0.99));
                 row.put("pairedSamples", g.tpot.size());
                 if(!g.tokenInObserved || !g.tokenOutObserved) {row.put("totalTokens",null);row.put("tokenDesc",null);}
             }
@@ -883,7 +884,7 @@ public class AgentPerformanceService {
         long spanInputTotal, spanInputSamples, spanOutputTotal, spanOutputSamples;
         boolean scoped,tokenObserved,tokenInObserved,tokenOutObserved;
         long knownOutcomes;
-        Double scopedTtftP50,scopedTtftP95;
+        Double scopedTtftP50,scopedTtftP95,scopedTtftP99;
 
         double avgDuration() {
             return durations.isEmpty() ? 0.0
