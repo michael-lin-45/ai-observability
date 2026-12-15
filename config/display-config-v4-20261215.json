@@ -1,0 +1,448 @@
+{
+  "schemaVersion": 2,
+  "version": 4,
+  "dashboard": {
+    "zones": [
+      {
+        "id": "diagnosis",
+        "kind": "diagnosis",
+        "name": "诊断摘要",
+        "letter": null,
+        "color": "#1677ff",
+        "cards": [],
+        "hidden": false,
+        "nameI18n": {
+          "en-US": "Diagnosis summary",
+          "zh-CN": "诊断摘要"
+        }
+      },
+      {
+        "id": "A",
+        "kind": "kpi",
+        "name": "系统健康",
+        "letter": "A",
+        "color": "#1677ff",
+        "cards": [
+          {
+            "id": "a-dau",
+            "title": "智能体提问次数",
+            "color": null,
+            "primary": {
+              "expr": "USG-003",
+              "label": "",
+              "alias": {
+                "en-US": "Questions submitted",
+                "zh-CN": "智能体提问次数"
+              }
+            },
+            "secondary": [
+              {
+                "expr": "USG-001",
+                "label": "访问用户量(UV)",
+                "alias": {
+                  "en-US": "Agent visitors (UV)",
+                  "zh-CN": "访问用户量(UV)"
+                }
+              }
+            ],
+            "legacyNamingResolved": null
+          },
+          {
+            "id": "a-load",
+            "title": "接口总请求量",
+            "color": null,
+            "primary": {
+              "expr": "REL-016",
+              "label": "",
+              "alias": {
+                "en-US": "Total API requests",
+                "zh-CN": "接口总请求量"
+              }
+            },
+            "secondary": [
+              {
+                "expr": "REL-001",
+                "label": "峰值 TPS",
+                "alias": {
+                  "en-US": "Peak TPS",
+                  "zh-CN": "峰值 TPS"
+                }
+              }
+            ],
+            "legacyNamingResolved": null
+          },
+          {
+            "id": "a-health",
+            "title": "",
+            "color": null,
+            "primary": {
+              "expr": "AGT-002",
+              "label": "",
+              "alias": {
+                "en-US": "",
+                "zh-CN": ""
+              }
+            },
+            "secondary": [
+              {
+                "expr": "REL-005",
+                "label": "",
+                "alias": {
+                  "en-US": "",
+                  "zh-CN": ""
+                }
+              }
+            ],
+            "legacyNamingResolved": null
+          }
+        ],
+        "hidden": false,
+        "nameI18n": {
+          "en-US": "System health",
+          "zh-CN": "系统健康"
+        }
+      },
+      {
+        "id": "B",
+        "kind": "kpi",
+        "name": "AI 性能",
+        "letter": "B",
+        "color": "#722ed1",
+        "cards": [
+          {
+            "id": "b-first",
+            "title": "First visible content(P95)",
+            "color": null,
+            "primary": {
+              "expr": "P95(RUN-003)",
+              "label": "",
+              "alias": {
+                "en-US": "First visible content(P95)",
+                "zh-CN": "首个可见内容耗时"
+              }
+            },
+            "secondary": [
+              {
+                "expr": "P50(RUN-003)",
+                "label": "P50",
+                "alias": {
+                  "en-US": "P50",
+                  "zh-CN": "P50"
+                }
+              },
+              {
+                "expr": "P99(RUN-003)",
+                "label": "P99",
+                "alias": {
+                  "en-US": "P99",
+                  "zh-CN": "P99"
+                }
+              }
+            ],
+            "legacyNamingResolved": null
+          },
+          {
+            "id": "b-ttft",
+            "title": "Model TTFT (window average)",
+            "color": null,
+            "primary": {
+              "expr": "RUN-004",
+              "label": "",
+              "alias": {
+                "en-US": "Model TTFT",
+                "zh-CN": "模型 TTFT"
+              }
+            },
+            "secondary": [
+              {
+                "expr": "P50(RUN-004)",
+                "label": "P50",
+                "alias": {
+                  "en-US": "P50",
+                  "zh-CN": "P50"
+                }
+              },
+              {
+                "expr": "P99(RUN-004)",
+                "label": "P99",
+                "alias": {
+                  "en-US": "P99",
+                  "zh-CN": "P99"
+                }
+              }
+            ],
+            "legacyNamingResolved": null
+          },
+          {
+            "id": "b-token",
+            "title": "",
+            "color": null,
+            "primary": {
+              "expr": "RUN-024",
+              "label": "",
+              "alias": {
+                "en-US": "",
+                "zh-CN": ""
+              }
+            },
+            "secondary": [
+              {
+                "expr": "RUN-014",
+                "label": "",
+                "alias": {
+                  "en-US": "",
+                  "zh-CN": ""
+                }
+              }
+            ],
+            "legacyNamingResolved": null
+          }
+        ],
+        "hidden": false,
+        "nameI18n": {
+          "en-US": "AI performance",
+          "zh-CN": "AI 性能"
+        }
+      },
+      {
+        "id": "C",
+        "kind": "kpi",
+        "name": "语义质量",
+        "letter": "C",
+        "color": "#52c41a",
+        "cards": [
+          {
+            "id": "c-empty-rag",
+            "title": "",
+            "color": null,
+            "primary": {
+              "expr": "QLT-011",
+              "label": "",
+              "alias": {
+                "en-US": "",
+                "zh-CN": ""
+              }
+            },
+            "secondary": [],
+            "legacyNamingResolved": null
+          },
+          {
+            "id": "card-1789122177744",
+            "title": "",
+            "color": null,
+            "primary": {
+              "expr": "QLT-027",
+              "label": "",
+              "alias": {
+                "en-US": "",
+                "zh-CN": ""
+              }
+            },
+            "secondary": [],
+            "legacyNamingResolved": null
+          },
+          {
+            "id": "c-feedback",
+            "title": "",
+            "color": null,
+            "primary": {
+              "expr": "QLT-022",
+              "label": "",
+              "alias": {
+                "en-US": "",
+                "zh-CN": ""
+              }
+            },
+            "secondary": [
+              {
+                "expr": "QLT-021",
+                "label": "点赞数",
+                "alias": {
+                  "en-US": "Positive ratings",
+                  "zh-CN": "点赞数"
+                }
+              }
+            ],
+            "legacyNamingResolved": null
+          }
+        ],
+        "hidden": false,
+        "nameI18n": {
+          "en-US": "Answer quality",
+          "zh-CN": "语义质量"
+        }
+      },
+      {
+        "id": "D",
+        "kind": "kpi",
+        "name": "业务效果",
+        "letter": "D",
+        "color": "#d48806",
+        "cards": [
+          {
+            "id": "d-handoff",
+            "title": "",
+            "color": null,
+            "primary": {
+              "expr": "BUS-017",
+              "label": "",
+              "alias": {
+                "en-US": "",
+                "zh-CN": ""
+              }
+            },
+            "secondary": [],
+            "legacyNamingResolved": null
+          },
+          {
+            "id": "d-guide",
+            "title": "",
+            "color": null,
+            "primary": {
+              "expr": "BUS-018",
+              "label": "",
+              "alias": {
+                "en-US": "",
+                "zh-CN": ""
+              }
+            },
+            "secondary": [
+              {
+                "expr": "BUS-009",
+                "label": "BUS-009",
+                "alias": {
+                  "en-US": "",
+                  "zh-CN": ""
+                }
+              }
+            ],
+            "legacyNamingResolved": null
+          },
+          {
+            "id": "d-complete",
+            "title": "",
+            "color": null,
+            "primary": {
+              "expr": "BUS-012",
+              "label": "",
+              "alias": {
+                "en-US": "",
+                "zh-CN": ""
+              }
+            },
+            "secondary": [],
+            "legacyNamingResolved": null
+          }
+        ],
+        "hidden": false,
+        "nameI18n": {
+          "en-US": "Business outcomes",
+          "zh-CN": "业务效果"
+        }
+      },
+      {
+        "id": "E",
+        "kind": "kpi",
+        "name": "知识检索",
+        "letter": "E",
+        "color": "#08979c",
+        "cards": [
+          {
+            "id": "e-vec",
+            "title": "向量检索耗时",
+            "color": null,
+            "primary": {
+              "expr": "P95(RUN-006)",
+              "label": null,
+              "alias": {
+                "en-US": "Vector retrieval latency",
+                "zh-CN": "向量检索耗时"
+              }
+            },
+            "secondary": [],
+            "legacyNamingResolved": null
+          },
+          {
+            "id": "e-rerank",
+            "title": "Rerank 耗时",
+            "color": null,
+            "primary": {
+              "expr": "P95(RUN-007)",
+              "label": null,
+              "alias": {
+                "en-US": "Reranking latency",
+                "zh-CN": "Rerank 耗时"
+              }
+            },
+            "secondary": [],
+            "legacyNamingResolved": null
+          }
+        ],
+        "hidden": true,
+        "nameI18n": {
+          "en-US": "Knowledge retrieval",
+          "zh-CN": "知识检索"
+        }
+      }
+    ]
+  },
+  "monitor": {
+    "hiddenMetricIds": [
+      "AGT-004",
+      "AGT-016",
+      "AGT-017",
+      "AGT-018",
+      "AGT-019",
+      "AGT-020",
+      "BUS-015",
+      "BUS-019",
+      "BUS-020",
+      "GOV-001",
+      "GOV-002",
+      "GOV-003",
+      "GOV-004",
+      "GOV-005",
+      "GOV-006",
+      "GOV-007",
+      "GOV-008",
+      "GOV-009",
+      "GOV-010",
+      "GOV-011",
+      "GOV-012",
+      "GOV-013",
+      "GOV-014",
+      "GOV-015",
+      "GOV-016",
+      "QLT-003",
+      "QLT-004",
+      "QLT-007",
+      "QLT-008",
+      "QLT-010",
+      "QLT-013",
+      "QLT-014",
+      "QLT-016",
+      "QLT-018",
+      "QLT-019",
+      "QLT-020",
+      "QLT-024",
+      "QLT-025",
+      "QLT-026",
+      "QLT-028",
+      "REL-003",
+      "REL-006",
+      "REL-007",
+      "REL-010",
+      "REL-011",
+      "REL-015",
+      "RUN-015",
+      "RUN-016",
+      "RUN-021",
+      "RUN-026",
+      "USG-007",
+      "USG-009",
+      "USG-010"
+    ],
+    "moduleOrderByDimension": {},
+    "metricOrderByModule": {}
+  }
+}
