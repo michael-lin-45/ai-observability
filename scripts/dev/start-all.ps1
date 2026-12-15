@@ -414,6 +414,7 @@ foreach ($u in $targets) {
                     '--workflow.bank.business-result-capture.enabled=true',
                     '--bank.business-result.recommendation-v1-enabled=true',
                     '--bank.provider-stream-message.enabled=true',
+                    '--bank.provider-stream-message.transfer-budget-ms=40000',
                     '--workflow.bank.genai-metrics.enabled=true',
                     '--bank.genai-metrics.source-version=GENAI_MODEL_V1',
                     '--bank.genai-metrics.system-key=mobile-bank-jiuwen-java',

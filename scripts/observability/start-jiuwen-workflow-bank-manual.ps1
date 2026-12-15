@@ -386,6 +386,7 @@ try {
     '--workflow.bank.business-result-capture.enabled=true', '--bank.business-result.recommendation-v1-enabled=true',
     '--workflow.bank.logs.enabled=true', '--workflow.bank.session-observation.enabled=true',
     '--workflow.bank.local-demo.business-enabled=false', '--bank.provider-stream-message.enabled=true',
+    '--bank.provider-stream-message.transfer-budget-ms=40000',
     '--workflow.bank.model.api-base=${models.chat.base-url}', '--workflow.bank.model.api-key=${models.chat.api-key}',
     '--workflow.bank.model.name=${models.chat.model}', '--workflow.bank.model.enable-thinking=false',
     '--models.thinking.roles.param-extract=false', '--models.thinking.roles.wealth-interpret=false',
