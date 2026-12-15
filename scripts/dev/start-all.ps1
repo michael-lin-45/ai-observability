@@ -23,8 +23,8 @@
     只处理指定单元，逗号分隔，例如 `-Only obs-backend,spring-ai`。
 
 .PARAMETER AiInsights
-    平台后端启动时打开「AI 洞察」入口（`obs.ai-insights-enabled=true`）。该开关是进程内存态，
-    每次重启都回到默认关闭；不带本开关时，启动后需在「系统设置」里手动打开。
+    平台后端启动时显式打开「AI 洞察」入口（`obs.ai-insights-enabled=true`）。该开关是进程内存态，
+    默认已开启（1215 起）；设置页临时切换只对本次运行有效，重启回落到默认开启。
 
 .EXAMPLE
     pwsh -File scripts/dev/start-all.ps1

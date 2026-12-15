@@ -16,9 +16,9 @@ import static org.mockito.Mockito.when;
 /**
  * 「AI 洞察」显隐开关（系统设置页可切，内存态）的契约测试。
  *
- * 约定（★ 0915 主人裁决后）：
- *   - **默认 false**（缺省/未配置 = 关闭）⇒ **服务重启后自动关闭**，不再「重启又被打开」；
- *   - 只有显式配置 obs.ai-insights-enabled=true 才是开启；
+ * 约定（★ 1215 主人裁决后）：
+ *   - **默认 true**（缺省/未配置 = 开启）⇒ 服务重启后自动开启；
+ *   - 只有显式配置 obs.ai-insights-enabled=false 才隐藏；
  *   - GET /api/v1/settings 顶层回传 aiInsightsEnabled，PATCH 可在本次运行内切换。
  */
 class SettingsAiInsightsTest {
@@ -40,23 +40,23 @@ class SettingsAiInsightsTest {
     }
 
     @Test
-    void aiInsightsEnabledDefaultsFalseAndRoundTrips() {
+    void aiInsightsEnabledDefaultsTrueAndRoundTrips() {
         SettingsService settings = newSettings();
 
-        // ★ 未配置（心跳里 getProperty 返回 null）也要判成「关闭」——这正是「重启后自动关闭」的保证。
-        assertThat(settings.isAiInsightsEnabled()).isFalse();
-
-        settings.setAiInsightsEnabled(true);
+        // ★ 未配置（mock 的 getProperty 返回 null）也要判成「开启」——重启后自动开启的保证。
         assertThat(settings.isAiInsightsEnabled()).isTrue();
 
         settings.setAiInsightsEnabled(false);
         assertThat(settings.isAiInsightsEnabled()).isFalse();
+
+        settings.setAiInsightsEnabled(true);
+        assertThat(settings.isAiInsightsEnabled()).isTrue();
     }
 
     @Test
     void ymlExplicitFalseDisablesAiInsights() {
         Environment env = mock(Environment.class);
-        when(env.getProperty("obs.ai-insights-enabled", Boolean.class, Boolean.FALSE))
+        when(env.getProperty("obs.ai-insights-enabled", Boolean.class, Boolean.TRUE))
                 .thenReturn(Boolean.FALSE);
 
         SettingsService settings = new SettingsService(env);
@@ -67,7 +67,7 @@ class SettingsAiInsightsTest {
     @Test
     void ymlExplicitTrueEnablesAiInsights() {
         Environment env = mock(Environment.class);
-        when(env.getProperty("obs.ai-insights-enabled", Boolean.class, Boolean.FALSE))
+        when(env.getProperty("obs.ai-insights-enabled", Boolean.class, Boolean.TRUE))
                 .thenReturn(Boolean.TRUE);
 
         SettingsService settings = new SettingsService(env);
@@ -82,7 +82,14 @@ class SettingsAiInsightsTest {
 
         ApiResponse<Map<String, Object>> initial = controller.getSettings();
         assertThat(initial.getCode()).isZero();
-        assertThat(initial.getData().get("aiInsightsEnabled")).isEqualTo(false);
+        assertThat(initial.getData().get("aiInsightsEnabled")).isEqualTo(true);
+
+        Map<String, Object> off = new HashMap<>();
+        off.put("aiInsightsEnabled", false);
+        ApiResponse<Map<String, Object>> patchedOff = controller.patchSettings(off);
+
+        assertThat(patchedOff.getData().get("aiInsightsEnabled")).isEqualTo(false);
+        assertThat(settings.isAiInsightsEnabled()).isFalse();
 
         Map<String, Object> body = new HashMap<>();
         body.put("aiInsightsEnabled", true);
@@ -91,13 +98,6 @@ class SettingsAiInsightsTest {
         assertThat(patched.getCode()).isZero();
         assertThat(patched.getData().get("aiInsightsEnabled")).isEqualTo(true);
         assertThat(settings.isAiInsightsEnabled()).isTrue();
-
-        Map<String, Object> off = new HashMap<>();
-        off.put("aiInsightsEnabled", false);
-        ApiResponse<Map<String, Object>> patchedOff = controller.patchSettings(off);
-
-        assertThat(patchedOff.getData().get("aiInsightsEnabled")).isEqualTo(false);
-        assertThat(settings.isAiInsightsEnabled()).isFalse();
     }
 
     @Test
@@ -124,7 +124,7 @@ class SettingsAiInsightsTest {
 
         controller.patchSettings(body);
 
-        assertThat(settings.isAiInsightsEnabled()).isFalse();
+        assertThat(settings.isAiInsightsEnabled()).isTrue();
         assertThat(settings.isRedactUserData()).isTrue();
     }
     @Test

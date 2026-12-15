@@ -35,9 +35,8 @@ public class SettingsService {
      * 与 redactUserData 同样是运行期参数，不落库；重启回落到 application.yml 的
      * `obs.ai-insights-enabled`。
      *
-     * ★ 0915 主人裁决：该配置**默认 false** —— 服务重启后自动关闭。
-     * 旧口径「默认 true = 保持现状显示」会让每次重启都把已关闭的洞察又打开，属缺陷。
-     * 需要开启：`OBS_AI_INSIGHTS_ENABLED=true`，或在设置页里临时切（仅本次运行有效）。
+     * ★ 1215 主人裁决：该配置**默认 true** —— 服务重启后自动开启。
+     * 需要关闭：`OBS_AI_INSIGHTS_ENABLED=false`，或在设置页里临时切（仅本次运行有效）。
      */
     private final AtomicBoolean aiInsightsEnabled;
     private final boolean demoMetricWindow7dEnabled;
@@ -229,10 +228,10 @@ public class SettingsService {
                 : env.getProperty("obs.redact-user-data", Boolean.class, Boolean.FALSE);
         this.redactUserData = new AtomicBoolean(Boolean.TRUE.equals(configured));
 
-        // ★ 0915：默认改为 false（缺省/未配置 = 关闭）。只有显式配置为 true 才显示。
-        Boolean aiConfigured = env == null ? Boolean.FALSE
-                : env.getProperty("obs.ai-insights-enabled", Boolean.class, Boolean.FALSE);
-        this.aiInsightsEnabled = new AtomicBoolean(Boolean.TRUE.equals(aiConfigured));
+        // ★ 1215：默认改为 true（缺省/未配置 = 开启）。只有显式配置为 false 才隐藏。
+        Boolean aiConfigured = env == null ? Boolean.TRUE
+                : env.getProperty("obs.ai-insights-enabled", Boolean.class, Boolean.TRUE);
+        this.aiInsightsEnabled = new AtomicBoolean(aiConfigured == null || Boolean.TRUE.equals(aiConfigured));
         this.demoMetricWindow7dEnabled = env != null && Boolean.TRUE.equals(
                 env.getProperty("observability.metrics.demo-window-7d.enabled", Boolean.class, false));
     }
@@ -272,7 +271,7 @@ public class SettingsService {
         log.info("[Settings] redactUserData={}", enabled);
     }
 
-    /** AI 洞察是否显示（★ 默认 false：重启后自动关闭）。 */
+    /** AI 洞察是否显示（★ 默认 true：重启后自动开启）。 */
     public boolean isAiInsightsEnabled() {
         return aiInsightsEnabled.get();
     }
