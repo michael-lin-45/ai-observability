@@ -70,8 +70,18 @@ public record InsightRule(
             List<InsightTabKey> tabs,
             String category,
             String ownerDomain) {
+        return observed(ruleId, metricId, tabs, InsightEvidenceService.Statistic.LAST_VALUE, category, ownerDomain);
+    }
+
+    public static InsightRule observed(
+            String ruleId,
+            String metricId,
+            List<InsightTabKey> tabs,
+            InsightEvidenceService.Statistic statistic,
+            String category,
+            String ownerDomain) {
         return new InsightRule(ruleId, metricId, tabs,
-                InsightEvidenceService.Statistic.LAST_VALUE, 20,
+                statistic, 20,
                 InsightSeverity.MEDIUM, category,
                 "{metricId} 当前值 {value}{unit}（该指标已扫描，未定义自动判定阈值）。",
                 "影响待目录补齐 target/threshold 后再判定。",

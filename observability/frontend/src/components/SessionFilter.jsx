@@ -17,12 +17,13 @@ import { EXECUTING_AGENT_OPTIONS } from './agentFilterOptions';
 function SessionFilter({ filters = {}, onChange, onSearch }) {
   useI18n();
   const inputStyle = {
-    padding: '6px 12px',
+    padding: '6px 10px',
     border: '1px solid #d9d9d9',
     borderRadius: 6,
     fontSize: 13,
-    flex: '1 1 100px',
+    flex: '0 1 116px',
     minWidth: 88,
+    maxWidth: 132,
     height: 32,
     outline: 'none',
     boxSizing: 'border-box',
@@ -50,7 +51,7 @@ function SessionFilter({ filters = {}, onChange, onSearch }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'nowrap', overflowX: 'auto' }}>
       <input
-        style={{ ...inputStyle, flex: '1 1 140px', minWidth: 120, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}
+        style={{ ...inputStyle, flex: '0 1 128px', minWidth: 100, maxWidth: 148, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}
         placeholder="session.id"
         value={filters.sessionId || ''}
         onChange={handleChange('sessionId')}
@@ -97,14 +98,14 @@ function SessionFilter({ filters = {}, onChange, onSearch }) {
         <option value="error">{phrase("异常")}</option>
         <option value="slow">{phrase("偏慢")}</option>
       </select>
-      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flex: '0 1 150px', minWidth: 132 }}>
+      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flex: '0 0 auto' }}>
         <span style={{ fontSize: 12, color: 'rgba(0,0,0,.65)', whiteSpace: 'nowrap' }}>
           {phrase("时间范围")}
         </span>
         <select
           aria-label={phrase("时间范围")}
           data-testid="session-time-range"
-          style={{ ...selectStyle, flex: '1 1 96px', minWidth: 96 }}
+          style={{ ...selectStyle, flex: '0 0 auto', minWidth: 88, width: 96 }}
           value={filters.timeRange || ''}
           onChange={handleChange('timeRange')}
         >

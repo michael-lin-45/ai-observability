@@ -1,11 +1,10 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect } from 'react';
 import ChatBubble from './ChatBubble';
 import ExecutionStatusBadge from './ExecutionStatusBadge';
 import SessionContextChain from './SessionContextChain';
 import SessionBusinessResult from './SessionBusinessResult';
 import SessionPresentation from './SessionPresentation';
 import EvidenceValue from './EvidenceValue';
-import { submitSatisfaction } from '../api/client';
 import { maskSensitiveText } from '../utils/observabilityView';
 import { useI18n } from '../i18n/I18nProvider';
 import { phrase } from '../i18n/phrases';
@@ -32,32 +31,8 @@ function SessionDetailModal({
   visible,
   onClose,
   onTraceClick,
-  onSatisfaction,
-  satisfactionDisabled = false,
 }) {
   useI18n();
-  const [submittingRating, setSubmittingRating] = useState(false);
-  // OJD-60: a bare session id is not an identity in a multi-system console.
-  const [submittedRatings, setSubmittedRatings] = useState({});
-  const [ratingError, setRatingError] = useState('');
-  const currentRatingKey = session ? JSON.stringify([session.systemKey ?? null, session.producer ?? null, session.sessionId]) : '';
-  const submittedRating = submittedRatings[currentRatingKey] || null;
-  const feedbackDisabled = satisfactionDisabled || !session?.systemKey || !session?.producer || !session?.sessionId;
-  const requestState = useRef({ key: '', generation: 0, pending: false, mounted: true });
-  const viewKey = JSON.stringify([currentRatingKey, visible, feedbackDisabled]);
-  if (requestState.current.key !== viewKey) {
-    requestState.current = { key: viewKey, generation: requestState.current.generation + 1, pending: false, mounted: true };
-  }
-  useEffect(() => {
-    requestState.current.mounted = true;
-    return () => { requestState.current.mounted = false; requestState.current.generation += 1; };
-  }, []);
-
-  // 会话切换时清掉提交中的中间态
-  useEffect(() => {
-    setSubmittingRating(false);
-    setRatingError('');
-  }, [viewKey]);
 
   // ESC 关闭弹窗（兼容遮罩/✕ 之外的键盘关闭）
   useEffect(() => {
@@ -70,34 +45,6 @@ function SessionDetailModal({
   if (!visible || !session) return null;
 
   const turns = session.turns || [];
-
-  /** 真正调用后端满意度 API */
-  const handleSatisfaction = async (rating) => {
-    if (feedbackDisabled || submittedRating || requestState.current.pending || !visible) return;
-
-    const generation = requestState.current.generation;
-    const isCurrent = () => requestState.current.mounted && requestState.current.generation === generation;
-    requestState.current.pending = true;
-    setSubmittingRating(true);
-    setRatingError('');
-    try {
-      await submitSatisfaction({
-        sessionId: session.sessionId,
-        systemKey: session.systemKey,
-        producer: session.producer,
-        rating: rating === 'like' ? 'satisfied' : 'unsatisfied',
-        reason: rating === 'like' ? '用户满意' : '用户不满意',
-      });
-      if (!isCurrent()) return;
-      setSubmittedRatings((prev) => ({ ...prev, [currentRatingKey]: rating }));
-      // 同时回调外部 handler
-      if (onSatisfaction) onSatisfaction(rating);
-    } catch (err) {
-      if (isCurrent()) setRatingError('评价提交失败，请确认权限后重试。');
-    } finally {
-      if (isCurrent()) { requestState.current.pending = false; setSubmittingRating(false); }
-    }
-  };
 
   return (
     <div
@@ -199,7 +146,7 @@ function SessionDetailModal({
                       border: '1px solid #91caff',
                     }}
                   >
-                    系统 {session.systemKey}
+                    {phrase('系统')} {session.systemKey}
                   </span>
                   {session.producer ? (
                     <span
@@ -443,78 +390,6 @@ function SessionDetailModal({
             </div>
           )}
 
-          {/* ── 满意度入口 ── */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 16,
-              padding: '16px 0',
-              borderTop: '1px solid #f0f0f0',
-              marginTop: 16,
-            }}
-          >
-            {submittedRating ? (
-              <span style={{ fontSize: 13, color: '#52c41a', fontWeight: 500 }}>
-                ✅ {phrase('感谢反馈！评价已提交')}
-              </span>
-            ) : (
-              <>
-                <span style={{ fontSize: 13, color: 'rgba(0,0,0,.65)' }}>{phrase('本次会话有帮助吗？')}</span>
-                <button
-                  onClick={() => handleSatisfaction('like')}
-                  disabled={submittingRating || feedbackDisabled}
-                  style={{
-                    padding: '8px 20px',
-                    borderRadius: 6,
-                    border: '1px solid #d9d9d9',
-                    background: '#fff',
-                    cursor: submittingRating ? 'not-allowed' : 'pointer',
-                    fontSize: 18,
-                    opacity: submittingRating ? 0.5 : 1,
-                    transition: 'all .15s',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.borderColor = '#1677ff';
-                    e.currentTarget.style.color = '#1677ff';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.borderColor = '#d9d9d9';
-                    e.currentTarget.style.color = '';
-                  }}
-                >
-                  👍
-                </button>
-                <button
-                  onClick={() => handleSatisfaction('dislike')}
-                  disabled={submittingRating || feedbackDisabled}
-                  style={{
-                    padding: '8px 20px',
-                    borderRadius: 6,
-                    border: '1px solid #d9d9d9',
-                    background: '#fff',
-                    cursor: submittingRating ? 'not-allowed' : 'pointer',
-                    fontSize: 18,
-                    opacity: submittingRating ? 0.5 : 1,
-                    transition: 'all .15s',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.borderColor = '#ff4d4f';
-                    e.currentTarget.style.color = '#ff4d4f';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.borderColor = '#d9d9d9';
-                    e.currentTarget.style.color = '';
-                  }}
-                >
-                  👎
-                </button>
-              </>
-            )}
-          </div>
-          {feedbackDisabled && !submittedRating && <div style={{ textAlign: 'center', color: '#666' }}>当前会话暂不可评价，请确认完整身份与权限。</div>}
-          {ratingError && <div role="alert" style={{ textAlign: 'center', color: '#cf1322' }}>{ratingError}</div>}
         </div>
       </div>
     </div>

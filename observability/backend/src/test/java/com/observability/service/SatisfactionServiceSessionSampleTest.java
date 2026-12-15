@@ -147,15 +147,16 @@ class SatisfactionServiceSessionSampleTest {
         var scope = new SystemQueryScope(system, Set.of(system));
         var from = Instant.parse("2026-09-10T00:00:00Z");
         var to = from.plusSeconds(3600);
+        // 默认 redactUserData=false：直接展示真实原因文本，空原因显示「未注明」
         var insight = service.getSatisfaction(from, to, scope);
         var authorized = service.getSatisfaction(from, to, scope, true);
 
         for (Map<String, Object> view : List.of(insight, authorized)) {
             assertThat(rows(view, "unsatisfiedReasons")).containsExactlyInAnyOrder(
-                    Map.of("reason", "已记录（内容隐藏）", "count", 1L, "percentage", 50.0),
+                    Map.of("reason", "synthetic private reason", "count", 1L, "percentage", 50.0),
                     Map.of("reason", "未注明", "count", 1L, "percentage", 50.0));
             assertThat(rows(view, "lowScoreSessions").get(0)).doesNotContainKey("query")
-                    .containsEntry("domain", system).containsEntry("reason", "已记录（内容隐藏）");
+                    .containsEntry("domain", system).containsEntry("reason", "synthetic private reason");
             assertThat(rows(view, "lowScoreSessions").get(0).get("userId")).isNotEqualTo(scored.getUserId());
         }
         assertThat(rows(insight, "lowScoreSessions")).allSatisfy(row -> assertThat(row).doesNotContainKeys("sessionId", "producer"));
@@ -163,6 +164,58 @@ class SatisfactionServiceSessionSampleTest {
                 .containsEntry("systemKey", system).containsEntry("producer", "mobile-ai-bank-agent");
         assertThat(rows(authorized, "lowScoreSessions").get(1)).doesNotContainKeys("sessionId", "producer");
         assertThat(insight.get("sessionSamples")).isEqualTo(authorized.get("sessionSamples"));
+
+        // 开启数据脱敏（redactUserData=true）：折叠为「已记录（内容隐藏）」
+        SettingsService redacting = org.mockito.Mockito.mock(SettingsService.class);
+        when(redacting.isRedactUserData()).thenReturn(true);
+        service.setSettingsService(redacting);
+        var redacted = service.getSatisfaction(from, to, scope, true);
+        assertThat(rows(redacted, "unsatisfiedReasons")).containsExactlyInAnyOrder(
+                Map.of("reason", "已记录（内容隐藏）", "count", 1L, "percentage", 50.0),
+                Map.of("reason", "未注明", "count", 1L, "percentage", 50.0));
+        assertThat(rows(redacted, "lowScoreSessions").get(0)).containsEntry("reason", "已记录（内容隐藏）");
+    }
+
+    @Test
+    void answerLevelAggregationCountsThumbsUpAndDownWithRedactionToggle() {
+        String system = "mbank-demo";
+        Instant from = Instant.parse("2026-12-14T00:00:00Z");
+        Instant to = from.plusSeconds(3600);
+        Session s1 = Session.builder().sessionId("s-1").systemKey(system)
+                .producer("mobile-ai-bank-agent").userId("u-real-1").startTime(from).build();
+
+        var presentedRepo = org.mockito.Mockito.mock(com.observability.repository.AnswerPresentedRepository.class);
+        var feedbackRepo = org.mockito.Mockito.mock(com.observability.repository.AnswerFeedbackRepository.class);
+        when(sessionRepository.findScopedByTimeRange(any(), any(), any())).thenReturn(List.of(s1));
+        when(presentedRepo.findAllByPresentedAtBetween(any(), any())).thenReturn(List.of(
+                com.observability.model.AnswerPresented.builder().sessionId("s-1").answerId("a-1")
+                        .answerStatus("COMPLETED").presentedAt(from.plusSeconds(10)).build(),
+                com.observability.model.AnswerPresented.builder().sessionId("s-1").answerId("a-2")
+                        .answerStatus("COMPLETED").presentedAt(from.plusSeconds(20)).build(),
+                com.observability.model.AnswerPresented.builder().sessionId("s-1").answerId("a-3")
+                        .answerStatus("COMPLETED").presentedAt(from.plusSeconds(30)).build()
+        ));
+        when(feedbackRepo.findAllByCreatedAtBetween(any(), any())).thenReturn(List.of(
+                com.observability.model.AnswerFeedback.builder().sessionId("s-1").answerId("a-1")
+                        .rating("satisfied").createdAt(from.plusSeconds(15)).updatedAt(from.plusSeconds(15)).build(),
+                com.observability.model.AnswerFeedback.builder().sessionId("s-1").answerId("a-2")
+                        .rating("unsatisfied").reason("回答不准确").createdAt(from.plusSeconds(25)).updatedAt(from.plusSeconds(25)).build()
+        ));
+
+        SatisfactionService answerService = new SatisfactionService(sessionRepository, feedbackRepo, presentedRepo);
+        var scope = new SystemQueryScope(system, Set.of(system));
+        var view = answerService.getSatisfaction(from, to, scope, true);
+
+        assertThat(view.get("granularity")).isEqualTo("answer");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> samples = (Map<String, Object>) view.get("sessionSamples");
+        assertThat(samples).containsEntry("rated", 2L).containsEntry("unrated", 1L).containsEntry("total", 3L);
+        assertThat(view.get("satisfiedRate")).isEqualTo(50.0);
+        assertThat(rows(view, "unsatisfiedReasons")).containsExactly(
+                Map.of("reason", "回答不准确", "count", 1L, "percentage", 100.0));
+        assertThat(rows(view, "lowScoreSessions")).hasSize(1);
+        assertThat(rows(view, "lowScoreSessions").get(0))
+                .containsEntry("sessionId", "s-1").containsEntry("reason", "回答不准确");
     }
 
     @SuppressWarnings("unchecked")

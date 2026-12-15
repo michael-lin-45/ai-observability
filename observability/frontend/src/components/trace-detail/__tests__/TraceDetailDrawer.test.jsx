@@ -107,11 +107,17 @@ test('OJ-TRACE-03 未知类型在真实结构树保留并明确未识别', async
 
 test.each([
   ['FAILED', '业务失败'], ['CANCELLED', '业务已取消'], ['COMPLETED', '业务已完成'],
-  ['ACTIVE', '业务执行中'], ['UNKNOWN', '业务终态缺源'],
+  ['ACTIVE', '业务执行中'],
 ])('技术OK与%s业务状态分别显示', async (businessStatus, label) => {
   render(<TraceDetailDrawer trace={{ ...trace, statusCode: 'OK', businessStatus, businessStatusSource: 'EXACT_SESSION_TURN' }} visible onClose={() => {}} />);
   expect(await screen.findByTestId('tvd-status-chip')).toHaveTextContent(label);
   expect(screen.getByTestId('tvd-technical-status')).toHaveTextContent('技术状态 OK');
+});
+
+test('业务状态为UNKNOWN时隐藏业务终态缺源徽章', async () => {
+  render(<TraceDetailDrawer trace={{ ...trace, statusCode: 'OK', businessStatus: 'UNKNOWN', businessStatusSource: 'WAITING_SOURCE' }} visible onClose={() => {}} />);
+  expect(await screen.findByTestId('tvd-technical-status')).toHaveTextContent('技术状态 OK');
+  expect(screen.queryByTestId('tvd-status-chip')).not.toBeInTheDocument();
 });
 
 test('失败Trace展示技术ERROR高亮且不被正常rootSpan掩盖', async () => {
@@ -122,9 +128,9 @@ test('失败Trace展示技术ERROR高亮且不被正常rootSpan掩盖', async ()
       onClose={() => {}}
     />,
   );
-  expect(await screen.findByTestId('tvd-status-chip')).toHaveTextContent('业务终态缺源');
+  expect(await screen.findByTestId('tvd-technical-status')).toHaveTextContent('技术状态 ERROR');
+  expect(screen.queryByTestId('tvd-status-chip')).not.toBeInTheDocument();
   const tech = screen.getByTestId('tvd-technical-status');
-  expect(tech).toHaveTextContent('技术状态 ERROR');
   expect(tech).toHaveClass('tvd-chip-err');
 
   rerender(
@@ -159,9 +165,9 @@ test('缺父链提示不补伪节点或图', async () => {
   expect(await screen.findByTestId('tvd-completeness')).toHaveTextContent('部分链路：缺少 1 个父Span');
 });
 
-test('R76-CLOSED 父链闭合也不冒称遥测完整', async () => {
+test('R76-CLOSED 父链闭合时隐藏遥测完整性未证明徽章', async () => {
   render(<TraceDetailDrawer trace={{ ...trace, telemetryCompleteness: 'NOT_PROVEN', missingParentCount: 0 }} visible onClose={() => {}} />);
-  expect(await screen.findByTestId('tvd-completeness')).toHaveTextContent('遥测完整性未证明');
+  expect(screen.queryByTestId('tvd-completeness')).not.toBeInTheDocument();
 });
 
 const loopTrace = () => {
@@ -579,6 +585,13 @@ describe('TC-TVD-050~052 运行视图', () => {
     };
     render(<TraceDetailDrawer visible trace={withDef} onClose={() => {}} />);
     fireEvent.click(screen.getByTestId('tvd-tabgraph'));
+    const execBtn = screen.getByTestId('tvd-gexecuted-only');
+    expect(execBtn).toHaveAttribute('aria-pressed', 'true');
+    // 默认「仅看已执行」开启，隐藏未执行的静态定义分支，与结构树对齐
+    expect(screen.getByTestId('tvd-gsvg').querySelector('[data-nodeid="humanReview"]')).toBeNull();
+    // 关闭「仅看已执行」后展开完整静态图定义，缺记录节点标未知
+    fireEvent.click(execBtn);
+    expect(execBtn).toHaveAttribute('aria-pressed', 'false');
     const svg = screen.getByTestId('tvd-gsvg');
     // 清单未证明完整时，缺记录节点标未知；不再画已触发/未触发
     expect(svg.querySelector('[data-nodeid="humanReview"]')).toBeTruthy();
@@ -927,6 +940,8 @@ describe('0906 五轮 定义拓扑单 END / 条件边 / 前置层', () => {
   test('UT-TOPO-02 条件边不含 ASK_RECEIVER；单一 END；L0/L1 在 extractParams 前', () => {
     render(<TraceDetailDrawer visible trace={transferDefTrace()} onClose={() => {}} />);
     fireEvent.click(screen.getByTestId('tvd-tabgraph'));
+    // 关闭「仅看已执行」以校验完整静态图定义的分支、菱形路由与回边
+    fireEvent.click(screen.getByTestId('tvd-gexecuted-only'));
     const svg = screen.getByTestId('tvd-gsvg');
     expect(svg.textContent).not.toContain('已触发');
     expect(svg.textContent).not.toContain('未触发');
@@ -985,6 +1000,8 @@ describe('0906 五轮 定义拓扑单 END / 条件边 / 前置层', () => {
   test('UT-KIND-01 类型芯片独立显隐，隐藏而非变淡', () => {
     render(<TraceDetailDrawer visible trace={transferDefTrace()} onClose={() => {}} />);
     fireEvent.click(screen.getByTestId('tvd-tabgraph'));
+    // 展开完整静态图定义，确保 3 分支路由节点 paramRouter 以菱形 router 类型呈现
+    fireEvent.click(screen.getByTestId('tvd-gexecuted-only'));
     const nodeChip = screen.getByTestId('tvd-gkind-node');
     expect(nodeChip).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(nodeChip);

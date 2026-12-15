@@ -46,14 +46,15 @@ vi.mock('../../components/charts/EChart', () => ({
 }));
 
 // eslint-disable-next-line import/first
-import SatisfactionTab from '../SatisfactionTab';
+import SatisfactionTab, { SHOW_DISLIKE_REASONS } from '../SatisfactionTab';
+const dislikeReasonTest = SHOW_DISLIKE_REASONS ? test : test.skip;
 // eslint-disable-next-line import/first
 import { InsightSnapshotProvider } from '../../context/InsightSnapshotContext';
 // eslint-disable-next-line import/first
 import { SNAP_ID, metricRow, overviewPayload, slicePayload, waitSettled, WAIT } from './insightSliceHarness';
 
 const SAT = {
-  distribution: { satisfied: 12, neutral: 3, unsatisfied: 5 },
+  distribution: { satisfied: 12, unsatisfied: 8 },
   sessionSamples: { rated: 20, unrated: 5, total: 25, ratedRate: 80.0 },
   satisfiedRate: 60.0,
   trend: [
@@ -120,7 +121,7 @@ async function waitSessionSettled() {
   );
 }
 
-test('AIINS-P0-06 差评原因读 unsatisfiedReasons，饼图得到真实原因与计数', async () => {
+dislikeReasonTest('AIINS-P0-06 差评原因读 unsatisfiedReasons，饼图得到真实原因与计数', async () => {
   renderSatisfaction();
   await waitSessionSettled();
 
@@ -152,20 +153,19 @@ test('AIINS-P0-06 趋势读 [{date,satisfiedRate}]，不得退回默认周轴', 
   expect(line.series.find((s) => s.type === 'line').data).not.toHaveLength(0);
 });
 
-test('AIINS-P0-06 分布比例条按占比绘制，不得把计数直接当百分比', async () => {
+test('AIINS-P0-06 计数条已移除，不再用计数宽度冒充百分比', async () => {
   const { container } = renderSatisfaction();
   await waitSessionSettled();
 
-  // rated = 12+3+5 = 20 ⇒ satisfied 60% / unsatisfied 25% / neutral 15%
-  // （原实现用计数当百分比：12% / 5% / 3%）
+  // 原占比条（12/8 占已评 60%/40%）与左侧分布图重复，已移除
   const widths = Array.from(container.querySelectorAll('div'))
     .map((node) => node.style.width)
     .filter((width) => /^\d+(\.\d+)?%$/.test(width || ''));
-  expect(widths).toContain('60%');
-  expect(widths).toContain('25%');
-  expect(widths).toContain('15%');
+  expect(widths).not.toContain('60%');
+  expect(widths).not.toContain('40%');
   expect(widths).not.toContain('12%');
-  expect(widths).not.toContain('5%');
+  expect(widths).not.toContain('8%');
+  expect(container.querySelector('.ix-bars')).toBeNull();
 });
 
 test('AIINS-P0-06 会话级样本必须带分母（已评 / 共），不得只报满意率', async () => {
@@ -177,9 +177,10 @@ test('AIINS-P0-06 会话级样本必须带分母（已评 / 共），不得只�
   expect(text).toContain('共 25');
 });
 
-test('AIINS-P0-06 会话级与回答级必须分别标注窗口，不得混成同一时点', async () => {
+test('AIINS-P0-06 近 7 天回答反馈与当窗指标必须分别标注窗口，不得混成同一时点', async () => {
   renderSatisfaction();
   await waitSessionSettled();
 
-  expect(screen.getByText(/固定近 7 天，不随顶栏周期/)).toBeInTheDocument();
+  expect(screen.getByText('回答级 · 近 7 天')).toBeInTheDocument();
+  expect(screen.getByText('回答反馈 · 与页头同窗')).toBeInTheDocument();
 });

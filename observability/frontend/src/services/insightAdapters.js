@@ -172,13 +172,23 @@ export function isWaitingStatus(queryStatus) {
  * @param {string} [displayUnit] 展示单位（`%` 表示百分数）
  * @returns {string}
  */
+import { getActiveLocale } from '../i18n/locale';
+import { metricUnitLabel } from '../i18n/metricPresentation';
+
 export function formatMetricValue(value, unit, displayUnit) {
   if (value == null || typeof value !== 'number' || !isFinite(value)) return '—';
   if (displayUnit === '%') {
     const percent = unit === '%' ? value : value * 100;
     return `${Number(percent.toFixed(2))}%`;
   }
-  return `${formatThousands(Number(value.toFixed(2)))}${displayUnit || ''}`;
+  const numText = formatThousands(Number(value.toFixed(2)));
+  if (!displayUnit) return numText;
+  if (getActiveLocale() === 'en-US') {
+    const trimmed = displayUnit.trim();
+    const localized = metricUnitLabel(trimmed);
+    return localized ? `${numText} ${localized}` : numText;
+  }
+  return `${numText}${displayUnit}`;
 }
 
 /**

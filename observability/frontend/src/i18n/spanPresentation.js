@@ -24,7 +24,12 @@ export function systemSpanTitle(span, originalTitle) {
   if (getActiveLocale() !== 'en-US') return originalTitle;
   const attrs = span.attributes || {};
   const operation = span.operationName || '';
+  const opLower = operation.toLowerCase();
+  const ragOp = attrs['rag.stage'] ? `rag.${String(attrs['rag.stage']).toLowerCase()}` : null;
   const role = span.nodeId || attrs['graph.node.id'] || attrs['agent.name']
+    || (Object.prototype.hasOwnProperty.call(ROLES, operation) ? operation : null)
+    || (Object.prototype.hasOwnProperty.call(ROLES, opLower) ? opLower : null)
+    || (Object.prototype.hasOwnProperty.call(ROLES, ragOp) ? ragOp : null)
     || (operation === 'L0-DomainRouter' ? 'DomainRouter' : null)
     || (/^agent\.graph\.run\s/.test(operation) ? 'graph.run' : null);
   const row = Object.prototype.hasOwnProperty.call(ROLES, role) ? ROLES[role] : null;

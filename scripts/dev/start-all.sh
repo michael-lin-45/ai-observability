@@ -260,6 +260,25 @@ startup_jiuwen() {
       --workflow.bank.model.enable-thinking=false
       --models.thinking.roles.param-extract=false
       --models.thinking.roles.wealth-interpret=false
+      --workflow.bank.session-observation.enabled=true
+      --workflow.bank.business-result-capture.enabled=true
+      --bank.business-result.recommendation-v1-enabled=true
+      --bank.provider-stream-message.enabled=true
+      --workflow.bank.genai-metrics.enabled=true
+      --bank.genai-metrics.source-version=GENAI_MODEL_V1
+      --bank.genai-metrics.system-key=mobile-bank-jiuwen-java
+      --bank.genai-metrics.service-name=mobile-bank-jiuwen-java-workflow
+      --bank.genai-metrics.producer-id=mobile-bank-jiuwen-java-workflow
+      --bank.genai-metrics.endpoint="http://127.0.0.1:$OTEL_HTTP_PORT/v1/metrics"
+      --workflow.bank.native-metrics.enabled=true
+      --bank.native-metrics.source-version=BANK_AGENT_TOOL_V1
+      --bank.native-metrics.system-key=mobile-bank-jiuwen-java
+      --bank.native-metrics.service-name=mobile-bank-jiuwen-java-workflow
+      --bank.native-metrics.producer-id=mobile-bank-jiuwen-java-workflow
+      --bank.native-metrics.endpoint="http://127.0.0.1:$OTEL_HTTP_PORT/v1/metrics"
+      --bank.native-metrics.interval-ms=10000
+      --bank.native-metrics.freshness-ms=30000
+      --bank.native-metrics.timeout-ms=5000
       "--spring.config.additional-location=file:$root_win/config/bank-routing-registry.yml"
     )
   else
@@ -275,7 +294,7 @@ startup_jiuwen() {
     OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:$OTEL_HTTP_PORT" \
     OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf" \
     OTEL_TRACES_EXPORTER="otlp" OTEL_METRICS_EXPORTER="none" OTEL_LOGS_EXPORTER="none" \
-    nohup java -javaagent:"$AGENT_JAR" -jar "$JIUWEN_JAR" \
+    nohup java -jar "$JIUWEN_JAR" \
       --server.port="$JIUWEN_PORT" --server.address=127.0.0.1 \
       --workflow.bank.platform-base-url="http://127.0.0.1:$OBS_PORT" \
       --workflow.bank.ingest-token="$OBS_INGEST_TOKEN" \
@@ -284,7 +303,12 @@ startup_jiuwen() {
       --workflow.bank.owner-registered=true \
       --workflow.bank.input-execution.observation-enabled=true \
       --workflow.bank.otlp.endpoint="http://127.0.0.1:$OTEL_GRPC_PORT" \
+      --workflow.bank.trace.sample-rate=1.0 \
       --workflow.bank.server-turn-metrics.enabled=true \
+      --workflow.bank.server-turn-metrics.source-version=WORKFLOW_SERVER_TURN_V1 \
+      --workflow.bank.server-turn-metrics.system-key=mobile-bank-jiuwen-java \
+      --workflow.bank.server-turn-metrics.service-name=mobile-bank-jiuwen-java-workflow \
+      --workflow.bank.server-turn-metrics.producer-id=mobile-bank-jiuwen-java-workflow \
       --workflow.bank.server-turn-metrics.endpoint="http://127.0.0.1:$OTEL_HTTP_PORT/v1/metrics" \
       --workflow.bank.data-dir="$RUN_DIR/jiuwen-data" \
       "${model_args[@]}" \

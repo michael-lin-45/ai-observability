@@ -112,7 +112,8 @@ function ExternalCallTab({ active = true, callType, onCallTypeChange, callPage, 
     [metrics]
   );
 
-  const displayedKpis = diagnostics ? kpis : kpis.filter((kpi) => kpi.metricId !== 'QLT-011' && kpi.row?.hasValue);
+  // 服务入口请求/服务异常报错率/模型异常报错率已统一归入「Agent 性能」全链路运行概览；外部调用默认聚焦调用明细与 RAG 链路
+  const displayedKpis = diagnostics ? kpis : [];
   const calls = slice?.observations?.calls;
   const verdict = pending ? 'pending' : ruleDefined > 0 ? 'auto' : 'none';
   const kpisWithValues = displayedKpis.map(({ row }) => row).filter(row => row?.hasValue);
@@ -193,13 +194,6 @@ function ExternalCallTab({ active = true, callType, onCallTypeChange, callPage, 
         <div className="ix-stack">
           {/* ── ② 关键量：逐项标量纲，不拼同一分母 ── */}
           {displayedKpis.length > 0 && <div data-testid="external-kpis" className="ix-kpis ix-kpis--compact">
-            {allStale && !error && <Alert
-              data-testid="external-stale-banner"
-              type="warning"
-              showIcon
-              message={phrase('调用概览指标仅有历史观测')}
-              style={{ gridColumn: '1 / -1' }}
-            />}
             {displayedKpis.map((kpi) => (
               <InsightSliceKpiCard
                 key={kpi.metricId}

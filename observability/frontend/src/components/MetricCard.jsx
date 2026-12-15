@@ -119,8 +119,9 @@ function MetricCard({
           color: 'rgba(0,0,0,.65)',
           marginBottom: 4,
           display: 'flex',
-          alignItems: 'center',
+          alignItems: 'flex-start',
           justifyContent: 'space-between',
+          gap: 8,
         }}
       >
         <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', minWidth: 0 }}>
@@ -149,7 +150,7 @@ function MetricCard({
           </span>
         )}
         </span>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, whiteSpace: 'nowrap' }}>
           {/* 加载期间不渲染徽章：徽章是「数据源状态」的结论，数还没到就不该下结论 */}
           {sourceStatus && !showSkeleton && (
             <DataSourceStatusBadge status={sourceStatus} label={sourceStatusLabel} compact showValue={false} />

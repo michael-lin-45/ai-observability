@@ -239,6 +239,14 @@ public class PrometheusMetricQueryAdapter implements MetricQueryPort {
         if (tokenType != null) {
             result.put("gen_ai.token.type", tokenType);
         }
+        String requestModel = result.remove("gen_ai_request_model");
+        if (requestModel != null && !requestModel.isBlank()) {
+            result.putIfAbsent("model", requestModel);
+        }
+        String responseModel = result.remove("gen_ai_response_model");
+        if (responseModel != null && !responseModel.isBlank()) {
+            result.putIfAbsent("model", responseModel);
+        }
         return Map.copyOf(result);
     }
 

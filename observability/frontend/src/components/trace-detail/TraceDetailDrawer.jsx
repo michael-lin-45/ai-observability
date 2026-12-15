@@ -82,6 +82,7 @@ export default function TraceDetailDrawer({
   const graphColorMode = 'status';
   // 运行视图设置（11-开发设计 §13）：GraphRunView 随 TAB 切换卸载，状态由抽屉持有 → 单次详情会话内切 TAB 不丢
   const [graphExpandAtomic, setGraphExpandAtomic] = useState(true); // P2-1，默认开
+  const [graphExecutedOnly, setGraphExecutedOnly] = useState(true); // 默认仅看已执行节点，与结构树对齐
   const [graphZoom, setGraphZoom] = useState(GRAPH_ZOOM_DEFAULT);
   const [graphUserZoomed, setGraphUserZoomed] = useState(false);
   const handleGraphZoom = useCallback((next, user) => {
@@ -186,6 +187,7 @@ export default function TraceDetailDrawer({
     setLoopExpanded(new Set());
     // 运行视图设置恢复默认（会话边界：换 trace / 重开抽屉；切 TAB 不在此列）
     setGraphExpandAtomic(true);
+    setGraphExecutedOnly(true);
     setGraphZoom(GRAPH_ZOOM_DEFAULT);
     setGraphUserZoomed(false);
     // 焦点落关闭按钮（§7.2 无障碍）
@@ -525,11 +527,16 @@ export default function TraceDetailDrawer({
     : ['WAITING_USER', 'INTERRUPTED', 'REROUTE'].includes(statusMeta.outcome) ? 'warn' : 'ok';
   let headChipLabel = headChipCls === 'tvd-chip-err' ? phrase('失败')
     : headChipCls === 'warn' ? phrase('业务中断') : phrase('已完成');
+  let showHeadChip = true;
   if (trace.businessStatus != null) {
     const business = String(trace.businessStatus).toUpperCase();
     const labels = { FAILED: '业务失败', CANCELLED: '业务已取消', COMPLETED: '业务已完成', ACTIVE: '业务执行中', WAITING_USER: '业务等待用户' };
-    headChipLabel = phrase(labels[business] || '业务终态缺源');
-    headChipCls = business === 'FAILED' ? 'tvd-chip-err' : business === 'COMPLETED' ? 'ok' : 'warn';
+    if (labels[business]) {
+      headChipLabel = phrase(labels[business]);
+      headChipCls = business === 'FAILED' ? 'tvd-chip-err' : business === 'COMPLETED' ? 'ok' : 'warn';
+    } else {
+      showHeadChip = false;
+    }
   }
   const techStatus = String(trace.statusCode || '').toUpperCase();
   const techChipCls = ['ERROR', 'FAILED', 'ERR'].includes(techStatus) ? 'tvd-chip-err'
@@ -603,7 +610,7 @@ export default function TraceDetailDrawer({
           </span>
           {trace.systemKey && <span className="tvd-mono" aria-label={phrase('系统归属：{0}', [trace.systemKey])} title={trace.systemKey}>{trace.systemKey}</span>}
         </div>
-        <span className={`tvd-chip ${headChipCls}`} data-testid="tvd-status-chip">{headChipLabel}</span>
+        {showHeadChip && <span className={`tvd-chip ${headChipCls}`} data-testid="tvd-status-chip">{headChipLabel}</span>}
         {trace.businessStatus != null && (
           <span
             className={`tvd-chip${techChipCls ? ` ${techChipCls}` : ''}`}
@@ -613,11 +620,10 @@ export default function TraceDetailDrawer({
           </span>
         )}
         {trace.telemetryCompleteness === 'PARTIAL' && <span className="tvd-chip warn" data-testid="tvd-completeness">{phrase('部分链路：缺少 {0} 个父Span', [trace.missingParentCount || 0])}</span>}
-        {trace.telemetryCompleteness === 'NOT_PROVEN' && <span className="tvd-chip warn" data-testid="tvd-completeness">{phrase('遥测完整性未证明')}</span>}
         <div className="tvd-stats" id="tvd-stats" aria-label={phrase('Trace 核心指标')}>
           <span className="tvd-primary-fact" data-testid="tvd-stat-total">
             <span dangerouslySetInnerHTML={ic('clock')} />
-            <span className="tvd-pf-label">{trace.durationReason === 'BUSINESS_ENVELOPE' ? phrase('业务包络时长') : phrase('E2E 总耗时')}</span>
+            <span className="tvd-pf-label">{trace.durationReason === 'BUSINESS_ENVELOPE' ? phrase('业务网络时长') : phrase('E2E 总耗时')}</span>
             <b title={trace.durationReason || undefined}>{tvd.totalDurationMs == null ? phrase('不可用') : fmtD(tvd.totalDurationMs)}</b>
           </span>
           <span className="tvd-primary-fact emphasis" title={phrase('Agent 入口收到请求至首次返回用户')} data-testid="tvd-stat-e2e">
@@ -830,6 +836,8 @@ export default function TraceDetailDrawer({
               graphColorMode={graphColorMode}
               expandAtomic={graphExpandAtomic}
               onToggleExpandAtomic={() => setGraphExpandAtomic((v) => !v)}
+              executedOnly={graphExecutedOnly}
+              onToggleExecutedOnly={() => setGraphExecutedOnly((v) => !v)}
               zoom={graphZoom}
               userZoomed={graphUserZoomed}
               onZoomChange={handleGraphZoom}

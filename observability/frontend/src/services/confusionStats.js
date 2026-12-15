@@ -31,6 +31,9 @@ export const INTENT_CODE_LABELS = {
   UNKNOWN: '未知意图',
   WEALTH_PURCHASE: '理财购买',
   // —— 扩展字典（真实码命中后以下留作兼容，无妨）——
+  WEALTH: '理财',
+  BILL: '账单',
+  ORCHESTRATION: '多意图编排',
   BALANCE_QUERY: '余额查询',
   WEALTH_MANAGE: '理财管理',
   LOAN: '贷款',

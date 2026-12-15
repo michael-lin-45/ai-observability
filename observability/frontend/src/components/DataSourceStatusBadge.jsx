@@ -21,7 +21,7 @@ function DataSourceStatusBadge({
   return (
     <span
       data-source-status={meta.status}
-      style={{ display: 'inline-flex', alignItems: 'center', gap: compact ? 5 : 8, flexWrap: 'wrap' }}
+      style={{ display: 'inline-flex', alignItems: 'center', gap: compact ? 5 : 8, flexWrap: 'wrap', flexShrink: 0 }}
     >
       {showValue && hasValue && (
         <strong style={{ fontVariantNumeric: 'tabular-nums', color: '#1f1f1f' }}>
@@ -42,6 +42,8 @@ function DataSourceStatusBadge({
           // borderStyle 缺省为 solid ⇒ 既有状态的边框渲染逐字节不变；
           // EMPTY（区间无数据）用虚线框与 NO_DATA 的实线框区分（0915）。
           border: `1px ${meta.borderStyle || 'solid'} ${meta.border}`,
+          whiteSpace: 'nowrap',
+          flexShrink: 0,
         }}
       >
         {label ?? meta.label}

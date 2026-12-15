@@ -86,6 +86,51 @@ public final class MetricPointStatistics {
         if (points == null || points.isEmpty() || statistic == null) {
             return null;
         }
+        if (statistic == InsightEvidenceService.Statistic.WINDOW_SUM) {
+            double total = 0.0;
+            boolean any = false;
+            for (MetricPoint point : points) {
+                Double value = point == null ? null : point.value();
+                if (value != null && Double.isFinite(value)) {
+                    total += value;
+                    any = true;
+                }
+            }
+            return any ? total : null;
+        }
+        if (statistic == InsightEvidenceService.Statistic.WINDOW_MAX) {
+            return points.stream()
+                    .map(point -> point == null ? null : point.value())
+                    .filter(value -> value != null && Double.isFinite(value))
+                    .max(java.util.Comparator.naturalOrder())
+                    .orElse(null);
+        }
+        if (statistic == InsightEvidenceService.Statistic.WINDOW_RATE) {
+            double weightedSum = 0.0;
+            double weightTotal = 0.0;
+            double plainSum = 0.0;
+            int plainCount = 0;
+            for (MetricPoint point : points) {
+                if (point == null) {
+                    continue;
+                }
+                Double value = point.value();
+                if (value == null || !Double.isFinite(value)) {
+                    continue;
+                }
+                plainSum += value;
+                plainCount++;
+                Double weight = point.count();
+                if (weight != null && Double.isFinite(weight) && weight > 0.0) {
+                    weightedSum += value * weight;
+                    weightTotal += weight;
+                }
+            }
+            if (weightTotal > 0.0) {
+                return weightedSum / weightTotal;
+            }
+            return plainCount > 0 ? plainSum / plainCount : null;
+        }
         Function<MetricPoint, Double> selector = switch (statistic) {
             case LAST_VALUE -> MetricPoint::value;
             case COUNT -> MetricPoint::count;
@@ -93,12 +138,42 @@ public final class MetricPointStatistics {
             case P50 -> MetricPoint::p50;
             case P95 -> MetricPoint::p95;
             case P99 -> MetricPoint::p99;
+            case WINDOW_SUM, WINDOW_MAX, WINDOW_RATE -> MetricPoint::value;
         };
         return points.stream()
                 .map(selector)
                 .filter(value -> value != null && Double.isFinite(value))
                 .max(java.util.Comparator.naturalOrder())
                 .orElse(null);
+    }
+
+    /**
+     * 对指定切片按统计量取数：整窗统计量（WINDOW_SUM / WINDOW_MAX / WINDOW_RATE）聚合该切片在所选时段内的全部点，
+     * 其余点级统计量（LAST_VALUE / P50 / P95 / P99 等）仍仅取最新切片点。
+     */
+    public static Double selectForSlice(
+            List<MetricPoint> allPoints,
+            MetricPoint latestSlice,
+            InsightEvidenceService.Statistic statistic) {
+        if (latestSlice == null || statistic == null) {
+            return null;
+        }
+        if (statistic != InsightEvidenceService.Statistic.WINDOW_SUM
+                && statistic != InsightEvidenceService.Statistic.WINDOW_MAX
+                && statistic != InsightEvidenceService.Statistic.WINDOW_RATE) {
+            return select(List.of(latestSlice), statistic);
+        }
+        if (allPoints == null || allPoints.isEmpty()) {
+            return select(List.of(latestSlice), statistic);
+        }
+        String target = new java.util.TreeMap<>(latestSlice.tags() == null ? Map.<String, String>of() : latestSlice.tags())
+                .toString();
+        List<MetricPoint> matched = allPoints.stream()
+                .filter(Objects::nonNull)
+                .filter(p -> new java.util.TreeMap<>(p.tags() == null ? Map.<String, String>of() : p.tags())
+                        .toString().equals(target))
+                .toList();
+        return select(matched.isEmpty() ? List.of(latestSlice) : matched, statistic);
     }
 
     /**
@@ -119,6 +194,21 @@ public final class MetricPointStatistics {
             return counted;
         }
         return points.stream().filter(MetricPoint::hasObservation).count();
+    }
+
+    /**
+     * 所选时段内同一切片的累计有效样本数（避免只看最后单个 5m 桶导致 24h 几十次调用仍显示样本 1）。
+     */
+    public static long windowSampleSize(List<MetricPoint> allPoints, Map<String, String> sliceTags) {
+        if (allPoints == null || allPoints.isEmpty()) {
+            return 0L;
+        }
+        String target = new java.util.TreeMap<>(sliceTags == null ? Map.<String, String>of() : sliceTags).toString();
+        List<MetricPoint> matched = allPoints.stream()
+                .filter(Objects::nonNull)
+                .filter(p -> new java.util.TreeMap<>(p.tags() == null ? Map.<String, String>of() : p.tags()).toString().equals(target))
+                .toList();
+        return sampleSize(matched);
     }
 
     /**

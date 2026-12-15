@@ -317,7 +317,7 @@ test('P2-7 分来源呈现：外部服务 / RAG 链路 / 检索质量三组各�
   expect(screen.getByTestId('external-group-retrieval').getAttribute('data-row-count')).toBe('1');
 });
 
-test.each([false, true])('历史提示只跟随调用概览指标（含当窗指标 %s）', async hasFreshMetric => {
+test.each([false, true])('外部调用默认聚焦调用明细与 RAG 链路，不再重复显示服务概览卡与历史提示条（含当窗指标 %s）', async hasFreshMetric => {
   setObsDisplayOptions({ showInsightDiagnostics: false });
   const slice = externalSlice();
   const metrics = [metricRow({ metricId: 'REL-016', value: 8,
@@ -330,13 +330,8 @@ test.each([false, true])('历史提示只跟随调用概览指标（含当窗指
   await waitSettled('external-tab');
 
   expect(within(screen.getByTestId('insight-call-ledger')).getByText('已记录调用 3 次')).toBeVisible();
-  if (hasFreshMetric) {
-    expect(screen.getByTestId('external-kpi-REL-005')).toHaveAttribute('data-state', 'FRESH');
-    expect(screen.queryByTestId('external-stale-banner')).not.toBeInTheDocument();
-  } else {
-    const banner = within(screen.getByTestId('external-kpis')).getByTestId('external-stale-banner');
-    expect(banner).toHaveTextContent('调用概览指标仅有历史观测');
-  }
+  expect(screen.queryByTestId('external-kpis')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('external-stale-banner')).not.toBeInTheDocument();
 });
 
 test('P2-7 四张 KPI 逐项标量纲，请求量与错误率不得共用同一分母', async () => {

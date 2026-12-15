@@ -837,9 +837,10 @@ public class SessionService {
         vo.put("summary", summary);
         vo.put("fieldEvidence", fieldEvidence(s.getSystemKey(), vo));
 
-        // 2026-12-14：详情与列表同一口径 —— 投影缺失时用业务事件的用户身份兜底（Jiuwen 场景）。
+        // 2026-12-14：详情与列表同一口径 —— 投影缺失时优先从链路 Span 回填，再回退业务事件的用户身份（Jiuwen 场景）。
         if (isUnknownUser((String) vo.get("userId"))) {
-            String recovered = userIdFromBusinessEvents(s.getSessionId());
+            String recovered = userIdFromSpans(spansFor(s, turns));
+            if (recovered == null) recovered = userIdFromBusinessEvents(s.getSessionId());
             if (recovered != null) vo.put("userId", recovered);
         }
 
@@ -892,9 +893,11 @@ public class SessionService {
         // P0-2 整改：从 trace spans 解析真实 model 与 TTFT（替换原硬编码 0L / "qwen-plus"）
         String resolvedModel = null;
         Long resolvedTtft = null;
+        Integer resolvedTokens = t.getTokens();
+        String resolvedIntent = t.getIntent();
         ProviderFirstOutputTiming.Verified firstOutput = null;
         try {
-            if (t.getTraceId() != null && t.getSystemKey() != null) {
+            if (t.getTraceId() != null && !t.getTraceId().isBlank() && t.getSystemKey() != null) {
                 List<SpanEntity> spans = spanRepository.findByTraceIdAndSystemKeyOrderByStartTimeAsc(t.getTraceId(), t.getSystemKey());
                 if (spans != null && !spans.isEmpty()) {
                     firstOutput = ProviderFirstOutputTiming.resolve(spans, new ProviderFirstOutputTiming.Identity(
@@ -904,7 +907,7 @@ public class SessionService {
                         if (t.getSystemKey() != null && !t.getSystemKey().equals(s.getSystemKey())) continue;
                         try {
                             JsonNode attrs = attributeMapper.readTree(s.getAttributes() == null ? "{}" : s.getAttributes());
-                            for (String key : List.of("gen_ai.response.model", "gen_ai.request.model")) {
+                            for (String key : List.of("gen_ai.response.model", "gen_ai.request.model", "model.name", "llm.model")) {
                                 JsonNode model = attrs.get(key);
                                 if (model != null && model.isTextual() && !model.asText().isBlank()) {
                                     resolvedModel = model.asText();
@@ -919,10 +922,29 @@ public class SessionService {
                     if (resolvedModel == null && "mbank-demo".equals(t.getSystemKey())) {
                         for (SpanEntity s : spans) {
                             String op = s.getOperationName();
-                            if ("mbank-demo".equals(s.getSystemKey()) && op != null && op.startsWith("L0:") && op.length() > 3) {
+                            if (!"mbank-demo".equals(s.getSystemKey()) || op == null) continue;
+                            int llmMarker = op.indexOf("-LLM:");
+                            if (llmMarker >= 0 && op.length() > llmMarker + 5) {
+                                resolvedModel = op.substring(llmMarker + 5);
+                                break;
+                            }
+                            if (op.startsWith("L0:") && op.length() > 3) {
                                 resolvedModel = op.substring(3);
                                 break;
                             }
+                        }
+                    }
+                    if (resolvedTokens == null && ("mbank-demo".equals(t.getSystemKey())
+                            || "mobile-bank-jiuwen-java".equals(t.getSystemKey()))) {
+                        Long fromSpans = sumTokensFromSpanList(spans, t.getSystemKey());
+                        if (fromSpans != null && fromSpans >= 0 && fromSpans <= Integer.MAX_VALUE) {
+                            resolvedTokens = fromSpans.intValue();
+                        }
+                    }
+                    if (resolvedIntent == null || resolvedIntent.isBlank() || "UNKNOWN".equalsIgnoreCase(resolvedIntent)) {
+                        String spanIntent = businessIntentFromSpans(spans, t.getTraceId());
+                        if (spanIntent != null) {
+                            resolvedIntent = spanIntent;
                         }
                     }
                 }
@@ -941,7 +963,7 @@ public class SessionService {
         vo.put("aiMessage", t.getAiResponse());
         vo.put("inputProjection", t.getUserMessage());
         vo.put("outputProjection", t.getAiResponse());
-        vo.put("intent", t.getIntent());
+        vo.put("intent", resolvedIntent);
         vo.put("agentLevel", extractAgentLevel(t.getAgentPath()));
         vo.put("agentPath", t.getAgentPath());
         vo.put("agentName", t.getAgentPath()); // keep backward compat
@@ -949,7 +971,7 @@ public class SessionService {
         vo.put("durationMs", t.getDurationMs()); // keep backward compat
         vo.put("tokenInput", null);
         vo.put("tokenOutput", null);
-        vo.put("tokens", t.getTokens());
+        vo.put("tokens", resolvedTokens);
         vo.put("ttftMs", resolvedTtft); // Exact Trace projection, never a durable-turn backfill.
         if (firstOutput != null) {
             vo.put("modelFirstOutputMs",firstOutput.modelMs());
@@ -1067,41 +1089,44 @@ public class SessionService {
             if (traceIds.isEmpty()) return null;
 
             List<SpanEntity> spans = spanRepository.findByTraceIdInAndSystemKeyIn(traceIds, List.of(session.getSystemKey()));
-            if (spans == null || spans.isEmpty()) return null;
-
-            boolean found = false;
-            long total = 0;
-            for (SpanEntity span : spans) {
-                if (!Objects.equals(session.getSystemKey(), span.getSystemKey())) continue;
-                String attrs = span.getAttributes();
-                if (attrs == null || attrs.isBlank()) continue;
-                if (attrs.contains("gen_ai.usage.input_tokens") || attrs.contains("gen_ai.usage.output_tokens")
-                        || attrs.contains("gen_ai.usage.prompt_tokens") || attrs.contains("gen_ai.usage.completion_tokens")) {
-                    found = true;
-                    total += extractTokenValue(attrs, "gen_ai.usage.input_tokens");
-                    if (attrs.contains("gen_ai.usage.output_tokens")) {
-                        total += extractTokenValue(attrs, "gen_ai.usage.output_tokens");
-                    } else {
-                        total += extractTokenValue(attrs, "gen_ai.usage.completion_tokens");
-                    }
-                    if (!attrs.contains("gen_ai.usage.input_tokens")) {
-                        total += extractTokenValue(attrs, "gen_ai.usage.prompt_tokens");
-                    }
-                } else {
-                    for (String key : List.of("ai.token.system", "ai.token.context", "ai.token.output")) {
-                        if (attrs.contains(key)) {
-                            found = true;
-                            total += extractTokenValue(attrs, key);
-                        }
-                    }
-                }
-            }
-            return found ? total : null;
+            return sumTokensFromSpanList(spans, session.getSystemKey());
         } catch (Exception e) {
             log.debug("[SessionService] Failed to sum tokens from spans for session {}: {}",
                     session.getSessionId(), e.getMessage());
             return null;
         }
+    }
+
+    private Long sumTokensFromSpanList(List<SpanEntity> spans, String systemKey) {
+        if (spans == null || spans.isEmpty()) return null;
+        boolean found = false;
+        long total = 0;
+        for (SpanEntity span : spans) {
+            if (!Objects.equals(systemKey, span.getSystemKey())) continue;
+            String attrs = span.getAttributes();
+            if (attrs == null || attrs.isBlank()) continue;
+            if (attrs.contains("gen_ai.usage.input_tokens") || attrs.contains("gen_ai.usage.output_tokens")
+                    || attrs.contains("gen_ai.usage.prompt_tokens") || attrs.contains("gen_ai.usage.completion_tokens")) {
+                found = true;
+                total += extractTokenValue(attrs, "gen_ai.usage.input_tokens");
+                if (attrs.contains("gen_ai.usage.output_tokens")) {
+                    total += extractTokenValue(attrs, "gen_ai.usage.output_tokens");
+                } else {
+                    total += extractTokenValue(attrs, "gen_ai.usage.completion_tokens");
+                }
+                if (!attrs.contains("gen_ai.usage.input_tokens")) {
+                    total += extractTokenValue(attrs, "gen_ai.usage.prompt_tokens");
+                }
+            } else {
+                for (String key : List.of("ai.token.input", "ai.token.system", "ai.token.context", "ai.token.output")) {
+                    if (attrs.contains(key)) {
+                        found = true;
+                        total += extractTokenValue(attrs, key);
+                    }
+                }
+            }
+        }
+        return found ? total : null;
     }
 
     /**

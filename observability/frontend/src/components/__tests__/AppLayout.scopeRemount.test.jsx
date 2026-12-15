@@ -12,7 +12,7 @@ import { sw } from '../../utils/nav';
  */
 const scopeState = vi.hoisted(() => ({ value: null }));
 const authState = vi.hoisted(() => ({ value: null }));
-const mounts = vi.hoisted(() => ({ session: 0 }));
+const mounts = vi.hoisted(() => ({ session: 0, insight: 0 }));
 
 vi.mock('../../context/SystemScopeContext', () => ({
   useSystemScope: () => scopeState.value,
@@ -38,7 +38,12 @@ vi.mock('../../api/client', async (importOriginal) => {
 });
 
 vi.mock('../HealthBadge', () => ({ default: () => <span>health</span> }));
-vi.mock('../../pages/AIInsightsPage', () => ({ default: () => <div>insights</div> }));
+vi.mock('../../pages/AIInsightsPage', () => ({
+  default: () => {
+    React.useEffect(() => { mounts.insight += 1; }, []);
+    return <div data-testid="insight-page">insights</div>;
+  },
+}));
 vi.mock('../../pages/SessionViewerPage', () => ({
   default: () => {
     React.useEffect(() => { mounts.session += 1; }, []);
@@ -46,7 +51,7 @@ vi.mock('../../pages/SessionViewerPage', () => ({
   },
 }));
 
-const PERMISSIONS = ['OBS_DASHBOARD_READ', 'OBS_SESSION_READ'];
+const PERMISSIONS = ['OBS_DASHBOARD_READ', 'OBS_SESSION_READ', 'OBS_INSIGHT_READ'];
 
 const authFor = (username) => ({
   status: 'authenticated',
@@ -90,6 +95,7 @@ beforeEach(() => {
   // jsdom 无 matchMedia：不设则 useBreakpoint 走窄屏分支，顶栏时间选择器不渲染。
   window.matchMedia = wideMatchMedia;
   mounts.session = 0;
+  mounts.insight = 0;
   authState.value = authFor('alice');
   scopeState.value = scopeFor(1);
 });
@@ -112,6 +118,7 @@ const AlertProbe = () => {
   return (
     <div>
       <span data-testid="alert-count">{state.alertCount}</span>
+      <span data-testid="app-time-range">{state.timeRange}</span>
       <button type="button" onClick={() => dispatch({ type: 'SET_ALERT_COUNT', payload: 7 })}>set7</button>
     </div>
   );
@@ -132,15 +139,17 @@ test('generation 失效：业务子树重挂，壳层时间偏好与当前路由
   const { rerender } = render(tree());
   expect(await screen.findByTestId('session-page')).toBeInTheDocument();
   await waitFor(() => expect(mounts.session).toBe(1));
-  expect(screen.getByText('最近24小时')).toBeInTheDocument();
+  expect(screen.getByTestId('app-time-range')).toHaveTextContent('24h');
+  expect(screen.queryByRole('combobox', { name: '时间范围' })).not.toBeInTheDocument();
 
   scopeState.value = scopeFor(2);
   rerender(tree());
 
   expect(await screen.findByTestId('session-page')).toBeInTheDocument();
   await waitFor(() => expect(mounts.session).toBe(2));
-  // 壳层不重挂：时间选择器仍在、顶栏/侧栏标题仍在、URL 仍是 /session
-  expect(screen.getByText('最近24小时')).toBeInTheDocument();
+  // 壳层不重挂：时间偏好保留、顶栏/侧栏标题仍在、URL 仍是 /session（非指标页不重复渲染顶栏时间控件）
+  expect(screen.getByTestId('app-time-range')).toHaveTextContent('24h');
+  expect(screen.queryByRole('combobox', { name: '时间范围' })).not.toBeInTheDocument();
   expect(screen.getAllByText('会话回放').length).toBeGreaterThan(0);
 });
 
@@ -150,7 +159,22 @@ test('同页新深链query使业务页面重新消费身份，而壳层保留', 
   await waitFor(() => expect(mounts.session).toBe(1));
   await act(async () => { sw('/session?sessionId=new&systemKey=mbank-demo&producer=p'); });
   await waitFor(() => expect(mounts.session).toBe(2));
-  expect(screen.getByText('最近24小时')).toBeInTheDocument();
+  expect(screen.getByTestId('app-time-range')).toHaveTextContent('24h');
+});
+
+test('AI 洞察切换 Tab 或筛选 query 不重挂载整页，避免重复请求与转圈', async () => {
+  render(
+    <MemoryRouter initialEntries={['/insight']}>
+      <AppProvider>
+        <AppLayout />
+      </AppProvider>
+    </MemoryRouter>,
+  );
+  await screen.findByTestId('insight-page');
+  await waitFor(() => expect(mounts.insight).toBe(1));
+  await act(async () => { sw('/insight?tab=perf&perfDimension=llm'); });
+  await act(async () => { sw('/insight?tab=token'); });
+  expect(mounts.insight).toBe(1);
 });
 
 test('切换账号（userId 变化、generation 不变）：业务子树同样重挂', async () => {

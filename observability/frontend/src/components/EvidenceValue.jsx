@@ -1,4 +1,5 @@
 import React from 'react';
+import { phrase } from '../i18n/phrases';
 
 const REASONS = {
   SAMPLE_NOT_RECEIVED: '样本未收到', UPSTREAM_SIGNAL_ABSENT: '上游未提供该信号',
@@ -21,6 +22,6 @@ export default function EvidenceValue({ value, evidence, field, format = String,
     style={{ display: 'inline-flex', gap: 5, alignItems: 'center', flexWrap: 'wrap', fontSize: 11 }}>
     {missingLabel && <span>{missingLabel}</span>}
     <span style={{ border: '1px solid #d9d9d9', borderRadius: 4, padding: '0 4px' }}>{state}</span>
-    <span>{REASONS[why]}</span>
+    <span>{phrase(REASONS[why])}</span>
   </span>;
 }

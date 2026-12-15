@@ -270,42 +270,35 @@ test('产品购买漏斗只呈现三步、模拟受理标注与轮次去重说�
   expect(details.getByRole('row', { name: /点击购买.*2.*50%/ })).toBeInTheDocument();
   expect(details.getByRole('row', { name: /购买成功.*1.*50%/ })).toBeInTheDocument();
 
-  // 旧口径的两组重复台阶与「等待交易系统回传」不得再出现。
+  // 旧口径的两组重复台阶、「等待交易系统回传」与 Demo 模拟受理横幅不再出现。
   expect(purchase.queryByText('进入购买流程')).not.toBeInTheDocument();
   expect(purchase.queryByText('实际成交')).not.toBeInTheDocument();
   expect(purchase.queryByText(/等待交易系统回传/)).not.toBeInTheDocument();
-  expect(purchase.getByTestId('insight-product-purchase-demo')).toHaveTextContent('Demo 环境：当前为模拟受理');
-
-  expect(purchase.getByTestId('insight-stage-drop-chart')).toHaveAccessibleName(
-    '分步流失率（相对前一漏斗步骤） · 产品曝光 → 点击购买，50%（2/4） · 点击购买 → 购买成功，50%（1/2）');
-  expect(purchase.getByTestId('insight-stage-drop-period')).toHaveTextContent('所选时段内');
+  expect(purchase.queryByTestId('insight-product-purchase-demo')).not.toBeInTheDocument();
 
   const purchaseOption = mocks.captureChartOption.mock.calls.map(([option]) => option)
     .find(option => option.baseOption?.series[0].data[0].name === '产品曝光');
-  // 同页还有一个会话漏斗的流失率图，按阶段名挑出产品购买漏斗自己那张。
-  const dropOption = mocks.captureChartOption.mock.calls.map(([option]) => option)
-    .filter(option => (option.baseOption?.xAxis?.data || []).includes('购买成功')).at(-1);
-  expect(dropOption.baseOption.series[0].name).toBe('分步流失率（相对前一漏斗步骤）');
-  expect(dropOption.baseOption.xAxis.data).toEqual(['点击购买', '购买成功']);
-  expect(dropOption.baseOption.tooltip.formatter([{ dataIndex: 0 }]))
-    .toBe('产品曝光 → 点击购买\n分步流失率（相对前一漏斗步骤） 50%（2/4）');
-  // 峰值 50% => ceil(50 * 1.3) = 65：坐标轴跟着数据走，不再锁死 100%。
-  expect(dropOption.baseOption.yAxis.max).toBe(65);
+  const retentionOption = mocks.captureChartOption.mock.calls.map(([option]) => option)
+    .filter(option => (option?.xAxis?.data || []).includes('产品曝光') && (option?.xAxis?.data || []).includes('购买成功')).at(-1);
+  expect(retentionOption.series[0].name).toBe('各环节转化留存率');
+  expect(retentionOption.xAxis.data).toEqual(['产品曝光', '点击购买', '购买成功']);
+  expect(retentionOption.series[0].data.map(d => d.value)).toEqual([100, 50, 25]);
 
   const purchaseChart = purchaseOption.baseOption.series[0];
   expect(purchaseChart.label.formatter(purchaseChart.data[0])).toBe('产品曝光 · 4');
   expect(purchaseChart.data.at(-2).value).toBe(1);
 });
 
-test('分步流失率柱状图 Y 轴按峰值自适应', async () => {
+test('会话进展右侧采用各环节转化留存率柱状图', async () => {
   renderFunnel(SNAP_ID, coverageWithBus020(), {
-    wealthPurchase: { impressions: 9, clicks: 8, succeeded: 7 },
+    cohort: [{ system: 'bank', entered: 8, withTurn: 8, withResponse: 8, completed: 7 }],
   });
   await waitSettled('funnel-tab');
-  const dropOption = mocks.captureChartOption.mock.calls.map(([option]) => option)
-    .filter(option => (option.baseOption?.xAxis?.data || []).includes('购买成功')).at(-1);
-  // 峰值 12.5% => ceil(12.5 * 1.3) = 17，但下限 20。
-  expect(dropOption.baseOption.yAxis.max).toBe(20);
+  const retentionOption = mocks.captureChartOption.mock.calls.map(([option]) => option)
+    .filter(option => (option?.xAxis?.data || []).includes('进入会话') && (option?.xAxis?.data || []).includes('回复已完成')).at(-1);
+  expect(retentionOption.series[0].name).toBe('各环节转化留存率');
+  expect(retentionOption.xAxis.data).toEqual(['进入会话', '产生对话', '有回复记录', '回复已完成']);
+  expect(retentionOption.series[0].data.map(d => d.value)).toEqual([100, 100, 100, 87.5]);
 });
 
 test('英文漏斗把数字放在可截断的阶段名称前面', async () => {

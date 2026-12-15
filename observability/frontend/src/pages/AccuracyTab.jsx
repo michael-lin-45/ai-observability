@@ -235,7 +235,7 @@ function AccuracyTab({ active = true, routeAgent, onRouteAgentChange } = {}) {
           {(diagnostics || visibleKpis.length > 0 || visibleFeedbackRows.length > 0) &&
             <Panel title={diagnostics ? "代理信号（路由置信度与拒答 · 不是准确率）" : "路由置信与拒答"}>
             <div className="ix-stack ix-stack--tight">
-              {allStale && !error && <Alert
+              {diagnostics && allStale && !error && <Alert
                 data-testid="accuracy-stale-banner"
                 type="warning"
                 showIcon
@@ -258,7 +258,7 @@ function AccuracyTab({ active = true, routeAgent, onRouteAgentChange } = {}) {
                 ))}
               </div>}
 
-              {(diagnostics || visibleFeedbackRows.length > 0) && <InsightSliceTable
+              {diagnostics && <InsightSliceTable
                 testId="accuracy-proxy-table"
                 rows={visibleFeedbackRows}
                 columns={sliceColumns(PROXY_COLUMN)}

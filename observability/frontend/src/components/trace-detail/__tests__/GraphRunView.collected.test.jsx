@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import GraphRunView from '../GraphRunView';
 import { buildTvdTrace } from '../tvdModel';
 
@@ -70,4 +70,30 @@ test('sensitive identifier redaction explains why graph binding is unavailable w
   expect(screen.getByTestId('tvd-business-graph-status')).toHaveTextContent(
     '图标识已按隐私规则脱敏，无法精确关联定义；当前仅展示已采集调用');
   expect(screen.getByTestId('tvd-business-graph-status')).not.toHaveTextContent('13800138000');
+});
+
+test('collected canvas hides internal telemetry HTTP POST leaves by default and allows toggling them back', () => {
+  const collectedSpans = [
+    { spanId: 'root', operationName: 'POST /api/bank/chat', spanKind: 'SERVER', durationMs: 19, attributes: {} },
+    { spanId: 'l0', parentSpanId: 'root', operationName: 'L0-DomainRouter', spanKind: 'AGENT', durationMs: 15, attributes: {} },
+    { spanId: 'p1', parentSpanId: 'l0', operationName: 'POST', spanKind: 'CLIENT', durationMs: 8, attributes: { 'url.full': 'http://127.0.0.1:9090/api/v1/business-events' } },
+    { spanId: 'p2', parentSpanId: 'l0', operationName: 'POST', spanKind: 'CLIENT', durationMs: 4, attributes: {} },
+    { spanId: 'p3', parentSpanId: 'l0', operationName: 'POST', spanKind: 'CLIENT', durationMs: 4, attributes: {} },
+  ];
+  const { container } = render(<GraphRunView tvd={{
+    traceId: '59531af168693066bf35a2872d85a7c1',
+    runCanvas: 'collected',
+    collectedSpans,
+    spans: [],
+    roots: [],
+  }} onSelect={() => {}} />);
+
+  expect(container.querySelectorAll('g.g-node')).toHaveLength(2);
+  const toggle = screen.getByTestId('tvd-gcollected-filter');
+  expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  expect(toggle).toHaveTextContent('3');
+
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  expect(container.querySelectorAll('g.g-node')).toHaveLength(5);
 });

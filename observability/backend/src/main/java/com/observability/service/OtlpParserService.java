@@ -118,6 +118,9 @@ public class OtlpParserService {
     @Value("${observability.ingest.clock-skew.enabled:true}")
     private boolean clockSkewDetectionEnabled = true;
 
+    @Value("${observability.ingest.clock-skew.parent-tolerance-ms:20}")
+    private long clockSkewParentToleranceMs = 20L;
+
     @Value("${observability.ingest.span-source-v1-enabled:false}")
     private boolean spanSourceV1Enabled;
 
@@ -895,11 +898,12 @@ public class OtlpParserService {
         }
     }
 
-    private static boolean outsideParentInterval(SpanEntity child, SpanEntity parent) {
+    private boolean outsideParentInterval(SpanEntity child, SpanEntity parent) {
+        long toleranceMs = Math.max(0L, clockSkewParentToleranceMs);
         return child.getStartTime() != null && parent.getStartTime() != null
-                && child.getStartTime().isBefore(parent.getStartTime())
+                && child.getStartTime().isBefore(parent.getStartTime().minusMillis(toleranceMs))
                 || child.getEndTime() != null && parent.getEndTime() != null
-                && child.getEndTime().isAfter(parent.getEndTime());
+                && child.getEndTime().isAfter(parent.getEndTime().plusMillis(toleranceMs));
     }
 
     private static void addClockSkewReason(SpanEntity span, String reason) {

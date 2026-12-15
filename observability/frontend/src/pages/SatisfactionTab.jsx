@@ -11,7 +11,6 @@ import useGlobalRefresh from '../hooks/useGlobalRefresh';
 import { useScopedQuery } from '../hooks/useScopedQuery';
 import InsightSliceReadiness from '../components/InsightSliceReadiness';
 import InsightReferenceSection from '../components/InsightReferenceSection';
-import InsightSliceTable, { sliceColumns } from '../components/InsightSliceTable';
 import { InsightSliceKpiCard } from '../components/InsightSliceCard';
 import { Panel } from '../components/insightPresentation';
 import { Mono } from '../components/insightSliceAtoms';
@@ -24,7 +23,7 @@ import { useAuth } from '../security/AuthContext';
 import { useI18n } from '../i18n/I18nProvider';
 import { localizeColumns, phrase } from '../i18n/phrases';
 
-const ratingColors = { satisfied: '#52c41a', neutral: '#faad14', unsatisfied: '#ff4d4f' };
+const ratingColors = { satisfied: '#52c41a', unsatisfied: '#ff4d4f' };
 
 /**
  * 2026-12-10：会话评价（①）这张卡曾按主人要求隐藏（局部版面裁剪）。
@@ -37,6 +36,8 @@ const ratingColors = { satisfied: '#52c41a', neutral: '#faad14', unsatisfied: '#
  *   - `SatisfactionTab.p2` 里依赖该卡 DOM 的用例按同一个开关 skipIf，`true` 即自动恢复运行（不是删用例）。
  */
 export const SHOW_SESSION_RATING = true;
+/** 2026-12-15：手机端当前点踩未提供用户输入原因，均为固定值，暂隐藏「点踩原因分布」模块。 */
+export const SHOW_DISLIKE_REASONS = false;
 
 /**
  * SatisfactionTab — 用户满意度 TAB（P2-6：迁移到统一受治理快照）。
@@ -153,11 +154,27 @@ function SatisfactionTab({ active = true } = {}) {
     [metrics]
   );
 
+  const likeRow = useMemo(
+    () => observationRow(metricOf(metrics, 'QLT-021'), 'QLT-021', slice?.observations, snapshot.appliedSystems),
+    [metrics, slice?.observations, snapshot.appliedSystems]
+  );
+  const dislikeRow = useMemo(
+    () => observationRow(metricOf(metrics, 'QLT-022'), 'QLT-022', slice?.observations, snapshot.appliedSystems),
+    [metrics, slice?.observations, snapshot.appliedSystems]
+  );
+  const likeDislikeNote = likeRow?.hasValue || dislikeRow?.hasValue
+    ? phrase('赞 {0} · 踩 {1}', [
+      likeRow?.hasValue ? formatMetricValue(likeRow.value) : '—',
+      dislikeRow?.hasValue ? formatMetricValue(dislikeRow.value) : '—',
+    ])
+    : null;
+
   const displayKpis = kpis.map((kpi) => ({
-    ...kpi, row: observationRow(kpi.row, kpi.metricId, slice?.observations, snapshot.appliedSystems,
-      kpi.metricId === 'QLT-023' ? '%' : undefined),
+    ...kpi,
+    row: observationRow(kpi.row, kpi.metricId, slice?.observations, snapshot.appliedSystems,
+      kpi.metricId === 'QLT-023' || kpi.metricId === 'QLT-031' ? '%' : undefined),
+    valueNote: kpi.metricId === 'QLT-031' ? likeDislikeNote : null,
   }));
-  const feedbackRows = diagnostics ? ruleMetrics : displayKpis.map(({ label, row }) => row && ({ ...row, displayName: label })).filter(Boolean);
 
   const verdict = pending ? 'pending' : ruleDefined > 0 ? 'auto' : 'none';
   const feedbackWithValues = displayKpis.map(({ row }) => row).filter((row) => row?.hasValue);
@@ -227,7 +244,6 @@ function SatisfactionTab({ active = true } = {}) {
   const hasRatingCoverage = samples?.total > 0 && Number.isFinite(samples.rated) && samples.rated >= 0
     && Number.isFinite(samples.unrated) && samples.unrated >= 0 && samples.rated + samples.unrated === samples.total;
   const showRatingOverview = ratedTotal > 0 || hasRatingCoverage;
-  const shareOf = key => ratedTotal > 0 ? distribution[key] / ratedTotal * 100 : null;
   const showSessionContent = !sessionState.loading && !sessionState.error;
 
   return (
@@ -295,16 +311,16 @@ function SatisfactionTab({ active = true } = {}) {
             data-visible={SHOW_SESSION_RATING ? '1' : '0'}
             style={SHOW_SESSION_RATING ? undefined : { display: 'none' }}
           >
-          <Panel title={diagnostics ? "会话级评价（会话评分 · 固定近 7 天，不随顶栏周期）" : "会话评价"}
-            extra={<span className="ix-period-tag">{phrase('会话评分 · 近 7 天')}</span>}>
+          <Panel title={diagnostics ? "回答反馈分布与趋势（回答级 · 近 7 天）" : "回答反馈分布与趋势"}
+            extra={<span className="ix-period-tag">{phrase('回答级 · 近 7 天')}</span>}>
             <div className="ix-stack ix-stack--tight">
               {sessionState.error && (
                 <Alert
                   data-testid="satisfaction-session-error"
                   type="warning"
                   showIcon
-                  message={phrase('会话评价暂时无法加载')}
-                  action={<Button size="small" aria-label={phrase('重试加载会话评价')} onClick={loadSession}>{phrase('重试')}</Button>}
+                  message={phrase('回答反馈暂时无法加载')}
+                  action={<Button size="small" aria-label={phrase('重试加载回答反馈')} onClick={loadSession}>{phrase('重试')}</Button>}
                 />
               )}
 
@@ -333,30 +349,10 @@ function SatisfactionTab({ active = true } = {}) {
                   <SessionRatingChart distribution={distribution} samples={samples} ratedTotal={ratedTotal} />
                 </div>}
                 {(diagnostics || hasRatingsTrend || dailyCoverage.some(day => day.total > 0)) && <div className="ix-chart-box">
-                  <div className="ix-subhead">{phrase('满意率趋势与日评价覆盖（双轴 · 会话级 · 近 7 天）')}</div>
+                  <div className="ix-subhead">{phrase('点赞率趋势与日评价覆盖（双轴 · 回答级 · 近 7 天）')}</div>
                   <SatTrendChart data={trend} coverage={dailyCoverage}
                     showDetails={hasRatingsTrend || dailyCoverage.some(day => day.total > 0)} />
                 </div>}
-              </div>}
-              {showSessionContent && (diagnostics || hasKnownRatings) && <div className="ix-bars">
-                <SatisfactionStat
-                  count={distribution.satisfied ?? null}
-                  share={shareOf('satisfied')}
-                  label="满意"
-                  color={ratingColors.satisfied}
-                />
-                <SatisfactionStat
-                  count={distribution.neutral ?? null}
-                  share={shareOf('neutral')}
-                  label="一般"
-                  color={ratingColors.neutral}
-                />
-                <SatisfactionStat
-                  count={distribution.unsatisfied ?? null}
-                  share={shareOf('unsatisfied')}
-                  label="不满意"
-                  color={ratingColors.unsatisfied}
-                />
               </div>}
               {showSessionContent && incompleteRatings && (
                 <p className="ix-inline-status">{phrase('评分分布数据不完整，暂不计算占比')}</p>
@@ -369,8 +365,9 @@ function SatisfactionTab({ active = true } = {}) {
                 {phrase('会话评分的分母是「已评会话」，与上方回答级反馈的样本不是同一批：两处的比率不得互相代入。')}
               </div>}
 
-              {showSessionContent && (diagnostics || reasons.length > 0) && <div className="ix-chart-box">
-                <div className="ix-subhead">{phrase('不满意原因分布（会话级）')}</div>
+              {/* 2026-12-15：手机端当前点踩未提供用户输入原因，均为固定值，暂隐藏点踩原因分布模块 */}
+              {SHOW_DISLIKE_REASONS && showSessionContent && (diagnostics || reasons.length > 0) && <div className="ix-chart-box">
+                <div className="ix-subhead">{phrase('点踩原因分布')}</div>
                 <SatReasonPieChart data={reasons} />
               </div>}
             </div>
@@ -393,6 +390,7 @@ function SatisfactionTab({ active = true } = {}) {
                     testIdPrefix="satisfaction-kpi"
                     spec={kpi}
                     row={kpi.row}
+                    valueNote={kpi.valueNote}
                     loading={pending}
                   />
                 ))}
@@ -420,16 +418,6 @@ function SatisfactionTab({ active = true } = {}) {
                   {coverageCaveat}
                 </div>
               )}
-
-              <details className="ix-business-details" open>
-                <summary>{phrase('回答反馈明细')}</summary>
-                <InsightSliceTable
-                  testId="satisfaction-answer-table"
-                  rows={feedbackRows}
-                  columns={sliceColumns(FEEDBACK_COLUMN)}
-                  emptyText="本窗无回答级反馈行"
-                />
-              </details>
             </div>
           </Panel>
 
@@ -471,28 +459,12 @@ function SatisfactionTab({ active = true } = {}) {
 
 /* ─────────────────────────── 呈现映射 ─────────────────────────── */
 
-/** §5.1 指定的满意度首期指标。`kindLabel` 是量纲标签：计数与比值不可相加。 */
+/** 满意度核心 KPI：点赞占比 + 评价覆盖率 + 主动转人工（点赞/点踩计数并入 QLT-031 副文，移除重复明细表）。 */
 const KPI_SPECS = [
-  { metricId: 'QLT-021', label: '答案点赞数', kindLabel: '计数', bg: '#f6ffed' },
-  { metricId: 'QLT-022', label: '答案点踩数', kindLabel: '计数', bg: '#fff2f0' },
+  { metricId: 'QLT-031', label: '已评价回答点赞占比', kindLabel: '占比', bg: '#f6ffed' },
   { metricId: 'QLT-023', label: '有评价回答覆盖率', kindLabel: '占比', bg: '#f0f5ff' },
   { metricId: 'BUS-001', label: '主动转人工次数', kindLabel: '计数', bg: '#fff7e6' },
 ];
-
-const FEEDBACK_COLUMN = {
-  title: '反馈口径',
-  key: 'feedback',
-  render: (_, row) => (
-    <span style={{ fontSize: 12, fontWeight: 500 }}>{phrase(FEEDBACK_LABEL[row.metricId] || '其它')}</span>
-  ),
-};
-
-const FEEDBACK_LABEL = {
-  'QLT-021': '回答级 · 点赞',
-  'QLT-022': '回答级 · 点踩',
-  'QLT-023': '回答级 · 覆盖率',
-  'BUS-001': '请求级 · 转人工',
-};
 
 function metricOf(metrics, metricId) {
   return metrics.find((row) => row.metricId === metricId) || null;
@@ -562,17 +534,17 @@ function normalizeSessionSamples(raw) {
 }
 
 function samplesText(samples, loading, diagnostics) {
-  if (loading) return phrase('会话级样本加载中。');
+  if (loading) return phrase('回答反馈加载中。');
   if (!samples) {
     return phrase(diagnostics
-      ? '会话级样本口径未返回（后端未给出 rated / unrated / total），无法判断这份满意率覆盖了多少会话。'
-      : '暂无会话评价样本');
+      ? '回答级样本口径未返回（后端未给出 rated / unrated / total），无法判断这份点赞率覆盖了多少回答。'
+      : '暂无回答反馈样本');
   }
   const ratedText = samples.rated == null ? '—' : samples.rated;
   const unratedText = samples.unrated == null ? '—' : samples.unrated;
   const totalText = samples.total == null ? '—' : samples.total;
   const rateText = samples.ratedRate == null ? phrase('不可计算') : `${formatShareLabel(samples.ratedRate)}%`;
-  return phrase('已评 {0} / 未评 {1} / 共 {2} 个会话（已评占比 {3}）。', [ratedText, unratedText, totalText, rateText]);
+  return phrase('已评 {0} / 未评 {1} / 共 {2} 条回答（已评占比 {3}）。', [ratedText, unratedText, totalText, rateText]);
 }
 
 function normalizeReasons(list) {
@@ -610,43 +582,11 @@ function normalizeTrend(trend) {
 
 /* ─────────────────────────── 子组件 ─────────────────────────── */
 
-/**
- * 会话级三档分布 —— UI 重设计第三阶段（§10.7）。
- *
- * ★ 改版前：「三列居中 32px 大数字 + 居中 label + 居中进度条」，三处毛病：
- *   ① 居中排列让**三个不同位数的数字小数点对不齐**，无法竖向比大小；
- *   ② 计数与占比挤在同一行的 `满意 · 占已评 60%` 里，两者都是「要对比的量」却同等字号；
- *   ③ 进度条居中且与数字分离，读者要把视线拉回去才能把「60%」对上「满意」。
- *   现在改为 `.ix-bar`：label 与计数同一行（计数右对齐等宽）→ 条在下 → 占比进脚注。
- *
- * ★ 硬约束：填充宽度**必须是内联字面量** `style={{ width: '60%' }}`。
- *   单测 `SatisfactionTab.p0.test.jsx` 用 `n.style.width` 扫百分比来判「比例条按占比绘制」，
- *   把宽度搬进 CSS 变量（`--ix-width`）会让它扫不到任何百分比，红成「期望含 60%、实际空」。
- *   设计 39 §10.7.3 已把这条写成纪律。
- */
+/** 占比文本四舍五入：极小正值显示 `<0.01`，接近 100 显示 `>99.99`，不把非零抹成 0 或 100。 */
 function formatShareLabel(percent) {
   const rounded = Number(percent.toFixed(2));
   return percent > 0 && rounded === 0 ? '<0.01'
     : percent < 100 && rounded === 100 ? '>99.99' : rounded;
-}
-
-function SatisfactionStat({ count, share, label, color }) {
-  const hasCount = Number.isInteger(count) && count >= 0;
-  const percent = hasCount && Number.isFinite(share) ? share : null;
-  return (
-    <div className={hasCount ? 'ix-bar' : 'ix-bar ix-bar--muted'}>
-      <div className="ix-bar__top">
-        <span className="ix-bar__label">{phrase(label)}</span>
-        <span className="ix-bar__count">{hasCount ? count : '—'}</span>
-      </div>
-      {percent != null && <>
-        <div className="ix-bar__track">
-          <div className="ix-bar__fill" style={{ '--ix-accent': color, width: `${percent}%` }} />
-        </div>
-        <div className="ix-bar__foot">{phrase('占已评 {0}%', [formatShareLabel(percent)])}</div>
-      </>}
-    </div>
-  );
 }
 
 const shortDateLabel = date => /^\d{4}-\d{2}-\d{2}$/.test(date) ? date.slice(5) : date;
@@ -694,8 +634,8 @@ function SatTrendChart({ data, coverage, showDetails }) {
       if (sample && sample.rated != null) {
         lines.push(phrase('已评价 {0} / {1}', [formatMetricValue(sample.rated), formatMetricValue(sample.total)]));
       }
-      const ratePoint = list.find(point => point.seriesName === phrase('满意率'));
-      if (ratePoint) lines.push(phrase('满意率 {0}', [rateText(ratePoint.value)]));
+      const ratePoint = list.find(point => point.seriesName === phrase('点赞率'));
+      if (ratePoint) lines.push(phrase('点赞率 {0}', [rateText(ratePoint.value)]));
       return lines.join('\n');
     } },
     legend: { top: 0, textStyle: { fontSize: 11 } },
@@ -707,7 +647,7 @@ function SatTrendChart({ data, coverage, showDetails }) {
         showMinLabel: true, showMaxLabel: true, formatter: shortDateLabel },
     },
     yAxis: [
-      { type: 'value', minInterval: 1, name: phrase('会话数'), nameGap: 8, nameTextStyle: { fontSize: 10 },
+      { type: 'value', minInterval: 1, name: phrase('回答数'), nameGap: 8, nameTextStyle: { fontSize: 10 },
         axisLabel: { fontSize: 10, color: 'rgba(0,0,0,.45)' },
         splitLine: { lineStyle: { color: '#f0f0f0' } } },
       ...(hasRate ? [{ type: 'value', min: 0, max: 100, name: '%', nameGap: 8,
@@ -718,7 +658,7 @@ function SatTrendChart({ data, coverage, showDetails }) {
     series: [
       { name: phrase('已评'), type: 'bar', stack: 'sessions', barMaxWidth: 26, data: rated },
       { name: phrase('未评'), type: 'bar', stack: 'sessions', barMaxWidth: 26, data: unrated },
-      ...(hasRate ? [{ name: phrase('满意率'), type: 'line', yAxisIndex: 1, symbol: 'emptyCircle',
+      ...(hasRate ? [{ name: phrase('点赞率'), type: 'line', yAxisIndex: 1, symbol: 'emptyCircle',
         symbolSize: 5, lineStyle: { width: 2 }, data: data.values }] : []),
     ],
   };
@@ -745,8 +685,8 @@ function DailyRatingDetails({ rows }) {
       <Table className="ix-table ix-rating-trend-table" aria-label={detailsTitle} dataSource={dailyRows} rowKey="index"
         size="small" tableLayout="fixed" pagination={false} columns={localizeColumns([
           { title: '日期', dataIndex: 'date', width: '36%' },
-          { title: '满意率', dataIndex: 'rate', width: '26%', align: 'right' },
-          { title: '已评 / 总会话', dataIndex: 'counts', width: '38%', align: 'right' },
+          { title: '点赞率', dataIndex: 'rate', width: '26%', align: 'right' },
+          { title: '已评 / 总回答', dataIndex: 'counts', width: '38%', align: 'right' },
         ])} />
     </details>
   );
@@ -754,12 +694,11 @@ function DailyRatingDetails({ rows }) {
 
 function SessionRatingChart({ distribution, samples, ratedTotal }) {
   const knownRatings = [
-    { name: phrase('满意'), value: distribution.satisfied, color: ratingColors.satisfied },
-    { name: phrase('一般'), value: distribution.neutral, color: ratingColors.neutral },
-    { name: phrase('不满意'), value: distribution.unsatisfied, color: ratingColors.unsatisfied },
+    { name: phrase('点赞'), value: distribution.satisfied, color: ratingColors.satisfied },
+    { name: phrase('点踩'), value: distribution.unsatisfied, color: ratingColors.unsatisfied },
   ];
   const hasRatings = ratedTotal > 0;
-  const title = phrase(hasRatings ? '会话评分分布' : '会话评价覆盖');
+  const title = phrase(hasRatings ? '回答反馈分布' : '回答评价覆盖');
   const coverageLabel = !hasRatings && phrase('已评价 {0} / {1}', [samples.rated, samples.total]);
   const items = hasRatings ? knownRatings : [
     { name: phrase('已评'), value: samples.rated, color: ratingColors.satisfied },
@@ -905,7 +844,7 @@ function lowSessionColumns(canReplay) {
         </span>
       ),
     },
-    { title: '原因', dataIndex: 'reason', key: 'reason', render: (value) => value || '—' },
+    { title: '原因', dataIndex: 'reason', key: 'reason', render: (value) => (value ? phrase(value) : '—') },
     {
       title: '会话时长',
       dataIndex: 'duration',

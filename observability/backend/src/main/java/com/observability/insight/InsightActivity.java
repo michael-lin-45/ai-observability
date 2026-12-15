@@ -160,7 +160,102 @@ final class InsightActivity {
         } catch (RuntimeException failure) {
             LOG.warn("Insight invocation query failed", failure);
         }
+        supplementTokenTrendFromSpans(output, window, systems);
         return output;
+    }
+
+    /**
+     * 当受治理 5m 指标桶里的 Token 趋势为空或全为 0 时，从同窗真实 LLM Span 按 5 分钟桶补充输入/输出 Token 趋势，
+     * 避免出现「上方模型用量 20 万 Token、下方趋势图全 0」的割裂。
+     */
+    @SuppressWarnings("unchecked")
+    private void supplementTokenTrendFromSpans(Map<String, Object> output, InsightWindow window, List<String> systems) {
+        if (spans == null || systems == null || systems.isEmpty()) return;
+        try {
+            Map<String, Object> tokenSection = section(output, "token");
+            Object rawTrend = tokenSection.get("trend");
+            List<InsightObservations.Series> existing = rawTrend instanceof List<?> list
+                    ? list.stream().filter(InsightObservations.Series.class::isInstance)
+                            .map(InsightObservations.Series.class::cast).toList()
+                    : List.of();
+            Set<String> systemsWithNonZero = new LinkedHashSet<>();
+            for (InsightObservations.Series s : existing) {
+                if (s.points() != null && s.points().stream().anyMatch(p -> p.value() > 0)) {
+                    systemsWithNonZero.add(s.system());
+                }
+            }
+            List<String> missingSystems = systems.stream().filter(s -> !systemsWithNonZero.contains(s)).toList();
+            if (missingSystems.isEmpty()) return;
+            List<SpanEntity> windowSpans = spans.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(
+                    missingSystems, window.from(), window.to());
+            if (windowSpans == null || windowSpans.isEmpty()) return;
+            Map<List<String>, Map<String, Double>> buckets = new LinkedHashMap<>();
+            for (SpanEntity span : windowSpans) {
+                if (span.getStartTime() == null || !span.getStartTime().isBefore(window.to())) continue;
+                JsonNode attrs = attributes(span.getAttributes());
+                if (attrs == null || attrs.isEmpty()) continue;
+                double inTok = positiveToken(attrs, "gen_ai.usage.input_tokens", "ai.token.input");
+                double outTok = positiveToken(attrs, "gen_ai.usage.output_tokens", "ai.token.output");
+                if (inTok <= 0 && outTok <= 0) continue;
+                String model = firstText(attrs, "gen_ai.request.model", "gen_ai.response.model", "model.name", "model");
+                String bucketAt = InsightWindow.floorToStep(span.getStartTime()).toString();
+                String sys = span.getSystemKey();
+                if (inTok > 0) {
+                    buckets.computeIfAbsent(List.of("RUN-011", sys, model == null ? "" : model), k -> new java.util.TreeMap<>())
+                            .merge(bucketAt, inTok, Double::sum);
+                }
+                if (outTok > 0) {
+                    buckets.computeIfAbsent(List.of("RUN-012", sys, model == null ? "" : model), k -> new java.util.TreeMap<>())
+                            .merge(bucketAt, outTok, Double::sum);
+                }
+                if (inTok + outTok > 0) {
+                    buckets.computeIfAbsent(List.of("RUN-014", sys, model == null ? "" : model), k -> new java.util.TreeMap<>())
+                            .merge(bucketAt, inTok + outTok, Double::sum);
+                }
+            }
+            if (buckets.isEmpty()) return;
+            List<InsightObservations.Series> merged = new ArrayList<>();
+            for (InsightObservations.Series s : existing) {
+                if (systemsWithNonZero.contains(s.system())) merged.add(s);
+            }
+            for (var entry : buckets.entrySet()) {
+                List<String> key = entry.getKey();
+                String model = key.get(2).isEmpty() ? null : key.get(2);
+                List<InsightObservations.Sample> pts = entry.getValue().entrySet().stream()
+                        .map(e -> new InsightObservations.Sample(e.getKey(), e.getValue())).toList();
+                merged.add(new InsightObservations.Series(key.get(0), key.get(1), model, Map.of(), pts));
+            }
+            tokenSection.put("trend", merged);
+        } catch (RuntimeException failure) {
+            LOG.warn("Insight span token trend fallback failed", failure);
+        }
+    }
+
+    private static double positiveToken(JsonNode attrs, String... keys) {
+        for (String key : keys) {
+            JsonNode node = attrs.get(key);
+            if (node != null && !node.isNull()) {
+                double val = node.isNumber() ? node.asDouble() : parseFinite(node.asText(""));
+                if (Double.isFinite(val) && val > 0) return val;
+            }
+        }
+        return 0;
+    }
+
+    private static double parseFinite(String text) {
+        if (text == null || text.isBlank()) return 0;
+        try { return Double.parseDouble(text.trim()); } catch (NumberFormatException e) { return 0; }
+    }
+
+    private static String firstText(JsonNode attrs, String... keys) {
+        for (String key : keys) {
+            JsonNode node = attrs.get(key);
+            if (node != null && node.isValueNode() && !node.isNull()) {
+                String v = node.asText("").trim();
+                if (!v.isEmpty()) return v;
+            }
+        }
+        return null;
     }
 
     /**

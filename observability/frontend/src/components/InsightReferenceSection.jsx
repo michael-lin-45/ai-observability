@@ -5,6 +5,7 @@ import React from 'react';
 import Card from 'antd/es/card';
 import { useI18n } from '../i18n/I18nProvider';
 import { phrase } from '../i18n/phrases';
+import { metricDisplayName } from '../i18n/metricPresentation';
 
 /**
  * InsightReferenceSection — 「仅历史参考」分区（P2-3 从 `AgentPerfTab.ReferenceSection` 抽出）。
@@ -83,7 +84,7 @@ export default function InsightReferenceSection({
                     ★ 括号必须留：原实现的文本是 `名称（ID）`，改动文本边界会让
                       形如 `toContainText('（RUN-024）')` 的断言无谓变红 —— 只调间距不调文本。 */}
                 <div className="ix-row__head">
-                  <span className="ix-row__name">{reference.displayName}</span>
+                  <span className="ix-row__name">{phrase(metricDisplayName(reference))}</span>
                   {diagnostics && <span className="ix-row__badge">（{reference.metricId}）</span>}
                   <span className="ix-row__badge">
                     {diagnostics ? reference.ageText : reference.observedAt && formatBeijingTime(reference.observedAt)}

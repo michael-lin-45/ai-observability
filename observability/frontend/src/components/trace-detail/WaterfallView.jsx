@@ -111,7 +111,7 @@ export default function WaterfallView({
     <div className="tvd-scroller" id="tvd-wfview" data-testid="tvd-wfview">
       <div className="tvd-column-heads" role="row">
         <div className="tvd-column-head structure" role="columnheader">
-          <span>结构</span>
+          <span>{phrase('结构')}</span>
           <span className="tvd-column-count" data-testid="tvd-span-count">{shownCount} SPANS</span>
           <button
             className="tvd-column-action"
@@ -131,7 +131,7 @@ export default function WaterfallView({
         <div className="tvd-column-head time" role="columnheader">
           <div className="tvd-time-heading">
             <span>{phrase('时长分布')}</span>
-            <span className="tvd-column-count" data-testid="tvd-waterfall-duration">{tvd.durationReason === 'BUSINESS_ENVELOPE' ? phrase('业务包络时长') : 'E2E'} {tvd.totalDurationMs == null ? phrase("不可用") : fmtD(tvd.totalDurationMs)}</span>
+            <span className="tvd-column-count" data-testid="tvd-waterfall-duration">{tvd.durationReason === 'BUSINESS_ENVELOPE' ? phrase('业务网络时长') : 'E2E'} {tvd.totalDurationMs == null ? phrase("不可用") : fmtD(tvd.totalDurationMs)}</span>
           </div>
           <div className="tvd-axis" id="tvd-axis">
             {!timeScaleAvailable && <span className="tvd-column-count" data-testid="tvd-time-scale-unavailable">{phrase('无可信时间尺度')}</span>}
@@ -182,7 +182,7 @@ export default function WaterfallView({
             />
           ))}
           {shownCount === 0 && (
-            <div className="tvd-empty" data-testid="tvd-wf-empty">当前筛选无结果，试试放宽条件</div>
+            <div className="tvd-empty" data-testid="tvd-wf-empty">{phrase('当前筛选无结果，试试放宽条件')}</div>
           )}
         </div>
       </div>

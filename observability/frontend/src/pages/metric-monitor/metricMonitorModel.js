@@ -241,6 +241,27 @@ export function metricPresentation(classification) {
   return presentation('数据新鲜', 'fresh', '#1677ff', '#1677ff', '#e6f4ff');
 }
 
+export function hasConfiguredThreshold(entry) {
+  if (!entry) return false;
+  const op = String(entry.thresholdOperator || '').trim().toUpperCase();
+  const targetStatus = String(entry.targetStatus || '').trim().toUpperCase();
+  if (targetStatus && targetStatus !== 'ACTIVE') return false;
+  return Boolean(
+    op
+    && op !== 'NONE'
+    && entry.warningThreshold != null && entry.warningThreshold !== ''
+    && entry.riskThreshold != null && entry.riskThreshold !== '',
+  );
+}
+
+export function thresholdStateLabel(classification, entry) {
+  const state = classification?.thresholdState;
+  if (state === 'OK') return phrase('正常');
+  if (state === 'WARN') return phrase('预警');
+  if (state === 'RISK') return phrase('异常');
+  return hasConfiguredThreshold(entry) ? phrase('未评估') : phrase('未设阈值');
+}
+
 function presentation(label, kind, bar, text, bg) {
   return { label: phrase(label), kind, bar, text, bg };
 }

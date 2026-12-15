@@ -24,13 +24,26 @@ export function metricEvidenceWindow({ from, to, step } = {}) {
   return { from: new Date(start).toISOString(), to: new Date(end).toISOString(), step };
 }
 
+const STEP_BY_RANGE = Object.freeze({
+  '7d': '1h',
+  '30d': '1d',
+  '90d': '1d',
+});
+
+const STEP_BUCKET_MS = Object.freeze({
+  '5m': 5 * 60 * 1000,
+  '1h': 60 * 60 * 1000,
+  '1d': 24 * 60 * 60 * 1000,
+});
+
 export function rangeToQuery(rangeKey, now = new Date()) {
   const duration = STANDARD_METRIC_RANGE_MS[rangeKey];
   const rawTo = now instanceof Date ? new Date(now.getTime()) : new Date(now);
-  // Keep the cache key on a five-minute boundary, but round the end upward so
-  // an event recorded in the still-open bucket is inside the query. Flooring
-  // the end hid every business event until the next boundary.
-  const bucketMs = 5 * 60 * 1000;
+  const step = STEP_BY_RANGE[rangeKey] || '5m';
+  // Keep the cache key on the step boundary, but round the end upward so
+  // an event recorded in the still-open bucket (5m, 1h, or UTC 1d) is inside
+  // the query and 1d windows align to UTC midnight for metric_daily_rollup.
+  const bucketMs = STEP_BUCKET_MS[step];
   const to = new Date(Math.ceil(rawTo.getTime() / bucketMs) * bucketMs);
   if (!Number.isFinite(duration) || Number.isNaN(to.getTime())) {
     throw new Error('Invalid metric monitor range');
@@ -38,6 +51,6 @@ export function rangeToQuery(rangeKey, now = new Date()) {
   return {
     from: new Date(to.getTime() - duration).toISOString(),
     to: to.toISOString(),
-    step: '5m',
+    step,
   };
 }

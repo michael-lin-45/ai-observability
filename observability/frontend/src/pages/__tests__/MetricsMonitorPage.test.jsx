@@ -285,7 +285,7 @@ test('DEMO shows the stale retained sample with its source time and keeps missin
   expect(waiting.querySelector('time')).toBeNull();
 
   const weekly = fetchMetricBatch.mock.calls.at(-1)[0];
-  expect(weekly).toEqual(expect.objectContaining({ step: '5m' }));
+  expect(weekly).toEqual(expect.objectContaining({ step: '1h' }));
   expect(weekly).not.toHaveProperty('displayWindow');
   expect(Date.parse(weekly.to) - Date.parse(weekly.from)).toBe(7 * day);
   expect(Date.parse(weekly.to) - Date.parse(sourceUpdatedAt)).toBeGreaterThan(day);

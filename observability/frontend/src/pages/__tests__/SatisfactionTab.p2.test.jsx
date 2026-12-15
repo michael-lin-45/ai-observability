@@ -56,7 +56,7 @@ vi.mock('../../components/charts/EChart', () => ({
 }));
 
 // eslint-disable-next-line import/first
-import SatisfactionTab, { maskUserId, SHOW_SESSION_RATING } from '../SatisfactionTab';
+import SatisfactionTab, { maskUserId, SHOW_DISLIKE_REASONS, SHOW_SESSION_RATING } from '../SatisfactionTab';
 // eslint-disable-next-line import/first
 import { InsightSnapshotProvider } from '../../context/InsightSnapshotContext';
 // eslint-disable-next-line import/first
@@ -72,6 +72,7 @@ import { SNAP_ID, metricRow, overviewPayload, slicePayload, waitSettled, WAIT } 
  * 不是隐藏前的旧单图。
  */
 const sessionRatingTest = SHOW_SESSION_RATING ? test : test.skip;
+const dislikeReasonTest = (SHOW_SESSION_RATING && SHOW_DISLIKE_REASONS) ? test : test.skip;
 
 /** ① 现场 satisfaction 切片：BUS-001 有值（带 channel/handoff_reason），QLT-021/022/023 全 NO_DATA。 */
 function satisfactionSlice(overrides = {}) {
@@ -108,6 +109,15 @@ function satisfactionSlice(overrides = {}) {
       ...(overrides['QLT-023'] || {}),
     }),
     metricRow({
+      metricId: 'QLT-031',
+      displayName: '已评价回答点赞占比',
+      unit: '1',
+      displayUnit: '%',
+      value: 0,
+      sampleSize: 2,
+      ...(overrides['QLT-031'] || {}),
+    }),
+    metricRow({
       metricId: 'BUS-001',
       displayName: '主动转人工次数',
       unit: '{count}',
@@ -121,9 +131,10 @@ function satisfactionSlice(overrides = {}) {
   return slicePayload('satisfaction', rows, overrides.snapshotId || SNAP_ID);
 }
 
-/** ② 会话评分（真实存在的另一来源）。 */
+/** ① 回答级近 7 天反馈分布与趋势。 */
 const SESSION_OK = {
-  distribution: { satisfied: 3, neutral: 2, unsatisfied: 0 },
+  granularity: 'answer',
+  distribution: { satisfied: 3, unsatisfied: 2 },
   sessionSamples: { rated: 5, unrated: 17, total: 22, ratedRate: 22.7 },
   satisfiedRate: 60.0,
   trend: [
@@ -152,10 +163,10 @@ function lineOption() {
 }
 
 test.each([
-  [{ satisfied: 0, neutral: 0, unsatisfied: 0 }, { rated: 0, unrated: 0, total: 0 }, 1, false],
-  [{ satisfied: 3, unsatisfied: 0 }, { rated: 3, unrated: null, total: null }, 0, true],
+  [{ satisfied: 0, unsatisfied: 0 }, { rated: 0, unrated: 0, total: 0 }, 1, false],
+  [{ satisfied: 3 }, { rated: 3, unrated: null, total: null }, 0, true],
   [{}, undefined, 0, false],
-])('会话评价区分零样本、部分评分和未取到评分 %o', async (distribution, sessionSamples, emptyCount, incomplete) => {
+])('回答反馈区分零样本、部分评分和未取到评分 %o', async (distribution, sessionSamples, emptyCount, incomplete) => {
   setObsDisplayOptions({ showInsightDiagnostics: false });
   renderSatisfaction({ session: { distribution, sessionSamples, trend: [] } });
   await waitFor(() => expect(screen.getByTestId('satisfaction-session-hooks')).toHaveAttribute('data-loading', '0'));
@@ -165,21 +176,18 @@ test.each([
 });
 
 test.each([
-  [300, '99.67%', '0.33%'],
-  [50000, '>99.99%', '<0.01%'],
-])('会话评价区分少量差评和零评价（%i 个已评）', async (rated, satisfied, unsatisfied) => {
+  [300, 1],
+  [50000, 1],
+])('回答反馈只保留分布图，不再渲染与左图重复的点赞/点踩计数条（%i 个已评）', async (rated, unsatisfiedCount) => {
   const { container } = renderSatisfaction({ session: {
     ...SESSION_OK,
-    distribution: { satisfied: rated - 1, neutral: 0, unsatisfied: 1 },
+    distribution: { satisfied: rated - unsatisfiedCount, unsatisfied: unsatisfiedCount },
     sessionSamples: { rated, unrated: 0, total: rated },
   } });
 
-  await screen.findByText(`占已评 ${unsatisfied}`);
-  const [positive, neutral, negative] = container.querySelectorAll('.ix-bars .ix-bar');
-  expect(positive).toHaveTextContent(`占已评 ${satisfied}`);
-  expect(neutral).toHaveTextContent('占已评 0%');
-  expect(neutral.querySelector('.ix-bar__fill')).toHaveStyle({ width: '0%' });
-  expect(parseFloat(negative.querySelector('.ix-bar__fill').style.width)).toBeGreaterThan(0);
+  await screen.findByTestId('insight-rating-distribution');
+  expect(container.querySelector('.ix-bars')).toBeNull();
+  expect(screen.queryByText(/^占已评 /)).not.toBeInTheDocument();
 });
 
 sessionRatingTest.each([false, true])('会话评价覆盖保留零会话和缺失日期（诊断=%s）', async diagnostics => {
@@ -201,10 +209,8 @@ sessionRatingTest.each([false, true])('会话评价覆盖保留零会话和缺�
     expect(coverage.series.map(series => series.data)).toEqual([[0, 0, null, 0], [3, 0, null, 2]]);
   });
   expect(screen.getByTestId('insight-rating-distribution')).toHaveTextContent('0%');
-  expect(screen.getByTestId('insight-rating-distribution')).toHaveAccessibleName('会话评价覆盖 · 已评价 0 / 5');
-  if (!diagnostics) {
-    expect(screen.getByTestId('satisfaction-answer-table').closest('details')).toHaveAttribute('open');
-  }
+  expect(screen.getByTestId('insight-rating-distribution')).toHaveAccessibleName('回答评价覆盖 · 已评价 0 / 5');
+  expect(screen.queryByTestId('satisfaction-answer-table')).not.toBeInTheDocument();
 
   const summary = screen.getByText('每日评价明细', { exact: true });
   expect(summary.closest('details')).not.toHaveAttribute('open');
@@ -222,16 +228,14 @@ sessionRatingTest.each([false, true])('会话评价覆盖保留零会话和缺�
 
 test.each([
   { satisfied: 3 },
-  { satisfied: 3, neutral: 1, unsatisfied: 0 },
+  { satisfied: 3, unsatisfied: 0 },
 ])('评分档缺失或合计对不上已评样本时不展示占比 %o', async distribution => {
   setObsDisplayOptions({ showInsightDiagnostics: false });
   const { container } = renderSatisfaction({ session: { ...SESSION_OK, distribution } });
   expect(await screen.findByText('评分分布数据不完整，暂不计算占比')).toBeInTheDocument();
-  expect(screen.getByTestId('insight-rating-distribution')).toHaveAccessibleName('会话评价覆盖 · 已评价 5 / 22');
-  const counts = container.querySelector('.ix-bars');
-  expect(counts).toHaveTextContent(/满意.*3/);
-  expect(counts).not.toHaveTextContent('占已评');
-  expect(counts.querySelector('.ix-bar__fill')).toBeNull();
+  expect(screen.getByTestId('insight-rating-distribution')).toHaveAccessibleName('回答评价覆盖 · 已评价 5 / 22');
+  expect(container.querySelector('.ix-bars')).toBeNull();
+  expect(screen.queryByText(/^占已评 /)).not.toBeInTheDocument();
 });
 
 function renderSatisfaction({ slice, session = SESSION_OK, permissions } = {}) {
@@ -288,7 +292,7 @@ test('P2-6 回答级反馈只消费 v2 切片，不再走 fetchMetricBatch 的�
 test('同一快照内一次顶栏刷新只重读一次各数据源', async () => {
   renderSatisfaction();
   await waitSettled('satisfaction-tab');
-  await screen.findByText('已评 5 / 未评 17 / 共 22 个会话（已评占比 22.73%）。');
+  await screen.findByText('已评 5 / 未评 17 / 共 22 条回答（已评占比 22.73%）。');
   mocks.fetchInsightSnapshot.mockClear();
   mocks.fetchInsightTab.mockClear();
   mocks.fetchSatisfaction.mockClear();
@@ -301,7 +305,7 @@ test('同一快照内一次顶栏刷新只重读一次各数据源', async () =>
   expect(mocks.fetchInsightTab).toHaveBeenCalledTimes(1);
   expect(mocks.fetchInsightTab).toHaveBeenCalledWith('satisfaction', expect.objectContaining({ snapshotId: SNAP_ID }));
   expect(mocks.fetchSatisfaction).toHaveBeenCalledTimes(1);
-  expect(await screen.findByText('已评 5 / 未评 20 / 共 25 个会话（已评占比 20%）。')).toBeInTheDocument();
+  expect(await screen.findByText('已评 5 / 未评 20 / 共 25 条回答（已评占比 20%）。')).toBeInTheDocument();
 });
 
 test('P2-6 反馈 0 与「当窗无观测点」必须分开说清，不得混成同一件事', async () => {
@@ -309,8 +313,8 @@ test('P2-6 反馈 0 与「当窗无观测点」必须分开说清，不得混成
   await waitSettled('satisfaction-tab');
 
   const notes = screen.getByTestId('satisfaction-zero-notes').textContent;
-  // QLT-021 有值 0 ⇒ 「确实一条都没有」
-  expect(notes).toContain('QLT-021');
+  // QLT-031 有值 0 ⇒ 「确实一条都没有」
+  expect(notes).toContain('QLT-031');
   expect(notes).toContain('确实一条都没有');
   // QLT-023 无观测点 ⇒ 既不是 0 也不是有反馈
   expect(notes).toContain('QLT-023');
@@ -321,7 +325,7 @@ test('P2-6 有值 0 的卡片 data-has-value 为 1（0 是合法观测，不是�
   renderSatisfaction();
   await waitSettled('satisfaction-tab');
 
-  const card = screen.getByTestId('satisfaction-kpi-QLT-021');
+  const card = screen.getByTestId('satisfaction-kpi-QLT-031');
   expect(card.getAttribute('data-has-value')).toBe('1');
   expect(card.textContent).toContain('0');
 });
@@ -391,7 +395,7 @@ test('P2-6 后端未返回 sessionSamples 时必须说「口径未返回」，�
   expect(screen.getByTestId('satisfaction-session-hooks').getAttribute('data-has-samples')).toBe('0');
 });
 
-sessionRatingTest('P2-6 差评原因读 unsatisfiedReasons（AIINS-P0-06 回归），饼图拿到真实原因与计数', async () => {
+dislikeReasonTest('P2-6 差评原因读 unsatisfiedReasons（AIINS-P0-06 回归），饼图拿到真实原因与计数', async () => {
   renderSatisfaction();
   await waitSettled('satisfaction-tab');
 
@@ -411,7 +415,7 @@ sessionRatingTest('P2-6 差评原因读 unsatisfiedReasons（AIINS-P0-06 回归�
   expect(second.getByText('46.67%')).toBeVisible();
 });
 
-sessionRatingTest('差评原因突出最常见的四类，并可展开低频原因查看原始计数与占比', async () => {
+dislikeReasonTest('差评原因突出最常见的四类，并可展开低频原因查看原始计数与占比', async () => {
   const unsatisfiedReasons = [
     { reason: '等待过久', count: 1 },
     { reason: '内容偏离问题', count: 2 },
@@ -490,12 +494,12 @@ sessionRatingTest('满意率趋势提示和可展开明细按日期保留已评�
     return line.tooltip.formatter(points);
   });
   expect(help).toEqual([
-    '2026-09-11\n已评价 1 / 100\n满意率 100%',
-    '2026-09-12\n已评价 10 / 10\n满意率 0%',
-    '2026-09-13\n已评价 0 / 10\n满意率 —',
-    '2026-09-14\n满意率 60%',
-    '2026-09-15\n已评价 2,500 / 2,500\n满意率 0.04%',
-    '2026-09-16\n已评价 50,000 / 50,000\n满意率 <0.01%',
+    '2026-09-11\n已评价 1 / 100\n点赞率 100%',
+    '2026-09-12\n已评价 10 / 10\n点赞率 0%',
+    '2026-09-13\n已评价 0 / 10\n点赞率 —',
+    '2026-09-14\n点赞率 60%',
+    '2026-09-15\n已评价 2,500 / 2,500\n点赞率 0.04%',
+    '2026-09-16\n已评价 50,000 / 50,000\n点赞率 <0.01%',
   ]);
 
   const summary = screen.getByText('每日评价明细', { exact: true });
@@ -514,12 +518,12 @@ sessionRatingTest('满意率趋势提示和可展开明细按日期保留已评�
   ]);
 });
 
-test('P2-6 会话两区窗口必须分别标注：受治理区同窗，会话区固定 7 天', async () => {
+test('P2-6 两区窗口必须分别标注：当窗受治理指标同窗，趋势区固定近 7 天', async () => {
   renderSatisfaction();
   await waitSettled('satisfaction-tab');
 
   expect(screen.getByText(/回答级反馈（受治理指标 · 与页头同窗）/)).toBeInTheDocument();
-  expect(screen.getByText(/固定近 7 天，不随顶栏周期/)).toBeInTheDocument();
+  expect(screen.getByText('回答级 · 近 7 天')).toBeInTheDocument();
   expect(
     screen.getByText(/两处的比率不得互相代入/)
   ).toBeInTheDocument();
@@ -586,14 +590,14 @@ sessionRatingTest('会话评价取数失败时隐藏空样本提示，重试只�
   await waitSettled('satisfaction-tab');
 
   const warning = await screen.findByTestId('satisfaction-session-error');
-  expect(warning).toHaveTextContent('会话评价暂时无法加载');
+  expect(warning).toHaveTextContent('回答反馈暂时无法加载');
   expect(screen.queryByTestId('satisfaction-session-samples')).not.toBeInTheDocument();
   expect(screen.queryByText('暂无已评样本')).not.toBeInTheDocument();
   expect(screen.queryByTestId('satisfaction-low-sessions')).not.toBeInTheDocument();
-  expect(screen.getByTestId('satisfaction-answer-table').getAttribute('data-row-count')).toBe('4');
+  expect(screen.getByTestId('satisfaction-kpis').querySelectorAll('[data-testid^="satisfaction-kpi-"]')).toHaveLength(3);
   const overviewCalls = mocks.fetchInsightSnapshot.mock.calls.length;
   const sliceCalls = mocks.fetchInsightTab.mock.calls.length;
-  fireEvent.click(within(warning).getByRole('button', { name: '重试加载会话评价' }));
+  fireEvent.click(within(warning).getByRole('button', { name: '重试加载回答反馈' }));
   expect(await screen.findByTestId('insight-rating-distribution')).toBeInTheDocument();
   expect(screen.queryByTestId('satisfaction-session-error')).not.toBeInTheDocument();
   expect(mocks.fetchSatisfaction).toHaveBeenCalledTimes(2);
@@ -646,7 +650,7 @@ test('P2-6 加载中不显示任何 0 或结论；LOADING 与 NO_DATA 分开', a
   await waitFor(() => {
     expect(screen.getByTestId('satisfaction-tab').getAttribute('data-loading')).toBe('1');
   }, WAIT);
-  expect(screen.getByTestId('satisfaction-kpi-QLT-021').textContent).toContain('—');
+  expect(screen.getByTestId('satisfaction-kpi-QLT-031').textContent).toContain('—');
   expect(screen.getByTestId('satisfaction-session-hooks').getAttribute('data-loading')).toBe('1');
   expect(screen.getByTestId('satisfaction-session-samples').textContent).toContain('加载中');
   expect(screen.getByTestId('satisfaction-verdict').textContent).toContain('尚未取到');

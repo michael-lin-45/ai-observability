@@ -5,6 +5,7 @@ import { ReasonLines } from './insightPresentation';
 import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import { useI18n } from '../i18n/I18nProvider';
 import { phrase } from '../i18n/phrases';
+import { metricDisplayName, metricUnitLabel } from '../i18n/metricPresentation';
 
 /**
  * InsightSliceKpiCard — 受治理切片上的 KPI 卡（P2-3 从 `AgentPerfTab.PerfKpiCard` 抽出）。
@@ -52,14 +53,14 @@ export function InsightSliceKpiCard({ testIdPrefix, spec, row, loading, valueNot
   const hasRow = !!row;
   const hasValue = !!row?.hasValue;
   const valueText = !loading && hasValue ? row.valueText : '—';
-  const displayUnit = row?.displayUnit;
+  const displayUnit = row?.displayUnit ? metricUnitLabel(row.displayUnit.trim()) : '';
   const unitSuffix = displayUnit && valueText?.length > displayUnit.length && valueText.endsWith(displayUnit)
     ? displayUnit : '';
   const stateText = !hasRow ? phrase('目录未纳入') : phrase(row.stateText);
   const dimmed = !hasValue;
   const pointAge = pointAgeTextOf(row);
   const accent = BG_ACCENT[spec.bg];
-  const specLabel = phrase(spec.label);
+  const specLabel = phrase(metricDisplayName({ metricId: spec.metricId, displayName: spec.label }));
   const specKindLabel = phrase(spec.kindLabel);
 
   return (
@@ -98,7 +99,7 @@ export function InsightSliceKpiCard({ testIdPrefix, spec, row, loading, valueNot
         </>
       ) : !loading && (
         <div className="ix-kpi__state">
-          {!hasValue ? phrase('暂无数据') : stateText === phrase('有值')
+          {!hasValue ? phrase('暂无数据') : (stateText === phrase('有值') || row?.queryStatus === 'STALE')
             ? [row.partial || row.sliceCount > 1 ? phrase('部分来源') : null,
               row.sampleLabel ? phrase('已评价 {0} / {1}', row.sampleLabel) : null].filter(Boolean).join(' · ')
             : stateText}

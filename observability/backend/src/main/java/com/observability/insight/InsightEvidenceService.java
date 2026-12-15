@@ -76,9 +76,12 @@ public class InsightEvidenceService {
                     descriptor.canonicalMetricId(), from, to,
                     MetricDataStatus.UNAVAILABLE, "metric-query");
         }
-        List<MetricPoint> latest = MetricPointStatistics.latestPoints(result.points());
-        Double value = MetricPointStatistics.select(latest, statistic);
-        long samples = MetricPointStatistics.sampleSize(latest);
+        boolean windowAgg = statistic == Statistic.WINDOW_SUM
+                || statistic == Statistic.WINDOW_MAX
+                || statistic == Statistic.WINDOW_RATE;
+        List<MetricPoint> targetPoints = windowAgg ? result.points() : MetricPointStatistics.latestPoints(result.points());
+        Double value = MetricPointStatistics.select(targetPoints, statistic);
+        long samples = MetricPointStatistics.sampleSize(targetPoints);
         InsightEvidence evidence = new InsightEvidence(
                 List.of(descriptor.canonicalMetricId()), samples, from, to,
                 result.status(), result.source(), result.sourceUpdatedAt(), Map.of(), Map.of());
@@ -101,6 +104,12 @@ public class InsightEvidenceService {
         SUM,
         P50,
         P95,
-        P99
+        P99,
+        /** 所选时段内同切片累计（用于请求量、执行次数等计数器）。 */
+        WINDOW_SUM,
+        /** 所选时段内同切片峰值（用于运行并发数等实时 Gauge）。 */
+        WINDOW_MAX,
+        /** 所选时段内同切片加权平均比率（用于报错率等比率指标，避免仅看最后 5m 桶掩盖时段内异常）。 */
+        WINDOW_RATE
     }
 }

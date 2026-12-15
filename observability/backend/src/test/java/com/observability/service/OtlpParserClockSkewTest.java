@@ -84,6 +84,30 @@ class OtlpParserClockSkewTest {
         assertThat(ledger.pendingCount("test-system", "child", "CLOCK_SKEW_OUT_OF_ORDER")).isEqualTo(1);
     }
 
+    @Test
+    void childWithinSmallParentToleranceIsNotFlaggedAsClockSkew() throws Exception {
+        SpanRepository spans = mock(SpanRepository.class);
+        MetricRejectionLedger ledger = MetricRejectionLedger.memoryOnly();
+        ArgumentCaptor<com.observability.model.SpanEntity> saved =
+                ArgumentCaptor.forClass(com.observability.model.SpanEntity.class);
+        prepareRepository(spans, saved);
+        OtlpTracePayload payload = payload("""
+                {"traceId":"jitter-trace","spanId":"parent","name":"parent","startTimeUnixNano":"1000000000","endTimeUnixNano":"2000000000"},
+                {"traceId":"jitter-trace","spanId":"child","parentSpanId":"parent","name":"child","startTimeUnixNano":"990000000","endTimeUnixNano":"2015000000"}
+                """);
+
+        assertThat(parser(spans, ledger).parseTraces(payload)).isEqualTo(2);
+
+        verify(spans, times(2)).save(saved.capture());
+        com.observability.model.SpanEntity parent = saved.getAllValues().stream()
+                .filter(span -> "parent".equals(span.getSpanId())).findFirst().orElseThrow();
+        com.observability.model.SpanEntity child = saved.getAllValues().stream()
+                .filter(span -> "child".equals(span.getSpanId())).findFirst().orElseThrow();
+        assertThat(parent.getClockSkewReason()).isNull();
+        assertThat(child.getClockSkewReason()).isNull();
+        assertThat(ledger.pendingCount("test-system", "child", "CLOCK_SKEW_OUT_OF_ORDER")).isZero();
+    }
+
     private static void prepareRepository(
             SpanRepository repository,
             ArgumentCaptor<com.observability.model.SpanEntity> saved) {

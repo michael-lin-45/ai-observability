@@ -170,8 +170,28 @@ test('narrow English DEMO toolbar keeps the full 24-hour label in the menu and a
   expect(selectedRange().querySelector('.app-topbar-time-label-compact')).not.toBeInTheDocument();
 });
 
-test('topbar time selector defaults to the 24h range', () => {
-  renderLogsLayout();
+test('topbar time selector defaults to the 24h range on metric/insight pages and hides on query/admin pages', () => {
+  const { container, unmount } = render(
+    <MemoryRouter initialEntries={['/dashboard']}>
+      <AppProvider>
+        <AppLayout />
+      </AppProvider>
+    </MemoryRouter>,
+  );
+  expect(container.querySelector('.app-topbar-time')).toBeInTheDocument();
   expect(screen.getByText('最近24小时')).toBeInTheDocument();
   expect(screen.queryByText('最近6小时')).not.toBeInTheDocument();
+  unmount();
+
+  for (const route of ['/session', '/trace', '/logs', '/settings']) {
+    const view = render(
+      <MemoryRouter initialEntries={[route]}>
+        <AppProvider>
+          <AppLayout />
+        </AppProvider>
+      </MemoryRouter>,
+    );
+    expect(view.container.querySelector('.app-topbar-time')).not.toBeInTheDocument();
+    view.unmount();
+  }
 });

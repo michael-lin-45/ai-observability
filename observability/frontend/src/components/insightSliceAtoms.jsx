@@ -1,4 +1,5 @@
 import React from 'react';
+import { phrase } from '../i18n/phrases';
 
 /**
  * insightSliceAtoms — 消费 v2 单 Tab 切片的页面共用原子件（P2-3 按设计 §6 抽取）。
@@ -18,10 +19,10 @@ import React from 'react';
  */
 export function ageTextOf(seconds) {
   if (seconds == null || !isFinite(seconds) || seconds < 0) return null;
-  if (seconds < 60) return `${Math.round(seconds)} 秒前`;
-  if (seconds < 3600) return `${Math.round(seconds / 60)} 分钟前`;
-  if (seconds < 86400) return `${(seconds / 3600).toFixed(1)} 小时前`;
-  return `${(seconds / 86400).toFixed(1)} 天前`;
+  if (seconds < 60) return phrase('{0} 秒前', [Math.round(seconds)]);
+  if (seconds < 3600) return phrase('{0} 分钟前', [Math.round(seconds / 60)]);
+  if (seconds < 86400) return phrase('{0} 小时前', [(seconds / 3600).toFixed(1)]);
+  return phrase('{0} 天前', [(seconds / 86400).toFixed(1)]);
 }
 
 /**
@@ -66,7 +67,7 @@ export function StateTag({ text }) {
         border: `1px solid ${tone.border}`,
       }}
     >
-      {text}
+      {phrase(text)}
     </span>
   );
 }
@@ -95,7 +96,7 @@ export function PointAgeCell({ row }) {
       data-point-age="unknown"
       style={{ fontSize: 11, color: row?.hasValue ? '#ad4e00' : 'rgba(0,0,0,.45)' }}
     >
-      时刻未知
+      {phrase('时刻未知')}
     </span>
   );
 }

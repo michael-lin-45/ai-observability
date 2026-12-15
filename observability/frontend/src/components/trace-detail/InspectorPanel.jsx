@@ -798,7 +798,7 @@ const PROCESS_REASON_LABELS = {
 };
 
 function processReasonLabel(code) {
-  return PROCESS_REASON_LABELS[code] || code;
+  return phrase(PROCESS_REASON_LABELS[code] || code);
 }
 
 function processTimeLabel(value) {

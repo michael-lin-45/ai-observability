@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../../hooks/useInsightPerformance', () => ({ default: (...args) => mocks.performance(...args) }));
+vi.mock('../../components/charts/EChart', () => ({ default: () => <div data-testid="echart-stub" /> }));
 
 vi.mock('../../api/client', async (importOriginal) => {
   const actual = await importOriginal();

@@ -248,7 +248,7 @@ function AgentPerfTab({ active = true, selectedDimension, selectedModelFilter, o
           {/* ── ② KPI（逐项标量纲，不拼同一分母） ── */}
           {displayedKpis.length > 0 && <section aria-label={phrase('全链路运行概览')}>
             <h3 className="ix-perf-overview-title">{phrase('全链路运行概览')}</h3>
-            <div data-testid="perf-kpis" className="ix-kpis ix-kpis--compact">
+            <div data-testid="perf-kpis" className="ix-kpis ix-kpis--compact ix-kpis--3col">
             {displayedKpis.map((kpi) => (
               <InsightSliceKpiCard
                 key={kpi.metricId}
@@ -396,12 +396,14 @@ function DimensionTab({ testId, active, onClick, label }) {
 
 /* ───────────────────────────── 表格与工具 ───────────────────────────── */
 
-/** §5.1 指定的 Agent 总体 KPI。`kindLabel` 是量纲标签，不是分类摆件。 */
+/** 全链路运行概览 KPI（2 排 × 3 列：上排流量与负载，下排耗时与稳定性）。`kindLabel` 是量纲标签，不是分类摆件。 */
 const KPI_SPECS = [
+  { metricId: 'REL-016', label: '服务入口请求', kindLabel: '计数', bg: '#f0f5ff' },
   { metricId: 'AGT-001', label: 'Agent 执行次数', kindLabel: '计数', bg: '#f0f5ff' },
+  { metricId: 'RUN-017', label: 'Agent 运行并发峰值', kindLabel: '并发', bg: '#fff7e6' },
   { metricId: 'RUN-002', label: '单轮交互全链路平均耗时', kindLabel: '时延', bg: '#f6ffed' },
-  { metricId: 'RUN-017', label: 'Agent 运行并发数', kindLabel: '并发', bg: '#fff7e6' },
   { metricId: 'REL-005', label: '服务异常报错率', kindLabel: '错误率', bg: '#fff2f0' },
+  { metricId: 'REL-018', label: '模型异常报错率', kindLabel: '错误率', bg: '#fff7e6' },
 ];
 
 function metricOf(metrics, metricId) {

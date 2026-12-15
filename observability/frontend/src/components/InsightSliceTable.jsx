@@ -5,6 +5,7 @@ import { Mono, StateTag, PointAgeCell } from './insightSliceAtoms';
 import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import { useI18n } from '../i18n/I18nProvider';
 import { localizeColumns, phrase } from '../i18n/phrases';
+import { metricDisplayName } from '../i18n/metricPresentation';
 
 /**
  * InsightSliceTable — 受治理切片明细表的共用列与容器（P2-3 抽取）。
@@ -26,7 +27,7 @@ export const SLICE_COMMON_COLUMNS = [
     key: 'metric',
     render: (_, row) => (
       <span style={{ fontSize: 12 }}>
-        <span style={{ fontWeight: 600 }}>{row.displayName}</span>
+        <span style={{ fontWeight: 600 }}>{phrase(metricDisplayName(row))}</span>
         <span style={{ marginLeft: 6, color: 'rgba(0,0,0,.45)' }}>{row.metricId}</span>
       </span>
     ),
@@ -107,7 +108,7 @@ export function insightTableColumns(columns, diagnostics) {
   return columns.filter(({ key }) => !technical.has(key)).map((column) => {
     if (column.key === 'metric') return {
       ...column,
-      render: (_, row) => <span className="ix-table-metric">{row.displayName}</span>,
+      render: (_, row) => <span className="ix-table-metric">{phrase(metricDisplayName(row))}</span>,
     };
     if (column.key === 'value') return {
       ...column, width: 164,

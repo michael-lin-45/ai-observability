@@ -34,6 +34,8 @@ public class SatisfactionService {
     private final AnswerPresentedRepository answerPresentedRepository;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.observability.ingest.SystemDirectory systemDirectory;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SettingsService settingsService;
 
     public SatisfactionService(SessionRepository sessionRepository,
                                AnswerFeedbackRepository answerFeedbackRepository,
@@ -41,6 +43,15 @@ public class SatisfactionService {
         this.sessionRepository = sessionRepository;
         this.answerFeedbackRepository = answerFeedbackRepository;
         this.answerPresentedRepository = answerPresentedRepository;
+    }
+
+    /** Visible for unit tests verifying redaction toggle behavior. */
+    void setSettingsService(SettingsService settingsService) {
+        this.settingsService = settingsService;
+    }
+
+    private boolean isRedactUserData() {
+        return settingsService != null && settingsService.isRedactUserData();
     }
 
     /**
@@ -72,7 +83,13 @@ public class SatisfactionService {
         List<Session> sessions = scope==null ? sessionRepository.findByTimeRange(from,to,PageRequest.of(0,Integer.MAX_VALUE)).getContent()
                 : sessionRepository.findScopedByTimeRange(scope.readableSystemKeys(),from,to);
 
-        // 满意度分布
+        // 方案 A（2026-12-15）：生产路径统一按手机银行终端用户的回答级点赞/点踩（answer_presented + answer_feedback）聚合；
+        // 仅当未注入回答级仓储（如历史单测仅 mock SessionRepository）时回退旧会话级评分路径。
+        if (answerPresentedRepository != null && answerFeedbackRepository != null) {
+            return buildAnswerLevelSatisfaction(from, to, scope, canReplay, sessions);
+        }
+
+        // 满意度分布（仅历史单测回退）
         long satisfied = 0, neutral = 0, unsatisfied = 0, unrated = 0;
         for (Session s : sessions) {
             String rating = s.getSatisfactionRating();
@@ -318,7 +335,7 @@ public class SatisfactionService {
         for (Session s : sessions) {
             if ("unsatisfied".equals(s.getSatisfactionRating())) {
                 totalUnsatisfied++;
-                reasonCounts.merge(hasRecordedReason(s) ? REASON_RECORDED : REASON_UNSPECIFIED, 1L, Long::sum);
+                reasonCounts.merge(displayReason(s.getSatisfactionReason()), 1L, Long::sum);
             }
         }
 
@@ -355,7 +372,7 @@ public class SatisfactionService {
                     item.put("userId", IngestMaskingPolicy.stableUserToken("satisfaction:" + userId));
                 }
                 item.put("rating", s.getSatisfactionRating());
-                item.put("reason", hasRecordedReason(s) ? REASON_RECORDED : null);
+                item.put("reason", displayReasonOrNull(s.getSatisfactionReason()));
                 // Intent flow is not a governed public domain category.
                 item.put("domain", s.getSystemKey());
                 item.put("durationSeconds", s.getDurationSeconds());
@@ -367,6 +384,201 @@ public class SatisfactionService {
         }
 
         return result;
+    }
+
+    private record AnswerSample(String sessionId, String answerId, Instant at, AnswerFeedback feedback) {}
+
+    private Map<String, Object> buildAnswerLevelSatisfaction(
+            Instant from, Instant to, SystemQueryScope scope, boolean canReplay, List<Session> sessions) {
+        Map<String, Session> sessionById = new LinkedHashMap<>();
+        if (sessions != null) {
+            for (Session s : sessions) {
+                if (s != null && s.getSessionId() != null) {
+                    sessionById.putIfAbsent(s.getSessionId(), s);
+                }
+            }
+        }
+
+        List<AnswerPresented> rawPresented = answerPresentedRepository.findAllByPresentedAtBetween(from, to);
+        Map<String, AnswerPresented> presentedByAnswerId = new LinkedHashMap<>();
+        if (rawPresented != null) {
+            for (AnswerPresented ap : rawPresented) {
+                if (ap == null || ap.getAnswerId() == null || ap.getSessionId() == null) continue;
+                if (!sessionById.containsKey(ap.getSessionId())) continue;
+                if (!"COMPLETED".equalsIgnoreCase(ap.getAnswerStatus())) continue;
+                presentedByAnswerId.putIfAbsent(ap.getAnswerId(), ap);
+            }
+        }
+
+        List<AnswerFeedback> rawFeedback = answerFeedbackRepository.findAllByCreatedAtBetween(from, to);
+        Map<String, AnswerFeedback> feedbackByAnswerId = new LinkedHashMap<>();
+        if (rawFeedback != null) {
+            for (AnswerFeedback fb : rawFeedback) {
+                if (fb == null || fb.getAnswerId() == null || fb.getSessionId() == null) continue;
+                if (!sessionById.containsKey(fb.getSessionId())) continue;
+                AnswerFeedback existing = feedbackByAnswerId.get(fb.getAnswerId());
+                if (existing == null || (fb.getUpdatedAt() != null
+                        && (existing.getUpdatedAt() == null || fb.getUpdatedAt().isAfter(existing.getUpdatedAt())))) {
+                    feedbackByAnswerId.put(fb.getAnswerId(), fb);
+                }
+            }
+        }
+
+        List<AnswerSample> samplesList = new ArrayList<>();
+        for (Map.Entry<String, AnswerPresented> entry : presentedByAnswerId.entrySet()) {
+            AnswerPresented ap = entry.getValue();
+            samplesList.add(new AnswerSample(ap.getSessionId(), entry.getKey(), ap.getPresentedAt(),
+                    feedbackByAnswerId.get(entry.getKey())));
+        }
+        for (Map.Entry<String, AnswerFeedback> entry : feedbackByAnswerId.entrySet()) {
+            if (!presentedByAnswerId.containsKey(entry.getKey())) {
+                AnswerFeedback fb = entry.getValue();
+                samplesList.add(new AnswerSample(fb.getSessionId(), entry.getKey(),
+                        fb.getCreatedAt() != null ? fb.getCreatedAt() : fb.getUpdatedAt(), fb));
+            }
+        }
+
+        long satisfied = 0, unsatisfied = 0, unrated = 0;
+        for (AnswerSample sample : samplesList) {
+            String rating = sample.feedback() == null ? null : sample.feedback().getRating();
+            if ("satisfied".equalsIgnoreCase(rating)) satisfied++;
+            else if ("unsatisfied".equalsIgnoreCase(rating)) unsatisfied++;
+            else unrated++;
+        }
+
+        long rated = satisfied + unsatisfied;
+        long total = samplesList.size();
+        double satisfiedRate = rated > 0 ? satisfied * 100.0 / rated : 0.0;
+
+        Map<String, Long> distribution = new LinkedHashMap<>();
+        distribution.put("satisfied", satisfied);
+        distribution.put("neutral", 0L);
+        distribution.put("unsatisfied", unsatisfied);
+
+        Map<String, Object> sessionSamples = new LinkedHashMap<>();
+        sessionSamples.put("rated", rated);
+        sessionSamples.put("unrated", unrated);
+        sessionSamples.put("total", total);
+        sessionSamples.put("ratedRate", total == 0 ? null : Math.round(rated * 1000.0 / total) / 10.0);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("granularity", "answer");
+        result.put("distribution", distribution);
+        result.put("sessionSamples", sessionSamples);
+        result.put("satisfiedRate", Math.round(satisfiedRate * 10.0) / 10.0);
+        if (scope != null) {
+            if (rated == 0) result.put("satisfiedRate", null);
+            result.put("sourceStatus", total == 0 ? "NO_DATA" : "FRESH");
+        }
+        result.put("trend", buildAnswerTrend(from, to, samplesList));
+        result.put("unsatisfiedReasons", buildAnswerUnsatisfiedReasons(feedbackByAnswerId.values()));
+        result.put("lowScoreSessions", buildAnswerLowScoreSessions(feedbackByAnswerId.values(), sessionById, canReplay));
+        return result;
+    }
+
+    private List<Map<String, Object>> buildAnswerTrend(Instant from, Instant to, List<AnswerSample> samples) {
+        List<Map<String, Object>> trend = new ArrayList<>();
+        ZoneId beijing = ZoneId.of("Asia/Shanghai");
+        LocalDate startDate = from.atZone(beijing).toLocalDate();
+        LocalDate endDate = to.atZone(beijing).toLocalDate();
+
+        for (LocalDate date = startDate; !date.isAfter(endDate); date = date.plusDays(1)) {
+            Instant dayStart = date.atStartOfDay(beijing).toInstant();
+            Instant dayEnd = date.plusDays(1).atStartOfDay(beijing).toInstant();
+
+            long dayTotal = 0, dayRated = 0, daySat = 0;
+            for (AnswerSample sample : samples) {
+                Instant at = sample.at();
+                if (at != null && !at.isBefore(dayStart) && at.isBefore(dayEnd)) {
+                    dayTotal++;
+                    String r = sample.feedback() == null ? null : sample.feedback().getRating();
+                    if ("satisfied".equalsIgnoreCase(r) || "unsatisfied".equalsIgnoreCase(r)) {
+                        dayRated++;
+                        if ("satisfied".equalsIgnoreCase(r)) daySat++;
+                    }
+                }
+            }
+
+            Map<String, Object> day = new LinkedHashMap<>();
+            day.put("date", date.toString());
+            day.put("satisfiedRate", dayRated > 0 ? daySat * 100.0 / dayRated : null);
+            day.put("rated", dayRated);
+            day.put("unrated", dayTotal - dayRated);
+            day.put("total", dayTotal);
+            day.put("sourceStatus", dayRated == 0 ? "NO_DATA" : "FRESH");
+            trend.add(day);
+        }
+        return trend;
+    }
+
+    private List<Map<String, Object>> buildAnswerUnsatisfiedReasons(Collection<AnswerFeedback> feedbacks) {
+        Map<String, Long> reasonCounts = new LinkedHashMap<>();
+        long totalUnsatisfied = 0;
+
+        for (AnswerFeedback fb : feedbacks) {
+            if ("unsatisfied".equalsIgnoreCase(fb.getRating())) {
+                totalUnsatisfied++;
+                reasonCounts.merge(displayReason(fb.getReason()), 1L, Long::sum);
+            }
+        }
+
+        List<Map<String, Object>> reasons = new ArrayList<>();
+        for (var entry : reasonCounts.entrySet()) {
+            long count = entry.getValue();
+            double pct = totalUnsatisfied > 0 ? Math.round(count * 1000.0 / totalUnsatisfied) / 10.0 : 0.0;
+            reasons.add(Map.of("reason", entry.getKey(), "count", count, "percentage", pct));
+        }
+
+        if (reasons.isEmpty()) {
+            reasons.add(Map.of("reason", "暂无数据", "count", 0L, "percentage", 0.0));
+        }
+        return reasons;
+    }
+
+    private List<Map<String, Object>> buildAnswerLowScoreSessions(
+            Collection<AnswerFeedback> feedbacks, Map<String, Session> sessionById, boolean canReplay) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        Set<String> seenSessions = new LinkedHashSet<>();
+
+        for (AnswerFeedback fb : feedbacks) {
+            if (!"unsatisfied".equalsIgnoreCase(fb.getRating())) continue;
+            if (!seenSessions.add(fb.getSessionId())) continue;
+            Session s = sessionById.get(fb.getSessionId());
+            if (s == null) continue;
+
+            Map<String, Object> item = new LinkedHashMap<>();
+            if (canReplay && s.getProducer() != null && !s.getProducer().isBlank()) {
+                item.put("sessionId", s.getSessionId());
+                item.put("producer", s.getProducer());
+            }
+            item.put("systemKey", s.getSystemKey());
+            String userId = s.getUserId();
+            if (userId != null && !userId.isBlank()) {
+                item.put("userId", IngestMaskingPolicy.stableUserToken("satisfaction:" + userId));
+            }
+            item.put("rating", "unsatisfied");
+            item.put("reason", displayReasonOrNull(fb.getReason()));
+            item.put("domain", s.getSystemKey());
+            item.put("durationSeconds", s.getDurationSeconds());
+            item.put("duration", formatDurationSeconds(s.getDurationSeconds()));
+            result.add(item);
+            if (result.size() >= 20) break;
+        }
+        return result;
+    }
+
+    private String displayReason(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return REASON_UNSPECIFIED;
+        }
+        return isRedactUserData() ? REASON_RECORDED : raw.trim();
+    }
+
+    private String displayReasonOrNull(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        return isRedactUserData() ? REASON_RECORDED : raw.trim();
     }
 
     private static boolean hasRecordedReason(Session session) {

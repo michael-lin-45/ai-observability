@@ -76,6 +76,7 @@ final class InsightPurchaseFunnel {
         }
 
         Map<RoundKey, Round> rounds = new LinkedHashMap<>();
+        Map<SessionKey, Round> latestRoundBySession = new LinkedHashMap<>();
         var ordered = candidates.stream()
                 .sorted(Comparator.comparing((StageEvent item) -> item.event().getCreatedAt())
                         .thenComparingInt(StageEvent::stage))
@@ -85,18 +86,23 @@ final class InsightPurchaseFunnel {
             SessionKey session = new SessionKey(
                     trim(event.getSystemKey()), normalize(event.getProducer()), trim(event.getSessionId()));
             RoundKey key = roundKey(event, session, turnScopedSessions);
-            if (key == null) {
-                // A turn-scoped session must never be split by a mixed searchId key.
-                continue;
-            }
-            Round round = rounds.get(key);
             if (item.stage() == 1) {
+                if (key == null) continue;
+                Round round = rounds.get(key);
                 if (round == null) {
-                    rounds.put(key, new Round(event.getCreatedAt()));
+                    round = new Round(event.getCreatedAt());
+                    rounds.put(key, round);
                 } else if (event.getCreatedAt().isBefore(round.impressedAt)) {
                     round.impressedAt = event.getCreatedAt();
                 }
+                latestRoundBySession.put(session, round);
                 continue;
+            }
+            Round round = key == null ? null : rounds.get(key);
+            if (round == null && item.stage() == 3) {
+                // Multi-turn confirmation fallback: attach completion (stage 3) to the latest
+                // impressed round in the same session within the 24h order window.
+                round = latestRoundBySession.get(session);
             }
             if (round == null) {
                 // Orphan click/start/completion: no product exposure in this window, never counted.

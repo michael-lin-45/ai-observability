@@ -102,7 +102,7 @@ public final class RecordingRuleDerivedQuery {
             return MetricQueryResult.noData(target, sourceName(requests, requests));
         }
 
-        Map<Instant, Double> requestCounts = new LinkedHashMap<>();
+        java.util.NavigableMap<Instant, Double> requestCounts = new java.util.TreeMap<>();
         for (MetricPoint point : requests.points()) {
             if (point.timestamp() == null) {
                 continue;
@@ -119,15 +119,10 @@ public final class RecordingRuleDerivedQuery {
         for (Instant evaluationTime : evaluationTimes(target.from(), target.to(), outputWindow)) {
             Double peakCount = null;
             Instant windowStart = evaluationTime.minus(outputWindow);
-            for (Map.Entry<Instant, Double> entry : requestCounts.entrySet()) {
-                Instant sampleTime = entry.getKey();
-                // A minute point is labelled by its end time; the left boundary belongs to the prior window.
-                if (sampleTime.isAfter(evaluationTime) || !sampleTime.isAfter(windowStart)) {
-                    continue;
-                }
+            for (Double count : requestCounts.subMap(windowStart, false, evaluationTime, true).values()) {
                 peakCount = peakCount == null
-                        ? entry.getValue()
-                        : Math.max(peakCount, entry.getValue());
+                        ? count
+                        : Math.max(peakCount, count);
             }
             if (finite(peakCount)) {
                 peaks.add(new MetricPoint(

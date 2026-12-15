@@ -78,3 +78,22 @@ test('AI 洞察关闭时隐藏全部下钻入口，诊断数据本身仍展示',
   expect(screen.getByText('2 项超阈值，最紧急在 系统健康')).toBeTruthy();
   expect(screen.getByText('服务异常报错率')).toBeTruthy();
 });
+
+test('低于阈值告警显示「低 X%」且对小于 1% 的偏离保留两位小数不四舍五入为 0%', () => {
+  const lowBreach = {
+    ...BREACH_INSIGHT,
+    rows: [
+      {
+        metricId: 'AGT-002', expr: 'AGT-002', label: 'Agent 执行成功率', status: 'RISK',
+        valueText: '94.59%', thresholdText: '95%', comparator: '<', deviationPct: 0.4316,
+      },
+      {
+        metricId: 'QLT-027', expr: 'QLT-027', label: '兜底拒答触发率', status: 'WARN',
+        valueText: '6.13%', thresholdText: '6%', comparator: '>', deviationPct: 2.167,
+      },
+    ],
+  };
+  render(<DiagnosisInsightStrip insight={lowBreach} />);
+  expect(screen.getByText('低 0.43%')).toBeTruthy();
+  expect(screen.getByText('超 2%')).toBeTruthy();
+});

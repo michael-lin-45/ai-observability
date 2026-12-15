@@ -15,6 +15,8 @@ import { metricEvidenceWindow } from '../pages/metric-monitor/metricMonitorModel
 import { useAuth } from '../security/AuthContext';
 import { currentBasename } from '../security/permissionModel';
 import { phrase } from '../i18n/phrases';
+import { getActiveLocale } from '../i18n/locale';
+import { metricDisplayName } from '../i18n/metricPresentation';
 
 /**
  * InsightGovernedFindings — 受治理判定区（设计 39 §4.2 / §5「智能诊断」首期显示，P2-1）。
@@ -168,10 +170,14 @@ export function InsightGovernedFindings() {
             </div>
           ) : (
             <div data-testid="governed-current-empty">
-              {currentEmptyText}
-              {stale > 0 && <span> {stale} 项观测已过期，仅供历史参考</span>}
-              {sampleBelowMinimum > 0 && <span> {sampleBelowMinimum} 项样本未达到规则要求</span>}
-              {unavailable > 0 && <span> {unavailable} 项源查询不可用</span>}
+              {diagnostics
+                ? [
+                    phrase(currentEmptyText),
+                    stale > 0 ? phrase('{0} 项观测已过期，仅供历史参考', [stale]) : null,
+                    sampleBelowMinimum > 0 ? phrase('{0} 项样本未达到规则要求', [sampleBelowMinimum]) : null,
+                    unavailable > 0 ? phrase('{0} 项源查询不可用', [unavailable]) : null,
+                  ].filter(Boolean).join(getActiveLocale() === 'en-US' ? '; ' : '；')
+                : phrase(withValue === 0 ? '所选时段暂无可用观测值' : '所选时段暂无触发异常阈值的指标')}
             </div>
           )}
         </section>
@@ -194,7 +200,7 @@ export function InsightGovernedFindings() {
                 return (
                   <div key={row.metricId} className="ix-row">
                     <div className="ix-row__head">
-                      <span className="ix-row__name">{row.displayName || row.metricId}</span>
+                      <span className="ix-row__name">{phrase(metricDisplayName(row)) || row.metricId}</span>
                       {diagnostics && row.displayName && <span className="ix-row__badge">{row.metricId}</span>}
                       <strong>{formatMetricValue(row.value, row.unit, row.displayUnit)}</strong>
                       <span className="ix-row__badge">{phrase('样本 {0}', [formatMetricValue(row.sampleSize)])}</span>
@@ -281,7 +287,7 @@ function Title({ diagnostics }) {
   return (
     <span style={{ fontWeight: 600 }}>
       <AuditOutlined style={{ color: '#1677ff', marginRight: 6 }} />
-      {diagnostics ? '受治理判定（统一证据快照）' : '异常诊断'}
+      {phrase(diagnostics ? '受治理判定（统一证据快照）' : '异常诊断')}
     </span>
   );
 }

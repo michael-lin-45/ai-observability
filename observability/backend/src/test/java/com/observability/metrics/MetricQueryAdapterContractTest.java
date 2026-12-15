@@ -467,6 +467,32 @@ class MetricQueryAdapterContractTest {
                         "model", "bank-model-v1")));
     }
 
+    @Test
+    void prometheusRestoresGenAiRequestModelToCatalogModelTag() {
+        PrometheusRangeClient client = (promql, from, to, step) -> List.of(
+                new PrometheusRangeClient.PrometheusSeries(
+                        Map.of(
+                                "metric_id", "RUN-011",
+                                "window", "5m",
+                                "statistic", "value",
+                                "gen_ai_token_type", "input",
+                                "gen_ai_request_model", "sensenova-6.8-flash-lite",
+                                "system_key", "mobile-bank-jiuwen-java"),
+                        List.of(new PrometheusRangeClient.PrometheusSample(POINT_TIME, 321.0))));
+        PrometheusMetricQueryAdapter adapter = new PrometheusMetricQueryAdapter(
+                client, CLOCK, Duration.ofMinutes(10));
+
+        MetricQueryResult result = adapter.query(new MetricQuery(
+                "RUN-011", "gen_ai.client.token.usage",
+                POINT_TIME.minusSeconds(300), POINT_TIME, "5m",
+                Map.of("gen_ai.token.type", "input")).withGrantedSystemKeys(java.util.List.of("mobile-bank-jiuwen-java")));
+
+        assertThat(result.points()).singleElement().satisfies(point ->
+                assertThat(point.tags()).containsExactlyInAnyOrderEntriesOf(Map.of(
+                        "gen_ai.token.type", "input",
+                        "model", "sensenova-6.8-flash-lite")));
+    }
+
     private static PrometheusRangeClient.PrometheusSample sample(Instant timestamp, double value) {
         return new PrometheusRangeClient.PrometheusSample(timestamp, value);
     }

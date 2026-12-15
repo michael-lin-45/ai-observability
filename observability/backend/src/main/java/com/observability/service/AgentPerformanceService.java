@@ -11,8 +11,15 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Agent 性能查询服务 — 实时从 Span + metrics_agg 聚合。
@@ -31,12 +38,39 @@ import java.util.*;
 public class AgentPerformanceService {
 
     // 保留构造参数以兼容 Controller（agent_performance 表已弃用，改为实时聚合）
+    private static final Duration CACHE_TTL = Duration.ofMinutes(5);
+    private static final Duration STALE_HORIZON = Duration.ofMinutes(30);
+    private static final int MAX_CACHE_ENTRIES = 64;
+
     private final AgentPerformanceRepository agentPerformanceRepository;
     private final SpanRepository spanRepository;
     private final MetricsAggRepository metricsAggRepository;
     private final ObjectMapper objectMapper;
     @org.springframework.beans.factory.annotation.Autowired private ScopedAuxiliaryMetrics scopedMetrics;
     @org.springframework.beans.factory.annotation.Autowired private SessionTurnRepository sessionTurns;
+
+    private final ConcurrentHashMap<String, CacheEntry> perfCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, CacheEntry> latestByLogical = new ConcurrentHashMap<>();
+    private final ExecutorService swrExecutor = Executors.newFixedThreadPool(2, new java.util.concurrent.ThreadFactory() {
+        private final AtomicInteger seq = new AtomicInteger();
+        @Override
+        public Thread newThread(Runnable r) {
+            Thread t = new Thread(r, "agent-perf-swr-" + seq.incrementAndGet());
+            t.setDaemon(true);
+            return t;
+        }
+    });
+
+    private static final class CacheEntry {
+        final CompletableFuture<Map<String, Object>> future = new CompletableFuture<>();
+        volatile Instant storedAt;
+    }
+
+    /** 主动清缓存（供强制刷新 / 测试调用）。 */
+    public void invalidateCache() {
+        perfCache.clear();
+        latestByLogical.clear();
+    }
 
     public AgentPerformanceService(AgentPerformanceRepository agentPerformanceRepository,
                                    SpanRepository spanRepository,
@@ -52,7 +86,103 @@ public class AgentPerformanceService {
 
     Map<String,Object> getPerformance(Instant from,Instant to,String dimension) { return getPerformanceInternal(from,to,dimension,null); }
     public Map<String,Object> getPerformance(Instant from,Instant to,String dimension,com.observability.security.SystemQueryScope scope) {
-        requireScope(scope); return getPerformanceInternal(from,to,dimension,scope);
+        requireScope(scope);
+        Instant resolvedTo = to != null ? to : Instant.now();
+        Instant resolvedFrom = from != null ? from : resolvedTo.minusSeconds(86400);
+        String resolvedDim = (dimension == null || dimension.isBlank()) ? "agent" : dimension;
+        return resolveCachedPerformance(resolvedFrom, resolvedTo, resolvedDim, scope);
+    }
+
+    private Map<String, Object> resolveCachedPerformance(
+            Instant from, Instant to, String dimension, com.observability.security.SystemQueryScope scope) {
+        String scopePart = String.join(",", scope.readableSystemKeys().stream().sorted().distinct().toList());
+        String key = from + "|" + to + "|" + dimension + "|" + scopePart;
+        long spanSeconds = Math.max(0L, Duration.between(from, to).toSeconds());
+        String logicalKey = spanSeconds + "|" + dimension + "|" + scopePart;
+        Instant now = Instant.now();
+
+        CacheEntry existing = perfCache.get(key);
+        if (existing != null) {
+            Map<String, Object> ready = existing.future.getNow(null);
+            if (ready != null && existing.storedAt != null
+                    && Duration.between(existing.storedAt, now).compareTo(CACHE_TTL) < 0) {
+                return ready;
+            }
+            if (!existing.future.isDone()) {
+                return joinEntry(existing);
+            }
+            perfCache.remove(key, existing);
+        }
+
+        // SWR: 若内存中有同一范围+维度的近期结果（30 分钟内），立即返回并异步刷新新窗口
+        CacheEntry stale = latestByLogical.get(logicalKey);
+        if (stale != null) {
+            Map<String, Object> staleData = stale.future.getNow(null);
+            if (staleData != null && stale.storedAt != null
+                    && Duration.between(stale.storedAt, now).compareTo(STALE_HORIZON) < 0) {
+                triggerAsyncCompute(key, logicalKey, from, to, dimension, scope);
+                return staleData;
+            }
+        }
+
+        return computeAndCache(key, logicalKey, from, to, dimension, scope);
+    }
+
+    private void triggerAsyncCompute(
+            String key, String logicalKey, Instant from, Instant to, String dimension,
+            com.observability.security.SystemQueryScope scope) {
+        CacheEntry candidate = new CacheEntry();
+        if (perfCache.putIfAbsent(key, candidate) != null) {
+            return; // 已有线程在刷新
+        }
+        swrExecutor.submit(() -> completeEntry(key, logicalKey, candidate, from, to, dimension, scope));
+    }
+
+    private Map<String, Object> computeAndCache(
+            String key, String logicalKey, Instant from, Instant to, String dimension,
+            com.observability.security.SystemQueryScope scope) {
+        CacheEntry candidate = new CacheEntry();
+        CacheEntry prior = perfCache.putIfAbsent(key, candidate);
+        if (prior != null) {
+            return joinEntry(prior);
+        }
+        return completeEntry(key, logicalKey, candidate, from, to, dimension, scope);
+    }
+
+    private Map<String, Object> completeEntry(
+            String key, String logicalKey, CacheEntry entry, Instant from, Instant to, String dimension,
+            com.observability.security.SystemQueryScope scope) {
+        try {
+            Map<String, Object> result = getPerformanceInternal(from, to, dimension, scope);
+            entry.storedAt = Instant.now();
+            entry.future.complete(result);
+            latestByLogical.put(logicalKey, entry);
+            evictPerfCacheIfNeeded();
+            return result;
+        } catch (RuntimeException ex) {
+            entry.future.completeExceptionally(ex);
+            perfCache.remove(key, entry);
+            throw ex;
+        }
+    }
+
+    private Map<String, Object> joinEntry(CacheEntry entry) {
+        try {
+            return entry.future.join();
+        } catch (CompletionException ex) {
+            Throwable cause = ex.getCause() == null ? ex : ex.getCause();
+            if (cause instanceof RuntimeException runtime) throw runtime;
+            throw new IllegalStateException(cause);
+        }
+    }
+
+    private void evictPerfCacheIfNeeded() {
+        if (perfCache.size() <= MAX_CACHE_ENTRIES) return;
+        perfCache.entrySet().stream()
+                .filter(e -> e.getValue().storedAt != null)
+                .sorted(Comparator.comparing(e -> e.getValue().storedAt))
+                .limit(perfCache.size() - MAX_CACHE_ENTRIES)
+                .forEach(e -> perfCache.remove(e.getKey(), e.getValue()));
     }
     private Map<String,Object> getPerformanceInternal(Instant from,Instant to,String dimension,com.observability.security.SystemQueryScope scope) {
         if (to == null) to = Instant.now();
@@ -170,7 +300,7 @@ public class AgentPerformanceService {
                     continue;
                 }
                 if (!isLlmSpan(s)) {
-                    if (includeIntent && scope != null && isSpringBusinessModelSpan(s)) springIntentSpans.add(s);
+                    if (scope != null && isSpringBusinessModelSpan(s)) springIntentSpans.add(s);
                     continue;
                 }
                 String model = extractModel(s);
@@ -202,9 +332,10 @@ public class AgentPerformanceService {
                         }
                     }
                 }
-                if("ERROR".equalsIgnoreCase(s.getStatusCode()) || "OK".equalsIgnoreCase(s.getStatusCode())) modelAgg.knownOutcomes++;
+                boolean isError = "ERROR".equalsIgnoreCase(s.getStatusCode());
+                modelAgg.knownOutcomes++;
                 if (s.getDurationMs() != null && s.getDurationMs() >= 0 && s.getClockSkewReason() == null) modelAgg.durations.add(s.getDurationMs().doubleValue());
-                if ("ERROR".equalsIgnoreCase(s.getStatusCode())) modelAgg.errors++;
+                if (isError) modelAgg.errors++;
 
                 if (agent != null) {
                     Agg agentAgg = agg.byAgent.computeIfAbsent(agent, k -> new Agg());
@@ -212,13 +343,52 @@ public class AgentPerformanceService {
                     agentAgg.calls++;
                     addStreamingSample(agentAgg, streaming);
                     addSpanTokens(agentAgg, input, output);
-                    if("ERROR".equalsIgnoreCase(s.getStatusCode()) || "OK".equalsIgnoreCase(s.getStatusCode())) agentAgg.knownOutcomes++;
+                    agentAgg.knownOutcomes++;
                     if (s.getDurationMs() != null && s.getDurationMs() >= 0 && s.getClockSkewReason() == null) agentAgg.durations.add(s.getDurationMs().doubleValue());
-                    if ("ERROR".equalsIgnoreCase(s.getStatusCode())) agentAgg.errors++;
+                    if (isError) agentAgg.errors++;
                 }
             }
-            if (!springIntentSpans.isEmpty() && sessionTurns != null) {
-                addSpringIntentUsage(agg, springIntentSpans, bySpan, measuredIntentSpans, scope.readableSystemKeys(), from, to);
+            if (!springIntentSpans.isEmpty()) {
+                Set<String> measuredLlmAncestors = new HashSet<>();
+                for (String key : measuredIntentSpans) {
+                    measuredLlmAncestors.addAll(ancestorSpanKeys(bySpan.get(key), bySpan));
+                }
+                for (SpanEntity s : springIntentSpans) {
+                    String sk = spanKey(s, s.getSpanId());
+                    if (measuredLlmAncestors.contains(sk)) continue;
+                    String model = firstAttribute(s, "model.name", "gen_ai.request.model", "gen_ai.response.model");
+                    if (model == null || model.isBlank()) continue;
+                    String modelKey = scope != null ? s.getSystemKey() + "/" + model : model;
+                    Agg modelAgg = agg.byModel.computeIfAbsent(modelKey, k -> new Agg());
+                    modelAgg.calls++;
+                    modelAgg.knownOutcomes++;
+                    if ("ERROR".equalsIgnoreCase(s.getStatusCode())) modelAgg.errors++;
+                    if (s.getDurationMs() != null && s.getDurationMs() >= 0 && s.getClockSkewReason() == null) {
+                        modelAgg.durations.add(s.getDurationMs().doubleValue());
+                    }
+                    Double inTok = numericAttribute(s, "gen_ai.usage.input_tokens", "ai.token.input");
+                    Double outTok = numericAttribute(s, "gen_ai.usage.output_tokens", "ai.token.output");
+                    StreamingLatency streaming = scope == null ? null : streamingLatency(s);
+                    addSpanTokens(modelAgg, inTok, outTok);
+                    addStreamingSample(modelAgg, streaming);
+                    String agent = scopedAgent(s, bySpan);
+                    if (agent != null) {
+                        String agentKey = scope != null ? s.getSystemKey() + "/" + agent : agent;
+                        Agg agentAgg = agg.byAgent.computeIfAbsent(agentKey, k -> new Agg());
+                        agentAgg.level = extractLevel(s);
+                        agentAgg.calls++;
+                        agentAgg.knownOutcomes++;
+                        if ("ERROR".equalsIgnoreCase(s.getStatusCode())) agentAgg.errors++;
+                        if (s.getDurationMs() != null && s.getDurationMs() >= 0 && s.getClockSkewReason() == null) {
+                            agentAgg.durations.add(s.getDurationMs().doubleValue());
+                        }
+                        addSpanTokens(agentAgg, inTok, outTok);
+                        addStreamingSample(agentAgg, streaming);
+                    }
+                }
+                if (includeIntent && sessionTurns != null) {
+                    addSpringIntentUsage(agg, springIntentSpans, bySpan, measuredIntentSpans, scope.readableSystemKeys(), from, to);
+                }
             }
         } catch (Exception e) {
             if (scope != null) throw e;
@@ -370,18 +540,21 @@ public class AgentPerformanceService {
         if ("ERROR".equalsIgnoreCase(span.getStatusCode()) || span.getClockSkewReason() != null) return null;
         Double output = numericAttribute(span, "gen_ai.usage.output_tokens", "ai.token.output");
         if (output == null || output <= 1 || output != Math.rint(output)) return null;
-        Double first = numericAttribute(span, "ai.llm.streaming.first_text_ms");
+        Double first = numericAttribute(span, "ai.llm.streaming.first_text_ms",
+                "gen_ai.client.operation.time_to_first_chunk_ms", "llm.first_token.latency");
         Double total = numericAttribute(span, "ai.llm.streaming.total_ms");
-        if (first == null && total == null && span.getEndTime() != null
+        Double dispatch = numericAttribute(span, "bank.model.dispatch.epoch_ns");
+        if (first != null && total == null && span.getEndTime() != null
                 && "PROVIDER_STREAM_FIRST_EFFECTIVE_OUTPUT_V1".equals(firstAttribute(span, "bank.model.first_output.source"))
                 && "TEXT".equals(firstAttribute(span, "bank.model.first_output.kind"))) {
-            Double dispatch = numericAttribute(span, "bank.model.dispatch.epoch_ns");
-            first = numericAttribute(span, "gen_ai.client.operation.time_to_first_chunk_ms");
             if (dispatch == null || dispatch <= 0 || span.getStartTime() == null) return null;
             double dispatchMs = dispatch / 1_000_000.0;
             // The provider epoch must agree with the persisted span clock before mixing them.
             if (dispatchMs < span.getStartTime().toEpochMilli()) return null;
             total = span.getEndTime().toEpochMilli() - dispatchMs;
+        } else if (first != null && total == null && dispatch == null
+                && span.getDurationMs() != null && span.getDurationMs() > first) {
+            total = span.getDurationMs().doubleValue();
         }
         if (first == null || total == null || first < 0 || total <= first) return null;
         return new StreamingLatency(first, (total - first) / output);
@@ -474,11 +647,15 @@ public class AgentPerformanceService {
         kpis.put("totalTokens", totalTokens);
         if(scoped) {
             kpis.put("totalCalls",totalCalls==0?null:totalCalls);
-            if(totalCalls==0 || groups.values().stream().anyMatch(g -> g.durations.size()!=g.calls)) kpis.put("avgLatency",null);
+            if(totalCalls==0 || groups.values().stream().allMatch(g -> g.durations.isEmpty())) kpis.put("avgLatency",null);
             if(totalCalls==0 || groups.values().stream().anyMatch(g -> g.knownOutcomes!=g.calls)) kpis.put("errorRate",null);
-            kpis.put("inputTokens",groups.values().stream().anyMatch(g -> g.tokenInObserved)?groups.values().stream().mapToLong(g -> g.tokensIn).sum():null);
-            kpis.put("outputTokens",groups.values().stream().anyMatch(g -> g.tokenOutObserved)?groups.values().stream().mapToLong(g -> g.tokensOut).sum():null);
-            if(groups.isEmpty() || groups.values().stream().anyMatch(g -> !g.tokenInObserved || !g.tokenOutObserved)) kpis.put("totalTokens",null);
+            long sumIn = groups.values().stream().mapToLong(g -> g.tokenInObserved ? g.tokensIn : g.spanInputTotal).sum();
+            long sumOut = groups.values().stream().mapToLong(g -> g.tokenOutObserved ? g.tokensOut : g.spanOutputTotal).sum();
+            boolean anyIn = groups.values().stream().anyMatch(g -> g.tokenInObserved || g.spanInputSamples > 0);
+            boolean anyOut = groups.values().stream().anyMatch(g -> g.tokenOutObserved || g.spanOutputSamples > 0);
+            kpis.put("inputTokens", anyIn ? sumIn : null);
+            kpis.put("outputTokens", anyOut ? sumOut : null);
+            kpis.put("totalTokens", (anyIn || anyOut) ? (sumIn + sumOut) : null);
         }
         return kpis;
     }

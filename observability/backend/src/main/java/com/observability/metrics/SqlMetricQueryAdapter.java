@@ -260,21 +260,19 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         }
         List<MetricPoint> points = new ArrayList<>();
         for (Map.Entry<SeriesKey, SeriesIndex> entry : indexed.entrySet()) {
-            for (Instant evaluationTime : evaluationTimes) {
-                MetricPoint point = aggregateAt(entry.getKey(), entry.getValue(), evaluationTime, window, decoded);
-                if (point != null && point.hasObservation()) points.add(point);
-            }
+            evaluateSeriesPoints(entry.getKey(), entry.getValue(), evaluationTimes, window, decoded, true, points);
         }
         if (points.isEmpty()) return MetricQueryResult.noData(query, "sql-private-raw");
         points.sort(Comparator.comparing(MetricPoint::timestamp)
                 .thenComparing(point -> canonicalTags(point.tags())));
+        List<Instant> observingTimes = points.stream().map(MetricPoint::timestamp).toList();
         Instant latestObservedAt = facts.stream()
                 .filter(fact -> !fact.getWindowEnd().isAfter(query.to()))
-                .filter(fact -> hasObservingWindow(points.stream().map(MetricPoint::timestamp).toList(),
+                .filter(fact -> hasObservingWindow(observingTimes,
                         fact.getWindowEnd(), window))
                 .map(MetricFact::getObservedAt)
                 .max(Comparator.naturalOrder())
-                .orElseGet(() -> points.stream().map(MetricPoint::timestamp)
+                .orElseGet(() -> observingTimes.stream()
                         .max(Comparator.naturalOrder()).orElseThrow());
         MetricFact latestFact = facts.stream().filter(fact -> !fact.getWindowEnd().isAfter(query.to()))
                 .max(Comparator.comparing(MetricFact::getObservedAt)).orElse(null);
@@ -334,13 +332,7 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
             return MetricQueryResult.empty(query, MetricDataStatus.UNAVAILABLE, "sql-source-series-cutover");
         }
         for (Map.Entry<SeriesKey, SeriesIndex> entry : indexed.entrySet()) {
-            SeriesIndex series = entry.getValue();
-            for (Instant evaluationTime : evaluationTimes) {
-                MetricPoint point = aggregateAt(entry.getKey(), series, evaluationTime, window, decoded);
-                if (point != null) {
-                    points.add(point);
-                }
-            }
+            evaluateSeriesPoints(entry.getKey(), entry.getValue(), evaluationTimes, window, decoded, false, points);
         }
         if (decoded.invalidTokenSystems.contains(readable.get(0))) {
             return MetricQueryResult.noData(query, "sql-token-safe-integer-range");
@@ -614,38 +606,38 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         List<Instant> allTimes = evaluationTimes(query.from(), query.to(), step);
         List<Instant> uncoveredTimes = allTimes.stream().filter(t -> !coveredDays.contains(t)).toList();
         if (!uncoveredTimes.isEmpty()) {
-            Instant tailFrom = uncoveredTimes.get(0);
-            Instant tailTo = uncoveredTimes.get(uncoveredTimes.size() - 1);
-            List<MetricFact> tailFacts = deduplicateFacts(
-                    repository.findByMetricIdAndSystemKeyInAndWindowEndBetweenOrderByWindowEndAsc(
-                                    query.metricId(), readable, tailFrom.minus(step.multipliedBy(2)), tailTo)
-                            .stream()
-                            .filter(fact -> fact.getSystemKey() != null && readable.contains(fact.getSystemKey()))
-                            .filter(fact -> governedNames.contains(fact.getCanonicalName()))
-                            .toList(),
-                    query.canonicalName());
-            DecodedFacts decoded = new DecodedFacts();
-            Map<SeriesKey, List<MetricFact>> bySeries = new LinkedHashMap<>();
-            for (MetricFact fact : tailFacts) {
-                if (!matches(decoded.tags(fact), query.tags())) continue;
-                SeriesKey key = new SeriesKey(
-                        fact.getSystemKey(), decoded.tags(fact), fact.getInstrument(), decoded.bounds(fact));
-                bySeries.computeIfAbsent(key, ignored -> new ArrayList<>()).add(fact);
-            }
-            Map<SeriesKey, SeriesIndex> indexed = indexSeries(bySeries);
-            for (Map.Entry<SeriesKey, SeriesIndex> entry : indexed.entrySet()) {
-                for (Instant evalTime : uncoveredTimes) {
-                    MetricPoint point = aggregateAt(entry.getKey(), entry.getValue(), evalTime, step, decoded);
-                    if (point != null && point.hasObservation()) {
-                        points.add(point);
-                    }
+            for (List<Instant> segment : contiguousSegments(uncoveredTimes, step)) {
+                Instant tailFrom = segment.get(0);
+                Instant tailTo = segment.get(segment.size() - 1);
+                List<MetricFact> tailFacts = deduplicateFacts(
+                        repository.findByMetricIdAndSystemKeyInAndWindowEndBetweenOrderByWindowEndAsc(
+                                        query.metricId(), readable, tailFrom.minus(step.multipliedBy(2)), tailTo)
+                                .stream()
+                                .filter(fact -> fact.getSystemKey() != null && readable.contains(fact.getSystemKey()))
+                                .filter(fact -> governedNames.contains(fact.getCanonicalName()))
+                                .toList(),
+                        query.canonicalName());
+                if (tailFacts.isEmpty()) {
+                    continue;
                 }
-            }
-            for (MetricFact fact : tailFacts) {
-                if (!fact.getWindowEnd().isAfter(query.to())
-                        && (latestObservedAt == null || fact.getObservedAt().isAfter(latestObservedAt))) {
-                    latestObservedAt = fact.getObservedAt();
-                    latestStatus = fact.getStatus();
+                DecodedFacts decoded = new DecodedFacts();
+                Map<SeriesKey, List<MetricFact>> bySeries = new LinkedHashMap<>();
+                for (MetricFact fact : tailFacts) {
+                    if (!matches(decoded.tags(fact), query.tags())) continue;
+                    SeriesKey key = new SeriesKey(
+                            fact.getSystemKey(), decoded.tags(fact), fact.getInstrument(), decoded.bounds(fact));
+                    bySeries.computeIfAbsent(key, ignored -> new ArrayList<>()).add(fact);
+                }
+                Map<SeriesKey, SeriesIndex> indexed = indexSeries(bySeries);
+                for (Map.Entry<SeriesKey, SeriesIndex> entry : indexed.entrySet()) {
+                    evaluateSeriesPoints(entry.getKey(), entry.getValue(), segment, step, decoded, true, points);
+                }
+                for (MetricFact fact : tailFacts) {
+                    if (!fact.getWindowEnd().isAfter(query.to())
+                            && (latestObservedAt == null || fact.getObservedAt().isAfter(latestObservedAt))) {
+                        latestObservedAt = fact.getObservedAt();
+                        latestStatus = fact.getStatus();
+                    }
                 }
             }
         }
@@ -785,7 +777,59 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         return fact.getSourceSeriesKey() == null ? "legacy" : fact.getSourceSeriesKey();
     }
 
+    private void evaluateSeriesPoints(
+            SeriesKey key,
+            SeriesIndex series,
+            List<Instant> evaluationTimes,
+            Duration window,
+            DecodedFacts decoded,
+            boolean requireObservation,
+            List<MetricPoint> out) {
+        if (series.ends.isEmpty() || evaluationTimes.isEmpty()) {
+            return;
+        }
+        for (int idx = 0; idx < evaluationTimes.size(); idx++) {
+            Instant evaluationTime = evaluationTimes.get(idx);
+            int nextFactIdx = upperBound(series.ends, evaluationTime.minus(window));
+            if (nextFactIdx >= series.ends.size()) {
+                break;
+            }
+            Instant nextFactEnd = series.ends.get(nextFactIdx);
+            if (nextFactEnd.isAfter(evaluationTime)) {
+                int found = java.util.Collections.binarySearch(evaluationTimes, nextFactEnd);
+                int ceiling = found >= 0 ? found : -found - 1;
+                if (ceiling > idx) {
+                    idx = ceiling - 1;
+                    continue;
+                }
+            }
+            MetricPoint point = aggregateAt(key, series, evaluationTime, window, decoded);
+            if (point != null && (!requireObservation || point.hasObservation())) {
+                out.add(point);
+            }
+        }
+    }
+
+    private static List<List<Instant>> contiguousSegments(List<Instant> sortedTimes, Duration step) {
+        List<List<Instant>> segments = new ArrayList<>();
+        List<Instant> current = new ArrayList<>();
+        for (Instant time : sortedTimes) {
+            if (!current.isEmpty() && !time.equals(current.get(current.size() - 1).plus(step))) {
+                segments.add(List.copyOf(current));
+                current = new ArrayList<>();
+            }
+            current.add(time);
+        }
+        if (!current.isEmpty()) {
+            segments.add(List.copyOf(current));
+        }
+        return segments;
+    }
+
     private static boolean mixedCumulativeGenerations(SeriesIndex series, Instant at, Duration window) {
+        if (!series.couldHaveMixedCumulative) {
+            return false;
+        }
         boolean legacy = false;
         boolean keyed = false;
         int upper = upperBound(series.ends, at);
@@ -805,16 +849,24 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         final List<Instant> ends;
         final Map<String, List<MetricFact>> sources = new LinkedHashMap<>();
         final Map<String, List<Instant>> sourceEnds = new LinkedHashMap<>();
+        final boolean couldHaveMixedCumulative;
         SeriesIndex(List<MetricFact> facts) {
             this.facts = facts;
             this.ends = new ArrayList<>(facts.size());
+            boolean hasLegacyCumulative = false;
+            boolean hasKeyedCumulative = false;
             for (MetricFact fact : facts) {
                 String source = sourceSeriesIdentity(fact);
                 Instant end = fact.getWindowEnd();
                 ends.add(end);
                 sources.computeIfAbsent(source, ignored -> new ArrayList<>()).add(fact);
                 sourceEnds.computeIfAbsent(source, ignored -> new ArrayList<>()).add(end);
+                if (fact.getTemporality() == MetricAggregationTemporality.CUMULATIVE) {
+                    if (fact.getSourceSeriesKey() == null) hasLegacyCumulative = true;
+                    else hasKeyedCumulative = true;
+                }
             }
+            this.couldHaveMixedCumulative = hasLegacyCumulative && hasKeyedCumulative;
         }
     }
 

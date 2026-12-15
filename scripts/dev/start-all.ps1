@@ -225,8 +225,14 @@ if (-not $Check -and -not $DryRun -and -not $Detached) {
         (Get-Date -Format 'HH:mm:ss'), $r.ProcessId, $LogDir)
     # 派生副本在隐藏控制台里跑，本进程只按真实端点轮询就绪（判据与 Test-Ready 一致）
     $targets0 = if ($Only) { $Only.Split(',') | ForEach-Object { $_.Trim() } } else { $Units }
-    $deadline = if ($env:READY_TIMEOUT) { [int]$env:READY_TIMEOUT } else { 300 }
+    # 12-15 修正：派生副本按单元串行启动+等待，单是 obs-backend/spring-ai/shared-rag 三个 mvn
+    # 启动就各需 1-2 分钟（启动时 spring-boot:run 会先 test-compile），总耗时 7 分钟属正常；
+    # 旧版只给 300s 一个总死线，于是「全部就绪」了前台还报超时。现在默认 900s，且派生进程
+    # 一旦退出就立即复核/收尾，不再傻等到死线。
+    $deadline = if ($env:READY_TIMEOUT) { [int]$env:READY_TIMEOUT } else { 900 }
+    $detachedPid = [int]$r.ProcessId
     $sw = [Diagnostics.Stopwatch]::StartNew()
+    $lastReport = 0.0
     while ($sw.Elapsed.TotalSeconds -lt $deadline) {
         Start-Sleep -Seconds 5
         $pending = @($targets0 | Where-Object { -not (Test-Ready $_) })
@@ -234,8 +240,22 @@ if (-not $Check -and -not $DryRun -and -not $Detached) {
             Write-Host ("[{0}] 全部就绪：{1}" -f (Get-Date -Format 'HH:mm:ss'), ($targets0 -join ', '))
             exit 0
         }
+        if ($sw.Elapsed.TotalSeconds - $lastReport -ge 30) {
+            $lastReport = $sw.Elapsed.TotalSeconds
+            Write-Host ("[{0}] 等待就绪（已 {1:N0}s）：未就绪 {2}" -f (Get-Date -Format 'HH:mm:ss'), $sw.Elapsed.TotalSeconds, ($pending -join ', '))
+        }
+        if ($null -eq (Get-Process -Id $detachedPid -ErrorAction SilentlyContinue)) {
+            Start-Sleep -Milliseconds 500
+            $pending = @($targets0 | Where-Object { -not (Test-Ready $_) })
+            if ($pending.Count -eq 0) {
+                Write-Host ("[{0}] 全部就绪：{1}" -f (Get-Date -Format 'HH:mm:ss'), ($targets0 -join ', '))
+                exit 0
+            }
+            Write-Warning ("派生启动进程 {0} 已退出，仍未就绪：{1}（查 {2}\start-detached-*.log 与各单元 .out/.err 日志）" -f $detachedPid, ($pending -join ', '), $LogDir)
+            exit 1
+        }
     }
-    Write-Warning ("超时仍未就绪：{0}（查 {1}\start-detached-*.log 与各单元 .out/.err 日志）" -f ($pending -join ', '), $LogDir)
+    Write-Warning ("超时（{0}s）仍未就绪：{1}（查 {2}\start-detached-*.log 与各单元 .out/.err 日志；可用 $env:READY_TIMEOUT 调大）" -f $deadline, ($pending -join ', '), $LogDir)
     exit 1
 }
 if ($Detached) {
@@ -390,6 +410,25 @@ foreach ($u in $targets) {
                     '--workflow.bank.model.enable-thinking=false',
                     '--models.thinking.roles.param-extract=false',
                     '--models.thinking.roles.wealth-interpret=false',
+                    '--workflow.bank.session-observation.enabled=true',
+                    '--workflow.bank.business-result-capture.enabled=true',
+                    '--bank.business-result.recommendation-v1-enabled=true',
+                    '--bank.provider-stream-message.enabled=true',
+                    '--workflow.bank.genai-metrics.enabled=true',
+                    '--bank.genai-metrics.source-version=GENAI_MODEL_V1',
+                    '--bank.genai-metrics.system-key=mobile-bank-jiuwen-java',
+                    '--bank.genai-metrics.service-name=mobile-bank-jiuwen-java-workflow',
+                    '--bank.genai-metrics.producer-id=mobile-bank-jiuwen-java-workflow',
+                    "--bank.genai-metrics.endpoint=http://127.0.0.1:$OtelPort/v1/metrics",
+                    '--workflow.bank.native-metrics.enabled=true',
+                    '--bank.native-metrics.source-version=BANK_AGENT_TOOL_V1',
+                    '--bank.native-metrics.system-key=mobile-bank-jiuwen-java',
+                    '--bank.native-metrics.service-name=mobile-bank-jiuwen-java-workflow',
+                    '--bank.native-metrics.producer-id=mobile-bank-jiuwen-java-workflow',
+                    "--bank.native-metrics.endpoint=http://127.0.0.1:$OtelPort/v1/metrics",
+                    '--bank.native-metrics.interval-ms=10000',
+                    '--bank.native-metrics.freshness-ms=30000',
+                    '--bank.native-metrics.timeout-ms=5000',
                     "--spring.config.additional-location=file:$($Root -replace '\\','/')/config/bank-routing-registry.yml"
                 )
             } else {
@@ -407,7 +446,7 @@ foreach ($u in $targets) {
             if (-not (Test-Listening $OtelPort)) {
                 Write-Warning "otelcol($OtelPort) 未就绪：Jiuwen 的 trace/metrics 遥测腿静默丢失（可先 -Only otelcol）"
             }
-            Go 'jiuwen' 'java' (@("-javaagent:$AgentJar",'-jar',$JiuwenJar,
+            Go 'jiuwen' 'java' (@('-jar',$JiuwenJar,
                 "--server.port=$JiuwenPort",'--server.address=127.0.0.1',
                 "--workflow.bank.platform-base-url=http://127.0.0.1:$ObsPort",
                 "--workflow.bank.ingest-token=$IngestTok",
@@ -421,7 +460,12 @@ foreach ($u in $targets) {
                 #   collector 的 otlp grpc receiver 在 4317（http 在 4318），jiuwen 用的是
                 #   OtlpGrpcSpanExporter，必须指 4317；与 kylin 参考部署 run-jiuwen-bank.sh 一致。
                 "--workflow.bank.otlp.endpoint=http://127.0.0.1:$OtelGrpcPort",
+                '--workflow.bank.trace.sample-rate=1.0',
                 '--workflow.bank.server-turn-metrics.enabled=true',
+                '--workflow.bank.server-turn-metrics.source-version=WORKFLOW_SERVER_TURN_V1',
+                '--workflow.bank.server-turn-metrics.system-key=mobile-bank-jiuwen-java',
+                '--workflow.bank.server-turn-metrics.service-name=mobile-bank-jiuwen-java-workflow',
+                '--workflow.bank.server-turn-metrics.producer-id=mobile-bank-jiuwen-java-workflow',
                 "--workflow.bank.server-turn-metrics.endpoint=http://127.0.0.1:$OtelPort/v1/metrics",
                 "--workflow.bank.data-dir=$RunDir\jiuwen-data") + $modelArgs) $Root
             Clear-Env @('OTEL_SERVICE_NAME','OTEL_EXPORTER_OTLP_ENDPOINT','OTEL_EXPORTER_OTLP_PROTOCOL','OTEL_TRACES_EXPORTER','OTEL_METRICS_EXPORTER','OTEL_LOGS_EXPORTER','WORKFLOW_BANK_ACCOUNT_DB','WORKFLOW_BANK_ACCOUNT_CUSTOMER')

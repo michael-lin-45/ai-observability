@@ -30,6 +30,8 @@ import '../styles/insightConsole.css';
 
 /** 清缓存重算与人工处置留痕都走 `OBS_INSIGHT_ACTION`（后端两个 POST 端点同口径）。 */
 const INSIGHT_ACTION_PERMISSION = 'OBS_INSIGHT_ACTION';
+/** 2026-12-15：主人认为「会话耗时」模块无用，先隐藏；保留组件与取数合同，按需改回 true 即恢复。 */
+export const SHOW_SESSION_LATENCY = false;
 
 function DiagnosisUnified({ active = true } = {}) {
   useI18n();
@@ -259,8 +261,8 @@ function DiagnosisUnified({ active = true } = {}) {
       <InsightGovernedFindings />
       <div className="ix-report-grid">
         <InsightAgentComparison rows={comparisons.rows} />
-        <InsightSlowSessions measurement={governed.diagnosisObservations?.sessionLatency}
-          canReplay={hasPermission('OBS_SESSION_READ')} />
+        {SHOW_SESSION_LATENCY && <InsightSlowSessions measurement={governed.diagnosisObservations?.sessionLatency}
+          canReplay={hasPermission('OBS_SESSION_READ')} />}
       </div>
 
       {diagnostics && error && (

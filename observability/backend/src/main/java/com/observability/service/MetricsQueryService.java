@@ -98,6 +98,8 @@ public class MetricsQueryService {
     private MetricQueryPort businessEventFunnelQueryPort;
     private MetricQueryPort satisfactionFunnelQueryPort;
     private CachedMetricQueryService governedMetricCache;
+    /** Request-local memo within a single queryGovernedBatch call; avoids re-scanning identical physical operands. */
+    private final ThreadLocal<java.util.concurrent.ConcurrentHashMap<MetricQuery, MetricQueryResult>> batchPhysicalMemo = new ThreadLocal<>();
     private String governedQuerySource = "prometheus";
     private boolean legacyRealtimeWarmupEnabled;
     @Autowired(required = false)
@@ -245,8 +247,9 @@ public class MetricsQueryService {
         }
         if ((usesSettledTurnCohort(query) || usesSdkRootCohort(query) || usesNativeRunCohort(query))
                 && query.systemKey() == null && query.readableSystemKeys().size() > 1) {
-            return com.observability.metrics.ScopedMetricQueryResults.queryEachSystem(query,
+            MetricQueryResult merged = com.observability.metrics.ScopedMetricQueryResults.queryEachSystem(query,
                     scoped -> queryGoverned(scoped, derivationStack, queryWindow)).withSource("scoped-derived");
+            return applyThreshold(descriptor, merged);
         }
         if (descriptor != null
                 && descriptor.instrument() == MetricInstrument.DERIVED
@@ -256,8 +259,9 @@ public class MetricsQueryService {
                 && derivedMetricEvaluator.resolveFormula(
                         descriptor.derivedFormula(), descriptor.derivedSourceIds()).isPresent()) {
             if(query.hasResolvedSystemScope() && query.systemKey()==null) {
-                return com.observability.metrics.ScopedMetricQueryResults.queryEachSystem(query,
+                MetricQueryResult merged = com.observability.metrics.ScopedMetricQueryResults.queryEachSystem(query,
                         scoped -> evaluateDerived(scoped, descriptor, derivationStack, queryWindow));
+                return applyThreshold(descriptor, merged);
             }
             return evaluateDerived(query, descriptor, derivationStack, queryWindow);
         }
@@ -320,6 +324,21 @@ public class MetricsQueryService {
     }
 
     private MetricQueryResult queryGovernedUncached(MetricQuery query, Set<String> derivationStack, QueryWindow queryWindow) {
+        var memo = batchPhysicalMemo.get();
+        if (memo != null) {
+            MetricQueryResult reused = memo.get(query);
+            if (reused != null) {
+                return reused;
+            }
+        }
+        MetricQueryResult computed = computeGovernedUncached(query, derivationStack, queryWindow);
+        if (memo != null && computed != null) {
+            memo.putIfAbsent(query, computed);
+        }
+        return computed;
+    }
+
+    private MetricQueryResult computeGovernedUncached(MetricQuery query, Set<String> derivationStack, QueryWindow queryWindow) {
         if (usesSettledTurnCohort(query)) {
             return settledTurnCohortQuery.query(query);
         }
@@ -530,8 +549,10 @@ public class MetricsQueryService {
             }
             queries.putIfAbsent(metricId, query);
         });
+        var batchMemo = new java.util.concurrent.ConcurrentHashMap<MetricQuery, MetricQueryResult>();
         LinkedHashMap<String, CompletableFuture<MetricQueryResult>> futures = new LinkedHashMap<>();
         queries.forEach((metricId, query) -> futures.put(metricId, CompletableFuture.supplyAsync(() -> {
+            batchPhysicalMemo.set(batchMemo);
             try {
                 return queryWindow == QueryWindow.STANDARD
                         ? queryGoverned(query)
@@ -540,6 +561,8 @@ public class MetricsQueryService {
                 log.warn("[MetricsQuery] Batch item failed metricId={} errorType={}",
                         metricId, exception.getClass().getSimpleName());
                 return MetricQueryResult.unavailable(query, "batch-query");
+            } finally {
+                batchPhysicalMemo.remove();
             }
         }, governedBatchExecutor)));
         LinkedHashMap<String, MetricQueryResult> results = new LinkedHashMap<>();
@@ -765,6 +788,8 @@ public class MetricsQueryService {
         return value == null || (Double.isFinite(value) && value >= 0.0 && value <= 1.0);
     }
 
+    private static final Set<String> CUMULATIVE_FEEDBACK_RATIOS = Set.of("QLT-023", "QLT-031");
+
     private MetricQueryResult applyThreshold(
             BackendMetricCatalog.MetricDescriptor descriptor,
             MetricQueryResult result) {
@@ -773,19 +798,91 @@ public class MetricsQueryService {
                 || result.status() != MetricDataStatus.FRESH) {
             return result.withThresholdStatus(MetricThresholdStatus.UNKNOWN);
         }
-        Double value = singleLatestValue(result.points());
+        Double value = thresholdValue(descriptor, result.points());
         MetricThresholdStatus status = value == null
                 ? MetricThresholdStatus.UNKNOWN
                 : thresholdEvaluator.evaluate(thresholdEvaluator.from(descriptor), value);
         return result.withThresholdStatus(status);
     }
 
+    private static Double thresholdValue(
+            BackendMetricCatalog.MetricDescriptor descriptor,
+            List<MetricPoint> points) {
+        if (points == null || points.isEmpty()) {
+            return null;
+        }
+        if ("%".equals(descriptor.displayUnit())) {
+            boolean cumulative = CUMULATIVE_FEEDBACK_RATIOS.contains(descriptor.canonicalMetricId())
+                    || CUMULATIVE_FEEDBACK_RATIOS.contains(descriptor.requestedMetricId());
+            if (cumulative) {
+                Instant latest = latestPointAt(points);
+                if (latest == null) {
+                    return null;
+                }
+                List<MetricPoint> latestPoints = points.stream()
+                        .filter(point -> latest.equals(point.timestamp()))
+                        .toList();
+                Double weighted = weightedRatio(latestPoints);
+                return weighted != null ? weighted : singleLatestValue(latestPoints);
+            }
+            Double weighted = weightedRatio(points);
+            if (weighted != null) {
+                return weighted;
+            }
+        } else if (descriptor.instrument() == MetricInstrument.TIMER) {
+            Double weightedMean = weightedTimerMean(points);
+            if (weightedMean != null) {
+                return weightedMean;
+            }
+        }
+        return singleLatestValue(points);
+    }
+
+    private static Double weightedRatio(List<MetricPoint> points) {
+        double weightedSum = 0.0;
+        double totalWeight = 0.0;
+        int valuedCount = 0;
+        for (MetricPoint point : points) {
+            if (point == null || point.value() == null || !Double.isFinite(point.value())) {
+                continue;
+            }
+            valuedCount++;
+            if (point.count() == null || !Double.isFinite(point.count()) || point.count() <= 0.0) {
+                return null;
+            }
+            weightedSum += point.value() * point.count();
+            totalWeight += point.count();
+        }
+        return valuedCount > 0 && totalWeight > 0.0 ? weightedSum / totalWeight : null;
+    }
+
+    private static Double weightedTimerMean(List<MetricPoint> points) {
+        double totalSum = 0.0;
+        double totalCount = 0.0;
+        int valuedCount = 0;
+        for (MetricPoint point : points) {
+            if (point == null || point.value() == null || !Double.isFinite(point.value())) {
+                continue;
+            }
+            valuedCount++;
+            if (point.count() == null || !Double.isFinite(point.count()) || point.count() <= 0.0
+                    || point.sum() == null || !Double.isFinite(point.sum()) || point.sum() < 0.0) {
+                return null;
+            }
+            totalSum += point.sum();
+            totalCount += point.count();
+        }
+        return valuedCount > 0 && totalCount > 0.0 ? totalSum / totalCount : null;
+    }
+
     private static Double singleLatestValue(List<MetricPoint> points) {
         if (points == null || points.isEmpty()) {
             return null;
         }
-        Instant latest = points.stream().map(MetricPoint::timestamp)
-                .max(Instant::compareTo).orElseThrow();
+        Instant latest = latestPointAt(points);
+        if (latest == null) {
+            return null;
+        }
         List<Double> values = points.stream()
                 .filter(point -> latest.equals(point.timestamp()))
                 .map(MetricPoint::value)

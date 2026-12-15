@@ -22,6 +22,7 @@ final class InsightObservations {
         Map<String, Object> satisfaction = new LinkedHashMap<>(
                 totals(results, window, systems, List.of("QLT-021", "QLT-022", "BUS-001")));
         addAnswerCoverage(satisfaction, results.get("QLT-023"), window, systems);
+        addLikeShare(satisfaction, results.get("QLT-031"), window, systems);
         return Map.of(
                 "token", token,
                 "satisfaction", satisfaction,
@@ -42,18 +43,34 @@ final class InsightObservations {
 
     private static List<Series> tokenTrend(Map<String, MetricQueryResult> results, InsightWindow window, List<String> systems) {
         Map<SeriesKey, Map<String, Double>> groups = new LinkedHashMap<>();
+        Map<SeriesKey, Map<String, Double>> totalGroups = new LinkedHashMap<>();
         for (String id : List.of("RUN-011", "RUN-012")) {
             MetricQueryResult result = results.get(id);
             if (result == null) continue;
             for (MetricPoint point : result.points()) {
                 String system = systemOf(point, systems);
                 if (system == null || !systems.contains(system) || !inWindow(point, window) || !safeCount(point.value())) continue;
-                String model = label(point, "model", "gen_ai.request.model", "gen_ai.response.model");
+                String model = label(point, "model", "gen_ai.request.model", "gen_ai.response.model",
+                        "gen_ai_request_model", "gen_ai_response_model");
                 SeriesKey key = new SeriesKey(id, system, model, Map.of());
                 groups.computeIfAbsent(key, ignored -> new TreeMap<>()).merge(point.timestamp().toString(), point.value(), Double::sum);
+                SeriesKey totalKey = new SeriesKey("RUN-014", system, model, Map.of());
+                totalGroups.computeIfAbsent(totalKey, ignored -> new TreeMap<>()).merge(point.timestamp().toString(), point.value(), Double::sum);
             }
         }
-        return toSeries(groups);
+        Map<SeriesKey, Map<String, Double>> all = new LinkedHashMap<>();
+        all.putAll(totalGroups);
+        all.putAll(groups);
+        // 过滤同一 (metricId, system) 下「无 model 标签且整条序列全为 0」的噪声线，避免多出莫名其妙的 0 值图例。
+        all.entrySet().removeIf(entry -> {
+            SeriesKey k = entry.getKey();
+            if (k.model() != null) return false;
+            boolean allZero = entry.getValue().values().stream().allMatch(v -> v == 0.0);
+            if (!allZero) return false;
+            return all.keySet().stream().anyMatch(other ->
+                    other.metricId().equals(k.metricId()) && other.system().equals(k.system()) && other.model() != null);
+        });
+        return toSeries(all);
     }
 
     private static List<UsageSlice> tokenByIntent(Map<String, MetricQueryResult> results, InsightWindow window, List<String> systems) {
@@ -64,7 +81,8 @@ final class InsightObservations {
             for (MetricPoint point : result.points()) {
                 String system = systemOf(point, systems);
                 String intent = label(point, "intent", "intent_id", "business.intent", "ai.intent");
-                String model = label(point, "model", "gen_ai.request.model", "gen_ai.response.model");
+                String model = label(point, "model", "gen_ai.request.model", "gen_ai.response.model",
+                        "gen_ai_request_model", "gen_ai_response_model");
                 if (system == null || !systems.contains(system) || !inWindow(point, window) || !safeCount(point.value())
                         || intent == null || model == null) continue;
                 groups.computeIfAbsent(List.of(system, intent, model), ignored -> new LinkedHashMap<>())
@@ -184,6 +202,33 @@ final class InsightObservations {
         }
         if (eligible > 0) output.put("QLT-023", Map.of("value", rated / eligible,
                 "rated", (long) rated, "eligible", (long) eligible, "systems", observed.stream().sorted().toList()));
+    }
+
+    /**
+     * QLT-031 是「最终点赞数 / 最终赞踩总数」的比值；多系统合并必须按投票数加权，
+     * 不能把各系统的比率直接相加或平均。零点赞但确有投票时 value=0 仍是合法观测。
+     */
+    private static void addLikeShare(Map<String, Object> output, MetricQueryResult result,
+                                     InsightWindow window, List<String> systems) {
+        if (result == null) return;
+        double votes = 0;
+        double likes = 0;
+        List<String> observed = new ArrayList<>();
+        for (MetricPoint point : result.points()) {
+            String system = systemOf(point, systems);
+            if (!point.timestamp().equals(window.to()) || system == null || !systems.contains(system)
+                    || observed.contains(system) || point.value() == null || !Double.isFinite(point.value())
+                    || point.value() < 0 || point.value() > 1) continue;
+            Double count = point.count();
+            Double sum = point.sum();
+            if (count == null || !Double.isFinite(count) || count <= 0
+                    || sum == null || !Double.isFinite(sum)) continue;
+            votes += count;
+            likes += sum;
+            observed.add(system);
+        }
+        if (votes > 0) output.put("QLT-031", Map.of("value", likes / votes,
+                "systems", observed.stream().sorted().toList()));
     }
 
     private static String systemOf(MetricPoint point, List<String> systems) {

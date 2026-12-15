@@ -415,7 +415,7 @@ function TraceExplorerPage() {
           color: '#ff4d4f',
           fontSize: 12,
         }}>
-          ⚠ 后端数据加载失败，请检查后端服务 — {error}
+          {phrase('⚠ 后端数据加载失败，请检查后端服务 — ')}{phrase(error)}
         </div>
       )}
 
@@ -507,7 +507,7 @@ function TraceExplorerPage() {
         }}>
           <span>{phrase('Trace 列表')}</span>
           <span style={{ fontSize: 11, color: 'rgba(0,0,0,.45)', fontWeight: 400 }}>
-            {traces.length} 条
+            {phrase('{0} 条', [traces.length])}
           </span>
         </div>
         <TraceTable

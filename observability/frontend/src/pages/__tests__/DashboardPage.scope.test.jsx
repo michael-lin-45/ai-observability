@@ -98,7 +98,7 @@ describe('总览大屏共享范围接线', () => {
     expect(screen.getByText('数据陈旧')).toBeInTheDocument();
     expect(view.container.querySelector('time')).toHaveAttribute('datetime', sourceUpdatedAt);
     const weekly = fetchMetricBatch.mock.calls.at(-1)[0];
-    expect(weekly).toEqual(expect.objectContaining({ step: '5m', includeMeta: true }));
+    expect(weekly).toEqual(expect.objectContaining({ step: '1h', includeMeta: true }));
     expect(weekly).not.toHaveProperty('displayWindow');
     expect(weekly).not.toHaveProperty('systemKey');
     expect(Date.parse(weekly.to) - Date.parse(weekly.from)).toBe(7 * day);

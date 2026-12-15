@@ -989,6 +989,8 @@ ALTER TABLE metric_fact ADD CONSTRAINT IF NOT EXISTS uk_metric_fact_identity UNI
 DROP INDEX IF EXISTS idx_metric_fact_query;
 CREATE INDEX IF NOT EXISTS idx_metric_fact_query
     ON metric_fact(system_key, metric_id, agg_window, window_end);
+CREATE INDEX IF NOT EXISTS idx_metric_fact_window
+    ON metric_fact(metric_id, system_key, window_end);
 DROP INDEX IF EXISTS idx_metrics_name_ts;
 CREATE INDEX IF NOT EXISTS idx_metrics_name_ts
     ON metrics_agg(system_key, metric_name, "timestamp");

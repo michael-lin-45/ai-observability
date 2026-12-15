@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import { useI18n } from '../i18n/I18nProvider';
 import { phrase } from '../i18n/phrases';
@@ -48,12 +48,14 @@ export default function InsightSliceReadiness({
 }) {
   useI18n();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
+  const [expanded, setExpanded] = useState(false);
   if (error) return null;
   const c = counts || {};
   const num = (v) => (pending ? '—' : (v ?? 0));
   const gapCount = num((c.waiting ?? 0) + (c.unavailable ?? 0) + (c.noData ?? 0));
-  // 默认态只占一行：6 个 Tab 顶部各摆一块五数筹码 + 三行声明，首屏全被"元数据"吃掉。
+  // 默认态只占一行：6 个 Tab 顶部各摆一块五数筹码 + 三行声明，首屏全被"元数据"吃掉；点击可展开查看。
   const compact = !diagnostics;
+  const collapsed = compact && !expanded;
 
   return (
     <div
@@ -72,12 +74,22 @@ export default function InsightSliceReadiness({
       data-stale={pending ? '' : (c.stale ?? 0)}
       data-unruled={pending ? '' : (c.undefinedRule ?? 0)}
     >
-      {compact && <p className="ix-inline-status" data-testid={`${testIdPrefix}-readiness-compact`}
-        data-compact="1">
-        {phrase('有值 {0} / 缺口 {1}', [num(c.withValue), gapCount])}
-        {' · '}{phrase('展开快照与历史参考')}
-      </p>}
-      <div hidden={compact} data-testid={`${testIdPrefix}-readiness-detail`}>
+      {compact && (
+        <button
+          type="button"
+          className="ix-inline-status ix-action-link"
+          data-testid={`${testIdPrefix}-readiness-compact`}
+          data-compact={collapsed ? '1' : '0'}
+          aria-expanded={expanded}
+          onClick={() => setExpanded((v) => !v)}
+          style={{ background: 'none', border: 0, padding: 0, textAlign: 'left', cursor: 'pointer' }}
+        >
+          {phrase('指标有值 {0} 项 / 缺口 {1}', [num(c.withValue), gapCount])}
+          {' · '}
+          {phrase(expanded ? '收起快照与历史参考' : '展开快照与历史参考')}
+        </button>
+      )}
+      <div hidden={collapsed} data-testid={`${testIdPrefix}-readiness-detail`}>
       {/* ── 指标格行：五个同档的数（都是「这一窗有多少项」），一屏内可扫 ── */}
       <div className="ix-stats">
         <Chip label={phrase('切片')} value={num(c.slice)} hint={phrase('本 Tab 规则覆盖的目录项')} />

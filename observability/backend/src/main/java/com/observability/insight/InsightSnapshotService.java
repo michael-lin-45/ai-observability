@@ -62,6 +62,12 @@ public class InsightSnapshotService {
     private InsightExplanationService explanations = InsightExplanationService.unconfigured();
     private InsightFactEvidenceService factEvidence;
     private InsightActivity activity;
+    private com.observability.service.AgentPerformanceService agentPerformanceService;
+
+    @Autowired(required = false)
+    void setAgentPerformanceService(com.observability.service.AgentPerformanceService agentPerformanceService) {
+        this.agentPerformanceService = agentPerformanceService;
+    }
 
     /**
      * ★ 生产构造器**必须显式标注 `@Autowired`**：本类有多个构造器（生产 3 参、测试 4 参带 Clock），
@@ -124,16 +130,43 @@ public class InsightSnapshotService {
     public InsightSnapshot build(String range, InsightScopeContext scope) {
         Instant now = clock.instant();
         InsightWindow window = InsightWindow.of(range, now);
-        return cache.resolve(cacheKey(window, scope), window.cacheTtl(), () -> build(range, now, scope)).snapshot();
+        return cache.resolveWithStaleFallback(
+                cacheKey(window, scope),
+                logicalCacheKey(window, scope),
+                window.cacheTtl(),
+                staleHorizon(window),
+                () -> build(range, now, scope)).snapshot();
     }
 
     /**
-     * `POST /v2/refresh` 用：先让**当前授权范围**的缓存失效，再重算一份并发布。
-     * 语义是「现在就重新扫一遍目录」，不是「读上次的结果」；其它范围的快照不受影响。
+     * `POST /v2/refresh` 用：先让**当前授权范围**的缓存失效（含 SWR 旧值与 AgentPerformance 缓存），
+     * 再同步重算一份并发布。其它范围的快照不受影响。
      */
     public InsightSnapshot buildFresh(String range, InsightScopeContext scope) {
         cache.invalidateForScope(scope.scopeFingerprint(), scope.authorizationVersion());
+        if (agentPerformanceService != null) {
+            agentPerformanceService.invalidateCache();
+        }
         return build(range, scope);
+    }
+
+    private static Duration staleHorizon(InsightWindow window) {
+        return switch (window.step()) {
+            case InsightWindow.STEP_1H -> Duration.ofHours(2);
+            case InsightWindow.STEP_1D -> Duration.ofHours(6);
+            default -> Duration.ofMinutes(30);
+        };
+    }
+
+    /** 不含 from/to 的逻辑键：用于同版本、同权限范围的 SWR 跨窗回退，绝不跨版/跨权复用。 */
+    String logicalCacheKey(InsightWindow window, InsightScopeContext scope) {
+        return String.join("|",
+                window.range(),
+                catalog.catalogVersion(),
+                catalog.sourceSha256(),
+                rules.version(),
+                scope.scopeFingerprint(),
+                scope.authorizationVersion());
     }
 
     /**
@@ -441,21 +474,49 @@ public class InsightSnapshotService {
          * 「不是总量」的限制说明，让读者知道这是「最差切片」而非整体。
          */
         long worstSampleSize = 0L;
-        for (MetricPoint slice : slices) {
-            Double value = MetricPointStatistics.select(List.of(slice), statistic);
-            if (value == null) {
-                continue;
+        boolean observationOnly = rule.isEmpty() || rule.get().observationOnly();
+        if (observationOnly && statistic == InsightEvidenceService.Statistic.WINDOW_SUM && slices.size() > 1) {
+            double total = 0.0;
+            long totalSamples = 0L;
+            boolean any = false;
+            for (MetricPoint slice : slices) {
+                Double value = MetricPointStatistics.selectForSlice(result.points(), slice, statistic);
+                if (value == null) {
+                    continue;
+                }
+                total += value;
+                any = true;
+                Map<String, String> scope = slice.tags() == null ? Map.of() : slice.tags();
+                totalSamples += MetricPointStatistics.windowSampleSize(result.points(), scope);
             }
-            MetricThresholdStatus status = InsightRuleRegistry.evaluate(
-                    descriptor.thresholdOperator(), value, warning, risk);
-            // ★ 取「最差切片」而不是跨维度 max：max 会把某一维度的峰值当成总量
-            if (InsightRuleRegistry.rankOf(status) > worstRank) {
-                worstRank = InsightRuleRegistry.rankOf(status);
-                worstValue = value;
-                worstScope = slice.tags() == null ? Map.of() : slice.tags();
-                worstSampleSize = MetricPointStatistics.sampleSize(List.of(slice));
+            if (any) {
+                worstValue = total;
+                worstScope = Map.of();
+                worstSampleSize = totalSamples;
+                worstStatus = InsightRuleRegistry.evaluate(descriptor.thresholdOperator(), total, warning, risk);
             }
-            worstStatus = InsightRuleRegistry.worst(worstStatus, status);
+        } else {
+            for (MetricPoint slice : slices) {
+                Double value = MetricPointStatistics.selectForSlice(result.points(), slice, statistic);
+                if (value == null) {
+                    continue;
+                }
+                MetricThresholdStatus status = InsightRuleRegistry.evaluate(
+                        descriptor.thresholdOperator(), value, warning, risk);
+                int rank = InsightRuleRegistry.rankOf(status);
+                boolean higherPeak = observationOnly
+                        && statistic == InsightEvidenceService.Statistic.WINDOW_MAX
+                        && rank == worstRank
+                        && (worstValue == null || value > worstValue);
+                // ★ 取「最差切片」而不是跨维度 max：max 会把某一维度的峰值当成总量
+                if (rank > worstRank || higherPeak) {
+                    worstRank = rank;
+                    worstValue = value;
+                    worstScope = slice.tags() == null ? Map.of() : slice.tags();
+                    worstSampleSize = MetricPointStatistics.windowSampleSize(result.points(), worstScope);
+                }
+                worstStatus = InsightRuleRegistry.worst(worstStatus, status);
+            }
         }
 
         // 一个切片都没取到值时，样本数只作信息展示（该行不会成为候选、门禁不参与判定），
@@ -516,12 +577,12 @@ public class InsightSnapshotService {
 
         List<InsightMetricCoverage> rows = new ArrayList<>(slices.size());
         for (MetricPoint slice : slices) {
-            Double value = MetricPointStatistics.select(List.of(slice), statistic);
+            Double value = MetricPointStatistics.selectForSlice(result.points(), slice, statistic);
             if (value == null) {
                 continue;
             }
             Map<String, String> sliceScope = slice.tags() == null ? Map.of() : slice.tags();
-            long sampleSize = MetricPointStatistics.sampleSize(List.of(slice));
+            long sampleSize = MetricPointStatistics.windowSampleSize(result.points(), sliceScope);
             MetricThresholdStatus status = InsightRuleRegistry.evaluate(
                     descriptor.thresholdOperator(), value, warning, risk);
             InsightRuleStatus ruleStatus;

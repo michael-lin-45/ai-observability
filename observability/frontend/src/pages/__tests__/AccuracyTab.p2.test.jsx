@@ -220,7 +220,10 @@ test.each([['STALE', true], ['FRESH', false]])(
 
     expect(screen.getByTestId('insight-intent-evidence')).toHaveTextContent('7 轮');
     if (showsBanner) {
-      const banner = screen.getByTestId('accuracy-stale-banner');
+      // 历史横幅仅在诊断模式展示，默认用户态不展示过期横幅。
+      expect(screen.queryByTestId('accuracy-stale-banner')).not.toBeInTheDocument();
+      setObsDisplayOptions({ showInsightDiagnostics: true });
+      const banner = await screen.findByTestId('accuracy-stale-banner');
       expect(banner).toHaveTextContent('路由与拒答指标仅有历史观测');
       expect(banner.closest('.ix-card')).toContainElement(screen.getByTestId('accuracy-proxy-kpis'));
     } else {
@@ -249,11 +252,13 @@ test('路由意图将系统与意图同列显示，轮次和置信度仍按系�
   expect(bank.getByRole('cell', { name: '—' })).toBeInTheDocument();
 
   const filter = table.getByRole('combobox', { name: '执行智能体' });
-  fireEvent.change(filter, { target: { value: JSON.stringify(['mbank-demo', 'Agent-A']) } });
+  fireEvent.mouseDown(filter);
+  fireEvent.click(screen.getByText('Agent-A · mbank-demo'));
   expect(table.queryByRole('columnheader', { name: '平均置信度' })).not.toBeInTheDocument();
   expect(table.getByRole('row', { name: /mbank-demo/ })).toHaveTextContent('3');
 
-  fireEvent.change(filter, { target: { value: JSON.stringify(['mobile-bank-jiuwen-java', 'Agent-A']) } });
+  fireEvent.click(screen.getAllByText('Agent-A · mbank-demo').at(-1));
+  fireEvent.click(screen.getAllByText('Agent-A · mobile-bank-jiuwen-java').at(-1));
   expect(table.getByRole('columnheader', { name: '平均置信度' })).toBeInTheDocument();
   expect(table.getByRole('cell', { name: /0%.*2 条样本/ })).toBeInTheDocument();
 });
@@ -270,10 +275,12 @@ test('意图图表汇总数量和长尾，并按同名智能体的所属系统�
   expect(chart.getAllByRole('listitem').at(-1)).toHaveTextContent(/其他意图.*2/);
   expect(screen.getByText('已归属智能体 7 / 15 轮')).toBeInTheDocument();
   const filter = screen.getByRole('combobox', { name: '执行智能体' });
-  fireEvent.change(filter, { target: { value: JSON.stringify(['bank-b', 'Agent-A']) } });
+  fireEvent.mouseDown(filter);
+  fireEvent.click(screen.getByText('Agent-A · bank-b'));
   expect(chart.getAllByRole('listitem')).toHaveLength(1);
   expect(chart.getByRole('listitem')).toHaveTextContent(/intent-0.*5.*100%/);
-  fireEvent.change(filter, { target: { value: 'unassigned' } });
+  fireEvent.click(screen.getAllByText('Agent-A · bank-b').at(-1));
+  fireEvent.click(screen.getAllByText('未归属智能体').at(-1));
   expect(chart.getAllByRole('listitem')).toHaveLength(8);
   expect(screen.getByText('共 8 类意图 · 8 轮')).toBeInTheDocument();
 });
@@ -291,9 +298,9 @@ test('路由图及明细区分同名意图，切换智能体后保留区别', ()
   expect(table.getByText('闲聊 · CHAT', { exact: true })).toBeInTheDocument();
   expect(table.getByText('闲聊 · CHITCHAT', { exact: true })).toBeInTheDocument();
 
-  fireEvent.change(screen.getByRole('combobox', { name: '执行智能体' }), {
-    target: { value: JSON.stringify(['bank', 'Assistant2']) },
-  });
+  const filter = screen.getByRole('combobox', { name: '执行智能体' });
+  fireEvent.mouseDown(filter);
+  fireEvent.click(screen.getByText('Assistant2 · bank'));
   expect(chart.getByRole('listitem')).toHaveTextContent(/闲聊 · CHITCHAT.*3.*100%/);
 });
 

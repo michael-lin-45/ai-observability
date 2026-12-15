@@ -180,7 +180,10 @@ class AgentPerformanceWindowTest {
         assertThat(response.get("usageByIntent")).isEqualTo(List.of(
                 new AgentPerformanceService.IntentUsage("mbank-demo", "BILL", "qwen", 48L, 10L, 2, 2, 2),
                 new AgentPerformanceService.IntentUsage("mbank-demo", "WEALTH", "qwen", 70L, 9L, 1, 1, 1)));
-        assertThat(response.get("tables")).isEqualTo(Map.of("llm", List.of()));
+        @SuppressWarnings("unchecked")
+        var llmRows = (List<Map<String, Object>>) ((Map<String, Object>) response.get("tables")).get("llm");
+        assertThat(llmRows).hasSize(1);
+        assertThat(llmRows.get(0)).containsEntry("model", "mbank-demo/qwen").containsEntry("calls", 3L);
         assertHistoricalWindow();
     }
 

@@ -364,18 +364,21 @@ describe('AI Insights framework-agnostic behavior', () => {
     expect(panel.getByText('bank · catalog · hybrid').closest('.ix-observation')).toHaveTextContent('25%');
   });
 
-  test('Token 趋势单模型显示完整系列名，多模型保留图例选择', () => {
+  test('Token 趋势单模型显示完整系列名，多模型使用可多选图例栏而非箭头翻页', () => {
     const first = { metricId: 'RUN-011', system: 'mobile-bank-jiuwen-java',
       model: 'qwen3.6-flash-2026-04-16', points: [{ at: '2026-10-03T05:05:00Z', value: 8 }] };
     const props = { title: 'Token 用量趋势', labels: { 'RUN-011': '输入 Token' }, unit: ' Token', plotSinglePoint: true };
     const { rerender } = render(<InsightTrend {...props} observations={[first]} />);
     const seriesName = `${first.model} · ${first.system}`;
     expect(screen.getByText(seriesName)).toBeVisible();
+    expect(screen.queryByTestId('trend-series-legend')).not.toBeInTheDocument();
     expect(mocks.captureChartOption.mock.lastCall[0].legend).toBeUndefined();
 
     rerender(<InsightTrend {...props} observations={[first, { ...first, model: 'another-model' }]} />);
-    expect(screen.queryByText(seriesName)).not.toBeInTheDocument();
-    expect(mocks.captureChartOption.mock.lastCall[0].legend).toMatchObject({ type: 'scroll' });
+    const legendBar = screen.getByTestId('trend-series-legend');
+    expect(within(legendBar).getByRole('button', { name: seriesName })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(legendBar).getByRole('button', { name: `another-model · ${first.system}` })).toHaveAttribute('aria-pressed', 'true');
+    expect(mocks.captureChartOption.mock.lastCall[0].legend).toBeUndefined();
   });
 
   test('Token 趋势更改采样范围后保留当前指标的图例筛选', () => {
@@ -387,25 +390,25 @@ describe('AI Insights framework-agnostic behavior', () => {
       window={{ from: '2026-10-03T05:00:00Z', to: '2026-10-03T06:00:00Z' }} />);
     const chart = () => mocks.captureChartOption.mock.lastCall[0];
     const hiddenModel = chart().series[0].name;
+    const keptModel = chart().series[1].name;
     const allSamples = chart().xAxis.min;
-    const events = mocks.captureChartOption.mock.lastCall[1];
-    const rendersBeforeLegendClick = mocks.captureChartOption.mock.calls.length;
-    act(() => events.legendselectchanged({ selected: { [hiddenModel]: false } }));
-    expect(mocks.captureChartOption).toHaveBeenCalledTimes(rendersBeforeLegendClick);
+
+    fireEvent.click(screen.getByRole('button', { name: hiddenModel }));
+    expect(chart().series.map(s => s.name)).toEqual([keptModel]);
 
     const focus = screen.getByRole('button', { name: '聚焦有采样区间' });
     fireEvent.click(focus);
     expect(chart().xAxis.min).not.toBe(allSamples);
-    expect(chart().legend.selected).toMatchObject({ [hiddenModel]: false });
+    expect(chart().series.map(s => s.name)).toEqual([keptModel]);
     fireEvent.click(focus);
     expect(chart().xAxis.min).toBe(allSamples);
-    expect(chart().legend.selected).toMatchObject({ [hiddenModel]: false });
+    expect(chart().series.map(s => s.name)).toEqual([keptModel]);
 
     const metrics = screen.getByRole('combobox', { name: '选择指标' });
     fireEvent.change(metrics, { target: { value: 'RUN-012' } });
-    expect(chart().legend.selected).toBeUndefined();
+    expect(chart().series.map(s => s.name)).toEqual([hiddenModel, keptModel]);
     fireEvent.change(metrics, { target: { value: 'RUN-011' } });
-    expect(chart().legend.selected).toMatchObject({ [hiddenModel]: false });
+    expect(chart().series.map(s => s.name)).toEqual([keptModel]);
   });
 
   test('RAG 明细保留实际有值的时延百分位和空结果比例', () => {
@@ -418,12 +421,52 @@ describe('AI Insights framework-agnostic behavior', () => {
       observation('RUN-006', 'value', { value: 20 }),
       observation('QLT-011', 'ratio', { value: 0 }),
     ]} />);
-    const valueCell = index => within(screen.getByRole('row', { name: new RegExp(`索引 ${index}`) })).getAllByRole('cell')[2];
-    expect(valueCell('median')).toHaveTextContent('0 msP50');
-    expect(valueCell('tail')).toHaveTextContent('140 msP99');
-    expect(valueCell('preferred')).toHaveTextContent('95 msP95');
-    expect(valueCell('value')).toHaveTextContent(/^20 ms$/);
-    expect(valueCell('ratio')).toHaveTextContent(/^0%$/);
+    const cell = (index, col) => within(screen.getByRole('row', { name: new RegExp(`索引 ${index}`) })).getAllByRole('cell')[col];
+    expect(cell('median', 1)).toHaveTextContent('0 msP50');
+    expect(cell('tail', 1)).toHaveTextContent('140 msP99');
+    expect(cell('preferred', 1)).toHaveTextContent('95 msP95');
+    expect(cell('value', 1)).toHaveTextContent(/^20 ms$/);
+    expect(cell('ratio', 4)).toHaveTextContent(/^0%$/);
+  });
+
+  test('RAG 链路按系统横向汇总为一行以兼容多系统/多 Agent 场景', () => {
+    const at = '2026-12-14T15:05:00Z';
+    render(<InsightRagPanel observations={[
+      { metricId: 'RUN-006', system: 'mbank-demo', scope: { index: 'demo-v1', query_type: 'text' }, at, p95: 11381.66 },
+      { metricId: 'RUN-007', system: 'mbank-demo', scope: { rerank_model: 'local-v1', top_k: 3 }, at, p95: 0.95 },
+      { metricId: 'RUN-008', system: 'mbank-demo', scope: { candidate_count: 8, top_k: 3 }, at, p95: 11381.66 },
+      { metricId: 'RUN-006', system: 'mobile-bank-jiuwen-java', scope: { index: 'demo-v1', query_type: 'text' }, at, p95: 29000 },
+    ]} />);
+    const rows = within(screen.getByTestId('external-rag-observations')).getAllByRole('row');
+    expect(rows).toHaveLength(3); // 1 header + 2 system rows
+    const mbankCells = within(screen.getByRole('row', { name: /mbank-demo/ })).getAllByRole('cell');
+    expect(mbankCells[1]).toHaveTextContent('11,381.66 msP95');
+    expect(mbankCells[2]).toHaveTextContent('0.95 msP95');
+    expect(mbankCells[3]).toHaveTextContent('11,381.66 msP95');
+  });
+
+  test('同系统多个 RUN-008 切片取最新观测，不再裂出只有总耗时的重复行', () => {
+    const oldAt = '2026-12-14T15:05:00Z';
+    const at = '2026-12-15T05:05:00Z';
+    render(<InsightRagPanel observations={[
+      { metricId: 'RUN-006', system: 'mobile-bank-jiuwen-java', at, p95: 485,
+        scope: { index: 'demo-product-catalog-v1', vector_store: 'simple', query_type: 'text', top_k: '8' } },
+      { metricId: 'RUN-007', system: 'mobile-bank-jiuwen-java', at, p95: 4.75,
+        scope: { rerank_model: 'local-product-metadata-v1', top_k: '3', candidate_count: '8' } },
+      { metricId: 'RUN-008', system: 'mobile-bank-jiuwen-java', at: oldAt, p95: 29000,
+        scope: { top_k: '1', candidate_count: '0' } },
+      { metricId: 'RUN-008', system: 'mobile-bank-jiuwen-java', at, p95: 1950,
+        scope: { top_k: '1', candidate_count: '1' } },
+      { metricId: 'QLT-011', system: 'mobile-bank-jiuwen-java', at, value: 0, scope: {} },
+    ]} />);
+    const rows = within(screen.getByTestId('external-rag-observations')).getAllByRole('row');
+    expect(rows).toHaveLength(2); // 1 header + 1 system row
+    const cells = within(rows[1]).getAllByRole('cell');
+    expect(cells[1]).toHaveTextContent('485 msP95');
+    expect(cells[2]).toHaveTextContent('4.75 msP95');
+    expect(cells[3]).toHaveTextContent('1,950 msP95');
+    expect(cells[4]).toHaveTextContent('0%');
+    expect(rows[1]).not.toHaveTextContent('29,000');
   });
 
   test('RAG 空结果占比按知识库区分同系统同查询类型的明细', () => {
@@ -697,9 +740,9 @@ describe('AI Insights framework-agnostic behavior', () => {
 
     const report = within(await screen.findByTestId('insight-intent-evidence'));
     const selector = report.getByRole('combobox', { name: '执行智能体' });
-    expect(selector).toHaveValue(filter);
     expect(report.getByText('共 1 类意图 · 3 轮')).toBeInTheDocument();
-    fireEvent.change(selector, { target: { value: '' } });
+    fireEvent.mouseDown(selector);
+    fireEvent.click(screen.getAllByText(`${agent} · ${system}`).at(-1));
     expect(report.getByText('共 1 类意图 · 7 轮')).toBeInTheDocument();
   });
 

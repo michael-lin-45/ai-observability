@@ -134,6 +134,58 @@ class SessionReplaySemanticsTest {
                 .containsEntry("tokens", 10L).containsEntry("tokenSource", "TRACE_TELEMETRY");
     }
 
+    @Test void springModelNameAndTurnTokensRecoverFromBusinessLlmSpan() {
+        Session demo = new Session();
+        demo.setSystemKey("mbank-demo"); demo.setProducer("mobile-ai-bank-agent"); demo.setSessionId("spring-model-sid");
+        demo.setStartTime(START); demo.setTurnCount(1); demo.setStatus("waiting_user");
+        sessions.saveAndFlush(demo);
+        SessionTurn demoTurn = new SessionTurn();
+        demoTurn.setSystemKey("mbank-demo"); demoTurn.setProducer("mobile-ai-bank-agent"); demoTurn.setSessionId("spring-model-sid");
+        demoTurn.setTurnId("spring-turn-1"); demoTurn.setTurnNumber(1); demoTurn.setTraceId("spring-trace-001");
+        demoTurn.setTimestamp(START); demoTurn.setStatus("waiting_user");
+        turns.saveAndFlush(demoTurn);
+        var llmSpan = new SpanEntity();
+        llmSpan.setTraceId("spring-trace-001"); llmSpan.setSpanId("llm-1"); llmSpan.setSystemKey("mbank-demo");
+        llmSpan.setServiceName("mobile-ai-bank-agent"); llmSpan.setOperationName("WealthRecommend-LLM:sensenova-6.8-flash-lite");
+        llmSpan.setKind("INTERNAL"); llmSpan.setStartTime(START); llmSpan.setEndTime(START.plusMillis(300));
+        llmSpan.setDurationMs(300L); llmSpan.setStatusCode("OK");
+        llmSpan.setAttributes("{\"model.name\":\"sensenova-6.8-flash-lite\",\"ai.token.input\":120,\"ai.token.output\":56}");
+        spans.saveAndFlush(llmSpan);
+
+        Map<String, Object> detail = service.getSessionDetail(demo);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> firstTurn = ((List<Map<String, Object>>) detail.get("turns")).get(0);
+        assertThat(detail).containsEntry("tokens", 176L).containsEntry("tokenSource", "TRACE_TELEMETRY");
+        assertThat(firstTurn).containsEntry("model", "sensenova-6.8-flash-lite").containsEntry("tokens", 176);
+    }
+
+    @Test void jiuwenDetailRecoversUserIdAndIntentFromTraceSpansWhenProjectionMissing() {
+        Session jiuwen = new Session();
+        jiuwen.setSystemKey("mobile-bank-jiuwen-java"); jiuwen.setProducer("mobile-bank-jiuwen-java-workflow");
+        jiuwen.setSessionId("jiuwen-detail-sid"); jiuwen.setUserId("unknown");
+        jiuwen.setStartTime(START); jiuwen.setTurnCount(1); jiuwen.setStatus("completed");
+        sessions.saveAndFlush(jiuwen);
+        SessionTurn jiuwenTurn = new SessionTurn();
+        jiuwenTurn.setSystemKey("mobile-bank-jiuwen-java"); jiuwenTurn.setProducer("mobile-bank-jiuwen-java-workflow");
+        jiuwenTurn.setSessionId("jiuwen-detail-sid"); jiuwenTurn.setTurnId("jw-turn-1"); jiuwenTurn.setTurnNumber(1);
+        jiuwenTurn.setTraceId("jiuwen-trace-001"); jiuwenTurn.setIntent("UNKNOWN");
+        jiuwenTurn.setTimestamp(START); jiuwenTurn.setStatus("completed");
+        turns.saveAndFlush(jiuwenTurn);
+        var rootSpan = new SpanEntity();
+        rootSpan.setTraceId("jiuwen-trace-001"); rootSpan.setSpanId("jw-root"); rootSpan.setSystemKey("mobile-bank-jiuwen-java");
+        rootSpan.setServiceName("mobile-bank-jiuwen-java-workflow"); rootSpan.setOperationName("workflow.input");
+        rootSpan.setKind("SERVER"); rootSpan.setStartTime(START); rootSpan.setEndTime(START.plusMillis(500));
+        rootSpan.setDurationMs(500L); rootSpan.setStatusCode("OK");
+        rootSpan.setAttributes("{\"user.id\":\"user_888\",\"intent\":\"WEALTH_INTERPRET\"}");
+        spans.saveAndFlush(rootSpan);
+
+        Map<String, Object> detail = service.getSessionDetail(jiuwen);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> firstTurn = ((List<Map<String, Object>>) detail.get("turns")).get(0);
+        assertThat(detail).containsEntry("userId", "user_888");
+        assertThat(firstTurn).containsEntry("intent", "WEALTH_INTERPRET");
+    }
+
     @Test void sessionProjectionWithoutTurnsKeepsExplicitZeroAndNamesItsSource() {
         Session row = new Session();
         row.setSystemKey(SYSTEM); row.setProducer(PRODUCER); row.setSessionId(SID);

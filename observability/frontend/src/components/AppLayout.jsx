@@ -180,6 +180,7 @@ function AppLayout() {
   const narrowHeader = screens.md === false;
   const path = location.pathname.replace(/\/+$/, '').toLowerCase();
   const metricHeader = path === '/dashboard' || path === '/catalog';
+  const showTopbarTime = metricHeader || insightHeader;
   const demoMetricHeader = metricHeader && auth.featureFlags?.demoMetricWindow7d === true;
   const compactHeader = insightHeader || (narrowHeader && demoMetricHeader);
   const sidebarWidth = compactSidebar ? 72 : 200;
@@ -292,7 +293,7 @@ function AppLayout() {
           <div className="app-topbar-actions" style={{ display: 'flex', alignItems: 'center', gap: 12, marginLeft: 'auto' }}>
             {/* L8：系统范围选择器（登录主体存在时呈现；窄屏也保留核心范围控制） */}
             {auth.user && <SystemScopeSelector />}
-            {(!narrowHeader || compactHeader) && (
+            {showTopbarTime && (!narrowHeader || compactHeader) && (
               <Select
                 aria-label={phrase('时间范围')}
                 value={metricHeader
@@ -369,7 +370,11 @@ function AppLayout() {
                 旧的「一行小黑字 + 一片空白」会被当成页面坏了。 */}
             <Suspense fallback={<PageSkeleton />}>
               <RequireAuth>
-                <ManifestRoutes key={`${scopeKey}:${location.search}`} auth={auth} featureFlags={featureFlags} />
+                <ManifestRoutes
+                  key={insightHeader ? scopeKey : `${scopeKey}:${location.search}`}
+                  auth={auth}
+                  featureFlags={featureFlags}
+                />
               </RequireAuth>
             </Suspense>
           </RouteErrorBoundary>

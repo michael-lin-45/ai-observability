@@ -498,6 +498,17 @@
   gap: 10px;
 }
 
+.ix-kpis--3col {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 900px) {
+  .ix-kpis--3col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .ix-kpi {
   position: relative;
   flex: 1 1 200px;
@@ -993,8 +1004,6 @@
  *   ① 纵向节奏靠逐块手写 `marginBottom: 16`  ⇒ `.ix-stack`
  *   ② antd 卡头 44px 只为一行 12px 标题     ⇒ `.ix-card__head`（9px 内距，配合 `Panel`）
  *   ③ 页内维度切换手写下划线                 ⇒ `.ix-subtab`
- * 另外把「三列居中大数字 + 居中进度条」换成行式占比条 `.ix-bar*`：
- *   居中对齐让三个不同位数的数字**小数点对不齐**，也无法与「占比」同行比较。
  * ───────────────────────────────────────────────────────────────────────── */
 
 /* 纵向节奏：整页/整块内部统一 16px，替代逐块 `marginBottom: 16`。
@@ -1014,72 +1023,6 @@
 /* 说明行的加强档：用于**带分母的关键口径**（如「已评 20 / 未评 5 / 共 25 个会话」）。
    与 `.ix-note` 同一字号，只提一档字色 —— 它是要被读到的数字，不是伴生注释。 */
 .ix-note--strong { color: var(--ix-text-2); }
-
-/* 行式占比条：label 与计数同行（右对齐等宽），条在下，占比进脚注。
-   与 `.ix-stat`（label 在上、值在下）的区别：占比条需要**计数与分母同时可见**，
-   上下排列会把分母挤到第三行，读者无法一眼核对「这个 60% 是几除几」。 */
-.ix-bars {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px 18px;
-}
-
-.ix-bar {
-  padding: 10px 12px 9px;
-  background: #fff;
-  border: 1px solid var(--ix-line);
-  border-radius: var(--ix-radius);
-}
-
-.ix-bar__top {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.ix-bar__label {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--ix-text-2);
-}
-
-/* 计数贴右端：三个数字右对齐后才能**竖向比大小**（居中排列做不到） */
-.ix-bar__count {
-  margin-left: auto;
-  font-family: var(--ix-mono);
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-  color: var(--ix-text);
-  font-variant-numeric: tabular-nums;
-}
-
-.ix-bar--muted .ix-bar__count { color: rgba(0, 0, 0, 0.25); }
-
-.ix-bar__track {
-  margin-top: 6px;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--ix-bg-sunken);
-  overflow: hidden;
-}
-
-/* ★ 填充宽度必须由**调用方内联**给出（`style={{ width: '60%' }}`）：
-   单测 `SatisfactionTab.p0.test.jsx` 用 `n.style.width` 扫百分比字面量，
-   搬进 CSS 变量会让它扫不到任何百分比（见设计 39 §10.7.3）。 */
-.ix-bar__fill {
-  height: 100%;
-  border-radius: 3px;
-  background: var(--ix-accent, var(--ix-blue));
-}
-
-.ix-bar__foot {
-  margin-top: 5px;
-  font-size: 11px;
-  color: var(--ix-text-3);
-  font-variant-numeric: tabular-nums;
-}
 
 /* 页内维度切换（Agent 维度 / LLM 维度）：比 TAB 栏低一档，只做「同一块数据的两种切法」 */
 .ix-subtabs {
@@ -1205,10 +1148,6 @@
   display: flex;
   align-items: center;
   justify-content: center;
-}
-
-@media (max-width: 1180px) {
-  .ix-bars { grid-template-columns: 1fr; }
 }
 
 
@@ -1387,6 +1326,66 @@
   height: 8px;
   border: 2px solid var(--ix-trend-color);
   border-radius: 50%;
+}
+.ix-trend-legend-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.ix-trend-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-height: 64px;
+  overflow-y: auto;
+  flex: 1 1 200px;
+}
+.ix-trend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid #d9e4f0;
+  border-radius: 999px;
+  background: #f7fafd;
+  color: #344e6a;
+  font-size: 11px;
+  line-height: 1.4;
+  cursor: pointer;
+  max-width: 100%;
+  transition: opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+.ix-trend-chip:hover {
+  background: #edf4fc;
+  border-color: #b7cde6;
+}
+.ix-trend-chip--hidden {
+  opacity: 0.45;
+  background: #f5f7fa;
+  text-decoration: line-through;
+}
+.ix-trend-chip__dot {
+  flex: 0 0 8px;
+  width: 8px;
+  height: 8px;
+  border: 2px solid #5470c6;
+  border-radius: 50%;
+  background: #fff;
+}
+.ix-trend-chip__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 240px;
+}
+.ix-trend-series-select {
+  min-width: 136px;
+  max-width: 200px;
+  flex: 0 0 auto;
 }
 @container insight-workspace (max-width: 420px) {
   .ix-card__head:has(.ix-chart-controls) { flex-wrap: wrap; }

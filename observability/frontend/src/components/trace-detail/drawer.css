@@ -110,7 +110,7 @@
 #traceDrawerV2 .tvd-gwrap{flex:1;min-height:0;overflow:hidden;position:relative;background:#fbfbfc;display:none;flex-direction:column}
 #traceDrawerV2 .tvd-gtools{position:relative;display:flex;flex:none;gap:6px 12px;align-items:center;padding:6px 12px;font-size:12px;color:rgba(0,0,0,.55);background:#fff;border-bottom:1px solid #f0f0f0;flex-wrap:wrap}
 #traceDrawerV2 .tvd-gbody{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column}
-#traceDrawerV2 .tvd-gsvgbox{flex:1;min-height:0;min-width:0;margin:8px 10px;background:#fff;border:1px solid #f0f0f0;border-radius:8px;padding:8px 10px;text-align:left;overflow:hidden;display:flex}
+#traceDrawerV2 .tvd-gsvgbox{position:relative;flex:1;min-height:0;min-width:0;margin:8px 10px;background:#fff;border:1px solid #f0f0f0;border-radius:8px;padding:8px 10px;text-align:left;overflow:hidden;display:flex}
 #traceDrawerV2 .tvd-gcommands,#traceDrawerV2 .tvd-gguide{display:flex;min-width:0;gap:6px;align-items:center;flex-wrap:wrap}
 #traceDrawerV2 .tvd-gguide{flex:1 1 auto;justify-content:space-between}
 #traceDrawerV2 .tvd-glegend{display:flex;min-width:0;flex:0 1 auto;gap:4px;align-items:center;flex-wrap:wrap}
@@ -149,6 +149,18 @@
 #traceDrawerV2 .g-node.legend-dim{opacity:.16}
 #traceDrawerV2 #tvd-gsvg .legend-hide{visibility:hidden;pointer-events:none}
 #traceDrawerV2 .g-node.pulse .g-box{animation:tvdgpulse .85s ease-out 2}
+#traceDrawerV2 .g-fold-stack{fill:#fffbe6;stroke:#e5c97b;stroke-dasharray:4 3;stroke-width:1.1;opacity:.85}
+#traceDrawerV2 .g-fold-box{fill:#fffdf2;stroke:#d48806;stroke-dasharray:5 3;stroke-width:1.4}
+#traceDrawerV2 .g-node.folded-cluster:hover .g-fold-box{fill:#fff7db;stroke:#ad6800}
+#traceDrawerV2 .g-fold-label{fill:#874d00;font-weight:650}
+#traceDrawerV2 .g-fold-sub{fill:#ad6800}
+#traceDrawerV2 .g-exit-badge rect{fill:#fff1f0;stroke:#ffa39e;stroke-width:1}
+#traceDrawerV2 .g-exit-badge text{fill:#cf1322;font-size:9.5px;font-family:var(--tvd-font-mono);font-weight:600}
+#traceDrawerV2 .tvd-gminimap{position:absolute;right:16px;bottom:14px;background:rgba(255,255,255,.94);border:1px solid #e5e7eb;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.09);padding:4px 6px 6px;z-index:12;display:flex;flex-direction:column;gap:4px}
+#traceDrawerV2 .tvd-gminimap-toggle{align-self:flex-end;border:none;background:none;color:rgba(0,0,0,.55);font-size:10.5px;cursor:pointer;padding:0 2px;line-height:1.2}
+#traceDrawerV2 .tvd-gminimap-toggle:hover{color:#1677ff}
+#traceDrawerV2 .tvd-gminimap-svg{display:block;cursor:pointer;background:#fafafa;border-radius:4px;border:1px solid #f0f0f0}
+#traceDrawerV2 .tvd-gminimap-vp{fill:rgba(22,119,255,.10);stroke:#1677ff;stroke-width:1.2;pointer-events:none}
 @keyframes tvdgpulse{0%{filter:brightness(1)}35%{filter:brightness(1.06) drop-shadow(0 0 8px rgba(22,119,255,.85))}100%{filter:brightness(1)}}
 #traceDrawerV2 .g-bdg{fill:#fff;stroke:#e5e5e5;stroke-width:1;rx:4}
 #traceDrawerV2 .g-bdgtxt{fill:rgba(0,0,0,.72);font-size:11px;font-family:var(--tvd-font-mono);font-weight:700}
@@ -165,8 +177,8 @@
 #traceDrawerV2 .tvd-maskchip{font-size:10px;color:#08979c;border:1px solid #87e8de;background:#e6fffb;border-radius:3px;padding:0 5px}
 #traceDrawerV2 .tvd-dbtn{font-size:12px;padding:3px 12px;border:1px solid #d9d9d9;border-radius:4px;background:#fff;color:rgba(0,0,0,.62);cursor:pointer}
 #traceDrawerV2 .tvd-dbtn:hover{color:#1677ff;border-color:#91caff}
-#traceDrawerV2 .tvd-dtabs{display:flex;border-bottom:1px solid #f0f0f0;padding:0 12px;gap:2px;position:sticky;top:0;background:#fff;z-index:2}
-#traceDrawerV2 .tvd-dtab{padding:8px 13px;font-size:13px;color:rgba(0,0,0,.58);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+#traceDrawerV2 .tvd-dtabs{display:flex;border-bottom:1px solid #f0f0f0;padding:0 12px;gap:2px;position:sticky;top:0;background:#fff;z-index:2;overflow-x:auto}
+#traceDrawerV2 .tvd-dtab{padding:8px 10px;font-size:13px;color:rgba(0,0,0,.58);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;flex-shrink:0}
 #traceDrawerV2 .tvd-dtab.on{color:#1677ff;border-bottom-color:#1677ff;font-weight:600}
 #traceDrawerV2 .tvd-dtab{border-top:0;border-left:0;border-right:0;background:#fff}
 #traceDrawerV2 .tvd-rtabs{display:flex;gap:4px;align-items:center;padding:8px 16px 0;border-bottom:1px solid #f0f0f0;background:#fff}

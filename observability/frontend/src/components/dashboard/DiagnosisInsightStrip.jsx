@@ -34,6 +34,13 @@ const TONE = {
  *   当"没到"会从第一帧起就恒为「已落定」（本挂点第一版就写错了，E2E 仍读到 0 行才暴露）。
  *   `loading` 由父级在 `fetchMetricBatch` 前后翻转，才是真正的落定边界。
  */
+function formatDeviationPct(pct) {
+  if (pct == null || !Number.isFinite(Number(pct))) return null;
+  const abs = Math.abs(Number(pct));
+  if (abs > 0 && abs < 1) return Number(abs.toFixed(2));
+  return Math.round(abs);
+}
+
 function DiagnosisInsightStrip({ insight, loading = false, title }) {
   useI18n();
   const tone = TONE[insight?.severity] || TONE.UNKNOWN;
@@ -133,7 +140,11 @@ function DiagnosisInsightStrip({ insight, loading = false, title }) {
               </span>
               <code style={{ color: '#8c8c8c', fontSize: 11, whiteSpace: 'nowrap' }}>{row.metricId}</code>
               <span style={{ color: rowTone.text, fontWeight: 600, whiteSpace: 'nowrap' }}>
-                {row.deviationPct == null ? '' : phrase('超 {0}%', [Math.round(row.deviationPct)])}
+                {(() => {
+                  const pct = formatDeviationPct(row.deviationPct);
+                  if (pct == null) return '';
+                  return phrase(row.comparator === '<' ? '低 {0}%' : '超 {0}%', [pct]);
+                })()}
               </span>
             </RowTag>
           );

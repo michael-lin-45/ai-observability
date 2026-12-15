@@ -18,8 +18,10 @@ import Grid from 'antd/es/grid';
 import Input from 'antd/es/input';
 import Modal from 'antd/es/modal';
 import Segmented from 'antd/es/segmented';
+import Select from 'antd/es/select';
 import Spin from 'antd/es/spin';
 import { ClockCircleOutlined } from '@ant-design/icons';
+import { ALL_AUTHORIZED, useSystemScope } from '../context/SystemScopeContext';
 import ApiErrorAlert from '../components/ApiErrorAlert';
 import MetricSourceUpdate from '../components/MetricSourceUpdate';
 import MiniSpark, { sparkSymbol, sparkSymbolSize } from '../components/charts/MiniSpark';
@@ -31,6 +33,7 @@ import {
   formatChartNumber,
   formatDeltaSemantic,
   metricPresentation,
+  thresholdStateLabel,
   metricEvidenceWindow,
   normalizeDisplayUnit,
   toMetricView,
@@ -156,7 +159,7 @@ export function TrendChart({ points, color, digits = 2 }) {
       }],
     });
   }, [points, initChart, setOption, color, digits]);
-  return <div ref={chartRef} style={{ width: '100%', height: 220 }} />;
+  return <div ref={chartRef} style={{ width: '100%', height: 165 }} />;
 }
 
 function Spark({ points, color }) {
@@ -235,9 +238,9 @@ function MetricTile({ entry, view, onOpen, showSourceUpdate }) {
 
 function SetRow({ label, value, color }) {
   return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, borderBottom: '1px solid #f5f5f5', padding: '6px 2px' }}>
+    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, borderBottom: '1px solid #f5f5f5', padding: '4px 2px' }}>
       <span style={{ color: 'rgba(0,0,0,.45)', flexShrink: 0 }}>{label}</span>
-      <span style={{ color: color || 'rgba(0,0,0,.85)', fontWeight: 500, textAlign: 'right', wordBreak: 'break-all' }}>{value || '—'}</span>
+      <span style={{ color: color || 'rgba(0,0,0,.85)', fontWeight: 500, textAlign: 'right', overflowWrap: 'break-word', wordBreak: 'normal' }}>{value || '—'}</span>
     </div>
   );
 }
@@ -289,14 +292,50 @@ export function RangeSummaryPanel({ result }) {
     INVALID_SOURCE_DATA: phrase('来源数据无效'),
     INVALID_RANGE: phrase('范围不适用'),
   };
-  return <div data-testid="range-summary" style={{ border: '1px solid #f0f0f0', padding: 14, marginBottom: 16, borderRadius: 8 }}>
+  return <div data-testid="range-summary" style={{ border: '1px solid #f0f0f0', padding: '8px 12px', marginBottom: 10, borderRadius: 8, fontSize: 12 }}>
     <strong>{phrase('整范围可复算样本数')}</strong>
     {summary.state === 'AVAILABLE' ? <>
       <div>{phrase('样本均值')} {formatValue(summary.value, 1)} ms · {phrase('样本数')} {summary.count} · {phrase('时延合计')} {formatValue(summary.sum, 1)} ms</div>
       <div>{summary.dataStatus === 'STALE' ? phrase('陈旧样本，请勿作为当前健康结论') : phrase('已接收样本')} · {phrase('数据更新于')} {new Date(summary.sourceUpdatedAt).toLocaleString(locale, { hour12: false })}</div>
     </> : <div>{messages[summary.state]}{summary.state === 'UNAVAILABLE' && reasons[summary.reason] ? `${phrase('：')}${reasons[summary.reason]}` : ''}{summary.reason === 'ZERO_SAMPLES' ? phrase('（来源报告 0 次；均值不可计算）') : ''}</div>}
-    <div style={{ color: 'rgba(0,0,0,.45)', marginTop: 6 }}>{phrase('仅汇总可完整归属的已接收 SDK 采样区间，不代表尚未上报调用或业务质量。样本均值不满足目录分位数定义。')}</div>
+    <div style={{ color: 'rgba(0,0,0,.45)', marginTop: 4 }}>{phrase('仅汇总可完整归属的已接收 SDK 采样区间，不代表尚未上报调用或业务质量。样本均值不满足目录分位数定义。')}</div>
   </div>;
+}
+
+function DetailModalScopeControl() {
+  useI18n();
+  const scope = useSystemScope();
+  const selectableKeys = Array.isArray(scope.rollupSystemKeys)
+    ? scope.rollupSystemKeys
+    : (scope.readableSystemKeys || []);
+  if (scope.isLegacy || selectableKeys.length === 0) {
+    return null;
+  }
+  const disabled = scope.mode === 'loading' || scope.mode === 'none';
+  const value = scope.mode === 'single'
+    ? scope.selectedSystemKey
+    : scope.mode === 'all' ? ALL_AUTHORIZED : undefined;
+  const displays = scope.systemDisplays || {};
+  const options = [
+    { value: ALL_AUTHORIZED, label: phrase('全部授权系统') },
+    ...selectableKeys.map((key) => ({ value: key, label: displays[key] || key })),
+  ];
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 400, fontSize: 12 }}>
+      <span style={{ color: 'rgba(0,0,0,.45)' }}>{phrase('系统范围')}</span>
+      <Select
+        aria-label={phrase('系统范围')}
+        data-testid="detail-modal-system-scope-select"
+        size="small"
+        value={value}
+        disabled={disabled}
+        options={options}
+        onChange={(key) => scope.selectSystem(key)}
+        style={{ width: 170 }}
+        popupMatchSelectWidth={false}
+      />
+    </span>
+  );
 }
 
 export function DetailModalBody({ entry, view, range, onRetry }) {
@@ -314,36 +353,37 @@ export function DetailModalBody({ entry, view, range, onRetry }) {
   const freshness = result?.freshnessSeconds >= 0 ? `${result.freshnessSeconds}s` : '—';
   const updated = result?.sourceUpdatedAt ? new Date(result.sourceUpdatedAt).toLocaleString(locale, { hour12: false }) : '—';
   const dimLabel = locale === 'en-US' ? `${entry.dimension} ${dimensionLabel(entry.dimension)}` : (DIMS.find((item) => item.key === entry.dimension)?.label || entry.dimension);
+  const thresholdLabel = thresholdStateLabel(classification, entry);
   return (
     <div data-testid="detail-modal-body">
       {entry.metricId === 'RUN-005' && <RangeSummaryPanel result={result} />}
-      <div style={{ display: 'flex', gap: 16, marginBottom: 16, flexWrap: 'wrap' }}>
-        <div style={{ flex: '1 1 180px', textAlign: 'center', padding: 14, background: '#f0f5ff', borderRadius: 8 }}>
+      <div style={{ display: 'flex', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
+        <div style={{ flex: '1 1 180px', textAlign: 'center', padding: '8px 12px', background: '#f0f5ff', borderRadius: 8 }}>
           {/* PANO-2：标签随聚合口径变化（窗口合计/均值/峰值…），不再一律叫「当前值」 */}
           <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>{isRun005 ? phrase('最近已接收5分钟桶均值') : valueLabel}</div>
-          <div style={{ fontSize: 28, fontWeight: 800, fontFamily: "'JetBrains Mono',monospace" }}>{formatValue(headlineValue, digits)} <span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>{unit}</span></div>
+          <div style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.25, fontFamily: "'JetBrains Mono',monospace" }}>{formatValue(headlineValue, digits)} <span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>{unit}</span></div>
           {isRun005 && <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>{hasReceivedBucket
             ? `${phrase('桶时间：')}${new Date(latestBucket.timestamp).toLocaleString(locale, { hour12: false })}`
             : phrase('桶时间缺数')}</div>}
         </div>
-        <div style={{ flex: '1 1 180px', textAlign: 'center', padding: 14, background: '#f6ffed', borderRadius: 8 }}>
+        <div style={{ flex: '1 1 180px', textAlign: 'center', padding: '8px 12px', background: '#f6ffed', borderRadius: 8 }}>
           {/* PANO-1：口径已改为末桶 vs 首个非零桶（窗内趋势），不是跨窗环比 */}
           <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }} title={phrase('本窗口内末桶相对首个非零桶的变化，不是与上一周期比较')}>{phrase('窗内趋势')}</div>
-          <div style={{ fontSize: 28, fontWeight: 800, color: delta.color }}>{delta.text}</div>
+          <div style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.25, color: delta.color }}>{delta.text}</div>
         </div>
-        <div style={{ flex: '1 1 180px', textAlign: 'center', padding: 14, background: presentation.bg, borderRadius: 8 }}>
+        <div style={{ flex: '1 1 180px', textAlign: 'center', padding: '8px 12px', background: presentation.bg, borderRadius: 8 }}>
           <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>{phrase('数据状态 / 阈值')}</div>
-          <div style={{ fontSize: 25, fontWeight: 800, color: presentation.text }}>{presentation.label}</div>
-          <div style={{ fontSize: 10, color: 'rgba(0,0,0,.45)' }}>{classification.thresholdState}</div>
+          <div style={{ fontSize: 20, fontWeight: 800, lineHeight: 1.25, color: presentation.text }}>{presentation.label}</div>
+          <div style={{ fontSize: 10, color: 'rgba(0,0,0,.45)' }}>{thresholdLabel}</div>
         </div>
       </div>
 
-      <div style={{ border: '1px solid #f0f0f0', borderRadius: 8, padding: '0 14px 12px', marginBottom: 16 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 0', borderBottom: '1px solid #f5f5f5', marginBottom: 10 }}>
+      <div style={{ border: '1px solid #f0f0f0', borderRadius: 8, padding: '0 12px 8px', marginBottom: 10 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #f5f5f5', marginBottom: 6, fontSize: 13 }}>
           <strong>{range.key ? phrase('近 {0} 趋势', [range.key]) : range.label}</strong>
           <span style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>{result?.source || '—'}{phrase(' · 新鲜度 ')}{freshness}</span>
         </div>
-        {classification.dataState === 'STALE' && <Alert style={{ marginBottom: 10 }} type="warning" showIcon message={phrase('以下为陈旧数据，请勿作为当前健康结论')} />}
+        {classification.dataState === 'STALE' && <Alert style={{ marginBottom: 8 }} type="warning" showIcon message={phrase('以下为陈旧数据，请勿作为当前健康结论')} />}
         {requiresSystemSelection ? (
           <Alert type="info" showIcon message={phrase('请选择一个已授权系统')} />
         ) : requiresDimensionSelection ? (
@@ -351,11 +391,11 @@ export function DetailModalBody({ entry, view, range, onRetry }) {
         ) : points.length > 0 ? <TrendChart points={points} color={presentation.bar} digits={digits} /> : <StatusAlert entry={entry} view={view} onRetry={onRetry} />}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(240px,1fr))', gap: '0 24px', fontSize: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: '0 20px', fontSize: 11.5 }}>
         <SetRow label={phrase('一级维度')} value={dimLabel} />
         <SetRow label={phrase('二级维度')} value={subDimensionLabel(entry.subDimension)} />
         <SetRow label={phrase('数据状态')} value={classification.dataState} color={presentation.text} />
-        <SetRow label={phrase('阈值状态')} value={classification.thresholdState} />
+        <SetRow label={phrase('阈值状态')} value={thresholdLabel} />
         <SetRow label={phrase('数据源')} value={result?.source || metricDataSource(entry)} />
         <SetRow label={phrase('数据更新于')} value={updated} />
         <SetRow label={phrase('规范单位')} value={entry.unit} />
@@ -365,7 +405,7 @@ export function DetailModalBody({ entry, view, range, onRetry }) {
         <SetRow label={phrase('目录状态')} value={entry.status} />
         <SetRow label={phrase('责任域')} value={metricResponsibilityDomain(entry)} />
       </div>
-      <div style={{ fontSize: 12, color: 'rgba(0,0,0,.65)', background: '#fafafa', borderRadius: 6, padding: '8px 12px', marginTop: 12, lineHeight: 1.6 }}>
+      <div style={{ fontSize: 11.5, color: 'rgba(0,0,0,.65)', background: '#fafafa', borderRadius: 6, padding: '6px 10px', marginTop: 8, lineHeight: 1.45 }}>
         {metricDefinition(entry) || '—'}
       </div>
     </div>
@@ -429,7 +469,9 @@ export default function MetricsMonitorPage() {
   });
   const returnToGlobalWindow = () => {
     setFixedWindow(null);
-    sw(`/catalog?${new URLSearchParams({ metricId: deepLinkId })}`, { replace: true });
+    setDeepLinkId(null);
+    setSearch((prev) => (prev === deepLinkId ? '' : prev));
+    sw('/catalog', { replace: true });
   };
   const [deepLinkMissing, setDeepLinkMissing] = useState(null);
   const handledDeepLinkRef = useRef(null);
@@ -563,7 +605,15 @@ export default function MetricsMonitorPage() {
     openDetail(entry, null);
   }, [deepLinkId, catalog, loading, openDetail]);
 
-  const closeDetail = useCallback(() => setDetailEntry(null), []);
+  const closeDetail = useCallback(() => {
+    setDetailEntry(null);
+    if (deepLinkId) {
+      setSearch((prev) => (prev === deepLinkId ? '' : prev));
+      setFixedWindow(null);
+      setDeepLinkId(null);
+      sw('/catalog', { replace: true });
+    }
+  }, [deepLinkId]);
   const returnFocus = useCallback(() => {
     lastTriggerRef.current?.focus?.();
     lastTriggerRef.current = null;
@@ -745,8 +795,24 @@ export default function MetricsMonitorPage() {
         )}
       </Spin>
 
-      <Modal open={!!detailEntry} onCancel={closeDetail} afterClose={returnFocus} footer={null} width={900} title={detailEntry ? `${detailEntry.metricId} · ${metricDisplayName(detailEntry)}` : ''}>
-        {detailEntry && detailView && <DetailModalBody entry={detailEntry} view={detailView} range={range} onRetry={refresh} />}
+      <Modal
+        open={!!detailEntry}
+        onCancel={closeDetail}
+        afterClose={returnFocus}
+        footer={null}
+        centered
+        width={980}
+        styles={{ header: { marginBottom: 8 }, body: { maxHeight: 'calc(100vh - 108px)', overflowY: 'auto', paddingTop: 4 } }}
+        title={detailEntry ? (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingRight: 28, flexWrap: 'wrap' }}>
+            <span>{`${detailEntry.metricId} · ${metricDisplayName(detailEntry)}`}</span>
+            <DetailModalScopeControl />
+          </div>
+        ) : ''}
+      >
+        <Spin spinning={loading}>
+          {detailEntry && detailView && <DetailModalBody entry={detailEntry} view={detailView} range={range} onRetry={refresh} />}
+        </Spin>
       </Modal>
 
       <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)', padding: '4px 2px', lineHeight: 1.6 }}>

@@ -50,6 +50,19 @@ class InsightObservationsTest {
         assertThat(rows.get("external").toString()).contains("RUN-007", "p95=12.0");
     }
 
+    @Test
+    void combinesLikeShareFromClosingVotesAndKeepsZeroLikesAsObserved() {
+        var rows = InsightObservations.from(Map.of(
+                "QLT-031", result("QLT-031",
+                        likeShare("spring", 0.75d, 4d, 3d),
+                        likeShare("jiuwen", 0d, 4d, 0d),
+                        likeShare("outside", 1d, 9d, 9d))
+        ), WINDOW, List.of("spring", "jiuwen"));
+
+        assertThat(rows.get("satisfaction")).isEqualTo(Map.of("QLT-031", Map.of(
+                "value", 0.375d, "systems", List.of("jiuwen", "spring"))));
+    }
+
     private static MetricQueryResult result(String id, MetricPoint... points) {
         return new MetricQueryResult(id, id, "5m", List.of(points), MetricDataStatus.FRESH,
                 WINDOW.to(), 0, "test");
@@ -61,6 +74,10 @@ class InsightObservationsTest {
 
     private static MetricPoint coverage(String system, double ratio, double count) {
         return new MetricPoint(WINDOW.to(), ratio, count, null, null, null, null, Map.of(), system);
+    }
+
+    private static MetricPoint likeShare(String system, double ratio, double votes, double likes) {
+        return new MetricPoint(WINDOW.to(), ratio, votes, likes, null, null, null, Map.of(), system);
     }
 
     private static MetricPoint percentileAt(int seconds, String system, double p95) {

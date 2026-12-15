@@ -15,6 +15,9 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
@@ -71,6 +74,22 @@ public class InsightSnapshotCache {
     private final ConcurrentHashMap<String, Entry> entries = new ConcurrentHashMap<>();
     /** `snapshotId → 缓存键`。用于「调用方带着 snapshotId 来取切片」时把它定位回同一份快照。 */
     private final ConcurrentHashMap<String, String> bySnapshotId = new ConcurrentHashMap<>();
+    /**
+     * `logicalKey(含 range/catalogVersion/sourceSha256/ruleVersion/scopeFingerprint/authVersion，不含 from/to) → 最近完成条目`。
+     * 用于 SWR（Stale-While-Revalidate）：跨越 5 分钟窗口边界时先毫秒级返回上一窗口快照，同时后台异步刷新新窗口，
+     * 绝不跨目录版本、规则版本或权限范围复用。
+     */
+    private final ConcurrentHashMap<String, Entry> latestByLogicalKey = new ConcurrentHashMap<>();
+    private final ExecutorService swrExecutor = Executors.newFixedThreadPool(2, new java.util.concurrent.ThreadFactory() {
+        private final AtomicInteger seq = new AtomicInteger();
+
+        @Override
+        public Thread newThread(Runnable runnable) {
+            Thread thread = new Thread(runnable, "insight-snapshot-swr-" + seq.incrementAndGet());
+            thread.setDaemon(true);
+            return thread;
+        }
+    });
 
     private final AtomicLong hitCount = new AtomicLong();
     private final AtomicLong missCount = new AtomicLong();
@@ -145,6 +164,33 @@ public class InsightSnapshotCache {
 
     /** 支持按时间窗步长指定条目 TTL（5m -> 5m，1h -> 15m，1d -> 60m）。 */
     public Outcome resolve(String key, Duration entryTtl, Supplier<InsightSnapshot> loader) {
+        return resolveInternal(key, null, entryTtl, null, loader);
+    }
+
+    /**
+     * 支持 SWR（Stale-While-Revalidate）的快照读取：
+     * <ul>
+     *   <li>当前窗口命中或正在计算：直接返回或并发合并；</li>
+     *   <li>跨窗口 miss 但 {@code logicalKey} 在 {@code maxStaleAge} 内有上一窗口完成快照：
+     *       立即返回旧快照（不阻塞首屏），并在后台守护线程异步重算新窗口；</li>
+     *   <li>若无任何旧快照（首次冷启动）：同步计算并发布。</li>
+     * </ul>
+     */
+    public Outcome resolveWithStaleFallback(
+            String key,
+            String logicalKey,
+            Duration entryTtl,
+            Duration maxStaleAge,
+            Supplier<InsightSnapshot> loader) {
+        return resolveInternal(key, logicalKey, entryTtl, maxStaleAge, loader);
+    }
+
+    private Outcome resolveInternal(
+            String key,
+            String logicalKey,
+            Duration entryTtl,
+            Duration maxStaleAge,
+            Supplier<InsightSnapshot> loader) {
         Duration effectiveTtl = entryTtl != null ? entryTtl : this.ttl;
         for (int attempt = 0; attempt < 2; attempt++) {
             Entry existing = entries.get(key);
@@ -162,9 +208,31 @@ public class InsightSnapshotCache {
                 // 已完成但已过期：移除后重算。用 (key, entry) 两参 remove，避免把别人刚发布的新条目删掉
                 drop(key, existing);
             }
+            if (logicalKey != null && maxStaleAge != null && !maxStaleAge.isNegative() && !maxStaleAge.isZero()) {
+                Entry stale = latestByLogicalKey.get(logicalKey);
+                if (stale != null) {
+                    InsightSnapshot staleSnapshot = stale.future().getNow(null);
+                    Instant storedAt = stale.storedAt();
+                    if (staleSnapshot != null && storedAt != null
+                            && Duration.between(storedAt, clock.instant()).compareTo(maxStaleAge) < 0) {
+                        Entry candidate = new Entry(effectiveTtl);
+                        if (entries.putIfAbsent(key, candidate) == null) {
+                            swrExecutor.submit(() -> {
+                                try {
+                                    compute(key, logicalKey, candidate, loader);
+                                } catch (RuntimeException | Error ignored) {
+                                    // 失败已在 compute 内清理并通知等待者
+                                }
+                            });
+                        }
+                        hitCount.incrementAndGet();
+                        return new Outcome(staleSnapshot, true, false);
+                    }
+                }
+            }
             Entry candidate = new Entry(effectiveTtl);
             if (entries.putIfAbsent(key, candidate) == null) {
-                return compute(key, candidate, loader);
+                return compute(key, logicalKey, candidate, loader);
             }
             // 竞争失败：下一轮重新判定（命中/合并/重算），最多再试一次
         }
@@ -218,6 +286,7 @@ public class InsightSnapshotCache {
         invalidatedCount.addAndGet(entries.size());
         entries.clear();
         bySnapshotId.clear();
+        latestByLogicalKey.clear();
     }
 
     /**
@@ -241,15 +310,19 @@ public class InsightSnapshotCache {
                 invalidatedCount.incrementAndGet();
             }
         }
+        latestByLogicalKey.keySet().removeIf(k -> k.endsWith(suffix));
     }
 
-    private Outcome compute(String key, Entry entry, Supplier<InsightSnapshot> loader) {
+    private Outcome compute(String key, String logicalKey, Entry entry, Supplier<InsightSnapshot> loader) {
         try {
             scanCount.incrementAndGet();
             InsightSnapshot snapshot = require(loader);
             entry.storedAt = clock.instant();
             entry.future().complete(snapshot);
             bySnapshotId.put(snapshot.snapshotId(), key);
+            if (logicalKey != null) {
+                latestByLogicalKey.put(logicalKey, entry);
+            }
             evictIfNeeded();
             missCount.incrementAndGet();
             return new Outcome(snapshot, false, false);

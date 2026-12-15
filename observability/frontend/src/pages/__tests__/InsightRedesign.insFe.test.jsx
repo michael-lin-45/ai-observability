@@ -78,7 +78,7 @@ test('INS-FE-08 就绪条默认收拢为一行，正文不再裸露 snapshotId',
   />);
 
   const compact = screen.getByTestId('perf-readiness-compact');
-  expect(compact).toHaveTextContent('有值 6 / 缺口 4');
+  expect(compact).toHaveTextContent('指标有值 6 项 / 缺口 4');
   expect(compact).toHaveTextContent('展开快照与历史参考');
   // 计数筹码与结论行默认隐藏，但 data-* 挂点仍在，供测试精确比对。
   expect(screen.getByTestId('perf-readiness-detail')).toHaveAttribute('hidden');

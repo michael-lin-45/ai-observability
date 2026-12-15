@@ -86,11 +86,16 @@ public interface SessionRepository extends JpaRepository<Session, Long>, JpaSpec
             @Param("from") Instant from, @Param("to") Instant to, Pageable limit);
 
     @Query("""
-            SELECT s.systemKey, s.producer, s.sessionId, s.startTime, s.durationMs, s.turnCount
-            FROM Session s WHERE s.systemKey IN :systems
+            SELECT s.systemKey, s.producer, s.sessionId, s.startTime,
+                   COALESCE(SUM(t.durationMs), s.durationMs), s.turnCount
+            FROM Session s
+            LEFT JOIN SessionTurn t ON t.systemKey = s.systemKey AND t.producer = s.producer
+                 AND t.sessionId = s.sessionId AND t.durationMs >= 0
+            WHERE s.systemKey IN :systems
               AND s.startTime >= :from AND s.startTime < :to AND s.endTime >= s.startTime AND s.endTime < :to
               AND s.durationMs >= 0
-            ORDER BY s.durationMs DESC, s.startTime DESC
+            GROUP BY s.systemKey, s.producer, s.sessionId, s.startTime, s.durationMs, s.turnCount
+            ORDER BY COALESCE(SUM(t.durationMs), s.durationMs) DESC, s.startTime DESC
             """)
     List<Object[]> insightSessionDurations(@Param("systems") List<String> systems,
             @Param("from") Instant from, @Param("to") Instant to, Pageable limit);

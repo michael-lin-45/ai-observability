@@ -13,6 +13,7 @@
 import { maskSensitiveText, getSpanPresentation } from '../../utils/observabilityView';
 import { TVD_KIND } from './tvdTokens';
 import { projectJiuwenMessage } from './jiuwenMessageValue';
+import { minimizeLayerCrossings, computeLayerYPositions } from './graphSmartLayout';
 
 export const IO_MAX_CHARS = 32768;
 /** Demo 默认明文；redactUserData=true 时前端再掩码（规格 v2.1，与采集 include-prompt 解耦） */
@@ -2159,21 +2160,19 @@ export function buildReplaySteps(items, edges, occ, opts = {}) {
     const hasLayer = list.some((it) => it.isLayerEntry);
     if (hasLayer) {
       list.forEach((it) => { if (it.isLayerEntry && it.executed !== false) live.push(it); });
-      const occIds = Array.isArray(occ) ? occ : [];
-      if (occIds.length) {
-        const byId = new Map();
-        list.forEach((it) => {
-          if (!it.isLayerEntry && it.defNode && it.defNode.id) byId.set(it.defNode.id, it);
-        });
-        occIds.forEach((id) => {
-          const it = byId.get(id);
-          if (it && it.executed !== false) live.push(it);
-        });
-      } else {
-        list.forEach((it) => { if (!it.isLayerEntry && it.executed !== false) live.push(it); });
-      }
+    }
+    const occIds = Array.isArray(occ) ? occ : [];
+    if (occIds.length) {
+      const byId = new Map();
+      list.forEach((it) => {
+        if (!it.isLayerEntry && it.defNode && it.defNode.id) byId.set(it.defNode.id, it);
+      });
+      occIds.forEach((id) => {
+        const it = byId.get(id);
+        if (it && it.executed !== false) live.push(it);
+      });
     } else {
-      list.forEach((it) => { if (it.executed !== false) live.push(it); });
+      list.forEach((it) => { if (!it.isLayerEntry && it.executed !== false) live.push(it); });
     }
   }
   const steps = [];
@@ -2316,6 +2315,33 @@ export function layoutDefinitionGraph(def, opts = {}) {
     }
   }
   nodeIds.forEach((id) => { if (layerOf[id] == null) layerOf[id] = 0; });
+  // 当最短路 BFS 把连续执行的两个节点压进同一列（如 paramRouter→resolveFundNode 与 paramRouter→riskCheckNode），
+  // 将后继主干节点顺推到下一列，避免主路径在同列内上下折返。
+  const occSeq = Array.isArray(opts.executedNodeIds) ? opts.executedNodeIds.filter((id) => nodeIds.includes(id)) : [];
+  if (occSeq.length >= 2) {
+    const baseLayer = { ...layerOf };
+    for (let i = 0; i + 1 < occSeq.length; i += 1) {
+      const u = occSeq[i];
+      const v = occSeq[i + 1];
+      if (u === v || !(adj[u] || []).includes(v)) continue;
+      if (layerOf[v] === layerOf[u]) {
+        layerOf[v] = layerOf[u] + 1;
+        const propQ = [v];
+        const visitedProp = new Set([v]);
+        while (propQ.length) {
+          const cur = propQ.shift();
+          for (const nxt of adj[cur] || []) {
+            if (!nodeIds.includes(nxt) || visitedProp.has(nxt)) continue;
+            if ((baseLayer[nxt] ?? 0) > (baseLayer[cur] ?? 0) && layerOf[nxt] <= layerOf[cur]) {
+              layerOf[nxt] = layerOf[cur] + 1;
+              visitedProp.add(nxt);
+              propQ.push(nxt);
+            }
+          }
+        }
+      }
+    }
+  }
   if (prefixN > 0) {
     nodeIds.forEach((id) => { layerOf[id] += prefixN; });
   }
@@ -2331,34 +2357,35 @@ export function layoutDefinitionGraph(def, opts = {}) {
   const layers = Object.keys(byLayer).map(Number).sort((a, b) => a - b);
   const extraBelowById = opts.extraBelowById || {};
   const satPadById = opts.satPadById || {};
-  const layerSpan = (ids) => {
-    if (!ids.length) return 0;
-    let y = 0;
-    ids.forEach((_, i) => {
-      if (i > 0) y += GRAPH_NODE_GAP_Y + (extraBelowById[ids[i - 1]] || 0);
-    });
-    return y + GRAPH_NODE_H;
-  };
-  let totalH = 0;
-  layers.forEach((L) => { totalH = Math.max(totalH, layerSpan(byLayer[L])); });
+  const occIdsRaw = Array.isArray(opts.executedNodeIds) ? opts.executedNodeIds.filter((id) => nodeIds.includes(id)) : [];
+  const occSet = new Set(occIdsRaw);
+  const foldedIdSet = new Set(def.nodes.filter((n) => n.isFoldedCluster).map((n) => n.id));
+  minimizeLayerCrossings(layers, byLayer, allFwd, occSet, foldedIdSet);
+  const yById = computeLayerYPositions({
+    layers,
+    byLayer,
+    occ: occIdsRaw,
+    layerEntryIds: layerEntries.map((e) => e.id),
+    extraBelowById,
+    nodeGapY: GRAPH_NODE_GAP_Y,
+    nodeH: GRAPH_NODE_H,
+    marginY: GRAPH_MARGIN_Y,
+    allFwd,
+  });
 
   const positions = {};
   let x = GRAPH_GRID_X0;
   for (const L of layers) {
     const ids = byLayer[L];
-    const h = layerSpan(ids);
-    const y0 = GRAPH_MARGIN_Y + Math.max(0, totalH - h) / 2;
-    let y = y0;
-    ids.forEach((id, i) => {
+    ids.forEach((id) => {
       positions[id] = {
         id,
         x,
-        y,
+        y: yById[id] ?? GRAPH_MARGIN_Y,
         w: GRAPH_NODE_W,
         h: GRAPH_NODE_H,
         layer: L,
       };
-      if (i < ids.length - 1) y += GRAPH_NODE_GAP_Y + (extraBelowById[id] || 0);
     });
     const right = Math.max(0, ...ids.map((id) => satPadById[id]?.right || 0));
     x += Math.max(GRAPH_LAYER_GAP_X, GRAPH_NODE_W + right + 40);
@@ -2375,8 +2402,14 @@ export function layoutDefinitionGraph(def, opts = {}) {
     ...def.nodes.map((n) => ({
       ...positions[n.id],
       label: n.label || n.id,
-      isRouter: (condCountByFrom[n.id] || 0) >= 3,
+      isRouter: !n.isFoldedCluster && (condCountByFrom[n.id] || 0) >= 3,
       condTargetCount: condCountByFrom[n.id] || 0,
+      ...(n.isFoldedCluster ? {
+        isFoldedCluster: true,
+        foldedNodeIds: n.foldedNodeIds,
+        foldedLabels: n.foldedLabels,
+        foldedCount: n.foldedCount,
+      } : {}),
     })),
   ];
 
