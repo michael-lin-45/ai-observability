@@ -1200,9 +1200,16 @@ export function wrapAgentLayers(spans, byId) {
   return spans;
 }
 
+function spanLayerNames(span) {
+  if (!span) return [];
+  const out = [];
+  if (span.operationName) out.push(String(span.operationName));
+  if (span.name && span.name !== span.operationName) out.push(String(span.name));
+  return out;
+}
+
 function isL0Entry(span) {
-  const name = String(span && span.name ? span.name : '');
-  return /^L0-DomainRouter$/i.test(name) || /^agent\.router\s+L0/i.test(name);
+  return spanLayerNames(span).some((name) => /^L0-DomainRouter$/i.test(name) || /^agent\.router\s+L0/i.test(name));
 }
 
 function isHoistableLayerEntry(span, byId) {
@@ -1210,17 +1217,19 @@ function isHoistableLayerEntry(span, byId) {
   if (span.type === 'graph') {
     return !spanAncestors(span, byId).some((a) => a.type === 'graph');
   }
-  const name = String(span.name || '');
-  return /^(L1)-(ContextRouter|SubGraphRouter|ChatService|OrchDecomposer)$/i.test(name)
-    || /^agent\.router\s+L1/i.test(name);
+  return spanLayerNames(span).some((name) => (
+    /^(L1)-(ContextRouter|SubGraphRouter|ChatService|OrchDecomposer)$/i.test(name)
+    || /^agent\.router\s+L1/i.test(name)
+  ));
 }
 
 export function isLayerEntrySpan(span) {
   if (!span || span.type !== 'agent') return false;
-  const name = String(span.name || '');
-  return /^L0-DomainRouter$/i.test(name)
+  return spanLayerNames(span).some((name) => (
+    /^L0-DomainRouter$/i.test(name)
     || /^(L1)-(ContextRouter|SubGraphRouter|ChatService|OrchDecomposer)$/i.test(name)
-    || /^agent\.router\s+L[01]/i.test(name);
+    || /^agent\.router\s+L[01]/i.test(name)
+  ));
 }
 
 /** 仅业务步骤时保留的 E2E 帽：HTTP POST /api/bank/chat */
@@ -2296,9 +2305,10 @@ export function layoutDefinitionGraph(def, opts = {}) {
     if (adj[e.from] && e.from !== e.to) adj[e.from].push(e.to);
   }
 
+  const occSeq = Array.isArray(opts.executedNodeIds) ? opts.executedNodeIds.filter((id) => nodeIds.includes(id)) : [];
   const layerOf = {};
   const roots = nodeIds.filter((id) => inCount[id] === 0);
-  const startNodes = roots.length ? roots : [nodeIds[0]];
+  const startNodes = roots.length ? roots : [occSeq[0] || nodeIds[0]];
   startNodes.forEach((id) => { layerOf[id] = 0; });
   const queue = [...startNodes];
   while (queue.length) {
@@ -2317,7 +2327,6 @@ export function layoutDefinitionGraph(def, opts = {}) {
   nodeIds.forEach((id) => { if (layerOf[id] == null) layerOf[id] = 0; });
   // 当最短路 BFS 把连续执行的两个节点压进同一列（如 paramRouter→resolveFundNode 与 paramRouter→riskCheckNode），
   // 将后继主干节点顺推到下一列，避免主路径在同列内上下折返。
-  const occSeq = Array.isArray(opts.executedNodeIds) ? opts.executedNodeIds.filter((id) => nodeIds.includes(id)) : [];
   if (occSeq.length >= 2) {
     const baseLayer = { ...layerOf };
     for (let i = 0; i + 1 < occSeq.length; i += 1) {
@@ -2402,7 +2411,7 @@ export function layoutDefinitionGraph(def, opts = {}) {
     ...def.nodes.map((n) => ({
       ...positions[n.id],
       label: n.label || n.id,
-      isRouter: !n.isFoldedCluster && (condCountByFrom[n.id] || 0) >= 3,
+      isRouter: !n.isFoldedCluster && (n.preserveRouter === true || (condCountByFrom[n.id] || 0) >= 3),
       condTargetCount: condCountByFrom[n.id] || 0,
       ...(n.isFoldedCluster ? {
         isFoldedCluster: true,

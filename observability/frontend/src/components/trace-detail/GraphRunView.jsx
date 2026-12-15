@@ -211,7 +211,17 @@ function filterDefinitionToExecuted(def, executedIds) {
   if (!def || !Array.isArray(def.nodes) || !executedIds || executedIds.size === 0) {
     return def;
   }
-  const nodes = def.nodes.filter((n) => executedIds.has(n.id));
+  const origNodeIds = new Set(def.nodes.map((n) => n.id));
+  const origCondCount = new Map();
+  for (const edge of def.edges || []) {
+    if (edge.cond && typeof edge.cond === 'object') {
+      const count = Object.values(edge.cond).filter((t) => origNodeIds.has(t)).length;
+      origCondCount.set(edge.from, (origCondCount.get(edge.from) || 0) + count);
+    }
+  }
+  const nodes = def.nodes
+    .filter((n) => executedIds.has(n.id))
+    .map((n) => ((origCondCount.get(n.id) || 0) >= 3 ? { ...n, preserveRouter: true } : n));
   if (nodes.length === 0 || nodes.length === def.nodes.length) {
     return def;
   }

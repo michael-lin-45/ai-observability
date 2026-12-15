@@ -175,17 +175,20 @@ export function isWaitingStatus(queryStatus) {
 import { getActiveLocale } from '../i18n/locale';
 import { metricUnitLabel } from '../i18n/metricPresentation';
 
+const INTEGER_DISPLAY_UNITS = new Set(['次', '个', '条', 'events', 'calls', 'count']);
+
 export function formatMetricValue(value, unit, displayUnit) {
   if (value == null || typeof value !== 'number' || !isFinite(value)) return '—';
   if (displayUnit === '%') {
     const percent = unit === '%' ? value : value * 100;
     return `${Number(percent.toFixed(2))}%`;
   }
-  const numText = formatThousands(Number(value.toFixed(2)));
+  const trimmedUnit = typeof displayUnit === 'string' ? displayUnit.trim() : '';
+  const rounded = INTEGER_DISPLAY_UNITS.has(trimmedUnit) ? Math.round(value) : Number(value.toFixed(2));
+  const numText = formatThousands(rounded);
   if (!displayUnit) return numText;
   if (getActiveLocale() === 'en-US') {
-    const trimmed = displayUnit.trim();
-    const localized = metricUnitLabel(trimmed);
+    const localized = metricUnitLabel(trimmedUnit);
     return localized ? `${numText} ${localized}` : numText;
   }
   return `${numText}${displayUnit}`;

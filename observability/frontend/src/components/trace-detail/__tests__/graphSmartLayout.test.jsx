@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, expect, test } from 'vitest';
 import { render, fireEvent, screen } from '@testing-library/react';
-import { buildReplaySteps, layoutDefinitionGraph } from '../tvdModel';
+import { buildReplaySteps, layoutDefinitionGraph, isLayerEntrySpan, collectLayerEntries } from '../tvdModel';
 import { foldUnexecutedBranchClusters } from '../graphSmartLayout';
 import GraphRunView from '../GraphRunView';
 
@@ -189,5 +189,77 @@ describe('graphSmartLayout (20+ node WealthPurchaseGraph)', () => {
     fireEvent.click(foldBtn);
     expect(foldBtn).toHaveAttribute('aria-pressed', 'false');
     expect(svg.querySelector('[data-nodeid="fail_node"]')).toBeTruthy();
+  });
+});
+
+describe('localized L0-DomainRouter and executed-only resume layout (43207d41)', () => {
+  test('isLayerEntrySpan matches L0-DomainRouter even when display.name localizes span.name to 领域路由', () => {
+    const l0 = { id: 'sp-l0', type: 'agent', name: '领域路由', operationName: 'L0-DomainRouter', s: 1 };
+    expect(isLayerEntrySpan(l0)).toBe(true);
+    expect(collectLayerEntries({ spans: [l0] }).map((s) => s.id)).toEqual(['sp-l0']);
+  });
+
+  test('executedOnly resume trace (askReceiver -> paramRouter) keeps L0 entry, askReceiver left of paramRouter, and diamond router shape', () => {
+    const transferDef = {
+      graphId: 'TransferGraph',
+      nodes: [
+        { id: 'extractParams', label: 'extractParams' },
+        { id: 'paramRouter', label: 'paramRouter' },
+        { id: 'askReceiver', label: 'askReceiver' },
+        { id: 'askAmount', label: 'askAmount' },
+        { id: 'askConfirm', label: 'askConfirm' },
+        { id: 'executeTransfer', label: 'executeTransfer' },
+        { id: 'cancelExecution', label: 'cancelExecution' },
+      ],
+      edges: [
+        { from: '__START__', to: 'extractParams' },
+        { from: 'extractParams', to: 'paramRouter' },
+        { from: 'paramRouter', cond: { receiver: 'askReceiver', amount: 'askAmount', confirm: 'askConfirm', cancel: 'cancelExecution' } },
+        { from: 'askReceiver', to: 'paramRouter' },
+        { from: 'askAmount', to: 'paramRouter' },
+        { from: 'askConfirm', to: 'executeTransfer' },
+      ],
+    };
+    const tvd = {
+      traceId: '43207d41f93832ce1f7ef36ac2b326a6',
+      runCanvas: 'definition',
+      graphDef: transferDef,
+      occ: ['askReceiver', 'paramRouter'],
+      visits: ['askReceiver', 'paramRouter'],
+      spans: [
+        { id: 'sp-l0', type: 'agent', name: '领域路由', operationName: 'L0-DomainRouter', s: 1, d: 19, children: [] },
+        { id: 'sp-ask', type: 'node', name: 'askReceiver', nodeId: 'askReceiver', s: 25, d: 1700, children: [] },
+        { id: 'sp-router', type: 'node', name: '参数路由', nodeId: 'paramRouter', s: 1726, d: 2, children: [] },
+      ],
+      totalMs: 1760,
+      totalDurationMs: 1760,
+      rootId: 'sp-l0',
+      businessRuns: [],
+    };
+    render(
+      <GraphRunView
+        tvd={tvd}
+        selectedId={null}
+        onSelect={() => {}}
+        graphColorMode="kind"
+        onHoverSpan={() => {}}
+        executedOnly
+        onToggleExecutedOnly={() => {}}
+        onZoomChange={() => {}}
+      />,
+    );
+    const svg = screen.getByTestId('tvd-gsvg');
+    const l0El = svg.querySelector('[data-nodeid="领域路由"]');
+    const askEl = svg.querySelector('[data-nodeid="askReceiver"]');
+    const routerEl = svg.querySelector('[data-nodeid="paramRouter"]');
+    expect(l0El).toBeTruthy();
+    expect(askEl).toBeTruthy();
+    expect(routerEl).toBeTruthy();
+    // paramRouter preserves diamond router shape even when unexecuted branches are filtered out
+    expect(routerEl.getAttribute('data-router')).toBe('true');
+    // Order from left to right: 领域路由 -> askReceiver -> paramRouter
+    const xOf = (el) => Number(el.querySelector('rect, path')?.getAttribute('x') || el.querySelector('text')?.getAttribute('x') || 0);
+    expect(xOf(l0El)).toBeLessThan(xOf(askEl));
+    expect(xOf(askEl)).toBeLessThan(xOf(routerEl));
   });
 });
