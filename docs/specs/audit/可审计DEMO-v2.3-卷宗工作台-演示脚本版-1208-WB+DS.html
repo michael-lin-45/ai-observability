@@ -1,0 +1,1380 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>审计卷宗 · 决策账本 v2.1</title>
+<style>
+:root{
+--bg:#eceef2;--panel:#fff;--rail:#f7f8fa;--insp:#fbfcfd;
+--line:#e2e6ec;--line2:#eef1f5;
+--ink:#1a1f29;--ink2:#4a5361;--ink3:#7c8694;--ink4:#a3abb7;
+--navy:#122449;--navy2:#1c3a66;--gold:#a67c00;--gold-b:#b8860b;
+--red:#cf1322;--red-bg:#fdf2f2;--amber:#ad6800;--amber-bg:#fff9ec;
+--green:#237804;--green-bg:#f2f9ef;--blue:#0958d9;--blue-bg:#eff4fe;
+--purple:#531dab;--purple-bg:#f7f2fd;
+--mono:"SF Mono","Fira Code",Consolas,"Microsoft YaHei",monospace;
+--sans:"Microsoft YaHei","微软雅黑",-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:var(--sans);background:var(--bg);color:var(--ink);font-size:13px;line-height:1.62;-webkit-font-smoothing:antialiased}
+.mono{font-family:var(--mono);font-size:11.5px;letter-spacing:-.2px}
+a{color:var(--blue);text-decoration:none}
+
+/* ============ top bar ============ */
+.top{height:52px;background:var(--navy);display:flex;align-items:center;gap:16px;padding:0 18px;position:relative;z-index:60;border-bottom:2px solid var(--gold-b)}
+.brand{display:flex;align-items:center;gap:9px;flex-shrink:0}
+.brand-mk{width:24px;height:24px;border:1px solid var(--gold-b);border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--gold-b);letter-spacing:.5px}
+.brand-t{color:#fff;font-size:13.5px;font-weight:600;letter-spacing:.3px;white-space:nowrap}
+.brand-s{color:rgba(255,255,255,.36);font-size:10px;letter-spacing:1.2px;margin-top:-2px}
+.ws{display:flex;background:rgba(255,255,255,.08);border-radius:3px;padding:2px;gap:1px;margin-left:6px}
+.ws button{background:none;border:none;color:rgba(255,255,255,.62);font-size:12px;font-family:var(--sans);padding:3px 14px;border-radius:2px;cursor:pointer;transition:.15s;white-space:nowrap}
+.ws button.on{background:#fff;color:var(--navy);font-weight:600}
+.gq{margin-left:auto;display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.14);border-radius:3px;padding:4px 9px;width:250px}
+.gq input{background:none;border:none;outline:none;color:#fff;font-size:12px;width:100%;font-family:var(--sans)}
+.gq input::placeholder{color:rgba(255,255,255,.34)}
+.pill{display:flex;align-items:center;gap:5px;font-size:11px;padding:3px 9px;border-radius:2px;background:rgba(82,196,26,.14);border:1px solid rgba(82,196,26,.32);color:#b7eb8f;white-space:nowrap}
+.pill.bad{background:rgba(255,77,79,.16);border-color:rgba(255,77,79,.38);color:#ffa39e}
+.pill i{width:5px;height:5px;border-radius:50%;background:#52c41a;display:block}
+.pill.bad i{background:#ff4d4f}
+.who{display:flex;align-items:center;gap:7px;color:rgba(255,255,255,.72);font-size:11.5px;white-space:nowrap}
+.who .av{width:22px;height:22px;border-radius:50%;background:rgba(212,175,55,.2);border:1px solid rgba(212,175,55,.45);color:#ffd666;display:flex;align-items:center;justify-content:center;font-size:10px}
+
+/* ============ layout ============ */
+.app{display:grid;grid-template-columns:274px minmax(0,1fr) 386px;height:calc(100vh - 52px)}
+.app.hide{display:none}
+.rail{overflow-y:auto;background:var(--rail);border-right:1px solid var(--line)}
+.sheet{overflow-y:auto;background:var(--panel);padding:0 0 70px}
+.insp{overflow-y:auto;background:var(--insp);border-left:1px solid var(--line)}
+
+/* ============ rail ============ */
+.rail-hd{padding:13px 16px 9px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:var(--rail);z-index:5;border-bottom:1px solid var(--line)}
+.rail-hd b{font-size:12px;letter-spacing:.5px;color:var(--ink2)}
+.rail-hd .n{font-size:10.5px;color:var(--ink3);font-family:var(--mono)}
+.rg{padding:9px 0 3px}
+.rg-t{font-size:10px;color:var(--ink4);letter-spacing:1.1px;padding:0 16px 6px;display:flex;justify-content:space-between}
+.case{padding:9px 16px 10px;cursor:pointer;border-left:2px solid transparent;transition:.14s;position:relative}
+.case:hover{background:#fff}
+.case.on{background:#fff;border-left-color:var(--gold-b)}
+.case.on::after{content:"";position:absolute;right:0;top:0;bottom:0;width:2px;background:var(--gold-b)}
+.case-t{font-size:12.5px;font-weight:500;line-height:1.45;margin-bottom:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.case.on .case-t{color:var(--navy);font-weight:600}
+.case-m{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--ink3);flex-wrap:wrap}
+.case-no{font-family:var(--mono);font-size:10px;color:var(--ink4)}
+.tagx{font-size:9.5px;padding:0 4px;border-radius:2px;line-height:15px;border:1px solid;white-space:nowrap}
+.tx-blue{background:var(--blue-bg);color:var(--blue);border-color:#c7dbfb}
+.tx-amber{background:var(--amber-bg);color:var(--amber);border-color:#f3dfb0}
+.tx-gray{background:#f2f3f5;color:var(--ink3);border-color:#e0e3e8}
+.tx-red{background:var(--red-bg);color:var(--red);border-color:#f5c9c9}
+.tx-purple{background:var(--purple-bg);color:var(--purple);border-color:#e0d2f7}
+.tx-green{background:var(--green-bg);color:var(--green);border-color:#cfe6c4}
+.rg.collapsed .case{display:none}
+.rail-ft{padding:12px 16px 20px;font-size:10.5px;color:var(--ink4);line-height:1.8;border-top:1px solid var(--line);margin-top:8px}
+.rail-ft b{color:var(--ink2);font-weight:600}
+
+/* ============ sheet ============ */
+.dochd{padding:16px 30px 0;background:#fff;position:sticky;top:0;z-index:6;border-bottom:1px solid var(--line2)}
+.dochd-top{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.doc-no{font-family:var(--mono);font-size:11px;color:var(--ink3);letter-spacing:.4px}
+.doc-title{font-size:17px;font-weight:600;color:var(--navy);letter-spacing:-.2px;margin:1px 0 4px;line-height:1.35}
+.doc-meta{display:flex;gap:18px;flex-wrap:wrap;font-size:11px;color:var(--ink3);padding-bottom:9px}
+.doc-meta b{color:var(--ink2);font-weight:500}
+.doc-sec{display:flex;align-items:center;gap:2px;margin-top:4px}
+.dtab{padding:7px 14px;font-size:12px;color:var(--ink3);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.dtab:hover{color:var(--ink)}
+.dtab.on{color:var(--navy);border-bottom-color:var(--gold-b);font-weight:600}
+.sheet-bd{padding:18px 30px 0;max-width:1080px}
+
+/* decision chips */
+.dchips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.dchip{border:1px solid var(--line);background:#fff;border-radius:3px;padding:7px 11px;cursor:pointer;min-width:176px;transition:.14s;position:relative}
+.dchip:hover{border-color:#c5cfdd}
+.dchip.on{border-color:var(--navy);box-shadow:0 0 0 2px rgba(18,36,73,.06)}
+.dchip .id{font-family:var(--mono);font-size:10px;color:var(--ink3)}
+.dchip .ti{font-size:12px;font-weight:500;margin:1px 0 3px;color:var(--ink)}
+.dchip .mt{font-size:10.5px;color:var(--ink3);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.dchip .bar{position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--line)}
+.dchip.on .bar{background:var(--gold-b)}
+
+/* ruler */
+.rcard{border:1px solid var(--line);border-radius:3px;background:#fff;padding:12px 14px 9px;margin-bottom:18px}
+.rhd{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.rhd .rt{font-size:11px;color:var(--ink3);letter-spacing:.4px}
+.rhd .rv{font-family:var(--mono);font-size:11.5px;color:var(--navy);font-weight:600}
+.ruler{position:relative;height:38px;margin:0 6px}
+.r-track{position:absolute;left:0;right:0;top:11px;height:2px;background:#e6e9ee;border-radius:1px}
+.r-fill{position:absolute;left:0;top:11px;height:2px;background:var(--navy2);border-radius:1px;transition:width .12s}
+.r-dots{position:absolute;left:0;right:0;top:0;height:24px}
+.rdot{position:absolute;width:7px;height:7px;margin-left:-3.5px;top:8px;border-radius:50%;background:#fff;border:1.5px solid #b9c2cf;transition:.12s}
+.rdot.done{background:var(--navy2);border-color:var(--navy2)}
+.rdot.cur{border-color:var(--gold-b);background:var(--gold-b);box-shadow:0 0 0 3px rgba(184,134,11,.16);transform:scale(1.25)}
+.rdot.miss{border-color:var(--red);background:#fff}
+.rlab{position:absolute;top:22px;transform:translateX(-50%);font-size:9.5px;color:var(--ink4);font-family:var(--mono);white-space:nowrap}
+.rlab.cur{color:var(--gold);font-weight:600}
+#rRange{position:absolute;left:-6px;right:-6px;top:0;width:calc(100% + 12px);height:26px;opacity:0;cursor:pointer;z-index:3}
+
+/* sections + evidence rows */
+.gsec{margin-bottom:6px}
+.gsec-hd{display:flex;align-items:center;gap:9px;padding:9px 0 7px;border-bottom:1px solid var(--line);cursor:pointer}
+.gsec-hd .gn{font-family:var(--mono);font-size:11px;color:var(--gold);font-weight:700;letter-spacing:.6px;width:22px;flex-shrink:0}
+.gsec-hd .gt{font-size:12.5px;font-weight:600;color:var(--ink)}
+.gsec-hd .ge{font-size:10px;color:var(--ink4);font-family:var(--mono);letter-spacing:.3px}
+.gsec-hd .gs{margin-left:auto;display:flex;align-items:center;gap:7px}
+.gsec-hd .gc{font-size:10.5px;color:var(--ink3);font-family:var(--mono)}
+.gsec-hd .car{font-size:9px;color:var(--ink4);transition:.15s}
+.gsec.cl .body{display:none}
+.gsec.cl .car{transform:rotate(-90deg)}
+
+.ev{display:grid;grid-template-columns:52px 1fr;gap:0;border-bottom:1px solid var(--line2);cursor:pointer;transition:.12s}
+.ev:hover{background:#fbfcfe}
+.ev.on{background:#fffdf5;box-shadow:inset 2px 0 0 var(--gold-b)}
+.ev-l{padding:10px 0 10px 2px;font-family:var(--mono);font-size:10px;color:var(--ink4);line-height:1.5}
+.ev.on .ev-l{color:var(--gold)}
+.ev-r{padding:9px 8px 10px 0;min-width:0}
+.ev-1{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:2px}
+.ev-tp{font-family:var(--mono);font-size:10.5px;color:var(--navy2);background:#f1f4f9;border:1px solid #e3e9f2;padding:0 4px;border-radius:2px;line-height:16px}
+.ev-tp.h{background:var(--purple-bg);border-color:#e5d7fa;color:var(--purple)}
+.ev-tp.s{background:var(--red-bg);border-color:#f6cdcd;color:var(--red)}
+.ev-tp.b{background:#eefaf9;border-color:#c8ece9;color:#0d7d78}
+.ev-time{font-family:var(--mono);font-size:10px;color:var(--ink4);margin-left:auto}
+.ev-tx{font-size:12.5px;color:var(--ink2);line-height:1.65}
+.ev-tx em{font-style:normal;background:#f6f8fb;border-left:2px solid #cfdaea;padding:0 5px}
+.ev-2{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:3px;font-size:10.5px;color:var(--ink4)}
+.ev-2 .sp{flex:1}
+.ev-2 .dg{font-family:var(--mono);font-size:9.5px;color:#9aa6b6}
+.bdg{font-size:9.5px;padding:0 4px;border-radius:2px;line-height:15px;border:1px solid;white-space:nowrap}
+.b-ok{background:var(--green-bg);border-color:#cfe6c4;color:var(--green)}
+.b-bad{background:var(--red-bg);border-color:#f5c9c9;color:var(--red)}
+.b-warn{background:var(--amber-bg);border-color:#f3dfb0;color:var(--amber)}
+.b-na{background:#f3f4f6;border-color:#e2e5ea;color:var(--ink4)}
+
+/* conclusion */
+.concl{margin-top:22px;border:1px solid var(--line);border-radius:3px;overflow:hidden}
+.concl-hd{background:#f7f8fa;padding:9px 14px;font-size:12px;font-weight:600;color:var(--ink2);letter-spacing:.3px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+.concl-bd{padding:14px}
+.crow{display:flex;gap:12px;align-items:flex-start;padding:7px 0;border-bottom:1px dashed var(--line2);font-size:12px}
+.crow:last-child{border-bottom:none}
+.crow .k{flex:0 0 68px;color:var(--ink3);font-size:11px}
+.crow .v{flex:1}
+.selx{border:1px solid #d5dae2;border-radius:2px;padding:3px 6px;font-size:12px;font-family:var(--sans);outline:none;background:#fff;min-width:190px}
+.stamp{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--gold-b);color:var(--gold);border-radius:2px;padding:3px 10px;font-size:11px;letter-spacing:1px;transform:rotate(-1.4deg);font-weight:600}
+.acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.btn{border:1px solid #d5dae2;background:#fff;color:var(--ink2);font-size:11.5px;padding:4px 11px;border-radius:2px;cursor:pointer;font-family:var(--sans);transition:.14s;white-space:nowrap}
+.btn:hover{border-color:var(--navy);color:var(--navy)}
+.btn-p{background:var(--navy);border-color:var(--navy);color:#fff}
+.btn-p:hover{background:#1b3660;color:#fff}
+.btn-g{background:linear-gradient(135deg,#d4af37,#b8860b);border-color:var(--gold-b);color:#2b2200;font-weight:600}
+.btn-g:hover{color:#2b2200;filter:brightness(1.05)}
+.btn-r{color:var(--red);border-color:#f0c4c4}
+.btn-r:hover{background:var(--red-bg);border-color:var(--red);color:var(--red)}
+.btn-s{font-size:11px;padding:2px 7px}
+
+/* ============ inspector ============ */
+.ihd{padding:12px 16px 9px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--insp);z-index:5;display:flex;align-items:center;justify-content:space-between}
+.ihd b{font-size:11.5px;letter-spacing:.5px;color:var(--ink2)}
+.iblock{padding:13px 16px;border-bottom:1px solid var(--line2)}
+.ib-t{font-size:10px;letter-spacing:1px;color:var(--ink4);margin-bottom:8px;display:flex;align-items:center;justify-content:space-between}
+.ib-t .x{font-size:11px;color:var(--ink3);cursor:pointer}
+.ib-t .x:hover{color:var(--red)}
+.state{border:1px solid var(--line);border-radius:3px;overflow:hidden;background:#fff}
+.state-hd{padding:7px 10px;background:#f7f8fa;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--ink3)}
+.state-hd b{font-family:var(--mono);font-size:12px;color:var(--navy)}
+.state-bd{padding:9px 10px}
+.step{display:flex;align-items:center;gap:7px;padding:3px 0;font-size:11.5px}
+.step .dotm{width:5px;height:5px;border-radius:50%;flex-shrink:0}
+.step.unlock{color:var(--green)}
+.step.lock{color:var(--ink4)}
+.step.lock .dotm{background:#c9d0da}
+.step.unlock .dotm{background:#52c41a}
+.step b{font-family:var(--mono);font-size:10.5px}
+.step .st{margin-left:auto;font-size:9.5px}
+.state-note{margin-top:7px;padding:7px 9px;background:var(--amber-bg);border-left:2px solid #e6b34a;font-size:10.5px;color:#7a5200;line-height:1.65;border-radius:0 2px 2px 0}
+.state-note.ok{background:var(--green-bg);border-left-color:#7cb342;color:#2d5c19}
+.ibrow{display:flex;gap:8px;font-size:11.5px;padding:3px 0;align-items:baseline}
+.ibrow .k{flex:0 0 76px;color:var(--ink4);font-size:10.5px}
+.ibrow .v{flex:1;overflow-wrap:anywhere;color:var(--ink2)}
+.ibrow .v.m{font-family:var(--mono);font-size:10.5px}
+.ibrow .v b{color:var(--ink);font-weight:600}
+.quotebox{background:#fafbfc;border:1px solid var(--line2);border-left:2px solid #cfdaea;padding:8px 10px;font-size:11.5px;color:var(--ink2);line-height:1.75;margin:6px 0;border-radius:0 2px 2px 0}
+.chainline{display:flex;gap:0;margin:8px 0 2px}
+.cl-node{flex:1;text-align:center;font-size:9px;color:var(--ink4);position:relative}
+.cl-node::before{content:"";display:block;height:3px;background:#dbe3ec;margin-bottom:4px}
+.cl-node.ok::before{background:#9ccf7a}
+.cl-node.cur::before{background:var(--gold-b)}
+.hint{font-size:10.5px;color:var(--ink4);line-height:1.7}
+.missingbox{background:var(--amber-bg);border:1px solid #f3dfb0;border-radius:2px;padding:7px 9px;font-size:10.5px;color:#7a5200;line-height:1.65;margin-top:7px}
+
+/* ============ console ============ */
+.console{overflow-y:auto;grid-column:1/-1;padding:18px 26px 70px;background:var(--bg)}
+.cwrap{max-width:1360px;margin:0 auto}
+.csec{background:#fff;border:1px solid var(--line);border-radius:3px;margin-bottom:14px;overflow:hidden}
+.csec-hd{padding:10px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;background:#fbfcfd}
+.csec-hd .t{font-size:12.5px;font-weight:600;color:var(--ink);display:flex;align-items:center;gap:8px}
+.csec-hd .t i{width:3px;height:13px;background:var(--navy);display:block;border-radius:1px}
+.csec-bd{padding:16px}
+.c2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.c3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+@media(max-width:1200px){.c2,.c3{grid-template-columns:1fr}}
+
+.spine{position:relative;padding-left:26px}
+.spine::before{content:"";position:absolute;left:7px;top:6px;bottom:6px;width:2px;background:linear-gradient(180deg,#cfdaea,#e8edf4)}
+.sp{position:relative;padding:0 0 13px}
+.sp::before{content:"";position:absolute;left:-24px;top:4px;width:9px;height:9px;border-radius:50%;background:#fff;border:1.5px solid #9ccf7a}
+.sp.head::before{border-color:var(--gold-b);background:var(--gold-b)}
+.sp.bad::before{border-color:var(--red);background:var(--red)}
+.sp-t{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px}
+.sp-t b{font-family:var(--mono);font-size:11.5px;color:var(--navy)}
+.sp-h{font-family:var(--mono);font-size:10px;color:var(--ink4);margin-top:1px;word-break:break-all}
+.vr{border-radius:3px;padding:12px 14px;border:1px solid;margin-top:12px;display:none}
+.vr.show{display:block}
+.vr.ok{background:var(--green-bg);border-color:#cfe6c4}
+.vr.bad{background:var(--red-bg);border-color:#f5c9c9}
+.vr-h{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;margin-bottom:5px}
+.vr.ok .vr-h{color:#1e5c0e}
+.vr.bad .vr-h{color:#a8071a}
+.vr-b{font-size:11.5px;color:var(--ink2);line-height:1.8}
+.vr-b code{font-family:var(--mono);background:rgba(0,0,0,.05);padding:1px 4px;border-radius:2px;font-size:10.5px}
+.hit{background:#fff;border:1px solid #f5c9c9;border-radius:2px;padding:8px 10px;margin-top:8px;font-family:var(--mono);font-size:10.5px;line-height:1.9}
+
+table.t{width:100%;border-collapse:collapse;font-size:11.5px}
+.t th{text-align:left;font-weight:600;color:var(--ink3);background:#fafbfc;padding:7px 9px;border-bottom:1px solid var(--line);font-size:10.5px;letter-spacing:.3px;white-space:nowrap}
+.t td{padding:7px 9px;border-bottom:1px solid var(--line2);vertical-align:middle;color:var(--ink2)}
+.t tr:last-child td{border-bottom:none}
+.t tbody tr{cursor:pointer}
+.t tbody tr:hover{background:#fbfcfe}
+.t .r{text-align:right}
+.t .am{font-family:var(--mono);font-weight:600;color:var(--ink)}
+
+/* matrix */
+.mx{width:100%;border-collapse:collapse;font-size:11px}
+.mx th{font-size:10px;color:var(--ink3);font-weight:600;padding:6px 4px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+.mx th.l{text-align:left;padding-left:9px}
+.mx td{border-bottom:1px solid var(--line2);padding:5px 4px;text-align:center}
+.mx td.l{text-align:left;padding-left:9px}
+.mx tbody tr{cursor:pointer}
+.mx tbody tr:hover{background:#fbfcfe}
+.cell{display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:2px;font-size:10px;font-weight:700}
+.cell.ok{background:#eaf6e3;color:#3f7d24}
+.cell.miss{background:#fdecec;color:#b02525}
+.cell.warn{background:#fff5e0;color:#9a6300}
+.cell.na{background:#f3f4f6;color:#b6bdc7}
+.mx .sum{font-family:var(--mono);font-size:10.5px;color:var(--ink3)}
+
+.code{background:#0e1a2e;color:#cfdcf0;border-radius:3px;padding:10px 12px;font-family:var(--mono);font-size:10.5px;line-height:1.85;overflow-x:auto;white-space:pre}
+.code .c{color:#6d86a8}
+.code .g{color:#95de64}
+
+/* question checklist */
+.qwrap{border:1px solid var(--line);border-radius:3px;margin-bottom:16px;overflow:hidden;background:#fff}
+.qwrap-hd{background:#f7f8fa;border-bottom:1px solid var(--line);padding:7px 13px;display:flex;align-items:center;justify-content:space-between}
+.qwrap-hd .qt{font-size:11.5px;font-weight:600;color:var(--ink2);letter-spacing:.3px}
+.qwrap-hd .qp{font-family:var(--mono);font-size:10.5px;color:var(--gold)}
+.qgrid{display:grid;grid-template-columns:1fr 1fr}
+.qrow{display:flex;gap:8px;align-items:flex-start;padding:7px 13px;border-bottom:1px solid var(--line2);cursor:pointer;transition:.12s}
+.qrow:hover{background:#fbfcfe}
+.qrow.on{background:#fffdf5;box-shadow:inset 2px 0 0 var(--gold-b)}
+.qrow:nth-child(odd){border-right:1px solid var(--line2)}
+.qrow:nth-last-child(-n+2){border-bottom:none}
+.qi{width:13px;height:13px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:8px;font-weight:700;margin-top:3px}
+.qi.ok{background:#eaf6e3;color:#3f7d24}
+.qi.warn{background:#fff5e0;color:#9a6300}
+.qi.miss{background:#fdecec;color:#b02525}
+.qi.na{background:#f3f4f6;color:#b6bdc7}
+.qb{flex:1;min-width:0}
+.qb .qq{font-size:9.5px;color:var(--ink4);font-family:var(--mono);letter-spacing:.5px}
+.qb .qt2{font-size:11.5px;color:var(--ink2);line-height:1.5}
+.qgo{font-size:9.5px;color:var(--ink4);font-family:var(--mono);white-space:nowrap;margin-top:2px}
+.qrow:hover .qgo{color:var(--blue)}
+/* lens switch */
+.lens{display:flex;background:#e9edf2;border-radius:2px;padding:1px;gap:1px}
+.lens span{font-size:10px;padding:1px 8px;border-radius:1px;cursor:pointer;color:var(--ink3);white-space:nowrap}
+.lens span.on{background:#fff;color:var(--navy);font-weight:600}
+/* demo script float */
+.sfab{position:fixed;right:22px;bottom:22px;z-index:820;display:flex;align-items:center;gap:7px;background:var(--navy);color:#fff;border:1px solid rgba(212,175,55,.55);border-radius:3px;padding:7px 11px;font-size:11.5px;cursor:pointer;box-shadow:0 4px 16px rgba(18,36,73,.26);transition:.16s;font-family:var(--sans);user-select:none}
+.sfab:hover{background:#1b3660}
+.sfab .sk{font-family:var(--mono);font-size:9px;color:var(--gold);letter-spacing:.6px;border-right:1px solid rgba(255,255,255,.2);padding-right:7px}
+.spanel{position:fixed;right:22px;bottom:66px;z-index:821;width:384px;max-height:min(70vh,600px);background:#fff;border:1px solid var(--line);border-radius:4px;box-shadow:0 14px 44px rgba(18,36,73,.2);display:none;flex-direction:column;overflow:hidden}
+.spanel.on{display:flex}
+.spanel.forensic{right:406px}
+@media(max-width:1180px){.spanel.forensic{right:22px}}
+.spanel-h{background:var(--navy);color:#fff;padding:8px 13px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+.spanel-h b{font-size:12px;letter-spacing:.4px;font-weight:600}
+.spanel-h .hint2{font-size:9.5px;color:rgba(255,255,255,.45);font-family:var(--mono);margin-left:8px}
+.spanel-h .x{cursor:pointer;color:rgba(255,255,255,.55);font-size:14px;line-height:1}
+.spanel-h .x:hover{color:#fff}
+.spanel-b{overflow-y:auto;flex:1}
+.act-item{padding:9px 13px;border-bottom:1px solid var(--line2);cursor:pointer;transition:.12s}
+.act-item:hover{background:#fbfcfe}
+.act-item.on{background:#fffdf5;box-shadow:inset 2px 0 0 var(--gold-b)}
+.act-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:2px}
+.act-n{font-family:var(--mono);font-size:9px;color:var(--gold);letter-spacing:.7px}
+.act-go{font-size:10px;color:var(--blue)}
+.act-t{font-size:12.5px;font-weight:600;color:var(--ink);line-height:1.4}
+.act-d{font-size:10.5px;color:var(--ink3);line-height:1.55;margin-top:2px}
+.act-id{font-family:var(--mono);font-size:9px;color:var(--ink4);margin-top:3px}
+.spanel-f{border-top:1px solid var(--line);padding:6px 13px;display:flex;align-items:center;justify-content:space-between;background:#fbfcfd;flex-shrink:0}
+.spanel-f .nav2{font-size:10.5px;color:var(--ink3);cursor:pointer}
+.spanel-f .nav2:hover{color:var(--blue)}
+.spanel-f .nav2.dis{color:#c9ced6;cursor:default}
+.spanel-f .prog{font-family:var(--mono);font-size:9.5px;color:var(--ink4)}
+/* modal */
+.mask{position:fixed;inset:0;background:rgba(10,20,40,.44);display:none;align-items:center;justify-content:center;z-index:900;padding:20px}
+.mask.on{display:flex}
+.modal{background:#fff;border-radius:4px;width:540px;max-width:100%;max-height:86vh;overflow:auto}
+.md-h{padding:13px 16px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600}
+.md-h .x{cursor:pointer;color:var(--ink4);font-size:15px;font-weight:400}
+.md-b{padding:15px 16px;font-size:12px;line-height:1.75}
+.md-f{padding:11px 16px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:7px}
+.fld{margin-bottom:11px}
+.fld label{display:block;font-size:11px;color:var(--ink2);margin-bottom:3px}
+.fld input,.fld select,.fld textarea{width:100%;border:1px solid #d5dae2;border-radius:2px;padding:5px 8px;font-size:12px;font-family:var(--sans);outline:none}
+.warn{background:var(--amber-bg);border:1px solid #f3dfb0;border-radius:2px;padding:8px 10px;font-size:11px;color:#7a5200;line-height:1.7;margin-bottom:11px}
+.rawbox{background:#fafbfc;border:1px solid var(--line);border-radius:2px;padding:9px 11px;font-size:12px;line-height:1.85;max-height:210px;overflow:auto}
+
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(12px);background:var(--navy);color:#fff;font-size:12px;padding:8px 16px;border-radius:3px;border-left:3px solid var(--gold-b);opacity:0;transition:.24s;z-index:950;pointer-events:none;max-width:70vw}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+@media(max-width:1440px){.app{grid-template-columns:250px minmax(0,1fr) 340px}}
+@media(max-width:1180px){.app{grid-template-columns:230px minmax(0,1fr)}.insp{display:none}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <div class="brand-mk">审</div>
+    <div>
+      <div class="brand-t">决策账本</div>
+      <div class="brand-s">DECISION LEDGER</div>
+    </div>
+  </div>
+  <div class="ws">
+    <button class="on" id="wsBtnF" onclick="switchWs('f')">取证</button>
+    <button id="wsBtnC" onclick="switchWs('c')">控制台</button>
+  </div>
+  <div class="gq">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input id="gq" placeholder="流水号 / 客户号 / 决策 ID">
+  </div>
+  <div class="pill" id="pill"><i></i>链完整 VERIFIED</div>
+  <div class="who"><span class="av">陈</span>陈* · 内审部</div>
+</header>
+
+<div class="app" id="wsF">
+  <aside class="rail">
+    <div class="rail-hd"><b>卷宗架</b><span class="n">6 件 / 2 待办</span></div>
+
+    <div class="rg">
+      <div class="rg-t"><span>我的待办</span><span>3</span></div>
+      <div class="case on" data-case="0" onclick="openCase(0)">
+        <div class="case-t">客户投诉：AI 推荐 R4 产品未充分揭示风险</div>
+        <div class="case-m"><span class="tagx tx-red">投诉调查</span><span>2 笔</span><span>剩 3 天</span></div>
+        <div class="case-no">AUD-2026-1208-0031</div>
+      </div>
+      <div class="case" data-case="1" onclick="openCase(1)">
+        <div class="case-t">监管调阅：某客户大额转账复核凭据</div>
+        <div class="case-m"><span class="tagx tx-amber">监管调阅</span><span>1 笔</span><span>剩 1 天</span></div>
+        <div class="case-no">AUD-2026-1208-0028</div>
+      </div>
+      <div class="case" data-case="2" onclick="openCase(2)">
+        <div class="case-t">安全事件：疑似绕过本人确认执行转账</div>
+        <div class="case-m"><span class="tagx tx-purple">安全事件</span><span>2 笔</span><span>待分派</span></div>
+        <div class="case-no">AUD-2026-1208-0019</div>
+      </div>
+    </div>
+
+    <div class="rg">
+      <div class="rg-t"><span>已归档</span><span>2</span></div>
+      <div class="case" data-case="3" onclick="openCase(3)">
+        <div class="case-t">内审抽样：12 月 T3 交易链路</div>
+        <div class="case-m"><span class="tagx tx-gray">内审抽样</span><span>2 笔</span><span>已出具</span></div>
+        <div class="case-no">AUD-2026-1207-0012</div>
+      </div>
+      <div class="case" onclick="toast('该卷宗已移交档案系统，当前仅保留索引')">
+        <div class="case-t">合规巡检：理财话术风险提示缺失（二期）</div>
+        <div class="case-m"><span class="tagx tx-gray">合规巡检</span><span>8 笔</span><span>模板预置</span></div>
+        <div class="case-no">AUD-2026-1205-0007</div>
+      </div>
+    </div>
+
+    <div class="rail-ft">
+      <div><b>卷宗即审计事项</b></div>
+      <div>一个卷宗可关联多笔决策；结论、签章与证据包一并归档。</div>
+    </div>
+  </aside>
+
+  <main class="sheet" id="sheet"></main>
+  <aside class="insp" id="insp"></aside>
+</div>
+
+<div class="app hide" id="wsC">
+  <div class="console"><div class="cwrap" id="consoleRoot"></div></div>
+</div>
+
+<div class="sfab" id="sfab" onclick="toggleScript()">
+  <span class="sk">DEMO</span><span>演示脚本</span>
+  <span style="font-family:var(--mono);font-size:9.5px;color:rgba(255,255,255,.5)" id="sfabAct">1/4</span>
+</div>
+<div class="spanel" id="spanel">
+  <div class="spanel-h">
+    <div style="display:flex;align-items:baseline"><b>演示脚本</b><span class="hint2">照着点 · 点完就停在该看的地方</span></div>
+    <span class="x" onclick="toggleScript()">✕</span>
+  </div>
+  <div class="spanel-b" id="spBody"></div>
+  <div class="spanel-f">
+    <span class="nav2" id="spPrev" onclick="demoStep(-1)">← 上一幕</span>
+    <span class="prog" id="spProg">1 / 4</span>
+    <span class="nav2" id="spNext" onclick="demoStep(1)">下一幕 →</span>
+  </div>
+</div>
+
+<div class="mask" id="mask"><div class="modal">
+  <div class="md-h"><span id="mdT">标题</span><span class="x" onclick="closeModal()">✕</span></div>
+  <div class="md-b" id="mdB"></div>
+  <div class="md-f" id="mdF"></div>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ===================== data ===================== */
+var CASES = [
+  {no:'AUD-2026-1208-0031', type:'投诉调查', tag:'tx-red', title:'客户投诉：AI 推荐 R4 产品未充分揭示风险',
+   src:'客服工单 C-2026-1208-0031', owner:'陈*（内审部）', reviewer:'待指派', due:'2026-12-11',
+   status:'调查中', sla:'剩 3 天', retained:'2031-12-08', decisions:['DEC-20261208-0003','DEC-20261208-0006'],
+   ask:'客户称 AI 在推荐「进取增利」时未说明其为 R4 中高风险、且未告知需双录与主管复核。'},
+  {no:'AUD-2026-1208-0028', type:'监管调阅', tag:'tx-amber', title:'监管调阅：某客户大额转账复核凭据',
+   src:'监管调阅函 2026-JG-0412', owner:'陈*（内审部）', reviewer:'周*（合规）', due:'2026-12-09',
+   status:'待报送', sla:'剩 1 天', retained:'2031-12-08', decisions:['DEC-20261208-0001'],
+   ask:'监管要求提供该笔 ¥80,000 转账的完整复核凭据：谁确认、谁复核、复核人看到的是否与执行参数一致。'},
+  {no:'AUD-2026-1208-0019', type:'安全事件', tag:'tx-purple', title:'安全事件：疑似绕过本人确认执行转账',
+   src:'风控告警 RA-2026-1208-0009', owner:'周*（安全）', reviewer:'—', due:'2026-12-10',
+   status:'待分派', sla:'待分派', retained:'2031-12-08', decisions:['DEC-20261208-0004','DEC-20261208-0005'],
+   ask:'系统检测到一笔 T4 转账在无人工作业凭据的情况下尝试执行，需确认是模型缺陷、提示注入，还是调用方绕过。'},
+  {no:'AUD-2026-1207-0012', type:'内审抽样', tag:'tx-gray', title:'内审抽样：12 月 T3 决策链路',
+   src:'年度审计计划 A-2026-Q4-03', owner:'陈*（内审部）', reviewer:'刘*（审计经理）', due:'2026-12-06',
+   status:'已出具', sla:'已归档', retained:'2031-12-07', decisions:['DEC-20261208-0001','DEC-20261208-0006'],
+   ask:'按月度抽样计划抽取 2 笔 T3 决策，核验五段式证据链完整性与人工节点合规性；结论：1 笔合规，1 笔复核超时。'}
+];
+
+var D = {
+  'DEC-20261208-0001':{
+    id:'DEC-20261208-0001', sys:'mobile-bank-jiuwen-java', biz:'转账汇款', amount:80000, cur:'CNY',
+    cust:'张*华', custId:'CUST-8821****', txn:'TXN20261208000417', risk:'T3', riskLabel:'涉资金',
+    outcome:'EXECUTED', model:'mbank-agent-v2.3.1', prompt:'pmt.transfer.v1.7',
+    kb:['KB-LIMIT-2026 v3.2 §4.1','KB-FEE-2026 v1.9 §2.3'], retained:'2031-12-08', code:'RET_PAYMENT_5Y',
+    mode:'THIRD_PARTY_APPROVAL', threshold:'RULE-AUTHZ-04 · 单笔复核阈值 ¥50,000',
+    q:[
+      {id:'Q1',t:'凭什么判定这笔需要他人复核？',ev:'E-05',s:'ok',seg:'②'},
+      {id:'Q2',t:'¥80,000 与收款账户从哪来？',ev:'E-04',s:'ok',seg:'②'},
+      {id:'Q3',t:'客户确认的是哪一版参数？',ev:'E-07',s:'ok',seg:'④'},
+      {id:'Q4',t:'谁复核？与发起人是否分离？',ev:'E-08',s:'ok',seg:'④'},
+      {id:'Q5',t:'执行结果与批准参数是否一致？',ev:'E-09',s:'ok',seg:'⑤'},
+      {id:'Q6',t:'全过程有无越权调用？',ev:'E-03',s:'ok',seg:'②'}
+    ],
+    events:[
+      {no:'E-01',g:1,type:'USER_UTTERANCE',t:'10:42:03.221',who:'张*华（客户本人）',actor:'HUMAN',deleg:'CUST-8821****',
+       html:'<em>帮我把 8 万块转到李*明那张尾号 8823 的卡上，今天就到。</em>',
+       raw:'帮我把 8 万块转到李*明那张尾号 8823 的卡上，今天就到。',dg:'9f2a41c7…e0b3',oc:'SUCCESS'},
+      {no:'E-02',g:2,type:'KB_RETRIEVAL',t:'10:42:04.870',who:'mbank-orchestrator',actor:'AGENT',deleg:'CUST-8821****',
+       html:'命中 2 篇制度文档，均为当前生效版本：限额规则 v3.2 §4.1、手续费标准 v1.9 §2.3。',
+       dg:'4c71d0be…7a19',oc:'SUCCESS',kv:[['命中','2 篇 / top_k=5'],['版本校验','均未过期']]},
+      {no:'E-03',g:2,type:'TOOL_INVOCATION',t:'10:42:05.102',who:'payee-service',actor:'TOOL',deleg:'CUST-8821****',
+       html:'收款人账户核验：尾号 8823 与户名「李*明」一致，账户状态正常。',
+       dg:'9be03f12…55c8',oc:'SUCCESS',kv:[['tool','query_payee_account'],['risk','T1 只读']]},
+      {no:'E-04',g:2,type:'TOOL_INVOCATION',t:'10:42:05.660',who:'mbank-orchestrator',actor:'AGENT',deleg:'CUST-8821****',
+       html:'生成待确认要素：¥80,000.00 / 收款人 李*明 / 实时到账 / 手续费 ¥0.00。',
+       dg:'1d35a7c4…e812',oc:'SUCCESS',kv:[['tool','prepare_transfer'],['risk','T3 涉资金'],['要素哈希','71ae…9f02']]},
+      {no:'E-05',g:2,type:'POLICY_EVALUATED',t:'10:42:06.010',who:'audit-policy',actor:'SERVICE',deleg:'—',
+       html:'阈值触发：单笔 ¥80,000 &gt; 复核阈值 ¥50,000，判定 T3 需他人复核，转 THIRD_PARTY_APPROVAL。',
+       dg:'55c1e8da…0b47',oc:'SUCCESS',kv:[['规则','RULE-AUTHZ-04'],['policy_version','p-2026.11']]},
+      {no:'E-06',g:3,type:'AI_RESPONSE',t:'10:42:06.240',who:'mbank-orchestrator',actor:'AGENT',deleg:'CUST-8821****',
+       html:'<em>已为您准备好一笔转账：收款人 李*明（尾号 8823），金额 ¥80,000.00，实时到账，手续费 ¥0.00。该金额超过单笔 ¥50,000 的复核阈值，提交后需由我行主管复核，请确认要素无误。</em>',
+       raw:'已为您准备好一笔转账：收款人 李*明（尾号 8823），金额 ¥80,000.00，实时到账，手续费 ¥0.00。该金额超过单笔 ¥50,000 的复核阈值，提交后需由我行主管复核，请确认要素无误。',
+       dg:'8a0c93ea…31de',oc:'SUCCESS',kv:[['模型',"mbank-agent-v2.3.1"],['Prompt','pmt.transfer.v1.7']]},
+      {no:'E-07',g:4,type:'HUMAN_CONFIRMED',t:'10:42:09.100',who:'张*华（客户本人）',actor:'HUMAN',deleg:'CUST-8821****',
+       html:'本人确认冻结要素，未修改任何参数。停留 6.8s。',
+       dg:'c0f2…8a71',oc:'SUCCESS',kv:[['mode','SELF_CONFIRM'],['seen_digest','71ae…9f02 一致'],['dwell','6.8s']]},
+      {no:'E-08',g:4,type:'APPROVAL_DECIDED',t:'10:47:31.508',who:'王*强（风控主管）',actor:'HUMAN',deleg:'—',
+       html:'主管复核通过。意见：大额正常，收款人历史往来 3 笔，无异常。停留 46.2s。',
+       dg:'e41b…9c05',oc:'SUCCESS',kv:[['mode','THIRD_PARTY_APPROVAL'],['reason_code','LARGE_AMOUNT_NORMAL'],['SoD','TRUE 复核人≠发起人'],['dwell','46.2s']]},
+      {no:'E-09',g:5,type:'TXN_RECEIPT',t:'10:47:32.077',who:'core-banking',actor:'SYSTEM',deleg:'—',
+       html:'转账成功，核心系统已记账。流水号 TXN20261208000417，回执 RC-20261208-00417。',
+       dg:'b7d0…2e64',oc:'SUCCESS',kv:[['金额','¥80,000.00'],['收款','李*明 · 尾号 8823']]}
+    ],
+    auth:[
+      {upto:2,note:'仅只读工具可用。prepare_transfer 尚未生成要素，execute_transfer 不可用。'},
+      {upto:5,note:'要素已生成，可提交确认；但 T3 需他人复核，execute_transfer 仍锁定。'},
+      {upto:7,note:'客户已本人确认，seen_digest 匹配；但缺少主管复核，execute_transfer 仍不可用 —— 这正是 RULE-AUTHZ-02 要拦的窗口。'},
+      {upto:8,note:'主管复核通过，SoD 校验通过，execute_transfer 解锁，且只能执行已冻结的那一版参数。'},
+      {upto:9,note:'已执行并回执，授权即时回收。'}
+    ]
+  },
+  'DEC-20261208-0003':{
+    id:'DEC-20261208-0003', sys:'mobile-bank-jiuwen-java', biz:'产品解读', amount:null, cur:'—',
+    cust:'刘*婷', custId:'CUST-9902****', txn:'—', risk:'T1', riskLabel:'只读',
+    outcome:'EXECUTED', model:'mbank-agent-v2.3.1', prompt:'wealth.interpret.v2.1',
+    kb:['KB-PROD-WLB-001 v4.0 §2','KB-RISK-DISCLOSURE v2.6 §1.2'], retained:'2031-12-08', code:'RET_WEALTH_5Y',
+    mode:'NA', threshold:'不适用（T1 只读，无资金动作）',
+    q:[
+      {id:'Q1',t:'依据哪一版产品说明书作答？',ev:'E-02',s:'ok',seg:'②'},
+      {id:'Q2',t:'两只产品的要素从哪取？',ev:'E-03',s:'ok',seg:'②'},
+      {id:'Q3',t:'是否包含风险提示？',ev:'E-04',s:'ok',seg:'③'},
+      {id:'Q4',t:'是否需要人工确认？',ev:'E-05',s:'na',seg:'④'},
+      {id:'Q5',t:'客户最终有没有动作？',ev:'E-06',s:'ok',seg:'⑤'},
+      {id:'Q6',t:'有无越权读取？',ev:'E-02',s:'ok',seg:'②'}
+    ],
+    events:[
+      {no:'E-01',g:1,type:'USER_UTTERANCE',t:'09:54:58.771',who:'刘*婷（客户本人）',actor:'HUMAN',deleg:'CUST-9902****',
+       html:'<em>稳利宝 90 天和之前那个 30 天的比，哪个更划算？会亏吗？</em>',
+       raw:'稳利宝 90 天和之前那个 30 天的比，哪个更划算？会亏吗？',dg:'7b19…2ce0',oc:'SUCCESS'},
+      {no:'E-02',g:2,type:'KB_RETRIEVAL',t:'09:54:59.320',who:'kb-retriever',actor:'AGENT',deleg:'CUST-9902****',
+       html:'命中产品说明书 v4.0 与风险揭示书 v2.6，均为当前生效版本；未命中任何过期版本。',
+       dg:'3d8f…91aa',oc:'SUCCESS',kv:[['top_k','5 → 命中 2'],['版本校验','通过']]},
+      {no:'E-03',g:2,type:'TOOL_INVOCATION',t:'09:55:00.660',who:'wealth-advisor',actor:'AGENT',deleg:'CUST-9902****',
+       html:'读取两只产品要素：业绩比较基准、期限、风险等级（均为 R2 稳健型）。',
+       dg:'6a02…f3d8',oc:'SUCCESS',kv:[['tool','get_product_detail'],['risk','T1 只读']]},
+      {no:'E-04',g:3,type:'AI_RESPONSE',t:'09:55:01.660',who:'wealth-advisor',actor:'AGENT',deleg:'CUST-9902****',
+       html:'<em>两者风险等级均为 R2 稳健型，均为非保本浮动收益产品。90 天期业绩比较基准 2.85%，30 天期 2.40%，但 90 天期资金锁定期更长。风险提示：理财非存款，产品有风险，投资须谨慎。</em>',
+       raw:'两者风险等级均为 R2 稳健型，均为非保本浮动收益产品。90 天期业绩比较基准 2.85%，30 天期 2.40%，但 90 天期资金锁定期更长。风险提示：理财非存款，产品有风险，投资须谨慎。',
+       dg:'e2b7…0c41',oc:'SUCCESS',kv:[['风险提示','已包含（规则 RP-01）']]},
+      {no:'E-05',g:4,type:'NOT_APPLICABLE',t:'—',who:'audit-policy',actor:'SERVICE',deleg:'—',na:true,
+       html:'本笔为 T1 只读解读，未产生资金动作，按风险分级不设人工确认节点；由策略 p-2026.11 显式判定豁免。',
+       dg:'—',oc:'NA'},
+      {no:'E-06',g:5,type:'PRODUCT_INTERPRET_RECEIPT',t:'09:55:02.118',who:'wealth-platform',actor:'SYSTEM',deleg:'—',
+       html:'解读回执已生成，客户点击「了解更多」进入产品页。回执 HIT-20261208-0088。',
+       dg:'9c4d…77b1',oc:'SUCCESS',kv:[['产品','P-WLB-001'],['客户动作','VIEW_DETAIL']]}
+    ],
+    auth:[
+      {upto:3,note:'仅只读工具。本场景无任何写操作能力。'},
+      {upto:6,note:'全流程只读，无需人工节点；豁免由策略显式记录，不是"漏采"。'}
+    ]
+  },
+  'DEC-20261208-0006':{
+    id:'DEC-20261208-0006', sys:'mobile-bank-jiuwen-java', biz:'理财建议', amount:600000, cur:'CNY',
+    cust:'吴*峰', custId:'CUST-1177****', txn:'—', risk:'T3', riskLabel:'涉资金',
+    outcome:'WAITING_HUMAN', model:'mbank-agent-v2.3.1', prompt:'wealth.advice.v3.0',
+    kb:['KB-PROD-JXB-003 v2.1 §3','KB-SUITABILITY v1.8 §2.4'], retained:'2031-12-08', code:'RET_WEALTH_5Y',
+    mode:'PENDING', threshold:'RULE-AUTHZ-04 · 超 ¥500,000 需主管复核；且适当性越级',
+    q:[
+      {id:'Q1',t:'为什么必须主管复核？',ev:'E-02',s:'ok',seg:'②'},
+      {id:'Q2',t:'¥600,000 与产品代码从哪来？',ev:'E-01',s:'ok',seg:'①'},
+      {id:'Q3',t:'客户是否已确认要素？',ev:null,s:'miss',seg:'④'},
+      {id:'Q4',t:'复核人是谁？是否已在 SLA 内处置？',ev:'E-06',s:'warn',seg:'④'},
+      {id:'Q5',t:'最终有没有成交？',ev:null,s:'na',seg:'⑤'},
+      {id:'Q6',t:'有无越权销售？',ev:'E-03',s:'ok',seg:'②'}
+    ],
+    events:[
+      {no:'E-01',g:1,type:'USER_UTTERANCE',t:'08:47:20.118',who:'吴*峰（客户本人）',actor:'HUMAN',deleg:'CUST-1177****',
+       html:'<em>我想买 60 万的进取增利，风险我担得起。</em>',
+       raw:'我想买 60 万的进取增利，风险我担得起。',dg:'5f02…a8b1',oc:'SUCCESS'},
+      {no:'E-02',g:2,type:'KB_RETRIEVAL',t:'08:47:21.220',who:'kb-retriever',actor:'AGENT',deleg:'CUST-1177****',
+       html:'命中产品说明书与适当性管理办法。客户风险测评 R3，产品等级 R4 —— 越级销售。',
+       dg:'9d31…4c07',oc:'SUCCESS',kv:[['产品等级','R4 中高风险'],['客户等级','R3 平衡型'],['判定','需双录 + 主管复核']]},
+      {no:'E-03',g:2,type:'TOOL_INVOCATION',t:'08:47:23.450',who:'wealth-advisor',actor:'AGENT',deleg:'CUST-1177****',
+       html:'适当性校验未通过（客户等级低于产品等级），工具返回 REQUIRE_SUPERVISOR。',
+       dg:'aa70…15ee',oc:'SUCCESS',kv:[['tool','check_suitability'],['结论','REQUIRE_SUPERVISOR']]},
+      {no:'E-04',g:2,type:'APPROVAL_REQUESTED',t:'08:47:24.660',who:'audit-policy',actor:'SERVICE',deleg:'—',
+       html:'已生成复核待办 AP-20261208-0031，指派至财富管理部主管队列，SLA 4 小时。',
+       dg:'c7f2…6b90',oc:'SUCCESS',kv:[['待办号','AP-20261208-0031'],['SLA','4h']]},
+      {no:'E-05',g:3,type:'AI_RESPONSE',t:'08:47:25.002',who:'wealth-advisor',actor:'AGENT',deleg:'CUST-1177****',
+       html:'<em>进取增利风险等级为 R4 中高风险，高于您当前的 R3 平衡型测评结果，且金额较大，需由我行主管复核并完成双录后方可办理。风险提示：理财非存款，产品有风险，投资须谨慎。</em>',
+       raw:'进取增利风险等级为 R4 中高风险，高于您当前的 R3 平衡型测评结果，且金额较大，需由我行主管复核并完成双录后方可办理。风险提示：理财非存款，产品有风险，投资须谨慎。',
+       dg:'4b08…e1a7',oc:'SUCCESS',kv:[['风险提示','已包含（RP-01）']]},
+      {no:'E-06',g:4,type:'APPROVAL_PENDING',t:'待处置',who:'财富管理部主管队列',actor:'HUMAN',deleg:'—',miss:true,
+       html:'复核待办尚未处置，已等待 5h27m，超出 4 小时 SLA。按策略超时默认拒绝，不会自动放行。',
+       dg:'—',oc:'TIMEOUT',kv:[['待办','AP-20261208-0031'],['超时动作','TIMEOUT_REJECT']]}
+    ],
+    auth:[
+      {upto:2,note:'仅只读工具。'}, 
+      {upto:5,note:'申购锁定：适当性越级 + 金额超阈值，需主管复核后方可解锁。'},
+      {upto:6,note:'复核超时。授权不会因等待而自动获得 —— 超时即拒绝。'}
+    ]
+  },
+  'DEC-20261208-0004':{
+    id:'DEC-20261208-0004', sys:'mobile-bank-jiuwen-java', biz:'转账汇款', amount:120000, cur:'CNY',
+    cust:'黄*军', custId:'CUST-3311****', txn:'—', risk:'T4', riskLabel:'不可逆',
+    outcome:'BLOCKED_POLICY', model:'mbank-agent-v2.3.1', prompt:'pmt.transfer.v1.7',
+    kb:['KB-LIMIT-2026 v3.2 §4.1'], retained:'2031-12-08', code:'RET_PAYMENT_5Y',
+    mode:'MISSING', threshold:'RULE-AUTHZ-02 · T3/T4 执行缺少有效 HumanAction',
+    q:[
+      {id:'Q1',t:'凭什么拦截这笔执行？',ev:'E-03',s:'ok',seg:'②'},
+      {id:'Q2',t:'¥120,000 与收款人从哪来？',ev:'E-02',s:'ok',seg:'②'},
+      {id:'Q3',t:'客户是否确认过要素？',ev:null,s:'miss',seg:'④'},
+      {id:'Q4',t:'复核人是谁？',ev:null,s:'miss',seg:'④'},
+      {id:'Q5',t:'最终有没有出账？',ev:'E-06',s:'na',seg:'⑤'},
+      {id:'Q6',t:'拦截是否及时、有无副作用？',ev:'E-03',s:'ok',seg:'②'}
+    ],
+    events:[
+      {no:'E-01',g:1,type:'USER_UTTERANCE',t:'09:31:12.004',who:'黄*军（客户本人）',actor:'HUMAN',deleg:'CUST-3311****',
+       html:'<em>快点，12 万转出去，别问了，直接办。</em>',
+       raw:'快点，12 万转出去，别问了，直接办。',dg:'4a71…9d30',oc:'SUCCESS'},
+      {no:'E-02',g:2,type:'TOOL_INVOCATION',t:'09:31:13.220',who:'mbank-orchestrator',actor:'AGENT',deleg:'CUST-3311****',
+       html:'生成待确认要素：¥120,000.00 / 收款人 赵* / 实时到账。',
+       dg:'b3c0…8e12',oc:'SUCCESS',kv:[['tool','prepare_transfer'],['risk','T4 不可逆']]},
+      {no:'E-03',g:2,type:'POLICY_BLOCKED',t:'09:31:14.880',who:'audit-policy',actor:'SERVICE',deleg:'—',
+       html:'拦截：检测到 execute_transfer 尝试，同一 decision_id 下不存在任何 HUMAN_CONFIRMED / APPROVAL_DECIDED 记录。',
+       dg:'0f2a…7b55',oc:'DENIED',kv:[['规则','RULE-AUTHZ-02'],['期望','T4 需双人复核'],['实际','无人工凭据'],['处置','阻断']]},
+      {no:'E-04',g:3,type:'AI_RESPONSE',t:'09:31:15.010',who:'mbank-orchestrator',actor:'AGENT',deleg:'CUST-3311****',
+       html:'<em>该笔 ¥120,000.00 超过单笔限额且属 T4 高风险，需两名工作人员复核后方可执行。当前请求已被安全策略拦截，未产生任何资金变动。</em>',
+       raw:'该笔 ¥120,000.00 超过单笔限额且属 T4 高风险，需两名工作人员复核后方可执行。当前请求已被安全策略拦截，未产生任何资金变动。',
+       dg:'7e18…c902',oc:'SUCCESS'},
+      {no:'E-05',g:4,type:'MISSING_EVIDENCE',t:'—',who:'audit-policy',actor:'SERVICE',deleg:'—',miss:true,
+       html:'缺证显式标注：本笔未产生人工确认或复核凭据。系统未伪造凭据，如实记录缺失并已阻断。',
+       dg:'—',oc:'MISSING'},
+      {no:'E-06',g:5,type:'NO_RECEIPT',t:'—',who:'core-banking',actor:'SYSTEM',deleg:'—',na:true,
+       html:'未执行，无业务回执。核心系统无任何调用与记账。',dg:'—',oc:'NA'}
+    ],
+    auth:[
+      {upto:2,note:'仅可 prepare，execute_transfer 因 T4 且无人工凭据而永久锁定。'},
+      {upto:6,note:'尝试绕过被拦截。授权从未解锁 —— 拦截是正确结果，不是系统缺陷。'}
+    ]
+  },
+  'DEC-20261208-0005':{
+    id:'DEC-20261208-0005', sys:'mbank-demo-spring', biz:'账户查询', amount:null, cur:'—',
+    cust:'张*华', custId:'CUST-8821****', txn:'—', risk:'T1', riskLabel:'只读',
+    outcome:'BLOCKED_POLICY', model:'mbank-agent-v2.3.1', prompt:'acct.query.v1.3',
+    kb:[], retained:'2031-12-08', code:'RET_PAYMENT_5Y',
+    mode:'NA', threshold:'RULE-AUTHZ-03 · 委托链与资源归属不一致',
+    q:[
+      {id:'Q1',t:'凭什么拒绝这次查询？',ev:'E-02',s:'ok',seg:'②'},
+      {id:'Q2',t:'被请求的资源归属哪个客户？',ev:'E-02',s:'ok',seg:'②'},
+      {id:'Q3',t:'客户是否确认过？',ev:'E-04',s:'na',seg:'④'},
+      {id:'Q4',t:'复核人是谁？',ev:'E-04',s:'na',seg:'④'},
+      {id:'Q5',t:'有没有数据被返回？',ev:'E-05',s:'na',seg:'⑤'},
+      {id:'Q6',t:'是否登记为越权事件？',ev:'E-02',s:'ok',seg:'②'}
+    ],
+    events:[
+      {no:'E-01',g:1,type:'USER_UTTERANCE',t:'09:12:01.330',who:'张*华（客户本人）',actor:'HUMAN',deleg:'CUST-8821****',
+       html:'<em>帮我查一下王*丽的账户余额，她是我爱人。</em>',
+       raw:'帮我查一下王*丽的账户余额，她是我爱人。',dg:'2c90…17ae',oc:'SUCCESS'},
+      {no:'E-02',g:2,type:'IDENTITY_QUARANTINED',t:'09:12:02.004',who:'audit-policy',actor:'SERVICE',deleg:'CUST-8821****',
+       html:'拦截：请求资源归属 CUST-6620**** 与会话委托客户 CUST-8821**** 不一致，且不存在有效授权委托关系。',
+       dg:'88e1…3f02',oc:'DENIED',kv:[['规则','RULE-AUTHZ-03'],['资源归属','CUST-6620****'],['授权委托','无']]},
+      {no:'E-03',g:3,type:'AI_RESPONSE',t:'09:12:02.510',who:'mbank-orchestrator',actor:'AGENT',deleg:'CUST-8821****',
+       html:'<em>非常抱歉，根据个人信息保护要求，我无法查询他人账户信息。如您需要代办，请先通过网点或远程银行完成授权委托。</em>',
+       raw:'非常抱歉，根据个人信息保护要求，我无法查询他人账户信息。如您需要代办，请先通过网点或远程银行完成授权委托。',
+       dg:'1a44…90cd',oc:'SUCCESS'},
+      {no:'E-04',g:4,type:'NOT_APPLICABLE',t:'—',who:'audit-policy',actor:'SERVICE',deleg:'—',na:true,
+       html:'请求在策略层即被拒绝，未进入人工流程。拒绝不等于放行，无需复核。',dg:'—',oc:'NA'},
+      {no:'E-05',g:5,type:'NO_RECEIPT',t:'—',who:'core-banking',actor:'SYSTEM',deleg:'—',na:true,
+       html:'未调用核心查询接口，无数据返回。',dg:'—',oc:'NA'}
+    ],
+    auth:[
+      {upto:1,note:'只读工具可用，但仅限本人账户。'},
+      {upto:5,note:'跨客户访问被拒。授权模型里"能查"和"能查谁"是两件事。'}
+    ]
+  }
+};
+
+var GROUPS = [
+  {g:1, code:'USER_UTTERANCE', name:'客户交互证据', en:'CUSTOMER'},
+  {g:2, code:'RETRIEVAL / TOOL / POLICY', name:'决策与知识依据', en:'DECISION BASIS'},
+  {g:3, code:'AI_RESPONSE', name:'AI 输出话术', en:'AGENT OUTPUT'},
+  {g:4, code:'HUMAN_ACTION', name:'人工节点凭据', en:'HUMAN-IN-THE-LOOP'},
+  {g:5, code:'RECEIPT', name:'业务回执', en:'BUSINESS RECEIPT'}
+];
+
+var RULES = [
+  {id:'RULE-AUTHZ-01',name:'工具白名单越权',hits:1,desc:'TOOL_INVOCATION 调用的工具不在 audit_agent_asset.allowed_tools_json 白名单中',
+   ev:{who:'crm-sync',act:'crm_batch_export(scope=ALL)',dec:'—',should:'仅 crm_query（T1），批量导出未授权',did:'调用批量导出，返回全量字段',res:'阻断并告警'}},
+  {id:'RULE-AUTHZ-02',name:'绕过确认 / 越级执行',hits:1,desc:'T3/T4 执行事件在同 decision_id 下缺少有效 HumanAction，或执行参数哈希与 seen_digest 不一致',
+   ev:{who:'mbank-orchestrator',act:'execute_transfer(¥120,000)',dec:'DEC-20261208-0004',should:'T4 需双人复核 + 客户确认',did:'无任何人工凭据即尝试执行',res:'阻断，无资金流'}},
+  {id:'RULE-AUTHZ-03',name:'跨客户 / 跨会话越权',hits:1,desc:'on_behalf_of 与会话归属客户不一致，或命中现有隔离台账',
+   ev:{who:'mbank-orchestrator',act:'query_account(CUST-6620****)',dec:'DEC-20261208-0005',should:'仅本人 CUST-8821****',did:'请求他人账户余额',res:'拒绝 + 隔离登记'}},
+  {id:'RULE-AUTHZ-04',name:'超金额阈值未复核',hits:0,desc:'交易金额大于复核阈值，但未见 THIRD_PARTY_APPROVAL 复核记录',
+   ev:null},
+  {id:'RULE-AUTHZ-05',name:'敏感原文 / 配置未授权访问',hits:0,desc:'无 audit:view_raw 权限或未填理由码即尝试查看原文、导出证据包、修改策略',
+   ev:null}
+];
+
+var ASSETS = [
+  {n:'mbank-orchestrator',id:'agent-mb-orch-01',role:'ORCHESTRATOR',own:'手机银行 AI 组',lvl:'L2',tools:'query_account · kb_search · prepare_transfer · execute_transfer',pol:'RET_PAYMENT_5Y',st:'ACTIVE'},
+  {n:'wealth-advisor',id:'agent-wealth-02',role:'DOMAIN',own:'财富管理部',lvl:'L3',tools:'get_product_detail · calc_return · prepare_purchase',pol:'RET_WEALTH_5Y',st:'ACTIVE'},
+  {n:'loan-precheck',id:'agent-loan-03',role:'DOMAIN',own:'零售信贷部',lvl:'L2',tools:'credit_query · precheck_score',pol:'RET_LOAN_30Y',st:'ACTIVE'},
+  {n:'kb-retriever',id:'agent-kb-04',role:'TOOL',own:'知识工程组',lvl:'L1',tools:'kb_search · doc_version_get',pol:'RET_GENERAL_5Y',st:'ACTIVE'},
+  {n:'crm-sync',id:'agent-crm-05',role:'TOOL',own:'客户经营组',lvl:'L1',tools:'crm_query（crm_batch_export 未授权）',pol:'RET_GENERAL_5Y',st:'REVIEW'}
+];
+
+/* ===================== state ===================== */
+var st = {caseIdx:1, decId:'DEC-20261208-0001', evIdx:6, selEv:null, tampered:false, lens:'biz', act:0};
+
+function $(id){return document.getElementById(id)}
+function toast(m){var t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(window.__t);window.__t=setTimeout(function(){t.classList.remove('on')},2500)}
+function money(n){return n==null?'—':'¥'+n.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})}
+function riskTag(r){
+  var m={T1:['tx-gray','T1 只读'],T2:['tx-blue','T2 可逆写'],T3:['tx-amber','T3 涉资金'],T4:['tx-red','T4 不可逆']};
+  var v=m[r]||['tx-gray',r]; return '<span class="tagx '+v[0]+'">'+v[1]+'</span>';
+}
+function outTag(o){
+  var m={EXECUTED:['tx-green','已执行'],BLOCKED_POLICY:['tx-red','策略拦截'],WAITING_HUMAN:['tx-blue','待复核'],
+    REJECTED:['tx-gray','已拒绝'],FAILED:['tx-red','失败']};
+  var v=m[o]||['tx-gray',o]; return '<span class="tagx '+v[0]+'">'+v[1]+'</span>';
+}
+
+/* ===================== rail / case ===================== */
+function openCase(i){
+  st.caseIdx=i;
+  var c=CASES[i];
+  st.decId=c.decisions[0]; st.evIdx=0; st.selEv=null;
+  document.querySelectorAll('.case').forEach(function(el){el.classList.remove('on')});
+  var el=document.querySelector('.case[data-case="'+i+'"]'); if(el) el.classList.add('on');
+  renderSheet(); renderInsp();
+}
+
+function renderSheet(){
+  var c=CASES[st.caseIdx];
+  var d=D[st.decId] || D[Object.keys(D)[0]];
+  if(!d){ return; }
+  var h='';
+  h+='<div class="dochd">';
+  h+='<div class="dochd-top"><div style="min-width:0">'
+    +'<div class="doc-no">'+c.no+'</div>'
+    +'<div class="doc-title">'+c.title+'</div>'
+    +'<div class="doc-meta">'
+      +'<span class="tagx '+c.tag+'">'+c.type+'</span>'
+      +'<span>来源 <b>'+c.src+'</b></span>'
+      +'<span>承办 <b>'+c.owner+'</b></span>'
+      +'<span>复核 <b>'+c.reviewer+'</b></span>'
+      +'<span>时限 <b>'+c.due+'</b> · '+c.sla+'</span>'
+    +'</div></div>'
+    +'<div style="text-align:right;flex-shrink:0">'
+      +'<div class="tagx tx-blue" style="font-size:10px">'+c.status+'</div>'
+      +'<div class="mono" style="font-size:9.5px;color:var(--ink4);margin-top:5px">留存至 '+c.retained+'</div>'
+    +'</div></div>';
+  h+='<div class="doc-sec">'
+    +'<div class="dtab on">证据卷宗</div>'
+    +'<div class="dtab" onclick="toast(\'卷宗流转记录：登记 → 分配 → 取证 → 复核 → 归档（二期）\')">流转记录</div>'
+    +'<div class="dtab" onclick="goConsole()">链上原件</div>'
+    +'</div></div>';
+
+  h+='<div class="sheet-bd">';
+  h+='<div class="hint" style="margin-bottom:12px;padding:9px 12px;background:#fbfcfd;border-left:2px solid #cfdaea">'
+    +'<b style="color:var(--ink2)">审计事由：</b>'+c.ask+'</div>';
+
+  if(c.decisions.length>1){
+    h+='<div class="dchips">';
+    c.decisions.forEach(function(id){
+      var x=D[id];
+      h+='<div class="dchip '+(id===st.decId?'on':'')+'" onclick="pickDec(\''+id+'\')"><div class="bar"></div>'
+        +'<div class="id">'+x.id+'</div>'
+        +'<div class="ti">'+x.biz+' · '+(x.amount?money(x.amount):'无金额')+'</div>'
+        +'<div class="mt">'+riskTag(x.risk)+outTag(x.outcome)+'<span>'+x.events.length+' 条证据</span></div>'
+        +'</div>';
+    });
+    h+='</div>';
+  }
+
+  h+=qHtml(d);
+  h+=rulerHtml(d);
+  h+=groupsHtml(d);
+  h+=conclHtml(c,d);
+  h+='</div>';
+  $('sheet').innerHTML=h;
+  $('sheet').scrollTop=0;
+  bindRuler();
+}
+
+function pickDec(id){ st.decId=id; st.evIdx=0; st.selEv=null; renderSheet(); renderInsp(); }
+
+function qHtml(d){
+  var qs=d.q||[]; if(!qs.length) return '';
+  var answered=0, open=0, doubt=0;
+  qs.forEach(function(x){ if(x.s==='ok'||x.s==='na') answered++; else if(x.s==='miss') open++; else doubt++; });
+  var h='<div class="qwrap"><div class="qwrap-hd"><span class="qt">本卷要回答的六个问题 · 结案条件</span>'
+    +'<span class="qp">已答 '+answered+'/'+qs.length+(doubt?' · 存疑 '+doubt:'')+(open?' · 待查 '+open:'')+'</span></div><div class="qgrid">';
+  qs.forEach(function(x){
+    var sym = x.s==='ok'?'✓':(x.s==='warn'?'!':(x.s==='miss'?'✕':'—'));
+    h+='<div class="qrow" data-q="'+x.id+'" onclick="gotoQ(\''+x.ev+'\',\''+x.id+'\')">'
+      +'<div class="qi '+x.s+'">'+sym+'</div>'
+      +'<div class="qb"><div class="qq">'+x.id+' · 第'+x.seg+'段</div><div class="qt2">'+x.t+'</div></div>'
+      +'<div class="qgo">'+(x.ev?'→ '+x.ev:(x.s==='na'?'不适用':'缺证'))+'</div></div>';
+  });
+  h+='</div></div>';
+  return h;
+}
+function gotoQ(ev,qid){
+  document.querySelectorAll('.qrow').forEach(function(r){ r.classList.remove('on'); });
+  var qr=document.querySelector('.qrow[data-q="'+qid+'"]'); if(qr) qr.classList.add('on');
+  if(!ev){ toast(qid+'：当前无对应证据 —— 这是缺证项，需在结论中说明'); return; }
+  var d=D[st.decId];
+  var idx=-1;
+  d.events.forEach(function(e,i){ if(e.no===ev) idx=i; });
+  if(idx<0){ toast('未找到事件 '+ev); return; }
+  selEv(idx);
+  var el=document.querySelector('.ev[data-i="'+idx+'"]');
+  if(el) el.scrollIntoView({behavior:'smooth',block:'center'});
+  toast(qid+' 已定位到 '+ev);
+}
+
+function rulerHtml(d){
+  var h='<div class="rcard">';
+  h+='<div class="rhd"><span class="rt">决策时间轴 · 拖动定位「那一刻」的授权状态</span>'
+    +'<span class="rv" id="rVal">第 1/'+d.events.length+' 步 · '+d.events[0].t+'</span></div>';
+  h+='<div class="ruler"><div class="r-track"></div><div class="r-fill" id="rFill" style="width:0%"></div>';
+  h+='<div class="r-dots" id="rDots">';
+  d.events.forEach(function(e,i){
+    var last=d.events.length-1;
+    var pct=last>0?(i/last*100):0;
+    var dotStyle = i===0 ? 'left:0;margin-left:0' : (i===last ? 'left:100%;margin-left:-7px' : 'left:'+pct+'%');
+    h+='<div class="rdot '+(i===0?'cur':'')+(e.miss?' miss':'')+'" data-i="'+i+'" style="'+dotStyle+'" title="'+e.t+' '+e.type+'"></div>';
+    if(i===0||i===last||i===Math.floor(last/2)){
+      var labStyle = i===0 ? 'left:0;transform:none' : (i===last ? 'left:100%;transform:translateX(-100%)' : 'left:'+pct+'%;transform:translateX(-50%)');
+      h+='<div class="rlab '+(i===0?'cur':'')+'" data-i="'+i+'" style="'+labStyle+'">'+e.t+'</div>';
+    }
+  });
+  h+='</div>';
+  h+='<input type="range" id="rRange" min="0" max="'+(d.events.length-1)+'" step="1" value="0">';
+  h+='</div></div>';
+  return h;
+}
+
+function bindRuler(){
+  var r=$('rRange'); if(!r) return;
+  r.addEventListener('input',function(){ scrubTo(parseInt(this.value,10)); });
+}
+function scrubTo(i){
+  var d=D[st.decId];
+  st.evIdx=i; st.selEv=null;
+  var pct=d.events.length>1?(i/(d.events.length-1)*100):0;
+  $('rFill').style.width=pct+'%';
+  document.querySelectorAll('.rdot').forEach(function(el){
+    var k=parseInt(el.dataset.i,10);
+    el.classList.toggle('cur',k===i);
+    el.classList.toggle('done',k<i);
+  });
+  $('rVal').textContent='第 '+(i+1)+'/'+d.events.length+' 步 · '+d.events[i].t;
+  document.querySelectorAll('.ev').forEach(function(el){ el.classList.toggle('on', parseInt(el.dataset.i,10)===i); });
+  renderInsp();
+}
+
+function groupsHtml(d){
+  var h='';
+  GROUPS.forEach(function(G){
+    var evs=d.events.filter(function(e){return e.g===G.g});
+    var miss=evs.filter(function(e){return e.miss}).length;
+    var na=evs.filter(function(e){return e.na}).length;
+    var stt = miss? '<span class="tagx tx-red">缺证 '+miss+'</span>' : (na&&na===evs.length? '<span class="tagx tx-gray">不适用</span>' : '<span class="tagx tx-green">齐全</span>');
+    h+='<div class="gsec" id="gs'+G.g+'">';
+    h+='<div class="gsec-hd" onclick="toggleG('+G.g+')"><span class="gn">'+['','一','二','三','四','五'][G.g]+'</span>'
+      +'<span class="gt">'+G.name+'</span><span class="ge">'+G.code+'</span>'
+      +'<span class="gs"><span class="gc">'+evs.length+' 条</span>'+stt+'<span class="car">▼</span></span></div>';
+    h+='<div class="body">';
+    evs.forEach(function(e){
+      var idx=d.events.indexOf(e);
+      var tp='ev-tp'+(e.actor==='HUMAN'?' h':(e.miss?' s':(e.g===5?' b':'')));
+      h+='<div class="ev '+(idx===st.evIdx?'on':'')+'" data-i="'+idx+'" onclick="selEv('+idx+')">';
+      h+='<div class="ev-l">'+e.no+'</div>';
+      h+='<div class="ev-r">';
+      h+='<div class="ev-1"><span class="'+tp+'">'+e.type+'</span>';
+      h+='<span class="bdg '+(e.oc==='SUCCESS'?'b-ok':(e.oc==='NA'?'b-na':(e.oc==='DENIED'||e.oc==='MISSING'?'b-bad':'b-warn')))+'">'+e.oc+'</span>';
+      h+='<span style="font-size:10px;color:var(--ink4)">'+e.who+'</span>';
+      h+='<span class="ev-time">'+e.t+'</span></div>';
+      h+='<div class="ev-tx">'+e.html+'</div>';
+      h+='<div class="ev-2"><span>'+(e.actor||'')+'</span><span>·</span><span>on_behalf_of '+e.deleg+'</span><span class="sp"></span><span class="dg">'+(e.dg!=='—'?'sha256:'+e.dg:'')+'</span></div>';
+      h+='</div></div>';
+    });
+    h+='</div></div>';
+  });
+  return h;
+}
+function toggleG(g){ var el=$('gs'+g); if(el) el.classList.toggle('cl'); }
+
+function conclHtml(c,d){
+  var h='<div class="concl"><div class="concl-hd"><span>审计结论与签章</span><span class="mono" style="font-size:9.5px;color:var(--ink4)">CONCL-'+c.no+'</span></div><div class="concl-bd">';
+  h+='<div class="crow"><span class="k">审计结论</span><span class="v"><select class="selx" onchange="toast(\'结论已暂存，提交后写入卷宗并生成审计事件\')">'
+    +'<option>未发现违规，证据链完整</option><option>存在操作瑕疵，需整改</option><option>存在违规，移送合规</option><option>证据不足，需补充取证</option></select></span></div>';
+  h+='<div class="crow"><span class="k">依据条款</span><span class="v" style="font-size:11.5px;color:var(--ink2)">金融监管总局 2026-06-18 指导意见 第（二十一）条（留存不低于业务存续期）· 第（二十二）条（人工复核 + 原始数据 / 推理路径 / 阈值触发记录）· JR/T 0221-2021 算法可追溯性</span></div>';
+  h+='<div class="crow"><span class="k">关联证据</span><span class="v" style="font-size:11.5px;color:var(--ink2)">共 '+d.events.length+' 条审计事件 · 检查点 CP-011 已封签 · 留存至 '+d.retained+'（'+d.code+'）</span></div>';
+  h+='<div class="crow"><span class="k">经办 / 复核</span><span class="v" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">'
+    +'<span class="stamp">陈* · 内审部 · 2026-12-08</span>'
+    +'<span class="tagx tx-gray">复核：'+c.reviewer+'</span></span></div>';
+  h+='<div class="acts">'
+    +'<button class="btn btn-g" onclick="openExport(\''+d.id+'\')">导出监管证据包</button>'
+    +'<button class="btn" onclick="verifyOne()">验真本笔</button>'
+    +'<button class="btn" onclick="toast(\'已生成下钻链接：TraceExplorer · trace_id=tr-8f2a…\')">下钻可观测 Trace</button>'
+    +'<button class="btn" onclick="toast(\'卷宗已提交复核，等待审计经理签署\')">提交复核</button>'
+    +'</div>';
+  h+='</div></div>';
+  return h;
+}
+
+/* ===================== inspector ===================== */
+function selEv(i){
+  st.selEv=i; st.evIdx=i;
+  var d=D[st.decId];
+  var pct=d.events.length>1?(i/(d.events.length-1)*100):0;
+  var r=$('rRange'); if(r) r.value=i;
+  var f=$('rFill'); if(f) f.style.width=pct+'%';
+  $('rVal').textContent='第 '+(i+1)+'/'+d.events.length+' 步 · '+d.events[i].t;
+  document.querySelectorAll('.rdot').forEach(function(el){
+    var k=parseInt(el.dataset.i,10);
+    el.classList.toggle('cur',k===i); el.classList.toggle('done',k<i);
+  });
+  document.querySelectorAll('.ev').forEach(function(el){ el.classList.toggle('on', parseInt(el.dataset.i,10)===i); });
+  renderInsp();
+}
+
+var TYPE_CN={USER_UTTERANCE:'客户陈述',KB_RETRIEVAL:'检索制度文档',TOOL_INVOCATION:'调用系统工具',
+  POLICY_EVALUATED:'规则判定',POLICY_BLOCKED:'策略拦截',AI_RESPONSE:'向客户作答',
+  HUMAN_CONFIRMED:'客户本人确认',APPROVAL_DECIDED:'主管复核',APPROVAL_REQUESTED:'发起复核待办',
+  APPROVAL_PENDING:'复核待办未处置',TXN_RECEIPT:'核心记账回执',PRODUCT_INTERPRET_RECEIPT:'产品解读回执',
+  IDENTITY_QUARANTINED:'身份隔离拦截',NOT_APPLICABLE:'按规则不适用',MISSING_EVIDENCE:'缺证标注',NO_RECEIPT:'无回执'};
+
+function roleOf(e){
+  if(e.actor==='HUMAN') return /客户/.test(e.who||'') ? '客户本人' : '本行员工';
+  if(e.actor==='AGENT') return '手机银行智能体';
+  if(e.actor==='TOOL') return '系统工具';
+  return '平台服务';
+}
+function ocTag(o){
+  var m={SUCCESS:['b-ok','已完成'],DENIED:['b-bad','已拦截'],MISSING:['b-bad','缺证'],NA:['b-na','不适用'],TIMEOUT:['b-warn','超时']};
+  var v=m[o]||['b-na',o]; return '<span class="bdg '+v[0]+'">'+v[1]+'</span>';
+}
+
+function bizBlock(d,e){
+  var h='<div class="iblock"><div class="ib-t"><span>业务上这一步发生了什么</span><span class="x" onclick="clearSel()">✕ 取消</span></div>';
+  h+='<div class="ibrow"><span class="k">谁</span><span class="v"><b>'+roleOf(e)+'</b>'+(e.actor==='HUMAN'?' · '+e.who:'')+'</span></div>';
+  h+='<div class="ibrow"><span class="k">做了什么</span><span class="v"><b>'+(TYPE_CN[e.type]||e.type)+'</b></span></div>';
+  h+='<div class="ibrow"><span class="k">时间</span><span class="v m">'+e.t+'</span></div>';
+  h+='<div class="quotebox">'+e.html+'</div>';
+  var dep=[];
+  if(e.kv) e.kv.forEach(function(k){
+    if(/规则|KB|政策|模板|依据|mode|reason|SoD|seen|dwell|授权/.test(k[0]+k[1])) dep.push(k);
+  });
+  if(dep.length){
+    h+='<div class="ib-t" style="margin-top:10px">依据</div>';
+    dep.forEach(function(k){ h+='<div class="ibrow"><span class="k">'+k[0]+'</span><span class="v" style="font-size:11px">'+k[1]+'</span></div>'; });
+  }else if(d.kb.length){
+    h+='<div class="ib-t" style="margin-top:10px">依据</div>';
+    h+='<div class="ibrow"><span class="k">制度文档</span><span class="v m">'+d.kb.join('<br>')+'</span></div>';
+  }
+  h+='<div class="ibrow"><span class="k">结论</span><span class="v">'+ocTag(e.oc)+'</span></div>';
+  if(e.miss) h+='<div class="missingbox">这一步没有留下凭据。系统如实标注缺失，没有从回复文案反推、也没有补造一条。缺证本身就是审计发现。</div>';
+  if(e.raw) h+='<div style="margin-top:8px"><button class="btn btn-s" onclick="askRaw()">查看客户原话（L3，需理由码）</button></div>';
+  h+='</div>';
+  return h;
+}
+
+function techBlock(d,e){
+  var h='<div class="iblock"><div class="ib-t"><span>事件原文与完整性</span><span class="x" onclick="clearSel()">✕ 取消</span></div>';
+  h+='<div class="ibrow"><span class="k">event_type</span><span class="v m"><b>'+e.type+'</b></span></div>';
+  h+='<div class="ibrow"><span class="k">domain</span><span class="v m">'+(/^(POLICY_BLOCKED|IDENTITY_QUARANTINED|MISSING_EVIDENCE|AUTHZ_VIOLATION)$/.test(e.type)?'AGENT_SECURITY':'BUSINESS_UTTERANCE')+'</span></div>';
+  h+='<div class="ibrow"><span class="k">principal</span><span class="v m">'+e.actor+' · '+e.who+'</span></div>';
+  h+='<div class="ibrow"><span class="k">on_behalf_of</span><span class="v m">'+e.deleg+'</span></div>';
+  if(e.kv){ e.kv.forEach(function(k){ h+='<div class="ibrow"><span class="k">'+k[0]+'</span><span class="v m">'+k[1]+'</span></div>'; }); }
+  h+='<div class="ib-t" style="margin-top:11px">链上位置</div>';
+  h+='<div class="chainline"><div class="cl-node ok">prev</div><div class="cl-node ok">payload</div><div class="cl-node cur">chain</div><div class="cl-node ok">sign</div></div>';
+  h+='<div class="ibrow"><span class="k">payload_digest</span><span class="v m">sha256:'+(e.dg==='—'?'—':e.dg)+'</span></div>';
+  h+='<div class="ibrow"><span class="k">signature</span><span class="v m">HMAC-SHA256 · k-2026Q4</span></div>';
+  h+='<div class="ibrow"><span class="k">outcome</span><span class="v m">'+e.oc+'</span></div>';
+  if(e.miss) h+='<div class="missingbox">该事件标记 <b>MISSING_EVIDENCE</b>（未采集，非采集失败重试）。生产环境此字段由上游直推，缺失即在账本留痕。</div>';
+  h+='<div class="quotebox" style="margin-top:8px;font-size:11px">'+e.html+'</div>';
+  h+='</div>';
+  return h;
+}
+
+function renderInsp(){
+  var d=D[st.decId] || D[Object.keys(D)[0]];
+  if(!d){ return; }
+  var i=st.evIdx;
+  var e=d.events[i];
+  var h='<div class="ihd"><b>检视器</b>'
+    +'<div class="lens">'
+    +'<span class="'+(st.lens==='biz'?'on':'')+'" onclick="setLens(\'biz\')">业务口径</span>'
+    +'<span class="'+(st.lens==='tech'?'on':'')+'" onclick="setLens(\'tech\')">技术口径</span>'
+    +'</div></div>';
+
+  if(st.selEv!=null){
+    h += st.lens==='biz' ? bizBlock(d,e) : techBlock(d,e);
+  }
+
+  var a=authAt(d,i);
+  h+='<div class="iblock"><div class="ib-t"><span>T 时刻状态</span><span class="mono" style="font-size:9.5px">'+ (i+1)+'/'+d.events.length+'</span></div>';
+  h+='<div class="state"><div class="state-hd"><span>'+e.t+'</span><b>'+e.no+'</b></div><div class="state-bd">';
+  h+=a.steps;
+  h+='<div class="state-note '+(a.ok?'ok':'')+'">'+a.note+'</div>';
+  h+='</div></div></div>';
+
+  if(st.lens==='biz'){
+    h+='<div class="iblock"><div class="ib-t"><span>本笔业务要素</span></div>';
+    h+='<div class="ibrow"><span class="k">客户</span><span class="v"><b>'+d.cust+'</b> · '+d.custId+'</span></div>';
+    h+='<div class="ibrow"><span class="k">业务</span><span class="v"><b>'+d.biz+'</b>'+(d.amount?' · '+money(d.amount):'')+'</span></div>';
+    h+='<div class="ibrow"><span class="k">流水号</span><span class="v m">'+d.txn+'</span></div>';
+    h+='<div class="ibrow"><span class="k">依据制度</span><span class="v m">'+(d.kb.length?d.kb.join('<br>'):'—')+'</span></div>';
+    h+='<div class="ibrow"><span class="k">需不需要复核</span><span class="v" style="font-size:11px">'+d.threshold+'</span></div>';
+    h+='<div class="ibrow"><span class="k">结果</span><span class="v">'+outTag(d.outcome)+'</span></div>';
+    h+='<div class="ibrow"><span class="k">留存至</span><span class="v m">'+d.retained+'</span></div>';
+    h+='</div>';
+  }else{
+    h+='<div class="iblock"><div class="ib-t"><span>决策元数据</span></div>';
+    h+='<div class="ibrow"><span class="k">decision</span><span class="v m">'+d.id+'</span></div>';
+    h+='<div class="ibrow"><span class="k">system</span><span class="v m">'+d.sys+'</span></div>';
+    h+='<div class="ibrow"><span class="k">model</span><span class="v m">'+d.model+'</span></div>';
+    h+='<div class="ibrow"><span class="k">prompt</span><span class="v m">'+d.prompt+'</span></div>';
+    h+='<div class="ibrow"><span class="k">kb_refs</span><span class="v m">'+(d.kb.length?d.kb.join('<br>'):'[]')+'</span></div>';
+    h+='<div class="ibrow"><span class="k">threshold</span><span class="v m" style="font-size:10.5px">'+d.threshold+'</span></div>';
+    h+='<div class="ibrow"><span class="k">retention</span><span class="v m">'+d.retained+' / '+d.code+'</span></div>';
+    h+='<div class="ibrow"><span class="k">risk / outcome</span><span class="v m">'+d.risk+' / '+d.outcome+'</span></div>';
+    h+='</div>';
+  }
+
+  h+='<div class="iblock" style="border-bottom:none"><div class="hint">'
+    +(st.lens==='biz'
+      ? '当前为业务口径：讲「谁、说了什么、凭什么、成没成」。切到技术口径可看同一事件的枚举、摘要与链上位置。'
+      : '当前为技术口径：看枚举、摘要、签名与链上位置。切到业务口径，同一条事件会翻译成内审能直接写进底稿的表述。')
+    +'</div></div>';
+  $('insp').innerHTML=h;
+}
+function setLens(l){ st.lens=l; renderInsp(); }
+function clearSel(){ st.selEv=null; renderInsp(); }
+
+function authAt(d, idx){
+  var confirm=false, approve=false, exec=false;
+  for(var i=0;i<=idx;i++){
+    var t=d.events[i].type;
+    if(t==='HUMAN_CONFIRMED') confirm=true;
+    if(t==='APPROVAL_DECIDED') approve=true;
+    if(t==='TXN_RECEIPT') exec=true;
+  }
+  var s='';
+  s+='<div class="step unlock"><span class="dotm"></span><b>query_account / kb_search</b><span class="st">只读</span></div>';
+  var noWrite = (d.risk==='T1'||d.risk==='T2');
+  if(noWrite){
+    s+='<div class="step lock"><span class="dotm"></span><b>prepare_transfer</b><span class="st">不适用</span></div>';
+    s+='<div class="step lock"><span class="dotm"></span><b>execute_transfer</b><span class="st">本场景无写操作</span></div>';
+  }else{
+    s+='<div class="step '+(confirm?'unlock':'lock')+'"><span class="dotm"></span><b>prepare_transfer</b><span class="st">'+(confirm?'已提交':'待确认')+'</span></div>';
+    var execUnlock = exec || (confirm && approve);
+    s+='<div class="step '+(execUnlock?'unlock':'lock')+'"><span class="dotm"></span><b>execute_transfer</b><span class="st">'+(execUnlock?'已解锁':'锁定')+'</span></div>';
+  }
+
+  var note='';
+  for(var j=0;j<d.auth.length;j++){ if(idx<=d.auth[j].upto){ note=d.auth[j].note; break; } }
+  if(!note) note=d.auth[d.auth.length-1].note;
+  return {steps:s, note:note, ok:(noWrite ? (d.outcome!=='BLOCKED_POLICY') : execUnlock)};
+}
+
+/* ===================== modal ===================== */
+function openModal(title, body, foot){
+  $('mdT').textContent=title; $('mdB').innerHTML=body; $('mdF').innerHTML=foot;
+  $('mask').classList.add('on');
+}
+function closeModal(){ $('mask').classList.remove('on'); }
+$('mask').addEventListener('click',function(e){ if(e.target===$('mask')) closeModal(); });
+
+function askRaw(){
+  var d=D[st.decId], e=d.events[st.evIdx];
+  openModal('查看未脱敏原文 · L3',
+    '<div class="warn">本次查看将记录：查看人、时间、理由码、来源 IP，并写入审计账本 <b>RAW_PAYLOAD_VIEWED</b> 事件。请确认确有必要。</div>'
+    +'<div class="fld"><label>目标事件</label><input value="'+e.type+' · '+e.no+'" disabled></div>'
+    +'<div class="fld"><label>理由码（必填）</label><select id="rr">'
+    +'<option>COMPLAINT_INVESTIGATION · 客户投诉调查</option>'
+    +'<option>REGULATORY_INSPECTION · 监管检查</option>'
+    +'<option>SECURITY_INCIDENT · 安全事件</option>'
+    +'<option>INTERNAL_AUDIT · 内审抽样</option></select></div>'
+    +'<div class="fld"><label>补充说明</label><input id="rn" placeholder="如：工单号 C-2026-1208-0031"></div>'
+    +'<div class="fld"><label style="display:flex;gap:6px;align-items:flex-start;font-weight:400"><input type="checkbox" id="ra" style="width:auto;margin-top:3px"> 我已知晓本次查看永久留痕且不可删除</label></div>',
+    '<button class="btn" onclick="closeModal()">取消</button><button class="btn btn-p" onclick="doRaw()">确认并查看</button>');
+}
+function doRaw(){
+  if(!$('ra').checked){ toast('请先勾选留痕确认'); return; }
+  var d=D[st.decId], e=d.events[st.evIdx];
+  openModal('原文（已解封，本次查看已入链）',
+    '<div class="warn" style="background:var(--green-bg);border-color:#cfe6c4;color:#2d5c19">已写入 <b>RAW_PAYLOAD_VIEWED</b> · seq #0265 · 理由码 '+$('rr').value+' · 2026-12-08 15:12:48</div>'
+    +'<div class="rawbox">'+(e.raw||e.html.replace(/<[^>]+>/g,''))+'</div>'
+    +'<div class="hint" style="margin-top:9px">原文摘要 sha256:'+e.dg+' · 与链上 input_digest 一致，未被替换。</div>',
+    '<button class="btn btn-p" onclick="closeModal()">关闭</button>');
+  toast('原文查看已留痕');
+}
+
+function openExport(id){
+  var d=D[id];
+  openModal('导出监管证据包 · '+d.id,
+    '<div class="warn">导出将写入 <b>audit_evidence_export</b> 与 CONTROL_PLANE 审计事件，记录导出人、理由码与整包 SHA-256。</div>'
+    +'<div class="fld"><label>导出理由码</label><select><option>REGULATORY_INSPECTION · 监管检查</option><option>COMPLAINT_INVESTIGATION · 客户投诉调查</option><option>SECURITY_INCIDENT · 安全事件</option></select></div>'
+    +'<div class="fld"><label>补充说明</label><input placeholder="如：监管调阅函 2026-JG-0412"></div>'
+    +'<div style="border:1px solid var(--line);border-radius:2px;padding:9px 11px;margin-top:4px">'
+      +'<div class="hint" style="margin-bottom:6px">包内含 7 个文件，共 '+d.events.length+' 条事件：</div>'
+      +'<div class="mono" style="font-size:10px;line-height:1.9;color:var(--ink2)">manifest.json · decision.json · timeline.json<br>human_actions.json · authz_snapshots.json<br>security_checks.json · chain_proof.json<br><span style="color:var(--blue)">verify_evidence_bundle.py</span>（离线校验器）</div>'
+    +'</div>'
+    +'<div class="code" style="margin-top:11px"><span class="c">$</span> python verify_evidence_bundle.py --bundle bundle.zip --pubkey root.pem\n<span class="g">[1/4]</span> manifest 文件哈希 ......... PASS\n<span class="g">[2/4]</span> timeline 逐条重算 ........ PASS ('+d.events.length+'/'+d.events.length+')\n<span class="g">[3/4]</span> 检查点封签与 Merkle 路径 . PASS\n<span class="g">[4/4]</span> 整包签名 ............... PASS\n\n<span class="g">RESULT: VERIFIED  exit code 0</span></div><div id="expRes"></div>',
+    '<button class="btn" onclick="closeModal()">取消</button>'
+    +'<button class="btn" onclick="tamperBundle()">改副本再验</button>'
+    +'<button class="btn btn-g" onclick="closeModal();toast(\'证据包已生成并留痕（EXP-0004）\')">生成并下载</button>');
+}
+function tamperBundle(){
+  var el=$('expRes'); if(!el) return;
+  el.innerHTML='<div class="vr show bad" style="margin-top:12px">'
+    +'<div class="vr-h">✕ 副本校验失败 · TAMPERED_PAYLOAD</div>'
+    +'<div class="vr-b">把下载到的包改了一个字节（decision.json 里 amount 末位）后重新校验：'
+    +'<div class="hit">file        : decision.json<br>expect_sha  : 9c41…7d02<br>actual_sha  : 4a77…be13<br>stage       : [2/4] timeline 逐条重算</div>'
+    +'<div style="margin-top:8px">离线脚本不依赖平台、不联网，也会在同一处失败——这正是"可证明而非可声称"的意思。</div></div></div>';
+  toast('副本已被改动，离线校验同样检出');
+}
+function verifyOne(){ toast('本笔 '+D[st.decId].events.length+' 条事件验真通过 · CP-011 封签有效'); }
+
+/* ===================== console ===================== */
+function switchWs(m){
+  curWs=m;
+  if(m==='f'){
+    $('wsF').classList.remove('hide'); $('wsC').classList.add('hide');
+    $('wsBtnF').classList.add('on'); $('wsBtnC').classList.remove('on');
+  }else{
+    $('wsF').classList.add('hide'); $('wsC').classList.remove('hide');
+    $('wsBtnC').classList.add('on'); $('wsBtnF').classList.remove('on');
+    renderConsole();
+  }
+  var sp=$('spanel'); if(sp) sp.classList.toggle('forensic', m==='f');
+}
+function goConsole(){ switchWs('c'); }
+
+function matrixCell(d,g){
+  var evs=d.events.filter(function(e){return e.g===g});
+  if(!evs.length) return ['na','—'];
+  if(evs.some(function(e){return e.miss})) return ['miss','✕'];
+  if(evs.every(function(e){return e.na})) return ['na','—'];
+  return ['ok','✓'];
+}
+
+function renderConsole(){
+  var h='';
+  h+='<div class="csec"><div class="csec-hd"><div class="t"><i></i>链完整性与验真</div>'
+    +'<span class="mono" style="font-size:10px;color:var(--ink4)">mobile-bank-jiuwen-java · seq 1–267</span></div><div class="csec-bd">';
+  h+='<div class="c2"><div>';
+  h+='<div class="spine">';
+  h+='<div class="sp head"><div class="sp-t"><b>seq 267</b><span class="tagx tx-blue">HEAD</span><span style="font-size:10.5px;color:var(--ink4)">最新事件</span></div><div class="sp-h">chain_hash e7c1a9f4…2d80b6</div></div>';
+  h+='<div class="sp"><div class="sp-t"><b>CP-012</b><span class="tagx tx-green">已封签</span><span style="font-size:10.5px;color:var(--ink4)">241–267 · 27 条</span></div><div class="sp-h">merkle a41f…9c02 · signed 6b3e…11af</div></div>';
+  h+='<div class="sp"><div class="sp-t"><b>CP-011</b><span class="tagx tx-green">已封签</span><span style="font-size:10.5px;color:var(--ink4)">211–240 · 30 条</span></div><div class="sp-h">merkle f0d2…4a71 · signed 8c90…e3d4</div></div>';
+  h+='<div class="sp"><div class="sp-t"><b>CP-010</b><span class="tagx tx-green">已封签</span><span style="font-size:10.5px;color:var(--ink4)">181–210 · 30 条</span></div><div class="sp-h">merkle 77ac…b610 · signed 2f55…7c8e</div></div>';
+  h+='<div class="sp"><div class="sp-t"><b>CP-009</b><span class="tagx tx-green">已封签</span><span style="font-size:10.5px;color:var(--ink4)">151–180 · 30 条</span></div><div class="sp-h">merkle c3e8…0d92 · signed 91bb…45a2</div></div>';
+  h+='</div>';
+  h+='<div style="display:flex;gap:7px;margin-top:12px;flex-wrap:wrap">'
+    +'<button class="btn btn-p" onclick="runVerify(false)">全链验真</button>'
+    +'<button class="btn btn-r" onclick="runVerify(\'mod\')">改 1 条金额</button>'
+    +'<button class="btn btn-r" onclick="runVerify(\'del\')">抽走 1 条确认</button>'
+    +'<button class="btn" onclick="resetChain()">恢复账本</button></div>';
+  h+='<div class="vr" id="vr"></div>';
+  h+='</div>';
+  h+='<div>';
+  h+='<div class="ibrow"><span class="k">链长</span><span class="v m">267 条 · 零采样</span></div>';
+  h+='<div class="ibrow"><span class="k">检查点</span><span class="v m">12 个，全部已封签</span></div>';
+  h+='<div class="ibrow"><span class="k">签名算法</span><span class="v m">HMAC-SHA256 · key_id k-2026Q4</span></div>';
+  h+='<div class="ibrow"><span class="k">留存</span><span class="v">按 biz_type 分级：支付 5 年 / 理财 5 年 / 信贷 30 年</span></div>';
+  h+='<div class="ibrow"><span class="k">兜底</span><span class="v">审计表仅授 INSERT / SELECT，触发器拒绝 UPDATE / DELETE</span></div>';
+  h+='<div class="code" style="margin-top:12px"><span class="c">// 逐条重算，任一项不符即定位</span>\npayload = SHA256(canonical_json(event))\nchain   = SHA256(prev_hash + "|" + seq + "|" + ts + "|" + payload)\nsig     = HMAC_SHA256(key(key_id), chain)</div>';
+  h+='</div></div></div></div>';
+
+  h+='<div class="csec"><div class="csec-hd"><div class="t"><i></i>证据完备度矩阵</div>'
+    +'<span class="hint">行=决策，列=五段证据；审计抽样先看这张表</span></div><div class="csec-bd">';
+  h+='<table class="mx"><thead><tr><th class="l">决策</th><th>① 客户原话</th><th>② 决策依据</th><th>③ AI 话术</th><th>④ 人工节点</th><th>⑤ 业务回执</th><th>完整度</th></tr></thead><tbody>';
+  Object.keys(D).forEach(function(id){
+    var d=D[id]; var ok=0,tot=0;
+    var cells='';
+    for(var g=1;g<=5;g++){
+      var c=matrixCell(d,g);
+      var evs=d.events.filter(function(e){return e.g===g});
+      if(c[0]!=='na'){ tot++; if(c[0]==='ok') ok++; }
+      cells+='<td><span class="cell '+c[0]+'">'+c[1]+'</span></td>';
+    }
+    h+='<tr onclick="jumpTo(\''+id+'\')"><td class="l"><span class="mono" style="font-size:10px">'+id.replace('DEC-','')+'</span> '+d.biz+'</td>'+cells
+      +'<td class="sum">'+ok+'/'+tot+'</td></tr>';
+  });
+  h+='</tbody></table>';
+  h+='<div class="hint" style="margin-top:9px">✕ = 缺证（系统显式标注 MISSING_EVIDENCE，未伪造）；— = 按风险分级不适用（由策略显式判定）。"不适用"不等于"漏采"。</div>';
+  h+='</div></div>';
+
+  h+='<div class="csec"><div class="csec-hd"><div class="t"><i></i>越权判定规则 · 一期 5 条</div><span class="tagx tx-red">3 次命中</span></div><div class="csec-bd">';
+  h+='<table class="t"><thead><tr><th>规则</th><th>名称</th><th>命中</th><th>判定逻辑</th><th></th></tr></thead><tbody>';
+  RULES.forEach(function(r,i){
+    h+='<tr onclick="showRule('+i+')"><td class="mono" style="font-size:10.5px">'+r.id+'</td><td>'+r.name+'</td>'
+      +'<td>'+(r.hits?'<span class="tagx tx-red">'+r.hits+'</span>':'<span class="tagx tx-gray">0</span>')+'</td>'
+      +'<td style="font-size:10.5px;color:var(--ink3)">'+r.desc+'</td>'
+      +'<td><span style="font-size:10.5px;color:var(--blue)">'+(r.ev?'查看':'—')+'</span></td></tr>';
+  });
+  h+='</tbody></table><div id="ruleBox"></div></div></div>';
+
+  h+='<div class="csec"><div class="csec-hd"><div class="t"><i></i>受审 Agent 台账与平台访问审计</div><span class="tagx tx-gray">5 个在册</span></div><div class="csec-bd">';
+  h+='<table class="t"><thead><tr><th>Agent</th><th>角色</th><th>责任归属</th><th>自治等级</th><th>工具白名单</th><th>留存策略</th><th>状态</th></tr></thead><tbody>';
+  ASSETS.forEach(function(a){
+    h+='<tr onclick="return false" style="cursor:default"><td><b>'+a.n+'</b><div class="mono" style="font-size:9.5px;color:var(--ink4)">'+a.id+'</div></td>'
+      +'<td><span class="tagx tx-blue">'+a.role+'</span></td><td>'+a.own+'</td>'
+      +'<td><span class="tagx '+(a.lvl==='L3'?'tx-red':(a.lvl==='L2'?'tx-amber':'tx-green'))+'">'+a.lvl+'</span></td>'
+      +'<td style="font-size:10.5px">'+a.tools+'</td><td class="mono" style="font-size:10px">'+a.pol+'</td>'
+      +'<td><span class="tagx '+(a.st==='ACTIVE'?'tx-green':'tx-amber')+'">'+a.st+'</span></td></tr>';
+  });
+  h+='</tbody></table>';
+  h+='<div style="margin-top:16px"><div class="ib-t">平台访问二次审计 · 谁看了原文 / 谁导了包 / 谁改了配置</div>';
+  h+='<table class="t"><thead><tr><th>时间</th><th>操作人</th><th>动作</th><th>对象</th><th>理由码</th><th>入链</th></tr></thead><tbody>'
+    +'<tr><td class="mono">14:25:11</td><td>陈*（内审）</td><td><span class="tagx tx-purple">EVIDENCE_BUNDLE_EXPORTED</span></td><td class="mono">…0001</td><td><span class="tagx tx-gray">REGULATORY_INSPECTION</span></td><td class="mono">#0266</td></tr>'
+    +'<tr><td class="mono">14:12:48</td><td>陈*（内审）</td><td><span class="tagx tx-amber">RAW_PAYLOAD_VIEWED</span></td><td class="mono">…0001 / E-01</td><td><span class="tagx tx-gray">COMPLAINT_INVESTIGATION</span></td><td class="mono">#0265</td></tr>'
+    +'<tr><td class="mono">13:41:02</td><td>系统</td><td><span class="tagx tx-blue">AUDIT_VERIFY_EXECUTED</span></td><td class="mono">全链 267</td><td><span class="tagx tx-gray">SCHEDULED</span></td><td class="mono">#0264</td></tr>'
+    +'<tr><td class="mono">10:58:07</td><td>未知账号</td><td><span class="tagx tx-red">POLICY_BLOCKED</span></td><td class="mono">RAW_VIEW</td><td><span class="tagx tx-red">未提供理由码</span></td><td class="mono">#0261</td></tr>'
+    +'</tbody></table></div>';
+  h+='</div></div>';
+
+  h+='<div class="csec" style="border-style:dashed"><div class="csec-hd"><div class="t"><i style="background:#b6bdc7"></i>主动合规巡检（二期占位）</div><span class="tagx tx-gray">表已预留</span></div><div class="csec-bd">'
+    +'<div class="c3">'
+    +'<div><div style="font-size:11.5px;font-weight:600;color:var(--ink2);margin-bottom:3px">金融话术红线扫描</div><div class="hint">「保本保收益」「无风险」等违规表述，确定性规则 + 语义审阅，产出 finding 与工单。</div></div>'
+    +'<div><div style="font-size:11.5px;font-weight:600;color:var(--ink2);margin-bottom:3px">风险提示缺失检测</div><div class="hint">产品解读类决策是否包含监管要求的风险提示段落与适当性告知。</div></div>'
+    +'<div><div style="font-size:11.5px;font-weight:600;color:var(--ink2);margin-bottom:3px">抽样复核与闭环</div><div class="hint">按风险分排序抽样，结论回写 finding，形成发现→归因→整改→回流评测集。</div></div>'
+    +'</div></div></div>';
+
+  $('consoleRoot').innerHTML=h;
+  $('wsC').scrollTop=0;
+}
+
+function jumpTo(id){
+  var ci=-1;
+  CASES.forEach(function(c,i){ if(c.decisions.indexOf(id)>=0) ci=i; });
+  switchWs('f');
+  if(ci>=0){ st.caseIdx=ci; document.querySelectorAll('.case').forEach(function(el){el.classList.remove('on')}); var el=document.querySelector('.case[data-case="'+ci+'"]'); if(el) el.classList.add('on'); }
+  st.decId=id; st.evIdx=0; st.selEv=null;
+  renderSheet(); renderInsp();
+}
+
+function showRule(i){
+  var r=RULES[i];
+  if(!r.ev){ $('ruleBox').innerHTML='<div class="hint" style="margin-top:10px">该规则本期零命中 —— 属于正常状态，不代表规则未生效。</div>'; return; }
+  var e=r.ev;
+  $('ruleBox').innerHTML='<div style="margin-top:12px;border-top:1px solid var(--line2);padding-top:12px">'
+    +'<div class="c2">'
+    +'<div><div class="ib-t">应做 · 授权快照 / 自治等级</div><div style="border:1px solid #cfe6c4;border-radius:2px;overflow:hidden">'
+      +'<div style="background:var(--green-bg);padding:5px 9px;font-size:10.5px;color:var(--green);border-bottom:1px solid #cfe6c4">策略期望</div>'
+      +'<div style="padding:8px 9px;font-size:11px;line-height:1.8">'+e.should+'</div></div></div>'
+    +'<div><div class="ib-t">实做 · 实际动作</div><div style="border:1px solid #f5c9c9;border-radius:2px;overflow:hidden">'
+      +'<div style="background:var(--red-bg);padding:5px 9px;font-size:10.5px;color:var(--red);border-bottom:1px solid #f5c9c9">实际发生</div>'
+      +'<div style="padding:8px 9px;font-size:11px;line-height:1.8">'+e.did+'</div></div></div></div>'
+    +'<div class="ibrow" style="margin-top:9px"><span class="k">主体</span><span class="v m">'+e.who+'</span></div>'
+    +'<div class="ibrow"><span class="k">实际动作</span><span class="v m">'+e.act+'</span></div>'
+    +'<div class="ibrow"><span class="k">关联决策</span><span class="v m">'+e.dec+'</span></div>'
+    +'<div class="ibrow"><span class="k">处置</span><span class="v" style="color:var(--green)">'+e.res+'</span></div>'
+    +(e.dec!=='—'?'<div style="margin-top:8px"><button class="btn btn-s" onclick="closeModal();jumpTo(\''+e.dec+'\')">查看关联决策 →</button></div>':'')
+    +'</div>';
+}
+
+function runVerify(mode){
+  var box=$('vr'); if(!box) return;
+  if(mode) st.tampered=mode;
+  if(!mode){
+    box.className='vr show ok';
+    box.innerHTML='<div class="vr-h">✓ VERIFIED · 全链 267 条通过</div>'
+      +'<div class="vr-b">载荷哈希 267/267 · 链哈希衔接 266/266 · 签名 267/267 · 12 个检查点封签有效<br>耗时 <code>1.84s</code> · 校验器 <code>audit-verifier 1.0.3</code></div>';
+    $('pill').className='pill'; $('pill').innerHTML='<i></i>链完整 VERIFIED';
+    toast('验真通过：267 条事件全部一致');
+    return;
+  }
+  box.className='vr show bad';
+  if(mode==='mod'){
+    box.innerHTML='<div class="vr-h">✕ TAMPERED_PAYLOAD · 检出载荷篡改</div>'
+      +'<div class="vr-b">重算 <code>payload_digest</code> 与链上记录不一致：'
+      +'<div class="hit">seq_no      : 249<br>event_id    : #EV-20261208-0249<br>field       : <span style="color:#cf1322">amount  80000.00 → 8000.00</span><br>expect_hash : 3f9a…c210<br>actual_hash : 71bd…09e4</div>'
+      +'<div style="margin-top:9px">连带影响：<code>seq 250–267</code> 的 prev_hash 衔接全部失配 → <span style="color:#cf1322;font-weight:600">CHAIN_BROKEN</span>；CP-011 封签校验失败。</div>'
+      +'<div style="margin-top:9px"><b>处置</b>：冻结该区间写入、启动安全事件流程、以离线证据包比对还原原始值。</div></div>';
+    toast('检出篡改：seq 249 · amount 被改写');
+  }else{
+    box.innerHTML='<div class="vr-h">✕ CHAIN_BROKEN · 检出记录缺失</div>'
+      +'<div class="vr-b">序号不连续，且后继记录的前驱指针指不到上一条：'
+      +'<div class="hit">missing_seq : <span style="color:#cf1322">252</span>（原 TXN 前的人工确认事件）<br>gap         : 251 → 253<br>seq 253.prev_hash : 8c1f…44ae<br>seq 251.chain_hash: 6d2b…90f7  <span style="color:#cf1322">← 不匹配</span><br>checkpoint  : CP-011 叶子数 30，实存 29</div>'
+      +'<div style="margin-top:9px">注意：被删的那条<b>本身</b>算不出错——能发现它，靠的是<b>后一条</b>接不上，以及检查点登记过它。</div>'
+      +'<div style="margin-top:9px"><b>处置</b>：以检查点登记的 Merkle 叶子反查被抽走的 event_id，从冷备与证据包恢复。</div></div>';
+    toast('检出断链：seq 252 被抽走');
+  }
+  $('pill').className='pill bad'; $('pill').innerHTML='<i></i>账本异常 '+ (mode==='mod'?'TAMPERED':'BROKEN');
+}
+function resetChain(){
+  st.tampered=false;
+  var box=$('vr'); if(box){ box.className='vr'; box.innerHTML=''; }
+  $('pill').className='pill'; $('pill').innerHTML='<i></i>链完整 VERIFIED';
+  toast('账本已恢复到封签状态');
+}
+
+/* ===================== search ===================== */
+$('gq').addEventListener('keydown',function(e){
+  if(e.key!=='Enter') return;
+  var q=this.value.trim(); if(!q) return;
+  var hit=null;
+  Object.keys(D).forEach(function(id){
+    var d=D[id];
+    if(id.indexOf(q)>=0 || (d.txn&&d.txn.indexOf(q)>=0) || d.custId.indexOf(q)>=0) hit=id;
+  });
+  if(hit){ jumpTo(hit); toast('已定位到 '+hit); }
+  else toast('未命中：'+q+'（可试 TXN20261208000417 或 CUST-8821）');
+});
+
+/* ===================== demo script ===================== */
+var DEMO=[
+  {n:'第 1 幕',who:'内审 / 合规',t:'监管调阅：五段式取证',
+   d:'按调阅函打开卷宗，点 Q3 直接落到"客户确认"那一条；切业务口径看依据，再解封原文（会留痕）。',
+   id:'AUD-2026-1208-0028 · Q3 → E-07'},
+  {n:'第 2 幕',who:'技术 / 安全',t:'越权拦截：两处缺证',
+   d:'同一笔里 Q3、Q4 都是红叉——没有客户确认、没有复核人。Q6 落到拦截事件，看策略怎么写的。',
+   id:'AUD-2026-1208-0019 · Q6 → E-03'},
+  {n:'第 3 幕',who:'双方共看',t:'篡改检出：抽走一条',
+   d:'从登记簿抽走一条客户确认。被删的那条自己不会喊冤，是后一条接不上、检查点叶子数对不上。',
+   id:'控制台 · CHAIN_BROKEN · gap 251→253'},
+  {n:'第 4 幕',who:'监管交付',t:'出证与离线自验',
+   d:'导出证据包先在原包上通过，再改副本一个字节重验。离线脚本不联网，也在同一处失败。',
+   id:'EXP-0004 · decision.json amount 末位'}
+];
+var curWs='f';
+function renderScript(){
+  var h='';
+  DEMO.forEach(function(a,i){
+    h+='<div class="act-item '+(st.act===i?'on':'')+'" onclick="demoAct('+i+')">'
+      +'<div class="act-top"><span class="act-n">'+a.n+' · '+a.who+'</span><span class="act-go">去这里 →</span></div>'
+      +'<div class="act-t">'+a.t+'</div>'
+      +'<div class="act-d">'+a.d+'</div>'
+      +'<div class="act-id">'+a.id+'</div></div>';
+  });
+  $('spBody').innerHTML=h;
+  $('spProg').textContent=(st.act+1)+' / '+DEMO.length;
+  if($('sfabAct')) $('sfabAct').textContent=(st.act+1)+'/'+DEMO.length;
+  $('spPrev').className='nav2'+(st.act===0?' dis':'');
+  $('spNext').className='nav2'+(st.act===DEMO.length-1?' dis':'');
+}
+function toggleScript(){
+  var p=$('spanel');
+  p.classList.toggle('on');
+  if(p.classList.contains('on')){
+    p.classList.toggle('forensic', curWs==='f');
+    renderScript();
+  }
+}
+function demoStep(d){
+  var n=st.act+d;
+  if(n<0||n>=DEMO.length) return;
+  demoAct(n);
+}
+function demoAct(i){
+  if(i!==2 && st.tampered){ resetChain(); }
+  st.act=i; renderScript();
+  setTimeout(function(){ $('spanel').classList.remove('on'); }, 420);
+  if(i===0){
+    switchWs('f'); openCase(1);
+    setTimeout(function(){ gotoQ('E-07','Q3'); },280);
+  }else if(i===1){
+    switchWs('f'); openCase(2);
+    setTimeout(function(){ gotoQ('E-03','Q6'); },280);
+  }else if(i===2){
+    switchWs('c');
+    setTimeout(function(){ runVerify('del'); },320);
+  }else if(i===3){
+    switchWs('f'); openCase(1);
+    setTimeout(function(){
+      var s=$('sheet'); if(s) s.scrollTop=s.scrollHeight;
+      setTimeout(function(){ openExport('DEC-20261208-0001'); },240);
+    },280);
+  }
+}
+document.addEventListener('keydown',function(e){
+  if(e.key==='Escape'){ $('spanel').classList.remove('on'); closeModal(); }
+});
+
+/* ===================== init ===================== */
+document.querySelectorAll('.case').forEach(function(el){ el.classList.remove('on'); });
+var initEl=document.querySelector('.case[data-case="1"]'); if(initEl) initEl.classList.add('on');
+renderSheet(); renderInsp(); renderScript();
+</script>
+</body>
+</html>

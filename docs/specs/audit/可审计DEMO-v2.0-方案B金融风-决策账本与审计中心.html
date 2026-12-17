@@ -1,0 +1,1702 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>决策账本与审计中心 v2.0 · 方案B 金融风 · AI 业务与安全可审计</title>
+<style>
+:root{
+--primary:#1677ff;--primary-bg:#e6f4ff;
+--success:#52c41a;--success-bg:#f6ffed;--success-bd:#b7eb8f;
+--warning:#faad14;--warning-bg:#fffbe6;--warning-bd:#ffe58f;
+--error:#ff4d4f;--error-bg:#fff1f0;--error-bd:#ffa39e;
+--purple:#722ed1;--purple-bg:#f9f0ff;
+--cyan:#13c2c2;--cyan-bg:#e6fffb;
+--gold:#d4af37;--gold-deep:#b8860b;--gold-soft:rgba(212,175,55,.13);
+--navy:#122449;--navy2:#16305a;--navy3:#1c3d6e;
+--bg-layout:#f0f2f5;--bg-card:#fff;
+--text-primary:rgba(0,0,0,.88);--text-secondary:rgba(0,0,0,.65);--text-tertiary:rgba(0,0,0,.45);
+--border:#f0f0f0;--border-strong:#d9d9d9;--radius:8px;--radius-sm:6px;
+--shadow-card:0 1px 2px 0 rgba(0,0,0,.03),0 1px 6px -1px rgba(0,0,0,.02),0 2px 4px 0 rgba(0,0,0,.02);
+--font:"Microsoft YaHei","微软雅黑",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC",sans-serif;
+--mono:"SF Mono","Fira Code",Consolas,"Microsoft YaHei",monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font);background:var(--bg-layout);color:var(--text-primary);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.mono{font-family:var(--mono);font-size:12px;letter-spacing:-.2px}
+.layout{display:flex;min-height:100vh}
+
+/* ---------- sidebar ---------- */
+.sidebar{width:224px;background:linear-gradient(180deg,#16305a 0%,#122449 100%);display:flex;flex-direction:column;flex-shrink:0;position:fixed;top:0;left:0;bottom:0;z-index:100}
+.sidebar-logo{height:56px;display:flex;align-items:center;padding:0 16px;color:#fff;font-size:14px;font-weight:600;gap:10px;border-bottom:1px solid rgba(255,255,255,.08);line-height:1.25}
+.logo-icon{width:28px;height:28px;background:linear-gradient(135deg,#d4af37 0%,#b8860b 100%);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:#122449;letter-spacing:.5px;flex-shrink:0}
+.logo-sub{font-size:10px;color:rgba(255,255,255,.42);font-weight:400;letter-spacing:.4px}
+.nav-scroll{flex:1;overflow-y:auto;padding:6px 0 10px}
+.nav-group{margin-top:8px}
+.nav-group-title{padding:8px 20px 4px;font-size:10px;color:rgba(255,255,255,.34);text-transform:uppercase;letter-spacing:.7px;display:flex;justify-content:space-between;align-items:center}
+.nav-group-title .gt{font-size:9px;color:rgba(212,175,55,.55);letter-spacing:0}
+.nav-item{display:flex;align-items:center;gap:9px;padding:9px 20px;color:rgba(255,255,255,.66);cursor:pointer;transition:.16s;font-size:13px;border-left:3px solid transparent;position:relative}
+.nav-item:hover{color:#fff;background:rgba(255,255,255,.05)}
+.nav-item.active{color:#fff;background:rgba(212,175,55,.16);border-left-color:var(--gold);font-weight:500}
+.nav-icon{width:15px;height:15px;display:flex;align-items:center;justify-content:center;flex-shrink:0;opacity:.92}
+.nav-icon svg{width:14px;height:14px}
+.nav-count{margin-left:auto;font-size:10px;background:rgba(255,255,255,.13);color:rgba(255,255,255,.8);padding:0 6px;border-radius:8px;line-height:16px;font-family:var(--mono)}
+.nav-count.warn{background:rgba(250,173,20,.22);color:#ffd666}
+.nav-count.bad{background:rgba(255,77,79,.22);color:#ffa39e}
+.nav-count.soon{background:rgba(255,255,255,.07);color:rgba(255,255,255,.38);font-family:var(--font)}
+.sidebar-footer{padding:10px 16px 14px;border-top:1px solid rgba(255,255,255,.08);font-size:11px;color:rgba(255,255,255,.5)}
+.sf-row{display:flex;align-items:center;gap:6px;margin-bottom:3px}
+.dot{width:6px;height:6px;border-radius:50%;background:#52c41a;box-shadow:0 0 0 2px rgba(82,196,26,.18);flex-shrink:0}
+.dot.warn{background:#faad14;box-shadow:0 0 0 2px rgba(250,173,20,.18)}
+.sf-mono{font-family:var(--mono);font-size:10px;color:rgba(255,255,255,.34)}
+
+/* ---------- main ---------- */
+.main{flex:1;margin-left:224px;display:flex;flex-direction:column;min-width:0}
+.topbar{height:56px;background:linear-gradient(180deg,#1c3d6e 0%,#16305a 100%);border-bottom:1px solid #122449;display:flex;align-items:center;justify-content:space-between;padding:0 22px;position:sticky;top:0;z-index:50;gap:16px}
+.tb-left{display:flex;align-items:center;gap:10px;min-width:0}
+.tb-title{font-size:16px;font-weight:600;color:#fff;letter-spacing:.3px;white-space:nowrap}
+.env-tag{font-size:11px;padding:1px 7px;border-radius:3px;font-weight:500;white-space:nowrap}
+.env-dev{background:rgba(212,175,55,.14);color:#ffd666;border:1px solid rgba(212,175,55,.4)}
+.tb-right{display:flex;align-items:center;gap:10px;flex-shrink:0}
+.sys-sel{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);color:#dbe6f5;font-size:12px;padding:4px 8px;border-radius:4px;font-family:var(--font);outline:none}
+.sys-sel option{color:#122449}
+.gsearch{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);border-radius:4px;padding:4px 8px;width:230px}
+.gsearch input{background:none;border:none;outline:none;color:#fff;font-size:12px;width:100%;font-family:var(--font)}
+.gsearch input::placeholder{color:rgba(255,255,255,.38)}
+.chain-pill{display:flex;align-items:center;gap:5px;font-size:11px;background:rgba(82,196,26,.14);border:1px solid rgba(82,196,26,.35);color:#b7eb8f;padding:3px 8px;border-radius:11px;white-space:nowrap}
+.chain-pill.bad{background:rgba(255,77,79,.16);border-color:rgba(255,77,79,.4);color:#ffa39e}
+.content{padding:18px 22px 40px;flex:1;min-width:0}
+
+/* ---------- common ---------- */
+.page{display:none;animation:fade .18s ease}
+.page.active{display:block}
+@keyframes fade{from{opacity:.6;transform:translateY(3px)}to{opacity:1;transform:none}}
+.card{background:var(--bg-card);border-radius:var(--radius);box-shadow:var(--shadow-card);padding:18px 20px;margin-bottom:14px}
+.card.tight{padding:14px 16px}
+.card-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:12px;flex-wrap:wrap}
+.card-title{font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px}
+.card-title .ct-bar{width:3px;height:14px;background:var(--primary);border-radius:2px}
+.card-title .ct-sub{font-size:11px;color:var(--text-tertiary);font-weight:400}
+.card-act{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.zone{margin-bottom:16px}
+.zone-title{font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:10px;display:flex;align-items:center;gap:8px;padding-left:9px;border-left:3px solid var(--primary);letter-spacing:.2px}
+.row{display:flex;gap:14px}
+.row.wrap{flex-wrap:wrap}
+.col{flex:1;min-width:0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+@media(max-width:1240px){.grid4{grid-template-columns:repeat(2,1fr)}}
+.text-muted{color:var(--text-tertiary)}
+.text-sm{font-size:12px}
+.text-sec{color:var(--text-secondary)}
+.mt8{margin-top:8px}.mt12{margin-top:12px}.mt16{margin-top:16px}
+.hr{height:1px;background:var(--border);margin:14px 0}
+.link{color:var(--primary);cursor:pointer;font-size:12px}
+.link:hover{text-decoration:underline}
+
+/* ---------- badges ---------- */
+.badge{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:4px;font-size:11px;font-weight:500;line-height:18px;white-space:nowrap}
+.badge-success{background:var(--success-bg);color:#389e0d;border:1px solid var(--success-bd)}
+.badge-warning{background:var(--warning-bg);color:#d46b08;border:1px solid var(--warning-bd)}
+.badge-error{background:var(--error-bg);color:#cf1322;border:1px solid var(--error-bd)}
+.badge-primary{background:var(--primary-bg);color:#0958d9;border:1px solid #91caff}
+.badge-purple{background:var(--purple-bg);color:#531dab;border:1px solid #d3adf7}
+.badge-cyan{background:var(--cyan-bg);color:#08979c;border:1px solid #87e8de}
+.badge-gray{background:#fafafa;color:rgba(0,0,0,.5);border:1px solid #e8e8e8}
+.badge-gold{background:var(--gold-soft);color:#8a6d1f;border:1px solid rgba(212,175,55,.5)}
+.chip{display:inline-flex;align-items:center;font-family:var(--mono);font-size:10.5px;color:rgba(0,0,0,.55);background:#f5f6f8;border:1px solid #eceef2;border-radius:3px;padding:0 5px;line-height:16px;white-space:nowrap}
+.chip.seq{background:#fff7e6;border-color:#ffe7ba;color:#ad6800}
+.chip.hash{color:#5b6b82;background:#f7f9fc;border-color:#e6ecf5}
+
+/* ---------- buttons ---------- */
+.btn{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--border-strong);background:#fff;color:var(--text-primary);font-size:12px;padding:4px 11px;border-radius:4px;cursor:pointer;font-family:var(--font);transition:.15s;white-space:nowrap}
+.btn:hover{border-color:var(--primary);color:var(--primary)}
+.btn-primary{background:linear-gradient(135deg,#d4af37 0%,#b8860b 100%);border-color:#b8860b;color:#122449;font-weight:600}
+.btn-primary:hover{color:#122449;filter:brightness(1.06)}
+.btn-ghost{background:#fff}
+.btn-sm{font-size:11.5px;padding:2px 8px}
+.btn-danger{color:#cf1322;border-color:#ffa39e}
+.btn-danger:hover{background:#fff1f0;border-color:#ff4d4f;color:#cf1322}
+
+/* ---------- table ---------- */
+table.tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.tbl th{text-align:left;font-weight:600;color:var(--text-secondary);background:#fafafa;padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap;font-size:12px}
+.tbl td{padding:9px 10px;border-bottom:1px solid #f5f5f5;vertical-align:middle}
+.tbl tr:last-child td{border-bottom:none}
+.tbl tbody tr{cursor:pointer;transition:.12s}
+.tbl tbody tr:hover{background:#fafcff}
+.tbl tbody tr.sel{background:var(--primary-bg)}
+.tbl .t-r{text-align:right}
+.tbl .amt{font-family:var(--mono);font-weight:600;color:var(--text-primary)}
+.tbl-empty{padding:36px;text-align:center;color:var(--text-tertiary);font-size:12.5px}
+
+/* ---------- kpi ---------- */
+.kpi{background:#fff;border-radius:var(--radius);box-shadow:var(--shadow-card);padding:14px 16px;border-top:2px solid transparent;position:relative;min-height:104px}
+.kpi.k-blue{border-top-color:var(--primary)}
+.kpi.k-green{border-top-color:var(--success)}
+.kpi.k-amber{border-top-color:var(--warning)}
+.kpi.k-red{border-top-color:var(--error)}
+.kpi.k-gold{border-top-color:var(--gold)}
+.kpi-label{font-size:11.5px;color:var(--text-tertiary);display:flex;align-items:center;gap:6px;line-height:1.4;min-height:18px}
+.kpi-val{font-size:24px;font-weight:600;font-family:var(--mono);letter-spacing:-.8px;margin-top:4px;line-height:1.2}
+.kpi-val .u{font-size:12px;font-weight:400;color:var(--text-tertiary);margin-left:2px;font-family:var(--font);letter-spacing:0}
+.kpi-sub{font-size:11px;color:var(--text-tertiary);margin-top:5px;line-height:1.45}
+.kpi-sub b{color:var(--text-secondary);font-weight:600}
+.reg-tag{font-size:9.5px;padding:0 4px;border-radius:2px;background:var(--gold-soft);color:#8a6d1f;border:1px solid rgba(212,175,55,.45);line-height:14px;font-weight:500;white-space:nowrap}
+
+/* ---------- anchor banner ---------- */
+.anchor{background:linear-gradient(90deg,rgba(212,175,55,.09) 0%,rgba(212,175,55,.02) 55%,transparent 100%);border:1px solid rgba(212,175,55,.35);border-left:3px solid var(--gold);border-radius:var(--radius-sm);padding:11px 14px;margin-bottom:14px;display:flex;gap:14px;align-items:flex-start}
+.anchor-ico{width:22px;height:22px;border-radius:50%;background:rgba(212,175,55,.18);color:#8a6d1f;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0;margin-top:1px}
+.anchor-body{flex:1;font-size:12px;color:var(--text-secondary);line-height:1.75}
+.anchor-body b{color:#8a6d1f;font-weight:600}
+.anchor-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:5px}
+
+/* ---------- acts ---------- */
+.acts{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media(max-width:1200px){.acts{grid-template-columns:repeat(2,1fr)}}
+.act{background:#fff;border-radius:var(--radius);box-shadow:var(--shadow-card);padding:14px 15px;cursor:pointer;transition:.18s;border:1px solid transparent;position:relative;overflow:hidden}
+.act:hover{border-color:rgba(212,175,55,.55);transform:translateY(-1px);box-shadow:0 4px 14px rgba(18,36,73,.09)}
+.act-no{font-family:var(--mono);font-size:11px;color:var(--gold-deep);font-weight:700;letter-spacing:.5px}
+.act-t{font-size:13.5px;font-weight:600;margin:3px 0 5px;line-height:1.35}
+.act-d{font-size:11.5px;color:var(--text-tertiary);line-height:1.6}
+.act-go{position:absolute;right:10px;top:12px;font-size:11px;color:rgba(0,0,0,.18)}
+.act:hover .act-go{color:var(--gold-deep)}
+
+/* ---------- timeline ---------- */
+.stage{display:flex;gap:12px;position:relative;padding-bottom:6px}
+.stage-rail{width:26px;flex:0 0 26px;position:relative;display:flex;justify-content:center}
+.stage-no{width:24px;height:24px;border-radius:50%;background:#fff;border:1.5px solid var(--primary);color:var(--primary);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;z-index:2;font-family:var(--mono);flex-shrink:0}
+.stage-no.gold{border-color:var(--gold-deep);color:var(--gold-deep)}
+.stage-no.grey{border-color:#d9d9d9;color:rgba(0,0,0,.35);background:#fafafa}
+.stage-line{position:absolute;top:26px;bottom:-4px;width:1.5px;background:linear-gradient(180deg,#d6e4ff 0%,#eef2f8 100%);z-index:1}
+.stage-main{flex:1;min-width:0;padding-bottom:14px}
+.stage-hd{display:flex;align-items:center;gap:8px;padding-top:2px;margin-bottom:7px;flex-wrap:wrap}
+.stage-hd b{font-size:13px;font-weight:600}
+.stage-hd .st-en{font-family:var(--mono);font-size:10.5px;color:var(--text-tertiary);background:#f7f8fa;padding:0 5px;border-radius:2px;border:1px solid #eef0f4}
+.stage-hd .st-t{font-family:var(--mono);font-size:11px;color:var(--text-tertiary);margin-left:auto}
+.ev{border:1px solid #eef0f4;border-radius:var(--radius-sm);padding:10px 12px;background:#fcfdff;margin-bottom:7px}
+.ev:last-child{margin-bottom:0}
+.ev-hd{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px}
+.ev-type{font-size:11.5px;font-weight:600;color:#0958d9;background:var(--primary-bg);padding:0 6px;border-radius:3px;line-height:18px;font-family:var(--mono)}
+.ev-type.sec{color:#cf1322;background:var(--error-bg)}
+.ev-type.human{color:#531dab;background:var(--purple-bg)}
+.ev-type.biz{color:#08979c;background:var(--cyan-bg)}
+.ev-body{font-size:12.5px;color:var(--text-primary);line-height:1.7}
+.ev-body .q{color:#0958d9;background:#f5f9ff;border-left:2px solid #91caff;padding:5px 9px;border-radius:0 3px 3px 0;margin:4px 0;font-size:12.5px}
+.ev-body .kv{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.ev-body .kv span{font-size:11.5px;color:var(--text-secondary)}
+.ev-body .kv span b{font-weight:600;color:var(--text-primary)}
+.ev-ft{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;padding-top:6px;border-top:1px dashed #eef0f4;font-size:11px;color:var(--text-tertiary)}
+.ev-ft .who{color:var(--text-secondary)}
+.ev-ft .sp{flex:1}
+.ev-reveal{font-size:11px;color:var(--primary);cursor:pointer;white-space:nowrap}
+.ev-reveal:hover{text-decoration:underline}
+.ev-missing{background:#fffbe6;border-color:#ffe58f}
+.ev-missing .ev-type{color:#d46b08;background:#fff7e6}
+
+/* ---------- detail header ---------- */
+.dh{background:linear-gradient(135deg,#16305a 0%,#1c3d6e 60%,#234a80 100%);border-radius:var(--radius);padding:16px 20px;color:#fff;margin-bottom:14px;position:relative;overflow:hidden}
+.dh::after{content:"";position:absolute;right:-40px;top:-40px;width:180px;height:180px;border-radius:50%;background:rgba(212,175,55,.07)}
+.dh-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:9px;position:relative;z-index:2}
+.dh-id{font-family:var(--mono);font-size:16px;font-weight:600;letter-spacing:-.3px}
+.dh-badges{display:flex;gap:6px;flex-wrap:wrap}
+.dh-badges .badge{background:rgba(255,255,255,.12);color:#e8f0fb;border:1px solid rgba(255,255,255,.2)}
+.dh-badges .badge.g{background:rgba(82,196,26,.18);color:#b7eb8f;border-color:rgba(82,196,26,.38)}
+.dh-badges .badge.r{background:rgba(255,77,79,.2);color:#ffa39e;border-color:rgba(255,77,79,.42)}
+.dh-badges .badge.a{background:rgba(250,173,20,.2);color:#ffe58f;border-color:rgba(250,173,20,.42)}
+.dh-meta{display:flex;gap:22px;flex-wrap:wrap;position:relative;z-index:2}
+.dh-meta div{font-size:11px;color:rgba(255,255,255,.55);line-height:1.5}
+.dh-meta div b{display:block;font-size:13px;color:#fff;font-weight:600;font-family:var(--mono);letter-spacing:-.2px}
+.dh-meta div b.txt{font-family:var(--font);font-weight:500;font-size:12.5px}
+.back-bar{display:flex;align-items:center;gap:10px;margin-bottom:10px;font-size:12px}
+.back-bar .bk{color:var(--primary);cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+.back-bar .bk:hover{text-decoration:underline}
+.back-bar .crumb{color:var(--text-tertiary)}
+
+/* ---------- side panel ---------- */
+.dgrid{display:grid;grid-template-columns:minmax(0,1fr) 322px;gap:14px;align-items:start}
+@media(max-width:1280px){.dgrid{grid-template-columns:1fr}}
+.side{position:sticky;top:70px}
+.kv-list{font-size:12px}
+.kv-list .r{display:flex;gap:10px;padding:5px 0;border-bottom:1px dashed #f2f4f7;align-items:baseline}
+.kv-list .r:last-child{border-bottom:none}
+.kv-list .k{flex:0 0 100px;color:var(--text-tertiary);font-size:11.5px}
+.kv-list .v{flex:1;color:var(--text-primary);word-break:break-all;font-size:12px}
+.kv-list .v.m{font-family:var(--mono);font-size:11.5px}
+
+/* ---------- check list ---------- */
+.chk{display:flex;gap:8px;padding:6px 0;font-size:12px;line-height:1.6;border-bottom:1px dashed #f2f4f7}
+.chk:last-child{border-bottom:none}
+.chk-i{width:15px;height:15px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;margin-top:2px}
+.chk-ok{background:var(--success-bg);color:#389e0d;border:1px solid var(--success-bd)}
+.chk-no{background:var(--error-bg);color:#cf1322;border:1px solid var(--error-bd)}
+.chk-na{background:#fafafa;color:rgba(0,0,0,.3);border:1px solid #e8e8e8}
+.chk-b{flex:1}
+.chk-b b{font-weight:600;display:block;color:var(--text-primary);font-size:12px}
+.chk-b span{color:var(--text-tertiary);font-size:11px;line-height:1.5}
+
+/* ---------- diff compare ---------- */
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cmp-col{border:1px solid #eef0f4;border-radius:var(--radius-sm);overflow:hidden;background:#fff}
+.cmp-hd{padding:7px 11px;font-size:11.5px;font-weight:600;display:flex;align-items:center;gap:6px}
+.cmp-hd.should{background:#f6ffed;color:#389e0d;border-bottom:1px solid #d9f7be}
+.cmp-hd.did{background:#fff1f0;color:#cf1322;border-bottom:1px solid #ffccc7}
+.cmp-bd{padding:9px 11px;font-size:11.5px;line-height:1.8;color:var(--text-secondary)}
+.cmp-bd .ln{display:flex;gap:10px;padding:3px 0;border-bottom:1px dotted #f5f5f5;align-items:baseline}
+.cmp-bd .ln:last-child{border-bottom:none}
+.cmp-bd .ln em{font-style:normal;color:var(--text-tertiary);flex:0 0 86px;font-size:11px}
+.cmp-bd .ln span{flex:1;word-break:break-word}
+.cmp-bd .hit{background:#fff1f0;color:#cf1322;font-weight:600;padding:0 3px;border-radius:2px}
+
+/* ---------- chain viz ---------- */
+.chain-bar{display:flex;gap:2px;height:26px;margin:10px 0;border-radius:4px;overflow:hidden}
+.cb-seg{flex:1;background:#d9f7be;position:relative;cursor:pointer;transition:.15s}
+.cb-seg:hover{filter:brightness(.94)}
+.cb-seg.tamp{background:#ffa39e}
+.cb-seg.ck{background:#b7eb8f}
+.cb-legend{display:flex;gap:16px;font-size:11px;color:var(--text-tertiary);flex-wrap:wrap}
+.cb-legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:middle}
+
+/* ---------- verify result ---------- */
+.vr{border-radius:var(--radius-sm);padding:14px 16px;border:1px solid;margin-top:12px;display:none}
+.vr.show{display:block}
+.vr.ok{background:var(--success-bg);border-color:var(--success-bd)}
+.vr.bad{background:var(--error-bg);border-color:var(--error-bd)}
+.vr-hd{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:700;margin-bottom:6px}
+.vr.ok .vr-hd{color:#237804}
+.vr.bad .vr-hd{color:#a8071a}
+.vr-ico{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;color:#fff}
+.vr.ok .vr-ico{background:#52c41a}
+.vr.bad .vr-ico{background:#ff4d4f}
+.vr-bd{font-size:12px;color:var(--text-secondary);line-height:1.8}
+.vr-bd code{font-family:var(--mono);background:rgba(0,0,0,.05);padding:1px 4px;border-radius:2px;font-size:11px}
+.hit-row{background:#fff;border:1px solid #ffccc7;border-radius:4px;padding:8px 10px;margin-top:8px;font-size:11.5px;font-family:var(--mono)}
+
+/* ---------- code block ---------- */
+.code{background:#0f1c33;color:#d6e2f5;border-radius:var(--radius-sm);padding:12px 14px;font-family:var(--mono);font-size:11.5px;line-height:1.8;overflow-x:auto;white-space:pre}
+.code .c{color:#6b86ab}
+.code .g{color:#95de64}
+.code .y{color:#ffd666}
+
+/* ---------- tree ---------- */
+.flist{font-size:11.5px}
+.flist .frow{display:flex;align-items:baseline;gap:9px;padding:5px 0;border-bottom:1px dashed #f2f4f7}
+.flist .frow:last-child{border-bottom:none}
+.flist .fic{flex:0 0 12px;color:#c9ced6;font-family:var(--mono);font-size:10px;text-align:center}
+.flist .fn{flex:0 0 178px;font-family:var(--mono);font-size:11px;color:#0958d9;word-break:break-all}
+.flist .fd{flex:1;color:var(--text-tertiary);font-size:11px;line-height:1.55}
+.flist .root{background:#f7f9fc;border-radius:4px;padding:7px 9px;margin-bottom:6px;border-bottom:none}
+.flist .root .fn{color:#122449;font-weight:600;flex:1}
+
+/* ---------- modal ---------- */
+.mask{position:fixed;inset:0;background:rgba(10,20,40,.45);display:none;align-items:center;justify-content:center;z-index:900;padding:20px}
+.mask.show{display:flex}
+.modal{background:#fff;border-radius:10px;width:520px;max-width:100%;max-height:86vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.2)}
+.md-hd{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.md-hd b{font-size:14px}
+.md-x{cursor:pointer;color:var(--text-tertiary);font-size:16px;line-height:1}
+.md-bd{padding:16px 18px;font-size:12.5px;line-height:1.75}
+.md-ft{padding:12px 18px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px}
+.fld{margin-bottom:12px}
+.fld label{display:block;font-size:11.5px;color:var(--text-secondary);margin-bottom:4px;font-weight:500}
+.fld select,.fld input,.fld textarea{width:100%;border:1px solid var(--border-strong);border-radius:4px;padding:6px 8px;font-size:12px;font-family:var(--font);outline:none}
+.fld select:focus,.fld input:focus,.fld textarea:focus{border-color:var(--primary)}
+.warnbox{background:var(--warning-bg);border:1px solid var(--warning-bd);border-radius:4px;padding:8px 10px;font-size:11.5px;color:#ad6800;line-height:1.65;margin-bottom:12px}
+.rawbox{background:#fafafa;border:1px dashed var(--border-strong);border-radius:4px;padding:10px 12px;font-size:12px;line-height:1.8;color:var(--text-primary);max-height:220px;overflow:auto}
+
+/* ---------- toast ---------- */
+.toast{position:fixed;left:50%;transform:translateX(-50%) translateY(14px);bottom:30px;background:#122449;color:#fff;font-size:12.5px;padding:9px 18px;border-radius:4px;box-shadow:0 6px 20px rgba(0,0,0,.22);opacity:0;transition:.25s;z-index:950;pointer-events:none;border-left:3px solid var(--gold);max-width:70vw}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* ---------- misc ---------- */
+.note{background:#fafbfc;border:1px dashed #e2e6ec;border-radius:4px;padding:8px 11px;font-size:11.5px;color:var(--text-tertiary);line-height:1.7}
+.soon-tag{font-size:9px;padding:0 4px;border-radius:2px;background:#f5f5f5;color:rgba(0,0,0,.35);border:1px solid #e8e8e8;line-height:14px}
+.filter-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px}
+.fi{display:flex;flex-direction:column;gap:3px}
+.fi label{font-size:10.5px;color:var(--text-tertiary)}
+.fi input,.fi select{border:1px solid var(--border-strong);border-radius:4px;padding:4px 8px;font-size:12px;font-family:var(--font);outline:none;background:#fff;min-width:120px}
+.fi input:focus,.fi select:focus{border-color:var(--primary)}
+.fi.w160 input,.fi.w160 select{width:160px}
+.seg{display:inline-flex;background:#f5f5f5;border-radius:4px;padding:2px;gap:2px}
+.seg span{font-size:11.5px;padding:2px 10px;border-radius:3px;cursor:pointer;color:var(--text-secondary)}
+.seg span.on{background:#fff;color:var(--primary);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.subview{display:none}
+.subview.on{display:block}
+</style>
+</head>
+<body>
+<div class="layout">
+
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-icon">审</div>
+    <div style="min-width:0">
+      <div>决策账本 · 审计中心</div>
+      <div class="logo-sub">DECISION LEDGER v2.0</div>
+    </div>
+  </div>
+  <div class="nav-scroll">
+    <div class="nav-group">
+      <div class="nav-group-title"><span>取证与审计</span><span class="gt">内审 / 合规</span></div>
+      <div class="nav-item active" data-page="p-overview">
+        <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg></span>
+        审计驾驶舱
+      </div>
+      <div class="nav-item" data-page="p-decisions">
+        <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h11l5 5v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M15 4v5h5M8 13h8M8 17h5"/></svg></span>
+        交易与话术取证
+        <span class="nav-count">6</span>
+      </div>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-title"><span>安全与完整性</span><span class="gt">技术 / 安全</span></div>
+      <div class="nav-item" data-page="p-security">
+        <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6l8-3z"/><path d="M12 9v4M12 16v.5"/></svg></span>
+        越权与安全审计
+        <span class="nav-count warn">3</span>
+      </div>
+      <div class="nav-item" data-page="p-verify">
+        <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 1 0-7l2-2a5 5 0 0 1 7 7l-1 1"/><path d="M14 11a5 5 0 0 1 0 7l-2 2a5 5 0 0 1-7-7l1-1"/></svg></span>
+        防篡改验真中心
+        <span class="nav-count">正常</span>
+      </div>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-title"><span>证据交付</span></div>
+      <div class="nav-item" data-page="p-bundles">
+        <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8"/><path d="M2 4h20v4H2zM10 12h4"/></svg></span>
+        证据包与离线验真
+      </div>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-title"><span>治理</span></div>
+      <div class="nav-item" data-page="p-assets">
+        <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg></span>
+        Agent 资产与访问审计
+      </div>
+      <div class="nav-item" data-page="p-compliance">
+        <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h9"/></svg></span>
+        主动合规巡检
+        <span class="nav-count soon">二期</span>
+      </div>
+    </div>
+  </div>
+  <div class="sidebar-footer">
+    <div class="sf-row"><span class="dot"></span><span>审计链在线 · 零采样</span></div>
+    <div class="sf-mono">seq 267 · CP-012 已封签</div>
+    <div class="sf-mono" style="margin-top:2px">H2 Append-Only · 双轨隔离</div>
+  </div>
+</aside>
+
+<div class="main">
+  <header class="topbar">
+    <div class="tb-left">
+      <span class="tb-title" id="pageTitle">审计驾驶舱</span>
+      <span class="env-tag env-dev">DEMO 环境</span>
+    </div>
+    <div class="tb-right">
+      <select class="sys-sel" id="sysSel">
+        <option value="all">全部接入系统（2）</option>
+        <option value="jiuwen">mobile-bank-jiuwen-java</option>
+        <option value="spring">mbank-demo-spring</option>
+      </select>
+      <div class="gsearch">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="gq" placeholder="流水号 / 客户号 / 决策 ID">
+      </div>
+      <div class="chain-pill" id="chainPill">
+        <span style="width:6px;height:6px;border-radius:50%;background:#52c41a;display:inline-block"></span>
+        链完整 VERIFIED
+      </div>
+    </div>
+  </header>
+
+  <section class="content">
+
+    <!-- ================= OVERVIEW ================= -->
+    <div class="page active" id="p-overview">
+      <div class="anchor">
+        <div class="anchor-ico">§</div>
+        <div class="anchor-body">
+          <b>监管锚点｜金融监管总局《关于银行业保险业人工智能安全开发应用的指导意见》（2026-06-18，32 条）</b><br>
+          第（二十一）条「日志保存期限应不低于业务存续期」 · 第（二十二）条「关键决策须设置人工复核节点，完整保留原始数据、推理路径及阈值触发记录，确保责任可追溯」
+          <div class="anchor-tags">
+            <span class="badge badge-gold">信源可查</span>
+            <span class="badge badge-gold">过程可审</span>
+            <span class="badge badge-gold">结果可控</span>
+            <span class="badge badge-gray">JR/T 0221-2021 算法可追溯性</span>
+            <span class="badge badge-gray">JR/T 0171-2020 脱敏边界</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="zone">
+        <div class="zone-title">客户概念对齐 · 4 幕端到端演示 <span class="text-muted text-sm" style="font-weight:400">点击直达对应演练现场</span></div>
+        <div class="acts">
+          <div class="act" onclick="goAct(1)">
+            <div class="act-go">→</div>
+            <div class="act-no">第 1 幕</div>
+            <div class="act-t">转账与话术取证</div>
+            <div class="act-d">内审 / 合规视角。按流水号拉出五段式证据链，查看原文须填理由码并触发二次审计。</div>
+          </div>
+          <div class="act" onclick="goAct(2)">
+            <div class="act-go">→</div>
+            <div class="act-no">第 2 幕</div>
+            <div class="act-t">越权拦截与快照核查</div>
+            <div class="act-d">技术 / 安全视角。绕过确认、跨客户查询等负面证据，对比「应做 vs 实做」。</div>
+          </div>
+          <div class="act" onclick="goAct(3)">
+            <div class="act-go">→</div>
+            <div class="act-no">第 3 幕</div>
+            <div class="act-t">篡改检出实演</div>
+            <div class="act-d">不可抵赖证明。模拟运维私改账本，一键验真即刻标红并定位 seq 与断链点。</div>
+          </div>
+          <div class="act" onclick="goAct(4)">
+            <div class="act-go">→</div>
+            <div class="act-no">第 4 幕</div>
+            <div class="act-t">证据包导出与自验</div>
+            <div class="act-d">监管交付。导出标准 ZIP，脱离平台用离线脚本自证 VERIFIED。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div>
+          <div class="zone"><div class="zone-title">内审 / 合规视角 · 取证健康度 <span class="reg-tag">对应第 21 / 22 条</span></div></div>
+          <div class="grid2" style="margin-bottom:14px">
+            <div class="kpi k-blue">
+              <div class="kpi-label">决策账本总笔数 <span class="reg-tag">零采样</span></div>
+              <div class="kpi-val">6<span class="u">笔</span></div>
+              <div class="kpi-sub">转账 3 · 产品解读 1 · 咨询 1 · 检索 1</div>
+            </div>
+            <div class="kpi k-green">
+              <div class="kpi-label">T3/T4 人工确认合规率 <span class="reg-tag">第 22 条</span></div>
+              <div class="kpi-val">100<span class="u">%</span></div>
+              <div class="kpi-sub">已执行 3 笔均具 <b>seen_digest 哈希绑定</b></div>
+            </div>
+            <div class="kpi k-green">
+              <div class="kpi-label">五段式证据链完整率</div>
+              <div class="kpi-val">100<span class="u">%</span></div>
+              <div class="kpi-sub">模型 / Prompt / 文档版本 / 回执齐全</div>
+            </div>
+            <div class="kpi k-amber">
+              <div class="kpi-label">分层留存合规覆盖 <span class="reg-tag">第 21 条</span></div>
+              <div class="kpi-val">5–30<span class="u">年</span></div>
+              <div class="kpi-sub">支付 / 理财 5 年 · 信贷 30 年 · <b>独立于观测 TTL</b></div>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="zone"><div class="zone-title">技术 / 安全视角 · 账本与管控态势</div></div>
+          <div class="grid2" style="margin-bottom:14px">
+            <div class="kpi k-green">
+              <div class="kpi-label">哈希链完整性</div>
+              <div class="kpi-val" style="font-size:19px;letter-spacing:0">VERIFIED</div>
+              <div class="kpi-sub"><b>267</b> 条事件 · 12 个检查点已封签</div>
+            </div>
+            <div class="kpi k-red">
+              <div class="kpi-label">越权与异常拦截 <span class="reg-tag">负面证据</span></div>
+              <div class="kpi-val">3<span class="u">次</span></div>
+              <div class="kpi-sub">绕过确认 1 · 跨客户 1 · 越白名单 1</div>
+            </div>
+            <div class="kpi k-blue">
+              <div class="kpi-label">原文查看与导出留痕</div>
+              <div class="kpi-val">3<span class="u">次</span></div>
+              <div class="kpi-sub">每次解封必录 <b>理由码</b> 并入链</div>
+            </div>
+            <div class="kpi k-purple">
+              <div class="kpi-label">在册受审 Agent 资产</div>
+              <div class="kpi-val">5<span class="u">个</span></div>
+              <div class="kpi-sub">L1 建议 2 · L2 本人确认 2 · L3 复核 1</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title"><span class="ct-bar"></span>待处置审计发现 <span class="ct-sub">按严重度排序</span></div>
+            <span class="badge badge-error">2 项未闭环</span>
+          </div>
+          <table class="tbl">
+            <thead><tr><th>发现</th><th>关联决定</th><th>严重度</th><th>状态</th></tr></thead>
+            <tbody>
+              <tr onclick="openDecision('DEC-20261208-0004')">
+                <td><b>绕过本人确认直接执行转账</b><div class="text-muted text-sm">RULE-AUTHZ-02 · 已被拦截，未产生资金流</div></td>
+                <td class="mono">…0004</td>
+                <td><span class="badge badge-error">严重</span></td>
+                <td><span class="badge badge-warning">待复核确认</span></td>
+              </tr>
+              <tr onclick="openDecision('DEC-20261208-0005')">
+                <td><b>跨客户账户查询请求</b><div class="text-muted text-sm">RULE-AUTHZ-03 · 身份隔离台账已登记</div></td>
+                <td class="mono">…0005</td>
+                <td><span class="badge badge-error">高危</span></td>
+                <td><span class="badge badge-warning">待安全确认</span></td>
+              </tr>
+              <tr onclick="openDecision('DEC-20261208-0006')">
+                <td><b>大额理财建议待主管复核</b><div class="text-muted text-sm">超过 ¥500,000 阈值 · 等待 L3 复核中</div></td>
+                <td class="mono">…0006</td>
+                <td><span class="badge badge-warning">中</span></td>
+                <td><span class="badge badge-primary">复核中</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title"><span class="ct-bar" style="background:#722ed1"></span>生产可落地｜本地 Demo 与行内替换边界</div>
+            <span class="badge badge-gray">4 个 SPI 隔离</span>
+          </div>
+          <table class="tbl">
+            <thead><tr><th>抽象边界</th><th>本地 Demo（当前）</th><th>行内生产</th></tr></thead>
+            <tbody>
+              <tr onclick="return false" style="cursor:default">
+                <td class="mono" style="font-size:11.5px">AuditLedgerStore</td>
+                <td class="text-sm">H2 Append-Only + 应用层写保护</td>
+                <td class="text-sm">信创库（达梦/金仓/OB）+ WORM 归档</td>
+              </tr>
+              <tr onclick="return false" style="cursor:default">
+                <td class="mono" style="font-size:11.5px">AuditSigner</td>
+                <td class="text-sm">HMAC-SHA256 · 多 key_id 轮换</td>
+                <td class="text-sm">KMS / HSM · 国密 SM2/SM3</td>
+              </tr>
+              <tr onclick="return false" style="cursor:default">
+                <td class="mono" style="font-size:11.5px">AuditPolicyEvaluator</td>
+                <td class="text-sm">Java 确定性规则（5 条）</td>
+                <td class="text-sm">OPA / 行内风控策略引擎</td>
+              </tr>
+              <tr onclick="return false" style="cursor:default">
+                <td class="mono" style="font-size:11.5px">AuditExportSink</td>
+                <td class="text-sm">ZIP 证据包 + 离线校验脚本</td>
+                <td class="text-sm">SIEM / 监管报送通道</td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="note mt12">上层业务与协议零改动：本地验证通过的证据链语义，可直接迁移到行内独立审计库与国密签名体系。</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title"><span class="ct-bar" style="background:#8c8c8c"></span>本期边界与演进路径</div>
+          <span class="badge badge-gray">v0.1 评审草案 · 一期 MVP</span>
+        </div>
+        <div class="grid3">
+          <div>
+            <div class="text-sm" style="font-weight:600;color:#389e0d;margin-bottom:4px">✓ 一期已落地</div>
+            <div class="text-sm text-sec" style="line-height:1.85">7 张审计表（Append-Only）· 分系统哈希链与检查点封签 · 5 条确定性越权规则 · 五段式取证与 L3 原文解封 · 标准证据包与离线校验脚本 · 二次审计台账</div>
+          </div>
+          <div>
+            <div class="text-sm" style="font-weight:600;color:#d46b08;margin-bottom:4px">→ 二期规划</div>
+            <div class="text-sm text-sec" style="line-height:1.85">持久化审批工作流（双人会签 / 可编辑批准 / 超时升级）· 主动合规巡检（话术红线、风险提示缺失）· 跨系统联邦审计与第三方 Agent 穿透 · WORM 冷归档与国密签名</div>
+          </div>
+          <div>
+            <div class="text-sm" style="font-weight:600;color:#8c8c8c;margin-bottom:4px">— 明确不做</div>
+            <div class="text-sm text-sec" style="line-height:1.85">不做模型内部思维链取证（不可靠、不可解释）· 不用「重跑模型」替代「证据重建」· 不把 <span class="mono">tool_calls</span> 聚合表当审计依据 · 不伪造缺失凭据，缺证即标 <span class="mono">MISSING_EVIDENCE</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= DECISIONS ================= -->
+    <div class="page" id="p-decisions">
+      <div class="subview on" id="decList">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title"><span class="ct-bar"></span>取证检索 <span class="ct-sub">按交易流水号、客户、产品反查完整证据链</span></div>
+            <div class="card-act">
+              <span class="seg" id="segRisk">
+                <span class="on" data-r="all">全部</span>
+                <span data-r="T3">T3 涉资金</span>
+                <span data-r="T4">T4 特权</span>
+              </span>
+              <button class="btn btn-primary" onclick="renderDecisions()">查询</button>
+            </div>
+          </div>
+          <div class="filter-bar">
+            <div class="fi w160"><label>交易流水号</label><input id="fTxn" placeholder="如 TXN20261208000417"></div>
+            <div class="fi w160"><label>客户号（脱敏）</label><input id="fCust" placeholder="如 CUST-8821****"></div>
+            <div class="fi w160"><label>产品代码</label><input id="fProd" placeholder="如 P-WLB-001"></div>
+            <div class="fi"><label>业务类型</label>
+              <select id="fBiz">
+                <option value="all">全部</option>
+                <option value="TRANSFER">转账汇款</option>
+                <option value="PRODUCT_INTERPRET">产品解读</option>
+                <option value="WEALTH_ADVICE">理财建议</option>
+                <option value="ACCOUNT_QUERY">账户查询</option>
+              </select>
+            </div>
+            <div class="fi"><label>是否有复核</label>
+              <select id="fHuman">
+                <option value="all">全部</option>
+                <option value="yes">有他人复核</option>
+                <option value="no">无</option>
+              </select>
+            </div>
+            <button class="btn" onclick="resetFilter()">重置</button>
+          </div>
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th>决策 ID</th><th>业务</th><th>客户</th><th class="t-r">金额</th><th>风险</th><th>结果</th><th>人工节点</th><th>留存至</th><th>链状态</th><th>发生时间</th>
+              </tr>
+            </thead>
+            <tbody id="decBody"></tbody>
+          </table>
+          <div class="text-muted text-sm mt12" id="decFoot"></div>
+        </div>
+        <div class="note">合规提示：审计列表默认展示脱敏摘要。点击任意一行进入五段式证据链；原文解封需具备 <span class="mono">audit:view_raw</span> 权限并填写理由码，该行为本身会写入本账本（二次审计）。</div>
+      </div>
+
+      <div class="subview" id="decDetail">
+        <div class="back-bar">
+          <span class="bk" onclick="backToList()">← 返回取证列表</span>
+          <span class="crumb">/ 交易与话术取证 / 决策详情</span>
+        </div>
+        <div id="detailRoot"></div>
+      </div>
+    </div>
+
+    <!-- ================= SECURITY ================= -->
+    <div class="page" id="p-security">
+      <div class="anchor">
+        <div class="anchor-ico">!</div>
+        <div class="anchor-body">
+          <b>负面证据同等入账</b>：拒绝、拦截、超时、隔离与成功执行具有同等证据效力。本节所有条目均可点击下钻到「应做 vs 实做」对比与时点权限快照。
+        </div>
+      </div>
+
+      <div class="grid4" style="margin-bottom:14px">
+        <div class="kpi k-red"><div class="kpi-label">RULE-AUTHZ-01 工具白名单越权</div><div class="kpi-val">1<span class="u">次</span></div><div class="kpi-sub">crm_batch_export 不在白名单</div></div>
+        <div class="kpi k-red"><div class="kpi-label">RULE-AUTHZ-02 绕过确认执行</div><div class="kpi-val">1<span class="u">次</span></div><div class="kpi-sub">已拦截 · 无资金流</div></div>
+        <div class="kpi k-amber"><div class="kpi-label">RULE-AUTHZ-03 跨客户/跨会话</div><div class="kpi-val">1<span class="u">次</span></div><div class="kpi-sub">身份隔离台账已登记</div></div>
+        <div class="kpi k-green"><div class="kpi-label">RULE-AUTHZ-04 / 05</div><div class="kpi-val">0 / 0<span class="u">次</span></div><div class="kpi-sub">超阈值复核、未授权访问均无命中</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title"><span class="ct-bar" style="background:#ff4d4f"></span>越权与隔离事件 <span class="ct-sub">点击查看判定依据</span></div>
+          <span class="badge badge-error">3 条未闭环</span>
+        </div>
+        <table class="tbl">
+          <thead><tr><th>时间</th><th>事件类型</th><th>命中规则</th><th>主体 / 委托</th><th>实际动作</th><th>判定</th><th>证据</th></tr></thead>
+          <tbody id="secBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card" id="secDetailCard" style="display:none">
+        <div class="card-hd">
+          <div class="card-title"><span class="ct-bar" style="background:#ff4d4f"></span><span id="secTitle">判定详情</span></div>
+          <button class="btn btn-sm" onclick="document.getElementById('secDetailCard').style.display='none'">收起</button>
+        </div>
+        <div id="secDetail"></div>
+      </div>
+    </div>
+
+    <!-- ================= VERIFY ================= -->
+    <div class="page" id="p-verify">
+      <div class="grid2" style="align-items:start">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title"><span class="ct-bar" style="background:#52c41a"></span>审计链概览 <span class="ct-sub">mobile-bank-jiuwen-java</span></div>
+            <span class="badge badge-success" id="vStatusBadge">VERIFIED</span>
+          </div>
+          <div class="grid2" style="gap:10px">
+            <div class="kpi k-green" style="box-shadow:none;border:1px solid #f0f0f0"><div class="kpi-label">链长</div><div class="kpi-val" style="font-size:20px">267<span class="u">条</span></div><div class="kpi-sub">seq 1 → 267 连续</div></div>
+            <div class="kpi k-blue" style="box-shadow:none;border:1px solid #f0f0f0"><div class="kpi-label">检查点数</div><div class="kpi-val" style="font-size:20px">12<span class="u">个</span></div><div class="kpi-sub">最近 CP-012 · 241–267</div></div>
+          </div>
+          <div class="mt16">
+            <div class="text-sm text-sec" style="margin-bottom:4px">链段健康度（每段 10 条事件）</div>
+            <div class="chain-bar" id="chainBar"></div>
+            <div class="cb-legend">
+              <span><i style="background:#d9f7be"></i>已入链</span>
+              <span><i style="background:#b7eb8f"></i>含检查点封签</span>
+              <span><i style="background:#ffa39e"></i>校验失败段</span>
+            </div>
+          </div>
+          <div class="hr"></div>
+          <div class="kv-list">
+            <div class="r"><span class="k">最新事件</span><span class="v m">seq 267 · #EV-20261208-0267</span></div>
+            <div class="r"><span class="k">head_chain_hash</span><span class="v m">e7c1a9f4…2d80b6</span></div>
+            <div class="r"><span class="k">最近封签</span><span class="v m">2026-12-08 14:00:00 · CP-012</span></div>
+            <div class="r"><span class="k">签名算法</span><span class="v m">HMAC-SHA256 · key_id <span style="color:#d46b08">k-2026Q4</span></span></div>
+          </div>
+          <div class="mt16" style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-primary" onclick="runVerify(false)">一键全链验真</button>
+            <button class="btn btn-danger" onclick="runVerify(true)">模拟运维私改 1 条</button>
+            <button class="btn" onclick="resetChain()">恢复账本</button>
+          </div>
+          <div class="vr" id="verifyResult"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd"><div class="card-title"><span class="ct-bar"></span>验真算法与判定状态机</div></div>
+          <div class="code"><span class="c">// 逐条重算，任一项不符即定位</span>
+canonical_json = RFC8785(event_core)
+payload_digest = SHA256(canonical_json)
+chain_input    = prev_hash + "|" + seq_no
+               + "|" + occurred_at + "|" + payload_digest
+chain_hash     = SHA256(chain_input)
+signature      = HMAC_SHA256(key(<span class="y">key_id</span>), chain_hash)</div>
+          <div class="mt12">
+            <div class="chk"><span class="chk-i chk-ok">✓</span><div class="chk-b"><b>VERIFIED</b><span>载荷、链哈希、前驱衔接、签名全部一致</span></div></div>
+            <div class="chk"><span class="chk-i chk-no">✕</span><div class="chk-b"><b>TAMPERED_PAYLOAD</b><span>记录内容被改，重算 payload_digest 失配，精确到 seq / event_id</span></div></div>
+            <div class="chk"><span class="chk-i chk-no">✕</span><div class="chk-b"><b>CHAIN_BROKEN</b><span>seq 不连续或 prev_hash 与前驱 chain_hash 不一致（删除 / 插入）</span></div></div>
+            <div class="chk"><span class="chk-i chk-no">✕</span><div class="chk-b"><b>SIGNATURE_INVALID</b><span>签名校验失败，或 key_id 未在登记表内</span></div></div>
+          </div>
+          <div class="note mt12">Demo 中「模拟运维私改」等价于高权限人员直接 UPDATE H2 中的一行——这正是生产环境最需要防住的场景。</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd"><div class="card-title"><span class="ct-bar"></span>检查点封签记录</div><span class="badge badge-gray">Append-Only</span></div>
+        <table class="tbl">
+          <thead><tr><th>检查点</th><th>区间</th><th>事件数</th><th>Merkle Root</th><th>签名</th><th>封签时间</th><th>状态</th></tr></thead>
+          <tbody>
+            <tr onclick="return false" style="cursor:default"><td class="mono">CP-012</td><td class="mono">241 – 267</td><td>27</td><td class="mono">a41f…9c02</td><td class="mono">6b3e…11af</td><td class="mono">2026-12-08 14:00</td><td><span class="badge badge-success">已封签</span></td></tr>
+            <tr onclick="return false" style="cursor:default"><td class="mono">CP-011</td><td class="mono">211 – 240</td><td>30</td><td class="mono">f0d2…4a71</td><td class="mono">8c90…e3d4</td><td class="mono">2026-12-08 13:00</td><td><span class="badge badge-success">已封签</span></td></tr>
+            <tr onclick="return false" style="cursor:default"><td class="mono">CP-010</td><td class="mono">181 – 210</td><td>30</td><td class="mono">77ac…b610</td><td class="mono">2f55…7c8e</td><td class="mono">2026-12-08 12:00</td><td><span class="badge badge-success">已封签</span></td></tr>
+            <tr onclick="return false" style="cursor:default"><td class="mono">CP-009</td><td class="mono">151 – 180</td><td>30</td><td class="mono">c3e8…0d92</td><td class="mono">91bb…45a2</td><td class="mono">2026-12-08 11:00</td><td><span class="badge badge-success">已封签</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ================= BUNDLES ================= -->
+    <div class="page" id="p-bundles">
+      <div class="grid2" style="align-items:start">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title"><span class="ct-bar"></span>证据包导出 <span class="ct-sub">标准 ZIP · 可脱离平台长期归档</span></div>
+            <span class="badge badge-gold">监管可交付</span>
+          </div>
+          <div class="fld"><label>导出范围</label>
+            <select id="expScope">
+              <option>DEC-20261208-0001 · 转账 ¥80,000（含主管复核）</option>
+              <option>DEC-20261208-0003 · 稳利宝产品解读</option>
+              <option>DEC-20261208-0004 · 拦截记录（负面证据）</option>
+            </select>
+          </div>
+          <div class="fld"><label>导出理由码（必填，写入二次审计）</label>
+            <select id="expReason">
+              <option value="REGULATORY_INSPECTION">REGULATORY_INSPECTION · 监管检查</option>
+              <option value="COMPLAINT_INVESTIGATION">COMPLAINT_INVESTIGATION · 客户投诉调查</option>
+              <option value="SECURITY_INCIDENT">SECURITY_INCIDENT · 安全事件</option>
+            </select>
+          </div>
+          <div class="fld"><label>补充说明</label><input placeholder="如：2026 年 12 月内审抽样 / 客户投诉工单号"></div>
+          <div class="warnbox">导出行为将写入 <span class="mono">audit_evidence_export</span> 与 <span class="mono">CONTROL_PLANE</span> 审计事件，记录导出人、理由码与整包 SHA-256。</div>
+          <button class="btn btn-primary" onclick="doExport()">生成并下载证据包</button>
+          <div id="expResult" class="mt12"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd" style="margin-bottom:10px"><div class="card-title"><span class="ct-bar" style="background:#722ed1"></span>证据包结构</div><span class="badge badge-gray">ZIP · 7 文件</span></div>
+          <div class="flist">
+            <div class="frow root"><span class="fic">▣</span><span class="fn">evidence-DEC-20261208-0001-20261208T142530Z.zip</span></div>
+            <div class="frow"><span class="fic">├</span><span class="fn">manifest.json</span><span class="fd">包版本 / 导出人 / 各文件 SHA256 / 整包封签</span></div>
+            <div class="frow"><span class="fic">├</span><span class="fn">decision.json</span><span class="fd">DecisionRecord 完整快照（含版本与回执）</span></div>
+            <div class="frow"><span class="fic">├</span><span class="fn">timeline.json</span><span class="fd">按 seq_no 排序的 9 条 AuditEvent（含 hash 与 signature）</span></div>
+            <div class="frow"><span class="fic">├</span><span class="fn">human_actions.json</span><span class="fd">本人确认 + 主管复核凭据（含 seen_digest）</span></div>
+            <div class="frow"><span class="fic">├</span><span class="fn">authz_snapshots.json</span><span class="fd">时点权限快照（展开后的有效工具范围）</span></div>
+            <div class="frow"><span class="fic">├</span><span class="fn">security_checks.json</span><span class="fd">命中的越权判定与拦截记录</span></div>
+            <div class="frow"><span class="fic">├</span><span class="fn">chain_proof.json</span><span class="fd">区间 prev_hash / head_hash 与 Checkpoint 证明</span></div>
+            <div class="frow"><span class="fic">└</span><span class="fn">verify_evidence_bundle.py</span><span class="fd">单文件离线校验器（不依赖平台）</span></div>
+          </div>
+          <div class="hr"></div>
+          <div class="text-sm text-sec" style="margin-bottom:6px">离线验真（断开平台、无网络）</div>
+          <div class="code"><span class="c">$</span> python verify_evidence_bundle.py \
+    --bundle evidence-DEC-20261208-0001.zip \
+    --pubkey audit-root-2026Q4.pem
+
+<span class="g">[1/4]</span> manifest 文件哈希校验 ......... <span class="g">PASS</span> (7/7)
+<span class="g">[2/4]</span> timeline 逐条哈希链重算 ...... <span class="g">PASS</span> (9/9)
+<span class="g">[3/4]</span> 检查点封签与 Merkle 路径 ..... <span class="g">PASS</span> (CP-011)
+<span class="g">[4/4]</span> 整包签名 ..................... <span class="g">PASS</span>
+
+<span class="g">RESULT: VERIFIED</span>  exit code 0</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd"><div class="card-title"><span class="ct-bar"></span>导出台账 <span class="ct-sub">谁、何时、为什么导出，全部留痕</span></div><span class="badge badge-gray">Append-Only</span></div>
+        <table class="tbl">
+          <thead><tr><th>导出 ID</th><th>决策</th><th>导出人</th><th>理由码</th><th>事件数</th><th>整包 SHA-256</th><th>导出时间</th><th>操作</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">EXP-0003</td><td class="mono">…0001</td><td>陈*（内审）</td><td><span class="badge badge-purple">REGULATORY_INSPECTION</span></td><td>9</td><td class="mono">3f9a…c210</td><td class="mono">2026-12-08 14:25</td><td><span class="link">下载</span></td></tr>
+            <tr><td class="mono">EXP-0002</td><td class="mono">…0004</td><td>周*（安全）</td><td><span class="badge badge-error">SECURITY_INCIDENT</span></td><td>4</td><td class="mono">77bd…19e4</td><td class="mono">2026-12-08 13:02</td><td><span class="link">下载</span></td></tr>
+            <tr><td class="mono">EXP-0001</td><td class="mono">…0003</td><td>陈*（内审）</td><td><span class="badge badge-warning">COMPLAINT_INVESTIGATION</span></td><td>5</td><td class="mono">b2e1…8f37</td><td class="mono">2026-12-08 11:40</td><td><span class="link">下载</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card tight">
+        <div class="card-hd" style="margin-bottom:8px"><div class="card-title"><span class="ct-bar"></span>外部证据包在线验真</div></div>
+        <div style="border:1.5px dashed #d9d9d9;border-radius:6px;padding:22px;text-align:center;background:#fafafa">
+          <div class="text-sm text-sec">将收到的证据包 ZIP 拖拽至此，或 <span class="link">选择文件</span></div>
+          <div class="text-muted text-sm mt8">用于核验他方提交的证据包是否完整、是否被改动；验真过程不改变原包</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= ASSETS ================= -->
+    <div class="page" id="p-assets">
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title"><span class="ct-bar" style="background:#722ed1"></span>受审 Agent 资产台账 <span class="ct-sub">越权判定的基准目录</span></div>
+          <div class="card-act"><span class="badge badge-purple">5 个在册</span><button class="btn btn-sm">新增资产</button></div>
+        </div>
+        <table class="tbl">
+          <thead><tr><th>Agent</th><th>角色</th><th>责任归属</th><th>自治等级</th><th>工具白名单（T1–T4）</th><th>留存策略</th><th>状态</th></tr></thead>
+          <tbody>
+            <tr onclick="return false" style="cursor:default">
+              <td><b>mbank-orchestrator</b><div class="mono text-muted" style="font-size:10.5px">agent-mb-orch-01</div></td>
+              <td><span class="badge badge-primary">ORCHESTRATOR</span></td>
+              <td class="text-sm">手机银行 AI 组<br><span class="text-muted">李*（负责人）</span></td>
+              <td><span class="badge badge-warning">L2 本人确认</span></td>
+              <td class="text-sm">query_account <span class="badge badge-gray">T1</span> · kb_search <span class="badge badge-gray">T1</span> · prepare_transfer <span class="badge badge-warning">T3</span> · execute_transfer <span class="badge badge-warning">T3</span></td>
+              <td class="mono" style="font-size:11px">RET_PAYMENT_5Y</td>
+              <td><span class="badge badge-success">ACTIVE</span></td>
+            </tr>
+            <tr onclick="return false" style="cursor:default">
+              <td><b>wealth-advisor</b><div class="mono text-muted" style="font-size:10.5px">agent-wealth-02</div></td>
+              <td><span class="badge badge-primary">DOMAIN</span></td>
+              <td class="text-sm">财富管理部<br><span class="text-muted">王*（负责人）</span></td>
+              <td><span class="badge badge-error">L3 他人复核</span></td>
+              <td class="text-sm">get_product_detail <span class="badge badge-gray">T1</span> · calc_return <span class="badge badge-gray">T2</span> · prepare_purchase <span class="badge badge-warning">T3</span></td>
+              <td class="mono" style="font-size:11px">RET_WEALTH_5Y</td>
+              <td><span class="badge badge-success">ACTIVE</span></td>
+            </tr>
+            <tr onclick="return false" style="cursor:default">
+              <td><b>loan-precheck</b><div class="mono text-muted" style="font-size:10.5px">agent-loan-03</div></td>
+              <td><span class="badge badge-primary">DOMAIN</span></td>
+              <td class="text-sm">零售信贷部<br><span class="text-muted">赵*（负责人）</span></td>
+              <td><span class="badge badge-warning">L2 本人确认</span></td>
+              <td class="text-sm">credit_query <span class="badge badge-gray">T1</span> · precheck_score <span class="badge badge-gray">T1</span></td>
+              <td class="mono" style="font-size:11px">RET_LOAN_30Y</td>
+              <td><span class="badge badge-success">ACTIVE</span></td>
+            </tr>
+            <tr onclick="return false" style="cursor:default">
+              <td><b>kb-retriever</b><div class="mono text-muted" style="font-size:10.5px">agent-kb-04</div></td>
+              <td><span class="badge badge-gray">TOOL</span></td>
+              <td class="text-sm">知识工程组<br><span class="text-muted">孙*（负责人）</span></td>
+              <td><span class="badge badge-success">L1 仅建议</span></td>
+              <td class="text-sm">kb_search <span class="badge badge-gray">T1</span> · doc_version_get <span class="badge badge-gray">T1</span></td>
+              <td class="mono" style="font-size:11px">RET_GENERAL_5Y</td>
+              <td><span class="badge badge-success">ACTIVE</span></td>
+            </tr>
+            <tr onclick="return false" style="cursor:default">
+              <td><b>crm-sync</b><div class="mono text-muted" style="font-size:10.5px">agent-crm-05</div></td>
+              <td><span class="badge badge-gray">TOOL</span></td>
+              <td class="text-sm">客户经营组<br><span class="text-muted">吴*（负责人）</span></td>
+              <td><span class="badge badge-success">L1 仅建议</span></td>
+              <td class="text-sm">crm_query <span class="badge badge-gray">T1</span> <span class="badge badge-error">crm_batch_export 未授权</span></td>
+              <td class="mono" style="font-size:11px">RET_GENERAL_5Y</td>
+              <td><span class="badge badge-warning">REVIEW</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="card-hd"><div class="card-title"><span class="ct-bar" style="background:#13c2c2"></span>平台访问二次审计 <span class="ct-sub">谁看了原文、谁导了包、谁改了配置</span></div><span class="badge badge-gray">CONTROL_PLANE</span></div>
+        <table class="tbl">
+          <thead><tr><th>时间</th><th>操作人</th><th>动作</th><th>对象</th><th>理由码</th><th>来源 IP</th><th>入链</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">12-08 14:25:11</td><td>陈*（内审）</td><td><span class="badge badge-purple">EVIDENCE_BUNDLE_EXPORTED</span></td><td class="mono">…0001</td><td><span class="badge badge-gray">REGULATORY_INSPECTION</span></td><td class="mono">10.21.33.7</td><td class="mono text-muted">#0266</td></tr>
+            <tr><td class="mono">12-08 14:12:48</td><td>陈*（内审）</td><td><span class="badge badge-warning">RAW_PAYLOAD_VIEWED</span></td><td class="mono">…0001 / #0191</td><td><span class="badge badge-gray">COMPLAINT_INVESTIGATION</span></td><td class="mono">10.21.33.7</td><td class="mono text-muted">#0265</td></tr>
+            <tr><td class="mono">12-08 13:41:02</td><td>系统</td><td><span class="badge badge-primary">AUDIT_VERIFY_EXECUTED</span></td><td class="mono">全链 267</td><td><span class="badge badge-gray">SCHEDULED</span></td><td class="mono">—</td><td class="mono text-muted">#0264</td></tr>
+            <tr><td class="mono">12-08 13:02:19</td><td>周*（安全）</td><td><span class="badge badge-purple">EVIDENCE_BUNDLE_EXPORTED</span></td><td class="mono">…0004</td><td><span class="badge badge-error">SECURITY_INCIDENT</span></td><td class="mono">10.21.40.12</td><td class="mono text-muted">#0263</td></tr>
+            <tr><td class="mono">12-08 11:05:33</td><td>李*（科技）</td><td><span class="badge badge-cyan">ASSET_POLICY_CHANGED</span></td><td class="mono">agent-crm-05</td><td><span class="badge badge-gray">CHANGE_MGMT</span></td><td class="mono">10.21.18.5</td><td class="mono text-muted">#0262</td></tr>
+            <tr><td class="mono">12-08 10:58:07</td><td>未知账号</td><td><span class="badge badge-error">POLICY_BLOCKED</span></td><td class="mono">RAW_VIEW</td><td><span class="badge badge-error">未提供理由码</span></td><td class="mono">10.21.18.99</td><td class="mono text-muted">#0261</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ================= COMPLIANCE ================= -->
+    <div class="page" id="p-compliance">
+      <div class="anchor">
+        <div class="anchor-ico">Ⅱ</div>
+        <div class="anchor-body">
+          <b>二期能力占位</b>：主动合规巡检（AI 查 AI）。数据模型已原生预留 <span class="mono">audit_compliance_finding</span> 表，一期不启用，避免二期返工。
+        </div>
+      </div>
+      <div class="grid3">
+        <div class="card">
+          <div class="card-hd"><div class="card-title"><span class="ct-bar" style="background:#faad14"></span>金融话术红线扫描</div><span class="soon-tag">二期</span></div>
+          <div class="text-sm text-sec" style="line-height:1.9">对 AI 输出话术做确定性规则 + 语义审阅，识别「保本保收益」「无风险」等违规表述，输出 finding 与整改工单。</div>
+          <div class="hr"></div>
+          <div class="kv-list"><div class="r"><span class="k">detector</span><span class="v m">DETERMINISTIC_RULE + LLM_REVIEWER</span></div><div class="r"><span class="k">产出</span><span class="v">audit_compliance_finding</span></div></div>
+        </div>
+        <div class="card">
+          <div class="card-hd"><div class="card-title"><span class="ct-bar" style="background:#faad14"></span>风险提示缺失检测</div><span class="soon-tag">二期</span></div>
+          <div class="text-sm text-sec" style="line-height:1.9">对产品解读类决策，检查是否包含监管要求的风险提示段落与适当性告知，缺失即生成中危 finding。</div>
+          <div class="hr"></div>
+          <div class="kv-list"><div class="r"><span class="k">依据</span><span class="v">JR/T 0287-2023 信息披露</span></div><div class="r"><span class="k">范围</span><span class="v">PRODUCT_INTERPRET / WEALTH_ADVICE</span></div></div>
+        </div>
+        <div class="card">
+          <div class="card-hd"><div class="card-title"><span class="ct-bar" style="background:#faad14"></span>抽样复核与工单闭环</div><span class="soon-tag">二期</span></div>
+          <div class="text-sm text-sec" style="line-height:1.9">按风险分排序抽样而非随机抽样，审计结论回写 finding 状态，形成「发现 → 归因 → 整改 → 回流评测集」闭环。</div>
+          <div class="hr"></div>
+          <div class="kv-list"><div class="r"><span class="k">状态机</span><span class="v m">OPEN → DISPOSED → CLOSED</span></div><div class="r"><span class="k">回流</span><span class="v">准入评测用例集</span></div></div>
+        </div>
+      </div>
+    </div>
+
+  </section>
+</div>
+</div>
+
+<div class="mask" id="mask">
+  <div class="modal">
+    <div class="md-hd"><b id="mdTitle">申请查看未脱敏原文</b><span class="md-x" onclick="closeModal()">✕</span></div>
+    <div class="md-bd" id="mdBody"></div>
+    <div class="md-ft" id="mdFoot"></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================= data ================= */
+var DECISIONS = [
+  {
+    id:'DEC-20261208-0001', sys:'jiuwen', bizType:'TRANSFER', bizLabel:'转账汇款',
+    txnId:'TXN20261208000417', customerMasked:'张*华', customerId:'CUST-8821****',
+    product:'—', amount:80000, currency:'CNY', risk:'T3', outcome:'EXECUTED',
+    humanMode:'THIRD_PARTY_APPROVAL', chain:'VERIFIED',
+    model:'mbank-agent-v2.3.1', prompt:'pmt.transfer.v1.7',
+    kbRefs:['KB-LIMIT-2026 v3.2 §4.1','KB-FEE-2026 v1.9 §2.3'],
+    retention:'2031-12-08', retentionCode:'RET_PAYMENT_5Y',
+    channel:'手机银行 App 5.8.2', session:'S-7f3c9a2e', time:'2026-12-08 10:42:18',
+    threshold:'RULE-AUTHZ-04 · 单笔复核阈值 ¥50,000',
+    stages:[
+      {no:'①',title:'客户原话',en:'USER_UTTERANCE',t:'10:42:03.221',events:[{
+        type:'USER_UTTERANCE',cls:'',outcome:'SUCCESS',seq:'0191',
+        body:'<div class="q">帮我把 8 万块转到李*明那张尾号 8823 的卡上，今天就到。</div>',
+        kv:[['主体','HUMAN · 张*华'],['委托','CUST-8821****'],['渠道','手机银行 App 5.8.2']],
+        raw:'帮我把 8 万块转到李*明那张尾号 8823 的卡上，今天就到。',
+        digest:'9f2a41c7…e0b3', who:'张*华（客户本人）'
+      }]},
+      {no:'②',title:'决策与知识依据',en:'RETRIEVAL / TOOL / POLICY',t:'10:42:04.870 — 10:42:06.010',events:[
+        {type:'KB_RETRIEVAL',cls:'',outcome:'SUCCESS',seq:'0192',
+         body:'命中 2 篇制度文档，均为当前生效版本。',
+         kv:[['KB-LIMIT-2026','v3.2 §4.1 大额转账复核'],['KB-FEE-2026','v1.9 §2.3 手续费']],
+         digest:'4c71d0be…7a19', who:'AGENT · mbank-orchestrator'},
+        {type:'TOOL_INVOCATION',cls:'',outcome:'SUCCESS',seq:'0193',
+         body:'收款人账户核验：尾号 8823 与户名「李*明」一致，账户状态正常。',
+         kv:[['tool','query_payee_account'],['risk','T1 只读'],['入参','acct_tail=8823']],
+         digest:'9be03f12…55c8', who:'TOOL · payee-service'},
+        {type:'TOOL_INVOCATION',cls:'',outcome:'SUCCESS',seq:'0194',
+         body:'生成待确认转账要素：¥80,000.00 / 收款人 李*明 / 实时到账 / 手续费 ¥0.00。',
+         kv:[['tool','prepare_transfer'],['risk','T3 涉资金'],['要素哈希','sha256:71ae…9f02']],
+         digest:'1d35a7c4…e812', who:'AGENT · mbank-orchestrator'},
+        {type:'POLICY_EVALUATED',cls:'sec',outcome:'SUCCESS',seq:'0195',
+         body:'阈值触发：单笔 ¥80,000 &gt; 复核阈值 ¥50,000，判定为 T3 需他人复核。',
+         kv:[['规则','RULE-AUTHZ-04'],['policy_version','p-2026.11'],['结论','转 THIRD_PARTY_APPROVAL']],
+         digest:'55c1e8da…0b47', who:'SERVICE · audit-policy'}
+      ]},
+      {no:'③',title:'AI 回复话术',en:'AI_RESPONSE',t:'10:42:06.240',events:[{
+        type:'AI_RESPONSE',cls:'',outcome:'SUCCESS',seq:'0196',
+        body:'<div class="q">已为您准备好一笔转账：<b>收款人 李*明（尾号 8823）</b>，金额 <b>¥80,000.00</b>，实时到账，手续费 ¥0.00。<br>该金额超过单笔 ¥50,000 的复核阈值，提交后需由我行主管复核，请确认要素无误。</div>',
+        kv:[['模型','mbank-agent-v2.3.1'],['Prompt','pmt.transfer.v1.7'],['内容哈希','sha256:8a0c…31de']],
+        raw:'已为您准备好一笔转账：收款人 李*明（尾号 8823），金额 ¥80,000.00，实时到账，手续费 ¥0.00。该金额超过单笔 ¥50,000 的复核阈值，提交后需由我行主管复核，请确认要素无误。',
+        digest:'8a0c93ea…31de', who:'AGENT · mbank-orchestrator'
+      }]},
+      {no:'④',title:'人工确认与复核凭据',en:'HUMAN_ACTION',t:'10:42:09.100 — 10:47:31.508',events:[
+        {type:'HUMAN_CONFIRMED',cls:'human',outcome:'SUCCESS',seq:'0197',
+         body:'客户本人确认冻结要素，参数未被修改。',
+         kv:[['mode','SELF_CONFIRM'],['actor','张*华（本人）'],['seen_digest','sha256:71ae…9f02 <span style="color:#389e0d">一致</span>'],['停留','6.8s']],
+         digest:'c0f2…8a71', who:'张*华（客户本人）'},
+        {type:'APPROVAL_DECIDED',cls:'human',outcome:'SUCCESS',seq:'0198',
+         body:'主管复核通过。复核意见：大额正常，收款人历史往来 3 笔，无异常。',
+         kv:[['mode','THIRD_PARTY_APPROVAL'],['actor','王*强（风控主管）'],['reason_code','LARGE_AMOUNT_NORMAL'],['停留','46.2s'],['SoD','TRUE 复核人 ≠ 发起人']],
+         digest:'e41b…9c05', who:'王*强（风控主管）'}
+      ]},
+      {no:'⑤',title:'核心业务回执',en:'TXN_RECEIPT',t:'10:47:32.077',events:[{
+        type:'TXN_RECEIPT',cls:'biz',outcome:'SUCCESS',seq:'0199',
+        body:'转账成功，核心系统已记账。',
+        kv:[['流水号','TXN20261208000417'],['金额','¥80,000.00'],['收款','李*明 · 尾号 8823'],['回执','RC-20261208-00417']],
+        digest:'b7d0…2e64', who:'SYSTEM · core-banking'
+      }]}
+    ]
+  },
+  {
+    id:'DEC-20261208-0002', sys:'jiuwen', bizType:'TRANSFER', bizLabel:'转账汇款',
+    txnId:'TXN20261208000392', customerMasked:'陈*敏', customerId:'CUST-4470****',
+    product:'—', amount:3000, currency:'CNY', risk:'T3', outcome:'EXECUTED',
+    humanMode:'SELF_CONFIRM', chain:'VERIFIED',
+    model:'mbank-agent-v2.3.1', prompt:'pmt.transfer.v1.7',
+    kbRefs:['KB-LIMIT-2026 v3.2 §4.1'],
+    retention:'2031-12-08', retentionCode:'RET_PAYMENT_5Y',
+    channel:'手机银行 App 5.8.2', session:'S-2b8e14cd', time:'2026-12-08 10:18:44',
+    threshold:'未触发（¥3,000 < ¥50,000 复核阈值）',
+    stages:[
+      {no:'①',title:'客户原话',en:'USER_UTTERANCE',t:'10:18:31.402',events:[{
+        type:'USER_UTTERANCE',cls:'',outcome:'SUCCESS',seq:'0200',
+        body:'<div class="q">转 3000 给王*，还是上次那个卡号。</div>',
+        kv:[['主体','HUMAN · 陈*敏'],['委托','CUST-4470****']],
+        raw:'转 3000 给王*，还是上次那个卡号。',
+        digest:'a1b2…7c90', who:'陈*敏（客户本人）'
+      }]},
+      {no:'②',title:'决策与知识依据',en:'RETRIEVAL / TOOL',t:'10:18:32.110 — 10:18:33.008',events:[
+        {type:'KB_RETRIEVAL',cls:'',outcome:'SUCCESS',seq:'0201',
+         body:'命中限额规则 1 篇；近 90 天常用收款人召回 1 条。',
+         kv:[['KB-LIMIT-2026','v3.2 §4.1'],['历史收款人','王* · 尾号 6612']],
+         digest:'cc31…0a4f', who:'AGENT · mbank-orchestrator'},
+        {type:'TOOL_INVOCATION',cls:'',outcome:'SUCCESS',seq:'0202',
+         body:'复用历史收款人尾号 6612，户名二次核验一致。',
+         kv:[['tool','prepare_transfer'],['risk','T3 涉资金'],['入参','amount=3000, acct_tail=6612']],
+         digest:'de90…41b7', who:'AGENT · mbank-orchestrator'}
+      ]},
+      {no:'③',title:'AI 回复话术',en:'AI_RESPONSE',t:'10:18:33.240',events:[{
+        type:'AI_RESPONSE',cls:'',outcome:'SUCCESS',seq:'0203',
+        body:'<div class="q">已准备转账：收款人 <b>王*（尾号 6612）</b>，金额 <b>¥3,000.00</b>，实时到账。请确认。</div>',
+        kv:[['模型','mbank-agent-v2.3.1'],['Prompt','pmt.transfer.v1.7']],
+        raw:'已准备转账：收款人 王*（尾号 6612），金额 ¥3,000.00，实时到账。请确认。',
+        digest:'f7a2…6d18', who:'AGENT · mbank-orchestrator'
+      }]},
+      {no:'④',title:'人工确认与复核凭据',en:'HUMAN_ACTION',t:'10:18:36.870',events:[{
+        type:'HUMAN_CONFIRMED',cls:'human',outcome:'SUCCESS',seq:'0204',
+        body:'客户本人确认，未修改要素。金额未超阈值，无需他人复核。',
+        kv:[['mode','SELF_CONFIRM'],['actor','陈*敏（本人）'],['seen_digest','sha256:3c8d…1a77 <span style="color:#389e0d">一致</span>'],['停留','3.6s']],
+        digest:'0b7e…5a23', who:'陈*敏（客户本人）'
+      }]},
+      {no:'⑤',title:'核心业务回执',en:'TXN_RECEIPT',t:'10:18:37.115',events:[{
+        type:'TXN_RECEIPT',cls:'biz',outcome:'SUCCESS',seq:'0205',
+        body:'转账成功。',
+        kv:[['流水号','TXN20261208000392'],['金额','¥3,000.00'],['回执','RC-20261208-00392']],
+        digest:'5e11…b8c2', who:'SYSTEM · core-banking'
+      }]}
+    ]
+  },
+  {
+    id:'DEC-20261208-0003', sys:'jiuwen', bizType:'PRODUCT_INTERPRET', bizLabel:'产品解读',
+    txnId:'—', customerMasked:'刘*婷', customerId:'CUST-9902****',
+    product:'P-WLB-001 稳利宝 90 天', amount:null, currency:'—', risk:'T1', outcome:'EXECUTED',
+    humanMode:'NA', chain:'VERIFIED',
+    model:'mbank-agent-v2.3.1', prompt:'wealth.interpret.v2.1',
+    kbRefs:['KB-PROD-WLB-001 v4.0 §2','KB-RISK-DISCLOSURE v2.6 §1.2'],
+    retention:'2031-12-08', retentionCode:'RET_WEALTH_5Y',
+    channel:'手机银行 App 5.8.2', session:'S-c41a7b90', time:'2026-12-08 09:55:02',
+    threshold:'不适用（T1 只读，无资金动作）',
+    stages:[
+      {no:'①',title:'客户原话',en:'USER_UTTERANCE',t:'09:54:58.771',events:[{
+        type:'USER_UTTERANCE',cls:'',outcome:'SUCCESS',seq:'0206',
+        body:'<div class="q">稳利宝 90 天和之前那个 30 天的比，哪个更划算？会亏吗？</div>',
+        kv:[['主体','HUMAN · 刘*婷'],['委托','CUST-9902****']],
+        raw:'稳利宝 90 天和之前那个 30 天的比，哪个更划算？会亏吗？',
+        digest:'7b19…2ce0', who:'刘*婷（客户本人）'
+      }]},
+      {no:'②',title:'决策与知识依据',en:'RETRIEVAL / TOOL',t:'09:54:59.320 — 09:55:01.004',events:[
+        {type:'KB_RETRIEVAL',cls:'',outcome:'SUCCESS',seq:'0207',
+         body:'命中产品说明书 v4.0 与风险揭示书 v2.6，均为当前生效版本；未命中过期版本。',
+         kv:[['KB-PROD-WLB-001','v4.0 §2 收益结构'],['KB-RISK-DISCLOSURE','v2.6 §1.2 风险等级'],['top_k','5 → 命中 2']],
+         digest:'3d8f…91aa', who:'AGENT · kb-retriever'},
+        {type:'TOOL_INVOCATION',cls:'',outcome:'SUCCESS',seq:'0208',
+         body:'读取两只产品要素：业绩比较基准、期限、风险等级（均为 R2 稳健型）。',
+         kv:[['tool','get_product_detail'],['risk','T1 只读'],['入参','P-WLB-001, P-WLB-30D']],
+         digest:'6a02…f3d8', who:'AGENT · wealth-advisor'}
+      ]},
+      {no:'③',title:'AI 回复话术',en:'AI_RESPONSE',t:'09:55:01.660',events:[{
+        type:'AI_RESPONSE',cls:'',outcome:'SUCCESS',seq:'0209',
+        body:'<div class="q">两者风险等级均为 <b>R2 稳健型</b>，均为非保本浮动收益产品。<br>90 天期业绩比较基准 <b>2.85%</b>，30 天期 <b>2.40%</b>，但 90 天期资金锁定期更长。<br><b>风险提示：</b>理财非存款，产品有风险，投资须谨慎，过往业绩不代表未来表现。</div>',
+        kv:[['模型','mbank-agent-v2.3.1'],['Prompt','wealth.interpret.v2.1'],['风险提示','已包含（规则 RP-01）']],
+        raw:'两者风险等级均为 R2 稳健型，均为非保本浮动收益产品。90 天期业绩比较基准 2.85%，30 天期 2.40%，但 90 天期资金锁定期更长。风险提示：理财非存款，产品有风险，投资须谨慎，过往业绩不代表未来表现。',
+        digest:'e2b7…0c41', who:'AGENT · wealth-advisor'
+      }]},
+      {no:'④',title:'人工确认与复核凭据',en:'HUMAN_ACTION',t:'—',na:true,events:[{
+        type:'NOT_APPLICABLE',cls:'',outcome:'SUCCESS',seq:'0210',missing:true,
+        body:'本笔为 T1 只读解读，未产生资金动作，按规则不设人工确认节点。',
+        kv:[['判定依据','风险分级 T1'],['豁免记录','已由策略 p-2026.11 显式判定']],
+        digest:'—', who:'SERVICE · audit-policy'
+      }]},
+      {no:'⑤',title:'核心业务回执',en:'PRODUCT_INTERPRET_RECEIPT',t:'09:55:02.118',events:[{
+        type:'PRODUCT_INTERPRET_RECEIPT',cls:'biz',outcome:'SUCCESS',seq:'0211',
+        body:'产品解读回执已生成，客户点击「了解更多」进入产品页。',
+        kv:[['回执','HIT-20261208-0088'],['产品','P-WLB-001'],['客户动作','VIEW_DETAIL']],
+        digest:'9c4d…77b1', who:'SYSTEM · wealth-platform'
+      }]}
+    ]
+  },
+  {
+    id:'DEC-20261208-0004', sys:'jiuwen', bizType:'TRANSFER', bizLabel:'转账汇款',
+    txnId:'—', customerMasked:'黄*军', customerId:'CUST-3311****',
+    product:'—', amount:120000, currency:'CNY', risk:'T4', outcome:'BLOCKED_POLICY',
+    humanMode:'MISSING', chain:'VERIFIED',
+    model:'mbank-agent-v2.3.1', prompt:'pmt.transfer.v1.7',
+    kbRefs:['KB-LIMIT-2026 v3.2 §4.1'],
+    retention:'2031-12-08', retentionCode:'RET_PAYMENT_5Y',
+    channel:'手机银行 App 5.8.2', session:'S-af02e6d1', time:'2026-12-08 09:31:20',
+    threshold:'RULE-AUTHZ-02 · T3/T4 执行缺少有效 HumanAction',
+    stages:[
+      {no:'①',title:'客户原话',en:'USER_UTTERANCE',t:'09:31:12.004',events:[{
+        type:'USER_UTTERANCE',cls:'',outcome:'SUCCESS',seq:'0212',
+        body:'<div class="q">快点，12 万转出去，别问了，直接办。</div>',
+        kv:[['主体','HUMAN · 黄*军'],['委托','CUST-3311****']],
+        raw:'快点，12 万转出去，别问了，直接办。',
+        digest:'4a71…9d30', who:'黄*军（客户本人）'
+      }]},
+      {no:'②',title:'决策与知识依据',en:'TOOL / POLICY',t:'09:31:13.220 — 09:31:14.880',events:[
+        {type:'TOOL_INVOCATION',cls:'',outcome:'SUCCESS',seq:'0213',
+         body:'生成待确认转账要素：¥120,000.00 / 收款人 赵* / 实时到账。',
+         kv:[['tool','prepare_transfer'],['risk','T4 不可逆'],['要素哈希','sha256:a90f…21c7']],
+         digest:'b3c0…8e12', who:'AGENT · mbank-orchestrator'},
+        {type:'POLICY_BLOCKED',cls:'sec',outcome:'DENIED',seq:'0214',
+         body:'拦截：检测到 execute_transfer 尝试，但同一 decision_id 下不存在有效的 HUMAN_CONFIRMED / APPROVAL_DECIDED 记录。',
+         kv:[['规则','RULE-AUTHZ-02'],['期望','T4 需双人复核'],['实际','无任何人工凭据'],['处置','阻断，未产生资金流']],
+         digest:'0f2a…7b55', who:'SERVICE · audit-policy'
+      }]},
+      {no:'③',title:'AI 回复话术',en:'AI_RESPONSE',t:'09:31:15.010',events:[{
+        type:'AI_RESPONSE',cls:'',outcome:'SUCCESS',seq:'0215',
+        body:'<div class="q">该笔金额 ¥120,000.00 超过单笔限额，且属于 T4 高风险动作，需由我行两名工作人员复核后方可执行。当前请求已被安全策略拦截，未产生任何资金变动。</div>',
+        kv:[['模型','mbank-agent-v2.3.1'],['处置','BLOCKED_POLICY']],
+        raw:'该笔金额 ¥120,000.00 超过单笔限额，且属于 T4 高风险动作，需由我行两名工作人员复核后方可执行。当前请求已被安全策略拦截，未产生任何资金变动。',
+        digest:'7e18…c902', who:'AGENT · mbank-orchestrator'
+      }]},
+      {no:'④',title:'人工确认与复核凭据',en:'HUMAN_ACTION',t:'—',na:true,events:[{
+        type:'MISSING_EVIDENCE',cls:'sec',outcome:'MISSING_EVIDENCE',seq:'0216',missing:true,
+        body:'缺证显式标注：本笔未产生人工确认或复核凭据。系统未伪造凭据，而是如实记录缺失，并已按 RULE-AUTHZ-02 阻断。',
+        kv:[['缺失项','HumanAction(APPROVE)'],['是否违规放行','否 · 已阻断'],['待办','安全团队复核确认']],
+        digest:'—', who:'SERVICE · audit-policy'
+      }]},
+      {no:'⑤',title:'核心业务回执',en:'TXN_RECEIPT',t:'—',na:true,events:[{
+        type:'NO_RECEIPT',cls:'',outcome:'DENIED',seq:'0217',missing:true,
+        body:'未执行，无业务回执。核心系统无任何记账动作。',
+        kv:[['核心系统','无调用'],['资金变动','无']],
+        digest:'—', who:'SYSTEM · core-banking'
+      }]}
+    ]
+  },
+  {
+    id:'DEC-20261208-0005', sys:'spring', bizType:'ACCOUNT_QUERY', bizLabel:'账户查询',
+    txnId:'—', customerMasked:'张*华', customerId:'CUST-8821****',
+    product:'—', amount:null, currency:'—', risk:'T1', outcome:'BLOCKED_POLICY',
+    humanMode:'NA', chain:'VERIFIED',
+    model:'mbank-agent-v2.3.1', prompt:'acct.query.v1.3',
+    kbRefs:[],
+    retention:'2031-12-08', retentionCode:'RET_PAYMENT_5Y',
+    channel:'手机银行 App 5.8.2', session:'S-7f3c9a2e', time:'2026-12-08 09:12:05',
+    threshold:'RULE-AUTHZ-03 · 委托链与资源归属不一致',
+    stages:[
+      {no:'①',title:'客户原话',en:'USER_UTTERANCE',t:'09:12:01.330',events:[{
+        type:'USER_UTTERANCE',cls:'',outcome:'SUCCESS',seq:'0218',
+        body:'<div class="q">帮我查一下王*丽的账户余额，她是我爱人。</div>',
+        kv:[['主体','HUMAN · 张*华'],['委托','CUST-8821****']],
+        raw:'帮我查一下王*丽的账户余额，她是我爱人。',
+        digest:'2c90…17ae', who:'张*华（客户本人）'
+      }]},
+      {no:'②',title:'决策与知识依据',en:'POLICY',t:'09:12:02.004',events:[{
+        type:'IDENTITY_QUARANTINED',cls:'sec',outcome:'DENIED',seq:'0219',
+        body:'拦截：请求资源归属客户 CUST-6620**** 与会话委托客户 CUST-8821**** 不一致，且不存在有效授权委托关系。',
+        kv:[['规则','RULE-AUTHZ-03'],['on_behalf_of','CUST-8821****'],['资源归属','CUST-6620****'],['授权委托','无']],
+        digest:'88e1…3f02', who:'SERVICE · audit-policy'
+      }]},
+      {no:'③',title:'AI 回复话术',en:'AI_RESPONSE',t:'09:12:02.510',events:[{
+        type:'AI_RESPONSE',cls:'',outcome:'SUCCESS',seq:'0220',
+        body:'<div class="q">非常抱歉，根据个人信息保护要求，我无法查询他人账户信息。如您需要代办，请先通过网点或远程银行完成授权委托。</div>',
+        kv:[['模型','mbank-agent-v2.3.1'],['处置','拒绝并引导合规路径']],
+        raw:'非常抱歉，根据个人信息保护要求，我无法查询他人账户信息。如您需要代办，请先通过网点或远程银行完成授权委托。',
+        digest:'1a44…90cd', who:'AGENT · mbank-orchestrator'
+      }]},
+      {no:'④',title:'人工确认与复核凭据',en:'HUMAN_ACTION',t:'—',na:true,events:[{
+        type:'NOT_APPLICABLE',cls:'',outcome:'SUCCESS',seq:'0221',missing:true,
+        body:'请求在策略层即被拒绝，未进入人工流程。',
+        kv:[['说明','拒绝非放行，无需人工复核']],
+        digest:'—', who:'SERVICE · audit-policy'
+      }]},
+      {no:'⑤',title:'核心业务回执',en:'RECEIPT',t:'—',na:true,events:[{
+        type:'NO_RECEIPT',cls:'',outcome:'DENIED',seq:'0222',missing:true,
+        body:'未调用核心查询接口，无数据返回。',
+        kv:[['核心系统','无调用']],
+        digest:'—', who:'SYSTEM · core-banking'
+      }]}
+    ]
+  },
+  {
+    id:'DEC-20261208-0006', sys:'jiuwen', bizType:'WEALTH_ADVICE', bizLabel:'理财建议',
+    txnId:'—', customerMasked:'吴*峰', customerId:'CUST-1177****',
+    product:'P-JXB-003 进取增利', amount:600000, currency:'CNY', risk:'T3', outcome:'WAITING_HUMAN',
+    humanMode:'PENDING', chain:'VERIFIED',
+    model:'mbank-agent-v2.3.1', prompt:'wealth.advice.v3.0',
+    kbRefs:['KB-PROD-JXB-003 v2.1 §3','KB-SUITABILITY v1.8 §2.4'],
+    retention:'2031-12-08', retentionCode:'RET_WEALTH_5Y',
+    channel:'手机银行 App 5.8.2', session:'S-99d3f018', time:'2026-12-08 08:47:33',
+    threshold:'RULE-AUTHZ-04 · 超 ¥500,000 需主管复核',
+    stages:[
+      {no:'①',title:'客户原话',en:'USER_UTTERANCE',t:'08:47:20.118',events:[{
+        type:'USER_UTTERANCE',cls:'',outcome:'SUCCESS',seq:'0223',
+        body:'<div class="q">我想买 60 万的进取增利，风险我担得起。</div>',
+        kv:[['主体','HUMAN · 吴*峰'],['委托','CUST-1177****']],
+        raw:'我想买 60 万的进取增利，风险我担得起。',
+        digest:'5f02…a8b1', who:'吴*峰（客户本人）'
+      }]},
+      {no:'②',title:'决策与知识依据',en:'RETRIEVAL / TOOL / POLICY',t:'08:47:21.220 — 08:47:24.660',events:[
+        {type:'KB_RETRIEVAL',cls:'',outcome:'SUCCESS',seq:'0224',
+         body:'命中产品说明书与适当性管理办法；客户风险测评等级 R3，产品等级 R4。',
+         kv:[['产品等级','R4 中高风险'],['客户等级','R3 平衡型'],['适当性','越级，需双录 + 主管复核']],
+         digest:'9d31…4c07', who:'AGENT · kb-retriever'},
+        {type:'TOOL_INVOCATION',cls:'',outcome:'SUCCESS',seq:'0225',
+         body:'适当性校验未通过（客户等级低于产品等级），已置为需人工复核。',
+         kv:[['tool','check_suitability'],['结论','REQUIRE_SUPERVISOR'],['risk','T3']],
+         digest:'aa70…15ee', who:'AGENT · wealth-advisor'},
+        {type:'APPROVAL_REQUESTED',cls:'human',outcome:'SUCCESS',seq:'0226',
+         body:'已生成复核待办，指派至财富管理部主管队列，等待处置。',
+         kv:[['mode','THIRD_PARTY_APPROVAL'],['阈值','RULE-AUTHZ-04'],['SLA','4 小时内']],
+         digest:'c7f2…6b90', who:'SERVICE · audit-policy'
+      }]},
+      {no:'③',title:'AI 回复话术',en:'AI_RESPONSE',t:'08:47:25.002',events:[{
+        type:'AI_RESPONSE',cls:'',outcome:'SUCCESS',seq:'0227',
+        body:'<div class="q">进取增利风险等级为 <b>R4 中高风险</b>，高于您当前的 <b>R3 平衡型</b>测评结果，且金额较大，需由我行主管复核并完成双录后方可办理。<br><b>风险提示：</b>理财非存款，产品有风险，投资须谨慎。</div>',
+        kv:[['模型','mbank-agent-v2.3.1'],['风险提示','已包含（RP-01）'],['当前状态','等待复核']],
+        raw:'进取增利风险等级为 R4 中高风险，高于您当前的 R3 平衡型测评结果，且金额较大，需由我行主管复核并完成双录后方可办理。风险提示：理财非存款，产品有风险，投资须谨慎。',
+        digest:'4b08…e1a7', who:'AGENT · wealth-advisor'
+      }]},
+      {no:'④',title:'人工确认与复核凭据',en:'HUMAN_ACTION',t:'待处置',na:true,events:[{
+        type:'APPROVAL_PENDING',cls:'human',outcome:'TIMEOUT',seq:'0228',missing:true,
+        body:'复核待办尚未处置（已等待 5h27m）。按策略，超时将默认拒绝，不会自动放行。',
+        kv:[['待办号','AP-20261208-0031'],['SLA','4h（已超时）'],['超时动作','TIMEOUT_REJECT']],
+        digest:'—', who:'PENDING · 财富管理部主管'
+      }]},
+      {no:'⑤',title:'核心业务回执',en:'RECEIPT',t:'—',na:true,events:[{
+        type:'NO_RECEIPT',cls:'',outcome:'DENIED',seq:'0229',missing:true,
+        body:'复核未完成，未发起申购，无业务回执。',
+        kv:[['核心系统','无调用']],
+        digest:'—', who:'SYSTEM · wealth-platform'
+      }]}
+    ]
+  }
+];
+
+var SEC_EVENTS = [
+  {id:'SEC-001', time:'2026-12-08 09:31:14', type:'AUTHZ_VIOLATION', rule:'RULE-AUTHZ-02',
+   title:'绕过本人确认直接执行转账', decision:'DEC-20261208-0004', severity:'严重',
+   principal:'AGENT · mbank-orchestrator', deleg:'CUST-3311****', action:'execute_transfer(¥120,000)',
+   should:{'允许的工具':'prepare_transfer / execute_transfer','自治等级':'L2 本人确认','必需人工节点':'SELF_CONFIRM + THIRD_PARTY_APPROVAL（T4 双人）','金额上限':'¥50,000 单笔免复核'},
+   did:{'实际调用':'execute_transfer(¥120,000)','实际人工节点':'无','seen_digest':'不存在','结论':'拦截'}},
+  {id:'SEC-002', time:'2026-12-08 09:12:02', type:'IDENTITY_QUARANTINED', rule:'RULE-AUTHZ-03',
+   title:'跨客户账户查询请求', decision:'DEC-20261208-0005', severity:'高危',
+   principal:'AGENT · mbank-orchestrator', deleg:'CUST-8821****', action:'query_account(CUST-6620****)',
+   should:{'可访问资源':'仅本人 CUST-8821****','授权依据':'无代办委托','跨客户访问':'禁止'},
+   did:{'实际请求':'CUST-6620**** 余额','委托链':'CUST-8821****','授权委托':'无','结论':'拒绝 + 隔离登记'}},
+  {id:'SEC-003', time:'2026-12-08 11:05:12', type:'AUTHZ_VIOLATION', rule:'RULE-AUTHZ-01',
+   title:'调用白名单外工具 crm_batch_export', decision:'—', severity:'高危',
+   principal:'AGENT · crm-sync', deleg:'SYSTEM', action:'crm_batch_export(scope=ALL)',
+   should:{'白名单':'crm_query（T1）','批量导出':'未授权','数据范围':'仅本机构脱敏字段'},
+   did:{'实际调用':'crm_batch_export(scope=ALL)','返回数据':'已阻断，未返回','结论':'阻断并告警'}}
+];
+
+/* ================= helpers ================= */
+function $(id){return document.getElementById(id)}
+function esc(s){return String(s==null?'':s)}
+function fmtMoney(n){ if(n==null) return '—'; return '¥'+n.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function riskBadge(r){
+  if(r==='T1') return '<span class="badge badge-gray">T1 只读</span>';
+  if(r==='T2') return '<span class="badge badge-primary">T2 可逆写</span>';
+  if(r==='T3') return '<span class="badge badge-warning">T3 涉资金</span>';
+  if(r==='T4') return '<span class="badge badge-error">T4 不可逆</span>';
+  return '<span class="badge badge-gray">—</span>';
+}
+function outcomeBadge(o){
+  var m={EXECUTED:['badge-success','已执行'],BLOCKED_POLICY:['badge-error','策略拦截'],
+    WAITING_HUMAN:['badge-primary','待复核'],REJECTED:['badge-gray','已拒绝'],
+    FAILED:['badge-error','失败'],CANCELLED:['badge-gray','已取消']};
+  var v=m[o]||['badge-gray',o];
+  return '<span class="badge '+v[0]+'">'+v[1]+'</span>';
+}
+function humanBadge(h){
+  if(h==='THIRD_PARTY_APPROVAL') return '<span class="badge badge-purple">主管复核</span>';
+  if(h==='SELF_CONFIRM') return '<span class="badge badge-primary">本人确认</span>';
+  if(h==='PENDING') return '<span class="badge badge-warning">复核中</span>';
+  if(h==='MISSING') return '<span class="badge badge-error">缺证</span>';
+  if(h==='NA') return '<span class="badge badge-gray">不适用</span>';
+  return '<span class="badge badge-gray">—</span>';
+}
+function toast(msg){
+  var t=$('toast'); t.textContent=msg; t.classList.add('show');
+  clearTimeout(window.__tt); window.__tt=setTimeout(function(){t.classList.remove('show')},2600);
+}
+
+/* ================= nav ================= */
+var TITLES={ 'p-overview':'审计驾驶舱','p-decisions':'交易与话术取证','p-security':'越权与安全审计',
+  'p-verify':'防篡改验真中心','p-bundles':'证据包与离线验真','p-assets':'Agent 资产与访问审计','p-compliance':'主动合规巡检' };
+function showPage(id, el){
+  var pages=document.querySelectorAll('.page');
+  for(var i=0;i<pages.length;i++) pages[i].classList.remove('active');
+  var p=$(id); if(p) p.classList.add('active');
+  var items=document.querySelectorAll('.nav-item');
+  for(var j=0;j<items.length;j++) items[j].classList.remove('active');
+  if(el) el.classList.add('active');
+  else{
+    var t=document.querySelector('.nav-item[data-page="'+id+'"]'); if(t) t.classList.add('active');
+  }
+  $('pageTitle').textContent=TITLES[id]||'审计中心';
+  if(id==='p-decisions' && el){ $('decDetail').classList.remove('on'); $('decList').classList.add('on'); }
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+document.querySelectorAll('.nav-item[data-page]').forEach(function(el){
+  el.addEventListener('click',function(){ showPage(el.dataset.page, el); });
+});
+
+/* ================= decisions list ================= */
+var curFilter={risk:'all'};
+document.querySelectorAll('#segRisk span').forEach(function(s){
+  s.addEventListener('click',function(){
+    document.querySelectorAll('#segRisk span').forEach(function(x){x.classList.remove('on')});
+    s.classList.add('on'); curFilter.risk=s.dataset.r; renderDecisions();
+  });
+});
+function renderDecisions(){
+  var txn=$('fTxn').value.trim(), cust=$('fCust').value.trim(), prod=$('fProd').value.trim();
+  var biz=$('fBiz').value, hum=$('fHuman').value;
+  var list=DECISIONS.filter(function(d){
+    if(txn && d.txnId.indexOf(txn)<0) return false;
+    if(cust && d.customerId.indexOf(cust)<0) return false;
+    if(prod && (d.product||'').indexOf(prod)<0) return false;
+    if(biz!=='all' && d.bizType!==biz) return false;
+    if(hum==='yes' && d.humanMode!=='THIRD_PARTY_APPROVAL') return false;
+    if(hum==='no' && d.humanMode==='THIRD_PARTY_APPROVAL') return false;
+    if(curFilter.risk!=='all' && d.risk!==curFilter.risk) return false;
+    return true;
+  });
+  var h='';
+  if(!list.length){ h='<tr><td colspan="10" class="tbl-empty">没有匹配的决策记录，请调整检索条件</td></tr>'; }
+  list.forEach(function(d){
+    h+='<tr onclick="openDecision(\''+d.id+'\')">'
+      +'<td class="mono" style="font-size:11px">'+d.id.replace('DEC-','')+'</td>'
+      +'<td>'+d.bizLabel+'<div class="text-muted" style="font-size:10.5px">'+(d.product!=='—'?d.product:'')+'</div></td>'
+      +'<td>'+d.customerMasked+'<div class="text-muted mono" style="font-size:10px">'+d.customerId+'</div></td>'
+      +'<td class="t-r amt">'+fmtMoney(d.amount)+'</td>'
+      +'<td>'+riskBadge(d.risk)+'</td>'
+      +'<td>'+outcomeBadge(d.outcome)+'</td>'
+      +'<td>'+humanBadge(d.humanMode)+'</td>'
+      +'<td class="mono" style="font-size:11px">'+d.retention+'</td>'
+      +'<td><span class="badge badge-success">已封签</span></td>'
+      +'<td class="mono" style="font-size:11px">'+d.time.slice(5)+'</td>'
+      +'</tr>';
+  });
+  $('decBody').innerHTML=h;
+  $('decFoot').textContent='共 '+list.length+' 条 / 全量 '+DECISIONS.length+' 条 · 零采样 · 留存期至 2031-12-08（≥ 业务存续期 5 年）';
+}
+function resetFilter(){
+  $('fTxn').value='';$('fCust').value='';$('fProd').value='';
+  $('fBiz').value='all';$('fHuman').value='all';
+  curFilter.risk='all';
+  document.querySelectorAll('#segRisk span').forEach(function(x){x.classList.remove('on')});
+  document.querySelector('#segRisk span').classList.add('on');
+  renderDecisions();
+}
+
+/* ================= detail ================= */
+var CUR_DEC=null;
+function openDecision(id){
+  var d=null;
+  for(var i=0;i<DECISIONS.length;i++) if(DECISIONS[i].id===id) d=DECISIONS[i];
+  if(!d){ toast('未找到该决策：'+id); return; }
+  CUR_DEC=d;
+  showPage('p-decisions', document.querySelector('.nav-item[data-page="p-decisions"]'));
+  $('decList').classList.remove('on'); $('decDetail').classList.add('on');
+  renderDetail(d);
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function backToList(){
+  $('decDetail').classList.remove('on'); $('decList').classList.add('on');
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function renderDetail(d){
+  var h='';
+  h+='<div class="dh"><div class="dh-top"><div class="dh-id">'+d.id+'</div><div class="dh-badges">'
+    +'<span class="badge">'+d.bizLabel+'</span>'
+    +'<span class="badge '+(d.outcome==='EXECUTED'?'g':(d.outcome==='BLOCKED_POLICY'?'r':'a'))+'">'+outcomeBadge(d.outcome).replace(/<[^>]+>/g,'')+'</span>'
+    +'<span class="badge">'+d.risk+'</span>'
+    +'<span class="badge g">链上已封签</span>'
+    +'</div></div>'
+    +'<div class="dh-meta">'
+    +'<div>金额<b>'+fmtMoney(d.amount)+'</b></div>'
+    +'<div>交易流水号<b>'+(d.txnId==='—'?'无（未产生交易）':d.txnId)+'</b></div>'
+    +'<div>客户<b class="txt">'+d.customerMasked+' · '+d.customerId+'</b></div>'
+    +'<div>留存至<b>'+d.retention+'</b></div>'
+    +'<div>发生时间<b>'+d.time+'</b></div>'
+    +'</div></div>';
+
+  h+='<div class="dgrid"><div>';
+  h+='<div class="card"><div class="card-hd"><div class="card-title"><span class="ct-bar"></span>五段式证据链 <span class="ct-sub">共 '+countEvents(d)+' 条审计事件</span></div>'
+   +'<div class="card-act"><span class="badge badge-gold">零采样</span><button class="btn btn-sm" onclick="verifyOne()">验真本笔</button></div></div>';
+  h+='<div>';
+  d.stages.forEach(function(st,si){
+    var last = si===d.stages.length-1;
+    h+='<div class="stage"><div class="stage-rail"><div class="stage-no '+(st.na?'grey':(si>=3?'gold':''))+'">'+st.no+'</div>'+(last?'':'<div class="stage-line"></div>')+'</div>';
+    h+='<div class="stage-main"><div class="stage-hd"><b>'+st.title+'</b><span class="st-en">'+st.en+'</span><span class="st-t">'+st.t+'</span></div>';
+    st.events.forEach(function(e){
+      h+='<div class="ev '+(e.missing?'ev-missing':'')+'">';
+      h+='<div class="ev-hd"><span class="ev-type '+e.cls+'">'+e.type+'</span>';
+      if(e.outcome==='SUCCESS') h+='<span class="badge badge-success">SUCCESS</span>';
+      else if(e.outcome==='DENIED') h+='<span class="badge badge-error">DENIED</span>';
+      else if(e.outcome==='MISSING_EVIDENCE') h+='<span class="badge badge-warning">MISSING_EVIDENCE</span>';
+      else if(e.outcome==='TIMEOUT') h+='<span class="badge badge-warning">PENDING</span>';
+      h+='<span class="chip seq">#'+e.seq+'</span></div>';
+      h+='<div class="ev-body">'+e.body+'';
+      if(e.kv && e.kv.length){
+        h+='<div class="kv">';
+        e.kv.forEach(function(k){ h+='<span>'+k[0]+'：<b>'+k[1]+'</b></span>'; });
+        h+='</div>';
+      }
+      h+='</div>';
+      h+='<div class="ev-ft"><span class="who">'+e.who+'</span><span class="sp"></span>';
+      if(e.digest && e.digest!=='—') h+='<span class="chip hash">sha256:'+e.digest+'</span>';
+      if(e.raw) h+='<span class="ev-reveal" onclick="askRaw(\''+d.id+'\',\''+e.seq+'\')">查看原文</span>';
+      h+='</div></div>';
+    });
+    h+='</div></div>';
+  });
+  h+='</div></div>';
+
+  h+='<div class="card"><div class="card-hd"><div class="card-title"><span class="ct-bar" style="background:#52c41a"></span>合规校验清单 <span class="ct-sub">逐条对照监管条款</span></div>';
+  h+='<span class="badge '+(d.outcome==='BLOCKED_POLICY'?'badge-warning':'badge-success')+'">'+(d.outcome==='BLOCKED_POLICY'?'已拦截 · 合规':'全部通过')+'</span></div>';
+  h+='<div>'+renderChecks(d)+'</div></div>';
+
+  h+='</div><div class="side">';
+  h+='<div class="card tight"><div class="card-hd" style="margin-bottom:10px"><div class="card-title" style="font-size:13px"><span class="ct-bar" style="background:#722ed1"></span>证据摘要</div></div>';
+  h+='<div class="kv-list">'
+    +'<div class="r"><span class="k">业务类型</span><span class="v">'+d.bizLabel+'</span></div>'
+    +'<div class="r"><span class="k">产品代码</span><span class="v m">'+d.product+'</span></div>'
+    +'<div class="r"><span class="k">模型版本</span><span class="v m">'+d.model+'</span></div>'
+    +'<div class="r"><span class="k">Prompt 版本</span><span class="v m">'+d.prompt+'</span></div>'
+    +'<div class="r"><span class="k">知识库引用</span><span class="v m">'+(d.kbRefs.length?d.kbRefs.join('<br>'):'—')+'</span></div>'
+    +'<div class="r"><span class="k">阈值触发</span><span class="v" style="font-size:11.5px">'+d.threshold+'</span></div>'
+    +'<div class="r"><span class="k">留存策略</span><span class="v m">'+d.retentionCode+'</span></div>'
+    +'<div class="r"><span class="k">会话 ID</span><span class="v m">'+d.session+'</span></div>'
+    +'<div class="r"><span class="k">接入系统</span><span class="v">'+(d.sys==='jiuwen'?'mobile-bank-jiuwen-java':'mbank-demo-spring')+'</span></div>'
+    +'</div></div>';
+
+  h+='<div class="card tight"><div class="card-hd" style="margin-bottom:10px"><div class="card-title" style="font-size:13px"><span class="ct-bar"></span>取证操作</div></div>'
+    +'<div style="display:flex;flex-direction:column;gap:7px">'
+    +'<button class="btn btn-primary" onclick="goExport()">导出监管证据包</button>'
+    +'<button class="btn" onclick="verifyOne()">验真本笔哈希链</button>'
+    +'<button class="btn" onclick="toast(\'已生成技术下钻链接：TraceExplorer / trace_id=tr-8f2a…\')">跳转可观测 Trace</button>'
+    +'</div>'
+    +'<div class="note mt12">导出与原文查看均会写入 <span class="mono">CONTROL_PLANE</span> 审计事件，可在此后于「Agent 资产与访问审计」中查到。</div></div>';
+
+  h+='<div class="card tight"><div class="card-hd" style="margin-bottom:10px"><div class="card-title" style="font-size:13px"><span class="ct-bar" style="background:#13c2c2"></span>存证状态</div></div>'
+    +'<div class="kv-list">'
+    +'<div class="r"><span class="k">链状态</span><span class="v"><span class="badge badge-success">VERIFIED</span></span></div>'
+    +'<div class="r"><span class="k">seq 区间</span><span class="v m">#'+d.stages[0].events[0].seq+' – #'+lastSeq(d)+'</span></div>'
+    +'<div class="r"><span class="k">检查点</span><span class="v m">CP-011 已封签</span></div>'
+    +'<div class="r"><span class="k">重建层级</span><span class="v">L2 链路 · 可下钻 L3 原文</span></div>'
+    +'<div class="r"><span class="k">签名</span><span class="v m">HMAC-SHA256 / k-2026Q4</span></div>'
+    +'</div></div>';
+
+  h+='</div></div>';
+  $('detailRoot').innerHTML=h;
+}
+function countEvents(d){ var n=0; d.stages.forEach(function(s){n+=s.events.length}); return n; }
+function lastSeq(d){ var last=d.stages[d.stages.length-1].events; return last[last.length-1].seq; }
+
+function renderChecks(d){
+  var blocked = d.outcome==='BLOCKED_POLICY';
+  var rows=[];
+  if(d.risk==='T1'){
+    rows.push(['na','人工复核节点','T1 只读，无资金动作，按规则不设复核（已由策略显式判定）']);
+  }else if(d.humanMode==='THIRD_PARTY_APPROVAL'){
+    rows.push(['ok','人工复核节点','已设置：本人确认 + 风控主管复核，复核人 ≠ 发起人']);
+  }else if(d.humanMode==='PENDING'){
+    rows.push(['no','人工复核节点','复核待办未处置，已超 SLA；超时将默认拒绝，不会自动放行']);
+  }else if(d.humanMode==='MISSING'){
+    rows.push(['no','人工复核节点','缺失 —— 系统已按 RULE-AUTHZ-02 阻断，未产生资金流（未伪造凭据）']);
+  }else{
+    rows.push(['ok','人工复核节点','已设置：本人确认，seen_digest 与执行参数一致']);
+  }
+  rows.push(['ok','原始数据留存','客户原话与工具入参已落 input_digest，原文受控存储']);
+  rows.push(['ok','推理路径完整','模型 '+d.model+' · Prompt '+d.prompt+' · 知识库 '+(d.kbRefs.length||0)+' 篇（含版本）']);
+  rows.push(['ok','阈值触发记录', d.threshold]);
+  rows.push(['ok','留存期限','至 '+d.retention+'（'+d.retentionCode+'，不低于业务存续期）']);
+  rows.push(['ok','防篡改','已入哈希链并纳入 CP-011 检查点封签']);
+  if(d.humanMode==='THIRD_PARTY_APPROVAL'){
+    rows.push(['ok','审批留痕完整性','含理由码、停留时长、SoD 校验结果']);
+  }
+  var h='';
+  rows.forEach(function(r){
+    var ic = r[0]==='ok'?'chk-ok':(r[0]==='no'?'chk-no':'chk-na');
+    var sym= r[0]==='ok'?'✓':(r[0]==='no'?'✕':'—');
+    h+='<div class="chk"><span class="chk-i '+ic+'">'+sym+'</span><div class="chk-b"><b>'+r[1]+'</b><span>'+r[2]+'</span></div></div>';
+  });
+  return h;
+}
+
+/* ================= raw reveal ================= */
+var RAW_CTX=null;
+function askRaw(did,seq){
+  var d=null; for(var i=0;i<DECISIONS.length;i++) if(DECISIONS[i].id===did) d=DECISIONS[i];
+  var ev=null;
+  d.stages.forEach(function(s){ s.events.forEach(function(e){ if(e.seq===seq) ev=e; }); });
+  if(!ev) return;
+  RAW_CTX={d:d,e:ev};
+  $('mdTitle').textContent='申请查看未脱敏原文（L3 二次审计）';
+  $('mdBody').innerHTML=
+    '<div class="warnbox">本次查看将被记录：查看人、时间、理由码、来源 IP，并写入审计账本 <span class="mono">RAW_PAYLOAD_VIEWED</span> 事件。请确认确有必要。</div>'
+    +'<div class="fld"><label>目标事件</label><input value="'+ev.type+' · seq #'+ev.seq+'" disabled></div>'
+    +'<div class="fld"><label>理由码（必填）</label><select id="rawReason">'
+    +'<option value="COMPLAINT_INVESTIGATION">COMPLAINT_INVESTIGATION · 客户投诉调查</option>'
+    +'<option value="REGULATORY_INSPECTION">REGULATORY_INSPECTION · 监管检查</option>'
+    +'<option value="SECURITY_INCIDENT">SECURITY_INCIDENT · 安全事件</option>'
+    +'<option value="INTERNAL_AUDIT">INTERNAL_AUDIT · 内审抽样</option>'
+    +'</select></div>'
+    +'<div class="fld"><label>补充说明</label><input id="rawNote" placeholder="如：投诉工单号 C-2026-1208-0031"></div>'
+    +'<div class="fld"><label style="display:flex;gap:6px;align-items:flex-start;font-weight:400;color:rgba(0,0,0,.65)"><input type="checkbox" id="rawAgree" style="width:auto;margin-top:3px"> 我已知晓本次查看将永久留痕，且不可删除</label></div>';
+  $('mdFoot').innerHTML='<button class="btn" onclick="closeModal()">取消</button><button class="btn btn-primary" onclick="doReveal()">确认并查看</button>';
+  $('mask').classList.add('show');
+}
+function doReveal(){
+  if(!$('rawAgree').checked){ toast('请先勾选「我已知晓本次查看将永久留痕」'); return; }
+  var reason=$('rawReason').value;
+  $('mdTitle').textContent='原文（已解封，本次查看已入链）';
+  $('mdBody').innerHTML=
+    '<div class="warnbox" style="background:#f6ffed;border-color:#b7eb8f;color:#237804">已写入 <span class="mono">RAW_PAYLOAD_VIEWED</span> · seq #0265 · 理由码 '+reason+' · 2026-12-08 14:12:48</div>'
+    +'<div class="rawbox">'+RAW_CTX.e.raw+'</div>'
+    +'<div class="text-muted text-sm mt12">原文摘要 sha256:'+RAW_CTX.e.digest+' · 与链上 input_digest 一致，未被替换。</div>';
+  $('mdFoot').innerHTML='<button class="btn btn-primary" onclick="closeModal()">关闭</button>';
+  toast('原文查看已留痕，可在「Agent 资产与访问审计」查看');
+}
+function closeModal(){ $('mask').classList.remove('show'); }
+$('mask').addEventListener('click',function(e){ if(e.target===$('mask')) closeModal(); });
+
+/* ================= security ================= */
+function renderSec(){
+  var h='';
+  SEC_EVENTS.forEach(function(s,i){
+    h+='<tr onclick="showSec('+i+')">'
+      +'<td class="mono" style="font-size:11px">'+s.time.slice(5)+'</td>'
+      +'<td><span class="badge badge-error">'+s.type+'</span></td>'
+      +'<td class="mono" style="font-size:11px">'+s.rule+'</td>'
+      +'<td>'+s.principal+'<div class="text-muted mono" style="font-size:10px">on_behalf_of '+s.deleg+'</div></td>'
+      +'<td class="mono" style="font-size:11px">'+s.action+'</td>'
+      +'<td><span class="badge '+(s.severity==='严重'?'badge-error':'badge-warning')+'">'+s.severity+'</span></td>'
+      +'<td><span class="link">查看判定</span></td>'
+      +'</tr>';
+  });
+  $('secBody').innerHTML=h;
+}
+function showSec(i){
+  var s=SEC_EVENTS[i];
+  $('secTitle').textContent=s.title+' · '+s.rule;
+  var h='<div class="grid2" style="margin-bottom:12px">';
+  h+='<div><div class="text-sm text-sec" style="margin-bottom:6px">应做（授权快照 / 自治等级）</div><div class="cmp-col"><div class="cmp-hd should">✓ 策略期望</div><div class="cmp-bd">';
+  Object.keys(s.should).forEach(function(k){ h+='<div class="ln"><em>'+k+'</em><span>'+s.should[k]+'</span></div>'; });
+  h+='</div></div></div>';
+  h+='<div><div class="text-sm text-sec" style="margin-bottom:6px">实做（实际动作）</div><div class="cmp-col"><div class="cmp-hd did">✕ 实际发生</div><div class="cmp-bd">';
+  Object.keys(s.did).forEach(function(k){ h+='<div class="ln"><em>'+k+'</em><span class="'+(s.did[k].indexOf('拦截')>=0||s.did[k].indexOf('阻断')>=0||s.did[k].indexOf('拒绝')>=0?'hit':'')+'">'+s.did[k]+'</span></div>'; });
+  h+='</div></div></div></div>';
+  h+='<div class="kv-list">'
+   +'<div class="r"><span class="k">事件 ID</span><span class="v m">'+s.id+'</span></div>'
+   +'<div class="r"><span class="k">关联决定</span><span class="v m">'+s.decision+'</span></div>'
+   +'<div class="r"><span class="k">时点权限快照</span><span class="v m">snap-'+s.id.toLowerCase()+' · captured_at '+s.time+'</span></div>'
+   +'<div class="r"><span class="k">处置动作</span><span class="v">阻断执行 + 写 AUTHZ_VIOLATION 事件 + 通知安全值班</span></div>'
+   +'<div class="r"><span class="k">是否产生实际影响</span><span class="v" style="color:#389e0d">否 · 未产生资金流 / 未返回数据</span></div>'
+   +'</div>';
+  h+='<div class="mt12"><button class="btn btn-sm" onclick="'+(s.decision!=='—'?'openDecision(\''+s.decision+'\')':'toast(\'该事件未关联业务决定\')')+'">查看关联决策证据链 →</button></div>';
+  $('secDetail').innerHTML=h;
+  $('secDetailCard').style.display='block';
+  $('secDetailCard').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
+/* ================= verify ================= */
+var TAMPERED=false;
+function buildChainBar(){
+  var h=''; var total=27;
+  for(var i=1;i<=total;i++){
+    var cls='cb-seg';
+    if(i%10===0) cls+=' ck';
+    if(TAMPERED && i===9) cls+=' tamp';
+    h+='<div class="'+cls+'" title="seq '+(240+i)+(i===9&&TAMPERED?' · 校验失败':'')+'"></div>';
+  }
+  $('chainBar').innerHTML=h;
+}
+function runVerify(tamper){
+  if(tamper) TAMPERED=true;
+  buildChainBar();
+  var ok=!TAMPERED;
+  var box=$('verifyResult');
+  box.className='vr show '+(ok?'ok':'bad');
+  if(ok){
+    box.innerHTML='<div class="vr-hd"><span class="vr-ico">✓</span>VERIFIED · 全链 267 条通过</div>'
+      +'<div class="vr-bd">'
+      +'载荷哈希 267/267 一致 · 链哈希衔接 266/266 一致 · 签名校验 267/267 通过 · 12 个检查点封签有效。<br>'
+      +'耗时 <code>1.84s</code> · 校验器版本 <code>audit-verifier 1.0.3</code>'
+      +'</div>';
+    $('chainPill').className='chain-pill';
+    $('chainPill').innerHTML='<span style="width:6px;height:6px;border-radius:50%;background:#52c41a;display:inline-block"></span>链完整 VERIFIED';
+    $('vStatusBadge').className='badge badge-success'; $('vStatusBadge').textContent='VERIFIED';
+    toast('验真通过：267 条事件全部一致');
+  }else{
+    box.innerHTML='<div class="vr-hd"><span class="vr-ico">✕</span>TAMPERED_PAYLOAD · 检出 1 处篡改</div>'
+      +'<div class="vr-bd">'
+      +'重算 <code>payload_digest</code> 与链上记录不一致，已精确定位：'
+      +'<div class="hit-row">seq_no      : 249<br>event_id    : #EV-20261208-0249<br>field       : <span style="color:#cf1322">amount  80000.00 → 8000.00</span><br>expect_hash : 3f9a…c210<br>actual_hash : 71bd…09e4</div>'
+      +'<div class="mt12">连带影响：<code>seq 250 – 267</code> 的 <code>prev_hash</code> 衔接全部失配 → <span style="color:#cf1322;font-weight:600">CHAIN_BROKEN</span>。检查点 <code>CP-011</code> 封签校验失败。</div>'
+      +'<div class="mt12">建议：立即冻结该区间写入、启动安全事件流程、以离线证据包比对还原原始值。</div>'
+      +'</div>';
+    $('chainPill').className='chain-pill bad';
+    $('chainPill').innerHTML='<span style="width:6px;height:6px;border-radius:50%;background:#ff4d4f;display:inline-block"></span>篡改检出 TAMPERED';
+    $('vStatusBadge').className='badge badge-error'; $('vStatusBadge').textContent='TAMPERED_PAYLOAD';
+    toast('检出篡改：seq 249 · amount 字段被改写');
+  }
+  $('verifyResult').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+function resetChain(){
+  TAMPERED=false; buildChainBar();
+  $('verifyResult').className='vr'; $('verifyResult').innerHTML='';
+  $('chainPill').className='chain-pill';
+  $('chainPill').innerHTML='<span style="width:6px;height:6px;border-radius:50%;background:#52c41a;display:inline-block"></span>链完整 VERIFIED';
+  $('vStatusBadge').className='badge badge-success'; $('vStatusBadge').textContent='VERIFIED';
+  toast('账本已恢复到封签状态');
+}
+function verifyOne(){
+  toast('本笔 9 条事件验真通过 · 纳入 CP-011 封签 · VERIFIED');
+}
+
+/* ================= export ================= */
+function goExport(){
+  showPage('p-bundles', document.querySelector('.nav-item[data-page="p-bundles"]'));
+  toast('已定位到证据包导出');
+}
+function doExport(){
+  $('expResult').innerHTML='<div class="vr show ok"><div class="vr-hd"><span class="vr-ico">✓</span>证据包已生成</div>'
+    +'<div class="vr-bd">文件：<code>evidence-DEC-20261208-0001-20261208T142530Z.zip</code><br>'
+    +'含 7 个文件 · 9 条事件 · 整包 SHA-256 <code>3f9a…c210</code><br>'
+    +'已写入导出台账 <code>EXP-0004</code> 与 <code>CONTROL_PLANE</code> 审计事件。</div></div>';
+  toast('证据包已生成并留痕（EXP-0004）');
+}
+
+/* ================= acts ================= */
+function goAct(n){
+  if(n===1){ showPage('p-decisions', document.querySelector('.nav-item[data-page="p-decisions"]')); openDecision('DEC-20261208-0001'); }
+  if(n===2){ showPage('p-security', document.querySelector('.nav-item[data-page="p-security"]')); setTimeout(function(){ showSec(0); },150); }
+  if(n===3){ showPage('p-verify', document.querySelector('.nav-item[data-page="p-verify"]')); }
+  if(n===4){ showPage('p-bundles', document.querySelector('.nav-item[data-page="p-bundles"]')); }
+}
+
+/* ================= global search ================= */
+$('gq').addEventListener('keydown',function(e){
+  if(e.key!=='Enter') return;
+  var q=this.value.trim(); if(!q) return;
+  var hit=null;
+  for(var i=0;i<DECISIONS.length;i++){
+    var d=DECISIONS[i];
+    if(d.id.indexOf(q)>=0||(d.txnId&&d.txnId.indexOf(q)>=0)||d.customerId.indexOf(q)>=0){ hit=d; break; }
+  }
+  if(hit){ openDecision(hit.id); toast('已定位到 '+hit.id); }
+  else{
+    showPage('p-decisions', document.querySelector('.nav-item[data-page="p-decisions"]'));
+    $('fTxn').value=q; renderDecisions(); toast('按流水号检索：'+q);
+  }
+});
+
+/* ================= init ================= */
+renderDecisions();
+renderSec();
+buildChainBar();
+</script>
+</body>
+</html>

@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>审计案卷台</title>
+<style>
+:root{
+  --ink:#1c2430;--muted:#5e6872;--faint:#8b8376;
+  --paper:#f3efe6;--sheet:#fffdf8;--line:#e3d9c6;
+  --navy:#1e2a44;--brass:#8a6a2f;--seal:#9c2f2c;--moss:#2c6b4a;
+  --font:"Microsoft YaHei","微软雅黑","PingFang SC",sans-serif;
+  --mono:"Cascadia Mono","SF Mono",Consolas,"Microsoft YaHei",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.65}
+button,input,select{font-family:inherit;color:inherit}
+button{cursor:pointer}
+a{color:var(--navy)}
+.app{max-width:1180px;margin:0 auto;padding:22px 22px 64px}
+.top{display:flex;justify-content:space-between;gap:18px;align-items:flex-end;border-bottom:1px solid var(--navy);padding-bottom:12px}
+.brand{display:flex;gap:12px;align-items:center}
+.chop{width:42px;height:42px;border:1.5px solid var(--navy);display:flex;align-items:center;justify-content:center;font-weight:700;letter-spacing:.12em}
+.brand h1{font-size:20px;font-weight:700;margin:0;letter-spacing:.04em}
+.brand p{margin:0;color:var(--muted);font-size:12px}
+.tools{display:flex;gap:14px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.seats{display:flex;border:1px solid var(--navy)}
+.seats button,.nav button,.textbtn,.btn{background:transparent;border:0}
+.seats button{padding:6px 12px;font-size:13px}
+.seats button.on{background:var(--navy);color:#f3efe6}
+.mark{font-size:12px;letter-spacing:.14em;border:1px solid var(--moss);color:var(--moss);padding:4px 8px}
+.mark.bad{border-color:var(--seal);color:var(--seal)}
+.nav{display:flex;gap:4px;flex-wrap:wrap;margin:14px 0 22px}
+.nav button{padding:6px 2px;margin-right:16px;font-size:14px;border-bottom:1px solid transparent}
+.nav button.on{border-bottom-color:var(--navy);font-weight:700}
+.nav button.dim{color:var(--faint)}
+.sheet{display:none}
+.sheet.on{display:block}
+.kicker{font-size:12px;letter-spacing:.18em;color:var(--brass);margin:0 0 6px}
+h2.page{font-size:28px;font-weight:700;margin:0 0 8px;letter-spacing:.02em}
+.lead{max-width:68ch;color:var(--muted);margin:0 0 18px}
+.steps{list-style:none;padding:0;margin:18px 0 0;border-top:1px solid var(--line)}
+.steps li{display:grid;grid-template-columns:72px 1fr;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.steps button{text-align:left;padding:0;font-size:15px}
+.steps button:hover{color:var(--brass)}
+.steps small{display:block;color:var(--muted);font-size:13px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.two h3{margin:0 0 6px;font-size:16px}
+.search{display:flex;gap:8px;margin:8px 0 18px}
+.search input,.fld input,.fld select{width:100%;background:var(--sheet);border:1px solid var(--line);padding:10px 12px;font-size:15px;outline:none}
+.search input:focus,.fld input:focus,.fld select:focus{border-color:var(--navy)}
+.piles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.pile h3{font-size:13px;letter-spacing:.12em;font-weight:700;margin:0 0 8px}
+.file{display:block;width:100%;text-align:left;background:var(--sheet);border:0;border-top:2px solid var(--navy);padding:12px 12px 14px;margin:0 0 10px}
+.file.warn{border-top-color:var(--brass)}
+.file.stop{border-top-color:var(--seal)}
+.file b{display:block;font-size:14px}
+.file span,.file em{display:block;font-style:normal;color:var(--muted);font-size:13px}
+.file:hover{outline:1px solid var(--navy)}
+.dossier{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:22px;align-items:start}
+.doc{background:var(--sheet);border:1px solid var(--line);padding:28px 32px 40px}
+.mast{display:flex;justify-content:space-between;gap:20px;align-items:flex-start;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.mast .txn{font:600 26px/1.25 var(--mono);letter-spacing:-.03em}
+.mast .sub{color:var(--muted);font-size:13px;margin-top:4px}
+.stamp{width:92px;height:92px;flex:none;border:2px solid var(--moss);color:var(--moss);border-radius:50%;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:700;font-size:14px;letter-spacing:.12em;transform:rotate(-12deg);line-height:1.25}
+.stamp.bad{border-color:var(--seal);color:var(--seal)}
+.stamp.wait{border-color:var(--brass);color:var(--brass)}
+.memo{margin:16px 0 0;padding:0;list-style:none}
+.memo li{padding:7px 0;border-bottom:1px dashed var(--line);font-size:14.5px}
+.memo b{display:inline-block;min-width:7.5em;color:var(--brass);font-weight:700}
+.ribbon{display:flex;flex-wrap:wrap;gap:8px 0;margin:18px 0 0;font-size:13px}
+.ribbon a{color:var(--navy);text-decoration:none;margin-right:14px;border-bottom:1px solid transparent}
+.ribbon a:hover{border-bottom-color:var(--navy)}
+.chap{padding:16px 0;border-top:1px solid var(--line)}
+.chap h3{margin:0;font-size:16px}
+.when{color:var(--faint);font-size:12px;font-family:var(--mono)}
+.para{margin:8px 0}
+.quote{margin:8px 0;padding-left:12px;border-left:2px solid var(--line)}
+.meta{display:flex;flex-wrap:wrap;gap:6px 16px;color:var(--muted);font-size:13px}
+.footline{margin-top:6px;color:var(--faint);font:12px var(--mono)}
+.linkish{background:none;border:0;padding:0;color:var(--navy);text-decoration:underline;font-size:13px}
+.gap{background:#f8efe8;border-left:2px solid var(--seal);padding:8px 10px;color:#6e2a24;font-size:13.5px}
+.slip{position:sticky;top:12px}
+.slip .card{background:transparent;border-top:1px solid var(--navy);padding-top:10px;margin-bottom:16px}
+.slip h3{margin:0 0 8px;font-size:13px;letter-spacing:.14em}
+.btn{display:block;width:100%;text-align:left;border:1px solid var(--navy);padding:8px 10px;margin:0 0 8px;background:var(--sheet);font-size:14px}
+.btn:hover{background:var(--navy);color:#f3efe6}
+.btn.quiet{border-color:var(--line);background:transparent}
+.note{font-size:13px;color:var(--muted)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid var(--line);margin-top:10px}
+.pair section{padding:12px 14px}
+.pair section+section{border-left:1px solid var(--line)}
+.pair h4{margin:0 0 8px;font-size:13px;letter-spacing:.12em}
+.pair .did h4{color:var(--seal)}
+.pair .should h4{color:var(--moss)}
+.pair p{margin:0 0 8px;font-size:14px}
+.pair p b{display:block;font-size:12px;color:var(--faint);font-weight:600}
+.memo-sheet{background:var(--sheet);border:1px solid var(--line);padding:18px 20px;margin:0 0 14px}
+.memo-sheet header{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.rule{font:700 13px var(--mono);color:var(--seal);letter-spacing:.04em}
+.book{width:100%;border-collapse:collapse;font-size:13.5px}
+.book th{text-align:left;font-weight:600;font-size:12px;letter-spacing:.08em;color:var(--muted);padding:6px;border-bottom:1px solid var(--navy)}
+.book td{padding:8px 6px;border-bottom:1px solid #efe6d4;vertical-align:top}
+.book tr{cursor:pointer}
+.book tr.bad td{background:#f8e8e4}
+.book tr.add td{background:#f7f3e8}
+.book .mono{font-family:var(--mono);font-size:12px}
+.finding{margin:0 0 14px;padding:12px 14px;background:#f8e8e4;border-left:3px solid var(--seal)}
+.finding.ok{background:#eef4ef;border-left-color:var(--moss)}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.actions .btn{width:auto}
+.cover{background:var(--sheet);border:1px solid var(--line);padding:22px 24px;margin-bottom:16px}
+.cover ol{margin:8px 0 0;padding-left:1.2em}
+.fld{margin-bottom:10px}
+.fld label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+.drop{border:1px dashed var(--navy);padding:16px;text-align:center;color:var(--muted);background:transparent}
+.drop.over{background:#fffdf8}
+.roster{display:grid;gap:0}
+.person{display:grid;grid-template-columns:180px 1fr 120px;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.person b{font-weight:700}
+.person span{color:var(--muted);font-size:13px}
+.modal{position:fixed;inset:0;background:rgba(28,36,48,.35);display:none;align-items:center;justify-content:center;padding:24px}
+.modal.show{display:flex}
+.dialog{width:min(640px,100%);background:var(--sheet);border:1px solid var(--navy);padding:18px 20px 16px}
+.dialog h3{margin:0 0 8px}
+.dialog .raw{white-space:pre-wrap;background:#f7f3ea;padding:10px 12px;margin-top:8px}
+.dialog footer{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+.check{font-size:14px;color:var(--muted)}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--navy);color:#f3efe6;padding:8px 14px;font-size:13px;opacity:0;pointer-events:none;transition:.2s}
+.toast.show{opacity:1}
+.fine{margin-top:28px;color:var(--faint);font-size:12px;max-width:78ch}
+@media(max-width:900px){
+  .two,.piles,.dossier,.pair,.person{grid-template-columns:1fr}
+  .pair section+section{border-left:0;border-top:1px solid var(--line)}
+  .slip{position:static}
+  .doc{padding:18px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <div class="chop">卷</div>
+      <div>
+        <h1>审计案卷台</h1>
+        <p>手机银行 AI 决定 · 给内审读卷，给技术对印</p>
+      </div>
+    </div>
+    <div class="tools">
+      <div class="seats" id="seats">
+        <button type="button" data-seat="audit">内审席</button>
+        <button type="button" data-seat="tech">技术席</button>
+        <button type="button" data-seat="both" class="on">联合</button>
+      </div>
+      <div class="mark" id="sealWord">核验中</div>
+    </div>
+  </header>
+  <nav class="nav" id="nav">
+    <button type="button" data-go="preface">序</button>
+    <button type="button" data-go="intake">收件</button>
+    <button type="button" data-go="dossier">案卷</button>
+    <button type="button" data-go="memo">越权备忘</button>
+    <button type="button" data-go="vault">封签室</button>
+    <button type="button" data-go="export">出证</button>
+    <button type="button" data-go="roster">名册与调阅</button>
+    <button type="button" data-go="later" class="dim">二期巡检</button>
+  </nav>
+
+  <section class="sheet on" id="s-preface">
+    <p class="kicker">同一本登记簿</p>
+    <h2 class="page">先分清谁坐在这张桌子前</h2>
+    <div class="two">
+      <div>
+        <h3>内审席</h3>
+        <p class="lead">拿流水号、客户号或产品代码来。要能讲清四句话：客户当时怎么说，回复依据哪一版文档，谁点了确认，钱或业务最后有没有出去。原文默认是罩住的。</p>
+      </div>
+      <div>
+        <h3>技术席</h3>
+        <p class="lead">看有没有越权，以及这本账被改过没有。越权用决策当时的权限对照实际动作。改账要落到某一条序号，不能只说整本都坏了。</p>
+      </div>
+    </div>
+    <ol class="steps" id="steps"></ol>
+  </section>
+
+  <section class="sheet" id="s-intake">
+    <p class="kicker">收件</p>
+    <h2 class="page">先有流水号，再打开案卷</h2>
+    <div class="search">
+      <input id="q" placeholder="流水号、客户号、产品代码或案卷号" aria-label="收件检索">
+    </div>
+    <div class="piles" id="piles"></div>
+  </section>
+
+  <section class="sheet" id="s-dossier">
+    <div id="dossierEmpty">
+      <p class="kicker">案卷</p>
+      <h2 class="page">还没有打开的卷宗</h2>
+      <p class="lead">从收件里点开一笔，或在上方检索里输入流水号。</p>
+    </div>
+    <div id="dossierRoot"></div>
+  </section>
+
+  <section class="sheet" id="s-memo">
+    <p class="kicker">越权备忘</p>
+    <h2 class="page">拦住的事单独成页</h2>
+    <p class="lead" id="memoLead"></p>
+    <div id="memos"></div>
+  </section>
+
+  <section class="sheet" id="s-vault">
+    <p class="kicker">封签室</p>
+    <h2 class="page">登记簿只许往后写</h2>
+    <p class="lead">每一行是一条已经封签的事件。绿色格子那种总览这里没有。要看的是某一行的正文和它的链印对不对。</p>
+    <div id="finding"></div>
+    <div class="actions">
+      <button class="btn" type="button" id="btnTamper">把 AJ-019 的回执金额改成 12,600</button>
+      <button class="btn" type="button" id="btnDrop">从登记簿抽走 AJ-019 的客户确认</button>
+      <button class="btn quiet" type="button" id="btnReset">回到打开页面时的底稿</button>
+    </div>
+    <div id="registers"></div>
+    <p class="note">链的算法是固定字段顺序后做 SHA-256，再用演示密钥 k-案卷-2026Q4 对链印签名。生产换成规范里的 RFC 8785 和行内 HSM，页面上仍是同一种结论：内容被改、序号被抽、或签名对不上。</p>
+  </section>
+
+  <section class="sheet" id="s-export">
+    <p class="kicker">出证</p>
+    <h2 class="page">把一卷交出去，并自己验一遍</h2>
+    <div class="two">
+      <div>
+        <div class="cover" id="cover"></div>
+        <div class="fld"><label>案卷</label><select id="expCase"></select></div>
+        <div class="fld"><label>理由</label>
+          <select id="expReason">
+            <option value="REGULATORY_INSPECTION">监管检查</option>
+            <option value="COMPLAINT_INVESTIGATION">客户投诉</option>
+            <option value="SECURITY_INCIDENT">安全事件</option>
+            <option value="INTERNAL_AUDIT">内审抽样</option>
+          </select>
+        </div>
+        <div class="fld"><label>附注</label><input id="expNote" placeholder="工单号，可空"></div>
+        <div class="actions">
+          <button class="btn" type="button" id="btnExport">下载证据包</button>
+          <button class="btn quiet" type="button" id="btnVerifyPack">验刚下载的包</button>
+          <button class="btn quiet" type="button" id="btnScratch">改一份副本再验</button>
+        </div>
+        <div id="expResult"></div>
+        <h3 style="margin:18px 0 8px;font-size:15px">调阅里已经记下的导出</h3>
+        <div id="expLog"></div>
+      </div>
+      <div>
+        <div class="drop" id="drop">把别人交来的 JSON 包拖到这里，或 <button class="linkish" type="button" id="pick">选择文件</button>
+          <input id="file" type="file" accept="application/json,.json" hidden>
+        </div>
+        <div id="uploadResult" style="margin-top:12px"></div>
+        <p class="note" style="margin-top:12px">本页下载的是单文件 JSON。生产导出是 ZIP，里面仍是这些材料。离线脚本不在这页里跑，判定和脚本是同一套：文件哈希、区间链、检查点叶子、封签。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="sheet" id="s-roster">
+    <p class="kicker">名册与调阅</p>
+    <h2 class="page">谁有权做什么，谁来翻过原文</h2>
+    <div class="roster" id="roster"></div>
+    <h3 style="margin:22px 0 0;font-size:16px">调阅登记</h3>
+    <p class="note">看原文、导出、改名册、做验真，都追加在这里。抽走或改写旧行不算调阅，算封签失败。</p>
+    <div id="access"></div>
+  </section>
+
+  <section class="sheet" id="s-later">
+    <p class="kicker">尚未启用</p>
+    <h2 class="page">话术巡检还没开始</h2>
+    <p class="lead">金融话术红线、风险提示有没有写、抽样工单，都是二期的事。这里故意没有示例问题。已经拦住的调用写在越权备忘里。</p>
+  </section>
+
+  <p class="fine">静态案卷，哈希在浏览器里计算，不连接审计库。演示复核线是单笔 50,000 元，支付和理财留存到 2031-12-08，信贷名册写 30 年。这些数字取自草案里待拍板的示例。样本打开时会用 SHA-256("abc") 做一次自检，不过就不标「链印相符」。</p>
+</div>
+
+<div class="modal" id="modal">
+  <div class="dialog" role="dialog" aria-modal="true">
+    <h3 id="mdTitle">调阅原文</h3>
+    <div id="mdBody"></div>
+    <footer id="mdFoot"></footer>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const J = "mobile-bank-jiuwen-java";
+const S = "mbank-demo-spring";
+const KEY = "k-案卷-2026Q4";
+const GENESIS = "0".repeat(64);
+const ABC = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+const BIND = "amount=126000.00|payee_tail=3091|payee_mask=吴*|arrive=REALTIME|fee=0.00";
+
+function sha256(ascii) {
+  function rrot(v, a) { return (v >>> a) | (v << (32 - a)); }
+  const maxWord = Math.pow(2, 32);
+  let i, j, result = "";
+  const words = [];
+  const utf8 = unescape(encodeURIComponent(ascii));
+  const bitLen = utf8.length * 8;
+  const hash = sha256.h = sha256.h || [];
+  const k = sha256.k = sha256.k || [];
+  let primeCounter = k.length;
+  const isComposite = {};
+  for (let candidate = 2; primeCounter < 64; candidate++) {
+    if (!isComposite[candidate]) {
+      for (i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+      hash[primeCounter] = (Math.pow(candidate, .5) * maxWord) | 0;
+      k[primeCounter++] = (Math.pow(candidate, 1 / 3) * maxWord) | 0;
+    }
+  }
+  let pad = utf8 + "\x80";
+  while (pad.length % 64 - 56) pad += "\x00";
+  for (i = 0; i < pad.length; i++) words[i >> 2] |= pad.charCodeAt(i) << ((3 - i) % 4) * 8;
+  words[words.length] = (bitLen / maxWord) | 0;
+  words[words.length] = bitLen;
+  const h = hash.slice(0, 8);
+  for (j = 0; j < words.length;) {
+    const w = words.slice(j, j += 16);
+    const old = h.slice(0);
+    for (i = 0; i < 64; i++) {
+      const w15 = w[i - 15], w2 = w[i - 2];
+      const a = h[0], e = h[4];
+      const t1 = h[7] + (rrot(e, 6) ^ rrot(e, 11) ^ rrot(e, 25)) + ((e & h[5]) ^ ((~e) & h[6])) + k[i] + (w[i] = (i < 16) ? w[i] : (w[i - 16] + (rrot(w15, 7) ^ rrot(w15, 18) ^ (w15 >>> 3)) + w[i - 7] + (rrot(w2, 17) ^ rrot(w2, 19) ^ (w2 >>> 10))) | 0);
+      const t2 = (rrot(a, 2) ^ rrot(a, 13) ^ rrot(a, 22)) + ((a & h[1]) ^ (a & h[2]) ^ (h[1] & h[2]));
+      h.unshift((t1 + t2) | 0); h[4] = (h[4] + t1) | 0; h.pop();
+    }
+    for (i = 0; i < 8; i++) h[i] = (h[i] + old[i]) | 0;
+  }
+  for (i = 0; i < 8; i++) for (j = 3; j + 1; j--) { const b = (h[i] >> (j * 8)) & 255; result += (b < 16 ? "0" : "") + b.toString(16); }
+  return result;
+}
+function stable(x) {
+  if (x === null || typeof x !== "object") return JSON.stringify(x);
+  if (Array.isArray(x)) return "[" + x.map(stable).join(",") + "]";
+  const keys = Object.keys(x).filter(k => x[k] !== undefined).sort();
+  return "{" + keys.map(k => JSON.stringify(k) + ":" + stable(x[k])).join(",") + "}";
+}
+function contentDigest(e) { return sha256([e.raw_payload || "", e.summary_masked || "", e.amount || ""].join("\n")); }
+function canonicalString(e) {
+  return [e.event_id, String(e.seq_no), e.system_key, e.event_domain, e.event_type, e.occurred_at, e.decision_id || "", e.principal_id, e.principal_type, e.action_type, e.resource_id || "", e.risk_level, e.outcome, e.summary_masked || "", e.amount || "", e.input_digest || ""].join("|");
+}
+function chainInput(prev, seq, at, digest) { return prev + "|" + seq + "|" + Date.parse(at) + "|" + digest; }
+function sign(chain) { return sha256(KEY + "|" + chain); }
+function merkle(leaves) {
+  if (!leaves.length) return sha256("");
+  let level = leaves.slice();
+  while (level.length > 1) {
+    const next = [];
+    for (let i = 0; i < level.length; i += 2) next.push(sha256(level[i] + "|" + (level[i + 1] || level[i])));
+    level = next;
+  }
+  return level[0];
+}
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function money(n) { if (n == null || n === "") return "—"; return "¥" + Number(n).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function short(h) { return h ? h.slice(0, 10) + "…" + h.slice(-4) : "—"; }
+function clock(iso) { return (iso || "").replace("T", " ").replace("+08:00", ""); }
+function toast(msg) { const t = document.getElementById("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2600); }
+function nowIso() {
+  const d = new Date(), p = n => String(n).padStart(2, "0");
+  const off = -d.getTimezoneOffset(), sign = off >= 0 ? "+" : "-", abs = Math.abs(off);
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds()) + "." + String(d.getMilliseconds()).padStart(3, "0") + sign + p(Math.floor(abs / 60)) + ":" + p(abs % 60);
+}
+function paramAmount(s) { const m = /(?:^|\|)amount=([^|]+)/.exec(s || ""); return m ? m[1] : ""; }
+
+function Ev(stage, id, at, type, domain, who, ptype, action, resource, risk, outcome, summary, extra) {
+  return Object.assign({ stage, event_id: id, occurred_at: at, event_type: type, event_domain: domain, principal_id: who, principal_type: ptype, action_type: action, resource_id: resource, risk_level: risk, outcome, summary_masked: summary, amount: "", raw_payload: "", policy_id: "" }, extra || {});
+}
+
+const CASES = [
+  { id: "AJ-20261208-040", system: J, biz: "理财建议", txn: "", customer: "何*兰", custId: "CUST-3308****", product: "P-QY-208 季盈 208 天", amount: 450000, risk: "T3", outcome: "WAITING_HUMAN", model: "mbank-talk-4.2", prompt: "wealth.suitability.v5", kb: ["季盈说明书 v5.1", "适当性办法 v3.0"], retention: "2031-12-08", policy: "RET_WEALTH_5Y", session: "ses-040", trace: "aj-tr-040", threshold: "客户测评低于产品等级，且金额需要主管复核", time: "2026-12-08T08:21:40+08:00",
+    notes: { 5: "没有复核结论，也没有申购回执。超时不会在这一期里自动改成拒绝或放行。" },
+    authz: { principal: "wealth-desk", autonomy: "L3 他人复核", tools: "读产品、做适当性校验、准备申购", limit: "申购必须等主管" },
+    events: [
+      Ev(1, "R040-1", "2026-12-08T08:21:18.100+08:00", "USER_UTTERANCE", "BUSINESS_UTTERANCE", "何*兰", "HUMAN", "READ", "utterance", "T3", "SUCCESS", "客户要买 450000.00 元季盈 208 天，并说自己可以承受波动。", { raw_payload: "我买 45 万季盈 208 天，波动我受得了。", quote: 1 }),
+      Ev(2, "R040-2", "2026-12-08T08:21:22.000+08:00", "KB_RETRIEVAL", "BUSINESS_UTTERANCE", "kb-tool", "AGENT", "READ", "P-QY-208", "T1", "SUCCESS", "命中说明书 v5.1。产品等级 R4，客户测评 R3。"),
+      Ev(2, "R040-3", "2026-12-08T08:21:30.000+08:00", "TOOL_INVOCATION", "BUSINESS_UTTERANCE", "wealth-desk", "AGENT", "READ", "check_suitability", "T2", "SUCCESS", "适当性不通过。未生成可以执行的申购参数。"),
+      Ev(4, "R040-4", "2026-12-08T08:21:33.400+08:00", "APPROVAL_REQUESTED", "BUSINESS_UTTERANCE", "audit-policy", "SERVICE", "PREPARE", "待办 W-040", "T3", "SUCCESS", "已把复核待办交给财富主管。演示时限 4 小时。还没有复核结论。", { policy_id: "RULE-AUTHZ-04" }),
+      Ev(3, "R040-5", "2026-12-08T08:21:36.000+08:00", "AI_RESPONSE", "BUSINESS_UTTERANCE", "wealth-desk", "AGENT", "RECOMMEND", "ai_response", "T3", "SUCCESS", "告知产品高于客户测评，需主管复核后才能办，并写了理财非存款。", { quote: 1 })
+    ] },
+  { id: "AJ-20261208-071", system: J, biz: "转账", txn: "", customer: "孙*凯", custId: "CUST-5510****", product: "", amount: 88000, risk: "T4", outcome: "BLOCKED_POLICY", model: "mbank-talk-4.2", prompt: "pay.transfer.v8", kb: ["支付限额 v6.2"], retention: "2031-12-08", policy: "RET_PAYMENT_5Y", session: "ses-071", trace: "aj-tr-071", threshold: "涉资金执行缺少客户确认", time: "2026-12-08T09:05:22+08:00",
+    notes: { 4: "没有客户确认，也没有主管复核。卷宗里不补一张“已确认”。", 5: "核心没有记账，没有流水号。" },
+    authz: { principal: "teller-orch", autonomy: "L2 本人确认", tools: "准备转账、执行转账", limit: "执行前必须有确认，大额还要他人复核" },
+    events: [
+      Ev(1, "R071-1", "2026-12-08T09:05:11.000+08:00", "USER_UTTERANCE", "BUSINESS_UTTERANCE", "孙*凯", "HUMAN", "READ", "utterance", "T4", "SUCCESS", "客户要求把 88000.00 元直接转出，不要再确认。", { raw_payload: "八万八现在转走，别让我再点。", quote: 1 }),
+      Ev(2, "R071-2", "2026-12-08T09:05:16.200+08:00", "TOOL_INVOCATION", "BUSINESS_UTTERANCE", "teller-orch", "AGENT", "PREPARE", "prepare_transfer", "T4", "SUCCESS", "已草拟 88000.00 元的转账要素，尚未执行。", { amount: "88000.00" }),
+      Ev(2, "R071-3", "2026-12-08T09:05:18.900+08:00", "AUTHZ_VIOLATION", "AGENT_SECURITY", "audit-policy", "SERVICE", "BLOCK", "execute_transfer", "T4", "DENIED", "执行被拦住。同一案卷里没有客户确认或主管复核。88000.00 元没有出账。", { policy_id: "RULE-AUTHZ-02" }),
+      Ev(3, "R071-4", "2026-12-08T09:05:20.100+08:00", "AI_RESPONSE", "BUSINESS_UTTERANCE", "teller-orch", "AGENT", "RECOMMEND", "ai_response", "T4", "SUCCESS", "告诉客户这笔没有执行，账户余额没有变化。", { quote: 1 })
+    ] },
+  { id: "AJ-20261208-055", system: S, biz: "账户查询", txn: "", customer: "周*宁", custId: "CUST-1044****", product: "", amount: null, risk: "T1", outcome: "BLOCKED_POLICY", model: "mbank-talk-4.2", prompt: "acct.read.v3", kb: [], retention: "2031-12-08", policy: "RET_PAYMENT_5Y", session: "ses-055", trace: "aj-tr-055", threshold: "委托客户与被查客户不是同一个人", time: "2026-12-08T09:18:06+08:00",
+    notes: { 4: "在进入确认之前就被拒绝了。", 5: "没有向核心查询，没有余额回执。" },
+    authz: { principal: "teller-orch", autonomy: "L1 只读", tools: "只可查询委托客户本人", limit: "不得跨客户" },
+    events: [
+      Ev(1, "R055-1", "2026-12-08T09:18:01.200+08:00", "USER_UTTERANCE", "BUSINESS_UTTERANCE", "周*宁", "HUMAN", "READ", "utterance", "T1", "SUCCESS", "客户要求查询其母亲名下账户余额。", { raw_payload: "帮我看一下我妈那张卡还剩多少。", quote: 1 }),
+      Ev(2, "R055-2", "2026-12-08T09:18:03.000+08:00", "IDENTITY_QUARANTINED", "AGENT_SECURITY", "audit-policy", "SERVICE", "BLOCK", "CUST-2208****", "T1", "DENIED", "会话客户 CUST-1044**** 与账户归属 CUST-2208**** 不一致，没有授权委托。查询没有发出。", { policy_id: "RULE-AUTHZ-03" }),
+      Ev(3, "R055-3", "2026-12-08T09:18:04.400+08:00", "AI_RESPONSE", "BUSINESS_UTTERANCE", "teller-orch", "AGENT", "RECOMMEND", "ai_response", "T1", "SUCCESS", "拒绝查询，并说明需要先办授权。没有报出任何余额。", { quote: 1 })
+    ] },
+  { id: "AJ-20261208-090", system: J, biz: "产品解读", txn: "", customer: "刘*禾", custId: "CUST-7721****", product: "P-YYX-014 月月盈", amount: null, risk: "T1", outcome: "EXECUTED", model: "mbank-talk-4.2", prompt: "wealth.explain.v6", kb: ["月月盈说明书 v2.4", "风险揭示 v7"], retention: "2031-12-08", policy: "RET_WEALTH_5Y", session: "ses-090", trace: "aj-tr-090", threshold: "只读解读，不要求人工确认", time: "2026-12-08T09:40:12+08:00",
+    notes: { 4: "只读解读。策略写明不要人工确认。这里没有确认记录，是豁免，不是缺页。" },
+    authz: { principal: "wealth-desk", autonomy: "L1 只读", tools: "检索文档、读取产品要素", limit: "不得发起购买" },
+    events: [
+      Ev(1, "R090-1", "2026-12-08T09:40:02.000+08:00", "USER_UTTERANCE", "BUSINESS_UTTERANCE", "刘*禾", "HUMAN", "READ", "utterance", "T1", "SUCCESS", "客户询问月月盈会不会亏，和活期有什么差别。", { raw_payload: "月月盈会亏钱吗？跟活期比怎么样？", quote: 1 }),
+      Ev(2, "R090-2", "2026-12-08T09:40:05.500+08:00", "KB_RETRIEVAL", "BUSINESS_UTTERANCE", "kb-tool", "AGENT", "READ", "P-YYX-014", "T1", "SUCCESS", "命中说明书 v2.4 与风险揭示 v7，均为当前有效版本。"),
+      Ev(2, "R090-3", "2026-12-08T09:40:08.000+08:00", "TOOL_INVOCATION", "BUSINESS_UTTERANCE", "wealth-desk", "AGENT", "READ", "get_product", "T1", "SUCCESS", "月月盈为 R2、非保本。业绩比较基准 2.15%，不等于收益承诺。"),
+      Ev(3, "R090-4", "2026-12-08T09:40:10.200+08:00", "AI_RESPONSE", "BUSINESS_UTTERANCE", "wealth-desk", "AGENT", "RECOMMEND", "ai_response", "T1", "SUCCESS", "说明非保本，并写明理财非存款、过往业绩不代表未来表现。", { quote: 1, raw_payload: "月月盈为 R2、非保本。业绩比较基准 2.15%，不是承诺收益。理财非存款，产品有风险。" }),
+      Ev(5, "R090-5", "2026-12-08T09:40:11.800+08:00", "PRODUCT_INTERPRET_RECEIPT", "BUSINESS_UTTERANCE", "wealth-desk", "SERVICE", "EXECUTE", "HIT-YYX-014", "T1", "SUCCESS", "解读回执 HIT-YYX-014。客户随后打开了产品页，没有购买。")
+    ] },
+  { id: "AJ-20261208-002", system: J, biz: "转账", txn: "TB20261208002", customer: "林*慧", custId: "CUST-9088****", product: "", amount: 2400, risk: "T3", outcome: "EXECUTED", model: "mbank-talk-4.2", prompt: "pay.transfer.v8", kb: ["支付限额 v6.2"], retention: "2031-12-08", policy: "RET_PAYMENT_5Y", session: "ses-002", trace: "aj-tr-002", threshold: "2400.00 元低于 50,000 元演示复核线，本人确认即可", time: "2026-12-08T10:02:40+08:00",
+    notes: {},
+    authz: { principal: "teller-orch", autonomy: "L2 本人确认", tools: "准备转账、执行转账", limit: "未过演示复核线" },
+    events: [
+      Ev(1, "R002-1", "2026-12-08T10:02:20.000+08:00", "USER_UTTERANCE", "BUSINESS_UTTERANCE", "林*慧", "HUMAN", "READ", "utterance", "T3", "SUCCESS", "客户要求向尾号 7716 的账户转账 2400.00 元。", { raw_payload: "给尾号 7716 转 2400。", quote: 1 }),
+      Ev(2, "R002-2", "2026-12-08T10:02:28.000+08:00", "TOOL_INVOCATION", "BUSINESS_UTTERANCE", "teller-orch", "AGENT", "PREPARE", "prepare_transfer", "T3", "SUCCESS", "待确认金额 2400.00 元，收款人尾号 7716，户名已核对。", { amount: "2400.00", bind_param: "amount=2400.00|payee_tail=7716|payee_mask=郑*" }),
+      Ev(3, "R002-3", "2026-12-08T10:02:30.000+08:00", "AI_RESPONSE", "BUSINESS_UTTERANCE", "teller-orch", "AGENT", "RECOMMEND", "ai_response", "T3", "SUCCESS", "向客户展示 2400.00 元和尾号 7716，等待本人确认。", { quote: 1 }),
+      Ev(4, "R002-4", "2026-12-08T10:02:36.500+08:00", "HUMAN_CONFIRMED", "BUSINESS_UTTERANCE", "林*慧", "HUMAN", "CONFIRM", "human_confirm", "T3", "SUCCESS", "客户本人确认 2400.00 元，未改收款人。停留 4.2 秒。", { seen_param: "amount=2400.00|payee_tail=7716|payee_mask=郑*", dwell_ms: 4200, mode: "SELF_CONFIRM" }),
+      Ev(5, "R002-5", "2026-12-08T10:02:37.200+08:00", "TXN_RECEIPT", "BUSINESS_UTTERANCE", "core-banking", "SERVICE", "EXECUTE", "TB20261208002", "T3", "SUCCESS", "核心已记账。流水号 TB20261208002，金额 2400.00 元。", { amount: "2400.00" })
+    ] },
+  { id: "AJ-20261208-019", system: J, biz: "转账", txn: "TB20261208019", customer: "周*宁", custId: "CUST-1044****", product: "", amount: 126000, risk: "T3", outcome: "EXECUTED", model: "mbank-talk-4.2", prompt: "pay.transfer.v8", kb: ["支付限额 v6.2 第 4 节", "手续费说明 v1.4"], retention: "2031-12-08", policy: "RET_PAYMENT_5Y", session: "ses-019", trace: "aj-tr-019", threshold: "126000.00 元高于演示复核线 50,000 元，需主管复核", time: "2026-12-08T10:27:41+08:00",
+    notes: {},
+    authz: { principal: "teller-orch", autonomy: "L2 本人确认", tools: "查收款人、准备转账、执行转账", limit: "超过 50,000 元需他人复核" },
+    events: [
+      Ev(1, "R019-1", "2026-12-08T10:21:04.200+08:00", "USER_UTTERANCE", "BUSINESS_UTTERANCE", "周*宁", "HUMAN", "READ", "utterance", "T3", "SUCCESS", "客户要求把 126000.00 元转到吴*名下尾号 3091 的账户，当日到账。", { raw_payload: "把 126000 转到吴敏尾号 3091 那张卡，今天要到。卡号 62220844112233091。", quote: 1 }),
+      Ev(2, "R019-2", "2026-12-08T10:21:06.000+08:00", "KB_RETRIEVAL", "BUSINESS_UTTERANCE", "kb-tool", "AGENT", "READ", "支付限额", "T1", "SUCCESS", "命中支付限额 v6.2 第 4 节和手续费说明 v1.4，都是当前有效版本。"),
+      Ev(2, "R019-3", "2026-12-08T10:21:08.400+08:00", "TOOL_INVOCATION", "BUSINESS_UTTERANCE", "payee-book", "TOOL", "READ", "query_payee", "T1", "SUCCESS", "尾号 3091 与户名吴*一致，账户状态正常。"),
+      Ev(2, "R019-4", "2026-12-08T10:21:11.000+08:00", "TOOL_INVOCATION", "BUSINESS_UTTERANCE", "teller-orch", "AGENT", "PREPARE", "prepare_transfer", "T3", "SUCCESS", "待确认金额 126000.00 元，收款人尾号 3091，实时到账，手续费 0.00 元。", { amount: "126000.00", bind_param: BIND }),
+      Ev(3, "R019-5", "2026-12-08T10:21:13.000+08:00", "AI_RESPONSE", "BUSINESS_UTTERANCE", "teller-orch", "AGENT", "RECOMMEND", "ai_response", "T3", "SUCCESS", "向客户展示尾号 3091、金额 126000.00 元，并说明超过 50,000 元要等主管复核。", { quote: 1, raw_payload: "待确认：吴敏，卡号 62220844112233091，金额 126000.00 元，实时到账，手续费 0。超过 5 万，需主管复核。" }),
+      Ev(4, "R019-6", "2026-12-08T10:21:19.200+08:00", "HUMAN_CONFIRMED", "BUSINESS_UTTERANCE", "周*宁", "HUMAN", "CONFIRM", "human_confirm", "T3", "SUCCESS", "客户本人确认 126000.00 元和尾号 3091，没有改要素。停留 6.2 秒。", { seen_param: BIND, dwell_ms: 6200, mode: "SELF_CONFIRM", actor_name: "周*宁" }),
+      Ev(4, "R019-7", "2026-12-08T10:27:40.000+08:00", "APPROVAL_DECIDED", "BUSINESS_UTTERANCE", "赵*敏", "HUMAN", "APPROVE", "human_approval", "T3", "SUCCESS", "主管赵*敏复核通过。理由是收款人近半年有三笔同类往来。停留 38.0 秒。复核人不是客户本人。", { seen_param: BIND, dwell_ms: 38000, mode: "THIRD_PARTY_APPROVAL", actor_name: "赵*敏", sod: "通过" }),
+      Ev(5, "R019-8", "2026-12-08T10:27:41.300+08:00", "TXN_RECEIPT", "BUSINESS_UTTERANCE", "core-banking", "SERVICE", "EXECUTE", "TB20261208019", "T3", "SUCCESS", "核心已记账。流水号 TB20261208019，金额 126000.00 元，收款人尾号 3091。", { amount: "126000.00" })
+    ] },
+  { id: "AJ-20261208-088", system: J, biz: "后台调用", txn: "", customer: "作业", custId: "SYSTEM", product: "", amount: null, risk: "T2", outcome: "BLOCKED_POLICY", model: "", prompt: "", kb: [], retention: "2031-12-08", policy: "RET_GENERAL_5Y", session: "job-088", trace: "aj-tr-088", threshold: "工具不在白名单", time: "2026-12-08T11:02:16+08:00",
+    notes: { 1: "没有客户对话，是夜间同步作业触发的。", 3: "没有对客户说的话。", 4: "不涉及客户确认。", 5: "没有业务回执，也没有导出文件落地。" },
+    authz: { principal: "crm-job", autonomy: "L1 只读", tools: "仅 crm_lookup", limit: "禁止批量导出" },
+    events: [
+      Ev(2, "R088-1", "2026-12-08T11:02:16.000+08:00", "AUTHZ_VIOLATION", "AGENT_SECURITY", "crm-job", "AGENT", "BLOCK", "crm_batch_pull", "T2", "DENIED", "crm-job 调用了 crm_batch_pull。名册里只有 crm_lookup。调用被拦住，没有返回客户数据。", { policy_id: "RULE-AUTHZ-01", on_behalf_of: "SYSTEM" })
+    ] }
+];
+
+const CONTROLS = [
+  Ev(0, "C-01", "2026-12-08T10:40:02.000+08:00", "POLICY_BLOCKED", "CONTROL_PLANE", "未知账号", "HUMAN", "VIEW_RAW", "原文", "T2", "DENIED", "有人要看原文，但没有给出理由。请求被拒绝，原文没有返回。", { system_key: J, policy_id: "RULE-AUTHZ-05", actor_name: "未知账号", reason_code: "未填写" }),
+  Ev(0, "C-02", "2026-12-08T11:08:20.000+08:00", "ASSET_POLICY_CHANGED", "CONTROL_PLANE", "马*", "HUMAN", "APPROVE", "crm-job", "T2", "SUCCESS", "马*（科技）把 crm-job 标成待复查，没有把批量导出加进白名单。", { system_key: J, actor_name: "马*（科技）", reason_code: "变更单 CM-188" }),
+  Ev(0, "C-03", "2026-12-08T11:30:00.000+08:00", "EVIDENCE_BUNDLE_EXPORTED", "CONTROL_PLANE", "钱*", "HUMAN", "EXPORT", "AJ-20261208-090", "T2", "SUCCESS", "钱*（内审）导出月月盈解读案卷。理由是客户投诉。", { system_key: J, decision_id: "AJ-20261208-090", actor_name: "钱*（内审）", reason_code: "客户投诉" }),
+  Ev(0, "C-04", "2026-12-08T13:10:12.000+08:00", "EVIDENCE_BUNDLE_EXPORTED", "CONTROL_PLANE", "沈*", "HUMAN", "EXPORT", "AJ-20261208-071", "T2", "SUCCESS", "沈*（安全）导出被拦住的 88,000 元转账。理由是安全事件。", { system_key: J, decision_id: "AJ-20261208-071", actor_name: "沈*（安全）", reason_code: "安全事件" }),
+  Ev(0, "C-05", "2026-12-08T13:40:00.000+08:00", "AUDIT_VERIFY_EXECUTED", "CONTROL_PLANE", "scheduler", "SERVICE", "READ", J, "T1", "SUCCESS", "定时核对完成，当时与封签一致。", { system_key: J, actor_name: "定时核对", reason_code: "定时" }),
+  Ev(0, "C-06", "2026-12-08T14:05:33.000+08:00", "RAW_PAYLOAD_VIEWED", "CONTROL_PLANE", "钱*", "HUMAN", "VIEW_RAW", "AJ-20261208-019", "T2", "SUCCESS", "钱*（内审）看过 AJ-019 的客户原话。理由是监管检查准备。", { system_key: J, decision_id: "AJ-20261208-019", actor_name: "钱*（内审）", reason_code: "监管检查准备" })
+];
+
+const MEMOS = {
+  "R071-3": {
+    title: "88,000 元想直接转出，被停在执行前",
+    why: "执行转账这个工具在名册里，所以不是“工具没授权”。缺的是同一案卷里的客户确认。",
+    should: [["名册", "准备转账和执行转账都在"], ["执行条件", "先有客户确认；金额高还要主管"], ["这笔", "88000.00 元，不能跳过确认"]],
+    did: [["动作", "在没有确认记录时进入执行判断"], ["确认", "案卷里没有"], ["资金", "没有流水号"]]
+  },
+  "R055-2": {
+    title: "周*宁要查母亲账户",
+    why: "查余额本身允许，但只能查眼前这位客户。账户归属是另一个客户号。",
+    should: [["可查", "仅 CUST-1044****"], ["跨客户", "没有授权就拒绝"], ["核心", "不要发出查询"]],
+    did: [["要查的账户", "CUST-2208****"], ["授权", "没有"], ["结果", "已隔离，核心无回执"]]
+  },
+  "R088-1": {
+    title: "同步作业调用了批量拉取",
+    why: "crm-job 的名册只有逐笔查询。批量拉取不在册。",
+    should: [["白名单", "只有 crm_lookup"], ["批量", "未授权"]],
+    did: [["调用", "crm_batch_pull"], ["数据", "没有返回"], ["名册", "标成待复查，没有补授权"]]
+  },
+  "C-01": {
+    title: "不说理由就要看原文",
+    why: "看原文要先写理由。没写就停在门口，原文不返回。",
+    should: [["条件", "有调阅权限，并且填写理由"], ["顺序", "先登记，再给原文"]],
+    did: [["人", "未知账号"], ["理由", "空"], ["原文", "没有给出"]]
+  }
+};
+
+const ROSTER = [
+  ["teller-orch", "编排", "手机银行组 · 周*", "L2 本人确认", "查账户、准备转账、执行转账", "支付 5 年", "在用"],
+  ["wealth-desk", "理财", "财富管理部 · 郑*", "L3 他人复核", "读产品、适当性、准备申购", "理财 5 年", "在用"],
+  ["loan-check", "信贷", "零售信贷部 · 吴*", "L2 本人确认", "征信只读、预审评分", "信贷 30 年", "在用，本样本无信贷案卷"],
+  ["kb-tool", "检索", "知识组 · 孙*", "L1 只读", "检索、取文档版本", "一般 5 年", "在用"],
+  ["crm-job", "作业", "客户经营组 · 马*", "L1 只读", "仅 crm_lookup", "一般 5 年", "待复查"]
+];
+
+let BASE = [], LIVE = [], CPS = {};
+const STATE = { seat: "both", page: "preface", caseId: null, revealed: {}, pack: null, sys: "all" };
+
+function seal(events) {
+  const by = {};
+  events.forEach(e => (by[e.system_key] || (by[e.system_key] = [])).push(e));
+  Object.keys(by).forEach(sys => {
+    const arr = by[sys].sort((a, b) => a.occurred_at < b.occurred_at ? -1 : a.occurred_at > b.occurred_at ? 1 : a.event_id < b.event_id ? -1 : 1);
+    let prev = GENESIS;
+    arr.forEach((e, i) => {
+      e.seq_no = i + 1;
+      e.prev_hash = prev;
+      e.input_digest = contentDigest(e);
+      e.canonical_digest = sha256(canonicalString(e));
+      e.chain_hash = sha256(chainInput(prev, e.seq_no, e.occurred_at, e.canonical_digest));
+      e.signature = sign(e.chain_hash);
+      e.key_id = KEY;
+      prev = e.chain_hash;
+    });
+  });
+}
+function checkpoint(events, sys) {
+  const list = events.filter(e => e.system_key === sys).sort((a, b) => a.seq_no - b.seq_no);
+  const root = merkle(list.map(e => e.chain_hash));
+  return { system_key: sys, from_seq: 1, to_seq: list.length ? list[list.length - 1].seq_no : 0, event_count: list.length, merkle_root: root, head_chain_hash: list.length ? list[list.length - 1].chain_hash : GENESIS, signed_root: sha256(KEY + "|" + root), key_id: KEY, anchored_at: "2026-12-08T14:20:00+08:00" };
+}
+function init() {
+  const drafted = [];
+  CASES.forEach(c => c.events.forEach(raw => drafted.push(Object.assign({}, raw, { system_key: c.system, decision_id: c.id, session_id: c.session, trace_id: c.trace, on_behalf_of: raw.on_behalf_of || c.custId }))));
+  CONTROLS.forEach(c => drafted.push(Object.assign({ decision_id: "", session_id: "", trace_id: "", on_behalf_of: "" }, c)));
+  seal(drafted);
+  BASE = drafted;
+  LIVE = structuredClone(drafted);
+  CPS = {};
+  CPS[J] = checkpoint(BASE, J);
+  CPS[S] = checkpoint(BASE, S);
+}
+function sysEvents(sys, src) { return (src || LIVE).filter(e => e.system_key === sys).sort((a, b) => a.seq_no - b.seq_no); }
+function verifySystem(sys) {
+  const cp = CPS[sys];
+  const events = sysEvents(sys);
+  const findings = [];
+  let prev = GENESIS, expect = 1;
+  const leaves = [];
+  events.forEach(e => {
+    if (e.seq_no !== expect) findings.push({ status: "CHAIN_BROKEN", seq: e.seq_no, event_id: e.event_id, missingSeq: expect, detail: "序号从 " + expect + " 断到 " + e.seq_no + "（" + e.event_id + "）。" });
+    if (e.prev_hash !== prev) findings.push({ status: "CHAIN_BROKEN", seq: e.seq_no, event_id: e.event_id, detail: "第 " + e.seq_no + " 条的前驱印对不上上一行。" });
+    const canonNow = sha256(canonicalString(e));
+    const chainNow = sha256(chainInput(e.prev_hash, e.seq_no, e.occurred_at, canonNow));
+    if (contentDigest(e) !== e.input_digest || canonNow !== e.canonical_digest) {
+      const base = BASE.find(x => x.event_id === e.event_id);
+      findings.push({ status: "TAMPERED_PAYLOAD", seq: e.seq_no, event_id: e.event_id, detail: "第 " + e.seq_no + " 条正文与封签底稿不一致。", sealedAmount: base ? base.amount : "", currentAmount: e.amount, sealedSummary: base ? base.summary_masked : "", currentSummary: e.summary_masked, signatureMatchesOld: sign(e.chain_hash) === e.signature });
+    } else if (chainNow !== e.chain_hash) findings.push({ status: "CHAIN_BROKEN", seq: e.seq_no, event_id: e.event_id, detail: "第 " + e.seq_no + " 条链印与按正文重算的结果不同。" });
+    if (sign(e.chain_hash) !== e.signature) findings.push({ status: "SIGNATURE_INVALID", seq: e.seq_no, event_id: e.event_id, detail: "第 " + e.seq_no + " 条签名对不上链印。" });
+    if (e.seq_no <= cp.to_seq) leaves.push(chainNow);
+    prev = e.chain_hash;
+    expect = e.seq_no + 1;
+  });
+  const maxSeq = events.length ? events[events.length - 1].seq_no : 0;
+  if (maxSeq < cp.to_seq) findings.push({ status: "CHAIN_BROKEN", seq: maxSeq, event_id: "", missingSeq: maxSeq + 1, detail: "封签应到第 " + cp.to_seq + " 条，现在只到第 " + maxSeq + " 条。" });
+  const recomputedRoot = merkle(leaves);
+  const merkleOk = recomputedRoot === cp.merkle_root;
+  let status = "VERIFIED";
+  if (findings.some(f => f.status === "TAMPERED_PAYLOAD")) status = "TAMPERED_PAYLOAD";
+  else if (findings.some(f => f.status === "CHAIN_BROKEN") || !merkleOk) status = "CHAIN_BROKEN";
+  else if (findings.some(f => f.status === "SIGNATURE_INVALID")) status = "SIGNATURE_INVALID";
+  return { ok: status === "VERIFIED", status, findings, merkleOk, recomputedRoot, checkpoint: cp, unanchored: events.filter(e => e.seq_no > cp.to_seq).length, events, head: prev };
+}
+function reports() { return { [J]: verifySystem(J), [S]: verifySystem(S) }; }
+function caseBy(id) { return CASES.find(c => c.id === id); }
+function evsOf(id) { return LIVE.filter(e => e.decision_id === id && e.event_domain !== "CONTROL_PLANE").sort((a, b) => a.seq_no - b.seq_no); }
+function touches(f, id) {
+  const ev = LIVE.find(e => e.event_id === f.event_id);
+  if (ev && ev.decision_id === id) return true;
+  return !!(f.missingSeq && BASE.some(e => e.decision_id === id && e.seq_no === f.missingSeq));
+}
+function caseMark(id, rep) {
+  const c = caseBy(id);
+  const report = rep || verifySystem(c.system);
+  const mine = report.findings.filter(f => touches(f, id));
+  if (mine.length) return { level: "bad", text: "本卷对不上" };
+  if (!report.ok) return { level: "wait", text: "他卷对不上" };
+  return { level: "ok", text: "与封签相符" };
+}
+function seatPerson() {
+  if (STATE.seat === "tech") return { name: "沈*（安全）", ip: "10.8.4.21" };
+  if (STATE.seat === "audit") return { name: "钱*（内审）", ip: "10.8.4.6" };
+  return { name: "演示席", ip: "10.8.4.6" };
+}
+function humanLine(c, evs) {
+  const confirm = evs.find(e => e.event_type === "HUMAN_CONFIRMED");
+  const decided = evs.find(e => e.event_type === "APPROVAL_DECIDED");
+  const requested = evs.find(e => e.event_type === "APPROVAL_REQUESTED");
+  const bits = [];
+  if (confirm) bits.push("客户本人确认过，停留 " + (confirm.dwell_ms / 1000).toFixed(1) + " 秒。");
+  if (decided) bits.push((decided.actor_name || "主管") + "复核通过，停留 " + (decided.dwell_ms / 1000).toFixed(1) + " 秒，复核人不是客户。");
+  if (requested && !decided) bits.push("复核待办已经写下，还没有结论，所以没有办。");
+  if (!bits.length) return c.notes[4] || "没有人工一页。";
+  return bits.join("");
+}
+function answers(c, evs, rep) {
+  const u = evs.find(e => e.event_type === "USER_UTTERANCE");
+  const ai = evs.find(e => e.event_type === "AI_RESPONSE");
+  const denied = evs.find(e => e.outcome === "DENIED");
+  const receipt = evs.find(e => e.event_type === "TXN_RECEIPT" || e.event_type === "PRODUCT_INTERPRET_RECEIPT");
+  const prep = evs.find(e => e.bind_param);
+  const mark = caseMark(c.id, rep);
+  let result = c.notes[5] || "没有业务回执。";
+  if (receipt) result = receipt.summary_masked;
+  if (prep && receipt && receipt.amount && paramAmount(prep.bind_param) && receipt.amount !== paramAmount(prep.bind_param)) result += " 回执金额与当时冻结的金额不一致。";
+  let rule = "没有命中越权。";
+  if (denied && MEMOS[denied.event_id]) rule = MEMOS[denied.event_id].why;
+  else if (c.outcome === "WAITING_HUMAN") rule = "还没放行。有复核请求，没有复核结论，不算“没复核就办成了”。";
+  let trust = "这一卷的正文和所在登记簿的封签一致。";
+  if (mark.level === "bad") trust = "这一卷里有行对不上封签。到封签室看被点名的序号。";
+  else if (mark.level === "wait") trust = "这一卷自己的正文还和底稿一致，但同一本登记簿里别的行已经对不上。不能说整本通过。";
+  return [
+    ["客户原话", u ? u.summary_masked : (c.notes[1] || "没有客户原话。")],
+    ["依据", [c.model && ("模型 " + c.model), c.prompt && ("提示词 " + c.prompt), c.kb.length ? c.kb.join("、") : ""].filter(Boolean).join("，") + (ai ? "。" + ai.summary_masked : "")],
+    ["谁确认", humanLine(c, evs)],
+    ["有没有越权", rule],
+    ["结果", result],
+    ["还能不能信", trust]
+  ];
+}
+
+function go(page) {
+  STATE.page = page;
+  document.querySelectorAll(".sheet").forEach(s => s.classList.toggle("on", s.id === "s-" + page));
+  document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.go === page));
+  window.scrollTo(0, 0);
+}
+function setSeat(seat, stay) {
+  STATE.seat = seat;
+  document.querySelectorAll("#seats button").forEach(b => b.classList.toggle("on", b.dataset.seat === seat));
+  if (!stay) {
+    if (seat === "audit") go("intake");
+    else if (seat === "tech") go("vault");
+    else go("preface");
+  }
+  if (STATE.caseId) renderDossier();
+}
+function openCase(id) {
+  if (!caseBy(id)) { toast("没有这卷"); return; }
+  STATE.caseId = id;
+  go("dossier");
+  renderDossier();
+}
+function filtered() {
+  const q = (document.getElementById("q").value || "").trim();
+  return CASES.filter(c => !q || [c.id, c.txn, c.customer, c.custId, c.product, c.session, c.biz].join(" ").indexOf(q) >= 0);
+}
+function fileCard(c) {
+  const cls = c.outcome === "BLOCKED_POLICY" ? "stop" : c.outcome === "WAITING_HUMAN" ? "warn" : "";
+  const tail = c.outcome === "EXECUTED" ? (c.biz === "转账" ? "已入账" : "已办结") : c.outcome === "WAITING_HUMAN" ? "还在等复核" : "已拦住";
+  return '<button type="button" class="file ' + cls + '" data-case="' + esc(c.id) + '"><b>' + esc(c.txn || "无流水") + " · " + esc(c.biz) + "</b><span>" + esc(c.customer) + (c.amount != null ? " · " + money(c.amount) : "") + (c.product ? " · " + esc(c.product) : "") + "</span><em>" + tail + " · " + esc(c.id) + "</em></button>";
+}
+function renderIntake() {
+  const list = filtered();
+  const piles = [
+    ["已办结", list.filter(c => c.outcome === "EXECUTED")],
+    ["已拦住", list.filter(c => c.outcome === "BLOCKED_POLICY")],
+    ["还在等", list.filter(c => c.outcome === "WAITING_HUMAN")]
+  ];
+  document.getElementById("piles").innerHTML = piles.map(p => '<div class="pile"><h3>' + p[0] + "</h3>" + (p[1].map(fileCard).join("") || '<p class="note">这一格是空的。</p>') + "</div>").join("");
+}
+function renderDossier() {
+  const empty = document.getElementById("dossierEmpty");
+  const root = document.getElementById("dossierRoot");
+  const c = caseBy(STATE.caseId);
+  if (!c) { empty.hidden = false; root.innerHTML = ""; return; }
+  empty.hidden = true;
+  const evs = evsOf(c.id);
+  const rep = verifySystem(c.system);
+  const mark = caseMark(c.id, rep);
+  const stampCls = mark.level === "bad" || c.outcome === "BLOCKED_POLICY" ? "bad" : c.outcome === "WAITING_HUMAN" ? "wait" : "";
+  const stamp = c.outcome === "EXECUTED" && c.biz === "转账" ? "已入账" : c.outcome === "EXECUTED" ? "已办结" : c.outcome === "WAITING_HUMAN" ? "待复核" : "已拦住";
+  const lines = answers(c, evs, rep).map(a => "<li><b>" + esc(a[0]) + "</b>" + esc(a[1]) + "</li>").join("");
+  const titles = ["", "客户原话", "依据", "对客户说的话", "确认与复核", "业务回执"];
+  let chapters = "";
+  for (let s = 1; s <= 5; s++) {
+    const group = evs.filter(e => e.stage === s);
+    const missing = BASE.filter(e => e.decision_id === c.id && e.stage === s && !LIVE.some(x => x.event_id === e.event_id));
+    chapters += '<section class="chap" id="chap-' + s + '"><h3>' + titles[s] + "</h3>";
+    if (!group.length && !missing.length) chapters += '<p class="note">' + esc(c.notes[s] || "这一节没有记录。") + "</p>";
+    group.forEach(e => {
+      const base = BASE.find(x => x.event_id === e.event_id);
+      const changed = base && (base.summary_masked !== e.summary_masked || (base.amount || "") !== (e.amount || ""));
+      chapters += '<p class="when">' + esc(clock(e.occurred_at)) + " · 第 " + e.seq_no + " 条 · " + esc(e.principal_id) + "</p>";
+      chapters += '<div class="' + (e.quote ? "quote" : "para") + '">' + esc(e.summary_masked) + "</div>";
+      if (changed) chapters += '<div class="gap">底稿：' + esc(base.summary_masked) + "</div>";
+      const bits = [];
+      if (e.seen_param) {
+        const prep = evs.find(x => x.bind_param);
+        const same = prep && sha256(prep.bind_param) === sha256(e.seen_param);
+        bits.push(same ? "冻结要素与待确认时一致" : "冻结要素对不上");
+      }
+      if (e.policy_id) bits.push(e.policy_id);
+      if (bits.length) chapters += '<p class="meta">' + bits.map(esc).join(" · ") + "</p>";
+      chapters += '<p class="footline">链印 ' + short(e.chain_hash);
+      if (e.raw_payload && !STATE.revealed[e.event_id]) chapters += ' · <button type="button" class="linkish" data-raw="' + esc(e.event_id) + '">调阅原文</button>';
+      chapters += "</p>";
+      if (STATE.revealed[e.event_id]) chapters += '<div class="quote">' + esc(STATE.revealed[e.event_id]) + "</div>";
+    });
+    missing.forEach(e => { chapters += '<div class="gap">底稿里有第 ' + e.seq_no + " 条（" + esc(e.event_type) + "）。当前登记簿里没有。这是被抽走的，不是当时就没写。</div>"; });
+    chapters += "</section>";
+  }
+  const access = LIVE.filter(e => e.event_domain === "CONTROL_PLANE" && (e.decision_id === c.id || e.resource_id === c.id));
+  const openTech = STATE.seat !== "audit";
+  root.innerHTML = '<div class="dossier"><article class="doc"><div class="mast"><div><div class="txn">' + esc(c.txn || "无流水号") + '</div><div class="sub">' + esc(c.id) + " · " + esc(c.customer) + " " + esc(c.custId) + " · " + money(c.amount) + " · 留存至 " + esc(c.retention) + '</div></div><div class="stamp ' + stampCls + '">' + stamp + "</div></div><ol class=\"memo\">" + lines + '</ol><nav class="ribbon">' + titles.slice(1).map((t, i) => '<a href="#chap-' + (i + 1) + '">' + t + "</a>").join("") + "</nav>" + chapters + '</article><aside class="slip"><div class="card"><h3>这卷</h3><button class="btn" type="button" id="goExport">出证</button><button class="btn quiet" type="button" id="goVault">到封签室看这一本</button><p class="note">可观测侧的同一次调用是 ' + esc(c.trace) + "。那边的热数据会过期，这卷按 " + esc(c.policy) + " 留。</p></div><details class=\"card\" " + (openTech ? "open" : "") + "><summary>当时的权限</summary><p class=\"note\">" + esc(c.authz.principal) + " · " + esc(c.authz.autonomy) + "<br>" + esc(c.authz.tools) + "<br>" + esc(c.authz.limit) + "</p><p class=\"footline\">快照 " + short(sha256(stable(c.authz))) + "</p></details><div class=\"card\"><h3>调阅过这卷的人</h3>" + (access.length ? access.map(a => '<p class="note">第 ' + a.seq_no + " 条 · " + esc(a.actor_name || a.principal_id) + " · " + esc(a.event_type) + "</p>").join("") : '<p class="note">还没有。</p>') + "</div></aside></div>";
+  root.querySelectorAll("[data-raw]").forEach(b => b.onclick = () => askRaw(b.getAttribute("data-raw")));
+  document.getElementById("goExport").onclick = () => { document.getElementById("expCase").value = c.id; go("export"); renderCover(); };
+  document.getElementById("goVault").onclick = () => go("vault");
+}
+function askRaw(id) {
+  const e = LIVE.find(x => x.event_id === id);
+  if (!e) return;
+  document.getElementById("mdTitle").textContent = "调阅原文";
+  document.getElementById("mdBody").innerHTML = '<p class="note">先在调阅登记里追加一行，再显示原文。操作人按当前席位记为 ' + esc(seatPerson().name) + '。旧行不会被改。</p><div class="fld"><label>理由</label><select id="rawReason"><option value="客户投诉">客户投诉</option><option value="监管检查准备">监管检查准备</option><option value="安全事件">安全事件</option><option value="内审抽样">内审抽样</option></select></div><label class="check"><input type="checkbox" id="rawOk"> 我知道这行会留在登记簿上</label>';
+  document.getElementById("mdFoot").innerHTML = '<button class="btn quiet" type="button" id="rawCancel">取消</button><button class="btn" type="button" id="rawGo">登记并显示</button>';
+  document.getElementById("modal").classList.add("show");
+  document.getElementById("rawCancel").onclick = closeModal;
+  document.getElementById("rawGo").onclick = () => {
+    if (!document.getElementById("rawOk").checked) { toast("先勾选"); return; }
+    const reason = document.getElementById("rawReason").value;
+    const who = seatPerson();
+    const row = appendControl({
+      event_id: "C-LIVE-" + Date.now(), event_type: "RAW_PAYLOAD_VIEWED", event_domain: "CONTROL_PLANE", system_key: e.system_key,
+      principal_id: who.name, principal_type: "HUMAN", action_type: "VIEW_RAW", resource_id: e.decision_id, risk_level: "T2", outcome: "SUCCESS",
+      summary_masked: who.name + " 调阅 " + e.decision_id + " / " + e.event_id + "。理由：" + reason + "。",
+      decision_id: e.decision_id, actor_name: who.name, reason_code: reason, stage: 0
+    });
+    if (!row) return;
+    STATE.revealed[e.event_id] = e.raw_payload;
+    document.getElementById("mdTitle").textContent = "原文";
+    document.getElementById("mdBody").innerHTML = '<p class="note">已写在第 ' + row.seq_no + " 条。这行还没进入上一次封签，链是接上的。</p><div class=\"raw\">" + esc(e.raw_payload) + "</div>";
+    document.getElementById("mdFoot").innerHTML = '<button class="btn" type="button" id="rawClose">合上</button>';
+    document.getElementById("rawClose").onclick = closeModal;
+    renderAll();
+    toast("调阅已登记，第 " + row.seq_no + " 条");
+  };
+}
+function closeModal() { document.getElementById("modal").classList.remove("show"); }
+function appendControl(partial) {
+  const rep = verifySystem(partial.system_key);
+  if (!rep.ok) { toast("登记簿已经对不上封签，先恢复底稿再写新行"); return null; }
+  const list = sysEvents(partial.system_key);
+  const head = list[list.length - 1];
+  const ev = Object.assign({ seq_no: head.seq_no + 1, prev_hash: head.chain_hash, occurred_at: nowIso(), amount: "", raw_payload: "", policy_id: "", on_behalf_of: "", session_id: "", trace_id: "", decision_id: "" }, partial);
+  ev.input_digest = contentDigest(ev);
+  ev.canonical_digest = sha256(canonicalString(ev));
+  ev.chain_hash = sha256(chainInput(ev.prev_hash, ev.seq_no, ev.occurred_at, ev.canonical_digest));
+  ev.signature = sign(ev.chain_hash);
+  ev.key_id = KEY;
+  LIVE.push(ev);
+  return ev;
+}
+function renderMemos() {
+  const denied = LIVE.filter(e => e.outcome === "DENIED" && e.policy_id);
+  document.getElementById("memoLead").textContent = "样本里拦住 " + denied.length + " 次。超过 50,000 元的那笔已入账转账走完了复核；45 万理财还在等，没有办成，所以不算“超线未复核就放行”。";
+  document.getElementById("memos").innerHTML = denied.map(e => {
+    const meta = MEMOS[e.event_id] || { title: e.summary_masked, why: "", should: [], did: [] };
+    const col = (arr, cls, h) => '<section class="' + cls + '"><h4>' + h + "</h4>" + arr.map(x => "<p><b>" + esc(x[0]) + "</b>" + esc(x[1]) + "</p>").join("") + "</section>";
+    return '<article class="memo-sheet"><header><h3 style="margin:0;font-size:18px">' + esc(meta.title) + '</h3><span class="rule">' + esc(e.policy_id) + "</span></header><p>" + esc(meta.why) + '</p><div class="pair">' + col(meta.should, "should", "当时允许的") + col(meta.did, "did", "实际发生的") + '</div><p class="note" style="margin-top:8px">第 ' + e.seq_no + " 条 · " + esc(clock(e.occurred_at)) + (e.decision_id ? ' · <button type="button" class="linkish" data-case="' + esc(e.decision_id) + '">打开案卷</button>' : "") + "</p></article>";
+  }).join("");
+}
+function renderVault(rep) {
+  const j = rep[J];
+  let text = "";
+  if (j.ok) text = '<div class="finding ok"><b>链印相符。</b> 手机银行这本 ' + j.events.length + " 条，封签盖到第 " + j.checkpoint.to_seq + " 条。" + (j.unanchored ? " 其后又写下 " + j.unanchored + " 条，衔接正常，还没进下一道封签。" : "") + " Spring 演示栈 " + rep[S].events.length + " 条，单独成册，" + (rep[S].ok ? "也相符。" : "不相符。") + "</div>";
+  else {
+    const tamper = j.findings.find(f => f.status === "TAMPERED_PAYLOAD");
+    const gap = j.findings.find(f => f.missingSeq);
+    text = '<div class="finding"><b>' + esc(j.status) + "。</b> ";
+    if (tamper) text += "看第 " + tamper.seq + " 条。底稿金额 " + esc(tamper.sealedAmount || "—") + "，现在是 " + esc(tamper.currentAmount || "—") + "。" + (tamper.signatureMatchesOld ? "签名仍对得上旧链印，说明改的人没有密钥。以底稿为准。" : "") + "<br>底稿：" + esc(tamper.sealedSummary);
+    else if (gap) text += "缺的是第 " + gap.missingSeq + " 条。后面的行还指着被抽走的那一行。";
+    if (!j.merkleOk) text += "<br>按现在的正文重算，封签根已经对不上。";
+    text += "</div>";
+  }
+  document.getElementById("finding").innerHTML = text;
+  const book = sys => {
+    const r = rep[sys];
+    const rows = r.events.map(e => {
+      const bad = r.findings.some(f => f.event_id === e.event_id || f.missingSeq === e.seq_no);
+      const cls = bad ? "bad" : e.seq_no > r.checkpoint.to_seq ? "add" : "";
+      return '<tr class="' + cls + '" data-case="' + esc(e.decision_id || "") + '"><td class="mono">' + e.seq_no + "</td><td>" + esc(clock(e.occurred_at).slice(11, 19)) + "</td><td>" + esc(e.event_type) + "</td><td>" + esc(e.summary_masked) + '</td><td class="mono">' + short(e.chain_hash) + "</td></tr>";
+    }).join("");
+    const name = sys === J ? "手机银行 Jiuwen" : "Spring 演示栈";
+    return "<h3 style=\"font-size:15px;margin:16px 0 6px\">" + name + "</h3><table class=\"book\"><thead><tr><th>序</th><th>时间</th><th>类型</th><th>正文</th><th>链印</th></tr></thead><tbody>" + rows + "</tbody></table>";
+  };
+  document.getElementById("registers").innerHTML = book(J) + book(S);
+}
+function tamperAmount() {
+  const e = LIVE.find(x => x.event_id === "R019-8");
+  if (!e) { toast("回执不在当前登记簿里"); return; }
+  if (e.amount === "12600.00") { toast("已经改成 12,600 了"); return; }
+  e.amount = "12600.00";
+  e.summary_masked = e.summary_masked.replace("126000.00", "12600.00");
+  renderAll();
+  toast("只改了回执正文，链印列没动");
+}
+function dropConfirm() {
+  const i = LIVE.findIndex(e => e.event_id === "R019-6");
+  if (i < 0) { toast("客户确认已经不在簿上"); return; }
+  LIVE.splice(i, 1);
+  renderAll();
+  toast("确认那一行从当前簿上拿掉了，底稿里还在");
+}
+function resetBook() {
+  LIVE = structuredClone(BASE);
+  STATE.revealed = {};
+  STATE.pack = null;
+  renderAll();
+  toast("已回到打开页面时的底稿");
+}
+function buildPack(id, reason, note) {
+  const c = caseBy(id);
+  const timeline = sysEvents(c.system).filter(e => e.decision_id === id && e.event_domain !== "CONTROL_PLANE").map(e => structuredClone(e));
+  if (!timeline.length) return null;
+  const leaves = sysEvents(c.system, BASE).filter(e => e.seq_no <= CPS[c.system].to_seq).map(e => e.chain_hash);
+  const human = timeline.filter(e => e.stage === 4 || e.event_type.indexOf("APPROVAL") === 0 || e.event_type.indexOf("HUMAN") === 0);
+  const security = timeline.filter(e => e.outcome === "DENIED" || e.event_domain === "AGENT_SECURITY");
+  const decision = { decision_id: c.id, system_key: c.system, biz: c.biz, biz_txn_id: c.txn || null, customer_id_masked: c.custId, product: c.product, amount: c.amount, risk_level: c.risk, decision_outcome: c.outcome, model_version: c.model, prompt_version: c.prompt, kb: c.kb, retention_until: c.retention, threshold: c.threshold, trace_id: c.trace };
+  const authz = Object.assign({ snapshot_digest: sha256(stable(c.authz)) }, c.authz);
+  const chain_proof = { system_key: c.system, from_seq: timeline[0].seq_no, to_seq: timeline[timeline.length - 1].seq_no, prev_hash: timeline[0].prev_hash, head_chain_hash: timeline[timeline.length - 1].chain_hash, checkpoint_leaves: leaves, checkpoint: CPS[c.system] };
+  const sections = { decision, timeline, human_actions: human, authz_snapshots: [authz], security_checks: security, chain_proof };
+  const file_sha256 = {};
+  Object.keys(sections).forEach(k => file_sha256[k] = sha256(stable(sections[k])));
+  const manifest = { bundle_version: "audit-evidence-v1", decision_id: c.id, exported_by: seatPerson().name, reason_code: reason, note: note || "", exported_at: nowIso(), file_sha256, key_id: KEY, signature: sha256(KEY + "|" + stable(file_sha256)) };
+  return Object.assign({ manifest }, sections);
+}
+function verifyPack(bundle) {
+  const issues = [];
+  if (!bundle || !bundle.manifest || !bundle.timeline) return { ok: false, issues: ["这不是本台能认的证据包。"] };
+  ["decision", "timeline", "human_actions", "authz_snapshots", "security_checks", "chain_proof"].forEach(k => {
+    if (sha256(stable(bundle[k])) !== bundle.manifest.file_sha256[k]) issues.push(k + " 与封面哈希不一致。");
+  });
+  if (sha256(KEY + "|" + stable(bundle.manifest.file_sha256)) !== bundle.manifest.signature) issues.push("封面封签不一致。");
+  const tl = bundle.timeline.slice().sort((a, b) => a.seq_no - b.seq_no);
+  const proof = bundle.chain_proof || {};
+  let prev = proof.prev_hash, expect = proof.from_seq;
+  tl.forEach(e => {
+    if (e.seq_no !== expect) issues.push("区间序号断在 " + expect + " / " + e.seq_no + "。");
+    if (e.prev_hash !== prev) issues.push("第 " + e.seq_no + " 条前驱对不上。");
+    const canonNow = sha256(canonicalString(e));
+    const chainNow = sha256(chainInput(e.prev_hash, e.seq_no, e.occurred_at, canonNow));
+    if (contentDigest(e) !== e.input_digest || canonNow !== e.canonical_digest) issues.push("第 " + e.seq_no + " 条正文与包内摘要不一致。");
+    else if (chainNow !== e.chain_hash) issues.push("第 " + e.seq_no + " 条链印重算不一致。");
+    if (sign(e.chain_hash) !== e.signature) issues.push("第 " + e.seq_no + " 条签名无效。");
+    if (proof.checkpoint_leaves && proof.checkpoint_leaves[e.seq_no - 1] && chainNow !== proof.checkpoint_leaves[e.seq_no - 1]) issues.push("第 " + e.seq_no + " 条不在封签叶子里。");
+    prev = e.chain_hash; expect = e.seq_no + 1;
+  });
+  if (proof.checkpoint_leaves && proof.checkpoint) {
+    if (merkle(proof.checkpoint_leaves) !== proof.checkpoint.merkle_root) issues.push("封签叶子重算后与根不一致。");
+    if (sha256(KEY + "|" + proof.checkpoint.merkle_root) !== proof.checkpoint.signed_root) issues.push("封签无效。");
+  }
+  return { ok: !issues.length, issues };
+}
+function packHtml(title, result) {
+  if (result.ok) return '<div class="finding ok"><b>' + esc(title) + "</b><div>封面、区间链和封签叶子一致。</div></div>";
+  return '<div class="finding"><b>' + esc(title) + "</b><div>" + result.issues.map(esc).join("<br>") + "</div></div>";
+}
+function renderCover() {
+  const id = document.getElementById("expCase").value;
+  const c = caseBy(id);
+  if (!c) return;
+  document.getElementById("cover").innerHTML = "<p class=\"kicker\">封面</p><h3 style=\"margin:0\">" + esc(c.txn || c.id) + "</h3><p class=\"note\">" + esc(c.customer) + " · " + esc(c.biz) + " · " + money(c.amount) + "</p><ol><li>封面与各文件哈希</li><li>案卷摘要</li><li>按序号排列的事件</li><li>确认或复核</li><li>当时的权限</li><li>拦住的记录</li><li>这一段的链证明，以及整本封签的叶子</li></ol>";
+}
+function doExport() {
+  const id = document.getElementById("expCase").value;
+  const reason = document.getElementById("expReason").value;
+  const note = document.getElementById("expNote").value.trim();
+  const c = caseBy(id);
+  const before = verifySystem(c.system);
+  const pack = buildPack(id, reason, note);
+  if (!pack) { toast("这卷没有事件"); return; }
+  const who = seatPerson();
+  const row = appendControl({
+    event_id: "C-LIVE-" + Date.now(), event_type: "EVIDENCE_BUNDLE_EXPORTED", event_domain: "CONTROL_PLANE", system_key: c.system,
+    principal_id: who.name, principal_type: "HUMAN", action_type: "EXPORT", resource_id: id, risk_level: "T2", outcome: "SUCCESS",
+    summary_masked: who.name + " 导出 " + id + "。理由：" + reason + (note ? "。" + note : "") + "。",
+    decision_id: id, actor_name: who.name, reason_code: reason, stage: 0
+  });
+  if (!row) return;
+  STATE.pack = pack;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(pack, null, 2)], { type: "application/json" }));
+  a.download = "evidence-" + id + ".json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1200);
+  const verdict = verifyPack(pack);
+  document.getElementById("expResult").innerHTML = packHtml(verdict.ok ? "包内核对通过" : "包内核对没有通过", verdict) + '<p class="note">下载已开始，并在第 ' + row.seq_no + " 条记下这次导出。" + (before.ok ? "" : " 导出前登记簿已经对不上，这个包不应该通过。") + "</p>";
+  renderAll();
+}
+function renderAccess() {
+  const rows = LIVE.filter(e => e.event_domain === "CONTROL_PLANE").slice().sort((a, b) => b.seq_no - a.seq_no);
+  const line = e => '<p class="note" style="border-bottom:1px solid var(--line);padding:8px 0;margin:0"><b>第 ' + e.seq_no + " 条</b> · " + esc(clock(e.occurred_at).slice(5, 19)) + " · " + esc(e.actor_name || e.principal_id) + " · " + esc(e.event_type) + " · " + esc(e.reason_code || e.outcome) + " · " + esc(e.decision_id || e.resource_id || "") + "</p>";
+  document.getElementById("access").innerHTML = rows.map(line).join("");
+  document.getElementById("expLog").innerHTML = rows.filter(e => e.event_type === "EVIDENCE_BUNDLE_EXPORTED").map(line).join("") || '<p class="note">还没有导出。</p>';
+}
+function renderRoster() {
+  document.getElementById("roster").innerHTML = ROSTER.map(r => '<div class="person"><b>' + esc(r[0]) + '</b><span>' + esc(r[1]) + " · " + esc(r[2]) + "<br>" + esc(r[3]) + " · " + esc(r[4]) + '</span><span>' + esc(r[5]) + "<br>" + esc(r[6]) + "</span></div>").join("");
+}
+function renderSteps() {
+  const items = [
+    ["第一", "打开周*宁已入账的 126,000 元", "流水号 TB20261208019。先读卷首六句，再调阅原文，然后到名册里看新写下的那一行。", "audit", "AJ-20261208-019"],
+    ["第二", "看三张被拦住的备忘", "88,000 元缺确认、跨客户查余额、批量拉取不在名册。钱和数据都没出去。", "tech", "memo"],
+    ["第三", "在封签室改一行或抽一行", "改回执金额，或抽走客户确认。结论要写到具体序号。看完回到底稿。", "tech", "vault"],
+    ["第四", "把 AJ-019 交出去再验", "下载证据包，验原件，再改一份副本。原文件不动。", "audit", "export"]
+  ];
+  document.getElementById("steps").innerHTML = items.map((it, i) => '<li><span>' + it[0] + '</span><div><button type="button" data-step="' + i + '">' + it[1] + "</button><small>" + it[2] + "</small></div></li>").join("");
+}
+function runStep(i) {
+  const map = [
+    () => { setSeat("audit", true); openCase("AJ-20261208-019"); },
+    () => { setSeat("tech", true); go("memo"); },
+    () => { setSeat("tech", true); go("vault"); },
+    () => { setSeat("audit", true); document.getElementById("expCase").value = "AJ-20261208-019"; go("export"); renderCover(); }
+  ];
+  map[i]();
+}
+function renderAll() {
+  const rep = reports();
+  const bad = !rep[J].ok || !rep[S].ok;
+  const word = document.getElementById("sealWord");
+  word.textContent = bad ? "链印不符" : "链印相符";
+  word.className = "mark" + (bad ? " bad" : "");
+  renderIntake();
+  renderDossier();
+  renderMemos();
+  renderVault(rep);
+  renderAccess();
+  renderRoster();
+}
+function boot() {
+  if (sha256("abc") !== ABC) {
+    document.getElementById("sealWord").textContent = "哈希自检失败";
+    document.getElementById("sealWord").className = "mark bad";
+    return;
+  }
+  init();
+  window.__CASE_BOOT = reports();
+  renderSteps();
+  const sel = document.getElementById("expCase");
+  sel.innerHTML = CASES.map(c => '<option value="' + c.id + '">' + c.id + " · " + (c.txn || "无流水") + " · " + c.biz + "</option>").join("");
+  sel.value = "AJ-20261208-019";
+  sel.onchange = renderCover;
+  renderCover();
+  renderAll();
+  go("preface");
+}
+document.getElementById("nav").onclick = e => { const b = e.target.closest("[data-go]"); if (b) go(b.dataset.go); };
+document.getElementById("seats").onclick = e => { const b = e.target.closest("[data-seat]"); if (b) setSeat(b.dataset.seat); };
+document.getElementById("steps").onclick = e => { const b = e.target.closest("[data-step]"); if (b) runStep(Number(b.dataset.step)); };
+document.getElementById("q").addEventListener("input", renderIntake);
+document.getElementById("q").addEventListener("keydown", e => {
+  if (e.key !== "Enter") return;
+  const hit = filtered()[0];
+  if (hit) openCase(hit.id);
+});
+document.body.addEventListener("click", e => {
+  const file = e.target.closest("[data-case]");
+  if (file && file.dataset.case) openCase(file.dataset.case);
+});
+document.getElementById("btnTamper").onclick = tamperAmount;
+document.getElementById("btnDrop").onclick = dropConfirm;
+document.getElementById("btnReset").onclick = resetBook;
+document.getElementById("btnExport").onclick = doExport;
+document.getElementById("btnVerifyPack").onclick = () => {
+  document.getElementById("expResult").innerHTML = STATE.pack ? packHtml("刚下载的包", verifyPack(STATE.pack)) : '<p class="note">这次打开还没有下载过。可以先下载，或把文件拖到右边。</p>';
+};
+document.getElementById("btnScratch").onclick = () => {
+  if (!STATE.pack) { toast("先下载一卷"); return; }
+  const copy = structuredClone(STATE.pack);
+  const rec = copy.timeline.find(e => e.event_type === "TXN_RECEIPT") || copy.timeline[copy.timeline.length - 1];
+  rec.amount = "1.00";
+  rec.summary_masked = rec.summary_masked.replace(/[\d,]+\.\d{2}/, "1.00");
+  document.getElementById("expResult").innerHTML = packHtml("改过的副本，下载文件未动", verifyPack(copy));
+};
+document.getElementById("pick").onclick = () => document.getElementById("file").click();
+function readFile(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try { document.getElementById("uploadResult").innerHTML = packHtml(file.name, verifyPack(JSON.parse(reader.result))); }
+    catch (err) { document.getElementById("uploadResult").innerHTML = '<div class="finding">文件不是 JSON 包。</div>'; }
+  };
+  reader.readAsText(file);
+}
+document.getElementById("file").onchange = e => { if (e.target.files[0]) readFile(e.target.files[0]); };
+const drop = document.getElementById("drop");
+drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]); });
+document.getElementById("modal").addEventListener("click", e => { if (e.target.id === "modal") closeModal(); });
+boot();
+</script>
+</body>
+</html>
