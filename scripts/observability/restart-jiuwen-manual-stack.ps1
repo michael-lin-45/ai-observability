@@ -428,7 +428,6 @@ $python = Join-Path $SwarmRoot '.venv/Scripts/python.exe'
 $collector = Join-Path $repoRoot 'observability/otelcol-contrib.exe'
 if (-not (Test-Path -LiteralPath $python)) { throw "找不到 Swarm Python：$python" }
 if (-not (Test-Path -LiteralPath $collector)) { throw "找不到 Collector：$collector" }
-$mvnCmd = (Get-Command mvn.cmd -ErrorAction Stop).Source
 $npmCmd = (Get-Command npm.cmd -ErrorAction Stop).Source
 
 if ($Scenario -eq 'sample0') { $SampleRate = 0.0 }
@@ -493,29 +492,27 @@ $currentState = [ordered]@{
 Save-CurrentState
 try {
   $corsOrigin = "http://127.0.0.1:${UiPort},http://localhost:${UiPort}"
-  # 76 接线：迭代期用 -IncrementalBuild 复用固定构建目录（实测 130s -> 21s）。
-  # 默认不传 => 落到新的时间戳目录 => 全量，与 AGENTS.md §5 签收口径一致。
-  # 注意：命令行 --management.server.port 已删除（命令行优先级高于环境变量，
-  # 留着会让 $env:MANAGEMENT_SERVER_PORT 失效）；
-  # 该固定目录与 mvnw test 的固定目录分离，避免 classes/test-classes 混用。
-  $backendMvnArgs = @('-q', 'spring-boot:run', '-DskipTests')
-  if ($IncrementalBuild) {
-    $stackBuildDir = (Join-Path $repoRoot 'tmp/test/maven-targets/stack-incremental/observability-backend') -replace '\\', '/'
-    $backendMvnArgs += "-Dobservability.build.dir=$stackBuildDir"
-    Write-Host "  [BUILD] 复用构建目录（增量编译）：$stackBuildDir" -ForegroundColor Cyan
-  }
+  $backendDir = Join-Path $repoRoot 'observability/backend'
+  Push-Location $backendDir
+  try {
+    & ./mvnw.cmd -q package '-DskipTests'
+    if ($LASTEXITCODE -ne 0) { throw "观测后端构建失败，exit=$LASTEXITCODE" }
+  } finally { Pop-Location }
+  $backendJar = Join-Path $backendDir 'target/observability-backend-0.1.0-SNAPSHOT.jar'
+  if (-not (Test-Path -LiteralPath $backendJar -PathType Leaf)) { throw "缺少构建产物：$backendJar" }
+  $runtimeJar = Join-Path $logDir 'observability-backend.jar'
+  Copy-Item -LiteralPath $backendJar -Destination $runtimeJar
+  $currentState.backendJar = $runtimeJar
+  $currentState.backendJarSha256 = (Get-FileHash -LiteralPath $runtimeJar -Algorithm SHA256).Hash
+  $java = (Get-Command java.exe -ErrorAction Stop).Source
   # ★ 共用观测库（2026-10-09 统一）是"老库"，session-identity-v1 迁移检查点不会自行产生：
   #   SessionIdentityMigrationStartup 只在"库全空"或显式开启时才跑。而手工栈的多系统
   #   合并读依赖该检查点 COMPLETED，故这里显式开启一次性迁移；COMPLETED 之后幂等短路，
   #   不影响后续启动。影响面：仅新建 4 张备份表并写状态行，不改动 sessions/turns/facts/outbox。
   #   属性名与 @Value("${observability.session.identity-migration.run-on-startup:false}") 同源。
-  # ★ 值的多段 -D 之间是空格，必须用「内嵌双引号」把整串包成单个 argv：Start-Process
-  #   -ArgumentList 不会自动加引号，不加引号时只有第一个 -D 会成为插件参数，其余退化成
-  #   Maven 用户属性、永远到不了 fork 出来的应用 JVM（2026-10-09 实测：argv 被拆成两项，
-  #   迁移开关因此静默失效）。Spring 官方文档同样要求 jvmArguments 多值用引号包住。
-  $backendJvmArgs = "-Dh2.bindAddress=127.0.0.1 -Dapp.cors.allowed-origins=$corsOrigin -Dobservability.session.identity-migration.run-on-startup=true"
-  $backendMvnArgs += '-Dspring-boot.run.jvmArguments="' + $backendJvmArgs + '"'
-  Start-OwnedProcess $processes $mvnCmd $backendMvnArgs (Join-Path $repoRoot 'observability\backend') 'obs-backend' $logDir | Out-Null
+  $backendJvmArgs = @('-Dh2.bindAddress=127.0.0.1', "-Dapp.cors.allowed-origins=$corsOrigin",
+    '-Dobservability.session.identity-migration.run-on-startup=true')
+  Start-OwnedProcess $processes $java ($backendJvmArgs + @('-jar', '"' + $runtimeJar + '"')) $backendDir 'obs-backend' $logDir | Out-Null
 
   # HTTP listening and an old COMPLETED row precede ApplicationReadyEvent
   # listeners. Only readiness after schema/migration checks may release the stack.

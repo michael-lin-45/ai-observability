@@ -25,7 +25,7 @@ import DashboardPage from '../DashboardPage';
 import { fetchClockSkewRejections, fetchMetricBatch, fetchMetricCatalog } from '../../api/client';
 
 const V84_CONFIG = JSON.parse(
-  readFileSync(resolve(process.cwd(), '../../test/observability/fixtures/display-config/display-config-v84-1795883242993.json'), 'utf8')
+  readFileSync(resolve(process.cwd(), 'test/fixtures/display-config/display-config-v84-1795883242993.json'), 'utf8')
 );
 
 const CATALOG = [

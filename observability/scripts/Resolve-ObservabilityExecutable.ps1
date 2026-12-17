@@ -25,7 +25,9 @@ function Resolve-ObservabilityExecutable {
     if ($LASTEXITCODE -ne 0) { $commonDir = $null }
   }
   if ($commonDir -and (Split-Path -Leaf $commonDir) -eq '.git') {
-    $shared = Join-Path (Split-Path -Parent $commonDir) $RelativePath
+    $prefix = & git -C $RepoRoot rev-parse --show-prefix 2>$null
+    if ($LASTEXITCODE -ne 0) { $prefix = '' }
+    $shared = Join-Path (Split-Path -Parent $commonDir) ($prefix + $RelativePath)
     if (Test-Path -LiteralPath $shared -PathType Leaf) { return $shared }
   }
 

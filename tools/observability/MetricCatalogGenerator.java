@@ -41,7 +41,7 @@ import java.util.zip.ZipFile;
  * <pre>
  * java "-Dfile.encoding=UTF-8" tools/observability/MetricCatalogGenerator.java \
  *   docs/specs/AI_Agent可观测指标体系_整合_0830V10_整改版_0910全链路口径同步_公式修复.xlsx \
- *   src/main/resources/observability/metric-catalog-v1.yaml
+ *   observability/backend/src/main/resources/observability/metric-catalog-v1.yaml
  * </pre>
  */
 public final class MetricCatalogGenerator {
@@ -122,12 +122,13 @@ public final class MetricCatalogGenerator {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length < 2 || args.length > 3) {
+        if (args.length < 1 || args.length > 3) {
             throw new IllegalArgumentException(
-                    "Usage: MetricCatalogGenerator <source.xlsx> <output.yaml> [implementation-evidence.tsv]");
+                    "Usage: MetricCatalogGenerator <source.xlsx> [output.yaml] [implementation-evidence.tsv]");
         }
         Path workbookPath = Path.of(args[0]);
-        Path outputPath = Path.of(args[1]);
+        Path outputPath = Path.of(args.length >= 2 ? args[1]
+                : "observability/backend/src/main/resources/observability/metric-catalog-v1.yaml");
         Path evidencePath = args.length == 3 ? Path.of(args[2]) : DEFAULT_EVIDENCE_PATH;
         Workbook workbook = Workbook.read(workbookPath);
 
@@ -694,11 +695,11 @@ public final class MetricCatalogGenerator {
 
     private static boolean referenceExists(String reference) {
         String configuredUiRoot = System.getenv("BANK_UI_REPO");
-        if (configuredUiRoot == null || configuredUiRoot.isBlank()
-                || !reference.startsWith(BANK_UI_REFERENCE_PREFIX)) {
+        if (!reference.startsWith(BANK_UI_REFERENCE_PREFIX)) {
             return Files.exists(Path.of(reference));
         }
-        Path uiRoot = Path.of(configuredUiRoot).toAbsolutePath().normalize();
+        Path uiRoot = Path.of(configuredUiRoot == null || configuredUiRoot.isBlank()
+                ? "demo/mobile-bank-ui" : configuredUiRoot).toAbsolutePath().normalize();
         Path target = uiRoot.resolve(reference.substring(BANK_UI_REFERENCE_PREFIX.length())).normalize();
         return target.startsWith(uiRoot) && Files.exists(target);
     }
@@ -713,7 +714,7 @@ public final class MetricCatalogGenerator {
             case "BUS-001" -> "BankControllerKeywordHandoff";
             case "QLT-021", "QLT-022", "QLT-023", "QLT-031" -> "AnswerPresentedEvent + AnswerFeedbackEvent";
             case "BUS-021" -> "TerminalSession + SessionRating";
-            case "RUN-016" -> "NativeAppInferenceTurnCohort";
+            case "RUN-016" -> "SettledTurnPush";
             case "QLT-027" -> "QuestionSubmitEvent + TurnOutcomeEvent";
             case "BUS-002", "BUS-003" -> "TurnOutcomeEvent";
             case "BUS-007", "BUS-008" -> "SuggestionImpressionEvent + SuggestionClickEvent";

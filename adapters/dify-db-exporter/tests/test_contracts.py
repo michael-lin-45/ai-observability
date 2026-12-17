@@ -9,6 +9,7 @@ so code and design cannot drift apart.
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -569,7 +570,8 @@ class ProfileAlignmentTest(unittest.TestCase):
         self.assertNotIn("AGT-020", line)
 
     def test_tool_instruments_stay_unmapped_while_real_catalog_has_a1_count(self):
-        catalog = (REPO / "src/main/resources/observability/metric-catalog-v1.yaml").read_text(encoding="utf-8")
+        catalog = Path(os.environ.get("OBS_METRIC_CATALOG_PATH")
+                       or REPO / "observability/backend/src/main/resources/observability/metric-catalog-v1.yaml").read_text(encoding="utf-8")
         section = catalog.split('  - id: "AGT-020"\n', 1)[1].split("\n  - id:", 1)[0]
         for field in ('canonical_name: "ai.agent.tool.execution.count"', 'semantic_type: "COUNT"',
                       'instrument: "COUNTER"', 'unit: "{call}"', 'status: "WAITING_SOURCE"',

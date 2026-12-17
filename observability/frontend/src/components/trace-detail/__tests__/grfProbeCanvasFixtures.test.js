@@ -13,24 +13,7 @@ import path from 'node:path';
 import { describe, test, expect } from 'vitest';
 import { selectRunCanvas } from '../tvdModel';
 
-// vitest 的 jsdom 环境会把 import.meta.url 换成 http 形态，fileURLToPath/URL 路线不可靠；
-// 夹具在仓内的位置是固定的，从 cwd 往上找目录最稳。
-const REL = path.join('test', 'observability', 'fixtures', 'grf_probe_1017');
-
-function fixtureDir() {
-  let dir = process.cwd();
-  for (let i = 0; i < 6; i += 1) {
-    const candidate = path.join(dir, REL);
-    if (fs.existsSync(candidate)) return candidate;
-    const parent = path.dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
-  }
-  throw new Error(`未找到夹具目录 ${REL}（从 ${process.cwd()} 往上找 6 层）：`
-    + '先跑 test/observability/grf03_grf06_probe_fixtures.py');
-}
-
-const DIR = fixtureDir();
+const DIR = path.resolve('test/fixtures/grf_probe_1017');
 
 function load(name) {
   const file = path.join(DIR, `${name}.json`);

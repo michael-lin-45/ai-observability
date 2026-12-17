@@ -9,7 +9,7 @@
 （轮询 UP + 20s 二次确认，失败自动回滚旧 jar，见 scripts/deploy/obs-jar-swap.sh）。
 
 用法：
-    python scripts/deploy/deploy-obs-backend-jar.py                # 取 maven-targets 里最新 jar
+    python scripts/deploy/deploy-obs-backend-jar.py                # 使用 observability/backend/target 中的标准制品
     python scripts/deploy/deploy-obs-backend-jar.py <jar 路径>
     OBS_DRY_RUN=1 python scripts/deploy/deploy-obs-backend-jar.py  # 只上传+校验，不重启
 
@@ -28,22 +28,20 @@ from srv import ssh, scp_upload  # noqa: E402
 REMOTE_JAR = "/tmp/observability-backend-new.jar"
 REMOTE_SH = "/tmp/obs-jar-swap.sh"
 LOCAL_SH = os.path.join(REPO, "scripts", "deploy", "obs-jar-swap.sh")
-MAVEN_OUT = os.path.join(REPO, "tmp", "test", "maven-targets", "observability-backend")
+DEFAULT_JAR = os.path.join(REPO, "observability", "backend", "target",
+                           "observability-backend-0.1.0-SNAPSHOT.jar")
 
 
-def newest_jar():
-    """取 maven 输出根里最新的可执行 jar（mvn 每次落到 target-<时间戳>/）。"""
-    hits = []
-    for root, _dirs, files in os.walk(MAVEN_OUT):
-        for f in files:
-            if re.fullmatch(r"observability-backend-.*\.jar", f) and not f.endswith(".original"):
-                p = os.path.join(root, f)
-                hits.append((os.path.getmtime(p), p))
-    if not hits:
-        raise SystemExit("找不到 jar；先跑：mvn -o -f observability/backend/pom.xml "
-                         "\"-Dmaven.test.skip=true\" clean package")
-    hits.sort(reverse=True)
-    return hits[0][1]
+def require_fat_jar(path):
+    if not os.path.isfile(path):
+        raise SystemExit(f"找不到构建产物: {path}；请先运行 Maven clean package 或指定 JAR")
+    try:
+        with zipfile.ZipFile(path) as jar:
+            if not any(name.startswith("BOOT-INF/lib/") and name.endswith(".jar")
+                       for name in jar.namelist()):
+                raise SystemExit(f"不是 Spring Boot Fat JAR: {path}")
+    except zipfile.BadZipFile:
+        raise SystemExit(f"无效 JAR: {path}")
 
 
 def assert_jar_has_change(jar, required=("TRACE_WINDOW_FLOOR", "TRACE_COLLECT_CAP_MIN")):
@@ -93,7 +91,8 @@ def run_remote(cmd, sudo=True, timeout=900):
 
 
 def main():
-    jar = sys.argv[1] if len(sys.argv) > 1 else newest_jar()
+    jar = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_JAR
+    require_fat_jar(jar)
     print("[1/5] 本地 jar = %s (%d bytes)" % (jar, os.path.getsize(jar)))
     assert_jar_has_change(jar)
 

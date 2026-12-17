@@ -19,7 +19,7 @@
   all（默认）/ collector / prometheus / backend / agent / frontend。
   all 会启动全部；选单组件时只启动该组件（agent 不受 -StartAgent 限制）。
 .PARAMETER StartAgent
-  在 -Component all 模式下是否启动主应用 Agent（端口 8080）。默认 $true。
+  在 -Component all 模式下是否启动主应用 Agent（端口 8080）。默认 $false。
 .PARAMETER 模型配置
   本脚本不接收、不注入任何密钥/端点/模型参数。全部由 config\application-local.yml 提供
   （已 gitignore，被 spring.config.import 自动导入），同名项可被环境变量覆盖。
@@ -28,21 +28,28 @@
 param(
   [ValidateSet('prom','sql')][string]$Profile = 'prom',
   [ValidateSet('all','collector','prometheus','backend','agent','frontend')][string]$Component = 'all',
-  [switch]$StartAgent = $true,
+  [Obsolete('Legacy Agent launch requires a full repository checkout.')][switch]$StartAgent,
   [switch]$Force,
-  [switch]$IncrementalBuild,
+  [switch]$IncrementalBuild, # compatibility: standard target is incremental
+  [switch]$CleanBuild,
+  [switch]$SkipBuild,
+  [string]$BackendJar,
   [string]$BackendUri = 'http://127.0.0.1:9090'
 )
 
 $ErrorActionPreference = 'Stop'
 
-$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$obs = Join-Path $root 'observability'
+$obs = Split-Path -Parent $PSScriptRoot
+$root = Split-Path -Parent $obs
+$logDir = if ($env:OBS_STACK_LOG_DIR) { [IO.Path]::GetFullPath($env:OBS_STACK_LOG_DIR) } else {
+  Join-Path $obs '.run/stack-logs'
+}
+
 
 # ── 阶段 0：启动前预检（设计 81 §4.3）──
 # 顺序强制：令牌文件 → 目标身份 → 进程身份 → 后端是否真的接受该令牌；
 # 全部通过之前不创建日志目录、不写 PID/身份状态、不种账号、不接共享库、不启动任何组件。
-$preflightModule = Join-Path $root 'scripts\observability\IngestLaunchPreflight.ps1'
+$preflightModule = Join-Path $PSScriptRoot 'IngestLaunchPreflight.ps1'
 if (-not (Test-Path -LiteralPath $preflightModule)) {
   Write-Host "[✗] 缺少预检模块：$preflightModule" -ForegroundColor Red
   [Environment]::Exit(2)
@@ -50,7 +57,7 @@ if (-not (Test-Path -LiteralPath $preflightModule)) {
 . $preflightModule
 
 # 终止决策模块：把「能不能停」做成可单测的纯逻辑，供 Force-FreePort 使用
-$stopDecisionModule = Join-Path $root 'scripts\observability\IngestStopDecision.ps1'
+$stopDecisionModule = Join-Path $PSScriptRoot 'IngestStopDecision.ps1'
 if (-not (Test-Path -LiteralPath $stopDecisionModule)) {
   Write-Host "[✗] 缺少终止决策模块：$stopDecisionModule" -ForegroundColor Red
   [Environment]::Exit(2)
@@ -68,7 +75,7 @@ function Test-PortListening([int]$Port) {
   finally { if ($client) { try { $client.Close() } catch { } } }
 }
 
-$identityFile = Join-Path $root 'output\audit\observability\stack-logs\stack-identities.json'
+$identityFile = Join-Path $logDir 'stack-identities.json'
 # 本次允许强制终止的身份清单（预检通过后填充）；为空时 -Force 不终止任何进程
 $script:ApprovedIdentities = @()
 $launchContext = $null
@@ -86,7 +93,7 @@ try {
     }
     $identities = @($recorded)
   }
-  $launchContext = New-IngestLaunchContext -RepoRoot $root -Action 'Start' -BackendUri $BackendUri `
+  $launchContext = New-IngestLaunchContext -RepoRoot $obs -Action 'Start' -BackendUri $BackendUri `
     -CredentialMode 'Shared' -ExpectedProcesses $identities -TargetRunning:$targetRunning
   if ($targetRunning) {
     $probe = Assert-IngestBackendCredential -BackendUri $BackendUri -Token $launchContext.TokenSnapshot.Value -TimeoutSeconds 3
@@ -100,12 +107,12 @@ try {
   $collectorExe = $null
   $promExe = $null
   if ($Component -in @('all', 'collector')) {
-    $collectorExe = Resolve-ObservabilityExecutable -RepoRoot $root `
-      -RelativePath 'observability/otelcol-contrib.exe' -OverrideVariable OBS_OTELCOL_EXE -Required:($Profile -eq 'prom')
+    $collectorExe = Resolve-ObservabilityExecutable -RepoRoot $obs `
+      -RelativePath 'otelcol-contrib.exe' -OverrideVariable OBS_OTELCOL_EXE -Required:($Profile -eq 'prom')
   }
   if ($Component -eq 'prometheus' -or ($Component -eq 'all' -and $Profile -eq 'prom')) {
-    $promExe = Resolve-ObservabilityExecutable -RepoRoot $root `
-      -RelativePath 'observability/prometheus-3.14.0.windows-386/prometheus.exe' -OverrideVariable OBS_PROMETHEUS_EXE -Required
+    $promExe = Resolve-ObservabilityExecutable -RepoRoot $obs `
+      -RelativePath 'prometheus-3.14.0.windows-386/prometheus.exe' -OverrideVariable OBS_PROMETHEUS_EXE -Required
   }
   $envPrevious = Set-IngestTokenEnvironment -Token $launchContext.TokenSnapshot.Value
 
@@ -127,7 +134,6 @@ if ($Profile -eq 'prom') {
   $env:OBS_PROMETHEUS_ENABLED  = 'false'
 }
 
-$logDir = Join-Path $root 'output\audit\observability\stack-logs'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 $pidFile = Join-Path $logDir 'stack-pids.json'
 
@@ -142,7 +148,7 @@ $script:failedComponents = @()
 $probes = @{
   collector  = @{ Port = 13133; Url = 'http://127.0.0.1:13133/health';      Text = 'Server available|ok|healthy'; JsonPath = $null; JsonVal = $null }
   prometheus = @{ Port = 9091;  Url = 'http://127.0.0.1:9091/-/ready';      Text = $null;                        JsonPath = $null; JsonVal = $null }
-  backend    = @{ Port = 9092;  Url = 'http://127.0.0.1:9092/actuator/health'; Text = $null;                     JsonPath = 'status'; JsonVal = 'UP' }
+  backend    = @{ Port = 9092;  Url = 'http://127.0.0.1:9092/actuator/health/readiness'; Text = $null;                     JsonPath = 'status'; JsonVal = 'UP' }
   agent      = @{ Port = 8080;  Url = 'http://127.0.0.1:8080/actuator/health'; Text = $null;                     JsonPath = 'status'; JsonVal = 'UP' }
   frontend   = @{ Port = 8765;  Url = 'http://127.0.0.1:8765/';             Text = $null;                        JsonPath = $null; JsonVal = $null }
 }
@@ -159,6 +165,12 @@ function ShouldStart {
 
 function Test-ReadyOnce {
   param([hashtable]$Probe)
+  if ($Probe.JsonPath) {
+    try {
+      $health = Invoke-RestMethod -Uri $Probe.Url -TimeoutSec 2 -NoProxy
+      return ($health.($Probe.JsonPath) -eq $Probe.JsonVal)
+    } catch { return $false }
+  }
   # 用 .NET TcpClient 做端口连通性检测：硬超时 2s，绝不挂起，且不受系统代理对 localhost 的干扰
   $tcp = $null
   try {
@@ -365,7 +377,10 @@ function Start-Component {
   }
 
   # 启动
-  & $Action
+  try { & $Action } catch {
+    Register-Failure -Name $Name -Reason $_.Exception.Message
+    return
+  }
   if ($script:componentSkip) { return }  # Action 内部决定跳过（如二进制缺失）
 
   # 启动后 2s 检测是否秒退（崩溃）
@@ -390,6 +405,7 @@ $backendDir = Join-Path $obs 'backend'
 $backendEnv = @{
   'OBS_METRIC_QUERY_SOURCE' = $env:OBS_METRIC_QUERY_SOURCE
   'OBS_PROMETHEUS_ENABLED'  = $env:OBS_PROMETHEUS_ENABLED
+  'MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED' = 'true'
 }
 
 # ★ 2026-10-09 统一观测库（唯一库）：标准栈与手工栈共用同一个 H2 文件
@@ -401,7 +417,10 @@ $backendEnv = @{
 #        绝对路径算出不同端口，另一进程就找不到服务端，退化成 The file is locked；
 #     2) 显式 AUTO_SERVER=TRUE——允许后到的进程（手工栈 / H2 Shell 播种账号）附着，
 #        否则必须停掉栈才能写库。
-$sharedDbPath = ((Join-Path $obs 'backend\data\observability') -replace '\\', '/')
+$dataDir = if ($env:OBS_STACK_DATA_DIR) { [IO.Path]::GetFullPath($env:OBS_STACK_DATA_DIR) } else {
+  Join-Path $obs 'backend/data'
+}
+$sharedDbPath = (Join-Path $dataDir 'observability') -replace '\\', '/'
 $backendEnv['SPRING_DATASOURCE_URL'] = "jdbc:h2:file:${sharedDbPath};MODE=MySQL;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE"
 if (-not [string]::IsNullOrWhiteSpace($env:OBS_INGEST_TOKEN)) {
   $backendEnv['OBS_INGEST_TOKEN'] = $env:OBS_INGEST_TOKEN
@@ -432,18 +451,37 @@ $backendEnv['OBS_RETENTION_DAYS'] = '0'
 # 就绪窗口 240s：实测冷启动约 150s（5s 启动清理 + 10s Web 容器初始化 + 95 项目录装载/SLO 校验），
 # 原先的 120s 会把"已就绪但要等 150s"误判成 [TIMEOUT] 并计入失败汇总。见设计 28 §6 Q11。
 #
-# 76 接线：迭代期用 -IncrementalBuild 复用固定构建目录（实测 130s -> 21s）。
-# 默认不传 => 落到新的时间戳目录 => 全量，与 AGENTS.md §5 签收口径一致；
-# 该固定目录与 mvnw test 的固定目录分离，避免 classes/test-classes 混用。
-$backendBuildArgs = @()
-if ($IncrementalBuild) {
-  $stackBuildDir = (Join-Path $root 'tmp/test/maven-targets/stack-incremental/observability-backend') -replace '\\', '/'
-  $backendBuildArgs = @("-Dobservability.build.dir=$stackBuildDir")
-  Write-Host "  [BUILD] 复用构建目录（增量编译）：$stackBuildDir" -ForegroundColor Cyan
-}
+$runtimeJar = $null
+$runtimeJarSha256 = $null
 Start-Component -Key 'backend' -Name 'obs-backend' -Probe $probes.backend -TimeoutSec 240 -Action {
-  Start-Bg -Name 'obs-backend' -FilePath $backendMvnw `
-    -Arguments (@('-q', 'spring-boot:run', '-Dspring-boot.run.arguments=--server.port=9090') + $backendBuildArgs) `
+  if ($BackendJar -and $CleanBuild) { throw '-BackendJar cannot be combined with -CleanBuild.' }
+  if ($SkipBuild -and $CleanBuild) { throw '-SkipBuild cannot be combined with -CleanBuild.' }
+  if (-not $BackendJar -and -not $SkipBuild) {
+    $buildArgs = @('-q')
+    if ($CleanBuild) { $buildArgs += 'clean' }
+    $buildArgs += @('package', '-DskipTests')
+    Push-Location $backendDir
+    try {
+      & $backendMvnw @buildArgs
+      if ($LASTEXITCODE -ne 0) { throw "观测后端构建失败，exit=$LASTEXITCODE" }
+    } finally { Pop-Location }
+  }
+  $jar = if ($BackendJar) { (Resolve-Path -LiteralPath $BackendJar).Path } else {
+    Join-Path $backendDir 'target/observability-backend-0.1.0-SNAPSHOT.jar'
+  }
+  if (-not (Test-Path -LiteralPath $jar -PathType Leaf)) { throw "缺少构建产物：$jar" }
+  if ($BackendJar) {
+    $script:runtimeJar = $jar
+  } else {
+    $runtimeDir = Join-Path $obs '.run/obs-backend'
+    New-Item -ItemType Directory -Force -Path $runtimeDir | Out-Null
+    $script:runtimeJar = Join-Path $runtimeDir 'observability-backend.jar'
+    Copy-Item -LiteralPath $jar -Destination $script:runtimeJar -Force
+  }
+  $script:runtimeJarSha256 = (Get-FileHash -LiteralPath $script:runtimeJar -Algorithm SHA256).Hash
+  $java = (Get-Command java.exe -ErrorAction Stop).Source
+  Start-Bg -Name 'obs-backend' -FilePath $java `
+    -Arguments @('-Dh2.bindAddress=127.0.0.1', '-jar', ('"' + $script:runtimeJar + '"'), "--server.port=$($targetUri.Port)") `
     -WorkingDirectory $backendDir -EnvVars $backendEnv
 }
 
@@ -469,7 +507,13 @@ function Write-IngestStackIdentities {
   }
   foreach ($k in @($script:pids.Keys)) {
     $rec = Get-IngestProcessIdentityRecord -ProcessId $script:pids[$k] -Role $k
-    if ($null -ne $rec) { $records += $rec }
+    if ($null -ne $rec) {
+      if ($k -eq 'obs-backend' -and $runtimeJar) {
+        $rec | Add-Member -NotePropertyName jarPath -NotePropertyValue $runtimeJar
+        $rec | Add-Member -NotePropertyName jarSha256 -NotePropertyValue $runtimeJarSha256
+      }
+      $records += $rec
+    }
   }
   # 真实监听者：按端口反查（netstat 解析，本沙箱 Get-NetTCPConnection 会挂起）
   foreach ($k in @($script:pids.Keys)) {
@@ -516,13 +560,14 @@ $script:listenerPortByPidKey = @{
 
 # ── 1b. 后端凭据闸门：新后端必须「身份可核 + 实际接受权威凭据」，否则不启动任何发送器 ──
 if ($startsBackend) {
-  if (-not $script:pids.ContainsKey('obs-backend')) {
+  if (-not $script:pids.ContainsKey('obs-backend') -and (-not $targetRunning -or $Force)) {
     Write-Host "[✗] 后端未能启动（见上方失败清单）：不启动 Collector / Agent / 前端。" -ForegroundColor Red
     if ($null -ne $envPrevious) { Restore-IngestTokenEnvironment -Previous $envPrevious }
     if ($null -ne $launchContext) { Close-IngestLaunchContext -Context $launchContext }
     [Environment]::Exit(2)
   }
-  Write-IngestStackIdentities
+  if ($script:pids.ContainsKey('obs-backend')) {
+    Write-IngestStackIdentities
   try {
     $newBackend = @(Read-IngestIdentityState -StatePath $identityFile) | Where-Object { $_.Pid -eq $script:pids['obs-backend'] }
     if ($null -eq $newBackend) { throw 'INGEST_TARGET_INVALID (new-backend-identity-not-recorded)' }
@@ -535,6 +580,8 @@ if ($startsBackend) {
     if ($null -ne $launchContext) { Close-IngestLaunchContext -Context $launchContext }
     [Environment]::Exit(2)
   }
+}
+
 }
 
 # ── 1. Collector ──
@@ -566,6 +613,7 @@ if ($Profile -eq 'sql') {
 # ── 4. Agent（可选 / 可单独启动） ──
 if ((ShouldStart 'agent')) {
   $agentMvnw = Join-Path $root 'mvnw.cmd'
+  if (-not (Test-Path -LiteralPath $agentMvnw -PathType Leaf)) { throw 'The legacy Agent requires a full repository checkout.' }
   $otelAgent = Join-Path $obs 'opentelemetry-javaagent.jar'
   # Java agent 2.x 默认协议是 http/protobuf（4318）。只写 4317 会把 HTTP 打到 gRPC 端口，
   # 表现为 Failed to export spans/metrics/logs，而 collector health/4317 监听仍显示正常。
@@ -629,7 +677,7 @@ if ($hasFailure) {
 Write-Host "  Collector    : http://127.0.0.1:13133/health"
 if ($Profile -eq 'prom') { Write-Host "  Prometheus   : http://127.0.0.1:9091/-/ready" }
 Write-Host "  backend      : http://127.0.0.1:9092/actuator/health"
-Write-Host "  Agent        : http://127.0.0.1:8080/actuator/health (POST /api/bank/chat?sessionId=xxx)"
+if (ShouldStart 'agent') { Write-Host '  Agent        : http://127.0.0.1:8080/actuator/health' }
 Write-Host "  frontend     : http://127.0.0.1:8765/  (VITE_BASE=/ 根路径)"
 Write-Host "  日志目录      : $logDir"
 

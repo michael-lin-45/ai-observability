@@ -3,6 +3,7 @@ import { catalogDisplayName, presentDashboardCard } from '../pages/display-confi
 import { formatDeltaSemantic, normalizeDisplayUnit } from '../pages/metric-monitor/metricMonitorModel';
 import { setActiveLocale } from './locale';
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { dimensionLabel, subDimensionLabel, metricPresentationResources } from './metricPresentation';
 import * as display from './metricPresentation';
 
@@ -49,7 +50,7 @@ test('display units and missing previous value localize without changing numeric
 });
 
 test('the complete governed catalog has English metric names and both dimension levels', () => {
-  const yaml = readFileSync('../../src/main/resources/observability/metric-catalog-v1.yaml', 'utf8');
+  const yaml = readFileSync(resolve('../backend/src/main/resources/observability/metric-catalog-v1.yaml'), 'utf8');
   const ids = [...yaml.matchAll(/^  - id: "([A-Z]+-\d+)"/gm)].map(match => match[1]);
   expect(ids.length).toBeGreaterThan(0);
   expect(Object.keys(metricPresentationResources.metrics).sort()).toEqual([...ids].sort());

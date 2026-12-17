@@ -10,7 +10,7 @@ const readPreset = (path) => JSON.parse(readFileSync(resolve(process.cwd(), path
 const findTtft = (dashboard) => dashboard.zones.flatMap((zone) => zone.cards || [])
   .find((card) => card.id === 'b-ttft');
 const defaultCard = findTtft(readPreset('../backend/src/main/resources/display-config/default-dashboard.json'));
-const legacyDocument = readPreset('../../test/observability/fixtures/display-config/display-config-v84-1795883242993.json');
+const legacyDocument = readPreset('test/fixtures/display-config/display-config-v84-1795883242993.json');
 const legacyCard = findTtft(legacyDocument.dashboard);
 const ttft = { metricId: 'RUN-004', instrument: 'TIMER', semanticType: 'DURATION',
   aggregation: 'P50/P95/P99', unit: 'ms', displayUnit: '毫秒' };

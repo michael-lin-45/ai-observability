@@ -61,36 +61,21 @@
   详设 `79 §3.2-1` 的 v1.3 初稿就在一行里被自家规则命中 4 次（记为 `79 §13-P-17`）。表格行内不能换行，取数一律指回详设正文。
 - 新增设计文档要在 `00 §5` 编号规则登记编号与预留位，避免抢占后续专用号。
 
-## 5. 构建输出目录用法（强制，2026-10-09 起）
+## 5. 构建输出与运行制品（设计 86 §3）
 
-本表的fresh强制要求仅适用于涉及运行制品的正式验收、发布、签收；日常迭代按表中增量行及§5.1执行。纯文档审计形成正式报告不触发构建。
+根项目与平台后端的 Maven 默认输出为各自的标准 `target/`。保留 `-Dobservability.build.dir=<目录>` 供明确隔离构建；`-Dmaven.build.directory` 与 `-Dproject.build.directory` 不能覆盖 POM 的 `<directory>`（见 `00 §2 R-82`）。
 
-根项目 `pom.xml` 与 `observability/backend/pom.xml` 的 `<directory>` 已参数化为 `${observability.build.dir}`
-（设计：`docs/specs/observability/design/76-构建输出目录参数化与增量编译恢复-1008.md`）。
+| 场景 | 命令与产物 |
+|---|---|
+| 日常开发 | `./mvnw.cmd -o test` 或 `package`，默认复用标准 `target/` 做增量编译 |
+| 本地平台运行 | 用 `package -DskipTests` 构建，复制 Fat JAR 到独立运行目录后执行 `java -jar` |
+| 涉及运行制品的正式验收 / 发布 / 签收 | 执行 `./mvnw.cmd clean package` 后，将当次产物真实复制到 `tmp/test/releases/<releaseId>/`，按 §5.3 核验 SHA256 并从冻结目录启动 |
 
-| 场景 | 命令 | 产物 |
-|---|---|---|
-| **涉及运行制品的正式验收 / 发布 / 签收**（本案规定范围） | `./mvnw.cmd -o test` | **新的时间戳目录** ⇒ 全量重编译、产物全新 |
-| 迭代期反复调试（可选） | `./mvnw.cmd -o -Dobservability.build.dir=<固定目录> test` | 复用同一目录 ⇒ 增量编译（实测复跑 130s → 21s） |
+### 5.1 开发构建与验收运行隔离
 
-**红线**：用固定目录跑出的结果**不得作为签收证据**；签收前必须回默认（不带 `-D`）重跑一次。
-理由：时间戳目录是"不可能测到上一次旧 class"的防线（`76 §2.3`），复用目录会削弱它。
-
-**栈启动同样已接线**：两个栈启动脚本（`observability/scripts/start-observability-stack.ps1`、
-`scripts/observability/restart-jiuwen-manual-stack.ps1`）新增 `-IncrementalBuild`（默认**关**，不传即全量）。
-开启后复用 `tmp/test/maven-targets/stack-incremental/<module>`，该目录**与 `mvnw test` 的固定目录分开**
-（`spring-boot:run` 会编译 main + test 类，混用会污染 `classes` / `test-classes`）。
-
-**附**：`-Dmaven.build.directory=` / `-Dproject.build.directory=` 对 `<directory>` **无效**
-（2026-10-09 实测证伪，见 `00 §2 R-82`），不要再使用。
-
-### 5.1 阶段化运行：开发增量 ≠ 验收证据（2026-10-27 补）
-
-- **日常开发**：优先增量编译、直接跑编译输出；按改动及依赖影响只验证必要模块，**不必每次改动都全量重打全部服务**。
-- **涉及打包、内嵌依赖、资源装载或启动方式的问题，必须用真实打包产物验证**——不能只看 `target/classes` 或增量目录就下结论。
-- **正式 E2E / 签收**：用完整冻结制品（见 §5.3），并**从冻结目录启动**；不得用会被后续构建覆盖的开发产物签收。
-- **禁止覆盖正在运行或正在验收的制品**：后续构建一律写入其它目录（新的时间戳目录，或另外指定 `observability.build.dir`），不修改当前验收版本。
-- 各验证门按01-tier.md触发；固定目录产物不得作为签收证据、`mvnw test` 开发构建目录与 `spring-boot:run` 增量目录分开、`-Dmaven.build.directory` / `-Dproject.build.directory` 已证无效不得替代——均见本节上方正文，**此处只引用不重复**。
+- 日常开发按改动及依赖影响验证必要模块。涉及打包、内嵌依赖、资源装载或启动方式时，用真实打包产物验证。
+- 后续构建可清理并重建本模块的 `target/`。本地运行副本和正式冻结制品各自独立，禁止覆盖正在运行或验收的 JAR。
+- 签收前执行本案规定的全新构建与原生门，按 §5.3–§5.4 绑定构建输出、冻结清单和实际进程。旧时间戳目录只保留历史证据。
 
 ### 5.2 模块集合 ≠ 每轮验收集合（2026-10-27 新增）
 

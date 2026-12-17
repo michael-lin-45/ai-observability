@@ -1,0 +1,17 @@
+[Unit]
+Description=Observability obs-backend
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=obsapp
+WorkingDirectory=/opt/observability
+EnvironmentFile=/opt/observability/config/obs.env
+ExecStart=/opt/observability/current/bin/run-obs-backend.sh
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

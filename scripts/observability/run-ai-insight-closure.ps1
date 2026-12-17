@@ -231,9 +231,9 @@ function Invoke-Prepare {
             '命令行 --spring.* / 环境变量（优先级最高，覆盖 yml）',
             'test/observability/ai-insight-closure/collector-isolated.yaml (collector)'
         )
-        jvmArgs          = @('-XX:TieredStopAtLevel=1 (spring-boot:run 默认)', '--server.port=19090 --management.server.port=19092')
+        jvmArgs          = @('--server.port=19090 --management.server.port=19092')
         profile          = 'default (no spring profile)'
-        buildDirectory   = if ($IncrementalBuild) { 'tmp/test/maven-targets/stack-incremental' } else { '时间戳目录（全量，签收默认）' }
+        buildDirectory   = 'observability/backend/target'
         credentialSource = 'environment only (OBS_INGEST_TOKEN / OBS_BOOTSTRAP_ADMIN_*)，不落盘、不记录值'
         ports            = $ports
         portConflicts    = $conflicts

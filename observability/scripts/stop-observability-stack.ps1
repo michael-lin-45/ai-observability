@@ -16,17 +16,21 @@
   .\stop-observability-stack.ps1 -Component agent     # 只停主 Agent(8080)
 #>
 param(
-  [ValidateSet('all','collector','prometheus','backend','agent','frontend')][string]$Component = 'all'
+  [ValidateSet('all','collector','prometheus','backend','agent','frontend')][string]$Component = 'all',
+  [switch]$IncludeAgent
 )
 
 $ErrorActionPreference = 'Stop'
 
-$root    = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$logDir  = Join-Path $root 'output\audit\observability\stack-logs'
+$obs = Split-Path -Parent $PSScriptRoot
+$root = Split-Path -Parent $obs
+$logDir = if ($env:OBS_STACK_LOG_DIR) { [IO.Path]::GetFullPath($env:OBS_STACK_LOG_DIR) } else {
+  Join-Path $obs '.run/stack-logs'
+}
 $pidFile = Join-Path $logDir 'stack-pids.json'
 
 # 终止决策模块：与 start 脚本共用同一套「能不能停」判定
-$stopDecisionModule = Join-Path $root 'scripts\observability\IngestStopDecision.ps1'
+$stopDecisionModule = Join-Path $PSScriptRoot 'IngestStopDecision.ps1'
 if (-not (Test-Path -LiteralPath $stopDecisionModule)) {
   Write-Host "[✗] 缺少终止决策模块：$stopDecisionModule" -ForegroundColor Red
   exit 2
@@ -39,7 +43,7 @@ if (-not (Test-Path -LiteralPath $stopDecisionModule)) {
 $components = [ordered]@{
   collector  = @{ Ports = @(13133); Names = @('otelcol-contrib'); CmdPattern = 'otelcol-contrib\.exe' }
   prometheus = @{ Ports = @(9091);  Names = @('prometheus');       CmdPattern = 'prometheus\.exe' }
-  backend    = @{ Ports = @(9090);  Names = @('java','javaw');     CmdPattern = 'observability[\\/]+backend[\\/]+mvnw\.cmd' }
+  backend    = @{ Ports = @(9090, 9092); Names = @('java','javaw'); CmdPattern = $null }
   agent      = @{ Ports = @(8080);  Names = @('java','javaw');
                      CmdPattern = ('{0}|opentelemetry-javaagent\.jar' -f [regex]::Escape("$root\mvnw.cmd")) }
   frontend   = @{ Ports = @(8765);  Names = @('node');
@@ -142,7 +146,7 @@ if (Test-Path -LiteralPath $identityFile) {
 
 $killedAny = $false
 foreach ($key in $components.Keys) {
-  if ($Component -ne 'all' -and $Component -ne $key) {
+  if (($Component -ne 'all' -and $Component -ne $key) -or ($Component -eq 'all' -and $key -eq 'agent' -and -not $IncludeAgent)) {
     Write-Host "  [SKIP] $key（未选择：Component=$Component）" -ForegroundColor DarkGray
     continue
   }
@@ -176,7 +180,7 @@ do {
   Start-Sleep -Milliseconds 800
   $leftover = @()
   foreach ($key in $components.Keys) {
-    if ($Component -ne 'all' -and $Component -ne $key) { continue }
+    if (($Component -ne 'all' -and $Component -ne $key) -or ($Component -eq 'all' -and $key -eq 'agent' -and -not $IncludeAgent)) { continue }
     foreach ($port in $components[$key].Ports) {
       if (Test-PortListening $port) { $leftover += "$key($port)" }
     }
@@ -193,13 +197,15 @@ if ($leftover.Count -eq 0) {
 # 更新 PID 文件（仅保留未选择组件的记录）；键必须保持 start 脚本的原始名，否则下次层1又取不到
 $remaining = @{}
 foreach ($key in $components.Keys) {
-  if ($Component -ne 'all' -and $Component -ne $key) {
+  if (($Component -ne 'all' -and $Component -ne $key) -or ($Component -eq 'all' -and $key -eq 'agent' -and -not $IncludeAgent)) {
     $rk = if ($recordedKeyAlias.ContainsKey($key)) { $recordedKeyAlias[$key] } else { $key }
     if ($recordedPids.ContainsKey($rk)) { $remaining[$rk] = $recordedPids[$rk] }
   }
 }
 try {
-  $remaining | ConvertTo-Json | Set-Content $pidFile
+  if (Test-Path -LiteralPath $logDir -PathType Container) {
+    $remaining | ConvertTo-Json | Set-Content $pidFile
+  }
   Write-Host "  PID 清单已更新: $pidFile"
 } catch {
   Write-Host "  [WARN] PID 清单写入失败(文件被锁,不影响停止结果): $($_.Exception.Message)" -ForegroundColor Yellow

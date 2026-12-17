@@ -197,9 +197,7 @@ def build_backend(config, evidence):
     gate.write(backend_evidence / 'source-before.json', gate.source_manifest(backend))
     actual = gate.owned_command(command, backend, env, backend_evidence / 'maven.log')
     gate.write(backend_evidence / 'source-after.json', gate.source_manifest(backend))
-    outputs = sorted((backend.parents[1] / 'tmp/test/maven-targets/observability-backend').glob('target-*'))
-    gate.require(len(outputs) == 1, 'PLATFORM_BACKEND_FRESH_OUTPUT_AMBIGUOUS')
-    target = outputs[0]
+    target = backend / 'target'
     suites = gate.read_reports({'backend': target / 'surefire-reports'}, backend_evidence / 'xml')
     gate.write(backend_evidence / 'test-result.json', {'actual': actual, 'suites': suites,
                'sourceStable': gate.source_manifest(backend) == __import__('json').loads(
@@ -209,8 +207,8 @@ def build_backend(config, evidence):
         (backend_evidence / 'source-before.json').read_text(encoding='utf-8')), 'PLATFORM_BACKEND_SOURCE_DRIFT')
     gate.require(bool(suites) and sum(s['tests'] for s in suites) > 0
                  and all(s['failures'] == 0 and s['errors'] == 0 for s in suites), 'PLATFORM_BACKEND_XML_FAILED')
-    jars = [f for f in target.glob('*.jar') if not f.name.endswith('.original')]
-    gate.require(len(jars) == 1, 'PLATFORM_BACKEND_JAR_AMBIGUOUS'); artifact = jars[0]
+    artifact = target / 'observability-backend-0.1.0-SNAPSHOT.jar'
+    gate.require(artifact.is_file(), f'PLATFORM_BACKEND_JAR_MISSING: {artifact}')
     classes = {}; embedded = {}
     with zipfile.ZipFile(artifact) as jar:
         gate.require(jar.testzip() is None, 'PLATFORM_BACKEND_JAR_CRC')

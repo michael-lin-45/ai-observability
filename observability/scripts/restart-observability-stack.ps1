@@ -8,7 +8,7 @@
     2) stop-observability-stack.ps1 -Component all 停止全部组件（含端口释放确认）。
     3) start-observability-stack.ps1 -Component all -Force 拉起全部组件。
     4) 新后端起来后再次核验凭据；通过后才继续（start 内部按 backend→collector→senders 顺序）。
-  与旧版差异（2026-09-05）：不再支持局部重启（-Component/-StartAgent 仍可传入但被忽略并告警）。
+  与旧版差异（2026-09-05）：不再支持局部重启（-Component 仍可传入；Agent 需显式选择）。
   与旧版差异（2026-10-23）：**预检前移到 stop 之前**，并在 stop/start 全程持有只读快照。
     旧实现「先 stop 再在 start 里才发现没令牌」会让一次配置缺失直接停掉在跑的全栈。
 .PARAMETER BackendUri
@@ -28,17 +28,17 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
-$repoRoot = [System.IO.Path]::GetFullPath((Join-Path $here '..\..'))
+$obs = Split-Path -Parent $here
+$logDir = if ($env:OBS_STACK_LOG_DIR) { [IO.Path]::GetFullPath($env:OBS_STACK_LOG_DIR) } else {
+  Join-Path $obs '.run/stack-logs'
+}
 $stopScript  = Join-Path $here 'stop-observability-stack.ps1'
 $startScript = Join-Path $here 'start-observability-stack.ps1'
-$identityFile = Join-Path $repoRoot 'output\audit\observability\stack-logs\stack-identities.json'
+$identityFile = Join-Path $logDir 'stack-identities.json'
 
 # 旧参数兼容告警：restart 一律强制全栈
 if ($PSBoundParameters.ContainsKey('Component') -and $Component -ne 'all') {
-  Write-Host "[WARN] -Component '$Component' 已被忽略：restart 现在永远强制全栈重启（不再局部重启，防止漏拉组件如 Agent）。只重启单组件请直接组合 stop/start 脚本。" -ForegroundColor Yellow
-}
-if ($PSBoundParameters.ContainsKey('StartAgent') -and -not $StartAgent) {
-  Write-Host "[WARN] -StartAgent:`$false 已被忽略：restart 现在永远强制全栈重启，Agent 一定会被拉起。" -ForegroundColor Yellow
+  Write-Host "[WARN] -Component '$Component' 已被忽略：restart 现在永远强制全栈重启（不再局部重启）。只重启单组件请直接组合 stop/start 脚本。" -ForegroundColor Yellow
 }
 
 function Test-PortListening([int]$Port) {
@@ -55,7 +55,7 @@ function Test-PortListening([int]$Port) {
 # ── 阶段 0：启动前预检（必须在 stop 之前完成） ──
 Write-Host "`n===== RESTART 阶段 0/3: 启动前预检（令牌 + 目标 + 进程身份） =====" -ForegroundColor Magenta
 
-$preflightModule = Join-Path $repoRoot 'scripts\observability\IngestLaunchPreflight.ps1'
+$preflightModule = Join-Path $here 'IngestLaunchPreflight.ps1'
 if (-not (Test-Path -LiteralPath $preflightModule)) {
   Write-Host "[✗] 缺少预检模块：$preflightModule" -ForegroundColor Red
   [Environment]::Exit(2)
@@ -80,7 +80,7 @@ try {
     $identities = @($recorded)
   }
 
-  $context = New-IngestLaunchContext -RepoRoot $repoRoot -Action 'Restart' -BackendUri $BackendUri `
+  $context = New-IngestLaunchContext -RepoRoot $obs -Action 'Restart' -BackendUri $BackendUri `
     -CredentialMode 'Shared' -ExpectedProcesses $identities -TargetRunning:$targetRunning
 
   if ($targetRunning) {
@@ -93,10 +93,10 @@ try {
   # 四个分发变量显式注入（父环境快照用于退出前精确还原）
   if ($Profile -eq 'prom') {
     . (Join-Path $here 'Resolve-ObservabilityExecutable.ps1')
-    Resolve-ObservabilityExecutable -RepoRoot $repoRoot `
-      -RelativePath 'observability/otelcol-contrib.exe' -OverrideVariable OBS_OTELCOL_EXE -Required | Out-Null
-    Resolve-ObservabilityExecutable -RepoRoot $repoRoot `
-      -RelativePath 'observability/prometheus-3.14.0.windows-386/prometheus.exe' -OverrideVariable OBS_PROMETHEUS_EXE -Required | Out-Null
+    Resolve-ObservabilityExecutable -RepoRoot $obs `
+      -RelativePath 'otelcol-contrib.exe' -OverrideVariable OBS_OTELCOL_EXE -Required | Out-Null
+    Resolve-ObservabilityExecutable -RepoRoot $obs `
+      -RelativePath 'prometheus-3.14.0.windows-386/prometheus.exe' -OverrideVariable OBS_PROMETHEUS_EXE -Required | Out-Null
   }
   $envPrevious = Set-IngestTokenEnvironment -Token $context.TokenSnapshot.Value
 
@@ -104,7 +104,8 @@ try {
   $hostExe = (Get-Process -Id $PID).Path
 
   Write-Host "`n===== RESTART 阶段 1/3: 强制停止全部组件 =====" -ForegroundColor Magenta
-  & $hostExe -NoProfile -ExecutionPolicy Bypass -File $stopScript -Component all
+  $stopArgs = if ($StartAgent) { @('-IncludeAgent') } else { @() }
+  & $hostExe -NoProfile -ExecutionPolicy Bypass -File $stopScript -Component all @stopArgs
   $stopExit = $LASTEXITCODE
 
   if ($stopExit -ne 0) {
@@ -122,6 +123,7 @@ try {
     '-BackendUri', $BackendUri
   )
   # 模型凭据不在此传递：start 脚本与 Spring 配置体系自行解析 config\application-local.yml。
+  if ($StartAgent) { $startArgs += '-StartAgent' }
   & $hostExe @startArgs
   $startExit = $LASTEXITCODE
 

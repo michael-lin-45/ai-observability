@@ -23,6 +23,7 @@ freeze_release.py —— 候选版本 release 冻结（AGENTS §5.1–5.4，H127
       AIC_RELEASE_DIR=tmp/test/releases/<releaseId> AIC_RELEASE_ID=<releaseId> \
       node tmp/test/releases/<releaseId>/t13-three-way-v2.mjs
 """
+import argparse
 import hashlib
 import json
 import os
@@ -33,7 +34,7 @@ import sys
 import time
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
-JAVA_HOME = 'C:/Program Files/Java/jdk-17'
+JAVA_HOME = os.environ.get('JAVA_HOME', 'C:/Program Files/Java/jdk-17')
 H2_JAR = 'C:/Users/Administrator/.m2/repository/com/h2database/h2/2.3.232/h2-2.3.232.jar'
 ARTIFACTS_STATIC = [  # 不需构建、直接入库的运行集合成员（相对 ROOT 或绝对路径）
     ('opentelemetry-javaagent.jar', 'observability/opentelemetry-javaagent.jar'),
@@ -71,59 +72,44 @@ def run(cmd, cwd, log_path, env_extra=None):
     return p.returncode
 
 
-def newest_build_dir(base):
-    """base 下 target-* 目录按 mtime 取最新（构建刚完成，mtime 可靠；SHA 以文件为准）。"""
-    cands = [os.path.join(base, d) for d in os.listdir(base) if d.startswith('target-')]
-    cands = [c for c in cands if os.path.isdir(c)]
-    if not cands:
-        raise SystemExit(f'FREEZE FAIL 未找到构建目录: {base}')
-    return max(cands, key=os.path.getmtime)
-
-
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--skip-java-build', action='store_true',
+                        help='Require already built fat JARs at the exact target paths')
+    args = parser.parse_args()
     ts = time.strftime('%Y%m%d-%H%M%S')
     release_id = f'rel-{ts}-t13v2'
     release_dir = os.path.join(ROOT, 'tmp', 'test', 'releases', release_id)
-    if os.path.exists(release_dir):   # create-only：拒绝覆盖
+    if os.path.exists(release_dir):
         raise SystemExit(f'FREEZE FAIL release 目录已存在（拒绝覆盖）: {release_dir}')
     log_dir = os.path.join(ROOT, 'tmp', 'test')
     os.makedirs(log_dir, exist_ok=True)
 
     builds = []
-    # ---- 1) backend fat jar ----
-    backend_log = os.path.join(log_dir, f'freeze-{ts}-backend.log')
-    exit_backend = run(['cmd', '/c', 'mvnw.cmd', '-o', '-f', 'observability/backend/pom.xml',
-                        'package', '-DskipTests'], ROOT, backend_log)
-    builds.append({'artifact': 'observability-backend-0.1.0-SNAPSHOT.jar',
-                   'command': 'mvnw.cmd -o -f observability/backend/pom.xml package -DskipTests',
-                   'exit': exit_backend, 'log': os.path.relpath(backend_log, ROOT)})
-    if exit_backend != 0:
-        raise SystemExit(f'FREEZE FAIL backend 构建 exit={exit_backend}（失败构建不冻结）；日志={backend_log}')
-    backend_dir = newest_build_dir(os.path.join(ROOT, 'tmp', 'test', 'maven-targets', 'observability-backend'))
-    backend_jar = os.path.join(backend_dir, 'observability-backend-0.1.0-SNAPSHOT.jar')
-    if not os.path.isfile(backend_jar):
-        raise SystemExit(f'FREEZE FAIL 未找到 backend jar: {backend_jar}')
-    builds[-1]['buildDir'] = os.path.relpath(backend_dir, ROOT)
-
-    # ---- 2) bank fat jar（root 单模块 mobile-ai-demo）----
-    bank_log = os.path.join(log_dir, f'freeze-{ts}-bank.log')
-    exit_bank = run(['cmd', '/c', 'mvnw.cmd', '-o', 'package', '-DskipTests'], ROOT, bank_log)
-    builds.append({'artifact': 'mobile-ai-demo-0.0.1-SNAPSHOT.jar',
-                   'command': 'mvnw.cmd -o package -DskipTests',
-                   'exit': exit_bank, 'log': os.path.relpath(bank_log, ROOT)})
-    if exit_bank != 0:
-        raise SystemExit(f'FREEZE FAIL bank 构建 exit={exit_bank}（失败构建不冻结）；日志={bank_log}')
-    bank_dir = newest_build_dir(os.path.join(ROOT, 'tmp', 'test', 'maven-targets', 'root'))
-    bank_jar = os.path.join(bank_dir, 'mobile-ai-demo-0.0.1-SNAPSHOT.jar')
-    if not os.path.isfile(bank_jar):
-        raise SystemExit(f'FREEZE FAIL 未找到 bank jar: {bank_jar}')
-    builds[-1]['buildDir'] = os.path.relpath(bank_dir, ROOT)
+    jars = []
+    for label, module, name in (
+        ('backend', 'observability/backend', 'observability-backend-0.1.0-SNAPSHOT.jar'),
+        ('bank', '.', 'mobile-ai-demo-0.0.1-SNAPSHOT.jar'),
+    ):
+        cwd = os.path.join(ROOT, module)
+        jar = os.path.join(cwd, 'target', name)
+        if not args.skip_java_build:
+            log = os.path.join(log_dir, f'freeze-{ts}-{label}.log')
+            command = ['cmd.exe', '/c', 'mvnw.cmd', '-o', 'clean', 'package', '-DskipTests']
+            result = run(command, cwd, log)
+            builds.append({'artifact': name, 'command': ' '.join(command), 'exit': result,
+                           'log': os.path.relpath(log, ROOT),
+                           'buildDir': os.path.relpath(os.path.dirname(jar), ROOT)})
+            if result != 0:
+                raise SystemExit(f'FREEZE FAIL {label} 构建 exit={result}；日志={log}')
+        if not os.path.isfile(jar):
+            raise SystemExit(f'FREEZE FAIL 未找到构建产物: {jar}')
+        jars.append((name, jar))
 
     # ---- 3) create-only release 目录 + 真实复制 ----
     os.makedirs(release_dir)   # 已存在会抛 FileExistsError（双保险）
     copied = []
-    for name, src in [('observability-backend-0.1.0-SNAPSHOT.jar', backend_jar),
-                      ('mobile-ai-demo-0.0.1-SNAPSHOT.jar', bank_jar)] + ARTIFACTS_STATIC:
+    for name, src in jars + ARTIFACTS_STATIC:
         src_abs = src if os.path.isabs(src) else os.path.join(ROOT, src)
         if not os.path.isfile(src_abs):
             raise SystemExit(f'FREEZE FAIL 缺源制品: {src_abs}')
@@ -131,7 +117,7 @@ def main():
         shutil.copyfile(src_abs, dst)          # 真实复制（非链接）
         copied.append({'path': name, 'sha256': sha256_of(dst),
                        'sourceSha256': sha256_of(src_abs),
-                       'built': name.endswith(('.jar',)) and 'backend' in name or name.startswith('mobile-ai') or None,
+                       'built': not args.skip_java_build if (name, src) in jars else None,
                        'bytes': os.path.getsize(dst)})
     for c in copied:
         c.pop('built', None)

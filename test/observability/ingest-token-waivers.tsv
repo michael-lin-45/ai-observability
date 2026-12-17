@@ -4,8 +4,8 @@
 # 也就是说这份台账不能随时间烂成眼罩 —— 新增一处真凭据必须重新逐条判定。
 # 用法：python test/observability/secret_scan.py --waive-list <本文件> <交付文件...>
 # 路径glob	规则	理由	预期命中数
-scripts/observability/Resolve-IngestToken.ps1	token-assignment	取值来自 Read-IngestTokenFile / BitConverter 表达式，非字面量凭据	2	6d88f2a6558fed42
-scripts/observability/IngestLaunchPreflight.ps1	authorization-header	构造 AuthenticationHeaderValue('Bearer', $Token)，值取自变量	1	414d22d2ccfbc212
+observability/scripts/Resolve-IngestToken.ps1	token-assignment	取值来自 Read-IngestTokenFile / BitConverter 表达式，非字面量凭据	2	6d88f2a6558fed42
+observability/scripts/IngestLaunchPreflight.ps1	authorization-header	构造 AuthenticationHeaderValue('Bearer', $Token)，值取自变量	1	414d22d2ccfbc212
 scripts/observability/initialize-ingest-token.ps1	token-assignment	取值来自 Initialize-IngestToken 返回值	1	e7e63c96569248e1
 scripts/observability/restart-jiuwen-manual-stack.ps1	token-assignment	取值来自 Resolve-IngestToken 返回值或同变量向四个分发名的传导	4	4d9ee0b57ed923ae
 scripts/observability/restart-jiuwen-manual-stack.ps1	bootstrap-env	env 赋值右侧是变量（$ingestToken / $seedAccounts[0].password），非字面量	3	8883b920524d6596
@@ -20,3 +20,4 @@ test/observability/fixtures/ingest-token/fake-backend.ps1	authorization-header	�
 test/observability/fixtures/ingest-token/fake-child-init.ps1	token-assignment	子进程持有初始化返回值，用于并发同值比对	1	82d881e3ddffdaa9
 test/observability/fixtures/ingest-token/fake-start.ps1	token-assignment	记录四个分发变量指纹的赋值（右侧为 Get-Fingerprint 调用）	4	2c5e308895d7b150
 test/observability/fixtures/ingest-token/fake-start.ps1	bootstrap-env	同上，规则同时命中变量名形态	2	95fadf8c26c0aec9
+scripts/observability/run-jiuwen-java-carrier.ps1	token-assignment	Regex detecting a configuration key name; no credential value	1	e171f81be7b76e61

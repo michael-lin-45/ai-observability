@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import importlib.util
+import os
 import sys
 import time
 import unittest
@@ -246,7 +247,8 @@ class ContractTest(unittest.TestCase):
         active = "\n".join(line for line in profile.splitlines() if not line.lstrip().startswith("#"))
         self.assertNotIn("AGT-020", active)
         self.assertNotIn("source_name: tool.", active)
-        catalog = (REPO / "src/main/resources/observability/metric-catalog-v1.yaml").read_text(encoding="utf-8")
+        catalog = Path(os.environ.get("OBS_METRIC_CATALOG_PATH")
+                       or REPO / "observability/backend/src/main/resources/observability/metric-catalog-v1.yaml").read_text(encoding="utf-8")
         section = catalog.split('  - id: "AGT-020"\n', 1)[1].split("\n  - id:", 1)[0]
         for field in ('canonical_name: "ai.agent.tool.execution.count"', 'semantic_type: "COUNT"',
                       'instrument: "COUNTER"', 'unit: "{call}"', 'status: "WAITING_SOURCE"',

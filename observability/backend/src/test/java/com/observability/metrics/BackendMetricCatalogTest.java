@@ -2,6 +2,7 @@ package com.observability.metrics;
 
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 
@@ -95,7 +96,7 @@ class BackendMetricCatalogTest {
         assertThat(query.canonicalName()).isEqualTo("gen_ai.client.operation.duration");
 
         assertThatThrownBy(() -> catalog.governQuery(
-                "RUN-005", null, to.minusSeconds(90_000), to, "5m", Map.of()))
+                "RUN-005", null, to.minus(Duration.ofDays(90).plusSeconds(1)), to, "5m", Map.of()))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> catalog.governQuery(
                 "RUN-005", null, to.minusSeconds(300), to, "5m",

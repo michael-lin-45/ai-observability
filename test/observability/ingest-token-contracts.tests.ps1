@@ -131,6 +131,11 @@ function New-FixtureRepo {
         $src = Join-Path $RepoRoot ("scripts/observability/$m")
         if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $root "scripts/observability/$m") }
     }
+    foreach ($module in @('Resolve-IngestToken.ps1', 'IngestLaunchPreflight.ps1', 'IngestStopDecision.ps1')) {
+        $relative = "observability/scripts/$module"
+        Copy-Item -LiteralPath (Join-Path $RepoRoot $relative) -Destination (Join-Path $root $relative)
+    }
+    New-Item -ItemType File -Path (Join-Path $root 'observability/backend/pom.xml') | Out-Null
     if ($WithEntries) {
         foreach ($entry in @('start-observability-stack.ps1', 'restart-observability-stack.ps1', 'Resolve-ObservabilityExecutable.ps1')) {
             Copy-Item -LiteralPath (Join-Path $RepoRoot "observability/scripts/$entry") -Destination (Join-Path $root "observability/scripts/$entry")
@@ -644,7 +649,7 @@ Invoke-Case -Id 'TOK-S01' -Expected '标准 start 缺文件：失败且不 launc
     try {
         $r = Run-Entry -Script $entry -Arguments @('-Component', 'backend', '-BackendUri', "http://127.0.0.1:$(Get-FreePort)")
         Assert-True ($r.ExitCode -ne 0) "应失败（实际退出码 $($r.ExitCode)）"
-        Assert-True (-not (Test-Path (Join-Path $root 'output/audit/observability/stack-logs/stack-pids.json'))) '不得写 PID 状态'
+        Assert-True (-not (Test-Path (Join-Path $root 'observability/.run/stack-logs/stack-pids.json'))) '不得写 PID 状态'
         Assert-True (Test-SentinelAlive $sentinel) '哨兵必须存活'
         Assert-True ($r.StdOut -match 'INGEST_TOKEN_MISSING|启动前检查失败') '应给出安全错误'
     } finally { Stop-Sentinel $sentinel }
@@ -711,7 +716,7 @@ Invoke-Case -Id 'TOK-S05' -Expected '目标接受 A、文件为 B：REJECTED，s
     $fake = Start-FakeBackendWithToken -CaseRoot $cr -Port $port -Mode 'accept' -ExpectedToken $GOOD
     try {
         $f = New-RestartFixture -CaseRoot $cr -TokenValue $ALT
-        $idFile = Join-Path $f.Root 'output/audit/observability/stack-logs/stack-identities.json'
+        $idFile = Join-Path $f.Root 'observability/.run/stack-logs/stack-identities.json'
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $idFile) | Out-Null
         $live = Get-Process -Id $fake.Process.Id
         (@{ processes = @(@{ role = 'backend'; pid = $live.Id; path = $live.Path; startUtc = $live.StartTime.ToUniversalTime().ToString('o') }) } | ConvertTo-Json -Depth 5) | Set-Content -LiteralPath $idFile -Encoding utf8
@@ -732,7 +737,7 @@ Invoke-Case -Id 'TOK-S06' -Expected '目标接受 A、文件 A、旧环境 B：�
     $fake = Start-FakeBackendWithToken -CaseRoot $cr -Port $port -Mode 'accept' -ExpectedToken $GOOD
     try {
         $f = New-RestartFixture -CaseRoot $cr -TokenValue $GOOD
-        $idFile = Join-Path $f.Root 'output/audit/observability/stack-logs/stack-identities.json'
+        $idFile = Join-Path $f.Root 'observability/.run/stack-logs/stack-identities.json'
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $idFile) | Out-Null
         $live = Get-Process -Id $fake.Process.Id
         (@{ processes = @(@{ role = 'backend'; pid = $live.Id; path = $live.Path; startUtc = $live.StartTime.ToUniversalTime().ToString('o') }) } | ConvertTo-Json -Depth 5) | Set-Content -LiteralPath $idFile -Encoding utf8
@@ -785,7 +790,7 @@ Invoke-Case -Id 'TOK-S08' -Expected '超时/5xx → TARGET_UNVERIFIED，不轮�
         $fake = Start-FakeBackend -CaseRoot $cr -Port $port -Mode $mode
         try {
             $f = New-RestartFixture -CaseRoot (Join-Path $cr $mode) -TokenValue $GOOD
-            $idFile = Join-Path $f.Root 'output/audit/observability/stack-logs/stack-identities.json'
+            $idFile = Join-Path $f.Root 'observability/.run/stack-logs/stack-identities.json'
             New-Item -ItemType Directory -Force -Path (Split-Path -Parent $idFile) | Out-Null
             $live = Get-Process -Id $fake.Process.Id
             (@{ processes = @(@{ role = 'backend'; pid = $live.Id; path = $live.Path; startUtc = $live.StartTime.ToUniversalTime().ToString('o') }) } | ConvertTo-Json -Depth 5) | Set-Content -LiteralPath $idFile -Encoding utf8
@@ -807,7 +812,7 @@ Invoke-Case -Id 'TOK-S09' -Expected '302/HTML/code≠0/parsed≠0/缺字段/code
         $fake = Start-FakeBackend -CaseRoot (Join-Path $cr $mode) -Port $port -Mode $mode
         try {
             $f = New-RestartFixture -CaseRoot (Join-Path $cr "$mode-repo") -TokenValue $GOOD
-            $idFile = Join-Path $f.Root 'output/audit/observability/stack-logs/stack-identities.json'
+            $idFile = Join-Path $f.Root 'observability/.run/stack-logs/stack-identities.json'
             New-Item -ItemType Directory -Force -Path (Split-Path -Parent $idFile) | Out-Null
             $live = Get-Process -Id $fake.Process.Id
             (@{ processes = @(@{ role = 'backend'; pid = $live.Id; path = $live.Path; startUtc = $live.StartTime.ToUniversalTime().ToString('o') }) } | ConvertTo-Json -Depth 5) | Set-Content -LiteralPath $idFile -Encoding utf8
@@ -829,7 +834,7 @@ Invoke-Case -Id 'TOK-S10' -Expected '只拉发送器而后端未起：失败关�
     $r = Run-Entry -Script $entry -Arguments @('-Component', 'collector', '-BackendUri', "http://127.0.0.1:$port")
     Assert-True ($r.ExitCode -ne 0) '应失败关闭'
     Assert-True (($r.StdOut + $r.StdErr) -match 'TARGET_UNVERIFIED|启动前检查失败') '应给出无法验证目标'
-    Assert-True (-not (Test-Path (Join-Path $root 'output/audit/observability/stack-logs/stack-pids.json'))) '不得写 PID 状态'
+    Assert-True (-not (Test-Path (Join-Path $root 'observability/.run/stack-logs/stack-pids.json'))) '不得写 PID 状态'
     $listening = Get-NetTCPConnection -State Listen -LocalPort 13133 -ErrorAction SilentlyContinue
     Assert-True (-not $listening) '不得启动 Collector'
     return @($r.OutFile)
@@ -891,7 +896,7 @@ Invoke-Case -Id 'TOK-S13' -Expected 'profile/查询源/端口不因凭据整改�
     $fake = Start-FakeBackendWithToken -CaseRoot $cr -Port $port -Mode 'accept' -ExpectedToken $GOOD
     try {
         $f = New-RestartFixture -CaseRoot $cr -TokenValue $GOOD
-        $idFile = Join-Path $f.Root 'output/audit/observability/stack-logs/stack-identities.json'
+        $idFile = Join-Path $f.Root 'observability/.run/stack-logs/stack-identities.json'
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $idFile) | Out-Null
         $live = Get-Process -Id $fake.Process.Id
         (@{ processes = @(@{ role = 'backend'; pid = $live.Id; path = $live.Path; startUtc = $live.StartTime.ToUniversalTime().ToString('o') }) } | ConvertTo-Json -Depth 5) | Set-Content -LiteralPath $idFile -Encoding utf8
@@ -974,7 +979,7 @@ Invoke-Case -Id 'TOK-S16' -Expected '中断/子进程失败/PID 复用/正常 �
     $fake = Start-FakeBackendWithToken -CaseRoot (Join-Path $cr 'b') -Port $port -Mode 'accept' -ExpectedToken $GOOD
     try {
         $f = New-RestartFixture -CaseRoot (Join-Path $cr 'b') -TokenValue $GOOD
-        $idFile = Join-Path $f.Root 'output/audit/observability/stack-logs/stack-identities.json'
+        $idFile = Join-Path $f.Root 'observability/.run/stack-logs/stack-identities.json'
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $idFile) | Out-Null
         $live = Get-Process -Id $fake.Process.Id
         (@{ processes = @(@{ role = 'backend'; pid = $live.Id; path = $live.Path; startUtc = $live.StartTime.ToUniversalTime().ToString('o') }) } | ConvertTo-Json -Depth 5) | Set-Content -LiteralPath $idFile -Encoding utf8
@@ -1002,7 +1007,7 @@ Invoke-Case -Id 'TOK-S16' -Expected '中断/子进程失败/PID 复用/正常 �
     $fake2 = Start-FakeBackendWithToken -CaseRoot (Join-Path $cr 'd') -Port $port2 -Mode 'accept' -ExpectedToken $GOOD
     try {
         $f3 = New-RestartFixture -CaseRoot (Join-Path $cr 'd') -TokenValue $GOOD
-        $idFile3 = Join-Path $f3.Root 'output/audit/observability/stack-logs/stack-identities.json'
+        $idFile3 = Join-Path $f3.Root 'observability/.run/stack-logs/stack-identities.json'
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $idFile3) | Out-Null
         $live3 = Get-Process -Id $fake2.Process.Id
         (@{ processes = @(@{ role = 'backend'; pid = $live3.Id; path = $live3.Path; startUtc = $live3.StartTime.ToUniversalTime().ToString('o') }) } | ConvertTo-Json -Depth 5) | Set-Content -LiteralPath $idFile3 -Encoding utf8
@@ -1291,6 +1296,8 @@ Invoke-Case -Id 'TOK-D03' -Expected 'canary 不出现在任何输出/日志/argv
     $delivery = @(
         'scripts/observability/Resolve-IngestToken.ps1'
         'scripts/observability/IngestLaunchPreflight.ps1'
+        'observability/scripts/Resolve-IngestToken.ps1'
+        'observability/scripts/IngestLaunchPreflight.ps1'
         'scripts/observability/initialize-ingest-token.ps1'
         'scripts/observability/restart-jiuwen-manual-stack.ps1'
         'scripts/observability/run-jiuwen-java-carrier.ps1'

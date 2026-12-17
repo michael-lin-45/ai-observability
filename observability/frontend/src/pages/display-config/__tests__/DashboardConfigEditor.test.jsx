@@ -2,7 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import DisplayConfigPage from '../DisplayConfigPage';
-import exportedConfig from '../../../../../../test/observability/fixtures/display-config/display-config-v84-1795883242993.json';
+import exportedConfig from '../../../../test/fixtures/display-config/display-config-v84-1795883242993.json';
 
 // 判定依据（2026-11-05 实测）：本文件单跑 8/8，最慢用例 2.98–4.26s，
 // 全量并发（56 文件共 445 用例）时同文件总耗时被放大到 71.8s（均摊 8.97s/用例），
