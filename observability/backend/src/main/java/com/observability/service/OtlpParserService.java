@@ -761,8 +761,7 @@ public class OtlpParserService {
                     systems.add(e.getSystemKey());
                 }
                 try {
-                    if (e.getTraceId() != null && e.getSpanId() != null
-                            && spanRepository.existsByTraceIdAndSpanId(e.getTraceId(), e.getSpanId())) {
+                    if (spanAlreadyStored(e)) {
                         continue;
                     }
                     if(diagnostics!=null&&!diagnostics.live()){
@@ -773,11 +772,12 @@ public class OtlpParserService {
                     spanRepository.save(e);
                     parsed++;
                     pushRecentTrace(e.getTraceId(), svcOf.get(e), e.getOperationName());
-                } catch (org.springframework.dao.DataIntegrityViolationException duplicateIdentity) {
-                    // 唯一约束拦截的并发重复身份：保留既有物理行与首写期限，不改写元数据。
-                    log.debug("[OtlpParser] Duplicate span identity skipped traceId={}, spanId={}",
-                            e.getTraceId(), e.getSpanId());
                 } catch (Exception ex) {
+                    if (ex instanceof org.springframework.dao.DataIntegrityViolationException && concurrentSpanSaved(e)) {
+                        log.debug("[OtlpParser] Duplicate span identity skipped traceId={}, spanId={}",
+                                e.getTraceId(), e.getSpanId());
+                        continue;
+                    }
                     saveFailures++;
                     rejectionLedger.record(e.getSystemKey(), e.getOperationName(), "PERSIST_FAILED", ex);
                     log.warn("[OtlpParser] Failed to save span traceId={}, spanId={}, errorType={}",
@@ -801,6 +801,19 @@ public class OtlpParserService {
             throw new IllegalStateException("Failed to persist " + saveFailures + " spans");
         }
         return new ParseOutcome(parsed, saveFailures, saveFailures > 0);
+    }
+
+    private boolean spanAlreadyStored(SpanEntity span) {
+        return span.getTraceId() != null && span.getSpanId() != null
+                && spanRepository.existsByTraceIdAndSpanId(span.getTraceId(), span.getSpanId());
+    }
+
+    private boolean concurrentSpanSaved(SpanEntity span) {
+        try {
+            return spanAlreadyStored(span);
+        } catch (org.springframework.dao.DataAccessException unavailable) {
+            return false; // Preserve the original persistence failure when the verification read fails.
+        }
     }
 
     private void enforceProcessAdmission(List<SpanEntity> spans) {

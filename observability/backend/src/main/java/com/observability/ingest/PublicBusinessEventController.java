@@ -32,6 +32,9 @@ public class PublicBusinessEventController {
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ApiResponse<Void>> ingest(@RequestBody PublicBusinessEventRequest request) {
+        if (request != null && (request.getSystemKey() != null || request.getProducer() != null)) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(40001, "browser events cannot declare routing identity"));
+        }
         String error = PublicBusinessEventValidator.validate(request);
         if (error != null) {
             return ResponseEntity.badRequest().body(ApiResponse.error(40001, error));

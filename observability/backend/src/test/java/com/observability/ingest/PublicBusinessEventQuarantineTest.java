@@ -73,6 +73,9 @@ class PublicBusinessEventQuarantineTest {
         mvc.perform(post("/api/v1/public/business-events").contentType("application/json")
                 .content("{\"event_id\":\"x\",\"event_type\":\"mbank_page_view\",\"page\":\"x\",\"system_key\":\"forged\"}"))
                 .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/v1/public/business-events").contentType("application/json")
+                .content("{\"event_id\":\"x\",\"event_type\":\"mbank_page_view\",\"page\":\"x\",\"producer\":\"forged\"}"))
+                .andExpect(status().isBadRequest());
         assertThat(ledger.snapshot()).isEmpty();
         assertThatThrownBy(()->ledger.record("unbounded-client-type")).isInstanceOf(IllegalArgumentException.class);
     }

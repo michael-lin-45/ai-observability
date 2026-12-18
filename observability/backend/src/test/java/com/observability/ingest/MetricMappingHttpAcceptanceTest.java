@@ -154,7 +154,8 @@ class MetricMappingHttpAcceptanceTest {
                 "RUN-005", DURATION, 1200);
         JsonNode tags = mapper.readTree(jdbc.queryForObject("SELECT tags_json FROM metric_fact", String.class));
         assertThat(tags.path("provider").asText()).isEqualTo("fixture-provider");
-        assertThat(tags.size()).isEqualTo(1);
+        assertThat(tags.properties()).extracting(Map.Entry::getKey)
+                .containsExactlyInAnyOrder("provider", "__obs_range_source_v1");
         assertThat(tags.has("gen_ai.system")).isFalse(); assertThat(tags.has("gen_ai.provider.name")).isFalse();
         jdbc.update("DELETE FROM metric_fact");
         ingest(metric(DURATION, "s", true, Map.of("gen_ai.provider.name", "one", "gen_ai.system", "two")));
