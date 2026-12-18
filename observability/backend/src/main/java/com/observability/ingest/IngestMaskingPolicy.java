@@ -5,7 +5,6 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -54,11 +53,17 @@ public class IngestMaskingPolicy {
         if (raw == null || raw.isEmpty()) {
             return raw;
         }
-        String current = raw;
-        current = replace(SECRET, current, "[REDACTED_KEY]");
-        current = replace(NATIONAL_ID, current, "$1***********$2");
-        current = replace(PHONE, current, "$1****$2");
-        current = replace(BANK_CARD, current, "$1 **** **** $2");
+        String current = raw.indexOf('-') < 0 ? raw : SECRET.matcher(raw).replaceAll("[REDACTED_KEY]");
+        // Numeric patterns need at least eleven ASCII digits. Skipping them leaves other text untouched.
+        int digits = 0;
+        for (int i = 0; i < current.length(); i++) {
+            char value = current.charAt(i);
+            if (value >= '0' && value <= '9' && ++digits == 11) {
+                current = NATIONAL_ID.matcher(current).replaceAll("$1***********$2");
+                current = PHONE.matcher(current).replaceAll("$1****$2");
+                return BANK_CARD.matcher(current).replaceAll("$1 **** **** $2");
+            }
+        }
         return current;
     }
 
@@ -95,14 +100,6 @@ public class IngestMaskingPolicy {
 
     public static List<Pattern> patterns() {
         return ORDER;
-    }
-
-    private static String replace(Pattern pattern, String input, String replacement) {
-        Matcher matcher = pattern.matcher(input);
-        if (!matcher.find()) {
-            return input;
-        }
-        return matcher.replaceAll(replacement);
     }
 
     /** Keys whose values are stored in dedicated span columns. */
