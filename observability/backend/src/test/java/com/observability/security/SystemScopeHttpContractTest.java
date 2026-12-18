@@ -227,12 +227,13 @@ class SystemScopeHttpContractTest {
         percent("mbank-demo", percentMetric, 1.4, percentAt, Instant.now());
         percent("mbank-demo", percentMetric, 0.9, percentAt.plusSeconds(300), Instant.now());
         String percentRange="&from="+percentAt.minusSeconds(600)+"&to="+percentAt+"&step=5m";
-        // A native AGT-002 value requires an accepted roster and matching technical terminals.
+        // AGT-002 uses settled-turn facts; a raw gauge cannot supply a missing settled turn.
         percent("mbank-demo", "AGT-002", 0.4, percentAt, Instant.now());
         JsonNode nativeCohort = mapper.readTree(send(client, "GET",
                 "/api/v1/metrics/query?metricId=AGT-002&systemKey=mbank-demo"+percentRange, null, null).body());
         assertThat(nativeCohort.path("meta").path("applied_systems").toString()).isEqualTo("[\"mbank-demo\"]");
-        assertThat(nativeCohort.path("data").path("status").asText()).isEqualTo("WAITING_SOURCE");
+        assertThat(nativeCohort.path("data").path("status").asText()).isEqualTo("NO_DATA");
+        assertThat(nativeCohort.path("data").path("source").asText()).isEqualTo("settled-turn-push-v1");
         assertThat(nativeCohort.path("data").path("points").size()).isZero();
         JsonNode invalid=mapper.readTree(send(client,"GET","/api/v1/metrics/query?metricId="+percentMetric+percentRange,null,null).body()).path("data");
         assertThat(invalid.path("points").size()).isZero();

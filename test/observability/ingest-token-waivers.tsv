@@ -21,3 +21,5 @@ test/observability/fixtures/ingest-token/fake-child-init.ps1	token-assignment	�
 test/observability/fixtures/ingest-token/fake-start.ps1	token-assignment	记录四个分发变量指纹的赋值（右侧为 Get-Fingerprint 调用）	4	2c5e308895d7b150
 test/observability/fixtures/ingest-token/fake-start.ps1	bootstrap-env	同上，规则同时命中变量名形态	2	95fadf8c26c0aec9
 scripts/observability/run-jiuwen-java-carrier.ps1	token-assignment	Regex detecting a configuration key name; no credential value	1	e171f81be7b76e61
+test/observability/run-ingest-token-owned-jar.py	password-assignment	私有测试进程使用本轮 secrets 生成的值；其余是表单和负载变量、布尔值或参数名	9	153ce7af84151d81
+test/observability/run-ingest-token-owned-jar.py	token-assignment	本轮私有进程运行时调用 secrets.token_urlsafe 生成，值不进入命令行和回执	1	03643e42e2ebcee7

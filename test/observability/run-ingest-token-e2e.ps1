@@ -1,8 +1,6 @@
 # 真实摄入 / 授权查询（E 组、P 组）的运行器入口（测试方案 §2 第 33 行）
 #
-# 为什么先有骨架：E01–E13 与 P01–P03 都需要「真实后端 + Collector + 发送器」，本轮（1023）
-# 只做完离线修复与合同验证，这些用例的**实现**还没写。运行器先落地的价值不是"跑绿"，
-# 而是把「没跑」变成**可复跑、可审计的 BLOCKED**：
+# 仅对已有原生执行器的用例裁决实际结果。缺执行器或资源时记录精确阻塞：
 #   · 逐例写状态与解除条件，缺资源按具体编号标 BLOCKED，绝不静默跳过；
 #   · 退出码严格（0 全 PASS / 1 有 FAIL / 2 有 BLOCKED 或 NOT_RUN），禁止"没跑也算过"；
 #   · Preflight 阶段只查依赖与占用，不默认对共享服务发请求（方案 §2 末段）；
@@ -24,6 +22,8 @@ param(
     [Parameter(Mandatory = $true)][string]$OutputRoot,
     [string]$SharedWindowManifest,
     [string]$RepoRoot = '',
+    [string]$BackendJar,
+    [string]$CollectorExe,
     [switch]$SimulateAllPass,
     [switch]$SimulateFail
 )
@@ -48,22 +48,22 @@ $sharedToken = Join-Path $RepoRoot 'observability/backend/data/obs-ingest-token.
 # ── 用例清单：把「实现状态」显式写进注册表，而不是靠"没有结果文件"来暗示 ──
 # State = 'BLOCKED' 的用例必须在 blocker 里写清缺什么，否则下一轮无法判断能不能开工。
 $registry = @(
-    @{ Id = 'TOK-E01'; Need = '真实后端 + Collector + 指标发送器'; Block = 'Owned 用例实现未编写（本轮仅离线）' }
-    @{ Id = 'TOK-E02'; Need = '真实后端 + Collector + trace 发送器'; Block = 'Owned 用例实现未编写（本轮仅离线）' }
-    @{ Id = 'TOK-E03'; Need = '真实后端 + Collector + 日志发送器'; Block = 'Owned 用例实现未编写（本轮仅离线）' }
-    @{ Id = 'TOK-E04'; Need = '真实后端 + 会话事件发送器'; Block = 'Owned 用例实现未编写（本轮仅离线）' }
-    @{ Id = 'TOK-E05'; Need = '真实后端 + 授权查询账号'; Block = 'Owned 用例实现未编写（本轮仅离线）' }
-    @{ Id = 'TOK-E06'; Need = '真实后端 + 指标查询窗口'; Block = 'Owned 用例实现未编写（本轮仅离线）' }
-    @{ Id = 'TOK-E07'; Need = '真实后端 + 单类发送器（平台侧）'; Block = 'Owned 用例实现未编写（本轮仅离线）' }
-    @{ Id = 'TOK-E08'; Need = '真实后端 + fast/bank 两档载体'; Block = 'Owned 用例实现未编写（本轮仅离线）；fast 档兼容性另见 TOK-F10' }
-    @{ Id = 'TOK-E09'; Need = '真实后端 + 422/ACK 反例通道'; Block = 'Owned 用例实现未编写（本轮仅离线）' }
-    @{ Id = 'TOK-E10'; Need = '真实后端 + 重复投递通道'; Block = 'Owned 用例实现未编写（本轮仅离线）' }
-    @{ Id = 'TOK-E11'; Need = '真实后端 + 隐私字段快照'; Block = 'Owned 用例实现未编写（本轮仅离线）' }
-    @{ Id = 'TOK-E12'; Need = '真实后端 + 跨系统隔离窗口'; Block = 'Owned 用例实现未编写（本轮仅离线）' }
-    @{ Id = 'TOK-E13'; Need = '真实后端 + 共享文件守恒比对'; Block = 'Owned 用例实现未编写（本轮仅离线）' }
-    @{ Id = 'TOK-P01'; Need = 'P1-A 独立复验（不改授权）'; Block = 'P 组复验未编写；P1-A 账号态未闭' }
-    @{ Id = 'TOK-P02'; Need = 'P1-A 独立复验（401/403 定性）'; Block = 'P 组复验未编写；P1-A 账号态未闭' }
-    @{ Id = 'TOK-P03'; Need = 'P1-A 独立复验（scope 边界）'; Block = 'P 组复验未编写；P1-A 账号态未闭' }
+    @{ Id = 'TOK-E01'; Need = '标准 Collector 指标及授权查询'; Native = 'collector_standard'; Field = 'stored_fact' }
+    @{ Id = 'TOK-E02'; Need = '标准 Collector Trace 及授权查询'; Native = 'collector_standard'; Field = 'trace_id' }
+    @{ Id = 'TOK-E03'; Need = '标准 Collector 日志及授权查询'; Native = 'collector_standard'; Field = 'authorized_logs' }
+    @{ Id = 'TOK-E04'; Need = 'native Collector 指标及授权查询'; Native = 'collector_native'; Field = 'stored_fact' }
+    @{ Id = 'TOK-E05'; Need = 'native Collector Trace、配置 SHA 与 PID'; Native = 'collector_native'; Field = 'trace_id' }
+    @{ Id = 'TOK-E06'; Need = 'native Collector 日志及授权查询'; Native = 'collector_native'; Field = 'authorized_logs' }
+    @{ Id = 'TOK-E07'; Need = 'native 启动器 BANK 分发与可靠事件全链'; Block = 'Owned 用例实现未编写（本轮仅离线）' }
+    @{ Id = 'TOK-E08'; Need = 'Java fast/bank 实际双启动器和发送器'; Block = 'Owned 用例实现未编写（本轮仅离线）；fast 档兼容性另见 TOK-F10' }
+    @{ Id = 'TOK-E09'; Need = 'Spring 标准启动器 OBS 分发与可靠事件全链'; Block = 'Owned 用例实现未编写（本轮仅离线）' }
+    @{ Id = 'TOK-E10'; Need = '所有治理机器入口错误或无凭据负控'; Suite = 'ingest.IdentityIngestHttpAcceptanceTest'; Test = 'machineRoutesRejectMissingAndWrongCredentialBeforeAnyFactWrite' }
+    @{ Id = 'TOK-E11'; Need = '真实后端单条 422、混合批 207 与持久隔离'; Suite = 'ingest.IdentityIngestHttpAcceptanceTest'; Test = 'unsupportedSchemaIsQuarantinedForSingleAndMixedBatch' }
+    @{ Id = 'TOK-E12'; Need = '真实后端 202、重复 200 与单一会话事实'; Suite = 'ingest.IdentityIngestHttpAcceptanceTest'; Test = 'sys04SnakeCaseSessionProducerOwnsFactAndDuplicateRemainsIdempotent' }
+    @{ Id = 'TOK-E13'; Need = '私有栈多轮重启与共享状态守恒'; Block = 'Owned 用例实现未编写（本轮仅离线）' }
+    @{ Id = 'TOK-P01'; Need = '实际制品首次改密门'; Native = 'TOK-P01' }
+    @{ Id = 'TOK-P02'; Need = '改密后有限授权的有数据及空窗口查询'; Native = 'TOK-P02' }
+    @{ Id = 'TOK-P03'; Need = '真实授权集合及显式越权和不存在系统'; Suite = 'security.SystemScopeHttpContractTest'; Test = 'meProjectsOnlyReadableSystemsAndZeroOrExplicitUnauthorizedRequestsAre403' }
 )
 $sharedCase = @{ Id = 'TOK-E14'; Need = '共享窗口许可 + 窗口清单'; Block = '共享窗口未获许可，按令不执行' }
 
@@ -72,6 +72,10 @@ $requested = if ($CaseId) { @($CaseId) } else {
         'Shared' { @('TOK-E14') }
         default { @($registry | ForEach-Object { $_.Id }) }
     }
+}
+if ($CaseId -and $Phase -ne 'Shared' -and $CaseId -notin $registry.Id) {
+    Write-Host "[E2E] Unknown Owned/Preflight case: $CaseId" -ForegroundColor Red
+    exit 2
 }
 if ($Phase -eq 'Shared' -and $CaseId -and $CaseId -ne 'TOK-E14') {
     Write-Host "[E2E] Shared 阶段只服务 TOK-E14，收到 $CaseId" -ForegroundColor Red
@@ -119,6 +123,76 @@ Write-Host ("== ingest-token e2e | phase={0} | cases={1} | out={2}" -f $Phase, $
 Write-Host ("   [RES] free={0}/{1} MB java={2} listeners={3}" -f $pre.freeMemMB, $pre.totalMemMB, $pre.javaProcs,
     $(if ($pre.listeners.Count) { ($pre.listeners | ForEach-Object { "$($_.port):$($_.pid)" }) -join ',' } else { 'none' })) -ForegroundColor DarkGray
 
+# Reuse the real loopback HTTP acceptance class with its private H2 and production ingress.
+$ownedReports = @{}
+$ownedLog = Join-Path $OutputRoot 'owned-http-maven.log'
+if ($Phase -eq 'Owned' -and -not $SimulateAllPass -and -not $SimulateFail) {
+    $cases = @($registry | Where-Object { $_.Id -in $requested -and $_.Test })
+    if ($cases.Count -gt 0) {
+        $build = Join-Path $OutputRoot 'owned-http-target'
+        if (Test-Path -LiteralPath $build) { throw "Choose an unused OutputRoot: $build" }
+        $selector = (($cases | Group-Object Suite | ForEach-Object {
+            ('com.observability.' + $_.Name + '#' + ($_.Group.Test -join '+'))
+        }) -join ',')
+        $backend = Join-Path $RepoRoot 'observability/backend'
+        $evidenceRun = Split-Path -Leaf $OutputRoot
+        Push-Location $backend
+        try {
+            & ./mvnw.cmd -o test "-Dtest=$selector" "-Dobservability.build.dir=$build" "-Dtask1.evidenceRun=$evidenceRun" *> $ownedLog
+            $ownedExit = $LASTEXITCODE
+        } finally { Pop-Location }
+        foreach ($suite in ($cases.Suite | Select-Object -Unique)) {
+            $xml = Join-Path $build "surefire-reports/TEST-com.observability.$suite.xml"
+            if (Test-Path -LiteralPath $xml) {
+                foreach ($test in ([xml](Get-Content -Raw -LiteralPath $xml)).testsuite.testcase) {
+                    $ownedReports[$test.name] = if ($test.failure -or $test.error) { 'FAIL' }
+                        elseif ($test.skipped) { 'BLOCKED' } else { 'PASS' }
+                }
+            }
+        }
+        Set-Content -LiteralPath (Join-Path $OutputRoot 'owned-http-maven.exit') -Value $ownedExit
+    }
+}
+
+
+# The executable tests use a private working directory, generated credentials and loopback ports.
+$nativeReceipt = $null
+$nativeExit = $null
+$nativeLog = Join-Path $OutputRoot 'owned-jar.log'
+$nativeResult = Join-Path $OutputRoot 'owned-jar/result.json'
+$nativeCases = @($registry | Where-Object { $_.Id -in $requested -and $_.Native })
+$nativeBlocked = '缺 -BackendJar 指定已构建的候选制品'
+if ($Phase -eq 'Owned' -and $nativeCases.Count -gt 0 -and -not $SimulateAllPass -and -not $SimulateFail) {
+    if ($BackendJar -and -not (Test-Path -LiteralPath $BackendJar -PathType Leaf)) {
+        $nativeBlocked = '指定的候选 JAR 不存在'
+    } elseif ($BackendJar -and -not (Get-Command python -ErrorAction SilentlyContinue)) {
+        $nativeBlocked = '缺 Python 3.11+ 执行入口'
+    } elseif ($BackendJar) {
+        $collectorCases = @($nativeCases | Where-Object Native -Like 'collector_*')
+        if (-not $CollectorExe) { $CollectorExe = Join-Path $RepoRoot 'observability/otelcol-contrib.exe' }
+        $collectorPresent = Test-Path -LiteralPath $CollectorExe -PathType Leaf
+        $command = @((Join-Path $PSScriptRoot 'run-ingest-token-owned-jar.py'),
+            (Resolve-Path -LiteralPath $BackendJar).Path, (Join-Path $OutputRoot 'owned-jar'))
+        if ($collectorCases.Count -gt 0 -and $collectorPresent) {
+            $command += @('--collector', (Resolve-Path -LiteralPath $CollectorExe).Path,
+                '--standard-config', (Join-Path $RepoRoot 'observability/otel-collector/config-demo.yaml'),
+                '--native-config', (Join-Path $PSScriptRoot 'fixtures/native-reconciliation-collector.yaml'))
+        }
+        if ($collectorPresent -or @($nativeCases | Where-Object Native -NotLike 'collector_*').Count -gt 0) {
+            if (Test-Path -LiteralPath (Join-Path $OutputRoot 'owned-jar')) {
+                throw 'Choose an unused OutputRoot for the executable acceptance run'
+            }
+            & python @command *> $nativeLog
+            $nativeExit = $LASTEXITCODE
+            Set-Content -LiteralPath (Join-Path $OutputRoot 'owned-jar.exit') -Value $nativeExit
+            if (Test-Path -LiteralPath $nativeResult -PathType Leaf) {
+                $nativeReceipt = Get-Content -Raw -LiteralPath $nativeResult | ConvertFrom-Json -AsHashtable
+            }
+        }
+        if (-not $collectorPresent) { $nativeBlocked = '缺 Collector 可执行文件，可通过 -CollectorExe 指定' }
+    }
+}
+
 # ── 逐例裁决 ──
 $rows = @()
 foreach ($id in $requested) {
@@ -127,6 +201,48 @@ foreach ($id in $requested) {
     $status = 'BLOCKED'
     $blocker = $entry.Block
     $actual = "未实现：需要 $($entry.Need)"
+    $caseEvidence = @((Join-Path $OutputRoot 'resource-preflight.json'))
+    if ($entry.Test) {
+        $blocker = '需要自有 HTTP 实测'
+        if ($Phase -eq 'Owned' -and (Test-Path -LiteralPath $ownedLog)) {
+            $caseEvidence += $ownedLog
+            if ($ownedReports.ContainsKey($entry.Test)) {
+                $status = $ownedReports[$entry.Test]
+                $actual = "$($entry.Test) => $status"
+                $blocker = if ($status -eq 'BLOCKED') { '测试报告已跳过' } else { '' }
+            } else {
+                $blocker = "Maven exit=$ownedExit，缺该方法的实测 XML"
+                $actual = $blocker
+            }
+        }
+    }
+
+
+    if ($entry.Native) {
+        $blocker = $nativeBlocked
+        $actual = $blocker
+        if ($Phase -eq 'Owned' -and $null -ne $nativeExit) {
+            $caseEvidence += $nativeLog
+            if ($nativeReceipt) {
+                $caseEvidence += $nativeResult
+                $receipt = $nativeReceipt[$entry.Native]
+                if ($receipt -and (-not $entry.Field -or $receipt[$entry.Field])) {
+                    $status = 'PASS'
+                    $actual = '私有可执行制品端到端证据已落盘'
+                    $blocker = ''
+                }
+            }
+            if ($status -ne 'PASS' -and $nativeExit -ne 0) {
+                $actual = "私有可执行制品验收退出 $nativeExit，见日志"
+                if ($nativeReceipt -and $nativeReceipt['failed_case'] -eq $id) {
+                    $status = 'FAIL'
+                    $blocker = ''
+                } else {
+                    $blocker = '执行器未取得该用例的独立证据'
+                }
+            }
+        }
+    }
 
     if ($Phase -eq 'Shared') {
         if ([string]::IsNullOrWhiteSpace($SharedWindowManifest)) {
@@ -149,7 +265,8 @@ foreach ($id in $requested) {
         expected = $entry.Need
         actual  = $actual
         blocker = $blocker
-        evidencePaths = @((Join-Path $OutputRoot 'resource-preflight.json'))
+        evidencePaths = $caseEvidence
+        exitCode = if ($entry.Test -and $Phase -eq 'Owned') { $ownedExit } elseif ($entry.Native) { $nativeExit } else { $null }
         at      = (Get-Date).ToUniversalTime().ToString('o')
     }
 }

@@ -141,6 +141,7 @@ POST /api/v1/traces
 POST /api/v1/logs
 POST /api/v1/sessions/events
 POST /api/v1/sessions/events/batch
+POST /api/v1/business-events
 POST /api/v1/graph-topologies
 POST /api/v1/graph-runs
 ```
@@ -166,16 +167,16 @@ POST /api/v1/graph-runs
 
 ## 10. 实施后执行命令与预期
 
-以下从仓库根执行。先完成计划 T1～T3 和脚本交付，再运行；本轮未执行这些尚待开发的入口。
+以下从仓库根执行。Owned 的制品用例通过 `-BackendJar` 绑定本次候选。附上两个 Collector 配置并使用本地 Collector 可执行文件，才能执行 E01～E06。
 
 ```powershell
 pwsh -NoProfile -File test/observability/run-ingest-token-contracts.ps1 -Suite all -OutputRoot tmp/test/ingest-token/contracts-1022
 python -m unittest discover -s test/observability -p test_ingest_token_support.py -v
 pwsh -NoProfile -File test/observability/run-ingest-token-e2e.ps1 -Phase Preflight -OutputRoot tmp/test/ingest-token/owned-1022
-pwsh -NoProfile -File test/observability/run-ingest-token-e2e.ps1 -Phase Owned -OutputRoot tmp/test/ingest-token/owned-1022
+pwsh -NoProfile -File test/observability/run-ingest-token-e2e.ps1 -Phase Owned -BackendJar <候选FatJAR> -OutputRoot tmp/test/ingest-token/owned-1022
 ```
 
-合同 all 请求 U/S/M/D 共 46 个编号，全部通过才 exit 0；Python 子断言归入对应 U/M 编号，不重复累加编号。Owned 请求 E01～E13 和 P01～P03 共 16 个编号，含 E08-fast/bank 子场景；阻塞必须逐项列明。
+合同 all 请求 U/S/M/D 共 46 个编号，全部通过才 exit 0；Python 子断言归入对应 U/M 编号，不重复累加编号。Owned 请求 E01～E13 和 P01～P03 共 16 个编号，含 E08-fast/bank 子场景。可用 `-CollectorExe` 指定 Collector，也可使用默认的 `observability/otelcol-contrib.exe`。已接入的 12 个用例在同一输出目录保存制品哈希、授权查询与事实复核、用例结果和共享文件守恒。E07～E09、E13 的剩余阻塞分别落在对应编号。D01 与 D03 同批纳入 Python 制品验收入口，并对运行时生成的临时凭据表达式登记计数和组指纹。
 
 Shared 命令只在实际窗口允许后执行，不能从上述命令自动串联：
 
@@ -185,7 +186,7 @@ pwsh -NoProfile -File test/observability/run-ingest-token-e2e.ps1 -Phase Shared 
 
 Shared 请求 E14 一个编号；其切换及每个通道子检查全部符合才 PASS。窗口清单必须列出旧/新实际实例、精确进程身份、全部活跃发送端、原查询源/库、预期目标和保留原值的恢复步骤，并引用 AI洞察遗留整改计划 §9 的初始化保护/已有系统与 producer 守恒检查。缺信息、保护未完成或未获窗口许可即 BLOCKED，不能用旧 PID 或旧端口快照执行。
 
-本次脚本整改以 PS/Python 合同和真实协议验收为主。若实施意外涉及 Java 源码，必须先回写设计/用例并按 AGENTS 的默认时间戳构建规则验证，固定编译目录结果不能作签收；不能顺手改业务逻辑来消除测试失败。
+本次脚本整改以 PS/Python 合同和真实协议验收为主。若实施意外涉及 Java 源码，必须先回写设计/用例并按现行 AGENTS 的构建输出与运行态隔离规则验证；不能顺手改业务逻辑来消除测试失败。
 
 ## 10.1 执行口径补充（1023，**不新增用例、不改 63 例分母**）
 

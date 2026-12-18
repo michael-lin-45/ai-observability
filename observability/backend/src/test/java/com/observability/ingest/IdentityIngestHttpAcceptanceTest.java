@@ -171,6 +171,82 @@ class IdentityIngestHttpAcceptanceTest {
         assertThat(rejected("UNREGISTERED_SYSTEM")).isZero();
     }
 
+    @Test void machineRoutesRejectMissingAndWrongCredentialBeforeAnyFactWrite() throws Exception {
+        String graph = "token-denied-graph";
+        String system = "probe-demo";
+        var definition = Map.of("graphId", graph, "system", system, "version", "v1",
+                "nodes", List.of(Map.of("id", "start", "label", "Token probe")), "edges", List.of());
+        var event = session("probe-producer");
+        var metric = metric(SERVICE, null);
+        var trace = trace(SERVICE, null);
+        var log = log(SERVICE, null);
+        var routes = Map.ofEntries(
+                Map.entry("/v1/metrics", metric), Map.entry("/api/v1/metrics", metric),
+                Map.entry("/v1/traces", trace), Map.entry("/api/v1/traces", trace),
+                Map.entry("/v1/logs", log), Map.entry("/api/v1/logs", log),
+                Map.entry("/api/v1/sessions/events", event),
+                Map.entry("/api/v1/sessions/events/batch", mapper.createArrayNode().add(event)),
+                Map.entry("/api/v1/business-events", mapper.createObjectNode().put("event_id", "token-denied-business")
+                        .put("event_type", "mbank_page_view").put("page", "home").put("system_key", system)),
+                Map.entry("/api/v1/graph-topologies", mapper.<JsonNode>valueToTree(Map.of(
+                        "systemKey", system, "graphId", graph, "source", "static_api", "definition", definition))),
+                Map.entry("/api/v1/graph-runs", mapper.<JsonNode>valueToTree(Map.of(
+                        "systemKey", system, "graphId", graph, "runId", "token-denied-run",
+                        "contentHash", "0".repeat(64), "executions", List.of(
+                                Map.of("executionId", "token-denied-exec", "nodeId", "start", "index", 0))))));
+        var tables = List.of("metric_fact", "spans", "logs", "session_event_inbox",
+                "session_fact_events", "session_event_quarantine", "business_events", "graph_topology",
+                "graph_run_binding", "graph_run_execution", "reliable_fact_outbox",
+                "obs_metric_rejection", "observation_identity_quarantine");
+        var before = rowCounts(tables);
+        for (var route : routes.entrySet()) {
+            String path = route.getKey();
+            for (boolean present : List.of(false, true)) {
+                var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                        .timeout(Duration.ofSeconds(15)).header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(route.getValue().toString()));
+                if (present) request.header("Authorization", "Bearer " + UUID.randomUUID());
+                var response = client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+                var body = mapper.readTree(response.body());
+                evidence.add(Map.of("path", path, "credential", present ? "wrong" : "missing",
+                        "status", response.statusCode(), "body", body));
+                assertThat(response.statusCode()).as(path).isEqualTo(401);
+                assertThat(body.path("code").asInt()).as(path).isEqualTo(401001);
+                assertThat(rowCounts(tables)).as(path).isEqualTo(before);
+            }
+        }
+    }
+
+    private Map<String, Long> rowCounts(List<String> tables) {
+        var counts = new LinkedHashMap<String, Long>();
+        for (String table : tables) {
+            counts.put(table, jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Long.class));
+        }
+        return counts;
+    }
+
+    @Test void unsupportedSchemaIsQuarantinedForSingleAndMixedBatch() throws Exception {
+        ObjectNode unsupportedSingle = session("probe-producer")
+                .put("event_id", "unsupported-single").put("schema_version", "99.0");
+        JsonNode rejected = post("/api/v1/sessions/events", unsupportedSingle, 422);
+        assertThat(rejected.path("data").path("ingest_status").asText()).isEqualTo("QUARANTINED");
+        ObjectNode unsupportedBatch = unsupportedSingle.deepCopy().put("event_id", "unsupported-batch");
+        JsonNode batch = post("/api/v1/sessions/events/batch",
+                mapper.createArrayNode().add(session("probe-producer")).add(unsupportedBatch), 207);
+        var items = batch.path("data").path("results");
+        assertThat(items.size()).isEqualTo(2);
+        assertThat(items.get(0).path("http_status").asInt()).isEqualTo(202);
+        assertThat(items.get(0).at("/result/data/ingest_status").asText()).isEqualTo("ACCEPTED");
+        assertThat(items.get(1).path("http_status").asInt()).isEqualTo(422);
+        assertThat(items.get(1).at("/result/data/ingest_status").asText()).isEqualTo("QUARANTINED");
+        assertThat(jdbc.queryForList("SELECT event_id FROM session_fact_events", String.class))
+                .containsExactly("identity-event");
+        assertThat(jdbc.queryForList(
+                "SELECT event_id FROM session_event_quarantine WHERE producer=? AND reason_code=?",
+                String.class, "probe-producer", "UNSUPPORTED_SCHEMA"))
+                .containsExactlyInAnyOrder("unsupported-single", "unsupported-batch");
+    }
+
     @Test void sys05UnknownProducerCannotEnterAnyRealSystem() throws Exception {
         assertThat(post("/api/v1/sessions/events", session("orphan-producer"), 202)
                 .path("data").path("ingest_status").asText()).isEqualTo("ACCEPTED");

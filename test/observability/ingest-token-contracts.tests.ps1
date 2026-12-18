@@ -1208,6 +1208,7 @@ Invoke-Case -Id 'TOK-D01' -Expected '独立临时索引生成拟交付 tree：he
         'test/observability/ingest-token-contracts.tests.ps1',
         'test/observability/run-ingest-token-contracts.ps1',
         'test/observability/run-ingest-token-e2e.ps1',
+        'test/observability/run-ingest-token-owned-jar.py',
         'test/observability/ingest-token-waivers.tsv',
         'test/observability/ingest_token_support.py',
         'test/observability/test_ingest_token_support.py',
@@ -1309,6 +1310,7 @@ Invoke-Case -Id 'TOK-D03' -Expected 'canary 不出现在任何输出/日志/argv
         'test/observability/ingest-token-contracts.tests.ps1'
         'test/observability/run-ingest-token-contracts.ps1'
         'test/observability/run-ingest-token-e2e.ps1'
+        'test/observability/run-ingest-token-owned-jar.py'
         # 台账本身不入扫描面：它要在「理由」列里写样例地址，扫自己会构成自指（逐条豁免自己）。
         # 它被消费的方式是 --waive-list，下面已断言退出码与命中数。
     )
@@ -1318,7 +1320,7 @@ Invoke-Case -Id 'TOK-D03' -Expected 'canary 不出现在任何输出/日志/argv
         $c = [string](Get-Content -Raw -LiteralPath $p)
         Assert-True (-not ($c -match 'obs_[0-9a-f]{16,}')) "$f 内不得出现 obs_ 形态字面值"
     }
-    # 宽正则会命中"赋值右侧是函数返回值/变量"的代码形态（实测 42 处），逐条写清理由并用
+    # 宽正则会命中"赋值右侧是函数返回值/变量"的代码形态，逐条写清理由并用
     # **预期命中数**钉死的台账来豁免；数量不符即阻断，所以台账不会随时间变成眼罩。
     $waiver = Join-Path $RepoRoot 'test/observability/ingest-token-waivers.tsv'
     Assert-True (Test-Path -LiteralPath $waiver) '豁免台账缺失'
