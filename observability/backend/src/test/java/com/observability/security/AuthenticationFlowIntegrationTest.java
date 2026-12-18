@@ -315,14 +315,14 @@ class AuthenticationFlowIntegrationTest {
     }
 
     @Test
-    @DisplayName("five failures lock the account and a correct password remains generic until expiry")
+    @DisplayName("the fifth failure and later attempts report the lock without identity or lock duration")
     void repeatedFailuresLockAccount() throws Exception {
         AuthUser user = createUser(false, "VIEWER", defaultPassword, 0, null);
         MockHttpSession session = new MockHttpSession();
         for (int attempt = 0; attempt < 5; attempt++) {
             MvcResult failed = login(user.getUsername(), randomPassword(), session);
             assertThat(failed.getResponse().getStatus()).isEqualTo(401);
-            assertThat(json(failed).path("code").asInt()).isEqualTo(401002);
+            assertThat(json(failed).path("code").asInt()).isEqualTo(attempt < 4 ? 401002 : 401003);
         }
 
         AuthUser locked = userRepository.findById(user.getId()).orElseThrow();
@@ -331,7 +331,7 @@ class AuthenticationFlowIntegrationTest {
 
         MvcResult correctWhileLocked = login(user.getUsername(), defaultPassword, new MockHttpSession());
         assertThat(correctWhileLocked.getResponse().getStatus()).isEqualTo(401);
-        assertThat(json(correctWhileLocked).path("code").asInt()).isEqualTo(401002);
+        assertThat(json(correctWhileLocked).path("code").asInt()).isEqualTo(401003);
         assertThat(correctWhileLocked.getResponse().getContentAsString())
                 .doesNotContain("locked", "15", user.getUsername());
     }
@@ -558,7 +558,7 @@ class AuthenticationFlowIntegrationTest {
     }
 
     @Test
-    @DisplayName("the lockout transition is its own audit event while the external response stays generic")
+    @DisplayName("the lockout transition emits a lock response and its own audit event")
     void lockoutTransitionIsAuditedAsItsOwnEvent() {
         String password = randomPassword();
         AuthUser user = createUser(false, "VIEWER", password,
@@ -580,9 +580,9 @@ class AuthenticationFlowIntegrationTest {
         try {
             MvcResult result = login(user.getUsername(), submittedPassword, session);
             assertThat(result.getResponse().getStatus()).isEqualTo(401);
-            assertThat(json(result).path("code").asInt()).isEqualTo(401002);
+            assertThat(json(result).path("code").asInt()).isEqualTo(401003);
         } catch (Exception failure) {
-            throw new AssertionError("generic authentication failure was expected", failure);
+            throw new AssertionError("the account lock response was expected", failure);
         }
         return auditEventRepository.findAll().stream()
                 .filter(event -> "LOGIN_LOCKED".equals(event.getAction()))
@@ -693,6 +693,6 @@ class AuthenticationFlowIntegrationTest {
     }
 
     private static String randomWeakPassword() {
-        return UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        return UUID.randomUUID().toString().replace("-", "").substring(0, 7);
     }
 }

@@ -47,7 +47,7 @@ class TokenCostWindowTest {
     @Test void explicitOversizedRangeStillFailsBeforeQueryingFacts() {
         var service = service();
         Instant end = Instant.parse("2025-01-02T00:00:00Z");
-        assertThatThrownBy(() -> service.getTrend(end.minusSeconds(86401), end, "model", scope))
+        assertThatThrownBy(() -> service.getTrend(end.minusSeconds(90L * 86400 + 1), end, "model", scope))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("range");
         assertThat(queries).isEmpty();
     }

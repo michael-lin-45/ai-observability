@@ -1,0 +1,38 @@
+{
+  "schema": "obs-process-fixture-manifest/v1",
+  "authority": [
+    "docs/reviews/observability/openJiuwen与Spring-AI-Alibaba推理过程展示-设计评审稿-1107.md §4.4、§13",
+    "docs/reviews/observability/推理过程观测-M阶段实施合同-独立评审稿-1110.md"
+  ],
+  "frozen_at": "2026-11-08T00:00:00.000Z",
+  "generated_by": "test-case authoring session (AI agent), not a business-owner sign-off",
+  "owner_binding": {
+    "business_owner": "UNBOUND",
+    "independent_acceptance_owner": "UNBOUND",
+    "effect": "A03/A04 冻结未完成；本清单只证明当前文件字节与哈希一致，不能作为判据 PASS"
+  },
+  "files": [
+    {
+      "path": "docs/tests/observability/fixtures/wealth-fixtures.json",
+      "sha256": "1f18434a4c8f2ea56fc73e360af6990b6d995ea51f120fb0b58df97dd6db675a",
+      "bytes": 4950,
+      "contract_ids": ["A03"],
+      "variant_count": 7,
+      "group_count": 5
+    },
+    {
+      "path": "docs/tests/observability/fixtures/jiuwen-fixtures.json",
+      "sha256": "f86d70508dbef3edf953974a4d17f917dc9ee29198b9f311a595cc69cd7d2bc9",
+      "bytes": 2841,
+      "contract_ids": ["A04"],
+      "variant_count": 6
+    }
+  ],
+  "rules": [
+    "期望值只来自设计稿 §4.4 字面，或独立冻结的夹具；不得用实现代码逻辑或运行输出反推",
+    "S03 三个变体（null / missing / empty）必须独立断言同一三产品顺序",
+    "缺失值只用 JSON null 或缺失键编码；禁止用字面占位串（码点 26410/25552/20379），该串不写入夹具字节",
+    "S06 字面串变体按用户本轮约束移出输入集，不得以字面串充当缺失值",
+    "SHA 冻结后任何期望变更都必须新增版本文件并重新冻结，不能原地改写"
+  ]
+}

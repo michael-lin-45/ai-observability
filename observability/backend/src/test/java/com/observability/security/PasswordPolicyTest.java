@@ -46,6 +46,6 @@ class PasswordPolicyTest {
     }
 
     private static String randomWeakPassword() {
-        return UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        return UUID.randomUUID().toString().replace("-", "").substring(0, 7);
     }
 }

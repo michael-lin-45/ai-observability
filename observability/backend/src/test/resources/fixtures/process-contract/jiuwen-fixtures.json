@@ -1,0 +1,90 @@
+{
+  "schema": "obs-process-jiuwen-fixtures/v1",
+  "authority": "docs/reviews/observability/openJiuwen与Spring-AI-Alibaba推理过程展示-设计评审稿-1107.md §4.4",
+  "contract_ids": ["A04"],
+  "entry": {
+    "J01_J04": "BankTools.wealthRecommendation 原生产装配与公开 Workflow 入口",
+    "J05_J06": "公开编译/执行入口注入只读测试 catalog，不修改业务判据"
+  },
+  "fixed_catalog_contract": [
+    {"product": "稳盈90天", "risk": "R2", "annualRate": "2.8%"},
+    {"product": "进取180天", "risk": "R3", "annualRate": "3.6%"}
+  ],
+  "note": "固定目录为源文件常量合同，不是运行时抓取结果；产品名称中的期限字样不构成期限筛选规则。",
+  "frozen": {
+    "frozen_at": "2026-11-08T00:00:00.000Z",
+    "business_owner_confirmation": "UNBOUND",
+    "independent_acceptance_owner": "UNBOUND",
+    "status": "AWAITING_OWNER_CONFIRMATION"
+  },
+  "variants": [
+    {
+      "id": "J01",
+      "input": {"risk": "R2", "catalog": "fixed"},
+      "expected": {
+        "status": "SUPPORT",
+        "matched": ["稳盈90天"],
+        "not_matched": ["进取180天"],
+        "executed_nodes": ["recommend_catalog", "filter_risk"]
+      }
+    },
+    {
+      "id": "J02",
+      "input": {"risk": "R3", "catalog": "fixed"},
+      "expected": {
+        "status": "SUPPORT",
+        "matched": ["进取180天"],
+        "not_matched": ["稳盈90天"],
+        "executed_nodes": ["recommend_catalog", "filter_risk"]
+      }
+    },
+    {
+      "id": "J03",
+      "input": {"risk": "r2", "entry": "full_workflow", "catalog": "fixed"},
+      "expected": {
+        "normalized_risk": "R2",
+        "same_as": "J01",
+        "status": "SUPPORT",
+        "matched": ["稳盈90天"],
+        "not_matched": ["进取180天"]
+      }
+    },
+    {
+      "id": "J04",
+      "input": {"risk": "R4", "entry": "full_workflow", "catalog": "fixed"},
+      "expected": {
+        "status": "UNSUPPORTED",
+        "matched": [],
+        "not_matched": [],
+        "executed_nodes": [],
+        "note": "不执行 recommend_catalog 和 filter_risk，不能造产品规则结果"
+      }
+    },
+    {
+      "id": "J05",
+      "input": {
+        "risk": "R2",
+        "catalog": [
+          {"product": "A", "risk": "R2", "annualRate": "1%"},
+          {"product": "B", "risk": "R3", "annualRate": "2%"},
+          {"product": "C", "risk": "R2", "annualRate": "3%"}
+        ]
+      },
+      "expected": {
+        "matched": ["A", "C"],
+        "per_product": ["MATCHED", "NOT_MATCHED", "MATCHED"],
+        "order_preserved": true
+      }
+    },
+    {
+      "id": "J06",
+      "input": {"risk": "R2", "catalog": []},
+      "expected": {
+        "input_count": 0,
+        "output_count": 0,
+        "per_product": [],
+        "note": "无逐产品比较事件；合法空集有正控"
+      }
+    }
+  ]
+}

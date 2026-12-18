@@ -160,7 +160,9 @@ class AgentPerformanceWindowTest {
         when(turns.insightTraceIntents(any(), any(), any())).thenReturn(List.of(
                 new Object[]{"mbank-demo", "trace", "WEALTH_INTERPRET"},
                 new Object[]{"mbank-demo", "trace", "TRANSFER"}));
-        assertThat(service.getPerformance(null, end, "llm", scope).get("usageByIntent")).isEqualTo(List.of());
+        var nextRead = service();
+        ReflectionTestUtils.setField(nextRead, "sessionTurns", turns);
+        assertThat(nextRead.getPerformance(null, end, "llm", scope).get("usageByIntent")).isEqualTo(List.of());
     }
 
     @Test void includesOwnedSpringCallsWithUniqueTurnsWithoutChangingModelKpis() {
@@ -286,7 +288,7 @@ class AgentPerformanceWindowTest {
     }
     @Test void explicitOversizedRangeIsNotSilentlyTruncated() {
         var service = service();
-        assertThatThrownBy(() -> service.getPerformance(end.minusSeconds(86401), end, "llm", scope))
+        assertThatThrownBy(() -> service.getPerformance(end.minus(Duration.ofDays(90)).minusSeconds(1), end, "llm", scope))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("range");
         assertThat(queries).isEmpty();
     }

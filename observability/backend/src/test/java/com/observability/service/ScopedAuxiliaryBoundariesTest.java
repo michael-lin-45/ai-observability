@@ -49,7 +49,10 @@ class ScopedAuxiliaryBoundariesTest {
         assertThat(((Map<?,?>)result.get("source_states")).get("RUN-011")).isEqualTo("STALE");
         var kpis=(Map<?,?>)result.get("kpis");
         assertThat(kpis.get("totalCalls")).isNull();assertThat(kpis.get("avgLatency")).isNull();
-        assertThat(kpis.get("errorRate")).isNull();assertThat(kpis.get("totalTokens")).isNull();
+        assertThat(kpis.get("errorRate")).isNull();
+        assertThat(kpis.get("inputTokens")).isEqualTo(10L);
+        assertThat(kpis.get("outputTokens")).isNull();
+        assertThat(kpis.get("totalTokens")).isEqualTo(10L);
     }
 
     @Test

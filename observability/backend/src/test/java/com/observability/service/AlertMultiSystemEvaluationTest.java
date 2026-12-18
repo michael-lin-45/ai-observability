@@ -303,6 +303,7 @@ class AlertMultiSystemEvaluationTest {
         String jiuwen = "mobile-bank-jiuwen-java";
         SqlMetricQueryAdapter sql = useSqlMetricFacts();
         AlertRule rule = saveLowBadRule("RUN-003", 5000.0);
+        long priorFactCount = metricFactRepository.count();
         Instant freshAt = Instant.now().minusSeconds(600);
         ingestRun003Timer(sql, jiuwen, freshAt.minusSeconds(1), 2000.0, MetricDataStatus.FRESH);
 
@@ -329,7 +330,7 @@ class AlertMultiSystemEvaluationTest {
             assertThat(event.getObservedValue()).isEqualTo(2000.0);
             assertThat(event.getResolvedAt()).isNull();
         });
-        assertThat(metricFactRepository.count()).isEqualTo(2);
+        assertThat(metricFactRepository.count()).isEqualTo(priorFactCount + 2);
         assertThat(systemStateRepository.findByRuleIdAndSystemKey(rule.getId(), jiuwen).orElseThrow())
                 .satisfies(state -> {
                     assertThat(state.getDataSourceStatus()).isEqualTo(MetricDataStatus.NO_DATA);

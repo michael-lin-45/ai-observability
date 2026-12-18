@@ -83,13 +83,16 @@ class LegacyMetricDualRunAcceptanceTest {
                 new SemanticMappingRepository(catalog), ledger, new IngestMaskingPolicy(), false)::parseMetrics;
     }
 
-    @Test void mape01CompleteHistoricalParserReconcilesAllRealtimeCandidatesAndInventories97Ids() throws Exception {
+    @Test void mape01CompleteHistoricalParserReconcilesAllRealtimeCandidatesAndInventories99Ids() throws Exception {
         List<BackendMetricCatalog.MetricCatalogEntry> entries = catalog.listCatalog();
-        assertThat(entries).hasSize(97);
+        assertThat(entries.size()).isEqualTo(99);
         Map<String, Sample> samples = samples().stream().collect(Collectors.toMap(Sample::id, s -> s));
         Set<String> candidates = entries.stream().filter(this::comparable).map(BackendMetricCatalog.MetricCatalogEntry::metricId)
                 .collect(Collectors.toSet());
-        assertThat(candidates).containsExactlyInAnyOrderElementsOf(samples.keySet());
+        var currentOnly = Set.of("AGT-016", "AGT-017", "AGT-020", "REL-015");
+        var expectedCandidates = new java.util.HashSet<>(samples.keySet());
+        expectedCandidates.addAll(currentOnly);
+        assertThat(candidates).containsExactlyInAnyOrderElementsOf(expectedCandidates);
         List<String> csv = new ArrayList<>();
         csv.add("metric_id,status,instrument,canonical_id,source_sample,old_disposition,new_disposition,old_value,new_value,delta,comparability_reason");
         int compared = 0, different = 0, waiting = 0, derived = 0;
@@ -97,9 +100,10 @@ class LegacyMetricDualRunAcceptanceTest {
             Sample sample = samples.get(entry.metricId());
             if (sample == null) {
                 boolean waits = !entry.status().name().equals("AVAILABLE");
-                if (waits) waiting++; else derived++;
+                boolean hasCurrentOnlySource = currentOnly.contains(entry.metricId());
+                if (waits) waiting++; else if (!hasCurrentOnlySource) derived++;
                 csv.add(csv(entry.metricId(), entry.status(), entry.instrument(), entry.canonicalMetricId(), "",
-                        "NOT_COMPARABLE", "NOT_COMPARABLE", "", "", "", waits ? entry.status() : "DERIVED_NOT_RAW_OTLP"));
+                        "NOT_COMPARABLE", "NOT_COMPARABLE", "", "", "", waits ? entry.status() : hasCurrentOnlySource ? "CURRENT_SOURCE_ONLY" : "DERIVED_NOT_RAW_OTLP"));
                 continue;
             }
             Pair pair = runPair(sample, true);
@@ -110,12 +114,12 @@ class LegacyMetricDualRunAcceptanceTest {
                     ((Number) pair.newRows().get(0).get("metric_value")).doubleValue()
                             - ((Number) pair.oldRows().get(0).get("metric_value")).doubleValue(), "COMPARABLE_RAW_REALTIME"));
         }
-        Files.write(output().resolve("catalog-97.csv"), csv, StandardCharsets.UTF_8);
+        Files.write(output().resolve("catalog-99.csv"), csv, StandardCharsets.UTF_8);
         evidence.add(Map.of("catalog_rows", entries.size(), "compared", compared, "different", different,
-                "waiting", waiting, "derived_available", derived, "uncompared", waiting + derived));
+                "waiting", waiting, "derived_available", derived, "current_only", currentOnly.size(), "uncompared", waiting + derived + currentOnly.size()));
         assertThat(compared).isEqualTo(22); assertThat(different).isZero();
-        assertThat(waiting).isEqualTo(53); assertThat(derived).isEqualTo(22);
-        assertThat(csv).hasSize(98);
+        assertThat(waiting).isEqualTo(41); assertThat(derived).isEqualTo(32);
+        assertThat(csv).hasSize(100);
     }
 
     @Test void legacyNamesTtftVariantsAliasesAndMissingTypeUseIndependentDualPathOutputs() throws Exception {
@@ -187,8 +191,8 @@ class LegacyMetricDualRunAcceptanceTest {
     }
 
     @Test void historicalFixtureHasOnlyAuditableMechanicalIsolationChanges() throws Exception {
-        Path root = Path.of("../..");
-        String original = Files.readString(root.resolve("test/observability/fixtures/legacy-preprofile-92afed9/OtlpParserService.java.txt"));
+        var source = new org.springframework.core.io.ClassPathResource("fixtures/legacy-preprofile-92afed9/OtlpParserService.source");
+        String original = source.getContentAsString(StandardCharsets.UTF_8);
         assertThat(sha(original.getBytes(StandardCharsets.UTF_8))).isEqualTo(OLD_SHA);
         String transformed = original.replace("package com.observability.service;",
                         "package com.observability.legacyfixture;\n\nimport com.observability.service.RedisMetricsService;\nimport com.observability.service.SpanDurationNormalizer;")
@@ -240,7 +244,17 @@ class LegacyMetricDualRunAcceptanceTest {
         List<String> differences = new ArrayList<>();
         for (int i = 0; i < oldRows.size(); i++) {
             Set<String> fields = new TreeSet<>(oldRows.get(i).keySet()); fields.addAll(newRows.get(i).keySet());
-            for (String field : fields) if (!Objects.equals(oldRows.get(i).get(field), newRows.get(i).get(field))) differences.add("row[" + i + "]." + field);
+            for (String field : fields) {
+                Object oldField = oldRows.get(i).get(field);
+                Object newField = newRows.get(i).get(field);
+                if ("tags_json".equals(field) && newField instanceof ObjectNode storedTags) {
+                    // The historical parser predates the server-owned range proof envelope.
+                    ObjectNode comparableTags = storedTags.deepCopy();
+                    comparableTags.remove("__obs_range_source_v1");
+                    newField = comparableTags;
+                }
+                if (!Objects.equals(oldField, newField)) differences.add("row[" + i + "]." + field);
+            }
         }
         return differences;
     }

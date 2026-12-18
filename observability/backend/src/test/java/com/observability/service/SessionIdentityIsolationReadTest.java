@@ -102,7 +102,7 @@ class SessionIdentityIsolationReadTest {
         List<Map<String, Object>> content = (List<Map<String, Object>>) page.get("content");
         assertThat(content).hasSize(1);
         // system-b 的 turn intent=wealth（业务域），不得混入 system-a 的 transfer
-        assertThat(content.get(0).get("agents")).isEqualTo(List.of("wealth"));
+        assertThat(content.get(0).get("agents")).isEqualTo(List.of("WEALTH"));
     }
 
     @Test

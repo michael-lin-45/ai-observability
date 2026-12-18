@@ -157,7 +157,7 @@ class InsightReadonlyHttpAcceptanceTest {
     @Test void v2OverviewSevenTabsAndRefreshNeverAttemptFactOrConfigurationWrites() throws Exception {
         String before=digest(); WriteWitness.armed=true;
         JsonNode overview=send("GET","/api/v1/ai/insights/v2/overview?range=6h&systemKey="+SYSTEM).path("data");
-        assertThat(overview.path("coverage").size()).isEqualTo(97);
+        assertThat(overview.path("coverage").size()).isEqualTo(99);
         JsonNode tokenRow=null;
         for(JsonNode row:overview.path("coverage")) if(row.path("metricId").asText().equals("RUN-011")) tokenRow=row;
         assertThat(tokenRow).isNotNull();

@@ -26,6 +26,8 @@ class SessionLegacySchemaRecoveryTest {
             try (var sql = connection.createStatement()) {
                 sql.execute("DROP INDEX uk_sessions_identity");
                 sql.execute("DROP INDEX uk_turns_session_identity");
+                sql.execute("DROP INDEX idx_sessions_system_end_start");
+                sql.execute("DROP INDEX idx_turns_system_sid");
                 sql.execute("ALTER TABLE sessions DROP COLUMN producer");
                 sql.execute("ALTER TABLE sessions DROP COLUMN system_key");
                 sql.execute("ALTER TABLE session_turns DROP COLUMN producer");

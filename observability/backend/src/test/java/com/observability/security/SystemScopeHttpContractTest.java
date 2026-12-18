@@ -34,6 +34,7 @@ class SystemScopeHttpContractTest {
     }
     @LocalServerPort int port;
     @Autowired AuthUserRepository users;
+    @Autowired com.observability.repository.AnswerFeedbackRepository answerFeedback;
     @Autowired AuthRoleRepository roles;
     @Autowired UserSystemScopeRepository scopes;
     @Autowired SecurityAuditEventRepository audits;
@@ -51,6 +52,7 @@ class SystemScopeHttpContractTest {
     void saveSanitizedHttpEvidence(org.junit.jupiter.api.TestInfo info) throws Exception {
         // This auxiliary fixture intentionally includes a producer-q orphan to prove that
         // enrichment must not read it. It must not poison later merged-query integrity tests.
+        jdbc.update("DELETE FROM answer_feedback WHERE answer_id = 'visible-scope-answer'");
         jdbc.update("DELETE FROM session_turns WHERE session_id = 'scope-session'");
         jdbc.update("DELETE FROM sessions WHERE session_id = 'scope-session'");
         var output=java.nio.file.Path.of("../../tmp/test/jiuwen-b1-remediation-20261003/http-evidence/"+
@@ -93,6 +95,10 @@ class SystemScopeHttpContractTest {
                 .sessionId("scope-session").turnId("hidden-q-turn").turnNumber(0).userMessage("hidden-q-input").timestamp(Instant.now()).build());
         turns.saveAndFlush(com.observability.model.SessionTurn.builder().systemKey("mbank-demo").producer("p")
                 .sessionId("scope-session").turnId("visible-turn").turnNumber(2).userMessage("visible-input").timestamp(Instant.now()).build());
+        Instant rated = Instant.now().minusSeconds(10);
+        answerFeedback.saveAndFlush(com.observability.model.AnswerFeedback.builder()
+                .sessionId("scope-session").answerId("visible-scope-answer").userIdHash("a".repeat(64))
+                .rating("unsatisfied").createdAt(rated).updatedAt(rated).build());
         JsonNode satisfaction=mapper.readTree(send(client,"GET","/api/v1/ai/satisfaction",null,null).body());
         checks.assertThat(satisfaction.path("data").path("sessionSamples").path("total").asLong()).isEqualTo(1);
         JsonNode lowScore = satisfaction.path("data").path("lowScoreSessions").path(0);
@@ -115,11 +121,16 @@ class SystemScopeHttpContractTest {
         checks.assertThat(token.path("data").hasNonNull("totalCost")).isFalse();
         JsonNode agent=mapper.readTree(send(client,"GET","/api/v1/ai/agent-performance?dimension=llm",null,null).body());
         checks.assertThat(agent.path("data").path("kpis").path("inputTokens").asLong()).isEqualTo(10);
-        checks.assertThat(agent.path("data").path("kpis").hasNonNull("totalTokens")).isFalse();
+        checks.assertThat(agent.path("data").path("kpis").path("totalTokens").asLong()).isEqualTo(10);
+        checks.assertThat(agent.path("data").path("kpis").hasNonNull("outputTokens")).isFalse();
         JsonNode partialTrend=mapper.readTree(send(client,"GET","/api/v1/metrics/trend",null,null).body());
         partialTrend.path("data").path("tokens").forEach(value -> checks.assertThat(value.isNull()).isTrue());
         metric("mbank-demo","RUN-012",5,now);
-        JsonNode completeAgent=mapper.readTree(send(client,"GET","/api/v1/ai/agent-performance?dimension=llm",null,null).body());
+        // Include a full evaluation bucket after the inserted facts, even if H2 rounds their timestamps.
+        String completeWindow = "&from=" + now.minusSeconds(3600) + "&to=" + now.plusSeconds(600);
+        JsonNode completeAgent=mapper.readTree(send(client,"GET",
+                "/api/v1/ai/agent-performance?dimension=llm" + completeWindow,null,null).body());
+        checks.assertThat(completeAgent.path("code").asInt()).isZero();
         checks.assertThat(completeAgent.path("data").path("kpis").path("totalTokens").asLong()).isEqualTo(15);
         tool("mbank-demo","visible-tool",now); tool("other-system","hidden-tool",now);
         JsonNode tool=mapper.readTree(send(client,"GET","/api/v1/ai/tool-stats",null,null).body());

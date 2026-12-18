@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.ArrayList;
@@ -29,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ProcessFixtureContractTest {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final String FIXTURE_ROOT = "docs/tests/observability/fixtures";
+    private static final String FIXTURE_ROOT = "fixtures/process-contract/";
 
     /** 设计稿 §4.4 禁止再用的缺失值占位串，按码点登记，避免把该字面串写进夹具字节。 */
     private static final String FORBIDDEN_ABSENT_LITERAL =
@@ -38,21 +37,22 @@ class ProcessFixtureContractTest {
     @Test
     @DisplayName("manifest 的 SHA-256 与字节数与实际夹具文件一致")
     void manifestMatchesFixtureBytes() throws Exception {
-        JsonNode manifest = readJson(resolve(FIXTURE_ROOT + "/manifest.json"));
+        JsonNode manifest = readJson("manifest.json");
         assertThat(manifest.path("files")).hasSize(2);
 
         for (JsonNode file : manifest.path("files")) {
-            Path actual = resolve(file.path("path").asText());
-            assertThat(actual).exists();
+            String original = file.path("path").asText();
+            assertThat(original).startsWith("docs/tests/observability/fixtures/");
+            byte[] actual = fixtureBytes(Path.of(original).getFileName().toString());
             assertThat(sha256(actual)).isEqualTo(file.path("sha256").asText());
-            assertThat(Files.size(actual)).isEqualTo(file.path("bytes").asLong());
+            assertThat(actual.length).isEqualTo(file.path("bytes").asInt());
         }
     }
 
     @Test
     @DisplayName("wealth 夹具：7 个变体 / 5 组，产品与规范化逐项等于 §4.4 字面")
     void wealthFixturesKeepLiteralExpectations() throws Exception {
-        JsonNode root = readJson(resolve(FIXTURE_ROOT + "/wealth-fixtures.json"));
+        JsonNode root = readJson("wealth-fixtures.json");
 
         assertThat(root.path("variant_count").asInt()).isEqualTo(7);
         assertThat(root.path("group_count").asInt()).isEqualTo(5);
@@ -100,7 +100,7 @@ class ProcessFixtureContractTest {
     @Test
     @DisplayName("S03 三个变体：null / 缺失键 / 空串在编码上必须彼此不同")
     void s03VariantsKeepDistinctEncodings() throws Exception {
-        JsonNode root = readJson(resolve(FIXTURE_ROOT + "/wealth-fixtures.json"));
+        JsonNode root = readJson("wealth-fixtures.json");
         Map<String, JsonNode> inputs = new LinkedHashMap<>();
         for (JsonNode variant : root.path("variants")) {
             inputs.put(variant.path("id").asText(), variant.path("input"));
@@ -125,7 +125,7 @@ class ProcessFixtureContractTest {
     @Test
     @DisplayName("forbidden_products 等于“其它行产品标签全集去掉本行”，S04 禁止任一追加")
     void forbiddenProductsFollowTheContractRule() throws Exception {
-        JsonNode root = readJson(resolve(FIXTURE_ROOT + "/wealth-fixtures.json"));
+        JsonNode root = readJson("wealth-fixtures.json");
 
         Set<String> allLabels = new LinkedHashSet<>();
         for (JsonNode variant : root.path("variants")) {
@@ -150,8 +150,8 @@ class ProcessFixtureContractTest {
     @Test
     @DisplayName("缺失值不得用字面占位串：夹具字节与期望值均不含该码点序列")
     void absentValueIsNeverEncodedAsLiteralString() throws Exception {
-        Path wealth = resolve(FIXTURE_ROOT + "/wealth-fixtures.json");
-        String raw = Files.readString(wealth, StandardCharsets.UTF_8);
+        String wealth = "wealth-fixtures.json";
+        String raw = new String(fixtureBytes(wealth), StandardCharsets.UTF_8);
         assertThat(raw).doesNotContain(FORBIDDEN_ABSENT_LITERAL);
 
         JsonNode root = readJson(wealth);
@@ -165,7 +165,7 @@ class ProcessFixtureContractTest {
     @Test
     @DisplayName("jiuwen 夹具：固定目录与 J01-J06 期望逐项等于 §4.4 字面")
     void jiuwenFixturesKeepLiteralExpectations() throws Exception {
-        JsonNode root = readJson(resolve(FIXTURE_ROOT + "/jiuwen-fixtures.json"));
+        JsonNode root = readJson("jiuwen-fixtures.json");
         assertThat(root.path("variants")).hasSize(6);
 
         JsonNode catalog = root.path("fixed_catalog_contract");
@@ -207,8 +207,12 @@ class ProcessFixtureContractTest {
 
     // ---- helpers ----
 
-    private static JsonNode readJson(Path path) throws IOException {
-        return MAPPER.readTree(Files.readString(path, StandardCharsets.UTF_8));
+    private static JsonNode readJson(String filename) throws IOException {
+        return MAPPER.readTree(fixtureBytes(filename));
+    }
+
+    private static byte[] fixtureBytes(String filename) throws IOException {
+        return new org.springframework.core.io.ClassPathResource(FIXTURE_ROOT + filename).getContentAsByteArray();
     }
 
     private static JsonNode findVariant(JsonNode root, String id) {
@@ -232,9 +236,8 @@ class ProcessFixtureContractTest {
         return values;
     }
 
-    private static String sha256(Path path) throws Exception {
-        byte[] digest = MessageDigest.getInstance("SHA-256")
-                .digest(Files.readAllBytes(path));
+    private static String sha256(byte[] bytes) throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
         StringBuilder hex = new StringBuilder();
         for (byte b : digest) {
             hex.append(String.format("%02x", b));
@@ -242,16 +245,4 @@ class ProcessFixtureContractTest {
         return hex.toString();
     }
 
-    /** 从模块目录向上有限层查找仓库相对路径，避免依赖固定工作目录。 */
-    private static Path resolve(String repoRelative) {
-        Path current = Path.of(System.getProperty("user.dir")).toAbsolutePath();
-        for (int depth = 0; depth < 4 && current != null; depth++) {
-            Path candidate = current.resolve(repoRelative);
-            if (Files.exists(candidate)) {
-                return candidate;
-            }
-            current = current.getParent();
-        }
-        throw new IllegalStateException("fixture not found from working dir: " + repoRelative);
-    }
 }

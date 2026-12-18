@@ -163,11 +163,14 @@ class MetricDictionaryWorkbookServiceTest {
 
     @Test
     void importsTheAuthoritativeWorkbookWithTitleRowAndInheritedEvidence() throws Exception {
-        Path workbook = Path.of("..", "..", "docs", "specs",
-                "AI_Agent可观测指标体系_整合_0830V10_整改版_0910全链路口径同步_公式修复.xlsx");
+        // The fixture is the original workbook from Git 5736f47, verified against the bundled catalog.
+        var workbook = new org.springframework.core.io.ClassPathResource("fixtures/dictionary-authoritative-5736f47.xlsx");
+        byte[] bytes = workbook.getContentAsByteArray();
+        String actualSha = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+        assertThat(actualSha).isEqualTo(new com.observability.metrics.BackendMetricCatalog().sourceSha256());
 
         MetricDictionaryWorkbookService.ImportPreview preview = service.validateImport(
-                workbook.getFileName().toString(), Files.readAllBytes(workbook),
+                workbook.getFilename(), bytes,
                 store.draftVersion().revision());
 
         assertThat(preview.rows()).isEqualTo(99);
