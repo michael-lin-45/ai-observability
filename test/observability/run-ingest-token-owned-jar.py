@@ -264,6 +264,8 @@ def main():
     }
     java_args = ["java", "-Duser.timezone=UTC", "-Xms128m", "-Xmx640m", "-jar", str(jar), f"--server.port={port}",
                  f"--management.server.port={management_port}", "--management.endpoint.health.probes.enabled=true",
+                 "--management.endpoint.shutdown.enabled=true",
+                 "--management.endpoints.web.exposure.include=health,info,metrics,shutdown",
                  "--spring.config.location=classpath:/application.yml"]
     report = {"jar_sha256": jar_sha, "port": port}
     with (output / "backend.log").open("wb") as log:
@@ -373,20 +375,27 @@ def main():
             if args.collector:
                 for mode in ("standard", "native"):
                     check_collector(args, output, env, port, operator, mode, report)
+            # Windows terminate() stops the JVM before H2 can flush its file.
+            shutdown, _ = management.post("/actuator/shutdown", {}, {"Authorization": "Basic " + basic})
+            assert shutdown == 200, ("private backend shutdown", shutdown)
+            assert process.wait(timeout=60) == 0, "private backend did not exit cleanly"
+            report["shutdown"] = {"http": shutdown, "exit": process.returncode}
         except Exception:
             if "active_case" in report:
                 report["failed_case"] = report.pop("active_case")
             raise
         finally:
-            process.terminate()
-            try:
-                process.wait(timeout=30)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=30)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
             report["terminated_owned_pid"] = process.pid
             try:
-                verify_collector_facts(jar, output, report, {k: v for k, v in env.items() if not k.startswith("OBS_")})
+                if "shutdown" in report:
+                    verify_collector_facts(jar, output, report, {k: v for k, v in env.items() if not k.startswith("OBS_")})
             except Exception:
                 if "active_case" in report:
                     report["failed_case"] = report.pop("active_case")
