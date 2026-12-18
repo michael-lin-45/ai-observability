@@ -58,8 +58,8 @@ class MbankAliasAppLifecycleGateTest {
             "[\"fixture-custom-first\",\"mobile-ai-bank-agent\",\"mobile-bank-demo\",\"mobile-ai-demo\"]";
     private static final String MAIN_CLASS = "com.observability.ObservabilityBackendApplication";
     private static final String DB_PASS = "g2fixture";
-    private static final int SERVER_PORT = 19090;
-    private static final int MGMT_PORT = 19092;
+    private int serverPort;
+    private int managementPort;
 
     private static final List<Process> LIVE_PROCESSES = new ArrayList<>();
     private static final String OPS_USER = "lifecycle-ops";
@@ -71,18 +71,24 @@ class MbankAliasAppLifecycleGateTest {
     @org.junit.jupiter.api.BeforeEach
     void createWorkDir() throws java.io.IOException {
         java.nio.file.Files.createDirectories(workDir);
+        var loopback = java.net.InetAddress.getByName("127.0.0.1");
+        try (var server = new java.net.ServerSocket(0, 1, loopback);
+             var management = new java.net.ServerSocket(0, 1, loopback)) {
+            serverPort = server.getLocalPort();
+            managementPort = management.getLocalPort();
+        }
         awaitPortsFree();
     }
 
     /**
-     * A126-11 修正：19090 端口占用的失败形态必须**显式**，不得靠 240s 超时误判为「负载慢」。
+     * A126-11 修正：业务端口占用的失败形态必须**显式**，不得靠 240s 超时误判为「负载慢」。
      * 上一条用例的应用进程在 Windows 上释放端口存在延迟 ⇒ 先等（最多 30s）；
      * 仍被占 ⇒ 直接 fail-fast 并在消息里注明「不杀未知占用者」。
      */
     private void awaitPortsFree() {
         long deadline = System.currentTimeMillis() + 30_000;
         while (System.currentTimeMillis() < deadline) {
-            if (canBind(SERVER_PORT) && canBind(MGMT_PORT)) {
+            if (canBind(serverPort) && canBind(managementPort)) {
                 return;
             }
             try {
@@ -92,9 +98,9 @@ class MbankAliasAppLifecycleGateTest {
                 break;
             }
         }
-        boolean s = canBind(SERVER_PORT), m = canBind(MGMT_PORT);
+        boolean s = canBind(serverPort), m = canBind(managementPort);
         org.junit.jupiter.api.Assertions.fail(
-                "端口预检失败：19090 free=" + s + " / 19092 free=" + m
+                "端口预检失败：" + serverPort + " free=" + s + " / " + managementPort + " free=" + m
                         + "（上一条用例进程未释放或存在外部占用；本测试不终止未知占用者，等待交接）");
     }
 
@@ -258,8 +264,8 @@ class MbankAliasAppLifecycleGateTest {
                 // 首启 Started 反而超时（gate-rerun3 红）。保留 java.class.path（rerun2 5/5 绿）。
                 "-cp", System.getProperty("java.class.path"),
                 MAIN_CLASS,
-                "--server.port=" + SERVER_PORT,
-                "--management.server.port=" + MGMT_PORT,
+                "--server.port=" + serverPort,
+                "--management.server.port=" + managementPort,
                 "--management.server.address=127.0.0.1",
                 "--spring.datasource.url=" + url,
                 "--spring.datasource.username=sa",
@@ -385,7 +391,7 @@ class MbankAliasAppLifecycleGateTest {
         String credentials = Base64.getEncoder().encodeToString(
                 (OPS_USER + ":" + OPS_PASS).getBytes(StandardCharsets.UTF_8));
         HttpRequest request = HttpRequest.newBuilder(
-                URI.create("http://127.0.0.1:" + MGMT_PORT + "/actuator/health/readiness"))
+                URI.create("http://127.0.0.1:" + managementPort + "/actuator/health/readiness"))
                 .header("Authorization", "Basic " + credentials)
                 .timeout(Duration.ofSeconds(5))
                 .GET().build();
@@ -414,7 +420,7 @@ class MbankAliasAppLifecycleGateTest {
         HttpClient client = HttpClient.newHttpClient();
         long deadline = System.currentTimeMillis() + timeoutMs;
         HttpRequest request = HttpRequest.newBuilder(
-                URI.create("http://127.0.0.1:" + MGMT_PORT + "/actuator/health"))
+                URI.create("http://127.0.0.1:" + managementPort + "/actuator/health"))
                 .timeout(Duration.ofSeconds(5))
                 .GET().build();
         while (System.currentTimeMillis() < deadline) {
@@ -433,7 +439,7 @@ class MbankAliasAppLifecycleGateTest {
     }
 
     private boolean businessPortAccepts() {
-        try (java.net.Socket socket = new java.net.Socket("127.0.0.1", SERVER_PORT)) {
+        try (java.net.Socket socket = new java.net.Socket("127.0.0.1", serverPort)) {
             return socket.isConnected();
         } catch (Exception ignored) {
             return false;
@@ -446,7 +452,7 @@ class MbankAliasAppLifecycleGateTest {
             String credentials = Base64.getEncoder().encodeToString(
                     (OPS_USER + ":" + OPS_PASS).getBytes(StandardCharsets.UTF_8));
             HttpRequest request = HttpRequest.newBuilder(
-                    URI.create("http://127.0.0.1:" + MGMT_PORT + "/actuator/shutdown"))
+                    URI.create("http://127.0.0.1:" + managementPort + "/actuator/shutdown"))
                     .header("Authorization", "Basic " + credentials)
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString("{}"))
@@ -725,7 +731,7 @@ class MbankAliasAppLifecycleGateTest {
     @Test
     void portOccupancyIsRejectedWithoutTouchingTheOccupier() throws Exception {
         // T04 占用拒绝：测试自己占用端口（自有句柄）→ 应用启动失败且错误可见；占用者不动
-        java.net.ServerSocket occupier = new java.net.ServerSocket(SERVER_PORT, 1,
+        java.net.ServerSocket occupier = new java.net.ServerSocket(serverPort, 1,
                 java.net.InetAddress.getByName("127.0.0.1"));
         try {
             String url = buildOldConfigFixture("port-occupied");
