@@ -86,7 +86,7 @@ class MetricsBatchQueryControllerTest {
         ApiResponse<Map<String, MetricQueryResult>> response = controller.queryBatch(
                 new MetricBatchQueryRequest(ids, TO.minusSeconds(300), TO, "5m"), null);
 
-        assertThat(ids).hasSize(97).contains("AGT-020");
+        assertThat(ids).hasSize(99).contains("AGT-020");
         assertThat(response.getCode()).isZero();
         verify(service).queryGovernedBatch(anyMap());
     }
@@ -172,7 +172,7 @@ class MetricsBatchQueryControllerTest {
 
         when(service.queryGovernedBatch(anyMap())).thenReturn(Map.of());
         assertThat(optedIn.queryBatch(weeklyRequest(null, Duration.ofHours(24), "5m"), principal).getCode()).isZero();
-        verify(service).queryGovernedBatch(anyMap());
+        verify(service, org.mockito.Mockito.times(4)).queryGovernedBatch(anyMap());
     }
 
     private static MetricBatchQueryRequest weeklyRequest(String displayWindow, Duration duration, String step) {

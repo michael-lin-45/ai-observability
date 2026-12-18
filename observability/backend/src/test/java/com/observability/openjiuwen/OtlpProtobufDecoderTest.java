@@ -1,5 +1,7 @@
 package com.observability.openjiuwen;
 
+import org.springframework.core.io.ClassPathResource;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.opentelemetry.proto.collector.trace.v1.ExportTraceServiceRequest;
 import io.opentelemetry.proto.trace.v1.ResourceSpans;
@@ -7,18 +9,15 @@ import io.opentelemetry.proto.trace.v1.ScopeSpans;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Collections;
 
 import static org.assertj.core.api.Assertions.*;
 
 class OtlpProtobufDecoderTest {
     final OtlpProtobufDecoder decoder = new OtlpProtobufDecoder(new ObjectMapper());
-    static final Path FIXTURES = Path.of("../../test/observability/fixtures/otlp-dual");
 
     @Test void preservesTraceIdsEnumsNanoPrecisionStructuredValuesAndFalseDefaults() throws Exception {
-        var root = decoder.decode("traces", Files.readAllBytes(FIXTURES.resolve("traces.otlp.pb")));
+        var root = decoder.decode("traces", new ClassPathResource("fixtures/otlp-dual/traces.otlp.pb").getContentAsByteArray());
         var span = root.at("/resourceSpans/0/scopeSpans/0/spans/0");
         assertThat(span.path("traceId").asText()).isEqualTo("5eed000000000000000000000000abcd");
         assertThat(span.path("spanId").asText()).isEqualTo("0af5fc9f11aa22bb");
@@ -36,7 +35,7 @@ class OtlpProtobufDecoderTest {
     }
 
     @Test void mapsPackedHistogramAndOneofIntegersWithoutPrecisionLoss() throws Exception {
-        var root = decoder.decode("metrics", Files.readAllBytes(FIXTURES.resolve("metrics.otlp.pb")));
+        var root = decoder.decode("metrics", new ClassPathResource("fixtures/otlp-dual/metrics.otlp.pb").getContentAsByteArray());
         var metrics = root.at("/resourceMetrics/0/scopeMetrics/0/metrics");
         var histogram = metrics.get(0).path("histogram");
         assertThat(histogram.at("/dataPoints/0/count").asText()).isEqualTo("3");
@@ -50,7 +49,7 @@ class OtlpProtobufDecoderTest {
     }
 
     @Test void mapsLogsSeverityIdsEventNameAndObservedTime() throws Exception {
-        var root = decoder.decode("logs", Files.readAllBytes(FIXTURES.resolve("logs.otlp.pb")));
+        var root = decoder.decode("logs", new ClassPathResource("fixtures/otlp-dual/logs.otlp.pb").getContentAsByteArray());
         var log = root.at("/resourceLogs/0/scopeLogs/0/logRecords/0");
         assertThat(log.path("severityNumber").asInt()).isEqualTo(9);
         assertThat(log.path("traceId").asText()).isEqualTo("5eed000000000000000000000000abcd");
@@ -59,12 +58,12 @@ class OtlpProtobufDecoderTest {
     }
 
     @Test void validUnknownFieldsDoNotEraseOrRejectKnownBusinessData() throws Exception {
-        assertThat(decoder.decode("traces", Files.readAllBytes(FIXTURES.resolve("bad-unknown-field.bin"))))
-                .isEqualTo(decoder.decode("traces", Files.readAllBytes(FIXTURES.resolve("traces.otlp.pb"))));
+        assertThat(decoder.decode("traces", new ClassPathResource("fixtures/otlp-dual/bad-unknown-field.bin").getContentAsByteArray()))
+                .isEqualTo(decoder.decode("traces", new ClassPathResource("fixtures/otlp-dual/traces.otlp.pb").getContentAsByteArray()));
     }
 
     @Test void malformedLengthTruncationAndInvalidWireAllRejectWithoutPartialResult() throws Exception {
-        for (byte[] bytes : new byte[][]{Files.readAllBytes(FIXTURES.resolve("bad-truncated.bin")),
+        for (byte[] bytes : new byte[][]{new ClassPathResource("fixtures/otlp-dual/bad-truncated.bin").getContentAsByteArray(),
                 new byte[]{0x0a, 0x7f, 0x01}, new byte[]{0x0f}}) {
             assertThatThrownBy(() -> decoder.decode("traces", bytes)).isInstanceOf(ResponseStatusException.class)
                     .satisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode().value()).isEqualTo(400));
@@ -78,7 +77,7 @@ class OtlpProtobufDecoderTest {
     }
 
     @Test void twoThousandSpansAcceptedButTwoThousandOneRejectsAsAWhole() throws Exception {
-        var fixture = ExportTraceServiceRequest.parseFrom(Files.readAllBytes(FIXTURES.resolve("traces.otlp.pb")));
+        var fixture = ExportTraceServiceRequest.parseFrom(new ClassPathResource("fixtures/otlp-dual/traces.otlp.pb").getContentAsByteArray());
         var span = fixture.getResourceSpans(0).getScopeSpans(0).getSpans(0);
         for (int count : new int[]{2000, 2001}) {
             byte[] body = ExportTraceServiceRequest.newBuilder().addResourceSpans(ResourceSpans.newBuilder()

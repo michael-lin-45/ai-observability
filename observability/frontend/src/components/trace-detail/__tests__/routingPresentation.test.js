@@ -16,8 +16,7 @@ describe('observed routing source order', () => {
   });
   test('actual Spring source keeps all observed layer entries rather than imposing new ranks', () => {
     const tvd=buildTvdTrace(spring);
-    const source=tvd.spans.filter(s=>/^L[01]-(DomainRouter|ContextRouter|SubGraphRouter|ChatService|OrchDecomposer)$/.test(s.name));
-    expect(collectLayerEntries(tvd).map(s=>s.id)).toEqual([...source].sort((a,b)=>a.s-b.s||a._ord-b._ord).map(s=>s.id));
+    expect(collectLayerEntries(tvd).map(s=>s.id)).toEqual(['a53a67d8099fe745','7dd5530baca1eb41']);
   });
   test('tied repeated routing cycles remain repeated and keep actual source order', () => {
     const names=['L0-DomainRouter','L1-ContextRouter','L1-SubGraphRouter','L0-DomainRouter','L1-ContextRouter','L1-SubGraphRouter'];

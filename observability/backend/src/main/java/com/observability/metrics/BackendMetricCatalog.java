@@ -484,7 +484,7 @@ public class BackendMetricCatalog {
                 || Duration.between(from, to).compareTo(queryWindow.maximumRange) > 0) {
             throw new IllegalArgumentException("Metric query range is invalid or too large");
         }
-        if (!QUERY_WINDOWS.contains(window)) {
+        if (!QUERY_WINDOWS.contains(window) || (queryWindow == QueryWindow.DEMO_7D && !"5m".equals(window))) {
             throw new IllegalArgumentException("Metric query window is not available");
         }
     }

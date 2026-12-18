@@ -42,20 +42,20 @@ class MetricsQueryControllerAuxiliaryWindowTest {
                 .setCustomArgumentResolvers(new org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver()).build();
     }
 
-    @ParameterizedTest @ValueSource(ints={0,-1,25,72,169})
+    @ParameterizedTest @ValueSource(ints={0,-1,169})
     void invalidHoursAre400BeforeAnySourceRead(int hours) throws Exception {
         mvc.perform(get("/api/v1/metrics/trend").param("hours",String.valueOf(hours)))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(port,spans);
     }
-    @ParameterizedTest @ValueSource(strings={"1m","15m","1h","garbage"})
+    @ParameterizedTest @ValueSource(strings={"1m","15m","garbage"})
     void unsupportedHistoryStepIs400BeforeAnySourceRead(String step) throws Exception {
         mvc.perform(get("/api/v1/metrics/history").param("step",step))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(port,spans);
     }
     @Test void reversedOrOversizeRangeIs400() throws Exception {
-        for (String from : List.of("2026-11-09T00:00:00Z","2026-11-06T00:00:00Z")) {
+        for (String from : List.of("2026-11-09T00:00:00Z","2026-08-09T00:00:00Z")) {
             mvc.perform(get("/api/v1/metrics/history").param("from",from)
                     .param("to","2026-11-08T00:00:00Z")).andExpect(status().isBadRequest());
         }
@@ -77,6 +77,17 @@ class MetricsQueryControllerAuxiliaryWindowTest {
                 .andExpect(jsonPath("$.meta.applied_systems[0]").value("bank"))
                 .andExpect(jsonPath("$.meta.source_states.RUN-005").value("NO_DATA"));
         verify(port,atLeastOnce()).query(any());
+    }
+    @ParameterizedTest @ValueSource(ints={25,72,168})
+    void extendedTrendHoursRemainAvailable(int hours) throws Exception {
+        mvc.perform(get("/api/v1/metrics/trend").param("hours", String.valueOf(hours)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.tokens.length()").value(hours * 2));
+        verify(port, atLeastOnce()).query(any());
+    }
+    @ParameterizedTest @ValueSource(strings={"1h","1d"})
+    void expandedHistoryStepsRemainAvailable(String step) throws Exception {
+        mvc.perform(get("/api/v1/metrics/history").param("step", step)).andExpect(status().isOk());
+        verify(port, atLeastOnce()).query(any());
     }
     @Test void validEmptyTrendKeepsNullSamplesAndSourceStates() throws Exception {
         String body=mvc.perform(get("/api/v1/metrics/trend").param("hours","6"))

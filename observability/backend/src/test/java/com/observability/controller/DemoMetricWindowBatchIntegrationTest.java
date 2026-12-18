@@ -120,7 +120,7 @@ class DemoMetricWindowBatchIntegrationTest {
 
         JsonNode unmarked = body(mvc.perform(batch(viewerA, request(List.of(METRIC), from, to)))
                 .andExpect(status().isOk()).andReturn());
-        assertThat(unmarked.path("code").asInt()).isEqualTo(400);
+        assertThat(unmarked.path("code").asInt()).isZero();
         JsonNode single = body(mvc.perform(get("/api/v1/metrics/query").session(viewerA)
                         .param("metricId", METRIC).param("from", from.toString()).param("to", to.toString())
                         .param("displayWindow", "DEMO_7D"))

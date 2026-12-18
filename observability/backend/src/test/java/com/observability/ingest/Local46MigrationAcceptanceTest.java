@@ -23,15 +23,9 @@ class Local46MigrationAcceptanceTest {
     @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
     void sys11And12PinnedSpringOnlySchemaBackupForwardAndSecondRunPreserveRowsAndDefinitions(boolean diagnostics) throws Exception {
         String pinnedSchema = System.getProperty("local46.pinned.schema");
-        byte[] original;
-        if (pinnedSchema == null) {
-            var git = new ProcessBuilder("git", "show", "92afed9:observability/backend/src/main/resources/schema.sql").start();
-            original = git.getInputStream().readAllBytes();
-            assertThat(git.waitFor()).isZero();
-        } else {
-            // A create-only source snapshot has no .git; the producer exports this exact Git blob.
-            original = Files.readAllBytes(Path.of(pinnedSchema));
-        }
+        byte[] original = pinnedSchema == null
+                ? new ClassPathResource("fixtures/legacy-preprofile-92afed9/schema.sql").getContentAsByteArray()
+                : Files.readAllBytes(Path.of(pinnedSchema));
         assertThat(sha(original)).isEqualTo("71710d729c4d6e1798606e7afb2bf645796e41e53993d40fe8f8e161ea55e4aa");
         String url = "jdbc:h2:file:" + scratch.resolve("spring-only").toAbsolutePath().toString().replace('\\', '/')
                 + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE";

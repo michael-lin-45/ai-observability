@@ -1,5 +1,7 @@
 package com.observability.controller;
 
+import org.springframework.core.io.ClassPathResource;
+
 import com.observability.openjiuwen.NormalizedOtlpIngest;
 import com.observability.openjiuwen.OtlpProtobufDecoder;
 import com.observability.openjiuwen.OtlpProtobufIngest;
@@ -18,8 +20,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -48,7 +48,7 @@ class OtlpProtobufReceiverTest {
     @ParameterizedTest
     @CsvSource({"/v1,traces", "/api/v1,traces", "/v1,logs", "/api/v1,logs", "/v1,metrics", "/api/v1,metrics"})
     void sixAliasesReturnAnOfficialExporterDecodableResponse(String prefix, String signal) throws Exception {
-        byte[] input = Files.readAllBytes(Path.of("../../test/observability/fixtures/otlp-dual/" + signal + ".otlp.pb"));
+        byte[] input = new ClassPathResource("fixtures/otlp-dual/" + signal + ".otlp.pb").getContentAsByteArray();
         byte[] response = mvc.perform(post(prefix + "/" + signal)
                 .contentType("application/x-protobuf").content(input))
                 .andExpect(status().isOk()).andExpect(content().contentType("application/x-protobuf"))
@@ -71,7 +71,7 @@ class OtlpProtobufReceiverTest {
 
     @Test void unexpectedPipelineFailureIsNotAFalseSuccessfulExportOrJsonWrapper() throws Exception {
         when(ingest.ingest(anyString(), any(), isNull())).thenThrow(new IllegalStateException("must not expose source details"));
-        byte[] input = Files.readAllBytes(Path.of("../../test/observability/fixtures/otlp-dual/traces.otlp.pb"));
+        byte[] input = new ClassPathResource("fixtures/otlp-dual/traces.otlp.pb").getContentAsByteArray();
         byte[] error = mvc.perform(post("/v1/traces").contentType("application/x-protobuf").content(input))
                 .andExpect(status().isInternalServerError()).andExpect(content().contentType("application/x-protobuf"))
                 .andReturn().getResponse().getContentAsByteArray();
@@ -112,7 +112,7 @@ class OtlpProtobufReceiverTest {
     @ParameterizedTest @CsvSource({"traces,2", "logs,1", "metrics,4"})
     void rejectedItemsReturnOfficialPartialSuccessInsteadOfAnEmptySuccess(String signal, long expected) throws Exception {
         when(ingest.ingest(anyString(), any(), isNull())).thenReturn(Map.of("parsed", 0, "accepted", 0, "quarantined", expected));
-        byte[] input = Files.readAllBytes(Path.of("../../test/observability/fixtures/otlp-dual/"+signal+".otlp.pb"));
+        byte[] input = new ClassPathResource("fixtures/otlp-dual/"+signal+".otlp.pb").getContentAsByteArray();
         byte[] response = mvc.perform(post("/v1/"+signal).contentType("application/x-protobuf").content(input))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
         long rejected = switch (signal) {

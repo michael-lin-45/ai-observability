@@ -1,0 +1,664 @@
+-- DEMO H2 schema only. Production must supply target-specific 信创 DB migrations and contract tests.
+-- 指标聚合表（写入 Schema）
+CREATE TABLE IF NOT EXISTS metrics_agg (
+    id BIGINT AUTO_INCREMENT,
+    metric_name VARCHAR(128) NOT NULL,
+    tags VARCHAR(512),
+    "value" DOUBLE NOT NULL,
+    agg_window VARCHAR(16) NOT NULL,
+    "timestamp" TIMESTAMP NOT NULL,
+    PRIMARY KEY (id)
+);
+CREATE INDEX IF NOT EXISTS idx_metrics_name_ts ON metrics_agg(metric_name, "timestamp");
+CREATE INDEX IF NOT EXISTS idx_metrics_window ON metrics_agg(agg_window);
+
+-- 权威指标事实表：Prometheus 仅作可替换热层，本表/生产信创 DB 不依赖 remote-write。
+-- tags_json 使用可移植文本，避免依赖 PostgreSQL/MySQL 专有 JSON 类型。
+CREATE TABLE IF NOT EXISTS metric_fact (
+    id BIGINT AUTO_INCREMENT,
+    fingerprint VARCHAR(64) NOT NULL,
+    metric_id VARCHAR(32) NOT NULL,
+    canonical_name VARCHAR(192) NOT NULL,
+    window_start TIMESTAMP NOT NULL,
+    window_end TIMESTAMP NOT NULL,
+    agg_window VARCHAR(16) NOT NULL,
+    metric_value DOUBLE,
+    sample_count DOUBLE,
+    sample_sum DOUBLE,
+    p50 DOUBLE,
+    p95 DOUBLE,
+    p99 DOUBLE,
+    bucket_counts_json CLOB,
+    explicit_bounds_json CLOB,
+    instrument_type VARCHAR(32) NOT NULL,
+    temporality VARCHAR(32) NOT NULL,
+    tags_json CLOB,
+    source VARCHAR(32) NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    observed_at TIMESTAMP NOT NULL,
+    ingested_at TIMESTAMP NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_metric_fact_fingerprint UNIQUE (fingerprint)
+);
+CREATE INDEX IF NOT EXISTS idx_metric_fact_query
+    ON metric_fact(metric_id, agg_window, window_end);
+CREATE INDEX IF NOT EXISTS idx_metric_fact_observed
+    ON metric_fact(observed_at);
+
+-- 非权威兼容链路（Redis/metrics_agg）的批次幂等闸门；权威 MetricFact 成功后才写入。
+CREATE TABLE IF NOT EXISTS metric_ingest_batch (
+    id BIGINT AUTO_INCREMENT,
+    fingerprint VARCHAR(64) NOT NULL,
+    claimed_at TIMESTAMP NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_metric_ingest_batch_fingerprint UNIQUE (fingerprint)
+);
+CREATE INDEX IF NOT EXISTS idx_metric_ingest_batch_claimed
+    ON metric_ingest_batch(claimed_at);
+
+-- DEMO H2 forward migration for databases created before raw temporality support.
+-- Production DDL is intentionally delegated to the selected bank database adapter.
+ALTER TABLE metric_fact ADD COLUMN IF NOT EXISTS bucket_counts_json CLOB;
+ALTER TABLE metric_fact ADD COLUMN IF NOT EXISTS explicit_bounds_json CLOB;
+ALTER TABLE metric_fact ADD COLUMN IF NOT EXISTS instrument_type VARCHAR(32) DEFAULT 'GAUGE' NOT NULL;
+ALTER TABLE metric_fact ADD COLUMN IF NOT EXISTS temporality VARCHAR(32) DEFAULT 'GAUGE' NOT NULL;
+
+-- Span 表
+CREATE TABLE IF NOT EXISTS spans (
+    id BIGINT AUTO_INCREMENT,
+    trace_id VARCHAR(64) NOT NULL,
+    span_id VARCHAR(64) NOT NULL,
+    parent_span_id VARCHAR(64),
+    service_name VARCHAR(64),
+    operation_name VARCHAR(256),
+    kind VARCHAR(16),
+    start_time TIMESTAMP NOT NULL,
+    end_time TIMESTAMP,
+    duration_ms BIGINT,
+    status_code VARCHAR(16),
+    attributes VARCHAR(4096),
+    PRIMARY KEY (id)
+);
+CREATE INDEX IF NOT EXISTS idx_spans_trace ON spans(trace_id);
+CREATE INDEX IF NOT EXISTS idx_spans_time ON spans(start_time);
+CREATE INDEX IF NOT EXISTS idx_spans_opname ON spans(operation_name);
+-- 0910 性能整改：业务 trace 枚举（findBusinessTracePageSince / findBusinessTraceIdsSince）
+-- 的覆盖索引——start_time 打头支持时间窗 seek，且含 trace_id+operation_name，使枚举扫描
+-- 不回表读大 attributes TEXT 列（584MB 表实测业务 trace COUNT 3.4s → 0.8s）
+CREATE INDEX IF NOT EXISTS idx_spans_time_trace_op ON spans(start_time, trace_id, operation_name);
+-- 20260828 已有库迁移：attributes 原为 VARCHAR(4096)，治理通道 ai.io.prompt（含 [SYSTEM]
+-- 系统提示词，6KB+）超限被 22001 拒写/截断，导致 trace 详情看不到系统提示词
+ALTER TABLE spans ALTER COLUMN attributes TEXT;
+
+-- 日志表
+CREATE TABLE IF NOT EXISTS logs (
+    id BIGINT AUTO_INCREMENT,
+    trace_id VARCHAR(64),
+    span_id VARCHAR(64),
+    "level" VARCHAR(16) NOT NULL,
+    service_name VARCHAR(64),
+    message TEXT NOT NULL,
+    "timestamp" TIMESTAMP NOT NULL,
+    attributes TEXT,
+    PRIMARY KEY (id)
+);
+-- 已有库迁移：attributes 原为 VARCHAR(1024)，异常日志 attributes JSON（含堆栈）常超限被 22001 拒写
+ALTER TABLE logs ALTER COLUMN attributes TEXT;
+CREATE INDEX IF NOT EXISTS idx_logs_time ON logs("timestamp");
+CREATE INDEX IF NOT EXISTS idx_logs_trace ON logs(trace_id);
+CREATE INDEX IF NOT EXISTS idx_logs_level ON logs("level");
+
+-- ============================================================
+-- ★ Phase 1 P0 新增表（8张）
+-- ============================================================
+
+-- 1. sessions — 会话聚合表
+CREATE TABLE IF NOT EXISTS sessions (
+    id BIGINT AUTO_INCREMENT,
+    session_id VARCHAR(128) NOT NULL,
+    user_id VARCHAR(64),
+    channel VARCHAR(32),
+    start_time TIMESTAMP NOT NULL,
+    end_time TIMESTAMP,
+    duration_seconds BIGINT,
+    turn_count INT DEFAULT 0,
+    intent_flow VARCHAR(1024),
+    total_tokens BIGINT DEFAULT 0,
+    status VARCHAR(32),
+    satisfaction_rating VARCHAR(16),
+    satisfaction_reason VARCHAR(512),
+    PRIMARY KEY (id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_sessions_sid ON sessions(session_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_time ON sessions(start_time);
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_status ON sessions(status);
+-- 20260828: 毫秒精度时长（秒级取整导致单轮会话"0ms"误导）
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS duration_ms BIGINT;
+
+-- 2. session_turns — 会话轮次明细表
+CREATE TABLE IF NOT EXISTS session_turns (
+    id BIGINT AUTO_INCREMENT,
+    session_id VARCHAR(128) NOT NULL,
+    turn_id VARCHAR(128),
+    sequence_no BIGINT,
+    turn_number INT NOT NULL,
+    user_message TEXT,
+    ai_response TEXT,
+    intent VARCHAR(64),
+    agent_path VARCHAR(256),
+    confidence DOUBLE,
+    duration_ms BIGINT,
+    tokens INT,
+    status VARCHAR(32),
+    trace_id VARCHAR(64),
+    graph_run_id VARCHAR(128),
+    payload_ref VARCHAR(128),
+    payload_available BOOLEAN DEFAULT FALSE,
+    "timestamp" TIMESTAMP NOT NULL,
+    PRIMARY KEY (id)
+);
+CREATE INDEX IF NOT EXISTS idx_turns_sid ON session_turns(session_id);
+CREATE INDEX IF NOT EXISTS idx_turns_trace ON session_turns(trace_id);
+
+-- 2a. answer_feedback — 回答级反馈事实（session satisfaction 仍只服务 BUS-015）
+CREATE TABLE IF NOT EXISTS answer_feedback (
+    id BIGINT AUTO_INCREMENT,
+    session_id VARCHAR(128) NOT NULL,
+    answer_id VARCHAR(128) NOT NULL,
+    user_id_hash VARCHAR(64) NOT NULL,
+    rating VARCHAR(16) NOT NULL,
+    reason VARCHAR(512),
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_answer_feedback_user UNIQUE (answer_id, user_id_hash)
+);
+CREATE INDEX IF NOT EXISTS idx_answer_feedback_session ON answer_feedback(session_id);
+CREATE INDEX IF NOT EXISTS idx_answer_feedback_created ON answer_feedback(created_at);
+
+-- 2b. answer_presented — 客户端实际呈现且可评价的回答事实（QLT-021/022/023）
+CREATE TABLE IF NOT EXISTS answer_presented (
+    id BIGINT AUTO_INCREMENT,
+    event_id VARCHAR(128) NOT NULL,
+    session_id VARCHAR(128) NOT NULL,
+    turn_id VARCHAR(128) NOT NULL,
+    answer_id VARCHAR(128) NOT NULL,
+    user_id_hash VARCHAR(64) NOT NULL,
+    intent VARCHAR(64),
+    answer_status VARCHAR(32) NOT NULL,
+    presented_at TIMESTAMP NOT NULL,
+    presentation_version INT,
+    source VARCHAR(64),
+    app_version VARCHAR(32),
+    PRIMARY KEY (id),
+    CONSTRAINT uk_answer_presented_event UNIQUE (event_id)
+);
+CREATE INDEX IF NOT EXISTS idx_answer_presented_time ON answer_presented(presented_at);
+CREATE INDEX IF NOT EXISTS idx_answer_presented_session ON answer_presented(session_id);
+CREATE INDEX IF NOT EXISTS idx_answer_presented_answer ON answer_presented(answer_id);
+
+-- 3. agent_performance — Agent性能快照表
+CREATE TABLE IF NOT EXISTS agent_performance (
+    id BIGINT AUTO_INCREMENT,
+    agent_name VARCHAR(64),
+    agent_level VARCHAR(8),
+    model VARCHAR(64),
+    call_count INT DEFAULT 0,
+    total_duration_ms BIGINT DEFAULT 0,
+    ttft_p50_ms BIGINT,
+    ttft_p95_ms BIGINT,
+    tpot_p50_ms BIGINT,
+    tpot_p95_ms BIGINT,
+    total_tokens_in BIGINT DEFAULT 0,
+    total_tokens_out BIGINT DEFAULT 0,
+    error_count INT DEFAULT 0,
+    agg_window VARCHAR(16),
+    "timestamp" TIMESTAMP NOT NULL,
+    PRIMARY KEY (id)
+);
+CREATE INDEX IF NOT EXISTS idx_ap_agent ON agent_performance(agent_name, "timestamp");
+
+-- 4. token_cost — Token成本明细表
+CREATE TABLE IF NOT EXISTS token_cost (
+    id BIGINT AUTO_INCREMENT,
+    intent VARCHAR(64),
+    model VARCHAR(64),
+    call_count INT DEFAULT 0,
+    tokens_in BIGINT DEFAULT 0,
+    tokens_out BIGINT DEFAULT 0,
+    agg_window VARCHAR(16),
+    "timestamp" TIMESTAMP NOT NULL,
+    PRIMARY KEY (id)
+);
+CREATE INDEX IF NOT EXISTS idx_tc_intent ON token_cost(intent, "timestamp");
+
+-- 5. tool_calls — 工具调用记录表
+CREATE TABLE IF NOT EXISTS tool_calls (
+    id BIGINT AUTO_INCREMENT,
+    trace_id VARCHAR(64),
+    tool_name VARCHAR(128),
+    call_count INT DEFAULT 0,
+    success_count INT DEFAULT 0,
+    fail_count INT DEFAULT 0,
+    avg_duration_ms BIGINT,
+    p95_duration_ms BIGINT,
+    error_rate DOUBLE,
+    typical_errors VARCHAR(512),
+    provider VARCHAR(64) DEFAULT 'banking-api',
+    agg_window VARCHAR(16),
+    "timestamp" TIMESTAMP NOT NULL,
+    PRIMARY KEY (id)
+);
+CREATE INDEX IF NOT EXISTS idx_mcp_name ON tool_calls(tool_name, "timestamp");
+
+-- 6. skill_stats — Skill业务效果统计表（P1实现，P0建表但暂不使用）
+-- CREATE TABLE IF NOT EXISTS skill_stats (
+--     id BIGINT AUTO_INCREMENT,
+--     skill_name VARCHAR(128) NOT NULL,
+--     intent VARCHAR(64),
+--     total_calls INT DEFAULT 0,
+--     success_calls INT DEFAULT 0,
+--     completion_rate DOUBLE,
+--     avg_duration_ms DOUBLE,
+--     avg_turns DOUBLE,
+--     drop_off_rate DOUBLE,
+--     window_start TIMESTAMP NOT NULL,
+--     window_end TIMESTAMP NOT NULL,
+--     PRIMARY KEY (id)
+-- );
+-- CREATE INDEX IF NOT EXISTS idx_ss_skill ON skill_stats(skill_name);
+-- CREATE INDEX IF NOT EXISTS idx_ss_window ON skill_stats(window_start);
+
+-- 7. alert_rules — 告警规则定义表
+CREATE TABLE IF NOT EXISTS alert_rules (
+    id BIGINT AUTO_INCREMENT,
+    rule_name VARCHAR(128) NOT NULL,
+    metric_name VARCHAR(128),
+    threshold DOUBLE,
+    operator VARCHAR(8),
+    duration_seconds INT,
+    severity VARCHAR(16),
+    enabled BOOLEAN DEFAULT TRUE,
+    notify_channels VARCHAR(256),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id)
+);
+
+-- 8. alert_events — 告警事件记录表
+CREATE TABLE IF NOT EXISTS alert_events (
+    id BIGINT AUTO_INCREMENT,
+    rule_id BIGINT,
+    rule_name VARCHAR(128),
+    severity VARCHAR(16),
+    status VARCHAR(32),
+    triggered_at TIMESTAMP,
+    resolved_at TIMESTAMP,
+    message TEXT,
+    PRIMARY KEY (id)
+);
+CREATE INDEX IF NOT EXISTS idx_ae_time ON alert_events(triggered_at);
+
+-- ============================================================
+-- Redis metrics snapshot table - periodic snapshots of Redis gauge/counter metrics
+-- ============================================================
+CREATE TABLE IF NOT EXISTS redis_metrics_snapshot (
+    id BIGINT AUTO_INCREMENT,
+    metric_key VARCHAR(256) NOT NULL,
+    metric_type VARCHAR(16) NOT NULL,
+    metric_value DOUBLE,
+    tags VARCHAR(512),
+    "timestamp" TIMESTAMP NOT NULL,
+    PRIMARY KEY (id)
+);
+CREATE INDEX IF NOT EXISTS idx_rms_key_ts ON redis_metrics_snapshot(metric_key, "timestamp");
+CREATE INDEX IF NOT EXISTS idx_rms_ts ON redis_metrics_snapshot("timestamp");
+
+-- ============================================================
+-- ★ Phase 2 V4 增强（T-N / T-B / T-M / T-L）
+-- ============================================================
+
+-- T-N 待定项 B：reRoute 原报文透传标记（sessions / session_turns）
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS reroute_triggered BOOLEAN DEFAULT FALSE;
+ALTER TABLE session_turns ADD COLUMN IF NOT EXISTS reroute_triggered BOOLEAN DEFAULT FALSE;
+ALTER TABLE session_turns ADD COLUMN IF NOT EXISTS turn_id VARCHAR(128);
+ALTER TABLE session_turns ADD COLUMN IF NOT EXISTS sequence_no BIGINT;
+ALTER TABLE session_turns ADD COLUMN IF NOT EXISTS graph_run_id VARCHAR(128);
+ALTER TABLE session_turns ADD COLUMN IF NOT EXISTS payload_ref VARCHAR(128);
+ALTER TABLE session_turns ADD COLUMN IF NOT EXISTS payload_available BOOLEAN DEFAULT FALSE;
+
+-- ============================================================
+-- SessionEvent v1.0: Inbox / append-only facts / quarantine
+-- ============================================================
+CREATE TABLE IF NOT EXISTS session_event_inbox (
+    id BIGINT AUTO_INCREMENT,
+    producer VARCHAR(64) NOT NULL,
+    event_id VARCHAR(64) NOT NULL,
+    session_id VARCHAR(128) NOT NULL,
+    sequence_no BIGINT NOT NULL,
+    status VARCHAR(16) NOT NULL,
+    received_at TIMESTAMP NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_session_inbox_producer_event UNIQUE (producer, event_id)
+);
+CREATE INDEX IF NOT EXISTS idx_session_inbox_session_sequence
+    ON session_event_inbox(producer, session_id, sequence_no);
+
+CREATE TABLE IF NOT EXISTS session_fact_events (
+    id BIGINT AUTO_INCREMENT,
+    schema_version VARCHAR(16) NOT NULL,
+    event_id VARCHAR(64) NOT NULL,
+    event_type VARCHAR(64) NOT NULL,
+    occurred_at TIMESTAMP NOT NULL,
+    producer VARCHAR(64) NOT NULL,
+    session_id VARCHAR(128) NOT NULL,
+    turn_id VARCHAR(128),
+    sequence_no BIGINT NOT NULL,
+    trace_id VARCHAR(64),
+    graph_run_id VARCHAR(128),
+    resume_of_graph_run_id VARCHAR(128),
+    graph_id VARCHAR(128),
+    status VARCHAR(32),
+    payload_ref VARCHAR(128),
+    safe_projection_json CLOB NOT NULL,
+    received_at TIMESTAMP NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_session_fact_producer_event UNIQUE (producer, event_id),
+    CONSTRAINT uk_session_fact_sequence UNIQUE (producer, session_id, sequence_no)
+);
+CREATE INDEX IF NOT EXISTS idx_session_fact_rebuild
+    ON session_fact_events(session_id, sequence_no);
+
+CREATE TABLE IF NOT EXISTS session_event_quarantine (
+    id BIGINT AUTO_INCREMENT,
+    schema_version VARCHAR(16),
+    event_id VARCHAR(64) NOT NULL,
+    producer VARCHAR(64) NOT NULL,
+    session_id VARCHAR(128),
+    payload_digest VARCHAR(64) NOT NULL,
+    reason_code VARCHAR(64) NOT NULL,
+    received_at TIMESTAMP NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_session_quarantine_producer_event UNIQUE (producer, event_id)
+);
+CREATE INDEX IF NOT EXISTS idx_session_quarantine_time
+    ON session_event_quarantine(received_at);
+
+-- T-B 告警引擎 DDL 增强（§3.2③）
+ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS evaluation_interval INT DEFAULT 30;
+ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS last_evaluated_at TIMESTAMP;
+ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS current_value DOUBLE;
+ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS metric_id VARCHAR(32);
+ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS scope_json VARCHAR(1024);
+ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS aggregation VARCHAR(32) DEFAULT 'LAST_VALUE';
+ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS agg_window VARCHAR(16) DEFAULT '5m';
+ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS labels_json VARCHAR(1024);
+ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS data_source_status VARCHAR(32) DEFAULT 'AVAILABLE';
+ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS rule_version INT DEFAULT 1;
+ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS breach_started_at TIMESTAMP;
+
+ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS notified_channels VARCHAR(128);
+ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS notify_result VARCHAR(64);
+ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS suppression_count INT DEFAULT 0;
+ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS fingerprint VARCHAR(64);
+ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS metric_id VARCHAR(32);
+ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS rule_version INT;
+ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS observed_value DOUBLE;
+ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS sample_size BIGINT;
+ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS evidence_window_start TIMESTAMP;
+ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS evidence_window_end TIMESTAMP;
+ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS source_status VARCHAR(32);
+ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS evidence_source VARCHAR(64);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_alert_event_fingerprint ON alert_events(fingerprint);
+
+-- T-M P20 提示词版本化（§3.4①）
+CREATE TABLE IF NOT EXISTS prompt_versions (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    prompt_key VARCHAR(64) NOT NULL,
+    version INT NOT NULL,
+    content CLOB NOT NULL,
+    model VARCHAR(64),
+    status VARCHAR(16) DEFAULT 'DRAFT',
+    description VARCHAR(256),
+    created_by VARCHAR(64),
+    created_at TIMESTAMP,
+    UNIQUE (prompt_key, version)
+);
+CREATE INDEX IF NOT EXISTS idx_pv_key_status ON prompt_versions(prompt_key, status);
+
+-- T-L P13 三层边界治理审计表（§3.3②，本轮先建表不接业务）
+CREATE TABLE IF NOT EXISTS ai_action_audit (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    prompt_version_id BIGINT,
+    action_key VARCHAR(64),
+    boundary VARCHAR(8) DEFAULT 'L3',
+    suggested_by VARCHAR(64),
+    approved_by VARCHAR(64),
+    status VARCHAR(16) DEFAULT 'PENDING',
+    created_at TIMESTAMP,
+    executed_at TIMESTAMP
+);
+
+-- ============================================================
+-- ★ V23 新增：业务埋点表（M1/M2 真实业务埋点）
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS business_events (
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    event_id    VARCHAR(128),            -- 客户端幂等键；旧客户端可为空
+    session_id  VARCHAR(64),
+    trace_id    VARCHAR(64),
+    user_id     VARCHAR(64),
+    agent       VARCHAR(64),
+    event_type  VARCHAR(32) NOT NULL,   -- mbank_card_click / mbank_human_click
+    card_type   VARCHAR(32),            -- 仅 mbank_card_click：卡片业务类型
+    source      VARCHAR(32),            -- 仅 mbank_human_click：chat_bar|card_menu|timeout（可 groupBy）
+    channel     VARCHAR(32),
+    page        VARCHAR(64),
+    duration_ms BIGINT,
+    result      VARCHAR(16),
+    app_version VARCHAR(32),
+    endpoint    VARCHAR(128),
+    created_at  TIMESTAMP
+);
+-- Existing H2 files predate these columns; keep startup migration idempotent.
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS event_id VARCHAR(128);
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS page VARCHAR(64);
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS duration_ms BIGINT;
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS result VARCHAR(16);
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS app_version VARCHAR(32);
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS endpoint VARCHAR(128);
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS turn_id VARCHAR(128);
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS suggestion_id VARCHAR(128);
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS exposure_id VARCHAR(128);
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS position_index INT;
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS search_id VARCHAR(128);
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS card_id VARCHAR(128);
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS flow_id VARCHAR(128);
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS business_type VARCHAR(64);
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS action_type VARCHAR(32);
+ALTER TABLE business_events ADD COLUMN IF NOT EXISTS outcome_reason VARCHAR(32);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_be_event_id ON business_events(event_id);
+CREATE INDEX IF NOT EXISTS idx_be_type_time ON business_events(event_type, created_at);
+CREATE INDEX IF NOT EXISTS idx_be_sid       ON business_events(session_id);
+CREATE INDEX IF NOT EXISTS idx_be_src       ON business_events(event_type, source);  -- 按 source 聚合索引
+
+-- 指标展示配置（驾驶舱槽位 + 监控显隐），全员一份。
+CREATE TABLE IF NOT EXISTS display_config (
+    id BIGINT PRIMARY KEY,
+    payload_json CLOB NOT NULL,
+    config_version INT NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+
+-- 版本化指标字典。YAML 只负责空库初始化；ACTIVE 是运行时目录真值。
+CREATE TABLE IF NOT EXISTS metric_catalog_version (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    version_code VARCHAR(64) NOT NULL UNIQUE,
+    state VARCHAR(16) NOT NULL,
+    source_type VARCHAR(24) NOT NULL,
+    source_sha256 VARCHAR(64),
+    content_sha256 VARCHAR(64) NOT NULL,
+    content_hash_version INT NOT NULL DEFAULT 1,
+    base_version_id BIGINT,
+    row_count INT NOT NULL,
+    revision BIGINT NOT NULL,
+    created_by VARCHAR(64) NOT NULL,
+    created_at TIMESTAMP NOT NULL,
+    published_by VARCHAR(64),
+    published_at TIMESTAMP,
+    change_summary VARCHAR(512)
+);
+ALTER TABLE metric_catalog_version
+    ADD COLUMN IF NOT EXISTS content_hash_version INT NOT NULL DEFAULT 1;
+CREATE INDEX IF NOT EXISTS idx_metric_catalog_version_state
+    ON metric_catalog_version(state);
+
+CREATE TABLE IF NOT EXISTS metric_catalog_entry (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    version_id BIGINT NOT NULL,
+    metric_id VARCHAR(32) NOT NULL,
+    dimension VARCHAR(8) NOT NULL,
+    sub_dimension VARCHAR(128),
+    data_source VARCHAR(256),
+    implementation_method VARCHAR(256),
+    collection VARCHAR(256),
+    business_priority VARCHAR(16) NOT NULL,
+    implementation_priority VARCHAR(16) NOT NULL,
+    implementation_status VARCHAR(32) NOT NULL,
+    display_name VARCHAR(256) NOT NULL,
+    payload_json CLOB NOT NULL,
+    CONSTRAINT uk_metric_catalog_entry UNIQUE(version_id, metric_id)
+);
+ALTER TABLE metric_catalog_entry ADD COLUMN IF NOT EXISTS implementation_method VARCHAR(256);
+CREATE INDEX IF NOT EXISTS idx_metric_catalog_entry_filter
+    ON metric_catalog_entry(version_id, dimension, implementation_status, business_priority);
+
+CREATE TABLE IF NOT EXISTS metric_catalog_import_job (
+    id VARCHAR(64) PRIMARY KEY,
+    file_name VARCHAR(256) NOT NULL,
+    file_sha256 VARCHAR(64) NOT NULL,
+    base_version_id BIGINT NOT NULL,
+    base_revision BIGINT NOT NULL,
+    status VARCHAR(16) NOT NULL,
+    normalized_payload_json CLOB NOT NULL,
+    diff_json CLOB NOT NULL,
+    validation_json CLOB NOT NULL,
+    created_at TIMESTAMP NOT NULL,
+    expires_at TIMESTAMP NOT NULL
+);
+
+-- ============================================================
+-- ★ P3 新增：洞察命中的人工处置审计（设计 39 §6 第 4 步）
+--   只记「操作留痕」，不触发任何自动执行或业务写入。
+--   `event_id` 唯一 ⇒ 前端重试不会写出两条；`detected_at` 是命中点时刻，
+--   处理时长 = 首次处置时刻 − detected_at，因此必须与操作同表存下来。
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS insight_finding_audit (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    event_id VARCHAR(64) NOT NULL UNIQUE,
+    finding_id VARCHAR(96) NOT NULL,
+    finding_kind VARCHAR(16) NOT NULL,
+    metric_id VARCHAR(32),
+    rule_id VARCHAR(64),
+    snapshot_id VARCHAR(128),
+    detected_at TIMESTAMP,
+    action VARCHAR(24) NOT NULL,
+    actor VARCHAR(64),
+    note CLOB,
+    occurred_at TIMESTAMP NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ifa_finding ON insight_finding_audit(finding_id, occurred_at);
+CREATE INDEX IF NOT EXISTS idx_ifa_time ON insight_finding_audit(occurred_at);
+
+-- ============================================================
+-- 用户登录与 RBAC 安全持久化（Task 1）
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS auth_user (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    username VARCHAR(64) NOT NULL,
+    display_name VARCHAR(128) NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    must_change_password BOOLEAN NOT NULL DEFAULT TRUE,
+    failed_attempts INT NOT NULL DEFAULT 0,
+    locked_until TIMESTAMP,
+    last_login_at TIMESTAMP,
+    password_changed_at TIMESTAMP NOT NULL,
+    auth_version BIGINT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL,
+    version BIGINT NOT NULL DEFAULT 0,
+    CONSTRAINT uk_auth_user_username UNIQUE (username)
+);
+CREATE INDEX IF NOT EXISTS idx_auth_user_enabled ON auth_user(enabled);
+CREATE INDEX IF NOT EXISTS idx_auth_user_locked_until ON auth_user(locked_until);
+
+CREATE TABLE IF NOT EXISTS auth_role (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    code VARCHAR(64) NOT NULL,
+    name VARCHAR(128) NOT NULL,
+    description VARCHAR(512),
+    system_role BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL,
+    version BIGINT NOT NULL DEFAULT 0,
+    CONSTRAINT uk_auth_role_code UNIQUE (code)
+);
+
+CREATE TABLE IF NOT EXISTS auth_permission (
+    code VARCHAR(64) PRIMARY KEY,
+    name VARCHAR(128) NOT NULL,
+    permission_group VARCHAR(64) NOT NULL,
+    description VARCHAR(512),
+    display_order INT NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_auth_permission_group_order
+    ON auth_permission(permission_group, display_order);
+
+CREATE TABLE IF NOT EXISTS auth_user_role (
+    user_id BIGINT NOT NULL,
+    role_id BIGINT NOT NULL,
+    PRIMARY KEY (user_id, role_id),
+    CONSTRAINT fk_auth_user_role_user FOREIGN KEY (user_id)
+        REFERENCES auth_user(id) ON DELETE CASCADE,
+    CONSTRAINT fk_auth_user_role_role FOREIGN KEY (role_id)
+        REFERENCES auth_role(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_auth_user_role_role ON auth_user_role(role_id);
+
+CREATE TABLE IF NOT EXISTS auth_role_permission (
+    role_id BIGINT NOT NULL,
+    permission_code VARCHAR(64) NOT NULL,
+    PRIMARY KEY (role_id, permission_code),
+    CONSTRAINT fk_auth_role_permission_role FOREIGN KEY (role_id)
+        REFERENCES auth_role(id) ON DELETE CASCADE,
+    CONSTRAINT fk_auth_role_permission_permission FOREIGN KEY (permission_code)
+        REFERENCES auth_permission(code) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_auth_role_permission_permission
+    ON auth_role_permission(permission_code);
+
+CREATE TABLE IF NOT EXISTS security_audit_event (
+    event_id VARCHAR(64) PRIMARY KEY,
+    occurred_at TIMESTAMP NOT NULL,
+    actor_user_id BIGINT,
+    actor_username VARCHAR(64),
+    action VARCHAR(64) NOT NULL,
+    target_type VARCHAR(64),
+    target_id VARCHAR(128),
+    outcome VARCHAR(32) NOT NULL,
+    request_id VARCHAR(128),
+    client_ip VARCHAR(64),
+    details_json CLOB,
+    CONSTRAINT fk_security_audit_actor FOREIGN KEY (actor_user_id)
+        REFERENCES auth_user(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_security_audit_occurred_at
+    ON security_audit_event(occurred_at);
+CREATE INDEX IF NOT EXISTS idx_security_audit_actor
+    ON security_audit_event(actor_user_id, occurred_at);

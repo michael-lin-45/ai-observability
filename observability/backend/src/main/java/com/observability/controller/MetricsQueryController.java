@@ -118,7 +118,7 @@ public class MetricsQueryController {
      *
      * @param from 开始时间 ISO 8601
      * @param to   结束时间 ISO 8601
-     * @param step 受治理聚合窗口（当前仅5m）
+     * @param step 受治理聚合窗口（5m、1h、1d）
      */
     @GetMapping("/history")
     public ApiResponse<List<MetricsAgg>> getHistory(
@@ -147,7 +147,7 @@ public class MetricsQueryController {
             @RequestParam(required=false) String systemKey,
             @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
         var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
-        if (hours < 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid metric hours");
+        if (hours < 1 || hours > MetricsQueryService.MAX_TREND_HOURS) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid metric hours");
         Instant effectiveTo = clock.instant();
         validateAuxiliaryWindow(effectiveTo.minusSeconds(hours * 3_600L), effectiveTo, "5m");
         var result=metricsQueryService.getTrendResult(hours,scope);
@@ -168,7 +168,7 @@ public class MetricsQueryController {
     /**
      * 指标字典（支撑「指标全景」页：字典检索与覆盖治理）。
      *
-     * @param includeLow 是否包含 LOW 优先级灰标指标；默认 false（仅 STANDARD=89 项）
+     * @param includeLow 是否包含 LOW 优先级灰标指标；默认 false（仅 STANDARD）
      * @param dimension  可选 D1-D7 过滤
      * @param envelope   是否返回带目录版本和源文件 SHA 的信封；默认保持历史数组响应
      */
@@ -225,6 +225,9 @@ public class MetricsQueryController {
         try {
             String systemKey=requestParameters.get("systemKey");
             List<String> readable=authorizedSystems(systemKey,principal);
+            if (requestParameters.containsKey("displayWindow")) {
+                throw new IllegalArgumentException("Display windows are supported only by the metric batch endpoint");
+            }
             Instant effectiveTo = to == null ? alignedNow() : to;
             Instant effectiveFrom = from == null ? effectiveTo.minusSeconds(3_600) : from;
             Map<String, String> tags = new LinkedHashMap<>();

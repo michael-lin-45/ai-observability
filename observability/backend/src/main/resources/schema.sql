@@ -814,7 +814,7 @@ CREATE TABLE IF NOT EXISTS obs_metric_rejection (
     id                BIGINT AUTO_INCREMENT,
     system_key        VARCHAR(64)  NOT NULL,
     source_metric_name VARCHAR(192) NOT NULL,
-    reason            VARCHAR(32)  NOT NULL,
+    reason            VARCHAR(64)  NOT NULL,
     detail            VARCHAR(512),
     count_value       BIGINT       NOT NULL DEFAULT 0,
     first_seen_at     TIMESTAMP    NOT NULL,
@@ -823,6 +823,7 @@ CREATE TABLE IF NOT EXISTS obs_metric_rejection (
     PRIMARY KEY (id),
     CONSTRAINT uk_obs_metric_rejection UNIQUE (system_key, source_metric_name, reason)
 );
+ALTER TABLE obs_metric_rejection ALTER COLUMN reason SET DATA TYPE VARCHAR(64);
 CREATE INDEX IF NOT EXISTS idx_obs_metric_rejection_recent ON obs_metric_rejection(last_seen_at);
 
 CREATE TABLE IF NOT EXISTS graph_topology (

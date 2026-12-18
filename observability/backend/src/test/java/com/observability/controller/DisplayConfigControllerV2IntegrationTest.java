@@ -1,5 +1,7 @@
 package com.observability.controller;
 
+import org.springframework.core.io.ClassPathResource;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -14,8 +16,6 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 
@@ -60,18 +60,6 @@ class DisplayConfigControllerV2IntegrationTest {
     @Autowired
     private ObjectMapper mapper;
 
-    private static Path resolveExportedV84Config() {
-        for (String candidate : List.of(
-                "test/observability/fixtures/display-config/display-config-v84-1795883242993.json",
-                "../../test/observability/fixtures/display-config/display-config-v84-1795883242993.json")) {
-            Path path = Path.of(candidate);
-            if (Files.isRegularFile(path)) {
-                return path;
-            }
-        }
-        throw new IllegalStateException("Missing test/observability/fixtures/display-config/display-config-v84-1795883242993.json");
-    }
-
     @Test
     void capabilitiesRespectsAuthAndAdvertisesV2Support() throws Exception {
         http.perform(get("/api/v1/display-config/capabilities"))
@@ -93,7 +81,8 @@ class DisplayConfigControllerV2IntegrationTest {
 
     @Test
     void restoreV84ExportViaHttpApiRequiresWriteAuthorityChecksVersionAndRoundTripsLosslessly() throws Exception {
-        String exportedRaw = Files.readString(resolveExportedV84Config(), StandardCharsets.UTF_8);
+        String exportedRaw = new ClassPathResource("fixtures/display-config/display-config-v84-1795883242993.json")
+                .getContentAsString(StandardCharsets.UTF_8);
 
         String initialBody = http.perform(get("/api/v1/display-config")
                         .with(user("display-editor").authorities(
@@ -103,7 +92,9 @@ class DisplayConfigControllerV2IntegrationTest {
                 .andReturn().getResponse().getContentAsString();
         JsonNode initial = mapper.readTree(initialBody).path("data");
         assertThat(initial.path("schemaVersion").asInt()).isEqualTo(2);
-        assertThat(initial.path("dashboard")).isEqualTo(mapper.readTree(exportedRaw).path("dashboard"));
+        String defaultDashboard = new ClassPathResource("display-config/default-dashboard.json")
+                .getContentAsString(StandardCharsets.UTF_8);
+        assertThat(initial.path("dashboard")).isEqualTo(mapper.readTree(defaultDashboard));
         int currentVersion = initial.path("version").asInt();
 
         // Read-only user cannot write even with valid CSRF.

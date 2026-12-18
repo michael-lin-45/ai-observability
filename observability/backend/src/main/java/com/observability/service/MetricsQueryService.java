@@ -1136,11 +1136,13 @@ public class MetricsQueryService {
     public TrendVO getTrend(int hours,com.observability.security.SystemQueryScope scope) {
         return getTrendResult(hours,scope).data();
     }
+    public static final int MAX_TREND_HOURS = 168;
+
     public record TrendResult(TrendVO data,Map<String,String> sourceStates,
                               Map<String,Map<String,MetricDataStatus>> systemSourceStates) { }
     public TrendResult getTrendResult(int hours,com.observability.security.SystemQueryScope scope) {
         if(scope==null || scope.readableSystemKeys().isEmpty()) throw new org.springframework.security.access.AccessDeniedException("NO_SYSTEM_SCOPE");
-        if(hours<1 || hours>168) throw new IllegalArgumentException("hours must be 1..168");
+        if(hours<1 || hours>MAX_TREND_HOURS) throw new IllegalArgumentException("hours must be 1..168");
         Instant to=Instant.now(),from=to.minusSeconds(hours*3600L);int size=hours*2;
         long[] req=new long[size];Map<Integer,Map<String,long[]>> tokenGroups=new HashMap<>();
         var scopedSpans=spanRepository.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(scope.readableSystemKeys(),from,to);

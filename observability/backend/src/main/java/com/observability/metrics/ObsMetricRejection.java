@@ -27,7 +27,7 @@ public class ObsMetricRejection {
     @Column(name = "source_metric_name", nullable = false, length = 192)
     private String sourceMetricName;
 
-    @Column(nullable = false, length = 32)
+    @Column(nullable = false, length = 64)
     private String reason;
 
     @Column(length = 512)

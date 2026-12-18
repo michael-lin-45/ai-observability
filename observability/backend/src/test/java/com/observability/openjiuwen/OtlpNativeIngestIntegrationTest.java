@@ -1,5 +1,7 @@
 package com.observability.openjiuwen;
 
+import org.springframework.core.io.ClassPathResource;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.protobuf.ByteString;
 import com.google.rpc.Status;
@@ -62,7 +64,6 @@ class OtlpNativeIngestIntegrationTest {
     static final String RUN = UUID.randomUUID().toString();
     static final String INGEST = UUID.randomUUID().toString();
     static final String SYSTEM = "mobile-bank-jiuwen-java";
-    static final Path FIXTURES = Path.of("../../test/observability/fixtures/otlp-dual");
     // Deliberately fake PII canaries, never customer input or usable credentials.
     static final String PHONE = "13800138000";
     static final String ID = "110101199001011234";
@@ -88,7 +89,7 @@ class OtlpNativeIngestIntegrationTest {
             }).build();
 
     @BeforeAll void registerCarrier() throws Exception {
-        jdbc.execute(Files.readString(Path.of("../../test/observability/fixtures/mobile-bank-jiuwen-java-systems.sql")));
+        jdbc.execute(new ClassPathResource("fixtures/mobile-bank-jiuwen-java-systems.sql").getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
         jdbc.update("INSERT INTO obs_system (system_key,display_name,status,mapping_profile,resource_service_names,created_at,updated_at) "
                 +"VALUES ('java-jiuwen','Protocol isolated peer','ACTIVE','openjiuwen-v1','[\"native-protocol-peer\"]',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)");
         // Owned test admin only. Exercise the real authenticated query chain without a first-login barrier.
@@ -322,9 +323,9 @@ class OtlpNativeIngestIntegrationTest {
 
     @Test void malformedBodiesAreRejectedWithNativeStatusLedgerAndZeroSqlDelta() throws Exception {
         long before = jdbc.queryForObject("SELECT count(*) FROM spans", Long.class);
-        for (byte[] wire : List.of(Files.readAllBytes(FIXTURES.resolve("bad-truncated.bin")),
-                HexFormat.of().parseHex(Files.readString(FIXTURES.resolve("bad-invalid-wire.hex")).trim()),
-                HexFormat.of().parseHex(Files.readString(FIXTURES.resolve("bad-invalid-length.hex")).trim()))) {
+        for (byte[] wire : List.of(new ClassPathResource("fixtures/otlp-dual/bad-truncated.bin").getContentAsByteArray(),
+                HexFormat.of().parseHex(new ClassPathResource("fixtures/otlp-dual/bad-invalid-wire.hex").getContentAsString(java.nio.charset.StandardCharsets.UTF_8).trim()),
+                HexFormat.of().parseHex(new ClassPathResource("fixtures/otlp-dual/bad-invalid-length.hex").getContentAsString(java.nio.charset.StandardCharsets.UTF_8).trim()))) {
             long ledgerBefore = rejectionCount("INVALID_OTLP_PROTOBUF");
             var response = post("/v1/traces", "application/x-protobuf", wire, false);
             assertThat(response.statusCode()).isEqualTo(400);

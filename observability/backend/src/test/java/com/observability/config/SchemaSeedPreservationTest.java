@@ -50,8 +50,13 @@ class SchemaSeedPreservationTest {
         DataSource source = memory();
         initialize(source);
         JdbcTemplate jdbc = new JdbcTemplate(source);
-        assertThat(systems(jdbc)).hasSize(3);
-        assertThat(producers(jdbc)).hasSize(3);
+        assertThat(systems(jdbc)).hasSize(4);
+        assertThat(producers(jdbc)).hasSize(5);
+        assertThat(systems(jdbc)).extracting(row -> row.get("system_key"))
+                .containsExactlyInAnyOrder("mbank-demo", "jiuwenclaw", "credit-mall-lc", "mobile-bank-jiuwen-java");
+        assertThat(producers(jdbc)).extracting(row -> row.get("producer"))
+                .containsExactlyInAnyOrder("jiuwenclaw", "jiuwenswarm-mobile-bank-agent", "credit-mall-lc-agent",
+                        "mobile-bank-jiuwen-java-workflow", "mobile-bank-jiuwen-java-e2e");
         var systemBefore = systems(jdbc);
         var producerBefore = producers(jdbc);
         initialize(source);
@@ -68,10 +73,27 @@ class SchemaSeedPreservationTest {
         var systemBefore = systems(jdbc);
         var producerBefore = producers(jdbc);
         initialize(source);
-        assertThat(systems(jdbc)).hasSize(3).containsAll(systemBefore);
-        assertThat(producers(jdbc)).hasSize(3).containsAll(producerBefore);
+        assertThat(systems(jdbc)).hasSize(4).containsAll(systemBefore);
+        assertThat(producers(jdbc)).hasSize(5).containsAll(producerBefore);
         assertThat(jdbc.queryForObject("SELECT system_key FROM obs_system_producer WHERE producer='credit-mall-lc-agent'", String.class))
                 .isEqualTo("credit-mall-lc");
+    }
+
+    @Test void wideningAnExistingRejectionReasonPreservesRowsAndAcceptsTheFullReasonCode() {
+        DataSource source = memory();
+        schema(source);
+        JdbcTemplate jdbc = new JdbcTemplate(source);
+        jdbc.execute("ALTER TABLE obs_metric_rejection ALTER COLUMN reason SET DATA TYPE VARCHAR(32)");
+        String insert = "INSERT INTO obs_metric_rejection (system_key, source_metric_name, reason, first_seen_at, last_seen_at) "
+                + "VALUES ('mbank-demo', ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)";
+        jdbc.update(insert, "existing", "UNMAPPED");
+
+        initialize(source);
+        jdbc.update(insert, "identity.trace", "FRAMEWORK_CONVERSION_UNRECOGNIZED");
+        initialize(source);
+
+        assertThat(jdbc.queryForList("SELECT reason FROM obs_metric_rejection ORDER BY id", String.class))
+                .containsExactly("UNMAPPED", "FRAMEWORK_CONVERSION_UNRECOGNIZED");
     }
 
     @Test void fileDatabaseReopenPreservesRegistrationRowsExactly() {

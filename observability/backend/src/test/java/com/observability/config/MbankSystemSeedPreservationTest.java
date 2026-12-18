@@ -1,8 +1,5 @@
 package com.observability.config;
 
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -19,13 +16,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.core.io.FileSystemResource;
-import org.springframework.core.io.support.EncodedResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
-import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -71,22 +65,10 @@ class MbankSystemSeedPreservationTest {
         new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(database);
     }
 
-    private void runFixture(String relativeFixturePath) throws Exception {
-        Path root = Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize();
-        Path fixture = null;
-        while (root != null) {
-            Path candidate = root.resolve(relativeFixturePath);
-            if (Files.isRegularFile(candidate)) {
-                fixture = candidate;
-                break;
-            }
-            root = root.getParent();
-        }
-        if (fixture == null) throw new IllegalStateException("SYSTEM_FIXTURE_NOT_FOUND: " + relativeFixturePath);
-        try (var connection = database.getConnection()) {
-            ScriptUtils.executeSqlScript(connection,
-                    new EncodedResource(new FileSystemResource(fixture), StandardCharsets.UTF_8));
-        }
+    private void runFixture(String resource) {
+        var populator = new ResourceDatabasePopulator(new ClassPathResource(resource));
+        populator.setSqlScriptEncoding("UTF-8");
+        populator.execute(database);
     }
 
     /** Restart guard: a second startup must not overwrite manager-owned columns. */
@@ -168,8 +150,8 @@ class MbankSystemSeedPreservationTest {
     @Test
     void dedicatedFixturesCreateTheSameDirectoryEntryAndProducerMappings() throws Exception {
         for (String fixture : List.of(
-                "test/observability/fixtures/mobile-bank-jiuwen-java-systems.sql",
-                "test/observability/fixtures/p05-window-system-registration.sql")) {
+                "fixtures/mobile-bank-jiuwen-java-systems.sql",
+                "fixtures/p05-window-system-registration.sql")) {
             jdbc.update("DELETE FROM obs_system_producer WHERE system_key = 'mobile-bank-jiuwen-java'");
             jdbc.update("DELETE FROM obs_system WHERE system_key = 'mobile-bank-jiuwen-java'");
 

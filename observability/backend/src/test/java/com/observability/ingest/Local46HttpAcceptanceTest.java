@@ -410,9 +410,10 @@ class Local46HttpAcceptanceTest {
             "gen_ai.skill.token.usage", "gen_ai.client.token.first_token_duration"
         };
         String configuredInventory = System.getProperty("local46.upstream.inventory");
-        Path upstream = Path.of(configuredInventory == null
-                ? "../../../jiuwenswarm/scripts/e2e_telemetry_trace.py" : configuredInventory).toRealPath();
-        byte[] inventoryBytes = Files.readAllBytes(upstream);
+        byte[] inventoryBytes = configuredInventory == null
+                ? new org.springframework.core.io.ClassPathResource("fixtures/local46/jiuwenswarm-expected-metrics.py")
+                        .getContentAsByteArray()
+                : Files.readAllBytes(Path.of(configuredInventory).toRealPath());
         if (configuredInventory != null) {
             String expectedSha = System.getProperty("local46.upstream.inventorySha256", "");
             assertThat(expectedSha).as("explicit upstream inventory must be SHA-bound").matches("[a-f0-9]{64}");
@@ -422,13 +423,18 @@ class Local46HttpAcceptanceTest {
         }
         String inventory = new String(inventoryBytes, StandardCharsets.UTF_8);
         int begin = inventory.indexOf("EXPECTED_METRICS = {");
+        assertThat(begin).as("upstream fixture declares EXPECTED_METRICS").isNotNegative();
         int end = inventory.indexOf("}", begin);
+        assertThat(end).as("upstream fixture closes EXPECTED_METRICS").isGreaterThan(begin);
         String declared = inventory.substring(begin, end);
         for (String name : names) assertThat(declared).contains("\"" + name + "\"");
         Map<String, String> expected = Map.of(
                 "jiuwenclaw.request.count", "REL-016",
                 "gen_ai.client.operation.duration", "RUN-005",
                 "gen_ai.client.token.usage", "RUN-011",
+                "gen_ai.skill.call.count", "AGT-016",
+                "gen_ai.skill.duration", "AGT-017",
+                "gen_ai.skill.error.count", "AGT-016",
                 "gen_ai.client.token.first_token_duration", "RUN-004");
         JsonNode manifest = mapper.readTree(Files.readString(Path.of("src/main/resources/semantic-mapping/openjiuwen-disposition-v1.json")));
         for (String name : names) {
@@ -446,11 +452,14 @@ class Local46HttpAcceptanceTest {
             parsed(post("/v1/metrics", payload), 1);
             ledger.flush();
             if (expected.containsKey(name)) {
-                assertThat(jdbc.queryForList("SELECT metric_id FROM metric_fact", String.class)).containsExactly(expected.get(name));
+                assertThat(jdbc.queryForList("SELECT metric_id FROM metric_fact", String.class))
+                        .as("catalog fact for %s", name).containsExactly(expected.get(name));
                 assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM obs_metric_rejection", Long.class)).isZero();
             } else {
-                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM metric_fact", Long.class)).isZero();
-                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM obs_metric_rejection WHERE source_metric_name=?", Long.class, name)).isEqualTo(1);
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM metric_fact", Long.class))
+                        .as("fact count for unmapped %s", name).isZero();
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM obs_metric_rejection WHERE source_metric_name=?", Long.class, name))
+                        .as("rejection ledger count for %s", name).isEqualTo(1);
             }
             responses.add(Map.of("inventoryName", name, "facts", jdbc.queryForList("SELECT * FROM metric_fact"),
                     "rejections", jdbc.queryForList("SELECT * FROM obs_metric_rejection")));

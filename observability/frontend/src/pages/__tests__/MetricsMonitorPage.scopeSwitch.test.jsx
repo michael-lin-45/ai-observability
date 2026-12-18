@@ -124,7 +124,7 @@ describe('MetricsMonitorPage detail modal system scope switcher', () => {
 
     const modalBody = await screen.findByTestId('detail-modal-body');
     expect(within(modalBody).getByText('90.00')).toBeInTheDocument();
-    expect(within(modalBody).getAllByText('RISK').length).toBeGreaterThan(0);
+    expect(within(modalBody).getAllByText('异常').length).toBeGreaterThan(0);
 
     const selectEl = screen.getByTestId('detail-modal-system-scope-select');
     const combobox = within(selectEl).getByRole('combobox');
@@ -133,7 +133,7 @@ describe('MetricsMonitorPage detail modal system scope switcher', () => {
     fireEvent.click(optionA);
 
     await waitFor(() => expect(within(screen.getByTestId('detail-modal-body')).getByText('100.00')).toBeInTheDocument());
-    expect(within(screen.getByTestId('detail-modal-body')).getAllByText('OK').length).toBeGreaterThan(0);
+    expect(within(screen.getByTestId('detail-modal-body')).getAllByText('正常').length).toBeGreaterThan(0);
     expect(fetchMetricBatch).toHaveBeenLastCalledWith(expect.objectContaining({ systemKey: 'sys-a' }));
   });
 });

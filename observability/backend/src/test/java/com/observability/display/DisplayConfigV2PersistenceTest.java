@@ -1,5 +1,7 @@
 package com.observability.display;
 
+import org.springframework.core.io.ClassPathResource;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.observability.metrics.BackendMetricCatalog;
@@ -17,8 +19,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -64,19 +64,6 @@ class DisplayConfigV2PersistenceTest {
         return json;
     }
 
-    private static Path resolveExportedV84Config() {
-        for (String candidate : List.of(
-                "test/observability/fixtures/display-config/display-config-v84-1795883242993.json",
-                "../../test/observability/fixtures/display-config/display-config-v84-1795883242993.json")) {
-            Path path = Path.of(candidate);
-            if (Files.isRegularFile(path)) {
-                return path;
-            }
-        }
-        throw new IllegalStateException("Missing test/observability/fixtures/display-config/display-config-v84-1795883242993.json from "
-                + Path.of("").toAbsolutePath());
-    }
-
     @Test void persistsBothLanguagesAndPreservesFirstLegacySnapshotAcrossReloads() throws Exception {
         var original = seedCustomizedLegacyDashboard();
         String raw = repository.findById(1L).orElseThrow().getPayloadJson();
@@ -94,7 +81,8 @@ class DisplayConfigV2PersistenceTest {
     }
 
     @Test void importsValidatesAndPersistsExportedV84DisplayConfigLosslessly() throws Exception {
-        String exportedJson = Files.readString(resolveExportedV84Config(), StandardCharsets.UTF_8);
+        String exportedJson = new ClassPathResource("fixtures/display-config/display-config-v84-1795883242993.json")
+                .getContentAsString(StandardCharsets.UTF_8);
         DisplayConfigDocument imported = mapper.readValue(exportedJson, DisplayConfigDocument.class);
 
         assertThat(imported.schemaVersion()).isEqualTo(2);
@@ -107,10 +95,12 @@ class DisplayConfigV2PersistenceTest {
         // Exported document must pass V2 schema, bilingual, formula, and catalog validation directly.
         service.validate(imported);
 
-        // The default dashboard is identical to the export, with the local version and monitor defaults.
+        // Startup uses the current default. The restored document must keep the v84 values.
         DisplayConfigDocument initial = service.getOrCreate();
         assertThat(initial.schemaVersion()).isEqualTo(2);
-        assertThat(initial.dashboard()).isEqualTo(imported.dashboard());
+        String defaultDashboard = new ClassPathResource("display-config/default-dashboard.json")
+                .getContentAsString(StandardCharsets.UTF_8);
+        assertThat(initial.dashboard()).isEqualTo(mapper.readValue(defaultDashboard, DisplayConfigDocument.DashboardSpec.class));
         assertThatThrownBy(() -> service.save(imported))
                 .isInstanceOf(DisplayConfigConflictException.class);
 

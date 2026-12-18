@@ -16,15 +16,12 @@ import { phrase } from '../i18n/phrases';
  * - 头部: Session ID + 状态 Badge + 元信息
  * - 对话轮次: Turn Header + 用户消息 + AI 回复 + 元信息
  * - 会话总结: 意图流 + 域切换 + 总耗时 + 总 Token
- * - 底部: 👍/👎 满意度按钮（真正调用 POST /api/v1/ai/satisfaction）
  *
  * Props:
  * - session: 会话详情对象
  * - visible: boolean
  * - onClose: () => void
  * - onTraceClick: (traceId, { sessionId }) => void
- * - onSatisfaction: (rating) => void
- * - satisfactionDisabled: boolean
  */
 function SessionDetailModal({
   session,
