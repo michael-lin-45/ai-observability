@@ -219,6 +219,10 @@ class MbankAliasAppLifecycleGateTest {
         return new JdbcTemplate(dataSourceFor(url));
     }
 
+    private JdbcTemplate readOnlyJdbcFor(String url) throws Exception {
+        return jdbcFor(url + ";ACCESS_MODE_DATA=r;IFEXISTS=TRUE");
+    }
+
     private String aliasJson(JdbcTemplate jdbc) {
         return jdbc.queryForObject(
                 "SELECT resource_service_names FROM obs_system WHERE system_key = 'mbank-demo'", String.class);
@@ -514,7 +518,7 @@ class MbankAliasAppLifecycleGateTest {
                 + " classRoot=" + classLocation + " migrationClassSha256=" + migrationSha);
 
         String url = buildOldConfigFixture("lifecycle");
-        JdbcTemplate jdbc = jdbcFor(url);
+        JdbcTemplate jdbc = readOnlyJdbcFor(url);
         // M125-T01：夹具预态中文码点断言（在启动任何应用之前）
         assertFixtureChineseConstants(jdbc);
         Map<String, Map<String, Object>> systemRowsBefore = obsSystemRowsByKey(jdbc);
@@ -532,7 +536,7 @@ class MbankAliasAppLifecycleGateTest {
         System.out.println("[EVIDENCE] upgrade outcome=" + outcome1);
         assertThat(outcome1).contains("appended=true");
         stopAppGracefully(upgrade);
-        jdbc = jdbcFor(url);
+        jdbc = readOnlyJdbcFor(url);
         System.out.println("[EVIDENCE] after-upgrade alias=" + aliasJson(jdbc)
                 + " checkpoints=" + checkpointStates(jdbc) + " profile=" + mappingProfile(jdbc));
         assertThat(aliasJson(jdbc)).isEqualTo(POST_ALIAS_JSON);
@@ -581,14 +585,14 @@ class MbankAliasAppLifecycleGateTest {
             String outcome = waitForMigrationOutcome(logN, 30_000);
             System.out.println("[EVIDENCE] restart" + round + " outcome=" + outcome);
             stopAppGracefully(restart);
-            jdbc = jdbcFor(url);
+            jdbc = readOnlyJdbcFor(url);
             assertThat(outcome).contains("appended=false");
             assertThat(checkpointStates(jdbc)).containsExactly("COMPLETED");
             assertThat(aliasJson(jdbc).split(ALIAS, -1)).hasSize(2);
         }
 
         // 3) 管理员移除后重启：不补回
-        jdbc.update("UPDATE obs_system SET resource_service_names = ?, updated_at = CURRENT_TIMESTAMP "
+        jdbcFor(url).update("UPDATE obs_system SET resource_service_names = ?, updated_at = CURRENT_TIMESTAMP "
                 + "WHERE system_key = 'mbank-demo'", NO_ALIAS_JSON);
         assertThat(aliasJson(jdbc)).as("移除 UPDATE 生效（读回）").isEqualTo(NO_ALIAS_JSON);
         Process removal = startApp(url, true, "removal");
@@ -599,12 +603,12 @@ class MbankAliasAppLifecycleGateTest {
         String outcomeR = waitForMigrationOutcome(logR, 30_000);
         System.out.println("[EVIDENCE] removal outcome=" + outcomeR);
         stopAppGracefully(removal);
-        jdbc = jdbcFor(url);
+        jdbc = readOnlyJdbcFor(url);
         assertThat(outcomeR).contains("appended=false");
         assertThat(aliasJson(jdbc)).isEqualTo(NO_ALIAS_JSON);
 
         // 4) FAILED 检查点：runner 抛出 → 自行非零退出 + readiness 不再 READY + 库守恒
-        jdbc.update("UPDATE obs_migration_state SET state = 'FAILED' WHERE migration_key = ?", KEY);
+        jdbcFor(url).update("UPDATE obs_migration_state SET state = 'FAILED' WHERE migration_key = ?", KEY);
         Process failed = startApp(url, true, "failed");
         Path logF = persistedLog("failed");
         boolean exited = failed.waitFor(300, TimeUnit.SECONDS);
@@ -616,7 +620,7 @@ class MbankAliasAppLifecycleGateTest {
         assertThat(exitCode).as("非零退出（不放行）").isNotEqualTo(0);
         assertThat(refused).as("拒绝原因可见").isTrue();
         assertThat(pollHealthUntil200(3000)).as("失败后管理端口不再服务（未接受流量）").isFalse();
-        jdbc = jdbcFor(url);
+        jdbc = readOnlyJdbcFor(url);
         assertThat(aliasJson(jdbc)).as("拒绝时库未被改动").isEqualTo(NO_ALIAS_JSON);
         assertThat(checkpointStates(jdbc)).containsExactly("FAILED");
     }
@@ -625,7 +629,7 @@ class MbankAliasAppLifecycleGateTest {
     void explicitFalseDefaultAbsentAndNewLibraryAreDistinctRounds() throws Exception {
         // T06-A 显式 false（独立旧库 + 显式参数）
         String urlA = buildOldConfigFixture("explicit-false");
-        assertFixtureChineseConstants(jdbcFor(urlA));
+        assertFixtureChineseConstants(readOnlyJdbcFor(urlA));
         Process explicitFalse = startApp(urlA, false, "explicit-false");
         Path logA = persistedLog("explicit-false");
         assertThat(waitForStarted(logA, 240_000)).as("显式 false 启动 Started").isTrue();
@@ -633,7 +637,7 @@ class MbankAliasAppLifecycleGateTest {
         Thread.sleep(20_000);
         String outcomeOff = migrationOutcomeOf(logA);
         stopAppGracefully(explicitFalse);
-        JdbcTemplate jdbc = jdbcFor(urlA);
+        JdbcTemplate jdbc = readOnlyJdbcFor(urlA);
         System.out.println("[EVIDENCE] explicit-false outcome=" + outcomeOff + " alias=" + aliasJson(jdbc));
         assertThat(outcomeOff).as("显式 false：不执行迁移").isNull();
         assertThat(aliasJson(jdbc)).as("显式 false：别名保持夹具前态").isEqualTo(NO_ALIAS_JSON);
@@ -648,7 +652,7 @@ class MbankAliasAppLifecycleGateTest {
         Thread.sleep(20_000);
         String outcomeDefault = migrationOutcomeOf(logB);
         stopAppGracefully(defaultAbsent);
-        jdbc = jdbcFor(urlB);
+        jdbc = readOnlyJdbcFor(urlB);
         System.out.println("[EVIDENCE] default-absent outcome=" + outcomeDefault);
         assertThat(outcomeDefault).as("默认缺省：迁移不执行（条件装配默认关闭）").isNull();
         assertThat(aliasJson(jdbc)).isEqualTo(NO_ALIAS_JSON);
@@ -663,7 +667,7 @@ class MbankAliasAppLifecycleGateTest {
         String outcomeC = waitForMigrationOutcome(logC, 30_000);
         System.out.println("[EVIDENCE] new-library outcome=" + outcomeC);
         stopAppGracefully(newLibrary);
-        jdbc = jdbcFor(urlC);
+        jdbc = readOnlyJdbcFor(urlC);
         assertThat(outcomeC).as("新库：种子合同下迁移幂等短路").contains("appended=false");
         assertThat(aliasJson(jdbc)).as("新库：种子别名在位").contains(ALIAS);
         assertThat(checkpointStates(jdbc)).containsExactly("COMPLETED");
