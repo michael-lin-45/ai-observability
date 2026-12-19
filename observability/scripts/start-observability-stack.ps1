@@ -34,6 +34,7 @@ param(
   [switch]$CleanBuild,
   [switch]$SkipBuild,
   [string]$BackendJar,
+  [string]$AgentMaven,
   [string]$BackendUri = 'http://127.0.0.1:9090'
 )
 
@@ -612,7 +613,7 @@ if ($Profile -eq 'sql') {
 
 # ── 4. Agent（可选 / 可单独启动） ──
 if ((ShouldStart 'agent')) {
-  $agentMvnw = Join-Path $root 'mvnw.cmd'
+  $agentMvnw = if ($AgentMaven) { (Resolve-Path -LiteralPath $AgentMaven).Path } else { Join-Path $root 'mvnw.cmd' }
   if (-not (Test-Path -LiteralPath $agentMvnw -PathType Leaf)) { throw 'The legacy Agent requires a full repository checkout.' }
   $otelAgent = Join-Path $obs 'opentelemetry-javaagent.jar'
   # Java agent 2.x 默认协议是 http/protobuf（4318）。只写 4317 会把 HTTP 打到 gRPC 端口，
