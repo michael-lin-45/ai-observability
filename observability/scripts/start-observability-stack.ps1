@@ -497,7 +497,10 @@ function Write-IngestStackIdentities {
   # 包装 PID 仍保留：端口已关但宿主还活着时，stop 的孤儿清扫要用它。
   $records = @()
   if (Test-Path -LiteralPath $identityFile) {
-    try { $old = @(Get-Content -Raw -LiteralPath $identityFile | ConvertFrom-Json) } catch { $old = @() }
+    try {
+      $document = Get-Content -Raw -LiteralPath $identityFile | ConvertFrom-Json -ErrorAction Stop
+      $old = if ($document.processes) { @($document.processes) } else { @($document.identities) }
+    } catch { $old = @() }
     foreach ($r in $old) {
       if (-not $r -or -not $r.role) { continue }
       # 本轮启动的组件，其旧记录（含上一轮的 listener 记录）一律作废，避免陈旧身份累积
@@ -552,7 +555,7 @@ function Write-IngestStackIdentities {
 
 # stack-pids.json 的键 → 该组件的真实监听端口（与 $probes 对应）
 $script:listenerPortByPidKey = @{
-  'obs-backend'    = 9090
+  'obs-backend'    = $targetUri.Port
   'otel-collector' = 13133
   'prometheus'     = 9091
   'mobile-agent'   = 8080
