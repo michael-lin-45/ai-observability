@@ -506,6 +506,9 @@ function Write-IngestStackIdentities {
       # 本轮启动的组件，其旧记录（含上一轮的 listener 记录）一律作废，避免陈旧身份累积
       $baseRole = ([string]$r.role) -replace '-listener$', ''
       if ($script:pids.ContainsKey([string]$r.role) -or $script:pids.ContainsKey($baseRole)) { continue }
+      $live = Get-IngestProcessIdentityRecord -ProcessId ([int]$r.pid) -Role ([string]$r.role)
+      if (-not $live -or -not $r.path -or -not $r.startUtc -or
+          $live.path -ne $r.path -or ([DateTimeOffset]$live.startUtc).UtcTicks -ne ([DateTimeOffset]$r.startUtc).UtcTicks) { continue }
       $records += $r
     }
   }
