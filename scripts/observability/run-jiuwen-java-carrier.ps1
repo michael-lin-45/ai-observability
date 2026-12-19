@@ -51,10 +51,12 @@ $jar = Get-ChildItem -Path (Join-Path $demoDir 'target') -Filter 'fast-intent-ve
   Where-Object { $_.Name -notmatch 'original' } | Select-Object -First 1
 if (-not $jar) { Write-Host "ERR: 找不到 jar，先跑 mvn -B -DskipTests package（$demoDir/target）"; exit 2 }
 
-$statePath = Join-Path $repoRoot 'tmp/test/jiuwen-task6/manual-current.json'
-if (-not (Test-Path -LiteralPath $statePath)) { Write-Host 'ERR: 共用观测栈状态文件不存在，先按手册把栈起 READY'; exit 2 }
-$state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
-if ($state.phase -ne 'READY') { Write-Host 'ERR: 共用栈不是 READY。不清库、不重启共享栈。'; exit 2 }
+if ($CredentialMode -eq 'Shared') {
+  $statePath = Join-Path $repoRoot 'tmp/test/jiuwen-task6/manual-current.json'
+  if (-not (Test-Path -LiteralPath $statePath)) { Write-Host 'ERR: 共用观测栈状态文件不存在，先按手册把栈起 READY'; exit 2 }
+  $state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
+  if ($state.phase -ne 'READY') { Write-Host 'ERR: 共用栈不是 READY。不清库、不重启共享栈。'; exit 2 }
+}
 if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) {
   Write-Host "ERR: 端口 $Port 已被占用，不结束未知进程。"; exit 2
 }
