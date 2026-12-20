@@ -67,8 +67,12 @@ public class MbankResourceAliasMigration implements ApplicationRunner {
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
+    @org.springframework.beans.factory.annotation.Value("${observability.demo.seed-systems:false}")
+    private boolean seedSystems;
+
     @Override
     public void run(ApplicationArguments args) {
+        if (!seedSystems) return;
         MigrationOutcome outcome = apply();
         LOGGER.info("mbank resource alias migration: state={} appended={} aliasPresent={} key={}",
                 outcome.state(), outcome.aliasAppended(), outcome.aliasPresent(), outcome.migrationKey());

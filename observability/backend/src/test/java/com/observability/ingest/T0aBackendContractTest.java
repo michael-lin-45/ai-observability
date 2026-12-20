@@ -61,11 +61,11 @@ class T0aBackendContractTest {
                     INSERT INTO metric_fact (
                       fingerprint, metric_id, canonical_name, window_start, window_end,
                       agg_window, metric_value, tags_json, instrument_type, temporality,
-                      source, status, observed_at, ingested_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                      source, status, observed_at, ingested_at, system_key
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     "fp-1", "RUN-005", "gen_ai.client.operation.duration", now, now,
-                    "raw", 420.0, "{}", "TIMER", "CUMULATIVE", "otlp", "FRESH", now, now);
+                    "raw", 420.0, "{}", "TIMER", "CUMULATIVE", "otlp", "FRESH", now, now, "mbank-demo");
             assertThat(jdbc.queryForObject("SELECT system_key FROM metric_fact WHERE fingerprint = 'fp-1'", String.class))
                     .isEqualTo("mbank-demo");
             assertThatThrownBy(() -> jdbc.update("""
@@ -278,7 +278,10 @@ class T0aBackendContractTest {
         OtlpParserService parser = new OtlpParserService(
                 mock(RedisMetricsService.class), mock(MetricsAggRepository.class), spans, mock(LogRepository.class),
                 new ObjectMapper(), mock(MetricIngestPort.class), new BackendMetricCatalog(),
-                mock(MetricCompatibilityGuard.class), false);
+                mock(MetricCompatibilityGuard.class), false,
+                com.observability.support.RegisteredOtlpFixture.resolver("mobile-bank-demo"), null,
+                new com.observability.metrics.catalog.SemanticMappingRepository(new BackendMetricCatalog()),
+                com.observability.metrics.MetricRejectionLedger.memoryOnly(), new com.observability.ingest.IngestMaskingPolicy(), false);
         String prompt = "余额查询 13812345678 " + "x".repeat(5000);
         String json = """
                 {"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"mobile-bank-demo"}}]},
@@ -409,7 +412,7 @@ class T0aBackendContractTest {
                 .generateUniqueName(true)
                 .setType(EmbeddedDatabaseType.H2)
                 .build();
-        ResourceDatabasePopulator schema = new ResourceDatabasePopulator(new ClassPathResource("schema.sql"));
+        ResourceDatabasePopulator schema = new ResourceDatabasePopulator(new ClassPathResource("schema.sql"), new ClassPathResource("db/seed-demo-systems.sql"));
         schema.execute(database);
         schema.execute(database);
         return database;

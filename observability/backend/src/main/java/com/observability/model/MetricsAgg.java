@@ -22,7 +22,7 @@ public class MetricsAgg {
     private String metricName;
 
     @Column(name = "system_key", nullable = false, length = 64)
-    private String systemKey = "mbank-demo";
+    private String systemKey;
 
     /** JSON 标签，如 {"intent":"TRANSFER","model":"qwen-plus"} */
     @Column(length = 512)

@@ -44,6 +44,9 @@ public class SchemaInitializer implements ApplicationRunner {
     @Autowired
     private BusinessEventRepository businessEventRepository;
 
+    @Value("${observability.demo.seed-systems:false}")
+    private boolean seedSystemsEnabled;
+
     @Value("${observability.demo.seed-business-events:false}")
     private boolean seedBusinessEventsEnabled;
 
@@ -61,18 +64,22 @@ public class SchemaInitializer implements ApplicationRunner {
             // 中文种子经幂等 MERGE 每次启动都会被写成乱码（T07 完整行集守恒实测抓到）
             ScriptUtils.executeSqlScript(conn, new org.springframework.core.io.support.EncodedResource(
                     new ClassPathResource("schema.sql"), StandardCharsets.UTF_8));
+            if (seedSystemsEnabled) {
+                ScriptUtils.executeSqlScript(conn, new org.springframework.core.io.support.EncodedResource(
+                        new ClassPathResource("db/seed-demo-systems.sql"), StandardCharsets.UTF_8));
+            }
             upgradeLegacyAttributeColumns(conn);
             ensureSpanIdentityUniqueIndex(conn);
             log.info("[SchemaInitializer] Schema initialization completed successfully");
         } catch (Exception e) {
-            log.warn("[SchemaInitializer] Schema initialization failed: errorType={}",
-                    e.getClass().getSimpleName());
+            if (traceCandidateProjectionEnabled) verifyTraceCandidateIndex();
+            throw new IllegalStateException("Schema or tenant initialization failed", e);
         }
         if (traceCandidateProjectionEnabled) verifyTraceCandidateIndex();
         // T-B：幂等种子 5 条默认告警规则（schema 已建表，确保 table 存在后再写入）
         seedDefaultAlertRules();
         // Demo fixtures are opt-in and must never be confused with observed facts.
-        if (seedBusinessEventsEnabled) {
+        if (seedSystemsEnabled && seedBusinessEventsEnabled) {
             seedBusinessEvents();
         }
     }
@@ -228,6 +235,7 @@ public class SchemaInitializer implements ApplicationRunner {
             // 业务引导办理 1,284
             for (int i = 0; i < 1284; i++) {
                 BusinessEvent e = new BusinessEvent();
+                e.setSystemKey(com.observability.ingest.DemoSystemRegistrar.DEMO_SYSTEM_KEY);
                 e.setEventId("demo-card-" + i);
                 e.setSessionId("s-card-" + i);
                 e.setTraceId("t-card-" + i);
@@ -243,6 +251,7 @@ public class SchemaInitializer implements ApplicationRunner {
             // 转人工 96
             for (int i = 0; i < 96; i++) {
                 BusinessEvent e = new BusinessEvent();
+                e.setSystemKey(com.observability.ingest.DemoSystemRegistrar.DEMO_SYSTEM_KEY);
                 e.setEventId("demo-human-" + i);
                 e.setSessionId("s-human-" + i);
                 e.setTraceId("t-human-" + i);

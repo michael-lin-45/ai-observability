@@ -144,10 +144,10 @@ class MetricFingerprintAcceptanceTest {
     private MetricObservation rawCounter() {
         return MetricObservation.createRaw("USG-002", "ai.agent.access.page.count", AT, AT, "raw", 1d,
                 null, null, null, null, null, List.of(), List.of(), Map.of("platform", "mobile-web"),
-                MetricInstrument.COUNTER, MetricAggregationTemporality.DELTA, "frontend-business-event", MetricDataStatus.FRESH, AT);
+                MetricInstrument.COUNTER, MetricAggregationTemporality.DELTA, "frontend-business-event", MetricDataStatus.FRESH, AT).withSystemKey("mbank-demo");
     }
     private BusinessEvent event(String type, String id) {
-        BusinessEvent event = new BusinessEvent(); event.setEventType(type); event.setEventId(id); event.setCreatedAt(AT);
+        BusinessEvent event = new BusinessEvent(); event.setSystemKey("mbank-demo"); event.setEventType(type); event.setEventId(id); event.setCreatedAt(AT);
         return event;
     }
     private List<Map<String, Object>> facts() {

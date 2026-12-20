@@ -93,6 +93,7 @@ class RuntimeSurfaceSecurityTest {
 
         Instant now = Instant.now();
         MetricFact metric = new MetricFact();
+        metric.setSystemKey("runtime-test");
         metric.setFingerprint("task2-runtime-metric-" + now.toEpochMilli());
         metric.setMetricId("RUN-001");
         metric.setCanonicalName("ai.agent.turn.client.duration");
@@ -112,7 +113,7 @@ class RuntimeSurfaceSecurityTest {
         assertThat(metricFactRepository.findByMetricIdAndWindowEndBetweenOrderByWindowEndAsc(
                 "RUN-001", now.minusSeconds(120), now.plusSeconds(1))).hasSize(1);
 
-        Session session = Session.builder()
+        Session session = Session.builder().systemKey("runtime-test")
                 .sessionId("task2-runtime-session-" + now.toEpochMilli())
                 .userId("task2-user")
                 .channel("web")
@@ -123,6 +124,7 @@ class RuntimeSurfaceSecurityTest {
         assertThat(sessionRepository.findBySessionId(session.getSessionId())).isPresent();
 
         SpanEntity span = new SpanEntity();
+        span.setSystemKey("runtime-test");
         span.setTraceId("task2-runtime-trace-" + now.toEpochMilli());
         span.setSpanId("task2-runtime-span");
         span.setServiceName("task2-test");

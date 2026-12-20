@@ -62,7 +62,7 @@ class MbankSystemSeedPreservationTest {
     }
 
     private void runSchema() {
-        new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(database);
+        new ResourceDatabasePopulator(new ClassPathResource("schema.sql"), new ClassPathResource("db/seed-demo-systems.sql")).execute(database);
     }
 
     private void runFixture(String resource) {

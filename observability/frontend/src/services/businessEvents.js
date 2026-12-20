@@ -15,7 +15,6 @@ import { ingestBusinessEvent, fetchBusinessEventCount } from '../api/client';
  * 时间统一北京时间（UTC+8），ts 输出 ISO-8601（+08:00）。
  */
 
-const DEFAULT_AGENT = 'bankAssistant';
 const MAX_ATTEMPTS = 2;
 const diagnostics = {
   attempted: 0,
@@ -51,8 +50,8 @@ export async function track(eventName, props = {}) {
     session_id: props.session_id || null,
     trace_id: props.trace_id || null,
     user_id: props.user_id || null,
-    agent: props.agent || DEFAULT_AGENT,
-    event_type: eventName,
+    agent: props.agent || null,
+    event_type: eventName, // app_* 与历史 mbank_* 由接收端按同一白名单校验。
     card_type: props.card_type || null,
     source: props.source || null,
     channel: props.channel || null,

@@ -41,9 +41,9 @@ class SessionRootCancelHeaderTest {
         mvc().perform(post("/api/v1/sessions/events").header(HEADER,"1").contentType("application/json").content(mapper.writeValueAsBytes(event("unknown-owner")))).andExpect(status().isBadRequest());
         assertThat(sessions.count()).isZero();assertThat(facts.count()).isZero();assertThat(inbox.count()).isZero();
     }
-    @Test void absentHeaderPreservesSec03LegacyUnknownAcceptance() throws Exception {
-        mvc().perform(post("/api/v1/sessions/events").contentType("application/json").content(mapper.writeValueAsBytes(event("unknown-owner")))).andExpect(status().isAccepted());
-        assertThat(sessions.findAll()).singleElement().satisfies(s->assertThat(s.getSystemKey()).isEqualTo("UNKNOWN"));
+    @Test void absentHeaderCannotAuthorizeAnUnknownProducer() throws Exception {
+        mvc().perform(post("/api/v1/sessions/events").contentType("application/json").content(mapper.writeValueAsBytes(event("unknown-owner")))).andExpect(status().isBadRequest());
+        assertThat(sessions.findAll()).isEmpty();
     }
     @Test void malformedCapabilityIsNotSilentlyDowngraded() throws Exception {
         mvc().perform(post("/api/v1/sessions/events").header(HEADER,"2").contentType("application/json").content(mapper.writeValueAsBytes(event("p161-owner")))).andExpect(status().isBadRequest());

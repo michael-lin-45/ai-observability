@@ -28,7 +28,7 @@ import java.util.concurrent.CompletableFuture;
 import static org.assertj.core.api.Assertions.*;
 
 /** Real machine HTTP, fresh private H2, no bank requests and no external Redis writes. */
-@SpringBootTest(classes=ObservabilityBackendApplication.class,webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties={
+@SpringBootTest(classes=ObservabilityBackendApplication.class,webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties={"observability.demo.seed-systems=true",
         "server.address=127.0.0.1","management.server.port=0","spring.jpa.hibernate.ddl-auto=none","spring.sql.init.mode=never",
         "observability.demo.seed-business-events=false","observability.alerts.scheduler-enabled=false",
         "observability.metrics.cache.enabled=false","observability.metrics.query-source=sql","spring.task.scheduling.enabled=false"})
@@ -94,17 +94,19 @@ class AllSystemsIngestHttpTest {
 
     @Test void conflictingProducerNeverOverwritesAdminDirectoryOrBecomesBankTelemetry() throws Exception {
         String claimed="conflict-"+shortId(), trace=uuidHex();
-        post("/v1/traces",payload("traces",claimed,"mobile-ai-bank-agent","foreign-service",trace),200);
+        post("/v1/traces",payload("traces",claimed,"mobile-ai-bank-agent","foreign-service",trace),403);
         assertThat(jdbc.queryForObject("select system_key from obs_system_producer where producer='mobile-ai-bank-agent'",String.class)).isEqualTo("mbank-demo");
         assertThat(jdbc.queryForObject("select count(*) from obs_system where system_key=?",Integer.class,claimed)).isZero();
-        assertThat(jdbc.queryForObject("select system_key from spans where trace_id=?",String.class,trace)).isEqualTo("UNKNOWN");
+        assertThat(jdbc.queryForObject("select count(*) from spans where trace_id=?",Integer.class,trace)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from observation_identity_quarantine where signal='traces'",Integer.class)).isPositive();
     }
 
-    @Test void missingIdentityStaysGenericAndRecordAttributesCannotOverrideTheResource() throws Exception {
+    @Test void missingIdentityIsRejectedAndRecordAttributesCannotOverrideTheResource() throws Exception {
         String trace=uuidHex();
         var missing=payload("traces",null,"unregistered-producer","mobile-ai-demo",trace);
-        post("/v1/traces",missing,200);
-        assertThat(jdbc.queryForObject("select system_key from spans where trace_id=?",String.class,trace)).isEqualTo("UNKNOWN");
+        post("/v1/traces",missing,403);
+        assertThat(jdbc.queryForObject("select count(*) from spans where trace_id=?",Integer.class,trace)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from observation_identity_quarantine where signal='traces'",Integer.class)).isPositive();
         String system="log-"+shortId(),p="log."+shortId(),logTrace=uuidHex();
         var log=payload("logs",system,p,"generic-log",logTrace);
         attr((com.fasterxml.jackson.databind.node.ArrayNode)log.at("/resourceLogs/0/scopeLogs/0/logRecords/0/attributes"),"system_key","mbank-demo");

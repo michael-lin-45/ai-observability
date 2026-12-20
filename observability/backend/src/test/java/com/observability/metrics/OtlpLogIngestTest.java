@@ -102,12 +102,8 @@ class OtlpLogIngestTest {
         resourceLog.setResource(resourceWithServiceName("obs-probe-agent"));
         resourceLog.getScopeLogs().get(0).getLogRecords().get(0)
                 .setAttributes(List.of(stringAttribute("system_code", "NOT-REGISTERED")));
-        ArgumentCaptor<LogEntity> saved = ArgumentCaptor.forClass(LogEntity.class);
-
-        assertThat(newIdentityParser(logRepository, ledger).parseLogs(payload)).isEqualTo(1);
-
-        verify(logRepository).save(saved.capture());
-        assertThat(saved.getValue().getSystemKey()).isEqualTo(SystemResolution.UNKNOWN);
+        assertThat(newIdentityParser(logRepository, ledger).parseLogs(payload)).isZero();
+        org.mockito.Mockito.verifyNoInteractions(logRepository);
         assertThat(ledger.pendingCount(SystemResolution.UNKNOWN, "obs-probe-agent", "UNREGISTERED_SYSTEM"))
                 .isEqualTo(1);
     }
@@ -128,7 +124,10 @@ class OtlpLogIngestTest {
                 metricIngestPort,
                 new BackendMetricCatalog(),
                 guard,
-                false);
+                false,
+                com.observability.support.RegisteredOtlpFixture.resolver("obs-probe-agent"), null,
+                new com.observability.metrics.catalog.SemanticMappingRepository(new BackendMetricCatalog()),
+                com.observability.metrics.MetricRejectionLedger.memoryOnly(), new com.observability.ingest.IngestMaskingPolicy(), false);
     }
 
     private OtlpParserService newIdentityParser(LogRepository logRepository, MetricRejectionLedger ledger) {
@@ -201,6 +200,7 @@ class OtlpLogIngestTest {
         scopeLog.setLogRecords(java.util.List.of(record));
 
         OtlpLogPayload.ResourceLog resourceLog = new OtlpLogPayload.ResourceLog();
+        resourceLog.setResource(resourceWithServiceName("obs-probe-agent"));
         resourceLog.setScopeLogs(java.util.List.of(scopeLog));
 
         OtlpLogPayload payload = new OtlpLogPayload();

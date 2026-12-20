@@ -38,7 +38,7 @@ public class SessionEventQuarantine {
     private String producer;
 
     @Column(name = "system_key", nullable = false, length = 64)
-    private String systemKey = "mbank-demo";
+    private String systemKey;
 
     @Column(name = "session_id", length = 128)
     private String sessionId;

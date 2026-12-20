@@ -33,7 +33,7 @@ public class SpanEntity {
     private String serviceName;
 
     @Column(name = "system_key", nullable = false, length = 64)
-    private String systemKey = "mbank-demo";
+    private String systemKey;
 
     @Column(name = "operation_name", length = 256)
     private String operationName;

@@ -175,11 +175,6 @@ public class SatisfactionService {
                 return false;
             }
             if (session == null) {
-                session = sessionRepository.findBySystemKeyAndProducerAndSessionId(
-                        com.observability.ingest.DemoSystemRegistrar.DEMO_SYSTEM_KEY,
-                        com.observability.ingest.DemoSystemRegistrar.TRUSTED_DEMO_PRODUCER, normalizedSessionId).orElse(null);
-            }
-            if (session == null) {
                 log.warn("[Satisfaction] Session not found: {}", normalizedSessionId);
                 return false;
             }

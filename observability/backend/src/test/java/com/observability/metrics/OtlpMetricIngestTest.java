@@ -42,7 +42,10 @@ class OtlpMetricIngestTest {
                 metricIngestPort,
                 new BackendMetricCatalog(),
                 compatibilityGuard,
-                true);
+                true,
+                com.observability.support.RegisteredOtlpFixture.resolver("mobile-ai-bank-agent"), null,
+                new com.observability.metrics.catalog.SemanticMappingRepository(new BackendMetricCatalog()),
+                com.observability.metrics.MetricRejectionLedger.memoryOnly(), new com.observability.ingest.IngestMaskingPolicy(), false);
 
         OtlpMetricPayload payload = payload(objectMapper);
 
@@ -83,7 +86,7 @@ class OtlpMetricIngestTest {
                 mock(RedisMetricsService.class), mock(MetricsAggRepository.class));
 
         String json = """
-                {"resourceMetrics":[{"scopeMetrics":[{"metrics":[{
+                {"resourceMetrics":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"mobile-ai-bank-agent"}}]},"scopeMetrics":[{"metrics":[{
                   "name":"gen_ai.client.operation.time_to_first_chunk",
                   "unit":"s",
                   "histogram":{"aggregationTemporality":"AGGREGATION_TEMPORALITY_CUMULATIVE","dataPoints":[{
@@ -120,7 +123,7 @@ class OtlpMetricIngestTest {
                 mock(RedisMetricsService.class), mock(MetricsAggRepository.class));
 
         String json = """
-                {"resourceMetrics":[{"scopeMetrics":[{"metrics":[{
+                {"resourceMetrics":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"mobile-ai-bank-agent"}}]},"scopeMetrics":[{"metrics":[{
                   "name":"llm.first_token.latency",
                   "unit":"ms",
                   "histogram":{"aggregationTemporality":"AGGREGATION_TEMPORALITY_CUMULATIVE","dataPoints":[{
@@ -157,7 +160,7 @@ class OtlpMetricIngestTest {
                 mock(RedisMetricsService.class), mock(MetricsAggRepository.class));
 
         String json = """
-                {"resourceMetrics":[{"scopeMetrics":[{"metrics":[
+                {"resourceMetrics":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"mobile-ai-bank-agent"}}]},"scopeMetrics":[{"metrics":[
                   {"name":"llm.operation.duration","unit":"ms","histogram":{
                     "aggregationTemporality":"AGGREGATION_TEMPORALITY_DELTA","dataPoints":[{
                       "attributes":[{"key":"model","value":{"stringValue":"bank-model-v1"}}],
@@ -215,7 +218,7 @@ class OtlpMetricIngestTest {
                 mock(RedisMetricsService.class), mock(MetricsAggRepository.class));
 
         String json = """
-                {"resourceMetrics":[{"scopeMetrics":[{"metrics":[{
+                {"resourceMetrics":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"mobile-ai-bank-agent"}}]},"scopeMetrics":[{"metrics":[{
                   "name":"ai.agent.turn.server.duration","unit":"milliseconds",
                   "histogram":{"aggregationTemporality":"AGGREGATION_TEMPORALITY_CUMULATIVE","dataPoints":[{
                     "attributes":[
@@ -252,7 +255,7 @@ class OtlpMetricIngestTest {
                 redis, legacyRepository);
 
         String json = """
-                {"resourceMetrics":[{"scopeMetrics":[{"metrics":[{
+                {"resourceMetrics":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"mobile-ai-bank-agent"}}]},"scopeMetrics":[{"metrics":[{
                   "name":"ai.agent.turn.server.duration","unit":"milliseconds",
                   "histogram":{"aggregationTemporality":"AGGREGATION_TEMPORALITY_DELTA","dataPoints":[{
                     "attributes":[
@@ -285,7 +288,7 @@ class OtlpMetricIngestTest {
                 mock(RedisMetricsService.class), mock(MetricsAggRepository.class));
 
         String json = """
-                {"resourceMetrics":[{"scopeMetrics":[{"metrics":[{
+                {"resourceMetrics":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"mobile-ai-bank-agent"}}]},"scopeMetrics":[{"metrics":[{
                   "name":"deepflux.rag.retrieval.hit_rate","unit":"1",
                   "histogram":{"aggregationTemporality":"AGGREGATION_TEMPORALITY_DELTA","dataPoints":[{
                     "attributes":[{"key":"collection","value":{"stringValue":"demo-product-catalog-v1"}}],
@@ -395,7 +398,7 @@ class OtlpMetricIngestTest {
                 objectMapper, metricIngestPort, compatibilityGuard, redis, legacyRepository);
 
         String json = """
-                {"resourceMetrics":[{"scopeMetrics":[{"metrics":[{
+                {"resourceMetrics":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"mobile-ai-bank-agent"}}]},"scopeMetrics":[{"metrics":[{
                   "name":"ai.agent.incident.recovery.duration","unit":"ms",
                   "histogram":{"aggregationTemporality":"AGGREGATION_TEMPORALITY_DELTA","dataPoints":[{
                     "attributes":[
@@ -427,7 +430,7 @@ class OtlpMetricIngestTest {
                 objectMapper, metricIngestPort, successfulGuard(), redis, legacyRepository);
 
         String json = """
-                {"resourceMetrics":[{"scopeMetrics":[{"metrics":[{
+                {"resourceMetrics":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"mobile-ai-bank-agent"}}]},"scopeMetrics":[{"metrics":[{
                   "name":"ai.agent.incident.recovery.duration","unit":"ms",
                   "histogram":{"aggregationTemporality":"AGGREGATION_TEMPORALITY_DELTA","dataPoints":[{
                     "attributes":[
@@ -461,7 +464,10 @@ class OtlpMetricIngestTest {
                 metricIngestPort,
                 new BackendMetricCatalog(),
                 compatibilityGuard,
-                true);
+                true,
+                com.observability.support.RegisteredOtlpFixture.resolver("mobile-ai-bank-agent"), null,
+                new com.observability.metrics.catalog.SemanticMappingRepository(new BackendMetricCatalog()),
+                com.observability.metrics.MetricRejectionLedger.memoryOnly(), new com.observability.ingest.IngestMaskingPolicy(), false);
     }
 
     private static MetricCompatibilityGuard successfulGuard() {
@@ -473,7 +479,7 @@ class OtlpMetricIngestTest {
 
     private static OtlpMetricPayload mixedPayload(ObjectMapper objectMapper) throws Exception {
         String json = """
-                {"resourceMetrics":[{"scopeMetrics":[{"metrics":[
+                {"resourceMetrics":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"mobile-ai-bank-agent"}}]},"scopeMetrics":[{"metrics":[
                   {"name":"legacy.request.count","unit":"1","sum":{
                     "aggregationTemporality":"AGGREGATION_TEMPORALITY_CUMULATIVE",
                     "dataPoints":[{"startTimeUnixNano":"1787651940000000000",

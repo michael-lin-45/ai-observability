@@ -34,7 +34,8 @@ class OtlpRawNumberValidationTest {
         var catalog=new BackendMetricCatalog(); ledger=new MetricRejectionLedger(rejectionRows,64);
         var sql=new SqlMetricQueryAdapter(facts,mapper,Clock.fixed(Instant.parse("2026-10-31T00:00:00Z"),ZoneOffset.UTC),Duration.ofMinutes(10));
         parser=new OtlpParserService(redis,legacy,mock(SpanRepository.class),mock(LogRepository.class),mapper,
-                sql,catalog,guard,true,null,null,new SemanticMappingRepository(catalog),ledger,new IngestMaskingPolicy(),false);
+                sql,catalog,guard,true,com.observability.support.RegisteredOtlpFixture.resolver("test-service"), null,
+                new SemanticMappingRepository(catalog),ledger,new IngestMaskingPolicy(),false);
     }
 
     static Stream<org.junit.jupiter.params.provider.Arguments> invalidNumbers() {

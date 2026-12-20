@@ -49,7 +49,7 @@ export default function NativeToolSourcePreview() {
 
   const data = state?.generation === scopeGeneration ? state.data : null;
   return <section aria-label="Demo 工具计数来源" style={{ borderTop: '1px solid #eee', marginTop: 12, paddingTop: 8 }}>
-    <h4>Demo 工具计数来源</h4>
+    <h4>{scope.systemDisplays?.[systemKey] || systemKey} · 工具计数来源</h4>
     <p>共享来源的原始累计样点，不计入 AGT-020 正式聚合；不能据此分配到某轮或证明某个工具体调用。</p>
     <label>工具 <select aria-label="来源工具" value={tool} onChange={e => setTool(e.target.value)}>
       <option value="execute_transfer">execute_transfer</option><option value="recommend_wealth">recommend_wealth</option>
@@ -63,7 +63,7 @@ export default function NativeToolSourcePreview() {
     {data && <>
       <p><code>{data.rawMetricName}</code> · {data.status} · 每 {data.stepSeconds} 秒采样</p>
       <p>查询窗口：{data.from} 至 {data.to}；producer：{data.producer}；scope：{data.scopeName}</p>
-      <p>未隔离银行实例；Collector 的 instance 标签不能证明银行 owner。下降仅表示样点间观察到重置，采样间遗漏不可判；没有样点不补零。</p>
+      <p>未隔离系统实例。Collector 的 instance 标签不能证明实例归属。下降仅表示样点间观察到重置，采样间遗漏不可判；没有样点不补零。</p>
       {data.status === 'UNAVAILABLE' ? <p role="alert">工具计数来源暂不可用</p>
         : data.series.length === 0 ? <p>本窗口没有来源样点</p>
         : data.series.map((series, index) => <div key={index}>

@@ -147,12 +147,12 @@ class SessionReplayScopeGuardTest {
     }
 
     @Test
-    void allSystemMachineRetainsLegacyUnknownIngestAndAudit() {
+    void allSystemMachineRejectsUnknownAndAuditsBeforeMaterialization() {
         authenticate(IngestServicePrincipal.ALL_SYSTEMS);
         when(directory.resolveProducer(PRODUCER)).thenReturn(SystemResolution.unregistered());
         var ingest = service(null);
-        assertThat(ingest.ingest(event("1.0", 1, "safe summary")).outcome()).isEqualTo(ACCEPTED);
-        verify(materializer).rebuild(SessionIdentity.of(SystemResolution.UNKNOWN, PRODUCER, SESSION));
+        assertThat(ingest.ingest(event("1.0", 1, "safe summary")).outcome()).isEqualTo(SessionEventIngestOutcome.INVALID);
+        verifyNoInteractions(inbox, facts, materializer, quarantine);
         verify(rejectionLedger).record(SystemResolution.UNKNOWN, PRODUCER, "UNREGISTERED_SYSTEM", null);
     }
 

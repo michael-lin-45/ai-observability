@@ -45,8 +45,8 @@ class SchemaAttributeUpgradeTest {
         f.initializer.initializeSchema();
         f.jdbc.execute("ALTER TABLE spans ALTER COLUMN attributes VARCHAR(4096)");
         f.jdbc.execute("ALTER TABLE logs ALTER COLUMN attributes VARCHAR(1024)");
-        f.jdbc.update("INSERT INTO spans(trace_id,span_id,start_time,attributes) VALUES('old','old',CURRENT_TIMESTAMP,'keep-original')");
-        f.jdbc.update("INSERT INTO logs(\"level\",message,\"timestamp\",attributes) VALUES('INFO','legacy-before',CURRENT_TIMESTAMP,'keep-original-log')");
+        f.jdbc.update("INSERT INTO spans(system_key,trace_id,span_id,start_time,attributes) VALUES('upgrade-test','old','old',CURRENT_TIMESTAMP,'keep-original')");
+        f.jdbc.update("INSERT INTO logs(system_key,\"level\",message,\"timestamp\",attributes) VALUES('upgrade-test','INFO','legacy-before',CURRENT_TIMESTAMP,'keep-original-log')");
         f.attributesDdl.clear();
         f.initializer.initializeSchema();
         assertThat(f.attributesDdl).hasSize(2);
@@ -54,7 +54,7 @@ class SchemaAttributeUpgradeTest {
         assertThat(f.jdbc.queryForObject("SELECT attributes FROM logs WHERE message='legacy-before'", String.class)).isEqualTo("keep-original-log");
         String longBody = "long-original-".repeat(1500);
         f.jdbc.update("UPDATE spans SET attributes=?", longBody);
-        f.jdbc.update("INSERT INTO logs(\"level\",message,\"timestamp\",attributes) VALUES('INFO','test',CURRENT_TIMESTAMP,?)", longBody);
+        f.jdbc.update("INSERT INTO logs(system_key,\"level\",message,\"timestamp\",attributes) VALUES('upgrade-test','INFO','test',CURRENT_TIMESTAMP,?)", longBody);
         f.attributesDdl.clear();
         f.initializer.initializeSchema();
         assertThat(f.attributesDdl).isEmpty();
@@ -67,7 +67,7 @@ class SchemaAttributeUpgradeTest {
         Fixture f = fixture();
         f.initializer.initializeSchema();
         f.jdbc.execute("ALTER TABLE spans ALTER COLUMN attributes TEXT");
-        f.jdbc.update("INSERT INTO spans(trace_id,span_id,start_time,attributes) VALUES('wide','wide',CURRENT_TIMESTAMP,'wide-original')");
+        f.jdbc.update("INSERT INTO spans(system_key,trace_id,span_id,start_time,attributes) VALUES('upgrade-test','wide','wide',CURRENT_TIMESTAMP,'wide-original')");
         f.attributesDdl.clear();
         f.initializer.initializeSchema();
         assertThat(f.attributesDdl).hasSize(1);

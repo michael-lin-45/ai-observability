@@ -1,6 +1,7 @@
 import React, {
   createContext, useCallback, useEffect, useMemo, useRef, useState,
 } from 'react';
+import { fetchAuthorizedSystems } from '../api/client';
 import { useOptionalAuth } from '../security/AuthContext';
 import {
   SYSTEM_SCOPE_CHANNEL,
@@ -250,19 +251,39 @@ export function SystemScopeProvider({ children }) {
     };
   }, [user, refreshScope]);
 
+  // An empty authorization set alone never proves that the installation is empty.
+  const [directory, setDirectory] = useState(null);
+  const canReadDirectory = auth?.status === 'authenticated'
+    && auth.permissions?.includes('OBS_SETTINGS_READ');
+  useEffect(() => {
+    if (!canReadDirectory || !user) return undefined;
+    const controller = new AbortController();
+    fetchAuthorizedSystems(controller.signal).then(rows => {
+      if (!controller.signal.aborted && Array.isArray(rows)) setDirectory({ user, rows });
+    }).catch(() => { /* Keep the authenticated snapshot on transient failures. */ });
+    return () => controller.abort();
+  }, [canReadDirectory, user]);
+  const systems = canReadDirectory && directory?.user === user ? directory.rows : null;
+
   const value = useMemo(() => ({
     mode: effectiveState.mode,
     selectedSystemKey: effectiveState.selectedSystemKey,
     readableSystemKeys: Array.isArray(user?.readableSystemKeys) ? user.readableSystemKeys : [],
     rollupSystemKeys: Array.isArray(user?.rollupSystemKeys) ? user.rollupSystemKeys : null,
-    systemDisplays: user?.systemDisplays && typeof user.systemDisplays === 'object' ? user.systemDisplays : {},
+    emptyPlatform: user?.roles?.includes('SUPER_ADMIN') && user?.readableSystemKeys?.length === 0
+      && systems?.length === 0,
+    systemDisplays: {
+      ...user?.systemDisplays,
+      ...Object.fromEntries((systems || []).filter(row => row?.displayName && user?.readableSystemKeys?.includes(row.systemKey))
+        .map(row => [row.systemKey, row.displayName])),
+    },
     generation: effectiveState.generation,
     selectSystem,
     refreshScope,
     saveScopeForReload,
     snapshotRef,
     isLegacy: false,
-  }), [effectiveState, user, selectSystem, refreshScope, saveScopeForReload, snapshotRef]);
+  }), [effectiveState, user, systems, selectSystem, refreshScope, saveScopeForReload, snapshotRef]);
 
   return <SystemScopeContext.Provider value={value}>{children}</SystemScopeContext.Provider>;
 }

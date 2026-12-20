@@ -39,7 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** Public browser-ingest and independent service-token boundary tests. */
 @SpringBootTest(classes = ObservabilityBackendApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.MOCK,
-        properties = {
+        properties = {"observability.demo.seed-systems=true",
                 "spring.datasource.url=jdbc:h2:mem:task3-ingest;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE",
                 "spring.datasource.username=sa",
                 "spring.datasource.password=",

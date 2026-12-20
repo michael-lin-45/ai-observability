@@ -90,6 +90,9 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
     @Override
     public MetricIngestResult ingest(MetricObservation observation) {
         String systemKey = observation.systemKey();
+        if (systemKey == null || systemKey.isBlank() || "UNKNOWN".equalsIgnoreCase(systemKey)) {
+            throw new IllegalArgumentException("Registered metric system_key required");
+        }
         if (repository.existsBySystemKeyAndFingerprint(systemKey, observation.fingerprint())) {
             return MetricIngestResult.DUPLICATE;
         }

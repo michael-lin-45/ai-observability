@@ -98,6 +98,7 @@ class MetricDictionaryServiceTest {
     @Test
     void blocksDeletionWhenMetricFactsReferenceTheStableId() {
         MetricFact fact = new MetricFact();
+        fact.setSystemKey("mbank-demo");
         fact.setMetricId("RUN-024");
         fact.setFingerprint("catalog-delete-test");
         fact.setCanonicalName("ai.run.token.avg");

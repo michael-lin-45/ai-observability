@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** Real servlet session/CSRF requests; verifies 403 and audit rather than an envelope code. */
 @SpringBootTest(classes=ObservabilityBackendApplication.class,
-        webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT, properties={
+        webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT, properties={"observability.demo.seed-systems=true",
         "spring.jpa.hibernate.ddl-auto=none", "spring.sql.init.mode=never",
         "observability.demo.seed-business-events=false", "observability.alerts.scheduler-enabled=false",
         "observability.metrics.cache.enabled=false", "observability.metrics.query-source=sql", "spring.task.scheduling.enabled=false"})

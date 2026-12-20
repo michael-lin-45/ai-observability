@@ -35,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.application.name=session-ingest-concurrency"
 })
 @Import({
+        com.observability.support.SessionProducerFixture.class,
         JacksonAutoConfiguration.class,
         SessionEventIngestService.class,
         SessionMaterializer.class

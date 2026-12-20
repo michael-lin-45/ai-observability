@@ -46,7 +46,8 @@ class OtlpSourceIdentityRejectionTest {
         var catalog = new BackendMetricCatalog();
         parser = new OtlpParserService(redis, legacy, mock(SpanRepository.class), mock(LogRepository.class),
                 mapper, new SqlMetricQueryAdapter(facts, mapper, Clock.fixed(now, ZoneOffset.UTC), Duration.ofMinutes(10)),
-                catalog, guard, true, null, null, new SemanticMappingRepository(catalog), ledger,
+                catalog, guard, true, com.observability.support.RegisteredOtlpFixture.resolver("fixture","other-service"), null,
+                new SemanticMappingRepository(catalog), ledger,
                 new IngestMaskingPolicy(), false);
     }
 
@@ -186,7 +187,13 @@ class OtlpSourceIdentityRejectionTest {
         value.remove("stringValue");
         value.putObject("arrayValue").putArray("values");
         ingest(json);
-        assertRejected(1);
+        assertThat(facts.count()).isZero();
+        verifyNoInteractions(redis, legacy);
+        ledger.flush();
+        assertThat(rejectionRows.findAll()).singleElement().satisfies(row -> {
+            assertThat(row.getReason()).isEqualTo("UNREGISTERED_SYSTEM");
+            assertThat(row.getCountValue()).isEqualTo(1);
+        });
     }
 
     @Test void duplicateResourceKeysCannotChooseLastInstance() throws Exception {

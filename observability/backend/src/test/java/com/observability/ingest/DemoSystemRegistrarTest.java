@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The scope layer can only protect what the directory knows about: registering the demo system is
  * what makes grants resolvable at all (design §N.4-bis, residual L-6d, ruling 方案①).
  */
-@DataJpaTest(showSql = false, properties = {
+@DataJpaTest(showSql = false, properties = {"observability.demo.seed-systems=true",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.show-sql=false",
         "logging.level.org.hibernate.SQL=OFF"

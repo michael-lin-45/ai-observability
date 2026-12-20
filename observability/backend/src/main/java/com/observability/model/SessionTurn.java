@@ -35,7 +35,7 @@ public class SessionTurn {
     @Column(name = "session_id", nullable = false, length = 128)
     private String sessionId;
 
-    @Column(name = "system_key", length = 64)
+    @Column(name = "system_key", nullable = false, length = 64)
     private String systemKey;
 
     @Column(name = "producer", length = 64)
@@ -45,7 +45,7 @@ public class SessionTurn {
     @jakarta.persistence.PrePersist
     void applyIdentityDefaults() {
         if (systemKey == null || systemKey.isBlank()) {
-            systemKey = "mbank-demo";
+            throw new IllegalStateException("Missing session system_key");
         }
         if (producer == null || producer.isBlank()) {
             producer = "unknown";

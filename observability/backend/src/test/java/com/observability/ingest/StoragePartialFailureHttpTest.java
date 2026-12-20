@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** Real TCP/JSON/controller/parser/JPA/H2 failure; never touches the shared file database. */
 @SpringBootTest(classes = ObservabilityBackendApplication.class,
-        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"observability.demo.seed-systems=true",
         "spring.datasource.url=jdbc:h2:mem:sto-false;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
         "spring.datasource.username=sa", "spring.datasource.password=", "spring.jpa.hibernate.ddl-auto=none",
         "spring.sql.init.mode=never", "management.server.port=0", "observability.metrics.cache.enabled=false",

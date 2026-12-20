@@ -47,7 +47,7 @@ class BusinessEventIdempotencyTest {
         assertThat(repository.findAll())
                 .singleElement()
                 .extracting(BusinessEvent::getEventId)
-                .isEqualTo("event-1");
+                .isEqualTo("demo:event-1");
     }
 
     @Test
@@ -70,6 +70,8 @@ class BusinessEventIdempotencyTest {
                 mock(BusinessEventMetricProjector.class),
                 answerPresentedRepository);
         BusinessEventIngestRequest request = new BusinessEventIngestRequest();
+        request.setSystemKey("demo");
+        request.setProducer("test");
         request.setEventId("presentation-1");
         request.setEventType("mbank_answer_presented");
         request.setSessionId("session-1");
@@ -82,7 +84,7 @@ class BusinessEventIdempotencyTest {
 
         assertThat(service.ingest(request)).isTrue();
         assertThat(answerPresentedRepository.findAll()).singleElement().satisfies(row -> {
-            assertThat(row.getEventId()).isEqualTo("presentation-1");
+            assertThat(row.getEventId()).isEqualTo("demo:presentation-1");
             assertThat(row.getTurnId()).isEqualTo("turn-1");
             assertThat(row.getAnswerId()).isEqualTo("turn-1");
             assertThat(row.getUserIdHash()).hasSize(64).doesNotContain("user-1");
@@ -92,6 +94,8 @@ class BusinessEventIdempotencyTest {
 
     private static BusinessEventIngestRequest request(String eventId) {
         BusinessEventIngestRequest request = new BusinessEventIngestRequest();
+        request.setSystemKey("demo");
+        request.setProducer("test");
         request.setEventId(eventId);
         request.setEventType("mbank_page_view");
         request.setPage("chat");

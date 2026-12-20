@@ -127,10 +127,13 @@ class IdentityIngestHttpAcceptanceTest {
     }
 
     @Test void code02AndOjIdent02UnknownCodeNeverFallsBackToKnownService() throws Exception {
-        sendThree(SERVICE, "NOT-REGISTERED");
-        assertThree("UNKNOWN");
-        ledger.flush();
-        assertThat(rejected("UNREGISTERED_SYSTEM")).isEqualTo(3);
+        post("/v1/traces", trace(SERVICE, "NOT-REGISTERED"), 403);
+        post("/v1/logs", log(SERVICE, "NOT-REGISTERED"), 403);
+        post("/v1/metrics", metric(SERVICE, "NOT-REGISTERED"), 403);
+        for (String table : List.of("spans", "logs", "metric_fact")) {
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Long.class)).isZero();
+        }
+        assertThat(quarantineCount("UNREGISTERED")).isEqualTo(3);
         assertThat(rejected("UNMAPPED")).isZero();
     }
 
@@ -248,21 +251,21 @@ class IdentityIngestHttpAcceptanceTest {
     }
 
     @Test void sys05UnknownProducerCannotEnterAnyRealSystem() throws Exception {
-        assertThat(post("/api/v1/sessions/events", session("orphan-producer"), 202)
-                .path("data").path("ingest_status").asText()).isEqualTo("ACCEPTED");
-        assertThat(jdbc.queryForList("SELECT system_key FROM session_fact_events", String.class)).containsExactly("UNKNOWN");
-        assertThat(jdbc.queryForList("SELECT system_key FROM session_event_inbox", String.class)).containsExactly("UNKNOWN");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sessions WHERE system_key <> 'UNKNOWN'", Long.class)).isZero();
+        assertThat(post("/api/v1/sessions/events", session("orphan-producer"), 400)
+                .path("data").path("ingest_status").asText()).isEqualTo("REJECTED");
+        assertThat(jdbc.queryForList("SELECT system_key FROM session_fact_events", String.class)).isEmpty();
+        assertThat(jdbc.queryForList("SELECT system_key FROM session_event_inbox", String.class)).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sessions", Long.class)).isZero();
         ledger.flush();
         assertThat(rejected("UNREGISTERED_SYSTEM")).isEqualTo(1);
     }
 
     @Test void sys06UnknownServiceSeparatesIdentityFromUnmappedMetricReason() throws Exception {
         double baseline = readUnmappedCounter();
-        assertParsed(post("/v1/metrics", metric("ghost-agent", null)), 1);
-        assertThat(jdbc.queryForList("SELECT system_key FROM metric_fact", String.class)).containsExactly("UNKNOWN");
+        post("/v1/metrics", metric("ghost-agent", null), 403);
+        assertThat(jdbc.queryForList("SELECT system_key FROM metric_fact", String.class)).isEmpty();
         ledger.flush();
-        assertThat(rejected("UNREGISTERED_SYSTEM")).isEqualTo(1);
+        assertThat(quarantineCount("UNREGISTERED")).isEqualTo(1);
         assertThat(rejected("UNMAPPED")).isZero();
         assertThat(ledger.unmappedCount("UNKNOWN")).isZero();
         assertThat(readUnmappedCounter()).isEqualTo(baseline);
@@ -276,7 +279,7 @@ class IdentityIngestHttpAcceptanceTest {
         ledger.flush(); ledger.flush();
         assertThat(rejected("UNMAPPED")).isEqualTo(1);
         assertThat(readUnmappedCounter()).isEqualTo(baseline + 1);
-        assertThat(jdbc.queryForList("SELECT system_key FROM metric_fact", String.class)).containsExactly("UNKNOWN");
+        assertThat(jdbc.queryForList("SELECT system_key FROM metric_fact", String.class)).isEmpty();
     }
 
     private double readUnmappedCounter() throws Exception {

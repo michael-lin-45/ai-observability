@@ -11,12 +11,10 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Registers the demo system so the directory is never empty on a fresh database: grants and
- * default-deny both resolve against it, so an unregistered system makes every grant unreadable
- * (design §N.4-bis residual L-6d, ruling 方案①).
- */
+/** Registers the trusted Spring producer only in an explicitly seeded deployment. */
 @Component
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+        name = "observability.demo.seed-systems", havingValue = "true")
 public class DemoSystemRegistrar {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(DemoSystemRegistrar.class);

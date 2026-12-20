@@ -58,7 +58,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(classes = ObservabilityBackendApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"spring.jpa.hibernate.ddl-auto=none", "spring.sql.init.mode=never",
+        properties = {"observability.demo.seed-systems=true","spring.jpa.hibernate.ddl-auto=none", "spring.sql.init.mode=never",
                 "observability.demo.seed-business-events=false", "observability.alerts.scheduler-enabled=false",
                 "observability.metrics.cache.enabled=false", "spring.task.scheduling.enabled=false",
                 "management.server.port=0", "server.address=127.0.0.1", "spring.data.redis.port=1",

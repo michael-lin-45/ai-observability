@@ -63,7 +63,7 @@ final class AliasOldConfigFixture {
                 (Driver) Class.forName("org.h2.Driver").getDeclaredConstructor().newInstance(),
                 url, "sa", "");
         // 1) 默认种子建库（mbank-demo 含 mobile-ai-demo；另有 jiuwenclaw / credit-mall-lc）
-        new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(dataSource);
+        new ResourceDatabasePopulator(new ClassPathResource("schema.sql"), new ClassPathResource("db/seed-demo-systems.sql")).execute(dataSource);
 
         // 2) 夹具准备（仅此未发布 fixture；源库不参与）
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);

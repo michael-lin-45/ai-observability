@@ -568,6 +568,10 @@ export function resolveAlertEvent(id, params = {}) {
 // ── Settings API ──
 
 /** 获取系统设置 — GET /settings */
+export function fetchAuthorizedSystems(signal) {
+  return client.get('/settings/systems', { signal });
+}
+
 export function fetchSettings() {
   return client.get('/settings');
 }

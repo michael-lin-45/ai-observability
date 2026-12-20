@@ -112,6 +112,7 @@ class MbankAliasOldConfigJarAcceptanceTest {
         String javaBin = Path.of(System.getProperty("java.home"), "bin",
                 System.getProperty("os.name", "").toLowerCase().contains("win") ? "java.exe" : "java").toString();
         ProcessBuilder pb = new ProcessBuilder(javaBin, "-Dfile.encoding=UTF-8", "-jar", jar.toString(),
+                "--observability.demo.seed-systems=true",
                 "--server.port=" + port,
                 "--management.server.port=" + (port + 2),
                 "--spring.datasource.url=" + fixture.url(),

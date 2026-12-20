@@ -103,7 +103,7 @@ class MetricQueryAdapterContractTest {
                 Map.of("model", "bank-model-v1"),
                 "otlp",
                 MetricDataStatus.FRESH,
-                POINT_TIME);
+                POINT_TIME).withSystemKey("mbank-demo");
 
         sql.ingest(observation);
         sql.ingest(observation);
@@ -538,7 +538,7 @@ class MetricQueryAdapterContractTest {
                 List.of(), List.of(),
                 Map.of("gen_ai.token.type", "input", "model", "bank-model-v1"),
                 MetricInstrument.COUNTER, MetricAggregationTemporality.CUMULATIVE,
-                "otlp", MetricDataStatus.FRESH, time);
+                "otlp", MetricDataStatus.FRESH, time).withSystemKey("mbank-demo");
     }
 
     private MetricObservation histogramObservation(
@@ -549,7 +549,7 @@ class MetricQueryAdapterContractTest {
                 buckets, List.of(100.0, 500.0),
                 Map.of("model", "bank-model-v1"),
                 MetricInstrument.TIMER, MetricAggregationTemporality.CUMULATIVE,
-                "otlp", MetricDataStatus.FRESH, time);
+                "otlp", MetricDataStatus.FRESH, time).withSystemKey("mbank-demo");
     }
 
     private MetricObservation ragHitObservation(Instant time, double count, double sum) {
@@ -559,7 +559,7 @@ class MetricQueryAdapterContractTest {
                 null, null, null, List.of(), List.of(),
                 Map.of("collection", "demo-product-catalog-v1"),
                 MetricInstrument.DISTRIBUTION_SUMMARY, MetricAggregationTemporality.DELTA,
-                "otlp", MetricDataStatus.FRESH, time);
+                "otlp", MetricDataStatus.FRESH, time).withSystemKey("mbank-demo");
     }
 
     private static void assertEquivalent(MetricQueryResult sql, MetricQueryResult prometheus) {

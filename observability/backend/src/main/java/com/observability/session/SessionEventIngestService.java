@@ -305,6 +305,10 @@ public class SessionEventIngestService {
 
         SystemResolution resolution = registeredOwnerSystem == null ? resolveSystem(request.producer()) : null;
         String systemKey = resolution == null ? registeredOwnerSystem : resolution.systemKey();
+        if (resolution != null && !resolution.matched()) {
+            recordUnregistered(request.producer(), resolution);
+            return SessionEventIngestResult.invalid(request.eventId(), "REGISTERED_OWNER_REQUIRED");
+        }
         var machineAuthentication = SecurityContextHolder.getContext().getAuthentication();
         if (machineAuthentication != null && machineAuthentication.getPrincipal() instanceof IngestServicePrincipal machine
                 && !machine.allowsSystem(systemKey)) {
@@ -680,7 +684,7 @@ public class SessionEventIngestService {
     }
 
     private SystemResolution resolveSystem(String producer) {
-        return systemResolver == null ? SystemResolution.matched(DemoSystemRegistrar.DEMO_SYSTEM_KEY)
+        return systemResolver == null ? SystemResolution.unregistered()
                 : systemResolver.resolveProducer(producer);
     }
 

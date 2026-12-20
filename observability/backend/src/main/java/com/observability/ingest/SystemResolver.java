@@ -61,7 +61,13 @@ public class SystemResolver {
     }
 
     public SystemResolution resolveResource(String serviceName, Map<String, String> resourceAttributes) {
-        String explicit = resourceAttributes == null ? null : resourceAttributes.get("system_key");
+        String legacy = resourceAttributes == null ? null : resourceAttributes.get("system_key");
+        String standard = resourceAttributes == null ? null : resourceAttributes.get("obs.system.key");
+        if (standard != null && legacy != null && !standard.equals(legacy)) {
+            return new SystemResolution(SystemResolution.UNKNOWN, SystemResolution.CONFLICTING_IDENTITY);
+        }
+        String explicit = standard == null ? legacy : standard;
+        if (explicit != null && explicit.isBlank()) return SystemResolution.unregistered();
         String producer = resourceAttributes == null ? null : resourceAttributes.get("producer.id");
         String code = resourceAttributes == null ? null : resourceAttributes.get("system_code");
         boolean hasExplicit = explicit != null && !explicit.isBlank();
@@ -70,6 +76,7 @@ public class SystemResolver {
             var mapped = hasProducer ? resolveProducer(producer) : SystemResolution.unregistered();
             var codeSystem = code == null || code.isBlank() ? java.util.Optional.<String>empty() : directory.systemKeyForUpstreamCode(code.trim());
             if (hasExplicit) {
+                if (hasProducer && !mapped.matched()) return SystemResolution.unregistered();
                 if (!TelemetrySystemDiscovery.identifier(explicit) || SystemResolution.UNKNOWN.equalsIgnoreCase(explicit)) return SystemResolution.unregistered();
                 if ((mapped.matched() && !explicit.equals(mapped.systemKey())) || codeSystem.filter(key -> !explicit.equals(key)).isPresent()) {
                     return new SystemResolution(SystemResolution.UNKNOWN, SystemResolution.CONFLICTING_IDENTITY);

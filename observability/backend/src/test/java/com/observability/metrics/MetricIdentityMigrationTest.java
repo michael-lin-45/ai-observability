@@ -114,6 +114,6 @@ class MetricIdentityMigrationTest {
                 value, null, null, null, null, null,
                 List.of(), List.of(), tags,
                 MetricInstrument.GAUGE, MetricAggregationTemporality.DELTA,
-                source, MetricDataStatus.FRESH, observedAt);
+                source, MetricDataStatus.FRESH, observedAt).withSystemKey("mbank-demo");
     }
 }

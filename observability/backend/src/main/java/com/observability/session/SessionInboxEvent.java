@@ -34,7 +34,7 @@ public class SessionInboxEvent {
     private String producer;
 
     @Column(name = "system_key", nullable = false, length = 64)
-    private String systemKey = "mbank-demo";
+    private String systemKey;
 
     @Column(name = "event_id", nullable = false, length = 64)
     private String eventId;

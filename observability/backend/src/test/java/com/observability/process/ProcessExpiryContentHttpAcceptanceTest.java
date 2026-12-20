@@ -61,7 +61,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 夹具摘要文本由本用例自带，不代表真实供应商摘要，也不构成真实正控。
  */
 @SpringBootTest(classes = ObservabilityBackendApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"spring.jpa.hibernate.ddl-auto=none", "spring.sql.init.mode=never",
+        properties = {"observability.demo.seed-systems=true","spring.jpa.hibernate.ddl-auto=none", "spring.sql.init.mode=never",
                 "observability.demo.seed-business-events=false", "observability.alerts.scheduler-enabled=false",
                 "observability.metrics.cache.enabled=false", "spring.task.scheduling.enabled=false",
                 "management.server.port=0", "server.address=127.0.0.1", "spring.data.redis.port=1",
@@ -356,6 +356,11 @@ class ProcessExpiryContentHttpAcceptanceTest {
         var response = client.send(HttpRequest.newBuilder(uri("/v1/traces"))
                 .header("Authorization", "Bearer " + INGEST).header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(wire.toString())).build(), HttpResponse.BodyHandlers.discarding());
+        if ("".equals(producer)) {
+            assertThat(response.statusCode()).isEqualTo(403);
+            assertThat(jdbc.queryForObject("select count(*) from spans where trace_id=?", Long.class, trace)).isZero();
+            return trace;
+        }
         assertThat(response.statusCode()).isEqualTo(200);
         JsonNode detail = authenticatedDetail(trace, MULTI_SYSTEM);
         JsonNode records = detail.path("processEvidence").path("records");

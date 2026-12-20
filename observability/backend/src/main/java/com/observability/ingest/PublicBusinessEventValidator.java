@@ -24,7 +24,7 @@ public final class PublicBusinessEventValidator {
     }
 
     public static boolean isKnownEventType(String eventType) {
-        return eventType != null && EVENT_TYPES.contains(eventType);
+        return eventType != null && EVENT_TYPES.contains(BusinessEventNames.canonical(eventType));
     }
 
     public static String validate(BusinessEventIngestRequest req) {

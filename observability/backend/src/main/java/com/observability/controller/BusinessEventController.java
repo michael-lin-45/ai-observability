@@ -80,6 +80,9 @@ public class BusinessEventController {
     /** Placeholder identities that must never become a real visitor row. */
     private static final Set<String> PLACEHOLDER_USERS = Set.of("unknown", "未采集");
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.observability.metrics.MetricRejectionLedger rejectionLedger;
+
     private final BusinessEventService businessEventService;
     private final BusinessEventQueryService queryService;
     @org.springframework.beans.factory.annotation.Autowired private com.observability.security.SystemScopeService systemScopeService;
@@ -102,6 +105,7 @@ public class BusinessEventController {
         if (scoped) {
             String scopeError = trustedScopeError(req);
             if (scopeError != null) {
+                rejectIdentity();
                 return ApiResponse.error(40002, scopeError);
             }
             String settledError = settledTurnError(req);
@@ -109,7 +113,7 @@ public class BusinessEventController {
                 return ApiResponse.error(40002, settledError);
             }
         }
-        if (!EVENT_TYPES.contains(eventType) && !EXTENDED_EVENT_TYPES.contains(eventType)) {
+        if (eventType == null || !EVENT_TYPES.contains(eventType) && !EXTENDED_EVENT_TYPES.contains(eventType)) {
             return ApiResponse.error(40001, "invalid event_type");
         }
         if (CARD_CLICK.equals(eventType)
@@ -208,12 +212,11 @@ public class BusinessEventController {
                     "mbank_business_flow_completed requires SUCCESS or ACCEPTED result");
         }
         try {
-            boolean inserted;
             if (!scoped) {
-                inserted = businessEventService.ingest(req);
-            } else {
-                inserted = dispatchTrusted(req);
+                rejectIdentity();
+                return ApiResponse.error(40002, "trusted ingest requires system_key and producer");
             }
+            boolean inserted = dispatchTrusted(req);
             return ApiResponse.ok(null, inserted ? "ok" : "duplicate");
         } catch (BusinessEventService.UnattributedDemoTurn e) {
             return ApiResponse.error(40002, "event does not match an admitted demo visit or turn");
@@ -251,14 +254,24 @@ public class BusinessEventController {
      * Directory-backed identity check for a trusted write. The producer must be registered to
      * exactly the system it claims, so both bank stacks pass and a forged system never does.
      */
+    private void rejectIdentity() {
+        if (rejectionLedger != null) rejectionLedger.record("UNKNOWN", "business-events", "UNREGISTERED_SYSTEM", null);
+    }
+
     private String trustedScopeError(BusinessEventIngestRequest req) {
         String system = req.getSystemKey();
         String producer = req.getProducer();
         if (isBlank(system) || isBlank(producer)) {
             return "trusted ingest requires system_key and producer";
         }
-        if (!boundedId(system, 64) || !boundedId(producer, 64)) {
+        if (!com.observability.ingest.SystemIdentifiers.system(system)
+                || !com.observability.ingest.SystemIdentifiers.producer(producer)) {
             return "invalid trusted system or producer identity";
+        }
+        var authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null && authentication.getPrincipal() instanceof com.observability.security.IngestServicePrincipal principal
+                && !principal.allowsSystem(system)) {
+            return "INGEST_SYSTEM_DENIED";
         }
         if (systemDirectory == null
                 || systemDirectory.systemKeyForProducer(producer).filter(system::equals).isEmpty()) {

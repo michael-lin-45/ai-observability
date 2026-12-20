@@ -98,7 +98,6 @@ public class OtlpParserService {
     private final MetricRejectionLedger rejectionLedger;
     private final IngestMaskingPolicy maskingPolicy;
     private final boolean partialFailureTolerant;
-    private final boolean preserveLegacySystem;
 
     /** 过程校验与首写元数据；测试/裁剪上下文未装配时保持旧行为。 */
     @Autowired(required = false)
@@ -136,7 +135,7 @@ public class OtlpParserService {
         this(redisMetricsService, metricsAggRepository, spanRepository, logRepository, objectMapper,
                 metricIngestPort, metricCatalog, metricCompatibilityGuard, legacyDualWrite,
                 null, null, new SemanticMappingRepository(metricCatalog),
-                MetricRejectionLedger.memoryOnly(), new IngestMaskingPolicy(), false, true);
+                MetricRejectionLedger.memoryOnly(), new IngestMaskingPolicy(), false);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -155,28 +154,6 @@ public class OtlpParserService {
                              MetricRejectionLedger rejectionLedger,
                              IngestMaskingPolicy maskingPolicy,
                              @Value("${observability.ingest.partial-failure-tolerant:false}") boolean partialFailureTolerant) {
-        this(redisMetricsService, metricsAggRepository, spanRepository, logRepository, objectMapper,
-                metricIngestPort, metricCatalog, metricCompatibilityGuard, legacyDualWrite,
-                systemResolver, systemDirectory, mappingRepository, rejectionLedger, maskingPolicy,
-                partialFailureTolerant, false);
-    }
-
-    private OtlpParserService(RedisMetricsService redisMetricsService,
-                              MetricsAggRepository metricsAggRepository,
-                              SpanRepository spanRepository,
-                              LogRepository logRepository,
-                              ObjectMapper objectMapper,
-                              MetricIngestPort metricIngestPort,
-                              BackendMetricCatalog metricCatalog,
-                              MetricCompatibilityGuard metricCompatibilityGuard,
-                              boolean legacyDualWrite,
-                              SystemResolver systemResolver,
-                              SystemDirectory systemDirectory,
-                              SemanticMappingRepository mappingRepository,
-                              MetricRejectionLedger rejectionLedger,
-                              IngestMaskingPolicy maskingPolicy,
-                              boolean partialFailureTolerant,
-                              boolean preserveLegacySystem) {
         this.redisMetricsService = redisMetricsService;
         this.metricsAggRepository = metricsAggRepository;
         this.spanRepository = spanRepository;
@@ -193,7 +170,6 @@ public class OtlpParserService {
         this.rejectionLedger = rejectionLedger;
         this.maskingPolicy = maskingPolicy;
         this.partialFailureTolerant = partialFailureTolerant;
-        this.preserveLegacySystem = preserveLegacySystem;
     }
 
     // ==================== Metrics 解析 ====================
@@ -216,7 +192,8 @@ public class OtlpParserService {
         public int accepted() { return traversed - protocolRejected; }
     }
 
-    private record AuthoritativeMetricOutcome(Set<Object> skipLegacy, int protocolRejected) { }
+    private record AuthoritativeMetricOutcome(Set<Object> skipLegacy, int protocolRejected,
+            Map<OtlpMetricPayload.ResourceMetric, String> owners) { }
 
     public MetricParseOutcome parseMetricsOutcome(OtlpMetricPayload payload) {
         if (payload == null || payload.getResourceMetrics() == null) {
@@ -247,7 +224,7 @@ public class OtlpParserService {
             log.info("[OtlpParser] Skipped duplicate legacy metric batch, service={}", serviceName);
             return outcome;
         }
-        applyLegacyMetricSideEffects(payload, now, authoritative.skipLegacy());
+        applyLegacyMetricSideEffects(payload, now, authoritative.skipLegacy(), authoritative.owners());
 
         log.info("[OtlpParser] Parsed {} metric dataPoints, service={}", parsed, serviceName);
         return outcome;
@@ -255,13 +232,18 @@ public class OtlpParserService {
 
     private AuthoritativeMetricOutcome ingestAuthoritativeMetrics(OtlpMetricPayload payload, Instant now) {
         Set<Object> rejected = Collections.newSetFromMap(new IdentityHashMap<>());
+        // Resolve once per resource. Legacy projection must neither re-count a rejection
+        // nor switch owners if the directory changes between the two writes.
+        Map<OtlpMetricPayload.ResourceMetric, String> owners = new IdentityHashMap<>();
         int protocolRejected = 0;
         for (var resourceMetric : payload.getResourceMetrics()) {
             if (resourceMetric.getScopeMetrics() == null) continue;
             SystemResolution resolution = resolutionFor(
                     resourceMetric.getResource() == null ? null : resourceMetric.getResource().getServiceName(),
                     resourceMetric.getResource() == null ? Map.of() : resourceMetric.getResource().attributeMap());
+            if (!resolution.matched()) continue;
             String systemKey = resolution.systemKey();
+            owners.put(resourceMetric, systemKey);
             for (var scopeMetric : resourceMetric.getScopeMetrics()) {
                 if (scopeMetric.getMetrics() == null) continue;
                 for (var metric : scopeMetric.getMetrics()) {
@@ -360,13 +342,16 @@ public class OtlpParserService {
                 }
             }
         }
-        return new AuthoritativeMetricOutcome(rejected, protocolRejected);
+        return new AuthoritativeMetricOutcome(rejected, protocolRejected, owners);
     }
 
     private void applyLegacyMetricSideEffects(
-            OtlpMetricPayload payload, Instant now, Set<Object> rejectedGovernedPoints) {
+            OtlpMetricPayload payload, Instant now, Set<Object> rejectedGovernedPoints,
+            Map<OtlpMetricPayload.ResourceMetric, String> owners) {
         for (var resourceMetric : payload.getResourceMetrics()) {
             if (resourceMetric.getScopeMetrics() == null) continue;
+            String systemKey = owners.get(resourceMetric);
+            if (systemKey == null) continue;
             for (var scopeMetric : resourceMetric.getScopeMetrics()) {
                 if (scopeMetric.getMetrics() == null) continue;
                 for (var metric : scopeMetric.getMetrics()) {
@@ -393,7 +378,7 @@ public class OtlpParserService {
                                         || metricName.contains("time_to_first_chunk") || metricName.contains("ttft")) {
                                     redisMetricsService.setTTFTPercentiles(p50, p95, p99);
                                 }
-                                saveMetric(metricName, dpTags, valueMs, "1m", now);
+                                saveMetric(systemKey, metricName, dpTags, valueMs, "1m", now);
                             } catch (Exception e) {
                                 log.warn("[OtlpParser] Failed legacy histogram projection for metric={}, errorType={}",
                                         metricName, e.getClass().getSimpleName());
@@ -430,7 +415,7 @@ public class OtlpParserService {
                                                 "5m", tokenType, (long) value, metricName);
                                     }
                                 }
-                                saveMetric(metricName, dpTags, value, "1m", now);
+                                saveMetric(systemKey, metricName, dpTags, value, "1m", now);
                             } catch (Exception e) {
                                 log.warn("[OtlpParser] Failed legacy sum projection for metric={}, errorType={}",
                                         metricName, e.getClass().getSimpleName());
@@ -446,7 +431,7 @@ public class OtlpParserService {
                                 if (metricName.contains("session") && metricName.contains("active")) {
                                     redisMetricsService.setActiveSessions((long) value);
                                 }
-                                saveMetric(metricName, dpTags, value, "1m", now);
+                                saveMetric(systemKey, metricName, dpTags, value, "1m", now);
                             } catch (Exception e) {
                                 log.warn("[OtlpParser] Failed legacy gauge projection for metric={}, errorType={}",
                                         metricName, e.getClass().getSimpleName());
@@ -702,6 +687,7 @@ public class OtlpParserService {
             Map<String, String> resourceAttributes = resourceSpan.getResource() == null
                     ? Map.of() : resourceSpan.getResource().attributeMap();
             SystemResolution resolution = resolutionFor(serviceName, resourceAttributes);
+            if (!resolution.matched()) continue;
             String processProducer = processEventValidator != null
                     && (traceProcessProperties == null || traceProcessProperties.isEnabled())
                     ? processProducer(resourceSpan.getResource(), resolution.systemKey()) : null;
@@ -997,10 +983,18 @@ public class OtlpParserService {
 
                 for (var record : scopeLog.getLogRecords()) {
                     try {
-                        Map<String, String> identityAttributes = new LinkedHashMap<>(resourceAttributes);
-                        attributeMap(record.getAttributes()).forEach(identityAttributes::putIfAbsent);
-                        SystemResolution resolution = resolutionFor(
-                                resourceLog.getServiceName(), identityAttributes);
+                        // Never accept a record-level producer or tenant as a replacement for the resource.
+                        Map<String, String> identity = new LinkedHashMap<>(resourceAttributes);
+                        String code = attributeMap(record.getAttributes()).get("system_code");
+                        if (code != null) identity.putIfAbsent("system_code", code);
+                        SystemResolution resolution = resolutionFor(resourceLog.getServiceName(), identity);
+                        if (!resolution.matched()) continue;
+                        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+                        if (auth != null && auth.getPrincipal() instanceof com.observability.security.IngestServicePrincipal token
+                                && !token.allowsSystem(resolution.systemKey())) {
+                            rejectionLedger.record(SystemResolution.UNKNOWN, "logs", "INGEST_SYSTEM_DENIED", null);
+                            continue;
+                        }
                         var inputExecution=com.observability.ingest.BankInputExecutionIdentity.typedGroup(record.getAttributes());
                         if(inputExecution!=null) {
                             if(record.getAttributes().size()>256)throw com.observability.ingest.BankInputExecutionIdentity.error("OTLP_ATTRIBUTE_LIMIT");
@@ -1530,9 +1524,10 @@ public class OtlpParserService {
         return value.deepCopy();
     }
 
-    private void saveMetric(String name, String tags, double value, String window, Instant ts) {
+    private void saveMetric(String systemKey, String name, String tags, double value, String window, Instant ts) {
         try {
             MetricsAgg agg = new MetricsAgg(name, tags, value, window, ts);
+            agg.setSystemKey(systemKey);
             metricsAggRepository.save(agg);
         } catch (Exception e) {
             log.warn("[OtlpParser] Failed to save legacy metric {}, errorType={}",
@@ -2027,10 +2022,8 @@ public class OtlpParserService {
     }
 
     private SystemResolution resolutionFor(String serviceName, Map<String, String> resourceAttributes) {
-        if (preserveLegacySystem || systemResolver == null) {
-            return SystemResolution.matched("mbank-demo");
-        }
-        SystemResolution resolution = systemResolver.resolveResource(serviceName, resourceAttributes);
+        SystemResolution resolution = systemResolver == null
+                ? SystemResolution.unregistered() : systemResolver.resolveResource(serviceName, resourceAttributes);
         if (!resolution.matched()) {
             rejectionLedger.record(resolution.systemKey(),
                     serviceName == null ? "" : serviceName,

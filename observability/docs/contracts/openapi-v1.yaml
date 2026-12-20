@@ -1,0 +1,1231 @@
+openapi: 3.1.0
+info:
+  title: Observability v1 integration surface
+  version: 1.0.0
+  description: Use the deployment origin. Console writes require the CSRF header returned by /api/v1/auth/csrf.
+    Machine endpoints accept Bearer tokens only. Read the response code in the JSON envelope even
+    on HTTP 200.
+security:
+- session: []
+paths:
+  /api/v1/auth/csrf:
+    get:
+      summary: Get token and headerName using the same cookie jar
+      security: []
+      parameters: []
+      responses:
+        '200':
+          description: Accepted or returned. Inspect application status and data availability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission or scope denied
+        default:
+          description: Invalid request, conflict or service error
+  /api/v1/auth/login:
+    post:
+      summary: Sign in with the CSRF header and persist the rotated session cookie
+      security: []
+      parameters: []
+      responses:
+        '200':
+          description: Accepted or returned. Inspect application status and data availability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission or scope denied
+        default:
+          description: Invalid request, conflict or service error
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required:
+              - username
+              - password
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+  /api/v1/auth/change-password:
+    post:
+      summary: Change initial password and sign in again
+      parameters: []
+      responses:
+        '200':
+          description: Accepted or returned. Inspect application status and data availability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission or scope denied
+        default:
+          description: Invalid request, conflict or service error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - oldPassword
+              - newPassword
+              properties:
+                oldPassword:
+                  type: string
+                newPassword:
+                  type: string
+  /api/v1/auth/me:
+    get:
+      summary: Current roles and readableSystemKeys
+      parameters: []
+      responses:
+        '200':
+          description: Accepted or returned. Inspect application status and data availability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission or scope denied
+        default:
+          description: Invalid request, conflict or service error
+  /api/v1/settings/systems:
+    get:
+      summary: Systems visible to the settings reader
+      parameters: []
+      responses:
+        '200':
+          description: Accepted or returned. Inspect application status and data availability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission or scope denied
+        default:
+          description: Invalid request, conflict or service error
+  /api/v1/sessions:
+    get:
+      summary: Authorized sessions
+      parameters:
+      - name: systemKey
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Accepted or returned. Inspect application status and data availability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission or scope denied
+        default:
+          description: Invalid request, conflict or service error
+  /api/v1/traces:
+    get:
+      summary: Authorized traces
+      parameters:
+      - name: systemKey
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: traceId
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Accepted or returned. Inspect application status and data availability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission or scope denied
+        default:
+          description: Invalid request, conflict or service error
+    post:
+      summary: Export OTLP traces
+      security:
+      - ingest: []
+      parameters: []
+      responses:
+        '200':
+          description: Accepted or returned. Inspect application status and data availability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+            application/x-protobuf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission or scope denied
+        default:
+          description: Invalid request, conflict or service error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - resourceSpans
+              properties:
+                resourceSpans:
+                  type: array
+                  items:
+                    type: object
+          application/x-protobuf:
+            schema:
+              type: string
+              format: binary
+  /api/v1/alerts/events:
+    get:
+      summary: Scoped alerts
+      parameters:
+      - name: systemKey
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Accepted or returned. Inspect application status and data availability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission or scope denied
+        default:
+          description: Invalid request, conflict or service error
+  /api/v1/metrics/catalog:
+    get:
+      summary: Use includeLow and envelope to verify contentSha256
+      parameters:
+      - name: includeLow
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: envelope
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Accepted or returned. Inspect application status and data availability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission or scope denied
+        default:
+          description: Invalid request, conflict or service error
+  /api/v1/metrics/query:
+    get:
+      summary: Query metric facts and availability
+      parameters:
+      - name: systemKey
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: metricId
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: step
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Accepted or returned. Inspect application status and data availability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission or scope denied
+        default:
+          description: Invalid request, conflict or service error
+  /api/v1/admin/system-scope:
+    get:
+      summary: Read explicit grants
+      parameters:
+      - name: userId
+        in: query
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Accepted or returned. Inspect application status and data availability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission or scope denied
+        default:
+          description: Invalid request, conflict or service error
+    post:
+      summary: Grant one registered system to a user
+      parameters: []
+      responses:
+        '200':
+          description: Accepted or returned. Inspect application status and data availability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission or scope denied
+        default:
+          description: Invalid request, conflict or service error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - userId
+              - systemKey
+              properties:
+                userId:
+                  type: integer
+                systemKey:
+                  type: string
+    delete:
+      summary: Revoke one grant
+      parameters:
+      - name: userId
+        in: query
+        required: true
+        schema:
+          type: integer
+      - name: systemKey
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Accepted or returned. Inspect application status and data availability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission or scope denied
+        default:
+          description: Invalid request, conflict or service error
+  /v1/traces:
+    post:
+      summary: Export OTLP traces
+      security:
+      - ingest: []
+      parameters: []
+      responses:
+        '200':
+          description: Accepted or returned. Inspect application status and data availability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+            application/x-protobuf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission or scope denied
+        default:
+          description: Invalid request, conflict or service error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - resourceSpans
+              properties:
+                resourceSpans:
+                  type: array
+                  items:
+                    type: object
+          application/x-protobuf:
+            schema:
+              type: string
+              format: binary
+  /v1/logs:
+    post:
+      summary: Export OTLP logs
+      security:
+      - ingest: []
+      parameters: []
+      responses:
+        '200':
+          description: Accepted or returned. Inspect application status and data availability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+            application/x-protobuf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission or scope denied
+        default:
+          description: Invalid request, conflict or service error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - resourceLogs
+              properties:
+                resourceLogs:
+                  type: array
+                  items:
+                    type: object
+          application/x-protobuf:
+            schema:
+              type: string
+              format: binary
+  /api/v1/logs:
+    post:
+      summary: Export OTLP logs
+      security:
+      - ingest: []
+      parameters: []
+      responses:
+        '200':
+          description: Accepted or returned. Inspect application status and data availability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+            application/x-protobuf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission or scope denied
+        default:
+          description: Invalid request, conflict or service error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - resourceLogs
+              properties:
+                resourceLogs:
+                  type: array
+                  items:
+                    type: object
+          application/x-protobuf:
+            schema:
+              type: string
+              format: binary
+  /v1/metrics:
+    post:
+      summary: Export OTLP metrics
+      security:
+      - ingest: []
+      parameters: []
+      responses:
+        '200':
+          description: Accepted or returned. Inspect application status and data availability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+            application/x-protobuf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission or scope denied
+        default:
+          description: Invalid request, conflict or service error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - resourceMetrics
+              properties:
+                resourceMetrics:
+                  type: array
+                  items:
+                    type: object
+          application/x-protobuf:
+            schema:
+              type: string
+              format: binary
+  /api/v1/metrics:
+    post:
+      summary: Export OTLP metrics
+      security:
+      - ingest: []
+      parameters: []
+      responses:
+        '200':
+          description: Accepted or returned. Inspect application status and data availability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+            application/x-protobuf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission or scope denied
+        default:
+          description: Invalid request, conflict or service error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - resourceMetrics
+              properties:
+                resourceMetrics:
+                  type: array
+                  items:
+                    type: object
+          application/x-protobuf:
+            schema:
+              type: string
+              format: binary
+  /api/v1/business-events:
+    post:
+      summary: Trusted business event with registered owner
+      security:
+      - ingest: []
+      parameters: []
+      responses:
+        '200':
+          description: Accepted or returned. Inspect application status and data availability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission or scope denied
+        default:
+          description: Invalid request, conflict or service error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BusinessEvent'
+  /api/v1/sessions/events:
+    post:
+      summary: Submit one session event
+      security:
+      - ingest: []
+      parameters: []
+      responses:
+        '200':
+          description: Duplicate receipt
+        '202':
+          description: Event accepted
+        '401':
+          description: Authentication required
+        '403':
+          description: Permission or scope denied
+        '409':
+          description: Conflicting identity or sequence
+        '422':
+          description: Quarantined event
+        default:
+          description: Invalid request, conflict or service error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionEvent'
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: OBSSESSION
+    ingest:
+      type: http
+      scheme: bearer
+  schemas:
+    Envelope:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data: {}
+    SessionEvent:
+      type: object
+      additionalProperties: false
+      required:
+      - schema_version
+      - event_id
+      - event_type
+      - occurred_at
+      - producer
+      - session_id
+      - sequence
+      properties:
+        schema_version:
+          enum:
+          - '1.0'
+          - '1.1'
+        event_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+        event_type:
+          enum:
+          - SESSION_STARTED
+          - TURN_STARTED
+          - GRAPH_RUN_STARTED
+          - GRAPH_RUN_WAITING_USER
+          - GRAPH_RUN_COMPLETED
+          - GRAPH_RUN_FAILED
+          - TURN_COMPLETED
+          - TURN_FAILED
+          - USER_FEEDBACK_RECORDED
+          - SESSION_COMPLETED
+          - SESSION_CANCELLED
+          - CONTEXT_COMMITTED
+          - CONTEXT_COMPACTED
+          - TRAJECTORY_RECORDED
+          - TURN_WAITING_USER
+        occurred_at:
+          type: string
+          format: date-time
+        producer:
+          type: string
+          minLength: 1
+          maxLength: 64
+        session_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+        turn_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+        sequence:
+          type: integer
+          minimum: 1
+        trace_id:
+          type:
+          - string
+          - 'null'
+          pattern: ^[a-fA-F0-9]{32}$
+        graph_run_id:
+          type: string
+          minLength: 1
+        graph_id:
+          type: string
+          minLength: 1
+        status:
+          type: string
+          minLength: 1
+        safe_projection:
+          type: object
+        payload_ref:
+          type:
+          - string
+          - 'null'
+        resume_of_graph_run_id:
+          type:
+          - string
+          - 'null'
+      allOf:
+      - if:
+          properties:
+            schema_version:
+              const: '1.1'
+        then:
+          properties:
+            event_type:
+              enum:
+              - TURN_COMPLETED
+              - TURN_FAILED
+              - TURN_WAITING_USER
+        else:
+          properties:
+            event_type:
+              enum:
+              - SESSION_STARTED
+              - TURN_STARTED
+              - GRAPH_RUN_STARTED
+              - GRAPH_RUN_WAITING_USER
+              - GRAPH_RUN_COMPLETED
+              - GRAPH_RUN_FAILED
+              - TURN_COMPLETED
+              - TURN_FAILED
+              - USER_FEEDBACK_RECORDED
+              - SESSION_COMPLETED
+              - SESSION_CANCELLED
+              - CONTEXT_COMMITTED
+              - CONTEXT_COMPACTED
+              - TRAJECTORY_RECORDED
+      - if:
+          properties:
+            event_type:
+              pattern: ^(?!SESSION_)
+        then:
+          required:
+          - turn_id
+      - if:
+          properties:
+            event_type:
+              pattern: ^GRAPH_RUN_
+        then:
+          required:
+          - graph_run_id
+      examples:
+      - schema_version: '1.0'
+        event_id: receipt-001
+        event_type: TURN_COMPLETED
+        occurred_at: '2026-12-19T03:00:00Z'
+        producer: support-runtime
+        session_id: case-1
+        turn_id: t1
+        sequence: 1
+        trace_id: 0123456789abcdef0123456789abcdef
+        graph_run_id: run1
+        graph_id: support
+        status: COMPLETED
+        safe_projection:
+          input_summary: Request
+          output_summary: Done
+    BusinessEvent:
+      type: object
+      required:
+      - system_key
+      - producer
+      - event_type
+      properties:
+        system_key:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$
+        producer:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$
+        event_id:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{1,128}$
+        event_type:
+          enum:
+          - mbank_card_click
+          - mbank_human_click
+          - mbank_page_view
+          - mbank_session_start
+          - mbank_online_heartbeat
+          - mbank_question_submit
+          - mbank_turn_client_timing
+          - mbank_answer_presented
+          - mbank_suggestion_impression
+          - mbank_suggestion_click
+          - mbank_turn_outcome
+          - mbank_result_card_impression
+          - mbank_result_card_click
+          - mbank_business_flow_started
+          - mbank_business_flow_completed
+          - mbank_session_complete
+          - mbank_session_interrupted
+          - app_card_click
+          - app_human_click
+          - app_page_view
+          - app_session_start
+          - app_online_heartbeat
+          - app_question_submit
+          - app_turn_client_timing
+          - app_answer_presented
+          - app_suggestion_impression
+          - app_suggestion_click
+          - app_turn_outcome
+          - app_result_card_impression
+          - app_result_card_click
+          - app_business_flow_started
+          - app_business_flow_completed
+          - app_session_complete
+          - app_session_interrupted
+        session_id:
+          type: string
+          minLength: 1
+        turn_id:
+          type: string
+          minLength: 1
+        answer_id:
+          type: string
+          minLength: 1
+        answer_status:
+          type: string
+          minLength: 1
+        suggestion_id:
+          type: string
+          minLength: 1
+        exposure_id:
+          type: string
+          minLength: 1
+        search_id:
+          type: string
+          minLength: 1
+        user_id:
+          type: string
+          minLength: 1
+        card_id:
+          type: string
+          minLength: 1
+        flow_id:
+          type: string
+          minLength: 1
+        card_type:
+          type: string
+          minLength: 1
+        business_type:
+          type: string
+          minLength: 1
+        action_type:
+          type: string
+          minLength: 1
+        result:
+          type: string
+          minLength: 1
+        outcome_reason:
+          type: string
+          minLength: 1
+        source:
+          type: string
+          minLength: 1
+        position:
+          type: integer
+          minimum: 0
+        page:
+          enum:
+          - home
+          - account
+          - wealth
+          - transfer
+          - chat
+        admitted_at:
+          type: string
+          format: date-time
+        technical_outcome:
+          enum:
+          - SUCCESS
+          - FAILURE
+          - CANCELLED
+        inference_status:
+          enum:
+          - NOT_ENTERED
+          - ENTERED
+          - CONTEXT_LIMIT_FAILURE
+        duration_ms:
+          type: integer
+          minimum: 0
+          maximum: 3600000
+      dependentRequired:
+        admitted_at:
+        - inference_status
+        - technical_outcome
+        inference_status:
+        - admitted_at
+        - technical_outcome
+        technical_outcome:
+        - admitted_at
+        - inference_status
+      allOf:
+      - if:
+          properties:
+            event_type:
+              enum:
+              - mbank_page_view
+              - app_page_view
+        then:
+          required:
+          - page
+      - if:
+          properties:
+            event_type:
+              enum:
+              - mbank_card_click
+              - app_card_click
+        then:
+          required:
+          - card_type
+      - if:
+          properties:
+            event_type:
+              enum:
+              - mbank_human_click
+              - app_human_click
+        then:
+          required:
+          - source
+      - if:
+          properties:
+            event_type:
+              enum:
+              - mbank_session_start
+              - app_session_start
+        then:
+          required:
+          - session_id
+      - if:
+          properties:
+            event_type:
+              enum:
+              - mbank_session_complete
+              - app_session_complete
+        then:
+          required:
+          - session_id
+      - if:
+          properties:
+            event_type:
+              enum:
+              - mbank_online_heartbeat
+              - app_online_heartbeat
+        then:
+          required:
+          - session_id
+      - if:
+          properties:
+            event_type:
+              enum:
+              - mbank_question_submit
+              - app_question_submit
+        then:
+          required:
+          - session_id
+      - if:
+          properties:
+            event_type:
+              enum:
+              - mbank_turn_outcome
+              - app_turn_outcome
+        then:
+          required:
+          - event_id
+          - session_id
+          - turn_id
+          - result
+      - if:
+          properties:
+            event_type:
+              enum:
+              - mbank_answer_presented
+              - app_answer_presented
+        then:
+          required:
+          - event_id
+          - session_id
+          - turn_id
+          - answer_id
+          - answer_status
+      - if:
+          properties:
+            event_type:
+              enum:
+              - mbank_suggestion_click
+              - app_suggestion_click
+        then:
+          required:
+          - event_id
+          - session_id
+          - page
+          - suggestion_id
+      - if:
+          properties:
+            event_type:
+              enum:
+              - mbank_suggestion_impression
+              - app_suggestion_impression
+        then:
+          required:
+          - event_id
+          - session_id
+          - page
+          - suggestion_id
+          - exposure_id
+      - if:
+          properties:
+            event_type:
+              enum:
+              - mbank_business_flow_started
+              - app_business_flow_started
+        then:
+          required:
+          - event_id
+          - session_id
+          - turn_id
+          - flow_id
+          - card_id
+          - business_type
+          - user_id
+      - if:
+          properties:
+            event_type:
+              enum:
+              - mbank_result_card_impression
+              - app_result_card_impression
+        then:
+          required:
+          - event_id
+          - session_id
+          - turn_id
+          - search_id
+          - card_id
+          - exposure_id
+          - card_type
+          - position
+      - if:
+          properties:
+            event_type:
+              enum:
+              - mbank_result_card_click
+              - app_result_card_click
+        then:
+          required:
+          - event_id
+          - session_id
+          - turn_id
+          - search_id
+          - card_id
+          - exposure_id
+          - card_type
+          - action_type
+          properties:
+            action_type:
+              enum:
+              - open
+              - primary_action
+              - secondary_action
+      - if:
+          properties:
+            event_type:
+              enum:
+              - mbank_business_flow_completed
+              - app_business_flow_completed
+        then:
+          required:
+          - event_id
+          - session_id
+          - turn_id
+          - flow_id
+          - business_type
+          - result
+          properties:
+            result:
+              enum:
+              - SUCCESS
+              - ACCEPTED
+      - if:
+          properties:
+            event_type:
+              enum:
+              - mbank_turn_client_timing
+              - app_turn_client_timing
+        then:
+          required:
+          - duration_ms
+          - result
+          properties:
+            result:
+              enum:
+              - completed
+              - error
+              - cancelled
+      - if:
+          required:
+          - admitted_at
+        then:
+          properties:
+            event_type:
+              enum:
+              - mbank_turn_outcome
+              - app_turn_outcome
+      - if:
+          required:
+          - result
+          properties:
+            result:
+              enum:
+              - error
+              - fallback
+            event_type:
+              enum:
+              - mbank_turn_outcome
+              - app_turn_outcome
+        then:
+          required:
+          - outcome_reason
+          properties:
+            outcome_reason:
+              enum:
+              - DEPENDENCY_UNAVAILABLE
+              - OUT_OF_SCOPE
+              - UNABLE_TO_ANSWER
+              - UPSTREAM_ERROR
+              - REROUTE_EXHAUSTED
+      examples:
+      - system_key: customer-service-agent
+        producer: support-runtime
+        session_id: case-1
+        turn_id: t1
+        user_id: visitor-1
+        event_type: app_turn_outcome
+        event_id: evt-turn_outcome
+        result: completed
+        technical_outcome: SUCCESS
+        inference_status: ENTERED
+        admitted_at: '2026-12-19T03:00:00Z'
+      - system_key: customer-service-agent
+        producer: support-runtime
+        session_id: case-1
+        turn_id: t1
+        user_id: visitor-1
+        event_type: app_result_card_click
+        event_id: evt-result_card_click
+        card_id: item1
+        search_id: s1
+        exposure_id: e1
+        card_type: product
+        action_type: open
+      - system_key: customer-service-agent
+        producer: support-runtime
+        session_id: case-1
+        turn_id: t1
+        user_id: visitor-1
+        event_type: app_business_flow_started
+        event_id: evt-business_flow_started
+        flow_id: flow1
+        business_type: purchase
+        card_id: item1
+      - system_key: customer-service-agent
+        producer: support-runtime
+        session_id: case-1
+        turn_id: t1
+        user_id: visitor-1
+        event_type: app_business_flow_completed
+        event_id: evt-business_flow_completed
+        flow_id: flow1
+        business_type: purchase
+        result: SUCCESS

@@ -106,7 +106,7 @@ public class BusinessEventIngestRequest {
     public void setAgent(String agent) { this.agent = agent; }
 
     public String getEventType() { return eventType; }
-    public void setEventType(String eventType) { this.eventType = eventType; }
+    public void setEventType(String eventType) { this.eventType = com.observability.ingest.BusinessEventNames.canonical(eventType); }
 
     public String getCardType() { return cardType; }
     public void setCardType(String cardType) { this.cardType = cardType; }

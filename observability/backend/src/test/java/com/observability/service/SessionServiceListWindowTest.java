@@ -140,7 +140,7 @@ class SessionServiceListWindowTest {
     }
 
     private static Session session(String sessionId, Instant start, Instant end) {
-        return Session.builder()
+        return Session.builder().systemKey("mbank-demo").producer("mobile-ai-bank-agent")
                 .sessionId(sessionId)
                 .userId("phone-user")
                 .channel("app")

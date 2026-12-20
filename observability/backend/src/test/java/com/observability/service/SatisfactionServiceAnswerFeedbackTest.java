@@ -130,8 +130,8 @@ class SatisfactionServiceAnswerFeedbackTest {
 
     @Test
     void missingMessageIdKeepsLegacySessionScope() {
-        Session session = Session.builder().sessionId("s-1").userId("user-1").build();
-        when(sessionRepository.findBySystemKeyAndProducerAndSessionId("mbank-demo", "mobile-ai-bank-agent", "s-1")).thenReturn(Optional.of(session));
+        Session session = Session.builder().sessionId("s-1").systemKey("mbank-demo").producer("mobile-ai-bank-agent").userId("user-1").build();
+        when(sessionRepository.findBySessionIdIn(java.util.List.of("s-1"))).thenReturn(java.util.List.of(session));
 
         assertThat(service.submitSatisfaction("s-1", null, "neutral", "session reason")).isTrue();
 

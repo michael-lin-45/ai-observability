@@ -52,7 +52,7 @@ public class BusinessEventService {
      */
     @Transactional
     public boolean ingest(BusinessEventIngestRequest req) {
-        return ingest(req, null, null);
+        return ingest(req, req.getSystemKey(), req.getProducer());
     }
 
     @Transactional
@@ -289,7 +289,12 @@ public class BusinessEventService {
     public static final class UnattributedDemoTurn extends RuntimeException { }
 
     private boolean ingest(BusinessEventIngestRequest req, String system, String producer) {
-        String eventId = system == null ? normalize(req.getEventId()) : system + ":" + req.getEventId();
+        if (!com.observability.ingest.SystemIdentifiers.system(system)
+                || !com.observability.ingest.SystemIdentifiers.producer(producer)) {
+            throw new IllegalArgumentException("Business event requires system and producer");
+        }
+        String id = normalize(req.getEventId());
+        String eventId = id == null ? null : system + ":" + id;
         if (eventId != null && repository.existsByEventId(eventId)) {
             return false;
         }
@@ -324,7 +329,7 @@ public class BusinessEventService {
         entity.setAdmittedAt(parseSettledInstant(req.getAdmittedAt()));
         entity.setTechnicalOutcome(normalize(req.getTechnicalOutcome()));
         entity.setInferenceStatus(normalize(req.getInferenceStatus()));
-        Instant createdAt = system == null ? parseTs(req.getTs()) : Instant.now();
+        Instant createdAt = Instant.now();
         entity.setCreatedAt(createdAt);
         try {
             repository.saveAndFlush(entity);

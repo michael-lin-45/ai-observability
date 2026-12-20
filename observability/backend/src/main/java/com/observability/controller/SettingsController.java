@@ -40,6 +40,12 @@ public class SettingsController {
      * { collection: {...}, storage: {...} } 两块数据，此前仅有子路径导致
      * GET /api/v1/settings 404、设置页显示"暂无设置数据"。
      */
+    @GetMapping("/systems")
+    @PreAuthorize("hasAuthority('OBS_SETTINGS_READ')")
+    public ApiResponse<List<Map<String, Object>>> systems() {
+        return ApiResponse.ok(authorizedSystems());
+    }
+
     @GetMapping
     @PreAuthorize("hasAuthority('OBS_SETTINGS_READ')")
     public ApiResponse<Map<String, Object>> getSettings() {

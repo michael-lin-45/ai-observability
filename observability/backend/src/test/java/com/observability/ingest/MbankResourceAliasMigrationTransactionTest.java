@@ -69,7 +69,7 @@ class MbankResourceAliasMigrationTransactionTest {
                 .setType(EmbeddedDatabaseType.H2)
                 .build();
         jdbc = new JdbcTemplate(database);
-        new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(database);
+        new ResourceDatabasePopulator(new ClassPathResource("schema.sql"), new ClassPathResource("db/seed-demo-systems.sql")).execute(database);
         jdbc.update("UPDATE obs_system SET resource_service_names = ? WHERE system_key = 'mbank-demo'",
                 INITIAL);
     }
@@ -233,7 +233,7 @@ class MbankResourceAliasMigrationTransactionTest {
                         (java.sql.Driver) Class.forName("org.h2.Driver").getDeclaredConstructor().newInstance(),
                         url, "sa", "");
         JdbcTemplate seed = new JdbcTemplate(dataSource);
-        new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(dataSource);
+        new ResourceDatabasePopulator(new ClassPathResource("schema.sql"), new ClassPathResource("db/seed-demo-systems.sql")).execute(dataSource);
         seed.update("UPDATE obs_system SET resource_service_names = ? WHERE system_key = 'mbank-demo'",
                 INITIAL);
 

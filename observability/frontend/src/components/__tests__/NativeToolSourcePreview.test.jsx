@@ -63,7 +63,7 @@ test('renders original cumulative samples and observed reset without turn attrib
   fireEvent.click(screen.getByRole('button', { name: '查询来源' }));
   expect(await screen.findByText(/累计末值 1；观察到重置 1 次；共 3 个样点/)).toBeVisible();
   expect(screen.getByText(/不计入 AGT-020 正式聚合/)).toBeVisible();
-  expect(screen.getByText(/未隔离银行实例/)).toBeVisible();
+  expect(screen.getByText(/未隔离系统实例/)).toBeVisible();
   expect(screen.getByText('2', { selector: 'td' })).toBeInTheDocument();
   expect(screen.getByText('0', { selector: 'td' })).toBeInTheDocument();
 });

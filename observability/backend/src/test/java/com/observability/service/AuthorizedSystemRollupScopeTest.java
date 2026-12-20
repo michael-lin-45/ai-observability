@@ -78,19 +78,19 @@ class AuthorizedSystemRollupScopeTest {
         assertThat(rows).hasSize(6);
 
         assertThat(rowOf(rows, "credit-mall-lc"))
-                .containsEntry("displayName", "积分商城-LangGraph")
+                .containsEntry("displayName", "积分商城 LangGraph")
                 .containsEntry("includedInAll", false)
                 .containsEntry("producers", List.of("credit-mall-lc-agent"));
         assertThat(rowOf(rows, "jiuwenclaw"))
-                .containsEntry("displayName", "WorkSwarm助手")
+                .containsEntry("displayName", "openJiuwen 高码")
                 .containsEntry("includedInAll", true)
                 .containsEntry("producers", List.of("jiuwenclaw", "jiuwenswarm-mobile-bank-agent"));
         assertThat(rowOf(rows, "mbank-demo"))
-                .containsEntry("displayName", "手机银行-Spring AI")
+                .containsEntry("displayName", "手机银行助手 Demo")
                 .containsEntry("includedInAll", true)
                 .containsEntry("producers", List.of("mobile-ai-bank-agent"));
         assertThat(rowOf(rows, "mobile-bank-jiuwen-java"))
-                .containsEntry("displayName", "手机银行-openJiuwen")
+                .containsEntry("displayName", "Jiuwen Java 高码银行载体")
                 .containsEntry("includedInAll", true)
                 .containsEntry("producers", List.of("mobile-bank-jiuwen-java-e2e", "mobile-bank-jiuwen-java-workflow"));
         assertThat(rowOf(rows, "test.collector.delta-5905bf868e"))

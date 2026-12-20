@@ -251,6 +251,7 @@ class AgentPerformanceWindowTest {
 
     private SpanEntity modelSpan(String id, String attrs) {
         var span = new SpanEntity();
+        span.setSystemKey("mbank-demo");
         span.setTraceId("trace");
         span.setSpanId(id);
         span.setKind("CLIENT");

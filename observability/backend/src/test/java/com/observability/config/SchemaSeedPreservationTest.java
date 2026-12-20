@@ -120,11 +120,31 @@ class SchemaSeedPreservationTest {
                 + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
     }
     private static void schema(DataSource source) {
-        new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(source);
+        new ResourceDatabasePopulator(new ClassPathResource("schema.sql"), new ClassPathResource("db/seed-demo-systems.sql")).execute(source);
     }
+    @Test void unseededStartupHasNoOwnersAndDoesNotEraseExistingOnes() {
+        DataSource source = memory();
+        initialize(source, false);
+        JdbcTemplate jdbc = new JdbcTemplate(source);
+        assertThat(systems(jdbc)).isEmpty();
+        assertThat(producers(jdbc)).isEmpty();
+        assertThat(jdbc.queryForList("select table_name from information_schema.columns "
+                + "where column_name='system_key' and column_default is not null")).isEmpty();
+        initialize(source, true);
+        var before = systems(jdbc);
+        var bindings = producers(jdbc);
+        initialize(source, false);
+        assertThat(systems(jdbc)).hasSize(4).isEqualTo(before);
+        assertThat(producers(jdbc)).hasSize(5).isEqualTo(bindings);
+    }
+
     private static void initialize(DataSource source) {
+        initialize(source, true);
+    }
+    private static void initialize(DataSource source, boolean demo) {
         SchemaInitializer initializer = new SchemaInitializer();
         ReflectionTestUtils.setField(initializer, "dataSource", source);
+        ReflectionTestUtils.setField(initializer, "seedSystemsEnabled", demo);
         AlertRuleRepository alerts = mock(AlertRuleRepository.class);
         when(alerts.count()).thenReturn(1L);
         ReflectionTestUtils.setField(initializer, "alertRuleRepository", alerts);

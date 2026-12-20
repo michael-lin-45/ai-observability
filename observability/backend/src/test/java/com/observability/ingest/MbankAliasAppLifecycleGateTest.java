@@ -168,7 +168,8 @@ class MbankAliasAppLifecycleGateTest {
         org.springframework.core.io.ClassPathResource script = new org.springframework.core.io.ClassPathResource("schema.sql");
         String scriptSha = sha256(Files.readAllBytes(Paths.get(script.getURL().toURI())));
         System.out.println("[EVIDENCE] sqlResource url=" + script.getURL() + " sha256=" + scriptSha);
-        ResourceDatabasePopulator populator = new ResourceDatabasePopulator(script);
+        ResourceDatabasePopulator populator = new ResourceDatabasePopulator(script,
+                new org.springframework.core.io.ClassPathResource("db/seed-demo-systems.sql"));
         populator.setSqlScriptEncoding("UTF-8");
         populator.execute(dataSourceFor(url));
         return url;
@@ -268,6 +269,7 @@ class MbankAliasAppLifecycleGateTest {
                 // 首启 Started 反而超时（gate-rerun3 红）。保留 java.class.path（rerun2 5/5 绿）。
                 "-cp", System.getProperty("java.class.path"),
                 MAIN_CLASS,
+                "--observability.demo.seed-systems=true",
                 "--server.port=" + serverPort,
                 "--management.server.port=" + managementPort,
                 "--management.server.address=127.0.0.1",

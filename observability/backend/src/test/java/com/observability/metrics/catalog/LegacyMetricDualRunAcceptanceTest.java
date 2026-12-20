@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.*;
 /** Complete historical parser, not a mirrored resolver, against the same current catalog/store.
  * Catches unit, ID, name, tag, histogram or disposition drift in either path. */
 @SpringBootTest(classes = ObservabilityBackendApplication.class,
-        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"observability.demo.seed-systems=true",
         "spring.jpa.hibernate.ddl-auto=none", "spring.sql.init.mode=never", "management.server.port=0",
         "observability.demo.seed-business-events=false", "observability.alerts.scheduler-enabled=false",
         "observability.metrics.cache.enabled=false", "observability.metrics.query-source=sql",
@@ -75,11 +75,11 @@ class LegacyMetricDualRunAcceptanceTest {
         }
         ledger.flush(); jdbc.update("DELETE FROM obs_metric_rejection"); clearFacts();
         oldPath = new LegacyPreProfileOtlpParserService(redis, aggregates, spans, logs, mapper,
-                ingestPort, catalog, compatibility, false)::parseMetrics;
-        // Null resolver/directory deliberately retain the old single-system legacy identity;
-        // unlike the 9-argument test convenience overload, this uses the durable ledger.
+                observation -> ingestPort.ingest(observation.withSystemKey("mbank-demo")),
+                catalog, compatibility, false)::parseMetrics;
+        // Bind both comparison inputs to the same explicit owner.
         newPath = new OtlpParserService(redis, aggregates, spans, logs, mapper,
-                ingestPort, catalog, compatibility, false, null, null,
+                ingestPort, catalog, compatibility, false, com.observability.support.RegisteredOtlpFixture.resolver("legacy-compare-fixture"), null,
                 new SemanticMappingRepository(catalog), ledger, new IngestMaskingPolicy(), false)::parseMetrics;
     }
 

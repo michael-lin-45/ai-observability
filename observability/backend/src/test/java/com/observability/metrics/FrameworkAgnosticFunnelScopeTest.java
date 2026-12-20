@@ -29,7 +29,7 @@ class FrameworkAgnosticFunnelScopeTest {
     private static final Instant NOW = Instant.parse("2026-10-03T06:13:00Z");
 
     @Test
-    void businessEventFunnelIsolatesSystemsAndAllowsLegacyNullSystemOnlyForDemo() {
+    void businessEventFunnelIsolatesSystemsAndExcludesLegacyNullSystemFromDemo() {
         BusinessEventRepository repository = mock(BusinessEventRepository.class);
         BusinessEvent jiuwenEvent = new BusinessEvent(
                 1L, "sess-jw-1", "trace-jw-1", "u-jw-1", "TransferAgent",
@@ -73,7 +73,7 @@ class FrameworkAgnosticFunnelScopeTest {
         MetricQueryResult multiResult = adapter.query(multiSystemQuery);
         assertThat(multiResult.points()).anySatisfy(p ->
                 assertThat(p.tags()).containsEntry("system_key", "mobile-bank-jiuwen-java"));
-        assertThat(multiResult.points()).anySatisfy(p ->
+        assertThat(multiResult.points()).noneSatisfy(p ->
                 assertThat(p.tags()).containsEntry("system_key", "mbank-demo"));
     }
 

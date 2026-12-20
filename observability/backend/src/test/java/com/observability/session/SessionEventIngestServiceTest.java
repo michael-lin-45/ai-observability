@@ -142,7 +142,9 @@ class SessionEventIngestServiceTest {
             String eventType, Instant occurredAt, String projection) {
         var request = new SessionEventIngestRequest("1.0", sessionId + "-" + sequence, eventType, occurredAt,
                 producer, sessionId, null, sequence, null, null, null, null, null, null, Map.of());
-        return new SessionFactEvent(request, projection, occurredAt);
+        var fact = new SessionFactEvent(request, projection, occurredAt);
+        fact.assignSystemKey("mbank-demo");
+        return fact;
     }
 
     @Test

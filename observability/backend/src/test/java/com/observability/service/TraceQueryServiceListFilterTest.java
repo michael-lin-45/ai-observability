@@ -33,7 +33,7 @@ class TraceQueryServiceListFilterTest {
     private static final Instant T0 = Instant.parse("2026-09-07T11:58:53Z");
 
     /**
-     * 夹具自己声明授权集合：本类的 span 未显式写 systemKey，落到 {@code SpanEntity} 的默认值
+     * 夹具自己声明授权集合：本类的 span 显式写入 systemKey
      * {@code mbank-demo} 上。存量的服务端默认不是「全部系统」，所以这里必须点名授权，
      * 否则用例读不到东西。
      */
@@ -221,6 +221,7 @@ class TraceQueryServiceListFilterTest {
     private static SpanEntity span(String traceId, String id, String parent, String kind, String op,
                                    long startOffMs, long durMs, String attributesJson) {
         SpanEntity e = new SpanEntity();
+        e.setSystemKey("mbank-demo");
         e.setTraceId(traceId);
         e.setSpanId(id);
         e.setParentSpanId(parent);

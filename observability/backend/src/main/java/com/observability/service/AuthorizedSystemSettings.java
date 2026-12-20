@@ -37,6 +37,17 @@ public class AuthorizedSystemSettings {
     private final ObsSystemProducerRepository producers;
     private final SystemScopeService scopeService;
     private final SettingsService settingsService;
+    private boolean demo;
+    private Map<String, String> overrides = Map.of();
+
+    @Autowired
+    void configureNames(org.springframework.core.env.Environment environment) {
+        demo = environment.getProperty("observability.demo.seed-systems", Boolean.class, false);
+        overrides = org.springframework.boot.context.properties.bind.Binder.get(environment)
+                .bind("observability.systems.display-name-overrides",
+                        org.springframework.boot.context.properties.bind.Bindable.mapOf(String.class, String.class))
+                .orElse(Map.of());
+    }
 
     public AuthorizedSystemSettings(ObsSystemRepository systems, SystemScopeService scopeService,
                                     SettingsService settingsService) {
@@ -112,9 +123,12 @@ public class AuthorizedSystemSettings {
         }
     }
 
-    static String effectiveDisplayName(ObsSystem system) {
+    String effectiveDisplayName(ObsSystem system) {
         String key = system.getSystemKey();
         String stored = text(system.getDisplayName());
+        String override = key == null ? null : text(overrides.get(key));
+        if (override != null) return override;
+        if (!demo) return stored == null ? key : stored;
         String defaultName = key == null ? null : DEFAULT_DISPLAY_NAMES.get(key);
         if (stored == null) {
             return defaultName != null ? defaultName : key;

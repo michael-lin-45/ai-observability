@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import javax.sql.DataSource;
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -48,14 +47,15 @@ class SchemaInitializerBusinessEventTest {
         assertThat(captured).hasSize(1_380);
         assertThat(captured)
                 .allMatch(event -> "demo".equals(event.getChannel()))
+                .allMatch(event -> "mbank-demo".equals(event.getSystemKey()))
                 .allMatch(event -> event.getEventId() != null
                         && event.getEventId().startsWith("demo-"));
     }
 
     private static SchemaInitializer initializer(BusinessEventRepository repository,
                                                  boolean seedEnabled) throws Exception {
-        DataSource dataSource = mock(DataSource.class);
-        when(dataSource.getConnection()).thenThrow(new SQLException("schema unavailable"));
+        DataSource dataSource = new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                "jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "");
         AlertRuleRepository alertRules = mock(AlertRuleRepository.class);
         when(alertRules.count()).thenReturn(1L);
 
@@ -64,6 +64,7 @@ class SchemaInitializerBusinessEventTest {
         ReflectionTestUtils.setField(initializer, "alertRuleRepository", alertRules);
         ReflectionTestUtils.setField(initializer, "businessEventRepository", repository);
         ReflectionTestUtils.setField(initializer, "seedBusinessEventsEnabled", seedEnabled);
+        ReflectionTestUtils.setField(initializer, "seedSystemsEnabled", seedEnabled);
         // This fixture tests explicit demo seeding, not a usable projection schema.
         ReflectionTestUtils.setField(initializer, "traceCandidateProjectionEnabled", false);
         return initializer;

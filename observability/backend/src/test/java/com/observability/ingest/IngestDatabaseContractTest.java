@@ -29,7 +29,7 @@ import static org.mockito.Mockito.*;
 @DataJpaTest(showSql = false, properties = {"spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.show-sql=false", "logging.level.org.hibernate.SQL=OFF"})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@Import({IngestDatabaseContractTest.Config.class, GraphTopologyIngestService.class,
+@Import({IngestDatabaseContractTest.Config.class, SystemResolver.class, GraphTopologyIngestService.class,
         GraphRunIngestService.class, GraphTopologyDefinitionSink.class, SessionEventIngestService.class, SessionMaterializer.class})
 class IngestDatabaseContractTest {
     @TestConfiguration
@@ -39,6 +39,7 @@ class IngestDatabaseContractTest {
             SystemDirectory directory = mock(SystemDirectory.class);
             when(directory.systems()).thenReturn(List.of(
                     new RegisteredSystem("dify", "dify", Set.of(), null, "ACTIVE")));
+            when(directory.systemKeyForProducer("db-contract")).thenReturn(java.util.Optional.of("mbank-demo"));
             return directory;
         }
     }

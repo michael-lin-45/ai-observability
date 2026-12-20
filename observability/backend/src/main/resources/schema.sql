@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS obs_migration_isolation (
 CREATE INDEX IF NOT EXISTS idx_obs_migration_isolation_key ON obs_migration_isolation(migration_key);
 -- 指标聚合表（写入 Schema）
 CREATE TABLE IF NOT EXISTS metrics_agg (
+    system_key VARCHAR(64) NOT NULL,
     id BIGINT AUTO_INCREMENT,
     metric_name VARCHAR(128) NOT NULL,
     tags VARCHAR(512),
@@ -44,6 +45,7 @@ CREATE INDEX IF NOT EXISTS idx_metrics_window ON metrics_agg(agg_window);
 -- 权威指标事实表：Prometheus 仅作可替换热层，本表/生产信创 DB 不依赖 remote-write。
 -- tags_json 使用可移植文本，避免依赖 PostgreSQL/MySQL 专有 JSON 类型。
 CREATE TABLE IF NOT EXISTS metric_fact (
+    system_key VARCHAR(64) NOT NULL,
     id BIGINT AUTO_INCREMENT,
     fingerprint VARCHAR(64) NOT NULL,
     metric_id VARCHAR(32) NOT NULL,
@@ -95,6 +97,7 @@ ALTER TABLE metric_fact ADD COLUMN IF NOT EXISTS temporality VARCHAR(32) DEFAULT
 
 -- Span 表
 CREATE TABLE IF NOT EXISTS spans (
+    system_key VARCHAR(64) NOT NULL,
     id BIGINT AUTO_INCREMENT,
     trace_id VARCHAR(64) NOT NULL,
     span_id VARCHAR(64) NOT NULL,
@@ -123,6 +126,7 @@ CREATE INDEX IF NOT EXISTS idx_spans_time_trace_op ON spans(start_time, trace_id
 
 -- 日志表
 CREATE TABLE IF NOT EXISTS logs (
+    system_key VARCHAR(64) NOT NULL,
     id BIGINT AUTO_INCREMENT,
     trace_id VARCHAR(64),
     span_id VARCHAR(64),
@@ -144,6 +148,7 @@ CREATE INDEX IF NOT EXISTS idx_logs_level ON logs("level");
 
 -- 1. sessions — 会话聚合表
 CREATE TABLE IF NOT EXISTS sessions (
+    system_key VARCHAR(64) NOT NULL,
     id BIGINT AUTO_INCREMENT,
     session_id VARCHAR(128) NOT NULL,
     user_id VARCHAR(64),
@@ -168,6 +173,7 @@ ALTER TABLE sessions ADD COLUMN IF NOT EXISTS duration_ms BIGINT;
 
 -- 2. session_turns — 会话轮次明细表
 CREATE TABLE IF NOT EXISTS session_turns (
+    system_key VARCHAR(64) NOT NULL,
     id BIGINT AUTO_INCREMENT,
     session_id VARCHAR(128) NOT NULL,
     turn_id VARCHAR(128),
@@ -240,6 +246,7 @@ CREATE INDEX IF NOT EXISTS idx_answer_presented_answer ON answer_presented(answe
 
 -- 3. agent_performance — Agent性能快照表
 CREATE TABLE IF NOT EXISTS agent_performance (
+    system_key VARCHAR(64) NOT NULL,
     id BIGINT AUTO_INCREMENT,
     agent_name VARCHAR(64),
     agent_level VARCHAR(8),
@@ -261,6 +268,7 @@ CREATE INDEX IF NOT EXISTS idx_ap_agent ON agent_performance(agent_name, "timest
 
 -- 4. token_cost — Token成本明细表
 CREATE TABLE IF NOT EXISTS token_cost (
+    system_key VARCHAR(64) NOT NULL,
     id BIGINT AUTO_INCREMENT,
     intent VARCHAR(64),
     model VARCHAR(64),
@@ -275,6 +283,7 @@ CREATE INDEX IF NOT EXISTS idx_tc_intent ON token_cost(intent, "timestamp");
 
 -- 5. tool_calls — 工具调用记录表
 CREATE TABLE IF NOT EXISTS tool_calls (
+    system_key VARCHAR(64) NOT NULL,
     id BIGINT AUTO_INCREMENT,
     trace_id VARCHAR(64),
     tool_name VARCHAR(128),
@@ -349,6 +358,7 @@ ALTER TABLE alert_rule_system_states ADD COLUMN IF NOT EXISTS active_fingerprint
 
 -- 8. alert_events — 告警事件记录表
 CREATE TABLE IF NOT EXISTS alert_events (
+    system_key VARCHAR(64) NOT NULL,
     id BIGINT AUTO_INCREMENT,
     rule_id BIGINT,
     rule_name VARCHAR(128),
@@ -393,6 +403,7 @@ ALTER TABLE session_turns ADD COLUMN IF NOT EXISTS payload_available BOOLEAN DEF
 -- SessionEvent v1.0: Inbox / append-only facts / quarantine
 -- ============================================================
 CREATE TABLE IF NOT EXISTS session_event_inbox (
+    system_key VARCHAR(64) NOT NULL,
     id BIGINT AUTO_INCREMENT,
     producer VARCHAR(64) NOT NULL,
     event_id VARCHAR(64) NOT NULL,
@@ -407,6 +418,7 @@ CREATE INDEX IF NOT EXISTS idx_session_inbox_session_sequence
     ON session_event_inbox(producer, session_id, sequence_no);
 
 CREATE TABLE IF NOT EXISTS session_fact_events (
+    system_key VARCHAR(64) NOT NULL,
     id BIGINT AUTO_INCREMENT,
     schema_version VARCHAR(16) NOT NULL,
     event_id VARCHAR(64) NOT NULL,
@@ -434,6 +446,7 @@ CREATE INDEX IF NOT EXISTS idx_session_fact_rebuild
 -- Framework-neutral ReliableFact delivery outbox. Payload is an approved projection supplied
 -- by the producer; consumers must remain idempotent because delivery is at-least-once.
 CREATE TABLE IF NOT EXISTS reliable_fact_outbox (
+    system_key VARCHAR(64) NOT NULL,
     id BIGINT AUTO_INCREMENT,
     idempotency_key VARCHAR(128) NOT NULL,
     payload_sha256 CHAR(64) NOT NULL,
@@ -451,6 +464,7 @@ CREATE TABLE IF NOT EXISTS reliable_fact_outbox (
 );
 
 CREATE TABLE IF NOT EXISTS session_event_quarantine (
+    system_key VARCHAR(64) NOT NULL,
     id BIGINT AUTO_INCREMENT,
     schema_version VARCHAR(16),
     event_id VARCHAR(64) NOT NULL,
@@ -547,6 +561,7 @@ CREATE TABLE IF NOT EXISTS ai_action_audit (
 -- ============================================================
 
 CREATE TABLE IF NOT EXISTS business_events (
+    system_key VARCHAR(64) NOT NULL,
     id          BIGINT AUTO_INCREMENT PRIMARY KEY,
     event_id    VARCHAR(128),            -- 客户端幂等键；旧客户端可为空
     session_id  VARCHAR(64),
@@ -604,6 +619,7 @@ CREATE INDEX IF NOT EXISTS idx_be_src       ON business_events(event_type, sourc
 
 -- 指标展示配置（驾驶舱槽位 + 监控显隐），全员一份。
 CREATE TABLE IF NOT EXISTS display_config (
+    system_key VARCHAR(64),
     id BIGINT PRIMARY KEY,
     payload_json CLOB NOT NULL,
     config_version INT NOT NULL,
@@ -868,90 +884,35 @@ CREATE TABLE IF NOT EXISTS graph_run_execution (
     CONSTRAINT uk_graph_run_execution UNIQUE (system_key, run_id, execution_id)
 );
 
--- 1022 §5.1：默认种子只创建缺失记录，已存在的配置归管理者所有。
--- 旧实现是覆盖式 MERGE ... KEY(system_key)，每次启动都会把管理者改过的
--- resource_service_names / display_name / mapping_profile / deployment_environment / status 冲回基线。
--- 升级不再靠"启动即重置"，改由显式、可审计的版本迁移（mbank-resource-alias-20261022-v1）完成。
-INSERT INTO obs_system
-    (system_key, display_name, status, mapping_profile, resource_service_names,
-     deployment_environment, default_catalog_version, created_at, updated_at)
-SELECT 'mbank-demo', '手机银行助手 Demo', 'ACTIVE', 'legacy-default-v1',
-       '["mobile-ai-bank-agent","mobile-bank-demo","mobile-ai-demo"]', 'demo', NULL,
-       CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
-FROM (VALUES (1)) AS seed(one)
-WHERE NOT EXISTS (SELECT 1 FROM obs_system WHERE system_key = 'mbank-demo');
-
-INSERT INTO obs_system
-    (system_key, display_name, status, mapping_profile, resource_service_names,
-     deployment_environment, default_catalog_version, created_at, updated_at)
-SELECT 'jiuwenclaw', 'openJiuwen 高码', 'ACTIVE', 'openjiuwen-v1',
-        '["jiuwenclaw"]', NULL, NULL,
-        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
-WHERE NOT EXISTS (SELECT 1 FROM obs_system WHERE system_key = 'jiuwenclaw');
-
-INSERT INTO obs_system_producer (producer, system_key, created_at)
-SELECT 'jiuwenclaw', 'jiuwenclaw', CURRENT_TIMESTAMP
-WHERE NOT EXISTS (SELECT 1 FROM obs_system_producer WHERE producer = 'jiuwenclaw');
-
-INSERT INTO obs_system_producer (producer, system_key, created_at)
-SELECT 'jiuwenswarm-mobile-bank-agent', 'jiuwenclaw', CURRENT_TIMESTAMP
-WHERE NOT EXISTS (SELECT 1 FROM obs_system_producer WHERE producer = 'jiuwenswarm-mobile-bank-agent');
-
-INSERT INTO obs_system
-    (system_key, display_name, status, mapping_profile, resource_service_names,
-     deployment_environment, default_catalog_version, created_at, updated_at)
-SELECT 'credit-mall-lc', '积分商城 LangGraph', 'ACTIVE', 'langchain-v1',
-        '["credit-mall-lc-agent"]', 'credit-mall', NULL,
-        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
-WHERE NOT EXISTS (SELECT 1 FROM obs_system WHERE system_key = 'credit-mall-lc');
-
-INSERT INTO obs_system_producer (producer, system_key, created_at)
-SELECT 'credit-mall-lc-agent', 'credit-mall-lc', CURRENT_TIMESTAMP
-WHERE NOT EXISTS (SELECT 1 FROM obs_system_producer WHERE producer = 'credit-mall-lc-agent');
-
--- Keep the high-code Java bank carrier registered in the default platform directory.
--- The carrier's source-level SYSTEM_KEY is fixed to this same value; service aliases
--- resolve OTLP resources, while producer rows resolve workflow/session ownership.
-INSERT INTO obs_system
-    (system_key, display_name, status, mapping_profile, resource_service_names,
-     deployment_environment, default_catalog_version, created_at, updated_at)
-SELECT 'mobile-bank-jiuwen-java', 'Jiuwen Java 高码银行载体', 'ACTIVE', 'openjiuwen-v1',
-       '["balance-agent","intent-bank-router","transfer-agent","mobile-bank-jiuwen-java-workflow"]',
-       'local-acceptance', NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
-WHERE NOT EXISTS (SELECT 1 FROM obs_system WHERE system_key = 'mobile-bank-jiuwen-java');
-
--- Upgrade only the known three-name baseline; keep operator-owned directory values intact.
-UPDATE obs_system
-SET resource_service_names = '["balance-agent","intent-bank-router","transfer-agent","mobile-bank-jiuwen-java-workflow"]',
-    updated_at = CURRENT_TIMESTAMP
-WHERE system_key = 'mobile-bank-jiuwen-java'
-  AND resource_service_names = '["balance-agent","intent-bank-router","transfer-agent"]';
-
-INSERT INTO obs_system_producer (producer, system_key, created_at)
-SELECT 'mobile-bank-jiuwen-java-workflow', 'mobile-bank-jiuwen-java', CURRENT_TIMESTAMP
-WHERE NOT EXISTS (SELECT 1 FROM obs_system_producer WHERE producer = 'mobile-bank-jiuwen-java-workflow');
-
-INSERT INTO obs_system_producer (producer, system_key, created_at)
-SELECT 'mobile-bank-jiuwen-java-e2e', 'mobile-bank-jiuwen-java', CURRENT_TIMESTAMP
-WHERE NOT EXISTS (SELECT 1 FROM obs_system_producer WHERE producer = 'mobile-bank-jiuwen-java-e2e');
-
+-- Only pre-tenant databases need the historical backfill. Never retain a write default.
 ALTER TABLE metric_fact ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE metric_fact ALTER COLUMN system_key DROP DEFAULT;
 ALTER TABLE metrics_agg ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE metrics_agg ALTER COLUMN system_key DROP DEFAULT;
 ALTER TABLE spans ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE spans ALTER COLUMN system_key DROP DEFAULT;
 ALTER TABLE logs ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE logs ALTER COLUMN system_key DROP DEFAULT;
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE sessions ALTER COLUMN system_key DROP DEFAULT;
 ALTER TABLE session_turns ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE session_turns ALTER COLUMN system_key DROP DEFAULT;
 ALTER TABLE session_event_inbox ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE session_event_inbox ALTER COLUMN system_key DROP DEFAULT;
 ALTER TABLE session_fact_events ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE session_fact_events ALTER COLUMN system_key DROP DEFAULT;
 ALTER TABLE session_event_quarantine ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
-ALTER TABLE business_events ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE session_event_quarantine ALTER COLUMN system_key DROP DEFAULT;
+ALTER TABLE business_events ALTER COLUMN system_key DROP DEFAULT;
 ALTER TABLE agent_performance ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE agent_performance ALTER COLUMN system_key DROP DEFAULT;
 
 -- 20260930 §N.1.1: a session is identified by (system_key, producer, session_id); a unique index on the
 -- bare session_id would collapse same-id sessions coming from different systems into one row.
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS producer VARCHAR(64) NOT NULL DEFAULT 'unknown';
 ALTER TABLE session_turns ADD COLUMN IF NOT EXISTS producer VARCHAR(64) NOT NULL DEFAULT 'unknown';
 ALTER TABLE reliable_fact_outbox ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE reliable_fact_outbox ALTER COLUMN system_key DROP DEFAULT;
 DROP INDEX IF EXISTS idx_sessions_sid;
 CREATE UNIQUE INDEX IF NOT EXISTS uk_sessions_identity ON sessions(system_key, producer, session_id);
 CREATE UNIQUE INDEX IF NOT EXISTS uk_turns_session_identity ON session_turns(system_key, producer, session_id, turn_id);
@@ -969,8 +930,10 @@ CREATE TABLE IF NOT EXISTS obs_user_system_scope (
 );
 CREATE INDEX IF NOT EXISTS idx_user_system_scope_user ON obs_user_system_scope(user_id);
 ALTER TABLE token_cost ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE token_cost ALTER COLUMN system_key DROP DEFAULT;
 ALTER TABLE tool_calls ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
-ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE tool_calls ALTER COLUMN system_key DROP DEFAULT;
+ALTER TABLE alert_events ALTER COLUMN system_key DROP DEFAULT;
 -- B1-R03：洞察审计范围元数据（服务端计算，客户端不可自授）。
 -- system_key 仅在单域（scope_kind=SYSTEM 或 applied 集合恰为 1 个系统）时填值，
 -- 集合场景必须为 NULL，不得冒充单域身份；旧行缺范围 ⇒ scope_kind 为 NULL ⇒ UNKNOWN。
@@ -982,7 +945,11 @@ ALTER TABLE insight_finding_audit ADD COLUMN IF NOT EXISTS authorization_version
 -- 旧库曾把 system_key 建成 NOT NULL DEFAULT 'mbank-demo'：集合场景无法存 NULL，
 -- 会把授权集合冒充成 mbank-demo 单域 —— 这里统一放宽为可空（H2 2.x 语法）。
 ALTER TABLE insight_finding_audit ALTER COLUMN system_key SET NULL;
-ALTER TABLE display_config ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';
+ALTER TABLE insight_finding_audit ALTER COLUMN system_key DROP DEFAULT;
+-- Display configuration is a global singleton, never a tenant fact.
+ALTER TABLE display_config ADD COLUMN IF NOT EXISTS system_key VARCHAR(64);
+ALTER TABLE display_config ALTER COLUMN system_key SET NULL;
+ALTER TABLE display_config ALTER COLUMN system_key DROP DEFAULT;
 
 ALTER TABLE metric_fact DROP CONSTRAINT IF EXISTS uk_metric_fact_fingerprint;
 ALTER TABLE metric_fact ADD CONSTRAINT IF NOT EXISTS uk_metric_fact_identity UNIQUE (system_key, fingerprint);

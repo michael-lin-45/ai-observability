@@ -39,7 +39,7 @@ class MbankResourceAliasMigrationTest {
                 .setType(EmbeddedDatabaseType.H2)
                 .build();
         jdbc = new JdbcTemplate(database);
-        new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(database);
+        new ResourceDatabasePopulator(new ClassPathResource("schema.sql"), new ClassPathResource("db/seed-demo-systems.sql")).execute(database);
         migration = new MbankResourceAliasMigration(jdbc, new ObjectMapper(),
                 new DataSourceTransactionManager(database));
     }

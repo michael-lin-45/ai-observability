@@ -65,7 +65,7 @@ class BusinessEventContractTest {
     @Test
     void acceptsControlledPageSessionHeartbeatAndClientTimingEvents() {
         BusinessEventService service = mock(BusinessEventService.class);
-        when(service.ingest(org.mockito.ArgumentMatchers.any())).thenReturn(true);
+
         BusinessEventController controller = new BusinessEventController(
                 service,
                 mock(BusinessEventQueryService.class));
@@ -78,8 +78,10 @@ class BusinessEventContractTest {
         assertAccepted(controller, clientTiming());
         assertAccepted(controller, answerPresented());
 
-        verify(service, org.mockito.Mockito.times(7))
-                .ingest(org.mockito.ArgumentMatchers.any());
+        verify(service, org.mockito.Mockito.times(4)).ingestTrustedBrowserEvent(org.mockito.ArgumentMatchers.any());
+        verify(service).ingestScopedPageView(org.mockito.ArgumentMatchers.any());
+        verify(service).ingestScopedQuestion(org.mockito.ArgumentMatchers.any());
+        verify(service).ingestTrustedAnswerPresented(org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -132,11 +134,11 @@ class BusinessEventContractTest {
             BusinessEventIngestRequest request = new ObjectMapper()
                     .readValue(json, BusinessEventIngestRequest.class);
             BusinessEventService service = mock(BusinessEventService.class);
-            when(service.ingest(org.mockito.ArgumentMatchers.any())).thenReturn(true);
+
             BusinessEventController controller = new BusinessEventController(
                     service, mock(BusinessEventQueryService.class));
 
-            assertThat(controller.ingest(request).getCode()).isZero();
+            assertAccepted(controller, request);
         });
     }
 
@@ -159,6 +161,11 @@ class BusinessEventContractTest {
 
     private static void assertAccepted(BusinessEventController controller,
                                        BusinessEventIngestRequest request) {
+        var directory = mock(com.observability.ingest.SystemDirectory.class);
+        when(directory.systemKeyForProducer("test-producer")).thenReturn(java.util.Optional.of("test-system"));
+        org.springframework.test.util.ReflectionTestUtils.setField(controller, "systemDirectory", directory);
+        request.setSystemKey("test-system");
+        request.setProducer("test-producer");
         ApiResponse<Void> response = controller.ingest(request);
         assertThat(response.getCode()).isZero();
     }

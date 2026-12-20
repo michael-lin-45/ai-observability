@@ -160,6 +160,7 @@ observability:
       enabled: ${OBS_SESSION_COMPOSITE_IDENTITY_ENABLED:false}
 
   demo:
+    seed-systems: ${OBS_DEMO_SEED_SYSTEMS:false}
     seed-business-events: ${OBS_DEMO_SEED_BUSINESS_EVENTS:false}
   ingest:
     partial-failure-tolerant: ${OBS_INGEST_PARTIAL_FAILURE_TOLERANT:false}

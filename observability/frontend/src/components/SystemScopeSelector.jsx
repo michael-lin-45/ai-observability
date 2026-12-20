@@ -15,8 +15,14 @@ const MODE_HINTS = {
 };
 
 export default function SystemScopeSelector() {
-  useI18n();
+  const { locale } = useI18n();
   const scope = useSystemScope();
+
+  if (scope.emptyPlatform) {
+    return <span role="status" data-testid="system-scope-selector" style={{ color: '#fff', fontSize: 13 }}>
+      {locale === 'en-US' ? 'No agent systems connected' : '暂未接入业务 Agent 系统'}
+    </span>;
+  }
 
   const disabled = scope.mode === 'loading' || scope.mode === 'none';
   const value = scope.mode === 'single'

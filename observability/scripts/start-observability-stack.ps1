@@ -404,6 +404,7 @@ Write-Host "`n===== 启动可观测全栈 (profile=$Profile, component=$Componen
 $backendMvnw = Join-Path $obs 'backend\mvnw.cmd'
 $backendDir = Join-Path $obs 'backend'
 $backendEnv = @{
+  'OBS_DEMO_SEED_SYSTEMS' = if ($env:OBS_DEMO_SEED_SYSTEMS) { $env:OBS_DEMO_SEED_SYSTEMS } elseif ($StartAgent) { 'true' } else { 'false' }
   'OBS_METRIC_QUERY_SOURCE' = $env:OBS_METRIC_QUERY_SOURCE
   'OBS_PROMETHEUS_ENABLED'  = $env:OBS_PROMETHEUS_ENABLED
   'MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED' = 'true'

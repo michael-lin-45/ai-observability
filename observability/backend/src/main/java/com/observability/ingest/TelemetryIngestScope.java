@@ -14,9 +14,11 @@ import java.util.Set;
 /** The same machine scope and discovery policy for both JSON/protobuf OTLP aliases. */
 @Component
 public class TelemetryIngestScope {
-    private static final Set<String> IDENTITY = Set.of("system_key", "producer.id", "system_code", "service.name", "deployment.environment.name");
+    private static final Set<String> IDENTITY = Set.of("obs.system.key", "system_key", "producer.id", "system_code", "service.name", "deployment.environment.name");
     private final TelemetrySystemDiscovery discovery;
     private final SystemResolver resolver;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.observability.openjiuwen.ObservationIdentityQuarantine quarantine;
     public TelemetryIngestScope(TelemetrySystemDiscovery discovery, SystemResolver resolver) {
         this.discovery = discovery; this.resolver = resolver;
     }
@@ -30,15 +32,40 @@ public class TelemetryIngestScope {
             for (var attribute : resource.path("resource").path("attributes")) {
                 String key = attribute.path("key").asText();
                 if (!IDENTITY.contains(key)) continue;
-                if (!seen.add(key)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "DUPLICATE_RESOURCE_IDENTITY");
+                if (!seen.add(key)) {
+                    recordRejection(signal, resource, "DUPLICATE_RESOURCE_IDENTITY");
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "DUPLICATE_RESOURCE_IDENTITY");
+                }
                 var value = attribute.path("value").path("stringValue");
-                if (value.isTextual()) values.put(key, value.textValue());
+                if (!value.isTextual() || value.textValue().isBlank()) {
+                    reject(signal, resource, "INVALID_RESOURCE_IDENTITY");
+                }
+                values.put(key, value.textValue());
+            }
+            String explicit = values.get("obs.system.key");
+            if (explicit != null) {
+                String legacy = values.putIfAbsent("system_key", explicit);
+                if (legacy != null && !legacy.equals(explicit)) {
+                    reject(signal, resource, SystemResolution.CONFLICTING_IDENTITY);
+                }
             }
             if (principal.allowsAllSystems()) discovery.discover(values);
             var resolution = resolver.resolveResource(values.get("service.name"), values);
-            if (!principal.allowsAllSystems() && (!resolution.matched() || !principal.allowsSystem(resolution.systemKey()))) {
+            if (!resolution.matched()) reject(signal, resource, resolution.reasonCode());
+            if (!principal.allowsSystem(resolution.systemKey())) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "INGEST_SYSTEM_DENIED");
             }
+        }
+    }
+    private void reject(String signal, JsonNode resource, String reason) {
+        recordRejection(signal, resource, reason);
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "INGEST_SYSTEM_DENIED");
+    }
+
+    private void recordRejection(String signal, JsonNode resource, String reason) {
+        if (quarantine != null) {
+            quarantine.persist(SystemResolution.UNKNOWN, "unknown", signal, "otlp", "otlp",
+                    "unknown", reason, resource.path("resource"));
         }
     }
 }

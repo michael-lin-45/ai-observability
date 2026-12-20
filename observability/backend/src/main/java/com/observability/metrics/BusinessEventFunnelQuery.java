@@ -156,7 +156,7 @@ public final class BusinessEventFunnelQuery {
         }
         String systemKey = event.getSystemKey();
         if (systemKey == null || systemKey.isBlank()) {
-            return readable.contains(com.observability.ingest.DemoSystemRegistrar.DEMO_SYSTEM_KEY);
+            return false;
         }
         return readable.contains(systemKey);
     }
@@ -336,7 +336,7 @@ public final class BusinessEventFunnelQuery {
     private static String normalizedSystemKey(BusinessEvent event) {
         String systemKey = event.getSystemKey();
         return systemKey == null || systemKey.isBlank()
-                ? com.observability.ingest.DemoSystemRegistrar.DEMO_SYSTEM_KEY
+                ? com.observability.ingest.SystemResolution.UNKNOWN
                 : systemKey.trim();
     }
 

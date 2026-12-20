@@ -16,3 +16,18 @@ Initialize-IngestToken -RepoRoot $PWD.Path -CredentialMode Shared | Out-Null
 ```
 
 空数据库首次启动需要设置 `OBS_BOOTSTRAP_ADMIN_USERNAME` 与 `OBS_BOOTSTRAP_ADMIN_PASSWORD`。执行 `pwsh -File scripts/start-observability-stack.ps1` 启动平台，执行 `pwsh -File scripts/stop-observability-stack.ps1` 停止。默认运行目录为 `.run/`。使用 `OBS_STACK_LOG_DIR`、`OBS_STACK_DATA_DIR` 可选择测试专用日志和 H2 落点，继续使用同一份平台摄入凭据文件。
+
+## 首次接入与演示模式
+
+独立平台默认没有演示系统。用初始管理员完成改密后，按界面引导向 Collector 发送带 `service.name`、`obs.system.key`、`producer.id` 的首条 Trace。自动发现需 ALL 范围的摄入凭据。配置团队范围后，再用各自的受限凭据上报。登录用户可通过 `/api/v1/auth/me` 核对可读范围。
+
+仅在演示环境设置 `OBS_DEMO_SEED_SYSTEMS=true` 并重启，或使用 demo profile。重复启动不会覆盖已编辑的系统，关闭开关不会清空数据。验证零接入时请指定独立空库，并隔离仍在向同一 Collector 发送数据的客户端。关闭种子后，持有 ALL 权限的采集器仍可按资源属性自动注册系统。已有系统可以在设置中改名，也可在外部 Spring 配置中覆盖。
+
+```yaml
+observability:
+  systems:
+    display-name-overrides:
+      customer-service-agent: 客服助手
+```
+
+包内 `docs/contracts/` 包含 OpenAPI、OTLP 资源约定、事件 JSON Schema 和兼容矩阵。会话按生产者注册，业务事件必须声明系统和生产者。新客户端可使用已公布的 `app_*` 别名。历史 `mbank_*` 继续有效。未知身份先查隔离和拒绝记录，勿通过开启演示模式绕过身份校验。

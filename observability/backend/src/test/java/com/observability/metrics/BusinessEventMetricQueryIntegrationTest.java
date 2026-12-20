@@ -48,6 +48,7 @@ class BusinessEventMetricQueryIntegrationTest {
         BusinessEventMetricProjector projector = new BusinessEventMetricProjector(adapter, catalog);
 
         BusinessEvent event = new BusinessEvent();
+        event.setSystemKey("mbank-demo");
         event.setEventId("client-turn-1");
         event.setEventType("mbank_turn_client_timing");
         event.setAgent("bankAssistant");
@@ -331,6 +332,7 @@ class BusinessEventMetricQueryIntegrationTest {
 
     private static BusinessEvent clientTiming(String eventId, long durationMs) {
         BusinessEvent event = new BusinessEvent();
+        event.setSystemKey("mbank-demo");
         event.setEventId(eventId);
         event.setEventType("mbank_turn_client_timing");
         event.setAgent("bankAssistant");

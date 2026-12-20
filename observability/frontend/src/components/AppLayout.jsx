@@ -9,6 +9,7 @@ import { ReloadOutlined } from '@ant-design/icons';
 import Sidebar from './Sidebar';
 import HealthBadge from './HealthBadge';
 import PageSkeleton from './PageSkeleton';
+import FirstSystemGuide from './FirstSystemGuide';
 import SystemScopeSelector from './SystemScopeSelector';
 import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import SourceGovernancePanel from './SourceGovernancePanel';
@@ -137,19 +138,22 @@ function RootRedirect({ auth, featureFlags }) {
   return <Navigate to={target} replace />;
 }
 
-function ManifestRoutes({ auth, featureFlags }) {
+function ManifestRoutes({ auth, featureFlags, emptyPlatform }) {
   return (
     <Routes>
       <Route path="/" element={<RootRedirect auth={auth} featureFlags={featureFlags} />} />
       {ROUTE_MANIFEST.filter((route) => route.component).map((route) => {
         const Page = route.component;
+        const guide = emptyPlatform && ['/dashboard', '/insight', '/trace', '/session', '/catalog', '/settings',
+          '/logs', '/alerts'].includes(route.path);
         return (
           <Route
             key={route.path}
             path={route.path}
             element={(
               <RequirePermission route={route} featureFlags={featureFlags}>
-                {Page ? <Page /> : null}
+                {guide && <FirstSystemGuide />}
+                {(!guide || route.path === '/settings') && Page ? <Page /> : null}
               </RequirePermission>
             )}
           />
@@ -293,7 +297,7 @@ function AppLayout() {
           <div className="app-topbar-actions" style={{ display: 'flex', alignItems: 'center', gap: 12, marginLeft: 'auto' }}>
             {/* L8：系统范围选择器（登录主体存在时呈现；窄屏也保留核心范围控制） */}
             {auth.user && <SystemScopeSelector />}
-            {showTopbarTime && (!narrowHeader || compactHeader) && (
+            {!scope.emptyPlatform && showTopbarTime && (!narrowHeader || compactHeader) && (
               <Select
                 aria-label={phrase('时间范围')}
                 value={metricHeader
@@ -363,7 +367,7 @@ function AppLayout() {
             overflowX: 'hidden',
           }}
         >
-          {showDiagnostics && <SourceGovernancePanel key={scopeKey} />}
+          {showDiagnostics && !scope.emptyPlatform && <SourceGovernancePanel key={scopeKey} />}
           <RouteErrorBoundary key={location.pathname} onRetry={() => { /* key 由 location 变化驱动重挂载 */ }}>
             {/* 懒加载兜底：必须是骨架而不是裸文本（0915）。
                 所有路由都是 React.lazy ⇒ 每次切页都会经过这里，
@@ -371,6 +375,7 @@ function AppLayout() {
             <Suspense fallback={<PageSkeleton />}>
               <RequireAuth>
                 <ManifestRoutes
+                  emptyPlatform={scope.emptyPlatform}
                   key={insightHeader ? scopeKey : `${scopeKey}:${location.search}`}
                   auth={auth}
                   featureFlags={featureFlags}

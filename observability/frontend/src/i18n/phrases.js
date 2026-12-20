@@ -147,6 +147,7 @@ const EN = {
   '该 TAB 加载失败': 'This tab failed to load',
   '数据加载失败': 'Failed to load data',
   '（已自动重试，不影响其他区块展示）': 'Automatic retry did not change other sections.',
+  '未探测': 'Not checked',
   '健康': 'Healthy',
   '降级': 'Degraded',
   '异常': 'Error',

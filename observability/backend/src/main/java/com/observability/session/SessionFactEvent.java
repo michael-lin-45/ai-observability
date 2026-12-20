@@ -51,7 +51,7 @@ public class SessionFactEvent {
     private String producer;
 
     @Column(name = "system_key", nullable = false, length = 64)
-    private String systemKey = "mbank-demo";
+    private String systemKey;
 
     @Column(name = "session_id", nullable = false, length = 128)
     private String sessionId;

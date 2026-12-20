@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** Real isolated H2, machine ingestion and human HTTP; fixtures are not bank native acceptance. */
 @SpringBootTest(classes=ObservabilityBackendApplication.class,
-        webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT, properties={
+        webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT, properties={"observability.demo.seed-systems=true",
         "spring.jpa.hibernate.ddl-auto=none", "spring.sql.init.mode=never", "management.server.port=0",
         "observability.demo.seed-business-events=false", "observability.alerts.scheduler-enabled=false",
         "observability.metrics.cache.enabled=false", "observability.metrics.query-source=sql",

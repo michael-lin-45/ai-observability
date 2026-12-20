@@ -53,9 +53,10 @@ export function metricSourceSheet(entry) {
 
 function catalogText(entry, field) {
   const raw = entry?.[field] || '';
-  if (getActiveLocale() !== 'en-US') return raw;
   const row = own(resources.metrics, entry?.metricId);
-  return row && raw === row[field + 'Zh'] ? row[field + 'En'] : raw;
+  if (!row || raw !== row[field + 'Zh']) return raw;
+  if (getActiveLocale() === 'en-US') return row[field + 'En'];
+  return raw.replaceAll('手机银行', '应用').replaceAll('mbank_business_flow_started', 'app_business_flow_started');
 }
 
 export function metricDefinition(entry) { return catalogText(entry, 'definition'); }

@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.application.name=session-identity-isolation-slice"
 })
 @Import({
+        com.observability.support.SessionProducerFixture.class,
         JacksonAutoConfiguration.class,
         SessionEventIngestService.class,
         SessionMaterializer.class

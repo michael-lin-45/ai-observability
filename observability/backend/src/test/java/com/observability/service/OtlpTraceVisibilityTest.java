@@ -139,7 +139,10 @@ class OtlpTraceVisibilityTest {
     private OtlpParserService parser(SpanRepository repository) {
         return new OtlpParserService(mock(RedisMetricsService.class), mock(MetricsAggRepository.class), repository,
                 mock(LogRepository.class), mapper, mock(MetricIngestPort.class), new BackendMetricCatalog(),
-                mock(MetricCompatibilityGuard.class), false);
+                mock(MetricCompatibilityGuard.class), false,
+                com.observability.support.RegisteredOtlpFixture.resolver("mobile-ai-bank-agent"), null,
+                new com.observability.metrics.catalog.SemanticMappingRepository(new BackendMetricCatalog()),
+                com.observability.metrics.MetricRejectionLedger.memoryOnly(), new com.observability.ingest.IngestMaskingPolicy(), false);
     }
 
     private OtlpTracePayload payload(String trace, String... entries) throws Exception {

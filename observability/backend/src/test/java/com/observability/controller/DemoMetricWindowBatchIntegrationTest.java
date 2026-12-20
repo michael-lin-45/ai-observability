@@ -48,7 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(classes = ObservabilityBackendApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.MOCK,
-        properties = {
+        properties = {"observability.demo.seed-systems=true",
                 "spring.jpa.hibernate.ddl-auto=none",
                 "spring.sql.init.mode=never",
                 "spring.data.redis.host=127.0.0.1",

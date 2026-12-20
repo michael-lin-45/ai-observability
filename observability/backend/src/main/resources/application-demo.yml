@@ -2,6 +2,8 @@
 # 仅 demo profile 打开；application.yml 中的默认值仍为 false，开关与闸门保留。
 # D02 风险接受绑定「有界合成数据演示」，不得把本文件作为生产准入依据。
 observability:
+  demo:
+    seed-systems: ${OBS_DEMO_SEED_SYSTEMS:true}
   trace-process:
     enabled: true
     retention-days: 7

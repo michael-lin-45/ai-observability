@@ -57,8 +57,8 @@ class MetricFactSchemaContractTest {
                         INSERT INTO metric_fact (
                           fingerprint, metric_id, canonical_name, window_start, window_end,
                           agg_window, metric_value, tags_json, instrument_type, temporality,
-                          source, status, observed_at, ingested_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                          source, status, observed_at, ingested_at, system_key
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'mbank-demo')
                         """,
                 fingerprint, "RUN-005", "gen_ai.client.operation.duration", now, now,
                 "raw", 420.0, "{}", "TIMER", "CUMULATIVE",

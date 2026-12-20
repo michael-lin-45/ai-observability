@@ -37,7 +37,7 @@ public class MetricFact {
     private String fingerprint;
 
     @Column(name = "system_key", nullable = false, length = 64)
-    private String systemKey = "mbank-demo";
+    private String systemKey;
 
     @Column(name = "source_series_key", length = 64)
     private String sourceSeriesKey;

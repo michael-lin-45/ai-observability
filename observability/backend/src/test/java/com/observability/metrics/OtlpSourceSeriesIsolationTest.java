@@ -34,7 +34,10 @@ class OtlpSourceSeriesIsolationTest {
         sql = new SqlMetricQueryAdapter(repository, mapper, Clock.fixed(NOW, ZoneOffset.UTC), Duration.ofMinutes(10));
         parser = new OtlpParserService(mock(RedisMetricsService.class), mock(MetricsAggRepository.class),
                 mock(SpanRepository.class), mock(LogRepository.class), mapper, sql,
-                new BackendMetricCatalog(), mock(MetricCompatibilityGuard.class), false);
+                new BackendMetricCatalog(), mock(MetricCompatibilityGuard.class), false,
+                com.observability.support.RegisteredOtlpFixture.resolver("fixture"), null,
+                new com.observability.metrics.catalog.SemanticMappingRepository(new BackendMetricCatalog()),
+                com.observability.metrics.MetricRejectionLedger.memoryOnly(), new com.observability.ingest.IngestMaskingPolicy(), false);
     }
 
     @Test void sameTimeSameValueDifferentRawAttributesAreDistinctButRetryIsNot() throws Exception {
@@ -102,7 +105,7 @@ class OtlpSourceSeriesIsolationTest {
         sql.ingest(MetricObservation.createRaw("RUN-011", "gen_ai.client.token.usage", NOW.minusSeconds(100), end,
                 "raw", 1.0, null, null, null, null, null, List.of(), List.of(),
                 Map.of("model", "model", "gen_ai.token.type", "input"), MetricInstrument.COUNTER,
-                MetricAggregationTemporality.CUMULATIVE, "otlp", MetricDataStatus.FRESH, end));
+                MetricAggregationTemporality.CUMULATIVE, "otlp", MetricDataStatus.FRESH, end).withSystemKey("mbank-demo"));
         counter("a", "instance", "scope", NOW.minusSeconds(100), end, 1);
         var result = sql.query(new MetricQuery("RUN-011", "gen_ai.client.token.usage", NOW, NOW, "5m", Map.of())
                 .withGrantedSystemKeys(List.of("mbank-demo")));

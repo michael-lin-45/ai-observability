@@ -38,7 +38,7 @@ class OpenJiuwenEnvelopeNormalizerTest {
         var source = new DriverManagerDataSource("jdbc:h2:mem:normalizer-" + UUID.randomUUID()
                 + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
         jdbc = new JdbcTemplate(source);
-        new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(source);
+        new ResourceDatabasePopulator(new ClassPathResource("schema.sql"), new ClassPathResource("db/seed-demo-systems.sql")).execute(source);
     }
     @AfterAll static void close() { jdbc.execute("SHUTDOWN"); }
     @BeforeEach void fixture() {
@@ -204,7 +204,7 @@ class OpenJiuwenEnvelopeNormalizerTest {
     }
     @Test void schemaReplayIsIdempotentAndDoesNotDeleteEvidence() {
         ObjectNode input = log("svc-a"); conflict(input); normalizer.normalize("logs", input);
-        new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(jdbc.getDataSource());
+        new ResourceDatabasePopulator(new ClassPathResource("schema.sql"), new ClassPathResource("db/seed-demo-systems.sql")).execute(jdbc.getDataSource());
         assertThat(count()).isEqualTo(1);
     }
     @Test void retentionZeroAndMaintenancePreserveButExplicitPositiveRetentionDeletesOnlyOldQuarantine() {

@@ -464,6 +464,7 @@ $env:OBS_ALERT_SCHEDULER_ENABLED = 'false'
 $env:OBS_METRIC_CACHE_ENABLED = 'false'
 # This seven-process local stack does not start Prometheus. Match the standard
 # sql profile explicitly instead of inheriting an unavailable hot query source.
+$env:OBS_DEMO_SEED_SYSTEMS = 'true'
 $env:OBS_METRIC_QUERY_SOURCE = 'sql'
 $env:OBS_PROMETHEUS_ENABLED = 'false'
 $env:OBS_REDIS_NAMESPACE = 'manual:' + $runId

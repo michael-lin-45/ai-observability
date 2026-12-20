@@ -100,7 +100,7 @@ class RawRagSourceIdentityTest {
                 RagHitRateProjection.RAW_CANONICAL_NAME, NOW.minusSeconds(100), end,
                 "raw", .5, 2.0, 1.0, null, null, null, List.of(1L, 1L), List.of(.5),
                 Map.of("collection", "shared"), MetricInstrument.DISTRIBUTION_SUMMARY,
-                MetricAggregationTemporality.CUMULATIVE, "otlp", MetricDataStatus.FRESH, end));
+                MetricAggregationTemporality.CUMULATIVE, "otlp", MetricDataStatus.FRESH, end).withSystemKey("mbank-demo"));
         emit("mbank-demo", "one", "scope", "a", NOW.minusSeconds(100), end, 2, 1, 2);
         var mixed = query("mbank-demo", NOW);
         assertThat(mixed.status()).isEqualTo(MetricDataStatus.UNAVAILABLE);

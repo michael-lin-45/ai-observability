@@ -25,7 +25,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.*;
 
 /** Explicit opt-in restriction remains effective for ordinary OTLP, including the aliases. */
-@SpringBootTest(classes=ObservabilityBackendApplication.class,webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties={
+@SpringBootTest(classes=ObservabilityBackendApplication.class,webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties={"observability.demo.seed-systems=true",
         "server.address=127.0.0.1","management.server.port=0","spring.jpa.hibernate.ddl-auto=none","spring.sql.init.mode=never",
         "observability.demo.seed-business-events=false","observability.alerts.scheduler-enabled=false",
         "observability.metrics.cache.enabled=false","observability.metrics.query-source=sql","spring.task.scheduling.enabled=false",

@@ -61,7 +61,6 @@ public record MetricObservation(
         tags = tags == null ? Map.of() : Map.copyOf(tags);
         bucketCounts = bucketCounts == null ? List.of() : List.copyOf(bucketCounts);
         explicitBounds = explicitBounds == null ? List.of() : List.copyOf(explicitBounds);
-        systemKey = systemKey == null || systemKey.isBlank() ? "mbank-demo" : systemKey;
     }
 
     public static MetricObservation create(
@@ -90,7 +89,7 @@ public record MetricObservation(
                 value, count, sum, p50, p95, p99, List.of(), List.of(), safeTags,
                 count == null ? MetricInstrument.GAUGE : MetricInstrument.TIMER,
                 MetricAggregationTemporality.DELTA,
-                source, status, observedAt, "mbank-demo", null);
+                source, status, observedAt, null, null);
     }
 
     public static MetricObservation createRaw(
@@ -124,7 +123,7 @@ public record MetricObservation(
         return new MetricObservation(
                 sha256(material), metricId, canonicalName, windowStart, windowEnd, window,
                 value, count, sum, p50, p95, p99, safeCounts, safeBounds, safeTags,
-                instrument, temporality, source, status, observedAt, "mbank-demo", null);
+                instrument, temporality, source, status, observedAt, null, null);
     }
 
     /**

@@ -21,6 +21,8 @@ class MetricRangeSummaryIngestTest {
     @Autowired MetricFactRepository facts;
     @Test void realSecondsNormalizeToPersistedMsWhileSummaryAndRefusedBucketsStayIndependent() throws Exception {
         var mapper=new ObjectMapper();var directory=mock(SystemDirectory.class);
+        when(directory.systemKeyForProducer("d57a-balance")).thenReturn(Optional.of(SYSTEM));
+        when(directory.systemKeyForProducer("d57a-intent")).thenReturn(Optional.of(SYSTEM));
         when(directory.systems()).thenReturn(List.of(new RegisteredSystem(SYSTEM,"openjiuwen-v1",
                 Set.of("intent-bank-router","balance-agent"),"owned","ACTIVE")));
         var catalog=new BackendMetricCatalog();var sql=new SqlMetricQueryAdapter(facts,mapper,

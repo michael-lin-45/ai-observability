@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** Real login/CSRF servlet requests and persistent rows, no mocked scope/service. */
 @SpringBootTest(classes=ObservabilityBackendApplication.class, webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,
- properties={"spring.jpa.hibernate.ddl-auto=none", "spring.sql.init.mode=never",
+ properties={"observability.demo.seed-systems=true","spring.jpa.hibernate.ddl-auto=none", "spring.sql.init.mode=never",
  "observability.demo.seed-business-events=false", "observability.alerts.scheduler-enabled=false",
  "observability.metrics.cache.enabled=false", "spring.task.scheduling.enabled=false",
  "app.ingest.public.rate-limit-per-minute=1000", "management.server.port=0", "server.address=127.0.0.1"})
