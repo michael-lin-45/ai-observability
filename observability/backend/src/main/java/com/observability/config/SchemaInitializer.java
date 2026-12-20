@@ -70,6 +70,7 @@ public class SchemaInitializer implements ApplicationRunner {
             }
             upgradeLegacyAttributeColumns(conn);
             ensureSpanIdentityUniqueIndex(conn);
+            advanceStaleLogIdentity(conn);
             log.info("[SchemaInitializer] Schema initialization completed successfully");
         } catch (Exception e) {
             if (traceCandidateProjectionEnabled) verifyTraceCandidateIndex();
@@ -82,6 +83,33 @@ public class SchemaInitializer implements ApplicationRunner {
         if (seedSystemsEnabled && seedBusinessEventsEnabled) {
             seedBusinessEvents();
         }
+    }
+
+    // A failed H2 sequence reservation at startup can leave a cold file with
+    // committed log IDs above the persisted next value. Never rewind a healthy
+    // counter or rewrite any log. This runs before the ingest readiness gate.
+    private void advanceStaleLogIdentity(Connection conn) throws SQLException {
+        if (!"H2".equalsIgnoreCase(conn.getMetaData().getDatabaseProductName())) return;
+        long next;
+        long maximum;
+        try (var statement = conn.createStatement();
+             var rows = statement.executeQuery("""
+                     SELECT identity_base, (SELECT MAX(id) FROM logs)
+                     FROM information_schema.columns
+                     WHERE table_schema = CURRENT_SCHEMA AND LOWER(table_name) = 'logs'
+                       AND LOWER(column_name) = 'id' AND identity_increment = 1
+                     """)) {
+            if (!rows.next()) return;
+            next = rows.getLong(1);
+            if (rows.wasNull()) return;
+            maximum = rows.getLong(2);
+            if (rows.wasNull() || next > maximum) return;
+        }
+        long start = Math.incrementExact(maximum);
+        try (var statement = conn.createStatement()) {
+            statement.execute("ALTER TABLE logs ALTER COLUMN id RESTART WITH " + start);
+        }
+        log.warn("[SchemaInitializer] advanced stale H2 log identity from {} to {}", next, start);
     }
 
     /**

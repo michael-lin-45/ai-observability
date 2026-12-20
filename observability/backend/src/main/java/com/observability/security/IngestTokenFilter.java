@@ -17,6 +17,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.Set;
 
 /**
@@ -30,6 +31,7 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
     public static final String INGEST_TOKEN_PROPERTY = "OBS_INGEST_TOKEN";
     private static final String BEARER_PREFIX = "Bearer ";
 
+    private final BooleanSupplier acceptingTraffic;
     private final String configuredToken;
     private final JsonSecurityResponseWriter responseWriter;
     private final Set<String> allowedSystems;
@@ -45,6 +47,13 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
     }
 
     public IngestTokenFilter(String configuredToken, JsonSecurityResponseWriter responseWriter, Set<String> allowedSystems, com.observability.ingest.NativeDiagnosticIngress diagnostics) {
+        this(configuredToken, responseWriter, allowedSystems, diagnostics, () -> true);
+    }
+
+    IngestTokenFilter(String configuredToken, JsonSecurityResponseWriter responseWriter,
+                      Set<String> allowedSystems, com.observability.ingest.NativeDiagnosticIngress diagnostics,
+                      BooleanSupplier acceptingTraffic) {
+        this.acceptingTraffic = java.util.Objects.requireNonNull(acceptingTraffic);
         this.diagnostics=java.util.Objects.requireNonNull(diagnostics);
         this.configuredToken = configuredToken == null ? "" : configuredToken;
         this.responseWriter = responseWriter;
@@ -74,6 +83,17 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
             if (otlp && OtlpProtocolError.isBinary(request))
                 OtlpProtocolError.write(request, response, HttpServletResponse.SC_UNAUTHORIZED, "AUTH_REQUIRED");
             else responseWriter.write(response, HttpServletResponse.SC_UNAUTHORIZED, 401001, "AUTH_REQUIRED");
+            return;
+        }
+
+        // The web server can accept connections before schema and tenant runners finish.
+        // Authenticate first, then let senders retry without touching any fact tables.
+        if (!acceptingTraffic.getAsBoolean()) {
+            if (OtlpProtocolError.isBinary(request)) {
+                OtlpProtocolError.write(request, response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "NOT_READY");
+            } else {
+                responseWriter.write(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, 503001, "NOT_READY");
+            }
             return;
         }
 

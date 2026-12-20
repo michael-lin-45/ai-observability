@@ -13,6 +13,24 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class IngestTokenFilterTest {
+    @Test
+    void validIngestRetriesDuringSchemaSetupAndSucceedsOnlyAfterReadiness() throws Exception {
+        String value = UUID.randomUUID().toString();
+        AtomicBoolean ready = new AtomicBoolean();
+        var filter = new IngestTokenFilter(value, new JsonSecurityResponseWriter(new ObjectMapper()),
+                java.util.Set.of("support"), com.observability.ingest.NativeDiagnosticIngress.disabled(), ready::get);
+        for (int expected : new int[]{401, 503, 200}) {
+            var request = new MockHttpServletRequest("POST", "/v1/logs");
+            if (expected != 401) request.addHeader("Authorization", "Bearer " + value);
+            ready.set(expected == 200);
+            var response = new MockHttpServletResponse();
+            AtomicBoolean called = new AtomicBoolean();
+            filter.doFilter(request, response, (req, res) -> called.set(true));
+            assertThat(response.getStatus()).isEqualTo(expected);
+            assertThat(called.get()).isEqualTo(expected == 200);
+        }
+    }
+
 
     @AfterEach
     void clearContext() {

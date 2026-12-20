@@ -207,6 +207,8 @@ paths:
           description: Authentication required
         '403':
           description: Permission or scope denied
+        '503':
+          description: Ingestion not ready. Retry with backoff and retain original event IDs.
         default:
           description: Invalid request, conflict or service error
       requestBody:
@@ -426,6 +428,8 @@ paths:
           description: Authentication required
         '403':
           description: Permission or scope denied
+        '503':
+          description: Ingestion not ready. Retry with backoff and retain original event IDs.
         default:
           description: Invalid request, conflict or service error
       requestBody:
@@ -466,6 +470,8 @@ paths:
           description: Authentication required
         '403':
           description: Permission or scope denied
+        '503':
+          description: Ingestion not ready. Retry with backoff and retain original event IDs.
         default:
           description: Invalid request, conflict or service error
       requestBody:
@@ -506,6 +512,8 @@ paths:
           description: Authentication required
         '403':
           description: Permission or scope denied
+        '503':
+          description: Ingestion not ready. Retry with backoff and retain original event IDs.
         default:
           description: Invalid request, conflict or service error
       requestBody:
@@ -546,6 +554,8 @@ paths:
           description: Authentication required
         '403':
           description: Permission or scope denied
+        '503':
+          description: Ingestion not ready. Retry with backoff and retain original event IDs.
         default:
           description: Invalid request, conflict or service error
       requestBody:
@@ -586,6 +596,8 @@ paths:
           description: Authentication required
         '403':
           description: Permission or scope denied
+        '503':
+          description: Ingestion not ready. Retry with backoff and retain original event IDs.
         default:
           description: Invalid request, conflict or service error
       requestBody:
@@ -622,6 +634,8 @@ paths:
           description: Authentication required
         '403':
           description: Permission or scope denied
+        '503':
+          description: Ingestion not ready. Retry with backoff and retain original event IDs.
         default:
           description: Invalid request, conflict or service error
       requestBody:
@@ -649,6 +663,8 @@ paths:
           description: Conflicting identity or sequence
         '422':
           description: Quarantined event
+        '503':
+          description: Ingestion not ready. Retry with backoff and retain original event IDs.
         default:
           description: Invalid request, conflict or service error
       requestBody:

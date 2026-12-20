@@ -19,6 +19,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
 class SchemaAttributeUpgradeTest {
+    @Test void staleLogIdentityIsRepairedWithoutRewindingOrChangingHistory() {
+        Fixture f = fixture();
+        f.initializer.initializeSchema();
+        String insert = "INSERT INTO logs(system_key,\"level\",message,\"timestamp\") "
+                + "VALUES('support','INFO',?,CURRENT_TIMESTAMP)";
+        f.jdbc.update(insert, "before");
+        f.jdbc.execute("ALTER TABLE logs ALTER COLUMN id RESTART WITH 1");
+        f.initializer.initializeSchema();
+        f.jdbc.update(insert, "after");
+        assertThat(f.jdbc.queryForList("SELECT message FROM logs ORDER BY id", String.class))
+                .containsExactly("before", "after");
+        f.jdbc.execute("ALTER TABLE logs ALTER COLUMN id RESTART WITH 104");
+        f.initializer.initializeSchema();
+        f.jdbc.update(insert, "later");
+        assertThat(f.jdbc.queryForObject("SELECT MAX(id) FROM logs", Long.class)).isEqualTo(104L);
+    }
+
     @Test void wideClobAndTextAreNotAlteredOrRebuiltOnStartup() {
         Fixture f = fixture();
         f.jdbc.execute("CREATE TABLE spans(id BIGINT AUTO_INCREMENT PRIMARY KEY,trace_id VARCHAR(64) NOT NULL,span_id VARCHAR(64) NOT NULL,parent_span_id VARCHAR(64),service_name VARCHAR(64),operation_name VARCHAR(256),kind VARCHAR(16),start_time TIMESTAMP NOT NULL,end_time TIMESTAMP,duration_ms BIGINT,status_code VARCHAR(16),attributes CLOB)");
