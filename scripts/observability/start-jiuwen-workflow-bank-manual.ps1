@@ -225,7 +225,9 @@ if ($Action -ne 'stop') {
 
   . "$repo/observability/scripts/Resolve-IngestToken.ps1"
   $ingestToken = [IO.File]::ReadAllText((Get-RequiredFile (Get-IngestTokenPath -RepoRoot $repo))).Trim()
-  $ragToken = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+  # SharedProductKnowledgeController accepts only URL-safe characters without padding.
+  # Interaction and timing keys below are decoded as standard Base64.
+  $ragToken = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
   $overlay = @{}
   if (!$sourceH2 -and (!$env:OBS_BOOTSTRAP_ADMIN_USERNAME -or !$env:OBS_BOOTSTRAP_ADMIN_PASSWORD)) {
     throw 'Fresh H2 requires OBS_BOOTSTRAP_ADMIN_USERNAME and OBS_BOOTSTRAP_ADMIN_PASSWORD'
