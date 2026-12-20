@@ -40,17 +40,21 @@ try {
 # ---------- I02 声明 target-running、有合法身份记录、但端口未监听 → 必须阻断 ----------
 $t = New-TempDir
 try {
+    # 只绑定、不监听，独占随机端口，避免与本机预览或其他测试抢占同一端口。
+    $reservation = [System.Net.Sockets.Socket]::new([System.Net.Sockets.AddressFamily]::InterNetwork, [System.Net.Sockets.SocketType]::Stream, [System.Net.Sockets.ProtocolType]::Tcp)
+    $reservation.ExclusiveAddressUse = $true
+    $reservation.Bind([System.Net.IPEndPoint]::new([System.Net.IPAddress]::Loopback, 0))
+    $freePort = $reservation.LocalEndPoint.Port
     # 用当前进程做一条「真实存在且路径/启动时间都对得上」的身份记录
     $me = Get-Process -Id $PID
     $identity = @([pscustomobject]@{
         Pid       = $PID
         Path      = $me.Path
         StartTime = $me.StartTime
-        Port      = 19987
+        Port      = $freePort
         Role      = 'backend'
     })
 
-    $freePort = 19987
     $listening = Get-NetTCPConnection -LocalPort $freePort -State Listen -ErrorAction SilentlyContinue
     if ($null -ne $listening) {
         Record 'I02 目标失去监听阻断' $false "SKIP：端口 $freePort 已被占用，无法构造该反例"
@@ -69,7 +73,7 @@ try {
         $rightReason = $msg -like '*port-not-listening*'
         Record 'I02 目标失去监听阻断' ($threw -and $rightReason) ($(if ($threw) { $msg } else { '未阻断（不符合预期）' }))
     }
-} finally { Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue }
+} finally { if ($reservation) { $reservation.Dispose() }; Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue }
 
 # ---------- I03 Owned 状态：祖先目录 junction 必须拒绝 ----------
 $t = New-TempDir
@@ -111,12 +115,12 @@ try {
 } finally { Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue }
 
 # ---------- I05 端口归属：伪造 PID 必须拒绝 ----------
-$listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 19988)
+$listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
 $listener.Start()
 try {
-    $fake = @([pscustomobject]@{ Pid = 4; Path = 'C:\Windows\System32\svchost.exe'; StartTime = (Get-Date); Port = 19988; Role = 'backend' })
+    $fake = @([pscustomobject]@{ Pid = 4; Path = 'C:\Windows\System32\svchost.exe'; StartTime = (Get-Date); Port = $listener.LocalEndpoint.Port; Role = 'backend' })
     $threw = $false
-    try { Assert-IngestPortOwnership -Entries $fake -BackendPort 19988 -Purpose 'test' | Out-Null } catch { $threw = $true; $msg5 = $_.Exception.Message }
+    try { Assert-IngestPortOwnership -Entries $fake -BackendPort $listener.LocalEndpoint.Port -Purpose 'test' | Out-Null } catch { $threw = $true; $msg5 = $_.Exception.Message }
     Record 'I05 端口归属：伪造 PID 拒绝' $threw ($(if ($threw) { $msg5 } else { '未拒绝（不符合预期）' }))
 } finally { $listener.Stop() }
 

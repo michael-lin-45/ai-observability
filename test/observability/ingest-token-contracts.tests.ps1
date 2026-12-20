@@ -16,6 +16,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$OutputEncoding = [Console]::OutputEncoding
 
 if ([string]::IsNullOrWhiteSpace($RepoRoot)) {
     $RepoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
@@ -1325,8 +1327,14 @@ Invoke-Case -Id 'TOK-D03' -Expected 'canary 不出现在任何输出/日志/argv
     $waiver = Join-Path $RepoRoot 'test/observability/ingest-token-waivers.tsv'
     Assert-True (Test-Path -LiteralPath $waiver) '豁免台账缺失'
     $scanArgs = @('--quiet', '--waive-list', $waiver) + @($delivery | ForEach-Object { Join-Path $RepoRoot $_ }) + @((Join-Path $RepoRoot 'test/observability/fixtures/ingest-token'))
-    $scan = & python (Join-Path $RepoRoot 'test/observability/secret_scan.py') @scanArgs 2>&1
-    $scanRc = $LASTEXITCODE
+    $previousPythonEncoding = $env:PYTHONIOENCODING
+    try {
+        $env:PYTHONIOENCODING = 'utf-8'
+        $scan = & python (Join-Path $RepoRoot 'test/observability/secret_scan.py') @scanArgs 2>&1
+        $scanRc = $LASTEXITCODE
+    } finally {
+        $env:PYTHONIOENCODING = $previousPythonEncoding
+    }
     # 扫描器必须真的能跑（有汇总行），否则"零命中"是假的
     Assert-True ($null -ne $scan -and @($scan).Count -gt 0) '秘密扫描器无输出（未真正执行）'
     $summary = (@($scan) | Where-Object { $_ -match '扫描\s*(\d+)\s*个文件' } | Select-Object -Last 1)

@@ -155,6 +155,7 @@ if ($Action -eq 'status') {
 
 if ($Action -ne 'stop') {
   $inputs = $repo
+  $registryLocation = $null
   if ($CandidateManifest) {
     $candidate = Get-Content -LiteralPath (Get-RequiredFile $CandidateManifest) -Raw | ConvertFrom-Json -AsHashtable
     if ((git -C $repo rev-parse HEAD) -ne $candidate.sourceCommit) {
@@ -176,6 +177,24 @@ if ($Action -ne 'stop') {
     $obsJar = Get-RequiredFile $candidate.artifacts.platform.path $obsSha
     $springJar = Get-RequiredFile $candidate.artifacts.spring.path $springSha
     $bankJar = Get-RequiredFile $candidate.artifacts.jiuwen.path $bankSha
+    $stageRoot = Split-Path -Parent $springJar
+    $stageManifest = Join-Path $stageRoot 'stage-manifest.json'
+    if ($candidate.artifacts.bankStage -or (Test-Path -LiteralPath $stageManifest)) {
+      $stageSha = $candidate.artifacts.bankStage.sha256
+      if ($stageSha -notmatch '^[0-9A-Fa-f]{64}$') { throw '银行套件缺少冻结清单 SHA-256。' }
+      $stage = Get-Content -Raw -LiteralPath (Get-RequiredFile $stageManifest $stageSha) | ConvertFrom-Json -AsHashtable
+      if ($stage.artifacts['spring-bank.jar'].sha256 -ne $springSha -or
+          $stage.artifacts['workflow-bank.jar'].sha256 -ne $bankSha) { throw '银行套件与候选 JAR 不一致。' }
+      $registry = 'config/bank-routing-registry.yml'
+      $skillFiles = @($stage.artifacts.Keys | Where-Object { $_ -like 'skills/*' })
+      if (!$skillFiles.Count) { throw '银行套件缺少技能。' }
+      foreach ($file in @($registry) + $skillFiles) {
+        $sha = $stage.artifacts[$file].sha256
+        if ($sha -notmatch '^[0-9A-Fa-f]{64}$' -or $file -match '(^|/)\.\.(/|$)|[\\:]') { throw "银行套件文件无效：$file" }
+        $null = Get-RequiredFile (Join-Path $stageRoot $file) $sha
+      }
+      $registryLocation = ',' + ([uri](Get-RequiredFile (Join-Path $stageRoot $registry))).AbsoluteUri
+    }
     Assert-Bundle $candidate.artifacts.platformUi
     Assert-Bundle $candidate.artifacts.jiuwenUi
     Assert-Bundle $candidate.artifacts.springUi
@@ -344,10 +363,18 @@ try {
     $springEnv.BANK_CLIENT_TIMING_KEY_ID = 'springtiming'
     $springEnv.BANK_CLIENT_TIMING_KEY = $springTimingKey
   }
+  if ($registryLocation) {
+    foreach ($file in $skillFiles) {
+      $destination = Join-Path "$run/spring" $file
+      [IO.Directory]::CreateDirectory((Split-Path -Parent $destination)) | Out-Null
+      Copy-Item -LiteralPath (Join-Path $stageRoot $file) -Destination $destination
+      $null = Get-RequiredFile $destination $stage.artifacts[$file].sha256
+    }
+  }
   $springArgs = @(
     "-javaagent:$javaAgent", '-Djava.net.useSystemProxies=false', '-jar', $springJar,
     '--server.address=127.0.0.1', '--server.port=18085', '--spring.profiles.active=local',
-    "--spring.config.additional-location=optional:file:///$inputs/config/,optional:file:///$repo/src/main/resources/",
+    "--spring.config.additional-location=optional:file:///$inputs/config/,optional:file:///$repo/src/main/resources/$registryLocation",
     "--spring.config.import=optional:file:///$localConfig", "--memory.sqlite.url=jdbc:sqlite:$run/spring/memory.db",
     "--workflow.bank.product-catalog.db=$accountDb", "--workflow.bank.account.db=$accountDb",
     '--bank.shared-rag.enabled=true', '--rag.enabled=true', "--observability.session.backend-url=$obsUrl",
@@ -375,7 +402,7 @@ try {
   }
   $bankArgs = @(
     "-Dworkflow.bank.account.db=$accountDb", '-Djava.net.useSystemProxies=false', '-jar', $bankJar,
-    "--spring.config.additional-location=file:$repo/src/main/resources/,file:$inputs/config/", '--spring.profiles.active=local',
+    "--spring.config.additional-location=file:$repo/src/main/resources/,file:$inputs/config/$registryLocation", '--spring.profiles.active=local',
     '--spring.main.sources=com.openjiuwen.service.adapters.agentcore.ext.middleware.otel.logs.JavaExecutionLogAutoConfiguration',
     '--openjiuwen.service.otel.logs.enabled=true', "--openjiuwen.service.otel.service-name=$bankProducer",
     "--spring.application.name=$bankProducer", '--server.address=127.0.0.1', '--server.port=18090',
