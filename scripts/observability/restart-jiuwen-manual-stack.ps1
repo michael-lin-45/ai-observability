@@ -304,7 +304,7 @@ trap {
   if ($null -ne $envPrevious) { try { Restore-IngestTokenEnvironment -Previous $envPrevious } catch { } }
   if ($null -ne $launchContext) { try { Close-IngestLaunchContext -Context $launchContext } catch { } }
   Write-Host "[✗] 启动中断，已还原环境并释放凭据句柄：$trapMessage" -ForegroundColor Red
-  throw
+  throw $_
 }
 
 if ($Action -eq 'start' -and (Read-Pointer)) {
