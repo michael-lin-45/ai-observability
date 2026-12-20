@@ -111,7 +111,8 @@ try {
   $hostExe = (Get-Process -Id $PID).Path
 
   Write-Host "`n===== RESTART 阶段 1/3: 强制停止全部组件 =====" -ForegroundColor Magenta
-  $stopArgs = if ($StartAgent) { @('-IncludeAgent') } else { @() }
+  $stopArgs = @()
+  if ($StartAgent) { $stopArgs += '-IncludeAgent' }
   & $hostExe -NoProfile -ExecutionPolicy Bypass -File $stopScript -Component all @stopArgs
   $stopExit = $LASTEXITCODE
 

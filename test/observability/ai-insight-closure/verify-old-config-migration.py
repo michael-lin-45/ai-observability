@@ -17,11 +17,11 @@ import time
 import urllib.request
 from pathlib import Path
 
-REPO = Path(r"D:\GitHub\mobile-ai-bank-demo")
+REPO = Path(__file__).resolve().parents[3]
 RUN = REPO / "tmp" / "test" / "ai-insight-r3" / "w4" / "oldconfig"
-JAR = REPO / "tmp" / "test" / "maven-targets" / "observability-backend" / "target-20261023-055443" / "observability-backend-0.1.0-SNAPSHOT.jar"
+JAR = REPO / "observability/backend/target/observability-backend-0.1.0-SNAPSHOT.jar"
 H2JAR = Path(os.environ.get(
-    "H2_JAR", r"C:\Users\Administrator\.m2\repository\com\h2database\h2\2.3.232\h2-2.3.232.jar"))
+    "H2_JAR", Path.home() / ".m2/repository/com/h2database/h2/2.3.232/h2-2.3.232.jar"))
 BACKEND_PORT, MGMT_PORT = 19191, 19193
 DB = RUN / "observability"
 
@@ -105,6 +105,8 @@ def check(case, ok, detail=""):
 
 
 def main() -> int:
+    if not JAR.is_file():
+        raise FileNotFoundError(f"Missing current platform build: {JAR}")
     # 第一次启动（迁移显式入口：启动即迁移）
     print("[m1] first boot")
     p = start_backend()

@@ -137,25 +137,13 @@ def build_plan(args):
     return plan, manifest, token
 
 
-def _newest_root_classes():
-    """根模块（银行应用）的编译输出：tmp/test/maven-targets/root/target-<ts>/classes。"""
-    import glob
-    cands = [p for p in glob.glob(os.path.join(REPO, 'tmp', 'test', 'maven-targets',
-                                               'root', 'target-*', 'classes'))
-             if os.path.isdir(p)]
-    if not cands:
-        return None
-    return max(cands, key=os.path.getmtime)
+def _spring_classes():
+    """Follow the Spring module output unless --classes-dir was specified."""
+    return os.path.join(REPO, 'demo', 'mobile-bank-spring-ai', 'target', 'classes')
 
 
 def ensure_classpath(plan, args):
-    """确保依赖 classpath 文件存在；缺失时用 mvnw 生成一次（离线）。
-
-    为什么不用 `mvnw spring-boot:run`：它每轮都按 `${maven.build.timestamp}` 新建
-    target 目录并重新编译（实测 92 s），而且命令链是 cmd → mvnw.cmd → java，
-    启动器一退出整棵树就被回收（1030 实测：后台起来了，几秒后 8080 就没了）。
-    直连 java 与后端同一种派生方式，进程能被常驻编排稳定托管。
-    """
+    """Resolve the application classpath for a directly managed JVM."""
     cp_file = args.classpath_file or os.path.join(os.path.abspath(args.run_dir), 'bank', 'cp.txt')
     if not (os.path.isfile(cp_file) and os.path.getsize(cp_file) > 0):
         mvnw = os.path.join(REPO, 'mvnw.cmd' if os.name == 'nt' else 'mvnw')
@@ -167,7 +155,7 @@ def ensure_classpath(plan, args):
         if not os.path.isfile(cp_file):
             return None, (p.stdout or '')[-300:] + (p.stderr or '')[-300:]
     deps = io.open(cp_file, encoding='utf-8').read().strip()
-    classes = args.classes_dir or _newest_root_classes()
+    classes = args.classes_dir or _spring_classes()
     if not classes or not os.path.isdir(classes):
         return None, 'classes-dir-missing'
     return os.pathsep.join([classes] + [deps]), None
@@ -284,7 +272,8 @@ def main():
 
     log_fh = open(os.path.join(os.path.dirname(plan_out), 'bank-console.log'), 'a',
                   encoding='utf-8')
-    proc = subprocess.Popen(cmd, cwd=REPO, env=env, stdout=log_fh,
+    env.setdefault('APP_PROJECT_ROOT', REPO)
+    proc = subprocess.Popen(cmd, cwd=os.path.join(REPO, 'demo', 'mobile-bank-spring-ai'), env=env, stdout=log_fh,
                             stderr=subprocess.STDOUT,
                             creationflags=getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0))
     ledger = os.path.join(os.path.dirname(plan_out), 'pid-ledger.jsonl')

@@ -19,12 +19,12 @@ import subprocess
 import time
 from pathlib import Path
 
-REPO = Path(r"D:\GitHub\mobile-ai-bank-demo")
+REPO = Path(__file__).resolve().parents[3]
 RUN = REPO / "tmp" / "test" / "ai-insight-r3" / "w4" / "oldconfig"
 H2JAR = Path(os.environ.get(
     "H2_JAR",
-    r"C:\Users\Administrator\.m2\repository\com\h2database\h2\2.3.232\h2-2.3.232.jar"))
-JAR = REPO / "tmp" / "test" / "maven-targets" / "observability-backend" / "target-20261023-055443" / "observability-backend-0.1.0-SNAPSHOT.jar"
+    Path.home() / ".m2/repository/com/h2database/h2/2.3.232/h2-2.3.232.jar"))
+JAR = REPO / "observability/backend/target/observability-backend-0.1.0-SNAPSHOT.jar"
 BACKEND_PORT = 19191
 MGMT_PORT = 19193
 
@@ -101,6 +101,8 @@ def stop_backend(proc):
 
 
 def main() -> int:
+    if not JAR.is_file():
+        raise FileNotFoundError(f"Missing current platform build: {JAR}")
     # ---- 1) 默认种子建库 ----
     db_dir = DB.parent
     for f in db_dir.glob("observability.*"):

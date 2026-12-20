@@ -34,34 +34,13 @@ class MbankAliasOldConfigJarAcceptanceTest {
     private static final String KEY = MbankResourceAliasMigration.MIGRATION_KEY;
     private static final String ALIAS = MbankResourceAliasMigration.ALIAS_SERVICE_NAME;
 
-    private static final Path OLD_JAR = Path.of(
-            "../../tmp/test/maven-targets/observability-backend/target-20261023-055443/observability-backend-0.1.0-SNAPSHOT.jar")
-            .toAbsolutePath().normalize();
+    // A legacy binary is permitted only as an explicitly supplied negative control.
+    private static final String LEGACY_CONTROL = System.getenv("OBS_ALIAS_NEGATIVE_CONTROL_JAR");
 
-    /**
-     * 解析「当前构建」的 fresh jar。★ 构建目录被重定向到
-     * tmp/test/maven-targets/observability-backend/target-&lt;时间戳&gt;/（每轮新目录），
-     * 默认 target/ 下的同名 jar 可能是数月前的陈旧产物（本测试首跑就中了 8/26 的旧 jar）
-     * ——必须按目录名（字典序=时间序）取最新。
-     */
     private static Path newestFreshJar() throws Exception {
-        Path redirect = Path.of("../../tmp/test/maven-targets/observability-backend")
-                .toAbsolutePath().normalize();
-        Path best = null;
-        if (Files.isDirectory(redirect)) {
-            try (var dirs = Files.list(redirect)) {
-                best = dirs.filter(Files::isDirectory)
-                        .sorted((a, b) -> b.getFileName().toString().compareTo(a.getFileName().toString()))
-                        .map(d -> d.resolve("observability-backend-0.1.0-SNAPSHOT.jar"))
-                        .filter(Files::exists)
-                        .findFirst().orElse(null);
-            }
-        }
-        Path defaultJar = Path.of("target/observability-backend-0.1.0-SNAPSHOT.jar").toAbsolutePath().normalize();
-        if (Files.exists(defaultJar) && (best == null
-                || Files.getLastModifiedTime(defaultJar).toMillis() > Files.getLastModifiedTime(best).toMillis())) {
-            best = defaultJar;
-        }
+        Path candidate = Path.of(System.getProperty("observability.build.dir", "target"),
+                "observability-backend-0.1.0-SNAPSHOT.jar").toAbsolutePath().normalize();
+        Path best = Files.isRegularFile(candidate) ? candidate : null;
         // C126-09：制品显式绑定——jar 必须不早于当前源码最新修改，否则显式失败（不静默用陈旧制品）
         if (best != null) {
             long newestSource = 0;
@@ -190,14 +169,17 @@ class MbankAliasOldConfigJarAcceptanceTest {
 
     @Test
     void oldJarMustNotMigrateSyntheticOldConfig() throws Exception {
-        Assumptions.assumeTrue(Files.exists(OLD_JAR), "old jar not present: " + OLD_JAR);
+        Assumptions.assumeTrue(LEGACY_CONTROL != null && !LEGACY_CONTROL.isBlank(),
+                "No explicit OBS_ALIAS_NEGATIVE_CONTROL_JAR supplied");
+        Path oldJar = Path.of(LEGACY_CONTROL).toAbsolutePath().normalize();
+        assertThat(oldJar).isRegularFile();
         Path workDir = Files.createTempDirectory("aic-oldjar-neg");
         AliasOldConfigFixture fixture = AliasOldConfigFixture.build(workDir, "oldcfg");
         JdbcTemplate jdbc = jdbcFor(fixture);
         fixture.assertPreState();
         Map<String, Object> guardBefore = jdbc.queryForMap("SELECT * FROM obs_system WHERE system_key = 'mbank-demo'");
 
-        boolean ready = bootJar(OLD_JAR, fixture, "old", 19290, false);
+        boolean ready = bootJar(oldJar, fixture, "old", 19290, false);
         // 负控制真值在落库：无论旧 jar 就绪与否，都不得发生迁移
         System.out.println("[EVIDENCE] oldJar ready=" + ready
                 + " alias=" + aliasJson(jdbc) + " checkpoints=" + checkpointStates(jdbc));
