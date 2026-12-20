@@ -159,7 +159,7 @@ function Get-ComponentSpecs {
   }
 
   # 1 原栈后端 8080（Spring Boot；yml 未显式声明 server.port，即默认 8080）
-  $legacyJarPath = if ($LegacyJar) { [IO.Path]::GetFullPath($LegacyJar) } else { Resolve-FirstFile @((Join-Path $repoRoot 'target/mobile-ai-demo-*.jar')) }
+  $legacyJarPath = if ($LegacyJar) { [IO.Path]::GetFullPath($LegacyJar) } else { Resolve-FirstFile @((Join-Path $repoRoot 'demo/mobile-bank-spring-ai/target/mobile-ai-demo-0.0.1-SNAPSHOT.jar')) }
   $specs += [pscustomobject]@{
     name = 'legacy-backend'; stack = 'legacy'; ports = @(8080); order = 1
     # 账户真源：命令行参数显式注入（Spring 侧 AccountTruthEnvironmentBinder 已认 commandLineArgs）
@@ -1411,7 +1411,7 @@ function Invoke-SelfCheck {
 # ---------- 主流程 ----------
 
 function Build-LegacyBackend {
-  if (Resolve-FirstFile @((Join-Path $repoRoot 'target/mobile-ai-demo-*.jar'))) { return }
+  if (Resolve-FirstFile @((Join-Path $repoRoot 'demo/mobile-bank-spring-ai/target/mobile-ai-demo-0.0.1-SNAPSHOT.jar'))) { return }
   $mvn = if (Test-Path (Join-Path $repoRoot 'mvnw.cmd')) { Join-Path $repoRoot 'mvnw.cmd' } else { 'mvn' }
   Write-Step "构建原栈（复用现有 m2=$MavenRepo，不复制副本）"
   & $mvn -q -DskipTests "-Dmaven.repo.local=$MavenRepo" package

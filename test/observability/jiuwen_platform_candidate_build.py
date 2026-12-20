@@ -101,12 +101,12 @@ def prepare(args, root, revisions):
     for name, origin, revision, subtree, target in (
             ('backend', w, revisions['worktree'], 'observability/backend', platform / 'w/observability/backend'),
             ('observability', w, revisions['worktree'], 'observability/frontend', platform / 'w/observability/frontend'),
-            ('root-resources', w, revisions['worktree'], 'src/main/resources', platform / 'w/src/main/resources'),
+            ('root-resources', w, revisions['worktree'], 'demo/mobile-bank-spring-ai/src/main/resources', platform / 'w/demo/mobile-bank-spring-ai/src/main/resources'),
             ('collector', w, revisions['worktree'], 'observability/otel-collector', platform / 'w/observability/otel-collector'),
             ('prometheus', w, revisions['worktree'], 'observability/prometheus', platform / 'w/observability/prometheus'),
             ('fixtures', w, revisions['worktree'], 'test/observability/fixtures', platform / 'w/test/observability/fixtures')):
         sources[name] = export_tracked_subtree(origin, revision, subtree, target)
-    workbook = 'docs/specs/AI_Agent可观测指标体系_整合_0830V10_整改版_0910全链路口径同步_公式修复.xlsx'
+    workbook = 'tools/observability/AI_Agent可观测指标体系_整合_0830V10_整改版_0910全链路口径同步_公式修复.xlsx'
     sources['dictionary'] = export_tracked_file(w, revisions['worktree'], workbook, platform / 'w' / workbook)
     inventory = args.upstream_inventory.resolve()
     inventory_origin = inventory.parents[1]; inventory_revision = gate.git(inventory_origin, 'rev-parse', 'HEAD')

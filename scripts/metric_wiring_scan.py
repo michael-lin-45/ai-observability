@@ -3,8 +3,10 @@
 """catalog yml(84项) 与 Prometheus 实际序列(135个) 的归一化比对 → 生成接线候选清单"""
 import json, re, urllib.request
 
-YML = r"D:/GitHub/mobile-ai-bank-demo/src/main/resources/observability/metric-catalog-v1.yaml"
-OUT = r"D:/GitHub/mobile-ai-bank-demo/output/metric-wiring-candidates.md"
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[1]
+YML = ROOT / "observability/backend/src/main/resources/observability/metric-catalog-v1.yaml"
+OUT = ROOT / "output/metric-wiring-candidates.md"
 
 def yml_metrics():
     metrics, cur = [], None

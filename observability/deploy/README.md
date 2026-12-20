@@ -31,3 +31,9 @@ observability:
 ```
 
 包内 `docs/contracts/` 包含 OpenAPI、OTLP 资源约定、事件 JSON Schema 和兼容矩阵。会话按生产者注册，业务事件必须声明系统和生产者。新客户端可使用已公布的 `app_*` 别名。历史 `mbank_*` 继续有效。未知身份先查隔离和拒绝记录，勿通过开启演示模式绕过身份校验。
+
+## 独立运行与 WP-6
+
+只复制 observability 目录也可在 backend 执行 ./mvnw.cmd clean package，在 frontend 执行 npm ci 和 npm run build。启动脚本默认不带银行。默认后端从 backend/target 复制到运行目录，正式验收可用 -BackendJar 指向已校验的冻结副本。缺包时请重新构建。
+
+同机并行可设 OBS_STACK_PORT_OFFSET、OBS_STACK_LOG_DIR 和 OBS_STACK_DATA_DIR。所有启停命令沿用同一组值。偏移会同时应用于采集器、Prometheus、后端、管理口及前端，运行配置另存，源模板保持不变。不要共用正在运行的 H2 或 PID 账本。网关透传浏览器原始 Host（含非默认端口）。

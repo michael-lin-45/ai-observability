@@ -28,6 +28,7 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT" || exit 1
+SPRING_ROOT="$ROOT/demo/mobile-bank-spring-ai"
 
 # ── 集中配置（全部可用环境变量覆盖） ───────────────────────────────
 OBS_PORT="${OBS_PORT:-9090}"
@@ -72,7 +73,7 @@ CUSTOMER_ID="${WORKFLOW_BANK_ACCOUNT_CUSTOMER:-${BANKING_CUSTOMER_ID:-沈砚}}"
 # key 取不到时退回 deterministic 档并告警，不让整个栈起不来。
 JIUWEN_MODEL_BASE_URL="${JIUWEN_MODEL_BASE_URL:-https://token.sensenova.cn}"
 JIUWEN_MODEL_NAME="${JIUWEN_MODEL_NAME:-sensenova-6.8-flash-lite}"
-JIUWEN_MODEL_KEY="${JIUWEN_MODEL_KEY:-$(grep -m1 -oE 'sk-[A-Za-z0-9]+' "$ROOT/config/application-local.yml" 2>/dev/null)}"
+JIUWEN_MODEL_KEY="${JIUWEN_MODEL_KEY:-$(grep -m1 -oE 'sk-[A-Za-z0-9]+' "$SPRING_ROOT/config/application-local.yml" 2>/dev/null)}"
 
 # ── 代理：LLM / MaaS 端点一律直连 ─────────────────────────────────
 # 本机开着 HTTP(S)_PROXY=http://127.0.0.1:50488（VPN）。经它访问国内 MaaS
@@ -212,7 +213,7 @@ startup_prometheus() {
       > "$LOG_DIR/prometheus.log" 2>&1 & echo $! > "$PID_DIR/prometheus.pid" )
 }
 startup_spring_ai() {
-  ( cd "$ROOT" || exit 1
+  ( cd "$SPRING_ROOT" || exit 1
     OBS_INGEST_TOKEN="$OBS_INGEST_TOKEN" \
     OTEL_SERVICE_NAME="mobile-ai-bank-agent" \
     OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:$OTEL_HTTP_PORT" \
@@ -226,7 +227,7 @@ startup_spring_ai() {
 startup_shared_rag() {
   # 共享 RAG = 同一个手机银行应用的第二个实例，只是打开 bank.shared-rag.enabled。
   # 它给 Jiuwen 栈提供产品知识检索入口（既往 18085），不是独立服务。
-  ( cd "$ROOT" || exit 1
+  ( cd "$SPRING_ROOT" || exit 1
     OBS_INGEST_TOKEN="$OBS_INGEST_TOKEN" \
     OTEL_SERVICE_NAME="mobile-ai-bank-agent-shared-rag" \
     OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:$OTEL_HTTP_PORT" \
@@ -279,7 +280,7 @@ startup_jiuwen() {
       --bank.native-metrics.interval-ms=10000
       --bank.native-metrics.freshness-ms=30000
       --bank.native-metrics.timeout-ms=5000
-      "--spring.config.additional-location=file:$root_win/config/bank-routing-registry.yml"
+      "--spring.config.additional-location=file:$root_win/demo/mobile-bank-spring-ai/config/bank-routing-registry.yml"
     )
   else
     say "警告：未取到模型 key（config/application-local.yml 无 sk- 项且未设 JIUWEN_MODEL_KEY），Jiuwen 以 deterministic 档启动，意图路由退化为关键词匹配"
@@ -345,7 +346,7 @@ preflight() {
   [ -f "$JIUWEN_JAR" ] || echo "提示：Jiuwen jar 不存在，18090 会跳过。先跑：cd demo/mobile-bank-jiuwen-java/adapter && mvn -o -Daether.enhancedLocalRepository.trackingFilename=none -DskipTests -pl workflow-bank -am package"
   # 双栈共享路由注册表（spring 侧 spring.config.import、jiuwen agent 档 additional-location
   # 都指向它）：缺失时 spring 静默丢注册表、jiuwen agent 档启动即 BANK_ROUTING_DOMAINS_MISSING。
-  [ -f "$ROOT/config/bank-routing-registry.yml" ] || { echo "缺少共享路由注册表：config/bank-routing-registry.yml（双栈单一来源，不得删除）" >&2; missing=1; }
+  [ -f "$SPRING_ROOT/config/bank-routing-registry.yml" ] || { echo "缺少共享路由注册表：config/bank-routing-registry.yml（双栈单一来源，不得删除）" >&2; missing=1; }
   return "$missing"
 }
 

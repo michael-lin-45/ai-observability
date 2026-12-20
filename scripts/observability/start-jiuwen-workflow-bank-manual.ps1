@@ -3,10 +3,10 @@
 .SYNOPSIS
   启停 1119 的手机银行 Workflow Bank 手工验证栈。
 .DESCRIPTION
-  使用本机 11-30 已验制品及其对应源码；preflight 只读。start 每次建新运行目录，
+  使用明确指定的冻结套件与同仓源码；preflight 只读。start 每次建新运行目录，
   复制账户库与观测 H2，Spring RAG 和 Jiuwen 使用同一份账户副本。
   两端按 application.yml 与 application-local.yml 解析各模型角色。
-  -CandidateManifest 指定一次 Phase 1 冻结候选，启动两个独立的手机 UI 实例，
+  -CandidateManifest 指定一次 冻结候选，启动两个独立的手机 UI 实例，
   分别代理到 Jiuwen 与 Spring AI。两实例使用同一手机 UI 源码。
 #>
 param(
@@ -18,13 +18,14 @@ $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).ProviderPath.Replace('\', '/')
 $runRoot = "$repo/tmp/test/jiuwen-workflow-bank-manual"
 $stateFile = "$runRoot/current.json"
-$mobileUi = 'D:/GitHub/mobile-ai-bank-ui'
-$bankBuild = "$repo/demo/mobile-bank-jiuwen-java/adapter/workflow-bank/target"
-$archive = 'E:/CodexScratch/acceptance-1130-archive/demo-worktree-originals/tmp/test/runtime-evidence-1130'
-$platformTools = 'D:/GitHub/mobile-ai-bank-demo/observability'
-$ports = @(9090, 9092, 4317, 4318, 4319, 9464, 13133, 9091, 18085, 18090, 8765, 5187)
-$obsUrl = 'http://127.0.0.1:9090'
-$bankUrl = 'http://127.0.0.1:18090'
+. "$repo/observability/scripts/StackPorts.ps1"
+$stackPorts = Get-StackPorts
+$ports = @($stackPorts.Values | Where-Object { $_ -ne $stackPorts.Agent })
+$mobileUi = "$repo/demo/mobile-bank-ui"
+$springModule = "$repo/demo/mobile-bank-spring-ai"
+$platformTools = "$repo/observability"
+$obsUrl = "http://127.0.0.1:$($stackPorts.Api)"
+$bankUrl = "http://127.0.0.1:$($stackPorts.Jiuwen)"
 $bankSystem = 'mobile-bank-jiuwen-java'
 $bankProducer = 'mobile-bank-jiuwen-java-workflow'
 $springSystem = 'mbank-demo'
@@ -163,11 +164,12 @@ if ($Action -ne 'stop') {
     }
     if (git -C $repo status --porcelain) { throw '候选源码树有未收录的文件。' }
     $mobileUi = $candidate.phoneSource
+    if ((Resolve-Path $mobileUi).Path -ne (Resolve-Path "$repo/demo/mobile-bank-ui").Path) { throw 'Use the in-tree phone UI' }
     if ((git -C $mobileUi rev-parse HEAD) -ne $candidate.phoneCommit -or (git -C $mobileUi status --porcelain)) {
       throw '手机 UI 源码与冻结清单不符。'
     }
     $inputs = $candidate.localInputRoot
-    $ports += 5188
+    if ($candidate.toolsRoot) { $platformTools = $candidate.toolsRoot }
     $obsSha = $candidate.artifacts.platform.sha256
     $springSha = $candidate.artifacts.spring.sha256
     $bankSha = $candidate.artifacts.jiuwen.sha256
@@ -186,7 +188,7 @@ if ($Action -ne 'stop') {
       if ($stage.artifacts['spring-bank.jar'].sha256 -ne $springSha -or
           $stage.artifacts['workflow-bank.jar'].sha256 -ne $bankSha) { throw '银行套件与候选 JAR 不一致。' }
       $registry = 'config/bank-routing-registry.yml'
-      $skillFiles = @($stage.artifacts.Keys | Where-Object { $_ -like 'skills/*' })
+      $skillFiles = @($stage.artifacts.Keys | Where-Object { $_ -like 'skills/*' -or $_ -like 'scripts/*' })
       if (!$skillFiles.Count) { throw '银行套件缺少技能。' }
       foreach ($file in @($registry) + $skillFiles) {
         $sha = $stage.artifacts[$file].sha256
@@ -199,19 +201,17 @@ if ($Action -ne 'stop') {
     Assert-Bundle $candidate.artifacts.jiuwenUi
     Assert-Bundle $candidate.artifacts.springUi
   } else {
-    $obsSha = '5C2C99D173DF1FC75131920245A93B5781CB493DDBA9B2BA1CD63E40670EE69D'
-    $springSha = '01A3FB0434AA89FF2EBF5C54AA6EE8BE51C45DA49CF36CE3535BC825CB166370'
-    $obsJar = Get-RequiredFile "$repo/observability/backend/target/observability-backend-0.1.0-SNAPSHOT.jar" $obsSha
-    $springJar = Get-RequiredFile "$archive/build-spring/mobile-ai-demo-0.0.1-SNAPSHOT.jar" $springSha
-    $bankJar = Get-RequiredFile "$bankBuild/workflow-bank-0.1.2-jiuwen-upgrade-1130-01.jar"
-    $bankSha = (Get-FileHash -LiteralPath $bankJar -Algorithm SHA256).Hash
-    Assert-SourceMatch $repo 'b87c0c3' @('observability/backend/src/main', 'observability/backend/pom.xml', 'observability/frontend/src', 'observability/frontend/package-lock.json')
-    Assert-SourceMatch $repo '190d471' @('src/main', 'pom.xml', 'adapters', ':(exclude)src/main/resources/application.yml')
-    Assert-SourceMatch $mobileUi 'd1f34a9' @('src', 'package-lock.json', 'vite.config.ts')
+    throw 'Workflow Bank requires -CandidateManifest with the current Spring bank bundle. Legacy JARs cannot be used.'
   }
-  $sourceH2 = Get-RequiredFile 'E:/worktree/1101/agent-runtime/wave5-parity-1130-01/h2/observability.mv.db'
-  $accountSource = Get-RequiredFile "$inputs/tmp/test/a4-product-catalog-20261125/customer_risk_candidate.db"
+  if (!$registryLocation) { throw 'Candidate requires a bank stage manifest, routing registry and skills.' }
+  $sourceH2 = if ($candidate.sourceH2) { Get-RequiredFile $candidate.sourceH2 }
+  $accountSource = Get-RequiredFile "$stageRoot/demo-customer.sqlite" $stage.artifacts['demo-customer.sqlite'].sha256
   $localConfig = Get-RequiredFile "$inputs/config/application-local.yml"
+  $modelConfig = Get-RequiredFile "$springModule/src/main/resources/application.yml"
+  if ($candidate.artifacts.modelConfig) {
+    $modelConfig = Get-RequiredFile $candidate.artifacts.modelConfig.path $candidate.artifacts.modelConfig.sha256
+  }
+  $roleLocations = ([uri]$modelConfig).AbsoluteUri + ',' + ([uri]$localConfig).AbsoluteUri + $registryLocation
   $collector = Get-RequiredFile "$platformTools/otelcol-contrib.exe"
   $prometheus = Get-RequiredFile "$platformTools/prometheus-3.14.0.windows-386/prometheus.exe"
   $javaAgent = Get-RequiredFile "$platformTools/opentelemetry-javaagent.jar"
@@ -223,11 +223,13 @@ if ($Action -ne 'stop') {
   $java = (Get-Command java.exe).Source
   $node = (Get-Command node.exe).Source
 
-  $ingestRef = Get-Content -LiteralPath (Get-RequiredFile "$env:LOCALAPPDATA/Codex/private-runs/all-ingest-live-1127/ingest-reference.json") -Raw | ConvertFrom-Json
-  $ingestToken = [string]$ingestRef.OBS_INGEST_TOKEN
-  $ragToken = [IO.File]::ReadAllText((Get-RequiredFile "$inputs/tmp/test/java-core-e2e-20261125/bank-shared-rag-token-0236.txt")).Trim()
-  $window = Get-Content -LiteralPath (Get-RequiredFile "$inputs/tmp/test/agent2-run001-dual-stack-1126/r4-window-pack-01/window-manifest.json") -Raw | ConvertFrom-Json
-  $overlay = Get-Content -LiteralPath (Get-RequiredFile $window.platformOverlayReference) -Raw | ConvertFrom-Json -AsHashtable
+  . "$repo/observability/scripts/Resolve-IngestToken.ps1"
+  $ingestToken = [IO.File]::ReadAllText((Get-RequiredFile (Get-IngestTokenPath -RepoRoot $repo))).Trim()
+  $ragToken = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+  $overlay = @{}
+  if (!$sourceH2 -and (!$env:OBS_BOOTSTRAP_ADMIN_USERNAME -or !$env:OBS_BOOTSTRAP_ADMIN_PASSWORD)) {
+    throw 'Fresh H2 requires OBS_BOOTSTRAP_ADMIN_USERNAME and OBS_BOOTSTRAP_ADMIN_PASSWORD'
+  }
   $overlay.management = @{ endpoint = @{ health = @{ probes = @{ enabled = $true } } } }
   if ($candidate) {
     $springKey = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
@@ -254,7 +256,7 @@ if ($Action -ne 'stop') {
   }
   # Keep model selection in Spring's role configuration. The platform overlay
   # is for the observability process only, never a bank model override.
-  $null = Get-RequiredFile "$repo/src/main/resources/application.yml"
+  $null = Get-RequiredFile "$springModule/src/main/resources/application.yml"
   if (!$ingestToken.Trim() -or !$ragToken) {
     throw '本机启动缺少已登记的采集或 RAG 配置引用。'
   }
@@ -286,15 +288,16 @@ try {
   $run = "$runRoot/run-$(Get-Date -Format 'yyyyMMdd-HHmmss-fff')"
   foreach ($d in @('h2', 'prom', 'spring', 'bank', 'p05')) { [IO.Directory]::CreateDirectory("$run/$d") | Out-Null }
   $accountDb = "$run/demo-customer.sqlite"
-  foreach ($copy in @(@{from=$sourceH2; to="$run/h2/observability.mv.db"}, @{from=$accountSource; to=$accountDb})) {
+  $copies = @(@{from=$accountSource; to=$accountDb})
+  if ($sourceH2) { $copies += @{from=$sourceH2; to="$run/h2/observability.mv.db"} }
+  foreach ($copy in $copies) {
     $hash = (Get-FileHash -LiteralPath $copy.from).Hash
     [IO.File]::Copy($copy.from, $copy.to, $false)
     if ((Get-FileHash -LiteralPath $copy.to).Hash -ne $hash) { throw "数据库副本未通过校验：$($copy.to)" }
   }
-  $runCollector = "$run/collector.yaml"
-  [IO.File]::WriteAllText($runCollector, [IO.File]::ReadAllText($collectorConfig).Replace('0.0.0.0:', '127.0.0.1:'))
-  $runSpringToolCollector = "$run/collector-spring-tool-metrics.yaml"
-  Copy-Item -LiteralPath $springToolCollectorConfig -Destination $runSpringToolCollector
+  $runCollector = New-StackConfiguration $collectorConfig $run
+  $runSpringToolCollector = New-StackConfiguration $springToolCollectorConfig $run
+  $promConfig = New-StackConfiguration $promConfig $run
   $state = @{
     collectorConfigs = @(
       @{ path = $runCollector; sha256 = (Get-FileHash -LiteralPath $runCollector).Hash }
@@ -302,47 +305,47 @@ try {
     )
     phase = 'STARTING'; run = $run; processes = @(); bankSha = $bankSha; platformSha = $obsSha; springSha = $springSha
     sourceCommit = $candidate.sourceCommit; phoneCommit = $candidate.phoneCommit
-    sourceH2Sha = (Get-FileHash -LiteralPath $sourceH2).Hash
+    sourceH2Sha = if ($sourceH2) { (Get-FileHash -LiteralPath $sourceH2).Hash }
     sourceAccountSha = (Get-FileHash -LiteralPath $accountSource).Hash
-    accounts = $accountDb; sharedRag = 'http://127.0.0.1:18085/internal/bank/product-knowledge'
+    accounts = $accountDb; sharedRag = "http://127.0.0.1:$($stackPorts.Spring)/internal/bank/product-knowledge"
   }
   Save-State
 
   $platformEnv = @{
     HTTP_PROXY=$null; HTTPS_PROXY=$null; ALL_PROXY=$null
-    OBS_BACKEND_BIND_ADDRESS='127.0.0.1'; SERVER_PORT='9090'; OBS_DEMO_SEED_SYSTEMS='true'
-    MANAGEMENT_SERVER_ADDRESS='127.0.0.1'; MANAGEMENT_SERVER_PORT='9092'
+    OBS_RETENTION_DAYS='0'; OBS_BACKEND_BIND_ADDRESS='127.0.0.1'; SERVER_PORT=([string]$stackPorts.Api); OBS_DEMO_SEED_SYSTEMS='true'
+    MANAGEMENT_SERVER_ADDRESS='127.0.0.1'; MANAGEMENT_SERVER_PORT=([string]$stackPorts.Management)
     SPRING_DATASOURCE_URL="jdbc:h2:file:$run/h2/observability;MODE=MySQL;DATABASE_TO_LOWER=TRUE"
     SPRING_DATASOURCE_USERNAME='sa'; SPRING_DATASOURCE_PASSWORD=''
     OBS_INGEST_TOKEN=$ingestToken; OBS_INGEST_SYSTEMS='ALL'
-    OBS_METRIC_QUERY_SOURCE='prometheus'; OBS_PROMETHEUS_ENABLED='true'; OBS_PROMETHEUS_URL='http://127.0.0.1:9091'
+    OBS_METRIC_QUERY_SOURCE='prometheus'; OBS_PROMETHEUS_ENABLED='true'; OBS_PROMETHEUS_URL="http://127.0.0.1:$($stackPorts.Prometheus)"
     OBS_AI_INSIGHTS_ENABLED='true'; SPRING_DATA_REDIS_HOST='127.0.0.1'; SPRING_DATA_REDIS_PORT='1'
     MANAGEMENT_HEALTH_REDIS_ENABLED='false'; SPRING_APPLICATION_JSON=($overlay | ConvertTo-Json -Depth 12 -Compress)
   }
-  Start-LocalService 'platform-api' $java @('-jar', $obsJar) $run $platformEnv 'http://127.0.0.1:9092/actuator/health/readiness' 120
+  Start-LocalService 'platform-api' $java @('-jar', $obsJar) $run $platformEnv "http://127.0.0.1:$($stackPorts.Management)/actuator/health/readiness" 120
   . (Join-Path $PSScriptRoot 'IngestLaunchPreflight.ps1')
   Assert-IngestBackendCredential -BackendUri $obsUrl -Token $ingestToken | Out-Null
   Start-LocalService 'collector' $collector @("--config=file:$runCollector", "--config=file:$runSpringToolCollector") $run @{
     OBS_INGEST_TOKEN=$ingestToken; HTTP_PROXY=$null; HTTPS_PROXY=$null; ALL_PROXY=$null
-  } 'http://127.0.0.1:13133/health'
+  } "http://127.0.0.1:$($stackPorts.Health)/health"
   Start-LocalService 'prometheus' $prometheus @(
-    "--config.file=$promConfig", '--web.listen-address=127.0.0.1:9091', "--storage.tsdb.path=$run/prom"
-  ) "$repo/observability/prometheus" @{} 'http://127.0.0.1:9091/-/ready'
+    "--config.file=$promConfig", "--web.listen-address=127.0.0.1:$($stackPorts.Prometheus)", "--storage.tsdb.path=$run/prom"
+  ) $run @{} "http://127.0.0.1:$($stackPorts.Prometheus)/-/ready"
 
   $telemetryEnv = @{
     HTTP_PROXY=$null; HTTPS_PROXY=$null; ALL_PROXY=$null
-    SPRING_APPLICATION_JSON=$null; OBS_INGEST_TOKEN=$ingestToken
+    OBS_BOOTSTRAP_ADMIN_PASSWORD=$null; SPRING_APPLICATION_JSON=$null; OBS_INGEST_TOKEN=$ingestToken
     OTEL_EXPORTER_OTLP_LOGS_ENDPOINT="$obsUrl/v1/logs"; OTEL_EXPORTER_OTLP_LOGS_PROTOCOL='http/protobuf'
     OTEL_EXPORTER_OTLP_LOGS_HEADERS="Authorization=Bearer $ingestToken"
   }
   $springEnv = $telemetryEnv + @{
     BANK_SHARED_RAG_TOKEN=$ragToken
-    APP_PROJECT_ROOT=$repo; WORKFLOW_BANK_ACCOUNT_DB=$accountDb; PYTHONDONTWRITEBYTECODE='1'
+    APP_PROJECT_ROOT="$run/spring"; WORKFLOW_BANK_ACCOUNT_DB=$accountDb; PYTHONDONTWRITEBYTECODE='1'
     OTEL_SDK_DISABLED='false'; OTEL_SERVICE_NAME=$springProducer
     OTEL_RESOURCE_ATTRIBUTES="system_key=$springSystem,producer.id=$springProducer"
-    OTEL_EXPORTER_OTLP_ENDPOINT='http://127.0.0.1:4318'; OTEL_EXPORTER_OTLP_PROTOCOL='http/protobuf'
+    OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:$($stackPorts.Http)"; OTEL_EXPORTER_OTLP_PROTOCOL='http/protobuf'
     OTEL_TRACES_EXPORTER='otlp'; OTEL_METRICS_EXPORTER='otlp'; OTEL_LOGS_EXPORTER='otlp'
-    OTEL_EXPORTER_OTLP_METRICS_ENDPOINT='http://127.0.0.1:4319/v1/metrics'
+    OTEL_EXPORTER_OTLP_METRICS_ENDPOINT="http://127.0.0.1:$($stackPorts.Tool)/v1/metrics"
     OTEL_EXPORTER_OTLP_METRICS_PROTOCOL='http/protobuf'; OTEL_METRIC_EXPORT_INTERVAL='10000'
     OTEL_INSTRUMENTATION_OPENTELEMETRY_API_ENABLED='true'; OTEL_INSTRUMENTATION_MICROMETER_ENABLED='false'
     OTEL_PROPAGATORS='tracecontext,baggage'; OTEL_INSTRUMENTATION_RUNTIME_TELEMETRY_ENABLED='false'
@@ -363,25 +366,25 @@ try {
   }
   $springArgs = @(
     "-javaagent:$javaAgent", '-Djava.net.useSystemProxies=false', '-jar', $springJar,
-    '--server.address=127.0.0.1', '--server.port=18085', '--spring.profiles.active=local',
-    "--spring.config.additional-location=optional:file:///$inputs/config/,optional:file:///$repo/src/main/resources/$registryLocation",
-    "--spring.config.import=optional:file:///$localConfig", "--memory.sqlite.url=jdbc:sqlite:$run/spring/memory.db",
+    '--server.address=127.0.0.1', "--server.port=$($stackPorts.Spring)", '--spring.profiles.active=local',
+    "--spring.config.additional-location=$roleLocations",
+    "--memory.sqlite.url=jdbc:sqlite:$run/spring/memory.db",
     "--workflow.bank.product-catalog.db=$accountDb", "--workflow.bank.account.db=$accountDb",
     '--bank.shared-rag.enabled=true', '--rag.enabled=true', "--observability.session.backend-url=$obsUrl",
-    '--management.otlp.metrics.export.url=http://127.0.0.1:4318/v1/metrics', '--management.otlp.metrics.export.step=10s'
+    "--management.otlp.metrics.export.url=http://127.0.0.1:$($stackPorts.Http)/v1/metrics", '--management.otlp.metrics.export.step=10s'
   )
   if ($candidate) {
     $springArgs += @('--memory.storage.hot=IN_MEMORY', '--spring.data.redis.port=1',
       '--management.health.redis.enabled=false')
   }
-  Start-LocalService 'spring-rag' $java $springArgs "$run/spring" $springEnv 'http://127.0.0.1:18085/actuator/health' 150
+  Start-LocalService 'spring-rag' $java $springArgs "$run/spring" $springEnv "http://127.0.0.1:$($stackPorts.Spring)/actuator/health" 150
 
   $bankEnv = $telemetryEnv + @{
     WORKFLOW_BANK_INGEST_TOKEN=$ingestToken; WORKFLOW_BANK_ACCOUNT_DB=$accountDb
     WORKFLOW_BANK_ACCOUNT_CUSTOMER='沈砚'; WORKFLOW_BANK_ACCOUNT_DEFAULT_ACCOUNT='ACC_SHEN_01'
     WORKFLOW_BANK_TRACE_SENDER_RUN=(Split-Path -Leaf $run); WORKFLOW_BANK_TRACE_SENDER_SCOPE='DEMO'
     WORKFLOW_BANK_TRACE_SENDER_JOURNAL="$run/trace-sender.jsonl"
-    WORKFLOW_BANK_SHARED_RAG_URL='http://127.0.0.1:18085/internal/bank/product-knowledge'
+    WORKFLOW_BANK_SHARED_RAG_URL="http://127.0.0.1:$($stackPorts.Spring)/internal/bank/product-knowledge"
     WORKFLOW_BANK_SHARED_RAG_TOKEN=$ragToken; OBS_DEMO_REASONING_PERSIST_RAW='false'
   }
   if ($candidate) {
@@ -392,13 +395,13 @@ try {
   }
   $bankArgs = @(
     "-Dworkflow.bank.account.db=$accountDb", '-Djava.net.useSystemProxies=false', '-jar', $bankJar,
-    "--spring.config.additional-location=file:$repo/src/main/resources/,file:$inputs/config/$registryLocation", '--spring.profiles.active=local',
+    "--spring.config.additional-location=$roleLocations", '--spring.profiles.active=local',
     '--spring.main.sources=com.openjiuwen.service.adapters.agentcore.ext.middleware.otel.logs.JavaExecutionLogAutoConfiguration',
     '--openjiuwen.service.otel.logs.enabled=true', "--openjiuwen.service.otel.service-name=$bankProducer",
-    "--spring.application.name=$bankProducer", '--server.address=127.0.0.1', '--server.port=18090',
+    "--spring.application.name=$bankProducer", '--server.address=127.0.0.1', "--server.port=$($stackPorts.Jiuwen)",
     "--workflow.bank.data-dir=$run/bank", "--workflow.bank.closure-fingerprint=$bankSha",
     "--workflow.bank.p05-evidence-dir=$run/p05", '--workflow.bank.execution-mode=agent', '--workflow.bank.owner-registered=true',
-    "--workflow.bank.platform-base-url=$obsUrl", '--workflow.bank.otlp.endpoint=http://127.0.0.1:4317',
+    "--workflow.bank.platform-base-url=$obsUrl", "--workflow.bank.otlp.endpoint=http://127.0.0.1:$($stackPorts.Grpc)",
     '--workflow.bank.trace.sample-rate=1.0', '--workflow.bank.input-execution.observation-enabled=true',
     '--workflow.bank.business-result-capture.enabled=true', '--bank.business-result.recommendation-v1-enabled=true',
     '--workflow.bank.logs.enabled=true', '--workflow.bank.session-observation.enabled=true',
@@ -419,46 +422,46 @@ try {
     $bankArgs += @(
       "--$prefix.source-version=$($meterSources[$prefix])", "--$prefix.system-key=$bankSystem",
       "--$prefix.service-name=$bankProducer", "--$prefix.producer-id=$bankProducer",
-      "--$prefix.endpoint=http://127.0.0.1:4318/v1/metrics"
+      "--$prefix.endpoint=http://127.0.0.1:$($stackPorts.Http)/v1/metrics"
     )
     if ($prefix -ne 'bank.genai-metrics') {
       $bankArgs += @("--$prefix.interval-ms=10000", "--$prefix.freshness-ms=30000", "--$prefix.timeout-ms=5000")
     }
   }
   $infoUrl = "$bankUrl/api/jiuwen/workflow-bank/runtime-info"
-  Start-LocalService 'workflow-bank' $java $bankArgs $repo $bankEnv $infoUrl 150
+  Start-LocalService  'workflow-bank' $java $bankArgs "$run/bank" $bankEnv $infoUrl 150
   $info = Invoke-RestMethod -Uri $infoUrl -NoProxy -TimeoutSec 5
   if (!$info.ready -or !$info.owner_registered -or !$info.trace_enabled -or !$info.session_delivery_enabled -or
       $info.system_key -ne $bankSystem -or $info.producer -ne $bankProducer -or $info.closure_fingerprint -ne $bankSha) {
     throw 'Workflow Bank runtime-info 与已验制品或观测绑定不一致。'
   }
   $info | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath "$run/runtime-info.json" -Encoding utf8
-  $platformUiArgs = @($obsVite, '--host', '127.0.0.1', '--port', '8765', '--strictPort')
-  $bankUiArgs = @($phoneVite, '--host', '127.0.0.1', '--port', '5187', '--strictPort')
+  $platformUiArgs = @($obsVite, '--host', '127.0.0.1', '--port', ([string]$stackPorts.Ui), '--strictPort')
+  $bankUiArgs = @($phoneVite, '--host', '127.0.0.1', '--port', ([string]$stackPorts.JiuwenUi), '--strictPort')
   if ($candidate) {
-    $platformUiArgs = @($obsVite, 'preview', '--host', '127.0.0.1', '--port', '8765', '--strictPort',
+    $platformUiArgs = @($obsVite, 'preview', '--host', '127.0.0.1', '--port', ([string]$stackPorts.Ui), '--strictPort',
       '--outDir', $candidate.artifacts.platformUi.path)
-    $bankUiArgs = @($phoneVite, 'preview', '--host', '127.0.0.1', '--port', '5187', '--strictPort',
+    $bankUiArgs = @($phoneVite, 'preview', '--host', '127.0.0.1', '--port', ([string]$stackPorts.JiuwenUi), '--strictPort',
       '--outDir', $candidate.artifacts.jiuwenUi.path)
   }
   Start-LocalService 'platform-ui' $node $platformUiArgs "$repo/observability/frontend" @{
-    OBS_UI_PORT='8765'; OBS_API_PROXY_TARGET=$obsUrl
-  } 'http://127.0.0.1:8765/'
+    OBS_UI_PORT=([string]$stackPorts.Ui); OBS_API_PROXY_TARGET=$obsUrl
+  } "http://127.0.0.1:$($stackPorts.Ui)/"
   Start-LocalService 'mobile-ui' $node $bankUiArgs $mobileUi @{
-    VITE_BACKEND_HOST='127.0.0.1'; VITE_BACKEND_PORT='18090'; VITE_API_PATH='/api/jiuwen/workflow-bank/chat'; VITE_OBS_TARGET=$obsUrl
-  } 'http://127.0.0.1:5187/'
+    VITE_BACKEND_HOST='127.0.0.1'; VITE_BACKEND_PORT=([string]$stackPorts.Jiuwen); VITE_API_PATH='/api/jiuwen/workflow-bank/chat'; VITE_OBS_TARGET=$obsUrl
+  } "http://127.0.0.1:$($stackPorts.JiuwenUi)/"
   if ($candidate) {
     Start-LocalService 'mobile-ui-spring' $node @(
-      $phoneVite, 'preview', '--host', '127.0.0.1', '--port', '5188', '--strictPort',
+      $phoneVite, 'preview', '--host', '127.0.0.1', '--port', ([string]$stackPorts.SpringUi), '--strictPort',
       '--outDir', $candidate.artifacts.springUi.path
     ) $mobileUi @{
-      VITE_BACKEND_HOST='127.0.0.1'; VITE_BACKEND_PORT='18085'; VITE_API_PATH='/api/bank/chat'; VITE_OBS_TARGET=$obsUrl
-    } 'http://127.0.0.1:5188/'
-    Write-Output 'Spring AI 手机银行：http://127.0.0.1:5188'
+      VITE_BACKEND_HOST='127.0.0.1'; VITE_BACKEND_PORT=([string]$stackPorts.Spring); VITE_API_PATH='/api/bank/chat'; VITE_OBS_TARGET=$obsUrl
+    } "http://127.0.0.1:$($stackPorts.SpringUi)/"
+    Write-Output "Spring AI 手机银行：http://127.0.0.1:$($stackPorts.SpringUi)"
   }
   $state.phase = 'READY'
   Save-State
-  Write-Output "手机银行：http://127.0.0.1:5187  观测平台：http://127.0.0.1:8765"
+  Write-Output "手机银行：http://127.0.0.1:$($stackPorts.JiuwenUi)  观测平台：http://127.0.0.1:$($stackPorts.Ui)"
   Write-Output "共享 RAG 的 Spring HTTP 已就绪，向量索引状态以启动日志为准。日志：$run"
 } catch {
   if ($state -and $state.phase -eq 'STARTING') {

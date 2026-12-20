@@ -11,7 +11,7 @@ Set-StrictMode -Version Latest
 $scriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoRoot = Split-Path -Parent (Split-Path -Parent $scriptRoot)
 $tsvPath = Join-Path $scriptRoot 'metric-implementation-evidence.tsv'
-$catalogPath = Join-Path $repoRoot 'src\main\resources\observability\metric-catalog-v1.yaml'
+$catalogPath = Join-Path $repoRoot 'observability\backend\src\main\resources\observability\metric-catalog-v1.yaml'
 if ([string]::IsNullOrWhiteSpace($OutputDir)) {
     $OutputDir = Join-Path $repoRoot 'docs\tests\observability'
 }

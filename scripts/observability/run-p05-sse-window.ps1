@@ -270,7 +270,7 @@ function Claim-RunRoot {
 function Get-ControlledModelApiKey([string]$Path) {
   # 受控回落：与 scripts/observability/jiuwen-bank-artifacts.ps1 的 Get-LocalModelApiKey 同一来源
   #（单点凭据 config/application-local.yml，已 gitignore）。只返回值；调用方不得打印、不得落盘。
-  if (-not $Path) { $Path = Join-Path $repoRoot 'config/application-local.yml' }
+  if (-not $Path) { $Path = if ($env:BANK_LOCAL_CONFIG) { $env:BANK_LOCAL_CONFIG } elseif (Test-Path (Join-Path $repoRoot 'demo/mobile-bank-spring-ai/config/application-local.yml')) { Join-Path $repoRoot 'demo/mobile-bank-spring-ai/config/application-local.yml' } else { Join-Path $repoRoot 'config/application-local.yml' } }
   if (-not (Test-Path -LiteralPath $Path)) { return '' }
   foreach ($line in Get-Content -LiteralPath $Path -Encoding utf8) {
     if ($line -match '^\s+api-key:\s*(.+?)\s*$') { return ($Matches[1].Trim().Trim("'").Trim('"')) }

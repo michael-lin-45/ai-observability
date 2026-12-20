@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 RESOURCE = Path("src/main/resources/observability/metric-catalog-v1.yaml")
 AUTHORITY = ROOT / "observability/backend" / RESOURCE
-CONSUMER = ROOT / RESOURCE
+CONSUMER = ROOT / "demo/mobile-bank-spring-ai" / RESOURCE
 
 
 def main():

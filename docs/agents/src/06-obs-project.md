@@ -63,7 +63,7 @@
 
 ## 5. 构建输出与运行制品（设计 86 §3）
 
-根项目与平台后端的 Maven 默认输出为各自的标准 `target/`。保留 `-Dobservability.build.dir=<目录>` 供明确隔离构建；`-Dmaven.build.directory` 与 `-Dproject.build.directory` 不能覆盖 POM 的 `<directory>`（见 `00 §2 R-82`）。
+银行 Spring 模块（demo/mobile-bank-spring-ai）与平台后端的 Maven 默认输出为各自的标准 `target/`。保留 `-Dobservability.build.dir=<目录>` 供明确隔离构建；`-Dmaven.build.directory` 与 `-Dproject.build.directory` 不能覆盖 POM 的 `<directory>`（见 `00 §2 R-82`）。
 
 | 场景 | 命令与产物 |
 |---|---|

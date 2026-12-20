@@ -23,12 +23,19 @@ param(
   # 兼容旧用法：接受但忽略（restart 现在永远强制全栈，任何组件都不跳过）
   [ValidateSet('all','collector','prometheus','backend','agent','frontend')][string]$Component,
   [switch]$StartAgent,
+  [string]$AgentJar, [string]$AgentWorkingDirectory, [string]$AgentLocalConfig, [string]$BackendJar,
   [string]$BackendUri = 'http://127.0.0.1:9090'
 )
 
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 $obs = Split-Path -Parent $here
+. (Join-Path $here 'StackPorts.ps1')
+if ($env:OBS_STACK_PORT_OFFSET) {
+  $localUri = "http://127.0.0.1:$((Get-StackPorts).Api)"
+  if ($PSBoundParameters.ContainsKey('BackendUri') -and $BackendUri -ne $localUri) { throw 'BackendUri conflicts with OBS_STACK_PORT_OFFSET' }
+  $BackendUri = $localUri
+}
 $logDir = if ($env:OBS_STACK_LOG_DIR) { [IO.Path]::GetFullPath($env:OBS_STACK_LOG_DIR) } else {
   Join-Path $obs '.run/stack-logs'
 }
@@ -124,6 +131,9 @@ try {
   )
   # 模型凭据不在此传递：start 脚本与 Spring 配置体系自行解析 config\application-local.yml。
   if ($StartAgent) { $startArgs += '-StartAgent' }
+  foreach ($name in 'AgentJar','AgentWorkingDirectory','AgentLocalConfig','BackendJar') {
+    if ($PSBoundParameters[$name]) { $startArgs += @("-$name", $PSBoundParameters[$name]) }
+  }
   & $hostExe @startArgs
   $startExit = $LASTEXITCODE
 

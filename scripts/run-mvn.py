@@ -53,6 +53,8 @@ def main():
     mvn = find_mvn_cmd()
     cmd = ['cmd', '/c', mvn] + mvn_args
     workdir = os.path.abspath(ns.module)
+    if os.path.samefile(workdir, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))):
+        workdir = os.path.join(workdir, "demo", "mobile-bank-spring-ai")
     print('[run-mvn] cwd  = %s' % workdir)
     print('[run-mvn] mvn  = %s' % mvn)
     print('[run-mvn] args = %s' % ' '.join(mvn_args))

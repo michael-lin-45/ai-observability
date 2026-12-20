@@ -21,7 +21,7 @@
 .EXAMPLE
   pwsh -NoProfile -File scripts/observability/restart-jiuwen-manual-stack.ps1 -Action restart -Scenario normal
 .EXAMPLE
-  pwsh -File scripts/observability/restart-jiuwen-manual-stack.ps1 -WorkflowBank -Action start
+  pwsh -File scripts/observability/restart-jiuwen-manual-stack.ps1 -WorkflowBank -Action start -CandidateManifest <冻结清单>
 #>
 param(
   [ValidateSet('start', 'stop', 'restart', 'status', 'preflight')][string]$Action = 'restart',

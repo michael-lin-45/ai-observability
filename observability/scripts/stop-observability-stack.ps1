@@ -23,6 +23,9 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $obs = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'StackPorts.ps1')
+$stackPorts = Get-StackPorts
+
 $root = Split-Path -Parent $obs
 $logDir = if ($env:OBS_STACK_LOG_DIR) { [IO.Path]::GetFullPath($env:OBS_STACK_LOG_DIR) } else {
   Join-Path $obs '.run/stack-logs'
@@ -41,12 +44,12 @@ if (-not (Test-Path -LiteralPath $stopDecisionModule)) {
 # CmdPattern: 该组件宿主进程命令行特征，用于清扫"端口已关但宿主还活着"的孤儿
 # （如 mvnw 宿主仍握着日志文件句柄，导致下次启动 Access denied）
 $components = [ordered]@{
-  collector  = @{ Ports = @(13133); Names = @('otelcol-contrib'); CmdPattern = 'otelcol-contrib\.exe' }
-  prometheus = @{ Ports = @(9091);  Names = @('prometheus');       CmdPattern = 'prometheus\.exe' }
-  backend    = @{ Ports = @(9090, 9092); Names = @('java','javaw'); CmdPattern = $null }
-  agent      = @{ Ports = @(8080);  Names = @('java','javaw');
-                     CmdPattern = ('{0}|opentelemetry-javaagent\.jar' -f [regex]::Escape("$root\mvnw.cmd")) }
-  frontend   = @{ Ports = @(8765);  Names = @('node');
+  collector  = @{ Ports = @($stackPorts.Health); Names = @('otelcol-contrib'); CmdPattern = 'otelcol-contrib\.exe' }
+  prometheus = @{ Ports = @($stackPorts.Prometheus);  Names = @('prometheus');       CmdPattern = 'prometheus\.exe' }
+  backend    = @{ Ports = @($stackPorts.Api, $stackPorts.Management); Names = @('java','javaw'); CmdPattern = $null }
+  agent      = @{ Ports = @($stackPorts.Agent);  Names = @('java','javaw');
+                     CmdPattern = ('{0}|opentelemetry-javaagent\.jar' -f [regex]::Escape("$root\demo\mobile-bank-spring-ai\mvnw.cmd")) }
+  frontend   = @{ Ports = @($stackPorts.Ui);  Names = @('node');
                    # 只匹配 observability 前端自身的 vite（显式 8765 端口，或路径含 observability\frontend），
                    # 不能裸匹配 vite.js——否则会把兄弟目录 mobile-ai-bank-ui(5173) 的 vite 一并误杀
                    CmdPattern = '--port\s+8765|observability[\\/]+frontend.*vite\.js' }

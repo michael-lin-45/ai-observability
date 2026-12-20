@@ -89,7 +89,7 @@ def main():
     jars = []
     for label, module, name in (
         ('backend', 'observability/backend', 'observability-backend-0.1.0-SNAPSHOT.jar'),
-        ('bank', '.', 'mobile-ai-demo-0.0.1-SNAPSHOT.jar'),
+        ('bank', 'demo/mobile-bank-spring-ai', 'mobile-ai-demo-0.0.1-SNAPSHOT.jar'),
     ):
         cwd = os.path.join(ROOT, module)
         jar = os.path.join(cwd, 'target', name)

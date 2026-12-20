@@ -94,7 +94,7 @@ foreach ($item in [Environment]::GetEnvironmentVariables().Keys) {
 }
 $bankEnv = $baseEnv.Clone()
 # Read only credential fields. The approved decision provides endpoint and model.
-$credentialSource = Join-Path $repo 'config/application-local.yml'
+$credentialSource = if ($env:BANK_LOCAL_CONFIG) { $env:BANK_LOCAL_CONFIG } elseif (Test-Path (Join-Path $repo 'demo/mobile-bank-spring-ai/config/application-local.yml')) { Join-Path $repo 'demo/mobile-bank-spring-ai/config/application-local.yml' } else { Join-Path $repo 'config/application-local.yml' }
 if ((Hash $credentialSource) -cne $artifactLock.credential_source_sha256) {
     throw 'D02 controlled credential source version mismatch.'
 }

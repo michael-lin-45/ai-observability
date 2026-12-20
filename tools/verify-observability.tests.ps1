@@ -2,7 +2,7 @@
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $scriptPath = Join-Path $PSScriptRoot 'verify-observability.ps1'
-$catalogPath = Join-Path $repoRoot 'src\main\resources\observability\metric-catalog-v1.yaml'
+$catalogPath = Join-Path $repoRoot 'observability\backend\src\main\resources\observability\metric-catalog-v1.yaml'
 
 if (-not (Test-Path -LiteralPath $scriptPath -PathType Leaf)) {
     throw "Missing verification script: $scriptPath"

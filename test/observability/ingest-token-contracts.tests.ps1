@@ -133,7 +133,7 @@ function New-FixtureRepo {
         $src = Join-Path $RepoRoot ("scripts/observability/$m")
         if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $root "scripts/observability/$m") }
     }
-    foreach ($module in @('Resolve-IngestToken.ps1', 'IngestLaunchPreflight.ps1', 'IngestStopDecision.ps1')) {
+    foreach ($module in @('StackPorts.ps1', 'Resolve-IngestToken.ps1', 'IngestLaunchPreflight.ps1', 'IngestStopDecision.ps1')) {
         $relative = "observability/scripts/$module"
         Copy-Item -LiteralPath (Join-Path $RepoRoot $relative) -Destination (Join-Path $root $relative)
     }
@@ -832,12 +832,18 @@ Invoke-Case -Id 'TOK-S10' -Expected '只拉发送器而后端未起：失败关�
     $cr = New-CaseRoot 'TOK-S10'
     $root = New-FixtureRepo -CaseRoot $cr -WithEntries -TokenValue $GOOD
     $entry = Join-Path $root 'observability/scripts/start-observability-stack.ps1'
-    $port = Get-FreePort
-    $r = Run-Entry -Script $entry -Arguments @('-Component', 'collector', '-BackendUri', "http://127.0.0.1:$port")
+    # Other demos may already own 13133. Use a free, isolated API/health pair.
+    $listeners = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port
+    do {
+        $offset = Get-Random -Minimum 22000 -Maximum 42000
+        $port = 9090 + $offset
+        $health = 13133 + $offset
+    } while ($port -in $listeners -or $health -in $listeners)
+    $r = Run-Entry -Script $entry -Environment @{OBS_STACK_PORT_OFFSET=$offset} -Arguments @('-Component', 'collector', '-BackendUri', "http://127.0.0.1:$port")
     Assert-True ($r.ExitCode -ne 0) '应失败关闭'
     Assert-True (($r.StdOut + $r.StdErr) -match 'TARGET_UNVERIFIED|启动前检查失败') '应给出无法验证目标'
     Assert-True (-not (Test-Path (Join-Path $root 'observability/.run/stack-logs/stack-pids.json'))) '不得写 PID 状态'
-    $listening = Get-NetTCPConnection -State Listen -LocalPort 13133 -ErrorAction SilentlyContinue
+    $listening = Get-NetTCPConnection -State Listen -LocalPort $health -ErrorAction SilentlyContinue
     Assert-True (-not $listening) '不得启动 Collector'
     return @($r.OutFile)
 }

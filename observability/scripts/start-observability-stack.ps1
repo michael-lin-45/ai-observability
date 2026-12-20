@@ -35,12 +35,25 @@ param(
   [switch]$SkipBuild,
   [string]$BackendJar,
   [string]$AgentMaven,
+  [string]$AgentJar,
+  [string]$AgentWorkingDirectory,
+  [string]$AgentLocalConfig,
   [string]$BackendUri = 'http://127.0.0.1:9090'
 )
 
 $ErrorActionPreference = 'Stop'
 
 $obs = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'StackPorts.ps1')
+$stackPorts = Get-StackPorts
+if ($env:OBS_STACK_PORT_OFFSET) {
+  $localUri = "http://127.0.0.1:$($stackPorts.Api)"
+  if ($PSBoundParameters.ContainsKey('BackendUri') -and $BackendUri -ne $localUri) {
+    throw 'BackendUri conflicts with OBS_STACK_PORT_OFFSET'
+  }
+  $BackendUri = $localUri
+}
+
 $root = Split-Path -Parent $obs
 $logDir = if ($env:OBS_STACK_LOG_DIR) { [IO.Path]::GetFullPath($env:OBS_STACK_LOG_DIR) } else {
   Join-Path $obs '.run/stack-logs'
@@ -129,7 +142,7 @@ try {
 if ($Profile -eq 'prom') {
   $env:OBS_METRIC_QUERY_SOURCE = 'prometheus'
   $env:OBS_PROMETHEUS_ENABLED  = 'true'
-  $env:OBS_PROMETHEUS_URL      = 'http://127.0.0.1:9091'
+  $env:OBS_PROMETHEUS_URL      = "http://127.0.0.1:$($stackPorts.Prometheus)"
 } else {
   $env:OBS_METRIC_QUERY_SOURCE = 'sql'
   $env:OBS_PROMETHEUS_ENABLED  = 'false'
@@ -147,11 +160,11 @@ $script:failedComponents = @()
 
 # ── 组件健康探针定义（含监听端口，用于跳过时反查 PID） ──
 $probes = @{
-  collector  = @{ Port = 13133; Url = 'http://127.0.0.1:13133/health';      Text = 'Server available|ok|healthy'; JsonPath = $null; JsonVal = $null }
-  prometheus = @{ Port = 9091;  Url = 'http://127.0.0.1:9091/-/ready';      Text = $null;                        JsonPath = $null; JsonVal = $null }
-  backend    = @{ Port = 9092;  Url = 'http://127.0.0.1:9092/actuator/health/readiness'; Text = $null;                     JsonPath = 'status'; JsonVal = 'UP' }
-  agent      = @{ Port = 8080;  Url = 'http://127.0.0.1:8080/actuator/health'; Text = $null;                     JsonPath = 'status'; JsonVal = 'UP' }
-  frontend   = @{ Port = 8765;  Url = 'http://127.0.0.1:8765/';             Text = $null;                        JsonPath = $null; JsonVal = $null }
+  collector  = @{ Port = $stackPorts.Health; Url = "http://127.0.0.1:$($stackPorts.Health)/health";      Text = 'Server available|ok|healthy'; JsonPath = $null; JsonVal = $null }
+  prometheus = @{ Port = $stackPorts.Prometheus;  Url = "http://127.0.0.1:$($stackPorts.Prometheus)/-/ready";      Text = $null;                        JsonPath = $null; JsonVal = $null }
+  backend    = @{ Port = $stackPorts.Management;  Url = "http://127.0.0.1:$($stackPorts.Management)/actuator/health/readiness"; Text = $null;                     JsonPath = 'status'; JsonVal = 'UP' }
+  agent      = @{ Port = $stackPorts.Agent;  Url = "http://127.0.0.1:$($stackPorts.Agent)/actuator/health"; Text = $null;                     JsonPath = 'status'; JsonVal = 'UP' }
+  frontend   = @{ Port = $stackPorts.Ui;  Url = "http://127.0.0.1:$($stackPorts.Ui)/";             Text = $null;                        JsonPath = $null; JsonVal = $null }
 }
 
 function ShouldStart {
@@ -211,7 +224,7 @@ function Get-ListeningPids([int]$Port) {
 # 缺 key 时 Agent 会在 ModelConfig.requireCredential 处明确失败，这里的告警只是把根因提前。
 function Test-ModelCredentialConfig {
   param([string]$Root)
-  $local = Join-Path $Root 'config\application-local.yml'
+  $local = if ($AgentLocalConfig) { (Resolve-Path -LiteralPath $AgentLocalConfig).Path } else { Join-Path $Root 'config\application-local.yml' }
   if (-not (Test-Path -LiteralPath $local)) {
     Write-Host ("  [WARN] 未找到 {0}：若环境变量也没提供 models.*.api-key，Agent 会启动失败" -f $local) -ForegroundColor Yellow
     return
@@ -280,7 +293,7 @@ function Start-Bg {
   $outLog = Join-Path $logDir "$Name.$stamp.log"
   $errLog = Join-Path $logDir "$Name.$stamp.err.log"
 
-  foreach ($k in $EnvVars.Keys) { Set-Item -Path "env:$k" -Value $EnvVars[$k] }
+  # Apply component overrides only to the child, never to later components.
 
   $splat = @{
     FilePath               = $FilePath
@@ -291,6 +304,7 @@ function Start-Bg {
     PassThru               = $true
   }
   if ($WorkingDirectory) { $splat.WorkingDirectory = $WorkingDirectory }
+  if ($EnvVars.Count) { $splat.Environment = $EnvVars }
   $p = Start-Process @splat
 
   $script:lastProc = $p
@@ -404,6 +418,7 @@ Write-Host "`n===== 启动可观测全栈 (profile=$Profile, component=$Componen
 $backendMvnw = Join-Path $obs 'backend\mvnw.cmd'
 $backendDir = Join-Path $obs 'backend'
 $backendEnv = @{
+  'MANAGEMENT_SERVER_PORT' = [string]$stackPorts.Management
   'OBS_DEMO_SEED_SYSTEMS' = if ($env:OBS_DEMO_SEED_SYSTEMS) { $env:OBS_DEMO_SEED_SYSTEMS } elseif ($StartAgent) { 'true' } else { 'false' }
   'OBS_METRIC_QUERY_SOURCE' = $env:OBS_METRIC_QUERY_SOURCE
   'OBS_PROMETHEUS_ENABLED'  = $env:OBS_PROMETHEUS_ENABLED
@@ -560,10 +575,10 @@ function Write-IngestStackIdentities {
 # stack-pids.json 的键 → 该组件的真实监听端口（与 $probes 对应）
 $script:listenerPortByPidKey = @{
   'obs-backend'    = $targetUri.Port
-  'otel-collector' = 13133
-  'prometheus'     = 9091
-  'mobile-agent'   = 8080
-  'frontend'       = 8765
+  'otel-collector' = $stackPorts.Health
+  'prometheus'     = $stackPorts.Prometheus
+  'mobile-agent'   = $stackPorts.Agent
+  'frontend'       = $stackPorts.Ui
 }
 
 # ── 1b. 后端凭据闸门：新后端必须「身份可核 + 实际接受权威凭据」，否则不启动任何发送器 ──
@@ -594,9 +609,12 @@ if ($startsBackend) {
 
 # ── 1. Collector ──
 $collectorCfg = Join-Path $obs 'otel-collector\config-demo.yaml'
+if ($env:OBS_STACK_PORT_OFFSET -and (ShouldStart 'collector')) {
+  $collectorCfg = New-StackConfiguration $collectorCfg $logDir
+}
 Start-Component -Key 'collector' -Name 'otel-collector' -Probe $probes.collector -TimeoutSec 30 -Action {
   if ($collectorExe) {
-    Start-Bg -Name 'otel-collector' -FilePath $collectorExe -Arguments @('--config', ('"' + $collectorCfg + '"')) -WorkingDirectory $obs
+    Start-Bg -Name 'otel-collector' -FilePath $collectorExe -Arguments @('--config', ('"' + $collectorCfg + '"')) -WorkingDirectory $logDir
   } else {
     Write-Host '  [SKIP] Collector 二进制不存在' -ForegroundColor Yellow
     $script:componentSkip = $true
@@ -605,12 +623,15 @@ Start-Component -Key 'collector' -Name 'otel-collector' -Probe $probes.collector
 
 # ── 2. Prometheus（仅 demo-prom） ──
 $promCfg = Join-Path $obs 'prometheus\prometheus.yml'
+if ($env:OBS_STACK_PORT_OFFSET -and (ShouldStart 'prometheus')) {
+  $promCfg = New-StackConfiguration $promCfg $logDir
+}
 Start-Component -Key 'prometheus' -Name 'prometheus' -Probe $probes.prometheus -TimeoutSec 20 -Action {
   Start-Bg -Name 'prometheus' -FilePath $promExe `
-    -Arguments @('--config.file', ('"' + $promCfg + '"'), '--web.listen-address', '127.0.0.1:9091') -WorkingDirectory $obs
+    -Arguments @('--config.file', ('"' + $promCfg + '"'), '--web.listen-address', "127.0.0.1:$($stackPorts.Prometheus)") -WorkingDirectory $logDir
   $env:OBS_METRIC_QUERY_SOURCE = 'prometheus'
   $env:OBS_PROMETHEUS_ENABLED = 'true'
-  $env:OBS_PROMETHEUS_URL = 'http://127.0.0.1:9091'
+  $env:OBS_PROMETHEUS_URL = "http://127.0.0.1:$($stackPorts.Prometheus)"
 }
 if ($Profile -eq 'sql') {
   $env:OBS_METRIC_QUERY_SOURCE = 'sql'
@@ -620,37 +641,51 @@ if ($Profile -eq 'sql') {
 
 # ── 4. Agent（可选 / 可单独启动） ──
 if ((ShouldStart 'agent')) {
-  $agentMvnw = if ($AgentMaven) { (Resolve-Path -LiteralPath $AgentMaven).Path } else { Join-Path $root 'mvnw.cmd' }
-  if (-not (Test-Path -LiteralPath $agentMvnw -PathType Leaf)) { throw 'The legacy Agent requires a full repository checkout.' }
-  $otelAgent = Join-Path $obs 'opentelemetry-javaagent.jar'
+  $spring = Join-Path $root 'demo/mobile-bank-spring-ai'
+  $agentDir = if ($AgentWorkingDirectory) { (Resolve-Path -LiteralPath $AgentWorkingDirectory).Path } else { $spring }
+  $agentMvnw = if ($AgentMaven) { (Resolve-Path -LiteralPath $AgentMaven).Path } else { Join-Path $spring 'mvnw.cmd' }
+  if (!$AgentJar -and -not (Test-Path -LiteralPath $agentMvnw -PathType Leaf)) { throw 'The legacy Agent requires a full repository checkout.' }
+  $otelAgent = if ($env:OBS_JAVA_AGENT) { (Resolve-Path -LiteralPath $env:OBS_JAVA_AGENT).Path } else { Join-Path $obs 'opentelemetry-javaagent.jar' }
   # Java agent 2.x 默认协议是 http/protobuf（4318）。只写 4317 会把 HTTP 打到 gRPC 端口，
   # 表现为 Failed to export spans/metrics/logs，而 collector health/4317 监听仍显示正常。
   # 路径无空格，不要给 javaagent 路径单独套引号；但必须把整个
   # `spring-boot.run.jvmArguments` 属性包成一个带引号的 Start-Process 参数。
   # 否则 ArgumentList 会按空格拆开，只有第一个 javaagent 参数能传到 forked JVM，
   # 其余 `-Dotel.*` 会落到 Maven CLI，应用进程实际看不到这些开关。
-  $jvmArgs = "-javaagent:$otelAgent -Dotel.service.name=mobile-ai-bank-agent -Dotel.exporter.otlp.protocol=http/protobuf -Dotel.exporter.otlp.endpoint=http://127.0.0.1:4318 -Dotel.metrics.exporter=none -Dotel.logs.exporter=otlp -Dotel.instrumentation.runtime-telemetry.enabled=false"
+  $jvmArgs = "-javaagent:$otelAgent -Dotel.service.name=mobile-ai-bank-agent -Dotel.exporter.otlp.protocol=http/protobuf -Dotel.exporter.otlp.endpoint=http://127.0.0.1:$($stackPorts.Http) -Dotel.metrics.exporter=none -Dotel.logs.exporter=otlp -Dotel.instrumentation.runtime-telemetry.enabled=false"
   $jvmArgumentsProperty = '-Dspring-boot.run.jvmArguments="{0}"' -f $jvmArgs
-  Test-ModelCredentialConfig -Root $root
+  Test-ModelCredentialConfig -Root $agentDir
   Start-Component -Key 'agent' -Name 'mobile-agent' -Probe $probes.agent -TimeoutSec 300 -Action {
     $agentEnv = @{
+      'OBSERVABILITY_SESSION_BACKEND_URL' = $BackendUri
+      'APP_PROJECT_ROOT' = if ($AgentWorkingDirectory) { $agentDir } else { $root }
       'OBS_METRIC_QUERY_SOURCE' = $env:OBS_METRIC_QUERY_SOURCE
       'SPRING_PROFILES_ACTIVE' = 'dev'
       # The Spring Micrometer registry owns bank metrics. The Java agent exports traces and logs.
       'MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED' = 'true'
-      'MANAGEMENT_OTLP_METRICS_EXPORT_URL' = 'http://127.0.0.1:4318/v1/metrics'
+      'MANAGEMENT_OTLP_METRICS_EXPORT_URL' = "http://127.0.0.1:$($stackPorts.Http)/v1/metrics"
       'OTEL_SERVICE_NAME' = 'mobile-ai-bank-agent'
-      'SERVER_PORT' = '8080'
+      'SERVER_PORT' = ([string]$stackPorts.Agent)
+      'SERVER_ADDRESS' = '127.0.0.1'
       'OBSERVABILITY_RAG_REFERENCE_ENABLED' = 'true'
       'OBSERVABILITY_E2E_FORCE_ERROR_TOKEN' = '__e2e006_provider_error__'
+    }
+    if ($AgentLocalConfig) {
+      $agentEnv['SPRING_CONFIG_ADDITIONAL_LOCATION'] = ([uri](Resolve-Path -LiteralPath $AgentLocalConfig).Path).AbsoluteUri
+      $agentEnv['SPRING_PROFILES_ACTIVE'] = 'local'
     }
     if ($env:CHAT_BASE_URL) {
       $agentEnv['CHAT_BASE_URL'] = $env:CHAT_BASE_URL
       Write-Host "  [INFO] 已透传 CHAT_BASE_URL=$($env:CHAT_BASE_URL)（用于故障注入，勿用于日常联调）" -ForegroundColor Yellow
     }
-    Start-Bg -Name 'mobile-agent' -FilePath $agentMvnw `
-      -Arguments @('-q', 'spring-boot:run', $jvmArgumentsProperty) `
-      -WorkingDirectory $root -EnvVars $agentEnv
+    if ($AgentJar) {
+      $jar = (Resolve-Path -LiteralPath $AgentJar).Path
+      $javaArgs = @(('"-javaagent:' + $otelAgent + '"')) + ($jvmArgs -split ' -D' | Select-Object -Skip 1 | ForEach-Object { "-D$_" })
+      $javaArgs += @('-jar', ('"' + $jar + '"'))
+      Start-Bg -Name 'mobile-agent' -FilePath (Get-Command java.exe).Source -Arguments $javaArgs -WorkingDirectory $agentDir -EnvVars $agentEnv
+    } else {
+      Start-Bg -Name 'mobile-agent' -FilePath $agentMvnw -Arguments @('-q', 'spring-boot:run', $jvmArgumentsProperty) -WorkingDirectory $agentDir -EnvVars $agentEnv
+    }
   }
 } else {
   Write-Host "  [SKIP] 主应用 Agent（-StartAgent:`$false 或 Component≠all/agent）"
@@ -664,8 +699,8 @@ Start-Component -Key 'frontend' -Name 'frontend' -Probe $probes.frontend -Timeou
   # 本机是"独立端口"形态（非 nginx 路径前缀）：UI base 显式声明为根路径，与手工栈脚本写法一致。
   # 云端 /obs/ 由 vite build --base=/obs/ 注入，与本开发服务器无关。
   $env:VITE_BASE = '/'
-  Start-Bg -Name 'frontend' -FilePath $nodeExe -Arguments @($npxCmd, '--host', '127.0.0.1', '--port', '8765') `
-    -WorkingDirectory $frontendDir
+  Start-Bg -Name 'frontend' -FilePath $nodeExe -Arguments @($npxCmd, '--host', '127.0.0.1', '--port', ([string]$stackPorts.Ui)) `
+    -WorkingDirectory $frontendDir -EnvVars @{ OBS_API_PROXY_TARGET = $BackendUri; OBS_UI_PORT = [string]$stackPorts.Ui }
 }
 
 # 全部组件起完后重写一次身份记录：此时每个端口的真实监听者都已存在，
@@ -682,11 +717,11 @@ if ($hasFailure) {
 } else {
   Write-Host "`n===== 全栈启动完成 =====" -ForegroundColor Green
 }
-Write-Host "  Collector    : http://127.0.0.1:13133/health"
-if ($Profile -eq 'prom') { Write-Host "  Prometheus   : http://127.0.0.1:9091/-/ready" }
-Write-Host "  backend      : http://127.0.0.1:9092/actuator/health"
-if (ShouldStart 'agent') { Write-Host '  Agent        : http://127.0.0.1:8080/actuator/health' }
-Write-Host "  frontend     : http://127.0.0.1:8765/  (VITE_BASE=/ 根路径)"
+Write-Host "  Collector    : http://127.0.0.1:$($stackPorts.Health)/health"
+if ($Profile -eq 'prom') { Write-Host "  Prometheus   : http://127.0.0.1:$($stackPorts.Prometheus)/-/ready" }
+Write-Host "  backend      : http://127.0.0.1:$($stackPorts.Management)/actuator/health"
+if (ShouldStart 'agent') { Write-Host "  Agent        : http://127.0.0.1:$($stackPorts.Agent)/actuator/health" }
+Write-Host "  frontend     : http://127.0.0.1:$($stackPorts.Ui)/  (VITE_BASE=/ 根路径)"
 Write-Host "  日志目录      : $logDir"
 
 try {

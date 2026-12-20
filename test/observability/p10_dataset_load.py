@@ -126,9 +126,9 @@ STACK_SEAMS = {
         "approved": True,
         "evidence": "MockBankingService 经 P10FixtureDataset 读取 tmp/test 内 dataset.json；关闭时仍走原硬编码 78650.00/328650.00",
         "touchpoints": [
-            "src/main/java/com/mobileagent/app/mock/MockBankingService.java",
-            "src/main/java/com/mobileagent/app/fixture/P10FixtureDataset.java",
-            "src/main/resources/application.yml",
+            "demo/mobile-bank-spring-ai/src/main/java/com/mobileagent/app/mock/MockBankingService.java",
+            "demo/mobile-bank-spring-ai/src/main/java/com/mobileagent/app/fixture/P10FixtureDataset.java",
+            "demo/mobile-bank-spring-ai/src/main/resources/application.yml",
         ],
         "runtimeLoad": "NOT_RUN",
         "selfCheck": "tmp/test/p10-seam-selfcheck-1107/seam-selfcheck.json",

@@ -135,7 +135,7 @@ function Test-WorkbookFormulaContract {
         "Workbook contains $($unquotedReferences.Count) unquoted cross-sheet references."
 }
 
-$CatalogPath = Resolve-VerificationPath $CatalogPath 'src\main\resources\observability\metric-catalog-v1.yaml'
+$CatalogPath = Resolve-VerificationPath $CatalogPath 'observability\backend\src\main\resources\observability\metric-catalog-v1.yaml'
 $specRoot = Join-Path $repoRoot 'docs\specs'
 if ([string]::IsNullOrWhiteSpace($CorrectedWorkbookPath)) {
     # The repository keeps several historical V10 workbooks and backups. Resolve the

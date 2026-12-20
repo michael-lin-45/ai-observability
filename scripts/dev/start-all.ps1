@@ -44,6 +44,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $Root    = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$SpringRoot = Join-Path $Root 'demo/mobile-bank-spring-ai'
 $RunDir  = Join-Path $Root 'tmp\dev-run'
 $LogDir  = Join-Path $RunDir 'logs'
 $PidDir  = Join-Path $RunDir 'pids'
@@ -88,7 +89,8 @@ $CustomerId = if ($env:WORKFLOW_BANK_ACCOUNT_CUSTOMER) { $env:WORKFLOW_BANK_ACCO
 $ModelBaseUrl = if ($env:JIUWEN_MODEL_BASE_URL) { $env:JIUWEN_MODEL_BASE_URL } else { 'https://token.sensenova.cn' }
 $ModelName    = if ($env:JIUWEN_MODEL_NAME)    { $env:JIUWEN_MODEL_NAME }    else { 'sensenova-6.8-flash-lite' }
 $ModelKey     = if ($env:JIUWEN_MODEL_KEY)     { $env:JIUWEN_MODEL_KEY }     else {
-    $localCfg = Join-Path $Root 'config\application-local.yml'
+    $localCfg = Join-Path $SpringRoot 'config\application-local.yml'
+    if (!(Test-Path $localCfg)) { $localCfg = Join-Path $Root 'config\application-local.yml' }
     if (Test-Path $localCfg) {
         $hit = Select-String -Path $localCfg -Pattern 'sk-[A-Za-z0-9]+' -AllMatches |
             Select-Object -First 1
@@ -267,7 +269,7 @@ if ($Detached) {
 $targets = if ($Only) { $Only.Split(',') | ForEach-Object { $_.Trim() } } else { $Units }
 # 双栈共享路由注册表（spring 侧 spring.config.import、jiuwen agent 档 additional-location
 # 都指向它）：缺失时 spring 静默丢注册表、jiuwen agent 档启动即 BANK_ROUTING_DOMAINS_MISSING。
-$RoutingRegistry = Join-Path $Root 'config\bank-routing-registry.yml'
+$RoutingRegistry = Join-Path $SpringRoot 'config\bank-routing-registry.yml'
 if (-not (Test-Path $RoutingRegistry)) {
     Write-Error "缺少共享路由注册表：$RoutingRegistry（双栈单一来源，不得删除）"
     exit 1
@@ -356,7 +358,7 @@ foreach ($u in $targets) {
             $env:OTEL_EXPORTER_OTLP_PROTOCOL = 'http/protobuf'
             $env:OTEL_TRACES_EXPORTER='otlp'; $env:OTEL_METRICS_EXPORTER='none'; $env:OTEL_LOGS_EXPORTER='none'
             Go 'spring-ai' $Mvn @('-o','-DskipTests',"-Dobservability.build.dir=$BuildAi",
-                "-Dspring-boot.run.jvmArguments=-javaagent:$AgentJar",'spring-boot:run') $Root
+                "-Dspring-boot.run.jvmArguments=-javaagent:$AgentJar",'spring-boot:run') $SpringRoot
             Clear-Env @('OTEL_SERVICE_NAME','OTEL_EXPORTER_OTLP_ENDPOINT','OTEL_EXPORTER_OTLP_PROTOCOL','OTEL_TRACES_EXPORTER','OTEL_METRICS_EXPORTER','OTEL_LOGS_EXPORTER')
         }
         'shared-rag' {
@@ -369,7 +371,7 @@ foreach ($u in $targets) {
             #   "Unrecognized option: --bank.shared-rag.enabled=true"。
             $sbArgs = '-Dspring-boot.run.arguments="' + "--server.port=$RagPort --bank.shared-rag.enabled=true --bank.shared-rag.token=$RagToken" + '"'
             Go 'shared-rag' $Mvn @('-o','-DskipTests',"-Dobservability.build.dir=$BuildRag",
-                "-Dspring-boot.run.jvmArguments=-javaagent:$AgentJar",$sbArgs,'spring-boot:run') $Root
+                "-Dspring-boot.run.jvmArguments=-javaagent:$AgentJar",$sbArgs,'spring-boot:run') $SpringRoot
             Clear-Env @('OTEL_SERVICE_NAME','OTEL_EXPORTER_OTLP_ENDPOINT','OTEL_EXPORTER_OTLP_PROTOCOL','OTEL_TRACES_EXPORTER','OTEL_METRICS_EXPORTER','OTEL_LOGS_EXPORTER')
         }
         'jiuwen' {
@@ -430,7 +432,7 @@ foreach ($u in $targets) {
                     '--bank.native-metrics.interval-ms=10000',
                     '--bank.native-metrics.freshness-ms=30000',
                     '--bank.native-metrics.timeout-ms=5000',
-                    "--spring.config.additional-location=file:$($Root -replace '\\','/')/config/bank-routing-registry.yml"
+                    "--spring.config.additional-location=$(([uri]$RoutingRegistry).AbsoluteUri)"
                 )
             } else {
                 Write-Warning '未取到模型 key（config/application-local.yml 无 sk- 项且未设 JIUWEN_MODEL_KEY），Jiuwen 以 deterministic 档启动，意图路由退化为关键词匹配'
