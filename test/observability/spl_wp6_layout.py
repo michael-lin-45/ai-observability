@@ -2,6 +2,7 @@
 import argparse
 import subprocess
 import tempfile
+import xml.etree.ElementTree as ET
 from hashlib import sha256
 from pathlib import Path
 from zipfile import ZipFile
@@ -45,6 +46,28 @@ def audit_catalog():
             assert result.returncode == expected, (mode, result.returncode)
 
 
+def audit_jiuwen(jar=None):
+    adapter = ROOT / 'demo/mobile-bank-jiuwen-java/adapter'
+    prompts = ('prompts/l0-domain-rules.st', 'prompts/l1-intention-rules.st')
+    for module, resource, inputs in (
+            ('workflow-bank', 'resources', prompts),
+            ('business-result', 'java', ('com/mobileagent/app/observability/HandoffKeyword.java',))):
+        base = adapter / module
+        pom = ET.parse(base / 'pom.xml')
+        for name in inputs:
+            sources = [node.findtext('{*}directory') for node in pom.findall('.//{*}resource')
+                       if name in [entry.text for entry in node.findall('{*}includes/{*}include')]]
+            assert len(sources) == 1, (module, name, sources)
+            actual = Path(sources[0].replace('${project.basedir}', str(base))) / name
+            assert actual.resolve(strict=True) == (SPRING / 'src/main' / resource / name).resolve(strict=True)
+    if jar:
+        with ZipFile(jar) as app:
+            for name in prompts:
+                source = (SPRING / 'src/main/resources' / name).read_text(encoding='utf-8')
+                assert app.read('BOOT-INF/classes/' + name).decode().replace('\r\n', '\n') == source, name
+        print('Workflow Bank', sha256(jar.read_bytes()).hexdigest())
+
+
 def audit_jar():
     starter = 'mobile-bank-memory-starter-1.0.0-SNAPSHOT.jar'
     jar = SPRING / 'target/mobile-ai-demo-0.0.1-SNAPSHOT.jar'
@@ -60,8 +83,10 @@ def audit_jar():
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--jar', action='store_true')
+    parser.add_argument('--workflow-jar', type=Path)
     args = parser.parse_args()
     audit_tree()
+    audit_jiuwen(args.workflow_jar)
     audit_catalog()
     if args.jar:
         audit_jar()
