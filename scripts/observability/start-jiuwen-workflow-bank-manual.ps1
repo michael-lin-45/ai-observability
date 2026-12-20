@@ -5,7 +5,7 @@
 .DESCRIPTION
   使用本机 11-30 已验制品及其对应源码；preflight 只读。start 每次建新运行目录，
   复制账户库与观测 H2，Spring RAG 和 Jiuwen 使用同一份账户副本。
-  共享 RAG 沿用 1119 当前配置；聊天沿用已验的本地 Qwen 角色配置。
+  两端按 application.yml 与 application-local.yml 解析各模型角色。
   -CandidateManifest 指定一次 Phase 1 冻结候选，启动两个独立的手机 UI 实例，
   分别代理到 Jiuwen 与 Spring AI。两实例使用同一手机 UI 源码。
 #>
@@ -252,22 +252,12 @@ if ($Action -ne 'stop') {
       }
     }
   }
-  $modelValues = @{}
-  foreach ($line in [IO.File]::ReadAllLines((Get-RequiredFile 'E:/LLM-KEY/ali key.md'))) {
-    if ($line -match '^\s*(model-name|base-url|api-key)\s*:\s*(.+?)\s*$') { $modelValues[$Matches[1]] = $Matches[2] }
+  # Keep model selection in Spring's role configuration. The platform overlay
+  # is for the observability process only, never a bank model override.
+  $null = Get-RequiredFile "$repo/src/main/resources/application.yml"
+  if (!$ingestToken.Trim() -or !$ragToken) {
+    throw '本机启动缺少已登记的采集或 RAG 配置引用。'
   }
-  if (!$ingestToken.Trim() -or !$ragToken -or !$modelValues['api-key'] -or !$modelValues['model-name'] -or !$modelValues['base-url']) {
-    throw '本机启动缺少已登记的采集、RAG 或模型配置引用。'
-  }
-  $modelUri = [uri]$modelValues['base-url']
-  if ($modelUri.Scheme -ne 'https' -or $modelUri.UserInfo -or $modelUri.Query -or $modelUri.Fragment) { throw '本机聊天模型端点配置不符合启动约定。' }
-  $modelRole = @{ 'base-url' = $modelUri.AbsoluteUri.TrimEnd('/'); 'api-key' = $modelValues['api-key']; model = $modelValues['model-name'] }
-  $roles = @{}
-  foreach ($role in @('domain', 'context', 'intent', 'param-extract', 'chat', 'wealth-interpret')) { $roles[$role] = $modelRole }
-  if ($candidate) {
-    foreach ($role in @('decompose', 'orch-planner', 'orch', 'wealth-purchase', 'wealth-recommend')) { $roles[$role] = $modelRole }
-  }
-  $modelJson = @{ models = $roles } | ConvertTo-Json -Depth 5 -Compress
   if ($Action -eq 'preflight') {
     Assert-PortsFree
     Write-Output 'PREFLIGHT_OK: 源码、三个制品 SHA、配置引用和端口检查通过。'
@@ -341,7 +331,7 @@ try {
 
   $telemetryEnv = @{
     HTTP_PROXY=$null; HTTPS_PROXY=$null; ALL_PROXY=$null
-    SPRING_APPLICATION_JSON=$modelJson; OBS_INGEST_TOKEN=$ingestToken
+    SPRING_APPLICATION_JSON=$null; OBS_INGEST_TOKEN=$ingestToken
     OTEL_EXPORTER_OTLP_LOGS_ENDPOINT="$obsUrl/v1/logs"; OTEL_EXPORTER_OTLP_LOGS_PROTOCOL='http/protobuf'
     OTEL_EXPORTER_OTLP_LOGS_HEADERS="Authorization=Bearer $ingestToken"
   }
