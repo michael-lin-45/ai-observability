@@ -5,12 +5,11 @@ Dify CE 1.17.1 compose 起且版本锁」。其中**「compose 起」需要真�
 但**版本锁与开关一致性是纯静态、可离线判定**的，而且正是最容易静默漂移的部分
 （`MIGRATION_ENABLED` 漏设就曾让四张表永不创建）。
 
-本文件只读仓内文件，不联网、不起容器。
+Compose 资产和版本由应用测试核实，导出器与实际开关的一致性由联合入口核实。本文件只读平台文件，不联网、不起容器。
 """
 
 from __future__ import annotations
 
-import re
 import sys
 import unittest
 from pathlib import Path
@@ -27,43 +26,13 @@ from dify_obs_exporter.config import (
     validate_server_flags,
 )
 
-COMPOSE = REPO / "demo" / "credit-mall-dify" / "docker-compose.dify.yml"
 PROFILE = (
     REPO / "observability" / "backend" / "src" / "main" / "resources"
     / "semantic-mapping" / "dify-v1.yaml"
 )
 
 
-def _compose_text() -> str:
-    return COMPOSE.read_text(encoding="utf-8")
-
-
-def _image_tags(text: str) -> list[str]:
-    return re.findall(r"^\s*image:\s*(\S+)\s*$", text, re.M)
-
-
 class GD0VersionLockTest(unittest.TestCase):
-    def test_the_compose_exists_and_pins_the_api_image(self):
-        self.assertTrue(COMPOSE.exists(), f"missing {COMPOSE}")
-        tags = _image_tags(_compose_text())
-        self.assertIn("langgenius/dify-api:1.17.1", tags)
-
-    def test_no_floating_tags(self):
-        """版本锁的意义就在于没有 `latest` —— 漂了就等于没锁。"""
-        for tag in _image_tags(_compose_text()):
-            self.assertNotIn(":latest", tag, f"floating tag: {tag}")
-            self.assertTrue(re.search(r":[\w.\-]+$", tag), f"untagged image: {tag}")
-
-    def test_all_dify_images_share_one_patch_version(self):
-        """api / worker / web 必须是同一个补丁版本，混版会出难查的行为差异。"""
-        versions = {
-            tag.rsplit(":", 1)[1]
-            for tag in _image_tags(_compose_text())
-            if tag.startswith("langgenius/dify-")
-        }
-        self.assertEqual(len(versions), 1, f"mixed Dify versions: {sorted(versions)}")
-        self.assertEqual(versions.pop(), "1.17.1")
-
     def test_the_lock_range_admits_the_pinned_version(self):
         """`REQUIRES_DIFY` 必须放行 compose 钉的那个版本，否则导出器会自锁在门外。"""
         self.assertEqual(REQUIRES_DIFY, ">=1.17,<1.18")
@@ -74,30 +43,12 @@ class GD0VersionLockTest(unittest.TestCase):
 
 
 class GD0FlagConsistencyTest(unittest.TestCase):
-    def test_the_expected_flags_match_what_the_compose_sets(self):
-        """`DIFY_SERVER_FLAG_EXPECTED` 是导出器启动时断言的，必须与部署清单一致。"""
-        text = _compose_text()
-        for key, expected in DIFY_SERVER_FLAG_EXPECTED.items():
-            found = re.findall(r"^\s*%s:\s*['\"]?([^'\"\s]+)['\"]?\s*$" % re.escape(key), text, re.M)
-            self.assertTrue(found, f"{key} not set in the compose")
-            for value in found:
-                self.assertEqual(
-                    value, expected,
-                    f"{key}={value} in compose but the exporter asserts {expected}",
-                )
-
     def test_the_default_sampling_rate_gotcha_is_still_asserted(self):
         """CE 默认 `OTEL_SAMPLING_RATE=0.1` 会丢 90% trace —— 断言不能松掉。"""
         problems = validate_server_flags({})
         self.assertTrue(any("ENABLE_OTEL" in p for p in problems))
         self.assertTrue(any("OTEL_SAMPLING_RATE" in p for p in problems))
         self.assertEqual(validate_server_flags(dict(DIFY_SERVER_FLAG_EXPECTED)), [])
-
-    def test_migration_enabled_is_set_because_tables_are_never_created_without_it(self):
-        """★ 1.17.x 的 entrypoint 只在它为 true 时才跑迁移；漏设则四表永不建。"""
-        text = _compose_text()
-        self.assertRegex(text, r"MIGRATION_ENABLED:\s*['\"]?true['\"]?")
-
 
 class GD0ServiceNameIsolationTest(unittest.TestCase):
     def test_the_exporter_keeps_a_service_name_distinct_from_dify_itself(self):

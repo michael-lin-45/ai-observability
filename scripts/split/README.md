@@ -1,4 +1,4 @@
-# WP-8 单仓独立交付
+# 独立交付与联合测试
 
 两份工作目录都从提交导出，不带 Git 元数据。用 PowerShell 7 从仓根执行。目录必须不存在。生产流水线应把两次导出分发到独立执行器，各自挂载工具、只读第三方依赖源和私有可写缓存；禁止挂载原工作树或另一端源码。仅联合任务同时接收两份输入。
 
@@ -9,7 +9,8 @@ $revision = git rev-parse HEAD
 python scripts/split/delivery.py inventory all ownership.tsv --ref $revision
 python scripts/split/delivery.py export platform D:/build/platform --ref $revision
 python scripts/split/delivery.py export bank D:/build/bank --ref $revision
-python scripts/split/joint.py --platform D:/build/platform --platform-ref $revision --bank D:/build/bank --bank-ref $revision
+# 导出时记录各自打印的 SHA256，经受控渠道提供给联合执行器。以下变量均为外部输入。
+python scripts/split/joint.py --platform D:/build/platform --platform-source $platformSource --platform-ref $platformCommit --platform-version $platformVersion --platform-sha256 $platformDigest --bank D:/build/bank --bank-source $appSource --bank-ref $appCommit --bank-version $appVersion --bank-sha256 $appDigest --mall
 python test/observability/spl_wp8_contract.py
 ```
 
@@ -60,3 +61,20 @@ mvn "-Dmaven.repo.local=$repo" -f demo/mobile-bank-spring-ai/pom.xml -Pplatform-
 | 平台 | 平台原有后端及前端测试、工作簿摘要、契约发布文件和版本一致性 |
 
 联合任务缺失平台根、工作簿或源码证据即失败。单端测试不探查上级工作树。部署和回退必须按各自制品清单核对真实加载的 JAR、静态文件、规则、身份权限及事件回读。
+
+## WP-10.2 测试导航
+
+先从集成树执行 `python test/split/suite.py check`，在 [原案索引](../../test/split/cases.tsv) 查原编号。新增长期测试须登记到 [P](../../test/split/P.json)、[A](../../test/split/A.json) 或 [J](../../test/split/J.json)。新增临时输出仅进 tmp/test。索引中的 J 商城命令须补齐上方全部来源参数。另运行 `python test/split/suite.py run J-delivery` 对照两份临时 Git 夹具验证交付规则。
+
+导出增加 `--source <Git根> --ref <完整提交> --version <发行版本>`，默认值分别是本树、HEAD 和解析出的提交。格式 2 不接收旧格式清单。两份导出必须干净，先验后建。J 必传两个来源，当前过渡期可显式传同树。每侧的版本和清单摘要由受控发布记录给出，不能从待验目录反推。另可重复传入 `--platform-artifact 文件 SHA256` 和 `--bank-artifact 文件 SHA256` 校验冻结包，不传时只验证源码交付包。发布仍需原冻结及加载门。
+
+使用 Python 3.11+ 的独立环境，安装 pytest、PyYAML 及适用 requirements.lock。平台使用 adapters/langchain-py 和 adapters/dify-db-exporter 两锁，应用使用 demo/credit-mall-langchain 的锁，联合环境需要全部。单端在各自导出根使用对应的两条命令，禁止挂载另一端。J 加 --mall 同时运行两套兼容检查。商城套件空收集、依赖缺失或跳过均不能通过。
+
+```powershell
+python test/split/suite.py run P-langchain
+python test/split/suite.py run P-dify
+python test/split/suite.py run A-langchain
+python test/split/suite.py run A-dify
+```
+
+失效或历史证据不作启动入口。详见[四框架矩阵与交接](../../docs/tests/observability/WP-10.2-边界回归与交接-1221.md)。

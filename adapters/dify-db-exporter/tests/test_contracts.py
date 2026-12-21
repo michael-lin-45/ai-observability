@@ -496,23 +496,6 @@ class TopologyTest(unittest.TestCase):
         self.assertIn("node.data except title", converted["dropped"])
         self.assertNotIn("prompt", json.dumps(definition))
 
-    def test_credit_mall_chatflow_becomes_platform_definition(self):
-        try:
-            import yaml
-        except ImportError:
-            self.skipTest("PyYAML not installed")
-        raw = yaml.safe_load((REPO / "demo" / "credit-mall-dify" / "chatflow.yml").read_text(encoding="utf-8"))
-        converted = to_graph_definition(raw, "credit-mall-dify")
-        definition = converted["definition"]
-        labels = {node["id"]: node["label"] for node in definition["nodes"]}
-        self.assertEqual(labels["kb"], "检索分期规则")
-        branch = next(edge for edge in definition["edges"] if edge.get("from") == "branch" and "cond" in edge)
-        self.assertEqual(branch["cond"], {"case_hit": "llm", "case_miss": "tool"})
-        encoded = json.dumps(definition, ensure_ascii=False)
-        self.assertNotIn("gpt-4o-mini", encoded)
-        self.assertNotIn("你是信用卡商城助手", encoded)
-        self.assertLessEqual(len(encoded), 8192)
-
     def test_merge_paths_marks_walked_and_undeclared(self):
         declared = [{"source": "start", "target": "branch", "sourceHandle": None, "conditional": False},
                     {"source": "branch", "target": "end", "sourceHandle": "true", "conditional": True}]

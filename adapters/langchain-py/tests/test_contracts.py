@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import ast
-import importlib.util
 import os
 import sys
 import time
@@ -13,7 +11,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(REPO / "demo" / "credit-mall-langchain"))
 
 from bank_obs_lc.availability import present
 from bank_obs_lc.business_events import EVENTS, bind, forbidden
@@ -24,19 +21,7 @@ from bank_obs_lc.logs import build_log, derived_exception, mask_text
 from bank_obs_lc.metrics import Recorder
 from bank_obs_lc.node_map import hierarchy, node_view_status, parse_python_repr, path_kind
 from bank_obs_lc.session_sink import EVENT_FIELDS, SessionSink, session_id_from, user_token
-from bank_obs_lc.topology import (
-    ConditionalEdgeUndeclared,
-    TopologyModeBlocked,
-    TopologyReporter,
-    classify_edges,
-)
-
-
-def _load(name: str, path: Path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+from bank_obs_lc.topology import ConditionalEdgeUndeclared, TopologyReporter, classify_edges
 
 
 class _Response:
@@ -59,31 +44,23 @@ class _LegacyResponse:
         }
 
 
-class _Port:
-    def __init__(self) -> None:
-        self.rows = []
-
-    def upsert(self, system_key, graph_id, source, payload) -> None:
-        self.rows.append((system_key, graph_id, source, payload))
-
-
 class ContractTest(unittest.TestCase):
-    def test_cfg01_disabled_is_noop_and_chain_still_runs(self):
-        chain = _load("chain_app", REPO / "demo" / "credit-mall-langchain" / "chain_app.py")
-        recorder = Recorder()
-        handler = BankCallbackHandler(recorder, enabled=False)
-        handler.on_llm_end(_Response({"input_tokens": 3, "output_tokens": 4}))
-        cfg = load_config({
-            "BANK_LC_ENABLED": "false",
-            "BANK_LC_INGEST_URL": "http://127.0.0.1:9090",
-            "BANK_LC_INGEST_TOKEN": "token",
-        })
-        sink = SessionSink(cfg)
-        result = chain.run_chain("余额", {"session_id": "s1"})
-        self.assertEqual(recorder.points, [])
-        self.assertIsNone(sink.emit("TURN_COMPLETED", {"metadata": {"session_id": "s1"}}))
-        self.assertIn("余额", result["answer"])
-
+    def test_conditional_rejection_and_styles(self):
+        reporter = TopologyReporter(None)
+        broken = {"edges": [{"source": "gate", "target": "redeem", "conditional": True}]}
+        with self.assertRaises(ConditionalEdgeUndeclared):
+            reporter.report(broken, "credit-mall-lc", "credit-mall")
+        rows = classify_edges(
+            [{"source": "gate", "target": "redeem", "conditional": True}, {"source": "gate", "target": "recommend", "conditional": True}],
+            [{"source": "gate", "target": "redeem"}],
+        )
+        styles = {(row["target"], row["style"], row["label"]) for row in rows}
+        self.assertIn(("redeem", "solid", None), styles)
+        self.assertIn(("recommend", "faint", "未走"), styles)
+        push = classify_edges([], [{"source": "redeem", "target": "compare"}])
+        self.assertEqual(push[0]["label"], "PUSH")
+        pull = classify_edges([], [{"source": None, "target": "balance"}])
+        self.assertEqual(pull[0]["label"], "来源未采集")
     def test_cfg05_legacy_key_and_cfg07_hide_inputs(self):
         self.assertIn("LANGSMITH_OTEL_ENABLED", validate_manifest({"LANGSMITH_OTEL_ENABLED": "true"}))
         self.assertIn("LANGSMITH_HIDE_INPUTS", validate_manifest({"LANGSMITH_HIDE_INPUTS": "true"}))
@@ -381,46 +358,6 @@ class ContractTest(unittest.TestCase):
         join.clear()
         self.assertIsNone(join.on_resume(thread_id="th", checkpoint_ns="", graph_run_id="run-c", task_id="task-1"))
         self.assertTrue(join.warnings)
-
-    def test_topology_path_map_classify_and_server_block(self):
-        graph = _load("graph_app", REPO / "demo" / "credit-mall-langchain" / "graph_app.py")
-        source = (REPO / "demo" / "credit-mall-langchain" / "graph_app.py").read_text(encoding="utf-8")
-        tree = ast.parse(source)
-        conditional = 0
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "add_conditional_edges":
-                conditional += 1
-                self.assertTrue(any(kw.arg == "path_map" for kw in node.keywords))
-        self.assertGreaterEqual(conditional, 2)
-        self.assertIn("Send(", source)
-        self.assertIn("interrupt(", source)
-        self.assertIn("build_benefit_subgraph", source)
-        chain_source = (REPO / "demo" / "credit-mall-langchain" / "chain_app.py").read_text(encoding="utf-8")
-        self.assertNotIn("StateGraph", chain_source)
-        self.assertNotIn("add_conditional_edges", chain_source)
-        port = _Port()
-        reporter = TopologyReporter(port)
-        reporter.report(graph.TOPOLOGY, "credit-mall-lc", "credit-mall")
-        again = reporter.report(graph.TOPOLOGY, "credit-mall-lc", "credit-mall")
-        self.assertEqual(len(port.rows), 1)
-        self.assertTrue(again["skipped"])
-        self.assertEqual(port.rows[0][2], "static_api")
-        broken = {"edges": [{"source": "gate", "target": "redeem", "conditional": True}]}
-        with self.assertRaises(ConditionalEdgeUndeclared):
-            reporter.report(broken, "credit-mall-lc", "credit-mall")
-        with self.assertRaises(TopologyModeBlocked):
-            reporter.report(graph.TOPOLOGY, "credit-mall-lc", "credit-mall", mode="server_api")
-        rows = classify_edges(
-            [{"source": "gate", "target": "redeem", "conditional": True}, {"source": "gate", "target": "recommend", "conditional": True}],
-            [{"source": "gate", "target": "redeem"}],
-        )
-        styles = {(row["target"], row["style"], row["label"]) for row in rows}
-        self.assertIn(("redeem", "solid", None), styles)
-        self.assertIn(("recommend", "faint", "未走"), styles)
-        push = classify_edges([], [{"source": "redeem", "target": "compare"}])
-        self.assertEqual(push[0]["label"], "PUSH")
-        pull = classify_edges([], [{"source": None, "target": "balance"}])
-        self.assertEqual(pull[0]["label"], "来源未采集")
 
     def test_log_channel_masks_and_keeps_order_number(self):
         record = build_log("trace-1", "span-1", "联系 13812345678 卡 6222021234567890 单 2026092200123456789 姓名张三 sk-testkey12345678")

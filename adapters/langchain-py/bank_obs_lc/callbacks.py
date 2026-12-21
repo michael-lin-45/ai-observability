@@ -78,6 +78,7 @@ class BankCallbackHandler(_Base):
         super().__init__()
         self.recorder = recorder or Recorder(enabled=enabled)
         self.enabled = enabled
+        # perf_counter is monotonic and avoids 15.6 ms Windows ticks on Python 3.12.
         # run_id -> (monotonic_start, model)；run_id -> (monotonic_start, tool_name)
         self._llm_starts: dict[str, tuple[float, str | None]] = {}
         self._tool_starts: dict[str, tuple[float, str]] = {}
@@ -100,7 +101,7 @@ class BankCallbackHandler(_Base):
     def _mark_llm_start(self, run_id, serialized) -> None:
         if not self.enabled:
             return
-        self._remember(self._llm_starts, run_id, (time.monotonic(), _model_from_serialized(serialized)))
+        self._remember(self._llm_starts, run_id, (time.perf_counter(), _model_from_serialized(serialized)))
 
     def on_chat_model_start(self, serialized, messages, *, run_id=None, **kwargs) -> None:
         self._mark_llm_start(run_id, serialized)
@@ -119,7 +120,7 @@ class BankCallbackHandler(_Base):
         if started is None:
             return None, model
         elapsed, started_model = started
-        return time.monotonic() - elapsed, model if model is not None else started_model
+        return time.perf_counter() - elapsed, model if model is not None else started_model
 
     # ── LLM 钩子 ─────────────────────────────────────────────────────────
     def on_llm_end(self, response, **kwargs) -> None:
@@ -146,7 +147,7 @@ class BankCallbackHandler(_Base):
         self._remember(
             self._tool_starts,
             run_id,
-            (time.monotonic(), _name_from_serialized(serialized, name or "tool")),
+            (time.perf_counter(), _name_from_serialized(serialized, name or "tool")),
         )
 
     def on_tool_end(self, output, *, name="tool", duration_seconds=None, run_id=None, **kwargs) -> None:
@@ -173,4 +174,4 @@ class BankCallbackHandler(_Base):
             return None, explicit_name
         elapsed, started_name = started
         name = started_name if explicit_name == "tool" else explicit_name
-        return time.monotonic() - elapsed, name
+        return time.perf_counter() - elapsed, name
