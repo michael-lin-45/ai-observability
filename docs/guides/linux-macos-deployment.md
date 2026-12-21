@@ -165,7 +165,7 @@ java -javaagent:tmp/local-observability/bin/opentelemetry-javaagent.jar \
 VITE_BASE=/ npm run dev --prefix observability/frontend
 ```
 
-手机银行前端在独立的 [mobile-ai-bank-ui](https://github.com/michael-lin-45/mobile-ai-bank-ui/tree/dev-obs) 仓。在该仓的 `dev-obs` 分支运行：
+切换至仓内 [demo/mobile-bank-ui](../../demo/mobile-bank-ui/README.md) 目录后运行以下命令。
 
 ```bash
 npm ci

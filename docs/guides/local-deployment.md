@@ -88,7 +88,7 @@ pwsh -Command '& ./observability/scripts/start-observability-stack.ps1 -StartAge
 
 启动已有栈的单个组件时可选 `-Component backend`、`collector`、`prometheus`、`agent` 或 `frontend`。只启动后端以外的组件时，脚本要求目标后端已运行，并通过本启动器的进程身份及采集凭据校验。停止和重启使用同目录 [stop](../../observability/scripts/stop-observability-stack.ps1) 和 [restart](../../observability/scripts/restart-observability-stack.ps1)。`restart` 会停止并重新拉起标准全栈，包含 Spring AI 银行后端。启动日志在 `output/audit/observability/stack-logs/`。
 
-在独立的 [mobile-ai-bank-ui](https://github.com/michael-lin-45/mobile-ai-bank-ui/tree/dev-obs) 仓的 `dev-obs` 分支执行 `npm ci` 和 `npm run dev`。银行 API 默认由 Vite 转发至 `127.0.0.1:8080`。切换银行运行时用 `VITE_BACKEND_HOST`、`VITE_BACKEND_PORT` 和 `VITE_API_PATH`，并重新启动 Vite。可用 `VITE_OBS_TARGET` 指定页面采集的观测后端。
+在仓内 [demo/mobile-bank-ui](../../demo/mobile-bank-ui/README.md) 目录执行 `npm ci` 和 `npm run dev`。银行 API 默认由 Vite 转发至 `127.0.0.1:8080`。切换银行运行时用 `VITE_BACKEND_HOST`、`VITE_BACKEND_PORT` 和 `VITE_API_PATH`，并重新启动 Vite。可用 `VITE_OBS_TARGET` 指定页面采集的观测后端。
 
 | 入口 | 默认地址 |
 | --- | --- |
@@ -121,7 +121,7 @@ Remove-Item Env:VITE_BASE
 
 ## Jiuwen Java 路径
 
-标准联调脚本只启动 Spring AI 银行。新环境要运行 Jiuwen Java，先看 [载体构建和接入指南](../../demo/mobile-bank-jiuwen-java/README.md)，按要运行的场景准备对应制品、模型配置、账户数据、接入和共享 RAG 凭据。Workflow Bank 的平台系统键为 `mobile-bank-jiuwen-java`，生产者为 `mobile-bank-jiuwen-java-workflow`。
+标准联调脚本只启动 Spring AI 银行。新环境要运行 Jiuwen Java，先按 [WP-7 源码构建说明](../../demo/mobile-bank-jiuwen-java/adapter/owned-sdk/wp7/README.md) 构建 Workflow Bank，再看 [载体接入指南](../../demo/mobile-bank-jiuwen-java/README.md)，按要运行的场景准备对应制品、模型配置、账户数据、接入和共享 RAG 凭据。Workflow Bank 的平台系统键为 `mobile-bank-jiuwen-java`，生产者为 `mobile-bank-jiuwen-java-workflow`。
 
 已有 1119 本机制品、受控输入和归档的环境，可先执行 Workflow Bank 的只读预检：
 
