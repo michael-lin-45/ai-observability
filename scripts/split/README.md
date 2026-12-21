@@ -2,6 +2,8 @@
 
 两份工作目录都从提交导出，不带 Git 元数据。用 PowerShell 7 从仓根执行。目录必须不存在。生产流水线应把两次导出分发到独立执行器，各自挂载工具、只读第三方依赖源和私有可写缓存；禁止挂载原工作树或另一端源码。仅联合任务同时接收两份输入。
 
+交付归属按提交内的路径判定。数据库、Python 缓存与字节码、本地 application-local 配置变体均排除。仅保留明确命名的 application-local.example.yml 或 .yaml 模板。实际部署使用受控配置与独立演示种子。该检查不扫描或清理 Git 历史。
+
 ```powershell
 $revision = git rev-parse HEAD
 python scripts/split/delivery.py inventory all ownership.tsv --ref $revision
