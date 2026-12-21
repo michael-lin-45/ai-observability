@@ -3,7 +3,9 @@
 // Phase B（隔离栈）：backend 19090（全新 H2）+ 账号夹具（h127-bootstrap/u4a/u4ab）+
 //   vite dev 18765（代理→19090）+ insight-tabs-probe.cjs（UI-02 两腿）+
 //   h127-ui-deep.spec.mjs（16 腿）+ CookieJar 旧会话重放（old-jar-me-401）。
-// docs 证据 ui-deep-results.json 先备份后恢复（冻结原证据）。
+// 证据只写入本轮独立目录，不覆盖历史记录。
+import { fileURLToPath } from 'node:url';
+import { windowEnv, redactWindowLog } from './window-accounts.mjs';
 import crypto from 'node:crypto';
 const freshPassword = () => 'W9!s' + crypto.randomBytes(18).toString('hex');
 const opsUser = 'lifecycle-ops';
@@ -14,13 +16,15 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 
-const ROOT = 'D:/GitHub/mobile-ai-bank-demo';
+const ROOT = path.resolve(fileURLToPath(new URL('../../../', import.meta.url)));
+const tabsProbe = process.env.AIC_TABS_PROBE || path.join(ROOT, 'tmp/test/leg-supplement-1029/insight-tabs-probe2.cjs');
 const REL = process.env.AIC_RELEASE_DIR || `${ROOT}/tmp/test/releases/rel-20261028-170206-t13v2`;
 const JAVA = 'C:/Program Files/Eclipse Adoptium/jdk-17.0.19.10-hotspot/bin/java.exe';
 const FE = `${ROOT}/observability/frontend`;
-const H127 = `${ROOT}/tmp/test/h127`;
-const runId = 'ui23-' + new Date().toISOString().replace(/[-:T.]/g, '').slice(0, 14);
+const runId = 'ui23-' + new Date().toISOString().replace(/[-:T.]/g, '').slice(0, 14) + '-' + crypto.randomUUID();
 const runDir = path.join(ROOT, 'tmp', 'test', 'ai-insight-closure', runId);
+const H127 = path.join(runDir, 'h127');
+fs.mkdirSync(H127, { recursive: true });
 fs.mkdirSync(path.join(runDir, 'logs'), { recursive: true });
 const log = (m) => { console.log(m); fs.appendFileSync(path.join(runDir, 'driver.log'), m + '\n'); };
 
@@ -51,7 +55,8 @@ log('[A] vitest = ' + JSON.stringify(vitSummary) + ' exit=' + vit.status);
 log('[A] vite build...');
 const build = spawnSync('node', ['node_modules/vite/bin/vite.js', 'build',
   '--outDir', path.join(runDir, 'ui-dist'), '--emptyOutDir'],
-  { cwd: FE, encoding: 'utf8', timeout: 600_000, env: { ...process.env, NO_PROXY: '127.0.0.1,localhost' } });
+  { cwd: FE, encoding: 'utf8', timeout: 600_000,
+      env: windowEnv(creds, H127, { ...process.env, NO_PROXY: '127.0.0.1,localhost' }) });
 const buildOut = ((build.stdout || '') + '\n' + (build.stderr || '')).slice(-3000);
 fs.writeFileSync(path.join(runDir, 'ui-build.log'), buildOut);
 log('[A] build exit=' + build.status);
@@ -67,7 +72,7 @@ const U4AB_PW = freshPassword();
 
 const fd = fs.openSync(path.join(runDir, 'logs', 'backend.log'), 'a');
 const backend = spawn(JAVA, ['-Dfile.encoding=UTF-8', '-jar', `${REL}/observability-backend-0.1.0-SNAPSHOT.jar`,
-  '--server.port=19090', '--management.server.port=19092', '--management.server.address=127.0.0.1',
+  '--server.port=19090', '--server.address=127.0.0.1', '--management.server.port=19092', '--management.server.address=127.0.0.1',
   `--spring.datasource.url=${h2Url}`, '--spring.datasource.username=sa', '--spring.datasource.password=',
   '--observability.metrics.query-source=sql',
   // CORS 白名单须含 UI 端口 18765（默认仅 3000/5173/8765，缺 18765 时浏览器登录 403 Invalid CORS request）
@@ -80,6 +85,7 @@ const backend = spawn(JAVA, ['-Dfile.encoding=UTF-8', '-jar', `${REL}/observabil
             OBS_ACTUATOR_USERNAME: opsUser, OBS_ACTUATOR_PASSWORD: opsKey,
             NO_PROXY: '127.0.0.1,localhost' } });
 fs.closeSync(fd);
+process.once('exit', () => { if (backend.exitCode === null && !backend.killed) backend.kill(); });
 
 let ready = false;
 {
@@ -136,17 +142,20 @@ function makeClient() {
 }
 
 let setupOk = true;
+const creds = {};
 try {
   const admin = makeClient();
   let l = await admin.login(ADMIN_U, ADMIN_P0);
   if (l.status !== 200) throw new Error('admin login ' + l.status);
-  if (l.mustChange) {
+  const rotated = l.mustChange;
+  if (rotated) {
     const cp = await admin.req('POST', '/api/v1/auth/change-password', { body: { oldPassword: ADMIN_P0, newPassword: ADMIN_P1 } });
     if (cp.status !== 200) throw new Error('admin change ' + cp.status);
     l = await admin.login(ADMIN_U, ADMIN_P1);
     if (l.status !== 200 || l.mustChange) throw new Error('admin relogin');
   }
-  log('admin ready (rotated)');
+  creds.admin = { user: ADMIN_U, pass: rotated ? ADMIN_P1 : ADMIN_P0 };
+  log('admin ready');
 
   const st = await admin.req('PATCH', '/api/v1/settings', { body: { aiInsightsEnabled: true } });
   log('settings aiInsightsEnabled=' + st.status);
@@ -157,7 +166,6 @@ try {
   const sg = await admin.req('POST', '/api/v1/admin/system-scope', { body: { userId: adminId, systemKey: 'mbank-demo' } });
   log('admin self-grant=' + sg.status);
 
-  const creds = { admin: { user: ADMIN_U, pass: ADMIN_P1 } };
   for (const [uname, role, initPw, finalPw] of [
     ['h127-u4a', ['AUDITOR'], freshPassword(), U4A_PW],
     ['h127-u4ab', ['AUDITOR'], freshPassword(), U4AB_PW],
@@ -165,7 +173,7 @@ try {
     const c = makeClient();
     const cr = await admin.req('POST', '/api/v1/security/users',
       { body: { username: uname, displayName: uname, password: initPw, roles: role } });
-    if (cr.status !== 200 && cr.status !== 201) throw new Error('create ' + uname + ' ' + cr.status + ' ' + JSON.stringify(cr.json));
+    if (cr.status !== 200 && cr.status !== 201) throw new Error('create ' + uname + ' ' + cr.status);
     const lc = await c.login(uname, initPw);
     if (lc.status !== 200) throw new Error('login ' + uname);
     const cp = await c.req('POST', '/api/v1/auth/change-password', { body: { oldPassword: initPw, newPassword: finalPw } });
@@ -182,21 +190,20 @@ try {
       if (g.status !== 200) throw new Error('grant ' + uname + ' ' + k);
     }
   }
-  fs.writeFileSync(path.join(H127, 'ui-creds.json'), JSON.stringify(creds, null, 2));
-  log('creds saved');
 } catch (e) {
   setupOk = false;
-  log('SETUP FAIL: ' + (e?.message || e));
+  log('SETUP FAIL: account or grant initialization failed');
 }
 if (!setupOk) { process.exit(8); }
 
 // ---------- vite dev 18765 ----------
 const viteLog = fs.openSync(path.join(runDir, 'logs', 'vite.log'), 'a');
-const vite = spawn('node', ['node_modules/vite/bin/vite.js', '--port', '18765'],
+const vite = spawn('node', ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '18765', '--strictPort'],
   { cwd: FE, stdio: ['ignore', viteLog, viteLog],
     env: { ...process.env, OBS_UI_PORT: '18765', OBS_API_PROXY_TARGET: 'http://127.0.0.1:19090',
            NO_PROXY: '127.0.0.1,localhost' } });
 fs.closeSync(viteLog);
+process.once('exit', () => { if (vite.exitCode === null && !vite.killed) vite.kill(); });
 let uiReady = false;
 for (let i = 0; i < 90; i++) {
   if (vite.exitCode !== null) break;
@@ -210,48 +217,45 @@ if (!uiReady) { log('UI NOT READY'); process.exit(9); }
 log('vite dev ready pid=' + vite.pid);
 
 // ---------- insight-tabs probe（UI-02 两腿；加固版：登录重试+URL 等待） ----------
-fs.rmSync(`${H127}/insight-tabs-raw.json`, { force: true });   // 清旧残留，只认本次产物
-fs.rmSync(`${H127}/ui-deep-results.json`, { force: true });
 let tabsRaw = null;
 {
-  const pr = spawnSync('node', [`${ROOT}/tmp/test/leg-supplement-1029/insight-tabs-probe2.cjs`],
+  const pr = spawnSync(process.execPath, [tabsProbe],
     { cwd: ROOT, encoding: 'utf8', timeout: 300_000,
       env: { ...process.env, NO_PROXY: '127.0.0.1,localhost',
-             UI_BASE: 'http://127.0.0.1:18765', UI_USER: ADMIN_U, UI_PASS: ADMIN_P1,
+             UI_BASE: 'http://127.0.0.1:18765', UI_USER: ADMIN_U, UI_PASS: creds.admin.pass,
              UI_OUT: `${H127}/insight-tabs-raw.json` } });
-  fs.writeFileSync(path.join(runDir, 'logs', 'tabs-probe-stdout.txt'), pr.stdout || '');
-  fs.writeFileSync(path.join(runDir, 'logs', 'tabs-probe-stderr.txt'), pr.stderr || '');
-  try { tabsRaw = JSON.parse(fs.readFileSync(`${H127}/insight-tabs-raw.json`, 'utf8')); } catch (e) { /* leave null */ }
+  fs.writeFileSync(path.join(runDir, 'logs', 'tabs-probe-stdout.txt'), redactWindowLog(pr.stdout, creds));
+  fs.writeFileSync(path.join(runDir, 'logs', 'tabs-probe-stderr.txt'), redactWindowLog(pr.stderr, creds));
+  try {
+    const parsed = JSON.parse(fs.readFileSync(`${H127}/insight-tabs-raw.json`, 'utf8'));
+    if (pr.status === 0 && Array.isArray(parsed?.results)) tabsRaw = parsed;
+  } catch { /* missing probe evidence fails UI-02 */ }
   if (fs.existsSync(`${H127}/insight-tabs-raw.json`)) fs.copyFileSync(`${H127}/insight-tabs-raw.json`, path.join(runDir, 'insight-tabs-raw.json'));
 }
 log('tabs probe done: ' + (tabsRaw ? `${tabsRaw.results.length} tabs, apiTotal=${tabsRaw.apiTotal}` : 'NO OUTPUT'));
 
 // ---------- playwright ui-deep（16 腿） ----------
-const docsDeepCopy = `${ROOT}/docs/tests/observability/evidence/h127-owned-20261027/ui-deep-results.json`;
-const docsBackup = path.join(runDir, 'ui-deep-results.docs-backup.json');
-const hadDocsCopy = fs.existsSync(docsDeepCopy);
-if (hadDocsCopy) fs.copyFileSync(docsDeepCopy, docsBackup);
 let deepStatus = null;
 {
   // 独立 config：仓库 config 的 testMatch 只收 e2e-*，须显式匹配本 spec
   const cfgPath = path.join(runDir, 'pw-ui23.config.mjs');
   fs.writeFileSync(cfgPath, `import { defineConfig } from '@playwright/test';
 export default defineConfig({
-  testDir: '${ROOT.replace(/\\/g, '/')}/test/observability/ai-insight-closure',
+  testDir: ${JSON.stringify(path.join(ROOT, 'test/observability/ai-insight-closure'))},
   testMatch: /h127-ui-deep\\.spec\\.mjs$/,
   timeout: 90000, workers: 1,
-  outputDir: '${(path.join(runDir, 'pw-output')).replace(/\\/g, '/')}',
+  outputDir: ${JSON.stringify(path.join(runDir, 'pw-output'))},
   use: { headless: true, screenshot: 'on' },
   projects: [{ name: 'chromium', use: { browserName: 'chromium' } }],
 });
 `);
   const pw = spawnSync('node', ['node_modules/@playwright/test/cli.js', 'test',
     '--config', cfgPath, 'test/observability/ai-insight-closure/h127-ui-deep.spec.mjs', '--reporter=line'],
-    { cwd: ROOT, encoding: 'utf8', timeout: 600_000, env: { ...process.env, NO_PROXY: '127.0.0.1,localhost' } });
+    { cwd: ROOT, encoding: 'utf8', timeout: 600_000,
+      env: windowEnv(creds, H127, { ...process.env, NO_PROXY: '127.0.0.1,localhost' }) });
   deepStatus = pw.status;
-  fs.writeFileSync(path.join(runDir, 'logs', 'ui-deep-stdout.txt'), pw.stdout || '');
-  fs.writeFileSync(path.join(runDir, 'logs', 'ui-deep-stderr.txt'), pw.stderr || '');
-  if (hadDocsCopy) fs.copyFileSync(docsBackup, docsDeepCopy);   // 冻结 docs 原证据
+  fs.writeFileSync(path.join(runDir, 'logs', 'ui-deep-stdout.txt'), redactWindowLog(pw.stdout, creds));
+  fs.writeFileSync(path.join(runDir, 'logs', 'ui-deep-stderr.txt'), redactWindowLog(pw.stderr, creds));
   if (fs.existsSync(`${H127}/ui-deep-results.json`)) fs.copyFileSync(`${H127}/ui-deep-results.json`, path.join(runDir, 'ui-deep-results.json'));
 }
 log('playwright exit=' + deepStatus);
@@ -343,7 +347,8 @@ const rec = (caseId, legId, ok, detail) => {
   const ok = !!tabsRaw;
   const allTabs = ok && tabsRaw.results.length === 7 && tabsRaw.results.every((t) => t.exists);
   const panelsNonEmpty = ok && tabsRaw.results.every((t) => t.panel && t.panel !== '(none)');
-  const apiAll200 = ok && tabsRaw.results.every((t) => (t.api || []).every((a) => a.startsWith('200 ')));
+  const apiAll200 = ok && tabsRaw.results.every((t) => Array.isArray(t.api) && t.api.length > 0
+    && t.api.every((a) => a.startsWith('200 ')));
   rec('AIC-UI-02', 'real-backend-success-response',
       ok && /\/insight$/.test(tabsRaw.url || '') && (tabsRaw.apiTotal || 0) > 0,
       `/insight 真页 url=${tabsRaw?.url} API 流=${tabsRaw?.apiTotal} 条`);
@@ -403,5 +408,6 @@ fs.writeFileSync(path.join(runDir, 'replay-summary.json'), JSON.stringify({
 }, null, 2));
 log('counts = ' + JSON.stringify(counts));
 const fails = legs.filter((l) => l.status !== 'PASS');
-log(fails.length ? 'RESULT FAIL x' + fails.length : 'RESULT ALL PASS');
-process.exit(fails.length ? 9 : 0);
+const failed = fails.length > 0 || deepStatus !== 0;
+log(failed ? 'RESULT FAIL legs=' + fails.length + ' playwright=' + deepStatus : 'RESULT ALL PASS');
+process.exit(failed ? 9 : 0);

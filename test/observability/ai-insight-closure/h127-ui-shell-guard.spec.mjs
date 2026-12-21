@@ -8,16 +8,11 @@
 // 运行条件（Owned 窗口）：后端 19090 + 前端 18765；本件只在 Owned 窗口执行，不在全量套件内。
 // 当次输出 → tmp/test/h127-ui/；本 spec 入库可复跑。
 
-import fs from 'node:fs';
-import path from 'node:path';
+import { readWindowAccounts } from './window-accounts.mjs';
 import { test, expect } from '@playwright/test';
 
 const BASE = 'http://127.0.0.1:18765';
-// 2026-10-30 Owned 窗口修正：原为 1027 窗口改密后的硬编码口令，换库/换窗口必然 401 →
-// 表现为「/dashboard 未命中页面专属锚点，疑似仍在公共壳」的伪红。改为与深窗件同源读取
-// 窗口凭据 tmp/test/h127/ui-creds.json（由窗口 setup 驱动落地），口令不再写死在 spec 里。
-const CREDS = JSON.parse(fs.readFileSync(
-  path.join(process.cwd(), 'tmp', 'test', 'h127', 'ui-creds.json'), 'utf-8'));
+const CREDS = readWindowAccounts(['admin']);
 const ADMIN = CREDS.admin;
 
 // 页面专属锚点（每个目标页至少一个"只有这页有"的选择器/文本——后续按真实前端结构补全并复核）

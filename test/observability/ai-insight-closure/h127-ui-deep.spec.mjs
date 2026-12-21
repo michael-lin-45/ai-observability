@@ -5,17 +5,16 @@
  * 夹具体带 FIXTURE 标记与哨兵 snapshotId（snap-FIXTURE-*），证据原文落盘。
  * 真实响应在首个用例捕获后作为夹具模板（只改判定字段，不伪造来源）。
  */
+import { readWindowAccounts } from './window-accounts.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
 
 const BASE = 'http://127.0.0.1:18765';
-const TMP = path.join(process.cwd(), 'tmp', 'test', 'h127');
+const TMP = process.env.H127_WINDOW_OUTPUT || path.join(process.cwd(), 'tmp', 'test', 'h127');
 const EVDIR = path.join(TMP, 'ui-deep-evidence');
-const CREDS = JSON.parse(fs.readFileSync(path.join(TMP, 'ui-creds.json'), 'utf-8'));
+const CREDS = readWindowAccounts();
 const OUT = path.join(TMP, 'ui-deep-results.json');
-const EV = 'docs/tests/observability/evidence/h127-owned-20261027';
-
 const SYS_A = 'mbank-demo';
 const SYS_B = 'credit-mall-lc';
 const results = [];
@@ -355,8 +354,6 @@ test.describe('H127 UI deep', () => {
     const EVDIR = path.join(TMP, 'ui-deep-evidence');
     fs.mkdirSync(EVDIR, { recursive: true });
     fs.writeFileSync(OUT, JSON.stringify(results, null, 2));
-    const evCopy = path.join(process.cwd(), 'docs', 'tests', 'observability', 'evidence', 'h127-owned-20261027', 'ui-deep-results.json');
-    try { fs.copyFileSync(OUT, evCopy); } catch {}
     console.log('[UI-DEEP] results:', JSON.stringify(results.map((r) => `${r.caseId}.${r.legId}=${r.status}`)));
     if (missing.length > 0) {
       console.log('[UI-DEEP] REQUIRED-MISSING:', missing.map((r) => `${r.caseId}.${r.legId}`).join(','));
