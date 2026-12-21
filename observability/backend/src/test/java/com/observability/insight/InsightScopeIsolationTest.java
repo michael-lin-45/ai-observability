@@ -102,10 +102,20 @@ class InsightScopeIsolationTest {
     }
 
     @Test
-    void guessingAnotherScopesSnapshotIdIsIndistinguishableFromNotFound() {
+    void missingIdRebuildsOnlyInsideTheCurrentScope() {
+        var current = service.build(InsightWindow.RANGE_6H, SCOPE_A);
+        service.build(InsightWindow.RANGE_6H, SCOPE_B);
+        var fallback = service.tab(InsightWindow.RANGE_6H, InsightTabKey.DIAGNOSIS.key(), "expired-id", SCOPE_A);
+        assertThat(fallback.get("snapshotIdMatched")).isEqualTo(false);
+        assertThat(fallback.get("snapshotId")).isEqualTo(current.snapshotId());
+        assertThat(current.appliedSystems()).isEqualTo(SCOPE_A.appliedSystems());
+    }
+
+    @Test
+    void cachedSnapshotFromAnotherScopeIsRejected() {
         InsightSnapshot snapshotB = service.build(InsightWindow.RANGE_6H, SCOPE_B);
 
-        // A 拿 B 的 snapshotId：与他域/不存在同形 404，不回 B 的任何内容
+        // A 拿 B 缓存中的 snapshotId，返回对象不可见，不回 B 的任何内容。
         assertThatThrownBy(() -> service.tab(
                 InsightWindow.RANGE_6H, InsightTabKey.DIAGNOSIS.key(), snapshotB.snapshotId(), SCOPE_A))
                 .isInstanceOf(InsightObjectNotFoundException.class);
@@ -115,7 +125,7 @@ class InsightScopeIsolationTest {
     void anAuthorizationRevocationInvalidatesOldSnapshotIdsStructurally() {
         InsightSnapshot before = service.build(InsightWindow.RANGE_6H, SCOPE_A);
 
-        // 撤权（授权版本变化）后：旧 ID 对新授权版本不可读 —— 与「不存在」同形 404
+        // 撤权（授权版本变化）后，缓存中的旧 ID 对新授权版本不可读。
         assertThatThrownBy(() -> service.tab(
                 InsightWindow.RANGE_6H, InsightTabKey.DIAGNOSIS.key(), before.snapshotId(), SCOPE_A_REVOKED))
                 .as("撤权后旧 snapshotId 不得继续作为可读证据")
@@ -171,14 +181,36 @@ class InsightScopeIsolationTest {
 
         Map<String, Object> statsA = service.cacheStats(SCOPE_A);
         assertThat(statsA.get("scopeFiltered")).isEqualTo(true);
+        assertThat(statsA.get("keyCount")).isEqualTo(1);
         assertThat((List<?>) statsA.get("keys"))
                 .as("A 的诊断视图只含 A 的缓存键")
                 .hasSize(1)
                 .allSatisfy(key -> assertThat(String.valueOf(key))
                         .contains(SCOPE_A.scopeFingerprint()));
         // B 的键名（含 B 的指纹）不得出现在 A 的诊断里
-        List<?> keysB = (List<?>) service.cacheStats(SCOPE_B).get("keys");
+        Map<String, Object> statsB = service.cacheStats(SCOPE_B);
+        assertThat(statsB.get("keyCount")).isEqualTo(1);
+        List<?> keysB = (List<?>) statsB.get("keys");
         assertThat(keysB).hasSize(1);
         assertThat(String.valueOf(statsA.get("keys"))).doesNotContain(SCOPE_B.scopeFingerprint());
+    }
+
+    @Test
+    void cacheDiagnosticsOnlyCountKeysForTheCurrentAuthorizationRevision() {
+        service.build(InsightWindow.RANGE_6H, SCOPE_A);
+        service.build(InsightWindow.RANGE_1H, SCOPE_A);
+        assertThat(service.cacheStats(SCOPE_A).get("keyCount")).isEqualTo(2);
+
+        // The current account still has the same readable set, but its authorization revision changed.
+        Map<String, Object> emptyCurrent = service.cacheStats(SCOPE_A_REVOKED);
+        assertThat(emptyCurrent.get("scopeFiltered")).isEqualTo(true);
+        assertThat(emptyCurrent.get("keyCount")).isEqualTo(0);
+        assertThat((List<?>) emptyCurrent.get("keys")).isEmpty();
+
+        InsightSnapshot current = service.build(InsightWindow.RANGE_24H, SCOPE_A_REVOKED);
+        String currentKey = service.cacheKey(current.window(), SCOPE_A_REVOKED);
+        Map<String, Object> populatedCurrent = service.cacheStats(SCOPE_A_REVOKED);
+        assertThat(populatedCurrent.get("keyCount")).isEqualTo(1);
+        assertThat(populatedCurrent.get("keys")).isEqualTo(List.of(currentKey));
     }
 }

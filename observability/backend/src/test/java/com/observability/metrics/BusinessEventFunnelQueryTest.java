@@ -511,6 +511,46 @@ class BusinessEventFunnelQueryTest {
     }
 
     @Test
+    void searchResultClickRateAcceptsOnlyTheVerifiedSameTickSearchParent() {
+        Instant at = T0.minusSeconds(30);
+        BusinessEvent shown = cardEvent("mbank_result_card_impression", 0, at);
+        BusinessEvent click = cardEvent("mbank_result_card_click", 0, at);
+        String nonce = "823f8767-9b70-4d1f-b85c-10eec3f5ded8";
+        for (BusinessEvent row : List.of(shown, click)) {
+            row.setSystemKey("mbank-demo");
+            row.setProducer("mobile-ai-bank-agent");
+            row.setSessionId("test-session");
+            row.setSource("bound");
+            row.setChannel("mobile");
+            row.setCardType("WEALTH_PRODUCT");
+            row.setCardId("card-" + nonce);
+            row.setExposureId("exposure-" + nonce);
+            row.setFlowId("flow-" + nonce);
+        }
+        // Exact SHA-256 of the test nonce, NUL, and the two action names.
+        shown.setEventId("b8a4b439954d229f898a75a8781436eef46f1e6a98482e2b7bbbb8d72560a160");
+        click.setEventId("aa8f4af4f6658071032a4c7540afb6e4135d581c154029c8d3b1f9986390305f");
+        click.setActionType("primary_action");
+        assertThat(lastValue("BUS-017", List.of(shown, click, click))).isEqualTo(1.0);
+        for (BusinessEvent row : List.of(shown, click)) {
+            row.setSystemKey("mobile-bank-jiuwen-java");
+            row.setProducer("mobile-bank-jiuwen-java-workflow");
+        }
+        assertThat(lastValue("BUS-017", List.of(click, shown))).isEqualTo(1.0);
+        click.setProducer("different-producer");
+        assertThat(lastValue("BUS-017", List.of(shown, click))).isZero();
+        click.setProducer(shown.getProducer());
+        click.setSystemKey("mbank-demo");
+        assertThat(lastValue("BUS-017", List.of(shown, click))).isZero();
+        click.setSystemKey(shown.getSystemKey());
+        click.setCreatedAt(at.minusMillis(1));
+        assertThat(lastValue("BUS-017", List.of(shown, click))).isZero();
+        click.setCreatedAt(at);
+        shown.setEventId("wrong-parent-id");
+        assertThat(lastValue("BUS-017", List.of(shown, click))).isZero();
+    }
+
+    @Test
     void searchResultClickRateIncludesClicksInThePartialFinalBucket() {
         Instant from = T0.minus(Duration.ofMinutes(7));
         List<BusinessEvent> events = List.of(

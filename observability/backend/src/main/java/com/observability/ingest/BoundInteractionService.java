@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -351,6 +353,53 @@ public class BoundInteractionService {
         String owner = directory.systemKeyForProducer(producer).orElse(null);
         if (!systemKey.equals(owner)) {
             throw new UnregisteredException();
+        }
+    }
+
+    /**
+     * Rechecks the recorded same-tick parent for V2 recommendation cards issued by an authorized
+     * producer. Their card, exposure and flow IDs carry the same nonce,
+     * and V2 ingestion admitted the click only after the corresponding shown row existed.
+     */
+    public static boolean hasStoredSameTickSearchParent(
+            BusinessEvent click, Function<String, BusinessEvent> findImpressionById) {
+        String cardId = click.getCardId();
+        if (!ACTION_TO_EVENT.get("clicked").equals(click.getEventType())
+                || !"bound".equals(click.getSource()) || !"mobile".equals(click.getChannel())
+                || click.getCreatedAt() == null || click.getSessionId() == null || click.getSessionId().isBlank()
+                || click.getTurnId() == null || click.getTurnId().isBlank()
+                || !"primary_action".equals(click.getActionType())
+                || !"WEALTH_PRODUCT".equals(click.getCardType())
+                || click.getSystemKey() == null || click.getSystemKey().isBlank()
+                || click.getProducer() == null || click.getProducer().isBlank()
+                || cardId == null || !cardId.startsWith("card-")) {
+            return false;
+        }
+
+        String nonce = cardId.substring("card-".length());
+        if (!isCanonicalUuid(nonce)
+                || !("exposure-" + nonce).equals(click.getExposureId())
+                || !("flow-" + nonce).equals(click.getFlowId())
+                || !eventId(nonce, "clicked").equals(click.getEventId())) {
+            return false;
+        }
+
+        String shownId = eventId(nonce, "shown");
+        BusinessEvent shown = findImpressionById.apply(shownId);
+        return shown != null && shownId.equals(shown.getEventId())
+                && ACTION_TO_EVENT.get("shown").equals(shown.getEventType())
+                && "bound".equals(shown.getSource()) && "mobile".equals(shown.getChannel())
+                && click.getCreatedAt().equals(shown.getCreatedAt()) && sameCard(shown, click);
+    }
+
+    private static boolean isCanonicalUuid(String value) {
+        if (value.length() != 36) {
+            return false;
+        }
+        try {
+            return UUID.fromString(value).toString().equals(value);
+        } catch (IllegalArgumentException invalid) {
+            return false;
         }
     }
 

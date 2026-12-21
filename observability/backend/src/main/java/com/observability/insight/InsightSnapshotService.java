@@ -219,8 +219,8 @@ public class InsightSnapshotService {
      *   且每个调用方都会各写一遍（前端 `useInsightTabSlice` 的 3 次收敛就是这种补偿）。
      *
      * ★ 授权敏感：命中的快照若属于**其它授权范围**（不同集合指纹或不同授权版本），
-     *   按「不存在」同形处理并抛 {@link InsightObjectNotFoundException}（控制器回 404），
-     *   不回他域快照、也不通过错误差异泄露其存在性。撤权后授权版本变化，旧 ID 同样走这条路。
+     *   抛 {@link InsightObjectNotFoundException}，控制器返回对象不可见的 404 信封。
+     *   未命中缓存时只按当前权限取快照。两条路径的响应可区分，均不返回他域内容。
      *
      * @param requestedSnapshotId 调用方想要的快照 ID；`null`/空表示「给我最新的」
      */
@@ -232,7 +232,7 @@ public class InsightSnapshotService {
             Optional<InsightSnapshot> cached = cache.find(requestedSnapshotId);
             if (cached.isPresent()) {
                 if (!scope.matches(cached.get().scopeFingerprint(), cached.get().authorizationVersion())) {
-                    // 他域快照：与「不存在」同形，不区分过期/越权，不回他域任何内容
+                    // 已命中其他权限域或旧授权版本，拒绝读取，不回退到当前快照。
                     throw new InsightObjectNotFoundException("snapshot not found");
                 }
                 if (rangeOf(cached.get()).equals(range)) {

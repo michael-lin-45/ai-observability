@@ -8,6 +8,7 @@ import com.observability.alert.SqlRuleEvaluationAdapter;
 import com.observability.ingest.RegisteredSystem;
 import com.observability.ingest.SystemDirectory;
 import com.observability.metrics.BackendMetricCatalog;
+import com.observability.metrics.DerivedMetricEvaluator;
 import com.observability.metrics.MetricAggregationTemporality;
 import com.observability.metrics.MetricDataStatus;
 import com.observability.metrics.MetricIngestResult;
@@ -15,15 +16,18 @@ import com.observability.metrics.MetricInstrument;
 import com.observability.metrics.MetricObservation;
 import com.observability.metrics.MetricThresholdEvaluator;
 import com.observability.metrics.RagHitRateProjection;
+import com.observability.metrics.SatisfactionFunnelQueryAdapter;
 import com.observability.metrics.SqlMetricQueryAdapter;
 import com.observability.model.AlertEvent;
 import com.observability.model.AlertRule;
 import com.observability.model.AlertRuleSystemState;
+import com.observability.model.Session;
 import com.observability.redis.ObservabilityRedisKeys;
 import com.observability.repository.AlertEventRepository;
 import com.observability.repository.AlertRuleRepository;
 import com.observability.repository.AlertRuleSystemStateRepository;
 import com.observability.repository.MetricFactRepository;
+import com.observability.repository.SessionRepository;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -69,6 +73,8 @@ class AlertMultiSystemEvaluationTest {
     private EntityManager entityManager;
     @Autowired
     private MetricFactRepository metricFactRepository;
+    @Autowired
+    private SessionRepository sessionRepository;
 
     private BackendMetricCatalog catalog;
     private AlertEngineService engine;
@@ -296,6 +302,82 @@ class AlertMultiSystemEvaluationTest {
             assertThat(state.getDataSourceStatus()).isEqualTo(state.getRuleId().equals(waiting.getId())
                     ? MetricDataStatus.WAITING_SOURCE : MetricDataStatus.NO_DATA);
         });
+    }
+
+    @Test
+    void sessionSatisfactionUsesScopedGovernedQueryDuringSqlEvaluation() {
+        String jiuwen = "mobile-bank-jiuwen-java";
+        String credit = "credit-mall-lc";
+        Instant at = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        SqlMetricQueryAdapter sql = useSqlMetricFacts();
+        var governed = new MetricsQueryService(null, null, null, null, new ObjectMapper(),
+                null, null, catalog, new DerivedMetricEvaluator(), new MetricThresholdEvaluator());
+        governed.configureGovernedMetricPorts(sql, sql, "sql");
+        governed.configureSatisfactionFunnelQueryPort(
+                new SatisfactionFunnelQueryAdapter(sessionRepository, catalog, Duration.ofMinutes(10)));
+
+        var rule = ruleRepository.saveAndFlush(AlertRule.builder()
+                .ruleName("Low session satisfaction")
+                .metricId("BUS-015")
+                .source(AlertCatalogSyncService.SOURCE_CUSTOM)
+                .operator("<")
+                .threshold(0.8)
+                .window("5m")
+                .durationSeconds(300)
+                .aggregation("LAST_VALUE")
+                .severity("WARNING")
+                .enabled(true)
+                .build());
+        sessionRepository.saveAllAndFlush(List.of(
+                ratedSession(jiuwen, "jiuwen-satisfied", "satisfied", at.minusSeconds(20)),
+                ratedSession(jiuwen, "jiuwen-neutral", "neutral", at.minusSeconds(10)),
+                ratedSession(credit, "credit-satisfied", "satisfied", at.minusSeconds(10))));
+
+        var firstEngine = engineAt(at);
+        firstEngine.configureMetricsQueryService(governed);
+        var first = firstEngine.evaluateRulesNow();
+        assertThat(first.evaluatedSystems()).isEqualTo(2);
+        assertThat(first.firedEvents()).isZero();
+        assertThat(systemStateRepository.findByRuleIdAndSystemKey(rule.getId(), jiuwen).orElseThrow())
+                .satisfies(state -> {
+                    assertThat(state.getDataSourceStatus()).isEqualTo(MetricDataStatus.FRESH);
+                    assertThat(state.getCurrentValue()).isEqualTo(0.5);
+                    assertThat(state.getBreachStartedAt()).isEqualTo(at);
+                    assertThat(state.getActiveFingerprint()).isNull();
+                });
+        assertThat(systemStateRepository.findByRuleIdAndSystemKey(rule.getId(), credit).orElseThrow())
+                .satisfies(state -> {
+                    assertThat(state.getDataSourceStatus()).isEqualTo(MetricDataStatus.FRESH);
+                    assertThat(state.getCurrentValue()).isEqualTo(1.0);
+                    assertThat(state.getBreachStartedAt()).isNull();
+                });
+
+        var laterEngine = engineAt(at.plusSeconds(300));
+        laterEngine.configureMetricsQueryService(governed);
+        var later = laterEngine.evaluateRulesNow();
+        assertThat(later.firedEvents()).isZero();
+        assertThat(later.resolvedEvents()).isZero();
+        assertRuleObservation(rule.getId(), MetricDataStatus.NO_DATA, null);
+        assertThat(systemStateRepository.findByRuleIdAndSystemKey(rule.getId(), jiuwen).orElseThrow())
+                .satisfies(state -> {
+                    assertThat(state.getDataSourceStatus()).isEqualTo(MetricDataStatus.NO_DATA);
+                    assertThat(state.getCurrentValue()).isEqualTo(0.5);
+                    assertThat(state.getBreachStartedAt()).isEqualTo(at);
+                });
+        assertThat(eventRepository.count()).isZero();
+        assertThat(metricFactRepository.count()).isZero();
+    }
+
+    private Session ratedSession(String system, String id, String rating, Instant completedAt) {
+        return Session.builder()
+                .sessionId(id)
+                .systemKey(system)
+                .producer("fixture-projection")
+                .status("completed")
+                .startTime(completedAt.minusSeconds(5))
+                .endTime(completedAt)
+                .satisfactionRating(rating)
+                .build();
     }
 
     @Test

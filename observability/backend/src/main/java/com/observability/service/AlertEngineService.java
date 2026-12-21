@@ -350,7 +350,8 @@ public class AlertEngineService {
             String systemKey,
             Instant now) {
         if (metricsQueryService != null) {
-            if ("sql".equalsIgnoreCase(evaluationSource) && sqlEvaluationPort != null && !isDerivedMetric(rule.metricId())) {
+            if ("sql".equalsIgnoreCase(evaluationSource) && sqlEvaluationPort != null
+                    && !usesGovernedMetricQuery(rule.metricId())) {
                 return sqlEvaluationPort.evaluate(rule, systemKey, now);
             }
             return MetricRuleEvaluationSupport.evaluateForSystem(
@@ -365,11 +366,12 @@ public class AlertEngineService {
                 now, now, null, evaluationSource);
     }
 
-    private boolean isDerivedMetric(String metricId) {
+    private boolean usesGovernedMetricQuery(String metricId) {
         try {
             BackendMetricCatalog.MetricDescriptor descriptor = catalog.describe(metricId);
-            return descriptor.instrument() == MetricInstrument.DERIVED
-                    && !descriptor.derivedSourceIds().isEmpty();
+            // BUS-015 is computed by the governed session rating projection.
+            return "BUS-015".equals(descriptor.canonicalMetricId())
+                    || (descriptor.instrument() == MetricInstrument.DERIVED && !descriptor.derivedSourceIds().isEmpty());
         } catch (RuntimeException ignored) {
             return false;
         }

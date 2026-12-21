@@ -26,6 +26,13 @@ import static org.assertj.core.api.Assertions.assertThat;
         "observability.demo.seed-business-events=false", "observability.alerts.scheduler-enabled=false",
         "observability.metrics.cache.enabled=false", "observability.metrics.query-source=sql", "spring.task.scheduling.enabled=false"})
 class SystemScopeHttpContractTest {
+    private static HttpRequest.BodyPublisher loginForm(String username, String password) {
+        var utf8 = java.nio.charset.StandardCharsets.UTF_8;
+        String form = "username=%s&password=%s".formatted(
+                URLEncoder.encode(username, utf8), URLEncoder.encode(password, utf8));
+        return HttpRequest.BodyPublishers.ofString(form, utf8);
+    }
+
     @DynamicPropertySource static void props(DynamicPropertyRegistry p) {
         p.add("spring.datasource.url", () -> "jdbc:h2:mem:scope-http-"+UUID.randomUUID()+";MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE");
         p.add("OBS_BOOTSTRAP_ADMIN_USERNAME", () -> "scope-admin");
@@ -73,7 +80,7 @@ class SystemScopeHttpContractTest {
         String csrf=mapper.readTree(send(client,"GET","/api/v1/auth/csrf",null,null).body()).path("data").path("token").asText();
         assertThat(client.send(HttpRequest.newBuilder(uri("/api/v1/auth/login"))
                 .header("Content-Type","application/x-www-form-urlencoded").header("X-XSRF-TOKEN",csrf)
-                .POST(HttpRequest.BodyPublishers.ofString("username=aux-viewer&password="+URLEncoder.encode(password,java.nio.charset.StandardCharsets.UTF_8)))
+                .POST(loginForm("aux-viewer", password))
                 .build(),HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(200);
         org.assertj.core.api.SoftAssertions checks=new org.assertj.core.api.SoftAssertions();
         for(String path:List.of("/api/v1/logs","/api/v1/traces","/api/v1/metrics/clock-skew-rejections",
@@ -113,12 +120,12 @@ class SystemScopeHttpContractTest {
         Instant now=Instant.now();
         metric("mbank-demo","RUN-011",10,now);
         metric("other-system","RUN-011",900,now);
-        JsonNode token=mapper.readTree(send(client,"GET","/api/v1/ai/token-cost",null,null).body());
-        checks.assertThat(token.toString()).doesNotContain("\"code\":500");
-        checks.assertThat(token.path("code").asInt()).isZero();
-        checks.assertThat(token.path("data").path("totalInput").asLong()).isEqualTo(10);
-        checks.assertThat(token.path("data").hasNonNull("totalOutput")).isFalse();
-        checks.assertThat(token.path("data").hasNonNull("totalCost")).isFalse();
+        JsonNode usageCosts = mapper.readTree(send(client,"GET","/api/v1/ai/token-cost",null,null).body());
+        checks.assertThat(usageCosts.toString()).doesNotContain("\"code\":500");
+        checks.assertThat(usageCosts.path("code").asInt()).isZero();
+        checks.assertThat(usageCosts.path("data").path("totalInput").asLong()).isEqualTo(10);
+        checks.assertThat(usageCosts.path("data").hasNonNull("totalOutput")).isFalse();
+        checks.assertThat(usageCosts.path("data").hasNonNull("totalCost")).isFalse();
         JsonNode agent=mapper.readTree(send(client,"GET","/api/v1/ai/agent-performance?dimension=llm",null,null).body());
         checks.assertThat(agent.path("data").path("kpis").path("inputTokens").asLong()).isEqualTo(10);
         checks.assertThat(agent.path("data").path("kpis").path("totalTokens").asLong()).isEqualTo(10);
@@ -200,7 +207,7 @@ class SystemScopeHttpContractTest {
         String csrf=mapper.readTree(send(client,"GET","/api/v1/auth/csrf",null,null).body()).path("data").path("token").asText();
         HttpResponse<String> login=client.send(HttpRequest.newBuilder(uri("/api/v1/auth/login"))
                 .header("Content-Type","application/x-www-form-urlencoded").header("X-XSRF-TOKEN",csrf)
-                .POST(HttpRequest.BodyPublishers.ofString("username=scope-viewer&password="+URLEncoder.encode(password,java.nio.charset.StandardCharsets.UTF_8)))
+                .POST(loginForm("scope-viewer", password))
                 .build(),HttpResponse.BodyHandlers.ofString());
         assertThat(login.statusCode()).isEqualTo(200);
         assertThat(send(client,"GET","/api/v1/metrics/query?metricId=RUN-005",null,null).statusCode()).isEqualTo(403);
@@ -246,6 +253,14 @@ class SystemScopeHttpContractTest {
         assertThat(nativeCohort.path("data").path("status").asText()).isEqualTo("NO_DATA");
         assertThat(nativeCohort.path("data").path("source").asText()).isEqualTo("settled-turn-push-v1");
         assertThat(nativeCohort.path("data").path("points").size()).isZero();
+        // WP-6 resolves settled-turn facts for every authorized system, even a non-bank fixture.
+        percent("scope-second", "AGT-002", 0.95, percentAt, Instant.now());
+        JsonNode otherCohort = mapper.readTree(send(client, "GET",
+                "/api/v1/metrics/query?metricId=AGT-002&systemKey=scope-second"+percentRange, null, null).body());
+        assertThat(otherCohort.path("meta").path("applied_systems").toString()).isEqualTo("[\"scope-second\"]");
+        assertThat(otherCohort.path("data").path("status").asText()).isEqualTo("NO_DATA");
+        assertThat(otherCohort.path("data").path("source").asText()).isEqualTo("settled-turn-push-v1");
+        assertThat(otherCohort.path("data").path("points").size()).isZero();
         JsonNode invalid=mapper.readTree(send(client,"GET","/api/v1/metrics/query?metricId="+percentMetric+percentRange,null,null).body()).path("data");
         assertThat(invalid.path("points").size()).isZero();
         assertThat(invalid.path("status").asText()).isEqualTo("NO_DATA");

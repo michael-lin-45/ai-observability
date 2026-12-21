@@ -1,5 +1,6 @@
 package com.observability.metrics;
 
+import com.observability.ingest.BoundInteractionService;
 import com.observability.model.BusinessEvent;
 
 import java.time.Duration;
@@ -225,12 +226,16 @@ public final class BusinessEventFunnelQuery {
     private static List<MetricPoint> resultCardClickRate(
             Instant timestamp, List<BusinessEvent> inWindow) {
         Map<CardExposure, Instant> impressions = new LinkedHashMap<>();
+        Map<String, BusinessEvent> impressionsByEventId = new LinkedHashMap<>();
         for (BusinessEvent event : inWindow) {
             if (!"mbank_result_card_impression".equals(event.getEventType())) continue;
             CardExposure identity = cardExposureIdentity(event);
             if (identity != null) {
                 impressions.merge(identity, event.getCreatedAt(),
                         (earliest, observed) -> earliest.isAfter(observed) ? observed : earliest);
+                if (event.getEventId() != null && "bound".equals(event.getSource())) {
+                    impressionsByEventId.put(event.getEventId(), event);
+                }
             }
         }
         if (impressions.isEmpty()) {
@@ -241,7 +246,9 @@ public final class BusinessEventFunnelQuery {
             if (!"mbank_result_card_click".equals(event.getEventType())) continue;
             CardExposure identity = cardExposureIdentity(event);
             Instant shownAt = impressions.get(identity);
-            if (shownAt != null && event.getCreatedAt().isAfter(shownAt)) {
+            if (shownAt != null && (event.getCreatedAt().isAfter(shownAt)
+                    || (event.getCreatedAt().equals(shownAt)
+                        && BoundInteractionService.hasStoredSameTickSearchParent(event, impressionsByEventId::get)))) {
                 clickedExposures.add(identity);
             }
         }
