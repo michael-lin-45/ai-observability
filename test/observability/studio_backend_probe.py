@@ -146,7 +146,7 @@ def _run(cmd: list[str], cwd: Path | None = None, timeout: int = 20) -> tuple[in
 
 
 def _stamp() -> str:
-    return datetime.now().strftime("%Y%m%dT%H%M%S")
+    return datetime.now().strftime("%Y%m%dT%H%M%S%f")
 
 
 def _within(child: Path, parent: Path) -> bool:
@@ -161,6 +161,9 @@ def resolve_out_dir(raw: str | None) -> Path:
     """写盘白名单：本仓 tmp/ 之下或系统临时目录，杜绝把探针产物写进上游仓。"""
     resolved = (Path(raw) if raw else DEFAULT_OUT_DIR).expanduser().resolve()
     allowed = [(REPO_ROOT / "tmp").resolve(), Path(tempfile.gettempdir()).resolve()]
+    # A disposable checkout can itself live under TEMP. Its source tree remains off limits.
+    if _within(resolved, REPO_ROOT) and not _within(resolved, REPO_ROOT / "tmp"):
+        raise SystemExit("--out-dir 不能写入本仓源码目录")
     if not any(_within(resolved, base) for base in allowed):
         raise SystemExit(f"--out-dir 必须落在 {allowed[0]} 或 {allowed[1]} 之下，拒绝 {resolved}")
     return resolved
@@ -1011,6 +1014,8 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
     try:
         args.out_dir = resolve_out_dir(args.out_dir_raw)
+        if _within(args.out_dir, Path(args.upstream).expanduser().resolve()):
+            raise SystemExit("--out-dir 不能写入上游仓")
     except SystemExit as exc:
         print(f"ERR: {exc}", file=sys.stderr)
         return EXIT_USAGE

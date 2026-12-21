@@ -143,6 +143,9 @@ def test_evidence_writes_stay_inside_tmp_and_never_touch_upstream():
     refused = _run("--out-dir", str(outside), "plan")
     assert refused.returncode == probe.EXIT_USAGE, "写盘目录越界必须按用法错误退出"
     assert not outside.exists(), "拒绝必须发生在建目录之前"
+    upstream_out = Path(workspace["upstream"]) / "evidence"
+    refused = _run("--upstream", str(workspace["upstream"]), "--out-dir", str(upstream_out), "plan")
+    assert refused.returncode == probe.EXIT_USAGE and not upstream_out.exists()
     after = sorted(str(p.relative_to(workspace["upstream"])) for p in
                    Path(workspace["upstream"]).rglob("*"))
     assert after == workspace["upstream_tree"], "上游仓只读：跑完子命令后不得出现新增文件"
