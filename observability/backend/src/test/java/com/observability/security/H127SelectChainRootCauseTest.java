@@ -1,6 +1,10 @@
 package com.observability.security;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.actuate.autoconfigure.security.servlet.EndpointRequest;
@@ -36,11 +40,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
                 "spring.datasource.url=jdbc:h2:mem:h12701;MODE=MySQL;DATABASE_TO_LOWER=TRUE",
                 "spring.datasource.username=sa",
                 "spring.datasource.password=",
-                "OBS_BOOTSTRAP_ADMIN_USERNAME=h127-bootstrap",
-                "OBS_BOOTSTRAP_ADMIN_PASSWORD=H127-Bootstrap-2026",
-                "obs.ingest-token=h127-ingest-token"
+                "OBS_BOOTSTRAP_ADMIN_USERNAME=h127-bootstrap"
         })
 class H127SelectChainRootCauseTest {
+
+    @DynamicPropertySource
+    static void isolatedCredentials(DynamicPropertyRegistry properties) {
+        String initial = UUID.randomUUID().toString();
+        String ingestion = UUID.randomUUID().toString();
+        properties.add("OBS_BOOTSTRAP_ADMIN_PASSWORD", () -> initial);
+        properties.add("obs.ingest-token", () -> ingestion);
+    }
 
     @Autowired
     FilterChainProxy filterChainProxy;
