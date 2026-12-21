@@ -1,5 +1,7 @@
 # LangChain 与 LangGraph 适配 · 测试方案（二期）
 
+> **WP-10.2 入口更新**　原适配器目录单独承担商城全部检查的描述已失效。按[测试入口](../../../scripts/split/README.md)分别运行 P-langchain、A-langchain 和 joint.py --mall。业务图的真实 Runnable、推荐、Send 和恢复转入 demo/credit-mall-langchain/tests/test_graph.py，适配器保留真实 SDK 回调计时。禁用业务链和实际图路由发布由联合入口验证。 原案编号和实链路判据不变。
+
 | 项 | 值 |
 |---|---|
 | 文档类型 | 测试方案（`docs/tests/observability/`） |
