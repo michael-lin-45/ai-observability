@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
 import shutil
 import sys
 import subprocess
@@ -56,8 +57,8 @@ def start_backend():
         "OBS_PROMETHEUS_ENABLED": "false",
         "OBS_BACKEND_BIND_ADDRESS": "127.0.0.1",
         "OBS_BOOTSTRAP_ADMIN_USERNAME": "w4-admin",
-        "OBS_BOOTSTRAP_ADMIN_PASSWORD": "W4fixture#Admin2026",
-        "OBS_INGEST_TOKEN": "w4" + "0" * 61,   # 64 位占位，非真实凭据
+        "OBS_BOOTSTRAP_ADMIN_PASSWORD": "A4!w" + secrets.token_hex(18),
+        "OBS_INGEST_TOKEN": secrets.token_hex(32),
         "NO_PROXY": "*",
     })
     proc = subprocess.Popen(

@@ -24,9 +24,9 @@ BASE = os.environ.get("R3_BASE", "http://127.0.0.1:19190")
 OUT = Path(r"D:\GitHub\mobile-ai-bank-demo\tmp\test\ai-insight-r3\w2")
 OUT.mkdir(parents=True, exist_ok=True)
 ADMIN = {"user": os.environ.get("R3_ADMIN_USER", "r3-admin"),
-         "pass": os.environ.get("R3_ADMIN_PASSWORD", "R3fixture#Admin2026y")}
-UA = {"user": "r3-ua", "pass": os.environ.get("R3_UA_PASSWORD", "R3acc#2026xyz")}
-UAB = {"user": "r3-uab", "pass": os.environ.get("R3_UAB_PASSWORD", "R3acc#2026xyz")}
+         "pass": os.environ.get("R3_ADMIN_PASSWORD", "")}
+UA = {"user": "r3-ua", "pass": os.environ.get("R3_UA_PASSWORD", "")}
+UAB = {"user": "r3-uab", "pass": os.environ.get("R3_UAB_PASSWORD", "")}
 SYS_A, SYS_B = "mbank-demo", "credit-mall-lc"
 RANGE = "30m"
 
@@ -119,6 +119,9 @@ def find_user_id(s: Session, username: str) -> int:
 
 
 def main() -> int:
+    if not all(os.environ.get(k, "").strip() for k in
+               ("R3_ADMIN_PASSWORD", "R3_UA_PASSWORD", "R3_UAB_PASSWORD")):
+        raise SystemExit("Supply R3_ADMIN_PASSWORD, R3_UA_PASSWORD and R3_UAB_PASSWORD")
     evidence: dict = {}
 
     # ============ S1：U-AB 建 A/B 快照；U-A 尝试 B 对象 ============

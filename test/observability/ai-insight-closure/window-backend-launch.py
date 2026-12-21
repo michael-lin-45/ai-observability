@@ -31,6 +31,7 @@ import datetime as dt
 import hashlib
 import json
 import os
+import secrets
 import socket
 import subprocess
 import sys
@@ -244,17 +245,19 @@ def cmd_stop(args) -> int:
 
 def seed_ops_admin(api_port: int, bootstrap_user: str, bootstrap_password: str,
                    ops_user: str, ops_password: str, ops_roles: list[str] | None = None,
-                   ops_initial_password: str = 'Ops#Init-2026a',
+                   ops_initial_password: str | None = None,
                    credentials_dir: str | None = None) -> dict:
     """用 bootstrap 管理员建出 window_p_driver 需要的 h127-ops（ADMIN）。
 
     为什么需要这一步：UI 驱动与 DIAG 驱动对「管理员账号」的期望不一致——
-      ui_setup_driver.py      → h127-bootstrap / H127-Bootstrap-2026
-      window_p_driver.py      → h127-ops / Ops#H127-2026（管理口 health 的 Basic）
+      ui_setup_driver.py      → bootstrap（由调用者提供）
+      window_p_driver.py      → ops（管理口 Basic 单独配置）
     非空库不能再次 bootstrap（SecurityBootstrapInitializer 以 userRepository.count()>0 跳过），
     所以第二个管理员只能由第一个通过 API 建出来。
     """
     import http.cookiejar
+    if not ops_initial_password:
+        ops_initial_password = 'T4!p' + secrets.token_hex(18)
 
     class Client:
         def __init__(self):
@@ -551,16 +554,16 @@ def main() -> int:
     ap.add_argument('--evidence-dir', default=os.path.join(REPO, 'tmp', 'test', 'h127', 'window-backend'))
     ap.add_argument('--run-id', default=time.strftime('aic-window-%Y%m%d-%H%M%S'))
     ap.add_argument('--admin-user', default='h127-bootstrap')
-    ap.add_argument('--admin-password', default='H127-Bootstrap-2026')
+    ap.add_argument('--admin-password', default=os.environ.get('OBS_BOOTSTRAP_ADMIN_PASSWORD', ''), help='默认取 OBS_BOOTSTRAP_ADMIN_PASSWORD')
     # 第二个管理员：DIAG 驱动的管理口 Basic 用它（见 seed_ops_admin 注释）
     ap.add_argument('--ops-user', default='h127-ops')
-    ap.add_argument('--ops-password', default='Ops#H127-2026')
+    ap.add_argument('--ops-password', default=os.environ.get('OBS_E2E_OPS_PASSWORD', ''), help='默认取 OBS_E2E_OPS_PASSWORD')
     # 角色码必须是库里真实存在的：1030 实测只有 AUDITOR / OPERATOR / SUPER_ADMIN / VIEWER
     # （传 'ADMIN' 会得到 400 UNKNOWN_ROLE_CODE）。
     ap.add_argument('--ops-roles', default='SUPER_ADMIN')
-    # 管理端口 Basic（独立运维凭据，非用户库）：与 window_p_driver 的硬编码保持一致
+    # 管理端口 Basic 与运维账号分开配置，驱动须使用同一管理端口凭据。
     ap.add_argument('--mgmt-user', default='h127-ops')
-    ap.add_argument('--mgmt-password', default='Ops#H127-2026')
+    ap.add_argument('--mgmt-password', default=os.environ.get('OBS_ACTUATOR_PASSWORD', ''), help='默认取 OBS_ACTUATOR_PASSWORD')
     ap.add_argument('--ingest-token-file',
                     default=os.path.join(REPO, 'observability', 'backend', 'data', 'obs-ingest-token.txt'))
     ap.add_argument('--metric-query-source', choices=['sql', 'prometheus'], default='sql',
@@ -580,6 +583,10 @@ def main() -> int:
         return cmd_status(args)
     if args.stop:
         return cmd_stop(args)
+    if not args.admin_password.strip() or not args.mgmt_password.strip():
+        ap.error('Set OBS_BOOTSTRAP_ADMIN_PASSWORD and OBS_ACTUATOR_PASSWORD for this isolated window')
+    if (args.seed_ops_only or not args.no_seed_ops) and not args.ops_password.strip():
+        ap.error('Set OBS_E2E_OPS_PASSWORD for ops account setup')
     if args.seed_ops_only:
         seed = seed_ops_admin(args.port, args.admin_user, args.admin_password,
                               args.ops_user, args.ops_password, [r.strip() for r in args.ops_roles.split(',') if r.strip()],

@@ -29,6 +29,9 @@ const token = fs.readFileSync(path.join(REL, 'obs-ingest-token.txt'), 'utf8').tr
 const h2Url = `jdbc:h2:file:${runDir}/obs-backend;MODE=MySQL;DATABASE_TO_LOWER=TRUE`;
 const ADMIN_U = 'scope10-bootstrap';
 const freshPassword = () => 'W9!s' + randomBytes(18).toString('hex');
+const opsUser = 'lifecycle-ops';
+const opsKey = freshPassword();
+const opsBasic = Buffer.from(opsUser + ':' + opsKey).toString('base64');
 const ADMIN_P0 = freshPassword();
 const ADMIN_P1 = freshPassword();
 const ACC_PWD = freshPassword();
@@ -44,7 +47,7 @@ const backend = spawn(JAVA, ['-Dfile.encoding=UTF-8', '-jar', `${REL}/observabil
 ], { cwd: `${ROOT}/observability/backend`, stdio: ['ignore', fd, fd],
      env: { ...process.env, OBS_INGEST_TOKEN: token,
             OBS_BOOTSTRAP_ADMIN_USERNAME: ADMIN_U, OBS_BOOTSTRAP_ADMIN_PASSWORD: ADMIN_P0,
-            OBS_ACTUATOR_USERNAME: 'lifecycle-ops', OBS_ACTUATOR_PASSWORD: freshPassword(),
+            OBS_ACTUATOR_USERNAME: opsUser, OBS_ACTUATOR_PASSWORD: opsKey,
             NO_PROXY: '127.0.0.1,localhost' } });
 fs.closeSync(fd);
 
@@ -52,7 +55,7 @@ const readLog = () => { try { return fs.readFileSync(path.join(runDir, 'logs', '
 let ready = false;
 {
   const deadline = Date.now() + 300_000;
-  const auth = Buffer.from('lifecycle-ops:REDACTED_WP104').toString('base64');
+  const auth = opsBasic;
   while (Date.now() < deadline) {
     if (backend.exitCode !== null) break;
     if (readLog().includes('Started ObservabilityBackendApplication')) {
@@ -277,7 +280,7 @@ fs.writeFileSync(path.join(runDir, 'replay-summary.json'), JSON.stringify({
 console.log('counts =', JSON.stringify(counts));
 
 try {
-  const auth = Buffer.from('lifecycle-ops:REDACTED_WP104').toString('base64');
+  const auth = opsBasic;
   const r = await fetch('http://127.0.0.1:19092/actuator/shutdown', { method: 'POST', headers: { Authorization: 'Basic ' + auth }, signal: AbortSignal.timeout(10_000) });
   console.log('shutdown http=' + r.status);
 } catch (e) { console.log('shutdown err ' + e); }

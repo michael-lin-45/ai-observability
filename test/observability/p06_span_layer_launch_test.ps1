@@ -14,7 +14,7 @@ $collector = Join-Path $repo 'observability/otelcol-contrib.exe'
 $yaml = Join-Path $repo 'test/observability/fixtures/native-span-layers-collector.yaml'
 $proto = 'D:/GitHub/closures/r37-observation-1102-cache/repository/com/google/protobuf/protobuf-java/4.33.2/protobuf-java-4.33.2.jar'
 $otlp = 'D:/GitHub/closures/r37-observation-1102-cache/repository/io/opentelemetry/proto/opentelemetry-proto/1.5.0-alpha/opentelemetry-proto-1.5.0-alpha.jar'
-$token = 'REDACTED_WP104'
+$token = [Guid]::NewGuid().ToString('N') + [Guid]::NewGuid().ToString('N')
 $downstream = 'http://127.0.0.1:9'
 
 $parent = if ([string]::IsNullOrWhiteSpace($OutputRoot)) {

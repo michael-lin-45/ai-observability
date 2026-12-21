@@ -18,7 +18,7 @@
   2. 改密（旧→新），并回写 `<run>/credentials/bootstrap-pass.txt`；
   3. 用新密码重登，确认 `mustChangePassword=false`；
   4. 建运维账号（默认 h127-ops，SUPER_ADMIN）；
-  5. 运维账号首登 → 改密成驱动期望的 `Ops#H127-2026`，回写 `credentials/ops-pass.txt`；
+  5. 运维账号首登，改密后回写受控的运维凭据文件；
   6. 断言：`GET /api/v1/metrics/catalog` 与 `/api/v1/sessions` 均 200。
 
 注意（R127）：`window-backend-launch.py` 的播种器已经内置"bootstrap 先首改密 → 再建 h127-ops"，
@@ -34,6 +34,7 @@ import http.cookiejar
 import io
 import json
 import os
+import secrets
 import sys
 import urllib.error
 import urllib.parse
@@ -42,11 +43,11 @@ import urllib.request
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
 OPENER = urllib.request.ProxyHandler({})
 
-DEFAULT_BOOTSTRAP_PASS = 'H127-Bootstrap-2026'
-WINDOW_BOOTSTRAP_PASS = 'H127-Bootstrap-Win2026'
+DEFAULT_BOOTSTRAP_PASS = os.environ.get('OBS_BOOTSTRAP_ADMIN_PASSWORD', '')
+WINDOW_BOOTSTRAP_PASS = os.environ.get('OBS_E2E_ADMIN_NEW_PASSWORD') or 'T4!p' + secrets.token_hex(18)
 OPS_USER = 'h127-ops'
-OPS_INITIAL_PASS = 'Ops#Init-2026a'
-OPS_FINAL_PASS = 'Ops#H127-2026'
+OPS_INITIAL_PASS = 'T4!p' + secrets.token_hex(18)
+OPS_FINAL_PASS = os.environ.get('OBS_E2E_OPS_PASSWORD') or 'T4!p' + secrets.token_hex(18)
 
 
 class Client:
@@ -123,6 +124,8 @@ def main():
                          ensure_ascii=False))
         return 0
 
+    if not boot_cur.strip():
+        ap.error('Supply OBS_BOOTSTRAP_ADMIN_PASSWORD or a saved window credential')
     c = Client(a.base)
     code, who = c.login('h127-bootstrap', boot_cur)
     steps.append({'step': 'login-bootstrap', 'http': code,

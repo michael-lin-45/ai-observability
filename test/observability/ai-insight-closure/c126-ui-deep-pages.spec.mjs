@@ -17,11 +17,13 @@ const PAGES = [
 ];
 
 test('UI deep pages: login once, walk all nav pages, assert real render', async ({ page }) => {
+  const loginSecret = process.env.OBS_E2E_ADMIN_PASSWORD;
+  if (!loginSecret?.trim()) throw new Error('OBS_E2E_ADMIN_PASSWORD is required for C126');
   // 登录一次
   await page.goto(BASE + '/');
   await page.waitForLoadState('domcontentloaded');
   await page.locator('input[type="text"], input[name="username"], input[placeholder*="用户"]').first().fill('t13-bootstrap');
-  await page.locator('input[type="password"]').first().fill('REDACTED_WP104');
+  await page.locator('input[type="password"]').first().fill(loginSecret);
   await page.locator('button[type="submit"], button:has-text("登录"), button:has-text("登 录")').first().click();
   await page.waitForLoadState('networkidle');
   await page.waitForTimeout(2000);

@@ -4,13 +4,15 @@ import { test, expect } from '@playwright/test';
 const BASE = 'http://127.0.0.1:18765';
 
 test('browser DOM: login → terminal state on AI insights page', async ({ page }) => {
+  const loginSecret = process.env.OBS_E2E_ADMIN_PASSWORD;
+  if (!loginSecret?.trim()) throw new Error('OBS_E2E_ADMIN_PASSWORD is required for C126');
   // 1) 登录页 DOM
   await page.goto(BASE + '/');
   await page.waitForLoadState('domcontentloaded');
   const userInput = page.locator('input[type="text"], input[name="username"], input[placeholder*="用户"]').first();
   await userInput.fill('t13-bootstrap');
   const passInput = page.locator('input[type="password"]').first();
-  await passInput.fill('REDACTED_WP104');
+  await passInput.fill(loginSecret);
   await page.locator('button[type="submit"], button:has-text("登录"), button:has-text("登 录")').first().click();
   // 2) 登录后离开登录页（终态断言：URL 或布局变化）
   await page.waitForLoadState('networkidle');

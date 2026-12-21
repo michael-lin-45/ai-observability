@@ -16,6 +16,10 @@
  */
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
+const freshPassword = () => 'W9!s' + crypto.randomBytes(18).toString('hex');
+const opsUser = 'lifecycle-ops';
+const opsKey = freshPassword();
+const opsBasic = Buffer.from(opsUser + ':' + opsKey).toString('base64');
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -108,9 +112,9 @@ try {
     ...process.env,
     OBS_INGEST_TOKEN: token,
     OBS_BOOTSTRAP_ADMIN_USERNAME: 't13-bootstrap',
-    OBS_BOOTSTRAP_ADMIN_PASSWORD: 'REDACTED_WP104',
-    OBS_ACTUATOR_USERNAME: 'lifecycle-ops',
-    OBS_ACTUATOR_PASSWORD: 'REDACTED_WP104',
+    OBS_BOOTSTRAP_ADMIN_PASSWORD: freshPassword(),
+    OBS_ACTUATOR_USERNAME: opsUser,
+    OBS_ACTUATOR_PASSWORD: opsKey,
     NO_PROXY: '127.0.0.1,localhost',
   };
   backend = spawnLog(JAVA, ['-Dfile.encoding=UTF-8', '-jar', ART.obsJar,
@@ -125,7 +129,7 @@ try {
     if (backend.exitCode !== null) return false;
     if (!readLog('backend').includes('Started ObservabilityBackendApplication')) return false;
     try {
-      const h = await httpGet('http://127.0.0.1:19092/actuator/health', Buffer.from('lifecycle-ops:REDACTED_WP104').toString('base64'));
+      const h = await httpGet('http://127.0.0.1:19092/actuator/health', opsBasic);
       return h.status === 200 && /"status"\s*:\s*"UP"/.test(h.body);
     } catch { return false; }
   }, 300_000, 2000);
@@ -217,7 +221,7 @@ try {
     `code=${collectorStop.code} signal=${collectorStop.signal}`);
   // 后端：actuator shutdown（带运维凭据）
   try {
-    const auth = Buffer.from('lifecycle-ops:REDACTED_WP104').toString('base64');
+    const auth = opsBasic;
     await fetch('http://127.0.0.1:19092/actuator/shutdown', { method: 'POST', headers: { Authorization: 'Basic ' + auth }, signal: AbortSignal.timeout(20_000) });
   } catch (e) { console.log('shutdown attempt:', String(e).slice(0, 120)); }
   const backendStop = await stopAndWait(backend, 'backend', 120_000);
