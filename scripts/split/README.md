@@ -58,4 +58,3 @@ mvn "-Dmaven.repo.local=$repo" -f demo/mobile-bank-spring-ai/pom.xml -Pplatform-
 | 平台 | 平台原有后端及前端测试、工作簿摘要、契约发布文件和版本一致性 |
 
 联合任务缺失平台根、工作簿或源码证据即失败。单端测试不探查上级工作树。部署和回退必须按各自制品清单核对真实加载的 JAR、静态文件、规则、身份权限及事件回读。
-

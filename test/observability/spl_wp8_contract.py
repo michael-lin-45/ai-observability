@@ -1,6 +1,7 @@
 """Run from the integration checkout. Damage temporary copies only."""
 import json
 from pathlib import Path
+import re
 import shutil
 import sys
 import tempfile
@@ -55,6 +56,32 @@ class ContractTest(unittest.TestCase):
                      'demo/file.db.bak-001', 'demo/a.pem', 'demo/node_modules/a.js']:
             self.assertEqual(owner(name), 'excluded', name)
         self.assertEqual(owner('demo/mobile-bank-jiuwen-java/adapter/legacy-root/pom.xml'), 'archive')
+
+    def test_bank_model_defaults_match_both_launchers(self):
+        gateway = 'https://token.sensenova.cn'
+        model = 'sensenova-6.8-flash-lite'
+        spring = ROOT / 'demo/mobile-bank-spring-ai'
+        source = (spring / 'src/main/resources/application.yml').read_text(encoding='utf8')
+        roles = {'domain', 'context', 'intent', 'param-extract', 'chat', 'wealth-interpret',
+                 'wealth-recommend', 'wealth-purchase', 'orch-planner', 'orch', 'decompose'}
+        for role in roles:
+            prefix = role.upper().replace('-', '_')
+            self.assertIn('model: ${' + prefix + '_MODEL:' + model + '}', source)
+            default = '${models.wealth-interpret.base-url}' if role == 'wealth-recommend' else gateway
+            self.assertIn('base-url: ${' + prefix + '_BASE_URL:' + default + '}', source)
+        deploy = ROOT / 'scripts/deploy/demo-mobile-bank'
+        example = (deploy / 'env/bank-demo.env.example').read_text(encoding='utf8').splitlines()
+        self.assertIn('LLM_BASE_URL=' + gateway, example)
+        self.assertIn('LLM_MODEL_NAME=' + model, example)
+        jiuwen = (ROOT / 'demo/mobile-bank-jiuwen-java/.env.example').read_text(encoding='utf8').splitlines()
+        self.assertIn('OJ_MODEL_BASE_URL=' + gateway, jiuwen)
+        self.assertIn('OJ_MODEL_NAME=' + model, jiuwen)
+        for script in ('run-spring-bank.sh', 'run-jiuwen-bank.sh'):
+            body = (deploy / 'bin' / script).read_text(encoding='utf8')
+            block = body.split('roles = [', 1)[1].split(']', 1)[0]
+            self.assertEqual(set(re.findall(r'"([a-z-]+)"', block)), roles)
+            self.assertIn('os.environ["LLM_BASE_URL"]', body)
+            self.assertIn('os.environ["LLM_MODEL_NAME"]', body)
 
 
 if __name__ == '__main__':
