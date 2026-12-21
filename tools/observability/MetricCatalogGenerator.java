@@ -695,13 +695,15 @@ public final class MetricCatalogGenerator {
 
     private static boolean referenceExists(String reference) {
         String configuredUiRoot = System.getenv("BANK_UI_REPO");
+        Path bank = Path.of(System.getenv().getOrDefault("BANK_SOURCE_ROOT", ".")).toAbsolutePath().normalize();
         if (!reference.startsWith(BANK_UI_REFERENCE_PREFIX)) {
-            // Keep the published catalog stable. src/ is relative to the bank module.
-            return Files.exists(reference.startsWith("src/")
-                    ? Path.of("demo/mobile-bank-spring-ai").resolve(reference) : Path.of(reference));
+            Path base = reference.startsWith("src/") ? bank.resolve("demo/mobile-bank-spring-ai")
+                    : reference.startsWith("demo/") ? bank : Path.of("").toAbsolutePath().normalize();
+            Path source = base.resolve(reference).normalize();
+            return source.startsWith(base) && Files.isRegularFile(source);
         }
         Path uiRoot = Path.of(configuredUiRoot == null || configuredUiRoot.isBlank()
-                ? "demo/mobile-bank-ui" : configuredUiRoot).toAbsolutePath().normalize();
+                ? bank.resolve("demo/mobile-bank-ui").toString() : configuredUiRoot).toAbsolutePath().normalize();
         Path target = uiRoot.resolve(reference.substring(BANK_UI_REFERENCE_PREFIX.length())).normalize();
         return target.startsWith(uiRoot) && Files.exists(target);
     }
