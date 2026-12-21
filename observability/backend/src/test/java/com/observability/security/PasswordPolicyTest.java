@@ -18,6 +18,18 @@ class PasswordPolicyTest {
     }
 
     @Test
+    void usesTheSameLimitsInValidationAndFeedback() {
+        String valid = randomPassword().substring(0, 8);
+        assertThat(policy.validate("operator", valid)).isEqualTo(valid);
+        assertThat(policy.validate("operator", valid.repeat(16))).hasSize(128);
+        for (String invalid : new String[] {valid.substring(1), valid.repeat(16) + "x"}) {
+            assertThatThrownBy(() -> policy.validate("operator", invalid))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("password length must be between 8 and 128 characters");
+        }
+    }
+
+    @Test
     void acceptsAValidPasswordWithoutChangingItsContents() {
         String password = randomPassword();
         assertThat(policy.validate("alice", password)).isEqualTo(password);

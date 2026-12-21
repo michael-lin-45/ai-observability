@@ -48,7 +48,7 @@ if ($LASTEXITCODE) { throw 'Platform contract validation failed.' }
 $stage = Join-Path $OutputRoot 'stage'
 if (Test-Path -LiteralPath $stage) { throw "Refusing to overwrite stage: $stage" }
 New-Item -ItemType Directory -Path $stage | Out-Null
-foreach ($entry in @('setup-obs.sh','bin','env','nginx','systemd')) {
+foreach ($entry in @('setup-obs.sh','README.md','bin','env','nginx','systemd')) {
   Copy-Item -LiteralPath (Join-Path $PSScriptRoot $entry) -Destination $stage -Recurse
 }
 $contracts = Join-Path $obs 'docs/contracts'

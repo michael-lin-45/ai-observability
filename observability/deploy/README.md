@@ -2,9 +2,28 @@
 
 从独立的 `observability/` 目录执行 `pwsh -File deploy/build-obs-bundle.ps1 -StageOnly`。脚本用 Maven 构建后端，并生成根路径与 `/obs/` 两套平台静态包。默认包含 ARM64 Collector 和 Prometheus。离线打包时可用 `-OfflineBinsDirectory` 提供指定版本的发布归档，归档名见脚本。需要交付压缩包时省略 `-StageOnly`。
 
-目标机应具备 Java 17、Nginx、systemd、Bash、curl 和 tar。复制完整 stage 后，可先执行 `bash setup-obs.sh --check` 校验目标机架构、systemd 和制品哈希。安装时执行 `sudo bash setup-obs.sh`。在 `/opt/observability/config/obs.env` 写入初次启动的管理员和摄入凭据，然后执行 `sudo /opt/observability/current/bin/obs-ctl.sh restart` 以及 `verify`。默认采用 SQL 指标查询，设置 `OBS_METRIC_QUERY_SOURCE=prometheus` 可启用 Prometheus。后端与管理端口绑定回环，Collector 的 4317/4318 由目标机网络策略限制至受控发送方。
+目标机应具备 Java 17、Nginx、systemd、Bash、curl 和 tar。复制完整 stage 后，可先执行 `bash setup-obs.sh --check` 校验目标机架构、systemd 和制品哈希。安装时执行 `sudo bash setup-obs.sh`。首次安装按下节配置。默认采用 SQL 指标查询，设置 `OBS_METRIC_QUERY_SOURCE=prometheus` 可启用 Prometheus。后端与管理端口绑定回环，Collector 的 4317/4318 由目标机网络策略限制至受控发送方。
 
 同机共用 80 端口时，安装平台套件使用 `setup-obs.sh --mode subpath`，银行套件的站点包含平台片段。部署在独立主机时使用默认 standalone。选择端口前检查目标 Nginx 现有站点。使用独立域名或监听端口时，将 `OBS_GATEWAY_URL` 改为实际体检入口。共享 Nginx 由控制器启动和重载，停止平台时仅停止平台单元。每次安装创建独立 release，H2 和 Prometheus 数据保存在 `/opt/observability/data/`。
+
+## 首次安装的 Demo
+
+Linux 空库用一个管理员登录，用户名默认为 `admin`。部署者设置临时密码，采集令牌自动生成。没有通用登录密码。已有实例升级请跳过初始化，继续使用原库、原配置及改密后的账号。
+
+1. 在目标机安装完套件，启动前执行 `sudo python3 /opt/observability/current/bin/init-demo.py`。这个辅助工具需要 Python 3.8+，只接受交互终端。按提示输入两次临时密码，可用 8 到 64 位英文字母、数字和 `_ . @ % + = ! -`。工具不显示输入或生成的令牌，只写未编辑过的安装模板。检测到现有 H2 库、非空配置或输入不一致时会退出。
+2. 执行 `sudo /opt/observability/current/bin/obs-ctl.sh restart`，再运行 `sudo /opt/observability/current/bin/obs-ctl.sh verify`。独立站点打开根路径，同机子路径模式打开 `/obs/`。
+3. 用 `admin` 和临时密码首次登录，按页面提示改密。退出后用新密码登录复核。用 `sudoedit /opt/observability/config/obs.env` 清空两个 `OBS_BOOTSTRAP_ADMIN_*` 字段，保留 `OBS_INGEST_TOKEN`。已有用户时修改初始化字段不会重置账号。
+4. 需要银行上报时，通过受控方式把同一采集令牌填入银行的 `bank-demo.env`。两端值不一致会导致采集鉴权失败。发送一笔测试请求，在可观测 UI 核对对应系统和时间的会话或 Trace。不要向银行端提供管理员密码。
+
+**手工配置。** 不用辅助工具时，首次启动前用 `sudoedit /opt/observability/config/obs.env` 填写下表。保留文件原属主与组，权限为 `0640`。此文件由 Bash 和 systemd 读取，使用单引号包住含特殊字符的值，避免嵌入单引号、空格或换行。环境文件留在目标机，不放回发布包或 Git。
+
+| 字段 | 用途 |
+|---|---|
+| `OBS_BOOTSTRAP_ADMIN_USERNAME`、`OBS_BOOTSTRAP_ADMIN_PASSWORD` | 空库首次创建管理员。可自行指定用户名。后端接受 8 到 128 个字符的密码，不得与用户名相同。辅助工具使用上面较窄的字符集，方便配置文件兼容。 |
+| `OBS_INGEST_TOKEN` | 平台启动和采集鉴权必需。手工配置请用密码管理器生成至少 32 个字符的独立随机值，避免每次启动重新生成。 |
+| `OBS_ACTUATOR_USERNAME`、`OBS_ACTUATOR_PASSWORD` | 只有访问受保护的管理端点时才需另配。普通页面登录、总体健康检查和就绪检查不用这组凭据。 |
+
+专用回放脚本的 `OBS_E2E_ADMIN_PASSWORD` 只供对应测试登录。Shared RAG 服务凭据、银行模型密钥和 UI 密码用途各自独立。历史文档中的示例值不用于部署。
 
 ## Windows 本地启停
 
@@ -15,7 +34,19 @@
 Initialize-IngestToken -RepoRoot $PWD.Path -CredentialMode Shared | Out-Null
 ```
 
-空数据库首次启动需要设置 `OBS_BOOTSTRAP_ADMIN_USERNAME` 与 `OBS_BOOTSTRAP_ADMIN_PASSWORD`。执行 `pwsh -File scripts/start-observability-stack.ps1` 启动平台，执行 `pwsh -File scripts/stop-observability-stack.ps1` 停止。默认运行目录为 `.run/`。使用 `OBS_STACK_LOG_DIR`、`OBS_STACK_DATA_DIR` 可选择测试专用日志和 H2 落点，继续使用同一份平台摄入凭据文件。
+空库在同一 PowerShell 7 窗口执行下列命令。口令由启动子进程继承，脚本结束后从当前终端清除。首次登录并改密后，后续启动直接执行 `pwsh -File scripts/start-observability-stack.ps1`。
+
+```powershell
+$env:OBS_BOOTSTRAP_ADMIN_USERNAME = 'admin'
+try {
+    $env:OBS_BOOTSTRAP_ADMIN_PASSWORD = Read-Host '初始密码' -MaskInput
+    pwsh -File scripts/start-observability-stack.ps1
+} finally {
+    Remove-Item Env:OBS_BOOTSTRAP_ADMIN_PASSWORD, Env:OBS_BOOTSTRAP_ADMIN_USERNAME -ErrorAction SilentlyContinue
+}
+```
+
+执行 `pwsh -File scripts/stop-observability-stack.ps1` 停止。默认运行目录为 `.run/`。使用 `OBS_STACK_LOG_DIR`、`OBS_STACK_DATA_DIR` 可选择测试专用日志和 H2 落点，继续使用同一份平台摄入凭据文件。
 
 ## 首次接入与演示模式
 

@@ -39,7 +39,8 @@ public final class PasswordPolicy {
         String normalizedUsername = normalizeUsername(username);
         if (rawPassword == null || rawPassword.length() < MIN_PASSWORD_LENGTH
                 || rawPassword.length() > MAX_PASSWORD_LENGTH) {
-            throw new IllegalArgumentException("password length must be between 12 and 128 characters");
+            throw new IllegalArgumentException("password length must be between "
+                    + MIN_PASSWORD_LENGTH + " and " + MAX_PASSWORD_LENGTH + " characters");
         }
         if (rawPassword.equalsIgnoreCase(normalizedUsername)) {
             throw new IllegalArgumentException("password must not equal username");
