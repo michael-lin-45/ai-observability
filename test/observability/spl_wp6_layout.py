@@ -20,14 +20,19 @@ def audit_tree():
     entries = subprocess.check_output(
         ['git', 'ls-tree', '-r', '--name-only', '-z', BASE, '--', *MOVED, 'mvnw', 'mvnw.cmd'],
         cwd=ROOT).decode().strip('\0').split('\0')
+    products = ROOT / 'demo/shared/bank-products'
     for path in entries:
-        assert (SPRING / path).is_file(), path
+        locations = [SPRING / path]
+        if path.startswith('src/main/java/com/mobileagent/app/'):
+            locations.append(products / path)
+        assert sum(p.is_file() for p in locations) == 1, path
     shared = ROOT / 'demo/shared/native-turn-cohort/src/main/java'
     assert (shared / 'com/mobilebank/cohort/NativeTurnRoster.java').is_file()
     for module in [SPRING, ROOT / 'demo/mobile-bank-jiuwen-java/adapter/workflow-bank']:
         sources = ET.parse(module / 'pom.xml').findall('.//{*}sources/{*}source')
         paths = [Path(node.text.replace('${project.basedir}', str(module))).resolve() for node in sources]
         assert paths.count(shared) == 1, module
+        assert paths.count(products / 'src/main/java') == 1, module
     for path in MOVED:
         assert not (ROOT / path).exists(), path
     for path in ['mvnw', 'mvnw.cmd']:
@@ -74,11 +79,12 @@ def audit_jiuwen(jar=None):
         print('Workflow Bank', sha256(jar.read_bytes()).hexdigest())
 
 
-def audit_jar():
+def audit_jar(starter_jar=None):
     starter = 'mobile-bank-memory-starter-1.0.0-SNAPSHOT.jar'
     jar = SPRING / 'target/mobile-ai-demo-0.0.1-SNAPSHOT.jar'
     with ZipFile(jar) as app:
-        assert app.read('BOOT-INF/lib/' + starter) == (SPRING / 'mobile-bank-memory-starter/target' / starter).read_bytes()
+        source = starter_jar or SPRING / 'mobile-bank-memory-starter/target' / starter
+        assert app.read('BOOT-INF/lib/' + starter) == source.read_bytes()
         for name in ('application.yml', 'observability/metric-catalog-v1.yaml',
                      'observability/redaction-policy-v1.yaml'):
             assert app.read('BOOT-INF/classes/' + name) == (SPRING / 'src/main/resources' / name).read_bytes()
@@ -90,9 +96,10 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--jar', action='store_true')
     parser.add_argument('--workflow-jar', type=Path)
+    parser.add_argument('--starter-jar', type=Path, help='Source-built starter from the current Maven repository')
     args = parser.parse_args()
     audit_tree()
     audit_jiuwen(args.workflow_jar)
     audit_catalog()
     if args.jar:
-        audit_jar()
+        audit_jar(args.starter_jar)
