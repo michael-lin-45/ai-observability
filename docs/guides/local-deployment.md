@@ -70,7 +70,7 @@ pwsh -NoProfile -File scripts/observability/initialize-ingest-token.ps1 -Credent
 Copy-Item config/application-local.example.yml config/application-local.yml
 ```
 
-在 `config/application-local.yml` 填写各模型槽的 `api-key`，按实际提供商填写 `base-url` 和 `model`。聊天槽的 `base-url` 不带尾部 `/v1`，客户端会拼接接口路径。模型槽的默认值与环境变量见 [application.yml](../../src/main/resources/application.yml)。运行理财 RAG 时，根据实际部署检查 Embedding 的地址、模型及凭据（`RAG_EMBEDDING_BASE_URL`、`RAG_EMBEDDING_MODEL`、`RAG_EMBEDDING_API_KEY`）。本地配置受 Git 忽略。应用从进程工作目录导入它，因此手工运行银行 JAR 也要从仓库根启动。
+在 `config/application-local.yml` 填写各模型槽的 `api-key`，按实际提供商填写 `base-url` 和 `model`。聊天槽的 `base-url` 不带尾部 `/v1`，客户端会拼接接口路径。模型槽的默认值与环境变量见 [application.yml](../../../service-app-demo/demo/mobile-bank-spring-ai/src/main/resources/application.yml)（原路径 <code>src/main/resources/application.yml</code>）。运行理财 RAG 时，根据实际部署检查 Embedding 的地址、模型及凭据（`RAG_EMBEDDING_BASE_URL`、`RAG_EMBEDDING_MODEL`、`RAG_EMBEDDING_API_KEY`）。本地配置受 Git 忽略。应用从进程工作目录导入它，因此手工运行银行 JAR 也要从仓库根启动。
 
 ## 4. 启动和使用
 

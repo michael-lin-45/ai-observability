@@ -63,7 +63,7 @@ npm ci --prefix observability/frontend
 
 只运行可观测平台时，执行后两条即可。通过 `sh` 调用 Maven Wrapper，兼容当前仓库的文件权限。构建命令指定各 JAR 的输出目录，下面的启动命令使用对应制品。
 
-首次运行银行时，复制 [模型配置模板](../../config/application-local.example.yml) 为 `config/application-local.yml`，填实际的模型地址和密钥。理财检索还需要匹配的 Embedding 配置。银行以仓库根为工作目录，会初始化自己的 SQLite 会话库。账户查询可使用仓库中的演示账户库 [customer_risk.db](../../scripts/wealth/db/customer_risk.db)。需要隔离修改时，先复制演示库，再将 `WORKFLOW_BANK_ACCOUNT_DB` 设置为副本的绝对路径。
+首次运行银行时，复制 [模型配置模板](../../../service-app-demo/demo/mobile-bank-spring-ai/config/application-local.example.yml)（原路径 <code>config/application-local.example.yml</code>） 为 `config/application-local.yml`，填实际的模型地址和密钥。理财检索还需要匹配的 Embedding 配置。银行以仓库根为工作目录，会初始化自己的 SQLite 会话库。账户查询可使用仓库中的演示账户库 [customer_risk.db](../../scripts/wealth/db/customer_risk.db)。需要隔离修改时，先复制演示库，再将 `WORKFLOW_BANK_ACCOUNT_DB` 设置为副本的绝对路径。
 
 观测后端在首次启动时创建 `observability/backend/data/observability.mv.db` 并执行 [schema.sql](../../observability/backend/src/main/resources/schema.sql)。复用已有实例时，沿用对应的库、登录账号和接入令牌。迁移历史库时使用已关闭的数据文件或一致性备份。每个独立实例需要自己的库、端口和凭据。
 

@@ -4,14 +4,14 @@
 
 评审对象：
 
-- [银行工具业务结果消费与跨A2A合同](../specs/observability/design/79-银行工具业务结果消费与跨A2A合同-1019.md)
-- [五案业务结果消费测试设计与用例](../tests/observability/Jiuwen-五案业务结果消费-测试设计与用例-1019.md)
-- [五案消费独立增量实施计划](../plans/Jiuwen-五案消费独立增量-实施计划-1019.md)
-- [Core结构化工具结果保留实施计划](../plans/Jiuwen-Core结构化工具结果保留-实施计划-1019.md)
-- [Workflow原生图模式实施计划](../plans/Jiuwen-Workflow原生图模式-实施计划-1019.md)
-- [余16案方案覆盖与补充计划](../plans/Jiuwen-余16案方案覆盖与补充计划-1019.md)
+- [银行工具业务结果消费与跨A2A合同](../../specs/observability/design/79-银行工具业务结果消费与跨A2A合同-1019.md)
+- [五案业务结果消费测试设计与用例](../../tests/observability/Jiuwen-五案业务结果消费-测试设计与用例-1019.md)
+- [五案消费独立增量实施计划](../../plans/Jiuwen-五案消费独立增量-实施计划-1019.md)
+- [Core结构化工具结果保留实施计划](../../plans/Jiuwen-Core结构化工具结果保留-实施计划-1019.md)
+- [Workflow原生图模式实施计划](../../plans/Jiuwen-Workflow原生图模式-实施计划-1019.md)
+- [余16案方案覆盖与补充计划](../../plans/Jiuwen-余16案方案覆盖与补充计划-1019.md)
 - [Core兼容基线比选与闭包源锁定](Jiuwen-Core兼容基线比选与闭包源锁定-1019.md)及 `source-lock.json`
-- [00现行口径与作废条款索引](../specs/observability/design/00-现行口径与作废条款索引-0922.md)
+- [00现行口径与作废条款索引](../../specs/observability/design/00-现行口径与作废条款索引-0922.md)
 
 ## 1. 结论摘要
 
