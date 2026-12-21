@@ -1,5 +1,6 @@
 """Run from the integration checkout. Damage temporary copies only."""
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -8,6 +9,7 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 
+APP = Path(os.environ['SPL_APP']).resolve(strict=True)
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts/split'))
 from contract import CAT, PIN, RES, validate
@@ -23,14 +25,14 @@ class ContractTest(unittest.TestCase):
         self.base = self.root / directory
         self.base.mkdir(parents=True)
         for name in [CAT, PIN]:
-            shutil.copyfile(ROOT / directory / name, self.base / name)
+            shutil.copyfile(APP / directory / name, self.base / name)
         self.pin = validate(self.root, 'bank')
 
     def test_published_pin(self):
         self.assertEqual(validate(ROOT, 'platform'), self.pin)
 
     def test_joint_checks_require_explicit_selection(self):
-        pom = ET.parse(ROOT / 'demo/mobile-bank-spring-ai/pom.xml')
+        pom = ET.parse(APP / 'demo/mobile-bank-spring-ai/pom.xml')
         profiles = {p.findtext('{*}id'): p for p in pom.findall('.//{*}profile')}
         excludes = '{*}properties/{*}surefire.excludedGroups'
         self.assertEqual(set(pom.findtext(excludes).split(',')), {'external', 'platform-contract'})
@@ -89,7 +91,7 @@ class ContractTest(unittest.TestCase):
     def test_bank_model_defaults_match_both_launchers(self):
         gateway = 'https://token.sensenova.cn'
         model = 'sensenova-6.8-flash-lite'
-        spring = ROOT / 'demo/mobile-bank-spring-ai'
+        spring = APP / 'demo/mobile-bank-spring-ai'
         source = (spring / 'src/main/resources/application.yml').read_text(encoding='utf8')
         roles = {'domain', 'context', 'intent', 'param-extract', 'chat', 'wealth-interpret',
                  'wealth-recommend', 'wealth-purchase', 'orch-planner', 'orch', 'decompose'}
@@ -98,11 +100,11 @@ class ContractTest(unittest.TestCase):
             self.assertIn('model: ${' + prefix + '_MODEL:' + model + '}', source)
             default = '${models.wealth-interpret.base-url}' if role == 'wealth-recommend' else gateway
             self.assertIn('base-url: ${' + prefix + '_BASE_URL:' + default + '}', source)
-        deploy = ROOT / 'scripts/deploy/demo-mobile-bank'
+        deploy = APP / 'scripts/deploy/demo-mobile-bank'
         example = (deploy / 'env/bank-demo.env.example').read_text(encoding='utf8').splitlines()
         self.assertIn('LLM_BASE_URL=' + gateway, example)
         self.assertIn('LLM_MODEL_NAME=' + model, example)
-        jiuwen = (ROOT / 'demo/mobile-bank-jiuwen-java/.env.example').read_text(encoding='utf8').splitlines()
+        jiuwen = (APP / 'demo/mobile-bank-jiuwen-java/.env.example').read_text(encoding='utf8').splitlines()
         self.assertIn('OJ_MODEL_BASE_URL=' + gateway, jiuwen)
         self.assertIn('OJ_MODEL_NAME=' + model, jiuwen)
         for script in ('run-spring-bank.sh', 'run-jiuwen-bank.sh'):

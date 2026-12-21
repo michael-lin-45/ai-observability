@@ -1,5 +1,6 @@
 """Only disposable Git fixtures containing public contract files, no production repos."""
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -8,6 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+APP = Path(os.environ['SPL_APP']).resolve(strict=True)
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts/split'))
 sys.path.insert(0, str(ROOT / 'test/split'))
@@ -34,7 +36,7 @@ class Sources(unittest.TestCase):
             source = cls.base / side
             for path in paths:
                 (source / path).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(ROOT / path, source / path)
+                shutil.copyfile((APP if side == 'bank' else ROOT) / path, source / path)
 
             def git(*args):
                 return subprocess.check_output(['git', '-C', source, '-c', 'core.autocrlf=false',
@@ -102,12 +104,12 @@ class Sources(unittest.TestCase):
 
 class Registry(unittest.TestCase):
     def test_missing_empty_duplicate_broken_foreign(self):
-        rows = json.loads((ROOT / 'test/split/A.json').read_bytes())
+        rows = json.loads((APP / 'test/split/A.json').read_bytes())
         for bad in ([], rows * 2, [{**rows[0], 'tests': []}], [{**rows[0], 'tests': ['missing.py']}],
                     [{**rows[0], 'fixtures': ['P:AGENTS.md']}], [{**rows[0], 'spec': 'missing.md'}],
                     [{**rows[0], 'command': 'false'}], [{**rows[0], 'tests': ['scripts/split/contract.py']}]):
             with patch.object(suite.json, 'loads', return_value=bad), self.assertRaises(ValueError):
-                suite.registry('A', {'A': ROOT}, full=True)
+                suite.registry('A', {'A': APP}, full=True)
 
     def test_pytest_empty_collection(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -119,8 +121,18 @@ class Registry(unittest.TestCase):
             self.assertIn('pytest exit 5', result.stderr)
 
     def test_independent_rejects_combined_checkout(self):
+        with tempfile.TemporaryDirectory() as temp:
+            combined = Path(temp)
+            script = combined / 'test/split/suite.py'
+            script.parent.mkdir(parents=True)
+            shutil.copyfile(suite.__file__, script)
+            for directory in ('demo', 'observability'):
+                (combined / directory).mkdir()
+            self.check_foreign(script)
+
+    def check_foreign(self, script):
         for name in ('P-dify', 'A-langchain'):
-            result = subprocess.run([sys.executable, '-I', '-B', suite.__file__, 'run', name],
+            result = subprocess.run([sys.executable, '-I', '-B', script, 'run', name],
                                     capture_output=True, text=True, encoding='utf8', errors='replace')
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('foreign sources', result.stderr)
