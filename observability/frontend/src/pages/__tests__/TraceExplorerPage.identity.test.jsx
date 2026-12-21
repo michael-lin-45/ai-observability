@@ -184,6 +184,7 @@ test.each(['/trace?traceId=trace-1&systemKey=b', '/trace?systemKey=b#trace=trace
   api.fetchTraceDetail.mockResolvedValue({ traceId: 'trace-1', systemKey: 'b', systemKeys: ['b'], spanTree: [] });
   render(<TraceExplorerPage />);
   await screen.findByTestId('trace-drawer');
+  expect(api.fetchTraceDetail).toHaveBeenCalledWith('trace-1', expect.objectContaining({ systemKey: 'b' }));
   fireEvent.click(screen.getByRole('button', { name: '关闭 Trace' }));
   await waitFor(() => expect(window.location.search).toBe(''));
 });

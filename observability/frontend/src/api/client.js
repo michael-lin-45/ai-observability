@@ -227,11 +227,14 @@ export function fetchUnknownObservations({ signal } = {}) {
  * 缺省 false 时后端不运行过程 Reader、响应中也没有 processEvidence。
  * RTT 用单调时钟在本地计算，供前端按 expires_at-evaluated_at-RTT 判断可用时长。
  */
-export function fetchTraceDetail(traceId, { signal, includeProcess = false } = {}) {
+export function fetchTraceDetail(traceId, { signal, includeProcess = false, systemKey } = {}) {
   const startedAt = globalThis.performance?.now();
   const startedAtWall = Date.now();
   return client.get(`/traces/${encodeURIComponent(traceId)}`, {
-    params: includeProcess ? { includeProcess: true } : undefined,
+    params: includeProcess || systemKey ? {
+      ...(includeProcess ? { includeProcess: true } : {}),
+      ...(systemKey ? { systemKey } : {}),
+    } : undefined,
     signal,
   }).then((payload) => {
     const detail = normalizeTraceDetail(payload);

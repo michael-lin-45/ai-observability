@@ -164,9 +164,11 @@ public class TraceQueryController {
         TraceQueryService.TraceDetailAccess access;
         Set<String> visibleSystemKeys = systemScopeService.visibleSystemKeys(principal);
         try {
-            // 详情按 traceId 定位，不接受 systemKey 收窄参数；授权集合仍然必须生效。
-            access = traceQueryService.findTraceDetailForRead(traceId,
-                    new SystemQueryScope(null, visibleSystemKeys));
+            // Match list scope before projecting spans or reading process evidence.
+            // A mixed trace can only be opened in an authorized multi-system view.
+            var scope = new SystemQueryScope(request.getParameter("systemKey"), visibleSystemKeys);
+            visibleSystemKeys = Set.copyOf(scope.readableSystemKeys());
+            access = traceQueryService.findTraceDetailForRead(traceId, scope);
         } catch (AccessDeniedException denied) {
             throw denied;
         } catch (Exception e) {

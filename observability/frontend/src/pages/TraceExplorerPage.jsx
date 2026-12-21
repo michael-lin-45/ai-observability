@@ -231,7 +231,9 @@ function TraceExplorerPage() {
 
     try {
       // 仅用户打开选定 Trace 的详情时请求过程子对象；列表/会话预取保持 false。
-      const detail = await fetchTraceDetail(trace.traceId, { signal: controller.signal, includeProcess: true });
+      const detail = await fetchTraceDetail(trace.traceId, {
+        signal: controller.signal, includeProcess: true, systemKey: systemKey || trace.sourceSystemKey || undefined,
+      });
       if (!current()) return;
       const actualSystems = Array.isArray(detail?.systemKeys)
         ? detail.systemKeys : detail?.systemKey ? [detail.systemKey] : [];
@@ -255,7 +257,7 @@ function TraceExplorerPage() {
     } finally {
       if (current()) setDetailLoading(false);
     }
-  }, [ready, validateScope, expectedSystems, scopeGeneration, isCurrent]);
+  }, [ready, systemKey, validateScope, expectedSystems, scopeGeneration, isCurrent]);
 
   useEffect(() => {
     if (!ready) return undefined;

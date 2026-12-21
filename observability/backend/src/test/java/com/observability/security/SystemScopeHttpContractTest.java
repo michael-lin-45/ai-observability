@@ -275,11 +275,17 @@ class SystemScopeHttpContractTest {
         assertThat(older.path("points").size()).isEqualTo(2);
         assertThat(valuesBySystem).containsExactlyInAnyOrderEntriesOf(Map.of("mbank-demo", 0.4, "scope-second", 0.6));
         tool("other-system","hidden-trace",Instant.now());
+        tool("mbank-demo","only-bank",Instant.now());
+        String bankTrace = "/api/v1/traces/tool-only-bank?includeProcess=true&systemKey=";
+        assertThat(send(client,"GET",bankTrace+"mbank-demo",null,null).statusCode()).isEqualTo(200);
+        var wrongSystem = send(client,"GET",bankTrace+"scope-second",null,null);
+        assertThat(wrongSystem.statusCode()).isEqualTo(404);
         var denied=send(client,"GET","/api/v1/traces/tool-hidden-trace",null,null);
         var missing=send(client,"GET","/api/v1/traces/missing-trace",null,null);
         assertThat(denied.statusCode()).isEqualTo(404);
         assertThat(missing.statusCode()).isEqualTo(404);
         assertThat(denied.body()).isEqualTo(missing.body());
+        assertThat(wrongSystem.body()).isEqualTo(missing.body());
         assertThat(send(client,"POST","/api/v1/metrics/query/batch",
                 "{\"metricIds\":[\"RUN-005\"],\"systemKey\":\"other-system\"}",csrf).statusCode()).isEqualTo(403);
         // TC-QRY-06: existing readable values must not leak via unknown-key fallback.
