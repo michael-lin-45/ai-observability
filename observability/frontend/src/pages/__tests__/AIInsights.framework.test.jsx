@@ -434,12 +434,19 @@ describe('AI Insights framework-agnostic behavior', () => {
       { metricId: 'RUN-007', system: 'bank', scope: { rerank_model: 'xop3qwen8breranker' },
         count: 1, value: 149, p95: 250 },
       { metricId: 'RUN-006', system: 'bank', count: 0, value: 0 },
+      { metricId: 'RUN-008', system: 'bank', count: 2.1052631578947367, value: 42, p95: 88 },
+      { metricId: 'RUN-007', system: 'sparse', count: 1.0526315789473684, value: 250, p95: 485 },
     ]} calls={[{kind: 'RAG', name: 'RAG:retrieve', system: 'other', latencyP95: 12, latencySamples: 2}]} />);
     const cells = within(screen.getByRole('row', { name: /bank/ })).getAllByRole('cell');
     expect(cells[1]).toHaveTextContent('—');
     expect(cells[2]).toHaveTextContent('149 ms单次实测xop3qwen8breranker');
     expect(cells[2]).not.toHaveTextContent('P95');
     expect(screen.getByText('Trace 样本 2')).toBeInTheDocument();
+    expect(cells[3]).toHaveTextContent('88 msP95估算样本数 2.11');
+    const sparse = screen.getByRole('row', { name: /sparse/ });
+    expect(sparse).toHaveTextContent('250 ms窗口均值估算样本数 1.05');
+    expect(sparse).not.toHaveTextContent('单次实测');
+    expect(sparse).not.toHaveTextContent('P95');
   });
 
   test('RAG 链路按系统横向汇总为一行以兼容多系统/多 Agent 场景', () => {

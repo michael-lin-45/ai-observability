@@ -34,8 +34,11 @@ function cellMetricValue(entry, ratio) {
   const knownCount = Number.isFinite(count) && count >= 0;
   if (knownCount && count === 0) return '—';
   // A single measured value is more informative than an interpolated histogram percentile.
+  const estimated = knownCount && !Number.isInteger(count);
   const single = !ratio && count === 1 && Number.isFinite(entry.value);
-  const percentile = !single && !ratio && ['p95', 'p50', 'p99'].find(key => Number.isFinite(entry[key]));
+  // Scrape extrapolation can turn one event into e.g. 1.05. Keep the estimate distinct from a measured single event.
+  const sparseMean = !ratio && estimated && count < 2 && Number.isFinite(entry.value);
+  const percentile = !single && !sparseMean && !ratio && ['p95', 'p50', 'p99'].find(key => Number.isFinite(entry[key]));
   const value = percentile ? entry[percentile] : entry.value;
   if (!Number.isFinite(value)) return '—';
   const scope = ragScopeLabel(entry.scope);
@@ -43,8 +46,10 @@ function cellMetricValue(entry, ratio) {
     <span className="ix-table-value" title={scope || undefined}>
       {formatMetricValue(value, undefined, ratio ? '%' : ' ms')}
       {percentile && <small>{percentile.toUpperCase()}</small>}
+      {sparseMean && <small>{phrase('窗口均值')}</small>}
       {!ratio && knownCount && <small>
         {entry.traceSamples != null ? phrase('Trace 样本 {0}', [count])
+          : estimated ? phrase('估算样本数 {0}', [count < 0.01 ? '<0.01' : Number(count.toFixed(2))])
           : single ? phrase('单次实测') : phrase('样本数 {0}', [count])}
       </small>}
       {entry.metricId === 'RUN-007' && entry.scope?.rerank_model &&
