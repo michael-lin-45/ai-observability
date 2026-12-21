@@ -37,8 +37,12 @@ try {
     $extra = @{ WP104_LAUNCH_TEST = $sample }
     Go 'probe' ([Environment]::ProcessPath) @('-NoProfile','-File',('"' + $PSCommandPath + '"'),'-Child') $temp $extra
     if ($env:WP104_LAUNCH_TEST -cne 'parent') { throw 'Parent environment changed' }
+    # Output may become visible before pwsh closes its inherited handles.
+    $probeId = [int][IO.File]::ReadAllText((Join-Path $temp 'probe.pid'))
+    $probe = Get-Process -Id $probeId -ErrorAction SilentlyContinue
+    if ($probe -and !$probe.WaitForExit(30000)) { throw 'Child did not exit within 30 seconds' }
     $outputFile = Join-Path $temp 'probe.out.log'
-    for ($n = 0; $n -lt 100 -and !([IO.File]::ReadAllText($outputFile).Trim()); $n++) {
+    for ($n = 0; $n -lt 100 -and [IO.File]::ReadAllText($outputFile).Trim() -cne $expected; $n++) {
         Start-Sleep -Milliseconds 100
     }
     if ([IO.File]::ReadAllText($outputFile).Trim() -cne $expected) { throw 'Child inheritance check failed' }
@@ -49,9 +53,15 @@ try {
 } finally {
     [Environment]::SetEnvironmentVariable('WP104_LAUNCH_TEST',$priorValue)
     if (Test-Path -LiteralPath $temp) {
-        foreach ($file in 'empty.txt','probe.pid','probe.out.log','probe.err.log','missing.out.log','missing.err.log') {
-            Remove-Item -LiteralPath (Join-Path $temp $file) -Force -ErrorAction SilentlyContinue
+        for ($attempt = 0; $attempt -lt 50; $attempt++) {
+            foreach ($file in 'empty.txt','probe.pid','probe.out.log','probe.err.log','missing.out.log','missing.err.log') {
+                Remove-Item -LiteralPath (Join-Path $temp $file) -Force -ErrorAction SilentlyContinue
+            }
+            try { [IO.Directory]::Delete($temp); break }
+            catch [IO.IOException] {
+                if ($attempt -eq 49) { throw }
+                Start-Sleep -Milliseconds 100
+            }
         }
-        [IO.Directory]::Delete($temp)
     }
 }
