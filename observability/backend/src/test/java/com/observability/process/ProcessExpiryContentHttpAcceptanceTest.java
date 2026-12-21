@@ -362,7 +362,13 @@ class ProcessExpiryContentHttpAcceptanceTest {
             return trace;
         }
         assertThat(response.statusCode()).isEqualTo(200);
-        JsonNode detail = authenticatedDetail(trace, MULTI_SYSTEM);
+        // The registered producer owns the span even when the service alias points elsewhere.
+        boolean vendor = VENDOR_PRODUCER.equals(producer);
+        JsonNode detail = authenticatedDetail(trace, vendor ? VENDOR_SYSTEM : MULTI_SYSTEM);
+        if (vendor) {
+            assertThat(queryAs(sessionCookie, "/api/v1/traces/" + trace
+                    + "?systemKey=" + MULTI_SYSTEM + "&includeProcess=true").statusCode()).isEqualTo(404);
+        }
         JsonNode records = detail.path("processEvidence").path("records");
         assertThat(records).as("%s/%s/%s/%s", service, producer, scope, version).hasSize(accepted ? 1 : 0);
         if (accepted) {
@@ -394,6 +400,10 @@ class ProcessExpiryContentHttpAcceptanceTest {
             var outside = queryAs(foreign, detail);
             var unknown = queryAs(foreign, "/api/v1/traces/" + id() + "?includeProcess=true");
             assertThat(outside.statusCode()).isEqualTo(404);
+            assertThat(outside.headers().firstValue("cache-control")).hasValueSatisfying(v -> assertThat(v).contains("no-store"));
+            assertThat(queryAs(foreign, "/api/v1/traces/" + trace + "?includeProcess=true").statusCode()).isEqualTo(404);
+            assertThat(queryAs(foreign, "/api/v1/traces/" + id() + "?includeProcess=true&systemKey="
+                    + MULTI_SYSTEM).statusCode()).isEqualTo(404);
             assertThat(unknown.statusCode()).isEqualTo(404);
             assertThat(mapper.readTree(outside.body()).path("code")).isEqualTo(mapper.readTree(unknown.body()).path("code"));
             assertThat(mapper.readTree(outside.body()).path("message")).isEqualTo(mapper.readTree(unknown.body()).path("message"));

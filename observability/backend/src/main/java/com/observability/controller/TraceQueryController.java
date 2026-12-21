@@ -170,7 +170,9 @@ public class TraceQueryController {
             visibleSystemKeys = Set.copyOf(scope.readableSystemKeys());
             access = traceQueryService.findTraceDetailForRead(traceId, scope);
         } catch (AccessDeniedException denied) {
-            throw denied;
+            // An explicitly disallowed system must not change the object denial response.
+            auditObjectScopeDenial(principal, request, traceId, request.getParameter("systemKey"));
+            return traceNotFound();
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .cacheControl(CacheControl.noStore())
@@ -186,6 +188,10 @@ public class TraceQueryController {
         }
         auditObjectScopeDenial(principal, request, traceId, access.deniedSystemKey());
         // 越权与不存在共用这一条出口：同 HTTP 状态、同 code、同文案 ⇒ 响应形态不可区分。
+        return traceNotFound();
+    }
+
+    private ResponseEntity<ApiResponse<TraceDetailVO>> traceNotFound() {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .cacheControl(CacheControl.noStore())
                 .body(ApiResponse.error(HttpStatus.NOT_FOUND.value(), TRACE_NOT_FOUND_MESSAGE));
