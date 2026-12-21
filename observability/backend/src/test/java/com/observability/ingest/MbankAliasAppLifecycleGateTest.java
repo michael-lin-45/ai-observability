@@ -610,7 +610,22 @@ class MbankAliasAppLifecycleGateTest {
         assertThat(aliasJson(jdbc)).isEqualTo(NO_ALIAS_JSON);
 
         // 4) FAILED 检查点：runner 抛出 → 自行非零退出 + readiness 不再 READY + 库守恒
-        jdbcFor(url).update("UPDATE obs_migration_state SET state = 'FAILED' WHERE migration_key = ?", KEY);
+        // The next reader is a separate JVM. Require a durable, single-row fault
+        // and check it on a fresh read-only connection before starting the app.
+        try (var connection = dataSourceFor(url).getConnection();
+             var fault = connection.prepareStatement(
+                     "UPDATE obs_migration_state SET state = 'FAILED' WHERE migration_key = ? AND state = 'COMPLETED'")) {
+            connection.setAutoCommit(false);
+            fault.setString(1, KEY);
+            assertThat(fault.executeUpdate()).as("exactly one COMPLETED checkpoint").isEqualTo(1);
+            connection.commit();
+            try (var sync = connection.createStatement()) {
+                sync.execute("CHECKPOINT SYNC");
+            }
+        }
+        var persisted = checkpointStates(readOnlyJdbcFor(url));
+        assertThat(persisted).as("persisted pre-launch fault").containsExactly("FAILED");
+        System.out.println("[EVIDENCE] pre-launch checkpoint=" + persisted);
         Process failed = startApp(url, true, "failed");
         Path logF = persistedLog("failed");
         boolean exited = failed.waitFor(300, TimeUnit.SECONDS);
