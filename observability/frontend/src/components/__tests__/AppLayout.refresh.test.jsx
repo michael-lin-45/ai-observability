@@ -2,6 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { AuthContext } from '../../security/AuthContext';
 import { AppProvider } from '../../context/AppContext';
 import { I18nProvider } from '../../i18n/I18nProvider';
 import { setActiveLocale } from '../../i18n/locale';
@@ -193,5 +194,37 @@ test('topbar time selector defaults to the 24h range on metric/insight pages and
     );
     expect(view.container.querySelector('.app-topbar-time')).not.toBeInTheDocument();
     view.unmount();
+  }
+});
+
+test.each([true, false])('会话回放使用与视口匹配的顶栏控件（窄屏=%s）', (narrow) => {
+  if (narrow) {
+    window.matchMedia = (query) => ({ ...wideMatchMedia(query), matches: query.includes('max-width') });
+  }
+  const { container } = render(
+    <MemoryRouter initialEntries={['/session?sessionId=example']}>
+      <AuthContext.Provider value={{
+        status: 'authenticated',
+        user: { id: 'fixture-viewer', displayName: 'Fixture Viewer' },
+        featureFlags: {},
+        hasPermission: () => true,
+      }}>
+        <AppProvider><AppLayout /></AppProvider>
+      </AuthContext.Provider>
+    </MemoryRouter>,
+  );
+  const header = container.querySelector('.app-topbar');
+  if (narrow) {
+    expect(header).toHaveClass('app-topbar--compact-controls');
+    const account = within(header).getByTestId('insight-account-menu');
+    expect(within(account).getByText('Fixture Viewer')).toBeInTheDocument();
+    expect(account.querySelector('button[aria-label="退出"]')).toBeInTheDocument();
+    expect(within(header).queryByRole('combobox', { name: '时间范围' })).not.toBeInTheDocument();
+  } else {
+    expect(header).not.toHaveClass('app-topbar--compact-controls');
+    expect(within(header).queryByTestId('insight-account-menu')).not.toBeInTheDocument();
+    expect(within(header).getByText('Fixture Viewer')).toBeInTheDocument();
+    expect(within(header).getByRole('button', { name: '退出' })).toBeInTheDocument();
+    expect(within(header).queryByRole('combobox', { name: '时间范围' })).not.toBeInTheDocument();
   }
 });

@@ -186,7 +186,7 @@ function AppLayout() {
   const metricHeader = path === '/dashboard' || path === '/catalog';
   const showTopbarTime = metricHeader || insightHeader;
   const demoMetricHeader = metricHeader && auth.featureFlags?.demoMetricWindow7d === true;
-  const compactHeader = insightHeader || (narrowHeader && demoMetricHeader);
+  const compactHeader = insightHeader || (narrowHeader && (demoMetricHeader || path === '/session'));
   const sidebarWidth = compactSidebar ? 72 : 200;
   const [refreshing, setRefreshing] = useState(false);
   // 「AI 洞察」显隐（系统设置可切）：关闭时 /insight 路由整体不可达，回落总览大屏。

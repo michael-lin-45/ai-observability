@@ -1,6 +1,7 @@
 import React, {
   createContext, useCallback, useEffect, useMemo, useRef, useState,
 } from 'react';
+import { STANDARD_METRIC_RANGE_MS } from '../lib/metricDisplayWindow';
 import { fetchAuthorizedSystems } from '../api/client';
 import { useOptionalAuth } from '../security/AuthContext';
 import {
@@ -52,11 +53,18 @@ function reloadScopeHint() {
   return typeof window === 'undefined' ? null : window.history.state?.[RELOAD_SCOPE_KEY];
 }
 
+function validReloadRange(range) {
+  return typeof range === 'string' && Object.hasOwn(STANDARD_METRIC_RANGE_MS, range);
+}
+
 function initialScope(user, hint) {
   if (!hint) return advanceScope(EMPTY_SCOPE, user);
   const subject = user?.id ?? user?.username;
-  const selectedSystemKey = subject != null && subject === hint.subject && typeof hint.systemKey === 'string'
-    ? hint.systemKey : null;
+  const sameSubject = subject != null && subject === hint.subject;
+  if (sameSubject && hint.mode === 'all' && hint.systemKey === null && validReloadRange(hint.range)) {
+    return advanceScope(EMPTY_SCOPE, user);
+  }
+  const selectedSystemKey = sameSubject && typeof hint.systemKey === 'string' ? hint.systemKey : null;
   return advanceScope({ ...EMPTY_SCOPE, selectedSystemKey, requireExplicitSelection: true }, user);
 }
 
@@ -115,7 +123,8 @@ export function SystemScopeProvider({ children }) {
   authRef.current = auth;
   userRef.current = user;
 
-  const [state, setState] = useState(() => initialScope(user, reloadScopeHint()));
+  const [reloadHint, setReloadHint] = useState(reloadScopeHint);
+  const [state, setState] = useState(() => initialScope(user, reloadHint));
   // Do not render old scope for one commit while waiting for a passive effect to consume new me.
   const effectiveState = advanceScope(state, user);
 
@@ -124,15 +133,16 @@ export function SystemScopeProvider({ children }) {
   }, [user]);
 
   useEffect(() => {
-    if (!reloadScopeHint()) return;
+    if (!reloadHint) return;
+    setReloadHint(null);
     const historyState = { ...window.history.state };
     delete historyState[RELOAD_SCOPE_KEY];
     try {
       window.history.replaceState(historyState, '');
     } catch {
-      // The restored selection is already active if this document cannot update its history entry.
+      // This document has already consumed the hint.
     }
-  }, []);
+  }, [reloadHint]);
 
   const stateRef = useRef(effectiveState);
   stateRef.current = effectiveState;
@@ -175,18 +185,21 @@ export function SystemScopeProvider({ children }) {
     return false;
   }, []);
 
-  // Keep the selection on this history entry for one reload. New authorization is read before mounting queries.
-  const saveScopeForReload = useCallback(() => {
-    const { mode, selectedSystemKey } = stateRef.current;
+  // Store the range and selection on the same history entry for one explicit reload.
+  const saveScopeForReload = useCallback((range) => {
+    const current = stateRef.current;
+    const { mode, selectedSystemKey } = current;
+    const currentUser = userRef.current;
+    const subject = currentUser?.id ?? currentUser?.username;
+    const keepRange = subject != null && isQueryableScope(current) && validReloadRange(range);
     const preserveSelection = mode === 'single' || mode === 'selection-required';
-    if (!preserveSelection && !reloadScopeHint()) return true;
+    if (!keepRange && !preserveSelection && !reloadScopeHint()) return true;
     try {
       const historyState = { ...window.history.state };
-      if (preserveSelection) {
-        const currentUser = userRef.current;
+      if (keepRange || preserveSelection) {
         historyState[RELOAD_SCOPE_KEY] = {
-          subject: currentUser?.id ?? currentUser?.username,
-          systemKey: selectedSystemKey,
+          subject, systemKey: selectedSystemKey,
+          ...(keepRange ? { mode, range } : {}),
         };
       } else {
         delete historyState[RELOAD_SCOPE_KEY];
@@ -265,6 +278,12 @@ export function SystemScopeProvider({ children }) {
   }, [canReadDirectory, user]);
   const systems = canReadDirectory && directory?.user === user ? directory.rows : null;
 
+  const subject = user?.id ?? user?.username;
+  const reloadTimeRange = subject != null && subject === reloadHint?.subject
+    && validReloadRange(reloadHint.range)
+    && effectiveState.mode === reloadHint.mode && isQueryableScope(effectiveState)
+    ? reloadHint.range : undefined;
+
   const value = useMemo(() => ({
     mode: effectiveState.mode,
     selectedSystemKey: effectiveState.selectedSystemKey,
@@ -281,9 +300,10 @@ export function SystemScopeProvider({ children }) {
     selectSystem,
     refreshScope,
     saveScopeForReload,
+    reloadTimeRange,
     snapshotRef,
     isLegacy: false,
-  }), [effectiveState, user, systems, selectSystem, refreshScope, saveScopeForReload, snapshotRef]);
+  }), [effectiveState, user, systems, selectSystem, refreshScope, saveScopeForReload, reloadTimeRange, snapshotRef]);
 
   return <SystemScopeContext.Provider value={value}>{children}</SystemScopeContext.Provider>;
 }

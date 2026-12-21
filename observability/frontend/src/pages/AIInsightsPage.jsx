@@ -6,6 +6,7 @@ import Spin from 'antd/es/spin';
 import InsightReadinessBar from '../components/InsightReadinessBar';
 import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import { InsightSnapshotProvider, useInsightSnapshot } from '../context/InsightSnapshotContext';
+import AppContext from '../context/AppContext';
 import { useSystemScope } from '../context/SystemScopeContext';
 import { on, openTraceDetail } from '../utils/nav';
 import { InsightTabLoadError, TAB_ITEMS } from './aiInsights.tabs';
@@ -28,6 +29,7 @@ import '../styles/insightConsole.css';
 const AIInsightsPage = () => {
   useI18n();
   const { saveScopeForReload } = useSystemScope();
+  const timeRange = React.useContext(AppContext)?.state?.timeRange;
   const [params, setParams] = useSearchParams();
   const { key: historyKey, state: historyState } = useLocation();
   const callType = params.get('callType');
@@ -124,7 +126,7 @@ const AIInsightsPage = () => {
               className="ix-tab-panel" tabIndex={0} hidden={activeKey !== key}>
               {loadedTabs.current.has(key) && (
                 <TabErrorBoundary key={`${key}-${retryCounts[key] ?? 0}`} onReset={() => handleTabRetry(key)}
-                  saveScopeForReload={saveScopeForReload}>
+                  saveScopeForReload={saveScopeForReload} timeRange={timeRange}>
                   <Suspense fallback={<TabLoading />}><TabComponent active={activeKey === key} {...panelProps[key]} /></Suspense>
                 </TabErrorBoundary>
               )}
@@ -204,7 +206,7 @@ class TabErrorBoundary extends React.Component {
 
   handleRetry = () => {
     if (this.state.error instanceof InsightTabLoadError) {
-      if (this.props.saveScopeForReload?.() === false) {
+      if (this.props.saveScopeForReload?.(this.props.timeRange) === false) {
         this.setState({ reloadBlocked: true });
         return;
       }

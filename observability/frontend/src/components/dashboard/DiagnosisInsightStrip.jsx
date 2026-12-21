@@ -3,6 +3,7 @@ import { itab } from '../../utils/nav';
 import useAiInsightsEnabled from '../../hooks/useAiInsightsEnabled';
 import { useI18n } from '../../i18n/I18nProvider';
 import { phrase } from '../../i18n/phrases';
+import './DiagnosisInsightStrip.css';
 
 const TONE = {
   RISK: { bg: '#fff2f0', border: '#ff4d4f', text: '#cf1322', pill: '#ff4d4f' },
@@ -53,6 +54,7 @@ function DiagnosisInsightStrip({ insight, loading = false, title }) {
   const pending = loading || insight == null;
   return (
     <div
+      className="dashboard-diagnosis-strip"
       data-testid="diagnosis-insight-strip"
       /* 1 = 还没到（缺值 / 取数中），0 = 已落定。
          ★ 缺值≠0 的纪律在这里同样成立：未落定只表示"没拿到"，
@@ -100,10 +102,9 @@ function DiagnosisInsightStrip({ insight, loading = false, title }) {
             <RowTag
               {...rowClickProps}
               key={`${row.metricId}-${row.expr}`}
+              className="dashboard-diagnosis-row"
               data-testid={`diagnosis-row-${row.metricId}`}
               style={{
-                display: 'grid',
-                gridTemplateColumns: '64px minmax(0, 1.4fr) minmax(0, 1.2fr) 100px minmax(170px, max-content)',
                 alignItems: 'center',
                 gap: 8,
                 width: '100%',
@@ -117,7 +118,7 @@ function DiagnosisInsightStrip({ insight, loading = false, title }) {
                 color: 'rgba(0,0,0,.75)',
               }}
             >
-              <span style={{
+              <span className="dashboard-diagnosis-row__status" style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 4,
@@ -133,13 +134,13 @@ function DiagnosisInsightStrip({ insight, loading = false, title }) {
                 }} />
                 {row.status === 'RISK' ? phrase('高危') : phrase('预警')}
               </span>
-              <span>{row.label}</span>
-              <span>
+              <span className="dashboard-diagnosis-row__label">{row.label}</span>
+              <span className="dashboard-diagnosis-row__comparison">
                 {row.valueText}
                 {row.thresholdText ? ` ${row.comparator || '>'} ${row.thresholdText}` : ''}
               </span>
-              <code style={{ color: '#8c8c8c', fontSize: 11, whiteSpace: 'nowrap' }}>{row.metricId}</code>
-              <span style={{ color: rowTone.text, fontWeight: 600, whiteSpace: 'nowrap' }}>
+              <code className="dashboard-diagnosis-row__metric" style={{ color: '#8c8c8c', fontSize: 11 }}>{row.metricId}</code>
+              <span className="dashboard-diagnosis-row__deviation" style={{ color: rowTone.text, fontWeight: 600 }}>
                 {(() => {
                   const pct = formatDeviationPct(row.deviationPct);
                   if (pct == null) return '';

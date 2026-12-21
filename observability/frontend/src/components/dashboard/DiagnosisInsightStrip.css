@@ -1,0 +1,52 @@
+.dashboard-diagnosis-strip {
+  container: dashboard-diagnosis / inline-size;
+}
+
+.dashboard-diagnosis-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1.4fr) minmax(0, 1.2fr) 100px minmax(170px, max-content);
+}
+
+.dashboard-diagnosis-row__label,
+.dashboard-diagnosis-row__comparison {
+  overflow-wrap: anywhere;
+}
+
+.dashboard-diagnosis-row__metric,
+.dashboard-diagnosis-row__deviation {
+  white-space: nowrap;
+}
+
+@container dashboard-diagnosis (max-width: 540px) {
+  .dashboard-diagnosis-row {
+    grid-template:
+      "status metric" auto
+      "label label" auto
+      "comparison deviation" auto
+      / minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .dashboard-diagnosis-row__status {
+    grid-area: status;
+  }
+
+  .dashboard-diagnosis-row__metric {
+    grid-area: metric;
+    text-align: right;
+  }
+
+  .dashboard-diagnosis-row__label {
+    grid-area: label;
+  }
+
+  .dashboard-diagnosis-row__comparison {
+    grid-area: comparison;
+  }
+
+  .dashboard-diagnosis-row__deviation {
+    grid-area: deviation;
+    text-align: right;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

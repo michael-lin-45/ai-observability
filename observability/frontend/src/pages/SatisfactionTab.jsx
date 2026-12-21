@@ -221,6 +221,14 @@ function SatisfactionTab({ active = true } = {}) {
   const samples = useMemo(() => normalizeSessionSamples(sessionState.data?.sessionSamples), [
     sessionState.data,
   ]);
+  // Even stale responses must not put replay identifiers or pseudonyms in DOM keys.
+  const lowScoreRows = useMemo(() => (sessionState.data?.lowScoreSessions || []).map((row, index) => {
+    const { systemKey, producer, sessionId } = row;
+    if (canReplay && systemKey && producer && sessionId) {
+      return { ...row, rowKey: JSON.stringify([systemKey, producer, sessionId]) };
+    }
+    return { ...row, rowKey: index, sessionId: undefined, producer: undefined };
+  }), [sessionState.data?.lowScoreSessions, canReplay]);
   const distribution = sessionState.data?.distribution || {};
   const reasons = useMemo(
     () => normalizeReasons(sessionState.data?.unsatisfiedReasons || sessionState.data?.reasons),
@@ -431,8 +439,8 @@ function SatisfactionTab({ active = true } = {}) {
                 data-loading={sessionState.loading ? '1' : '0'}
                 data-source="session-rating"
                 data-window="7d-fixed"
-                rowKey={row => JSON.stringify([row?.systemKey, row?.producer, row?.sessionId || row?.userId || 'unknown-session'])}
-                dataSource={sessionState.data?.lowScoreSessions || []}
+                rowKey="rowKey"
+                dataSource={lowScoreRows}
                 columns={localizeColumns(lowSessionColumns(canReplay))}
                 pagination={false}
                 size="small"

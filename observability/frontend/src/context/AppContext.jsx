@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useReducer } from 'react';
+import { useSystemScope } from './SystemScopeContext';
 
 const AppContext = createContext();
 
@@ -39,7 +40,9 @@ function appReducer(state, action) {
  * 并且静默回落成「不脱敏」。
  */
 export function AppProvider({ children }) {
-  const [state, dispatch] = useReducer(appReducer, initialState);
+  const { reloadTimeRange } = useSystemScope();
+  const [state, dispatch] = useReducer(appReducer, reloadTimeRange,
+    timeRange => (timeRange ? { ...initialState, timeRange } : initialState));
   return (
     <AppContext.Provider value={{ state, dispatch }}>
       {children}

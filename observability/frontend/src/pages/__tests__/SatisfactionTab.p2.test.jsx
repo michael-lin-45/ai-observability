@@ -146,7 +146,7 @@ const SESSION_OK = {
     { reason: '响应太慢', count: 7, percentage: 46.7 },
   ],
   lowScoreSessions: [
-    { sessionId: 'sess-abcdef', userId: 'user-123456', domain: '转账', rating: 2, reason: '答非所问', duration: '3分12秒' },
+    { systemKey: 'bank', producer: 'fixture-source', sessionId: 'sess-abcdef', userId: 'user-123456', domain: '转账', rating: 2, reason: '答非所问', duration: '3分12秒' },
   ],
 };
 
@@ -548,16 +548,32 @@ test('P2-6 回放按钮接通 nav.openSessionReplay，不再是一个假的 curs
   await waitSettled('satisfaction-tab');
 
   fireEvent.click(screen.getByTestId('satisfaction-replay-sess-abcdef'));
-  expect(mocks.openSessionReplay).toHaveBeenCalledWith('sess-abcdef');
+  expect(mocks.openSessionReplay).toHaveBeenCalledWith('sess-abcdef', { systemKey: 'bank', producer: 'fixture-source' });
 });
 
 test('只有洞察权限时保留低评价明细并隐藏回放列', async () => {
   renderSatisfaction({ permissions: ['OBS_INSIGHT_READ'] });
-  await screen.findByText('sess-abcdef');
+  await screen.findByText('us***6');
+  const html = screen.getByTestId('satisfaction-low-sessions').innerHTML;
+  expect(html).not.toMatch(/sess-abcdef|fixture-source|user-123456/);
   const table = within(screen.getByTestId('satisfaction-low-sessions'));
   expect(table.getByText('us***6')).toBeInTheDocument();
   expect(table.queryByRole('columnheader', { name: '回放' })).not.toBeInTheDocument();
   expect(table.queryByRole('button', { name: '查看回放' })).not.toBeInTheDocument();
+});
+
+test('回放授权不能补全缺失的生产者，也不能把用户标识用作行键', async () => {
+  const session = { ...SESSION_OK, lowScoreSessions: [0, 1].map(() => ({
+    ...SESSION_OK.lowScoreSessions[0], producer: undefined,
+  })) };
+  renderSatisfaction({ session, permissions: ['OBS_INSIGHT_READ', 'OBS_SESSION_READ'] });
+  await waitSettled('satisfaction-tab');
+  const table = screen.getByTestId('satisfaction-low-sessions');
+  expect(table.innerHTML).not.toMatch(/sess-abcdef|user-123456/);
+  expect(Array.from(table.querySelectorAll('[data-row-key]'), row => row.dataset.rowKey)).toEqual(['0', '1']);
+  const actions = within(table).getAllByRole('button', { name: '查看回放' });
+  expect(actions).toHaveLength(2);
+  actions.forEach(button => expect(button).toBeDisabled());
 });
 
 test('同系统的同名会话按生产者区分，分别打开对应回放', async () => {
