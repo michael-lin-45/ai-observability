@@ -1,6 +1,6 @@
 # obs-ingest-token 统一 · 测试方案与用例
 
-> 版本 v1.0，2026-10-22。**本文件是待实施的测试设计，不是测试报告，以下用例均未在本轮执行。**
+> v1.1，2026-12-21 补充 WP-9 复测步骤。执行状态按各轮报告和制品分别记录，保留原 63 例分母。
 > 设计依据：[81 详细设计](../../specs/observability/design/81-共享摄入令牌统一与启动前校验-开发详细设计-1022.md)。施工入口：[原计划 §9](../../plans/obs-ingest-token统一方案-1022.md)。
 > 独立编号 TOK-U/S/M/E/D/P，不改变 Jiuwen 或其他专项正式分母。矩阵中的参数组合是同一用例的必需子检查，不能仅挑一个组合就签 PASS。
 
@@ -129,6 +129,17 @@ Preflight 只检查运行依赖、输入和占用，不默认对共享服务发�
 | TOK-E12 | 正常事件接收后用相同幂等身份再次投递 | 首次 202 ACCEPTED、重复 200 DUPLICATE；正常事实不重复；对照完整 producer/event_id |
 | TOK-E13 | 自有后端/Collector/发送器至少重启两轮，每轮发新数据，比较运行前后共享基线 | 自有凭据不变，新 PID 接受同值且新数据可查；共享文件/父环境不变；自有进程退出无残留 |
 | TOK-E14 | 已批准共享窗口：标准→手工→标准串行切换，并各普通重启一次；每次做分通道冒烟 | 共享文件 hash/mtime 不变；目标/查询源不漂；新实例接受同值；本系统新点/日志/事件可查；所有仍在用发送端恢复；未知进程不被清理 |
+
+### 7.1 WP-9 复测细则（不增加用例编号）
+
+- **E01、E04**　私有测试用 `run-ingest-token-owned-jar.py` 的 `--probe-id <本轮唯一后缀>` 区分窗口，测试库显式开启演示种子。分别记录 standard 和 native 的实际 probe_model、时间窗、指标 ID、值及授权查询结果，再与 metric_fact 标签逐条比对。旧窗口同值不能代证，不改变平台默认种子策略。
+- **S15、E08 Bank**　先运行 `python -B test/observability/spl_bank_owned.py`。Shared 缺共享状态、Owned 缺状态、越界、非 READY、后端端口不符、Collector 端口不符均须拒绝。合法 Owned 无共享文件时须到达制品校验。再用 `run-jiuwen-java-carrier-bank.ps1 -Only balance-agent -Scenario balance -CredentialMode Owned -OwnedRunRoot <私有根> -ObservabilityStatePath <本轮READY> -BackendPort <端口> -CollectorPort <端口>` 配合专用制品和独立业务端口，验证余额、SENT、PROCESSED、TURN_COMPLETED、授权回读。记录模型模式，不记录凭据。仅通过启动检查不能签收 E08。
+- **E08 FAST**　按[适配器说明](../../../demo/mobile-bank-jiuwen-java/adapter/fast-intent/README.md)准备独立制品，用 FAST 启动器分别验证普通请求和 SSE。非空回答正常结束只产生一条完成事件。空回答、中断、取消、异常不得产生成功事实。分别保存会话和事件 ID。只有 Bank 成功或仅验证注入代码时，不能签收 FAST。
+- **E07、E09、E14**　分别使用指定 Workflow Bank 手工入口和 Spring 标准入口。E14 顺序为标准启动、标准重启、Java 手工启动、Java 手工重启、切回标准。标准每窗验证 Spring，手工每窗验证双栈。每个窗口核新进程、凭据守恒、正负认证、实际查询源和新指标、Trace、日志、余额与会话事实。用 `python -B test/observability/spl_e14_receipts.py <证据目录>` 只读复核五窗七条事件。该脚本不执行切换，也不替代进程、共享文件和查询源核对。
+
+[2026-12-21 实测](SPL-20261217-WP9阶段1遗留收口-1221.md)覆盖 Bank Owned、私有探针和历史 E14 回执复核。FAST SSE 实发、E07 指定入口和新 E14 切换在该轮为 NOT_RUN。
+
+### 7.2 E10 入口范围
 
 E10 路径集来自现行 IngestTokenFilter，施工时对照源码再次核验：
 
