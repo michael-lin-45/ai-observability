@@ -82,11 +82,28 @@ class RootTaskStartActualWireFactTest {
    assertThat(ratio.status()).isEqualTo(MetricDataStatus.NO_DATA);assertThat(ratio.points()).isEmpty();
   }
  }
- @Test void publicSystemKeyCannotOverrideRegisteredOwner(){
-  for(var r:wire.path("resourceMetrics"))for(var a:r.path("resource").path("attributes"))if("system_key".equals(a.path("key").asText()))((ObjectNode)a.path("value")).put("stringValue","foreign");ingest();assertThat(facts.findAll()).singleElement().satisfies(row->assertThat(row.getSystemKey()).isEqualTo(SYSTEM));assertThat(sql.query(query("foreign")).points()).isEmpty();
- }
- @Test void unregisteredServiceCannotBorrowBankPoint(){
-  for(var r:wire.path("resourceMetrics"))for(var a:r.path("resource").path("attributes"))if("service.name".equals(a.path("key").asText()))((ObjectNode)a.path("value")).put("stringValue","foreign-service");ingest();assertThat(facts.findAll()).singleElement().satisfies(row->assertThat(row.getSystemKey()).isEqualTo(SystemResolution.UNKNOWN));assertThat(sql.query(query(SYSTEM)).points()).isEmpty();
- }
+ @Test void publicSystemKeyCannotOverrideRegisteredOwner() {
+     WireResourceIdentity.replace(wire, "system_key", "foreign-system");
+        ingest();
+        assertThat(facts.findAll()).isEmpty();
+        assertThat(sql.query(query(SYSTEM)).points()).isEmpty();
+        assertThat(sql.query(query("foreign-system")).points()).isEmpty();
+    }
+ @Test void unregisteredServiceCannotBorrowBankPoint() {
+     WireResourceIdentity.keepOnlyUnregisteredService(wire);
+        ingest();
+        assertThat(facts.findAll()).isEmpty();
+        assertThat(sql.query(query(SYSTEM)).points()).isEmpty();
+        assertThat(sql.query(query("foreign-system")).points()).isEmpty();
+    }
  @Test void unrelatedDiagnosticNameDoesNotBecomeCanonicalRequest(){metric().put("name","bank.request.diagnostic");ingest();assertThat(facts.findAll()).noneMatch(row->"AGT-001".equals(row.getMetricId()));}
+
+    @Test void registeredProducerAndExplicitKeyRemainAuthoritativeWhenServiceAliasChanges() {
+        WireResourceIdentity.replace(wire, "service.name", "unregistered-service");
+        ingest();
+        assertThat(facts.findAll()).filteredOn(f -> NAME.equals(f.getCanonicalName())).singleElement()
+                .satisfies(f -> assertThat(f.getSystemKey()).isEqualTo(SYSTEM));
+        assertThat(sql.query(query(SYSTEM)).points()).isNotEmpty();
+        assertThat(sql.query(query("foreign-system")).points()).isEmpty();
+    }
 }

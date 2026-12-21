@@ -617,12 +617,26 @@ class ProcessExpiryContentHttpAcceptanceTest {
         String trace = packet.path("traceId").asText();
         String span = packet.path("spanId").asText();
         String call = packet.path("providerCallId").asText();
-        clock.now = Instant.now();
+        // Replay against the capture timeline. Wall time would reject old, otherwise
+        // valid native events on arrival and skip the read-before-expiry assertions.
+        long sourceNanos = original.path("source_record_time_nanos").asLong(0);
+        long publishedNanos = original.path("posthoc").path("wire_event_time_nanos").asLong(0);
+        if (sourceNanos > 0) {
+            long latest = Math.max(sourceNanos, publishedNanos);
+            clock.now = Instant.ofEpochSecond(latest / 1_000_000_000L, latest % 1_000_000_000L)
+                    .plusMillis(1);
+        } else {
+            clock.now = Instant.now();
+        }
         Instant admittedAt = clock.instant();
-        ingestReplay(trace, span, "", SCOPE, call, record, packet, "",
-                original.path("source_record_time_nanos").asLong(0));
+        ingestReplay(trace, span, "", SCOPE, call, record, packet, "", sourceNanos);
         JsonNode sourceDetail = authenticatedDetail(trace, SYSTEM);
-        JsonNode sourceRecord = sourceDetail.path("processEvidence").path("records").get(0);
+        var sourceEvidence = sourceDetail.path("processEvidence");
+        assertThat(sourceEvidence.path("records").size())
+                .as("replayed record visible, state=%s, reasons=%s",
+                        sourceEvidence.path("captureState").asText(), reasonCodes(sourceEvidence))
+                .isPositive();
+        JsonNode sourceRecord = sourceEvidence.path("records").get(0);
         assertThat(sourceRecord.path("data")).isEqualTo(record.path("data"));
         assertThat(sourceRecord.path("fragmentEvidence")).isEqualTo(packet);
         assertThat(sourceRecord.path("fragmentEvidence").path("fragments"))

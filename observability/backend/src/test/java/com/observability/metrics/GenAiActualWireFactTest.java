@@ -92,21 +92,31 @@ class GenAiActualWireFactTest {
         ingest();assertThat(facts.findAll()).noneMatch(f->"RUN-005".equals(f.getMetricId()));
     }
     @Test void publicSystemKeyCannotOverrideTheRegisteredServiceOwnerOrGrantForeignReads() {
-        for(var resource:wire.path("resourceMetrics"))for(var attr:resource.path("resource").path("attributes"))
-            if("system_key".equals(attr.path("key").asText()))((ObjectNode)attr.path("value")).put("stringValue","foreign-system");
-        ingest();assertThat(facts.findAll()).filteredOn(f->"RUN-005".equals(f.getMetricId())).singleElement()
-                .satisfies(f->assertThat(f.getSystemKey()).isEqualTo(SYSTEM));
-        var query=new MetricQuery("RUN-005",NAME,evaluation,evaluation,"5m",Map.of())
-                .withGrantedSystemKeys(List.of("foreign-system"));
-        assertThat(sql.query(query).points()).isEmpty();
+        WireResourceIdentity.replace(wire, "system_key", "foreign-system");
+        ingest();
+        assertThat(facts.findAll()).isEmpty();
+        assertThat(sql.query(query(SYSTEM)).points()).isEmpty();
+        assertThat(sql.query(query("foreign-system")).points()).isEmpty();
     }
     @Test void unregisteredServiceIsQuarantinedAndPublicKeyDoesNotAuthorizeBankQueries() {
-        for(var resource:wire.path("resourceMetrics"))for(var attr:resource.path("resource").path("attributes"))
-            if("service.name".equals(attr.path("key").asText()))((ObjectNode)attr.path("value")).put("stringValue","unknown-service");
-        ingest();assertThat(facts.findAll()).filteredOn(f->"RUN-005".equals(f.getMetricId())).singleElement()
-                .satisfies(f->assertThat(f.getSystemKey()).isEqualTo(SystemResolution.UNKNOWN));
-        var query=new MetricQuery("RUN-005",NAME,evaluation,evaluation,"5m",Map.of())
-                .withGrantedSystemKeys(List.of(SYSTEM));
-        assertThat(sql.query(query).points()).isEmpty();
+        WireResourceIdentity.keepOnlyUnregisteredService(wire);
+        ingest();
+        assertThat(facts.findAll()).isEmpty();
+        assertThat(sql.query(query(SYSTEM)).points()).isEmpty();
+        assertThat(sql.query(query("foreign-system")).points()).isEmpty();
+    }
+
+    @Test void registeredProducerAndExplicitKeyRemainAuthoritativeWhenServiceAliasChanges() {
+        WireResourceIdentity.replace(wire, "service.name", "unregistered-service");
+        ingest();
+        assertThat(facts.findAll()).filteredOn(f -> NAME.equals(f.getCanonicalName())).singleElement()
+                .satisfies(f -> assertThat(f.getSystemKey()).isEqualTo(SYSTEM));
+        assertThat(sql.query(query(SYSTEM)).points()).isNotEmpty();
+        assertThat(sql.query(query("foreign-system")).points()).isEmpty();
+    }
+
+    private MetricQuery query(String system) {
+        return new MetricQuery("RUN-005", NAME, evaluation, evaluation, "5m", Map.of())
+                .withGrantedSystemKeys(List.of(system));
     }
 }
