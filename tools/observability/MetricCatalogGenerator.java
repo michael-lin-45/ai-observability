@@ -694,6 +694,11 @@ public final class MetricCatalogGenerator {
     }
 
     private static boolean referenceExists(String reference) {
+        // Catalog 2026-12-12.1 pins the logical producer name before the shared-module move.
+        // Never let a stale copy at the former Spring location satisfy RUN-008.
+        if (reference.equals("src/main/java/com/mobileagent/app/rag/RagPipeline.java")) {
+            reference = "demo/shared/bank-products/" + reference;
+        }
         String configuredUiRoot = System.getenv("BANK_UI_REPO");
         Path bank = Path.of(System.getenv().getOrDefault("BANK_SOURCE_ROOT", ".")).toAbsolutePath().normalize();
         if (!reference.startsWith(BANK_UI_REFERENCE_PREFIX)) {

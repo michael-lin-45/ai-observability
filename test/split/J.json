@@ -66,5 +66,28 @@
     "evidence": "docs/tests/observability/WP-10.2-边界回归与交接-1221.md",
     "maintainer": "平台联合 CI",
     "command": "python test/split/suite.py run J-delivery"
+  },
+  {
+    "id": "J-history",
+    "framework": "Jiuwen Java / P05",
+    "goal": "D69 原件关联及 LF 字节对照",
+    "prerequisites": "原仓受控回顾环境、Python 3.11+、pytest、Git，迁移前回顾门",
+    "tests": [
+      "test/split/test_history.py"
+    ],
+    "fixtures": [
+      "J:test/split/history.py",
+      "J:test/observability/p05_timeline.py",
+      "J:docs/tests/observability/evidence/jiuwen-m1-d69-1108/four-scenes-four-signals.json",
+      "J:docs/tests/observability/evidence/jiuwen-m1-d64-1108/summary.json"
+    ],
+    "positive": "按摘要和关联键复核四场景，换行差异可归一",
+    "negative": "拒绝虚升 PASS、外来轮次、拼接部署和非换行字节差异",
+    "owner": "ai-observability",
+    "spec": "docs/specs/observability/design/86-可观测平台与业务Demo解耦拆分总体方案与详细设计-1217.md",
+    "replaces": "D69 validate-matrix.py 三负控，P05 verify-lf-equality.py 比对逻辑；未替代整案",
+    "evidence": "docs/tests/observability/WP-10.2-边界回归与交接-1221.md",
+    "maintainer": "平台联合 CI",
+    "command": "python test/split/suite.py run J-history"
   }
 ]

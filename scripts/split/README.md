@@ -78,3 +78,9 @@ python test/split/suite.py run A-dify
 ```
 
 失效或历史证据不作启动入口。详见[四框架矩阵与交接](../../docs/tests/observability/WP-10.2-边界回归与交接-1221.md)。
+
+### Java 与历史回顾
+
+[Java 子检查](../../test/split/java.tsv)记录实际模块、选择器及缺失判据。命令在对应源码导出根执行，$settings 与 $repo 分别指向本轮配置和私有缓存。Jiuwen 反应堆的非目标上游模块可无指定测试，必须另核 workflow-bank 的 WorkflowTraceSenderJournalTest XML，至少两项且失败、错误、跳过均为零。J-spring 必须执行完整 platform-contract。RUN-008 的目录逻辑名固定，引用只映射至 demo/shared/bank-products 下的 RagPipeline.java。
+
+原仓受控回顾使用 `python test/split/suite.py run J-history`。原仓历史不是 P、A 或商城 J 的运行输入。复算清单见[审查说明](../../docs/reviews/spl-wp10-2/README.md)。
