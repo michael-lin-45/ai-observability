@@ -36,7 +36,7 @@ class LowCodeTraceIngestServiceTest {
         source.details.put("published-trace", List.of(detail("published-trace", "s-1", null,
                 "workflow", "work", 1_700_000_000_000_000L, 1_700_000_000_020_000L,
                 "13812345678", "110105199001011234",
-                Map.of("card", "6222021234567890", "secret", "REDACTED_WP104"))));
+                Map.of("card", "6222021234567890", "secret", "sk-testtokenvalue123"))));
         FakeStore store = new FakeStore();
 
         StudioIngestResult result = service(source, store).readBatch(20);
@@ -52,7 +52,7 @@ class LowCodeTraceIngestServiceTest {
         assertThat(projection.spans().get(0).durationMillis()).isEqualTo(20L);
         String safe = projection.spans().get(0).toString();
         assertThat(safe).doesNotContain("13812345678", "110105199001011234", "6222021234567890",
-                "REDACTED_WP104");
+                "sk-testtokenvalue123");
         assertThat(safe).contains("138****5678", "110***********1234", "6222 **** **** 7890",
                 "[REDACTED_KEY]");
     }

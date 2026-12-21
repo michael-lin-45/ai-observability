@@ -37,9 +37,9 @@ test('missing references remain missing and literal metadata never becomes HTML'
 });
 test('producer-supplied context reference metadata is masked before display',()=>{
   show([{eventId:'event-safe',eventType:'CONTEXT_COMMITTED',contextVersion:'13800138000',
-    causedByEventId:'REDACTED_WP104',turnId:'6222021234567890',epoch:'110101199001011234'}]);
+    causedByEventId:'sk-local46fixtureNOTREAL',turnId:'6222021234567890',epoch:'110101199001011234'}]);
   const region=screen.getByRole('region',{name:'上下文因果'});
-  for(const raw of ['13800138000','REDACTED_WP104','6222021234567890','110101199001011234']) expect(region).not.toHaveTextContent(raw);
+  for(const raw of ['13800138000','sk-local46fixtureNOTREAL','6222021234567890','110101199001011234']) expect(region).not.toHaveTextContent(raw);
   expect(region).toHaveTextContent('138****8000');
   expect(region).toHaveTextContent('[REDACTED_KEY]');
 });

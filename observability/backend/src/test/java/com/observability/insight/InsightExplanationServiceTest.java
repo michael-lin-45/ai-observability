@@ -62,7 +62,7 @@ class InsightExplanationServiceTest {
 
     @Test void unavailableAndNullProviderResultsReturnFixedReasonsWithoutExceptionText() throws Exception {
         for (InsightExplanationPort port:List.<InsightExplanationPort>of(
-                r->CompletableFuture.failedFuture(new IllegalStateException("REDACTED_WP104")),
+                r->CompletableFuture.failedFuture(new IllegalStateException("sk-privatefailure999")),
                 r->CompletableFuture.completedFuture(null),r->null)) {
             var result=explanation(service(port),true);
             assertThat(result.get("reason")).isEqualTo("UNAVAILABLE");

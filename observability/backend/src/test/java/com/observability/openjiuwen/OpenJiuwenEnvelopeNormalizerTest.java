@@ -177,7 +177,7 @@ class OpenJiuwenEnvelopeNormalizerTest {
     }
     @Test void unsupportedDeclarationMetadataCannotBypassPayloadGovernance() {
         ObjectNode input = log("svc-a");
-        attr(attrs(input), "source_schema", "REDACTED_WP104");
+        attr(attrs(input), "source_schema", "sk-fixturesecret12345");
         attr(attrs(input), "producer_flavor", "13800138000");
         attr(attrs(input), "service_language", "fixture-untrusted-language");
         assertThat(normalizer.normalize("logs", input).quarantined()).isEqualTo(1);

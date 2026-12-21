@@ -83,7 +83,7 @@ class GraphIngestRulesTest {
                         assertThat(ex.code()).isEqualTo("GRAPH_IDENTIFIER_SENSITIVE"));
         assertThatThrownBy(() -> service.publish(principal, "dify", "graph-safe", "static_api", null,
                 objectMapper.readTree("{\"graphId\":\"graph-safe\",\"nodes\":[{\"id\":\"node-safe\"}],"
-                        + "\"edges\":[{\"from\":\"safe\",\"to\":\"REDACTED_WP104\"}]}")))
+                        + "\"edges\":[{\"from\":\"safe\",\"to\":\"sk-local92fixtureNOTREAL\"}]}")))
                 .isInstanceOfSatisfying(GraphIngestRejected.class, ex ->
                         assertThat(ex.code()).isEqualTo("GRAPH_IDENTIFIER_SENSITIVE"));
 
@@ -115,7 +115,7 @@ class GraphIngestRulesTest {
                         assertThat(ex.code()).isEqualTo("GRAPH_IDENTIFIER_SENSITIVE"));
         assertThatThrownBy(() -> service.submit(principal, "dify", "graph-safe", "run-safe", "hash",
                 null, null, null,
-                List.of(new GraphRunIngestService.ExecutionInput("REDACTED_WP104", "node-safe", null, 0))))
+                List.of(new GraphRunIngestService.ExecutionInput("sk-local92fixtureNOTREAL", "node-safe", null, 0))))
                 .isInstanceOfSatisfying(GraphIngestRejected.class, ex ->
                         assertThat(ex.code()).isEqualTo("GRAPH_IDENTIFIER_SENSITIVE"));
         assertThatThrownBy(() -> service.submit(principal, "dify", "graph-safe", "run-safe", "hash",

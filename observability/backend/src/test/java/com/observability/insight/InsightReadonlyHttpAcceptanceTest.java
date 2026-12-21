@@ -179,7 +179,7 @@ class InsightReadonlyHttpAcceptanceTest {
         String event=UUID.randomUUID().toString();
         for(String producer:List.of("insight-producer","insight-second-producer")) {
             jdbc.update("INSERT INTO session_fact_events(schema_version,event_id,event_type,occurred_at,producer,system_key,session_id,sequence_no,safe_projection_json,received_at) VALUES ('v1',?,'CONTEXT_COMMITTED',?,?,?,?,1,?,?)",
-                    event,at,producer,SYSTEM,sid,"{\"secret\":\"REDACTED_WP104\"}",at);
+                    event,at,producer,SYSTEM,sid,"{\"secret\":\"sk-do-not-disclose-fixture999\"}",at);
         }
         jdbc.update("INSERT INTO session_fact_events(schema_version,event_id,event_type,occurred_at,producer,system_key,session_id,sequence_no,safe_projection_json,received_at) VALUES ('v1',?,'TRAJECTORY_RECORDED',?,?,?,?,1,'{}',?)",
                 event,at,"outside-producer","outside-system",sid,at);
@@ -213,7 +213,7 @@ class InsightReadonlyHttpAcceptanceTest {
         Instant at=InsightWindow.floorToStep(Instant.now()).minusSeconds(10);
         jdbc.update("INSERT INTO metric_fact(fingerprint,metric_id,canonical_name,window_start,window_end,agg_window,metric_value,sample_count,sample_sum,instrument_type,temporality,tags_json,source,status,observed_at,ingested_at,system_key) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 UUID.randomUUID().toString(),"RUN-004","gen_ai.client.operation.time_to_first_chunk",at.minusSeconds(300),at,"5m",8000d,40d,320000d,"TIMER","DELTA",
-                "{\"controlled_secret\":\"REDACTED_WP104\"}","insight-readonly","FRESH",at,at,SYSTEM);
+                "{\"controlled_secret\":\"sk-should-not-reach-provider999\"}","insight-readonly","FRESH",at,at,SYSTEM);
         // The rule uses P95; a TIMER mean alone deliberately does not invent its distribution.
         jdbc.update("UPDATE metric_fact SET p95=8000 WHERE system_key=? AND metric_id='RUN-004'",SYSTEM);
         String before=digest(); WriteWitness.armed=true;

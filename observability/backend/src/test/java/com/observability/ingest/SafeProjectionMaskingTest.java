@@ -9,10 +9,10 @@ class SafeProjectionMaskingTest {
     final SafeProjectionMasking policy = new SafeProjectionMasking();
 
     @Test void scalarTextUsesExistingFourClassesWithoutMaskingNamesOrNineteenDigitOrders() {
-        var input = Map.<String,Object>of("input_summary", "张三 phone 13800138000 id 110101199001011234 card 6222021234567890 REDACTED_WP104 order 2026101712345678901");
+        var input = Map.<String,Object>of("input_summary", "张三 phone 13800138000 id 110101199001011234 card 6222021234567890 sk-FAKE0000000000000000 order 2026101712345678901");
         var result = policy.mask(input);
         assertThat(result.get("input_summary").toString()).doesNotContain("13800138000", "110101199001011234",
-                "6222021234567890", "REDACTED_WP104").contains("张三", "2026101712345678901");
+                "6222021234567890", "sk-FAKE0000000000000000").contains("张三", "2026101712345678901");
         assertThat(input.get("input_summary").toString()).contains("13800138000");
     }
 

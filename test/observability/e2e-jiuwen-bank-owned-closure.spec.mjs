@@ -291,7 +291,7 @@ test('SEC-12: name and order survive actual JSON, native SDK protobuf and reliab
     const out = resolve(process.env.OBS_E2E_OWNED_RUN_ROOT, 'bank-closure/sec12-storage-counts.csv');
     const predicate = (column) => `${column} LIKE '%张三%' AND ${column} LIKE '%2026101712345678901%' AND ${column} LIKE '%normal-label%'
       AND ${column} NOT LIKE '%13800138000%' AND ${column} NOT LIKE '%110101199001011234%'
-      AND ${column} NOT LIKE '%6222021234567890%' AND ${column} NOT LIKE '%REDACTED_WP104%'`;
+      AND ${column} NOT LIKE '%6222021234567890%' AND ${column} NOT LIKE '%sk-FAKE000000000000000000000000%'`;
     const query = `SELECT 'json' AS channel,COUNT(*) AS passed FROM spans WHERE trace_id=${q(traceId)} AND ${predicate('io_prompt_masked')}
       UNION ALL SELECT 'protobuf',COUNT(*) FROM spans WHERE trace_id=${q(sdkTraceId)} AND ${predicate('io_prompt_masked')}
       UNION ALL SELECT 'event',COUNT(*) FROM session_fact_events WHERE event_id=${q(eventId)} AND ${predicate('safe_projection_json')}`;

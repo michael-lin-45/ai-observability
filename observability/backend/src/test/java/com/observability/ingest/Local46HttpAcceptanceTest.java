@@ -99,7 +99,7 @@ class Local46HttpAcceptanceTest {
     private static final String TRACE = "abcd0123456789abcdef0123456789ab";
     private static final String SPAN = "1234567890abcdef";
     // Synthetic test data only. Independently written expected masks, not production-helper output.
-    private static final String RAW = "手机号13800138000 身份证110101199001011234 银行卡6222021234567890 密钥REDACTED_WP104";
+    private static final String RAW = "手机号13800138000 身份证110101199001011234 银行卡6222021234567890 密钥sk-local92fixtureNOTREAL";
     private static final String MASKED = "手机号138****8000 身份证110***********1234 银行卡6222 **** **** 7890 密钥[REDACTED_KEY]";
     private static final String ORDINARY = "正常正文 王小明 北京A路 user@example.test 订单2026093012345678901 时间戳1756200000000";
 
@@ -295,7 +295,7 @@ class Local46HttpAcceptanceTest {
 
     @Test void quarantineMetadataReadMasksHistoricalIdentifiersAndDoesNotCrossSystemScope() throws Exception {
         jdbc.update("INSERT INTO session_event_quarantine(schema_version,event_id,producer,system_key,session_id,payload_digest,reason_code,received_at) VALUES (?,?,?,?,?,?,?,?)",
-                "0.0", "13800138000", "REDACTED_WP104", systemA, "110101199001011234", "a".repeat(64), "UNSUPPORTED_SCHEMA", Instant.now());
+                "0.0", "13800138000", "sk-local92fixtureNOTREAL", systemA, "110101199001011234", "a".repeat(64), "UNSUPPORTED_SCHEMA", Instant.now());
         jdbc.update("INSERT INTO session_event_quarantine(schema_version,event_id,producer,system_key,session_id,payload_digest,reason_code,received_at) VALUES (?,?,?,?,?,?,?,?)",
                 "0.0", "other-event", "other-producer", systemB, "foreign-session", "b".repeat(64), "UNSUPPORTED_SCHEMA", Instant.now());
         JsonNode result = get("/api/v1/admin/session-event-quarantine?systemKey=" + systemA);
@@ -551,7 +551,7 @@ class Local46HttpAcceptanceTest {
     private JsonNode post(String path, ObjectNode body) throws Exception { return mapper.readTree(send(machine, "POST", path, body, "Bearer " + TOKEN, 200)); }
     private JsonNode get(String path) throws Exception { return mapper.readTree(send(human, "GET", path, null, null, 200)); }
     private void parsed(JsonNode response, int value) { assertThat(response.at("/data/parsed").asInt(-1)).isEqualTo(value); }
-    private static void assertNoRaw(String stored) { assertThat(stored).doesNotContain("13800138000", "110101199001011234", "6222021234567890", "REDACTED_WP104"); }
+    private static void assertNoRaw(String stored) { assertThat(stored).doesNotContain("13800138000", "110101199001011234", "6222021234567890", "sk-local92fixtureNOTREAL"); }
     private String nanos(Instant instant) { return Long.toString(instant.toEpochMilli() * 1_000_000); }
     private void attr(ArrayNode attrs, String key, String value) { attrs.addObject().put("key", key).putObject("value").put("stringValue", value); }
     private ObjectNode resource(String service) { ObjectNode result = mapper.createObjectNode(); attr(result.putArray("attributes"), "service.name", service); return result; }

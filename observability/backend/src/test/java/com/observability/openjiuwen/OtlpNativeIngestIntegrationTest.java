@@ -68,7 +68,7 @@ class OtlpNativeIngestIntegrationTest {
     static final String PHONE = "13800138000";
     static final String ID = "110101199001011234";
     static final String CARD = "6222021234567890";
-    static final String SECRET = "REDACTED_WP104";
+    static final String SECRET = "sk-FAKE000000000000000000000000";
     static final String ORDER = "2026101712345678901";
     static final String TEXT = "phone="+PHONE+" identity="+ID+" card="+CARD+" secret="+SECRET+" normal-label order="+ORDER;
     @DynamicPropertySource static void properties(DynamicPropertyRegistry registry) {

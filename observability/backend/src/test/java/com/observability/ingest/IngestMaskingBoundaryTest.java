@@ -8,7 +8,7 @@ class IngestMaskingBoundaryTest {
     private final IngestMaskingPolicy policy = new IngestMaskingPolicy();
 
     @Test void chineseAndPunctuationDoNotHideAsciiSecretMaterial() {
-        assertThat(policy.maskText("密钥REDACTED_WP104尾段"))
+        assertThat(policy.maskText("密钥sk-local92fixtureNOTREAL尾段"))
                 .isEqualTo("密钥[REDACTED_KEY]尾段");
         assertThat(policy.maskText("（AK-fixture_12345678）与sk-fixture-tail---尾段"))
                 .isEqualTo("（[REDACTED_KEY]）与[REDACTED_KEY]尾段");
@@ -36,7 +36,7 @@ class IngestMaskingBoundaryTest {
     }
 
     @Test void repeatedGovernanceIsIdempotentAcrossTheFourClasses() {
-        String raw = "密钥REDACTED_WP104 手机13800138000 身份110101199001011234 卡6222021234567890";
+        String raw = "密钥sk-local92fixtureNOTREAL 手机13800138000 身份110101199001011234 卡6222021234567890";
         String masked = "密钥[REDACTED_KEY] 手机138****8000 身份110***********1234 卡6222 **** **** 7890";
         assertThat(policy.maskText(raw)).isEqualTo(masked);
         assertThat(policy.maskText(masked)).isEqualTo(masked);
@@ -46,7 +46,7 @@ class IngestMaskingBoundaryTest {
         assertThat(IngestMaskingPolicy.wouldMaskText("13800138000")).isTrue();
         assertThat(IngestMaskingPolicy.wouldMaskText("110101199001011234")).isTrue();
         assertThat(IngestMaskingPolicy.wouldMaskText("6222021234567890")).isTrue();
-        assertThat(IngestMaskingPolicy.wouldMaskText("REDACTED_WP104")).isTrue();
+        assertThat(IngestMaskingPolicy.wouldMaskText("sk-local92fixtureNOTREAL")).isTrue();
         assertThat(IngestMaskingPolicy.wouldMaskText("138****8000")).isFalse();
         assertThat(IngestMaskingPolicy.wouldMaskText("safe-run-42")).isFalse();
         assertThat(GraphIdentitySafety.isUnsafeIdentifier("138****8000")).isTrue();

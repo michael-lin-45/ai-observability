@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 
 export const pii = Object.freeze({
   phone: '13800138000', identity: '110101199001011234', card: '6222021234567890',
-  secret: 'REDACTED_WP104', name: '张三', order: '2026101712345678901',
+  secret: 'sk-FAKE000000000000000000000000', name: '张三', order: '2026101712345678901',
 });
 export const canary = `姓名${pii.name} phone=${pii.phone} identity=${pii.identity} card=${pii.card} secret=${pii.secret} normal-label order=${pii.order}`;
 export function assertPiiControl(value) {

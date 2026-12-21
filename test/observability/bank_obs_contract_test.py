@@ -41,7 +41,7 @@ class BankObsContractTest(unittest.TestCase):
         ctx = SimpleNamespace(session=_Session(), inputs={
             "headers": {"Authorization": "Bearer fixture-transport-secret"},
             "path": "/fixture?key=sk-transportNOTREAL", "query_params": {"api_key": "sk-queryNOTREAL"},
-            "safe_projection": {"input_summary": "密钥REDACTED_WP104 手机13800138000",
+            "safe_projection": {"input_summary": "密钥sk-chineseFixtureNOTREAL 手机13800138000",
                                 "output_summary": "保留普通正文", "channel": "local46"}})
         body = build_event(load_config(), "TURN_COMPLETED", ctx, "safe-turn", None, 1)
         self.assertEqual(body['safe_projection']['input_summary'], "密钥[REDACTED_KEY] 手机138****8000")

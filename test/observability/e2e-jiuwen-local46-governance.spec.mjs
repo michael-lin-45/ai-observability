@@ -186,7 +186,7 @@ test('TC-UI-03: actual unmapped Top-N names and counts equal the scoped SQL reje
 
 test('OJ-JAVA-02/05 and TC-UI-04/SEC-11: equivalent cross-language governed bodies, real replay and long-text layout', async ({ page, request }) => {
   test.setTimeout(180000);
-  const pii = '手机号13800138000 身份证110101199001011234 银行卡6222021234567890 密钥REDACTED_WP104';
+  const pii = '手机号13800138000 身份证110101199001011234 银行卡6222021234567890 密钥sk-local46fixtureNOTREAL';
   const masked = '手机号138****8000 身份证110***********1234 银行卡6222 **** **** 7890 密钥[REDACTED_KEY]';
   const ordinary = 'LOCAL46普通正文：客户询问余额，不含隐私。';
   const long = JSON.stringify([{ role: 'user', content: ordinary + '长正文可换行内容。'.repeat(300) + pii }]);
