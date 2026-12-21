@@ -43,6 +43,8 @@ try {
 
 if (-not $OutputRoot) { $OutputRoot = Join-Path $obs ('.run/bundles/obs-' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss-fff')) }
 $OutputRoot = [IO.Path]::GetFullPath($OutputRoot)
+& python (Join-Path $obs '../scripts/split/contract.py') platform | Out-Null
+if ($LASTEXITCODE) { throw 'Platform contract validation failed.' }
 $stage = Join-Path $OutputRoot 'stage'
 if (Test-Path -LiteralPath $stage) { throw "Refusing to overwrite stage: $stage" }
 New-Item -ItemType Directory -Path $stage | Out-Null

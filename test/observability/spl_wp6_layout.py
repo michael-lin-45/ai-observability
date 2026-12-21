@@ -22,6 +22,12 @@ def audit_tree():
         cwd=ROOT).decode().strip('\0').split('\0')
     for path in entries:
         assert (SPRING / path).is_file(), path
+    shared = ROOT / 'demo/shared/native-turn-cohort/src/main/java'
+    assert (shared / 'com/mobilebank/cohort/NativeTurnRoster.java').is_file()
+    for module in [SPRING, ROOT / 'demo/mobile-bank-jiuwen-java/adapter/workflow-bank']:
+        sources = ET.parse(module / 'pom.xml').findall('.//{*}sources/{*}source')
+        paths = [Path(node.text.replace('${project.basedir}', str(module))).resolve() for node in sources]
+        assert paths.count(shared) == 1, module
     for path in MOVED:
         assert not (ROOT / path).exists(), path
     for path in ['mvnw', 'mvnw.cmd']:
