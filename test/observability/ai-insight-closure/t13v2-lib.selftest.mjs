@@ -20,7 +20,7 @@ import {
   reconcileSessionOutbox, reconcilePlatformSessionEvents, parseH2Table,
   diffMultiset, judgeMultiTurnCompletion, reconcileSpanIdentities,
   reconcileLogIdentities, lastBatchSpanIdentities, lastBatchSubsetOfH2,
-  parseCsvText, evaluateGroupedPlan, h2TsToMillis,
+  parseCsvText, evaluateGroupedPlan, h2TsToMillis, evaluateL2FileFinal,
 } from './t13v2-lib.mjs';
 
 // C 阶段用例统一经 lib 命名空间调用（与上方具名导入同源）
@@ -752,6 +752,29 @@ caseRun("C21 10I 日志：H2 .000 毫秒省略格式（无小数=000）解析绿
   const h2 = [{ level: "INFO", service_name: "mobile-ai-bank-agent", ts: tsStr(T0, false) }]; // 无小数
   const r = lib.reconcileLogIdentities(f, h2, "mobile-ai-bank-agent");
   if (r.ok !== true) throw new Error(JSON.stringify(r.failures));
+});
+
+caseRun("H01 L2 等计数不能抵消 span 或日志身份失败", () => {
+  const bank = "mobile-ai-bank-agent";
+  const trace = "1".repeat(32);
+  const span = "2".repeat(16);
+  const spans = mkParse([[trace + "|" + span, 1]]);
+  const logs = mkLogParse([["INFO|x|" + nanoOf(T0) + "|" + trace, 1]]);
+  const judge = (spanId, logTrace) => evaluateL2FileFinal({
+    bankService: bank, quiescence: { stable: true }, collectorExit: { ok: true, code: 0 },
+    rereadSpans1: spans, rereadSpans2: spans, rereadLogs1: logs, rereadLogs2: logs,
+    h2SpanCount: 1, h2LogCount: 1, h2LogTotal: 1,
+    spanIdGate: reconcileSpanIdentities(spans, spans, [{ trace_id: trace, span_id: spanId }], bank,
+      { allowedNonBankServices: ["observability-backend"] }),
+    logIdGate: reconcileLogIdentities(logs, [{ level: "INFO", service_name: bank, ts: tsStr(T0), tr: logTrace }], bank),
+  });
+  const positive = judge(span, trace);
+  if (!positive.ok) throw new Error(JSON.stringify(positive.failures));
+  for (const [result, kind] of [[judge("3".repeat(16), trace), "span"], [judge(span, "4".repeat(32)), "log"]]) {
+    if (result.ok || !result.failures.some(f => f.type === "L2-" + kind + "-identity-gate-not-ok")) {
+      throw new Error(JSON.stringify(result));
+    }
+  }
 });
 
 caseRun("C22 10I 日志：同键重复（同 sev 同毫秒同 trace）多重集计数保留 绿", () => {

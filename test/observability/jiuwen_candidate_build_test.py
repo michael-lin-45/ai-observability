@@ -490,7 +490,10 @@ class CandidateGateTest(unittest.TestCase):
             def launch(*a,**kw):captured.update(kw['env']);raise failure
             injection={'MAVEN_ARGS':'-Dtest=OnlyOne','MAVEN_OPTS':'-DskipTests=true','SPRING_APPLICATION_JSON':'{"owned":"synthetic"}',
                        'SPRING_CONFIG_LOCATION':'synthetic','OPENJIUWEN_SERVICE_MIDDLEWARE_CHECKPOINTER_TYPE':'redis'}
-            with mock.patch.dict(os.environ,injection),mock.patch.object(subject.subprocess,'Popen',side_effect=launch):
+            # Rebuilding the process environment drops empty Git config values on Windows.
+            # Inject into the mapping read by run_stage without clearing the parent environment.
+            with mock.patch.object(subject.os, 'environ', {**os.environ, **injection}), \
+                    mock.patch.object(subject.subprocess, 'Popen', side_effect=launch):
                 with self.assertRaises(OSError):subject.run_stage('owned',source,['clean','test'],{'root':str(root),'java':sys.executable,'maven':'not-started'}, {'app':'.'},[])
             self.assertTrue(all(key not in captured for key in injection if key != 'MAVEN_OPTS'))
             self.assertEqual('-Dfile.encoding=UTF-8', captured['MAVEN_OPTS'])

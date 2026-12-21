@@ -10,6 +10,44 @@ from jiuwen_shadow_first_create import strict_json
 ITEM = 'com.openjiuwen.service.app.controller.a2a.TerminalDeliveryQueueItem'
 
 
+JDK17_APP_SKIPS = {
+    ('com.openjiuwen.service.app.autoconfigure.A2AExecutionResourcesCapacityTest',name)
+    for name in ('virtualCapacityDoesNotDependOnPlatformPoolSize(int)[1]',
+                 'virtualCapacityDoesNotDependOnPlatformPoolSize(int)[2]',
+                 'virtualExecutorAllowsAdmissionLimitAbovePlatformPoolSize',
+                 'virtualExecutorsStartTasksBeyondPlatformPoolSize')}
+
+
+def validate_current_results(app, bank, actual):
+    """149-R01 qualification, after digest binding. Never qualify a subset or count skips as passes."""
+    def clean(process):
+        code = process['actual_exit']
+        return type(code) is int and code == 0 and not process['cleanupErrors'] and not process['ownedStillRunning']
+
+    def valid(row):
+        return (all(type(row[k]) is int for k in ('tests', 'skipped', 'errors', 'failures'))
+                and row['tests'] > 0 and 0 <= row['skipped'] <= row['tests']
+                and row['errors'] == row['failures'] == 0)
+
+    suites = app['xml']
+    require(clean(app['actual']) and all(app[k] is True for k in ('sourceStable', 'originStable', 'parentStable'))
+            and suites and all(valid(row) for row in suites)
+            and any(row['tests'] > row['skipped'] for row in suites), 'ENQUEUE_CURRENT_APP_FULL')
+    # Java 17 permits only the four previously qualified virtual-thread skips, each exactly once.
+    skips = [(row['suite'], name) for row in suites for name in row['skipCases']]
+    require(all(row['skipped'] == len(row['skipCases']) for row in suites)
+            and len(skips) == len(JDK17_APP_SKIPS) and set(skips) == JDK17_APP_SKIPS,
+            'ENQUEUE_CURRENT_APP_SKIP_DRIFT')
+    command = app['actual']['command']
+    require('clean' in command and 'install' in command and 'service/agent-service-app/pom.xml' in command
+            and not any(x.startswith('-Dtest=') for x in command), 'ENQUEUE_CURRENT_APP_NOT_FULL')
+    cases = bank['cases']
+    require(all(bank[k] is True for k in ('complete', 'sourceStable', 'dependenciesStable', 'dependencySourcesStable'))
+            and clean(actual) and set(cases) == {'503', 'leaf-cold', 'root-cold', 'lost-receipt', 'dual-owner', 'aof-cold'}
+            and all(v['status'] == 'PASS' and not v.get('cleanupErrors') for v in cases.values()),
+            'ENQUEUE_CURRENT_BANK_MATRIX')
+
+
 def validate_source_receipts(facts, observed, journal, pid, sid, task_id):
     binding=strict_json(journal['binding'])
     require(type(facts) is list and len(facts)==2,'ENQUEUE_SOURCE_FACT_COUNT')

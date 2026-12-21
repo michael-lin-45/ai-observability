@@ -399,6 +399,8 @@ export function querySqliteViaPython(dbPath, sql, timeoutMs = 30_000, opts = {})
       'try:',
       '    con=sqlite3.connect("file:"+db.replace("\\\\","/")+"?mode=ro",uri=True)',
       '    cur=con.cursor()',
+      // SELECT 1 may not access the file. Force SQLite to read the schema before accepting a probe.
+      '    cur.execute("SELECT count(*) FROM sqlite_master").fetchone()',
       "    cur.execute(sql)",
       '    cols=[d[0] for d in cur.description] if cur.description else []',
       '    rows=[list(map(lambda x: x if isinstance(x,(int,float)) or x is None else str(x),r)) for r in cur.fetchall()]',
