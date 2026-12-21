@@ -5,13 +5,12 @@
 交付归属按提交内的路径判定。数据库、Python 缓存与字节码、本地 application-local 配置变体均排除。仅保留明确命名的 application-local.example.yml 或 .yaml 模板。实际部署使用受控配置与独立演示种子。该检查不扫描或清理 Git 历史。
 
 ```powershell
-$revision = git rev-parse HEAD
-python scripts/split/delivery.py inventory all ownership.tsv --ref $revision
-python scripts/split/delivery.py export platform D:/build/platform --ref $revision
-python scripts/split/delivery.py export bank D:/build/bank --ref $revision
+python scripts/split/delivery.py export platform D:/build/platform --source $platformSource --ref $platformCommit --version $platformVersion
+python scripts/split/delivery.py export bank D:/build/bank --source $appSource --ref $appCommit --version $appVersion
 # 导出时记录各自打印的 SHA256，经受控渠道提供给联合执行器。以下变量均为外部输入。
-python scripts/split/joint.py --platform D:/build/platform --platform-source $platformSource --platform-ref $platformCommit --platform-version $platformVersion --platform-sha256 $platformDigest --bank D:/build/bank --bank-source $appSource --bank-ref $appCommit --bank-version $appVersion --bank-sha256 $appDigest --mall
-python test/observability/spl_wp8_contract.py
+python scripts/split/joint.py --platform D:/build/platform --platform-source $platformSource --platform-ref $platformCommit --platform-version $platformVersion --platform-sha256 $platformDigest --bank D:/build/bank --bank-source $appSource --bank-ref $appCommit --bank-version $appVersion --bank-sha256 $appDigest --platform-artifact $platformJar $platformJarDigest --bank-artifact $springJar $springDigest --bank-artifact $workflowJar $workflowDigest --mall
+python test/split/suite.py check --app $appSource
+python test/split/suite.py run J-delivery --app $appSource
 ```
 
 清单记录每个受控文件的 SHA-256。先在空目录导出，再验签收输入，最后才允许构建生成未跟踪输出。联合脚本从指定提交复核清单完整性及文件内容。交付目录内的清单不是外部信任根。分类规则随集成仓维护。变更归属时同步升级清单生成器。路径保留 demo 和 observability 前缀。
@@ -41,7 +40,7 @@ npm --prefix demo/mobile-bank-ui run test
 pwsh -File scripts/deploy/demo-mobile-bank/build-bank-demo-bundle.ps1 -SkipJavaBuild -JiuwenMavenRepo $repo -OtelJavaAgent $agent -OutputRoot $output
 ```
 
-未传 AccountSeedDb 时，打包脚本在输出目录重建账户和产品目录。显式输入仅允许已审核的演示种子。按[三种安装模式](../deploy/demo-mobile-bank/README.md)选择 `-Mode spring|jiuwen|dual`。含 Spring 时由部署任务提供 Java Agent，核对制品摘要。Spring 与 Workflow 的 POM 直接编译银行自己的 `demo/shared/native-turn-cohort` 和 `demo/shared/bank-products`。两者不依赖私有公共 JAR。
+未传 AccountSeedDb 时，打包脚本在输出目录重建账户和产品目录。显式输入仅允许已审核的演示种子。按[三种安装模式](../../../service-app-demo/scripts/deploy/demo-mobile-bank/README.md)选择 `-Mode spring|jiuwen|dual`。含 Spring 时由部署任务提供 Java Agent，核对制品摘要。Spring 与 Workflow 的 POM 直接编译银行自己的 `demo/shared/native-turn-cohort` 和 `demo/shared/bank-products`。两者不依赖私有公共 JAR。
 
 ## 联合契约任务
 
@@ -64,7 +63,7 @@ mvn "-Dmaven.repo.local=$repo" -f demo/mobile-bank-spring-ai/pom.xml -Pplatform-
 
 ## WP-10.2 测试导航
 
-先从集成树执行 `python test/split/suite.py check`，在 [原案索引](../../test/split/cases.tsv) 查原编号。新增长期测试须登记到 [P](../../test/split/P.json)、[A](../../test/split/A.json) 或 [J](../../test/split/J.json)。新增临时输出仅进 tmp/test。索引中的 J 商城命令须补齐上方全部来源参数。另运行 `python test/split/suite.py run J-delivery` 对照两份临时 Git 夹具验证交付规则。
+在平台仓执行 `python test/split/suite.py check --app $appSource`，在 [原案索引](../../test/split/cases.tsv) 查原编号。新增长期测试须登记到 [P](../../test/split/P.json)、[A](../../../service-app-demo/test/split/A.json) 或 [J](../../test/split/J.json)。新增临时输出仅进 tmp/test。索引中的 J 商城命令须补齐上方全部来源参数。另运行 `python test/split/suite.py run J-delivery` 对照两份临时 Git 夹具验证交付规则。
 
 导出增加 `--source <Git根> --ref <完整提交> --version <发行版本>`，默认值分别是本树、HEAD 和解析出的提交。格式 2 不接收旧格式清单。两份导出必须干净，先验后建。J 必传两个来源，当前过渡期可显式传同树。每侧的版本和清单摘要由受控发布记录给出，不能从待验目录反推。另可重复传入 `--platform-artifact 文件 SHA256` 和 `--bank-artifact 文件 SHA256` 校验冻结包，不传时只验证源码交付包。发布仍需原冻结及加载门。
 
@@ -73,6 +72,7 @@ mvn "-Dmaven.repo.local=$repo" -f demo/mobile-bank-spring-ai/pom.xml -Pplatform-
 ```powershell
 python test/split/suite.py run P-langchain
 python test/split/suite.py run P-dify
+# 以下两条命令在应用仓执行
 python test/split/suite.py run A-langchain
 python test/split/suite.py run A-dify
 ```
@@ -83,20 +83,4 @@ python test/split/suite.py run A-dify
 
 [Java 子检查](../../test/split/java.tsv)记录实际模块、选择器及缺失判据。命令在对应源码导出根执行，$settings 与 $repo 分别指向本轮配置和私有缓存。Jiuwen 反应堆的非目标上游模块可无指定测试，必须另核 workflow-bank 的 WorkflowTraceSenderJournalTest XML，至少两项且失败、错误、跳过均为零。J-spring 必须执行完整 platform-contract。RUN-008 的目录逻辑名固定，引用只映射至 demo/shared/bank-products 下的 RagPipeline.java。
 
-原仓受控回顾使用 `python test/split/suite.py run J-history`。原仓历史不是 P、A 或商城 J 的运行输入。复算清单见[审查说明](../../docs/reviews/spl-wp10-2/README.md)。
-
-### WP-10.3 原仓回顾与提取用例
-
-先查[历史处置表](../../docs/reviews/spl-wp10-3/decisions.tsv)。按文件路径或 ZIP 成员查 ID，再按 ID 查[方法](../../docs/reviews/spl-wp10-3/methods.tsv)和[批次](../../docs/reviews/spl-wp10-3/locks.tsv)。只运行现役入口，禁止直接执行证据目录和归档中的程序。H01-L2 由平台洞察维护，P-run005 由平台指标维护，J-history 由联合 CI 维护。
-
-```powershell
-python -B -X utf8 test/split/suite.py check
-python -B -X utf8 test/split/suite.py run J-history
-python -B -X utf8 test/split/history_review.py
-node test/observability/ai-insight-closure/t13v2-lib.selftest.mjs
-python -B -X utf8 test/observability/ai-insight-closure/leg_aggregator.py selftest
-```
-
-J-history 需要原仓 Git 对象、冻结数据、Python 3.11+ 和 pytest。H01-L2 使用 Node 及可执行 python，核日志碰撞、错服务和等计数错身份。P-run005 的 Maven 选择器见 [Java 索引](../../test/split/java.tsv)。完整命令、前置输入及已知失败见[验证记录](../../docs/tests/observability/WP-10.3-历史程序判据与原件复核.md)。复算当前清单必须显式传入 `--ref HEAD` 和未占用输出路径。
-
-历史 XML 审计只读原仓已跟踪的 TEST-*.xml 和压缩包内同类成员。退出 0 表示异常集合与登记一致。H41、H52 原失败和修复后完整尝试分别核对，不能跨批选取单类通过结果。
+历史回顾只在原仓 6d06481 的受控环境内执行。所需清单为 docs/reviews/spl-wp10-2 与 spl-wp10-3。产品仓不执行归档程序，不复制历史数据库。旧 Runtime 保持 WAITING_SOURCE。

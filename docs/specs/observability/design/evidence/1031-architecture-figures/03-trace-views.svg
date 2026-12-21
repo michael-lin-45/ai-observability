@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="340" viewBox="0 0 680 340" role="img" font-family="Segoe UI, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+<title>链路三视图数据来源关系图</title>
+<desc>spanTree 与 collectedSpans 是同一批 span 的两种形状，都直接来自 spans 表；结构树与瀑布由 spanTree 出，采集森林由 collectedSpans 出；运行视图的定义拓扑另由图定义归档提供。</desc>
+<defs>
+<marker id="a3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</marker>
+</defs>
+
+<rect x="34" y="30" width="612" height="180" rx="14" fill="#F3F9F6" stroke="#9FE1CB" stroke-width="0.5"/>
+<text x="50" y="48" font-size="11" fill="#0F6E56">同源区 · 同一批 span 的两种形状</text>
+
+<rect x="54" y="96" width="130" height="48" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+<text x="119" y="114" font-size="12" fill="#085041" text-anchor="middle" dominant-baseline="central">spans 表</text>
+<text x="119" y="131" font-size="11" fill="#0F6E56" text-anchor="middle" dominant-baseline="central">一次查出全部</text>
+
+<rect x="248" y="56" width="140" height="48" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+<text x="318" y="74" font-size="12" fill="#085041" text-anchor="middle" dominant-baseline="central">spanTree</text>
+<text x="318" y="91" font-size="11" fill="#0F6E56" text-anchor="middle" dominant-baseline="central">按父边建树</text>
+
+<rect x="248" y="140" width="140" height="48" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+<text x="318" y="158" font-size="12" fill="#085041" text-anchor="middle" dominant-baseline="central">collectedSpans</text>
+<text x="318" y="175" font-size="11" fill="#0F6E56" text-anchor="middle" dominant-baseline="central">扁平，剔 virt 节点</text>
+
+<rect x="456" y="44" width="160" height="44" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+<text x="536" y="60" font-size="12" fill="#085041" text-anchor="middle" dominant-baseline="central">结构树</text>
+<text x="536" y="77" font-size="11" fill="#0F6E56" text-anchor="middle" dominant-baseline="central">层级 + 父子归因</text>
+
+<rect x="456" y="100" width="160" height="44" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+<text x="536" y="116" font-size="12" fill="#085041" text-anchor="middle" dominant-baseline="central">瀑布分析</text>
+<text x="536" y="133" font-size="11" fill="#0F6E56" text-anchor="middle" dominant-baseline="central">由 spanTree 派生</text>
+
+<rect x="456" y="156" width="160" height="44" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+<text x="536" y="172" font-size="12" fill="#085041" text-anchor="middle" dominant-baseline="central">采集森林</text>
+<text x="536" y="189" font-size="11" fill="#0F6E56" text-anchor="middle" dominant-baseline="central">由 collectedSpans 出</text>
+
+<path d="M186 110 L244 84" fill="none" stroke="#0F6E56" stroke-width="1.5" marker-end="url(#a3)"/>
+<path d="M186 130 L244 158" fill="none" stroke="#0F6E56" stroke-width="1.5" marker-end="url(#a3)"/>
+<path d="M390 72 L452 66" fill="none" stroke="#0F6E56" stroke-width="1.5" marker-end="url(#a3)"/>
+<path d="M390 90 L452 122" fill="none" stroke="#0F6E56" stroke-width="1.5" marker-end="url(#a3)"/>
+<path d="M390 170 L452 178" fill="none" stroke="#0F6E56" stroke-width="1.5" marker-end="url(#a3)"/>
+
+<rect x="34" y="224" width="612" height="96" rx="14" fill="#F2F7FC" stroke="#B5D4F4" stroke-width="0.5"/>
+<text x="50" y="242" font-size="11" fill="#185FA5">异源区 · 图定义与运行证据两路对齐</text>
+
+<rect x="54" y="252" width="130" height="48" rx="8" fill="#E6F1FB" stroke="#185FA5" stroke-width="0.5"/>
+<text x="119" y="270" font-size="12" fill="#0C447C" text-anchor="middle" dominant-baseline="central">graph.definition</text>
+<text x="119" y="287" font-size="11" fill="#185FA5" text-anchor="middle" dominant-baseline="central">span 属性携带</text>
+
+<rect x="248" y="252" width="140" height="48" rx="8" fill="#E6F1FB" stroke="#185FA5" stroke-width="0.5"/>
+<text x="318" y="270" font-size="12" fill="#0C447C" text-anchor="middle" dominant-baseline="central">图定义归档</text>
+<text x="318" y="287" font-size="11" fill="#185FA5" text-anchor="middle" dominant-baseline="central">去重后按需解析</text>
+
+<rect x="456" y="252" width="160" height="48" rx="8" fill="#E6F1FB" stroke="#185FA5" stroke-width="0.5"/>
+<text x="536" y="270" font-size="12" fill="#0C447C" text-anchor="middle" dominant-baseline="central">运行视图 · 定义拓扑</text>
+<text x="536" y="287" font-size="11" fill="#185FA5" text-anchor="middle" dominant-baseline="central">未执行灰节点 + 条件边</text>
+
+<path d="M188 276 L244 276" fill="none" stroke="#185FA5" stroke-width="1.5" marker-end="url(#a3)"/>
+<path d="M392 276 L452 276" fill="none" stroke="#185FA5" stroke-width="1.5" marker-end="url(#a3)"/>
+</svg>

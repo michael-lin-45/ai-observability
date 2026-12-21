@@ -28,6 +28,7 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT" || exit 1
+[[ -f demo/mobile-bank-spring-ai/pom.xml ]] || { echo "Use a verified joint workspace. See scripts/split/README.md." >&2; exit 2; }
 SPRING_ROOT="$ROOT/demo/mobile-bank-spring-ai"
 
 # ── 集中配置（全部可用环境变量覆盖） ───────────────────────────────
@@ -46,9 +47,9 @@ PROM_PORT="${PROM_PORT:-9091}"
 PROM_EXE="$ROOT/observability/prometheus-3.14.0.windows-386/prometheus.exe"
 
 OBS_DB="${OBS_DB:-$ROOT/tmp/run-1210/db-new/observability}"
-OBS_INGEST_TOKEN="${OBS_INGEST_TOKEN:-REDACTED_WP104}"
+OBS_INGEST_TOKEN="${OBS_INGEST_TOKEN:?Missing required development credential}"
 OBS_ADMIN_USER="${OBS_BOOTSTRAP_ADMIN_USERNAME:-admin}"
-OBS_ADMIN_PASS="${OBS_BOOTSTRAP_ADMIN_PASSWORD:-REDACTED_WP104}"
+OBS_ADMIN_PASS="${OBS_BOOTSTRAP_ADMIN_PASSWORD:?Missing required development credential}"
 
 # 平台专属构建目录：绝不与根工程（手机银行）共用 —— 共用时根工程的 logback-spring.xml
 # 会被带进平台的 classes，平台启动即 ClassNotFoundException（RedactingLogFilter）。
@@ -56,7 +57,7 @@ OBS_BUILD_DIR="${OBS_BUILD_DIR:-$ROOT/tmp/dev-run/build/obs-backend}"
 # 共享 RAG 用独立构建目录：与 8080 主实例同时跑 mvn 时共用一个 target 会互相覆盖 classes。
 SPRING_AI_RAG_BUILD_DIR="${SPRING_AI_RAG_BUILD_DIR:-$ROOT/tmp/dev-run/build/spring-ai-rag}"
 # SharedProductKnowledgeController 要求 [A-Za-z0-9_-]{24,}
-SHARED_RAG_TOKEN="${SHARED_RAG_TOKEN:-REDACTED_WP104}"
+SHARED_RAG_TOKEN="${SHARED_RAG_TOKEN:?Missing required development credential}"
 SPRING_AI_BUILD_DIR="${SPRING_AI_BUILD_DIR:-$ROOT/tmp/dev-run/build/spring-ai}"
 AGENT_JAR="${AGENT_JAR:-$ROOT/observability/opentelemetry-javaagent.jar}"
 ADAPTER="$ROOT/demo/mobile-bank-jiuwen-java/adapter"
@@ -210,6 +211,7 @@ startup_otelcol() {
 }
 startup_prometheus() {
   ( cd "$ROOT" || exit 1
+[[ -f demo/mobile-bank-spring-ai/pom.xml ]] || { echo "Use a verified joint workspace. See scripts/split/README.md." >&2; exit 2; }
     nohup "$PROM_EXE" \
       --config.file "$ROOT/observability/prometheus/prometheus.yml" \
       --storage.tsdb.path "$ROOT/tmp/dev-run/prometheus-data" \

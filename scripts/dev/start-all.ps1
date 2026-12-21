@@ -44,6 +44,9 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $Root    = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+if (!(Test-Path -LiteralPath (Join-Path $Root 'demo/mobile-bank-spring-ai/pom.xml'))) {
+    throw 'Use a verified joint workspace. See scripts/split/README.md.'
+}
 $SpringRoot = Join-Path $Root 'demo/mobile-bank-spring-ai'
 $RunDir  = Join-Path $Root 'tmp\dev-run'
 $LogDir  = Join-Path $RunDir 'logs'
@@ -72,8 +75,8 @@ $PromPort      = if ($env:PROM_PORT)      { [int]$env:PROM_PORT }      else { 90
 $PromExe       = Join-Path $Root 'observability\prometheus-3.14.0.windows-386\prometheus.exe'
 
 $ObsDb      = if ($env:OBS_DB) { $env:OBS_DB } else { Join-Path $Root 'tmp\run-1210\db-new\observability' }
-$IngestTok  = if ($env:OBS_INGEST_TOKEN) { $env:OBS_INGEST_TOKEN } else { 'REDACTED_WP104' }
-$RagToken   = if ($env:SHARED_RAG_TOKEN) { $env:SHARED_RAG_TOKEN } else { 'REDACTED_WP104' }
+$IngestTok  = if ($env:OBS_INGEST_TOKEN) { $env:OBS_INGEST_TOKEN } else { throw 'Missing required development credential' }
+$RagToken   = if ($env:SHARED_RAG_TOKEN) { $env:SHARED_RAG_TOKEN } else { throw 'Missing required development credential' }
 $AgentJar   = Join-Path $Root 'observability\opentelemetry-javaagent.jar'
 $AdapterDir = Join-Path $Root 'demo/mobile-bank-jiuwen-java/adapter'
 . (Join-Path $PSScriptRoot 'workflow-bank.ps1')
@@ -308,7 +311,7 @@ foreach ($u in $targets) {
             $env:SERVER_PORT = "$ObsPort"; $env:MANAGEMENT_SERVER_PORT = "$ObsMgmtPort"
             # 与 bash 版同口径：允许 OBS_BOOTSTRAP_ADMIN_USERNAME/PASSWORD 环境变量覆盖默认管理员
             $env:OBS_BOOTSTRAP_ADMIN_USERNAME = if ($env:OBS_BOOTSTRAP_ADMIN_USERNAME) { $env:OBS_BOOTSTRAP_ADMIN_USERNAME } else { 'admin' }
-            $env:OBS_BOOTSTRAP_ADMIN_PASSWORD = if ($env:OBS_BOOTSTRAP_ADMIN_PASSWORD) { $env:OBS_BOOTSTRAP_ADMIN_PASSWORD } else { 'REDACTED_WP104' }
+            $env:OBS_BOOTSTRAP_ADMIN_PASSWORD = if ($env:OBS_BOOTSTRAP_ADMIN_PASSWORD) { $env:OBS_BOOTSTRAP_ADMIN_PASSWORD } else { throw 'Missing required development credential' }
             # ★ JDBC URL 里必须用正斜杠：反斜杠会被 H2 当转义/路径分隔解析成另一个文件，
             #   表现为 JdbcSQLInvalidAuthorizationSpecException: Wrong user name or password
             #   （其实连的不是那个库）。bash 版传正斜杠所以一直正常。
