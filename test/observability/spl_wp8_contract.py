@@ -6,6 +6,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts/split'))
@@ -27,6 +28,17 @@ class ContractTest(unittest.TestCase):
 
     def test_published_pin(self):
         self.assertEqual(validate(ROOT, 'platform'), self.pin)
+
+    def test_joint_checks_require_explicit_selection(self):
+        pom = ET.parse(ROOT / 'demo/mobile-bank-spring-ai/pom.xml')
+        profiles = {p.findtext('{*}id'): p for p in pom.findall('.//{*}profile')}
+        excludes = '{*}properties/{*}surefire.excludedGroups'
+        self.assertEqual(set(pom.findtext(excludes).split(',')), {'external', 'platform-contract'})
+        self.assertEqual(profiles['external-tests'].findtext(excludes), 'platform-contract')
+        joint = profiles['platform-contract']
+        self.assertEqual(joint.findtext(excludes), 'external')
+        self.assertEqual(joint.findtext('.//{*}groups'), 'platform-contract')
+        self.assertEqual(joint.findtext('.//{*}failIfNoTests'), 'true')
 
     def test_missing_catalog(self):
         (self.base / CAT).unlink()
