@@ -14,6 +14,7 @@ import io
 import json
 import os
 import socket
+import secrets
 import statistics
 import subprocess
 import time
@@ -26,7 +27,12 @@ COPY = ROOT + '/tmp/test/h127/coldcopy/observability'
 JAR = ROOT + '/tmp/test/releases/rel-20261028-170206-t13v2/observability-backend-0.1.0-SNAPSHOT.jar'
 RUNDIR = ROOT + '/tmp/test/h127/perf03-window'
 BASE = 'http://127.0.0.1:19090'
-OPS = base64.b64encode(b'h127-ops:Ops#H127-2026').decode()
+admin_login = os.environ.get('OBS_E2E_ADMIN_PASSWORD', '')
+if not admin_login.strip():
+    raise SystemExit('OBS_E2E_ADMIN_PASSWORD is required for the isolated database copy')
+ops_user = 'h127-ops'
+ops_key = 'K7!p' + secrets.token_hex(18)
+OPS = base64.b64encode(f'{ops_user}:{ops_key}'.encode()).decode()
 op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 os.makedirs(RUNDIR, exist_ok=True)
 out = {'generatedAt': time.strftime('%Y-%m-%dT%H:%M:%S'),
@@ -35,7 +41,7 @@ out = {'generatedAt': time.strftime('%Y-%m-%dT%H:%M:%S'),
 
 env = {**os.environ,
        'OBS_INGEST_TOKEN': open(ROOT + '/observability/backend/data/obs-ingest-token.txt').read().strip(),
-       'OBS_ACTUATOR_USERNAME': 'h127-ops', 'OBS_ACTUATOR_PASSWORD': 'Ops#H127-2026',
+       'OBS_ACTUATOR_USERNAME': ops_user, 'OBS_ACTUATOR_PASSWORD': ops_key,
        'MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE': 'health,info,metrics,shutdown',
        'MANAGEMENT_ENDPOINT_SHUTDOWN_ENABLED': 'true',
        'NO_PROXY': '127.0.0.1,localhost'}
@@ -113,7 +119,7 @@ if ready_at:
     # 登录（副本库账号，与 perf_window_driver 同一凭据）
     sess_req('/api/v1/auth/csrf')
     login_sec, login_code = sess_req('/api/v1/auth/login',
-                                     form={'username': 'admin', 'password': 'Wk#2027h127-u4abZz'})
+                                     form={'username': 'admin', 'password': admin_login})
     out['login'] = {'seconds': login_sec, 'code': login_code}
     print('login:', login_code)
     if login_code == 200:

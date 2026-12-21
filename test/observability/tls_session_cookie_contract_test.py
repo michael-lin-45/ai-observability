@@ -14,6 +14,7 @@
 * 观测后端已在 `127.0.0.1:9090` 上以 `OBS_SESSION_COOKIE_SECURE=true` 运行，
   且 `OBS_TRUSTED_PROXIES` 含 `127.0.0.1`；
 * `OBS_PROBE_ADMIN_USER` / `OBS_PROBE_ADMIN_PASSWORD` 是该实例的 bootstrap 管理员；
+* `OBS_PROBE_NEW_PASSWORD` 由探针所有者提供，改密后用于重登；
 * `OBS_PROBE_ALLOW_PASSWORD_CHANGE=1`：本套件**会改掉这个管理员的口令**（强制改密就是被测
   行为本身），因此只允许对隔离探针实例运行，绝不允许对共享/生产实例运行。
 
@@ -44,7 +45,7 @@ TLS_CERT = os.environ.get('OBS_TLS_CERT', '').strip()
 TLS_KEY = os.environ.get('OBS_TLS_KEY', '').strip()
 ADMIN_USER = os.environ.get('OBS_PROBE_ADMIN_USER', '').strip()
 ADMIN_PASSWORD = os.environ.get('OBS_PROBE_ADMIN_PASSWORD', '')
-NEW_PASSWORD = os.environ.get('OBS_PROBE_NEW_PASSWORD', 'Rotated-Probe-Pw-2026!x')
+NEW_PASSWORD = os.environ.get('OBS_PROBE_NEW_PASSWORD', '')
 BACKEND_PORT = 9090
 
 # 由 HTTP 请求产生的审计事件：这些必须带 request_id 与 client_ip。
@@ -80,6 +81,8 @@ def _missing_prerequisites() -> str:
         return '需要 OBS_PROBE_ADMIN_USER / OBS_PROBE_ADMIN_PASSWORD'
     if os.environ.get('OBS_PROBE_ALLOW_PASSWORD_CHANGE') != '1':
         return '本套件会轮换探针管理员口令；确认是隔离实例后设 OBS_PROBE_ALLOW_PASSWORD_CHANGE=1'
+    if not NEW_PASSWORD.strip() or NEW_PASSWORD == ADMIN_PASSWORD:
+        return '需要与初始口令不同的 OBS_PROBE_NEW_PASSWORD，未执行探针改密'
     return ''
 
 

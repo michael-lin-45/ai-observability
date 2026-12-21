@@ -33,6 +33,7 @@ function envCred(name) {
 const ADMIN = { user: process.env.R3_ADMIN_USER || 'r3-admin', pass: envCred('R3_ADMIN_PASSWORD') };
 const UAB = { user: process.env.R3_UAB_USER || 'r3-uab', pass: envCred('R3_UAB_PASSWORD') };
 const UA = { user: process.env.R3_UA_USER || 'r3-ua', pass: envCred('R3_UA_PASSWORD') };
+const freshTemporaryPassword = () => 'R3!u' + crypto.randomBytes(18).toString('hex');
 const SYS_A = 'mbank-demo';
 const SYS_B = 'credit-mall-lc';
 const TABS = ['diagnosis', 'accuracy', 'perf', 'token', 'external', 'funnel', 'satisfaction'];
@@ -271,15 +272,16 @@ try {
   // 要求新旧不同 ⇒ 唯一确定性归一路径：reset 到 TEMPPW → 登录 → 真实墙表单改回原密码。
   // （改密即全会话失效 + 清 mustChangePassword ⇒ 归一后 UA=原密码+无墙，S3/S6 可预期。）
   {
+    const preflightTemp = freshTemporaryPassword();
     const uaPre = await findUserId(UA.user);
     const rp0 = await adminApi('POST', `/api/v1/security/users/${uaPre.id}/reset-password`,
-                               { temporaryPassword: 'R3acc#rotated2026q6', version: uaPre.version });
+                               { temporaryPassword: preflightTemp, version: uaPre.version });
     let wallOk = false;
     if (rp0.status === 200) {
-      const lPre = await login(page, UA.user, 'R3acc#rotated2026q6');
+      const lPre = await login(page, UA.user, preflightTemp);
       wallOk = lPre && page.url().includes('/change-password');
       if (wallOk) {
-        const st = await passChangeWall('R3acc#rotated2026q6', UA.pass);
+        const st = await passChangeWall(preflightTemp, UA.pass);
         wallOk = st === 200;
       }
     }
@@ -644,9 +646,8 @@ try {
   rec('S6-02 退出后原 jar me ⇒ 401', meOld.status() === 401 ? 'PASS' : 'FAIL', `http=${meOld.status()}`);
   await ctxJar.close();
 
-  const NEWPW = 'R3acc#rotated2026q4';
-  const NEWPW2 = 'R3acc#rotated2026q5';
-  const TEMPPW = 'R3acc#rotated2026q6';
+  const previous = process.env.R3_UA_PREVIOUS_PASSWORD;
+  const TEMPPW = freshTemporaryPassword();
   // S6-2：确定性状态机——无论上轮夹具停在什么密码/标志状态，都先归一到「已知密码+无强制改密」，
   //       再 admin reset（重新拉起墙）→ 原 jar 401 → 临时密码登录过墙改回原密码（清标志+全会话失效）→
   //       原密码重登进洞察 → 允许 A 拒 B、无旧 B 状态。
@@ -655,14 +656,14 @@ try {
   let curPw = null;
   let lUA6 = await login(page, UA.user, UA.pass);
   if (lUA6) { curPw = UA.pass; }
-  else {
-    lUA6 = await login(page, UA.user, NEWPW);           // 上轮遗留：密码已是 NEWPW
-    if (lUA6) curPw = NEWPW;
+  else if (previous) {
+    lUA6 = await login(page, UA.user, previous);  // 仅在已提供上轮口令时尝试恢复
+    if (lUA6) curPw = previous;
   }
   rec('S6-03 U-A 登录（含上轮遗留自适应）', lUA6 ? 'PASS' : 'FAIL', `curPw=${curPw ? '已知' : '未知'} url=${page.url()}`);
   if (lUA6 && page.url().includes('/change-password')) {
     // 落强制改密墙：改到「与当前不同」的已知密码以清 mustChangePassword
-    const target = curPw === NEWPW ? NEWPW2 : NEWPW;
+    const target = freshTemporaryPassword();
     const st = await passChangeWall(curPw, target);
     const lPre = await login(page, UA.user, target);
     curPw = lPre ? target : curPw;

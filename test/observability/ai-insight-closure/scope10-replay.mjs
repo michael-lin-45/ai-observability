@@ -2,6 +2,7 @@
 // 隔离 backend（全新 H2，schema.sql 自带 credit-mall-lc 登记）+ prepare-scope.mjs 完整夹具
 // （五账号 r3-ua/uab/u0/un/opa，管理 API 创建+授权，真实改密链）+ 逐腿断言。
 // 腿语义与 final6 note 一一对应；判定 = 真实 HTTP 响应，写 replay-summary.json。
+import { randomBytes } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -27,9 +28,10 @@ for (const p of [19090, 19092]) {
 const token = fs.readFileSync(path.join(REL, 'obs-ingest-token.txt'), 'utf8').trim();
 const h2Url = `jdbc:h2:file:${runDir}/obs-backend;MODE=MySQL;DATABASE_TO_LOWER=TRUE`;
 const ADMIN_U = 'scope10-bootstrap';
-const ADMIN_P0 = 'Scope10-bootstrap-2026';
-const ADMIN_P1 = 'Scope10-rotated-2026q4';
-const ACC_PWD = 'Scope10-acc-2026#k';
+const freshPassword = () => 'W9!s' + randomBytes(18).toString('hex');
+const ADMIN_P0 = freshPassword();
+const ADMIN_P1 = freshPassword();
+const ACC_PWD = freshPassword();
 
 // ---------- 1) 隔离 backend ----------
 const fd = fs.openSync(path.join(runDir, 'logs', 'backend.log'), 'a');
@@ -42,7 +44,7 @@ const backend = spawn(JAVA, ['-Dfile.encoding=UTF-8', '-jar', `${REL}/observabil
 ], { cwd: `${ROOT}/observability/backend`, stdio: ['ignore', fd, fd],
      env: { ...process.env, OBS_INGEST_TOKEN: token,
             OBS_BOOTSTRAP_ADMIN_USERNAME: ADMIN_U, OBS_BOOTSTRAP_ADMIN_PASSWORD: ADMIN_P0,
-            OBS_ACTUATOR_USERNAME: 'lifecycle-ops', OBS_ACTUATOR_PASSWORD: 'REDACTED_WP104',
+            OBS_ACTUATOR_USERNAME: 'lifecycle-ops', OBS_ACTUATOR_PASSWORD: freshPassword(),
             NO_PROXY: '127.0.0.1,localhost' } });
 fs.closeSync(fd);
 

@@ -1453,7 +1453,14 @@ databases 16
       OBS_INGEST_TOKEN = $token; OBS_METRIC_QUERY_SOURCE = 'sql'
       # 空库启动必须给 bootstrap 管理员种子；本轮只建库、不登录，凭据仅用于种子。
       OBS_BOOTSTRAP_ADMIN_USERNAME = $(if ($env:OBS_BOOTSTRAP_ADMIN_USERNAME) { $env:OBS_BOOTSTRAP_ADMIN_USERNAME } else { 'p05-window-admin' })
-      OBS_BOOTSTRAP_ADMIN_PASSWORD = $(if ($env:OBS_BOOTSTRAP_ADMIN_PASSWORD) { $env:OBS_BOOTSTRAP_ADMIN_PASSWORD } else { 'P05-window-2026' })
+      OBS_BOOTSTRAP_ADMIN_PASSWORD = $(if ($env:OBS_BOOTSTRAP_ADMIN_PASSWORD) { $env:OBS_BOOTSTRAP_ADMIN_PASSWORD } else {
+        $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+        try {
+          $seedBytes = [byte[]]::new(20)
+          $rng.GetBytes($seedBytes)
+          'P5!a' + [BitConverter]::ToString($seedBytes).Replace('-', '')
+        } finally { $rng.Dispose() }
+      })
     }
     $backendArgs = @(
       '-jar', $build.backend.jar,

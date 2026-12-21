@@ -256,16 +256,19 @@ def login(base, repo_root, username, password):
     if user.get("mustChangePassword"):
         # 平台 MustChangePasswordFilter 对全部 /api/v1/ 读口返回 403；
         # 改密是唯一放行路径，改密后会话失效，必须用新口令重登。
-        new_password = "Zx7!Kq2#Lm9@Rt"
+        replacement = os.environ.get("OBS_P05_NEW_PASSWORD", "")
+        if not replacement.strip() or replacement == password:
+            return opener, jar, {"status": "NOT_RUN", "reasonCode": "no_platform_auth",
+                                 "reason": "首次登录需要通过 OBS_P05_NEW_PASSWORD 指定不同的新口令，未执行改密"}
         status, raw = call(opener, jar, "POST", base + "/api/v1/auth/change-password",
-                           {"oldPassword": password, "newPassword": new_password})
+                           {"oldPassword": password, "newPassword": replacement})
         code, message, _, _ = api_payload(raw)
         if status != 200 or code != 0:
             return opener, jar, {"status": "NOT_RUN", "reasonCode": "no_platform_auth",
                                  "reason": f"mustChangePassword=true 且自动改密失败 HTTP {status} code={code}"}
         changed = True
         opener, jar = build_opener()
-        status, raw, user = do_login(opener, jar, base, username, new_password)
+        status, raw, user = do_login(opener, jar, base, username, replacement)
         if user is None:
             return opener, jar, {"status": "NOT_RUN", "reasonCode": "no_platform_auth",
                                  "reason": f"改密后重登失败 HTTP {status}（{username}）"}
@@ -905,7 +908,8 @@ def main():
     parser.add_argument("--platform-url", default="http://127.0.0.1:19080")
     parser.add_argument("--system-key", default="mobile-bank-jiuwen-java")
     parser.add_argument("--username", default=os.environ.get("OBS_BOOTSTRAP_ADMIN_USERNAME", "jiuwen-admin"))
-    parser.add_argument("--password", default=os.environ.get("OBS_BOOTSTRAP_ADMIN_PASSWORD", ""))
+    parser.add_argument("--password", default=os.environ.get("OBS_BOOTSTRAP_ADMIN_PASSWORD", ""),
+                        help="首次登录如需改密，另通过环境变量 OBS_P05_NEW_PASSWORD 提供新口令")
     parser.add_argument("--offline", action="store_true",
                         help="不连平台；用场景原件 platformQuery 落 NOT_RUN")
     parser.add_argument("--platform-rounds", default="",
