@@ -14,8 +14,8 @@ Set-StrictMode -Version Latest
 
 $scriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoRoot = Split-Path -Parent $scriptRoot
-$expectedMetricCount = 96
-$expectedFormulaCount = 2969
+$expectedMetricCount = 99
+$expectedFormulaCount = 3036
 $expectedOriginalWorkbookSha256 = 'd945c940cde40bdf136c8f8cb3b3199f3ef7a95bfddbE02736a21612c624e969'.ToLowerInvariant()
 
 function Resolve-VerificationPath {
@@ -136,10 +136,9 @@ function Test-WorkbookFormulaContract {
 }
 
 $CatalogPath = Resolve-VerificationPath $CatalogPath 'observability\backend\src\main\resources\observability\metric-catalog-v1.yaml'
-$specRoot = Join-Path $repoRoot 'docs\specs'
+$specRoot = Join-Path $repoRoot 'tools\observability'
 if ([string]::IsNullOrWhiteSpace($CorrectedWorkbookPath)) {
-    # The repository keeps several historical V10 workbooks and backups. Resolve the
-    # explicitly governed formula-repair workbook instead of guessing from a glob.
+    # Use the workbook governed by the platform contract, never a docs working copy.
     $authoritativeRelative = 'AI_Agent可观测指标体系_整合_0830V10_整改版_0910全链路口径同步_公式修复.xlsx'
     $authoritativePath = Join-Path $specRoot $authoritativeRelative
     Assert-Contract (Test-Path -LiteralPath $authoritativePath -PathType Leaf) `
@@ -149,9 +148,8 @@ if ([string]::IsNullOrWhiteSpace($CorrectedWorkbookPath)) {
     $CorrectedWorkbookPath = Resolve-VerificationPath $CorrectedWorkbookPath ''
 }
 if ([string]::IsNullOrWhiteSpace($OriginalWorkbookPath)) {
-    # The immutable pre-remediation baseline is intentionally kept under specs/backup.
-    # Resolve it explicitly so newer top-level working copies do not make verification ambiguous.
-    $originalRelative = 'backup\AI_Agent可观测指标体系_整合_0830V10.xlsx'
+    # Original Git blob 1bc1e7a from cc752c7, before the V10 corrections.
+    $originalRelative = 'baseline\AI_Agent可观测指标体系_整合_0830V10.xlsx'
     $originalPath = Join-Path $specRoot $originalRelative
     Assert-Contract (Test-Path -LiteralPath $originalPath -PathType Leaf) `
         "Original V10 workbook baseline is missing: $originalPath"
@@ -203,6 +201,14 @@ try {
     } else {
         (Get-Command java.exe).Source
     }
+    Assert-Contract ([IO.Path]::IsPathFullyQualified([string]$env:BANK_SOURCE_ROOT) -and
+        (Test-Path -LiteralPath (Join-Path $env:BANK_SOURCE_ROOT 'demo/mobile-bank-spring-ai/pom.xml') -PathType Leaf)) `
+        'Set BANK_SOURCE_ROOT to the absolute service-app-demo root for joint catalog regeneration.'
+    $expectedUi = Join-Path $env:BANK_SOURCE_ROOT 'demo/mobile-bank-ui'
+    if ($env:BANK_UI_REPO) {
+        Assert-Contract ([IO.Path]::GetFullPath($env:BANK_UI_REPO).TrimEnd('\', '/') -ceq
+            [IO.Path]::GetFullPath($expectedUi)) 'BANK_UI_REPO must point to demo/mobile-bank-ui in the selected bank source.'
+    }
     Invoke-CheckedCommand $java @(
         '-Dfile.encoding=UTF-8',
         'tools/observability/MetricCatalogGenerator.java',
@@ -221,7 +227,15 @@ try {
 if (-not $SkipBuild) {
     $maven = (Get-Command mvn.cmd).Source
     $npm = (Get-Command npm.cmd).Source
-    Invoke-CheckedCommand $maven @('test') $repoRoot 'run root Maven tests'
+    $savedContractRoot = $env:OBS_CONTRACT_ROOT
+    try {
+        $env:OBS_CONTRACT_ROOT = $repoRoot
+        $springRoot = Join-Path $env:BANK_SOURCE_ROOT 'demo/mobile-bank-spring-ai'
+        Invoke-CheckedCommand $maven @('test') $springRoot 'run Spring bank tests'
+        Invoke-CheckedCommand $maven @('-Pplatform-contract', 'test') $springRoot 'run joint contract tests'
+    } finally {
+        $env:OBS_CONTRACT_ROOT = $savedContractRoot
+    }
     Invoke-CheckedCommand $maven @('test') (Join-Path $repoRoot 'observability\backend') `
         'run observability backend Maven tests'
     Invoke-CheckedCommand $npm @('test') (Join-Path $repoRoot 'observability\frontend') `

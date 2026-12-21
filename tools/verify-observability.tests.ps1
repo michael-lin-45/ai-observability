@@ -13,23 +13,22 @@ if (-not (Test-Path -LiteralPath $scriptPath -PathType Leaf)) {
 $temporaryCatalog = Join-Path ([System.IO.Path]::GetTempPath()) (
     'metric-catalog-invalid-{0}.yaml' -f [guid]::NewGuid().ToString('N'))
 try {
-    $invalid = (Get-Content -LiteralPath $catalogPath -Raw).Replace(
-        'metric_count: 95', 'metric_count: 94')
-    Set-Content -LiteralPath $temporaryCatalog -Value $invalid -Encoding UTF8
-
-    $failedAsExpected = $false
-    try {
-        & $scriptPath `
-            -SkipBuild `
-            -SkipPrometheus `
-            -SkipApi `
-            -CatalogPath $temporaryCatalog
-    } catch {
-        $failedAsExpected = $true
-    }
-
-    if (-not $failedAsExpected) {
-        throw 'Verification accepted a catalog with metric_count drift.'
+    $catalog = [IO.File]::ReadAllText($catalogPath)
+    $invalid = [regex]::Replace($catalog, '(?m)^metric_count: 99(?=\r?$)', 'metric_count: 98')
+    if ($invalid -ceq $catalog) { throw 'The metric_count mutation did not change the catalog.' }
+    [IO.File]::WriteAllText($temporaryCatalog, $invalid)
+    foreach ($case in @(
+        @{ Args = @{ CatalogPath = $temporaryCatalog }; Error = 'Catalog metric_count must be 99.' }
+        @{ Args = @{ OriginalWorkbookPath = $catalogPath }; Error = 'Original V10 workbook hash changed' }
+        @{ Args = @{ CorrectedWorkbookPath = $catalogPath }; Error = 'Catalog source_sha256 does not match' }
+    )) {
+        $inputs = $case.Args
+        try {
+            & $scriptPath -SkipBuild -SkipPrometheus -SkipApi @inputs
+            throw 'Verification accepted a modified input.'
+        } catch {
+            if (-not $_.Exception.Message.StartsWith($case.Error)) { throw }
+        }
     }
 } finally {
     Remove-Item -LiteralPath $temporaryCatalog -Force -ErrorAction SilentlyContinue
@@ -43,11 +42,21 @@ $startScriptText = Get-Content -LiteralPath $startScript -Raw
 if ($startScriptText -notmatch 'otel\.exporter\.otlp\.protocol=http/protobuf') {
     throw 'start-observability-stack.ps1 must pin OTLP protocol to http/protobuf for the Java agent.'
 }
-if ($startScriptText -notmatch 'otel\.exporter\.otlp\.endpoint=http://127\.0\.0\.1:4318') {
-    throw 'start-observability-stack.ps1 must export OTLP to collector HTTP 4318, not gRPC 4317.'
+if (-not $startScriptText.Contains('-Dotel.exporter.otlp.endpoint=http://127.0.0.1:$($stackPorts.Http) ')) {
+    throw 'The OTLP HTTP exporter must use the configured collector HTTP port.'
 }
-if ($startScriptText -match 'otel\.exporter\.otlp\.endpoint=http://127\.0\.0\.1:4317') {
-    throw 'start-observability-stack.ps1 still points the Java agent HTTP/protobuf exporter at gRPC port 4317.'
+. (Join-Path $repoRoot 'observability\scripts\StackPorts.ps1')
+$priorOffset = $env:OBS_STACK_PORT_OFFSET
+try {
+    foreach ($offset in @(0, 125)) {
+        $env:OBS_STACK_PORT_OFFSET = [string]$offset
+        $ports = Get-StackPorts
+        if ($ports.Http -ne (4318 + $offset) -or $ports.Grpc -ne (4317 + $offset)) {
+            throw 'Unexpected OTLP HTTP or gRPC port mapping.'
+        }
+    }
+} finally {
+    $env:OBS_STACK_PORT_OFFSET = $priorOffset
 }
 # Start-Process 会按空格拆 ArgumentList；内嵌引号还会截断 -D 值。
 # `--spring.profiles.active=dev` 一旦漏成 Maven CLI token，mvnw 会直接秒退。

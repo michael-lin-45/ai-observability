@@ -59,6 +59,18 @@ mvn "-Dmaven.repo.local=$repo" -f demo/mobile-bank-spring-ai/pom.xml -Pplatform-
 | 联合规则和配置 | PrometheusGovernedMetricRuleContractTest、ObservabilityStackScriptContractTest、MetricCatalogContractTest 的外部规则和工作簿方法、ObservabilityConfigurationTest 的采集器方法 |
 | 平台 | 平台原有后端及前端测试、工作簿摘要、契约发布文件和版本一致性 |
 
+### Windows 联合工作簿验证
+
+在平台根目录用 PowerShell 7 和 JDK 17 执行。把示例路径换成这次配对的应用仓绝对路径。命令只验证工作簿、目录重建与启动脚本契约，无需启动服务。平台独立检查仍使用上文的 contract.py，不需要银行仓。
+
+~~~powershell
+$env:BANK_SOURCE_ROOT = (Resolve-Path 'D:/build/bank').Path
+$env:BANK_UI_REPO = Join-Path $env:BANK_SOURCE_ROOT 'demo/mobile-bank-ui'
+pwsh -File tools/verify-observability.tests.ps1
+~~~
+
+生成器读取 tools/observability 下的公式修复版及证据表，核对 99 个指标、3036 个公式和重新生成的 YAML。baseline 目录只保存校验原始摘要用的 V10，来自原仓 cc752c7 的 docs/specs，Git 对象为 1bc1e7a06f6577bbc3eabe90f079995a75e2b317。两份工作簿不可互换。启用 verify-observability.ps1 的完整构建时，先按上文准备 Spring 依赖、数据与缓存，并另行准备 Prometheus 工具和受控 API 环境。
+
 联合任务缺失平台根、工作簿或源码证据即失败。单端测试不探查上级工作树。部署和回退必须按各自制品清单核对真实加载的 JAR、静态文件、规则、身份权限及事件回读。
 
 ## WP-10.2 测试导航
