@@ -84,3 +84,16 @@ python test/split/suite.py run A-dify
 [Java 子检查](../../test/split/java.tsv)记录实际模块、选择器及缺失判据。命令在对应源码导出根执行，$settings 与 $repo 分别指向本轮配置和私有缓存。Jiuwen 反应堆的非目标上游模块可无指定测试，必须另核 workflow-bank 的 WorkflowTraceSenderJournalTest XML，至少两项且失败、错误、跳过均为零。J-spring 必须执行完整 platform-contract。RUN-008 的目录逻辑名固定，引用只映射至 demo/shared/bank-products 下的 RagPipeline.java。
 
 原仓受控回顾使用 `python test/split/suite.py run J-history`。原仓历史不是 P、A 或商城 J 的运行输入。复算清单见[审查说明](../../docs/reviews/spl-wp10-2/README.md)。
+
+### WP-10.3 原仓回顾与提取用例
+
+先查[历史处置表](../../docs/reviews/spl-wp10-3/decisions.tsv)。按文件路径或 ZIP 成员查 ID，再按 ID 查[方法](../../docs/reviews/spl-wp10-3/methods.tsv)和[批次](../../docs/reviews/spl-wp10-3/locks.tsv)。只运行现役入口，禁止直接执行证据目录和归档中的程序。H01-L2 由平台洞察维护，P-run005 由平台指标维护，J-history 由联合 CI 维护。
+
+```powershell
+python -B -X utf8 test/split/suite.py check
+python -B -X utf8 test/split/suite.py run J-history
+node test/observability/ai-insight-closure/t13v2-lib.selftest.mjs
+python -B -X utf8 test/observability/ai-insight-closure/leg_aggregator.py selftest
+```
+
+J-history 需要原仓 Git 对象、冻结数据、Python 3.11+ 和 pytest。H01-L2 使用 Node 及可执行 python，核日志碰撞、错服务和等计数错身份。P-run005 的 Maven 选择器见 [Java 索引](../../test/split/java.tsv)。完整命令、前置输入及已知失败见[验证记录](../../docs/tests/observability/WP-10.3-历史程序判据与原件复核.md)。复算当前清单必须显式传入 `--ref HEAD` 和未占用输出路径。

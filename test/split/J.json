@@ -104,7 +104,7 @@
     "owner": "ai-observability",
     "spec": "docs/specs/observability/design/86-可观测平台与业务Demo解耦拆分总体方案与详细设计-1217.md",
     "replaces": "D69 validate-matrix.py 三负控，P05 verify-lf-equality.py 比对逻辑；未替代整案。WP-10.3 H11/H22/H24/H58/H60/H62 仅复判冻结数据。逐条适用边界见 decisions.tsv",
-    "evidence": "docs/tests/observability/WP-10.2-边界回归与交接-1221.md",
+    "evidence": "docs/tests/observability/WP-10.3-历史程序判据与原件复核.md",
     "maintainer": "平台联合 CI",
     "command": "python test/split/suite.py run J-history"
   }
