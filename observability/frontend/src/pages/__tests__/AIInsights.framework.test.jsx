@@ -429,6 +429,19 @@ describe('AI Insights framework-agnostic behavior', () => {
     expect(cell('ratio', 4)).toHaveTextContent(/^0%$/);
   });
 
+  test('单样本显示实测值，明确区分 Trace 样本与无数据', () => {
+    render(<InsightRagPanel observations={[
+      { metricId: 'RUN-007', system: 'bank', scope: { rerank_model: 'xop3qwen8breranker' },
+        count: 1, value: 149, p95: 250 },
+      { metricId: 'RUN-006', system: 'bank', count: 0, value: 0 },
+    ]} calls={[{kind: 'RAG', name: 'RAG:retrieve', system: 'other', latencyP95: 12, latencySamples: 2}]} />);
+    const cells = within(screen.getByRole('row', { name: /bank/ })).getAllByRole('cell');
+    expect(cells[1]).toHaveTextContent('—');
+    expect(cells[2]).toHaveTextContent('149 ms单次实测xop3qwen8breranker');
+    expect(cells[2]).not.toHaveTextContent('P95');
+    expect(screen.getByText('Trace 样本 2')).toBeInTheDocument();
+  });
+
   test('RAG 链路按系统横向汇总为一行以兼容多系统/多 Agent 场景', () => {
     const at = '2026-12-14T15:05:00Z';
     render(<InsightRagPanel observations={[

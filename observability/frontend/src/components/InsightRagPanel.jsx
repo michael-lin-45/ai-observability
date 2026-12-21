@@ -30,14 +30,25 @@ export function ragScopeLabel(scope) {
 
 function cellMetricValue(entry, ratio) {
   if (!entry) return '—';
-  const percentile = !ratio && ['p95', 'p50', 'p99'].find(key => Number.isFinite(entry[key]));
+  const count = entry.traceSamples ?? entry.count;
+  const knownCount = Number.isFinite(count) && count >= 0;
+  if (knownCount && count === 0) return '—';
+  // A single measured value is more informative than an interpolated histogram percentile.
+  const single = !ratio && count === 1 && Number.isFinite(entry.value);
+  const percentile = !single && !ratio && ['p95', 'p50', 'p99'].find(key => Number.isFinite(entry[key]));
   const value = percentile ? entry[percentile] : entry.value;
-  if (value == null) return '—';
+  if (!Number.isFinite(value)) return '—';
   const scope = ragScopeLabel(entry.scope);
   return (
     <span className="ix-table-value" title={scope || undefined}>
       {formatMetricValue(value, undefined, ratio ? '%' : ' ms')}
       {percentile && <small>{percentile.toUpperCase()}</small>}
+      {!ratio && knownCount && <small>
+        {entry.traceSamples != null ? phrase('Trace 样本 {0}', [count])
+          : single ? phrase('单次实测') : phrase('样本数 {0}', [count])}
+      </small>}
+      {entry.metricId === 'RUN-007' && entry.scope?.rerank_model &&
+        <small>{entry.scope.rerank_model}</small>}
     </span>
   );
 }
