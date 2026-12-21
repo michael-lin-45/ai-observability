@@ -23,6 +23,8 @@ from bank_obs_lc.topology import TopologyModeBlocked, TopologyReporter
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
+    # Resolve forward annotations against this exact verified asset in the isolated process.
+    sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
 
