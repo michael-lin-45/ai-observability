@@ -26,7 +26,8 @@ def matches(path, entries):
 
 
 def owner(path):
-    if PRIVATE.search(path):
+    if PRIVATE.search(path) or re.search(
+            r'(^|/)(application-local\.ya?ml|[^/]+\.(db|sqlite3?)[.-].+)$', path, re.I):
         return 'excluded'
     if path.startswith(ARCHIVE) and not path.startswith(ARCHIVE[1] + 'wp7/'):
         return 'archive'
