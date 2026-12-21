@@ -79,10 +79,12 @@
       "J:test/split/history.py",
       "J:test/observability/p05_timeline.py",
       "J:docs/tests/observability/evidence/jiuwen-m1-d69-1108/four-scenes-four-signals.json",
-      "J:docs/tests/observability/evidence/jiuwen-m1-d64-1108/summary.json"
+      "J:docs/tests/observability/evidence/jiuwen-m1-d64-1108/summary.json",
+      "J:docs\\tests\\observability\\evidence\\jiuwen-m1-d69-1108\\matrix-input-manifest.json",
+      "J:docs/tests/observability/evidence/jiuwen-m1-current-matrix-1107/four-scenes-four-signals.json"
     ],
-    "positive": "按摘要和关联键复核四场景，换行差异可归一",
-    "negative": "拒绝虚升 PASS、外来轮次、拼接部署和非换行字节差异",
+    "positive": "冻结清单及全部 72 项摘要、四场景关联与 P05 换行对照",
+    "negative": "拒绝虚升 PASS、外来轮次、拼接部署和非换行字节差异、缺件、原件篡改和伪清单",
     "owner": "ai-observability",
     "spec": "docs/specs/observability/design/86-可观测平台与业务Demo解耦拆分总体方案与详细设计-1217.md",
     "replaces": "D69 validate-matrix.py 三负控，P05 verify-lf-equality.py 比对逻辑；未替代整案",
