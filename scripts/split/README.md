@@ -92,8 +92,11 @@ python test/split/suite.py run A-dify
 ```powershell
 python -B -X utf8 test/split/suite.py check
 python -B -X utf8 test/split/suite.py run J-history
+python -B -X utf8 test/split/history_review.py
 node test/observability/ai-insight-closure/t13v2-lib.selftest.mjs
 python -B -X utf8 test/observability/ai-insight-closure/leg_aggregator.py selftest
 ```
 
 J-history 需要原仓 Git 对象、冻结数据、Python 3.11+ 和 pytest。H01-L2 使用 Node 及可执行 python，核日志碰撞、错服务和等计数错身份。P-run005 的 Maven 选择器见 [Java 索引](../../test/split/java.tsv)。完整命令、前置输入及已知失败见[验证记录](../../docs/tests/observability/WP-10.3-历史程序判据与原件复核.md)。复算当前清单必须显式传入 `--ref HEAD` 和未占用输出路径。
+
+历史 XML 审计只读原仓已跟踪的 TEST-*.xml 和压缩包内同类成员。退出 0 表示异常集合与登记一致。H41、H52 原失败和修复后完整尝试分别核对，不能跨批选取单类通过结果。
