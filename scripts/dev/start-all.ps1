@@ -75,8 +75,9 @@ $ObsDb      = if ($env:OBS_DB) { $env:OBS_DB } else { Join-Path $Root 'tmp\run-1
 $IngestTok  = if ($env:OBS_INGEST_TOKEN) { $env:OBS_INGEST_TOKEN } else { 'REDACTED_WP104' }
 $RagToken   = if ($env:SHARED_RAG_TOKEN) { $env:SHARED_RAG_TOKEN } else { 'REDACTED_WP104' }
 $AgentJar   = Join-Path $Root 'observability\opentelemetry-javaagent.jar'
-$JiuwenJar  = Join-Path $Root 'demo\mobile-bank-jiuwen-java\adapter\workflow-bank\target\workflow-bank-0.1.2-jiuwen-upgrade-1130-01.jar'
-$UiRepo     = if ($env:UI_DIR) { $env:UI_DIR } else { 'D:\GitHub\mobile-ai-bank-ui' }
+$AdapterDir = Join-Path $Root 'demo/mobile-bank-jiuwen-java/adapter'
+. (Join-Path $PSScriptRoot 'workflow-bank.ps1')
+$UiRepo     = if ($env:UI_DIR) { $env:UI_DIR } else { Join-Path $Root 'demo/mobile-bank-ui' }
 $AccountDb  = if ($env:ACCOUNT_DB) { $env:ACCOUNT_DB } else { Join-Path $Root 'scripts\wealth\db\customer_risk.db' }
 $CustomerId = if ($env:WORKFLOW_BANK_ACCOUNT_CUSTOMER) { $env:WORKFLOW_BANK_ACCOUNT_CUSTOMER } elseif ($env:BANKING_CUSTOMER_ID) { $env:BANKING_CUSTOMER_ID } else { '沈砚' }
 
@@ -375,13 +376,15 @@ foreach ($u in $targets) {
             Clear-Env @('OTEL_SERVICE_NAME','OTEL_EXPORTER_OTLP_ENDPOINT','OTEL_EXPORTER_OTLP_PROTOCOL','OTEL_TRACES_EXPORTER','OTEL_METRICS_EXPORTER','OTEL_LOGS_EXPORTER')
         }
         'jiuwen' {
+            $JiuwenJar = Get-WorkflowBankJar $AdapterDir
             if (-not (Test-Path $JiuwenJar)) {
-                Write-Warning "缺少 Jiuwen jar：$JiuwenJar（可先在 demo/mobile-bank-jiuwen-java/adapter 执行 package）"
+                Write-Warning "缺少 Jiuwen jar：$JiuwenJar（先按 adapter/owned-sdk/wp7/README.md 构建）"
                 $failed += $u
                 $launched = $false
                 break
             }
-            $jiuwenSrcDir = Join-Path $Root 'demo\mobile-bank-jiuwen-java\adapter\workflow-bank\src'
+            Assert-WorkflowBankJar $AdapterDir $JiuwenJar $env:JIUWEN_MAVEN_REPO
+            $jiuwenSrcDir = Join-Path $AdapterDir 'workflow-bank/src'
             if (Test-Path $jiuwenSrcDir) {
                 $jarTime = (Get-Item $JiuwenJar).LastWriteTimeUtc
                 $newerSrc = Get-ChildItem -Path $jiuwenSrcDir -Recurse -File -ErrorAction SilentlyContinue |

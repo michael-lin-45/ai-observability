@@ -59,8 +59,12 @@ SPRING_AI_RAG_BUILD_DIR="${SPRING_AI_RAG_BUILD_DIR:-$ROOT/tmp/dev-run/build/spri
 SHARED_RAG_TOKEN="${SHARED_RAG_TOKEN:-REDACTED_WP104}"
 SPRING_AI_BUILD_DIR="${SPRING_AI_BUILD_DIR:-$ROOT/tmp/dev-run/build/spring-ai}"
 AGENT_JAR="${AGENT_JAR:-$ROOT/observability/opentelemetry-javaagent.jar}"
-JIUWEN_JAR="${JIUWEN_JAR:-$ROOT/demo/mobile-bank-jiuwen-java/adapter/workflow-bank/target/workflow-bank-0.1.2-jiuwen-upgrade-1130-01.jar}"
-UI_DIR="${UI_DIR:-/d/GitHub/mobile-ai-bank-ui}"
+ADAPTER="$ROOT/demo/mobile-bank-jiuwen-java/adapter"
+if [ -z "${JIUWEN_JAR:-}" ]; then
+  revision=$(sed -n 's|.*<revision>\([A-Za-z0-9][A-Za-z0-9._-]*\)</revision>.*|\1|p' "$ADAPTER/pom.xml")
+  JIUWEN_JAR="$ADAPTER/workflow-bank/target/workflow-bank-$revision.jar"
+fi
+UI_DIR="${UI_DIR:-$ROOT/demo/mobile-bank-ui}"
 ACCOUNT_DB="${ACCOUNT_DB:-$ROOT/scripts/wealth/db/customer_risk.db}"
 CUSTOMER_ID="${WORKFLOW_BANK_ACCOUNT_CUSTOMER:-${BANKING_CUSTOMER_ID:-沈砚}}"
 
@@ -241,6 +245,9 @@ startup_shared_rag() {
 }
 
 startup_jiuwen() {
+  local verify_args=("$ADAPTER/owned-sdk/wp7/verify.py" "$JIUWEN_JAR")
+  if [ -n "${JIUWEN_MAVEN_REPO:-}" ]; then verify_args+=(--sdk-receipt "$JIUWEN_MAVEN_REPO/wp7-sdk.json"); fi
+  python "${verify_args[@]}" >/dev/null || return 1
   # 坑 1：server-turn-metrics.endpoint 必须给，否则 METER_ENDPOINT_INVALID
   # 坑 5（1226 新增）：execution-mode 必须显式给 agent + 模型三件套，否则默认
   #   deterministic——agentHost=null、路由退化为关键词匹配，自然语言问法直接 OUT_OF_SCOPE。
@@ -343,7 +350,7 @@ preflight() {
   [ -f "$AGENT_JAR" ] || { echo "缺少 javaagent：$AGENT_JAR" >&2; missing=1; }
   [ -d "$UI_DIR" ] || { echo "缺少手机银行前端仓：$UI_DIR（可用 UI_DIR= 覆盖）" >&2; missing=1; }
   [ -f "${OBS_DB}.mv.db" ] || echo "提示：${OBS_DB}.mv.db 不存在，将按空库启动（引导管理员已配）"
-  [ -f "$JIUWEN_JAR" ] || echo "提示：Jiuwen jar 不存在，18090 会跳过。先跑：cd demo/mobile-bank-jiuwen-java/adapter && mvn -o -Daether.enhancedLocalRepository.trackingFilename=none -DskipTests -pl workflow-bank -am package"
+  [ -f "$JIUWEN_JAR" ] || echo "缺少 Jiuwen jar，请先按 adapter/owned-sdk/wp7/README.md 构建。"
   # 双栈共享路由注册表（spring 侧 spring.config.import、jiuwen agent 档 additional-location
   # 都指向它）：缺失时 spring 静默丢注册表、jiuwen agent 档启动即 BANK_ROUTING_DOMAINS_MISSING。
   [ -f "$SPRING_ROOT/config/bank-routing-registry.yml" ] || { echo "缺少共享路由注册表：config/bank-routing-registry.yml（双栈单一来源，不得删除）" >&2; missing=1; }

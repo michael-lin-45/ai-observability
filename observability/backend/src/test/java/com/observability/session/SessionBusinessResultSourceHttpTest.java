@@ -20,7 +20,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import static org.assertj.core.api.Assertions.*;
 
-/** Separate JVM source -> real HTTP intake -> file DB -> authenticated composite API after restart. */
+/** Historical Root source -> real HTTP intake -> file DB -> authenticated API after restart.
+ * The active Workflow reactor no longer contains the legacy producer. Supply its isolated build explicitly. */
 @EnabledIfSystemProperty(named="bank.business-result.vertical.enabled",matches="true")
 class SessionBusinessResultSourceHttpTest {
     @TempDir Path scratch;
@@ -32,6 +33,13 @@ class SessionBusinessResultSourceHttpTest {
     private Path evidence;
 
     @Test void actualSourceOutboxFactsAndAuthorizedApiReconcileAcrossRestart() throws Exception {
+        Path project = requiredDirectory("bank.business-result.adapter.project");
+        Path repository = requiredDirectory("bank.business-result.repository");
+        Path maven = requiredDirectory("vertical.maven.home");
+        if (!Files.isRegularFile(project.resolve("pom.xml")) || !Files.isRegularFile(project.resolve(
+                "src/test/java/com/openjiuwen/service/app/orchestrator/BankBusinessResultHttpVerticalTest.java"))) {
+            throw new IllegalArgumentException("Expected a complete legacy Root test project, not the Workflow reactor or source archive");
+        }
         evidence=Path.of(System.getProperty("bank.business-result.evidence",scratch.resolve("evidence").toString()));
         Files.createDirectories(evidence);
         String url="jdbc:h2:file:"+scratch.resolve("source-http").toString().replace('\\','/')+";MODE=MySQL;DATABASE_TO_LOWER=TRUE";
@@ -41,7 +49,7 @@ class SessionBusinessResultSourceHttpTest {
             jdbc.update("MERGE INTO obs_system(system_key,display_name,status,mapping_profile,resource_service_names,created_at,updated_at) KEY(system_key) VALUES (?,?,'ACTIVE','openjiuwen','[]',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",system,"Owned Jiuwen bank");
             jdbc.update("INSERT INTO obs_system_producer(producer,system_key,created_at) VALUES (?,?,CURRENT_TIMESTAMP)",producer,system);
             createViewer(app,"vertical-viewer",true); createViewer(app,"vertical-denied",false);
-            runSource(app);
+            runSource(app, project, repository, maven);
             expected=new ArrayList<>(); json.readTree(Files.readString(evidence.resolve("source-events.json"))).forEach(expected::add);
             assertThat(expected).hasSize(9);
             assertThat(expected).extracting(event -> event.path("safe_projection").path("input_summary").asText())
@@ -95,14 +103,16 @@ class SessionBusinessResultSourceHttpTest {
         if(grant) app.getBean(UserSystemScopeRepository.class).saveAndFlush(ObsUserSystemScope.builder()
             .userId(user.getId()).systemKey(system).createdAt(Instant.now()).grantedBy("owned test").build());
     }
-    private void runSource(ServletWebServerApplicationContext app) throws Exception {
-        Path project=Path.of(System.getProperty("bank.business-result.adapter.project","../../demo/mobile-bank-jiuwen-java/adapter/business-result")).toAbsolutePath().normalize();
-        Path maven=Path.of(System.getProperty("vertical.maven.home","D:/Program Files/apache-maven-3.9.16"));
+    private static Path requiredDirectory(String property) {
+        String value = System.getProperty(property);
+        if (value == null || value.isBlank() || !Files.isDirectory(Path.of(value))) {
+            throw new IllegalArgumentException("Legacy Root integration requires an explicit directory for -D" + property);
+        }
+        return Path.of(value).toAbsolutePath().normalize();
+    }
+    private void runSource(ServletWebServerApplicationContext app, Path project, Path repository, Path maven) throws Exception {
         Path launcher;
         try(var jars=Files.list(maven.resolve("boot"))) { launcher=jars.filter(path->path.getFileName().toString().endsWith(".jar")).findFirst().orElseThrow(); }
-        Path repository=project.resolve("../../../../repository").normalize();
-        // Resolve from the explicit closure root, not the user's default Maven cache.
-        repository=Path.of(System.getProperty("bank.business-result.repository","D:/GitHub/closures/bank-result-consumer-1019/repository"));
         var command=new ArrayList<String>(List.of(Path.of(System.getProperty("java.home"),"bin","java.exe").toString(),
             "-Dmaven.home="+maven,"-Dclassworlds.conf="+maven.resolve("bin/m2.conf"),"-Dmaven.multiModuleProjectDirectory="+project,
             "-classpath",launcher.toString(),"org.codehaus.plexus.classworlds.launcher.Launcher","-o","-Dmaven.repo.local="+repository,
