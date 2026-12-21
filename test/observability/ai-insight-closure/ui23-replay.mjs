@@ -1,12 +1,13 @@
 // ui23 驱动（1029）：AIC-UI-01..05 共 23 腿真实重放（page-check producer）。
 // Phase A（免栈）：vitest 全量（InsightReadinessBar 两文件）+ vite build。
 // Phase B（隔离栈）：backend 19090（全新 H2）+ 账号夹具（h127-bootstrap/u4a/u4ab）+
-//   vite dev 18765（代理→19090）+ insight-tabs-probe.cjs（UI-02 两腿）+
+//   vite dev 18765（代理→19090）+ insight-tabs-probe.mjs（UI-02 两腿）+
 //   h127-ui-deep.spec.mjs（16 腿）+ CookieJar 旧会话重放（old-jar-me-401）。
 // 证据只写入本轮独立目录，不覆盖历史记录。
 import { fileURLToPath } from 'node:url';
 import { windowEnv, redactWindowLog } from './window-accounts.mjs';
 import crypto from 'node:crypto';
+import { validTabEvidence, missingRequired } from './ui23-contract.mjs';
 const freshPassword = () => 'W9!s' + crypto.randomBytes(18).toString('hex');
 const opsUser = 'lifecycle-ops';
 const opsKey = freshPassword();
@@ -17,9 +18,11 @@ import net from 'node:net';
 import path from 'node:path';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../../../', import.meta.url)));
-const tabsProbe = process.env.AIC_TABS_PROBE || path.join(ROOT, 'tmp/test/leg-supplement-1029/insight-tabs-probe2.cjs');
-const REL = process.env.AIC_RELEASE_DIR || `${ROOT}/tmp/test/releases/rel-20261028-170206-t13v2`;
-const JAVA = 'C:/Program Files/Eclipse Adoptium/jdk-17.0.19.10-hotspot/bin/java.exe';
+const tabsProbe = process.env.AIC_TABS_PROBE || fileURLToPath(new URL('./insight-tabs-probe.mjs', import.meta.url));
+const REL = process.env.AIC_RELEASE_DIR || path.join(ROOT, 'observability', 'backend', 'target');
+const jar = path.resolve(REL, 'observability-backend-0.1.0-SNAPSHOT.jar');
+if (!fs.existsSync(jar)) throw new Error('Build the platform backend or set AIC_RELEASE_DIR first');
+const JAVA = process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME, 'bin', 'java') : 'java';
 const FE = `${ROOT}/observability/frontend`;
 const runId = 'ui23-' + new Date().toISOString().replace(/[-:T.]/g, '').slice(0, 14) + '-' + crypto.randomUUID();
 const runDir = path.join(ROOT, 'tmp', 'test', 'ai-insight-closure', runId);
@@ -41,14 +44,14 @@ for (const p of [19090, 19092, 18765]) {
 // ================= Phase A：vitest + build =================
 log('[A] vitest full suite...');
 const vit = spawnSync('node', ['node_modules/vitest/vitest.mjs', 'run',
-  '--reporter=json', `--outputFile=${path.join(runDir, 'ui-vitest.json')}`],
-  { cwd: FE, encoding: 'utf8', timeout: 900_000, env: { ...process.env, NO_PROXY: '127.0.0.1,localhost' } });
+  '--pool=threads', '--minWorkers=1', '--maxWorkers=3', '--reporter=json', `--outputFile=${path.join(runDir, 'ui-vitest.json')}`],
+  { cwd: FE, encoding: 'utf8', timeout: 2_400_000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, NO_PROXY: '127.0.0.1,localhost' } });
 fs.writeFileSync(path.join(runDir, 'logs', 'vitest-stdout.txt'), (vit.stdout || '').slice(-4000));
 fs.writeFileSync(path.join(runDir, 'logs', 'vitest-stderr.txt'), (vit.stderr || '').slice(-4000));
 let vitSummary = null;
 try {
   const vj = JSON.parse(fs.readFileSync(path.join(runDir, 'ui-vitest.json'), 'utf8'));
-  vitSummary = { total: vj.numTotalTests, passed: vj.numPassedTests, failed: vj.numFailedTests, success: vj.success };
+  vitSummary = { total: vj.numTotalTests, passed: vj.numPassedTests, failed: vj.numFailedTests, skipped: vj.numPendingTests, todo: vj.numTodoTests, success: vj.success };
 } catch (e) { vitSummary = { error: String(e) }; }
 log('[A] vitest = ' + JSON.stringify(vitSummary) + ' exit=' + vit.status);
 
@@ -56,13 +59,14 @@ log('[A] vite build...');
 const build = spawnSync('node', ['node_modules/vite/bin/vite.js', 'build',
   '--outDir', path.join(runDir, 'ui-dist'), '--emptyOutDir'],
   { cwd: FE, encoding: 'utf8', timeout: 600_000,
-      env: windowEnv(creds, H127, { ...process.env, NO_PROXY: '127.0.0.1,localhost' }) });
+      env: { ...process.env, NO_PROXY: '127.0.0.1,localhost' } });
 const buildOut = ((build.stdout || '') + '\n' + (build.stderr || '')).slice(-3000);
 fs.writeFileSync(path.join(runDir, 'ui-build.log'), buildOut);
 log('[A] build exit=' + build.status);
 
 // ================= Phase B：隔离栈 =================
-const token = fs.readFileSync(path.join(REL, 'obs-ingest-token.txt'), 'utf8').trim();
+// No external producers participate in this isolated UI run.
+const token = crypto.randomBytes(32).toString('hex');
 const h2Url = `jdbc:h2:file:${runDir}/obs-backend;MODE=MySQL;DATABASE_TO_LOWER=TRUE`;
 const ADMIN_U = 'h127-bootstrap';
 const ADMIN_P0 = freshPassword();
@@ -71,10 +75,10 @@ const U4A_PW = freshPassword();
 const U4AB_PW = freshPassword();
 
 const fd = fs.openSync(path.join(runDir, 'logs', 'backend.log'), 'a');
-const backend = spawn(JAVA, ['-Dfile.encoding=UTF-8', '-jar', `${REL}/observability-backend-0.1.0-SNAPSHOT.jar`,
+const backend = spawn(JAVA, ['-Xmx512m', '-XX:ActiveProcessorCount=3', '-Dfile.encoding=UTF-8', '-jar', jar,
   '--server.port=19090', '--server.address=127.0.0.1', '--management.server.port=19092', '--management.server.address=127.0.0.1',
   `--spring.datasource.url=${h2Url}`, '--spring.datasource.username=sa', '--spring.datasource.password=',
-  '--observability.metrics.query-source=sql',
+  '--observability.metrics.query-source=sql', '--observability.demo.seed-systems=true',
   // CORS 白名单须含 UI 端口 18765（默认仅 3000/5173/8765，缺 18765 时浏览器登录 403 Invalid CORS request）
   '--app.cors.allowed-origins=http://127.0.0.1:18765,http://localhost:18765,http://127.0.0.1:8765,http://localhost:8765',
   '--management.endpoint.shutdown.enabled=true', '--management.endpoint.health.probes.enabled=true',
@@ -112,7 +116,8 @@ function makeClient() {
   const cookieHeader = () => [...jar.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
   const xsrf = () => jar.get('XSRF-TOKEN') || '';
   async function req(method, p, { body, form } = {}) {
-    const h = { Cookie: cookieHeader() };
+    // spawnSync blocks the event loop throughout the browser run. Do not reuse an idle socket afterwards.
+    const h = { Cookie: cookieHeader(), Connection: 'close' };
     let payload;
     if (form) {
       payload = new URLSearchParams(form).toString();
@@ -122,7 +127,7 @@ function makeClient() {
       h['Content-Type'] = 'application/json';
     }
     if (method.toUpperCase() !== 'GET' && xsrf()) h['X-XSRF-TOKEN'] = xsrf();
-    const res = await fetch('http://127.0.0.1:19090' + p, { method, headers: h, body: payload, redirect: 'manual' });
+    const res = await fetch('http://127.0.0.1:19090' + p, { method, headers: h, body: payload, redirect: 'manual', signal: AbortSignal.timeout(15_000) });
     for (const line of (res.headers.getSetCookie ? res.headers.getSetCookie() : [])) {
       const [pair] = line.split(';');
       const eq = pair.indexOf('=');
@@ -131,7 +136,7 @@ function makeClient() {
     const text = await res.text();
     let json = null;
     try { json = JSON.parse(text); } catch { /* 非 JSON */ }
-    return { status: res.status, json, text: text.slice(0, 400) };
+    return { status: res.status, json, text };
   }
   async function login(user, pass) {
     await req('GET', '/api/v1/auth/csrf');
@@ -157,14 +162,25 @@ try {
   creds.admin = { user: ADMIN_U, pass: rotated ? ADMIN_P1 : ADMIN_P0 };
   log('admin ready');
 
-  const st = await admin.req('PATCH', '/api/v1/settings', { body: { aiInsightsEnabled: true } });
+  const st = await admin.req('PATCH', '/api/v1/settings', { body: { aiInsightsEnabled: true, displayOptions: { showInsightDiagnostics: true } } });
   log('settings aiInsightsEnabled=' + st.status);
   if (st.status !== 200) throw new Error('settings');
 
   const me = await admin.req('GET', '/api/v1/auth/me');
   const adminId = me.json?.data?.id;
-  const sg = await admin.req('POST', '/api/v1/admin/system-scope', { body: { userId: adminId, systemKey: 'mbank-demo' } });
-  log('admin self-grant=' + sg.status);
+  // Explicitly opt the two test systems into this H2 window only.
+  const keys = ['mbank-demo', 'credit-mall-lc'];
+  for (const systemKey of keys) {
+    const grant = await admin.req('POST', '/api/v1/admin/system-scope', { body: { userId: adminId, systemKey } });
+    if (grant.status !== 200) throw new Error('grant admin ' + grant.status);
+  }
+  const scope = await admin.req('PATCH', '/api/v1/settings', {
+    body: { authorizedSystems: keys.map(systemKey => ({ systemKey, includedInAll: true })) },
+  });
+  const state = (await admin.req('GET', '/api/v1/auth/me')).json?.data;
+  const visible = state?.rollupSystemKeys;
+  if (scope.status !== 200 || !state?.featureFlags?.showInsightDiagnostics || !keys.every(key => visible?.includes(key))) throw new Error('settings scope');
+  log('both test systems available');
 
   for (const [uname, role, initPw, finalPw] of [
     ['h127-u4a', ['AUDITOR'], freshPassword(), U4A_PW],
@@ -192,7 +208,7 @@ try {
   }
 } catch (e) {
   setupOk = false;
-  log('SETUP FAIL: account or grant initialization failed');
+  log('SETUP FAIL: ' + (/^(admin (login|change|relogin)|settings|create |grant |change |login )/.test(e.message) ? e.message : 'account or grant initialization failed'));
 }
 if (!setupOk) { process.exit(8); }
 
@@ -228,9 +244,9 @@ let tabsRaw = null;
   fs.writeFileSync(path.join(runDir, 'logs', 'tabs-probe-stderr.txt'), redactWindowLog(pr.stderr, creds));
   try {
     const parsed = JSON.parse(fs.readFileSync(`${H127}/insight-tabs-raw.json`, 'utf8'));
-    if (pr.status === 0 && Array.isArray(parsed?.results)) tabsRaw = parsed;
+    if (pr.status === 0 && validTabEvidence(parsed)) tabsRaw = parsed;
   } catch { /* missing probe evidence fails UI-02 */ }
-  if (fs.existsSync(`${H127}/insight-tabs-raw.json`)) fs.copyFileSync(`${H127}/insight-tabs-raw.json`, path.join(runDir, 'insight-tabs-raw.json'));
+  if (tabsRaw) fs.copyFileSync(`${H127}/insight-tabs-raw.json`, path.join(runDir, 'insight-tabs-raw.json'));
 }
 log('tabs probe done: ' + (tabsRaw ? `${tabsRaw.results.length} tabs, apiTotal=${tabsRaw.apiTotal}` : 'NO OUTPUT'));
 
@@ -243,9 +259,9 @@ let deepStatus = null;
 export default defineConfig({
   testDir: ${JSON.stringify(path.join(ROOT, 'test/observability/ai-insight-closure'))},
   testMatch: /h127-ui-deep\\.spec\\.mjs$/,
-  timeout: 90000, workers: 1,
+  timeout: 150000, workers: 1,
   outputDir: ${JSON.stringify(path.join(runDir, 'pw-output'))},
-  use: { headless: true, screenshot: 'on' },
+  use: { headless: true, locale: 'zh-CN', screenshot: 'on' },
   projects: [{ name: 'chromium', use: { browserName: 'chromium' } }],
 });
 `);
@@ -277,6 +293,10 @@ let staleOk = false, staleDetail = '';
     const l = await c.login('h127-u4ab', U4AB_PW);
     if (l.status === 200) {
       const obs = c.jar.get('OBSSESSION') || '';
+      const before = await c.req('GET', '/api/v1/auth/me');
+      if (!obs || before.status !== 200 || before.json?.data?.username !== 'h127-u4ab') {
+        throw new Error('Missing authenticated session before logout');
+      }
       const lo = await c.req('POST', '/api/v1/auth/logout');
       // 旧会话 cookie 重放：新 jar 只带登出前的 OBSSESSION（401 判定带 3 次重试）
       let meStatus = -1;
@@ -284,8 +304,13 @@ let staleOk = false, staleDetail = '';
         const stale = makeClient();
         stale.jar.set('OBSSESSION', obs);
         try {
-          meStatus = (await stale.req('GET', '/api/v1/auth/me')).status;
-          if (meStatus === 401) break;
+          const replay = await stale.req('GET', '/api/v1/auth/me');
+          meStatus = replay.status;
+          if (meStatus === 401 && /h127-|mbank-demo|credit-mall|snapshotId|appliedSystems/.test(replay.text)) {
+            meStatus = -1;
+            break;
+          }
+          break; // Retry transport errors only. A non-401 response is a failure.
         } catch (e) { if (i === 2) staleDetail = 'transport: ' + (e?.cause?.code || e?.message || e); }
         await sleep(2000);
       }
@@ -309,7 +334,7 @@ await sleep(2000);
 // ================= 23 腿汇总 =================
 const legs = [];
 const rec = (caseId, legId, ok, detail) => {
-  legs.push({ caseId, legId, runId, producer: 'page-check', mode: 'ScopeUi', exit: 0,
+  legs.push({ caseId, legId, runId, producer: 'page-check', mode: 'ScopeUi', exit: ok ? 0 : 1,
               status: ok ? 'PASS' : 'FAIL', detail });
   log(`[${ok ? 'PASS' : 'FAIL'}] ${caseId}.${legId} — ${String(detail).slice(0, 150)}`);
 };
@@ -322,11 +347,12 @@ const rec = (caseId, legId, ok, detail) => {
     : [];
   const barTests = barFiles.flatMap((t) => t.assertionResults || []);
   const barPassed = barTests.filter((t) => t.status === 'passed');
-  const fullGreen = vitSummary && vitSummary.success && vitSummary.failed === 0;
+  const fullGreen = vit.status === 0 && vitSummary?.success && vitSummary.failed === 0;
+  const barComplete = barFiles.length === 2 && barTests.length > 0 && barPassed.length === barTests.length;
   const titles = new Set(barTests.map((t) => t.title));
   const hasTest = (prefix) => [...titles].some((t) => t.startsWith(prefix));
   rec('AIC-UI-01', 'readiness-bar-renders',
-      fullGreen && barTests.length > 0 && barPassed.length === barTests.length,
+      fullGreen && barComplete,
       `InsightReadinessBar 两文件 ${barPassed.length}/${barTests.length} 绿；全量 ${vitSummary?.passed}/${vitSummary?.total}`);
   rec('AIC-UI-01', 'verdict-four-states-bounded',
       hasTest('★ data-verdict 状态合同：pending / none / auto / error 四态分明') && barPassed.length === barTests.length,
@@ -344,17 +370,12 @@ const rec = (caseId, legId, ok, detail) => {
 }
 // UI-02（insight-tabs 2 腿 + ui-deep 2 腿）
 {
-  const ok = !!tabsRaw;
-  const allTabs = ok && tabsRaw.results.length === 7 && tabsRaw.results.every((t) => t.exists);
-  const panelsNonEmpty = ok && tabsRaw.results.every((t) => t.panel && t.panel !== '(none)');
-  const apiAll200 = ok && tabsRaw.results.every((t) => Array.isArray(t.api) && t.api.length > 0
-    && t.api.every((a) => a.startsWith('200 ')));
   rec('AIC-UI-02', 'real-backend-success-response',
-      ok && /\/insight$/.test(tabsRaw.url || '') && (tabsRaw.apiTotal || 0) > 0,
+      validTabEvidence(tabsRaw),
       `/insight 真页 url=${tabsRaw?.url} API 流=${tabsRaw?.apiTotal} 条`);
   rec('AIC-UI-02', 'tab-endpoint-response-dom-matrix',
-      allTabs && panelsNonEmpty && apiAll200,
-      `七 Tab ${tabsRaw?.results.filter((t) => t.exists).length}/7 存在+面板 DOM+专属 API 全 200`);
+      validTabEvidence(tabsRaw),
+      `七 Tab ${tabsRaw?.results.filter((t) => t?.exists).length ?? 0}/7 存在+面板 DOM+专属 API 全 200`);
   for (const legId of ['real-scope-control-ab-a', 'snapshot-window-scope-aligned']) {
     const hit = deepResults.filter((r) => r.caseId === 'AIC-UI-02' && r.legId === legId);
     rec('AIC-UI-02', legId, hit.length > 0 && hit.every((r) => r.status === 'PASS'),
@@ -368,16 +389,11 @@ for (const legId of ['fixture-tagged-four-states', 'error-not-downgraded-to-none
       hit.map((r) => r.detail).join(' | ') || '(缺结果)');
 }
 {
-  // 退出语义规则（afterAll 干跑）覆盖 UI-03 腿组：UI-04 的 required-not-run-nonzero 验证规则方向，
-  // UI-03 必需腿（前四腿）全 PASS ⇒ requiredMissing=0 ⇒ exit 语义成立
-  const group = ['fixture-tagged-four-states', 'error-not-downgraded-to-none', 'auto-without-cards'];
-  const groupOk = group.every((legId) => {
-    const hit = deepResults.filter((r) => r.caseId === 'AIC-UI-03' && (r.legId === legId || r.legId.startsWith(legId)));
-    return hit.length > 0 && hit.every((r) => r.status === 'PASS');
-  });
-  const dry = deepResults.filter((r) => r.legId === 'required-not-run-nonzero' && r.status === 'PASS');
-  rec('AIC-UI-03', 'required-not-run-nonzero', groupOk && dry.length > 0,
-      `退出语义覆盖 UI-03 腿组：必需腿（${group.join('/')}）全 PASS=${groupOk}；干跑负控制方向验证=${dry.length > 0}（final6 同口径）`);
+  const group = deepResults.filter(row => row.caseId === 'AIC-UI-03');
+  const complete = missingRequired(group, ['AIC-UI-03']).length === 0;
+  const rejected = missingRequired(group.slice(1), ['AIC-UI-03']).length > 0;
+  rec('AIC-UI-03', 'required-not-run-nonzero', complete && rejected,
+    '四态均已验证=' + complete + '，抽掉一项后拒绝=' + rejected);
 }
 // UI-04（5 腿）
 for (const legId of ['real-refresh-control-global-refresh', 'late-arrival-six-events-requestid',
@@ -392,22 +408,25 @@ for (const legId of ['real-logout-post', 'relogin-clean-state', 'delayed-respons
   rec('AIC-UI-05', legId, hit.length > 0 && hit.every((r) => r.status === 'PASS'),
       hit.map((r) => r.detail).join(' | ') || '(缺结果)');
 }
-rec('AIC-UI-05', 'old-jar-me-401', staleOk, staleDetail);
+const oldSession = deepResults.filter(r => r.caseId === 'AIC-UI-05' && r.legId === 'old-cookiejar-replay-401');
+rec('AIC-UI-05', 'old-jar-me-401', staleOk && oldSession.length === 1 && oldSession[0].status === 'PASS',
+  staleDetail + '；' + (oldSession[0]?.detail || '浏览器旧会话未验证'));
 {
   const hit = deepResults.filter((r) => r.caseId === 'AIC-UI-05' && r.legId === 'required-not-run-nonzero');
   rec('AIC-UI-05', 'required-not-run-nonzero', hit.length > 0 && hit.every((r) => r.status === 'PASS'),
-      (hit.map((r) => r.detail).join(' | ') || '(缺结果)') + '；本窗必需腿全 PASS 故 exit=0');
+      (hit.map((r) => r.detail).join(' | ') || '(缺结果)'));
 }
 
 const counts = legs.reduce((m, l) => (m[l.status] = (m[l.status] || 0) + 1, m), {});
 fs.writeFileSync(path.join(runDir, 'replay-summary.json'), JSON.stringify({
   runId, generatedAt: new Date().toISOString(),
+  vitestExit: vit.status,
   vitest: vitSummary, buildExit: build.status, tabsProbe: tabsRaw ? { apiTotal: tabsRaw.apiTotal, tabs: tabsRaw.results.length } : null,
   playwrightExit: deepStatus, staleCookie: { ok: staleOk, detail: staleDetail },
   legs, counts,
 }, null, 2));
 log('counts = ' + JSON.stringify(counts));
 const fails = legs.filter((l) => l.status !== 'PASS');
-const failed = fails.length > 0 || deepStatus !== 0;
+const failed = legs.length !== 23 || missingRequired(deepResults).length > 0 || fails.length > 0 || deepStatus !== 0 || vit.status !== 0;
 log(failed ? 'RESULT FAIL legs=' + fails.length + ' playwright=' + deepStatus : 'RESULT ALL PASS');
 process.exit(failed ? 9 : 0);

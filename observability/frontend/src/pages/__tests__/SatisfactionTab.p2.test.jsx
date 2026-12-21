@@ -1,7 +1,7 @@
 import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { dispatchGlobalRefresh } from '../../lib/pageRefresh';
 import { AuthContext } from '../../security/AuthContext';
 
@@ -56,7 +56,8 @@ vi.mock('../../components/charts/EChart', () => ({
 }));
 
 // eslint-disable-next-line import/first
-import SatisfactionTab, { maskUserId, SHOW_DISLIKE_REASONS, SHOW_SESSION_RATING } from '../SatisfactionTab';
+import * as display from '../satisfactionDisplay';
+import SatisfactionTab, { maskUserId, SHOW_SESSION_RATING } from '../SatisfactionTab';
 // eslint-disable-next-line import/first
 import { InsightSnapshotProvider } from '../../context/InsightSnapshotContext';
 // eslint-disable-next-line import/first
@@ -72,7 +73,7 @@ import { SNAP_ID, metricRow, overviewPayload, slicePayload, waitSettled, WAIT } 
  * 不是隐藏前的旧单图。
  */
 const sessionRatingTest = SHOW_SESSION_RATING ? test : test.skip;
-const dislikeReasonTest = (SHOW_SESSION_RATING && SHOW_DISLIKE_REASONS) ? test : test.skip;
+afterEach(() => vi.restoreAllMocks());
 
 /** ① 现场 satisfaction 切片：BUS-001 有值（带 channel/handoff_reason），QLT-021/022/023 全 NO_DATA。 */
 function satisfactionSlice(overrides = {}) {
@@ -395,7 +396,8 @@ test('P2-6 后端未返回 sessionSamples 时必须说「口径未返回」，�
   expect(screen.getByTestId('satisfaction-session-hooks').getAttribute('data-has-samples')).toBe('0');
 });
 
-dislikeReasonTest('P2-6 差评原因读 unsatisfiedReasons（AIINS-P0-06 回归），饼图拿到真实原因与计数', async () => {
+test('P2-6 差评原因读 unsatisfiedReasons（AIINS-P0-06 回归），饼图拿到真实原因与计数', async () => {
+  vi.spyOn(display, 'SHOW_DISLIKE_REASONS', 'get').mockReturnValue(true);
   renderSatisfaction();
   await waitSettled('satisfaction-tab');
 
@@ -415,7 +417,8 @@ dislikeReasonTest('P2-6 差评原因读 unsatisfiedReasons（AIINS-P0-06 回归�
   expect(second.getByText('46.67%')).toBeVisible();
 });
 
-dislikeReasonTest('差评原因突出最常见的四类，并可展开低频原因查看原始计数与占比', async () => {
+test('差评原因突出最常见的四类，并可展开低频原因查看原始计数与占比', async () => {
+  vi.spyOn(display, 'SHOW_DISLIKE_REASONS', 'get').mockReturnValue(true);
   const unsatisfiedReasons = [
     { reason: '等待过久', count: 1 },
     { reason: '内容偏离问题', count: 2 },

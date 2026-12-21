@@ -1,7 +1,7 @@
 import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 /**
  * AIINS-P0-06 — 满意度字段错配修复（**P2 迁移后的守卫版**）。
@@ -46,8 +46,9 @@ vi.mock('../../components/charts/EChart', () => ({
 }));
 
 // eslint-disable-next-line import/first
-import SatisfactionTab, { SHOW_DISLIKE_REASONS } from '../SatisfactionTab';
-const dislikeReasonTest = SHOW_DISLIKE_REASONS ? test : test.skip;
+import * as display from '../satisfactionDisplay';
+import SatisfactionTab from '../SatisfactionTab';
+afterEach(() => vi.restoreAllMocks());
 // eslint-disable-next-line import/first
 import { InsightSnapshotProvider } from '../../context/InsightSnapshotContext';
 // eslint-disable-next-line import/first
@@ -121,7 +122,16 @@ async function waitSessionSettled() {
   );
 }
 
-dislikeReasonTest('AIINS-P0-06 差评原因读 unsatisfiedReasons，饼图得到真实原因与计数', async () => {
+test('默认隐藏固定点踩原因，即使会话返回原因也不展示分布', async () => {
+  expect(display.SHOW_DISLIKE_REASONS).toBe(false);
+  renderSatisfaction();
+  await waitSessionSettled();
+  expect(pieOption()).toBeUndefined();
+  expect(screen.queryByRole('list', { name: '不满意原因分布（会话级）' })).not.toBeInTheDocument();
+});
+
+test('AIINS-P0-06 差评原因读 unsatisfiedReasons，饼图得到真实原因与计数', async () => {
+  vi.spyOn(display, 'SHOW_DISLIKE_REASONS', 'get').mockReturnValue(true);
   renderSatisfaction();
   await waitSessionSettled();
 

@@ -1,3 +1,4 @@
+import { SHOW_DISLIKE_REASONS } from './satisfactionDisplay';
 import React, { useCallback, useMemo } from 'react';
 import Alert from 'antd/es/alert';
 import Button from 'antd/es/button';
@@ -36,8 +37,7 @@ const ratingColors = { satisfied: '#52c41a', unsatisfied: '#ff4d4f' };
  *   - `SatisfactionTab.p2` 里依赖该卡 DOM 的用例按同一个开关 skipIf，`true` 即自动恢复运行（不是删用例）。
  */
 export const SHOW_SESSION_RATING = true;
-/** 2026-12-15：手机端当前点踩未提供用户输入原因，均为固定值，暂隐藏「点踩原因分布」模块。 */
-export const SHOW_DISLIKE_REASONS = false;
+export { SHOW_DISLIKE_REASONS };
 
 /**
  * SatisfactionTab — 用户满意度 TAB（P2-6：迁移到统一受治理快照）。

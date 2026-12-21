@@ -61,10 +61,15 @@
     "fixtures": [
       "P:scripts/observability/private_local_file.py",
       "P:scripts/observability/p09_c11_prepare.py",
-      "P:test/observability/ai-insight-closure/window-accounts.test.mjs"
+      "P:test/observability/ai-insight-closure/window-accounts.test.mjs",
+      "P:test/observability/ai-insight-closure/window-accounts.mjs",
+      "P:test/observability/ai-insight-closure/ui23-contract.mjs",
+      "P:test/observability/ai-insight-closure/insight-tabs-probe.mjs",
+      "P:test/observability/ai-insight-closure/ui23-replay.mjs",
+      "P:test/observability/ai-insight-closure/h127-ui-deep.spec.mjs"
     ],
     "positive": "私有文件创建、显式更新与账号交接",
-    "negative": "拒绝共享权限、残缺凭据与多链接",
+    "negative": "拒绝共享权限、残缺凭据、多链接与缺失或错配的 UI23 证据",
     "owner": "ai-observability",
     "spec": "scripts/split/README.md",
     "replaces": "WP-10.4 分仓后新增验证",

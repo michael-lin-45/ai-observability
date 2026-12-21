@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { endpointFor, tabAnchors, requiredByCase, validTabEvidence, missingRequired } from './ui23-contract.mjs';
 import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -41,5 +42,48 @@ test('driver and consumers cannot fall back to shared credentials or rewrite fro
   for (const file of ['ui23-replay.mjs', 'h127-ui-deep.spec.mjs', 'h127-ui-shell-guard.spec.mjs']) {
     const source = readFileSync(new URL(file, import.meta.url), 'utf8');
     assert.doesNotMatch(source, /ui-creds\.json|h127-owned-20261027|mobile-ai-bank-demo/);
+  }
+});
+
+test('the build runs without window accounts and the bundled probe is present', () => {
+  const src = readFileSync(new URL('ui23-replay.mjs', import.meta.url), 'utf8');
+  const split = src.indexOf('const creds =');
+  assert.ok(split > src.indexOf('const build = spawnSync'));
+  assert.doesNotMatch(src.slice(0, split), /windowEnv\(|\bcreds\b/);
+  assert.equal(src.match(/windowEnv\(/g).length, 1);
+  assert.match(src, /observability\.demo\.seed-systems=true/);
+  assert.match(src, /showInsightDiagnostics: true/);
+  assert.match(readFileSync(new URL('insight-tabs-probe.mjs', import.meta.url), 'utf8'), /chromium\.launch/);
+});
+
+test('the seven tabs require seven matching rendered panels and API slices', () => {
+  const sample = {
+    url: 'http://127.0.0.1:18765/insight', apiTotal: 7,
+    results: Object.entries(tabAnchors).map(([key, panel]) => ({
+      key, panel, api: ['200 ' + endpointFor(key)], exists: true, aligned: true,
+    })),
+  };
+  assert.equal(sample.results.length, 7);
+  assert.ok(validTabEvidence(sample));
+  for (const bad of [{ key: 'accuracy' }, { exists: false }, { aligned: false },
+    { panel: 'other' }, { api: [] }, { api: ['200 ' + endpointFor('token')] }]) {
+    const changed = structuredClone(sample);
+    Object.assign(changed.results[0], bad);
+    assert.equal(validTabEvidence(changed), false);
+  }
+  assert.equal(validTabEvidence({ ...sample, url: 'http://127.0.0.1:18765/login' }), false);
+});
+
+test('omission, duplication, NOT_RUN or failure of each required browser case blocks acceptance', () => {
+  const rows = Object.entries(requiredByCase).flatMap(([caseId, legs]) =>
+    legs.map(legId => ({ caseId, legId, status: 'PASS' })));
+  assert.equal(rows.length, 14);
+  assert.deepEqual(missingRequired(rows), []);
+  for (const item of rows) {
+    const remaining = rows.filter(row => row !== item);
+    for (const changed of [remaining, [...rows, item], ...['FAIL', 'NOT_RUN'].map(status =>
+      [...remaining, { ...item, status }])]) {
+      assert.deepEqual(missingRequired(changed), [item.caseId + '.' + item.legId]);
+    }
   }
 });

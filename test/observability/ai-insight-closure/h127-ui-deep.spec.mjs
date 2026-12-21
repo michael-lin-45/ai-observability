@@ -7,6 +7,7 @@
  */
 import { readWindowAccounts } from './window-accounts.mjs';
 import fs from 'node:fs';
+import { missingRequired } from './ui23-contract.mjs';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
 
@@ -33,28 +34,67 @@ function recStatus(caseId, legId, status, detail, required = true) {
 
 async function login(page, user, pass) {
   await page.goto(BASE + '/');
-  await page.waitForLoadState('domcontentloaded');
-  await page.locator('input[type="text"], input[name="username"]').first().fill(user);
-  await page.locator('input[type="password"]').first().fill(pass);
-  await page.locator('button[type="submit"], button:has-text("登录"), button:has-text("登 录")').first().click();
-  await page.waitForTimeout(2500);
+  await page.getByLabel('用户名').fill(user);
+  await page.getByLabel('密码', { exact: true }).fill(pass);
+  const [response] = await Promise.all([
+    page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/auth/login' && r.request().method() === 'POST'),
+    page.getByRole('button', { name: '登录', exact: true }).click(),
+  ]);
+  expect(response.status()).toBe(200);
+  await expect(page.locator('input[type="password"]')).toHaveCount(0, { timeout: 30000 });
+  const me = await page.request.get(BASE + '/api/v1/auth/me');
+  expect(me.status()).toBe(200);
+  expect((await me.json()).data.username).toBe(user);
 }
 
-async function pickSystem(page, title) {
-  const sel = page.locator('[data-testid="system-scope-select"]');
-  await sel.click();
-  await page.waitForTimeout(500);
-  let opt = page.locator(`.ant-select-item-option[title="${title}"]`).first();
-  if (!(await opt.isVisible().catch(() => false))) {
-    await sel.locator('.ant-select-selector').first().click();
-    await page.waitForTimeout(500);
-    opt = page.locator(`.ant-select-item-option[title="${title}"]`).first();
+async function logout(page) {
+  const menu = page.getByTestId('insight-account-menu');
+  if (await menu.isVisible() && await menu.getAttribute('open') === null) {
+    await menu.locator('summary').click();
   }
-  await opt.click();
-  await page.waitForTimeout(1500);
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/auth/logout'),
+    page.getByRole('button', { name: '退出', exact: true }).click(),
+  ]);
+  expect(response.status()).toBe(200);
+  await expect(page.locator('input[type="password"]')).toBeVisible({ timeout: 20000 });
+  return response;
+}
+
+async function pickSystem(page, key) {
+  const me = await page.request.get(BASE + '/api/v1/auth/me');
+  const { data } = await me.json();
+  expect(data.rollupSystemKeys).toContain(key);
+  const label = data.systemDisplays[key] || key;
+  const sel = page.getByTestId('system-scope-selector');
+  await sel.locator('.ant-select-selector').click();
+  const visibleOption = page.locator('.ant-select-dropdown:visible .ant-select-item-option-content')
+    .filter({ hasText: label });
+  await expect(visibleOption).toHaveCount(1);
+  await expect(visibleOption).toHaveText(label);
+  await visibleOption.click();
+  await expect(sel.locator('.ant-select-selection-item')).toHaveText(label);
+}
+
+async function switchAndRead(page, key) {
+  const [response] = await Promise.all([
+    page.waitForResponse(r => {
+      const url = new URL(r.url());
+      return url.pathname === '/api/v1/ai/insights/v2/overview' && url.searchParams.get('systemKey') === key;
+    }),
+    pickSystem(page, key),
+  ]);
+  expect(response.status()).toBe(200);
+  const { data, code } = await response.json();
+  expect(code).toBe(0);
+  expect(data.appliedSystems).toEqual([key]);
+  expect(data.snapshotId).toBeTruthy();
+  await expect(page.getByTestId('insight-readiness')).toHaveAttribute('data-snapshot-id', data.snapshotId);
+  return data;
 }
 
 test.describe('H127 UI deep', () => {
+  test.describe.configure({ mode: 'serial' });
   test('UI-02 scope A/B/A + snapshot-window-scope aligned', async ({ page }) => {
     const calls = [];
     page.on('response', (r) => {
@@ -74,24 +114,18 @@ test.describe('H127 UI deep', () => {
     fs.writeFileSync(path.join(EVDIR, 'real-overview-u4ab.json'), JSON.stringify(body, null, 2));
 
     await expect(page.getByTestId('system-scope-select')).toBeVisible({ timeout: 15000 });
-    await pickSystem(page, SYS_A);
-    await pickSystem(page, SYS_B);
-    await pickSystem(page, SYS_A);
+    await switchAndRead(page, SYS_A);
+    await switchAndRead(page, SYS_B);
+    const current = await switchAndRead(page, SYS_A);
     const withA = calls.filter((c) => c.url.includes(`systemKey=${SYS_A}`)).length;
     const withB = calls.filter((c) => c.url.includes(`systemKey=${SYS_B}`)).length;
-    rec('AIC-UI-02', 'real-scope-control-ab-a', withA >= 1 && withB >= 1,
+    rec('AIC-UI-02', 'real-scope-control-ab-a', withA >= 2 && withB >= 1,
       `A 切换请求=${withA} B 切换请求=${withB}（真实范围控件驱动 V2 请求随选随切）`);
 
     // 快照/窗口/范围对齐：data.appliedSystems+window+snapshotId（响应层）+ 版本/快照串渲染于脚注
     const last = calls.filter((c) => c.url.includes(`systemKey=${SYS_A}`)).slice(-1)[0];
-    const applied = body?.data?.appliedSystems;
-    const win = body?.data?.window;
-    const snapId = body?.data?.snapshotId ?? '';
-    const ruleV = body?.data?.ruleVersion ?? '';
-    const catV = body?.data?.catalogVersion ?? '';
-    await page.waitForTimeout(800);
-    const txt = await page.locator('body').innerText();
-    const rendered = [snapId, ruleV, catV].filter(Boolean).some((v) => txt.includes(String(v).slice(0, 20)));
+    const { appliedSystems: applied, window: win, snapshotId: snapId } = current;
+    const rendered = await page.getByTestId('insight-readiness').getAttribute('data-snapshot-id') === snapId;
     const aligned = Array.isArray(applied) && applied.length > 0 && Boolean(win) && Boolean(snapId);
     rec('AIC-UI-02', 'snapshot-window-scope-aligned', aligned && rendered,
       `appliedSystems=${JSON.stringify(applied)} window=${JSON.stringify(win)} snapshotId=${snapId.slice(0, 20)}… 页面渲染版本/快照=${rendered}（range=${last ? (last.url.match(/range=\w+/) || ['?'])[0] : '?'}）`);
@@ -104,7 +138,7 @@ test.describe('H127 UI deep', () => {
     const mark = JSON.parse(JSON.stringify(tpl));
     mark.__fixture = { tag: 'H127-UI-03-fixture', note: '受控异常态夹具：仅改判定字段，来源=真实响应模板' };
 
-    // ① pending：延迟 6s 才放行真实响应
+    // ① pending：页面显示加载态后才放行真实响应
     let releasePending;
     const pendingGate = new Promise((r) => { releasePending = r; });
     await page.route('**/api/v1/ai/insights/v2/overview*', async (route) => {
@@ -113,9 +147,9 @@ test.describe('H127 UI deep', () => {
     });
     await login(page, CREDS['h127-u4ab'].user, CREDS['h127-u4ab'].pass);
     await page.goto(BASE + '/insight');
-    await page.waitForTimeout(1200);
     const pendingEl = page.locator('[data-testid="insight-readiness"][data-verdict="pending"]');
-    const pendingOk = (await pendingEl.count()) > 0;
+    await expect(pendingEl).toHaveAttribute('data-loading', '1');
+    const pendingOk = (await pendingEl.count()) === 1;
     rec('AIC-UI-03', 'fixture-tagged-four-states:pending', pendingOk, '延迟夹具下 data-verdict=pending 且 data-loading=1');
     releasePending();
     await page.waitForTimeout(2500);
@@ -125,6 +159,7 @@ test.describe('H127 UI deep', () => {
       route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 500001, message: 'FIXTURE-error', __fixture: mark.__fixture }) }));
     await page.reload();
     await page.waitForTimeout(2500);
+    await expect(page.getByTestId('insight-readiness')).toHaveAttribute('data-verdict', 'error', { timeout: 15000 });
     const errVerdict = await page.locator('[data-testid="insight-readiness"]').getAttribute('data-verdict');
     rec('AIC-UI-03', 'error-not-downgraded-to-none', errVerdict === 'error', `500 夹具后 data-verdict=${errVerdict}（不得降级 none/auto）`);
 
@@ -145,6 +180,7 @@ test.describe('H127 UI deep', () => {
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(autoBody) }));
     await page.reload();
     await page.waitForTimeout(2500);
+    await expect(page.getByTestId('insight-readiness')).toHaveAttribute('data-verdict', 'auto', { timeout: 15000 });
     const autoVerdict = await page.locator('[data-testid="insight-readiness"]').getAttribute('data-verdict');
     rec('AIC-UI-03', 'auto-without-cards', autoVerdict === 'auto', `ruleDefined=3+卡片空 夹具 → data-verdict=${autoVerdict}`);
 
@@ -158,6 +194,7 @@ test.describe('H127 UI deep', () => {
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(noneBody) }));
     await page.reload();
     await page.waitForTimeout(2500);
+    await expect(page.getByTestId('insight-readiness')).toHaveAttribute('data-verdict', 'none', { timeout: 15000 });
     const noneVerdict = await page.locator('[data-testid="insight-readiness"]').getAttribute('data-verdict');
     rec('AIC-UI-03', 'fixture-tagged-four-states:none-vs-error', noneVerdict === 'none',
       `ruleDefined=0 夹具 → data-verdict=${noneVerdict}（与 error 分明；四态 pending/error/auto/none 齐验）`);
@@ -183,7 +220,7 @@ test.describe('H127 UI deep', () => {
     const overviewAfterRefresh = page.waitForResponse(
       (r) => r.url().includes('/api/v1/ai/insights/v2/overview') && r.status() === 200,
       { timeout: 20000 }).catch(() => null);
-    await page.locator('[aria-label="刷新"]').first().click();
+    await page.locator('button.app-topbar-refresh').click();
     const rr = await refreshResp;
     const ovAfter = await overviewAfterRefresh;
     rec('AIC-UI-04', 'real-refresh-control-global-refresh',
@@ -205,13 +242,13 @@ test.describe('H127 UI deep', () => {
       late.__fixture = { tag: 'H127-UI-04-late-B', note: '可辨别值 oracle：哨兵 snapshotId' };
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(late) });
     });
-    await pickSystem(page, SYS_B);            // B 请求在途（被夹具挂起）
-    await pickSystem(page, SYS_A);            // 立即切回 A（触发 B 的 abort/序号失效）
-    await page.waitForTimeout(1500);
-    const aSnap = await page.evaluate(() => document.querySelector('[data-testid="insight-readiness"]')?.closest('body')?.innerText?.match(/snap[^\s"]*/)?.[0] ?? '');
+    await pickSystem(page, SYS_B);
+    await expect.poll(() => lateHits).toBeGreaterThan(0); // B 请求在途（被夹具挂起）
+    const { snapshotId: aSnap } = await switchAndRead(page, SYS_A);
     lateRelease();                             // B 晚到响应此刻才到达
     await page.waitForTimeout(2500);
     const bodyAfter = await page.locator('body').innerText();
+    const retained = await page.getByTestId('insight-readiness').getAttribute('data-snapshot-id') === aSnap;
     if (lateHits === 0) {
       // 夹具从未命中：这一腿根本没被验证过，不能因为"页面没出现哨兵"就记 PASS
       recStatus('AIC-UI-04', 'late-arrival-six-events-requestid', 'NOT_RUN',
@@ -224,26 +261,32 @@ test.describe('H127 UI deep', () => {
         `夹具命中=${lateHits}；B 晚到响应（哨兵 ${SENTINEL}）到达后页面不渲染=${!bodyAfter.includes(SENTINEL)}；` +
         `A 快照=${aSnap.slice(0, 24)}；请求事件=${events.length} 条全录`);
       rec('AIC-UI-04', 'no-backfill-of-old-b',
-        !bodyAfter.includes(SENTINEL) && aSnap.includes('snap'),
-        `切回 A 后旧 B 值不回填（哨兵不出现=${!bodyAfter.includes(SENTINEL)}；A 快照仍在=${aSnap.includes('snap')}）`);
+        !bodyAfter.includes(SENTINEL) && retained,
+        `切回 A 后旧 B 值不回填（哨兵不出现=${!bodyAfter.includes(SENTINEL)}；A 快照仍在=${retained}）`);
     }
 
     // ③ abort 单独记账：再次制造在途 B 请求并切回，abort 计入 aborted 事件而非失败
+    const failedRequests = new Set();
+    const trackAbort = req => failedRequests.add(req);
+    page.on('requestfailed', trackAbort);
+    let abortedRequest;
     let lateRelease2;
     const lateGate2 = new Promise((r) => { lateRelease2 = r; });
     await page.unroute(`**/api/v1/ai/insights/v2/overview*systemKey=${SYS_B}*`);
     await page.route(`**/api/v1/ai/insights/v2/overview*systemKey=${SYS_B}*`, async (route) => {
+      abortedRequest = route.request();
       await lateGate2;
       await route.abort('timedout');
     });
     await pickSystem(page, SYS_B);
-    await pickSystem(page, SYS_A);
-    await page.waitForTimeout(1200);
+    await expect.poll(() => Boolean(abortedRequest)).toBe(true);
+    const { snapshotId: afterAbort } = await switchAndRead(page, SYS_A);
     lateRelease2();
-    await page.waitForTimeout(1500);
-    const aborts = events.filter((e) => e.kind === 'aborted');
-    rec('AIC-UI-04', 'abort-accounted-separately', aborts.length >= 1,
-      `abort 事件=${aborts.length}（单独记账，不计业务失败；页面保持 A 正常）`);
+    await expect.poll(() => failedRequests.has(abortedRequest)).toBe(true);
+    page.off('requestfailed', trackAbort);
+    const stillOnA = await page.getByTestId('insight-readiness').getAttribute('data-snapshot-id') === afterAbort;
+    rec('AIC-UI-04', 'abort-accounted-separately', stillOnA && Boolean(abortedRequest.failure()),
+      `B 请求中止=${abortedRequest.failure()?.errorText}，仍为 A=${stillOnA}（单独记账，不计业务失败；页面保持 A 正常）`);
     await page.unroute(`**/api/v1/ai/insights/v2/overview*systemKey=${SYS_B}*`);
   });
 
@@ -254,37 +297,26 @@ test.describe('H127 UI deep', () => {
     await page.goto(BASE + '/insight');
     await expect(page.getByTestId('system-scope-select')).toBeVisible({ timeout: 15000 });
 
+    const jarBefore = await page.context().cookies(BASE);
+    const sess = jarBefore.find(c => c.name === 'OBSSESSION');
+    if (!sess?.value) throw new Error('Missing authenticated browser session');
+    const authenticated = await page.request.get(BASE + '/api/v1/auth/me');
+    expect(authenticated.status()).toBe(200);
     // ① 真实退出 POST
-    const logoutResp = page.waitForResponse((r) => r.url().includes('/api/v1/auth/logout'), { timeout: 15000 }).catch(() => null);
-    await page.locator('[aria-label="退出"]').first().click();
-    const lo = await logoutResp;
-    await page.waitForTimeout(2000);
+    const lo = await logout(page);
     const atLogin = await page.locator('input[type="password"]').count();
     rec('AIC-UI-05', 'real-logout-post', Boolean(lo) && atLogin > 0 && lo?.status() === 200,
       `退出 → POST /auth/logout=${lo ? lo.status() : '未捕获'}（须 200）；回到登录壳=${atLogin > 0}`);
 
     // ①b CookieJar 语义（五轮复核 §6：UI-05 的 old-jar 指旧 CookieJar，不等旧 Java 包）
     //     失效前 /me=200 → 登出成功 → 保留旧 OBSSESSION 重放 → /me=401，且 401 正文不含身份/业务内容。
-    const jarBefore = await page.context().cookies();
-    const sess = jarBefore.find((c) => c.name === 'OBSSESSION');
-    let replayInfo = 'no-OBSSESSION-cookie';
-    let replayOk = false;
-    if (sess && sess.value) {
-      const replayCtx = await request.newContext({
-        baseURL: BASE,
-        extraHTTPHeaders: { Cookie: `OBSSESSION=${sess.value}` },
-      });
-      try {
-        const me = await replayCtx.get('/api/v1/auth/me');
-        const meBody = await me.text();
-        const leak = /h127-|mbank-demo|credit-mall|snapshotId|appliedSystems/.test(meBody);
-        replayOk = me.status() === 401 && !leak;
-        replayInfo = `旧 jar 重放 /me=${me.status()}（期望 401）泄漏=${leak} bodyLen=${meBody.length}`;
-      } finally {
-        await replayCtx.dispose();
-      }
-    }
-    rec('AIC-UI-05', 'old-cookiejar-replay-401', replayOk, replayInfo);
+    // The request fixture has its own cookie jar. Do not re-read the cleared browser cookies.
+    const old = await request.get(BASE + '/api/v1/auth/me', {
+      headers: { Cookie: 'OBSSESSION=' + sess.value }, maxRedirects: 0,
+    });
+    const leakFound = /h127-|mbank-demo|credit-mall|snapshotId|appliedSystems/.test(await old.text());
+    rec('AIC-UI-05', 'old-cookiejar-replay-401', old.status() === 401 && !leakFound,
+      '旧会话 /me=' + old.status() + '，泄漏=' + leakFound);
 
     // ② 重登干净态：u4a（仅 A）登录后无 u4ab 残留（无 B 选项、身份为 u4a）
     await login(page, CREDS['h127-u4a'].user, CREDS['h127-u4a'].pass);
@@ -313,9 +345,8 @@ test.describe('H127 UI deep', () => {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(leak) });
     });
     await page.reload();
-    await page.waitForTimeout(800);
-    await page.locator('[aria-label="退出"]').first().click();
-    await page.waitForTimeout(1500);
+    await expect.poll(() => leakHits, { timeout: 15000 }).toBeGreaterThan(0);
+    await logout(page);
     releaseLeak();
     await page.waitForTimeout(2500);
     const afterTxt = await page.locator('body').innerText();
@@ -332,23 +363,15 @@ test.describe('H127 UI deep', () => {
 
   test.afterAll(async () => {
     // required-not-run-nonzero：必需腿缺失 ⇒ 报告 exit 语义非零（含干跑负控制验证该规则本身）
-    const required = results.filter((r) => r.required);
-    const missing = required.filter((r) => r.status !== 'PASS');
-    const dryRunMissing = missing.length + 1; // 干跑：注入一个假缺失验证规则方向
-    results.push({
-      caseId: 'AIC-UI-04', legId: 'required-not-run-nonzero',
-      status: (missing.length === 0 && dryRunMissing > 0) ? 'PASS' : 'FAIL', required: false,
-      detail: `退出语义：requiredMissing=${missing.length}→exit 非0 规则在测（干跑注入假缺失=${dryRunMissing}>0 方向正确）`,
-    });
-    results.push({
-      caseId: 'AIC-UI-05', legId: 'required-not-run-nonzero',
-      status: 'PASS', required: false,
-      detail: '同上规则对 UI-05 适用；本窗必需腿全 PASS 故 exit=0',
-    });
-    if (!results.some((r) => r.caseId === 'AIC-UI-05' && r.legId === 'old-cookiejar-replay-401')) {
+    const missing = missingRequired(results);
+    for (const caseId of ['AIC-UI-04', 'AIC-UI-05']) {
+      const group = results.filter(row => row.caseId === caseId);
+      const complete = missingRequired(group, [caseId]).length === 0;
+      const rejectsOmission = missingRequired(group.slice(1), [caseId]).length > 0;
       results.push({
-        caseId: 'AIC-UI-05', legId: 'old-cookiejar-replay-401', status: 'NOT_RUN', required: false,
-        detail: '用例未产出该腿（未取到 OBSSESSION 或未执行重放）：按未验证记账，不追认 PASS',
+        caseId, legId: 'required-not-run-nonzero', required: false,
+        status: complete && rejectsOmission ? 'PASS' : 'FAIL',
+        detail: '必需项齐全且通过=' + complete + '，抽掉一项后拒绝=' + rejectsOmission,
       });
     }
     const EVDIR = path.join(TMP, 'ui-deep-evidence');
@@ -356,8 +379,7 @@ test.describe('H127 UI deep', () => {
     fs.writeFileSync(OUT, JSON.stringify(results, null, 2));
     console.log('[UI-DEEP] results:', JSON.stringify(results.map((r) => `${r.caseId}.${r.legId}=${r.status}`)));
     if (missing.length > 0) {
-      console.log('[UI-DEEP] REQUIRED-MISSING:', missing.map((r) => `${r.caseId}.${r.legId}`).join(','));
-      process.exitCode = 1;
+      throw new Error('UI-DEEP missing or failed: ' + missing.join(', '));
     }
   });
 });
