@@ -35,6 +35,34 @@ class MetricRangeSummaryTest {
         assertThat(s.state()).isEqualTo("NOT_ENABLED");assertThat(s.count()).isNull();
     }
     @Test void duplicateCumulativeExportsNeverMultiplySamples() throws Exception { var r=rows();r.addAll(rows());assertThat(evaluate(query(),r).count()).isEqualTo(4d); }
+    @Test void sameTimeConflictingExportMustNotBeTreatedAsAnotherSample() throws Exception {
+        var data = rows();
+        var conflict = rows().get(0);
+        conflict.setSampleCount(conflict.getSampleCount() + 1);
+        conflict.setSampleSum(conflict.getSampleSum() + 1);
+        data.add(conflict);
+        var result = evaluate(query(), data);
+        assertThat(result.reason()).isEqualTo("SOURCE_CONFLICT");
+        assertThat(result.count()).isNull();
+        assertThat(result.value()).isNull();
+    }
+
+    @Test void cumulativeSumResetWithIncreasingCountRefusesWholeRange() throws Exception {
+        var data = rows();
+        var prior = data.stream().filter(f -> f.getSampleSum() > 0)
+                .max(Comparator.comparing(MetricFact::getWindowEnd)).orElseThrow();
+        var reset = rows().get(data.indexOf(prior));
+        reset.setWindowEnd(prior.getWindowEnd().plusMillis(1));
+        reset.setObservedAt(reset.getWindowEnd());
+        reset.setSampleCount(prior.getSampleCount() + 1);
+        reset.setSampleSum(0d);
+        data.add(reset);
+        var result = evaluate(query(), data);
+        assertThat(result.reason()).isEqualTo("SOURCE_CONFLICT");
+        assertThat(result.sum()).isNull();
+        assertThat(result.value()).isNull();
+    }
+
     @Test void serializedObjectOrderDoesNotChangeSourceDimensionsOrProof() throws Exception {
         var r=rows();var f=r.get(r.size()-1);var tags=JSON.readTree(f.getTagsJson());var reversed=JSON.createObjectNode();
         reversed.put(MetricRangeSourceMetadata.KEY,"{\"sourceStartVerified\":true,\"unit\":\"ms\",\"schemaVersion\":1}");
