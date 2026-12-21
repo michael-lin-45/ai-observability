@@ -169,12 +169,24 @@ function Test-Ready([string]$Unit) {
 
 $script:Started = @()
 
-function Go([string]$Name, [string]$File, [string[]]$CliArgs, [string]$WorkDir) {
-    $p = Start-Process -FilePath $File -ArgumentList $CliArgs -WorkingDirectory $WorkDir `
-            -WindowStyle Hidden -PassThru `
-            -RedirectStandardInput  $EmptyIn `
-            -RedirectStandardOutput (Join-Path $LogDir "$Name.out.log") `
-            -RedirectStandardError  (Join-Path $LogDir "$Name.err.log")
+function Go([string]$Name, [string]$File, [string[]]$CliArgs, [string]$WorkDir, [hashtable]$ChildEnv = @{}) {
+    # PowerShell 7.0 compatibility. Restrict overrides to process creation, including failures.
+    $prior = @{}
+    try {
+        foreach ($key in $ChildEnv.Keys) {
+            $prior[$key] = [Environment]::GetEnvironmentVariable($key)
+            [Environment]::SetEnvironmentVariable($key, $ChildEnv[$key])
+        }
+        $p = Start-Process -FilePath $File -ArgumentList $CliArgs -WorkingDirectory $WorkDir `
+                -WindowStyle Hidden -PassThru `
+                -RedirectStandardInput  $EmptyIn `
+                -RedirectStandardOutput (Join-Path $LogDir "$Name.out.log") `
+                -RedirectStandardError  (Join-Path $LogDir "$Name.err.log")
+    } finally {
+        foreach ($key in $prior.Keys) {
+            [Environment]::SetEnvironmentVariable($key, $prior[$key])
+        }
+    }
     Set-Content -Path (Join-Path $PidDir "$Name.pid") -Value $p.Id -NoNewline
     Write-Host ("[{0}] {1}: started, wrapper PID {2}" -f (Get-Date -Format 'HH:mm:ss'), $Name, $p.Id)
     $script:Started += $Name
@@ -373,9 +385,9 @@ foreach ($u in $targets) {
             # ★ 值必须自带双引号：Start-Process 只做命令行拼接、不补引号，
             #   否则 mvn 会把 --bank.shared-rag.enabled 当成自己的选项直接报
             #   "Unrecognized option: --bank.shared-rag.enabled=true"。
-            $sbArgs = '-Dspring-boot.run.arguments="' + "--server.port=$RagPort --bank.shared-rag.enabled=true --bank.shared-rag.token=$RagToken" + '"'
+            $sbArgs = '-Dspring-boot.run.arguments="' + "--server.port=$RagPort --bank.shared-rag.enabled=true" + '"'
             Go 'shared-rag' $Mvn @('-o','-DskipTests',"-Dobservability.build.dir=$BuildRag",
-                "-Dspring-boot.run.jvmArguments=-javaagent:$AgentJar",$sbArgs,'spring-boot:run') $SpringRoot
+                "-Dspring-boot.run.jvmArguments=-javaagent:$AgentJar",$sbArgs,'spring-boot:run') $SpringRoot @{ BANK_SHARED_RAG_TOKEN = $RagToken }
             Clear-Env @('OTEL_SERVICE_NAME','OTEL_EXPORTER_OTLP_ENDPOINT','OTEL_EXPORTER_OTLP_PROTOCOL','OTEL_TRACES_EXPORTER','OTEL_METRICS_EXPORTER','OTEL_LOGS_EXPORTER')
         }
         'jiuwen' {
@@ -413,7 +425,6 @@ foreach ($u in $targets) {
                 $modelArgs = @(
                     '--workflow.bank.execution-mode=agent',
                     "--workflow.bank.model.api-base=$ModelBaseUrl",
-                    "--workflow.bank.model.api-key=$ModelKey",
                     "--workflow.bank.model.name=$ModelName",
                     '--workflow.bank.model.enable-thinking=false',
                     '--models.thinking.roles.param-extract=false',
@@ -458,9 +469,7 @@ foreach ($u in $targets) {
             Go 'jiuwen' 'java' (@('-jar',$JiuwenJar,
                 "--server.port=$JiuwenPort",'--server.address=127.0.0.1',
                 "--workflow.bank.platform-base-url=http://127.0.0.1:$ObsPort",
-                "--workflow.bank.ingest-token=$IngestTok",
                 "--workflow.bank.shared-rag-url=http://127.0.0.1:$RagPort/internal/bank/product-knowledge",
-                "--workflow.bank.shared-rag-token=$RagToken",
                 '--workflow.bank.owner-registered=true',
                 '--workflow.bank.input-execution.observation-enabled=true',
                 # ★ 业务图链路追踪的开关就是这行：ObservedGraphTracer.open 只认 Spring 属性
@@ -476,7 +485,11 @@ foreach ($u in $targets) {
                 '--workflow.bank.server-turn-metrics.service-name=mobile-bank-jiuwen-java-workflow',
                 '--workflow.bank.server-turn-metrics.producer-id=mobile-bank-jiuwen-java-workflow',
                 "--workflow.bank.server-turn-metrics.endpoint=http://127.0.0.1:$OtelPort/v1/metrics",
-                "--workflow.bank.data-dir=$RunDir\jiuwen-data") + $modelArgs) $Root
+                "--workflow.bank.data-dir=$RunDir\jiuwen-data") + $modelArgs) $Root @{
+                WORKFLOW_BANK_INGEST_TOKEN = $IngestTok
+                WORKFLOW_BANK_SHARED_RAG_TOKEN = $RagToken
+                WORKFLOW_BANK_MODEL_API_KEY = $ModelKey
+            }
             Clear-Env @('OTEL_SERVICE_NAME','OTEL_EXPORTER_OTLP_ENDPOINT','OTEL_EXPORTER_OTLP_PROTOCOL','OTEL_TRACES_EXPORTER','OTEL_METRICS_EXPORTER','OTEL_LOGS_EXPORTER','WORKFLOW_BANK_ACCOUNT_DB','WORKFLOW_BANK_ACCOUNT_CUSTOMER')
         }
         'obs-ui' {

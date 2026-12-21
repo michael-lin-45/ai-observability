@@ -11,10 +11,10 @@ scripts/observability/restart-jiuwen-manual-stack.ps1	token-assignment	取值来
 scripts/observability/restart-jiuwen-manual-stack.ps1	bootstrap-env	env 赋值右侧是变量（$ingestToken / $seedAccounts[0].password），非字面量	3	8883b920524d6596
 scripts/observability/restart-jiuwen-manual-stack.ps1	password-assignment	取值为 New-ManualPassword() 调用或 $pwd 变量；另有一处是 must_change_password 字段名	10	e5ba21bdc5c47fc5
 observability/scripts/start-observability-stack.ps1	token-assignment	一处是读取 api-key 的正则；一处是 E2E 强制错误哨兵常量（非凭据）	2	f8d934192b9ae7a7
-test/observability/test_ingest_token_support.py	token-assignment	monkeypatch 还原赋值（mod.resolve_ingest_token = original）	1	25f49b16f1215e26
+test/observability/test_ingest_token_support.py	token-assignment	resolve_ingest_token 结束时恢复先前采集值，源码仅有变量引用。	1	25f49b16f1215e26
 test/observability/ingest-token-contracts.tests.ps1	bootstrap-env	用例把四个分发变量指向测试假值变量（$bad / $ALT / $envOld），非字面量	5	39f488d87fb982c1
 test/observability/ingest-token-contracts.tests.ps1	token-assignment	用例内显式构造的假值或读取结果（$secret / $token / @{ OBS_INGEST_TOKEN = ... }）	3	e26c35b27acc775a
-test/observability/ingest-token-contracts.tests.ps1	ipv4-private-or-cgnat	S10 的 10.1.2.3 是刻意构造的非回环目标，用于「被拒绝」分支，非真实内网地址	1	dbf0c0cf8d8f564b
+test/observability/ingest-token-contracts.tests.ps1	ipv4-private-or-cgnat	S10 拒绝分支专用的非回环地址样本，未用于实际网络连接。	1	dbf0c0cf8d8f564b
 test/observability/run-ingest-token-e2e.ps1	token-assignment	记录共享令牌文件的 hash/mtime 变量（不是令牌值本身，代码从不读正文）	1	b54ccdf3f28ae2d8
 test/observability/fixtures/ingest-token/fake-backend.ps1	authorization-header	解析请求头的正则（只判有无与长度，不回显值）	2	ccc04306fd9d5646
 test/observability/fixtures/ingest-token/fake-child-init.ps1	token-assignment	子进程持有初始化返回值，用于并发同值比对	1	82d881e3ddffdaa9

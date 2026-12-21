@@ -235,6 +235,7 @@ startup_shared_rag() {
   # 它给 Jiuwen 栈提供产品知识检索入口（既往 18085），不是独立服务。
   ( cd "$SPRING_ROOT" || exit 1
     OBS_INGEST_TOKEN="$OBS_INGEST_TOKEN" \
+    BANK_SHARED_RAG_TOKEN="$SHARED_RAG_TOKEN" \
     OTEL_SERVICE_NAME="mobile-ai-bank-agent-shared-rag" \
     OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:$OTEL_HTTP_PORT" \
     OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf" \
@@ -242,7 +243,7 @@ startup_shared_rag() {
     MAVEN_OPTS="-Dfile.encoding=UTF-8" \
     nohup mvn -o -DskipTests -Dobservability.build.dir="$SPRING_AI_RAG_BUILD_DIR" \
       -Dspring-boot.run.jvmArguments="-javaagent:$AGENT_JAR" \
-      -Dspring-boot.run.arguments="--server.port=$SHARED_RAG_PORT --bank.shared-rag.enabled=true --bank.shared-rag.token=$SHARED_RAG_TOKEN" \
+      -Dspring-boot.run.arguments="--server.port=$SHARED_RAG_PORT --bank.shared-rag.enabled=true" \
       spring-boot:run > "$LOG_DIR/shared-rag.log" 2>&1 & echo $! > "$PID_DIR/shared-rag.pid" )
 }
 
@@ -265,7 +266,6 @@ startup_jiuwen() {
     model_args=(
       --workflow.bank.execution-mode=agent
       --workflow.bank.model.api-base="$JIUWEN_MODEL_BASE_URL"
-      --workflow.bank.model.api-key="$JIUWEN_MODEL_KEY"
       --workflow.bank.model.name="$JIUWEN_MODEL_NAME"
       --workflow.bank.model.enable-thinking=false
       --models.thinking.roles.param-extract=false
@@ -300,6 +300,9 @@ startup_jiuwen() {
     say "警告：shared-rag($SHARED_RAG_PORT) 未就绪，Jiuwen 产品解读/RAG 检索将降级（可先 $0 --only shared-rag）"
   fi
   ( WORKFLOW_BANK_ACCOUNT_DB="$ACCOUNT_DB" WORKFLOW_BANK_ACCOUNT_CUSTOMER="$CUSTOMER_ID" \
+    WORKFLOW_BANK_INGEST_TOKEN="$OBS_INGEST_TOKEN" \
+    WORKFLOW_BANK_SHARED_RAG_TOKEN="$SHARED_RAG_TOKEN" \
+    WORKFLOW_BANK_MODEL_API_KEY="$JIUWEN_MODEL_KEY" \
     OTEL_SERVICE_NAME="mobile-bank-jiuwen-java-workflow" \
     OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:$OTEL_HTTP_PORT" \
     OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf" \
@@ -307,9 +310,7 @@ startup_jiuwen() {
     nohup java -jar "$JIUWEN_JAR" \
       --server.port="$JIUWEN_PORT" --server.address=127.0.0.1 \
       --workflow.bank.platform-base-url="http://127.0.0.1:$OBS_PORT" \
-      --workflow.bank.ingest-token="$OBS_INGEST_TOKEN" \
       --workflow.bank.shared-rag-url="http://127.0.0.1:$SHARED_RAG_PORT/internal/bank/product-knowledge" \
-      --workflow.bank.shared-rag-token="$SHARED_RAG_TOKEN" \
       --workflow.bank.owner-registered=true \
       --workflow.bank.input-execution.observation-enabled=true \
       --workflow.bank.otlp.endpoint="http://127.0.0.1:$OTEL_GRPC_PORT" \
