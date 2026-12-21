@@ -210,8 +210,6 @@ def main() -> int:
         except Exception as exc:
             rec("R3-AUTH-00 replay fixture", BLOCKED, f"读取 {args.replay} 失败: {exc}")
             return finish(results, out_dir, args)
-        if not args.password:
-            args.password = fixture.get("working_password", "replay-not-used")
         args._fixture = fixture   # 供 finish 读取适用阶段/必需腿声明
 
     # ---------- 1) 登录 + 首次改密（保留旧会话客户端） ----------

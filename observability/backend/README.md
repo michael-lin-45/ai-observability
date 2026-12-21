@@ -23,7 +23,7 @@ Collector 向后端转发使用 **OTLP/HTTP JSON**；其接入端保留 gRPC 431
 
 ## 云端 Spring AI Demo 参考环境
 
-云端仅有少量测试数据，没有持续业务流量。近窗无样本或数据陈旧是正常空闲状态。要核新数据，先在 [云端手机银行](http://43.142.41.32/) 跑一笔会产生目标指标的预置业务，记录完成时间，再到 [云端指标全景](http://43.142.41.32/obs/catalog) 选 Spring AI 系统 `mbank-demo` 和包含该时间的窗口，刷新检查数据来源及更新时间。
+云端仅有少量测试数据，没有持续业务流量。近窗无样本或数据陈旧是正常空闲状态。要核新数据，先在 云端手机银行（http://legacy-demo-b.invalid/，使用实际部署地址） 跑一笔会产生目标指标的预置业务，记录完成时间，再到 云端指标全景（http://legacy-demo-b.invalid/obs/catalog，使用实际部署地址） 选 Spring AI 系统 `mbank-demo` 和包含该时间的窗口，刷新检查数据来源及更新时间。
 
 云端部署验收时记录 Collector 批处理 5 秒、Prometheus 每 15 秒抓取。仓库默认抓取和规则评估周期均为 15 秒。指标全景的查询步长是 5 分钟，查询上界也对齐到 5 分钟边界。实际检查可在业务完成后等 30–60 秒刷新一次，页面仍显示旧桶时跨下一个查询边界再核。云端现役抓取周期以实际运行配置为准。 [云端部署验收记录](../../docs/tests/observability/云端部署验收测试报告-20260914.md) · [Prometheus 配置](../prometheus/prometheus.yml) · [页面查询实现](../frontend/src/pages/metric-monitor/metricMonitorModel.js)
 

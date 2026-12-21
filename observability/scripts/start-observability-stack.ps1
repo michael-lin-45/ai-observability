@@ -668,7 +668,8 @@ if ((ShouldStart 'agent')) {
       'SERVER_PORT' = ([string]$stackPorts.Agent)
       'SERVER_ADDRESS' = '127.0.0.1'
       'OBSERVABILITY_RAG_REFERENCE_ENABLED' = 'true'
-      'OBSERVABILITY_E2E_FORCE_ERROR_TOKEN' = '__e2e006_provider_error__'
+      # 仅在隔离测试中显式提供故障触发串。留空时普通对话不能触发该测试分支。
+      'OBSERVABILITY_E2E_FORCE_ERROR_TOKEN' = [string]$env:OBSERVABILITY_E2E_FORCE_ERROR_TOKEN
     }
     if ($AgentLocalConfig) {
       $agentEnv['SPRING_CONFIG_ADDITIONAL_LOCATION'] = ([uri](Resolve-Path -LiteralPath $AgentLocalConfig).Path).AbsoluteUri

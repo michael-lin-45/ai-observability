@@ -7,7 +7,7 @@
 | 读法 | 结论先行：§1 台账 → §2/§3/§4 按仓 → §5 按分支与代次 → §6 结合路径 → **§7 缺陷与逃逸键总表（施工必读）** → §8 待裁决 |
 | 口径冲突裁决顺序 | 按 `AGENTS.md §4` 与 `00`：**`00` 索引 → 编号最大的相关文档 → 正文 → 现有实现**；同批内专项以专项为准。本文所有"以 X 为准、旧表述作废"都显式写在正文 |
 | 与源文件的关系 | **`62`~`66` 原文暂留、未改、未删**（退休动作等主人复核本文之后再批）。本文对它们的吸收是"取长补短"，不采信之处在 §7.6 与 §9 逐条留痕 |
-| 安全 | 源文档 `65` 的真实 IP 与 `sk-` 形态凭据**保持掩码**（`113.xxx.xxx.xxx` / `100.100.xxx.xxx` / `10.10.x.x` / `sk-6e17……e567`）；本文**不还原任何掩码、不回到上游克隆抄真实值** |
+| 安全 | 源文档 `65` 的真实 IP 与 `sk-` 形态凭据**保持掩码**（`113.xxx.xxx.xxx` / `100.100.xxx.xxx` / `10.10.x.x` / `（密钥片段省略）`）；本文**不还原任何掩码、不回到上游克隆抄真实值** |
 
 ## 来源与编号映射（阅读入口，不计章号）
 
@@ -1237,7 +1237,7 @@ service:
               exporters: [prometheus, file/metrics, debug]}
 ```
 **三个值得借鉴的设计**：① `transform/limit_strings` 属性级 **16 KiB 截断** —— 与我方"投影字段截断须 `substring(0, MAX - ELLIPSIS.length())`"同一思路；② **`file/*.jsonl` 落盘作为"机器可读证据"**，注释写明供 `scripts/e2e_telemetry_trace.py` 消费 ⇒ **把"可验证性"做进链路**（与我方"客户端指标不能靠服务端埋点验（RUN-001）"同源，但**他们做得更彻底**）；③ 日志走 `debug` exporter 且注释注明"生产稳定后移除" ⇒ **有明确的调试出口清理纪律**。
-> ⚠️ **该文件第 43 行有硬编码 Basic Auth（`D-28`，原 `66` F-15）**：`Authorization: "Basic cGstbGYtaml1d2VuOnNrLWxmLWppdXdlbg=="` ⇒ base64 解码为 `pk-lf-jiuwen:sk-lf-jiuwen`。**定性**：这是 Langfuse 的 public/secret key 组合（`pk-lf-`/`sk-lf-` 前缀），值本身是 demo 占位（`jiuwen` = 产品名），**不是真实生产密钥**；但**把凭据硬编码进入库配置文件这个形态本身违反配置卫生** ⇒ 应计入门禁 S-1 的变体："**硬编码 Basic Auth / 密钥串，即使疑似占位**"。建议新增断言：`git grep -nE 'Authorization:\s*"?(Basic|Bearer)\s+[A-Za-z0-9+/=]{12,}'` 命中即告警。
+> ⚠️ **该文件第 43 行有硬编码 Basic Auth（`D-28`，原 `66` F-15）**：`Basic 认证头（内容省略）` ⇒ 解码可得到演示公私钥对，本文不展示原值。**定性**：这是 Langfuse 的 public/secret key 组合（`pk-lf-`/`sk-lf-` 前缀），值本身是 demo 占位（`jiuwen` = 产品名），**不是真实生产密钥**；但**把凭据硬编码进入库配置文件这个形态本身违反配置卫生** ⇒ 应计入门禁 S-1 的变体："**硬编码 Basic Auth / 密钥串，即使疑似占位**"。建议新增断言：`git grep -nE 'Authorization:\s*"?(Basic|Bearer)\s+[A-Za-z0-9+/=]{12,}'` 命中即告警。
 
 **（2）`dev/enterprise_kub`：OTel Collector → Tempo + Prometheus + Loki（标准 Grafana LGT 栈）**（`deploy/templates/otel.template.yaml`，152 行，**K8s DaemonSet**）
 ```yaml
@@ -1327,7 +1327,7 @@ UI(AuditRulesTab) ←CRUD→ observability DB(audit_rules 表)
 ```properties
 dpa.llm-provider=OpenAI
 dpa.llm-api-base=https://api.deepseek.com
-dpa.llm-api-key=sk-6e17……e567          # ← 明文真实 API Key（本文按 I-5 保持掩码，不复制明文）
+dpa.llm-api-key 字段（历史值省略）          # ← 明文真实 API Key（本文按 I-5 保持掩码，不复制明文）
 dpa.llm-model-name=deepseek-chat
 dpa.llm-verify-ssl=false               # ← 关闭证书校验
 dpa.dpa-max-iterations=10
@@ -1367,7 +1367,7 @@ REDIS_HOST=REDIS_HOST_OR_IP                     # ← 这一个做对了（占�
 | **S-2** | 配置/模板中出现非回环 IPv4 | **硬失败**（白名单注释除外） | `LLM_API_BASE=http://113.xxx.xxx.xxx:8080/v1`；`versatile-url-template=http://100.100.xxx.xxx:31113/…` |
 | **S-3** | 配置中出现内部资源 UUID / `project_id` / `agent_id` 真实值 | 硬失败 | `agents/fb723468-…-e090`；`mock_project_id` |
 | **S-4** | **占位符宽严不一致**：同一文件内既有 `${ENV:}` 又有裸值 | 警告 + 人工复核 | `deploy.properties.example` 同时含 `REDIS_HOST_OR_IP` 与 `113.xxx.xxx.xxx` |
-| **S-5**（`66` 补充） | 硬编码 Basic/Bearer 串（即使疑似占位） | 告警 | `Authorization: "Basic cGstbGYt…" `（`dev-stable` collector 第 43 行） |
+| **S-5**（`66` 补充） | 硬编码 Basic/Bearer 串（即使疑似占位） | 告警 | `Basic 认证头（内容省略） `（`dev-stable` collector 第 43 行） |
 
 > **S-4/S-5 的方法论价值**：它们捕捉的**不是"有没有规范"，而是"规范被执行得是否一致"**；**判"对方有没有配置卫生"不能抽单行看，必须做"同文件内合规/违规并存"检测** —— 只看单行会全部通过，看整文件才能发现，信噪比高于"有没有违规"。是否正式并门 ⇒ `Q-24`（`65` 建议先做 S-1/S-2 硬失败、S-3/S-4 警告观察一轮）。
 
@@ -1625,9 +1625,9 @@ REDIS_HOST=REDIS_HOST_OR_IP                     # ← 这一个做对了（占�
 | 新编号 | 级 | 结论 | 原编号 | 出处 | 现行处置 / 落点 |
 |---|---|---|---|---|---|
 | **D-25** | **P0** | **框架层无档④，且默认脱敏被装配层显式关掉**：`OtelTracerConfig` Builder 默认 `isRedactionEnabled=true`（prompt/completion 做 **SHA-256**）+ `maxAttrLength=4096`；`OtelEnvProperties.toTracerConfig()` 覆盖为 `false`/`-1`，注释原文 *"redaction is off and truncation disabled per product decision"* | **63 F-3** | 63:88, 138-166 | ① **加固 `00` R-2**（`OTEL_REDACT_*` 必须保持 `False`）：上游主动关掉 ⇒ "全哈希"在真实产品里被判定不可用；② 反证"换任何框架都不会自带分级脱敏"⇒ **档④必须留在消费侧**（`56 §D0.1` / I-5） |
-| **D-26** | **P0** | **上游公开仓分支里有真实明文 API Key**：`icbc_shanghai` 的运行时配置 `a2a_service/src/main/resources/application.properties` 含 `dpa.llm-api-key=sk-6e17……e567`（**本文保持掩码**）+ `dpa.llm-verify-ssl=false`（关证书校验）+ `logging.level.com.openjiuwen=DEBUG` | 65 E-11 / §3.3(a) | 65:87, 259-269, 301 | **应视为已泄漏 ⇒ 凭据轮换 + 上报**（`Q-17`，建议 ③"同时上报 + 我方留档"）；**本仓文档不得复制明文**；`llm-verify-ssl=false` 单独作为我方接入前置检查项 |
+| **D-26** | **P0** | **上游公开仓分支里有真实明文 API Key**：`icbc_shanghai` 的运行时配置 `a2a_service/src/main/resources/application.properties` 含 `dpa.llm-api-key 字段（历史值省略）`（**本文保持掩码**）+ `dpa.llm-verify-ssl=false`（关证书校验）+ `logging.level.com.openjiuwen=DEBUG` | 65 E-11 / §3.3(a) | 65:87, 259-269, 301 | **应视为已泄漏 ⇒ 凭据轮换 + 上报**（`Q-17`，建议 ③"同时上报 + 我方留档"）；**本仓文档不得复制明文**；`llm-verify-ssl=false` 单独作为我方接入前置检查项 |
 | **D-27** | P1 | **真实内网 IP 与内部资源标识入库**：`versatile_adapter` 的 `versatile-url-template=http://100.100.xxx.xxx:31113/v1/mock_project_id/agents/fb723468-…-e090/conversations/{conversation_id}`；`config/deploy.properties.example:42` `LLM_API_BASE=http://113.xxx.xxx.xxx:8080/v1`；`agent-runtime-java` 仅注释里有 `10.10.x.x/12`（低风险）。**规律：越靠近业务交付的分支，配置卫生越差** | 65 E-11 / §3.3(b)(c) / §3.4 | 65:87, 273-303 | ① 本仓侧：`65` 内 3 个 IP 已就地掩码，`sk-` Key 复扫 docs 为 **0 处明文**（`64 §7` ST-12 / `64 §9` M-12）；② 门禁侧：`D-29` 的 S-2/S-3 |
-| **D-28** | P1 | **硬编码 Basic Auth 进入库配置文件**：`dev-stable` 的 `deploy/observability/otel-collector-config.yaml:43` `Authorization: "Basic cGstbGYtaml1d2VuOnNrLWxmLWppdXdlbg=="`（⇒ `pk-lf-jiuwen:sk-lf-jiuwen`）。**定性：Langfuse pk/sk 组合、值是 demo 占位（`jiuwen`=产品名），不是真实生产密钥**，但形态违反配置卫生 | **66 F-15** | 66:157, 546-559 | 计入门禁 **S-1 的变体："硬编码 Basic Auth / 密钥串，即使疑似占位"**；建议断言 `git grep -nE 'Authorization:\s*"?(Basic\|Bearer)\s+[A-Za-z0-9+/=]{12,}'` 命中即告警（S-5，§5.8） |
+| **D-28** | P1 | **硬编码 Basic Auth 进入库配置文件**：`dev-stable` 的 `deploy/observability/otel-collector-config.yaml:43` `Basic 认证头（内容省略）`（⇒ `（演示公私钥对已省略）`）。**定性：Langfuse pk/sk 组合、值是 demo 占位（`jiuwen`=产品名），不是真实生产密钥**，但形态违反配置卫生 | **66 F-15** | 66:157, 546-559 | 计入门禁 **S-1 的变体："硬编码 Basic Auth / 密钥串，即使疑似占位"**；建议断言 `git grep -nE 'Authorization:\s*"?(Basic\|Bearer)\s+[A-Za-z0-9+/=]{12,}'` 命中即告警（S-5，§5.8） |
 | **D-29** | P1 | **对方的配置卫生是被门禁反复打回的**：`agent-runtime-java` 五条分支同日（2026-08-12）、同一提交信息 `remove hardcoded IP and api key` 迭代到 v3，`v2→v3` **无差异**、v2 是 `Merge … into pr-152` ⇒ v3 是"为推 PR 重建的空分支"；且 `fix/remove-sensitive-info-v3` 至今**仍含** `user-id: ${JIUWEN_USER_ID:demo-user}`，只有 `jiuwen` 那条与 `main` 收敛（**v1→v2 的 diff = 仅删这一行**） | 65 E-11 / §3.1 / §3.2 | 65:87, 218-251 | 转化为我方 **G-SEC/G-SCAN 的 4+1 条扫描项 S-1~S-5**（§5.8 全表）；**S-4 捕捉"同文件内合规/违规并存"** ⇒ "不是没规范，而是无强制门禁"。是否正式并门 ⇒ `Q-24` |
 | **D-30** | **P0** | **低码正文明文在对方库里、且不过我方 OTLP 入口**：`trace_detail.input`/`output` 只做 `_truncate_data` 长度截断、无 PII 规则 ⇒ **档④的 `IngestMaskingPolicy` 对它无效** | 64 ★2 / I-64-4 · 64 ST-4 | 64:18, 120, 198 | **在低码转换器里另做一遍 PII 掩码**（复用同一份规则文件，不声称"复用 `IngestMaskingPolicy`"）⇒ **✅ 已批复落地为 `56 §D2` 插入点④**（转换器出口复用同一 `IngestMaskingPolicy` 实现 + I-7 闸门） |
 | **D-31** | P1 | **低码调试态必须被挡在生产口径外**：`trace_summary.mode` ∈ {0 调试运行, 1 发布运行, 2 节点调试} ⇒ 与 1 混算会把开发点击算成生产调用量 | 64 I-64-2 · **`00` I-7** | 64:118 | **已上升为不变式 I-7**：转换器只放 `mode==1` 进生产口径，其余落 `WAITING_*` 或单独视图（与 I-4 配对：一个防造假 0，一个防掺假 1） |

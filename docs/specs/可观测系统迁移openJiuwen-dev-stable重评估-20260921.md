@@ -346,7 +346,7 @@ pipelines:
 3. **`debug` exporter 常开**，且 README 自己写了「Remove debug exporter … once stable」。
    → **与我方基线（collector 无 debug）不一致，生产化前必须移除**。
 
-另：`TELEMETRY_ENABLED: "false"` 关闭了 Langfuse 自身的遥测；默认密钥 `pk-lf-jiuwen`/`sk-lf-jiuwen`、`mysecret`/`mysalt` —— **明文默认值，生产必须替换**（README §Production Notes 已自述）。
+另：`TELEMETRY_ENABLED: "false"` 关闭了 Langfuse 自身的遥测；默认密钥 `（演示公钥省略）`/`（演示私钥省略）`、`mysecret`/`mysalt` —— **明文默认值，生产必须替换**（README §Production Notes 已自述）。
 
 #### 2.7.2 ❗企业版 k8s 栈：**logs-only**
 
@@ -1008,7 +1008,7 @@ A0(6) ──► A1(8) ──┬──► A2(10) ──► A3(12) ──┐
 | R5 | **官方扩展点 `TelemetryProviderExtension` 语义不被理解而误用** | 中 | 注入 provider 后其他子系统报「复用已有 provider」 | 阅读 `agent_observability.py:26-32` 的**单进程单 TracerProvider** 约束；先做 A0 验证 |
 | R6 | 双角色（gateway/agentserver）配置遗漏致单侧无数据 | 中 | 一侧有 span 一侧没有 | A8 部署清单含双角色核对 |
 | R7 | `debug` exporter 泄漏内容到容器日志 | **高**（安全） | 生产环境 collector 日志出现 prompt | A8 强制移除；CI 检查配置 |
-| R8 | openJiuwen 默认密钥（`pk-lf-jiuwen`/`mysecret`）被带入生产 | **高**（安全） | 部署清单出现默认值 | A8 密钥替换核对表 |
+| R8 | openJiuwen 默认密钥（`（演示公钥省略）`/`mysecret`）被带入生产 | **高**（安全） | 部署清单出现默认值 | A8 密钥替换核对表 |
 | R9 | collector 版本差异（0.154 vs 0.156）致 transform 语法不兼容 | 中 | A0 验证阶段语法报错 | 统一到 0.156；或用双方都支持的语法子集 |
 | R10 | Langfuse 栈资源开销（ClickHouse+Postgres+Redis+MinIO）在 demo 环境过重 | 低 | 本地起不来 / 内存不足 | demo 期可只起 collector + 我方后端（跳过 Langfuse） |
 | R11 | `_MetricProviderBinding` 多 provider 模型与我方单后端假设冲突 | 低 | 指标重复/丢失 | A3 阶段在预发环境做多 provider 压测 |

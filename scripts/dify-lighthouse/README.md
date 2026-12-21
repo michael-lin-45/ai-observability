@@ -1,6 +1,6 @@
 # Dify 载体 · Lighthouse 上机手册
 
-目标机：**腾讯云 Lighthouse，4C4G，40GB SSD，3Mbps，Ubuntu**（实例 `lhins-jztvn146` / `43.142.41.32`）。
+目标机：**腾讯云 Lighthouse，4C4G，40GB SSD，3Mbps，Ubuntu**（实例 `lhins-jztvn146` / `legacy-demo-b.invalid`）。
 
 ## 0. 这台机器的判定
 
@@ -96,7 +96,7 @@ cd adapters/dify-db-exporter && python -m unittest discover -s tests
 docker compose --env-file demo/credit-mall-dify/.env \
   -f demo/credit-mall-dify/docker-compose.dify.yml exec -T db \
   psql -U dify -d dify <<'SQL'
-CREATE ROLE dify_readonly LOGIN PASSWORD '换成你自己的强密码';
+CREATE ROLE dify_readonly LOGIN PASSWORD NULL;
 ALTER ROLE dify_readonly SET default_transaction_read_only = on;
 GRANT CONNECT ON DATABASE dify TO dify_readonly;
 GRANT USAGE ON SCHEMA public TO dify_readonly;
@@ -104,6 +104,8 @@ GRANT SELECT ON ALL TABLES IN SCHEMA public TO dify_readonly;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO dify_readonly;
 SQL
 ```
+
+使用密码连接导出器前，在应用仓的 Dify 目录执行 `docker compose --env-file .env -f docker-compose.dify.yml exec db psql -U dify -d dify`，再交互执行 `\password dify_readonly` 设置独立口令。已有角色的实例只做必要的密码配置，勿重复建角色。
 
 验证它真的写不进去：
 
@@ -120,7 +122,7 @@ compose 把 PG 发布在**宿主机回环** `127.0.0.1:5433`。注意隧道目�
 
 ```bash
 # 在你本机
-ssh -N -L 5433:127.0.0.1:5433 ubuntu@43.142.41.32
+ssh -N -L 5433:127.0.0.1:5433 ubuntu@legacy-demo-b.invalid
 ```
 
 另开一个终端：

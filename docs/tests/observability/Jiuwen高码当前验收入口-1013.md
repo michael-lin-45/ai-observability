@@ -49,7 +49,8 @@ $env:OPENJIUWEN_SERVICE_OTEL_SAMPLE_RATE = '1'
 $env:OTEL_EXPORTER_OTLP_ENDPOINT = 'http://127.0.0.1:19318'
 $env:OTEL_EXPORTER_OTLP_PROTOCOL = 'http'
 $env:OPENJIUWEN_SERVICE_LLM_PROVIDER = 'demo-balance'
-$env:OPENJIUWEN_SERVICE_LLM_API_KEY = 'demo-balance'
+# 下方仅适用于本地受控模型。隔离请求使用每次新建的占位输入，不传真实模型凭据。
+$env:OPENJIUWEN_SERVICE_LLM_API_KEY = [Guid]::NewGuid().ToString('N')
 $env:OPENJIUWEN_SERVICE_LLM_API_BASE = 'mirror://demo-balance'
 $env:OPENJIUWEN_SERVICE_LLM_MODEL_NAME = 'demo-balance'
 cd D:\GitHub\agent-runtime-java

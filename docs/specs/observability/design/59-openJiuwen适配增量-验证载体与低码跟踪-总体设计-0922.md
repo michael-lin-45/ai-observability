@@ -193,7 +193,7 @@ match_rules:
 | 代码基线 | `jiuwenswarm` `f38d72ba`、`agent-core` `c7e844b`，**写死进测试环境指纹** |
 | 模型 | 四项 `MODEL_*` 必填；建议配一个可重复的小模型做剧本，另留真模跑时延分布 |
 | 遥测 | `OTEL_ENABLED=true`、`OTEL_EXPORTER_TYPE=otlp`、`OTEL_SERVICE_NAME=<已注册名>`、`OTEL_SAMPLE_RATE=1.0`（显式写，不依赖默认）、`OTEL_LOG_MESSAGES` 与 `OTEL_REDACT_*` 按 §9 Q1 结论显式设 |
-| Collector | 我方 collector 为**唯一业务遥测入口**；对方 `deploy/observability/docker-compose.yml` 的 Langfuse 栈仅在需要第三方交叉验证时并挂，且必须换掉默认密钥 `pk-lf-jiuwen`/`sk-lf-jiuwen`、移除 `debug` exporter（`49` 既有结论） |
+| Collector | 我方 collector 为**唯一业务遥测入口**；对方 `deploy/observability/docker-compose.yml` 的 Langfuse 栈仅在需要第三方交叉验证时并挂，且必须换掉默认密钥 `（演示公钥省略）`/`（演示私钥省略）`、移除 `debug` exporter（`49` 既有结论） |
 | 平台注册 | `obs_system` 一行 + `obs_system_producer` 一行 + `semantic-mapping/openjiuwen-v1.yaml` |
 | 扩展包 | `52 §A` 的 `bank_obs`（RailManager 四约束、`priority: int =` 注解陷阱、双路取根 span、`session_sink` outbox） |
 
