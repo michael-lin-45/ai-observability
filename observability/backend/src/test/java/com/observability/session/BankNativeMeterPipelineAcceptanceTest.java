@@ -36,7 +36,7 @@ class BankNativeMeterPipelineAcceptanceTest {
     static final String SYSTEM="mobile-bank-jiuwen-java";
 
     @ParameterizedTest(name="actual native meter pipeline {0}")
-    @ValueSource(strings={"available","waiting-source","native-off","unknown-producer","auth-rejected"})
+    @ValueSource(strings={"available","waiting-source","native-off","unknown-producer","auth-rejected","discovered-producer"})
     void originalSdkCollectorAndPlatformReconcile(String mode) throws Exception {
         String external=System.getProperty("r37.meter.pipeline.manifest");
         Assumptions.assumeTrue(external!=null && !external.isBlank(),"NOT_RUN owned meter pipeline external inputs");
@@ -50,6 +50,18 @@ class BankNativeMeterPipelineAcceptanceTest {
         Files.createDirectories(output);run=Files.createDirectory(output.resolve(mode));
         String nonce=UUID.randomUUID().toString();
         producer="m5-"+nonce;
+        // An authenticated, well-formed new producer is registered on first use.
+        // Keep the original unknown-<producer> input as a discovery positive.
+        // The negative must be ineligible for registration even with a valid system key.
+        String wireProducer = switch (mode) {
+            case "discovered-producer" -> "unknown-" + producer;
+            case "unknown-producer" -> "unknown-" + producer + "-x".repeat(10);
+            default -> producer;
+        };
+        boolean discovered = mode.equals("discovered-producer");
+        boolean accepted = mode.equals("available") || discovered;
+        assertThat(com.observability.ingest.SystemIdentifiers.producer(wireProducer))
+                .isEqualTo(!mode.equals("unknown-producer"));
         token="owned-m5-"+UUID.randomUUID();
         String url="jdbc:h2:file:"+slash(run.resolve("platform"))+";MODE=MySQL;DATABASE_TO_LOWER=TRUE";
         boolean completed=false;Throwable primaryFailure=null;
@@ -69,9 +81,18 @@ class BankNativeMeterPipelineAcceptanceTest {
                 assertThat(app.getEnvironment().getProperty("spring.datasource.url")).isEqualTo(url);
                 jdbc.update("INSERT INTO obs_system(system_key,display_name,status,mapping_profile,resource_service_names,created_at,updated_at) VALUES (?,?,'ACTIVE','openjiuwen-v1','[\"balance-agent\"]',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",SYSTEM,"Owned native meter");
                 jdbc.update("INSERT INTO obs_system_producer(producer,system_key,created_at) VALUES (?,?,CURRENT_TIMESTAMP)",producer,SYSTEM);
+                String owners = "SELECT system_key FROM obs_system_producer WHERE producer=?";
+                if (!wireProducer.equals(producer)) {
+                    assertThat(jdbc.queryForList(owners, String.class, wireProducer)).isEmpty();
+                }
                 var catalog=app.getBean(BackendMetricCatalog.class);
-                assertThat(catalog.describe("AGT-020").status()).isEqualTo(BackendMetricCatalog.ImplementationStatus.WAITING_SOURCE);
-                if(!mode.equals("waiting-source")) candidate(catalog);
+                assertThat(catalog.describe("AGT-020").status()).isEqualTo(BackendMetricCatalog.ImplementationStatus.AVAILABLE);
+                // AGT-020 is now live. Only the negative control gets an isolated waiting snapshot.
+                if (mode.equals("waiting-source")) {
+                    installWaitingSourceControl(catalog);
+                    assertThat(catalog.describe("AGT-020").status())
+                            .isEqualTo(BackendMetricCatalog.ImplementationStatus.WAITING_SOURCE);
+                }
                 try(var egress=new Audit("egress","http://127.0.0.1:"+backendPort+"/v1/metrics");
                     var ingress=new Audit("ingress","http://127.0.0.1:"+collectorPort+"/v1/metrics")) {
                     String yaml="""
@@ -114,8 +135,8 @@ class BankNativeMeterPipelineAcceptanceTest {
                     Properties child=new Properties();
                     child.setProperty("ownedRoot",slash(run));child.setProperty("receipt",slash(run.resolve("child.json")));
                     child.setProperty("enabled",String.valueOf(!mode.equals("native-off")));
-                    child.setProperty("expectExport",String.valueOf(mode.equals("available")));
-                    child.setProperty("nonce",nonce);child.setProperty("producer",mode.equals("unknown-producer") ? "unknown-"+producer : producer);
+                    child.setProperty("expectExport",String.valueOf(accepted));
+                    child.setProperty("nonce",nonce);child.setProperty("producer",wireProducer);
                     child.setProperty("endpoint","http://127.0.0.1:"+ingress.port()+"/v1/metrics");
                     child.setProperty("manifest",slash(manifest));child.setProperty("manifestSha256",sha(manifest));
                     try {
@@ -129,7 +150,7 @@ class BankNativeMeterPipelineAcceptanceTest {
                         assertThat(receipt.path("recordingAfterClose").asBoolean()).isFalse();
                         assertThat(receipt.path("exportingAfterClose").asBoolean()).isFalse();
                         assertThat(receipt.path("origins").size()).isEqualTo(9);
-                        if(mode.equals("available"))assertThat(receipt.path("exportingBeforeClose").asBoolean()).isTrue();
+                        if(accepted)assertThat(receipt.path("exportingBeforeClose").asBoolean()).isTrue();
                         if(mode.equals("auth-rejected") || mode.equals("native-off"))assertThat(receipt.path("exportingBeforeClose").asBoolean()).isFalse();
                         awaitIdle(ingress,egress);
                         var decoder=app.getBean(OtlpProtobufDecoder.class);
@@ -148,7 +169,12 @@ class BankNativeMeterPipelineAcceptanceTest {
                         verifyHttpBoundary(app,query,result);
                         write("facts.json",safeRows(rows));write("source-points.json",sourcePoints);write("collector-points.json",collectorPoints);
                         write("audit.json",Map.of("ingress",ingress.summary(),"egress",egress.summary()));
-                        if(mode.equals("available")) {
+                        if (discovered) {
+                            assertThat(jdbc.queryForList(owners, String.class, wireProducer)).containsExactly(SYSTEM);
+                        } else if (mode.equals("unknown-producer")) {
+                            assertThat(jdbc.queryForList(owners, String.class, wireProducer)).isEmpty();
+                        }
+                        if (accepted) {
                             assertThat(rows).isNotEmpty();
                             assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
                             assertThat(result.points().stream().mapToDouble(p->p.value()).sum()).isEqualTo(2);
@@ -174,11 +200,19 @@ class BankNativeMeterPipelineAcceptanceTest {
                             assertThat(rows).isEmpty();verifyAbsence(mode,directResult,result);
                         }
                         for(var record:egress.requests) {
+                            if (mode.equals("unknown-producer")) {
+                                // Scope validation precedes metric parsing and rejects the entire request.
+                                assertThat(record.status()).isEqualTo(403);
+                                var denied = com.google.rpc.Status.parseFrom(record.response());
+                                assertThat(denied.getCode()).isEqualTo(7);
+                                assertThat(denied.getMessage()).isEqualTo("INGEST_SYSTEM_DENIED");
+                                continue;
+                            }
                             assertThat(record.status()).isEqualTo(mode.equals("auth-rejected") ? 401 : 200);
                             if(mode.equals("auth-rejected")) assertThat(com.google.rpc.Status.parseFrom(record.response()).getMessage()).isEqualTo("AUTH_REQUIRED");
                             else {
                                 var actual=io.opentelemetry.proto.collector.metrics.v1.ExportMetricsServiceResponse.parseFrom(record.response());
-                                if(mode.equals("unknown-producer") || mode.equals("waiting-source"))assertThat(actual.getPartialSuccess().getRejectedDataPoints()).isPositive();
+                                if(mode.equals("waiting-source"))assertThat(actual.getPartialSuccess().getRejectedDataPoints()).isPositive();
                                 else assertThat(actual.getPartialSuccess().getRejectedDataPoints()).isZero();
                             }
                         }
@@ -204,7 +238,7 @@ class BankNativeMeterPipelineAcceptanceTest {
                     ()->{assertThat(sha(manifest)).isEqualTo(boundManifestSha);assertThat(verifyArtifacts()).isEqualTo(artifacts);},
                     ()->write("summary.json",Map.of("completed",reachedEnd && cleanupFailures.isEmpty(),"mode",mode,
                             "backendPid",ProcessHandle.current().pid(),"processes",exits,"manifestSha256",boundManifestSha,
-                            "artifactsStable",cleanupFailures.isEmpty(),"cleanupFailures",cleanupFailures,"catalogSourceStatus","WAITING_SOURCE"))
+                            "artifactsStable",cleanupFailures.isEmpty(),"cleanupFailures",cleanupFailures,"catalogSourceStatus","AVAILABLE","testCatalogStatus",mode.equals("waiting-source") ? "WAITING_SOURCE" : "AVAILABLE"))
                 );
             } catch(Throwable cleanupFailure) {
                 if(primaryFailure!=null)primaryFailure.addSuppressed(cleanupFailure);else throw cleanupFailure;
@@ -243,7 +277,7 @@ class BankNativeMeterPipelineAcceptanceTest {
                 assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM metric_fact",Long.class)).isZero();
                 jdbc.update("INSERT INTO obs_system(system_key,display_name,status,mapping_profile,resource_service_names,created_at,updated_at) VALUES (?,?,'ACTIVE','openjiuwen-v1','[\"owned-model-agent\"]',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",SYSTEM,"Owned model observation");
                 jdbc.update("INSERT INTO obs_system_producer(producer,system_key,created_at) VALUES (?,?,CURRENT_TIMESTAMP)",producer,SYSTEM);
-                assertThat(app.getBean(BackendMetricCatalog.class).describe("AGT-020").status()).isEqualTo(BackendMetricCatalog.ImplementationStatus.WAITING_SOURCE);
+                assertThat(app.getBean(BackendMetricCatalog.class).describe("AGT-020").status()).isEqualTo(BackendMetricCatalog.ImplementationStatus.AVAILABLE);
                 try(var egress=new Audit("egress","http://127.0.0.1:"+backendPort+"/v1/metrics");var ingress=new Audit("ingress","http://127.0.0.1:"+collectorPort+"/v1/metrics")) {
                     String yaml="""
                         receivers:
@@ -368,7 +402,7 @@ class BankNativeMeterPipelineAcceptanceTest {
             try{cleanupSteps(()->{if(toStop!=null)stopCollector(toStop);},this::reapOwnedProcesses,
                 ()->Files.deleteIfExists(childConfig),()->{if(Files.exists(config))assertThat(sha(config)).isEqualTo(sha(run.resolve("collector-config-recorded.yaml")));},()->Files.deleteIfExists(config),
                 ()->{assertThat(sha(manifest)).isEqualTo(bound);assertThat(verifyArtifacts()).isEqualTo(artifacts);},
-                ()->write("summary.json",Map.of("completed",reached&&cleanupFailures.isEmpty(),"enabled",enabled,"processes",exits,"cleanupFailures",cleanupFailures,"manifestSha256",bound,"catalogSourceStatus","WAITING_SOURCE")));
+                ()->write("summary.json",Map.of("completed",reached&&cleanupFailures.isEmpty(),"enabled",enabled,"processes",exits,"cleanupFailures",cleanupFailures,"manifestSha256",bound,"catalogSourceStatus","AVAILABLE")));
             }catch(Throwable failure){if(primary!=null)primary.addSuppressed(failure);else throw failure;}
         }
     }
@@ -955,14 +989,14 @@ class BankNativeMeterPipelineAcceptanceTest {
                         "--observability.metrics.cache.enabled=false","--observability.metrics.query-source=sql","--obs.ingest.legacy-dual-write=false",
                         "--observability.retention.days=0","--observability.session.identity-migration.run-on-startup=false");
     }
-    private void candidate(BackendMetricCatalog catalog) {
+    private void installWaitingSourceControl(BackendMetricCatalog catalog) {
         var documents=catalog.listCatalog().stream().map(entry->{
             var doc=MetricCatalogDocument.fromEntry(entry,json);if(!entry.metricId().equals("AGT-020"))return doc;
-            var payload=new LinkedHashMap<>(doc.payload());payload.put("status","AVAILABLE");payload.put("targetStatus","ACTIVE");
+            var payload=new LinkedHashMap<>(doc.payload());payload.put("status","WAITING_SOURCE");payload.put("targetStatus","WAITING_SOURCE");
             return new MetricCatalogDocument(doc.metricId(),doc.dimension(),doc.subDimension(),doc.dataSource(),doc.implementationMethod(),
-                    doc.collection(),doc.businessPriority(),doc.implementationPriority(),"AVAILABLE",doc.displayName(),payload);
+                    doc.collection(),doc.businessPriority(),doc.implementationPriority(),"WAITING_SOURCE",doc.displayName(),payload);
         }).toList();
-        catalog.replaceSnapshot(catalog.prepareSnapshot("2026-10-31.2",catalog.sourceSha256(),"owned-pipeline-candidate",documents));
+        catalog.replaceSnapshot(catalog.prepareSnapshot("2026-10-31.2",catalog.sourceSha256(),"owned-waiting-source-control",documents));
     }
     record Captured(byte[] body,int status,String type,byte[] response) { }
     final class Audit implements AutoCloseable {
