@@ -76,7 +76,8 @@
       "test/split/test_history.py",
       "test/split/test_recovery_history.py",
       "test/split/test_archived_contracts.py",
-      "test/split/test_history_review.py"
+      "test/split/test_history_review.py",
+      "test/split/test_sdk_cleanup.py"
     ],
     "fixtures": [
       "J:test/split/history.py",
@@ -97,10 +98,12 @@
       "J:docs/reviews/spl-wp10-3/runs.tsv",
       "J:docs/reviews/spl-wp10-3/zip-baseline.tsv",
       "J:docs/reviews/spl-wp10-3/locks.tsv",
-      "J:test/observability/ai-insight-closure/t13v2-lib.selftest.mjs"
+      "J:test/observability/ai-insight-closure/t13v2-lib.selftest.mjs",
+      "J:test/observability/jiuwen_candidate_build.py",
+      "J:test/observability/jiuwen_qualified_build_reuse_test.py"
     ],
-    "positive": "冻结清单及全部 72 项摘要、四场景关联与 P05 换行对照",
-    "negative": "拒绝虚升 PASS、外来轮次、拼接部署和非换行字节差异、缺件、原件篡改和伪清单、错回执、旧任务借用、重复 body、失败流假终态、匿名XML错误、场景替换和跳过漂移",
+    "positive": "冻结清单及全部 72 项摘要、四场景关联与 P05 换行对照，H41/H52 修复前后具名实例及同轮完整回执",
+    "negative": "拒绝虚升 PASS、外来轮次、拼接部署和非换行字节差异、缺件、原件篡改和伪清单、错回执、旧任务借用、重复 body、失败流假终态、匿名XML错误、场景替换和跳过漂移、跨批借用、进程未退出和重试掩盖",
     "owner": "ai-observability",
     "spec": "docs/specs/observability/design/86-可观测平台与业务Demo解耦拆分总体方案与详细设计-1217.md",
     "replaces": "D69 validate-matrix.py 三负控，P05 verify-lf-equality.py 比对逻辑；未替代整案。WP-10.3 H11/H22/H24/H58/H60/H62 仅复判冻结数据。逐条适用边界见 decisions.tsv",

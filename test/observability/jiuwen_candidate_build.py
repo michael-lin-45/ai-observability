@@ -280,6 +280,12 @@ def inspect_report(label, path):
     counts={'tests':len(cases),'failures':sum(c.find('failure') is not None for c in cases),
             'errors':sum(c.find('error') is not None for c in cases),'skipped':sum(c.find('skipped') is not None for c in cases)}
     require(document.tag=='testsuite' and all(document.get(key)==str(value) for key,value in counts.items()),'XML_CASE_COUNTER_MISMATCH')
+    # A successful retry cannot silently stand in for a clean first execution.
+    require(document.get('flakes', '0') == '0' and not any(
+        node.tag in {'flakyFailure', 'flakyError', 'rerunFailure', 'rerunError'} for node in document.iter()
+    ), 'XML_RETRY_EVIDENCE')
+    require(document.get('name', '').strip() and all(c.get('name', '').strip() for c in cases),
+            'XML_CASE_IDENTITY')
     return {'module':label,'suite':document.get('name'),**counts,
             'skipCases':[c.get('name') for c in cases if c.find('skipped') is not None], 'xmlSha256':sha(path)}
 

@@ -12,6 +12,38 @@ from jiuwen_shadow_first_create import Rejected
 
 
 class QualifiedBuildReuseTest(unittest.TestCase):
+    def test_historical_junit_extension_error_and_retry_markers_are_not_clean(self):
+        # Roll-ups can report zero errors for an anonymous class-cleanup failure.
+        with tempfile.TemporaryDirectory() as directory:
+            xml = Path(directory) / 'TEST-owned.xml'
+            suite = ET.Element('testsuite', name='owned', tests='1', failures='0', errors='0', skipped='0')
+            case = ET.SubElement(suite, 'testcase', name='complete')
+
+            def inspect():
+                ET.ElementTree(suite).write(xml)
+                return gate.inspect_report('app', xml)
+
+            self.assertEqual(1, inspect()['tests'])
+            case.set('name', '')
+            ET.SubElement(case, 'error', message='Failed to close extension context')
+            suite.set('flakes', '1')
+            with self.assertRaisesRegex(Rejected, 'XML_CASE_COUNTER_MISMATCH'):
+                inspect()
+            case.clear()
+            case.set('name', 'complete')
+            with self.assertRaisesRegex(Rejected, 'XML_RETRY_EVIDENCE'):
+                inspect()
+            suite.set('flakes', '0')
+            for tag in ('flakyFailure', 'flakyError', 'rerunFailure', 'rerunError'):
+                with self.subTest(tag=tag):
+                    retry = ET.SubElement(case, tag)
+                    with self.assertRaisesRegex(Rejected, 'XML_RETRY_EVIDENCE'):
+                        inspect()
+                    case.remove(retry)
+            case.set('name', '  ')
+            with self.assertRaisesRegex(Rejected, 'XML_CASE_IDENTITY'):
+                inspect()
+
     def test_same_classpath_jar_is_hashed_once_per_qualification_scan(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory); origin = base / 'origin'; target = base / 'target'; phase = origin / 'phase'
