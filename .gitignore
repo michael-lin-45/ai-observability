@@ -351,3 +351,6 @@ observability/backend/db.json
 /demo/mobile-bank-spring-ai/tmp/
 /demo/mobile-bank-spring-ai/src/main/resources/application--*.yml
 /demo/mobile-bank-spring-ai/src/main/resources/application - *.yml
+
+# Local-only scope test account handoff
+scope-creds.json

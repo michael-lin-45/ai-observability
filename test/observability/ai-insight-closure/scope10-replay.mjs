@@ -1,5 +1,5 @@
 // scope10 驱动（1029）：AIC-AUTH-04..09 共 10 腿真实重放（probe-scope producer）。
-// 隔离 backend（全新 H2，schema.sql 自带 credit-mall-lc 登记）+ prepare-scope.mjs 完整夹具
+// 隔离 backend（全新 H2，显式启用两个演示系统）+ prepare-scope.mjs 完整夹具
 // （五账号 r3-ua/uab/u0/un/opa，管理 API 创建+授权，真实改密链）+ 逐腿断言。
 // 腿语义与 final6 note 一一对应；判定 = 真实 HTTP 响应，写 replay-summary.json。
 import { randomBytes } from 'node:crypto';
@@ -8,10 +8,15 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 
-const ROOT = 'D:/GitHub/mobile-ai-bank-demo';
-const REL = process.env.AIC_RELEASE_DIR || `${ROOT}/tmp/test/releases/rel-20261028-170206-t13v2`;
-const JAVA = 'C:/Program Files/Eclipse Adoptium/jdk-17.0.19.10-hotspot/bin/java.exe';
-const runId = 'scope10-' + new Date().toISOString().replace(/[-:T.]/g, '').slice(0, 14);
+import { fileURLToPath } from 'node:url';
+import { redactWindowLog } from './window-accounts.mjs';
+
+const ROOT = path.resolve(fileURLToPath(new URL('../../../', import.meta.url)));
+const REL = process.env.AIC_RELEASE_DIR || path.join(ROOT, 'observability', 'backend', 'target');
+const jar = path.resolve(REL, 'observability-backend-0.1.0-SNAPSHOT.jar');
+if (!fs.existsSync(jar)) throw new Error('Build the platform backend or set AIC_RELEASE_DIR first');
+const JAVA = process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME, 'bin', 'java') : 'java';
+const runId = 'scope10-' + new Date().toISOString().replace(/[-:T.]/g, '').slice(0, 14) + '-' + randomBytes(8).toString('hex');
 const runDir = path.join(ROOT, 'tmp', 'test', 'ai-insight-closure', runId);
 fs.mkdirSync(path.join(runDir, 'logs'), { recursive: true });
 
@@ -21,11 +26,11 @@ const portFree = (port) => new Promise((resolve) => {
   s.on('error', () => resolve(true));
   s.setTimeout(800, () => { s.destroy(); resolve(true); });
 });
-for (const p of [19090, 19092]) {
+for (const p of [19390, 19392]) {
   if (!(await portFree(p))) { console.error('PRECHECK FAIL 端口占用', p); process.exit(6); }
 }
 
-const token = fs.readFileSync(path.join(REL, 'obs-ingest-token.txt'), 'utf8').trim();
+const token = randomBytes(32).toString('hex');
 const h2Url = `jdbc:h2:file:${runDir}/obs-backend;MODE=MySQL;DATABASE_TO_LOWER=TRUE`;
 const ADMIN_U = 'scope10-bootstrap';
 const freshPassword = () => 'W9!s' + randomBytes(18).toString('hex');
@@ -38,10 +43,10 @@ const ACC_PWD = freshPassword();
 
 // ---------- 1) 隔离 backend ----------
 const fd = fs.openSync(path.join(runDir, 'logs', 'backend.log'), 'a');
-const backend = spawn(JAVA, ['-Dfile.encoding=UTF-8', '-jar', `${REL}/observability-backend-0.1.0-SNAPSHOT.jar`,
-  '--server.port=19090', '--management.server.port=19092', '--management.server.address=127.0.0.1',
+const backend = spawn(JAVA, ['-Xmx512m', '-XX:ActiveProcessorCount=3', '-Dfile.encoding=UTF-8', '-jar', jar,
+  '--server.address=127.0.0.1', '--server.port=19390', '--management.server.port=19392', '--management.server.address=127.0.0.1',
   `--spring.datasource.url=${h2Url}`, '--spring.datasource.username=sa', '--spring.datasource.password=',
-  '--observability.metrics.query-source=sql',
+  '--observability.metrics.query-source=sql', '--observability.demo.seed-systems=true',
   '--management.endpoint.shutdown.enabled=true', '--management.endpoint.health.probes.enabled=true',
   '--management.endpoints.web.exposure.include=health,info,metrics,shutdown',
 ], { cwd: `${ROOT}/observability/backend`, stdio: ['ignore', fd, fd],
@@ -50,6 +55,7 @@ const backend = spawn(JAVA, ['-Dfile.encoding=UTF-8', '-jar', `${REL}/observabil
             OBS_ACTUATOR_USERNAME: opsUser, OBS_ACTUATOR_PASSWORD: opsKey,
             NO_PROXY: '127.0.0.1,localhost' } });
 fs.closeSync(fd);
+process.once('exit', () => { if (backend.exitCode === null && !backend.killed) backend.kill(); });
 
 const readLog = () => { try { return fs.readFileSync(path.join(runDir, 'logs', 'backend.log'), 'utf8'); } catch { return ''; } };
 let ready = false;
@@ -60,7 +66,7 @@ let ready = false;
     if (backend.exitCode !== null) break;
     if (readLog().includes('Started ObservabilityBackendApplication')) {
       try {
-        const r = await fetch('http://127.0.0.1:19092/actuator/health', { headers: { Authorization: 'Basic ' + auth }, signal: AbortSignal.timeout(5000) });
+        const r = await fetch('http://127.0.0.1:19392/actuator/health', { headers: { Authorization: 'Basic ' + auth }, signal: AbortSignal.timeout(5000) });
         if (r.status === 200 && /"status"\s*:\s*"UP"/.test(await r.text())) { ready = true; break; }
       } catch { /* retry */ }
     }
@@ -71,9 +77,9 @@ if (!ready) { console.error('BACKEND NOT READY'); process.exit(7); }
 console.log('backend ready pid=' + backend.pid);
 
 // ---------- 2) prepare-scope 夹具（管理 API 全链；两阶段） ----------
-// 阶段1：全新库建号/授权（r3-ua/r3-un 的同值改密会 400001，属预期产物，只放行这两项 FAIL）；
-// 阶段2：复用路径 reset→约定值+T→真实改密到约定值，全链应 PASS。
-const PREP_ENV = { ...process.env, OBS_BASE: 'http://127.0.0.1:19090',
+// 阶段1：新库建号、授权、首次改密均须通过。
+// 阶段2：重置后重新验证授权和改密。
+const PREP_ENV = { ...process.env, OBS_BASE: 'http://127.0.0.1:19390',
                    OBS_E2E_ADMIN_USERNAME: ADMIN_U, OBS_E2E_ADMIN_PASSWORD: ADMIN_P0,
                    OBS_E2E_ADMIN_NEW_PASSWORD: ADMIN_P1,
                    R3_ACCOUNT_PASSWORD: ACC_PWD,
@@ -87,6 +93,9 @@ function runPrepare() {
     '--out', path.join(runDir, 'prepare' + phaseSuffix),
     '--system-a', 'mbank-demo', '--system-b', 'credit-mall-lc'],
     { cwd: ROOT, encoding: 'utf8', timeout: 600_000, env });
+  const inputs = [ADMIN_P0, ADMIN_P1, ACC_PWD].map(pass => ({ pass }));
+  p.stdout = redactWindowLog(p.stdout, inputs);
+  p.stderr = redactWindowLog(p.stderr, inputs);
   fs.writeFileSync(path.join(runDir, `prepare${phaseSuffix}-stdout.txt`), p.stdout || '');
   fs.writeFileSync(path.join(runDir, `prepare${phaseSuffix}-stderr.txt`), p.stderr || '');
   return { status: p.status, out: p.stdout || '', err: p.stderr || '' };
@@ -94,32 +103,24 @@ function runPrepare() {
 
 let prep = runPrepare();
 console.log('prepare[p1] exit=' + prep.status);
-// 阶段1门：只允许 R3-PREP-07 / R3-PREP-10b 两项 FAIL（同值改密 400001，阶段2以「reset→改密」复现真实链）
-const p1File = path.join(runDir, 'prepare-p1', `prepare-scope-results-${runId}-p1.json`);
-const p1 = JSON.parse(fs.readFileSync(p1File, 'utf8'));
-const p1Fails = p1.results.filter((r) => r.state === 'FAIL' || r.state === 'BLOCKED');
-const p1Allowed = p1Fails.filter((r) => ['R3-PREP-07', 'R3-PREP-10b'].some((p) => r.id.startsWith(p)));
-if (prep.status === 8 || p1Fails.length !== p1Allowed.length || p1Allowed.length > 2) {
-  console.error('PREPARE P1 FAILED 超预期:', JSON.stringify(p1Fails, null, 1));
-  console.error((prep.out || '').split('\n').slice(-4).join('\n'));
-  process.exit(8);
-}
-// 阶段2：复用路径全链（reset→A+T→改密到 A），必须无 FAIL
+if (prep.status !== 0) { console.error('PREPARE P1 FAILED'); process.exit(8); }
 phaseSuffix = '-p2';
 prep = runPrepare();
 console.log('prepare[p2] exit=' + prep.status);
 console.log((prep.out || '').split('\n').slice(-4).join('\n'));
-if (prep.status !== 0 && prep.status !== 4) { console.error('PREPARE P2 FAILED'); process.exit(8); }
-const prepExit = prep.status;
+if (prep.status !== 0) { console.error('PREPARE P2 FAILED'); process.exit(8); }
+
 
 // ---------- 3) 会话客户端（每账号独立 cookie jar） ----------
-const BASE = 'http://127.0.0.1:19090';
+const BASE = 'http://127.0.0.1:19390';
+// prepare-scope completed the first change for these two accounts in phase 2.
+const rotatedUsers = new Set(['r3-ua', 'r3-un']);
 function makeClient() {
   const jar = new Map();
   const cookieHeader = () => [...jar.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
   const xsrf = () => jar.get('XSRF-TOKEN') || '';
   async function req(method, p, { body, form } = {}) {
-    const h = { Cookie: cookieHeader() };
+    const h = { Cookie: cookieHeader(), Connection: 'close' };
     let payload;
     if (form) {
       payload = new URLSearchParams(form).toString();
@@ -130,7 +131,7 @@ function makeClient() {
     }
     // 无体的 POST/PUT/DELETE 同样受 CSRF 约束（403002 坑，probe-scope.py 同注记）
     if (method.toUpperCase() !== 'GET' && xsrf()) h['X-XSRF-TOKEN'] = xsrf();
-    const res = await fetch(`${BASE}${p}`, { method, headers: h, body: payload, redirect: 'manual' });
+    const res = await fetch(`${BASE}${p}`, { method, headers: h, body: payload, redirect: 'manual', signal: AbortSignal.timeout(15_000) });
     for (const line of (res.headers.getSetCookie ? res.headers.getSetCookie() : [])) {
       const [pair] = line.split(';');
       const eq = pair.indexOf('=');
@@ -147,18 +148,14 @@ function makeClient() {
     return { status: r.status, mustChange: !!r.json?.data?.mustChangePassword };
   }
   async function ensureSession(user, pass) {
-    // 密码状态机：阶段2 reset 后中间账号 = pass+'T'（mustChange）；
-    // r3-ua/r3-un 已被 prepare 真实改密到 pass。回退序：pass → pass+'T'。
-    let l = await login(user, pass);
-    let cur = pass;
-    if (l.status !== 200) {
-      cur = pass + 'T';
-      l = await login(user, cur);
-      if (l.status !== 200) return { ok: false, status: l.status, stage: 'login-both' };
-    }
+    const cur = rotatedUsers.has(user) ? pass : pass + 'T';
+    let l = await login(user, cur);
+    if (l.status !== 200) return { ok: false, status: l.status, stage: 'login' };
+    if (!rotatedUsers.has(user) && !l.mustChange) return { ok: false, stage: 'missing-first-change' };
     if (l.mustChange) {
       const cp = await req('POST', '/api/v1/auth/change-password', { body: { oldPassword: cur, newPassword: pass } });
       if (cp.status !== 200) return { ok: false, status: cp.status, stage: 'change-password' };
+      rotatedUsers.add(user);
       l = await login(user, pass);
       if (l.status !== 200 || l.mustChange) return { ok: false, status: l.status, stage: 'relogin' };
     }
@@ -167,9 +164,31 @@ function makeClient() {
   return { req, login, ensureSession };
 }
 
+// A grant and inclusion in the all-systems rollup are separate settings.
+// Include B only for this isolated H2 and check the effective list via /me.
+{
+  const admin = makeClient();
+  const session = await admin.login(ADMIN_U, ADMIN_P1);
+  if (session.status !== 200 || session.mustChange) throw new Error('Scope setup login failed');
+  const userId = (await admin.req('GET', '/api/v1/auth/me')).json?.data?.id;
+  if (!userId) throw new Error('Scope setup identity missing');
+  const keys = ['mbank-demo', 'credit-mall-lc'];
+  for (const systemKey of keys) {
+    const grant = await admin.req('POST', '/api/v1/admin/system-scope', { body: { userId, systemKey } });
+    if (grant.status !== 200) throw new Error('Scope setup grant failed');
+  }
+  const configured = await admin.req('PATCH', '/api/v1/settings', {
+    body: { authorizedSystems: keys.map(systemKey => ({ systemKey, includedInAll: true })) },
+  });
+  const visible = (await admin.req('GET', '/api/v1/auth/me')).json?.data?.rollupSystemKeys;
+  if (configured.status !== 200 || !keys.every(key => visible?.includes(key))) {
+    throw new Error('Both systems must be available for the combined scope test');
+  }
+}
+
 const legs = [];
 const rec = (caseId, legId, ok, detail) => {
-  const item = { caseId, legId, runId, producer: 'probe-scope', mode: 'ScopeUi', exit: 0,
+  const item = { caseId, legId, runId, producer: 'probe-scope', mode: 'ScopeUi', exit: ok ? 0 : 1,
                  status: ok ? 'PASS' : 'FAIL', detail };
   legs.push(item);
   console.log(`[${item.status}] ${legId} — ${JSON.stringify(detail).slice(0, 180)}`);
@@ -281,14 +300,16 @@ console.log('counts =', JSON.stringify(counts));
 
 try {
   const auth = opsBasic;
-  const r = await fetch('http://127.0.0.1:19092/actuator/shutdown', { method: 'POST', headers: { Authorization: 'Basic ' + auth }, signal: AbortSignal.timeout(10_000) });
+  const r = await fetch('http://127.0.0.1:19392/actuator/shutdown', { method: 'POST', headers: { Authorization: 'Basic ' + auth }, signal: AbortSignal.timeout(10_000) });
   console.log('shutdown http=' + r.status);
 } catch (e) { console.log('shutdown err ' + e); }
 await new Promise((resolve) => {
+  if (backend.exitCode !== null) return resolve(true);
   const t = setTimeout(() => resolve(false), 30_000);
   backend.on('exit', () => { clearTimeout(t); resolve(true); });
 });
 
 const fails = legs.filter((l) => l.status !== 'PASS');
-console.log(fails.length ? 'RESULT FAIL x' + fails.length : 'RESULT ALL PASS');
-process.exit(fails.length ? 9 : 0);
+const success = legs.length === 10 && new Set(legs.map(l => l.caseId + '.' + l.legId)).size === 10 && !fails.length;
+console.log(success ? 'RESULT ALL PASS' : 'RESULT FAIL count=' + legs.length + ' failed=' + fails.length);
+process.exit(success ? 0 : 9);

@@ -62,3 +62,14 @@ def write_private(path: Path, content: bytes, *, replace=False):
             temp.replace(path)
         else:
             os.link(temp, path)
+
+
+if __name__ == '__main__':
+    import sys
+
+    if len(sys.argv) != 2:
+        raise SystemExit('Expected a new private file path. Supply content on stdin.')
+    payload = sys.stdin.buffer.read()
+    if not payload:
+        raise SystemExit('Refusing empty input')
+    write_private(Path(sys.argv[1]), payload)

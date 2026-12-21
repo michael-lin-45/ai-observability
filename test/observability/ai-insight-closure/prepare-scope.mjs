@@ -4,7 +4,7 @@
  *
  * 约束（主计划 §13.5 / 审核意见）：
  *   - 只用管理 API，**禁止直接改表**创建账号或改范围；
- *   - 首次改密走真实流程；凭据只在进程内与环境变量，不打印、不落盘；
+ *   - 首次改密走真实流程；默认不导出；仅整轮成功且指定 --creds-out 时向独立私有文件交接测试账号；
  *   - 结果用 PASS / FAIL / NOT_RUN / BLOCKED；NOT_RUN 不计 PASS；
  *   - 必跑项未完成时整体非零退出。
  *
@@ -23,6 +23,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { exportScopeAccounts } from './scope-handoff.mjs';
 
 const BASE = (process.env.OBS_BASE || 'http://127.0.0.1:19090').replace(/\/+$/, '');
 const ADMIN_USER = process.env.OBS_E2E_ADMIN_USERNAME || '';
@@ -41,6 +42,11 @@ const SYSTEM_B = argOf('--system-b', 'credit-mall-lc');
 // 旧版"只记用户名不记密码"导致跨进程断链：夹具建完号，下一环节登录不了，
 // AIC-AUTH-04 永远停在 NOT_RUN。凭据只写 run 私有目录，不进仓库、不进证据精选。
 const CREDS_OUT = argOf('--creds-out', '');
+
+if (CREDS_OUT && fs.existsSync(path.join(CREDS_OUT, 'scope-creds.json'))) {
+  console.error('Refusing to overwrite scope accounts. Use a fresh directory.');
+  process.exit(2);
+}
 
 if (!ADMIN_USER || !ADMIN_PASS) {
   console.error('ERR: 需要 OBS_E2E_ADMIN_USERNAME / OBS_E2E_ADMIN_PASSWORD（不落盘）');
@@ -171,13 +177,15 @@ async function readScope(userId) {
 }
 
 const credentials = {};   // 只在内存；写入结果文件时脱敏（仅用户名）
+let plannedNames = [];
 const loginPass = {};     // 每个账号「当前真正可用的密码」：新建=pwd，复用=pwd+T（reset 后）
 
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
 
   // 0) 管理员登录；新库首次登录必须走真实改密流程，否则后续接口一律被 MustChangePasswordFilter 拦成 403
-  let admin = await login(ADMIN_USER, ADMIN_PASS);
+  let adminCurrent = ADMIN_PASS;
+  let admin = await login(ADMIN_USER, adminCurrent);
   record('R3-PREP-00 csrf+login', admin.status === 200 ? STATE.PASS : STATE.FAIL,
     `status=${admin.status} mustChange=${admin.mustChange}`);
   if (admin.status !== 200) return finish();
@@ -189,7 +197,8 @@ async function main() {
     record('R3-PREP-00b admin first change', okChange ? STATE.PASS : STATE.FAIL,
       `改密 status=${cp.status} code=${cp.json?.code}`);
     if (!okChange) return finish();
-    admin = await login(ADMIN_USER, adminNewPass);
+    adminCurrent = adminNewPass;
+    admin = await login(ADMIN_USER, adminCurrent);
     record('R3-PREP-00c admin relogin',
       admin.status === 200 && !admin.mustChange ? STATE.PASS : STATE.FAIL,
       `status=${admin.status} mustChange=${admin.mustChange}`);
@@ -228,8 +237,11 @@ async function main() {
 
   // 账号初始密码：优先用环境变量（便于后续探针复用），否则随机生成
   const sharedPassword = process.env.R3_ACCOUNT_PASSWORD || '';
+  plannedNames = plan.map(item => item.name);
   for (const item of plan) {
-    const pwd = sharedPassword || randomPassword();
+    // The first-change paths must start with a distinct temporary password.
+    const mustRotate = item.name === 'r3-ua' || item.name === 'r3-un';
+    const pwd = mustRotate ? randomPassword() : sharedPassword || randomPassword();
     credentials[item.name] = pwd;
     const c = await createUser(item.name, pwd, item.role || 'VIEWER');
     if (c.status === 200 || c.status === 201) {
@@ -350,7 +362,7 @@ async function main() {
   const unId = credentials['r3-un.id'];
   if (unId) {
     // 06-08 段的登录已把当前会话换成 U-A，读角色前必须切回 admin（需要 OBS_ROLE_READ）
-    const adminRe = await login(ADMIN_USER, process.env.OBS_E2E_ADMIN_NEW_PASSWORD || ADMIN_PASS);
+    const adminRe = await login(ADMIN_USER, adminCurrent);
     record('R3-PREP-08b admin relogin for role read', adminRe.status === 200 ? STATE.PASS : STATE.FAIL,
       `status=${adminRe.status}`);
 
@@ -412,21 +424,17 @@ async function main() {
 }
 
 function finish() {
-  const must = results.filter((r) => !['R3-PREP-03', 'R3-PREP-04'].some((p) => r.id.startsWith(p)) || true);
   const counts = { PASS: 0, FAIL: 0, NOT_RUN: 0, BLOCKED: 0 };
   for (const r of results) counts[r.state] = (counts[r.state] || 0) + 1;
-  const failed = counts.FAIL > 0 || counts.BLOCKED > 0;
-  if (CREDS_OUT) {
-    const accounts = {};
-    for (const [k, v] of Object.entries(credentials)) {
-      if (!k.endsWith('.id') && typeof v === 'string') accounts[k] = v;
-    }
-    fs.mkdirSync(CREDS_OUT, { recursive: true });
-    fs.writeFileSync(path.join(CREDS_OUT, 'scope-creds.json'), JSON.stringify({
-      runId: RUN_ID, base: BASE, systems: { A: SYSTEM_A, B: SYSTEM_B }, accounts,
-    }, null, 2), 'utf8');
-    console.log(`凭据(仅本 run) -> ${path.join(CREDS_OUT, 'scope-creds.json')}`);
+  try {
+    if (exportScopeAccounts(CREDS_OUT, counts, {
+      runId: RUN_ID, base: BASE, systems: { A: SYSTEM_A, B: SYSTEM_B },
+    }, loginPass, plannedNames)) console.log('测试账号已写入指定私有目录。');
+  } catch {
+    record('R3-PREP-EXPORT', STATE.FAIL, '私有交接失败。请核对 Python、目录权限并使用全新目录。');
+    counts.FAIL++;
   }
+  const failed = counts.FAIL > 0 || counts.BLOCKED > 0;
   fs.writeFileSync(path.join(OUT, `prepare-scope-results-${RUN_ID}.json`), JSON.stringify({
     runId: RUN_ID,
     generatedAt: new Date().toISOString(),

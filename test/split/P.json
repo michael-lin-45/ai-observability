@@ -63,6 +63,8 @@
       "P:scripts/observability/p09_c11_prepare.py",
       "P:test/observability/ai-insight-closure/window-accounts.test.mjs",
       "P:test/observability/ai-insight-closure/window-accounts.mjs",
+      "P:test/observability/ai-insight-closure/scope-handoff.mjs",
+      "P:test/observability/ai-insight-closure/prepare-scope.mjs",
       "P:test/observability/ai-insight-closure/ui23-contract.mjs",
       "P:test/observability/ai-insight-closure/insight-tabs-probe.mjs",
       "P:test/observability/ai-insight-closure/ui23-replay.mjs",
