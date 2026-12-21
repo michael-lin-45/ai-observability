@@ -191,6 +191,20 @@ def pin_build_sources(root, config):
         require(source_manifest(root / name) == record['scan'], 'SOURCE_SNAPSHOT_INPUT_SET_DRIFT')
 
 
+def support_tool(workspace, name):
+    # The split moved bank-specific utilities to the explicitly supplied app checkout.
+    if name in {'freeze-jiuwen-consumer-release.py', 'serve-jiuwen-frozen-ui.mjs', 'jiuwen-durable-deployment.py'}:
+        if os.environ.get('SPL_APP'):
+            app = Path(os.environ['SPL_APP']).resolve(strict=True)
+            require(app != workspace.resolve() and (app/'demo').is_dir()
+                    and not (app/'observability').exists(), 'INVALID_APP_CHECKOUT')
+            workspace = app
+    require(Path(name).name == name, 'INVALID_SUPPORT_NAME')
+    path = workspace / 'scripts/observability' / name
+    require(path.resolve().is_relative_to(workspace.resolve()) and path.is_file(), 'MISSING_SUPPORT_INPUT_' + name)
+    return path
+
+
 def tools_manifest():
     paths=[Path(__file__),Path(__file__).with_name('jiuwen_candidate_build_test.py'),
            *[Path(__file__).with_name(name+'.py') for name in ('jiuwen_shadow_first_create','jiuwen_money_http',
@@ -198,8 +212,8 @@ def tools_manifest():
            *[Path(__file__).with_name(name) for name in ('jiuwen_platform_candidate_build.py',
                 'jiuwen_platform_candidate_build_test.py', 'jiuwen_qualified_build_reuse.py',
                 'jiuwen_qualified_build_reuse_test.py', 'jiuwen_frozen_ui_test.mjs', 'jiuwen_native_window_test.py')],
-           *[W/'scripts/observability'/name for name in ('freeze-jiuwen-consumer-release.py',
-               'start-jiuwen-consumer-native.py', 'run-jiuwen-native-window.py', 'serve-jiuwen-frozen-ui.mjs',
+           *[support_tool(W, name) for name in ('freeze-jiuwen-consumer-release.py',
+               'start-jiuwen-consumer-native.py', 'private_local_file.py', 'run-jiuwen-native-window.py', 'serve-jiuwen-frozen-ui.mjs',
                'run-jiuwen-recovery-window.py', 'run-jiuwen-trace-recovery-window.py')]]
     return {str(path.resolve()):sha(path) for path in paths}
 
@@ -643,7 +657,7 @@ def current_support_inputs(old, platform, config, demo):
     frozen = {}
     for key, value in old['frozen_artifacts'].items():
         if key == 'backend': source = Path(platform['backend']['artifact'])
-        elif key.startswith('launcher/'): source = W / 'scripts/observability' / Path(key).name
+        elif key.startswith('launcher/'): source = support_tool(W, Path(key).name)
         elif key == 'gateway/gateway.py': source = W / 'demo/mobile-bank-jiuwen-java/adapter/chat-gateway/gateway.py'
         elif key == 'collector/config-demo.yaml': source = W / 'observability/otel-collector/config-demo.yaml'
         elif key == 'collector/otelcol-contrib.exe':
@@ -652,8 +666,8 @@ def current_support_inputs(old, platform, config, demo):
         elif key == 'reranker/mock_reranker.py': source = demo / 'mock_reranker.py'
         else: raise Rejected('UNKNOWN_LEGACY_SUPPORT_ROLE')
         frozen[key] = {'source': str(source), 'sha256': sha(source)}
-    for name in ('run-jiuwen-recovery-window.py', 'run-jiuwen-trace-recovery-window.py', 'serve-jiuwen-frozen-ui.mjs'):
-        source = W / 'scripts/observability' / name
+    for name in ('private_local_file.py', 'run-jiuwen-recovery-window.py', 'run-jiuwen-trace-recovery-window.py', 'serve-jiuwen-frozen-ui.mjs'):
+        source = support_tool(W, name)
         frozen['launcher/' + name] = {'source': str(source), 'sha256': sha(source)}
     frozen['ui-runtime/node.exe'] = {'source': platform['node'], 'sha256': sha(Path(platform['node']))}
     return {**old, **platform, 'frozen_artifacts': frozen}
@@ -896,7 +910,7 @@ def certify(args):
             result['stages'][name]={'actual_exit':0,'tests':sum(x['tests'] for x in reread),
                     'skipped':sum(x['skipped'] for x in reread),'suites':reread,'actualExitSha256':sha(phase/'actual-exit.json')}
             save()
-        spec=importlib.util.spec_from_file_location('certified_release_freezer',W/'scripts/observability/freeze-jiuwen-consumer-release.py')
+        spec=importlib.util.spec_from_file_location('certified_release_freezer', support_tool(W, 'freeze-jiuwen-consumer-release.py'))
         freezer=importlib.util.module_from_spec(spec);spec.loader.exec_module(freezer)
         demo=root/'solution/common/example/bank-intent-acceptance-demo'
         if config.get('sourceMode') == 'snapshot':
@@ -1032,7 +1046,7 @@ def build(args):
         require(cache_manifest(Path(config['sharedCache']))==json.loads((evidence/'shared-cache-before.json').read_text()),'SHARED_REPOSITORY_CHANGED')
         summary['outputAttestationSha256']=capture_output_attestation(root,config);save()
         print('C04_OUTPUT_ATTESTATION_SHA256='+summary['outputAttestationSha256'],flush=True)
-        spec=importlib.util.spec_from_file_location('owned_release_freezer',W/'scripts/observability/freeze-jiuwen-consumer-release.py')
+        spec=importlib.util.spec_from_file_location('owned_release_freezer', support_tool(W, 'freeze-jiuwen-consumer-release.py'))
         freezer=importlib.util.module_from_spec(spec);spec.loader.exec_module(freezer)
         libraries={kind:root/'repository'/('com/bankdemo/jiuwen' if kind=='business_result' else 'com/openjiuwen')/artifact/version/(artifact+'-'+version+'.jar')
                    for kind,(artifact,version) in freezer.LIBRARIES.items()}

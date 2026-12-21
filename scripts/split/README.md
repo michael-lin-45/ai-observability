@@ -96,3 +96,8 @@ python test/split/suite.py run A-dify
 [Java 子检查](../../test/split/java.tsv)记录实际模块、选择器及缺失判据。命令在对应源码导出根执行，$settings 与 $repo 分别指向本轮配置和私有缓存。Jiuwen 反应堆的非目标上游模块可无指定测试，必须另核 workflow-bank 的 WorkflowTraceSenderJournalTest XML，至少两项且失败、错误、跳过均为零。J-spring 必须执行完整 platform-contract。RUN-008 的目录逻辑名固定，引用只映射至 demo/shared/bank-products 下的 RagPipeline.java。
 
 历史回顾只在原仓 6d06481 的受控环境内执行。所需清单为 docs/reviews/spl-wp10-2 与 spl-wp10-3。产品仓不执行归档程序，不复制历史数据库。旧 Runtime 保持 WAITING_SOURCE。
+
+### 本地凭据和 Jiuwen 部署回归
+
+- 在平台根目录运行 `python test/split/suite.py run P-private-inputs`。临时目录验证 C-11 的创建、复用和显式重建，并用 Node 验证 [UI23 账号交接](../../test/observability/ai-insight-closure/UI23.md)。默认不重建旧令牌。原生窗口服务间密钥与 C-11 令牌仅允许当前用户读写。旧文件权限过宽、存在硬链接或凭据不配套时，请改用独立的新测试目录，不要复用或分发旧文件。Windows 需要 pwsh 7 和支持 ACL、硬链接的本地磁盘。
+- 使用 `python test/split/suite.py run J-jiuwen-deployment --app $appSource`。联合入口为子进程设置 SPL_APP，部署生成器来自应用仓，原生启动器来自平台仓。单独调用历史候选工具时须显式提供可信应用源码根 SPL_APP。该组只验证配置、模型选择与拒绝条件，不启动服务，不签收原生部署。

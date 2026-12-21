@@ -1,4 +1,5 @@
 import importlib.util
+import os
 from pathlib import Path
 import unittest
 import copy
@@ -6,7 +7,13 @@ import base64
 import json
 
 
-PATH = Path(__file__).resolve().parents[2] / 'scripts/observability/jiuwen-durable-deployment.py'
+PLATFORM = Path(__file__).resolve().parents[2]
+if not os.environ.get('SPL_APP'):
+    raise RuntimeError('Run J-jiuwen-deployment with --app pointing to the independent application checkout')
+APP = Path(os.environ['SPL_APP']).resolve(strict=True)
+if APP == PLATFORM or not (APP / 'demo').is_dir() or (APP / 'observability').exists():
+    raise RuntimeError('Expected independent application source')
+PATH = APP / 'scripts/observability/jiuwen-durable-deployment.py'
 
 
 class DurableDeploymentTest(unittest.TestCase):
@@ -162,7 +169,7 @@ class DurableDeploymentTest(unittest.TestCase):
                 with self.assertRaises(RuntimeError):self.m.prepare_agent_environment(profile,self.ports,role,[arg],env)
 
     def test_native_model_follows_current_config_with_explicit_override(self):
-        path=PATH.with_name('start-jiuwen-consumer-native.py')
+        path=PLATFORM / 'scripts/observability/start-jiuwen-consumer-native.py'
         spec=importlib.util.spec_from_file_location('native_model_config',path)
         module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
         value='${CHAT_MODEL:sensenova-6.8-flash-lite}'

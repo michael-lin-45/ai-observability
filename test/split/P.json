@@ -48,5 +48,28 @@
     "evidence": "docs/tests/observability/WP-10.2-边界回归与交接-1221.md",
     "maintainer": "平台适配",
     "command": "python test/split/suite.py run P-dify"
+  },
+  {
+    "id": "P-private-inputs",
+    "framework": "Python / Node.js",
+    "goal": "本机测试密钥与回放隔离",
+    "prerequisites": "Python 3.11+、pytest，P 另需 Node.js 22+，Windows 使用 pwsh 7，J 指定 --app",
+    "tests": [
+      "test/observability/private_local_file_test.py",
+      "test/split/test_window_accounts.py"
+    ],
+    "fixtures": [
+      "P:scripts/observability/private_local_file.py",
+      "P:scripts/observability/p09_c11_prepare.py",
+      "P:test/observability/ai-insight-closure/window-accounts.test.mjs"
+    ],
+    "positive": "私有文件创建、显式更新与账号交接",
+    "negative": "拒绝共享权限、残缺凭据与多链接",
+    "owner": "ai-observability",
+    "spec": "scripts/split/README.md",
+    "replaces": "WP-10.4 分仓后新增验证",
+    "evidence": "scripts/split/README.md",
+    "maintainer": "平台适配",
+    "command": "python test/split/suite.py run P-private-inputs"
   }
 ]

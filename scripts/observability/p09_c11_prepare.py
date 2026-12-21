@@ -74,6 +74,7 @@ def main(argv=None) -> int:
     parser.add_argument('--force', action='store_true', help='覆盖已存在的 catalog/tokens（凭据将重新生成）')
     args = parser.parse_args(argv)
 
+    from private_local_file import require_private, write_private
     repo_root = Path(__file__).resolve().parents[2]
     out = Path(args.out_dir)
     if not out.is_absolute():
@@ -86,12 +87,19 @@ def main(argv=None) -> int:
     tokens_path = out / 'tokens.json'
     if catalog_path.exists() or tokens_path.exists():
         if not args.force:
+            if not catalog_path.is_file() or not tokens_path.is_file():
+                raise RuntimeError("Incomplete test credentials. Use a fresh directory or explicit --force.")
+            require_private(tokens_path)
+            previous = json.loads(tokens_path.read_bytes())
+            expected = [digest(previous[k]) for k in ('callerA', 'callerB', 'expired', 'disabled')]
+            if [row['digest'] for row in json.loads(catalog_path.read_bytes())] != expected:
+                raise RuntimeError("Test catalog does not match its local input. Use a fresh directory.")
             print(json.dumps({'status': 'PRESENT', 'catalog': str(catalog_path),
                               'tokens': str(tokens_path), 'hint': 'use --force to regenerate'},
                              ensure_ascii=False))
             return 0
-        catalog_path.unlink()
-        tokens_path.unlink()
+        if catalog_path.is_symlink() or tokens_path.is_symlink():
+            raise PermissionError("Refusing to replace symlinked test credentials")
 
     now_ms = int(time.time() * 1000)
     hour_ms = 60 * 60 * 1000
@@ -111,8 +119,9 @@ def main(argv=None) -> int:
         credential(tokens['disabled'], 'caller-disabled', False, now_ms - hour_ms, now_ms + 30 * day_ms),
     ]
     catalog_bytes = (json.dumps(rows, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
-    catalog_path.write_bytes(catalog_bytes)
-    tokens_path.write_text(json.dumps(tokens, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    encoded = (json.dumps(tokens, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
+    write_private(tokens_path, encoded, replace=args.force)
+    write_private(catalog_path, catalog_bytes, replace=args.force)
 
     conf_path = out / 'redis-6385.conf'
     conf_path.write_text(redis_conf(redis_dir), encoding='utf-8')

@@ -157,12 +157,14 @@ def main():
         raise RuntimeError("NATIVE_WINDOW_PORT_OCCUPIED")
     # Only this owned directory is created; no deletion or shared DB manipulation.
     data.mkdir(parents=True,exist_ok=True)
+    from private_local_file import require_private, write_private
     secrets_path=data/"service-pair-keys.local.json"
     if secrets_path.exists():
+        require_private(secrets_path)
         secrets=read_json(secrets_path)
     else:
         secrets={agent:base64.b64encode(os.urandom(32)).decode() for agent in IDS[1:]}
-        secrets_path.write_text(json.dumps(secrets),encoding="utf-8")
+        write_private(secrets_path, json.dumps(secrets).encode("utf-8"))
     import yaml
     defaults=yaml.safe_load((args.vault_root/"src/main/resources/application.yml").read_text(encoding="utf-8-sig"))
     local=yaml.safe_load((args.vault_root/"config/application-local.yml").read_text(encoding="utf-8-sig"))

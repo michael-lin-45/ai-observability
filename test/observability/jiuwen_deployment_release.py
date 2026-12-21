@@ -11,7 +11,7 @@ import stat
 import subprocess
 import time
 
-from jiuwen_candidate_build import complete_tree_manifest, filesystem_path
+from jiuwen_candidate_build import complete_tree_manifest, filesystem_path, support_tool
 
 
 def sha(path):
@@ -78,12 +78,22 @@ def derive(base, certificate, workspace, preview, destination):
     manifest, lock = qualified_parent(base, certificate)
     parent_manifest_sha, parent_lock_sha = sha(base/'sut-manifest-experiment.json'), sha(base/'role-lock.json')
     committed_certificate = committed(workspace, certificate)
-    scripts = ('start-jiuwen-consumer-native.py','run-jiuwen-native-window.py','serve-jiuwen-frozen-ui.mjs','jiuwen-durable-deployment.py')
-    tool_paths = [workspace/'scripts/observability'/name for name in scripts]
+    scripts = ('start-jiuwen-consumer-native.py','private_local_file.py','run-jiuwen-native-window.py','serve-jiuwen-frozen-ui.mjs','jiuwen-durable-deployment.py')
+    launchers = {name: support_tool(workspace, name) for name in scripts}
+    tool_paths = list(launchers.values())
     tool_paths += [Path(__file__).resolve(),Path(__file__).with_name('jiuwen_candidate_build.py').resolve()]
-    tools = [committed(workspace,path) for path in tool_paths]
+    tools = []
+    for path in tool_paths:
+        owner = workspace
+        if path in (launchers['jiuwen-durable-deployment.py'], launchers['serve-jiuwen-frozen-ui.mjs']):
+            owner = path.parents[2]
+        record = committed(owner, path)
+        if owner != workspace:
+            record['repository'] = 'service-app-demo'
+            record['commit'] = subprocess.check_output(['git','-C',str(owner),'rev-parse','HEAD'],text=True).strip()
+        tools.append(record)
     producer = subprocess.check_output(['git','-C',str(workspace),'rev-parse','HEAD'],text=True).strip()
-    generator_path = workspace/'scripts/observability/jiuwen-durable-deployment.py'
+    generator_path = launchers['jiuwen-durable-deployment.py']
     spec=importlib.util.spec_from_file_location('deployment_generator',generator_path)
     generator=importlib.util.module_from_spec(spec);spec.loader.exec_module(generator)
     ports, profile, collector = [read(preview/name) for name in ('native-endpoints.json','durable-push-profile.json','collector-config.json')]
@@ -100,7 +110,7 @@ def derive(base, certificate, workspace, preview, destination):
         source=Path(item['path']);target=destination/'sut-artifacts'/source.name
         copy_exact(source,target,item['sha256']);item['path']=str(target)
     frozen={}
-    replacements={'launcher/'+name:workspace/'scripts/observability'/name for name in scripts}
+    replacements={'launcher/'+name:path for name,path in launchers.items()}
     replacements['collector/config-demo.yaml']=preview/'collector-config.json'
     for key in sorted(set(lock['frozen_artifacts']) | set(replacements)):
         source=replacements.get(key,Path(lock['frozen_artifacts'].get(key,{}).get('path','')))

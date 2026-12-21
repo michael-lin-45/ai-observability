@@ -66,5 +66,27 @@
     "evidence": "docs/tests/observability/WP-10.2-边界回归与交接-1221.md",
     "maintainer": "平台联合 CI",
     "command": "python test/split/suite.py run J-delivery"
+  },
+  {
+    "id": "J-jiuwen-deployment",
+    "framework": "Jiuwen / Python",
+    "goal": "Jiuwen 运行参数与配置归属",
+    "prerequisites": "Python 3.11+、pytest，P 另需 Node.js 22+，Windows 使用 pwsh 7，J 指定 --app",
+    "tests": [
+      "test/observability/jiuwen_durable_deployment_test.py"
+    ],
+    "fixtures": [
+      "A:scripts/observability/jiuwen-durable-deployment.py",
+      "P:scripts/observability/start-jiuwen-consumer-native.py",
+      "P:scripts/observability/private_local_file.py"
+    ],
+    "positive": "双仓分别提供部署生成器和启动器",
+    "negative": "拒绝覆盖受控选项及错误应用根",
+    "owner": "ai-observability",
+    "spec": "scripts/split/README.md",
+    "replaces": "WP-10.4 分仓后新增验证",
+    "evidence": "scripts/split/README.md",
+    "maintainer": "平台适配",
+    "command": "python test/split/suite.py run J-jiuwen-deployment"
   }
 ]
