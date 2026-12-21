@@ -16,7 +16,7 @@ BANK = ['demo/', 'scripts/deploy/demo-mobile-bank/', 'scripts/wealth/',
         'scripts/seed/market_insight.py', 'scripts/market_insight.py', 'mvnw', 'mvnw.cmd',
         'test/observability/spl_wp7_source.py', 'docs/tests/observability/fixtures/wealth-fixtures.json',
         'test/observability/fixtures/jiuwen_dual_stack_fixture.json']
-PRIVATE = re.compile(r'(^|/)(\.env($|\.(?!.*example$))|[^/]*\.local(?:\.|$)|[^/]*\.(db|db\..*|sqlite3?|pem|key|jar|pfx|log|exe|class)$|node_modules/|target/|\.git/)', re.I)
+PRIVATE = re.compile(r'(^|/)(\.env($|\.(?!.*example$))|[^/]*\.local(?:\.|$)|[^/]*\.(db|db\..*|sqlite3?|pem|key|jar|pfx|log|exe|class|py[co])$|__pycache__/|node_modules/|target/|\.git/)', re.I)
 ARCHIVE = ('demo/mobile-bank-jiuwen-java/adapter/legacy-root/',
            'demo/mobile-bank-jiuwen-java/adapter/owned-sdk/')
 
@@ -27,7 +27,7 @@ def matches(path, entries):
 
 def owner(path):
     if PRIVATE.search(path) or re.search(
-            r'(^|/)(application-local\.ya?ml|[^/]+\.(db|sqlite3?)[.-].+)$', path, re.I):
+            r'(^|/)(application-local(?!\.example\.ya?ml$)[^/]*\.ya?ml|[^/]+\.(db|sqlite3?)[.-].+)$', path, re.I):
         return 'excluded'
     if path.startswith(ARCHIVE) and not path.startswith(ARCHIVE[1] + 'wp7/'):
         return 'archive'

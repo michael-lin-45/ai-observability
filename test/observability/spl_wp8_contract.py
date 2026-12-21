@@ -63,6 +63,23 @@ class ContractTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'unsupported'):
                     validate(self.root, 'bank')
 
+    def test_historical_cache_and_local_override_boundaries(self):
+        for path in [
+            'data/memory.db', 'scripts/wealth/db/customer_risk.db',
+            'scripts/wealth/__pycache__/db_helper.cpython-311.pyc',
+            'demo/mobile-bank-spring-ai/__pycache__/index.json',
+            'scripts/wealth/fund_purchase.pyc', 'observability/runtime.PYC',
+            'config/application-local-extra.yaml',
+            'demo/mobile-bank-spring-ai/config/application-local - RAG.yml',
+            'config/application-local.example.backup.yml',
+        ]:
+            with self.subTest(path=path):
+                self.assertEqual(owner(path), 'excluded')
+        self.assertEqual(owner('config/application-local.example.yaml'), 'platform')
+        self.assertEqual(owner('demo/mobile-bank-spring-ai/config/application-local.example.yml'), 'bank')
+        self.assertEqual(owner('demo/mobile-bank-spring-ai/config/bank-routing-registry.yml'), 'bank')
+        self.assertEqual(owner('scripts/wealth/db/init_db.py'), 'bank')
+
     def test_private_or_legacy_inputs(self):
         for name in ['demo/a.db', 'demo/.env', 'demo/a.jar', 'demo/application-local.yml',
                      'demo/file.db.bak-001', 'demo/a.pem', 'demo/node_modules/a.js']:
