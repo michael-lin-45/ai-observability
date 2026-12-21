@@ -38,7 +38,7 @@ npm --prefix demo/mobile-bank-ui run test
 pwsh -File scripts/deploy/demo-mobile-bank/build-bank-demo-bundle.ps1 -SkipJavaBuild -JiuwenMavenRepo $repo -OtelJavaAgent $agent -OutputRoot $output
 ```
 
-未传 AccountSeedDb 时，打包脚本在输出目录重建账户和产品目录。显式输入仅允许已审核的演示种子。Java Agent 由部署任务提供，核对制品摘要。Spring 与 Workflow 的 POM 从银行自己的 `demo/shared/native-turn-cohort` 编译同一份实现，不需要第三个仓库。
+未传 AccountSeedDb 时，打包脚本在输出目录重建账户和产品目录。显式输入仅允许已审核的演示种子。按[三种安装模式](../deploy/demo-mobile-bank/README.md)选择 `-Mode spring|jiuwen|dual`。含 Spring 时由部署任务提供 Java Agent，核对制品摘要。Spring 与 Workflow 的 POM 直接编译银行自己的 `demo/shared/native-turn-cohort` 和 `demo/shared/bank-products`。两者不依赖私有公共 JAR。
 
 ## 联合契约任务
 
