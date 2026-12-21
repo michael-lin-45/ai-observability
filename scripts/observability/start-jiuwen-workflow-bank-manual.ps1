@@ -226,9 +226,7 @@ if ($Action -ne 'stop') {
 
   . "$repo/observability/scripts/Resolve-IngestToken.ps1"
   $ingestToken = [IO.File]::ReadAllText((Get-RequiredFile (Get-IngestTokenPath -RepoRoot $repo))).Trim()
-  # SharedProductKnowledgeController accepts only URL-safe characters without padding.
   # Interaction and timing keys below are decoded as standard Base64.
-  $ragToken = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
   $overlay = @{}
   if (!$sourceH2 -and (!$env:OBS_BOOTSTRAP_ADMIN_USERNAME -or !$env:OBS_BOOTSTRAP_ADMIN_PASSWORD)) {
     throw 'Fresh H2 requires OBS_BOOTSTRAP_ADMIN_USERNAME and OBS_BOOTSTRAP_ADMIN_PASSWORD'
@@ -260,8 +258,8 @@ if ($Action -ne 'stop') {
   # Keep model selection in Spring's role configuration. The platform overlay
   # is for the observability process only, never a bank model override.
   $null = Get-RequiredFile "$springModule/src/main/resources/application.yml"
-  if (!$ingestToken.Trim() -or !$ragToken) {
-    throw '本机启动缺少已登记的采集或 RAG 配置引用。'
+  if (!$ingestToken.Trim()) {
+    throw '本机启动缺少已登记的采集配置引用。'
   }
   if ($Action -eq 'preflight') {
     Assert-PortsFree
@@ -310,7 +308,7 @@ try {
     sourceCommit = $candidate.sourceCommit; phoneCommit = $candidate.phoneCommit
     sourceH2Sha = if ($sourceH2) { (Get-FileHash -LiteralPath $sourceH2).Hash }
     sourceAccountSha = (Get-FileHash -LiteralPath $accountSource).Hash
-    accounts = $accountDb; sharedRag = "http://127.0.0.1:$($stackPorts.Spring)/internal/bank/product-knowledge"
+    accounts = $accountDb; productSource = "local"
   }
   Save-State
 
@@ -342,7 +340,6 @@ try {
     OTEL_EXPORTER_OTLP_LOGS_HEADERS="Authorization=Bearer $ingestToken"
   }
   $springEnv = $telemetryEnv + @{
-    BANK_SHARED_RAG_TOKEN=$ragToken
     APP_PROJECT_ROOT="$run/spring"; WORKFLOW_BANK_ACCOUNT_DB=$accountDb; PYTHONDONTWRITEBYTECODE='1'
     OTEL_SDK_DISABLED='false'; OTEL_SERVICE_NAME=$springProducer
     OTEL_RESOURCE_ATTRIBUTES="system_key=$springSystem,producer.id=$springProducer"
@@ -374,7 +371,7 @@ try {
     "--spring.config.additional-location=$roleLocations",
     "--memory.sqlite.url=jdbc:sqlite:$run/spring/memory.db",
     "--workflow.bank.product-catalog.db=$accountDb", "--workflow.bank.account.db=$accountDb",
-    '--bank.shared-rag.enabled=true', '--rag.enabled=true', "--observability.session.backend-url=$obsUrl",
+    '--bank.shared-rag.enabled=false', '--rag.enabled=true', "--observability.session.backend-url=$obsUrl",
     "--management.otlp.metrics.export.url=http://127.0.0.1:$($stackPorts.Http)/v1/metrics", '--management.otlp.metrics.export.step=10s'
   )
   if ($candidate) {
@@ -384,13 +381,12 @@ try {
   Start-LocalService 'spring-rag' $java $springArgs "$run/spring" $springEnv "http://127.0.0.1:$($stackPorts.Spring)/actuator/health" 150
 
   $bankEnv = $telemetryEnv + @{
+    OBS_DEMO_REASONING_PERSIST_RAW='false'
     APP_PROJECT_ROOT="$run/bank"
     WORKFLOW_BANK_INGEST_TOKEN=$ingestToken; WORKFLOW_BANK_ACCOUNT_DB=$accountDb
     WORKFLOW_BANK_ACCOUNT_CUSTOMER='沈砚'; WORKFLOW_BANK_ACCOUNT_DEFAULT_ACCOUNT='ACC_SHEN_01'
     WORKFLOW_BANK_TRACE_SENDER_RUN=(Split-Path -Leaf $run); WORKFLOW_BANK_TRACE_SENDER_SCOPE='DEMO'
     WORKFLOW_BANK_TRACE_SENDER_JOURNAL="$run/trace-sender.jsonl"
-    WORKFLOW_BANK_SHARED_RAG_URL="http://127.0.0.1:$($stackPorts.Spring)/internal/bank/product-knowledge"
-    WORKFLOW_BANK_SHARED_RAG_TOKEN=$ragToken; OBS_DEMO_REASONING_PERSIST_RAW='false'
   }
   if ($candidate) {
     $bankEnv.BANK_INTERACTION_KEY_ID = 'jiuwenparity'
@@ -410,7 +406,7 @@ try {
     '--workflow.bank.trace.sample-rate=1.0', '--workflow.bank.input-execution.observation-enabled=true',
     '--workflow.bank.business-result-capture.enabled=true', '--bank.business-result.recommendation-v1-enabled=true',
     '--workflow.bank.logs.enabled=true', '--workflow.bank.session-observation.enabled=true',
-    '--workflow.bank.local-demo.business-enabled=false', '--bank.provider-stream-message.enabled=true',
+    '--workflow.bank.products.local=true', '--workflow.bank.local-demo.business-enabled=false', '--bank.provider-stream-message.enabled=true',
     '--bank.provider-stream-message.transfer-budget-ms=40000',
     '--workflow.bank.model.api-base=${models.chat.base-url}', '--workflow.bank.model.api-key=${models.chat.api-key}',
     '--workflow.bank.model.name=${models.chat.model}', '--workflow.bank.model.enable-thinking=false',
@@ -467,7 +463,7 @@ try {
   $state.phase = 'READY'
   Save-State
   Write-Output "手机银行：http://127.0.0.1:$($stackPorts.JiuwenUi)  观测平台：http://127.0.0.1:$($stackPorts.Ui)"
-  Write-Output "共享 RAG 的 Spring HTTP 已就绪，向量索引状态以启动日志为准。日志：$run"
+  Write-Output "双栈各自加载产品与向量索引，就绪状态见启动日志。日志：$run"
 } catch {
   if ($state -and $state.phase -eq 'STARTING') {
     $state.phase = 'FAILED'
