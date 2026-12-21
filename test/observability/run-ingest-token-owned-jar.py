@@ -56,7 +56,7 @@ class Client:
 
 
 
-def check_collector(args, output, env, backend_port, operator, mode, report):
+def check_collector(args, output, env, backend_port, operator, mode, report, probe_id=None):
     standard = mode == "standard"
     first_case = 1 if standard else 4
     source_config = args.standard_config if standard else args.native_config
@@ -109,7 +109,7 @@ def check_collector(args, output, env, backend_port, operator, mode, report):
             value = 419.0 if standard else 563.0
             metric_id = "RUN-011" if standard else "RUN-012"
             token_type = "input" if standard else "output"
-            model = "spl-collector-" + mode
+            model = "spl-collector-" + mode + ("-" + probe_id if probe_id else "")
             resource = {"attributes": [attribute("service.name", "mobile-ai-bank-agent"),
                                        attribute("obs.system.key", "mbank-demo")]}
             metric = {"name": "gen_ai.client.token.usage", "unit": "{token}",
@@ -166,7 +166,7 @@ def check_collector(args, output, env, backend_port, operator, mode, report):
                 "pid": process.pid, "config_sha256": hashlib.sha256(config.read_bytes()).hexdigest(),
                 "source_config_sha256": hashlib.sha256(raw).hexdigest(),
                 "token_environment": token_name, "destination_port": backend_port, "intake_port": port,
-                "metric_id": metric_id, "metric_value": value, "metric_timestamp": stamp.isoformat(),
+                "metric_id": metric_id, "probe_model": model, "metric_value": value, "metric_timestamp": stamp.isoformat(),
                 "api_metric_source": result["source"], "trace_id": trace_id,
                 "span_id": span_id, "system": trace["systemKey"], "authorized_logs": 1,
             }
@@ -209,7 +209,7 @@ def verify_collector_facts(jar, output, report, environ):
                              "window_end": time_end, "tags": json.loads(tags)})
     for case in cases:
         report["active_case"] = "TOK-E01" if case["metric_id"] == "RUN-011" else "TOK-E04"
-        expected_model = "spl-collector-" + ("standard" if case["metric_id"] == "RUN-011" else "native")
+        expected_model = case["probe_model"]
         matched = [row for row in rows if row["metric_id"] == case["metric_id"]
                    and row["value"] == case["metric_value"] and row["tags"].get("model") == expected_model]
         assert len(matched) == 1, ("durable fact", case["metric_id"], len(matched))
@@ -225,6 +225,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("jar", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--probe-id", help="Unique suffix for this rehearsal window")
     parser.add_argument("--collector", type=Path)
     parser.add_argument("--standard-config", type=Path)
     parser.add_argument("--native-config", type=Path)
@@ -258,6 +259,7 @@ def main():
         "OBS_ACTUATOR_USERNAME": "spl-private-operations",
         "OBS_ACTUATOR_PASSWORD": operations_password,
         "OBS_REDIS_PORT": str(redis_port),
+        "OBS_DEMO_SEED_SYSTEMS": "true",  # These probes assert registered mbank-demo traffic.
         "OBS_METRIC_QUERY_SOURCE": "sql",
         "OBS_ALERT_SCHEDULER_ENABLED": "false",
         "OBSERVABILITY_METRICS_CACHE_ENABLED": "false",
@@ -374,7 +376,7 @@ def main():
             report.pop("active_case", None)
             if args.collector:
                 for mode in ("standard", "native"):
-                    check_collector(args, output, env, port, operator, mode, report)
+                    check_collector(args, output, env, port, operator, mode, report, args.probe_id)
             # Windows terminate() stops the JVM before H2 can flush its file.
             shutdown, _ = management.post("/actuator/shutdown", {}, {"Authorization": "Basic " + basic})
             assert shutdown == 200, ("private backend shutdown", shutdown)

@@ -150,6 +150,19 @@ if ($OwnedPlatformRunRoot) {
   }
 }
 
+. (Join-Path $repoRoot 'scripts\observability\IngestLaunchPreflight.ps1')
+function Assert-BankOwnedTarget {
+  if ([string]::IsNullOrWhiteSpace($OwnedRunRoot)) { Write-Host 'ERR: Owned 模式必须提供 -OwnedRunRoot'; exit 2 }
+  if ([string]::IsNullOrWhiteSpace($ObservabilityStatePath)) { Write-Host 'ERR: Owned 模式必须提供 -ObservabilityStatePath（本轮 READY 状态）'; exit 2 }
+  try {
+    $null = Assert-IngestOwnedTargetState -StatePath $ObservabilityStatePath -OwnedRunRoot $OwnedRunRoot -BackendPort $BackendPort -CollectorPort $CollectorPort
+  } catch {
+    Write-Host "ERR: Owned 目标状态与本轮端口不一致：$($_.Exception.Message)"
+    exit 2
+  }
+}
+
+if ($CredentialMode -eq 'Owned') { Assert-BankOwnedTarget }
 if($OwnedPlatformRunRoot) {
   $ownedLaunch=Assert-JiuwenOwnedPlatformLaunch $repoRoot $OwnedPlatformRunRoot $BackendPort $env:SPRING_DATASOURCE_URL $env:OBS_TASK6_FRESH_DATABASE
   $parents=@{}
@@ -159,7 +172,7 @@ if($OwnedPlatformRunRoot) {
     if(!(Get-Process -Id $binding.pid -ErrorAction SilentlyContinue) -or !$listeners.Count){throw 'Owned platform process/port is not alive'}
     foreach($listener in $listeners){if(!(Test-JiuwenOwnedProcessLineage $listener.OwningProcess $binding.pid $parents)){throw 'Listener is not an attested process or its child'}}
   }
-} else {
+} elseif ($CredentialMode -eq 'Shared') {
   $statePath = Join-Path $repoRoot 'tmp/test/jiuwen-task6/manual-current.json'
   if (-not (Test-Path -LiteralPath $statePath)) { Write-Host 'ERR: 共用观测栈状态文件不存在，先按手册把栈起 READY'; exit 2 }
   $state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
@@ -275,17 +288,7 @@ if($ModelMode -eq 'A' -and ($AllAgents -or $Scenario -ne 'balance' -or ($Only -a
 }
 # 10-22 token 收口：统一从权威来源读取，缺失即失败（不再读旧文件/回退环境）
 . (Join-Path $repoRoot 'scripts\observability\Resolve-IngestToken.ps1')
-. (Join-Path $repoRoot 'scripts\observability\IngestLaunchPreflight.ps1')
-if ($CredentialMode -eq 'Owned') {
-  if ([string]::IsNullOrWhiteSpace($OwnedRunRoot)) { Write-Host 'ERR: Owned 模式必须提供 -OwnedRunRoot'; exit 2 }
-  if ([string]::IsNullOrWhiteSpace($ObservabilityStatePath)) { Write-Host 'ERR: Owned 模式必须提供 -ObservabilityStatePath（本轮 READY 状态）'; exit 2 }
-  try {
-    $null = Assert-IngestOwnedTargetState -StatePath $ObservabilityStatePath -OwnedRunRoot $OwnedRunRoot -BackendPort $BackendPort -CollectorPort $CollectorPort
-  } catch {
-    Write-Host "ERR: Owned 目标状态与本轮端口不一致：$($_.Exception.Message)"
-    exit 2
-  }
-}
+if ($CredentialMode -eq 'Owned') { Assert-BankOwnedTarget }
 $ingCred = Resolve-IngestToken -RepoRoot $repoRoot -CredentialMode $CredentialMode -OwnedRunRoot $OwnedRunRoot
 
 # 上游按 optional:file:./application-intent_local.yml 从工作目录读 ⇒ 每个服务一个 work 目录
