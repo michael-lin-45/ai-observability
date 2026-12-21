@@ -172,6 +172,17 @@ def test_plan_commands_keep_startup_prerequisites_and_drop_ignored_port_flag():
     script = next(Path(_workspace()["out_dir"]).rglob("plan.*.sh"))
     assert "--port" not in script.read_text(encoding="utf-8"), "落盘脚本同样不得带端口参数"
 
+    for source in (blob, script.read_text(encoding="utf-8")):
+        assert '--data-urlencode password@-' in source
+        assert 'password=$' not in source
+        assert 'curl -q -H @-' in source and 'set +x' in source
+        assert source.count('probe_curl -s') == 13
+        assert 'unset OBS_PROBE_TOKEN_INPUT' in source and 'unset -f probe_curl' in source
+        for line in source.splitlines():
+            if 'curl ' in line:
+                assert 'OBS_PROBE_TOKEN' not in line.split('curl ', 1)[1]
+        assert 'IFS= read -r OBS_PROBE_TOKEN < <(' in source and '| python -c' in source
+
 
 def test_preflight_blocks_with_unblock_when_upstream_missing():
     root = Path(_workspace()["root"])
@@ -245,6 +256,32 @@ def test_preflight_accepts_complete_process_configuration_without_env_file():
     config = [f for f in findings if f.subject == "env-file"]
     assert config and config[0].verdict == probe.PROBE_PASS, "有效进程配置不能因没有 .env 被阻断"
     assert all(f.verdict == probe.PROBE_PASS for f in findings if f.subject.startswith("sqlite-config:"))
+
+
+def test_fixture_rejected_before_any_request_and_no_redirects():
+    from types import SimpleNamespace
+    for url in ("https://outside.invalid/", "http://user@localhost/", "file://localhost/",
+                "http://localhost:99999/", "http://[::1", "http://localhost:1\\n"):
+        journal = probe.HttpJournal()
+        findings = probe.probe_findings(SimpleNamespace(base_url="http://localhost", fixture_url=url), journal)
+        assert journal.attempted == 0 and findings[0].verdict == probe.BLOCKED
+        assert url not in findings[0].detail
+    for url in ("http://localhost:8080/", "http://127.0.0.1", "https://[::1]:8443"):
+        assert probe._local_only(url, origin=True)
+    assert not probe._local_only("http://localhost/?value=private", origin=True)
+    assert not probe._NoRedirect().redirect_request(None, None, 302, "", {}, "https://outside.invalid/")
+
+
+def test_plan_login_parser_accepts_only_one_valid_token():
+    import shlex
+    command = next(c for c in _json_of("plan")["commands"] if "password@-" in c)
+    parser = shlex.split(command.split("| python -c ")[1].removesuffix(") || exit 1"))[0]
+    for value, valid in (("a.b-c_d", True), (None, False), ("", False), (1, False), ("a\\nb", False)):
+        result = subprocess.run([sys.executable, "-c", parser], capture_output=True,
+                                input=json.dumps({"access_token": value}).encode(), timeout=10)
+        assert (result.returncode == 0) == valid
+        assert result.stdout.strip() == (value.encode() if valid else b"")
+        assert not result.stderr
 
 
 def _main() -> int:

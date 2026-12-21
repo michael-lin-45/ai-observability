@@ -384,9 +384,9 @@ def plan_commands(upstream: Path) -> list[str]:
         "# INDEX_MANAGER_TYPE 代码默认 milvus 而 .env.example 写 chroma ⇒ 不显式设 chroma 起不来",
         "# main() 不解析 argv（Dockerfile 里的端口参数会被忽略）⇒ 端口只能走 BACKEND_PORT",
         "DB_TYPE=sqlite SQLITE_DB_PATH=data/databases OPS_SQLITE_DB=ops.db "
-        "AGENT_SQLITE_DB=agent.db INDEX_MANAGER_TYPE=chroma HOST=0.0.0.0 BACKEND_PORT=8000 "
+        "AGENT_SQLITE_DB=agent.db INDEX_MANAGER_TYPE=chroma HOST=127.0.0.1 BACKEND_PORT=8000 "
         "python main.py",
-        "curl -s http://127.0.0.1:8000/api/health",
+        "curl -q --noproxy \"*\" -s http://127.0.0.1:8000/api/health",
         "",
         "# SP-C 自建本地只读 fixture：轨 A http 节点唯一允许的目标（白名单仅 127.0.0.1）",
         "mkdir -p \"${OBS_PROBE_EVIDENCE_DIR}/fixture\"",
@@ -397,33 +397,34 @@ def plan_commands(upstream: Path) -> list[str]:
         "# SP-B 认证 + 导入。OAuth2 表单字段 username，password 可空；",
         "# routers/auth.py:34-71 legacy 路径不校验密码且用户不存在即自动注册并建 space",
         "# 登录限流 10 次/60s/IP ⇒ 反复重跑会撞 429，按 BLOCKED 记",
-        "read -r -s OBS_PROBE_TOKEN_INPUT   # 口令只走交互，不写进命令行历史也不写进证据",
-        "curl -s -X POST http://127.0.0.1:8000/api/v1/auth/login "
-        "-H \"Content-Type: application/x-www-form-urlencoded\" "
-        "--data-urlencode \"username=${OBS_PROBE_USER}\" "
-        "--data-urlencode \"password=${OBS_PROBE_TOKEN_INPUT}\"",
-        "# 响应含 access_token/refresh_token/user：只取用不回显，证据里一律 [REDACTED]",
-        "curl -s -H \"Authorization: Bearer ${OBS_PROBE_TOKEN}\" "
+        "# 关闭跟踪和自动导出。口令与令牌仅通过内建 printf 和管道传递。",
+        "set +x",
+        "set +a",
+        "unset OBS_PROBE_TOKEN OBS_PROBE_TOKEN_INPUT",
+        "IFS= read -r -s OBS_PROBE_TOKEN_INPUT",
+        "IFS= read -r OBS_PROBE_TOKEN < <(printf '%s' \"$OBS_PROBE_TOKEN_INPUT\" | curl -q --noproxy \"*\" -fsS -X POST http://127.0.0.1:8000/api/v1/auth/login --data-urlencode \"username=${OBS_PROBE_USER}\" --data-urlencode password@- | python -c 'import json,re,sys; t=json.load(sys.stdin).get(\"access_token\"); isinstance(t,str) and re.fullmatch(r\"[A-Za-z0-9._~+/-]+=*\",t) or sys.exit(1); print(t)') || exit 1",
+        "unset OBS_PROBE_TOKEN_INPUT",
+        "probe_curl() { printf '%s\\n' \"Authorization: Bearer ${OBS_PROBE_TOKEN}\" | curl -q -H @- --noproxy \"*\" \"$@\"; }",
+        "probe_curl -s "
         "http://127.0.0.1:8000/api/v1/spaces/",
-        "curl -s -X POST -H \"Authorization: Bearer ${OBS_PROBE_TOKEN}\" "
+        "probe_curl -s -X POST "
         "-F \"file=@${OBS_PROBE_DSL_FILE}\" -F \"space_id=${OBS_PROBE_SPACE_ID}\" "
         "-F \"validate_strict=false\" http://127.0.0.1:8000/api/v1/workflows/import",
         "# 正例的 workflow_id 必须从导入响应回读：导入会重生成节点 ID，不得沿用导出件旧 ID",
         "# 负例一：未认证",
-        "curl -s -o /dev/null -w 'unauth=%{http_code}\\n' -X POST "
+        "curl -q --noproxy \"*\" -s -o /dev/null -w 'unauth=%{http_code}\\n' -X POST "
         "-F \"file=@${OBS_PROBE_DSL_FILE}\" -F \"space_id=${OBS_PROBE_SPACE_ID}\" "
         "http://127.0.0.1:8000/api/v1/workflows/import",
         "# 负例二：缺 space_id",
-        "curl -s -o /dev/null -w 'nospace=%{http_code}\\n' -X POST "
-        "-H \"Authorization: Bearer ${OBS_PROBE_TOKEN}\" -F \"file=@${OBS_PROBE_DSL_FILE}\" "
+        "probe_curl -s -o /dev/null -w 'nospace=%{http_code}\\n' -X POST -F \"file=@${OBS_PROBE_DSL_FILE}\" "
         "http://127.0.0.1:8000/api/v1/workflows/import",
         "# 负例三：畸形 DSL 配 validate_strict=true，严格校验不得静默放行",
-        "curl -s -X POST -H \"Authorization: Bearer ${OBS_PROBE_TOKEN}\" "
+        "probe_curl -s -X POST "
         "-F \"file=@${OBS_PROBE_MALFORMED_DSL_FILE}\" -F \"space_id=${OBS_PROBE_SPACE_ID}\" "
         "-F \"validate_strict=true\" http://127.0.0.1:8000/api/v1/workflows/import",
         "",
         "# SP-D 条件为真：SSE 执行。ExecuteParas = space_id/id/version/conversation_id/inputs",
-        "curl -sN -X POST -H \"Authorization: Bearer ${OBS_PROBE_TOKEN}\" "
+        "probe_curl -sN -X POST "
         "-H \"Content-Type: application/json\" "
         "-d '{\"space_id\":\"${OBS_PROBE_SPACE_ID}\",\"id\":\"${OBS_PROBE_WORKFLOW_ID}\","
         "\"version\":\"${OBS_PROBE_WORKFLOW_VERSION}\","
@@ -433,7 +434,7 @@ def plan_commands(upstream: Path) -> list[str]:
         "# 区分实走路径按轨取表：工作流轨用 workflow_execution_details.child_invokes_id",
         "# （配 parent_invoke_id、component_type、loop_node_id、loop_index），",
         "# 只有 Agent 轨才用 trace_detail.parent_span_id 链；两轨都不得用节点存在性或时间排序冒充实走",
-        "curl -sN -X POST -H \"Authorization: Bearer ${OBS_PROBE_TOKEN}\" "
+        "probe_curl -sN -X POST "
         "-H \"Content-Type: application/json\" "
         "-d '{\"space_id\":\"${OBS_PROBE_SPACE_ID}\",\"id\":\"${OBS_PROBE_WORKFLOW_ID}\","
         "\"version\":\"${OBS_PROBE_WORKFLOW_VERSION}\","
@@ -441,19 +442,19 @@ def plan_commands(upstream: Path) -> list[str]:
         "\"inputs\":{\"condition\":false}}' http://127.0.0.1:8000/api/v1/execution/workflow",
         "",
         "# SP-F 评测：create / task add / run start（立即返回 run_id，后台执行）/ 轮询 / results",
-        "curl -s -X POST -H \"Authorization: Bearer ${OBS_PROBE_TOKEN}\" "
+        "probe_curl -s -X POST "
         "-H \"Content-Type: application/json\" -d @${OBS_PROBE_EVAL_CREATE_BODY} "
         "http://127.0.0.1:8000/api/v1/evaluation/create",
-        "curl -s -X POST -H \"Authorization: Bearer ${OBS_PROBE_TOKEN}\" "
+        "probe_curl -s -X POST "
         "-H \"Content-Type: application/json\" -d @${OBS_PROBE_EVAL_TASK_BODY} "
         "http://127.0.0.1:8000/api/v1/evaluation/task/add",
-        "curl -s -X POST -H \"Authorization: Bearer ${OBS_PROBE_TOKEN}\" "
+        "probe_curl -s -X POST "
         "-H \"Content-Type: application/json\" -d @${OBS_PROBE_EVAL_RUN_BODY} "
         "http://127.0.0.1:8000/api/v1/evaluation/run/start",
-        "curl -s -H \"Authorization: Bearer ${OBS_PROBE_TOKEN}\" "
+        "probe_curl -s "
         "\"http://127.0.0.1:8000/api/v1/evaluation/run/${OBS_PROBE_RUN_ID}"
         "?space_id=${OBS_PROBE_SPACE_ID}\"",
-        "curl -s -H \"Authorization: Bearer ${OBS_PROBE_TOKEN}\" "
+        "probe_curl -s "
         "\"http://127.0.0.1:8000/api/v1/evaluation/results/${OBS_PROBE_RUN_ID}"
         "?space_id=${OBS_PROBE_SPACE_ID}\"",
         "# 源侧对账键：workflow_execution 的 workflow_id/workflow_version/trace_id，",
@@ -467,17 +468,19 @@ def plan_commands(upstream: Path) -> list[str]:
         "# trace_summary 只存在于 backend/upgrade/mysql/ 的两份迁移，sqlite 迁移集零命中",
         "# ⇒ sqlite 下按 dialect 记 fingerprint，不因方言报 SOURCE_SCHEMA_DRIFT",
         "# 只读 summary 查询端点（共 6 个）示例",
-        "curl -s -X POST -H \"Authorization: Bearer ${OBS_PROBE_TOKEN}\" "
+        "probe_curl -s -X POST "
         "-H \"Content-Type: application/json\" "
         "-d '{\"space_id\":\"${OBS_PROBE_SPACE_ID}\"}' "
         "http://127.0.0.1:8000/api/v1/execution/get_trace_summary_list",
         "",
         "# SP-H 失败路径各一次：SSE 客户端中途断连、错误鉴权、错误节点输出",
         "# 断连可用 head -c 提前关闭管道；三类失败分别记 failure_class",
-        "curl -sN -X POST -H \"Authorization: Bearer ${OBS_PROBE_TOKEN}\" "
+        "probe_curl -sN -X POST "
         "-H \"Content-Type: application/json\" "
         "-d '{\"space_id\":\"${OBS_PROBE_SPACE_ID}\",\"id\":\"${OBS_PROBE_WORKFLOW_ID}\"}' "
         "http://127.0.0.1:8000/api/v1/execution/workflow | head -c 1",
+        "unset -f probe_curl",
+        "unset OBS_PROBE_TOKEN",
         "# SP-A 资源峰值与失败日志：另开一路把后端 stdout/stderr 与 RSS 记进证据目录",
     ]
 
@@ -609,16 +612,24 @@ def _classify(status: int | None) -> str:
     return "" if 200 <= status < 300 else "non_2xx"
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def _request(journal: HttpJournal, checkpoint: str, method: str, url: str, *,
              headers: dict[str, str] | None = None, data: bytes | None = None,
              content_type: str = "", timeout: float = 15.0) -> dict[str, Any]:
+    if not _local_only(url):
+        raise ValueError("请求地址不在本地白名单内")
     result = journal.reserve(checkpoint, method, url)
     req_headers = dict(headers or {})
     if content_type:
         req_headers["Content-Type"] = content_type
     request = urllib.request.Request(url, data=data, headers=req_headers, method=method)
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+        with opener.open(request, timeout=timeout) as response:
             body = response.read(65536).decode("utf-8", "replace")
             result.update({"status": response.status, "failure_class": _classify(response.status),
                            "body_excerpt": redact(body[:4000]), "sse_events":
@@ -669,9 +680,18 @@ def _multipart(fields: dict[str, str], file_field: str, filename: str, payload: 
     return b"".join(parts), f"multipart/form-data; boundary={boundary}"
 
 
-def _local_only(url: str) -> bool:
-    host = urllib.parse.urlparse(url).hostname or ""
-    return host in {"127.0.0.1", "localhost", "::1"}
+def _local_only(url: str, *, origin: bool = False) -> bool:
+    if re.search(r"[\s\\\x00-\x1f\x7f]", url):
+        return False
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        return (parsed.scheme in {"http", "https"}
+                and parsed.port != 0
+                and re.fullmatch(r"(?:127\.0\.0\.1|localhost|\[::1\])(?::[0-9]+)?",
+                                 parsed.netloc, re.I | re.ASCII) is not None
+                and (not origin or (parsed.path in {"", "/"} and not parsed.query and not parsed.fragment)))
+    except ValueError:
+        return False
 
 
 def _gate_findings(reason: str, unblock: str, checkpoints: tuple[str, ...]) -> list[Finding]:
@@ -683,14 +703,17 @@ def probe_findings(args: argparse.Namespace, journal: HttpJournal) -> list[Findi
         return _gate_findings("未给 --base-url ⇒ 未发出任何 HTTP 请求",
                               "起后端后给 --base-url http://127.0.0.1:<BACKEND_PORT> 重跑",
                               ("SP-B", "SP-C", "SP-D", "SP-E", "SP-F"))
-    if not _local_only(args.base_url):
+    if not _local_only(args.base_url, origin=True):
         return [Finding("SP-C", "base-url-whitelist", BLOCKED,
-                        f"基址 {args.base_url} 不在 127.0.0.1/localhost 白名单内，请求已拒发",
+                        "基址不在 127.0.0.1/localhost 白名单内，请求已拒发",
                         "探针只允许本地只读目标；改成 127.0.0.1 后重跑")]
+    if args.fixture_url and not _local_only(args.fixture_url):
+        return [Finding("SP-C", "fixture", BLOCKED, "fixture 地址不在本地白名单内，未发请求",
+                        "只使用本地只读 fixture")]
     bearer = os.environ.get(args.token_env, "")
     if not bearer:
         return _gate_findings(f"环境变量 {args.token_env} 未设置或为空（令牌值一律 [REDACTED]，不回显）",
-                              f"export {args.token_env}=<测试令牌> 后重跑",
+                              f"通过受控环境注入 {args.token_env} 后重跑",
                               ("SP-B", "SP-C", "SP-D", "SP-E", "SP-F"))
 
     findings: list[Finding] = []
@@ -760,8 +783,8 @@ def probe_findings(args: argparse.Namespace, journal: HttpJournal) -> list[Findi
                                 f"基址 {fixture['base_url']} 端口 {fixture['port']} 方法 GET "
                                 "已记入证据，但未给 --fixture-url（探针自建只读服务）",
                                 "按 plan 第 8 步自建本地 fixture 后重跑"))
-    elif not _local_only(args.fixture_url):
-        findings.append(Finding("SP-C", "fixture", PROBE_FAIL, "fixture 基址不在 localhost 白名单"))
+    elif fixture.get("status") != 200 or _json_field(fixture, "fixture") != "readonly-echo":
+        findings.append(Finding("SP-C", "fixture", PROBE_FAIL, "未收到预期的本地只读回显"))
     else:
         findings.append(Finding("SP-C", "fixture", PROBE_PASS,
                                 f"fixture 目标 {fixture['base_url']}:{fixture['port']} "
@@ -926,13 +949,14 @@ def cmd_snapshot(args: argparse.Namespace) -> int:
 def cmd_probe(args: argparse.Namespace) -> int:
     journal = HttpJournal()
     findings = probe_findings(args, journal)
+    safe_base = args.base_url if _local_only(args.base_url, origin=True) else ""
     return emit(args, "probe", findings,
                 {"requests_attempted": journal.attempted, "requests": journal.records,
                  "token_env_name": args.token_env, "token_value_recorded": False,
                  "authorization_recorded_as": "Bearer [REDACTED]",
-                 "base_url": args.base_url,
-                 "port": (urllib.parse.urlparse(args.base_url).port
-                          if args.base_url else None)},
+                 "base_url": safe_base,
+                 "port": (urllib.parse.urlparse(safe_base).port
+                          if safe_base else None)},
                 args.out_dir)
 
 
