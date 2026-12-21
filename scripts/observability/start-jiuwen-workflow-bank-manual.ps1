@@ -190,6 +190,7 @@ if ($Action -ne 'stop') {
       $registry = 'config/bank-routing-registry.yml'
       $skillFiles = @($stage.artifacts.Keys | Where-Object { $_ -like 'skills/*' -or $_ -like 'scripts/*' })
       if (!$skillFiles.Count) { throw '银行套件缺少技能。' }
+      & "$repo/scripts/observability/Install-JiuwenPurchaseSkill.ps1" -StageRoot $stageRoot -Artifacts $stage.artifacts
       foreach ($file in @($registry) + $skillFiles) {
         $sha = $stage.artifacts[$file].sha256
         if ($sha -notmatch '^[0-9A-Fa-f]{64}$' -or $file -match '(^|/)\.\.(/|$)|[\\:]') { throw "银行套件文件无效：$file" }
@@ -359,6 +360,7 @@ try {
     $springEnv.BANK_CLIENT_TIMING_KEY = $springTimingKey
   }
   if ($registryLocation) {
+    & "$repo/scripts/observability/Install-JiuwenPurchaseSkill.ps1" -StageRoot $stageRoot -Artifacts $stage.artifacts -BankRoot "$run/bank"
     foreach ($file in $skillFiles) {
       $destination = Join-Path "$run/spring" $file
       [IO.Directory]::CreateDirectory((Split-Path -Parent $destination)) | Out-Null
@@ -382,6 +384,7 @@ try {
   Start-LocalService 'spring-rag' $java $springArgs "$run/spring" $springEnv "http://127.0.0.1:$($stackPorts.Spring)/actuator/health" 150
 
   $bankEnv = $telemetryEnv + @{
+    APP_PROJECT_ROOT="$run/bank"
     WORKFLOW_BANK_INGEST_TOKEN=$ingestToken; WORKFLOW_BANK_ACCOUNT_DB=$accountDb
     WORKFLOW_BANK_ACCOUNT_CUSTOMER='沈砚'; WORKFLOW_BANK_ACCOUNT_DEFAULT_ACCOUNT='ACC_SHEN_01'
     WORKFLOW_BANK_TRACE_SENDER_RUN=(Split-Path -Leaf $run); WORKFLOW_BANK_TRACE_SENDER_SCOPE='DEMO'
