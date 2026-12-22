@@ -26,6 +26,20 @@ class RuleGenerationTests(unittest.TestCase):
         (self.source / "scripts/agents").mkdir(parents=True)
         shutil.copy2(ROOT / "scripts/agents/rules_gen.py", self.source / "scripts/agents/rules_gen.py")
 
+        # Only the multi-profile generator tests need the other repository's units.
+        # Never fill missing common or native sources, or write fixtures into the checkout.
+        for name in ["10-bank-i18n.md", "11-ui-entry.md"]:
+            unit = self.source / "docs/agents/src" / name
+            if not unit.exists():
+                unit.write_text(f"# Test fixture for {name}\n", encoding="utf-8")
+
+    def test_native_profile_matches_checkout_without_fixtures(self):
+        outputs, manifest = gen.render(ROOT, ROOT, "obs")
+        self.assertEqual(outputs[manifest], (ROOT / manifest).read_bytes())
+        self.assertEqual(outputs["AGENTS.md"], (ROOT / "AGENTS.md").read_bytes())
+        for name in ["10-bank-i18n.md", "11-ui-entry.md"]:
+            self.assertNotIn("docs/agents/src/" + name, outputs)
+
     def render(self, profile="obs"):
         return gen.render(self.source, self.target, profile)[0]
 
