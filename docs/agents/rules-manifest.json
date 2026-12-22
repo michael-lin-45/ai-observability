@@ -18,7 +18,7 @@
     ".qoder/rules/project-obs.md": "55d58350208b1a59f1641d888b38eae8464bbd1a80f9a5bffb36b5e428768269",
     ".trae/rules/obs-signoff.md": "55d58350208b1a59f1641d888b38eae8464bbd1a80f9a5bffb36b5e428768269",
     ".trae/rules/project_rules.md": "f1ba2942bcf64573c7000b21b717821cd61dfe7ef2d61b5dfade7d8dc66a7c17",
-    "AGENTS.md": "eae37890ba731d9db7f5259770f875e04ed9d9042e58b6a5d1cb35246b9c455e",
+    "AGENTS.md": "8a3b04d0d068c9a0ff46f0b8128f5c7bd2086d33c0ff3d8aa5f17184c708ecac",
     "docs/agents/references/context7.md": "7a855b46f6b4bf5b943a0116769a8b33cfceae98dca4fcc3895f5a4aa7a1b942",
     "docs/agents/references/shell-escaping.md": "7e57595874f9a24757333eb0a78ef8a0408c11271a32085c4610f14f7a6231bf",
     "docs/agents/rules.json": "3056b8145c770ea39802c29af515d8f1e6050ae79b9533672692037dd29436a6",
@@ -33,7 +33,7 @@
     "docs/agents/src/08-skill-routing.md": "19ee4c72386b0475276ec846a8f9146b5a766b92262503d11fa55f2446c79c3a",
     "docs/agents/src/09-efficiency.md": "63b35c80f2961db002a36980bc88a896252411a36ade54447b20075f208b42b3",
     "docs/agents/src/13-transition.md": "d1497f785c62c2d8d5412ea74eabd8ed370769ee08934bb2a56894ba0ffafb51",
-    "docs/agents/src/14-obs-entry.md": "fb97e68235f16cf38559883d3dc984d9311197d5084fa961cfafb09ab80061d3",
+    "docs/agents/src/14-obs-entry.md": "449efbbc135aeca07a213ba07c101107e3efcd9f5511cfc97066e154d723877d",
     "docs/agents/src/15-common-entry.md": "a665e6b7826dce5e57e448bf857d7adff324396753867351007d37f317cc617e",
     "scripts/agents/rules_gen.py": "929adbb45e9e1bdaadb9692bac931b01bacd2d4d9ddc8dd5da5cad25e98e0216"
   },
@@ -56,13 +56,13 @@
       "08-skill-routing.md": "19ee4c72386b0475276ec846a8f9146b5a766b92262503d11fa55f2446c79c3a",
       "09-efficiency.md": "63b35c80f2961db002a36980bc88a896252411a36ade54447b20075f208b42b3",
       "13-transition.md": "d1497f785c62c2d8d5412ea74eabd8ed370769ee08934bb2a56894ba0ffafb51",
-      "14-obs-entry.md": "fb97e68235f16cf38559883d3dc984d9311197d5084fa961cfafb09ab80061d3",
+      "14-obs-entry.md": "449efbbc135aeca07a213ba07c101107e3efcd9f5511cfc97066e154d723877d",
       "15-common-entry.md": "a665e6b7826dce5e57e448bf857d7adff324396753867351007d37f317cc617e"
     }
   },
   "profile": "obs",
   "rule_version": "2026-11-05.r2",
-  "source_sha256": "0f4fe281aa7ae4fbedc0477e3cce93ae1eaca7bcefbf11a7f952b6f09795305f",
+  "source_sha256": "5bda1f0d128b2f7f9640fc762b6b90fcb1c190267253e5c85751f1ddbd7723cc",
   "target_dependencies": {
     ".codebuddy/rules/core.md": [],
     ".codebuddy/rules/project-obs.md": [

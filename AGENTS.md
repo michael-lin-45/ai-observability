@@ -1,4 +1,4 @@
-<!-- managed-rules: 2026-11-05.r2; source-sha256: c6c17bfd027d8e3e073ddd370ccf4db946712ca7ffecbb6a2a5a695a592b6a12; generator: 2.0
+<!-- managed-rules: 2026-11-05.r2; source-sha256: a1d75c4a0460956c2f4e7b0eebe6b6a0efdd47cbd364bdbb167bcf8b29d22998; generator: 2.0
 units: 00-core.md, 15-common-entry.md, 14-obs-entry.md, 13-transition.md
 Edit source units and regenerate. A path reference is a read instruction, not an automatic include. -->
 
@@ -27,6 +27,10 @@ Edit source units and regenerate. A path reference is a read instruction, not an
 - 选择Skill时按docs/agents/src/08-skill-routing.md；同一任务选一个主工作流，Superpowers仅在用户显式要求时启用，不能由普通修改/审查自动触发整套流程。
 
 # 可观测项目适用入口
+
+- 正式开发以本仓 develop 为基线，功能分支向本仓 develop 提交 PR。main 保留稳定版本。原 mobile-ai-bank-demo 和 mobile-ai-bank-ui 仅用于历史查证与回退。
+- 配套仓为 ../service-app-demo。先判断任务是否影响另一仓。涉及采集、指标、Trace、协议、依赖或联合部署时，核对两仓 AGENTS.md、实际路径、分支、HEAD 和未提交改动，分别说明影响与验证结果。目录不在同级时使用显式路径。不可访问时说明缺口，不假定两仓已同步。
+- 独立构建保持单仓可用。联合检查从 ai-observability 执行 python test/split/suite.py check --app ../service-app-demo。仅在授权范围内修改各仓，按仓独立提交，避免带入他人改动。
 
 - 本工作树涉及可观测、Jiuwen载体、制品或正式验收时，先按任务读取docs/agents/src/06-obs-project.md对应节；正式签收另读07-signoff-hardstop.md。普通文档无需起整栈。
 - 可观测设计口径变化须先读现行00索引并同批更新；目录、载体、产品方向及冻结合同以06相应节为准。
