@@ -21,7 +21,7 @@
 | `D:/GitHub/mobile-ai-bank-ui` | **1119 双栈共用的手机银行 UI 基线**，独立前端仓，分支 `dev-obs`。1119 的 runtime21 启动回执记录 UI HEAD `d1f34a9498f2f93ea6eae065efee334cc5c61231`，启动入口见下。 |
 | `D:/GitHub/worktrees/mobile-ai-bank-ui-observation-1102` | 同一手机 UI 仓的观测专项工作树，分支 `codex/jiuwen-closure70-ui-1103`，HEAD `f6e88c7`。其 11 个已跟踪文件改动和 6 个未跟踪源文件已由 `3e6c978` 收录，经 `3d8270b` 合入 `dev-obs`，1119 联调从上面的共用基线启动。 |
 | `D:/GitHub/` 下七个 Jiuwen 开源仓 | 框架源码仓。Python Core 实际目录是 `openjiuwen-agent-core`，其余为 `agent-runtime`、`jiuwenswarm`、`agent-core-java`、`agent-runtime-java`、`agent-solution`、`agent-studio`。原工作树保留，六个有本地改动。 |
-| `E:/worktree/1101/jiuwen-tag-merge-1127/` | 上述七仓各自的独立合并工作树，可在这组目录复核官方 Tag 和本地合并结果。详细分歧、定向验证及 Fork/PR 状态见 [分支合并记录](../../../jiuwen-tag-merge-1127/分支合并.md)。 |
+| `E:/worktree/1101/jiuwen-tag-merge-1127/` | 原七仓合并工作树已不在该位置。各仓 Tag、合并提交、定向验证和当时的 PR 进展见 [七仓合并历史摘要](Jiuwen-七仓合并历史摘要-1129.md)。最终记录原件仍缺。 |
 | `E:/worktree/1101/agent{2,3,4}/`、1119 的 `tmp/test/` | 原作者当次运行、产物、失败、补丁与交接回执。异机 agent 只能看到已移交的文件；仓内精选证据优先，私有原件按需取用。 |
 
 **七仓合并和银行依赖升级是两个动作。** 1119 按 [Java 基线源锁](../../demo/mobile-bank-jiuwen-java/adapter/owned-sdk/bank-jiuwen-release-1119/source.lock.json) 和 [银行消费 POM](../../demo/mobile-bank-jiuwen-java/adapter/workflow-bank/pom.xml) 解析依赖，官方起点是 Java Core `v0.1.17`、Java Runtime `v0.1.4`、Solution `v0.1.3`，再加银行受控制品和源归档。候选包还固定会话/推荐 SDK `0.1.3-bank-session-recommendation-20261127-01` 与 GenAI `0.1.2-bank-workflow-server-turn-20261127-01`。七仓 checkout 改动不会自动进入 1119 的 Maven 解析或已冻结 JAR。两条优先任务继续用现有锁，版本迁移需要新候选与实际运行证据。
