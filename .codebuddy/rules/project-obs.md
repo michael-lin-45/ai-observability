@@ -3,7 +3,7 @@ alwaysApply: false
 paths: ["docs/specs/observability/**", "docs/tests/observability/**", "demo/**", "scripts/observability/**", "observability/**"]
 ---
 
-<!-- managed-rules: 2026-11-05.r2; source-sha256: dd744636c86159b4f14995d006516605c66968985ef312dc6467cbd8924fba49; generator: 2.0
+<!-- managed-rules: 2026-12-23.r1; source-sha256: 8d6c178c3aa1cb59bbd09d4b8695203ab7ae1066cff574ad91a069a79f985aa3; generator: 2.0
 units: 07-signoff-hardstop.md
 Edit source units and regenerate. A path reference is a read instruction, not an automatic include. -->
 

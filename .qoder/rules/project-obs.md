@@ -4,7 +4,7 @@ globs: "docs/specs/observability/**,docs/tests/observability/**,demo/**,scripts/
 alwaysApply: false
 ---
 
-<!-- managed-rules: 2026-11-05.r2; source-sha256: b801014a235309611bb99aa441b0d063995efb678a1f23fa876b7f57a0a4c9f1; generator: 2.0
+<!-- managed-rules: 2026-12-23.r1; source-sha256: d4a90dfb65dc9b2ae7fa5af66d1262f2594bd79992dc8e80383eddb37af7d580; generator: 2.0
 units: 07-signoff-hardstop.md
 Edit source units and regenerate. A path reference is a read instruction, not an automatic include. -->
 
