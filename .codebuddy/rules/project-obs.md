@@ -1,22 +1,14 @@
 ---
 alwaysApply: false
-paths: ["docs/specs/observability/**", "docs/tests/observability/**", "demo/**", "scripts/observability/**", "observability/**"]
+paths: ["docs/specs/observability/**", "docs/tests/observability/**", "adapters/**", "test/observability/**", "scripts/observability/**", "observability/**"]
 ---
 
-<!-- managed-rules: 2026-12-23.r1; source-sha256: 8d6c178c3aa1cb59bbd09d4b8695203ab7ae1066cff574ad91a069a79f985aa3; generator: 2.0
+<!-- managed-rules: 2026-12-23.r2; source-sha256: aff613e78182584526d1320eddd30ca031424b53352f8cbae056b421caaf10d7; generator: 2.0
 units: 07-signoff-hardstop.md
 Edit source units and regenerate. A path reference is a read instruction, not an automatic include. -->
 
-# 07 签收硬停
+# 运行制品正式签收
 
-> 源单元，仅项目级使用；供专项按路径附加的短文件使用。
-
-- 仅在涉及运行制品的正式签收时适用以下要求；纯文档和局部组件验证不自动升级。
-- 未按该案合同冻结不得宣称签收；不得用开发构建目录产物签收。
-- 未从冻结目录启动，不得宣称签收。
-- 未跑规定原生门，不得宣称整案通过。
-- 组件绿不得扩成整案绿；单层证据不得跨层证明。
-- 撤回的签收必须扣回。
-- 报告须原样保留 FAIL、NOT_RUN、SKIP、BLOCKED、WAITING_SOURCE。
-- 未核制品哈希与启动路径，不得声称进程加载的是哪份代码。
-- 改签收口径必须同批改硬停文件与口径索引，只改一处视为未完成。
+- 按 `docs/agents/src/06-obs-project.md` §5–6 核验。缺少规定的冻结、从冻结目录启动的证据、制品哈希或原生验收时，停止签收并列明缺口。
+- 组件结果只覆盖对应范围。保留原合同的 FAIL、NOT_RUN、SKIP、BLOCKED、WAITING_SOURCE 等状态，撤回签收须扣回。
+- 调整签收条件时同步设计索引、规则源与各客户端入口。
