@@ -15,7 +15,7 @@ contract：
 
 用法：
   python l9-observability-probe.py --base http://127.0.0.1:19090 \
-      --user h127-bootstrap --password-file tmp/l9-pass.txt \
+      --user h127-bootstrap --password-file <run>/credentials/bootstrap-pass.txt \
       --metric-id RUN-011 --db-url "jdbc:h2:file:...;AUTO_SERVER=TRUE" \
       --h2-jar tmp/test/releases/.../h2-2.3.232.jar --out tmp/test/h127-1030/l9-evidence.json
 """
@@ -26,13 +26,14 @@ import datetime as dt
 import http.cookiejar
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 
-OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+from window_accounts import local_opener, require_private, window_port
 SCHEMA = 'cp-layer-evidence/1'
 
 
@@ -44,10 +45,10 @@ class Client:
     """带 CSRF 的会话客户端：登录后写操作需回填 X-XSRF-TOKEN。"""
 
     def __init__(self, base: str):
+        window_port(base)
         self.base = base.rstrip('/')
         self.jar = http.cookiejar.CookieJar()
-        self.op = urllib.request.build_opener(urllib.request.ProxyHandler({}),
-                                              urllib.request.HTTPCookieProcessor(self.jar))
+        self.op = local_opener(urllib.request.HTTPCookieProcessor(self.jar))
 
     def csrf(self) -> str:
         return next((c.value for c in self.jar if c.name == 'XSRF-TOKEN'), '')
@@ -81,13 +82,13 @@ def h2_scalar(db_url: str, h2_jar: str, sql: str):
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=90,
                               env={**os.environ, 'NO_PROXY': '*'})
     except Exception as exc:  # noqa: BLE001
-        return None, -1, str(exc)
+        return None, -1, type(exc).__name__
     value = None
     for line in (proc.stdout or '').splitlines():
         s = line.strip()
         if s.isdigit():
             value = int(s)
-    return value, proc.returncode, ((proc.stdout or '') + (proc.stderr or ''))[-300:].replace('\n', ' | ')
+    return value, proc.returncode, 'count-read' if value is not None else 'count-unavailable'
 
 
 def main() -> int:
@@ -106,7 +107,11 @@ def main() -> int:
                 'takenAt': now_iso(), 'target': args.base, 'metricId': args.metric_id,
                 'checks': {}, 'missingEvidence': []}
 
-    password = open(args.password_file, encoding='utf-8').read().strip()
+    source = Path(args.password_file)
+    require_private(source)
+    password = source.read_text(encoding='utf-8').strip()
+    if not password:
+        ap.error('Expected a nonempty private account file')
     client = Client(args.base)
     client.req('GET', '/api/v1/auth/csrf')
     code, body = client.req('POST', '/api/v1/auth/login',
@@ -122,7 +127,6 @@ def main() -> int:
 
     # 1) 目录命中
     code, body = client.req('GET', '/api/v1/metrics/catalog')
-    catalog_raw = body
     hit = None
     try:
         payload = json.loads(body).get('data')
@@ -137,9 +141,9 @@ def main() -> int:
         'httpStatus': code,
         'found': hit is not None,
         'canonicalName': (hit or {}).get('canonicalName') or (hit or {}).get('canonical_name'),
-        'rawHead': catalog_raw[:600],
+        'responseChars': len(body),
     }
-    if hit is None:
+    if code != 200 or hit is None:
         evidence['missingEvidence'].append('catalog:metric-not-found')
 
     # 2) 查询链路
@@ -168,7 +172,7 @@ def main() -> int:
         'httpStatus': code, 'businessCode': business,
         'canonicalName': canonical, 'pointCount': points,
         'window': {'from': start.isoformat(timespec='seconds'), 'to': end.isoformat(timespec='seconds')},
-        'rawHead': body[:600],
+        'responseChars': len(body),
     }
     if code != 200 or business not in (0, None):
         evidence['missingEvidence'].append('query:http-or-code')
@@ -178,9 +182,9 @@ def main() -> int:
     # 3) 库内旁证
     count, qexit, qout = h2_scalar(args.db_url, args.h2_jar,
                                    "SELECT COUNT(*) AS CNT FROM metric_fact WHERE metric_id = '%s'"
-                                   % args.metric_id)
+                                   % args.metric_id.replace("'", "''"))
     evidence['checks']['metricFact'] = {'count': count, 'queryExit': qexit, 'output': qout}
-    if not isinstance(count, int) or count < 1:
+    if qexit != 0 or not isinstance(count, int) or count < 1:
         evidence['missingEvidence'].append('metric_fact:no-rows')
 
     evidence['verdict'] = 'PASS' if not evidence['missingEvidence'] else 'BLOCKED'

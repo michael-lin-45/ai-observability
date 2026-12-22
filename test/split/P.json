@@ -56,6 +56,7 @@
     "prerequisites": "Python 3.11+、pytest，P 另需 Node.js 22+，Windows 使用 pwsh 7，J 指定 --app",
     "tests": [
       "test/observability/private_local_file_test.py",
+      "test/observability/window_account_guard_test.py",
       "test/split/test_window_accounts.py"
     ],
     "fixtures": [
@@ -63,6 +64,9 @@
       "P:scripts/observability/ManualAccounts.ps1",
       "P:scripts/observability/ManualPasswordHash.java",
       "P:test/observability/manual-accounts.mjs",
+      "P:test/observability/ai-insight-closure/window_accounts.py",
+      "P:test/observability/ai-insight-closure/window-backend-launch.py",
+      "P:test/observability/ai-insight-closure/window-identity-setup.py",
       "P:scripts/observability/p09_c11_prepare.py",
       "P:test/observability/ai-insight-closure/window-accounts.test.mjs",
       "P:test/observability/ai-insight-closure/window-accounts.mjs",

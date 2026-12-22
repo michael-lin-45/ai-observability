@@ -36,7 +36,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+# These two fragments are owned by the application repository after the split.
+REPO_ROOT = Path(os.environ.get('SPL_APP') or Path(__file__).resolve().parents[2]).resolve()
 HTTP_FRAGMENT = REPO_ROOT / 'scripts' / 'deploy' / 'nginx' / 'bank-demo-http.conf'
 SERVER_FRAGMENT = REPO_ROOT / 'scripts' / 'deploy' / 'nginx' / 'bank-demo-api.conf'
 
@@ -71,6 +72,8 @@ def _backend_listening() -> bool:
 
 
 def _missing_prerequisites() -> str:
+    if not (HTTP_FRAGMENT.is_file() and SERVER_FRAGMENT.is_file()):
+        return 'Set SPL_APP to the application repository containing the nginx fragments'
     if not (NGINX_EXE and Path(NGINX_EXE).is_file()):
         return '需要 NGINX_EXE 指向可用的 nginx'
     if not (TLS_CERT and Path(TLS_CERT).is_file() and TLS_KEY and Path(TLS_KEY).is_file()):
@@ -211,7 +214,7 @@ class TlsSessionCookieContractTest(unittest.TestCase):
 
     def test_tls_health_probe_and_loopback_only_origin(self) -> None:
         status, _headers, body = ProbeClient(self.base).request('/health')
-        self.assertEqual(status, 200, body)
+        self.assertEqual(status, 200, 'Expected successful request; response omitted')
         self.assertEqual(body.get('data', {}).get('status'), 'UP')
         host_ip = socket.gethostbyname(socket.gethostname())
         if host_ip and host_ip != '127.0.0.1':
@@ -235,7 +238,7 @@ class TlsSessionCookieContractTest(unittest.TestCase):
             # 上一轮已轮换过口令：改用轮换后的口令继续，仍然不猜任何凭据。
             ok_status, ok_headers, ok_body = client.login(NEW_PASSWORD)
             login_password = NEW_PASSWORD
-        self.assertEqual(ok_status, 200, ok_body)
+        self.assertEqual(ok_status, 200, 'Expected successful request; response omitted')
 
         session = client.cookie('OBSSESSION')
         self.assertIsNotNone(session, '登录成功应下发 OBSSESSION')
@@ -243,10 +246,12 @@ class TlsSessionCookieContractTest(unittest.TestCase):
         self.assertEqual(session.path, '/', 'Cookie Path 要覆盖 /obs 与 /api')
         # HttpOnly 不进 cookie jar，只能从原始响应头断言。
         issued = ok_headers.get('set-cookie', '')
-        self.assertIn('HttpOnly', issued, '会话 Cookie 必须 HttpOnly')
-        self.assertIn('Secure', issued, '会话 Cookie 必须 Secure')
-        self.assertIn('SameSite=Lax', issued)
-        self.assertNotIn(ADMIN_PASSWORD, json.dumps(ok_body, default=str))
+        self.assertTrue('HttpOnly' in issued, '会话 Cookie 必须 HttpOnly')
+        self.assertTrue('Secure' in issued, '会话 Cookie 必须 Secure')
+        self.assertTrue('SameSite=Lax' in issued, 'Expected SameSite=Lax')
+        self.assertFalse(any(value in json.dumps(ok_body, default=str)
+                             for value in (ADMIN_PASSWORD, NEW_PASSWORD) if value),
+                         'Login response exposed a credential')
 
         must_change = ok_body.get('data', {}).get('mustChangePassword')
         self.assertTrue(must_change,
@@ -254,32 +259,32 @@ class TlsSessionCookieContractTest(unittest.TestCase):
                         '否则请删除隔离 H2 文件（如 tmp/g2/data）并重启探针后端后重跑。'
                         '本套件不允许在链路不完整时静默 skip。')
         gate_status, _gate_headers, gate_body = client.request('/api/v1/sessions')
-        self.assertEqual(gate_status, 403, f'未改密前不得进业务 API：{gate_body}')
+        self.assertEqual(gate_status, 403, '未改密前不得进业务 API')
         change_status, _headers, change_body = client.request(
             '/api/v1/auth/change-password', 'POST',
             json.dumps({'oldPassword': login_password, 'newPassword': NEW_PASSWORD}).encode('utf-8'),
             {'Content-Type': 'application/json',
              'X-XSRF-TOKEN': client.cookie('XSRF-TOKEN').value})
-        self.assertEqual(change_status, 200, change_body)
+        self.assertEqual(change_status, 200, 'Expected successful request; response omitted')
 
         # 改密/轮换后所有旧 Session 失效：拿旧 Cookie 再取 /auth/me 必须 401 且被显式清除。
         stale_status, stale_headers, _stale = client.request('/api/v1/auth/me')
         self.assertEqual(stale_status, 401, '改密后旧 Session 必须失效（41 §8）')
         cleared = stale_headers.get('set-cookie', '')
-        self.assertIn('Max-Age=0', cleared, '服务端应显式清掉浏览器里的旧会话 Cookie（AUTH-D-044）')
-        self.assertIn('Secure', cleared, '清除指令也必须带 Secure，否则与下发属性不一致')
+        self.assertTrue('Max-Age=0' in cleared, '服务端应显式清掉浏览器里的旧会话 Cookie（AUTH-D-044）')
+        self.assertTrue('Secure' in cleared, '清除指令也必须带 Secure，否则与下发属性不一致')
 
         fresh = ProbeClient(self.base)
         fresh.csrf_token()
         relogin_status, _headers, _body = fresh.login(NEW_PASSWORD)
         self.assertEqual(relogin_status, 200, '新口令必须能重新登录')
         me_status, _headers, me = fresh.request('/api/v1/auth/me')
-        self.assertEqual(me_status, 200, me)
+        self.assertEqual(me_status, 200, 'Expected successful request; response omitted')
         self.assertFalse(me.get('data', {}).get('mustChangePassword'))
         self.assertIn('OBS_SECURITY_AUDIT_READ', me.get('data', {}).get('permissions', []))
 
         audit_status, _headers, audit = fresh.request('/api/v1/security/audit-events?size=50')
-        self.assertEqual(audit_status, 200, audit)
+        self.assertEqual(audit_status, 200, 'Expected successful request; response omitted')
         rows = audit.get('data', {}).get('content', [])
         actions = {row.get('action') for row in rows}
         self.assertIn('LOGIN_SUCCESS', actions, actions)

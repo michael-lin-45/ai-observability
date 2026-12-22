@@ -35,7 +35,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+# These two fragments are owned by the application repository after the split.
+REPO_ROOT = Path(os.environ.get('SPL_APP') or Path(__file__).resolve().parents[2]).resolve()
 HTTP_FRAGMENT = REPO_ROOT / 'scripts' / 'deploy' / 'nginx' / 'bank-demo-http.conf'
 SERVER_FRAGMENT = REPO_ROOT / 'scripts' / 'deploy' / 'nginx' / 'bank-demo-api.conf'
 
@@ -121,6 +122,8 @@ class NginxRuntimeContractTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
+        if not (HTTP_FRAGMENT.is_file() and SERVER_FRAGMENT.is_file()):
+            raise unittest.SkipTest('BLOCKED_ENV: set SPL_APP to the application repository with nginx fragments')
         if not _port_is_free(UPSTREAM_HOST, UPSTREAM_PORT):
             raise unittest.SkipTest(
                 f'BLOCKED_ENV: {UPSTREAM_HOST}:{UPSTREAM_PORT} 已被占用（真实开发栈在跑？）；'

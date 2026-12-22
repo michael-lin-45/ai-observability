@@ -17,11 +17,16 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 
-const ROOT = 'D:/GitHub/mobile-ai-bank-demo';
-const REL = process.env.AIC_RELEASE_DIR || `${ROOT}/tmp/test/releases/rel-20261028-170206-t13v2`;
-const JAVA = 'C:/Program Files/Eclipse Adoptium/jdk-17.0.19.10-hotspot/bin/java.exe';
-const H2JAR = `${REL}/h2-2.3.232.jar`;
-const runId = 'si-ing135v2-' + new Date().toISOString().replace(/[-:T.]/g, '').slice(0, 14);
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(fileURLToPath(new URL('../../../', import.meta.url)));
+const REL = path.resolve(process.env.AIC_RELEASE_DIR || path.join(ROOT, 'observability', 'backend', 'target'));
+const JAVA = process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME, 'bin', 'java') : 'java';
+const backendJar = path.join(REL, 'observability-backend-0.1.0-SNAPSHOT.jar');
+const H2JAR = path.join(REL, 'h2-2.3.232.jar');
+const digest = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+const artifactSource = { backendSha256: digest(backendJar), h2Sha256: digest(H2JAR) };
+const runId = 'si-ing135v2-' + new Date().toISOString().replace(/[-:T.]/g, '').slice(0, 14) + '-' + crypto.randomUUID();
 const runDir = path.join(ROOT, 'tmp', 'test', 'ai-insight-closure', runId);
 fs.mkdirSync(path.join(runDir, 'logs'), { recursive: true });
 
@@ -34,7 +39,7 @@ const ids = {
   logUnreg: { traceId: hex(16), spanId: hex(8) },
   unknownName: 'si.ing.unknown.' + hex(4),
 };
-const token = fs.readFileSync(path.join(REL, 'obs-ingest-token.txt'), 'utf8').trim();
+const token = hex(32);
 const h2Url = `jdbc:h2:file:${runDir}/obs-backend;MODE=MySQL;DATABASE_TO_LOWER=TRUE`;
 const ADMIN_U = 'si-ing-bootstrap';
 const ADMIN_P0 = freshPassword();
@@ -45,14 +50,14 @@ const portFree = (port) => new Promise((resolve) => {
   s.on('error', () => resolve(true));
   s.setTimeout(800, () => { s.destroy(); resolve(true); });
 });
-for (const p of [19090, 19092]) {
+for (const p of [19620, 19622]) {
   if (!(await portFree(p))) { console.error('PRECHECK FAIL 端口占用', p); process.exit(6); }
 }
 
 // ---------- 起隔离 backend ----------
 const fd = fs.openSync(path.join(runDir, 'logs', 'backend.log'), 'a');
-const backend = spawn(JAVA, ['-Dfile.encoding=UTF-8', '-jar', `${REL}/observability-backend-0.1.0-SNAPSHOT.jar`,
-  '--server.port=19090', '--management.server.port=19092', '--management.server.address=127.0.0.1',
+const backend = spawn(JAVA, ['-Xmx512m', '-XX:ActiveProcessorCount=3', '-Dfile.encoding=UTF-8', '-jar', backendJar,
+  '--server.address=127.0.0.1', '--server.port=19620', '--observability.demo.seed-systems=true', '--management.server.port=19622', '--management.server.address=127.0.0.1',
   `--spring.datasource.url=${h2Url}`, '--spring.datasource.username=sa', '--spring.datasource.password=',
   '--observability.metrics.query-source=sql',
   '--management.endpoint.shutdown.enabled=true', '--management.endpoint.health.probes.enabled=true',
@@ -63,6 +68,7 @@ const backend = spawn(JAVA, ['-Dfile.encoding=UTF-8', '-jar', `${REL}/observabil
             OBS_ACTUATOR_USERNAME: opsUser, OBS_ACTUATOR_PASSWORD: opsKey,
             NO_PROXY: '127.0.0.1,localhost' } });
 fs.closeSync(fd);
+process.once('exit', () => { if (backend.exitCode === null && !backend.killed) backend.kill(); });
 
 const readLog = () => { try { return fs.readFileSync(path.join(runDir, 'logs', 'backend.log'), 'utf8'); } catch { return ''; } };
 let ready = false;
@@ -73,7 +79,7 @@ let ready = false;
     if (backend.exitCode !== null) break;
     if (readLog().includes('Started ObservabilityBackendApplication')) {
       try {
-        const r = await fetch('http://127.0.0.1:19092/actuator/health', { headers: { Authorization: 'Basic ' + auth }, signal: AbortSignal.timeout(5000) });
+        const r = await fetch('http://127.0.0.1:19622/actuator/health', { headers: { Authorization: 'Basic ' + auth }, redirect: 'error', signal: AbortSignal.timeout(5000) });
         if (r.status === 200 && /"status"\s*:\s*"UP"/.test(await r.text())) { ready = true; break; }
       } catch { /* retry */ }
     }
@@ -92,21 +98,21 @@ const cookieOf = (r) => (r.headers.getSetCookie ? r.headers.getSetCookie() : [])
   if (idx >= 0) jar[idx] = kv; else jar.push(kv);
 });
 const csrfTok = async () => {
-  const r = await fetch('http://127.0.0.1:19090/api/v1/auth/csrf', { signal: AbortSignal.timeout(10_000) });
+  const r = await fetch('http://127.0.0.1:19620/api/v1/auth/csrf', { redirect: 'error', signal: AbortSignal.timeout(10_000) });
   cookieOf(r);
   const body = await r.json().catch(() => ({}));
   return body?.data?.token || body?.data?.csrfToken || '';
 };
 const postJson = async (urlPath, body, tok) => {
-  const r = await fetch('http://127.0.0.1:19090' + urlPath, {
+  const r = await fetch('http://127.0.0.1:19620' + urlPath, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': tok, Cookie: jar.join('; ') },
-    body: JSON.stringify(body), signal: AbortSignal.timeout(15_000) });
+    body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(15_000) });
   return r;
 };
 const postLogin = async (body, tok) => {
-  const r = await fetch('http://127.0.0.1:19090/api/v1/auth/login', {
+  const r = await fetch('http://127.0.0.1:19620/api/v1/auth/login', {
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-XSRF-TOKEN': tok, Cookie: jar.join('; ') },
-    body: new URLSearchParams(body).toString(), signal: AbortSignal.timeout(15_000) });
+    body: new URLSearchParams(body).toString(), redirect: 'error', signal: AbortSignal.timeout(15_000) });
   return r;
 };
 let tok = await csrfTok();
@@ -122,12 +128,15 @@ const rRe = await postLogin({ username: ADMIN_U, password: ADMIN_P1 }, tok);
 cookieOf(rRe);
 console.log('relogin=' + rRe.status);
 tok = await csrfTok();
-const me = await (await fetch('http://127.0.0.1:19090/api/v1/auth/me', { headers: { Cookie: jar.join('; ') }, signal: AbortSignal.timeout(10_000) })).json().catch(() => ({}));
+const me = await (await fetch('http://127.0.0.1:19620/api/v1/auth/me', { headers: { Cookie: jar.join('; ') }, redirect: 'error', signal: AbortSignal.timeout(10_000) })).json().catch(() => ({}));
 const userId = me?.data?.id;
-const rGrant = await fetch('http://127.0.0.1:19090/api/v1/admin/system-scope', {
+const rGrant = await fetch('http://127.0.0.1:19620/api/v1/admin/system-scope', {
   method: 'POST', headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': tok, Cookie: jar.join('; ') },
-  body: JSON.stringify({ userId, systemKey: 'mbank-demo' }), signal: AbortSignal.timeout(10_000) });
+  body: JSON.stringify({ userId, systemKey: 'mbank-demo' }), redirect: 'error', signal: AbortSignal.timeout(10_000) });
 console.log('grant=' + rGrant.status);
+if (!userId || ![rLogin, rCp, rRe, rGrant].every(r => r.status === 200)) {
+  throw new Error('Isolated account setup failed');
+}
 
 // ---------- 样本发送 ----------
 const now = () => String(Date.now() * 1_000_000);
@@ -150,13 +159,13 @@ const resUnreg = () => ({
   droppedAttributesCount: 0,
 });
 const send = async (signalPath, payload, opts = {}) => {
-  const r = await fetch('http://127.0.0.1:19090' + signalPath, {
+  const r = await fetch('http://127.0.0.1:19620' + signalPath, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json',
                ...(opts.noAuth ? {} : { Authorization: 'Bearer ' + token }) },
-    body: payload, signal: AbortSignal.timeout(20_000) });
+    body: payload, redirect: 'error', signal: AbortSignal.timeout(20_000) });
   const text = await r.text().catch(() => '');
-  return { http: r.status, text: text.slice(0, 300) };
+  return { http: r.status, responseBytes: Buffer.byteLength(text) };
 };
 
 const sends = {};
@@ -229,7 +238,7 @@ sends.metricNoSys = await send('/v1/metrics', JSON.stringify({
 sends.metricInstr = await sendTokenMetric('output', 2, 'HISTOGRAM', null, 9);
 // N1 坏载荷（期望 400）
 sends.badPayload = await send('/v1/metrics', '{ this is not json');
-for (const [k, v] of Object.entries(sends)) console.log(`send ${k}: http=${v.http} ${v.text.slice(0, 80)}`);
+for (const [k, v] of Object.entries(sends)) console.log(`send ${k}: http=${v.http} bytes=${v.responseBytes}`);
 
 // ---------- 等落库 ----------
 console.log('waiting 7min for metric_fact ingest...');
@@ -238,10 +247,11 @@ await sleep(7 * 60 * 1000);
 // ---------- 优雅停 backend ----------
 try {
   const auth = opsBasic;
-  const r = await fetch('http://127.0.0.1:19092/actuator/shutdown', { method: 'POST', headers: { Authorization: 'Basic ' + auth }, signal: AbortSignal.timeout(10_000) });
+  const r = await fetch('http://127.0.0.1:19622/actuator/shutdown', { method: 'POST', headers: { Authorization: 'Basic ' + auth }, redirect: 'error', signal: AbortSignal.timeout(10_000) });
   console.log('shutdown http=' + r.status);
 } catch (e) { console.log('shutdown err ' + e); }
 await new Promise((resolve) => {
+  if (backend.exitCode !== null) return resolve(true);
   const t = setTimeout(() => resolve(false), 30_000);
   backend.on('exit', () => { clearTimeout(t); resolve(true); });
 });
@@ -259,7 +269,8 @@ q.spanCount = runSql(`SELECT COUNT(*) FROM spans WHERE trace_id='${ids.trace.tra
 q.spanIdentity = runSql(`SELECT service_name, system_key FROM spans WHERE trace_id='${ids.trace.traceId}'`);
 q.logGovCount = runSql(`SELECT COUNT(*) FROM logs WHERE trace_id='${ids.logGov.traceId}'`);
 q.logGovIdentity = runSql(`SELECT service_name, system_key FROM logs WHERE trace_id='${ids.logGov.traceId}'`);
-q.logUnregIdentity = runSql(`SELECT service_name, system_key FROM logs WHERE trace_id='${ids.logUnreg.traceId}'`);
+q.logUnregCount = runSql(`SELECT COUNT(*) FROM logs WHERE trace_id='${ids.logUnreg.traceId}'`);
+q.quarantined = runSql("SELECT COUNT(*) FROM observation_identity_quarantine WHERE signal='logs' AND system_key='UNKNOWN' AND reason_code='UNREGISTERED'");
 q.metricGovRows = runSql(`SELECT metric_id, instrument_type, temporality, source, status, system_key FROM metric_fact WHERE metric_id='RUN-011'`);
 q.metricGovCount = runSql(`SELECT COUNT(*) FROM metric_fact WHERE metric_id='RUN-011' AND system_key='mbank-demo'`);
 q.rejectionAll = runSql(`SELECT system_key, source_metric_name, reason FROM obs_metric_rejection ORDER BY id`);
@@ -278,7 +289,7 @@ const metricGovCount = firstDatum(q.metricGovCount);
 const unknownRows = firstDatum(q.rejectionUnknown);
 const spanIdentity = q.spanIdentity.out || '';
 const logGovIdentity = q.logGovIdentity.out || '';
-const logUnregIdentity = q.logUnregIdentity.out || '';
+const rejectedLog = sends.logUnreg.http === 403 && firstDatum(q.logUnregCount) === 0 && firstDatum(q.quarantined) === 1;
 const metricRows = q.metricGovRows.out || '';
 const rejectionAll = q.rejectionAll.out || '';
 const legs = [
@@ -307,9 +318,9 @@ const legs = [
     status: rejectionAll.includes(ids.unknownName) ? 'PASS' : 'FAIL',
     note: '拒绝台账保留未知名原行（UNIQUE 键合并不删除）', evidence: q.rejectionAll },
   { case: 'AIC-ING-05', legId: 'unregistered-code-no-fallback',
-    status: logUnregIdentity.includes('UNKNOWN') && !logUnregIdentity.includes('mbank-demo') ? 'PASS' : 'FAIL',
-    note: '显式未登记编码 system_code=TEST-UNREG-999 → logs.system_key=UNKNOWN（不回落 mbank-demo）',
-    evidence: q.logUnregIdentity },
+    status: rejectedLog ? 'PASS' : 'FAIL',
+    note: '未登记编码按 TelemetryIngestScope 拒绝，HTTP 403、原 trace 日志零行、隔离表有一条 UNREGISTERED',
+    evidence: { http: sends.logUnreg.http, logCount: q.logUnregCount, quarantine: q.quarantined } },
   { case: 'AIC-ING-05', legId: 'negative-rejected',
     status: sends.badPayload.http === 400 ? 'PASS' : 'FAIL',
     note: '坏载荷=400（拒绝）', evidence: sends.badPayload },
@@ -317,21 +328,21 @@ const legs = [
 const result = {
   runId, producer: 'runner', marker, ids,
   backendExit: backend.exitCode,
-  artifactSource: 'release:rel-20261028-170206-t13v2',
+  artifactSource,
   querySource: 'sql（隔离重放无 Prometheus 组件，运行配置差异如实记录）',
   v1Lessons: 'system_code=mbank-demo 不解析（env demo 才解析）；目录 RUN-011 legacy 名为空 ⇒ 须发正名 gen_ai.client.token.usage + gen_ai.token.type',
   sends, queries: Object.fromEntries(Object.entries(q).map(([k, v]) => [k, { code: v.code, out: v.out, err: v.err }])),
   legs,
-  verdict: legs.every((l) => l.status === 'PASS') ? 'PASS' : 'FAIL',
+  verdict: backend.exitCode === 0 && Object.values(q).every(ok) && legs.length === 10 && new Set(legs.map(l => l.legId)).size === 10 && legs.every((l) => l.status === 'PASS') ? 'PASS' : 'FAIL',
 };
 fs.writeFileSync(path.join(runDir, 'si-ing135-result.json'), JSON.stringify(result, null, 2));
 const supp = {
-  runId, producer: 'runner', exit: 0, generatedAt: new Date().toISOString(),
+  runId, producer: 'runner', exit: result.verdict === 'PASS' ? 0 : 1, generatedAt: new Date().toISOString(),
   artifactSource: result.artifactSource,
   resultPath: path.join(runDir, 'si-ing135-result.json'),
   legs: legs.map((l) => ({ caseId: l.case, legId: l.legId, status: l.status,
     producer: 'runner', runId, mode: 'IsolatedIngest', note: l.note, evidenceRef: path.join(runDir, 'si-ing135-result.json') })),
 };
-fs.writeFileSync(path.join(ROOT, 'tmp', 'test', 'leg-supplement-1029', 'leg-results-supplement-si-ing135-20261029.json'), JSON.stringify(supp, null, 2));
+fs.writeFileSync(path.join(runDir, 'leg-results-supplement-si-ing135.json'), JSON.stringify(supp, null, 2));
 console.log('VERDICT=' + result.verdict + ' legs=' + legs.map((l) => l.legId + ':' + l.status).join(', '));
 process.exit(result.verdict === 'PASS' ? 0 : 1);

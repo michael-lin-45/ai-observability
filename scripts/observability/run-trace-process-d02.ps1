@@ -407,13 +407,18 @@ try {
     }
     New-Json (Join-Path $evidence 'cases.json') @($results.ToArray())
     if (-not $casePassed) { throw 'D02 same-trace authenticated API and tool/rule evidence did not reconcile.' }
-    $control = Join-Path $runDir 'browser-control.json'
+    $control = Join-Path $runDir ('browser-control-' + [guid]::NewGuid().ToString('N') + '.json')
+    $controlCreated = $false
     try {
         $expectedRows = @($item.a_records | Where-Object kind -eq 'RULE_EVALUATED' |
             ForEach-Object { "$($_.branch):$($_.appended)" } | Sort-Object)
-        New-Json $control @{run_id=$runId;trace=$item.trace_id;backend=$obs;system_key='mbank-demo'
+        $browserInput = @{run_id=$runId;trace=$item.trace_id;backend=$obs;system_key='mbank-demo'
             username='d02-observer';password=$nextPassword;expected_rows=$expectedRows
             frontend_root=$artifactLock.frontend_root;evidence=$evidence}
+        $browserInput | ConvertTo-Json -Depth 18 -Compress |
+            & python -I -B (Join-Path $PSScriptRoot 'private_local_file.py') $control
+        if ($LASTEXITCODE -ne 0) { throw 'D02 private browser handoff failed.' }
+        $controlCreated = $true
         if ([DateTimeOffset]::UtcNow.AddMinutes(5) -ge $deadline) { throw 'D02 has insufficient time for browser collection.' }
         & $node $browserScript $control $artifactLock.browser.playwright_entry
         $browserExit = $LASTEXITCODE
@@ -428,7 +433,7 @@ try {
             throw 'D02 same-trace browser evidence does not match the API facts.'
         }
     } finally {
-        [IO.File]::Delete($control)
+        if ($controlCreated) { [IO.File]::Delete($control) }
     }
 } finally {
     $bankStop = Stop-TraceProcessOwned -Process $bankProcess -Ports @($bankPort,$bankOpsPort) -ShutdownPort $bankOpsPort
