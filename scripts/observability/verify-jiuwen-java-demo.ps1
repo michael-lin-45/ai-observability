@@ -54,7 +54,8 @@ try {
   if ($state.phase -ne 'READY') { throw 'Manual stack must be READY.' }
   $run = Join-Path $repo ('tmp/test/jiuwen-task6/java-original-' + (Get-Date -Format yyyyMMdd-HHmmss))
   New-Item -ItemType Directory -Path $run | Out-Null
-  $credential = Get-Content tmp/test/jiuwen-manual-durable/accounts.local.txt | Where-Object { $_ -match '^jiuwen-admin\s+' } | Select-Object -First 1
+  . (Join-Path $PSScriptRoot 'ManualAccounts.ps1')
+  $credential = Read-ManualAccounts | Where-Object { $_ -match '^jiuwen-admin\s+' } | Select-Object -First 1
   $parts = $credential.Trim() -split '\s+'
   if ($parts.Count -ne 3) { throw 'Manual credential record unavailable.' }
   $env:OBS_E2E_ADMIN_USERNAME = $parts[0]

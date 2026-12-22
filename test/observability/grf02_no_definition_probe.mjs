@@ -22,18 +22,19 @@
  *  用来证明这个探针不是"永远看到无定义"。
  */
 
-import { readFileSync, mkdirSync } from 'node:fs';
+import { readManualAccounts } from './manual-accounts.mjs';
+import { mkdirSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 
 // 实测这个 SPA 挂在**根路径**（访问 `/obs/dashboard` 会自己跳成 `/dashboard`），所以默认不带 /obs 前缀；
 // 也别用 networkidle 等页面 —— 列表页有轮询，networkidle 永远不满足（实测 30s 超时）。
 const UI_BASE = (process.env.OBS_UI_BASE_URL || 'http://127.0.0.1:8765').replace(/\/+$/, '');
-const ACCOUNTS = 'tmp/test/jiuwen-manual-durable/accounts.local.txt';
+
 const USER = process.env.OBS_E2E_ADMIN_USERNAME || 'jiuwen-admin';
 
 function readPassword() {
   // 账号文件形状：`<用户名> <角色> <口令>`；这里只取值、不打印。
-  const line = readFileSync(ACCOUNTS, 'utf-8')
+  const line = readManualAccounts()
     .split(/\r?\n/)
     .map((l) => l.trim())
     .find((l) => l.startsWith(`${USER} `));

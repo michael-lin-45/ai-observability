@@ -8,7 +8,8 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'Owned stack identity failed.' }
   $state = Get-Content tmp/test/jiuwen-task6/manual-current.json -Raw | ConvertFrom-Json
   if ($state.phase -ne 'READY') { throw 'Owned READY stack required.' }
-  $account = Get-Content tmp/test/jiuwen-manual-durable/accounts.local.txt |
+  . (Join-Path $PSScriptRoot '../../scripts/observability/ManualAccounts.ps1')
+  $account = Read-ManualAccounts |
     Where-Object { $_ -match '^jiuwen-admin\s+' } | Select-Object -First 1
   $parts = $account.Trim() -split '\s+'
   if ($parts.Count -ne 3) { throw 'Shared credentials unavailable; no secrets printed.' }

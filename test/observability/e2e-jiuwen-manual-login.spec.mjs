@@ -1,12 +1,11 @@
-import fs from 'node:fs';
-import path from 'node:path';
+import { readManualAccounts } from './manual-accounts.mjs';
 import { test, expect } from '@playwright/test';
 import { absoluteAppUrl } from './auth.setup.mjs';
 
 // Local manual credentials are consumed only in memory. No storageState,
 // trace, credential attachment or password-change helper is used here.
-const accountPath = path.resolve('tmp/test/jiuwen-manual-durable/accounts.local.txt');
-const accounts = fs.readFileSync(accountPath, 'utf8').split(/\r?\n/)
+
+const accounts = readManualAccounts().split(/\r?\n/)
   .map((line) => line.trim().split(/\s+/))
   .filter((parts) => parts.length === 3 && parts[0].startsWith('jiuwen-'))
   .map(([username, role, password]) => ({ username, role, password }));

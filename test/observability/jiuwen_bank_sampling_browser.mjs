@@ -1,5 +1,6 @@
 // Read-only console verification for a real sampled-out, three-turn native bank session.
 // Does not create fixtures or submit feedback; authentication stays in memory.
+import { readManualAccounts } from './manual-accounts.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -10,7 +11,7 @@ const proof = JSON.parse(readFileSync(resolve(process.argv[3]), 'utf8'));
 assert.equal(proof.pass, true); assert.equal(proof.replayTurns, 3); assert.equal(proof.traceCount, 0);
 assert.ok(proof.totalDurationMs > 0); assert.equal(proof.tokenSource, 'WAITING_SOURCE');
 const base = process.env.OBS_UI_BASE_URL || 'http://127.0.0.1:8765';
-const account = readFileSync(resolve('tmp/test/jiuwen-manual-durable/accounts.local.txt'), 'utf8')
+const account = readManualAccounts()
   .split(/\r?\n/).map(line => line.trim().split(/\s{2,}|\t/))
   .find(row => row[0] === 'jiuwen-admin' && row[1] === 'SUPER_ADMIN');
 assert.ok(account?.[2]);

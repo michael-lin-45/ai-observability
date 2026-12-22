@@ -60,6 +60,9 @@
     ],
     "fixtures": [
       "P:scripts/observability/private_local_file.py",
+      "P:scripts/observability/ManualAccounts.ps1",
+      "P:scripts/observability/ManualPasswordHash.java",
+      "P:test/observability/manual-accounts.mjs",
       "P:scripts/observability/p09_c11_prepare.py",
       "P:test/observability/ai-insight-closure/window-accounts.test.mjs",
       "P:test/observability/ai-insight-closure/window-accounts.mjs",

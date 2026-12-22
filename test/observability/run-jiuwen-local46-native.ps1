@@ -12,7 +12,8 @@ try {
   if ($state.scenario -ne 'normal') { throw 'The read-only tool matrix requires the normal fixture scenario.' }
   & pwsh -NoProfile -File scripts/observability/restart-jiuwen-manual-stack.ps1 -Action status
   if ($LASTEXITCODE -ne 0) { throw 'Owned stack identity failed.' }
-  $account = Get-Content tmp/test/jiuwen-manual-durable/accounts.local.txt |
+  . (Join-Path $PSScriptRoot '../../scripts/observability/ManualAccounts.ps1')
+  $account = Read-ManualAccounts |
     Where-Object { $_ -match '^jiuwen-admin\s+' } | Select-Object -First 1
   $parts = $account.Trim() -split '\s+'
   if ($parts.Count -ne 3) { throw 'Shared credential store is not ready; no credentials printed.' }

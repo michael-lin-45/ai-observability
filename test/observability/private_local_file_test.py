@@ -20,6 +20,51 @@ class LocalFileTest(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
 
+    def test_manual_file_handoff_across_runtimes(self):
+        import shutil
+
+        # Reproduce the repository layout without reading any real manual account file.
+        for file in [SCRIPTS / 'private_local_file.py', SCRIPTS / 'ManualAccounts.ps1',
+                     Path(__file__).with_name('manual-accounts.mjs')]:
+            target = self.root / file.relative_to(SCRIPTS.parents[1])
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(file, target)
+        dest = self.root / 'tmp/test/jiuwen-manual-durable/accounts.local.txt'
+        dest.parent.mkdir(parents=True)
+        script = self.root / 'scripts/observability/ManualAccounts.ps1'
+        sample = secrets.token_hex(20)
+        env = dict(os.environ, TEST_MANUAL_ROOT=str(self.root))
+        reader = ['node', '--input-type=module', '-e',
+                  "import {readManualAccounts} from './test/observability/manual-accounts.mjs';"
+                  "process.exitCode = readManualAccounts().trim() === "
+                  "(await import('node:fs')).readFileSync(0, 'utf8') ? 0 : 1;"]
+        def invoke(cmd, content):
+            proc = subprocess.run(cmd, cwd=self.root, input=content.encode(), capture_output=True,
+                                  timeout=90, env=env)
+            self.assertNotIn(content.encode(), proc.stdout + proc.stderr)
+            return proc.returncode
+
+        if os.name == 'nt':
+            writer = ['pwsh.exe', '-NoProfile', '-NonInteractive', '-Command',
+                      "$ErrorActionPreference='Stop'; . (Join-Path $env:TEST_MANUAL_ROOT "
+                      "'scripts/observability/ManualAccounts.ps1'); "
+                      "$file = Join-Path $env:TEST_MANUAL_ROOT 'tmp/test/jiuwen-manual-durable/accounts.local.txt'; "
+                      "$value = [Console]::In.ReadToEnd(); Save-ManualAccounts $file @($value); "
+                      "if ((Read-ManualAccounts) -cne $value) { exit 7 }"]
+        else:
+            writer = [sys.executable, '-B', str(script.with_name('private_local_file.py')),
+                      '--update-private', str(dest)]
+        self.assertEqual(invoke(writer, sample), 0)
+        require_private(dest)
+        self.assertEqual(invoke(reader, sample), 0)
+        next_value = secrets.token_hex(20)
+        self.assertEqual(invoke(writer, next_value), 0)
+        self.assertTrue(dest.read_text().strip() == next_value)
+        os.link(dest, self.root / 'other-link')
+        self.assertNotEqual(invoke(reader, next_value), 0)
+        self.assertNotEqual(invoke(writer, sample), 0)
+        self.assertTrue(dest.read_text().strip() == next_value)
+
     def test_private_binary_no_overwrite_and_links(self):
         f = self.root / 'service-pair-keys.local.json'
         sample = secrets.token_bytes(128)

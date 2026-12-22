@@ -20,11 +20,12 @@
  * 退出码 0 = 每条判据全中；1 = 有不过；2 = 用法或登录问题。
  */
 
-import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { readManualAccounts } from './manual-accounts.mjs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 
 const UI_BASE = (process.env.OBS_UI_BASE_URL || 'http://127.0.0.1:8765').replace(/\/+$/, '');
-const ACCOUNTS = 'tmp/test/jiuwen-manual-durable/accounts.local.txt';
+
 const USER = process.env.OBS_E2E_ADMIN_USERNAME || 'jiuwen-admin';
 const MALFORMED_MARK = '一半';               // 非法定义夹具里的节点 label，出现即"画了半截图"
 
@@ -38,7 +39,7 @@ const PROFILES = {
 };
 
 function readPassword() {
-  const line = readFileSync(ACCOUNTS, 'utf-8').split(/\r?\n/).map((l) => l.trim())
+  const line = readManualAccounts().split(/\r?\n/).map((l) => l.trim())
     .find((l) => l.startsWith(`${USER} `));
   if (!line) throw new Error(`账号文件里没有 ${USER} 这一行`);
   const parts = line.split(/\s+/);

@@ -67,9 +67,21 @@ def write_private(path: Path, content: bytes, *, replace=False):
 if __name__ == '__main__':
     import sys
 
-    if len(sys.argv) != 2:
-        raise SystemExit('Expected a new private file path. Supply content on stdin.')
-    payload = sys.stdin.buffer.read()
-    if not payload:
-        raise SystemExit('Refusing empty input')
-    write_private(Path(sys.argv[1]), payload)
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--check', action='store_true', help='verify without reading contents')
+    modes.add_argument('--update-private', action='store_true', help='allow updating an existing private file')
+    parser.add_argument('path', type=Path)
+    args = parser.parse_args()
+    if args.check:
+        require_private(args.path)
+    else:
+        existing = args.update_private and os.path.lexists(args.path)
+        if existing:
+            require_private(args.path)
+        payload = sys.stdin.buffer.read()
+        if not payload:
+            raise SystemExit('Refusing empty input')
+        write_private(args.path, payload, replace=existing)

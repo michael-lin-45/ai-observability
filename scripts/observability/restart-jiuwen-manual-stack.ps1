@@ -188,28 +188,6 @@ function New-ManualPassword {
   -join ($bytes | ForEach-Object { $alphabet[$_ % $alphabet.Length] })
 }
 
-function Get-BcryptHash([string]$Plain, [string]$CryptoJar, [string]$WorkDir) {
-  $source = Join-Path $WorkDir 'HashManualPassword.java'
-  if (-not (Test-Path -LiteralPath (Join-Path $WorkDir 'HashManualPassword.class'))) {
-    @(
-      'public class HashManualPassword {'
-      '  public static void main(String[] args) {'
-      '    var encoder = new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder();'
-      '    System.out.print("{bcrypt}" + encoder.encode(args[0]));'
-      '  }'
-      '}'
-    ) | Set-Content -LiteralPath $source -Encoding ascii
-    & javac -encoding UTF-8 -cp $CryptoJar -d $WorkDir $source
-    if ($LASTEXITCODE -ne 0) { throw '无法编译本地口令哈希工具。' }
-  }
-  $logging = Get-ChildItem -Path (Join-Path $env:USERPROFILE '.m2\repository\commons-logging\commons-logging') -Recurse -Filter 'commons-logging-1*.jar' |
-    Sort-Object FullName -Descending | Select-Object -First 1
-  if (-not $logging) { throw '找不到 commons-logging，无法生成口令哈希。' }
-  $hash = & java -cp "$WorkDir;$CryptoJar;$($logging.FullName)" HashManualPassword $Plain
-  if ($LASTEXITCODE -ne 0 -or -not "$hash".StartsWith('{bcrypt}$2')) { throw '口令哈希失败。' }
-  return "$hash".Trim()
-}
-
 function Get-H2Scalar([string]$Jar, [string]$Jdbc, [string]$Sql) {
   $raw = & java -cp $Jar org.h2.tools.Shell '-url' $Jdbc '-user' 'sa' '-sql' $Sql 2>&1
   if ($LASTEXITCODE -ne 0) { throw "H2 查询失败：$Sql" }
@@ -307,6 +285,11 @@ trap {
   throw $_
 }
 
+. (Join-Path $PSScriptRoot 'ManualAccounts.ps1')
+$durableHome = Join-Path $repoRoot 'tmp/test/jiuwen-manual-durable'
+$accountFile = Join-Path $durableHome 'accounts.local.txt'
+if (Test-Path -LiteralPath $accountFile) { Assert-ManualAccountFile $accountFile }
+
 if ($Action -eq 'start' -and (Read-Pointer)) {
   throw 'Existing manual stack record must be checked with status and stopped before start.'
 }
@@ -334,8 +317,6 @@ if ($env:JIUWEN_NATIVE_CORE_OVERLAY) {
   }
 }
 
-$durableHome = Join-Path $repoRoot 'tmp/test/jiuwen-manual-durable'
-$accountFile = Join-Path $durableHome 'accounts.local.txt'
 New-Item -ItemType Directory -Path $durableHome -Force | Out-Null
 
 # ★ 2026-10-09 统一观测库（唯一库）：手工栈不再自建一份 tmp/.../db 的库，改为与标准栈
@@ -357,7 +338,7 @@ $dbFile = Join-Path $dbDir 'observability.mv.db'
 # 先读回已有明文口令（若文件还在），保证「补账号时不改掉用户已知的旧口令」
 $knownPasswords = @{}
 if (Test-Path -LiteralPath $accountFile) {
-  foreach ($line in (Get-Content -LiteralPath $accountFile)) {
+  foreach ($line in (Read-ManualAccounts)) {
     $parts = @($line -split '\s+' | Where-Object { $_ -ne '' })
     if ($parts.Count -ge 3 -and $parts[0] -like 'jiuwen-*') { $knownPasswords[$parts[0]] = $parts[2] }
   }
@@ -402,7 +383,7 @@ if ($existingUsers -eq 0) {
   foreach ($acct in $requiredAccounts) {
     if ($knownPasswords.ContainsKey($acct.username)) { $early += "$($acct.username)  $($acct.role)  $($knownPasswords[$acct.username])" }
   }
-  $early | Set-Content -LiteralPath $accountFile -Encoding utf8
+  Save-ManualAccounts $accountFile $early
 } else {
   Remove-Item Env:OBS_BOOTSTRAP_ADMIN_USERNAME -ErrorAction SilentlyContinue
   Remove-Item Env:OBS_BOOTSTRAP_ADMIN_PASSWORD -ErrorAction SilentlyContinue
@@ -420,7 +401,7 @@ if ($existingUsers -eq 0) {
     foreach ($acct in $requiredAccounts) {
       if ($knownPasswords.ContainsKey($acct.username)) { $early += "$($acct.username)  $($acct.role)  $($knownPasswords[$acct.username])" }
     }
-    $early | Set-Content -LiteralPath $accountFile -Encoding utf8
+    Save-ManualAccounts $accountFile $early
   }
 }
 
@@ -560,7 +541,7 @@ try {
     foreach ($account in $seedAccounts) {
       # 仅当「库为空、jiuwen-admin 交给 bootstrap 创建」时跳过；库非空时它必须走 SQL
       if ($skipAdminInSql -and $account.username -eq 'jiuwen-admin') { continue }
-      $hash = (Get-BcryptHash $account.password $crypto $durableHome).Replace("'", "''")
+      $hash = (Get-BcryptHash $account.password $crypto).Replace("'", "''")
       $lines.Add("INSERT INTO auth_user (username, display_name, password_hash, enabled, must_change_password, failed_attempts, password_changed_at, auth_version, created_at, updated_at, version) SELECT '$($account.username)', '$($account.display)', '$hash', TRUE, FALSE, 0, CURRENT_TIMESTAMP, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0 WHERE NOT EXISTS (SELECT 1 FROM auth_user WHERE username='$($account.username)');") | Out-Null
       $lines.Add("INSERT INTO auth_user_role (user_id, role_id) SELECT u.id, r.id FROM auth_user u JOIN auth_role r ON r.code='$($account.role)' WHERE u.username='$($account.username)' AND NOT EXISTS (SELECT 1 FROM auth_user_role ur WHERE ur.user_id=u.id AND ur.role_id=r.id);") | Out-Null
     }
@@ -576,7 +557,7 @@ try {
     foreach ($acct in $requiredAccounts) {
       if ($knownPasswords.ContainsKey($acct.username)) { $publicLines += "$($acct.username)  $($acct.role)  $($knownPasswords[$acct.username])" }
     }
-    $publicLines | Set-Content -LiteralPath $accountFile -Encoding utf8
+    Save-ManualAccounts $accountFile $publicLines
   }
 
   # Reconcile the three demo accounts on every restart, including existing databases.

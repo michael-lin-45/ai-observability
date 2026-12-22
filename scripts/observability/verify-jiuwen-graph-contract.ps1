@@ -7,7 +7,8 @@ $state = Get-Content (Join-Path $repoRoot 'tmp/test/jiuwen-task6/manual-current.
 if ($LASTEXITCODE -ne 0) { throw 'Owned stack must be READY.' }
 Push-Location $repoRoot
 try {
-  $parts = ((Get-Content (Join-Path $repoRoot 'tmp/test/jiuwen-manual-durable/accounts.local.txt') |
+  . (Join-Path $PSScriptRoot 'ManualAccounts.ps1')
+  $parts = ((Read-ManualAccounts |
     Where-Object { $_ -match '^jiuwen-admin\s+' } | Select-Object -First 1).Trim() -split '\s+')
   if ($parts.Count -ne 3) { throw 'Owned credential unavailable; no secret printed.' }
   $env:OBS_E2E_ADMIN_USERNAME = $parts[0]

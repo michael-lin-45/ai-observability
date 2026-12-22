@@ -24,7 +24,8 @@ if ($metric.sourceWindowClosedBeforeQuery -ne $true -or $metric.failures.Count -
 }
 Push-Location $repoRoot
 try {
-  $account = Get-Content (Join-Path $repoRoot 'tmp/test/jiuwen-manual-durable/accounts.local.txt') |
+  . (Join-Path $PSScriptRoot '../../scripts/observability/ManualAccounts.ps1')
+  $account = Read-ManualAccounts |
     Where-Object { $_ -match '^jiuwen-admin\s+' } | Select-Object -First 1
   $parts = $account.Trim() -split '\s+'
   if ($parts.Count -ne 3) { throw 'Local credential unavailable; no secret printed.' }

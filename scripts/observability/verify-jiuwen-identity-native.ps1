@@ -15,7 +15,8 @@ try {
   & pwsh -NoProfile -File scripts/observability/restart-jiuwen-manual-stack.ps1 -Action status
   if ($LASTEXITCODE -ne 0) { throw 'Owned manual stack must be READY; no services were changed.' }
   $state = Get-Content tmp/test/jiuwen-task6/manual-current.json -Raw | ConvertFrom-Json
-  $parts = (Get-Content tmp/test/jiuwen-manual-durable/accounts.local.txt | Where-Object { $_ -match '^jiuwen-admin\s+' } | Select-Object -First 1).Trim() -split '\s+'
+  . (Join-Path $PSScriptRoot 'ManualAccounts.ps1')
+  $parts = (Read-ManualAccounts | Where-Object { $_ -match '^jiuwen-admin\s+' } | Select-Object -First 1).Trim() -split '\s+'
   if ($parts.Count -ne 3) { throw 'Local admin record unavailable; no credentials printed.' }
   $env:OBS_E2E_ADMIN_USERNAME = $parts[0]
   $env:OBS_E2E_ADMIN_PASSWORD = $parts[2]

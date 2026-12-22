@@ -354,3 +354,6 @@ observability/backend/db.json
 
 # Local-only scope test account handoff
 scope-creds.json
+accounts.local.txt
+bootstrap-pass.txt
+ops-pass.txt

@@ -220,6 +220,12 @@ def read_account_password(repo_root: pathlib.Path, username: str) -> str:
     path = repo_root / "tmp/test/jiuwen-manual-durable/accounts.local.txt"
     if not path.exists():
         return ""
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / 'scripts/observability'))
+    try:
+        from private_local_file import require_private
+    finally:
+        sys.path.pop(0)
+    require_private(path)
     for line in path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
         cols = re.split(r"\s{2,}|\t", line.strip())
         if len(cols) >= 3 and cols[0] == username:

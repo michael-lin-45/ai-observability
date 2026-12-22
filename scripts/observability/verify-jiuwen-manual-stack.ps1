@@ -13,7 +13,8 @@ try {
   & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'restart-jiuwen-manual-stack.ps1') -Action status
   if ($LASTEXITCODE -ne 0) { throw 'Manual stack identity check failed.' }
   if ($VerifyMetrics -and $state.captureMetrics -ne $true) { throw 'Metrics verification requires this owned stack to be started with -CaptureMetrics.' }
-  $account = Get-Content (Join-Path $repoRoot 'tmp/test/jiuwen-manual-durable/accounts.local.txt') |
+  . (Join-Path $PSScriptRoot 'ManualAccounts.ps1')
+  $account = Read-ManualAccounts |
     Where-Object { $_ -match '^jiuwen-admin\s+' } | Select-Object -First 1
   $parts = $account.Trim() -split '\s+'
   if ($parts.Count -ne 3) { throw 'Manual admin credential record is unavailable; no secret was printed.' }

@@ -24,7 +24,8 @@ try {
     if ((Test-Path -LiteralPath $ancestor) -and ((Get-Item -LiteralPath $ancestor -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Evidence output must not traverse a reparse point.' }
     $ancestor = Split-Path $ancestor
   }
-  $record = Get-Content -LiteralPath 'tmp/test/jiuwen-manual-durable/accounts.local.txt' |
+  . (Join-Path $PSScriptRoot 'ManualAccounts.ps1')
+  $record = Read-ManualAccounts |
     Where-Object { $_ -match '^jiuwen-admin\s+' } | Select-Object -First 1
   if (-not $record) { throw 'Manual admin credential record is unavailable; no secret was printed.' }
   $parts = $record.Trim() -split '\s+'

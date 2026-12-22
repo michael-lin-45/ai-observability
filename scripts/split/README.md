@@ -101,3 +101,9 @@ python test/split/suite.py run A-dify
 
 - 在平台根目录运行 `python test/split/suite.py run P-private-inputs`。临时目录验证 C-11 的创建、复用和显式重建，并用 Node 验证 [UI23 账号交接](../../test/observability/ai-insight-closure/UI23.md)。默认不重建旧令牌。原生窗口服务间密钥与 C-11 令牌仅允许当前用户读写。旧文件权限过宽、存在硬链接或凭据不配套时，请改用独立的新测试目录，不要复用或分发旧文件。Windows 需要 pwsh 7 和支持 ACL、硬链接的本地磁盘。
 - 使用 `python test/split/suite.py run J-jiuwen-deployment --app $appSource`。联合入口为子进程设置 SPL_APP，部署生成器来自应用仓，原生启动器来自平台仓。单独调用历史候选工具时须显式提供可信应用源码根 SPL_APP。该组只验证配置、模型选择与拒绝条件，不启动服务，不签收原生部署。
+
+### 旧版 Jiuwen 手工栈的账号文件
+
+Windows 上使用 pwsh 7、PATH 中的 Python 3.11+（python）、JDK 17 及原有 Spring Security Crypto、commons-logging 依赖。账号文件位于平台 tmp/test/jiuwen-manual-durable/accounts.local.txt，包含本机演示口令。请只在本人控制的本地目录运行，使用支持 ACL 和硬链接的文件系统。禁止归档、截图或外发该文件。
+
+首次写入即限制为当前用户，读写时检查所有者、访问权限和链接数。旧文件如果继承了共享权限或存在额外链接，启动、重启及读取脚本将拒绝使用。重启会在调用停栈操作前检查。先由保管人核实旧文件的来源和权限。若曾共享，先按实际使用情况轮换账号，并在受控环境中重建私有文件。脚本不会擅自修改旧文件权限。Java 哈希工具从标准输入接收口令，无需复用旧目录中的编译产物。

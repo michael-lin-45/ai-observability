@@ -1,6 +1,7 @@
 // Real governed catalog/batch and visible monitor health counts; no metric fixture or business response mock.
+import { readManualAccounts } from './manual-accounts.mjs';
 import assert from 'node:assert/strict';
-import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium, expect } from '@playwright/test';
 import { toMetricView } from '../../observability/frontend/src/pages/metric-monitor/metricMonitorModel.js';
@@ -8,7 +9,7 @@ import { toMetricView } from '../../observability/frontend/src/pages/metric-moni
 const out = resolve(process.argv[2]); mkdirSync(out, { recursive: true });
 const base = process.env.OBS_UI_BASE_URL || 'http://127.0.0.1:8765';
 const system = 'mobile-bank-jiuwen-java';
-const account = readFileSync(resolve('tmp/test/jiuwen-manual-durable/accounts.local.txt'), 'utf8').split(/\r?\n/)
+const account = readManualAccounts().split(/\r?\n/)
   .map(line => line.trim().split(/\s{2,}|\t/)).find(row => row[0] === 'jiuwen-admin' && row[1] === 'SUPER_ADMIN');
 assert.ok(account?.[2]);
 const browser = await chromium.launch({ headless: true });
