@@ -50,3 +50,20 @@ Java 17、Spring Boot 3.5.5、H2 2.3.232、Redis 兼容实例、Collector Contri
 用户已批准解除 PLT-WP-005 最小依赖。已接入原接收、SQL、授权、趋势和两页核对。W10 验证并发、晚到和引用更正。W11 的旧毫秒字段回归导致更正失败，修复后冻结 W12。按[逐案复验](../tests/observability/M1.2-事务确认与在线封账复验-1224.md)交回。005 已实现部分与 002 的水位及同版查询分别抵扣原包，不重建、不重复估工。应用仓只读，未进入 M2。
 
 W12 已按原分母复验，开发侧平台固定批及合成项通过，正式案净变化 0，交跨线复核。联测前置记录 26f5ab02。经用户另行批准，使用原生检索代码和三条虚构产品在测试进程临时初始化内存索引，实际批 1b80f0b866e0a0ec、42c1f3d54f4b8c9c 累计 9/12 次出站，HIT 和 EMPTY 已核。保留 LC 原末帧漏量反例及应用线复验责任，未操作现网。
+
+### M1.3 补充整改与复验（2026-12-24，246f07d7 后接续）
+
+接替原 05 开发会话执行 M1.3 补证、复验与本地交付，交原 04 独立复核。当前 M1 正式签收 BLOCKED，正式案净变化 0，不进入 M2，不新增真实模型/检索外部调用。
+
+**只读盘点与路径决定（2026-12-24 02:42 UTC+9）**
+
+- 三仓状态均干净：`D:/GitHub/ai-observability`（`codex/m1-fixed-batch`，`246f07d756a782648771a5441056aba0b5f806c0`）、`D:/GitHub/service-app-demo`（`develop`，`544180ccc98f16326e23cd26744bfdb6858287a8`，只读）、`D:/CodexScratch/agent-insight-poc/df`（`codex/insight-phase3-dify`，`09a69a51d2f7ed251de8e12c8bd30c58e020c84c`，只读）。无活动 Java/Maven/Collector/Prometheus 进程，无并发写入；既有监听端口含 6379（redis-server PID 4648）、20017（WSPluginHost PID 17320）等，本轮不触碰。
+- **B1 路径选择：路径 B（重新冻结与统一复验）**。`git ls-tree -r --name-only HEAD docs/tests/observability/evidence` 为 0 文件，W12 打包早于 `73367095` 且缺构建前源锁，`LocalPause.class` 独立编译未入 `w12.sha`，无法走路径 A。按 §3 从已提交干净输入统一构建、冻结至 `tmp/test/releases/<releaseId>/` 并将脱敏清单入库 `docs/tests/observability/evidence/<releaseId>/`，重验所有依赖候选的 M1 适用项。
+- **六项缺口与拟补动作**：
+  - B1：已有 W12 局部摘要与日志，缺同期源锁、完整冻结清单与逐 run 前后哈希；拟走路径 B，显式绑定 Temurin JDK 17.0.19+10 与 UTF-8，预编译 `Local`/`LocalPause` 一并冻结并入库。
+  - B2：已有 `input/ledger.json` 与分项脚本，缺 S+/S− 同批实发到持久/趋势/查询/双页的逐键账及合法发前白名单见证；拟新增独立合成源账与发前白名单核验并贯通双页，应用仓只读缺口如实保留。
+  - B3：已有单元测试与分散样本，缺 9 轮分两分钟（3+6、1 失败、1 确证无模型、90/9=10、峰 0.1）同批活体、窗口边界/撤量副本、两桶合窗/真零/补齐/非同群活体页面及 DF 9493/8 与独立 14 轮证零对照；拟同候选逐版活体与双页复验。
+  - B4：已有七项探针与扁平 DOM 芯片，缺根/所选 Span 归属（#5/#11/#12）、真实统计消费接口分子分母与中英文列表/详情/检查器/导出对照；拟逐对象验证根与子节点选择、实际统计接口、回环 SSE 截断及七项探针。
+  - B5：已有 W12 38 行同摘要与 44 库清权，缺逐包（001/002、004/005、006、008）回退恢复及本轮全量 PID/端口/监听销项；拟基于独立 W8 基线与候选配置逐包验证并核对终态端口。
+  - B6：已有 `gate12.json`（00:58:27）、`26f5ab02`（00:58:40）、`external12.count`（9/12）及两批回执/冷读；仅只读核验历史放行差集，不新增外呼，历史放行缺同期完整门证部分保留 BLOCKED 交 04 裁定。
+- **独占资源与复用**：新建 `D:/m13obs/`（`build/`、`cache/`、`runs/`、`baseline/`），独占端口段 `20300–20399`。从 `D:/m11obs/m2` 复制隔离 Maven 私库至 `D:/m13obs/cache/m2-cand`（不写旧库和默认 `.m2`），只读复用 `observability/frontend/node_modules`（缓存/输出改道 `D:/m13obs/`）、Playwright Chromium 1234、Collector 0.156.0、Prometheus 3.14.0 与 Redis 可执行文件，复制 W8 JAR 至 `D:/m13obs/baseline/w8/` 作回退基线。
