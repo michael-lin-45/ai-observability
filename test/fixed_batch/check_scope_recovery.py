@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 
 
-def verify(root, suffix):
+def verify(root, suffix, cache=None, phases=None):
     checks = {}
 
     def read(name):
@@ -81,6 +81,43 @@ def verify(root, suffix):
                            for i in range(9))
     checks["mask"] = ("reject 403 False" in mask.splitlines() and "log marker hits 0 SQL marker hits []" in mask
                       and re.search(r"^raw observability.mv.db \d+ 0$", mask, re.M) is not None)
+    if cache:
+        for phase, sources, expected_total in (
+                ("warm", ["sql", "redis-cache"], 18),
+                ("hot", ["redis-cache", "redis-cache"], 18),
+                ("revoke", ["sql", "redis-cache"], 7),
+                ("restore", ["redis-cache", "redis-cache"], 18)):
+            row = json.loads(read(cache + phase + ".json"))
+            checks["redis_" + phase] = [row["one"], row["many"]] == [[s, expected_total] for s in sources]
+        empty = json.loads(read(cache + "empty.json"))
+        checks["redis_empty"] = empty["one"] == empty["many"] == 403
+        lines = read(cache + ".out").splitlines()
+        checks["redis_values"] = (
+            all(any(line.startswith("cached revoke ") and line.endswith(f"('RUN-011', {v})") for line in lines)
+                for v in (7.0, 18.0))
+            and "list-hit 0" in lines
+            and any(line.startswith("Redis ") and line.endswith("matches 0 string 0") for line in lines))
+    if phases:
+        times = []
+        for stage in ("ok", "gap1", "gap2", "return"):
+            stamp, raw, recorded, history, up = json.loads(read(phases + stage + ".json"))
+            at = float(stamp[0]["value"][1])
+            times.append(at)
+            if stage.startswith("gap"):
+                checks[stage] = up[0]["value"][1] == "0" and not raw and (stage == "gap1" or not recorded)
+                continue
+            expected = {"delta0": 9.0, "zero0": 0.0}
+            observed = {(s["metric"]["__name__"], s["metric"]["model"]): float(s["value"][1])
+                        for s in recorded}
+            checks["values_" + stage] = (
+                up[0]["value"][1] == "1" and len(raw) == 2 and len(recorded) == 192
+                and {s["metric"]["model"]: float(s["value"][1]) for s in raw} == expected
+                and observed == {(f"m1phase{i}", model): v for i in range(96) for model, v in expected.items()})
+            offsets = [(s["values"][-1][0] - at) % 15 for s in history]
+            checks["phases_" + stage] = (len(offsets) == 96 and
+                                          all(min(abs(x - k) for x in offsets) < .5 for k in (0, 7, 14)))
+        checks["scrape_period"] = all(abs(t - times[0] - offset) < .5
+                                      for t, offset in zip(times, (0, 15, 30, 60)))
     failed = [k for k, ok in checks.items() if not ok]
     print(json.dumps({"checked": len(checks), "failed": failed}, sort_keys=True))
     return not failed
@@ -90,5 +127,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("root", type=Path)
     parser.add_argument("suffix", type=int)
+    parser.add_argument("--cache", help="Evidence prefix for the cache-enabled control")
+    parser.add_argument("--phases", help="Evidence prefix for the 96 rule groups")
     args = parser.parse_args()
-    raise SystemExit(0 if verify(args.root, str(args.suffix)) else 1)
+    raise SystemExit(0 if verify(args.root, str(args.suffix), args.cache, args.phases) else 1)
