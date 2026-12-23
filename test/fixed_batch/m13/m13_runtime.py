@@ -24,18 +24,20 @@ JAVA_EXE = str(JAVA_HOME / "bin" / "java.exe")
 REDIS_EXE = Path("D:/Tools/Redis/bin/redis-server.exe")
 M2_CAND = Path("D:/m13obs/cache/m2-cand")
 
-# Explicit pinned test/helper dependency paths (no wildcard first-match)
+# Explicit pinned test/helper dependency paths AND exact SHA-256 (NO fallback glob!)
 PINNED_JARS = {
-    "h2": M2_CAND / "com/h2database/h2/2.3.232/h2-2.3.232.jar",
-    "spring-security-crypto": M2_CAND / "org/springframework/security/spring-security-crypto/6.5.3/spring-security-crypto-6.5.3.jar",
-    "spring-jcl": M2_CAND / "org/springframework/spring-jcl/6.2.10/spring-jcl-6.2.10.jar",
-    "protobuf-java": M2_CAND / "com/google/protobuf/protobuf-java/4.30.2/protobuf-java-4.30.2.jar",
-    "protobuf-java-util": M2_CAND / "com/google/protobuf/protobuf-java-util/4.30.2/protobuf-java-util-4.30.2.jar",
-    "gson": M2_CAND / "com/google/code/gson/gson/2.13.1/gson-2.13.1.jar",
-    "guava": M2_CAND / "com/google/guava/guava/33.4.0-jre/guava-33.4.0-jre.jar",
-    "failureaccess": M2_CAND / "com/google/guava/failureaccess/1.0.2/failureaccess-1.0.2.jar",
-    "opentelemetry-proto": M2_CAND / "io/opentelemetry/proto/opentelemetry-proto/1.7.0-alpha/opentelemetry-proto-1.7.0-alpha.jar",
+    "h2": (M2_CAND / "com/h2database/h2/2.3.232/h2-2.3.232.jar", "8dae62d22db8982c3dcb3826edb9c727c5d302063a67eef7d63d82de401f07d3"),
+    "spring-security-crypto": (M2_CAND / "org/springframework/security/spring-security-crypto/6.5.3/spring-security-crypto-6.5.3.jar", "635acbe15ea9208f804f824e89f803c170f84867a089f89326e381161f2e11d0"),
+    "spring-jcl": (M2_CAND / "org/springframework/spring-jcl/6.2.10/spring-jcl-6.2.10.jar", "71586e08cdc62daa2c6f06dc606a1cc031e32477986a216c272d1a17270b2ade"),
+    "protobuf-java": (M2_CAND / "com/google/protobuf/protobuf-java/4.33.2/protobuf-java-4.33.2.jar", "c5b582aa127fb62c5fc3077329d522dfb7930b4e9a625c08760b681b2ba5aab7"),
+    "protobuf-java-util": (M2_CAND / "com/google/protobuf/protobuf-java-util/4.33.2/protobuf-java-util-4.33.2.jar", "810ecf895fde89e0f0f0bc34f3fec0bfa949c8173e941c15f9f2bb9f0ed7644a"),
+    "gson": (M2_CAND / "com/google/code/gson/gson/2.13.1/gson-2.13.1.jar", "94855942d4992f112946d3de1c334e709237b8126d8130bf07807c018a4a2120"),
+    "guava": (M2_CAND / "com/google/guava/guava/33.7.2-jre/guava-33.7.2-jre.jar", "b530942257fb935f8b2cfaa5f8eb5bd59c555fd8e8d01b8ce98912e077ea606c"),
+    "failureaccess": (M2_CAND / "com/google/guava/failureaccess/1.0.2/failureaccess-1.0.2.jar", "8a8f81cf9b359e3f6dfa691a1e776985c061ef2f223c9b2c80753e1b458e8064"),
+    "opentelemetry-proto": (M2_CAND / "io/opentelemetry/proto/opentelemetry-proto/1.5.0-alpha/opentelemetry-proto-1.5.0-alpha.jar", "03bab813f054fd931f9ccc9bf63e199b8ba33c91f661787f99a916a50a26eb32"),
 }
+REDIS_EXPECTED_SHA = "c9d6f5e5a4c34b772d2e1b1f9a7c346562e16155d1adc9e5469c96d19d400629"
+FORBIDDEN_MUTATION_ROOTS = (Path("D:/m1obs"), Path("D:/m11obs"), Path("D:/m13obs/runs"), Path("D:/m13obs/r2"))
 
 
 def sha256_file(path: Path) -> str:
@@ -108,24 +110,59 @@ def verify_frozen_artifacts(release_dir: Path, manifest: dict, override_jar: Pat
 
 
 def resolve_pinned_jar(key: str) -> Path:
-    p = PINNED_JARS[key]
-    if p.exists():
-        return p
-    # Fallback search only if exact version differs, then record exact resolved path
-    parent = p.parent.parent
-    matches = sorted(parent.glob("*/*.jar"))
-    if not matches:
-        raise FileNotFoundError(f"Pinned jar {key} not found at {p} or under {parent}")
-    return matches[-1]
+    p, expected_sha = PINNED_JARS[key]
+    if not p.exists():
+        raise FileNotFoundError(f"Pinned jar {key} missing at locked path: {p}")
+    actual_sha = sha256_file(p)
+    if actual_sha != expected_sha:
+        raise RuntimeError(f"Pinned jar {key} SHA-256 mismatch: {actual_sha} != {expected_sha}")
+    return p
 
 
 def pinned_deps_record() -> dict:
     out = {}
     for k in PINNED_JARS:
         p = resolve_pinned_jar(k)
-        out[k] = {"path": str(p).replace("\\", "/"), "sha256": sha256_file(p)}
-    out["redis-server"] = {"path": str(REDIS_EXE).replace("\\", "/"), "sha256": sha256_file(REDIS_EXE)}
+        out[k] = {"path": str(p).replace("\\", "/"), "sha256": PINNED_JARS[k][1]}
+    if not REDIS_EXE.exists():
+        raise FileNotFoundError(f"Pinned redis-server missing: {REDIS_EXE}")
+    r_sha = sha256_file(REDIS_EXE)
+    if r_sha != REDIS_EXPECTED_SHA:
+        raise RuntimeError(f"Pinned redis-server SHA-256 mismatch: {r_sha} != {REDIS_EXPECTED_SHA}")
+    out["redis-server"] = {"path": str(REDIS_EXE).replace("\\", "/"), "sha256": r_sha}
     return out
+
+
+def assert_mutable_path(target: Path) -> None:
+    resolved = target.resolve()
+    for root in FORBIDDEN_MUTATION_ROOTS:
+        try:
+            resolved.relative_to(root.resolve())
+            raise PermissionError(f"Refusing to mutate protected historical path: {resolved}")
+        except ValueError:
+            pass
+
+
+def safe_revoke_owned_users(release_dir: Path, db_dir: Path, owned_usernames: list[str], sql_fn=None) -> dict:
+    """Revoke ONLY owned test users in an offline R3 DB; refuses historical paths; safe to call in finally."""
+    assert_mutable_path(db_dir)
+    if not owned_usernames:
+        return {"enabledUsers": 0, "systemScopes": 0, "testRoles": 0, "ownedCount": 0}
+    in_list = ",".join("'" + u.replace("'", "''") + "'" for u in owned_usernames)
+    stmts = (
+        f"delete from obs_user_system_scope where user_id in (select id from auth_user where username in ({in_list}));\n"
+        f"delete from auth_user_role where user_id in (select id from auth_user where username in ({in_list}));\n"
+        f"update auth_user set enabled=false where username in ({in_list});\n"
+        "select count(*) from auth_user where enabled=true;\n"
+        "select count(*) from obs_user_system_scope;\n"
+        f"select count(*) from auth_user_role r join auth_user u on r.user_id=u.id where u.username in ({in_list});\n"
+    )
+    runner = sql_fn or run_sql
+    out = runner(release_dir, db_dir, stmts)
+    vals = [int(line.strip().rstrip("|")) for line in out.splitlines() if line.strip()]
+    if len(vals) != 3:
+        raise RuntimeError(f"Unexpected cleanup count output: {out!r}")
+    return {"enabledUsers": vals[0], "systemScopes": vals[1], "testRoles": vals[2], "ownedCount": len(owned_usernames)}
 
 
 def h2_jar() -> Path:
