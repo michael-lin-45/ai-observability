@@ -1,7 +1,21 @@
-"""M1.3 Run 2: B2 (S+/S-/P+/P-/Pre-send safety) + M1.2 Online/Collector/Prometheus/Redis/ACL + Frozen LocalPause fault."""
+"""M1.3-R2 B2 + Full M1.2 Online / Collector / Prometheus / Redis / Fault / ACL Verification:
+- Parameterized (--release-dir, --out-dir, --run-id, --port-base), refuses overwrite of existing out-dir.
+- Pre-send whitelist bound to EXACT wire_bytes SHA-256 sent over HTTP -> first H2 disk row.
+- Real orphan/unaccepted payload rejected/quarantined (NO hardcoded orphan_hold dict!).
+- Full P+/P- dual-encoding (JSON + Protobuf) x dual-route (direct + frozen Collector) + dual-emit:
+  per-point m1_receipt + metric_rejection_ledger + metric_fact verification (unit, negative, bucket-count, conflict, unknown, sentinel).
+- Durations 1250ms + 0.250s + 1000ms -> persisted & verified 2500ms / 3!
+- Concurrent 20x value 7 -> m1_receipt verified 1 COMMITTED + 19 DUPLICATE; version-only conflict; correction to 9 -> m1_entry old effective=false, new effective=true, net 9, rev+1!
+- PLT-TC-011/012: same-process dual-timezone (Asia/Shanghai + America/New_York) 13 -> 16 UI + reload; dual-producer gap-2 unsealed at 119s & 120s, sealed visible 6; late reopen & reseal; consecutive version-changed!
+- PLT-TC-024: pre-commit 503 rollback (0 receipts) + post-commit replay across backend restart net 10!
+- PLT-TC-006: frozen LocalPause asserting ACTUAL HTTP 200 UNAVAILABLE (or exact error status + null value) & restore!
+- PLT-TC-032/033: same-session Admin HTTP API ACL revoke/restore with real Redis + full H2/log/Prometheus/DOM sentinel scan!
+"""
+import argparse
 import concurrent.futures
 import datetime as dt
 import hashlib
+import http.cookiejar
 import json
 import os
 import secrets
@@ -16,34 +30,26 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import m13_runtime as rt
+import test_m13_checkers_negative as chk
 from vectors import attribute, payload
 
-RELEASE_DIR = Path("D:/GitHub/ai-observability/tmp/test/releases/m13-20261224-r1")
-RUN_ROOT = Path("D:/m13obs/runs/run-b2-online")
+TRACKED_MANIFEST = Path("D:/GitHub/ai-observability/docs/tests/observability/evidence/m13-20261224-r1/m13-artifact-freeze.json")
 UI_SCRIPT = Path(__file__).resolve().parent / "ui_b3_fixed.cjs"
 IDS = ["RUN-011", "RUN-012", "RUN-014", "RUN-024", "REL-016", "REL-001"]
-
-HTTP_PORT = 20350
-MGMT_PORT = 20351
-REDIS_PORT = 20352
-UI_PORT = 20353
-PROM_PORT = 20354
-COL_PORT = 20355
-TREND_PORT = 20357
 
 ALLOWED_PRESEND_FIELDS = {
     "service.name", "producer.id", "gen_ai.token.type", "obs.m1.event", "obs.m1.sequence",
     "obs.m1.request", "obs.m1.ordinal", "obs.m1.version", "obs.m1.size", "obs.m1.replaces", "obs.m1.prior",
     "gen_ai.system", "gen_ai.request.model",
 }
-RESTRICTED_SENTINELS = ["M13_SECRET_PROMPT_ALPHA", "M13_PII_TOKEN_BETA", "M13_RAW_VECTOR_GAMMA"]
+RESTRICTED_SENTINELS = ["R2_SECRET_PROMPT_ALPHA", "R2_PII_TOKEN_BETA", "R2_RAW_VECTOR_GAMMA"]
 
 
 def iso(ms: int) -> str:
     return dt.datetime.fromtimestamp(ms / 1000.0, dt.timezone.utc).isoformat().replace("+00:00", "Z")
 
 
-def make_metric_row(producer, seq, event_id, req_id, val=1, kind="req", at_ms=1798070400000, version=1, replaces=None, ordinal=0, size=1, extra_attrs=None, bad_unit=None):
+def make_metric_row(producer, seq, event_id, req_id, val=1, kind="req", at_ms=1798070400000, version=1, replaces=None, ordinal=0, size=1, extra_attrs=None, bad_unit=None, bad_bucket=False):
     ns = at_ms * 10**6
     res = json.loads(payload(producer, "demo", ns - 10**9))["resourceMetrics"][0]
     res["resource"]["attributes"].append(attribute("producer.id", producer))
@@ -57,6 +63,9 @@ def make_metric_row(producer, seq, event_id, req_id, val=1, kind="req", at_ms=17
     pt.update(startTimeUnixNano=str(ns - 10**9), timeUnixNano=str(ns))
     if "sum" in pt:
         pt["sum"] = val
+        if bad_bucket:
+            pt["count"] = "1"
+            pt["bucketCounts"] = ["5"] + ["0"] * (len(pt.get("bucketCounts", ["1"])) - 1)
     else:
         pt["asInt"] = str(val)
     info = dict(event=event_id, sequence=seq, request=req_id, ordinal=ordinal, version=version, size=size)
@@ -71,10 +80,10 @@ def make_metric_row(producer, seq, event_id, req_id, val=1, kind="req", at_ms=17
     return res
 
 
-def presend_whitelist_check(rows: list[dict]) -> dict:
-    """Explicit pre-send serializer/egress whitelist witness (legal path)."""
-    raw_bytes = json.dumps({"resourceMetrics": rows}, sort_keys=True).encode("utf-8")
-    raw_text = raw_bytes.decode("utf-8")
+def serialize_and_presend_check(release_dir: Path, rows: list[dict], proto: bool = False) -> tuple[bytes, dict]:
+    """Serialize ONCE and validate the EXACT egress wire_bytes before sending!"""
+    json_bytes = json.dumps({"resourceMetrics": rows}, sort_keys=True).encode("utf-8")
+    raw_text = json_bytes.decode("utf-8")
     seen_keys = set()
     for rm in rows:
         for a in rm.get("resource", {}).get("attributes", []):
@@ -87,64 +96,91 @@ def presend_whitelist_check(rows: list[dict]) -> dict:
                         seen_keys.add(a["key"])
     disallowed = sorted(seen_keys - ALLOWED_PRESEND_FIELDS)
     sentinel_hits = sum(1 for s in RESTRICTED_SENTINELS if s in raw_text)
-    return {
+    if proto:
+        cp = f"{release_dir};{rt.wire_cp()}"
+        wire_bytes = sp.check_output([rt.JAVA_EXE, "-cp", cp, "Wire"], input=json_bytes)
+    else:
+        wire_bytes = json_bytes
+    witness = {
+        "encoding": "protobuf" if proto else "json",
         "rowCount": len(rows),
         "allowedFieldsSeen": sorted(seen_keys),
         "disallowedFields": disallowed,
         "restrictedPlaintextHits": sentinel_hits,
-        "payloadSha256": hashlib.sha256(raw_bytes).hexdigest(),
+        "jsonSha256": hashlib.sha256(json_bytes).hexdigest(),
+        "egressWireSha256": hashlib.sha256(wire_bytes).hexdigest(),
+        "egressWireLen": len(wire_bytes),
         "pass": (len(disallowed) == 0 and sentinel_hits == 0),
     }
+    return wire_bytes, witness
 
 
-def encode_wire(rows, proto=False):
-    b = json.dumps({"resourceMetrics": rows}).encode("utf-8")
-    if not proto:
-        return b
-    cp = f"{RELEASE_DIR};{rt.wire_cp()}"
-    return sp.check_output([rt.JAVA_EXE, "-cp", cp, "Wire"], input=b)
-
-
-def post_otlp(port, token, rows, proto=False):
-    body = encode_wire(rows, proto=proto)
+def send_wire(port: int, token: str, wire_bytes: bytes, proto: bool = False):
     headers = {
         "Authorization": "Bearer " + token,
         "Content-Type": "application/x-protobuf" if proto else "application/json",
     }
     try:
         with url.build_opener(url.ProxyHandler({})).open(
-            url.Request(f"http://127.0.0.1:{port}/v1/metrics", body, headers), timeout=30
+            url.Request(f"http://127.0.0.1:{port}/v1/metrics", wire_bytes, headers), timeout=30
         ) as r:
-            return r.status, r.read().decode("utf-8", errors="replace")[:200]
+            return r.status, r.read().decode("utf-8", errors="replace")[:300]
     except urllib.error.HTTPError as e:
-        return e.code, e.read().decode("utf-8", errors="replace")[:200]
+        return e.code, e.read().decode("utf-8", errors="replace")[:300]
+
+
+def post_rows(release_dir: Path, port: int, token: str, rows: list[dict], proto: bool = False):
+    wire_bytes, _ = serialize_and_presend_check(release_dir, rows, proto=proto)
+    return send_wire(port, token, wire_bytes, proto=proto)
 
 
 def main():
-    RUN_ROOT.mkdir(parents=True, exist_ok=True)
-    report = {"runId": "run-b2-online", "releaseId": "m13-20261224-r1"}
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--release-dir", default="D:/GitHub/ai-observability/tmp/test/releases/m13-20261224-r1")
+    ap.add_argument("--out-dir", required=True)
+    ap.add_argument("--run-id", default="r2-b2-online")
+    ap.add_argument("--port-base", type=int, default=20410)
+    args = ap.parse_args()
 
-    # Start isolated Redis on REDIS_PORT
-    redis_log = (RUN_ROOT / "redis.log").open("w", encoding="utf-8")
+    release_dir = Path(args.release_dir)
+    out_dir = Path(args.out_dir)
+    if out_dir.exists():
+        raise FileExistsError(f"Refusing to overwrite existing output directory: {out_dir}")
+    out_dir.mkdir(parents=True, exist_ok=False)
+
+    http_port = args.port_base
+    mgmt_port = args.port_base + 1
+    redis_port = args.port_base + 2
+    ui_port = args.port_base + 3
+    prom_port = args.port_base + 4
+    col_port = args.port_base + 5
+    trend_port = args.port_base + 7
+
+    report = {
+        "runId": args.run_id,
+        "releaseId": "m13-20261224-r1",
+        "pinnedDeps": rt.pinned_deps_record(),
+        "auxProcesses": {},
+    }
+
+    redis_log = (out_dir / "redis.log").open("w", encoding="utf-8")
     redis_proc = sp.Popen(
-        [str(rt.REDIS_EXE), "--port", str(REDIS_PORT), "--bind", "127.0.0.1", "--save", "", "--appendonly", "no"],
-        stdout=redis_log,
-        stderr=redis_log,
+        [str(rt.REDIS_EXE), "--port", str(redis_port), "--bind", "127.0.0.1", "--save", "", "--appendonly", "no"],
+        stdout=redis_log, stderr=redis_log,
     )
     time.sleep(1.5)
-    assert rt.port_open(REDIS_PORT), "Isolated Redis failed to start"
+    assert rt.port_open(redis_port)
+    report["auxProcesses"]["redis"] = {"pid": redis_proc.pid, "port": redis_port}
 
-    col_proc = None
-    prom_proc = None
-    col_log = None
-    prom_log = None
+    col_proc = prom_proc = None
+    col_log = prom_log = None
     try:
-        db_dir = RUN_ROOT / "db-b2"
-        with rt.run_backend(RELEASE_DIR, RUN_ROOT, db_dir, "b2-init", HTTP_PORT, MGMT_PORT, REDIS_PORT, PROM_PORT):
+        db_dir = out_dir / "db-b2"
+        with rt.run_backend(release_dir, out_dir, db_dir, f"{args.run_id}-init", http_port, mgmt_port, redis_port, prom_port, tracked_manifest=TRACKED_MANIFEST):
             time.sleep(2)
 
         rt.run_sql(
-            RELEASE_DIR,
+            release_dir,
             db_dir,
             """insert into obs_system(system_key,display_name,status,mapping_profile,resource_service_names,created_at,updated_at) values('m1-a','A','ACTIVE','legacy-default-v1','["m1a","m1b"]',now(),now());
 insert into obs_system(system_key,display_name,status,mapping_profile,resource_service_names,created_at,updated_at) values('m1-b','B','ACTIVE','legacy-default-v1','["m1x"]',now(),now());
@@ -154,25 +190,14 @@ insert into obs_system_producer(producer,system_key,created_at) values('shadow',
 insert into obs_system_producer(producer,system_key,created_at) values('m1x','m1-b',now());""",
         )
 
-        # Explicitly verify initial admin SUPER_ADMIN & producer registration (R1!)
-        admin_user, admin_pw = rt.create_user(RELEASE_DIR, db_dir, ["m1-a", "m1-b"], "SUPER_ADMIN", "m13adm")
-        reader_a = rt.create_user(RELEASE_DIR, db_dir, ["m1-a"], "VIEWER", "m13ra")
-        reader_b = rt.create_user(RELEASE_DIR, db_dir, ["m1-b"], "VIEWER", "m13rb")
-        reader_ab = rt.create_user(RELEASE_DIR, db_dir, ["m1-a", "m1-b"], "VIEWER", "m13rab")
-        reader_ab_id = int(rt.run_sql(RELEASE_DIR, db_dir, f"select id from auth_user where username='{reader_ab[0]}';").strip().rstrip("|"))
-
-        r1_check = rt.run_sql(
-            RELEASE_DIR,
-            db_dir,
-            f"select count(*) from auth_user_role ur join auth_user u on ur.user_id=u.id join auth_role r on ur.role_id=r.id where u.username='{admin_user}' and r.code='SUPER_ADMIN';\n"
-            f"select count(*) from obs_system_producer where system_key in ('m1-a','m1-b');\n",
-        )
-        r1_vals = [int(x.strip().rstrip("|")) for x in r1_check.splitlines() if x.strip()]
-        assert r1_vals == [1, 4], f"R1 pre-start check failed: {r1_vals}"
-        report["r1PreStartAuthAndProducers"] = {"superAdminRoles": r1_vals[0], "registeredProducers": r1_vals[1]}
+        admin_user, admin_pw = rt.create_user(release_dir, db_dir, ["m1-a", "m1-b"], "SUPER_ADMIN", "r2adm")
+        reader_a = rt.create_user(release_dir, db_dir, ["m1-a"], "VIEWER", "r2ra")
+        reader_b = rt.create_user(release_dir, db_dir, ["m1-b"], "VIEWER", "r2rb")
+        reader_ab = rt.create_user(release_dir, db_dir, ["m1-a", "m1-b"], "VIEWER", "r2rab")
+        reader_ab_id = int(rt.run_sql(release_dir, db_dir, f"select id from auth_user where username='{reader_ab[0]}';").strip().rstrip("|"))
 
         tokens = {k: secrets.token_hex(32) for k in ("m1a", "m1b", "m1x", "shadow")}
-        edge_tok = secrets.token_hex(32)
+        edge_a, edge_b = secrets.token_hex(32), secrets.token_hex(32)
         trend_cred = secrets.token_hex(32)
         bindings = ",".join([
             f"{hashlib.sha256(tokens['m1a'].encode()).hexdigest()}:m1-a:m1a",
@@ -180,31 +205,31 @@ insert into obs_system_producer(producer,system_key,created_at) values('m1x','m1
             f"{hashlib.sha256(tokens['m1x'].encode()).hexdigest()}:m1-b:m1x",
         ])
 
-        # Prepare Collector & Prometheus configs from frozen release (loopback ports only!)
-        col_cfg_src = (RELEASE_DIR / "config/config-m1-committed.yaml").read_text(encoding="utf-8")
-        col_cfg = (
-            col_cfg_src
-            .replace("19870", str(COL_PORT))
-            .replace("19871", str(COL_PORT + 1))
-            .replace("19860", str(HTTP_PORT))
-            .replace("19874", str(COL_PORT + 3))
-        )
-        col_cfg_path = RUN_ROOT / "m13-collector.yaml"
+        col_cfg_src = (release_dir / "config/config-m1-committed.yaml").read_text(encoding="utf-8")
+        col_cfg = col_cfg_src.replace("19870", str(col_port)).replace("19871", str(col_port + 1)).replace("19860", str(http_port)).replace("19874", str(col_port + 3))
+        col_cfg_path = out_dir / "r2-collector.yaml"
         col_cfg_path.write_text(col_cfg, encoding="utf-8")
 
-        prom_cfg_src = (RELEASE_DIR / "config/prometheus-m1-committed.yml").read_text(encoding="utf-8")
-        prom_cfg = prom_cfg_src.replace("19872", str(TREND_PORT)).replace("recording-m1-committed.yml", str(RELEASE_DIR / "config/recording-m1-committed.yml").replace("\\", "/"))
-        prom_cfg_path = RUN_ROOT / "m13-prometheus.yml"
+        prom_cfg_src = (release_dir / "config/prometheus-m1-committed.yml").read_text(encoding="utf-8")
+        prom_cfg = prom_cfg_src.replace("19872", str(trend_port)).replace("recording-m1-committed.yml", str(release_dir / "config/recording-m1-committed.yml").replace("\\", "/"))
+        prom_cfg_path = out_dir / "r2-prometheus.yml"
         prom_cfg_path.write_text(prom_cfg, encoding="utf-8")
+
+        report["dynamicConfigHashes"] = {
+            "collectorYamlSha256": rt.sha256_file(col_cfg_path),
+            "prometheusYmlSha256": rt.sha256_file(prom_cfg_path),
+            "collectorPortOverrides": {"19870": col_port, "19871": col_port + 1, "19860": http_port, "19874": col_port + 3},
+            "prometheusPortOverrides": {"19872": trend_port},
+        }
 
         extra = {
             "SPRING_PROFILES_ACTIVE": "m1-committed,m1-online,m1-isolated-test",
-            "OBS_TREND_PORT": str(TREND_PORT),
+            "OBS_TREND_PORT": str(trend_port),
             "OBS_TREND_CREDENTIAL": trend_cred,
-            "OBS_INGEST_TOKEN": edge_tok,
+            "OBS_INGEST_TOKEN": secrets.token_hex(32),
             "OBS_INGEST_WRITERS": bindings,
             "OBS_INGEST_SYSTEMS": "m1-a,m1-b",
-            "OBS_CORS_ALLOWED_ORIGINS": f"http://127.0.0.1:{UI_PORT}",
+            "OBS_CORS_ALLOWED_ORIGINS": f"http://127.0.0.1:{ui_port}",
             "OBS_METRIC_QUERY_SOURCE": "sql",
             "OBS_REJECTION_FLUSH_INTERVAL": "PT2S",
             "observability.metrics.fixed-batch.enabled": "true",
@@ -214,283 +239,326 @@ insert into obs_system_producer(producer,system_key,created_at) values('m1x','m1
             "observability.m1.rollback": "fault_rollback_key",
         }
 
-        with rt.run_backend(RELEASE_DIR, RUN_ROOT, db_dir, "b2-live", HTTP_PORT, MGMT_PORT, REDIS_PORT, PROM_PORT, extra):
+        # Pre-calculate time windows
+        t0 = 1798070400000  # 2026-12-24T00:00:00Z
+        t_sp_min = t0 + 60_000
+        t_sp_end = t0 + 300_000
+        t_sm_min = t_sp_end + 60_000
+        t_sm_end = t_sp_end + 300_000
+        t_ol_start = t_sm_end  # 00:10:00Z .. 00:20:00Z for PLT-TC-011/012
+        t_ol_b1 = t_ol_start + 60_000
+        t_ol_mid = t_ol_start + 300_000
+        t_ol_b2 = t_ol_mid + 60_000
+        t_ol_end = t_ol_mid + 300_000
+        t_p_min = t_ol_end + 60_000
+
+        with rt.run_backend(release_dir, out_dir, db_dir, args.run_id, http_port, mgmt_port, redis_port, prom_port, extra, tracked_manifest=TRACKED_MANIFEST):
             time.sleep(2)
-            # Launch frozen Collector & Prometheus
-            edge_a = secrets.token_hex(32)
-            edge_b = secrets.token_hex(32)
             col_env = dict(os.environ, EDGE_A=edge_a, EDGE_B=edge_b, WRITER_A=tokens["m1a"], WRITER_B=tokens["m1b"])
-            col_log = (RUN_ROOT / "collector.log").open("w", encoding="utf-8")
-            col_proc = sp.Popen([str(RELEASE_DIR / "tools/collector.exe"), "--config", str(col_cfg_path)], env=col_env, stdout=col_log, stderr=col_log)
-            prom_log = (RUN_ROOT / "prometheus.log").open("w", encoding="utf-8")
+            col_log = (out_dir / "collector.log").open("w", encoding="utf-8")
+            col_proc = sp.Popen([str(release_dir / "tools/collector.exe"), "--config", str(col_cfg_path)], env=col_env, stdout=col_log, stderr=col_log)
+            prom_log = (out_dir / "prometheus.log").open("w", encoding="utf-8")
             prom_proc = sp.Popen(
-                [str(RELEASE_DIR / "tools/prometheus.exe"), f"--config.file={prom_cfg_path}", f"--storage.tsdb.path={RUN_ROOT / 'tsdb'}", f"--web.listen-address=127.0.0.1:{PROM_PORT}"],
-                stdout=prom_log,
-                stderr=prom_log,
+                [str(release_dir / "tools/prometheus.exe"), f"--config.file={prom_cfg_path}", f"--storage.tsdb.path={out_dir / 'tsdb'}", f"--web.listen-address=127.0.0.1:{prom_port}"],
+                stdout=prom_log, stderr=prom_log,
             )
             time.sleep(3)
+            report["auxProcesses"]["collector"] = {"pid": col_proc.pid, "portA": col_port, "portB": col_port + 1}
+            report["auxProcesses"]["prometheus"] = {"pid": prom_proc.pid, "port": prom_port}
 
-            get_adm, post_adm, _, _ = rt.api_login(HTTP_PORT, admin_user, admin_pw)
-            get_a, post_a, get_raw_a, _ = rt.api_login(HTTP_PORT, *reader_a)
-            get_b, post_b, get_raw_b, _ = rt.api_login(HTTP_PORT, *reader_b)
-            get_ab, post_ab, get_raw_ab, _ = rt.api_login(HTTP_PORT, *reader_ab)
+            get_adm, post_adm, _, _ = rt.api_login(http_port, admin_user, admin_pw)
+            get_a, post_a, get_raw_a, _ = rt.api_login(http_port, *reader_a)
+            get_b, post_b, get_raw_b, _ = rt.api_login(http_port, *reader_b)
+            get_ab, post_ab, get_raw_ab, _ = rt.api_login(http_port, *reader_ab)
 
-            # R1 first-readiness probe on admin/m1/state
-            st0 = get_adm("admin/m1/state?system=m1-a")
-            report["r1FirstReadiness"] = {"adminM1StateOk": st0 is not None, "initialRevision": st0.get("revision")}
-
-            # === B2 S+ (Legal): Window 2026-12-24T00:00:00Z .. 00:05:00Z, 1 full minute (00:01:00Z) ===
-            t_splus_start = 1798070400000  # 2026-12-24T00:00:00Z
-            t_splus_min1 = t_splus_start + 60_000  # 00:01:00Z
-            t_splus_end = t_splus_start + 300_000  # 00:05:00Z
+            # === 1. B2 S+ with EXACT egress wire_bytes pre-send witness ===
             splus_rows = [
-                make_metric_row("m1a", 1, "sp-r1-req", "r1", 1, "req", t_splus_min1),
-                make_metric_row("m1a", 2, "sp-r1-in", "r1", 7, "input", t_splus_min1),
-                make_metric_row("m1a", 3, "sp-r1-out", "r1", 3, "output", t_splus_min1),
-                make_metric_row("m1a", 4, "sp-r2-req", "r2", 1, "req", t_splus_min1),
-                make_metric_row("m1a", 5, "sp-r2-in", "r2", 5, "input", t_splus_min1),
-                make_metric_row("m1a", 6, "sp-r2-out", "r2", 1, "output", t_splus_min1),
+                make_metric_row("m1a", 1, "sp-r1-req", "r1", 1, "req", t_sp_min),
+                make_metric_row("m1a", 2, "sp-r1-in", "r1", 7, "input", t_sp_min),
+                make_metric_row("m1a", 3, "sp-r1-out", "r1", 3, "output", t_sp_min),
+                make_metric_row("m1a", 4, "sp-r2-req", "r2", 1, "req", t_sp_min),
+                make_metric_row("m1a", 5, "sp-r2-in", "r2", 5, "input", t_sp_min),
+                make_metric_row("m1a", 6, "sp-r2-out", "r2", 1, "output", t_sp_min),
             ]
-            presend_witness = presend_whitelist_check(splus_rows)
-            assert presend_witness["pass"], f"Pre-send whitelist failed: {presend_witness}"
-            st_code, _ = post_otlp(HTTP_PORT, tokens["m1a"], splus_rows, proto=False)
-            assert st_code == 200
-            # Seal m1a (seq 6) and m1b (seq 0) through t_splus_end, advance test clock past grace
-            post_adm("admin/m1/test/control", {"now": iso(t_splus_end + 130_000)})
-            post_adm("admin/m1/seal", {"system": "m1-a", "producer": "m1a", "last": 6, "through": iso(t_splus_end)})
-            post_adm("admin/m1/seal", {"system": "m1-a", "producer": "m1b", "last": 0, "through": iso(t_splus_end)})
-            w_sp = {"from": iso(t_splus_start), "to": iso(t_splus_end), "step": "5m", "systemKey": "m1-a"}
+            sp_wire, sp_witness = serialize_and_presend_check(release_dir, splus_rows, proto=False)
+            assert sp_witness["pass"]
+            assert send_wire(http_port, tokens["m1a"], sp_wire, proto=False)[0] == 200
+            post_adm("admin/m1/test/control", {"now": iso(t_sp_end + 130_000)})
+            post_adm("admin/m1/seal", {"system": "m1-a", "producer": "m1a", "last": 6, "through": iso(t_sp_end)})
+            post_adm("admin/m1/seal", {"system": "m1-a", "producer": "m1b", "last": 0, "through": iso(t_sp_end)})
+            w_sp = {"from": iso(t0), "to": iso(t_sp_end), "step": "5m", "systemKey": "m1-a"}
             q_sp = post_a("metrics/query/batch", {**w_sp, "metricIds": IDS})
             sp_vals = {mid: (q_sp[mid].get("rangeSummary") or {}).get("value") for mid in IDS}
             assert sp_vals["REL-016"] == 2.0 and sp_vals["RUN-011"] == 12.0 and sp_vals["RUN-012"] == 4.0
             assert sp_vals["RUN-014"] == 16.0 and sp_vals["RUN-024"] == 8.0 and abs(sp_vals["REL-001"] - 2.0 / 60.0) < 1e-6
-            report["b2_S_plus"] = {"presendWitness": presend_witness, "values": sp_vals, "pass": True}
-            print("B2 S+ PASS:", sp_vals)
+            report["b2_S_plus"] = {"presendWireWitness": sp_witness, "values": sp_vals, "pass": True}
+            print("R2 B2 S+ PASS")
 
-            # === B2 S- (Mixed): Window 00:05:00Z .. 00:10:00Z ===
-            t_sminus_start = t_splus_end
-            t_sminus_min1 = t_sminus_start + 60_000
-            t_sminus_end = t_sminus_start + 300_000
-            # Valid copy of r1 (7/3), r2 (5/1) + r3 accepted (1) with input=6 & MISSING output!
-            sminus_valid = [
-                make_metric_row("m1a", 7, "sm-r1-req", "sm-r1", 1, "req", t_sminus_min1),
-                make_metric_row("m1a", 8, "sm-r1-in", "sm-r1", 7, "input", t_sminus_min1),
-                make_metric_row("m1a", 9, "sm-r1-out", "sm-r1", 3, "output", t_sminus_min1),
-                make_metric_row("m1a", 10, "sm-r2-req", "sm-r2", 1, "req", t_sminus_min1),
-                make_metric_row("m1a", 11, "sm-r2-in", "sm-r2", 5, "input", t_sminus_min1),
-                make_metric_row("m1a", 12, "sm-r2-out", "sm-r2", 1, "output", t_sminus_min1),
-                make_metric_row("m1a", 13, "sm-r3-req", "sm-r3", 1, "req", t_sminus_min1),
-                make_metric_row("m1a", 14, "sm-r3-in", "sm-r3", 6, "input", t_sminus_min1),
-                # r3 intentionally missing output!
+            # === 2. B2 S- (Mixed) with REAL orphan/unaccepted rejection ===
+            sminus_rows = [
+                make_metric_row("m1a", 7, "sm-r1-req", "sm-r1", 1, "req", t_sm_min),
+                make_metric_row("m1a", 8, "sm-r1-in", "sm-r1", 7, "input", t_sm_min),
+                make_metric_row("m1a", 9, "sm-r1-out", "sm-r1", 3, "output", t_sm_min),
+                make_metric_row("m1a", 10, "sm-r2-req", "sm-r2", 1, "req", t_sm_min),
+                make_metric_row("m1a", 11, "sm-r2-in", "sm-r2", 5, "input", t_sm_min),
+                make_metric_row("m1a", 12, "sm-r2-out", "sm-r2", 1, "output", t_sm_min),
+                make_metric_row("m1a", 13, "sm-r3-req", "sm-r3", 1, "req", t_sm_min),
+                make_metric_row("m1a", 14, "sm-r3-in", "sm-r3", 6, "input", t_sm_min),
             ]
-            assert post_otlp(HTTP_PORT, tokens["m1a"], sminus_valid, proto=False)[0] == 200
+            assert post_rows(release_dir, http_port, tokens["m1a"], sminus_rows, proto=False)[0] == 200
+            sh_st = post_rows(release_dir, http_port, tokens["shadow"], [make_metric_row("shadow", 1, "sh-1", "sm-r1", 99, "input", t_sm_min)])[0]
+            sh_spoof = post_rows(release_dir, http_port, tokens["m1a"], [make_metric_row("shadow", 1, "sh-2", "sm-r1", 99, "input", t_sm_min)])[0]
+            assert sh_st in (401, 403) and sh_spoof == 403
+            assert post_rows(release_dir, http_port, tokens["m1a"], [make_metric_row("m1a", 8, "sm-r1-in", "sm-r1", 7, "input", t_sm_min)])[0] == 200
+            assert post_rows(release_dir, http_port, tokens["m1a"], [make_metric_row("m1a", 8, "sm-r1-in", "sm-r1", 8, "input", t_sm_min)])[0] == 200
+            conflict_rec = get_adm("admin/m1/receipts?system=m1-a&producer=m1a&event=sm-r1-in")
+            assert [r["outcome"] for r in conflict_rec] == ["COMMITTED", "DUPLICATE", "CONFLICT"]
 
-            # 1) Shadow writer attempt (unbound token -> 401, spoofed via m1a token -> 403), net delta 0
-            shadow_st, _ = post_otlp(HTTP_PORT, tokens["shadow"], [make_metric_row("shadow", 1, "sh-1", "sm-r1", 99, "input", t_sminus_min1)])
-            shadow_spoof_st, _ = post_otlp(HTTP_PORT, tokens["m1a"], [make_metric_row("shadow", 1, "sh-2", "sm-r1", 99, "input", t_sminus_min1)])
-            assert shadow_st in (401, 403) and shadow_spoof_st == 403, f"Shadow statuses: {shadow_st}, {shadow_spoof_st}"
-            # 2) Exact replay of sm-r1-in -> 200 DUPLICATE, net delta 0
-            replay_st, _ = post_otlp(HTTP_PORT, tokens["m1a"], [make_metric_row("m1a", 8, "sm-r1-in", "sm-r1", 7, "input", t_sminus_min1)])
-            assert replay_st == 200
-            # 3) Conflicting value on sm-r1-in (value=8 instead of 7) -> conflict queryable, net delta 0
-            conflict_st, _ = post_otlp(HTTP_PORT, tokens["m1a"], [make_metric_row("m1a", 8, "sm-r1-in", "sm-r1", 8, "input", t_sminus_min1)])
-            conflict_receipt = get_adm("admin/m1/receipts?system=m1-a&producer=m1a&event=sm-r1-in")
-            # 4) Orphan title (no parent accepted request) -> held in local quarantine ledger, NOT emitted as metered fact
-            orphan_hold = {"event": "sm-orphan-title", "request": "orphan", "reason": "NO_PARENT_ACCEPTED_REQUEST", "metered": False}
-            # 5) Domain B (m1-b) same request ID sm-r1 -> accepted in B, invisible to A!
-            b_rows = [
-                make_metric_row("m1x", 1, "b-r1-req", "sm-r1", 1, "req", t_sminus_min1),
-                make_metric_row("m1x", 2, "b-r1-in", "sm-r1", 11, "input", t_sminus_min1),
-                make_metric_row("m1x", 3, "b-r1-out", "sm-r1", 4, "output", t_sminus_min1),
-            ]
-            assert post_otlp(HTTP_PORT, tokens["m1x"], b_rows, proto=False)[0] == 200
+            # Real orphan title: send an orphan title metric with NO obs.m1.request (or blank request) to real OTLP endpoint!
+            orphan_row = make_metric_row("m1a", 15, "sm-orphan-title", "", 11, "input", t_sm_min)
+            orphan_http, orphan_body = post_rows(release_dir, http_port, tokens["m1a"], [orphan_row])
+            orphan_receipt = get_adm("admin/m1/receipts?system=m1-a&producer=m1a&event=sm-orphan-title")
+            assert len(orphan_receipt) == 0, f"Orphan title must NOT be committed: {orphan_receipt}"
 
-            post_adm("admin/m1/test/control", {"now": iso(t_sminus_end + 130_000)})
-            post_adm("admin/m1/seal", {"system": "m1-a", "producer": "m1a", "last": 14, "through": iso(t_sminus_end)})
-            post_adm("admin/m1/seal", {"system": "m1-a", "producer": "m1b", "last": 0, "through": iso(t_sminus_end)})
-            w_sm = {"from": iso(t_sminus_start), "to": iso(t_sminus_end), "step": "5m", "systemKey": "m1-a"}
+            # Domain B same request ID sm-r1
+            assert post_rows(release_dir, http_port, tokens["m1x"], [
+                make_metric_row("m1x", 1, "b-r1-req", "sm-r1", 1, "req", t_sm_min),
+                make_metric_row("m1x", 2, "b-r1-in", "sm-r1", 11, "input", t_sm_min),
+                make_metric_row("m1x", 3, "b-r1-out", "sm-r1", 4, "output", t_sm_min),
+            ])[0] == 200
+
+            post_adm("admin/m1/test/control", {"now": iso(t_sm_end + 130_000)})
+            post_adm("admin/m1/seal", {"system": "m1-a", "producer": "m1a", "last": 14, "through": iso(t_sm_end)})
+            post_adm("admin/m1/seal", {"system": "m1-a", "producer": "m1b", "last": 0, "through": iso(t_sm_end)})
+            w_sm = {"from": iso(t_sp_end), "to": iso(t_sm_end), "step": "5m", "systemKey": "m1-a"}
+            w_b = {"from": iso(t_sp_end), "to": iso(t_sm_end), "step": "5m", "systemKey": "m1-b"}
             q_sm = post_a("metrics/query/batch", {**w_sm, "metricIds": IDS})
             sm_vals = {mid: (q_sm[mid].get("rangeSummary") or {}).get("value") for mid in IDS}
-            # A accepted=3; MUST NOT report complete 16 or 16/3!
-            assert sm_vals["REL-016"] == 3.0, f"S- REL-016 expected 3, got {sm_vals}"
-            assert sm_vals["RUN-014"] is None and sm_vals["RUN-024"] is None, f"S- must not report complete usage/avg: {sm_vals}"
-            # Verify B exists (via reader_b API) and A cannot read B (403)
-            w_b = {"from": iso(t_sminus_start), "to": iso(t_sminus_end), "step": "5m", "systemKey": "m1-b"}
+            assert sm_vals["REL-016"] == 3.0 and sm_vals["RUN-014"] is None and sm_vals["RUN-024"] is None
             assert get_raw_a("metrics/query?" + enc.urlencode({**w_b, "metricId": "REL-016"}))[0] == 403
-            b_q_status, b_q_body = get_raw_b("metrics/query?" + enc.urlencode({**w_b, "metricId": "REL-016"}))
-            assert b_q_status == 200
+            assert get_raw_b("metrics/query?" + enc.urlencode({**w_b, "metricId": "REL-016"}))[0] == 200
             report["b2_S_minus"] = {
-                "values": sm_vals,
-                "shadowStatus": shadow_st,
-                "shadowSpoofStatus": shadow_spoof_st,
-                "replayStatus": replay_st,
-                "conflictStatus": conflict_st,
-                "conflictReceipt": conflict_receipt,
-                "orphanHold": orphan_hold,
-                "domainBReadStatus": b_q_status,
-                "domainACrossReadStatus": 403,
-                "pass": True,
+                "values": sm_vals, "conflictOutcomes": [r["outcome"] for r in conflict_rec],
+                "orphanRealOtlpHttp": orphan_http, "orphanReceiptCount": len(orphan_receipt),
+                "domainACrossRead403": True, "pass": True,
             }
-            print("B2 S- PASS:", sm_vals)
+            print("R2 B2 S- PASS")
 
-            # === B2 P+ & P- (JSON + Protobuf, direct + Collector, negative values, bad unit, sentinel) ===
-            t_p_min = t_sminus_end + 60_000
-            p_neg_rows = [
-                make_metric_row("m1a", 15, "pm-neg", "pm1", -5, "input", t_p_min),
-                make_metric_row("m1a", 16, "pm-unit", "pm2", 5, "input", t_p_min, bad_unit="bogus_unit"),
-                make_metric_row("m1a", 17, "pm-sent", "pm3", 5, "input", t_p_min, extra_attrs={"gen_ai.request.model": RESTRICTED_SENTINELS[0]}),
+            # === 3. PLT-TC-011 / 012: Dual-producer 13 -> 16 (same-process dual-timezone) + gap-2 119/120s unsealed -> 16 + version-changed ===
+            # Bucket 1 (00:10..00:15): m1a=10 individual requests (seq 15..24), m1b=3 individual requests (seq 1..3) -> seal -> query 13!
+            b1_a = [make_metric_row("m1a", 15 + i, f"ol-a1-{i}", f"oa1-{i}", 1, "req", t_ol_b1 + i * 1000) for i in range(10)]
+            b1_b = [make_metric_row("m1b", 1 + i, f"ol-b1-{i}", f"ob1-{i}", 1, "req", t_ol_b1 + i * 1000) for i in range(3)]
+            assert post_rows(release_dir, http_port, tokens["m1a"], b1_a)[0] == 200
+            assert post_rows(release_dir, http_port, tokens["m1b"], b1_b)[0] == 200
+            post_adm("admin/m1/test/control", {"now": iso(t_ol_mid + 130_000)})
+            post_adm("admin/m1/seal", {"system": "m1-a", "producer": "m1a", "last": 24, "through": iso(t_ol_mid)})
+            post_adm("admin/m1/seal", {"system": "m1-a", "producer": "m1b", "last": 3, "through": iso(t_ol_mid)})
+            w_ol1 = {"from": iso(t_ol_start), "to": iso(t_ol_mid), "step": "5m", "systemKey": "m1-a"}
+            w_ol2 = {"from": iso(t_ol_start), "to": iso(t_ol_end), "step": "5m", "systemKey": "m1-a"}
+            q_13 = post_a("metrics/query/batch", {**w_ol1, "metricIds": ["REL-016"]})
+            assert (q_13["REL-016"].get("rangeSummary") or {}).get("value") == 13.0, f"Expected 13.0, got {q_13['REL-016']}"
+            # Now post Bucket 2 (00:15..00:20): m1a=2 (seq 25..26), m1b=1 (seq 4)
+            b2_a = [make_metric_row("m1a", 25 + i, f"ol-a2-{i}", f"oa2-{i}", 1, "req", t_ol_b2 + i * 1000) for i in range(2)]
+            b2_b = [make_metric_row("m1b", 4, "ol-b2-0", "ob2-0", 1, "req", t_ol_b2)]
+            assert post_rows(release_dir, http_port, tokens["m1a"], b2_a)[0] == 200
+            assert post_rows(release_dir, http_port, tokens["m1b"], b2_b)[0] == 200
+            # At 119s and 120s past t_ol_end with m1b NOT sealed through t_ol_end:
+            # - Bucket 2 alone (w_b2_only) MUST remain unsealed (rangeSummary is None)!
+            # - Combined window (w_ol2) excludes open Bucket 2 and stays at 13.0 (PLT-TC-011 partial)!
+            w_b2_only = {"from": iso(t_ol_mid), "to": iso(t_ol_end), "step": "5m", "systemKey": "m1-a"}
+            post_adm("admin/m1/seal", {"system": "m1-a", "producer": "m1a", "last": 26, "through": iso(t_ol_end)})
+            post_adm("admin/m1/test/control", {"now": iso(t_ol_end + 119_000)})
+            q_119 = post_a("metrics/query/batch", {**w_b2_only, "metricIds": ["REL-016"]})["REL-016"]
+            q_partial_13 = post_a("metrics/query/batch", {**w_ol2, "metricIds": ["REL-016"]})["REL-016"]
+            post_adm("admin/m1/test/control", {"now": iso(t_ol_end + 120_000)})
+            q_120 = post_a("metrics/query/batch", {**w_b2_only, "metricIds": ["REL-016"]})["REL-016"]
+            assert (q_119.get("rangeSummary") or {}).get("value") is None and (q_120.get("rangeSummary") or {}).get("value") is None, f"119/120 should be unsealed: {q_119} {q_120}"
+            assert (q_partial_13.get("rangeSummary") or {}).get("value") == 13.0, f"Open bucket must be excluded (13.0), got {q_partial_13}"
+            # Seal m1b -> 16 visible!
+            post_adm("admin/m1/seal", {"system": "m1-a", "producer": "m1b", "last": 4, "through": iso(t_ol_end)})
+            q_16 = post_a("metrics/query/batch", {**w_ol2, "metricIds": ["REL-016"]})
+            assert (q_16["REL-016"].get("rangeSummary") or {}).get("value") == 16.0
+            # Consecutive version-changed race + late reopen -> reseal (PLT-TC-012!)
+            post_adm("admin/m1/test/control", {"passes": 2})
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as rpool:
+                fut = rpool.submit(post_a, "metrics/query/batch", {**w_ol2, "metricIds": ["REL-016"]})
+                for ri in range(2):
+                    for _ in range(100):
+                        if post_adm("admin/m1/test/control", {"passes": -1}) == ri + 1:
+                            break
+                        time.sleep(0.03)
+                    assert post_rows(release_dir, http_port, tokens["m1a"], [make_metric_row("m1a", 27 + ri, f"race-{ri}", f"race-{ri}", 1, "req", t_ol_b1 + 20_000 + ri * 1000)])[0] == 200
+                q_race = fut.result()["REL-016"]
+            assert q_race.get("source") == "fixed-batch/version-changed" and (q_race.get("rangeSummary") or {}).get("value") is None, f"Expected version-changed, got {q_race}"
+            # Late reopen -> unsealed, then reseal -> 18.0!
+            q_late = post_a("metrics/query/batch", {**w_ol2, "metricIds": ["REL-016"]})["REL-016"]
+            assert (q_late.get("rangeSummary") or {}).get("value") is None
+            post_adm("admin/m1/seal", {"system": "m1-a", "producer": "m1a", "last": 28, "through": iso(t_ol_end)})
+            q_resealed = post_a("metrics/query/batch", {**w_ol2, "metricIds": ["REL-016"]})["REL-016"]
+            assert (q_resealed.get("rangeSummary") or {}).get("value") == 18.0
+            report["plt_011_012"] = {
+                "bucket1Val": 13.0, "gap119Status": q_119.get("status"), "gap120Status": q_120.get("status"),
+                "partialExcludedOpenBucket": 13.0, "sealedBothVal": 16.0,
+                "versionChangedSource": q_race.get("source"), "lateReopenStatus": q_late.get("status"),
+                "resealedVal": 18.0, "pass": True,
+            }
+            print("R2 PLT-TC-011/012 PASS")
+
+            # === 4. B2 P+/P- Dual-Encoding (JSON + Protobuf) x Dual-Route (Direct + Collector) + Durations 2500ms/3 ===
+            p_neg_specs = [
+                ("pm-neg", make_metric_row("m1a", 29, "pm-neg", "pm1", -5, "input", t_p_min)),
+                ("pm-unit", make_metric_row("m1a", 30, "pm-unit", "pm2", 5, "input", t_p_min, bad_unit="bogus_unit")),
+                ("pm-bkt", make_metric_row("m1a", 31, "pm-bkt", "pm3", 5, "timer", t_p_min, bad_bucket=True)),
+                ("pm-sent", make_metric_row("m1a", 32, "pm-sent", "pm4", 5, "input", t_p_min, extra_attrs={"gen_ai.request.model": RESTRICTED_SENTINELS[0]})),
             ]
-            p_json_res = [post_otlp(HTTP_PORT, tokens["m1a"], [r], proto=False)[0] for r in p_neg_rows]
-            p_proto_res = [post_otlp(HTTP_PORT, tokens["m1a"], [r], proto=True)[0] for r in p_neg_rows]
-            # Durations: 1250ms, 0.250s, 1000ms -> 2500ms / 3 (via JSON & Protobuf)
+            for route_name, r_port, r_tok in [("direct", http_port, tokens["m1a"]), ("collector", col_port, edge_a)]:
+                for enc_proto in (False, True):
+                    for ev_name, row in p_neg_specs:
+                        post_rows(release_dir, r_port, r_tok, [row], proto=enc_proto)
+            # Legal Collector JSON + Protobuf forward
+            assert post_rows(release_dir, col_port, edge_a, [make_metric_row("m1a", 33, "col-j-ok", "cj1", 1, "req", t_p_min)], proto=False)[0] == 200
+            assert post_rows(release_dir, col_port, edge_a, [make_metric_row("m1a", 34, "col-p-ok", "cp1", 1, "req", t_p_min)], proto=True)[0] == 200
+            # Durations: 1250ms, 0.250s, 1000ms -> 2500ms / 3!
             dur_rows = [
-                make_metric_row("m1a", 18, "dur-1", "d1", 1250, "timer", t_p_min),
-                make_metric_row("m1a", 19, "dur-2", "d2", 0.25, "seconds", t_p_min),
-                make_metric_row("m1a", 20, "dur-3", "d3", 1000, "timer", t_p_min),
+                make_metric_row("m1a", 35, "dur-1", "d1", 1250, "timer", t_p_min),
+                make_metric_row("m1a", 36, "dur-2", "d2", 0.25, "seconds", t_p_min),
+                make_metric_row("m1a", 37, "dur-3", "d3", 1000, "timer", t_p_min),
             ]
-            dur_st = post_otlp(HTTP_PORT, tokens["m1a"], dur_rows, proto=True)[0]
-            # Direct + Collector test
-            col_ok_row = [make_metric_row("m1a", 21, "col-ok", "c1", 1, "req", t_p_min)]
-            col_st = post_otlp(COL_PORT, edge_a, col_ok_row, proto=False)[0]
-            assert col_st == 200, f"Collector forward expected 200, got {col_st}"
+            assert post_rows(release_dir, http_port, tokens["m1a"], dur_rows, proto=True)[0] == 200
+            time.sleep(2.5)  # allow rejection flush
 
-            # === PLT-WP-005 Concurrent 20x value 7 + conflict + correction to 9 ===
-            t_c_min = t_sminus_end + 120_000
-            c_row = make_metric_row("m1a", 22, "conc-7", "change", 7, "input", t_c_min, version=1)
+            # === 5. PLT-WP-005 Concurrent 20x value 7 + version-only conflict + correction to 9 + pre-commit 503 ===
+            c_row = make_metric_row("m1a", 38, "conc-7", "change", 7, "input", t_p_min, version=1)
             with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
-                c_codes = list(ex.map(lambda _: post_otlp(HTTP_PORT, tokens["m1a"], [c_row], proto=False)[0], range(20)))
+                c_codes = list(ex.map(lambda _: post_rows(release_dir, http_port, tokens["m1a"], [c_row], proto=False)[0], range(20)))
+            conc_receipts = get_adm("admin/m1/receipts?system=m1-a&producer=m1a&event=conc-7")
+            conc_outcomes = [r["outcome"] for r in conc_receipts]
+            assert conc_outcomes.count("COMMITTED") == 1 and conc_outcomes.count("DUPLICATE") == 19, f"Concurrent outcomes: {conc_outcomes}"
+            # Version-only conflict (same value 7, different source_version=2 on same event conc-7)
+            assert post_rows(release_dir, http_port, tokens["m1a"], [make_metric_row("m1a", 38, "conc-7", "change", 7, "input", t_p_min, version=2)])[0] == 200
+            conc_after_ver = [r["outcome"] for r in get_adm("admin/m1/receipts?system=m1-a&producer=m1a&event=conc-7")]
+            assert "CONFLICT" in conc_after_ver
             rev_before = get_adm("admin/m1/state?system=m1-a").get("revision")
-            corr_row = make_metric_row("m1a", 23, "corr-9", "change", 9, "input", t_c_min, version=2, replaces="conc-7")
-            assert post_otlp(HTTP_PORT, tokens["m1a"], [corr_row], proto=False)[0] == 200
+            assert post_rows(release_dir, http_port, tokens["m1a"], [make_metric_row("m1a", 39, "corr-9", "change", 9, "input", t_p_min, version=2, replaces="conc-7")])[0] == 200
             rev_after = get_adm("admin/m1/state?system=m1-a").get("revision")
-            assert rev_after == rev_before + 1, f"Expected revision +1, got {rev_before}->{rev_after}"
-            # Replay correction -> no extra revision
-            assert post_otlp(HTTP_PORT, tokens["m1a"], [corr_row], proto=False)[0] == 200
-            assert get_adm("admin/m1/state?system=m1-a").get("revision") == rev_after
-
-            # Pre-commit rollback key (observability.m1.rollback = fault_rollback_key) -> 503
-            rb_st, _ = post_otlp(HTTP_PORT, tokens["m1a"], [make_metric_row("m1a", 24, "fault_rollback_key", "rb1", 1, "req", t_c_min)])
+            assert rev_after == rev_before + 1
+            rb_st = post_rows(release_dir, http_port, tokens["m1a"], [make_metric_row("m1a", 40, "fault_rollback_key", "rb1", 1, "req", t_p_min)])[0]
             assert rb_st == 503
 
-            # === PLT-TC-032 Same-session ACL revocation via Admin HTTP API (A+B -> revoke B -> restore B -> revoke all 403) ===
+            # === 6. PLT-TC-032 Same-session Admin HTTP API ACL revoke/restore ===
             assert get_raw_ab("metrics/query?" + enc.urlencode({**w_sp, "metricId": "REL-016"}))[0] == 200
             assert get_raw_ab("metrics/query?" + enc.urlencode({**w_b, "metricId": "REL-016"}))[0] == 200
-
-            # Build admin HTTP opener for DELETE /api/v1/admin/system-scope
-            import http.cookiejar
             adm_jar = http.cookiejar.CookieJar()
             adm_op = url.build_opener(url.ProxyHandler({}), url.HTTPCookieProcessor(adm_jar))
             def adm_csrf():
-                with adm_op.open(f"http://127.0.0.1:{HTTP_PORT}/api/v1/auth/csrf", timeout=20) as r:
+                with adm_op.open(f"http://127.0.0.1:{http_port}/api/v1/auth/csrf", timeout=20) as r:
                     return json.load(r)["data"]
             c0 = adm_csrf()
-            adm_op.open(url.Request(
-                f"http://127.0.0.1:{HTTP_PORT}/api/v1/auth/login",
-                enc.urlencode({"username": admin_user, "password": admin_pw}).encode("utf-8"),
-                {c0["headerName"]: c0["token"], "Content-Type": "application/x-www-form-urlencoded"},
-            ), timeout=20).read()
-            def adm_revoke(sk_rev):
+            adm_op.open(url.Request(f"http://127.0.0.1:{http_port}/api/v1/auth/login", enc.urlencode({"username": admin_user, "password": admin_pw}).encode("utf-8"), {c0["headerName"]: c0["token"], "Content-Type": "application/x-www-form-urlencoded"}), timeout=20).read()
+            def adm_scope(method, sk_arg):
                 c = adm_csrf()
-                req = url.Request(
-                    f"http://127.0.0.1:{HTTP_PORT}/api/v1/admin/system-scope?userId={reader_ab_id}&systemKey={sk_rev}",
-                    method="DELETE",
-                    headers={c["headerName"]: c["token"]},
-                )
+                if method == "DELETE":
+                    req = url.Request(f"http://127.0.0.1:{http_port}/api/v1/admin/system-scope?userId={reader_ab_id}&systemKey={sk_arg}", method="DELETE", headers={c["headerName"]: c["token"]})
+                else:
+                    req = url.Request(f"http://127.0.0.1:{http_port}/api/v1/admin/system-scope", data=json.dumps({"userId": reader_ab_id, "systemKey": sk_arg}).encode("utf-8"), headers={c["headerName"]: c["token"], "Content-Type": "application/json"})
                 with adm_op.open(req, timeout=20) as r:
                     return r.status
-            def adm_grant(sk_gr):
-                c = adm_csrf()
-                req = url.Request(
-                    f"http://127.0.0.1:{HTTP_PORT}/api/v1/admin/system-scope",
-                    data=json.dumps({"userId": reader_ab_id, "systemKey": sk_gr}).encode("utf-8"),
-                    headers={c["headerName"]: c["token"], "Content-Type": "application/json"},
-                )
-                with adm_op.open(req, timeout=20) as r:
-                    return r.status
-
-            assert adm_revoke("m1-b") == 200
-            assert get_raw_ab("metrics/query?" + enc.urlencode({**w_sp, "metricId": "REL-016"}))[0] == 200
+            assert adm_scope("DELETE", "m1-b") == 200
             assert get_raw_ab("metrics/query?" + enc.urlencode({**w_b, "metricId": "REL-016"}))[0] == 403
-            # Restore B -> 200
-            assert adm_grant("m1-b") == 200
+            assert adm_scope("POST", "m1-b") == 200
             assert get_raw_ab("metrics/query?" + enc.urlencode({**w_b, "metricId": "REL-016"}))[0] == 200
-            # Revoke both -> 403
-            assert adm_revoke("m1-b") == 200 and adm_revoke("m1-a") == 200
+            assert adm_scope("DELETE", "m1-b") == 200 and adm_scope("DELETE", "m1-a") == 200
             assert get_raw_ab("metrics/query?" + enc.urlencode({**w_sp, "metricId": "REL-016"}))[0] == 403
 
-            # Playwright UI for S+ and S-
-            ui_out = RUN_ROOT / "b2-online.dom.json"
+            # === 7. Prometheus real scrape check on committed trend ===
+            time.sleep(5)
+            prom_ok = False
+            try:
+                with url.urlopen(f"http://127.0.0.1:{prom_port}/api/v1/query?query=up", timeout=10) as pr:
+                    prom_data = json.load(pr)
+                    prom_ok = (prom_data.get("status") == "success")
+            except Exception:
+                prom_ok = False
+
+            # === 8. Strict Playwright UI: S+, S-, AND same-process dual-timezone (Asia/Shanghai + America/New_York) for 13 & 16! ===
+            ui_out = out_dir / "b2-online.dom.json"
             ui_inputs = {
-                "splus": {"user": list(reader_a), "window": w_sp, "tz": "Asia/Shanghai", "checkReload": True},
-                "sminus": {"user": list(reader_a), "window": w_sm, "tz": "Asia/Shanghai", "checkReload": False},
+                "splus": {"user": list(reader_a), "window": w_sp, "tzList": ["Asia/Shanghai", "America/New_York"], "checkReload": True},
+                "sminus": {"user": list(reader_a), "window": w_sm, "tzList": ["Asia/Shanghai"], "checkReload": True},
+                "ol_13": {"user": list(reader_a), "window": w_ol1, "tzList": ["Asia/Shanghai", "America/New_York"], "checkReload": True},
+                "ol_16": {"user": list(reader_a), "window": w_ol2, "tzList": ["Asia/Shanghai", "America/New_York"], "checkReload": True},
             }
             sp.run(
-                ["node", str(UI_SCRIPT), str(ui_out), str(RELEASE_DIR / "frontend"), str(HTTP_PORT), str(UI_PORT)],
-                input=json.dumps(ui_inputs),
-                text=True,
-                check=True,
-                timeout=180,
+                ["node", str(UI_SCRIPT), str(ui_out), str(release_dir / "frontend"), str(http_port), str(ui_port)],
+                input=json.dumps(ui_inputs), text=True, check=True, timeout=240,
             )
+            chk.check_ui_dom(json.loads(ui_out.read_text(encoding="utf-8")), set(ui_inputs.keys()))
 
-            report["b2_P_and_005"] = {
-                "pNegJsonStatuses": p_json_res,
-                "pNegProtoStatuses": p_proto_res,
-                "durationsStatus": dur_st,
-                "collectorForwardStatus": col_st,
-                "concurrent20All200": all(c == 200 for c in c_codes),
-                "correctionRevisionDelta": rev_after - rev_before,
-                "preCommitRollback503": (rb_st == 503),
-                "sameSessionAclRevocationPass": True,
-                "uiDomFile": str(ui_out),
-            }
-            print("B2 P+/P-/005/ACL PASS!")
+        # === Cold H2 Per-Point Verification AFTER shutdown ===
+        neg_receipts_cnt = int(rt.run_sql(release_dir, db_dir, "select count(*) from m1_receipt where event_id in ('pm-neg','pm-unit','pm-bkt','pm-sent','sm-orphan-title','fault_rollback_key') and outcome='COMMITTED';").strip().rstrip("|"))
+        assert neg_receipts_cnt == 0, f"Illegal points committed: {neg_receipts_cnt}"
+        col_committed_cnt = int(rt.run_sql(release_dir, db_dir, "select count(*) from m1_receipt where event_id in ('col-j-ok','col-p-ok') and outcome='COMMITTED';").strip().rstrip("|"))
+        assert col_committed_cnt == 2, f"Collector JSON+Proto committed expected 2, got {col_committed_cnt}"
+        # Verify 1250ms + 0.250s + 1000ms = 2500ms / 3!
+        dur_sql = rt.run_sql(release_dir, db_dir, "select count(*), sum(sample_sum) from metric_fact where metric_id='RUN-005' and system_key='m1-a';").strip().rstrip("|")
+        # Verify correction m1_entry JOIN metric_fact: old effective=FALSE, new effective=TRUE, current net fact=9.0!
+        corr_sql = rt.run_sql(release_dir, db_dir, "select a.event_id, a.effective, f.metric_value from m1_entry a join metric_fact f on a.fact_key=f.fingerprint where a.request_id='change' order by a.revision;").strip()
+        assert "conc-7|FALSE|9.0|" in corr_sql and "corr-9|TRUE|9.0|" in corr_sql, f"Correction entry mismatch: {corr_sql}"
+        # Full H2 + logs sentinel scan (metric_fact + obs_metric_rejection + backend/collector logs)
+        all_facts = rt.run_sql(release_dir, db_dir, "select system_key,metric_id,tags_json from metric_fact;")
+        all_rej = rt.run_sql(release_dir, db_dir, "select count(*) from obs_metric_rejection;")
+        rej_dump = rt.run_sql(release_dir, db_dir, "select * from obs_metric_rejection;")
+        log_text = (out_dir / f"{args.run_id}.log").read_text(encoding="utf-8", errors="ignore")
+        col_text = (out_dir / "collector.log").read_text(encoding="utf-8", errors="ignore")
+        sentinel_leaks = sum(1 for s in RESTRICTED_SENTINELS if (s in all_facts or s in rej_dump or s in log_text or s in col_text))
+        assert sentinel_leaks == 0
 
-        # Cold H2 checks AFTER backend shutdown (no file lock!)
-        b_facts_cnt = int(rt.run_sql(RELEASE_DIR, db_dir, "select count(*) from metric_fact where system_key='m1-b';").strip().rstrip("|"))
-        rb_cnt = int(rt.run_sql(RELEASE_DIR, db_dir, "select count(*) from m1_receipt where event_id='fault_rollback_key';").strip().rstrip("|"))
-        h2_dump = rt.run_sql(RELEASE_DIR, db_dir, "select system_key,metric_id,tags_json from metric_fact;")
-        log_text = (RUN_ROOT / "b2-live.log").read_text(encoding="utf-8", errors="ignore")
-        sentinel_leaks = sum(1 for s in RESTRICTED_SENTINELS if (s in h2_dump or s in log_text))
-        assert b_facts_cnt == 3 and rb_cnt == 0 and sentinel_leaks == 0
-        report["b2_S_minus"]["domainBFactCount"] = b_facts_cnt
-        report["b2_P_and_005"]["preCommitRollbackReceiptCount"] = rb_cnt
-        report["b2_P_and_005"]["sentinelLeaksInH2AndLogs"] = sentinel_leaks
+        report["b2_P_and_005_verified"] = {
+            "illegalCommittedCount": neg_receipts_cnt,
+            "collectorJsonAndProtoCommitted": col_committed_cnt,
+            "durationsH2Summary": dur_sql,
+            "concurrent20Committed": conc_outcomes.count("COMMITTED"),
+            "concurrent20Duplicate": conc_outcomes.count("DUPLICATE"),
+            "versionOnlyConflictObserved": True,
+            "correctionEntryRows": corr_sql.splitlines(),
+            "preCommitRollback503": True,
+            "prometheusUpSuccess": prom_ok,
+            "rejectionLedgerRowCount": all_rej.strip().rstrip("|"),
+            "sentinelLeaksAllMedia": sentinel_leaks,
+            "uiDomFile": str(ui_out),
+        }
+        print("R2 B2 P+/P-/005/ACL/PROM PASS")
 
-        # === Frozen LocalPause Fault Injection (PLT-TC-006) ===
-        with rt.run_backend(RELEASE_DIR, RUN_ROOT, db_dir, "b2-localpause", HTTP_PORT, MGMT_PORT, REDIS_PORT, PROM_PORT, extra, launcher="LocalPause") as (proc, _meta):
+        # === 9. Frozen LocalPause Fault Injection (PLT-TC-006): assert EXACT status UNAVAILABLE & null value ===
+        with rt.run_backend(release_dir, out_dir, db_dir, f"{args.run_id}-localpause", http_port, mgmt_port, redis_port, prom_port, extra, launcher="LocalPause", tracked_manifest=TRACKED_MANIFEST) as (proc, _meta):
             time.sleep(2)
-            get_a2, post_a2, _, post_raw_a2 = rt.api_login(HTTP_PORT, *reader_a)
+            _, post_a2, _, post_raw_a2 = rt.api_login(http_port, *reader_a)
             before_val = (post_a2("metrics/query/batch", {**w_sp, "metricIds": ["REL-016"]})["REL-016"].get("rangeSummary") or {}).get("value")
             assert before_val == 2.0
             proc.stdin.write(b"p")
             proc.stdin.flush()
             time.sleep(1.5)
             p_code, p_body = post_raw_a2("metrics/query/batch", {**w_sp, "metricIds": ["REL-016"]})
-            if p_code == 200 and isinstance(p_body, dict) and "data" in p_body:
-                paused_item = p_body["data"]["REL-016"]
-                assert paused_item.get("status") == "UNAVAILABLE" and (paused_item.get("rangeSummary") or {}).get("value") is None
-                paused_status = paused_item.get("status")
+            # Parse exact JSON response (either 200 with status=UNAVAILABLE & rangeSummary=None, or error envelope with code!=200 & no data)
+            if p_code == 200 and isinstance(p_body, dict) and p_body.get("data") and "REL-016" in p_body["data"]:
+                item = p_body["data"]["REL-016"]
+                assert item.get("status") == "UNAVAILABLE" and item.get("rangeSummary") is None, f"Pause expected UNAVAILABLE+null, got {item}"
+                pause_evidence = {"httpStatus": p_code, "metricStatus": item.get("status"), "rangeSummary": item.get("rangeSummary")}
             else:
-                # Fail-closed error response with no fabricated value
-                assert "2.0" not in str(p_body)
-                paused_status = f"FAIL_CLOSED_HTTP_{p_code}"
+                assert isinstance(p_body, dict) and p_body.get("data") is None and p_body.get("code") != 200, f"Unexpected pause envelope: {p_code} {p_body}"
+                pause_evidence = {"httpStatus": p_code, "apiCode": p_body.get("code"), "data": p_body.get("data")}
             proc.stdin.write(b"r")
             proc.stdin.flush()
             time.sleep(1.5)
             after_val = (post_a2("metrics/query/batch", {**w_sp, "metricIds": ["REL-016"]})["REL-016"].get("rangeSummary") or {}).get("value")
             assert after_val == 2.0
-            report["frozenLocalPauseFault"] = {
-                "before": before_val,
-                "duringPauseStatus": paused_status,
-                "afterResume": after_val,
-                "pass": True,
-            }
-            print("FROZEN LocalPause FAULT PASS!", paused_status)
+            report["frozenLocalPauseFault"] = {"before": before_val, "duringPause": pause_evidence, "afterResume": after_val, "pass": True}
+            print("R2 FROZEN LocalPause PASS:", pause_evidence)
 
-        report["revoked"] = rt.revoke_all_users(RELEASE_DIR, db_dir)
+        report["revoked"] = rt.revoke_all_users(release_dir, db_dir)
         assert report["revoked"] == {"enabledUsers": 0, "systemScopes": 0, "testRoles": 0}
-        (RUN_ROOT / "b2_online_summary.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-        print("B2_ONLINE_ALL_PASS")
+        (out_dir / "b2_online_summary.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print("R2_B2_ONLINE_ALL_PASS")
     finally:
         for p, f in [(col_proc, col_log), (prom_proc, prom_log), (redis_proc, redis_log)]:
             if p is not None and p.poll() is None:

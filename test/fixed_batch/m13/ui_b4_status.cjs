@@ -50,6 +50,7 @@ const server = http.createServer((req, res) => {
 });
 
 async function run() {
+  if (fs.existsSync(outJson)) throw new Error(`Refusing to overwrite ${outJson}`);
   fs.mkdirSync(exportDir, { recursive: true });
   await new Promise((r) => server.listen(uiPort, '127.0.0.1', r));
   const browser = await chromium.launch({ headless: true });
@@ -85,7 +86,6 @@ async function run() {
         const techEl = page.getByTestId('tvd-technical-status');
         await techEl.waitFor({ timeout: 12000 });
         const headerTech = await techEl.innerText();
-        const headerBizEl = page.locator('.tvd-hmeta .tvd-chip, [data-testid="tvd-business-status"]');
         const allChips = await page.locator('.tvd-chip').allInnerTexts();
         const detailTitle = await page.getByTestId('tvd-dtitle').innerText();
         const detailMeta = await page.getByTestId('tvd-dmeta').innerText();
@@ -98,8 +98,6 @@ async function run() {
           selectedRootTitle: detailTitle,
           selectedRootMeta: detailMeta,
         };
-
-        // For #12 (has child tool span with ERROR), explicitly click child span in waterfall/tree and record inspector!
         if (item.hasChildTool) {
           const childRow = page.locator('.tvd-wrow, .tvd-row, [data-testid*="span"]').filter({ hasText: 'tool' }).first();
           if (await childRow.count()) {
@@ -110,11 +108,11 @@ async function run() {
           }
         }
         out.traces.push(rec);
-        console.log(`B4_UI ${locale} #${item.idx} tech="${headerTech}" rootMeta="${detailMeta.replace(/\s+/g, ' ')}"`);
+        console.log(`R2_B4_UI ${locale} #${item.idx} tech="${headerTech}" rootMeta="${detailMeta.replace(/\s+/g, ' ')}"`);
       }
     }
 
-    // Export SVG/PNG/JPEG on #1 (UNSET), #5 (WAITING_USER -> COMPLETED), #11 (tech OK + biz FAILED), #12 (tech ERROR + root OK)
+    // Export SVG + PNG + JPEG on #1, #5, #11, #12 (save sanitized SVG file + node texts!)
     await page.addInitScript(() => localStorage.setItem('obs.locale', 'zh-CN'));
     for (const idx of [1, 5, 11, 12]) {
       const item = cfg.traces.find((t) => t.idx === idx);
@@ -136,11 +134,20 @@ async function run() {
           const xml = await page.evaluate(() => window.lastExport || '');
           const savePath = path.join(exportDir, `b4-trace-${idx}.${fmt}`);
           fs.writeFileSync(savePath, buf);
+          const svgPath = path.join(exportDir, `b4-trace-${idx}.svg`);
+          if (fmt === 'png' && xml) {
+            fs.writeFileSync(svgPath, xml, 'utf8');
+          }
+          // Extract <text> elements from SVG for object attribution
+          const svgTexts = [...xml.matchAll(/<text[^>]*>([^<]+)<\/text>/g)].map((m) => m[1].trim()).filter(Boolean);
           exp[fmt] = {
             file: savePath,
             size: buf.length,
             sha256: sha(buf),
+            svgFile: svgPath,
+            svgSha256: sha(Buffer.from(xml, 'utf8')),
             svgLength: xml.length,
+            svgTextLabels: svgTexts,
             svgStatusTokens: xml.match(/UNSET|ERROR|未知|未确认|正常|成功|WAITING_USER|等待|已完成|CANCELLED|已取消|失败|OK/g) || [],
           };
         }
@@ -151,7 +158,7 @@ async function run() {
   } catch (e) {
     out.errors++;
     out.errorMessage = e.message;
-    console.error('B4_UI_ERR', e.message);
+    console.error('R2_B4_UI_ERR', e.message);
   } finally {
     out.servedCount = Object.keys(served).length;
     out.served = served;

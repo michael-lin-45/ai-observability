@@ -1,6 +1,11 @@
-"""M1.3 B4 Full Live Verification: Three-state attribution (#5/#11/#12 root vs child span),
-actual backend statistics consumers, loopback SSE chunk truncation, cross-domain isolation,
-and zh-CN/en-US list/detail/inspector + SVG/PNG/JPEG exports."""
+"""M1.3-R2 B4 Full Live Verification:
+- Parameterized (--release-dir, --out-dir, --port-base), refuses overwrite.
+- Reads REAL TraceDetailVO fields: spanTree AND collectedSpans (fails loudly if empty!).
+- Records full businessEvents sequence + failure-then-recovery BOTH orders (#13 & #14, PLT-TC-027 retryRecovered=true)!
+- Verifies real backend consumers + explicitly documents contract boundary (no trace-derived business success rate endpoint).
+- Saves sanitized SVG + PNG + JPEG exports with SVG text node attribution.
+"""
+import argparse
 import datetime as dt
 import gzip
 import hashlib
@@ -19,17 +24,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import m13_runtime as rt
+import test_m13_checkers_negative as chk
 
-RELEASE_DIR = Path("D:/GitHub/ai-observability/tmp/test/releases/m13-20261224-r1")
-RUN_ROOT = Path("D:/m13obs/runs/run-b4-status")
+TRACKED_MANIFEST = Path("D:/GitHub/ai-observability/docs/tests/observability/evidence/m13-20261224-r1/m13-artifact-freeze.json")
 UI_SCRIPT = Path(__file__).resolve().parent / "ui_b4_status.cjs"
-
-HTTP_PORT = 20340
-MGMT_PORT = 20341
-REDIS_PORT = 20342
-UI_PORT = 20343
-PROM_PORT = 20344
-SSE_PORT = 20345
 
 
 def tid(s: str, i: int) -> str:
@@ -40,26 +38,36 @@ def attr(k: str, v: str) -> dict:
     return {"key": k, "value": {"stringValue": v}}
 
 
-def run_loopback_sse_truncation():
-    """Start a loopback HTTP server that returns HTTP 200 + 9 bytes then abruptly closes socket (no completion frame)."""
+def flatten_span_tree(nodes: list[dict]) -> list[dict]:
+    out = []
+    for n in nodes or []:
+        out.append({
+            "spanId": n.get("spanId"),
+            "parentSpanId": n.get("parentSpanId"),
+            "name": n.get("operationName") or n.get("name"),
+            "statusCode": n.get("statusCode"),
+        })
+        out.extend(flatten_span_tree(n.get("children") or []))
+    return out
+
+
+def run_loopback_sse_truncation(sse_port: int):
     class TruncHandler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
-            self.wfile.write(b"data: abc")  # exactly 9 bytes, truncated before \n\n
+            self.wfile.write(b"data: abc")
             self.wfile.flush()
             self.close_connection = True
 
         def log_message(self, format, *args):
             pass
 
-    srv = socketserver.TCPServer(("127.0.0.1", SSE_PORT), TruncHandler)
+    srv = socketserver.TCPServer(("127.0.0.1", sse_port), TruncHandler)
     t = threading.Thread(target=srv.handle_request, daemon=True)
     t.start()
-    raw = b""
-    status = None
-    with url.urlopen(f"http://127.0.0.1:{SSE_PORT}/sse", timeout=5) as r:
+    with url.urlopen(f"http://127.0.0.1:{sse_port}/sse", timeout=5) as r:
         status = r.status
         raw = r.read()
     t.join(timeout=5)
@@ -69,13 +77,30 @@ def run_loopback_sse_truncation():
 
 
 def main():
-    RUN_ROOT.mkdir(parents=True, exist_ok=True)
-    db_dir = RUN_ROOT / "db-b4"
-    with rt.run_backend(RELEASE_DIR, RUN_ROOT, db_dir, "b4-init", HTTP_PORT, MGMT_PORT, REDIS_PORT, PROM_PORT):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--release-dir", default="D:/GitHub/ai-observability/tmp/test/releases/m13-20261224-r1")
+    ap.add_argument("--out-dir", required=True)
+    ap.add_argument("--run-id", default="r2-b4-status")
+    ap.add_argument("--port-base", type=int, default=20440)
+    args = ap.parse_args()
+
+    release_dir = Path(args.release_dir)
+    out_dir = Path(args.out_dir)
+    if out_dir.exists():
+        raise FileExistsError(f"Refusing to overwrite existing output directory: {out_dir}")
+    out_dir.mkdir(parents=True, exist_ok=False)
+
+    http_port, mgmt_port, redis_port, ui_port, prom_port, sse_port, trend_port = (
+        args.port_base, args.port_base + 1, args.port_base + 2, args.port_base + 3,
+        args.port_base + 4, args.port_base + 5, args.port_base + 6
+    )
+
+    db_dir = out_dir / "db-b4"
+    with rt.run_backend(release_dir, out_dir, db_dir, f"{args.run_id}-init", http_port, mgmt_port, redis_port, prom_port, tracked_manifest=TRACKED_MANIFEST):
         time.sleep(2)
 
     rt.run_sql(
-        RELEASE_DIR,
+        release_dir,
         db_dir,
         """insert into obs_system(system_key,display_name,status,mapping_profile,resource_service_names,created_at,updated_at) values('m1-a','A','ACTIVE','legacy-default-v1','["m1a"]',now(),now());
 insert into obs_system(system_key,display_name,status,mapping_profile,resource_service_names,created_at,updated_at) values('m1-b','B','ACTIVE','legacy-default-v1','["m1b"]',now(),now());
@@ -83,21 +108,23 @@ insert into obs_system_producer(producer,system_key,created_at) values('m1a','m1
 insert into obs_system_producer(producer,system_key,created_at) values('m1b','m1-b',now());
 insert into obs_system_producer(producer,system_key,created_at) values('shadow','m1-a',now());""",
     )
-    creds = {s: rt.create_user(RELEASE_DIR, db_dir, [f"m1-{s}"], "VIEWER", f"m13b4{s}") for s in "ab"}
+    creds = {s: rt.create_user(release_dir, db_dir, [f"m1-{s}"], "VIEWER", f"r2b4{s}") for s in "ab"}
     tokens = {s: secrets.token_hex(32) for s in "ab"}
     bindings = ",".join(hashlib.sha256(tokens[s].encode()).hexdigest() + f":m1-{s}:m1{s}" for s in "ab")
 
     extra = {
         "SPRING_PROFILES_ACTIVE": "m1-committed",
-        "OBS_TREND_PORT": "20346",
+        "OBS_TREND_PORT": str(trend_port),
         "OBS_TREND_CREDENTIAL": secrets.token_hex(32),
         "OBS_INGEST_TOKEN": secrets.token_hex(32),
         "OBS_INGEST_WRITERS": bindings,
         "OBS_INGEST_SYSTEMS": "m1-a,m1-b",
-        "OBS_CORS_ALLOWED_ORIGINS": f"http://127.0.0.1:{UI_PORT}",
+        "OBS_CORS_ALLOWED_ORIGINS": f"http://127.0.0.1:{ui_port}",
     }
 
-    def emit_trace(s, i, wf="", code=0, http_code="", writer=None, child_tool_err=False):
+    sent_events = {}
+
+    def emit_trace(s, i, wf="", code=0, http_code="", writer=None, child_mode=None):
         ns = time.time_ns() - 10**9
         attrs = [attr("session_id", f"session-{i}")]
         if wf:
@@ -110,27 +137,34 @@ insert into obs_system_producer(producer,system_key,created_at) values('shadow',
             "name": "ChatService.chat",
             "kind": 2,
             "startTimeUnixNano": str(ns),
-            "endTimeUnixNano": str(ns + 10**8),
+            "endTimeUnixNano": str(ns + 2 * 10**8),
             "status": {"code": code},
             "attributes": attrs,
         }
         spans = [root_span]
-        if child_tool_err:
+        if child_mode == "tool_err":
             spans.insert(0, {
-                "traceId": tid(s, i),
-                "spanId": "f" * 16,
-                "parentSpanId": root_span["spanId"],
-                "name": "tool.lookup",
-                "kind": 3,
-                "startTimeUnixNano": str(ns + 10**7),
-                "endTimeUnixNano": str(ns + 5 * 10**7),
-                "status": {"code": 2},
-                "attributes": [attr("gen_ai.tool.name", "lookup"), attr("session_id", f"session-{i}")],
+                "traceId": tid(s, i), "spanId": "f" * 16, "parentSpanId": root_span["spanId"],
+                "name": "tool.lookup", "kind": 3, "startTimeUnixNano": str(ns + 10**7), "endTimeUnixNano": str(ns + 5 * 10**7),
+                "status": {"code": 2}, "attributes": [attr("gen_ai.tool.name", "lookup"), attr("session_id", f"session-{i}")],
             })
+        elif child_mode in ("recover_err_then_ok", "recover_ok_after_err_reversed_order"):
+            # Two attempts of same tool: attempt 1 ERROR (t+10ms), attempt 2 OK (t+60ms), sent in either array order!
+            sp_err = {
+                "traceId": tid(s, i), "spanId": ("%016x" % (1000 + i)), "parentSpanId": root_span["spanId"],
+                "name": "tool.retry", "kind": 3, "startTimeUnixNano": str(ns + 10**7), "endTimeUnixNano": str(ns + 4 * 10**7),
+                "status": {"code": 2}, "attributes": [attr("gen_ai.tool.name", "retry"), attr("retry.attempt", "1"), attr("session_id", f"session-{i}")],
+            }
+            sp_ok = {
+                "traceId": tid(s, i), "spanId": ("%016x" % (2000 + i)), "parentSpanId": root_span["spanId"],
+                "name": "tool.retry", "kind": 3, "startTimeUnixNano": str(ns + 6 * 10**7), "endTimeUnixNano": str(ns + 9 * 10**7),
+                "status": {"code": 1}, "attributes": [attr("gen_ai.tool.name", "retry"), attr("retry.attempt", "2"), attr("session_id", f"session-{i}")],
+            }
+            spans.extend([sp_err, sp_ok] if child_mode == "recover_err_then_ok" else [sp_ok, sp_err])
         body = json.dumps({
             "resourceSpans": [{
                 "resource": {"attributes": [attr("service.name", f"m1{s}"), attr("producer.id", writer or f"m1{s}")]},
-                "scopeSpans": [{"scope": {"name": "m13"}, "spans": spans}],
+                "scopeSpans": [{"scope": {"name": "m13r2"}, "spans": spans}],
             }]
         }).encode("utf-8")
         headers = {"Authorization": "Bearer " + tokens[s], "Content-Type": "application/json"}
@@ -138,153 +172,141 @@ insert into obs_system_producer(producer,system_key,created_at) values('shadow',
             body = gzip.compress(body)
             headers["Content-Encoding"] = "gzip"
         try:
-            with url.urlopen(url.Request(f"http://127.0.0.1:{HTTP_PORT}/v1/traces", body, headers), timeout=15) as r:
+            with url.urlopen(url.Request(f"http://127.0.0.1:{http_port}/v1/traces", body, headers), timeout=15) as r:
                 return r.status
         except urllib.error.HTTPError as e:
             return e.code
 
     def emit_event(s, i, kind, status, seq=1, actor=None, writer=None):
+        eid = f"{s}-{i}-{seq}"
         e = {
-            "schema_version": "1.0",
-            "event_id": f"{s}-{i}-{seq}",
-            "event_type": kind,
+            "schema_version": "1.0", "event_id": eid, "event_type": kind,
             "occurred_at": dt.datetime.now(dt.timezone.utc).isoformat(),
-            "producer": writer or f"m1{s}",
-            "session_id": f"session-{i}",
-            "turn_id": "turn",
-            "sequence": seq,
-            "trace_id": tid(s, i),
-            "status": status,
-            "graph_run_id": f"graph{i}",
-            "safe_projection": {},
+            "producer": writer or f"m1{s}", "session_id": f"session-{i}",
+            "turn_id": "turn", "sequence": seq, "trace_id": tid(s, i),
+            "status": status, "graph_run_id": f"graph{i}", "safe_projection": {},
         }
         headers = {"Authorization": "Bearer " + tokens[actor or s], "Content-Type": "application/json"}
         try:
-            with url.urlopen(url.Request(f"http://127.0.0.1:{HTTP_PORT}/api/v1/sessions/events", json.dumps(e).encode("utf-8"), headers), timeout=15) as r:
-                return r.status
+            with url.urlopen(url.Request(f"http://127.0.0.1:{http_port}/api/v1/sessions/events", json.dumps(e).encode("utf-8"), headers), timeout=15) as r:
+                code = r.status
         except urllib.error.HTTPError as ex:
-            return ex.code
+            code = ex.code
+        if s == "a" and actor is None and writer is None:
+            sent_events.setdefault(i, []).append({"eventId": eid, "sequence": seq, "eventType": kind, "status": status, "httpStatus": code})
+        return code
 
-    sse_evidence = run_loopback_sse_truncation()
-    report = {"runId": "run-b4-status", "releaseId": "m13-20261224-r1", "sseLoopbackTruncation": sse_evidence}
+    sse_evidence = run_loopback_sse_truncation(sse_port)
+    report = {
+        "runId": args.run_id,
+        "releaseId": "m13-20261224-r1",
+        "pinnedDeps": rt.pinned_deps_record(),
+        "sseLoopbackTruncation": sse_evidence,
+    }
 
-    with rt.run_backend(RELEASE_DIR, RUN_ROOT, db_dir, "b4-live", HTTP_PORT, MGMT_PORT, REDIS_PORT, PROM_PORT, extra):
+    with rt.run_backend(release_dir, out_dir, db_dir, args.run_id, http_port, mgmt_port, redis_port, prom_port, extra, tracked_manifest=TRACKED_MANIFEST):
         time.sleep(2)
-        # Domain B 4 UNSET traces + Domain A 4 UNSET traces (#1-#4)
         for s in "ba":
             assert [emit_trace(s, i) for i in range(1, 5)] == [200, 200, 200, 200]
-        # Spoof / unregistered / shadow must be 403
         assert emit_trace("a", 71, writer="writer-b") == 403
         assert emit_trace("a", 72, writer="unregistered") == 403
         assert emit_trace("a", 73, writer="shadow") == 403
 
-        # Domain A #5 WAITING_USER (initial stage for PLT-TC-026!)
         assert emit_trace("a", 5, wf="WAITING_USER") == 200
         assert emit_event("a", 5, "GRAPH_RUN_WAITING_USER", "WAITING_USER", 1) == 202
         time.sleep(1.5)
 
-        get_a, post_a, get_raw_a, _ = rt.api_login(HTTP_PORT, *creds["a"])
-        get_b, _, _, _ = rt.api_login(HTTP_PORT, *creds["b"])
-
-        # Cross-domain isolation checks
+        get_a, _, get_raw_a, _ = rt.api_login(http_port, *creds["a"])
         assert get_raw_a("traces?systemKey=m1-b")[0] == 403
         assert get_raw_a(f"traces/{tid('b', 1)}")[0] == 404
         assert get_raw_a(f"traces/{tid('c', 1)}")[0] == 404
 
-        # Stage 1 (PLT-TC-026 initial): 4 UNSET + 1 WAITING_USER -> OK count MUST be 0!
-        ok_stage1 = get_a("traces?systemKey=m1-a&statusCode=OK&size=50")
-        unset_stage1 = get_a("traces?systemKey=m1-a&statusCode=UNSET&size=50")
-        wait_stage1 = get_a("traces?systemKey=m1-a&statusCode=WAITING_USER&size=50")
-        sess_completed_stage1 = get_a("sessions?systemKey=m1-a&status=COMPLETED&size=50")
-        assert ok_stage1["totalElements"] == 0, f"Stage1 OK expected 0, got {ok_stage1['totalElements']}"
-        assert unset_stage1["totalElements"] == 4
-        assert wait_stage1["totalElements"] == 1
-        assert sess_completed_stage1["totalElements"] == 0
+        # Stage 1 (PLT-TC-026 initial): 4 UNSET + 1 WAITING_USER -> OK=0, COMPLETED=0
+        ok1 = get_a("traces?systemKey=m1-a&statusCode=OK&size=50")
+        un1 = get_a("traces?systemKey=m1-a&statusCode=UNSET&size=50")
+        wa1 = get_a("traces?systemKey=m1-a&statusCode=WAITING_USER&size=50")
+        sc1 = get_a("sessions?systemKey=m1-a&status=COMPLETED&size=50")
+        assert ok1["totalElements"] == 0 and un1["totalElements"] == 4 and wa1["totalElements"] == 1 and sc1["totalElements"] == 0
         report["stage1_initial"] = {
-            "traceOkCount": ok_stage1["totalElements"],
-            "traceUnsetCount": unset_stage1["totalElements"],
-            "traceWaitingCount": wait_stage1["totalElements"],
-            "sessionCompletedCount": sess_completed_stage1["totalElements"],
+            "expectedSuccessNumerator": [],
+            "excludedMembers": {"UNSET": ["01", "02", "03", "04"], "WAITING_USER": ["05"]},
+            "traceOkCount": ok1["totalElements"],
+            "sessionCompletedCount": sc1["totalElements"],
         }
 
-        # Stage 2 (PLT-TC-026 resume + late frame): resume #5 to COMPLETED (seq 3), then late WAITING_USER (seq 2)
+        # Stage 2 (PLT-TC-026 resume + late frame)
         assert emit_event("a", 5, "TURN_COMPLETED", "COMPLETED", 3) == 202
         assert emit_event("a", 5, "GRAPH_RUN_WAITING_USER", "WAITING_USER", 2) == 202
         time.sleep(1.5)
         d5 = get_a(f"traces/{tid('a', 5)}")
-        assert d5["statusCode"] == "WAITING_USER", f"#5 tech status mutated: {d5['statusCode']}"
-        assert d5["businessStatus"] == "COMPLETED", f"#5 businessStatus expected COMPLETED, got {d5['businessStatus']}"
-        report["stage2_resume_5"] = {
-            "traceId": tid("a", 5),
-            "techStatus": d5["statusCode"],
-            "businessStatus": d5["businessStatus"],
-            "businessStatusSource": d5["businessStatusSource"],
-        }
+        assert d5["statusCode"] == "WAITING_USER" and d5["businessStatus"] == "COMPLETED"
+        report["stage2_resume_5"] = {"traceId": tid("a", 5), "techStatus": d5["statusCode"], "businessStatus": d5["businessStatus"]}
 
-        # Stage 3 (PLT-TC-027 / 028): #6 CANCELLED, #7 SSE truncated (UNSET), #8 OK positive control, #9 ERROR, #10 HTTP 503 ERROR, #11 tech OK + biz FAILED, #12 root OK + child tool ERROR
+        # Stage 3: #6-#12 + #13/#14 failure-then-recovery BOTH orders!
         specs = [
-            (6, "CANCELLED", 0, "", False),
-            (7, "disconnected", 0, "", False),  # maps to loopback SSE truncation -> UNSET/UNKNOWN
-            (8, "", 1, "200", False),           # explicit OK + HTTP 200 positive control
-            (9, "", 2, "", False),              # explicit ERROR
-            (10, "", 0, "503", False),          # HTTP 503 -> ERROR
-            (11, "FAILED", 0, "200", False),    # HTTP 200 tech OK + biz FAILED
-            (12, "", 1, "", True),              # root OK + unrecovered child tool ERROR -> trace ERROR
+            (6, "CANCELLED", 0, "", None),
+            (7, "disconnected", 0, "", None),
+            (8, "", 1, "200", None),
+            (9, "", 2, "", None),
+            (10, "", 0, "503", None),
+            (11, "FAILED", 0, "200", None),
+            (12, "", 1, "", "tool_err"),
+            (13, "", 1, "200", "recover_err_then_ok"),
+            (14, "", 1, "200", "recover_ok_after_err_reversed_order"),
         ]
-        for idx_t, wf, code, hc, child in specs:
-            assert emit_trace("a", idx_t, wf=wf, code=code, http_code=hc, child_tool_err=child) == 200
+        for idx_t, wf, code, hc, cm in specs:
+            assert emit_trace("a", idx_t, wf=wf, code=code, http_code=hc, child_mode=cm) == 200
 
         assert emit_event("a", 11, "TURN_FAILED", "FAILED", 1) == 202
         assert emit_event("a", 6, "SESSION_CANCELLED", "CANCELLED", 1) == 202
-        assert emit_event("a", 6, "TURN_COMPLETED", "COMPLETED", 2) == 202  # cancelled must not revert to completed
+        assert emit_event("a", 6, "TURN_COMPLETED", "COMPLETED", 2) == 202
         assert emit_event("a", 8, "TURN_COMPLETED", "COMPLETED", 3) == 202
         assert emit_event("a", 8, "GRAPH_RUN_WAITING_USER", "WAITING_USER", 1) == 202
         assert emit_event("a", 1, "TURN_STARTED", "ACTIVE", 1) == 202
         assert emit_event("b", 1, "TURN_COMPLETED", "COMPLETED", 1) == 202
         time.sleep(2.0)
 
-        # Build complete root/span/event attribution table for #1..#12
+        # Build REAL attribution table reading spanTree AND collectedSpans from TraceDetailVO!
         attribution = []
-        for i in range(1, 13):
+        for i in range(1, 15):
             det = get_a(f"traces/{tid('a', i)}")
-            spans_info = [{"spanId": sp_item.get("spanId"), "name": sp_item.get("operationName"), "statusCode": sp_item.get("statusCode")} for sp_item in det.get("spans", [])]
+            tree_flat = flatten_span_tree(det.get("spanTree") or [])
+            collected = [
+                {"spanId": sp_item.get("spanId"), "parentSpanId": sp_item.get("parentSpanId"), "name": sp_item.get("operationName") or sp_item.get("name"), "statusCode": sp_item.get("statusCode")}
+                for sp_item in (det.get("collectedSpans") or [])
+            ]
+            assert len(tree_flat) >= 1 and len(collected) >= 1, f"Empty spanTree/collectedSpans on trace #{i}!"
             attribution.append({
                 "idx": i,
                 "traceId": tid("a", i),
                 "traceTechStatus": det.get("statusCode"),
+                "retryRecovered": det.get("retryRecovered"),
                 "businessStatus": det.get("businessStatus"),
                 "businessStatusSource": det.get("businessStatusSource"),
-                "spans": spans_info,
+                "spanTree": tree_flat,
+                "collectedSpans": collected,
+                "businessEvents": sent_events.get(i, []),
             })
+        chk.check_b4_attribution(attribution)
+        # Verify #12 has 2 spans (root OK + child tool ERROR) and #13/#14 recovered OK!
+        assert len(attribution[11]["collectedSpans"]) == 2
+        assert attribution[12]["traceTechStatus"] == "OK" and attribution[13]["traceTechStatus"] == "OK"
         report["attributionTable"] = attribution
 
-        # Real backend statistics consumers!
+        # Real backend consumers
         by_status = {}
         for st in ["OK", "ERROR", "UNSET", "WAITING_USER", "CANCELLED"]:
             res = get_a(f"traces?systemKey=m1-a&statusCode={st}&size=50")
-            by_status[st] = {
-                "count": res["totalElements"],
-                "traceIds": sorted([r["traceId"][-2:] for r in res["content"]]),
-            }
-        # Verify exact membership:
-        # OK = #8 (08), #11 (0b); ERROR = #9 (09), #10 (0a), #12 (0c);
-        # UNSET = #1..#4 (01..04), #7 (07); WAITING_USER = #5 (05); CANCELLED = #6 (06)
-        assert by_status["OK"]["traceIds"] == ["08", "0b"], f"OK mismatch: {by_status['OK']}"
+            by_status[st] = {"count": res["totalElements"], "traceIds": sorted([r["traceId"][-2:] for r in res["content"]])}
+        assert by_status["OK"]["traceIds"] == ["08", "0b", "0d", "0e"], f"OK mismatch: {by_status['OK']}"
         assert by_status["ERROR"]["traceIds"] == ["09", "0a", "0c"], f"ERROR mismatch: {by_status['ERROR']}"
-        assert by_status["UNSET"]["traceIds"] == ["01", "02", "03", "04", "07"], f"UNSET mismatch: {by_status['UNSET']}"
-        assert by_status["WAITING_USER"]["traceIds"] == ["05"], f"WAITING mismatch: {by_status['WAITING_USER']}"
-        assert by_status["CANCELLED"]["traceIds"] == ["06"], f"CANCELLED mismatch: {by_status['CANCELLED']}"
+        assert by_status["UNSET"]["traceIds"] == ["01", "02", "03", "04", "07"]
+        assert by_status["WAITING_USER"]["traceIds"] == ["05"]
+        assert by_status["CANCELLED"]["traceIds"] == ["06"]
 
-        # Tool stats real consumer (checks #12 child tool.lookup ERROR!)
         tool_stats = get_a("ai/tool-stats?systemKey=m1-a")
-        # REL-003 & BUS-020 real metric query consumer (proves no fake success rate when metric facts absent)
         now_u = dt.datetime.now(dt.timezone.utc)
-        w_q = {
-            "from": (now_u - dt.timedelta(minutes=10)).isoformat().replace("+00:00", "Z"),
-            "to": (now_u + dt.timedelta(minutes=5)).isoformat().replace("+00:00", "Z"),
-            "step": "5m",
-            "systemKey": "m1-a",
-        }
+        w_q = {"from": (now_u - dt.timedelta(minutes=10)).isoformat().replace("+00:00", "Z"), "to": (now_u + dt.timedelta(minutes=5)).isoformat().replace("+00:00", "Z"), "step": "5m", "systemKey": "m1-a"}
         rel003 = get_a("metrics/query?" + enc.urlencode({**w_q, "metricId": "REL-003"}))
         bus020 = get_a("metrics/query?" + enc.urlencode({**w_q, "metricId": "BUS-020"}))
         assert (rel003.get("rangeSummary") or {}).get("value") is None
@@ -295,20 +317,18 @@ insert into obs_system_producer(producer,system_key,created_at) values('shadow',
             "toolStatsKpis": tool_stats.get("kpis"),
             "rel003Status": rel003.get("status"),
             "bus020Status": bus020.get("status"),
+            "contractGapNote": "Platform has no trace/session-derived business success-rate aggregate API; REL-003 requires RAW_REQUEST_OUTCOME metric facts and BUS-020 requires external business facts; both return empty/NO_DATA/WAITING_EXTERNAL rather than fabricating a rate.",
         }
 
-        # Run Playwright UI + Inspector (root & child span click on #12!) + SVG/PNG/JPEG exports
+        # Playwright UI + SVG/PNG/JPEG exports
         ui_cfg = {
             "user": list(creds["a"]),
             "systemKey": "m1-a",
-            "traces": [
-                {"idx": i, "traceId": tid("a", i), "hasChildTool": (i == 12)}
-                for i in [1, 5, 6, 7, 8, 9, 10, 11, 12]
-            ],
+            "traces": [{"idx": i, "traceId": tid("a", i), "hasChildTool": (i == 12)} for i in [1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]],
         }
-        ui_out = RUN_ROOT / "b4-status.dom.json"
+        ui_out = out_dir / "b4-status.dom.json"
         sp.run(
-            ["node", str(UI_SCRIPT), str(ui_out), str(RUN_ROOT / "exports"), str(RELEASE_DIR / "frontend"), str(HTTP_PORT), str(UI_PORT)],
+            ["node", str(UI_SCRIPT), str(ui_out), str(out_dir / "exports"), str(release_dir / "frontend"), str(http_port), str(ui_port)],
             input=json.dumps(ui_cfg),
             text=True,
             check=True,
@@ -316,10 +336,10 @@ insert into obs_system_producer(producer,system_key,created_at) values('shadow',
         )
         report["uiDomFile"] = str(ui_out)
 
-    report["revoked"] = rt.revoke_all_users(RELEASE_DIR, db_dir)
+    report["revoked"] = rt.revoke_all_users(release_dir, db_dir)
     assert report["revoked"] == {"enabledUsers": 0, "systemScopes": 0, "testRoles": 0}
-    (RUN_ROOT / "b4_summary.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-    print("B4_ALL_PASS")
+    (out_dir / "b4_summary.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print("R2_B4_ALL_PASS")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 """M1.3 Run 1: Fixed-batch historical M1 verification + full B3 live cohort/window/missingness/DF suite."""
+import argparse
 import csv
 import datetime as dt
 import hashlib
@@ -70,8 +71,23 @@ def hist_window(key):
 
 
 def main():
-    RUN_ROOT.mkdir(parents=True, exist_ok=True)
-    report = {"runId": "run-fixed-b3", "releaseId": "m13-20261224-r1", "sections": {}}
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--release-dir", default="D:/GitHub/ai-observability/tmp/test/releases/m13-20261224-r1")
+    ap.add_argument("--out-dir", required=True)
+    ap.add_argument("--port-base", type=int, default=20470)
+    args = ap.parse_args()
+    release_dir = Path(args.release_dir)
+    run_root = Path(args.out_dir)
+    if run_root.exists():
+        raise FileExistsError(f"Refusing to overwrite existing output directory: {run_root}")
+    run_root.mkdir(parents=True, exist_ok=False)
+    global RELEASE_DIR, RUN_ROOT, HTTP_PORT, MGMT_PORT, REDIS_PORT, UI_PORT, PROM_PORT
+    RELEASE_DIR = release_dir
+    RUN_ROOT = run_root
+    HTTP_PORT, MGMT_PORT, REDIS_PORT, UI_PORT, PROM_PORT = (
+        args.port_base, args.port_base + 1, args.port_base + 2, args.port_base + 3, args.port_base + 4
+    )
+    report = {"runId": run_root.name, "releaseId": "m13-20261224-r1", "sections": {}}
 
     # 1. Offline PLT-TC-002 & DF phase3 ledger verification
     errors = ledger_mod.verify(DF_EVIDENCE)

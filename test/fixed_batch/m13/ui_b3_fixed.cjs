@@ -49,72 +49,104 @@ const server = http.createServer((req, res) => {
   res.end(b);
 });
 
+async function waitValuesPopulated(panel, timeoutMs = 15000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const vals = await panel.locator('dd').evaluateAll((els) => els.map((el) => el.innerText.trim()));
+    if (vals.length === 6 && vals.every((v) => v.length > 0)) {
+      return vals;
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  const vals = await panel.locator('dd').evaluateAll((els) => els.map((el) => el.innerText.trim()));
+  throw new Error(`Expected 6 non-empty dd values, got ${vals.length}: ${JSON.stringify(vals)}`);
+}
+
 async function run() {
+  if (fs.existsSync(outJson)) {
+    throw new Error(`Refusing to overwrite existing UI output: ${outJson}`);
+  }
   await new Promise((r) => server.listen(uiPort, '127.0.0.1', r));
   const browser = await chromium.launch({ headless: true });
   const results = [];
   let errors = 0;
   try {
     for (const [key, cfg] of Object.entries(inputs)) {
-      const { user, window: w, tz = 'Asia/Shanghai', checkReload = false } = cfg;
-      const ctx = await browser.newContext({ timezoneId: tz, viewport: { width: 1536, height: 960 } });
-      const csrf = (await (await ctx.request.get(base + '/api/v1/auth/csrf')).json()).data;
-      const login = await ctx.request.post(base + '/api/v1/auth/login', {
-        form: { username: user[0], password: user[1] },
-        headers: { [csrf.headerName]: csrf.token },
-      });
-      if (!login.ok()) throw new Error(`login failed for ${key}: ${login.status()}`);
-      const page = await ctx.newPage();
-      let network = [];
-      page.on('response', async (r) => {
-        if (r.url().endsWith('/metrics/query/batch')) {
-          try {
-            const data = (await r.json()).data;
-            network.push({
-              code: r.status(),
-              items: Object.entries(data)
-                .filter(([id]) => ['RUN-011', 'RUN-012', 'RUN-014', 'RUN-024', 'REL-016', 'REL-001'].includes(id))
-                .map(([id, x]) => ({
-                  id,
-                  source: x.source,
-                  status: x.status,
-                  value: x.rangeSummary ? x.rangeSummary.value : null,
-                })),
-            });
-          } catch {}
-        }
-      });
-      const qs = new URLSearchParams({
-        evidenceFrom: w.from,
-        evidenceTo: w.to,
-        evidenceStep: w.step || '5m',
-      });
-      for (const [route, locale] of [
-        ['/catalog?metricId=RUN-014', 'zh-CN'],
-        ['/insight?tab=token', 'en-US'],
-      ]) {
-        await page.addInitScript((lang) => localStorage.setItem('obs.locale', lang), locale);
-        await page.goto(`${base}${route}&lang=${locale}&${qs}`, { waitUntil: 'domcontentloaded' });
-        try {
-          const panel = page.getByTestId('fixed-batch');
-          await panel.waitFor({ timeout: 18000 });
-          const dom = await panel.innerText();
-          const values = await panel.locator('dd').evaluateAll((els) => els.map((el) => el.innerText));
-          const rec = { key, route, locale, tz, dom, values, network: [...network] };
-          if (checkReload) {
-            await page.reload({ waitUntil: 'domcontentloaded' });
-            await panel.waitFor({ timeout: 15000 });
-            rec.refreshedMatch = (await panel.innerText()) === dom;
+      const {
+        user,
+        window: w,
+        tzList = [cfg.tz || 'Asia/Shanghai'],
+        routes = [
+          ['/catalog?metricId=RUN-014', 'zh-CN'],
+          ['/insight?tab=token', 'en-US'],
+        ],
+        checkReload = true,
+      } = cfg;
+      for (const tz of tzList) {
+        const ctx = await browser.newContext({ timezoneId: tz, viewport: { width: 1536, height: 960 } });
+        const csrf = (await (await ctx.request.get(base + '/api/v1/auth/csrf')).json()).data;
+        const login = await ctx.request.post(base + '/api/v1/auth/login', {
+          form: { username: user[0], password: user[1] },
+          headers: { [csrf.headerName]: csrf.token },
+        });
+        if (!login.ok()) throw new Error(`login failed for ${key}: ${login.status()}`);
+        const page = await ctx.newPage();
+        let network = [];
+        page.on('response', async (r) => {
+          if (r.url().endsWith('/metrics/query/batch')) {
+            try {
+              const data = (await r.json()).data;
+              network.push({
+                code: r.status(),
+                items: Object.entries(data)
+                  .filter(([id]) => ['RUN-011', 'RUN-012', 'RUN-014', 'RUN-024', 'REL-016', 'REL-001'].includes(id))
+                  .map(([id, x]) => ({
+                    id,
+                    source: x.source,
+                    status: x.status,
+                    value: x.rangeSummary ? x.rangeSummary.value : null,
+                  })),
+              });
+            } catch {}
           }
-          results.push(rec);
-          console.log(`UI_OK ${key} ${locale} ${route} values=${values.join('|')}`);
-        } catch (e) {
-          errors++;
-          console.log(`UI_ERR ${key} ${locale} ${route} ${e.message}`);
+        });
+        const qs = new URLSearchParams({
+          evidenceFrom: w.from,
+          evidenceTo: w.to,
+          evidenceStep: w.step || '5m',
+        });
+        for (const [route, locale] of routes) {
+          network = [];
+          await page.addInitScript((lang) => localStorage.setItem('obs.locale', lang), locale);
+          await page.goto(`${base}${route}&lang=${locale}&${qs}`, { waitUntil: 'domcontentloaded' });
+          try {
+            const panel = page.getByTestId('fixed-batch');
+            await panel.waitFor({ timeout: 18000 });
+            const values = await waitValuesPopulated(panel, 15000);
+            const dom = await panel.innerText();
+            if (network.length === 0) {
+              throw new Error('No /metrics/query/batch network response captured');
+            }
+            const rec = { key, route, locale, tz, dom, values, network: [...network] };
+            if (checkReload) {
+              await page.reload({ waitUntil: 'domcontentloaded' });
+              await panel.waitFor({ timeout: 15000 });
+              const valuesAfter = await waitValuesPopulated(panel, 15000);
+              const domAfter = await panel.innerText();
+              rec.refreshedMatch = (domAfter === dom) && (JSON.stringify(valuesAfter) === JSON.stringify(values));
+              if (!rec.refreshedMatch) {
+                throw new Error(`Reload mismatch for ${key} ${locale} ${tz}`);
+              }
+            }
+            results.push(rec);
+            console.log(`UI_OK ${key} ${tz} ${locale} ${route} values=${values.join('|')} reload=${rec.refreshedMatch}`);
+          } catch (e) {
+            errors++;
+            console.error(`UI_ERR ${key} ${tz} ${locale} ${route} ${e.message}`);
+          }
         }
-        network = [];
+        await ctx.close();
       }
-      await ctx.close();
     }
   } finally {
     fs.writeFileSync(outJson, JSON.stringify({ servedCount: Object.keys(served).length, served, results, errors }, null, 2));
