@@ -66,7 +66,7 @@ public class NormalizedOtlpIngest {
             ledger.record(null, "otlp.traces", "OTLP_SPAN_LIMIT", null);
             throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "OTLP_SPAN_LIMIT");
         }
-        long deniedPoints = 0;
+        int deniedPoints = 0;
         boolean partition = fixedAdmission && telemetryScope != null && "metrics".equals(signal)
                 && payload.path("resourceMetrics").isArray() && payload.path("resourceMetrics").size() > 1;
         if (partition) {
@@ -82,12 +82,13 @@ public class NormalizedOtlpIngest {
                     if (denied.getStatusCode().value() != 403 || !"INGEST_SYSTEM_DENIED".equals(denied.getReason())) {
                         throw denied;
                     }
-                    deniedPoints += OtlpProtobufDecoder.recordCount(signal, single);
+                    deniedPoints = Math.addExact(deniedPoints, Math.toIntExact(OtlpProtobufDecoder.recordCount(signal, single)));
                 }
             }
             if (admitted.isEmpty()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "INGEST_SYSTEM_DENIED");
-            var filtered = mapper.createObjectNode().setAll((com.fasterxml.jackson.databind.node.ObjectNode) payload);
-            ((com.fasterxml.jackson.databind.node.ObjectNode) filtered).set("resourceMetrics", admitted);
+            var filtered = mapper.createObjectNode();
+            filtered.setAll((com.fasterxml.jackson.databind.node.ObjectNode) payload);
+            filtered.set("resourceMetrics", admitted);
             payload = filtered;
         }
         var executionValidator = executionIdentity == null ? new com.observability.ingest.BankInputExecutionIdentity(null) : executionIdentity;
