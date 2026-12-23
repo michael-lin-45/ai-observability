@@ -48,7 +48,12 @@ class TraceDetailStatusConsistencyTest {
         var list = (TraceListVO) listMethod.invoke(service, spans);
         assertEquals(expected, detail.getStatusCode());
         assertEquals(list.getStatusCode(), detail.getStatusCode(), "list and detail share the existing policy");
-        assertEquals("ERROR".equals(expected) ? "🔴异常" : "🟢正常", detail.getStatus());
+        assertEquals(switch (expected) {
+            case "ERROR" -> "🔴异常";
+            case "OK" -> "🟢正常";
+            case "UNSET" -> "未知";
+            default -> throw new AssertionError(expected);
+        }, detail.getStatus());
         return detail;
     }
 
@@ -107,8 +112,14 @@ class TraceDetailStatusConsistencyTest {
                 "{\"http.response.status_code\":\"200\",\"workflow.status\":\"FAILED\"}")), "OK");
     }
 
-    @Test void graphOutcomeAloneDoesNotAssertTechnicalError() throws Exception {
+    @Test void graphFailureWithoutTechnicalEvidenceRemainsUnknown() throws Exception {
         assertStatus(List.of(span("root", null, "SERVER", "UNSET", 1000, 1000, null),
+                span("graph.run", "root", "INTERNAL", "UNSET", 1010, 500, "{\"graph.outcome\":\"FAILED\"}")), "UNSET");
+    }
+
+    @Test void graphFailureDoesNotOverrideConfirmedHttpSuccess() throws Exception {
+        assertStatus(List.of(span("root", null, "SERVER", "UNSET", 1000, 1000,
+                "{\"http.response.status_code\":\"200\"}"),
                 span("graph.run", "root", "INTERNAL", "UNSET", 1010, 500, "{\"graph.outcome\":\"FAILED\"}")), "OK");
     }
 
