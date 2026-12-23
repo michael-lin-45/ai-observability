@@ -132,6 +132,47 @@ class FixedBatchQueryTest {
                 SYSTEM,RAW,START,END);
     }
 
+    @Test void twoPublicationsCannotSplitOneBatch() throws Exception {
+        add("RUN-011",MID,7);
+        add("RUN-012",MID,3);
+        var reader = port();
+        var queries = List.of(query("RUN-011"),query("RUN-012"),query("RUN-014"));
+        var docs = catalog.listCatalog().stream()
+                .map(e -> com.observability.metrics.catalog.MetricCatalogDocument.fromEntry(e,mapper)).toList();
+        var first = catalog.prepareSnapshot("revision-a",catalog.sourceSha256(),"a",docs);
+        var second = catalog.prepareSnapshot("revision-b",catalog.sourceSha256(),"b",docs);
+        var entered = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var attempting = new java.util.concurrent.CountDownLatch(1);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        doAnswer(invocation -> {
+            entered.countDown();
+            assertThat(release.await(10,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            return facts;
+        }).when(repo).findBySystemKeyAndMetricIdInAndWindowEndGreaterThanAndWindowEndLessThanEqualOrderByWindowEndAsc(
+                SYSTEM,RAW,START,END);
+        try {
+            var read = pool.submit(() -> reader.queryAll(queries));
+            assertThat(entered.await(10,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            var write = pool.submit(() -> {
+                attempting.countDown();
+                for (var version : List.of(first,second))
+                    catalog.withExclusivePublication(() -> { catalog.replaceSnapshot(version); return null; });
+            });
+            assertThat(attempting.await(10,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            assertThatThrownBy(() -> write.get(100,java.util.concurrent.TimeUnit.MILLISECONDS))
+                    .isInstanceOf(java.util.concurrent.TimeoutException.class);
+            release.countDown();
+            assertThat(read.get(10,java.util.concurrent.TimeUnit.SECONDS).get("RUN-014").rangeSummary().value()).isEqualTo(10d);
+            write.get(10,java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(catalog.catalogVersion()).isEqualTo("revision-b");
+            assertThat(reader.queryAll(queries).values()).allMatch(v -> v.status()==MetricDataStatus.WAITING_SOURCE);
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
     @Test void nineTurnsExcludeLeftEdgeAndUseMinutePeak() throws Exception {
         var cohort = java.util.stream.IntStream.range(0,9).mapToObj(Integer::toString).toList();
         coverage = List.of(new Coverage(END,cohort,cohort,true,true));
