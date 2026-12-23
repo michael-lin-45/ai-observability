@@ -144,11 +144,12 @@ def assert_mutable_path(target: Path) -> None:
 
 
 def safe_revoke_owned_users(release_dir: Path, db_dir: Path, owned_usernames: list[str], sql_fn=None) -> dict:
-    """Revoke ONLY owned test users in an offline R3 DB; refuses historical paths; safe to call in finally."""
+    """Revoke ONLY owned test users (plus this run's bootstrap user r2bootstrap) in an offline R3 DB; refuses historical paths; safe to call in finally."""
     assert_mutable_path(db_dir)
-    if not owned_usernames:
+    all_owned = list(dict.fromkeys(list(owned_usernames) + ["r2bootstrap"]))
+    if not all_owned:
         return {"enabledUsers": 0, "systemScopes": 0, "testRoles": 0, "ownedCount": 0}
-    in_list = ",".join("'" + u.replace("'", "''") + "'" for u in owned_usernames)
+    in_list = ",".join("'" + u.replace("'", "''") + "'" for u in all_owned)
     stmts = (
         f"delete from obs_user_system_scope where user_id in (select id from auth_user where username in ({in_list}));\n"
         f"delete from auth_user_role where user_id in (select id from auth_user where username in ({in_list}));\n"
