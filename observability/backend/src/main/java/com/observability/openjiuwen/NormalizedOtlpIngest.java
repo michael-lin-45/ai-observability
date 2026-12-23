@@ -23,6 +23,8 @@ public class NormalizedOtlpIngest {
     private com.observability.ingest.BankInputExecutionIdentity executionIdentity;
     @org.springframework.beans.factory.annotation.Autowired(required=false)
     private com.observability.ingest.TelemetryIngestScope telemetryScope;
+    @org.springframework.beans.factory.annotation.Value("${observability.ingest.fixed-batch-admission:false}")
+    private boolean fixedAdmission;
     private final OpenJiuwenEnvelopeNormalizer normalizer;
     private final ObjectMapper mapper;
     private final OtlpParserService parser;
@@ -64,6 +66,30 @@ public class NormalizedOtlpIngest {
             ledger.record(null, "otlp.traces", "OTLP_SPAN_LIMIT", null);
             throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "OTLP_SPAN_LIMIT");
         }
+        long deniedPoints = 0;
+        boolean partition = fixedAdmission && telemetryScope != null && "metrics".equals(signal)
+                && payload.path("resourceMetrics").isArray() && payload.path("resourceMetrics").size() > 1;
+        if (partition) {
+            decode(payload, OtlpMetricPayload.class);
+            var admitted = mapper.createArrayNode();
+            for (var resource : payload.path("resourceMetrics")) {
+                var single = mapper.createObjectNode();
+                single.putArray("resourceMetrics").add(resource);
+                try {
+                    telemetryScope.check(signal, single);
+                    admitted.add(resource);
+                } catch (ResponseStatusException denied) {
+                    if (denied.getStatusCode().value() != 403 || !"INGEST_SYSTEM_DENIED".equals(denied.getReason())) {
+                        throw denied;
+                    }
+                    deniedPoints += OtlpProtobufDecoder.recordCount(signal, single);
+                }
+            }
+            if (admitted.isEmpty()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "INGEST_SYSTEM_DENIED");
+            var filtered = mapper.createObjectNode().setAll((com.fasterxml.jackson.databind.node.ObjectNode) payload);
+            ((com.fasterxml.jackson.databind.node.ObjectNode) filtered).set("resourceMetrics", admitted);
+            payload = filtered;
+        }
         var executionValidator = executionIdentity == null ? new com.observability.ingest.BankInputExecutionIdentity(null) : executionIdentity;
         var executionPreflight = executionValidator.preflight(signal,payload);
         payload=executionPreflight.payload();
@@ -75,7 +101,7 @@ public class NormalizedOtlpIngest {
         };
         // Shape preflight only. Never replace the authoritative raw tree with this lossy temporary DTO.
         decode(payload, type);
-        if (telemetryScope != null) telemetryScope.check(signal, payload);
+        if (!partition && telemetryScope != null) telemetryScope.check(signal, payload);
         if("logs".equals(signal)&&executionPreflight.hasOwnedLogs()){
             if(!executionValidator.normalizerMatches(normalizer,mapper))throw com.observability.ingest.BankInputExecutionIdentity.error("INPUT_EXECUTION_NORMALIZER_UNAVAILABLE");
             var normalized=executionValidator.normalizeOwnedLogs(executionPreflight);
@@ -89,8 +115,8 @@ public class NormalizedOtlpIngest {
         return switch (signal) {
             case "metrics" -> {
                 var outcome = parser.parseMetricsOutcome(decode(result.payload(), OtlpMetricPayload.class));
-                yield Map.of("parsed", outcome.traversed() + result.metricTraversalQuarantined(),
-                        "accepted", outcome.accepted(), "quarantined", result.quarantined()+executionPreflight.rejected());
+                yield Map.of("parsed", deniedPoints + outcome.traversed() + result.metricTraversalQuarantined(),
+                        "accepted", outcome.accepted(), "quarantined", deniedPoints + result.quarantined() + executionPreflight.rejected());
             }
             case "logs" -> {
                 long parsed = parser.parseLogs(decode(result.payload(), OtlpLogPayload.class));
