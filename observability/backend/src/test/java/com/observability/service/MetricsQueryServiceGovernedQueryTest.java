@@ -877,4 +877,34 @@ class MetricsQueryServiceGovernedQueryTest {
                         null, null, null, Map.of())),
                 MetricDataStatus.FRESH, time, 0, source);
     }
+    @Test
+    void fixedSixBypassDirtyCacheAndTrendBeforeBothSingleAndBatchReads() {
+        var catalog = new BackendMetricCatalog();
+        var service = service(catalog);
+        var exact = mock(com.observability.metrics.FixedBatchQuery.class);
+        var hot = mock(MetricQueryPort.class);
+        var fallback = mock(MetricQueryPort.class);
+        var cache = mock(CachedMetricQueryService.class);
+        when(cache.query(any(),any())).thenThrow(new AssertionError("dirty cache"));
+        service.configureGovernedMetricCache(cache);
+        service.configureGovernedMetricPorts(hot, fallback, "prometheus");
+        ReflectionTestUtils.setField(service,"fixedBatch",exact);
+        var queries = new java.util.LinkedHashMap<String,MetricQuery>();
+        var answers = new java.util.LinkedHashMap<String,MetricQueryResult>();
+        Instant end = Instant.parse("2026-12-01T00:00:00Z");
+        for (String id : List.of("RUN-011","RUN-012","RUN-014","RUN-024","REL-016","REL-001")) {
+            var q = catalog.governQuery(id,null,end.minusSeconds(300),end,"5m",Map.of())
+                    .withGrantedSystemKeys(List.of("mbank-demo"));
+            queries.put(id,q);
+            var reading = MetricQueryResult.waitingSource(q,"fixed-batch/uncovered");
+            answers.put(id, reading);
+            when(exact.supports(q)).thenReturn(true);
+            when(exact.query(q)).thenReturn(reading);
+            assertThat(service.queryGoverned(q)).isEqualTo(reading);
+        }
+        when(exact.queryAll(List.copyOf(queries.values()))).thenReturn(answers);
+        assertThat(service.queryGovernedBatch(queries)).isEqualTo(answers);
+        verify(exact).queryAll(List.copyOf(queries.values()));
+        verifyNoInteractions(cache,hot,fallback);
+    }
 }

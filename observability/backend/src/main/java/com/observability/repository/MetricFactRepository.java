@@ -10,6 +10,9 @@ import java.util.List;
 
 @Repository
 public interface MetricFactRepository extends JpaRepository<MetricFact, Long> {
+    List<MetricFact> findBySystemKeyAndMetricIdInAndWindowEndGreaterThanAndWindowEndLessThanEqualOrderByWindowEndAsc(
+            String systemKey, Collection<String> metricIds, Instant from, Instant to);
+
     boolean existsByFingerprint(String fingerprint);
     boolean existsBySystemKeyAndFingerprint(String systemKey, String fingerprint);
     long countByFingerprint(String fingerprint);
