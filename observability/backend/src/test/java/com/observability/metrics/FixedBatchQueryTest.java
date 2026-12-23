@@ -1,0 +1,164 @@
+package com.observability.metrics;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.observability.model.MetricFact;
+import com.observability.repository.MetricFactRepository;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.security.access.AccessDeniedException;
+
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.*;
+
+import static com.observability.metrics.FixedBatchQuery.*;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class FixedBatchQueryTest {
+    static final Instant START = Instant.parse("2026-12-22T23:55:00Z");
+    static final Instant MID = START.plusSeconds(300), END = MID.plusSeconds(300);
+    static final String SYSTEM = "test-a";
+    final BackendMetricCatalog catalog = new BackendMetricCatalog();
+    final MetricFactRepository repo = mock(MetricFactRepository.class);
+    final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+    @TempDir Path dir;
+    final List<MetricFact> facts = new ArrayList<>();
+    final Set<String> origins = new HashSet<>();
+    List<Coverage> coverage = List.of(new Coverage(MID,null,List.of(),true,true),
+            new Coverage(END,null,List.of(),true,true));
+    Instant asOf = END.plusSeconds(120);
+    int missing;
+
+    MetricFact add(String id, Instant at, double value) {
+        var f = new MetricFact();
+        f.setMetricId(id);
+        f.setSystemKey(SYSTEM);
+        f.setFingerprint("fp" + facts.size());
+        f.setWindowEnd(at);
+        f.setWindowStart(at.minusMillis(1));
+        f.setValue(value);
+        f.setIngestedAt(END);
+        f.setSourceSeriesKey(id);
+        f.setSource("otlp");
+        f.setAggWindow("raw");
+        f.setInstrument(MetricInstrument.COUNTER);
+        f.setTemporality(MetricAggregationTemporality.DELTA);
+        f.setStatus(MetricDataStatus.FRESH);
+        f.setCanonicalName(catalog.describe(id).canonicalName());
+        f.setTagsJson(mapper.valueToTree(catalog.describe(id).fixedTags()).toString());
+        facts.add(f);
+        return f;
+    }
+
+    MetricQuery query(String id) {
+        return catalog.governQuery(id,null,START,END,"5m",Map.of()).withGrantedSystemKeys(List.of(SYSTEM));
+    }
+
+    FixedBatchQuery port() throws Exception {
+        List<Proof> proofs = new ArrayList<>();
+        for (var f : facts) proofs.add(new Proof(f.getFingerprint(),"a", proofs.size()+1,
+                origins.contains(f.getFingerprint()),digest(f)));
+        var batch = new Batch(SYSTEM,"v1",catalog.catalogVersion(),catalog.contentSha256(),START,END,asOf,END,
+                Map.of("a",proofs.size()+missing),proofs,coverage);
+        var file = dir.resolve(UUID.randomUUID()+".json").toFile();
+        mapper.writeValue(file,List.of(batch));
+        when(repo.findBySystemKeyAndMetricIdInAndWindowEndGreaterThanAndWindowEndLessThanEqualOrderByWindowEndAsc(
+                SYSTEM, RAW,START,END)).thenAnswer(call -> facts.stream()
+                .sorted(Comparator.comparing(MetricFact::getWindowEnd)).toList());
+        return new FixedBatchQuery(repo,catalog,mapper,file.getPath());
+    }
+
+    @Test void twoBucketsUseSameCohortAndOneRead() throws Exception {
+        coverage = List.of(new Coverage(MID,List.of("1"),List.of("1"),true,true),
+                new Coverage(END,List.of("2","3","4","5"),List.of("2","3","4"),true,true));
+        add("RUN-011",MID,7);
+        add("RUN-012",MID,3);
+        add("REL-016",MID,1);
+        add("RUN-011",END,72);
+        add("RUN-012",END,18);
+        add("REL-016",END,4);
+        var actual = port().queryAll(List.of(query("RUN-024"),query("REL-016"),query("RUN-014")));
+        assertThat(actual.get("RUN-024").points()).extracting(MetricPoint::value).containsExactly(10d,30d);
+        assertThat(actual.get("RUN-024").rangeSummary().value()).isEqualTo(25d);
+        assertThat(actual.get("RUN-014").rangeSummary().value()).isEqualTo(100d);
+        assertThat(actual.get("REL-016").rangeSummary().value()).isEqualTo(5d);
+        verify(repo).findBySystemKeyAndMetricIdInAndWindowEndGreaterThanAndWindowEndLessThanEqualOrderByWindowEndAsc(
+                SYSTEM,RAW,START,END);
+    }
+
+    @Test void d95MergesMinuteEndpointsBeforeTakingPeak() throws Exception {
+        add("REL-016",MID,120);
+        add("REL-016",END,3);
+        add("REL-016",MID.plusSeconds(60),2);
+        add("REL-016",MID.plusSeconds(60),4);
+        var q = catalog.governQuery("REL-001",null,MID,END,"5m",Map.of()).withGrantedSystemKeys(List.of(SYSTEM));
+        assertThat(port().query(q).rangeSummary().value()).isEqualTo(0.1);
+        coverage = List.of(new Coverage(END,null,List.of(),true,false));
+        assertThat(port().query(q).status()).isEqualTo(MetricDataStatus.WAITING_SOURCE);
+        facts.subList(1,4).clear();
+        assertThat(port().query(q).status()).isEqualTo(MetricDataStatus.NO_DATA);
+    }
+
+    @Test void midnightAndGraceRespectWatermarkAndSequence() throws Exception {
+        add("RUN-011",MID.plusMillis(1),2);
+        add("RUN-012",MID.plusMillis(1),1);
+        add("RUN-011",MID,10);
+        add("RUN-012",MID,3);
+        asOf = END.plusSeconds(119);
+        var partial = port().query(query("RUN-014")).rangeSummary();
+        assertThat(partial.to()).isEqualTo(MID);
+        assertThat(partial.value()).isEqualTo(13);
+        asOf = END.plusSeconds(120);
+        missing = 1;
+        assertThat(port().query(query("RUN-014")).status()).isEqualTo(MetricDataStatus.WAITING_EVALUATION);
+        missing = 0;
+        assertThat(port().query(query("RUN-014")).rangeSummary().value()).isEqualTo(16);
+    }
+
+    @ParameterizedTest @ValueSource(ints={0,7,14})
+    void deltaIsIndependentOfScrapePhase(int offset) throws Exception {
+        for (int i : List.of(4,2,3)) add("REL-016",START.plusSeconds(offset+15L*i),i);
+        assertThat(port().query(query("REL-016")).rangeSummary().value()).isEqualTo(9);
+    }
+
+    @Test void missingZeroTamperAndScope() throws Exception {
+        add("RUN-011",MID,0);
+        assertThat(port().query(query("RUN-014")).points()).isEmpty();
+        add("RUN-012",MID,0);
+        add("REL-016",MID,1);
+        coverage = List.of(new Coverage(MID,List.of("failed"),List.of("failed"),true,true),
+                new Coverage(END,null,List.of(),false,false));
+        var p = port();
+        assertThat(p.query(query("RUN-024")).rangeSummary().value()).isZero();
+        assertThatThrownBy(() -> p.query(query("RUN-011").withSystemKey("test-b")))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThat(p.query(query("RUN-011").withGrantedSystemKeys(List.of())).points()).isEmpty();
+        facts.get(0).setValue(47d);
+        assertThat(p.query(query("RUN-014")).status()).isEqualTo(MetricDataStatus.WAITING_EVALUATION);
+        doThrow(new IllegalStateException()).when(repo)
+                .findBySystemKeyAndMetricIdInAndWindowEndGreaterThanAndWindowEndLessThanEqualOrderByWindowEndAsc(
+                        SYSTEM,RAW,START,END);
+        assertThat(p.query(query("RUN-014")).status()).isEqualTo(MetricDataStatus.UNAVAILABLE);
+    }
+
+    @Test void trustedAndUnknownCumulativeOriginsNeverCrossGenerations() throws Exception {
+        var first = add("RUN-011", START.plusSeconds(1),5);
+        first.setTemporality(MetricAggregationTemporality.CUMULATIVE);
+        assertThat(port().query(query("RUN-011")).points()).isEmpty();
+        add("RUN-011", START.plusSeconds(2),8).setTemporality(MetricAggregationTemporality.CUMULATIVE);
+        assertThat(port().query(query("RUN-011")).rangeSummary().value()).isEqualTo(3);
+        origins.add(first.getFingerprint());
+        for (int i : List.of(2,4)) {
+            var next = add("RUN-011",START.plusSeconds(i+5),i);
+            next.setTemporality(MetricAggregationTemporality.CUMULATIVE);
+            next.setSourceSeriesKey("next");
+            if (i==2) origins.add(next.getFingerprint());
+        }
+        assertThat(port().query(query("RUN-011")).rangeSummary().value()).isEqualTo(12);
+        facts.get(3).setValue(1d);
+        assertThat(port().query(query("RUN-011")).points()).isEmpty();
+    }
+}
