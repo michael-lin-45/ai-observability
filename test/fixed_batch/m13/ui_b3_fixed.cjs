@@ -62,6 +62,15 @@ async function waitValuesPopulated(panel, timeoutMs = 15000) {
   throw new Error(`Expected 6 non-empty dd values, got ${vals.length}: ${JSON.stringify(vals)}`);
 }
 
+async function waitNetworkPopulated(arrRef, timeoutMs = 15000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    if (arrRef.length > 0) return;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error('Timed out waiting for /metrics/query/batch network response');
+}
+
 async function run() {
   if (fs.existsSync(outJson)) {
     throw new Error(`Refusing to overwrite existing UI output: ${outJson}`);
@@ -81,6 +90,7 @@ async function run() {
           ['/insight?tab=token', 'en-US'],
         ],
         checkReload = true,
+        expectNoFixedBatch = false,
       } = cfg;
       for (const tz of tzList) {
         const ctx = await browser.newContext({ timezoneId: tz, viewport: { width: 1536, height: 960 } });
@@ -91,13 +101,14 @@ async function run() {
         });
         if (!login.ok()) throw new Error(`login failed for ${key}: ${login.status()}`);
         const page = await ctx.newPage();
-        let network = [];
+        let activeBucket = [];
         page.on('response', async (r) => {
           if (r.url().endsWith('/metrics/query/batch')) {
             try {
               const data = (await r.json()).data;
-              network.push({
+              activeBucket.push({
                 code: r.status(),
+                ts: Date.now(),
                 items: Object.entries(data)
                   .filter(([id]) => ['RUN-011', 'RUN-012', 'RUN-014', 'RUN-024', 'REL-016', 'REL-001'].includes(id))
                   .map(([id, x]) => ({
@@ -116,30 +127,63 @@ async function run() {
           evidenceStep: w.step || '5m',
         });
         for (const [route, locale] of routes) {
-          network = [];
+          const preNetwork = [];
+          activeBucket = preNetwork;
           await page.addInitScript((lang) => localStorage.setItem('obs.locale', lang), locale);
           await page.goto(`${base}${route}&lang=${locale}&${qs}`, { waitUntil: 'domcontentloaded' });
           try {
+            if (expectNoFixedBatch) {
+              await waitNetworkPopulated(preNetwork, 15000);
+              await new Promise((r) => setTimeout(r, 1500));
+              const fixedCount = await page.getByTestId('fixed-batch').count();
+              const bodyText = await page.locator('body').innerText();
+              const rec = {
+                key,
+                route,
+                locale,
+                tz,
+                fixedBatchPanelCount: fixedCount,
+                bodySnippet: bodyText.slice(0, 1200),
+                network: [...preNetwork],
+              };
+              if (checkReload) {
+                const postNetwork = [];
+                activeBucket = postNetwork;
+                await page.reload({ waitUntil: 'domcontentloaded' });
+                await waitNetworkPopulated(postNetwork, 15000);
+                await new Promise((r) => setTimeout(r, 1000));
+                const fixedCountAfter = await page.getByTestId('fixed-batch').count();
+                rec.fixedBatchPanelCountAfterReload = fixedCountAfter;
+                rec.networkAfterReload = [...postNetwork];
+                rec.refreshedMatch = (fixedCountAfter === fixedCount) && (postNetwork.length > 0);
+              }
+              results.push(rec);
+              console.log(`UI_ROLLBACK_OK ${key} ${tz} ${locale} ${route} fixedPanel=${fixedCount} reload=${rec.refreshedMatch}`);
+              continue;
+            }
             const panel = page.getByTestId('fixed-batch');
             await panel.waitFor({ timeout: 18000 });
             const values = await waitValuesPopulated(panel, 15000);
+            await waitNetworkPopulated(preNetwork, 10000);
             const dom = await panel.innerText();
-            if (network.length === 0) {
-              throw new Error('No /metrics/query/batch network response captured');
-            }
-            const rec = { key, route, locale, tz, dom, values, network: [...network] };
+            const rec = { key, route, locale, tz, dom, values, network: [...preNetwork] };
             if (checkReload) {
+              const postNetwork = [];
+              activeBucket = postNetwork;
               await page.reload({ waitUntil: 'domcontentloaded' });
               await panel.waitFor({ timeout: 15000 });
               const valuesAfter = await waitValuesPopulated(panel, 15000);
+              await waitNetworkPopulated(postNetwork, 12000);
               const domAfter = await panel.innerText();
-              rec.refreshedMatch = (domAfter === dom) && (JSON.stringify(valuesAfter) === JSON.stringify(values));
+              rec.valuesAfterReload = valuesAfter;
+              rec.networkAfterReload = [...postNetwork];
+              rec.refreshedMatch = (domAfter === dom) && (JSON.stringify(valuesAfter) === JSON.stringify(values)) && (postNetwork.length > 0);
               if (!rec.refreshedMatch) {
                 throw new Error(`Reload mismatch for ${key} ${locale} ${tz}`);
               }
             }
             results.push(rec);
-            console.log(`UI_OK ${key} ${tz} ${locale} ${route} values=${values.join('|')} reload=${rec.refreshedMatch}`);
+            console.log(`UI_OK ${key} ${tz} ${locale} ${route} values=${values.join('|')} reload=${rec.refreshedMatch} postNet=${(rec.networkAfterReload || []).length}`);
           } catch (e) {
             errors++;
             console.error(`UI_ERR ${key} ${tz} ${locale} ${route} ${e.message}`);

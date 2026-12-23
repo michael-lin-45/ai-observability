@@ -37,7 +37,14 @@ PINNED_JARS = {
     "opentelemetry-proto": (M2_CAND / "io/opentelemetry/proto/opentelemetry-proto/1.5.0-alpha/opentelemetry-proto-1.5.0-alpha.jar", "03bab813f054fd931f9ccc9bf63e199b8ba33c91f661787f99a916a50a26eb32"),
 }
 REDIS_EXPECTED_SHA = "c9d6f5e5a4c34b772d2e1b1f9a7c346562e16155d1adc9e5469c96d19d400629"
-FORBIDDEN_MUTATION_ROOTS = (Path("D:/m1obs"), Path("D:/m11obs"), Path("D:/m13obs/runs"), Path("D:/m13obs/r2"))
+FORBIDDEN_MUTATION_ROOTS = (
+    Path("D:/m1obs"),
+    Path("D:/m11obs"),
+    Path("D:/m13obs/runs"),
+    Path("D:/m13obs/r2"),
+    Path("D:/m13obs/r3"),
+    Path("D:/m13obs/a04-20261224-0428"),
+)
 
 
 def sha256_file(path: Path) -> str:
@@ -133,7 +140,7 @@ def pinned_deps_record() -> dict:
     return out
 
 
-def assert_mutable_path(target: Path) -> None:
+def assert_mutable_path(target: Path, allowed_root: Path | None = None) -> None:
     resolved = target.resolve()
     for root in FORBIDDEN_MUTATION_ROOTS:
         try:
@@ -141,11 +148,22 @@ def assert_mutable_path(target: Path) -> None:
             raise PermissionError(f"Refusing to mutate protected historical path: {resolved}")
         except ValueError:
             pass
+    if allowed_root is not None:
+        try:
+            resolved.relative_to(allowed_root.resolve())
+        except ValueError:
+            raise PermissionError(f"Target path {resolved} is outside explicit allowed_root {allowed_root.resolve()}")
 
 
-def safe_revoke_owned_users(release_dir: Path, db_dir: Path, owned_usernames: list[str], sql_fn=None) -> dict:
-    """Revoke ONLY owned test users (plus this run's bootstrap user r2bootstrap) in an offline R3 DB; refuses historical paths; safe to call in finally."""
-    assert_mutable_path(db_dir)
+def safe_revoke_owned_users(
+    release_dir: Path,
+    db_dir: Path,
+    owned_usernames: list[str],
+    sql_fn=None,
+    allowed_root: Path | None = None,
+) -> dict:
+    """Revoke ONLY owned test users (plus this run's bootstrap user r2bootstrap) in an offline DB; refuses historical/out-of-scope paths; issues CHECKPOINT SYNC."""
+    assert_mutable_path(db_dir, allowed_root=allowed_root)
     all_owned = list(dict.fromkeys(list(owned_usernames) + ["r2bootstrap"]))
     if not all_owned:
         return {"enabledUsers": 0, "systemScopes": 0, "testRoles": 0, "ownedCount": 0}
@@ -154,6 +172,7 @@ def safe_revoke_owned_users(release_dir: Path, db_dir: Path, owned_usernames: li
         f"delete from obs_user_system_scope where user_id in (select id from auth_user where username in ({in_list}));\n"
         f"delete from auth_user_role where user_id in (select id from auth_user where username in ({in_list}));\n"
         f"update auth_user set enabled=false where username in ({in_list});\n"
+        "checkpoint sync;\n"
         "select count(*) from auth_user where enabled=true;\n"
         "select count(*) from obs_user_system_scope;\n"
         f"select count(*) from auth_user_role r join auth_user u on r.user_id=u.id where u.username in ({in_list});\n"
@@ -164,6 +183,61 @@ def safe_revoke_owned_users(release_dir: Path, db_dir: Path, owned_usernames: li
     if len(vals) != 3:
         raise RuntimeError(f"Unexpected cleanup count output: {out!r}")
     return {"enabledUsers": vals[0], "systemScopes": vals[1], "testRoles": vals[2], "ownedCount": len(owned_usernames)}
+
+
+def cold_read_revocation_check(db_dir: Path, tools_dir: Path) -> dict:
+    """Open an offline H2 DB in an independent read-only JVM process (ACCESS_MODE_DATA=r;IFEXISTS=TRUE) and verify 0/0/0."""
+    tool_class = tools_dir / "ColdReadCheck.class"
+    if not tool_class.exists():
+        tools_dir.mkdir(parents=True, exist_ok=True)
+        src = tools_dir / "ColdReadCheck.java"
+        src.write_text(
+            "import java.sql.*;\n"
+            "public class ColdReadCheck {\n"
+            "  public static void main(String[] args) throws Exception {\n"
+            "    String url = \"jdbc:h2:file:\" + args[0] + \";MODE=MySQL;DATABASE_TO_LOWER=TRUE;ACCESS_MODE_DATA=r;IFEXISTS=TRUE;AUTO_SERVER=FALSE\";\n"
+            "    try (Connection c = DriverManager.getConnection(url, \"sa\", \"\"); Statement s = c.createStatement()) {\n"
+            "      long enabled = q(s, \"select count(*) from auth_user where enabled=true\");\n"
+            "      long scopes = q(s, \"select count(*) from obs_user_system_scope\");\n"
+            "      long roles = q(s, \"select count(*) from auth_user_role\");\n"
+            "      long facts = qOpt(s, \"select count(*) from metric_fact\");\n"
+            "      long receipts = qOpt(s, \"select count(*) from m1_receipt\");\n"
+            "      long traces = qOpt(s, \"select count(*) from obs_trace\");\n"
+            "      System.out.println(enabled + \",\" + scopes + \",\" + roles + \",\" + facts + \",\" + receipts + \",\" + traces);\n"
+            "    }\n"
+            "  }\n"
+            "  static long q(Statement s, String sql) throws Exception {\n"
+            "    try (ResultSet rs = s.executeQuery(sql)) { rs.next(); return rs.getLong(1); }\n"
+            "  }\n"
+            "  static long qOpt(Statement s, String sql) {\n"
+            "    try (ResultSet rs = s.executeQuery(sql)) { rs.next(); return rs.getLong(1); }\n"
+            "    catch (Exception e) { return -1L; }\n"
+            "  }\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        javac = str(JAVA_HOME / "bin" / "javac.exe")
+        sp.run([javac, "-cp", str(h2_jar()), str(src)], check=True, stdout=sp.PIPE, stderr=sp.PIPE)
+    db_file = (db_dir / "data" / "observability").resolve()
+    cp = f"{tools_dir};{h2_jar()}"
+    res = sp.run(
+        [JAVA_EXE, "-cp", cp, "ColdReadCheck", str(db_file)],
+        text=True,
+        stdout=sp.PIPE,
+        stderr=sp.PIPE,
+        check=True,
+    )
+    parts = [int(x.strip()) for x in res.stdout.strip().splitlines()[-1].split(",")]
+    mv_file = db_dir / "data" / "observability.mv.db"
+    return {
+        "readOnlyCheck": True,
+        "dbPath": str(mv_file).replace("\\", "/"),
+        "dbSha256": sha256_file(mv_file) if mv_file.exists() else None,
+        "enabledUsers": parts[0],
+        "systemScopes": parts[1],
+        "allUserRoles": parts[2],
+        "businessCounts": {"metric_fact": parts[3], "m1_receipt": parts[4], "obs_trace": parts[5]},
+    }
 
 
 def h2_jar() -> Path:
