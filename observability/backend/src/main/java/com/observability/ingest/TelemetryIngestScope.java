@@ -40,6 +40,9 @@ public class TelemetryIngestScope {
                 if (!value.isTextual() || value.textValue().isBlank()) {
                     reject(signal, resource, "INVALID_RESOURCE_IDENTITY");
                 }
+                if (IngestMaskingPolicy.wouldMaskText(value.textValue())) {
+                    reject(signal, resource, "INVALID_RESOURCE_IDENTITY");
+                }
                 values.put(key, value.textValue());
             }
             String explicit = values.get("obs.system.key");
@@ -47,6 +50,30 @@ public class TelemetryIngestScope {
                 String legacy = values.putIfAbsent("system_key", explicit);
                 if (legacy != null && !legacy.equals(explicit)) {
                     reject(signal, resource, SystemResolution.CONFLICTING_IDENTITY);
+                }
+            }
+            // A declared resource identity must not override an independently registered service.
+            String service = values.get("service.name");
+            if (service != null && (explicit != null || values.containsKey("system_key")
+                    || values.containsKey("producer.id") || values.containsKey("system_code"))) {
+                var membership = resolver.resolveResource(service, Map.of("deployment.environment.name",
+                        values.getOrDefault("deployment.environment.name", "")));
+                var declared = resolver.resolveResource(service, values);
+                if (membership.matched() && (!declared.matched() || !membership.systemKey().equals(declared.systemKey()))) {
+                    reject(signal, resource, SystemResolution.CONFLICTING_IDENTITY);
+                }
+            }
+            for (var attrs : resource.findValues("attributes")) {
+                if (principal.allowsAllSystems() && "logs".equals(signal)) continue;
+                if (attrs == resource.path("resource").path("attributes")) continue;
+                for (var attribute : attrs) {
+                    String key = attribute.path("key").asText();
+                    if (!"producer.id".equals(key) && !"system_key".equals(key) && !"obs.system.key".equals(key)) continue;
+                    String claimed = attribute.path("value").path("stringValue").textValue();
+                    String expected = "producer.id".equals(key) ? values.get(key) : values.get("system_key");
+                    if (claimed == null || !claimed.equals(expected)) {
+                        reject(signal, resource, SystemResolution.CONFLICTING_IDENTITY);
+                    }
                 }
             }
             if (principal.allowsAllSystems()) discovery.discover(values);

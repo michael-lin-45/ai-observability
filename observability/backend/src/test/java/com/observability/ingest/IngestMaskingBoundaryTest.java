@@ -5,6 +5,21 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class IngestMaskingBoundaryTest {
+    @org.junit.jupiter.api.Test
+    void maskBeforeUtf8Limit() {
+        var policy = new IngestMaskingPolicy();
+        for (int max : new int[]{128,256,8192}) {
+            for (int delta : new int[]{-1,0,1}) {
+                String input = "测" + "a".repeat(max + delta - 3);
+                org.junit.jupiter.api.Assertions.assertEquals(Math.min(max,max+delta),
+                        policy.boundedText(input,max).getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
+            }
+            String prefix = "x".repeat(max-2);
+            org.junit.jupiter.api.Assertions.assertEquals(prefix,policy.boundedText(prefix+"测",max));
+            org.junit.jupiter.api.Assertions.assertFalse(policy.boundedText(" ".repeat(max-7)+"sk-"+"a".repeat(12),max).contains("sk-"));
+        }
+    }
+
     private final IngestMaskingPolicy policy = new IngestMaskingPolicy();
 
     @Test void chineseAndPunctuationDoNotHideAsciiSecretMaterial() {

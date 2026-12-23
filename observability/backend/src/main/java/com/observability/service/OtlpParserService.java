@@ -928,7 +928,7 @@ public class OtlpParserService {
         entity.setParentSpanId(span.getParentSpanId());
         entity.setServiceName(serviceName);
         entity.setSystemKey(systemKey);
-        entity.setOperationName(span.getName());
+        entity.setOperationName(maskingPolicy.boundedText(span.getName(), 128));
         entity.setKind(OtlpTracePayload.Span.kindName(span.getKind()));
 
         long startMs = OtlpTracePayload.Span.nanoToMillis(span.getStartTimeUnixNano());
@@ -1186,7 +1186,7 @@ public class OtlpParserService {
                         }
                     } else {
                         // 未知过程事件名整条丢弃，不保留内容。
-                        rejectionLedger.record(entity.getSystemKey(), event.getName(), "RESERVED_PROCESS_EVENT", null);
+                        rejectionLedger.record(entity.getSystemKey(), maskingPolicy.boundedText(event.getName(), 128), "RESERVED_PROCESS_EVENT", null);
                     }
                 } else {
                     regularEvents.add(event);
@@ -1446,6 +1446,7 @@ public class OtlpParserService {
                     v = "";
                 }
                 v = maskingPolicy.maskValue(a.getKey(), v);
+                if ("display.name".equals(a.getKey())) v = maskingPolicy.boundedText(v, 256);
                 if (governedTarget != null && isGovernedIoKey(a.getKey())) {
                     assignGovernedColumn(governedTarget, a.getKey(), v);
                     continue;
@@ -1485,7 +1486,12 @@ public class OtlpParserService {
                         throw new IllegalArgumentException("INVALID_OTLP_EVENT_ATTRIBUTES");
                     }
                 }
-                serialized.add(one);
+                try {
+                    if (objectMapper.writeValueAsBytes(one).length <= 8192) serialized.add(one);
+                    else rejectionLedger.record(governedTarget.getSystemKey(), "otel.events", "EVENT_BYTE_LIMIT", null);
+                } catch (com.fasterxml.jackson.core.JsonProcessingException malformed) {
+                    throw new IllegalArgumentException("INVALID_OTLP_EVENT_ATTRIBUTES");
+                }
             }
             if (!serialized.isEmpty()) {
                 map.put("otel.events", serialized);

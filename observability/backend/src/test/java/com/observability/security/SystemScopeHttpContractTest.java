@@ -321,6 +321,30 @@ class SystemScopeHttpContractTest {
             assertThat(event.getActorUserId()).isEqualTo(user.getId());
             assertThat(event.getAction()).isEqualTo("ACCESS_DENIED");
         });
+        Instant cycle = metricAt.minusSeconds(3600);
+        metric("mbank-demo","RUN-011",7,cycle);
+        metric("scope-second","RUN-011",11,cycle);
+        String range = "from="+cycle.minusSeconds(300)+"&to="+cycle.plusSeconds(300);
+        for (int phase = 0; phase < 3; phase++) {
+            if (phase == 1) {
+                scopes.deleteAll(scopes.findByUserIdOrderBySystemKeyAsc(user.getId()).stream()
+                        .filter(s -> "scope-second".equals(s.getSystemKey())).toList());
+                scopes.flush();
+                assertThat(send(client,"GET","/api/v1/metrics/query?metricId=RUN-011&systemKey=scope-second&"+range,null,null)
+                        .statusCode()).isEqualTo(403);
+            } else if (phase == 2) {
+                scopes.saveAndFlush(ObsUserSystemScope.builder().userId(user.getId()).systemKey("scope-second")
+                        .grantedBy("test").createdAt(Instant.now()).build());
+            }
+            var one = mapper.readTree(send(client,"GET","/api/v1/metrics/query?metricId=RUN-011&"+range,null,null).body());
+            var many = mapper.readTree(send(client,"POST","/api/v1/metrics/query/batch",
+                    "{\"metricIds\":[\"RUN-011\"],\"from\":\""+cycle.minusSeconds(300)+"\",\"to\":\""+cycle.plusSeconds(300)+"\"}",csrf).body());
+            var single = one.at("/data/points");
+            assertThat(single).isEqualTo(many.at("/data/RUN-011/points"));
+            double observed = 0;
+            for (var point : single) observed += point.path("value").asDouble();
+            assertThat(observed).as("scope phase %s",phase).isEqualTo(phase == 1 ? 7d : 18d);
+        }
         scopes.deleteAll(scopes.findByUserIdOrderBySystemKeyAsc(user.getId())); scopes.flush();
         JsonNode revoked=mapper.readTree(send(client,"GET","/api/v1/auth/me",null,null).body()).path("data");
         assertThat(revoked.path("readableSystemKeys").toString()).isEqualTo("[]");
