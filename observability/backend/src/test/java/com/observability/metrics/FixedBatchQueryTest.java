@@ -71,6 +71,49 @@ class FixedBatchQueryTest {
         return new FixedBatchQuery(repo,catalog,mapper,file.getPath());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings={"missing", "first", "input", "output", "zero", "full", "outside"})
+    void completenessFollowsEffectiveCohort(String scenario) throws Exception {
+        boolean reverse = scenario.equals("first");
+        Instant known = reverse ? END : MID, other = reverse ? MID : END;
+        var a = List.of("a","b");
+        var b = List.of("c","d","e");
+        boolean outside = scenario.equals("outside");
+        boolean full = scenario.equals("full"), zero = scenario.equals("zero");
+        coverage = List.of(new Coverage(known,a,a,true,true),
+                new Coverage(other,b,outside ? List.of() : b,full || zero,true));
+        add("REL-016",known,2);
+        add("REL-016",other,3);
+        add("RUN-011",known,150);
+        add("RUN-012",known,50);
+        if (full || zero || scenario.equals("input")) add("RUN-011",other,zero ? 0 : 240);
+        if (full || zero || scenario.equals("output")) add("RUN-012",other,zero ? 0 : 60);
+        var ids = List.of("REL-016","RUN-014","RUN-024","RUN-011","RUN-012");
+        var reader = port();
+        var results = reader.queryAll(ids.stream().map(this::query).toList());
+        assertThat(results.get("REL-016").rangeSummary().value()).isEqualTo(5d);
+        if (scenario.equals("missing")) {
+            org.junit.jupiter.api.Assertions.assertAll(
+                    () -> assertThat(results.get("RUN-014").rangeSummary()).isNull(),
+                    () -> assertThat(results.get("RUN-024").rangeSummary()).isNull());
+        }
+        for (var id : ids) {
+            var summary = results.get(id).rangeSummary();
+            assertThat(reader.query(query(id)).rangeSummary()).isEqualTo(summary);
+            if (id.equals("REL-016")) continue;
+            if (!full && !zero && !outside) {
+                assertThat(summary).as(id).isNull();
+            } else {
+                assertThat(summary.value()).isEqualTo(switch (id) {
+                    case "RUN-011" -> full ? 390d : 150d;
+                    case "RUN-012" -> full ? 110d : 50d;
+                    case "RUN-014" -> full ? 500d : 200d;
+                    default -> zero ? 40d : 100d;
+                });
+            }
+        }
+    }
+
     @Test void twoBucketsUseSameCohortAndOneRead() throws Exception {
         coverage = List.of(new Coverage(MID,List.of("1"),List.of("1"),true,true),
                 new Coverage(END,List.of("2","3","4","5"),List.of("2","3","4"),true,true));
@@ -87,6 +130,21 @@ class FixedBatchQueryTest {
         assertThat(actual.get("REL-016").rangeSummary().value()).isEqualTo(5d);
         verify(repo).findBySystemKeyAndMetricIdInAndWindowEndGreaterThanAndWindowEndLessThanEqualOrderByWindowEndAsc(
                 SYSTEM,RAW,START,END);
+    }
+
+    @Test void nineTurnsExcludeLeftEdgeAndUseMinutePeak() throws Exception {
+        var cohort = java.util.stream.IntStream.range(0,9).mapToObj(Integer::toString).toList();
+        coverage = List.of(new Coverage(END,cohort,cohort,true,true));
+        add("REL-016",MID,120);
+        add("REL-016",MID.plusSeconds(60),3);
+        add("REL-016",MID.plusSeconds(120),6);
+        add("RUN-011",END,70);
+        add("RUN-012",END,20);
+        var reader = port();
+        for (var e : Map.of("RUN-024",10d,"RUN-014",90d,"REL-016",9d,"REL-001",0.1d).entrySet()) {
+            var q = catalog.governQuery(e.getKey(),null,MID,END,"5m",Map.of()).withGrantedSystemKeys(List.of(SYSTEM));
+            assertThat(reader.query(q).rangeSummary().value()).isEqualTo(e.getValue());
+        }
     }
 
     @Test void d95MergesMinuteEndpointsBeforeTakingPeak() throws Exception {

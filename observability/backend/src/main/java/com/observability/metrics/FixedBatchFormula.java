@@ -57,7 +57,6 @@ final class FixedBatchFormula {
         Long in = total(rows, INPUT, Map.of());
         Long out = total(rows, OUTPUT, Map.of());
         if (in == null && out == null && c.effective().isEmpty()) return null;
-        if (in == null && out == null && !c.verifiedUsage()) return null;
         require(c.verifiedUsage() && in != null && out != null);
         long tokens = add(in, out);
         if ("RUN-014".equals(id)) return new Reading(tokens, 1);
@@ -96,6 +95,13 @@ final class FixedBatchFormula {
             var data = groups.getOrDefault(at, List.of());
             if (peak && !c.minuteResolution() && total(data, REQUEST, Map.of()) != null)
                 return MetricQueryResult.waitingSource(q, source);
+            // Time closure does not attest usage. A missing eligible bucket invalidates
+            // the whole token cohort, even when a different bucket has both operands.
+            if (!peak && !REQUEST.equals(id) && !c.effective().isEmpty()
+                    && (!c.verifiedUsage() || total(data, INPUT, Map.of()) == null
+                    || total(data, OUTPUT, Map.of()) == null)) {
+                return MetricQueryResult.waitingSource(q, source);
+            }
             Reading value = bucket(q, data, c);
             if (value == null) continue;
             sum = peak ? Math.max(sum, value.sum()) : add(sum, value.sum());

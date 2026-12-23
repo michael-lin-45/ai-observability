@@ -44,7 +44,10 @@ export function FixedBatchPanel({ results }) {
           return <div key={id} data-metric={id}>
             <dt style={{ fontSize: 12 }}>{labels[id][en ? 1 : 0]}</dt>
             <dd style={{ margin: 0, fontVariantNumeric: 'tabular-nums', fontWeight: 600, fontSize: valid ? 20 : 13 }}>
-              {valid ? Number(s.value.toFixed(6)) : (en ? 'No evidence' : '缺少证据')}
+              {valid ? Number(s.value.toFixed(6))
+                : result.status === 'WAITING_SOURCE' && id.startsWith('RUN-')
+                  ? (en ? 'Incomplete usage' : '用量不完整')
+                  : (en ? 'No evidence' : '缺少证据')}
             </dd>
             {valid && id === 'RUN-024' && <small>{s.sum} ÷ {s.count} {en ? 'eligible turns' : '轮有效提问'}</small>}
           </div>;

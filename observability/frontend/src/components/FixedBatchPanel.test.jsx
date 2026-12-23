@@ -14,6 +14,17 @@ const fixture = () => Object.fromEntries(['RUN-011','RUN-012','RUN-014','RUN-024
   .map((id,i) => [id,{ source, status: 'FRESH', points: [{ value: 10 }, { value: 30 }],
     rangeSummary: { ...summary, value: [100,0,100,25,5,0.1][i], count: 4, sum: 100 } }]));
 
+test('missing usage keeps the independently verified request count', () => {
+  const results = fixture();
+  for (const id of Object.keys(results).filter(k => k.startsWith('RUN-'))) {
+    results[id] = { source, status: 'WAITING_SOURCE', points: [] };
+  }
+  render(<FixedBatchPanel results={results} />);
+  expect(screen.getAllByText('Incomplete usage')).toHaveLength(4);
+  expect(screen.getByText('5')).toBeTruthy();
+  expect(screen.queryByText('100')).toBeNull();
+});
+
 test('one backend summary supplies the headline, including measured zero and eligible denominator', () => {
   const results = fixture();
   render(<FixedBatchPanel results={results} />);
