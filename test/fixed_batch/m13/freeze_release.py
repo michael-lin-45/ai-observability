@@ -138,9 +138,9 @@ def main() -> None:
 
     # Copy controlled deploy configs from repo
     cfg_map = {
-        "config/config-m1-committed.yaml": repo / "observability/deploy/otel-collector/config-m1-committed.yaml",
-        "config/prometheus-m1-committed.yml": repo / "observability/deploy/prometheus/prometheus-m1-committed.yml",
-        "config/recording-m1-committed.yml": repo / "observability/deploy/prometheus/recording-m1-committed.yml",
+        "config/config-m1-committed.yaml": repo / "observability/otel-collector/config-m1-committed.yaml",
+        "config/prometheus-m1-committed.yml": repo / "observability/prometheus/prometheus-m1-committed.yml",
+        "config/recording-m1-committed.yml": repo / "observability/prometheus/recording-m1-committed.yml",
     }
     for rel_dst, src_file in cfg_map.items():
         copy_no_link(src_file, release_dir / rel_dst)
@@ -195,9 +195,7 @@ def main() -> None:
             "workingTreeClean": (dirty == ""),
             "dirtySummary": dirty.splitlines() if dirty else [],
             "trees": source_trees,
-            "catalogYamlSha256": sha256_file(repo / "observability/backend/src/main/resources/metrics/metric-catalog-v1.yaml")
-            if (repo / "observability/backend/src/main/resources/metrics/metric-catalog-v1.yaml").exists()
-            else "SEE_EMBEDDED_JAR",
+            "catalogYamlSha256": sha256_file(repo / "observability/backend/src/main/resources/observability/metric-catalog-v1.yaml"),
             "packageLockSha256": sha256_file(repo / "observability/frontend/package-lock.json"),
         },
         "toolchain": {
