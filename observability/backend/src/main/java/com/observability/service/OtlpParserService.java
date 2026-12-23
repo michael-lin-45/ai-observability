@@ -499,6 +499,8 @@ public class OtlpParserService {
 
     @Autowired(required = false)
     private OnlineMetricLedger online;
+    @Autowired(required = false)
+    private com.observability.metrics.OnlineSignalLedger signals;
 
     private void rejectGovernedPoint(
             Set<Object> rejected, Object dataPoint, List<OtlpMetricPayload.Attribute> attributes, String systemKey, String metricName, RuntimeException cause) {
@@ -797,7 +799,8 @@ public class OtlpParserService {
                     systems.add(e.getSystemKey());
                 }
                 try {
-                    if (spanAlreadyStored(e)) {
+                    boolean governed = signals != null && signals.applies(e.getSystemKey());
+                    if (!governed && spanAlreadyStored(e)) {
                         continue;
                     }
                     if(diagnostics!=null&&!diagnostics.live()){
@@ -805,7 +808,11 @@ public class OtlpParserService {
                         for(String key:com.observability.ingest.NativeDiagnosticShapeValidator.KEYS)if(attributes.remove(key)!=null)rejectionLedger.record(e.getSystemKey(),key,"NATIVE_DIAGNOSTIC_CONTEXT_EXPIRED",null);
                         e.setAttributes(objectMapper.writeValueAsString(attributes));
                     }
-                    spanRepository.save(e);
+                    if (governed) {
+                        if (!signals.span(e)) continue;
+                    } else {
+                        spanRepository.save(e);
+                    }
                     parsed++;
                     pushRecentTrace(e.getTraceId(), svcOf.get(e), e.getOperationName());
                 } catch (Exception ex) {

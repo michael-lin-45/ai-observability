@@ -43,7 +43,7 @@ public class OnlineMetricLedger {
                     || !"127.0.0.1".equals(env.getProperty("server.address"))
                     || !env.getProperty("observability.ingest.fixed-batch-admission", Boolean.class, false)
                     || !env.getProperty("observability.metrics.fixed-batch.enabled", Boolean.class, false)
-                    || !safe(system) || producers.stream().anyMatch(p -> !safe(p)))
+                    || system.length() > 64 || !safe(system) || producers.stream().anyMatch(p -> !safe(p)))
                 throw new IllegalStateException("M1_ISOLATION_REQUIRED");
         }
         var bound = new TreeSet<String>();
@@ -159,11 +159,12 @@ public class OnlineMetricLedger {
             if (k.size != (int)e.get("point_count") || k.version != (long)e.get("source_version"))
                 return receipt(k,"CONFLICT","EVENT_CONFLICT",revision,digest);
         }
-        long at = o.windowEnd().toEpochMilli();
+        long at = Long.parseLong(end);
         var active = db.queryForList("select a.*,e.source_version from m1_entry a join m1_event e "
                 + "on a.domain_key=e.domain_key and a.producer=e.producer and a.event_id=e.event_id "
                 + "where a.domain_key=? and a.request_id=? and a.metric_id=? and a.effective=true",system,k.request,o.metricId());
         String fact = digest;
+        // Corrections cannot use another producer's active contribution as authority.
         if (k.replaces == null) {
             if (!active.isEmpty()) return receipt(k,"CONFLICT","BUSINESS_KEY_CONFLICT",revision,digest);
         } else {
@@ -171,7 +172,7 @@ public class OnlineMetricLedger {
             var old = active.get(0);
             if (!k.writer.equals(old.get("producer")) || !k.replaces.equals(old.get("event_id"))
                     || k.point != (int)old.get("point_no") || k.priorVersion != (long)old.get("source_version")
-                    || k.version <= k.priorVersion || at != (long)old.get("end_ms"))
+                    || k.version <= k.priorVersion || at != (long)old.get("end_ns"))
                 return receipt(k,"CONFLICT","INVALID_PREDECESSOR",revision,digest);
             fact = (String)old.get("fact_key");
             db.update("update m1_entry set effective=false where domain_key=? and revision=?",system,old.get("revision"));
@@ -192,12 +193,14 @@ public class OnlineMetricLedger {
     private static boolean validTime(String start, String end) {
         try {
             long a = Long.parseLong(start), b = Long.parseLong(end);
-            return a > 0 && b >= a && b % 1_000_000 == 0;
+            return a > 0 && b >= a;
         } catch (NumberFormatException invalid) { return false; }
     }
 
     boolean seal(String writer, long last, Instant through) {
-        if (!producers.contains(writer) || last < 0 || !FixedBatchQuery.aligned(through)) return false;
+        if (writer == null || !producers.contains(writer) || last < 0 || through == null
+                || !FixedBatchQuery.aligned(through) || through.isBefore(Instant.EPOCH)
+                || through.getEpochSecond() > Long.MAX_VALUE / 1_000_000_000L) return false;
         return Boolean.TRUE.equals(tx.execute(status -> {
             lock();
             long at = through.toEpochMilli();
@@ -208,7 +211,7 @@ public class OnlineMetricLedger {
                     + "and a.producer=e.producer and a.event_id=e.event_id)", Long.class,system,writer,last);
             if (complete != last || db.queryForObject("select count(*) from m1_event e join m1_entry a on "
                     + "a.domain_key=e.domain_key and a.producer=e.producer and a.event_id=e.event_id "
-                    + "where e.domain_key=? and e.producer=? and seq_no>? and end_ms<=?",Long.class,system,writer,last,at) != 0)
+                    + "where e.domain_key=? and e.producer=? and seq_no>? and end_ns<=?",Long.class,system,writer,last,Math.multiplyExact(at,1_000_000L)) != 0)
                 return false;
             if (last == (long)old.get("last_seq") && at == (long)old.get("through_ms")) return true;
             db.update("update m1_seal set last_seq=?,through_ms=? where domain_key=? and producer=?",last,at,system,writer);

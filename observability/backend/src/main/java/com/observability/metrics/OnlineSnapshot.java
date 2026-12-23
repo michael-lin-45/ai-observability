@@ -78,14 +78,15 @@ final class OnlineSnapshot {
     private Window load(MetricQuery q) {
         Map<Instant,Map<String,Set<String>>> keys = new HashMap<>();
         List<Delta> rows = new ArrayList<>();
-        var data = db.queryForList("select a.request_id,a.metric_id,a.end_ms,f.metric_value,f.tags_json "
+        var data = db.queryForList("select a.request_id,a.metric_id,a.end_ns,f.metric_value,f.tags_json "
                 + "from m1_entry a left join metric_fact f on a.domain_key=f.system_key and a.fact_key=f.fingerprint "
                 + "and a.metric_id=f.metric_id where a.domain_key=? and a.effective=true and a.metric_id in "
-                + "('REL-016','RUN-011','RUN-012') and a.end_ms>? and a.end_ms<=? order by a.revision",
-                system,q.from().toEpochMilli(),q.to().toEpochMilli());
+                + "('REL-016','RUN-011','RUN-012') and a.end_ns>? and a.end_ns<=? order by a.revision",
+                system,Math.multiplyExact(q.from().getEpochSecond(),1_000_000_000L),
+                Math.multiplyExact(q.to().getEpochSecond(),1_000_000_000L));
         for (var item : data) {
             String id = (String)item.get("metric_id");
-            Instant end = Instant.ofEpochMilli((long)item.get("end_ms"));
+            Instant end = Instant.ofEpochSecond(0,(long)item.get("end_ns"));
             require(item.get("metric_value") instanceof Number && item.get("tags_json") != null);
             Map<String,String> tags;
             try {

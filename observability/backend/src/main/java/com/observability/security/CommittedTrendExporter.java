@@ -107,11 +107,11 @@ final class CommittedTrendExporter {
         var systems = directory.systems();
         owners.forEach((system, writers) -> {
             for (String writer : writers) {
-            if (systems.stream().noneMatch(s -> system.equals(s.systemKey()) && "ACTIVE".equals(s.status())
-                    && s.resourceServiceNames().contains(writer))
-                    || directory.systemKeyForProducer(writer).filter(system::equals).isEmpty()) {
-                throw new IllegalStateException("M1_WRITER_REVOKED");
-            }
+                if (systems.stream().noneMatch(s -> system.equals(s.systemKey()) && "ACTIVE".equals(s.status())
+                        && s.resourceServiceNames().contains(writer))
+                        || directory.systemKeyForProducer(writer).filter(system::equals).isEmpty()) {
+                    throw new IllegalStateException("M1_WRITER_REVOKED");
+                }
             }
             for (String id : IDS) {
                 var definition = catalog.describe(id);

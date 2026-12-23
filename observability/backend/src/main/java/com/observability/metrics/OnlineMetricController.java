@@ -17,7 +17,10 @@ class OnlineMetricController {
     private final OnlineMetricLedger ledger;
     private final SystemScopeService scopes;
 
-    OnlineMetricController(OnlineMetricLedger ledger, SystemScopeService scopes) {
+    private final OnlineSignalLedger signals;
+
+    OnlineMetricController(OnlineMetricLedger ledger, SystemScopeService scopes, OnlineSignalLedger signals) {
+        this.signals = signals;
         this.ledger = ledger;
         this.scopes = scopes;
     }
@@ -27,6 +30,13 @@ class OnlineMetricController {
                 || !scopes.requireReadableSystems(system,principal).contains(system)
                 || (write && !principal.getRoleCodes().contains(SystemScopeService.ADMIN_ROLE)))
             throw new AccessDeniedException("NO_SYSTEM_SCOPE");
+    }
+
+    @GetMapping("/signals")
+    Object signals(@AuthenticationPrincipal CurrentUserPrincipal user, @RequestParam String system,
+                   @RequestParam String producer, @RequestParam String signal, @RequestParam String event) {
+        authorize(user,system,false);
+        return Map.of("data",signals.lookup(producer,signal,event));
     }
 
     @GetMapping("/receipts")
@@ -67,5 +77,14 @@ class OnlineTestController {
             throw new AccessDeniedException("TEST_ADMIN_REQUIRED");
         if (control.now() != null) ledger.time(control.now());
         return Map.of("data",ledger.barrier(control.passes() == null ? -1 : control.passes()));
+    }
+}
+
+@RestControllerAdvice(assignableTypes = com.observability.controller.OtlpV1Receiver.class)
+@Profile("m1-online")
+class OnlineFailureResponse {
+    @ExceptionHandler(MetricIngestException.class)
+    org.springframework.http.ResponseEntity<Void> unavailable() {
+        return org.springframework.http.ResponseEntity.status(503).build();
     }
 }
