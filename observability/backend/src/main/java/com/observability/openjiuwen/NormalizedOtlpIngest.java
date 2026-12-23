@@ -38,6 +38,38 @@ public class NormalizedOtlpIngest {
         this.normalizer = normalizer; this.mapper = mapper; this.parser = parser; this.ledger = ledger;
     }
 
+    /**
+     * OTLP buckets are uint64. A value outside the supported count range must reach
+     * validateDistribution as an invalid point, not abort DTO binding for its peers.
+     * Do this before both shape checks, after JSON/protobuf have converged.
+     */
+    static void isolateInvalidBucketCounts(JsonNode payload) {
+        for (var resource : payload.path("resourceMetrics")) {
+            for (var scope : resource.path("scopeMetrics")) {
+                for (var metric : scope.path("metrics")) {
+                    for (var point : metric.path("histogram").path("dataPoints")) {
+                        if (!(point.path("bucketCounts") instanceof com.fasterxml.jackson.databind.node.ArrayNode buckets)) {
+                            continue;
+                        }
+                        for (int i = 0; i < buckets.size(); i++) {
+                            JsonNode bucket = buckets.get(i);
+                            if (bucket.isIntegralNumber() && bucket.canConvertToLong()) continue;
+                            if (bucket.isTextual()) {
+                                try {
+                                    Long.parseLong(bucket.textValue());
+                                    continue;
+                                } catch (NumberFormatException invalid) {
+                                    // Includes the unsigned representation of a negative wire bucket.
+                                }
+                            }
+                            buckets.set(i, com.fasterxml.jackson.databind.node.LongNode.valueOf(-1L));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /** Keep number lexemes until point validation, including signed zero and huge exponents. */
     public Map<String, Object> ingestMetricsJson(byte[] payload) {
         try (JsonParser input = mapper.getFactory().createParser(payload == null ? new byte[0] : payload);
@@ -66,6 +98,7 @@ public class NormalizedOtlpIngest {
             ledger.record(null, "otlp.traces", "OTLP_SPAN_LIMIT", null);
             throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "OTLP_SPAN_LIMIT");
         }
+        if (fixedAdmission && "metrics".equals(signal)) isolateInvalidBucketCounts(payload);
         int deniedPoints = 0;
         boolean partition = fixedAdmission && telemetryScope != null && "metrics".equals(signal)
                 && payload.path("resourceMetrics").isArray() && payload.path("resourceMetrics").size() > 1;

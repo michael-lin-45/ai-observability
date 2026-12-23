@@ -9,7 +9,7 @@ import re
 from check_writer_mirror import expected_facts
 
 
-def verify(prefix):
+def verify(prefix, extended_histograms=False):
     def read(suffix):
         return Path(str(prefix) + suffix).read_text(encoding='utf-8')
 
@@ -40,7 +40,7 @@ def verify(prefix):
         'denials': sorted(line for line in lines if line.startswith('denials '))
                    == [f'denials {s} {n} [401] [401] [401] [403]' for s in 'ab' for n in range(2)],
         'partial': sorted(map(int, re.findall(r'"dropped_data_points":\s*(\d+)', read('.collector'))))
-                   == [18, 18, 27, 27],
+                   == ([27] * 4 if extended_histograms else [18, 18, 27, 27]),
         'facts': observed == expected,
         'replay': read('before.prom') == read('after.prom'),
         'scrape_auth': lines.count('scrape denial 401') == 2,
@@ -53,6 +53,16 @@ def verify(prefix):
                       and any(line.startswith('revoked up ') and "'0'" in line for line in lines),
         'recovery': any(line.startswith('restored workbuddy:committed:points ') and "'18'" in line and "'20'" in line for line in lines),
     }
+    if extended_histograms:
+        # Nine additional invalid points per A batch, over two encodings and two routes.
+        reasons = Counter()
+        for line in lines:
+            parts = line.split('|')
+            if len(parts) == 5 and parts[:2] == ['m1-a', 'gen_ai.client.operation.duration']:
+                reasons[parts[2]] += int(parts[3])
+        checks['histogram_reasons'] = reasons == {
+            'INVALID_BUCKET_BOUND': 12, 'INVALID_BUCKET_COUNT': 8, 'INVALID_BUCKET_SHAPE': 4,
+            'INVALID_HISTOGRAM_VALUE': 8, 'CLOCK_SKEW_NEGATIVE_DURATION': 4}
     wanted = {}
     for suffix in 'ab':
         system = 'm1-' + suffix
@@ -82,4 +92,6 @@ def verify(prefix):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('prefix', type=Path)
-    raise SystemExit(0 if verify(parser.parse_args().prefix) else 1)
+    parser.add_argument('--extended-histograms', action='store_true')
+    args = parser.parse_args()
+    raise SystemExit(0 if verify(args.prefix, args.extended_histograms) else 1)
