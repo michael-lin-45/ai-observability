@@ -624,14 +624,19 @@ public class OtlpParserService {
             }
             var material = java.util.Arrays.asList(
                     "otlp-source-series-v1", identity,
-                    scope.getScope() == null ? null : scope.getScope().getName(),
-                    scope.getScope() == null ? null : scope.getScope().getVersion(),
+                    scope.getScope() == null ? null : scopeIdentity(scope.getScope().getName()),
+                    scope.getScope() == null ? null : scopeIdentity(scope.getScope().getVersion()),
                     metric.getName(), metric.getUnit(), sortedSourceAttributes(attributes));
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(objectMapper.writeValueAsBytes(material)));
         } catch (JsonProcessingException | NoSuchAlgorithmException e) {
             throw new MetricIngestException("Metric source series identity failed", e);
         }
+    }
+
+    private String scopeIdentity(String field) {
+        // Proto3 scalar defaults become empty strings. The Collector JSON writer omits them.
+        return fixedAdmission && "".equals(field) ? null : field;
     }
 
     private static void requireSupportedSourceIdentity(OtlpMetricPayload.ResourceMetric resource,
