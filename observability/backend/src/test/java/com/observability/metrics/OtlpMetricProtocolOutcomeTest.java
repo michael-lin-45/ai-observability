@@ -77,6 +77,7 @@ class OtlpMetricProtocolOutcomeTest {
     @Autowired MetricFactRepository facts;
     @Autowired JdbcTemplate jdbc;
     final ObjectMapper mapper = new ObjectMapper();
+    MetricRejectionLedger ledger;
     OtlpParserService parser;
     NormalizedOtlpIngest normalized;
     OtlpProtobufDecoder decoder;
@@ -110,7 +111,7 @@ class OtlpMetricProtocolOutcomeTest {
         };
         var catalog = new BackendMetricCatalog();
         var profiles = new SemanticMappingRepository(catalog);
-        var ledger = MetricRejectionLedger.memoryOnly();
+        ledger = MetricRejectionLedger.memoryOnly();
         var masking = new IngestMaskingPolicy();
         var sql = new SqlMetricQueryAdapter(facts, mapper, Clock.fixed(END, ZoneOffset.UTC), Duration.ofMinutes(10));
         legacy = mock(MetricsAggRepository.class); redis = mock(RedisMetricsService.class);
@@ -121,6 +122,23 @@ class OtlpMetricProtocolOutcomeTest {
         normalized = new NormalizedOtlpIngest(normalizer, mapper, parser, ledger);
         decoder = new OtlpProtobufDecoder(mapper);
         protobuf = new OtlpProtobufIngest(decoder, normalized, ledger);
+    }
+
+    @Test void protectedMetricFieldsNeverReachFactsOrRejectionNames() throws Exception {
+        String marker = "sk-" + java.util.UUID.randomUUID();
+        var safe = point("safe-model").setAsInt(7).build();
+        var response = protobuf.ingest("metrics", wire(
+                counter(COUNTER, safe, point(marker).setAsInt(2).build(),
+                        point("other").addAttributes(text(marker, "value")).setAsInt(3).build()),
+                counter(marker, safe), counter(COUNTER, safe).toBuilder().setUnit(marker).build()));
+        assertThat(rejected(response)).isEqualTo(4);
+        assertThat(facts.findAll()).singleElement().satisfies(row -> {
+            assertThat(row.getValue()).isEqualTo(7d);
+            assertThat(row.getTagsJson()).contains("safe-model").doesNotContain(marker);
+        });
+        assertThat(ledger.pendingCount(SYSTEM, "(restricted)", "RESTRICTED_METRIC_FIELD")).isEqualTo(1);
+        assertThat(ledger.pendingCount(SYSTEM, COUNTER, "RESTRICTED_METRIC_FIELD")).isEqualTo(3);
+        verify(legacy, times(1)).save(any());
     }
 
     @Test void runtimeRejectedPointMustReachActualProtobufPartialSuccess() throws Exception {

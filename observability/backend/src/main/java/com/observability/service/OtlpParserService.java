@@ -254,6 +254,7 @@ public class OtlpParserService {
                     if (metric.getHistogram() != null && metric.getHistogram().getDataPoints() != null) {
                         for (var dp : metric.getHistogram().getDataPoints()) {
                             try {
+                                requireSafeMetricFields(metric, dp.getAttributes());
                                 requireSupportedSourceIdentity(resourceMetric, scopeMetric, dp.getAttributes());
                                 double count = parseCount(dp.getCount());
                                 if (fixedAdmission) validateDistribution(dp, count);
@@ -305,6 +306,7 @@ public class OtlpParserService {
                     if (metric.getSum() != null && metric.getSum().getDataPoints() != null) {
                         for (var dp : metric.getSum().getDataPoints()) {
                             try {
+                                requireSafeMetricFields(metric, dp.getAttributes());
                                 requireSupportedSourceIdentity(resourceMetric, scopeMetric, dp.getAttributes());
                                 ingestGovernedMetric(
                                         metricName, metric.getUnit(), dp.getAttributes(),
@@ -327,6 +329,7 @@ public class OtlpParserService {
                     if (metric.getGauge() != null && metric.getGauge().getDataPoints() != null) {
                         for (var dp : metric.getGauge().getDataPoints()) {
                             try {
+                                requireSafeMetricFields(metric, dp.getAttributes());
                                 requireSupportedSourceIdentity(resourceMetric, scopeMetric, dp.getAttributes());
                                 ingestGovernedMetric(
                                         metricName, metric.getUnit(), dp.getAttributes(),
@@ -496,17 +499,33 @@ public class OtlpParserService {
     private void rejectGovernedPoint(
             Set<Object> rejected, Object dataPoint, String systemKey, String metricName, RuntimeException cause) {
         rejected.add(dataPoint);
-        rejectionLedger.record(systemKey, metricName, reasonOf(cause), cause);
-        // 排除故障必须看得见「哪一条校验」：reasonType 只是异常类名（IllegalArgumentException），
-        // 而 reasonOf 对未分类异常统一兜底成 NAME_MISMATCH，两者都无法定位具体分支。
-        // message 由本服务或目录校验书写的固定文案，不含业务数据；截断只为防止超长日志行。
-        String message = cause.getMessage();
-        log.warn("[OtlpParser] Dropped governed metric point metric={}, reason={}, reasonType={}, message={}",
-                metricName, reasonOf(cause), cause.getClass().getSimpleName(),
-                message == null ? "" : message.substring(0, Math.min(message.length(), 300)));
+        String safeName = IngestMaskingPolicy.wouldMaskText(metricName) ? "(restricted)" : metricName;
+        String reason = reasonOf(cause);
+        rejectionLedger.record(systemKey, safeName, reason, null);
+        // The exception text can embed an untrusted unit or attribute, even for a known metric.
+        log.warn("[OtlpParser] Dropped governed metric point metric={}, reason={}, reasonType={}",
+                safeName, reason, cause.getClass().getSimpleName());
     }
 
+    private static void requireSafeMetricFields(OtlpMetricPayload.Metric metric,
+                                                List<OtlpMetricPayload.Attribute> attributes) {
+        if (IngestMaskingPolicy.wouldMaskText(metric.getName()) || IngestMaskingPolicy.wouldMaskText(metric.getUnit())) {
+            throw new RestrictedMetricField();
+        }
+        if (attributes == null) return;
+        for (var attribute : attributes) {
+            if (attribute != null && (IngestMaskingPolicy.wouldMaskText(attribute.getKey())
+                    || (attribute.getValue() != null && !attribute.getValue().hasUnsupportedIdentity()
+                    && IngestMaskingPolicy.wouldMaskText(attribute.getValue().getStringValue())))) {
+                throw new RestrictedMetricField();
+            }
+        }
+    }
+
+    private static final class RestrictedMetricField extends IllegalArgumentException {}
+
     static String reasonOf(RuntimeException cause) {
+        if (cause instanceof RestrictedMetricField) return "RESTRICTED_METRIC_FIELD";
         if (cause instanceof OtlpMetricPayload.InvalidNumber invalid) return invalid.reason();
         if (cause instanceof MetricObservation.CumulativeDecrease) return "CUMULATIVE_DECREASE";
         if (cause instanceof MetricObservation.Conflict) return "POINT_CONFLICT";
