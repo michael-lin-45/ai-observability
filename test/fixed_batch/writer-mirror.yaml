@@ -1,0 +1,57 @@
+# Isolated synthetic acceptance only. Raw OTLP has no direct trend exporter.
+extensions:
+  bearertokenauth/a:
+    token: "${env:EDGE_A}"
+  bearertokenauth/b:
+    token: "${env:EDGE_B}"
+receivers:
+  otlp/a:
+    protocols:
+      http:
+        endpoint: 127.0.0.1:19870
+        auth:
+          authenticator: bearertokenauth/a
+  otlp/b:
+    protocols:
+      http:
+        endpoint: 127.0.0.1:19871
+        auth:
+          authenticator: bearertokenauth/b
+exporters:
+  otlp_http/a:
+    endpoint: http://127.0.0.1:19860
+    headers:
+      Authorization: "Bearer ${env:WRITER_A}"
+    compression: none
+    encoding: proto
+    sending_queue:
+      enabled: false
+    retry_on_failure:
+      enabled: false
+  otlp_http/b:
+    endpoint: http://127.0.0.1:19860
+    headers:
+      Authorization: "Bearer ${env:WRITER_B}"
+    compression: none
+    encoding: proto
+    sending_queue:
+      enabled: false
+    retry_on_failure:
+      enabled: false
+service:
+  extensions: [bearertokenauth/a, bearertokenauth/b]
+  telemetry:
+    metrics:
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 127.0.0.1
+                port: 19874
+  pipelines:
+    metrics/a:
+      receivers: [otlp/a]
+      exporters: [otlp_http/a]
+    metrics/b:
+      receivers: [otlp/b]
+      exporters: [otlp_http/b]
