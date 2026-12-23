@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 
 
-def verify(root, suffix, cache=None, phases=None):
+def verify(root, suffix, cache=None, phases=None, sql=None, acl=None):
     checks = {}
 
     def read(name):
@@ -18,7 +18,7 @@ def verify(root, suffix, cache=None, phases=None):
     systems = ["mbank-demo", "credit-mall-dify"]
     expected = [[8777, 1283, 10060, 2515, 4, None], [5860, 3633, 9493, 1186.625, 14, None]]
     for mode in ("sql", "acl"):
-        prefix = mode + suffix
+        prefix = {"sql": sql, "acl": acl}[mode] or mode + suffix
         log = read(prefix + ".out")
         for phase, allowed, total in (("warm", 2, 18), ("hot", 2, 18), ("revoke", 1, 7),
                                       ("restore", 2, 18), ("empty", 0, None)):
@@ -129,5 +129,7 @@ if __name__ == "__main__":
     parser.add_argument("suffix", type=int)
     parser.add_argument("--cache", help="Evidence prefix for the cache-enabled control")
     parser.add_argument("--phases", help="Evidence prefix for the 96 rule groups")
+    parser.add_argument("--sql", help="SQL run prefix when repeating the isolated bootstrap")
+    parser.add_argument("--acl", help="Fixed cohort run prefix when repeating the isolated bootstrap")
     args = parser.parse_args()
-    raise SystemExit(0 if verify(args.root, str(args.suffix), args.cache, args.phases) else 1)
+    raise SystemExit(0 if verify(args.root, str(args.suffix), args.cache, args.phases, args.sql, args.acl) else 1)
