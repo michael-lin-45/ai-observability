@@ -1,0 +1,10 @@
+# Dedicated M1 deployment. Use only with a fresh fixed-admission database.
+observability:
+  ingest:
+    fixed-batch-admission: true
+  metrics:
+    query-source: prometheus
+    cache:
+      enabled: false
+    prometheus:
+      base-url: http://127.0.0.1:19864

@@ -1,0 +1,9 @@
+# Already in catalog units and already windowed. No rate/increase or unit conversion.
+groups:
+  - name: m1-committed
+    interval: 15s
+    rules:
+      - record: workbuddy:metric:window_value
+        expr: workbuddy_committed_window{job="m1-committed",system_key!="",window="5m"} and on(job,instance) (up{job="m1-committed"} == 1)
+      - record: workbuddy:committed:points
+        expr: sum by (system_key) (workbuddy_committed_points{job="m1-committed"} and on(job,instance) (up{job="m1-committed"} == 1))
