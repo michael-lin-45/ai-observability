@@ -1,3 +1,4 @@
+import { InsightBatchEvidence } from '../components/FixedBatchPanel';
 import React, { useCallback, useMemo } from 'react';
 import Table from 'antd/es/table';
 import Alert from 'antd/es/alert';
@@ -202,6 +203,7 @@ function TokenCostTab({ active = true } = {}) {
       data-all-stale={allStale ? '1' : '0'}
       className="ix-stack"
     >
+      {active && <InsightBatchEvidence version={snapshot.readVersion} />}
       {error && (
         <Alert
           data-testid="token-error"

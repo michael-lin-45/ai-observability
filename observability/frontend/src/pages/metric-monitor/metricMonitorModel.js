@@ -441,6 +441,12 @@ function isSplitSystemRatio() {
  * dimension and presents it as an overall value.
  */
 export function reduceMetricResult(entry, result) {
+  if (result?.source?.startsWith('fixed-batch/')) {
+    const s = result.rangeSummary;
+    const valid = s?.source === result.source && result.status === 'FRESH'
+      && s.satisfiesCatalogAggregation && Number.isFinite(s.value);
+    return { value: valid ? s.value : null, status: valid ? s.dataStatus : result.status };
+  }
   if (isSplitSystemRatio(entry, result)) {
     return { value: null, status: result.status === 'FRESH' ? 'MULTI_DIMENSION' : result.status };
   }
@@ -560,7 +566,7 @@ export function toMetricView(entry, result) {
   // A single system with no valid value has nothing to chart either.
   const points = requiresDimensionSelection || noDataByScope ? [] : bucketPoints;
   const latestBucketValue = points.at(-1)?.value ?? null;
-  const current = roundChartNumber(toDisplayValue(rangeSample?.value, entry), digits) ?? latestBucketValue;
+  const current = roundChartNumber(toDisplayValue(rangeSample?.value, entry), digits) ?? (result?.source?.startsWith('fixed-batch/') ? null : latestBucketValue);
   // A trend needs an earlier bucket; the last point cannot be its own baseline.
   const first = points.slice(0, -1).find((point) => point.value !== 0);
   // ★ 0919 全景审核 PANO-1：旧实现拿「窗口聚合值」（COUNTER 是 24h 总量）对比「首个 5m 桶」，
