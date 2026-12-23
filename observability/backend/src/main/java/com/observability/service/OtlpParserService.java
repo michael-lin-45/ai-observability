@@ -97,6 +97,9 @@ public class OtlpParserService {
     private final SemanticMappingRepository mappingRepository;
     private final MetricRejectionLedger rejectionLedger;
     private final IngestMaskingPolicy maskingPolicy;
+
+    @Value("${observability.ingest.fixed-batch-admission:false}")
+    private boolean fixedAdmission;
     private final boolean partialFailureTolerant;
 
     /** 过程校验与首写元数据；测试/裁剪上下文未装配时保持旧行为。 */
@@ -253,6 +256,7 @@ public class OtlpParserService {
                             try {
                                 requireSupportedSourceIdentity(resourceMetric, scopeMetric, dp.getAttributes());
                                 double count = parseCount(dp.getCount());
+                                if (fixedAdmission) validateDistribution(dp, count);
                                 if (count == 0d) {
                                     // Micrometer emits an empty DELTA histogram every export step when
                                     // no new Timer sample was recorded. It carries no observation and
@@ -504,6 +508,10 @@ public class OtlpParserService {
 
     static String reasonOf(RuntimeException cause) {
         if (cause instanceof OtlpMetricPayload.InvalidNumber invalid) return invalid.reason();
+        if (cause instanceof MetricObservation.Conflict) return "POINT_CONFLICT";
+        if (Set.of("INVALID_HISTOGRAM_VALUE","INVALID_BUCKET_SHAPE","INVALID_BUCKET_COUNT",
+                "INVALID_BUCKET_BOUND","COUNT_SAFE_INTEGER_REQUIRED").contains(String.valueOf(cause.getMessage())))
+            return cause.getMessage();
         if (cause instanceof NegativeLatencyObservation) return "CLOCK_SKEW_NEGATIVE_DURATION";
         if (cause instanceof ObservationOnlySource) return "OBSERVATION_ONLY_SOURCE";
         if (cause instanceof UnsupportedSourceIdentity) return "UNSUPPORTED_SOURCE_IDENTITY";
@@ -605,9 +613,17 @@ public class OtlpParserService {
                                    OtlpMetricPayload.Metric metric,
                                    List<OtlpMetricPayload.Attribute> attributes) {
         try {
+            var identity = sortedSourceAttributes(resource.getResource() == null ? null : resource.getResource().getAttributes());
+            if (fixedAdmission) {
+                // Only for the isolated demo route. Match resource/environment insert semantics on direct OTLP.
+                Map.of("deployment.environment.name", "demo", "service.version", "1.0.0").forEach((key, text) -> {
+                    var value = new OtlpMetricPayload.Value();
+                    value.setStringValue(text);
+                    identity.putIfAbsent(key, value);
+                });
+            }
             var material = java.util.Arrays.asList(
-                    "otlp-source-series-v1",
-                    sortedSourceAttributes(resource.getResource() == null ? null : resource.getResource().getAttributes()),
+                    "otlp-source-series-v1", identity,
                     scope.getScope() == null ? null : scope.getScope().getName(),
                     scope.getScope() == null ? null : scope.getScope().getVersion(),
                     metric.getName(), metric.getUnit(), sortedSourceAttributes(attributes));
@@ -1570,6 +1586,33 @@ public class OtlpParserService {
         return buildAttributesJson(attrs);
     }
 
+    static void validateDistribution(OtlpMetricPayload.HistogramDataPoint point, double count) {
+        var bounds = point.getExplicitBounds();
+        var buckets = point.getBucketCounts();
+        if (point.getCount() == null || !point.getCount().matches("[0-9]+") || count > 9007199254740991L
+                || !Double.isFinite(point.getSum()) || (count == 0 && point.getSum() != 0))
+            throw new IllegalArgumentException("INVALID_HISTOGRAM_VALUE");
+        if (buckets == null || buckets.isEmpty()) {
+            if (bounds != null && !bounds.isEmpty()) throw new IllegalArgumentException("INVALID_BUCKET_SHAPE");
+            return;
+        }
+        if (buckets.size() != 1 + (bounds == null ? 0 : bounds.size()))
+            throw new IllegalArgumentException("INVALID_BUCKET_SHAPE");
+        long remaining = (long) count;
+        double previous = Double.NEGATIVE_INFINITY;
+        for (int i = 0; i < buckets.size(); i++) {
+            Long n = buckets.get(i);
+            if (n == null || n < 0 || n > remaining) throw new IllegalArgumentException("INVALID_BUCKET_COUNT");
+            remaining -= n;
+            if (i == buckets.size()-1) break;
+            Double bound = bounds.get(i);
+            if (bound == null || !Double.isFinite(bound) || bound <= previous)
+                throw new IllegalArgumentException("INVALID_BUCKET_BOUND");
+            previous = bound;
+        }
+        if (remaining != 0) throw new IllegalArgumentException("INVALID_BUCKET_COUNT");
+    }
+
     private double nativeCounterValue(String metricName, OtlpMetricPayload.SumDataPoint point, String systemKey) {
         String target = profileFor(systemKey).resolve(metricName, attributeMap(point.getAttributes())).metricId();
         if ("AGT-020".equals(target) || "bank.jiuwen.tool.execution.count".equals(metricName)
@@ -1733,6 +1776,9 @@ public class OtlpParserService {
                 : instrument;
         BackendMetricCatalog.ResolvedMetric resolved = metricCatalog.resolveForIngest(
                 metricName, metricId, effectiveInstrument, sourceUnit, attributeMap);
+        if (fixedAdmission && Set.of("RUN-011","RUN-012","REL-016").contains(resolved.metricId())
+                && (value == null || value < 0 || value > 9007199254740991L || value != Math.rint(value)))
+            throw new IllegalArgumentException("COUNT_SAFE_INTEGER_REQUIRED");
         if ("REL-015".equals(resolved.metricId())) {
             String dependency = resolved.tags().get("dependency");
             if (dependency != null && !Wave5RawLifecycleProjection.ALLOWED_DEPENDENCIES.contains(dependency)) {
@@ -1791,6 +1837,8 @@ public class OtlpParserService {
         }
         try {
             metricIngestPort.ingest(observation);
+        } catch (MetricObservation.Conflict conflict) {
+            throw conflict;
         } catch (MetricIngestException e) {
             rejectionLedger.record(systemKey, metricName, "PERSIST_FAILED", e);
             throw e;

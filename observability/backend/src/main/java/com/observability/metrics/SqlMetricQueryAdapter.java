@@ -35,6 +35,9 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
     private static final TypeReference<List<Long>> LONG_LIST_TYPE = new TypeReference<>() { };
     private static final TypeReference<List<Double>> DOUBLE_LIST_TYPE = new TypeReference<>() { };
 
+    @Value("${observability.ingest.fixed-batch-admission:false}")
+    private boolean fixedAdmission;
+
     private final MetricFactRepository repository;
     private final ObjectMapper objectMapper;
     private final Clock clock;
@@ -93,13 +96,15 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         if (systemKey == null || systemKey.isBlank() || "UNKNOWN".equalsIgnoreCase(systemKey)) {
             throw new IllegalArgumentException("Registered metric system_key required");
         }
-        if (repository.existsBySystemKeyAndFingerprint(systemKey, observation.fingerprint())) {
+        boolean strict = fixedAdmission && "otlp".equals(observation.source()) && observation.sourceSeriesKey() != null
+                && Set.of("RUN-011","RUN-012","REL-016","RUN-005").contains(observation.metricId());
+        String fingerprint = strict ? observation.pointFingerprint() : observation.fingerprint();
+        if (!strict && repository.existsBySystemKeyAndFingerprint(systemKey, fingerprint))
             return MetricIngestResult.DUPLICATE;
-        }
         MetricFact fact = new MetricFact();
         fact.setSystemKey(systemKey);
         fact.setSourceSeriesKey(observation.sourceSeriesKey());
-        fact.setFingerprint(observation.fingerprint());
+        fact.setFingerprint(fingerprint);
         fact.setMetricId(observation.metricId());
         fact.setCanonicalName(observation.canonicalName());
         fact.setWindowStart(observation.windowStart());
@@ -121,15 +126,29 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         fact.setStatus(observation.status());
         fact.setObservedAt(observation.observedAt());
         fact.setIngestedAt(clock.instant());
+        if (strict && replay(fact)) return MetricIngestResult.DUPLICATE;
         try {
             repository.saveAndFlush(fact);
             return MetricIngestResult.INSERTED;
         } catch (DataIntegrityViolationException duplicateRace) {
-            if (repository.existsBySystemKeyAndFingerprint(systemKey, observation.fingerprint())) {
+            if (strict ? replay(fact) : repository.existsBySystemKeyAndFingerprint(systemKey, fingerprint)) {
                 return MetricIngestResult.DUPLICATE;
             }
             throw duplicateRace;
         }
+    }
+
+    private boolean replay(MetricFact point) {
+        var found = repository.findBySystemKeyAndFingerprint(point.getSystemKey(), point.getFingerprint());
+        if (found.isEmpty()) return false;
+        var prior = found.get();
+        if (!java.util.Objects.equals(prior.getValue(), point.getValue())
+                || !java.util.Objects.equals(prior.getSampleCount(), point.getSampleCount())
+                || !java.util.Objects.equals(prior.getSampleSum(), point.getSampleSum())
+                || !java.util.Objects.equals(prior.getBucketCountsJson(), point.getBucketCountsJson())
+                || !java.util.Objects.equals(prior.getExplicitBoundsJson(), point.getExplicitBoundsJson()))
+            throw new MetricObservation.Conflict();
+        return true;
     }
 
     @Override

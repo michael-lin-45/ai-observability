@@ -13,6 +13,7 @@ public interface MetricFactRepository extends JpaRepository<MetricFact, Long> {
     List<MetricFact> findBySystemKeyAndMetricIdInAndWindowEndGreaterThanAndWindowEndLessThanEqualOrderByWindowEndAsc(
             String systemKey, Collection<String> metricIds, Instant from, Instant to);
 
+    java.util.Optional<MetricFact> findBySystemKeyAndFingerprint(String systemKey, String fingerprint);
     boolean existsByFingerprint(String fingerprint);
     boolean existsBySystemKeyAndFingerprint(String systemKey, String fingerprint);
     long countByFingerprint(String fingerprint);
