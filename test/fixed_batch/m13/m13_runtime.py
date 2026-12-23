@@ -100,7 +100,7 @@ def wire_cp() -> str:
 def run_sql(release_dir: Path, db_dir: Path, statements: str) -> str:
     cp = f"{release_dir};{h2_jar()}"
     res = sp.run(
-        [JAVA_EXE, "-cp", cp, "Local", "sql"],
+        [JAVA_EXE, "-Duser.timezone=Asia/Shanghai", "-cp", cp, "Local", "sql"],
         input=statements,
         text=True,
         cwd=str(db_dir),
