@@ -33,7 +33,7 @@ final class CommittedTrendExporter {
     private final SystemDirectory directory;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate snapshot;
-    private final Map<String, String> owners = new TreeMap<>();
+    private final Map<String, java.util.Set<String>> owners = new TreeMap<>();
     private final String authorization;
     private final int port;
     private HttpServer server;
@@ -45,13 +45,15 @@ final class CommittedTrendExporter {
                            @Value("${OBS_INGEST_TOKEN:}") String shared,
                            @Value("${OBS_TREND_CREDENTIAL:}") String credential,
                            @Value("${OBS_TREND_PORT:19872}") int port,
-                           @Value("${observability.ingest.fixed-batch-admission:false}") boolean strict) {
-        var writers = IngestTokenFilter.parseBindings(bindings, SecurityConfig.parseIngestSystems(systems), shared);
+                           @Value("${observability.ingest.fixed-batch-admission:false}") boolean strict,
+                           org.springframework.beans.factory.ObjectProvider<com.observability.metrics.OnlineMetricLedger> ledger) {
+        var writers = IngestTokenFilter.parseBindings(bindings, SecurityConfig.parseIngestSystems(systems), shared,
+                ledger.getIfAvailable() == null ? "" : ledger.getObject().system());
         if (!strict || writers.isEmpty() || !credential.matches("[A-Za-z0-9_-]{32,128}")
                 || shared.equals(credential) || writers.containsKey(IngestTokenFilter.digest(credential))) {
             throw new IllegalStateException("M1_TREND_SCOPE_REQUIRED");
         }
-        writers.values().forEach(w -> owners.put(w.allowedSystems().iterator().next(), w.writer()));
+        writers.values().forEach(w -> owners.computeIfAbsent(w.allowedSystems().iterator().next(), k -> new java.util.TreeSet<>()).add(w.writer()));
         this.sql = sql;
         this.catalog = catalog;
         this.directory = directory;
@@ -103,11 +105,13 @@ final class CommittedTrendExporter {
     String render(Instant end) {
         var lines = new TreeMap<String, Double>();
         var systems = directory.systems();
-        owners.forEach((system, writer) -> {
+        owners.forEach((system, writers) -> {
+            for (String writer : writers) {
             if (systems.stream().noneMatch(s -> system.equals(s.systemKey()) && "ACTIVE".equals(s.status())
                     && s.resourceServiceNames().contains(writer))
                     || directory.systemKeyForProducer(writer).filter(system::equals).isEmpty()) {
                 throw new IllegalStateException("M1_WRITER_REVOKED");
+            }
             }
             for (String id : IDS) {
                 var definition = catalog.describe(id);

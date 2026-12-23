@@ -60,24 +60,35 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
     IngestTokenFilter(String configuredToken, JsonSecurityResponseWriter responseWriter,
                       Set<String> allowedSystems, com.observability.ingest.NativeDiagnosticIngress diagnostics,
                       BooleanSupplier acceptingTraffic, String bindings) {
+        this(configuredToken, responseWriter, allowedSystems, diagnostics, acceptingTraffic, bindings, "");
+    }
+
+    IngestTokenFilter(String configuredToken, JsonSecurityResponseWriter responseWriter,
+                      Set<String> allowedSystems, com.observability.ingest.NativeDiagnosticIngress diagnostics,
+                      BooleanSupplier acceptingTraffic, String bindings, String onlineSystem) {
         this.acceptingTraffic = java.util.Objects.requireNonNull(acceptingTraffic);
         this.diagnostics=java.util.Objects.requireNonNull(diagnostics);
         this.configuredToken = configuredToken == null ? "" : configuredToken;
         this.responseWriter = responseWriter;
         this.allowedSystems = allowedSystems == null ? Set.of() : Set.copyOf(allowedSystems);
-        writers = parseBindings(bindings, this.allowedSystems, this.configuredToken);
+        writers = parseBindings(bindings, this.allowedSystems, this.configuredToken, onlineSystem);
     }
 
     // One high-entropy bearer per registered writer. A configured route never falls back
     // to the shared Collector credential. No secret or digest in a principal or error.
     static java.util.Map<String, IngestServicePrincipal> parseBindings(String bindings, Set<String> systems, String shared) {
+        return parseBindings(bindings, systems, shared, "");
+    }
+
+    static java.util.Map<String, IngestServicePrincipal> parseBindings(String bindings, Set<String> systems,
+                                                                       String shared, String onlineSystem) {
         if (bindings.isEmpty()) return java.util.Map.of();
         var result = new java.util.HashMap<String, IngestServicePrincipal>();
         var owners = new java.util.HashSet<String>();
         for (String entry : bindings.split(",", -1)) {
             String[] fields = entry.split(":", -1);
             if (fields.length != 3 || !fields[0].matches("[a-f0-9]{64}") || fields[0].equals(digest(shared))
-                    || !owners.add(fields[1]) || !systems.contains(fields[1]) || !fields[1].matches("[a-zA-Z0-9_.-]{1,128}")
+                    || !owners.add(fields[1].equals(onlineSystem) ? fields[1] + ":" + fields[2] : fields[1]) || !systems.contains(fields[1]) || !fields[1].matches("[a-zA-Z0-9_.-]{1,128}")
                     || !fields[2].matches("[a-zA-Z0-9_.-]{1,128}") || result.containsKey(fields[0])) {
                 throw new IllegalStateException("INVALID_INGEST_WRITER_BINDING");
             }

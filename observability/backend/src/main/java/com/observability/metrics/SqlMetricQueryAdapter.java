@@ -102,30 +102,7 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         if (!strict && repository.existsBySystemKeyAndFingerprint(systemKey, fingerprint))
             return MetricIngestResult.DUPLICATE;
         MetricFact fact = new MetricFact();
-        fact.setSystemKey(systemKey);
-        fact.setSourceSeriesKey(observation.sourceSeriesKey());
-        fact.setFingerprint(fingerprint);
-        fact.setMetricId(observation.metricId());
-        fact.setCanonicalName(observation.canonicalName());
-        fact.setWindowStart(observation.windowStart());
-        fact.setWindowEnd(observation.windowEnd());
-        fact.setAggWindow(observation.window());
-        fact.setValue(observation.value());
-        fact.setSampleCount(observation.count());
-        fact.setSampleSum(observation.sum());
-        fact.setP50(observation.p50());
-        fact.setP95(observation.p95());
-        fact.setP99(observation.p99());
-        fact.setBucketCountsJson(writeJson(observation.bucketCounts()));
-        fact.setExplicitBoundsJson(writeJson(observation.explicitBounds()));
-        fact.setTagsJson(writeJson(MetricRangeSourceMetadata.attach(observation.tags(),
-                observation.normalizedUnit(), observation.sourceStartVerified())));
-        fact.setInstrument(observation.instrument());
-        fact.setTemporality(observation.temporality());
-        fact.setSource(observation.source());
-        fact.setStatus(observation.status());
-        fact.setObservedAt(observation.observedAt());
-        fact.setIngestedAt(clock.instant());
+        fill(fact, observation, fingerprint);
         if (strict && replay(fact)) return MetricIngestResult.DUPLICATE;
         if (strict && fact.getTemporality() == MetricAggregationTemporality.CUMULATIVE) {
             validateNeighbours(fact);
@@ -166,6 +143,42 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         for (int i = 0; i < before.size(); i++) {
             if (after.get(i) < before.get(i)) throw new MetricObservation.CumulativeDecrease();
         }
+    }
+
+    // Caller owns the domain transaction and has already checked the predecessor.
+    void writeVersion(MetricObservation observation, String fingerprint, boolean replaces) {
+        MetricFact fact = replaces
+                ? repository.findBySystemKeyAndFingerprint(observation.systemKey(), fingerprint).orElseThrow()
+                : new MetricFact();
+        fill(fact, observation, fingerprint);
+        repository.saveAndFlush(fact);
+    }
+
+    private void fill(MetricFact fact, MetricObservation observation, String fingerprint) {
+        fact.setSystemKey(observation.systemKey());
+        fact.setSourceSeriesKey(observation.sourceSeriesKey());
+        fact.setFingerprint(fingerprint);
+        fact.setMetricId(observation.metricId());
+        fact.setCanonicalName(observation.canonicalName());
+        fact.setWindowStart(observation.windowStart());
+        fact.setWindowEnd(observation.windowEnd());
+        fact.setAggWindow(observation.window());
+        fact.setValue(observation.value());
+        fact.setSampleCount(observation.count());
+        fact.setSampleSum(observation.sum());
+        fact.setP50(observation.p50());
+        fact.setP95(observation.p95());
+        fact.setP99(observation.p99());
+        fact.setBucketCountsJson(writeJson(observation.bucketCounts()));
+        fact.setExplicitBoundsJson(writeJson(observation.explicitBounds()));
+        fact.setTagsJson(writeJson(MetricRangeSourceMetadata.attach(observation.tags(),
+                observation.normalizedUnit(), observation.sourceStartVerified())));
+        fact.setInstrument(observation.instrument());
+        fact.setTemporality(observation.temporality());
+        fact.setSource(observation.source());
+        fact.setStatus(observation.status());
+        fact.setObservedAt(observation.observedAt());
+        fact.setIngestedAt(clock.instant());
     }
 
     private boolean replay(MetricFact point) {

@@ -26,6 +26,7 @@ import com.observability.metrics.MetricAggregationTemporality;
 import com.observability.metrics.MetricCompatibilityGuard;
 import com.observability.metrics.MetricIngestPort;
 import com.observability.metrics.MetricIngestException;
+import com.observability.metrics.OnlineMetricLedger;
 import com.observability.metrics.MetricInstrument;
 import com.observability.metrics.LlmLifecycleProjection;
 import com.observability.metrics.MetricObservation;
@@ -299,7 +300,7 @@ public class OtlpParserService {
                                 throw e;
                             } catch (RuntimeException rejectedPoint) {
                                 protocolRejected++;
-                                rejectGovernedPoint(rejected, dp, systemKey, metricName, rejectedPoint);
+                                rejectGovernedPoint(rejected, dp, dp.getAttributes(), systemKey, metricName, rejectedPoint);
                             }
                         }
                     }
@@ -322,7 +323,7 @@ public class OtlpParserService {
                                 throw e;
                             } catch (RuntimeException rejectedPoint) {
                                 protocolRejected++;
-                                rejectGovernedPoint(rejected, dp, systemKey, metricName, rejectedPoint);
+                                rejectGovernedPoint(rejected, dp, dp.getAttributes(), systemKey, metricName, rejectedPoint);
                             }
                         }
                     }
@@ -342,7 +343,7 @@ public class OtlpParserService {
                                 throw e;
                             } catch (RuntimeException rejectedPoint) {
                                 protocolRejected++;
-                                rejectGovernedPoint(rejected, dp, systemKey, metricName, rejectedPoint);
+                                rejectGovernedPoint(rejected, dp, dp.getAttributes(), systemKey, metricName, rejectedPoint);
                             }
                         }
                     }
@@ -496,11 +497,18 @@ public class OtlpParserService {
         }
     }
 
+    @Autowired(required = false)
+    private OnlineMetricLedger online;
+
     private void rejectGovernedPoint(
-            Set<Object> rejected, Object dataPoint, String systemKey, String metricName, RuntimeException cause) {
+            Set<Object> rejected, Object dataPoint, List<OtlpMetricPayload.Attribute> attributes, String systemKey, String metricName, RuntimeException cause) {
         rejected.add(dataPoint);
         String safeName = IngestMaskingPolicy.wouldMaskText(metricName) ? "(restricted)" : metricName;
         String reason = reasonOf(cause);
+        if (online != null && online.system().equals(systemKey) && !(cause instanceof OnlineMetricLedger.Refusal)
+                && !(cause instanceof RestrictedMetricField)) {
+            online.reject(attributeMap(attributes), reason);
+        }
         rejectionLedger.record(systemKey, safeName, reason, null);
         // The exception text can embed an untrusted unit or attribute, even for a known metric.
         log.warn("[OtlpParser] Dropped governed metric point metric={}, reason={}, reasonType={}",
@@ -525,6 +533,7 @@ public class OtlpParserService {
     private static final class RestrictedMetricField extends IllegalArgumentException {}
 
     static String reasonOf(RuntimeException cause) {
+        if (cause instanceof OnlineMetricLedger.Refusal refusal) return refusal.getMessage();
         if (cause instanceof RestrictedMetricField) return "RESTRICTED_METRIC_FIELD";
         if (cause instanceof OtlpMetricPayload.InvalidNumber invalid) return invalid.reason();
         if (cause instanceof MetricObservation.CumulativeDecrease) return "CUMULATIVE_DECREASE";
@@ -1860,6 +1869,10 @@ public class OtlpParserService {
                         && Long.parseLong(startTimeUnixNano) <= Long.parseLong(timeUnixNano);
             } catch (NumberFormatException invalidStart) { verifiedStart = false; }
             observation = observation.withNormalizedUnit(metricCatalog.describe(resolved.metricId()).unit(), verifiedStart);
+        }
+        if (online != null && online.governs(systemKey, resolved.metricId())) {
+            online.submit(observation, attributeMap(attributes), startTimeUnixNano, timeUnixNano);
+            return;
         }
         try {
             metricIngestPort.ingest(observation);

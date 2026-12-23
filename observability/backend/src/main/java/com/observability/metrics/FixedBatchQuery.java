@@ -25,6 +25,9 @@ public class FixedBatchQuery implements MetricQueryPort {
     private final ObjectMapper mapper;
     private final List<Batch> batches;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private OnlineMetricLedger online;
+
     record Proof(String fingerprint, String partition, int sequence, boolean zeroOrigin, String digest) {}
     record Coverage(Instant end, List<String> accepted, List<String> effective,
                     boolean verifiedUsage, boolean minuteResolution) {}
@@ -64,6 +67,8 @@ public class FixedBatchQuery implements MetricQueryPort {
     }
 
     private Map<String, MetricQueryResult> read(List<MetricQuery> queries) {
+        if (online != null && queries.stream().anyMatch(q -> q.readableSystemKeys().contains(online.system())))
+            return online.read(queries, catalog);
         var results = new LinkedHashMap<String,MetricQueryResult>();
         var snapshots = new HashMap<Batch, Snapshot>();
         for (var q : queries) {

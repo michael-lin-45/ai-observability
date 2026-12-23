@@ -236,6 +236,7 @@ public class SecurityConfig {
             @Value("${OBS_INGEST_TOKEN:}") String ingestToken,
             @Value("${OBS_INGEST_SYSTEMS:ALL}") String ingestSystems,
             @Value("${OBS_INGEST_WRITERS:}") String ingestWriters,
+            org.springframework.beans.factory.ObjectProvider<com.observability.metrics.OnlineMetricLedger> ledger,
             ApplicationAvailability availability,
             com.observability.ingest.NativeDiagnosticIngress nativeDiagnosticIngress,
             @Value("${server.servlet.session.timeout:30m}") java.time.Duration sessionTimeout) throws Exception {
@@ -445,7 +446,8 @@ public class SecurityConfig {
         http.addFilterBefore(new LoginAttemptGuardFilter(loginAttemptRateLimiter, clientIdentityResolver, writer),
                 UsernamePasswordAuthenticationFilter.class);
         http.addFilterBefore(new IngestTokenFilter(ingestToken, writer, parseIngestSystems(ingestSystems),
-                        nativeDiagnosticIngress, () -> availability.getReadinessState() == ReadinessState.ACCEPTING_TRAFFIC, ingestWriters),
+                        nativeDiagnosticIngress, () -> availability.getReadinessState() == ReadinessState.ACCEPTING_TRAFFIC, ingestWriters,
+                        ledger.getIfAvailable() == null ? "" : ledger.getObject().system()),
                 AuthorizationFilter.class);
         http.addFilterAfter(new AuthVersionFilter(authUserRepository, sessionRegistry, writer),
                 org.springframework.security.web.context.SecurityContextHolderFilter.class);
