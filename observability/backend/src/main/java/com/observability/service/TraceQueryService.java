@@ -645,7 +645,13 @@ public class TraceQueryService {
         // earliest sorted item can be a router, not the actual trace root.
         String rawStatusCode = resolveTraceStatus(spans).statusCode();
         vo.setStatusCode(rawStatusCode);
-        vo.setStatus("ERROR".equalsIgnoreCase(rawStatusCode) ? "🔴异常" : "🟢正常");
+        vo.setStatus(switch (rawStatusCode) {
+            case "ERROR" -> "🔴异常";
+            case "OK" -> "🟢正常";
+            case "WAITING_USER" -> "等待用户补充";
+            case "CANCELLED" -> "已取消";
+            default -> "未知";
+        });
 
         // 时长别名
         vo.setDurationMs(totalDurationMs);
@@ -2503,7 +2509,7 @@ public class TraceQueryService {
         TraceStatusProjection traceStatus = resolveTraceStatus(spans);
         vo.setStatusCode(traceStatus.statusCode());
         vo.setRetryRecovered(traceStatus.retryRecovered());
-        vo.setStatusDot("ERROR".equalsIgnoreCase(traceStatus.statusCode()) ? "ERR" : "OK");
+        vo.setStatusDot("ERROR".equals(traceStatus.statusCode()) ? "ERR" : traceStatus.statusCode());
 
         // sessionId / userId：入口 span 优先（见 resolveTraceIdentity），回退 Session 表。
         // 旧实现只读 firstBiz，并在 biz != first 时才回退 first —— jiuwen 的 L0-DomainRouter
@@ -2566,7 +2572,16 @@ public class TraceQueryService {
             }
             return new TraceStatusProjection("ERROR", false);
         }
-        return new TraceStatusProjection("OK", retryRecovered);
+        if (root == null || !isBlank(root.getParentSpanId()))
+            return new TraceStatusProjection("UNSET", retryRecovered);
+        var workflow = parseAttributes(root.getAttributes()).getOrDefault("workflow.status", "");
+        if ("WAITING_USER".equalsIgnoreCase(workflow) || "CANCELLED".equalsIgnoreCase(workflow))
+            return new TraceStatusProjection(workflow.toUpperCase(java.util.Locale.ROOT), retryRecovered);
+        if ("disconnected".equalsIgnoreCase(workflow))
+            return new TraceStatusProjection("UNSET", retryRecovered);
+        // Business outcomes are resolved independently from exact turns / registered facts.
+        boolean confirmed = "OK".equalsIgnoreCase(root.getStatusCode()) || rootHttpStatus != null;
+        return new TraceStatusProjection(confirmed ? "OK" : "UNSET", retryRecovered);
     }
 
     private SpanEntity findTraceRootSpan(List<SpanEntity> spans) {

@@ -27,7 +27,7 @@ function SpanInspector({ span }) {
 
   const presentation = getSpanPresentation(span);
   const attributes = span.attributes || {};
-  const status = span.outcome || (span.statusCode === 'UNSET' ? 'OK' : span.statusCode) || 'OK';
+  const status = span.outcome || span.statusCode || 'UNSET';
   const hasIo = (span.ioPrompt && span.ioPrompt.trim()) || (span.ioResponse && span.ioResponse.trim());
   const inputTokens = Number(attributes['ai.token.input'] || 0);
   const outputTokens = Number(attributes['ai.token.output'] || 0);

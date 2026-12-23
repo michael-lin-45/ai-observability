@@ -28,6 +28,9 @@ const INTENT_BADGE = {
 };
 
 const STATUS_META = {
+  UNSET: { label: '未知', color: '#595959', bg: '#fafafa', border: '#d9d9d9' },
+  WAITING_USER: { label: '等待用户补充', color: '#874d00', bg: '#fffbe6', border: '#ffe58f' },
+  CANCELLED: { label: '已取消', color: '#595959', bg: '#fafafa', border: '#d9d9d9' },
   OK: { label: '正常', color: '#52c41a', bg: '#f6ffed', border: '#b7eb8f' },
   ERR: { label: '异常', color: '#ff4d4f', bg: '#fff2f0', border: '#ffccc7' },
   SLOW: { label: '偏慢', color: '#faad14', bg: '#fffbe6', border: '#ffe58f' },
@@ -258,8 +261,8 @@ function IntentBadge({ intent }) {
 
 function StatusBadge({ status, retryRecovered = false }) {
   useI18n();
-  const meta = STATUS_META[status] || STATUS_META.OK;
-  const recovered = retryRecovered && (status === 'OK' || status == null || status === '');
+  const meta = STATUS_META[status] || STATUS_META.UNSET;
+  const recovered = retryRecovered && status === 'OK';
   return (
     <span
       title={recovered ? phrase('最终请求成功，但存在失败重试') : phrase(meta.label)}

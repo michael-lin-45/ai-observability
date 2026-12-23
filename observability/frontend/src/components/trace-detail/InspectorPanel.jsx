@@ -30,6 +30,8 @@ const TABS = [
 ];
 
 const STATUS_CHIP = {
+  UNSET: { cls: '', label: '未知' },
+  CANCELLED: { cls: '', label: '已取消' },
   OK: { cls: 'ok', label: '成功' },
   COMPLETED: { cls: 'ok', label: '已完成' },
   SUCCESS: { cls: 'ok', label: '成功' },
@@ -42,8 +44,8 @@ const STATUS_CHIP = {
 };
 
 function statusChipOf(span, tvd) {
-  const raw = String((span ? span.outcome : '') || (span ? span.statusCode : '') || tvd.statusCode || 'OK').toUpperCase();
-  return STATUS_CHIP[raw] || { cls: '', label: raw === 'UNSET' ? '成功' : raw };
+  const raw = String((span ? span.outcome : '') || (span ? span.statusCode : '') || tvd.statusCode || 'UNSET').toUpperCase();
+  return STATUS_CHIP[raw] || { cls: '', label: raw };
 }
 
 export default function InspectorPanel({
