@@ -3,7 +3,14 @@ package com.observability.security;
 import java.util.Set;
 
 /** Marker principal for the non-human telemetry ingestion security domain. */
-public record IngestServicePrincipal(String name, Set<String> allowedSystems) {
+public record IngestServicePrincipal(String name, Set<String> allowedSystems, String writer) {
+    public IngestServicePrincipal(String name, Set<String> allowedSystems) {
+        this(name, allowedSystems, null);
+    }
+    public boolean allowsWriter(String producer) {
+        return writer == null || writer.equals(producer);
+    }
+
     public static final String ALL_SYSTEMS = "*";
 
     public IngestServicePrincipal(String name) {

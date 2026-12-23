@@ -54,6 +54,13 @@ public class TelemetryIngestScope {
             }
             // A declared resource identity must not override an independently registered service.
             String service = values.get("service.name");
+            if (principal.writer() != null && (!principal.allowsWriter(service)
+                    || !principal.allowsWriter(values.get("producer.id"))
+                    || !principal.allowsSystem(resolver.resolveProducer(principal.writer()).systemKey())
+                    || !principal.allowsSystem(resolver.resolveResource(service, Map.of("deployment.environment.name",
+                            values.getOrDefault("deployment.environment.name", ""))).systemKey()))) {
+                reject(signal, resource, "WRITER_BINDING_DENIED");
+            }
             if (service != null && (explicit != null || values.containsKey("system_key")
                     || values.containsKey("producer.id") || values.containsKey("system_code"))) {
                 var membership = resolver.resolveResource(service, Map.of("deployment.environment.name",
@@ -68,6 +75,10 @@ public class TelemetryIngestScope {
                 if (attrs == resource.path("resource").path("attributes")) continue;
                 for (var attribute : attrs) {
                     String key = attribute.path("key").asText();
+                    if (principal.writer() != null && Set.of("obs.producer", "service.name", "producer.id").contains(key)
+                            && !principal.allowsWriter(attribute.path("value").path("stringValue").textValue())) {
+                        reject(signal, resource, "WRITER_BINDING_DENIED");
+                    }
                     if (!"producer.id".equals(key) && !"system_key".equals(key) && !"obs.system.key".equals(key)) continue;
                     String claimed = attribute.path("value").path("stringValue").textValue();
                     String expected = "producer.id".equals(key) ? values.get(key) : values.get("system_key");

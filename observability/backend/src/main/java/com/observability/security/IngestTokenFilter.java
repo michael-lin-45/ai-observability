@@ -31,6 +31,7 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
     public static final String INGEST_TOKEN_PROPERTY = "OBS_INGEST_TOKEN";
     private static final String BEARER_PREFIX = "Bearer ";
 
+    private final java.util.Map<String, IngestServicePrincipal> writers;
     private final BooleanSupplier acceptingTraffic;
     private final String configuredToken;
     private final JsonSecurityResponseWriter responseWriter;
@@ -53,11 +54,45 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
     IngestTokenFilter(String configuredToken, JsonSecurityResponseWriter responseWriter,
                       Set<String> allowedSystems, com.observability.ingest.NativeDiagnosticIngress diagnostics,
                       BooleanSupplier acceptingTraffic) {
+        this(configuredToken, responseWriter, allowedSystems, diagnostics, acceptingTraffic, "");
+    }
+
+    IngestTokenFilter(String configuredToken, JsonSecurityResponseWriter responseWriter,
+                      Set<String> allowedSystems, com.observability.ingest.NativeDiagnosticIngress diagnostics,
+                      BooleanSupplier acceptingTraffic, String bindings) {
         this.acceptingTraffic = java.util.Objects.requireNonNull(acceptingTraffic);
         this.diagnostics=java.util.Objects.requireNonNull(diagnostics);
         this.configuredToken = configuredToken == null ? "" : configuredToken;
         this.responseWriter = responseWriter;
         this.allowedSystems = allowedSystems == null ? Set.of() : Set.copyOf(allowedSystems);
+        writers = parseBindings(bindings, this.allowedSystems, this.configuredToken);
+    }
+
+    // One high-entropy bearer per registered writer. A configured route never falls back
+    // to the shared Collector credential. No secret or digest in a principal or error.
+    static java.util.Map<String, IngestServicePrincipal> parseBindings(String bindings, Set<String> systems, String shared) {
+        if (bindings.isEmpty()) return java.util.Map.of();
+        var result = new java.util.HashMap<String, IngestServicePrincipal>();
+        var owners = new java.util.HashSet<String>();
+        for (String entry : bindings.split(",", -1)) {
+            String[] fields = entry.split(":", -1);
+            if (fields.length != 3 || !fields[0].matches("[a-f0-9]{64}") || fields[0].equals(digest(shared))
+                    || !owners.add(fields[1]) || !systems.contains(fields[1]) || !fields[1].matches("[a-zA-Z0-9_.-]{1,128}")
+                    || !fields[2].matches("[a-zA-Z0-9_.-]{1,128}") || result.containsKey(fields[0])) {
+                throw new IllegalStateException("INVALID_INGEST_WRITER_BINDING");
+            }
+            result.put(fields[0], new IngestServicePrincipal("telemetry-ingest", Set.of(fields[1]), fields[2]));
+        }
+        return java.util.Map.copyOf(result);
+    }
+
+    static String digest(String token) {
+        try {
+            return java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(token.getBytes(StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
 
     @Override
@@ -73,10 +108,14 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
 
         request.removeAttribute(com.observability.ingest.NativeDiagnosticIngress.REQUEST_ATTRIBUTE);
         String presented = bearerToken(request.getHeader("Authorization"));
-        boolean shared=!configuredToken.isBlank()&&presented!=null&&constantTimeEquals(configuredToken,presented);
+        String route = applicationPath(request);
+        boolean bound = !writers.isEmpty() && (route.endsWith("/metrics") || route.endsWith("/traces")
+                || route.endsWith("/logs") || route.startsWith("/api/v1/sessions/events"));
+        var writer = bound && presented != null && presented.length() >= 32 ? writers.get(digest(presented)) : null;
+        boolean shared=!bound && !configuredToken.isBlank()&&presented!=null&&constantTimeEquals(configuredToken,presented);
         boolean tracePost=Set.of("/v1/traces","/api/v1/traces").contains(applicationPath(request));
-        var diagnostic=(!shared&&tracePost)?diagnostics.authenticate(presented):java.util.Optional.<com.observability.ingest.NativeDiagnosticIngress.RequestContext>empty();
-        if (!shared && diagnostic.isEmpty()) {
+        var diagnostic=(!bound && !shared && tracePost)?diagnostics.authenticate(presented):java.util.Optional.<com.observability.ingest.NativeDiagnosticIngress.RequestContext>empty();
+        if (writer == null && !shared && diagnostic.isEmpty()) {
             String path = applicationPath(request);
             boolean otlp = Set.of("/v1/traces", "/v1/logs", "/v1/metrics",
                     "/api/v1/traces", "/api/v1/logs", "/api/v1/metrics").contains(path);
@@ -98,7 +137,7 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
         }
 
         Authentication authentication = UsernamePasswordAuthenticationToken.authenticated(
-                new IngestServicePrincipal(diagnostic.isPresent()?"native-diagnostic-trace":"telemetry-ingest", diagnostic.isPresent()?diagnostic.get().allowedSystems():allowedSystems),
+                writer != null ? writer : new IngestServicePrincipal(diagnostic.isPresent()?"native-diagnostic-trace":"telemetry-ingest", diagnostic.isPresent()?diagnostic.get().allowedSystems():allowedSystems),
                 null,
                 List.of(new SimpleGrantedAuthority(INGEST_AUTHORITY)));
         ((UsernamePasswordAuthenticationToken) authentication)

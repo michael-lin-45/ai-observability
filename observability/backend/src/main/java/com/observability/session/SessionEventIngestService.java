@@ -311,7 +311,7 @@ public class SessionEventIngestService {
         }
         var machineAuthentication = SecurityContextHolder.getContext().getAuthentication();
         if (machineAuthentication != null && machineAuthentication.getPrincipal() instanceof IngestServicePrincipal machine
-                && !machine.allowsSystem(systemKey)) {
+                && (!machine.allowsSystem(systemKey) || !machine.allowsWriter(request.producer()))) {
             recordUnregistered(request.producer(), resolution);
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "INGEST_SYSTEM_DENIED");
         }
