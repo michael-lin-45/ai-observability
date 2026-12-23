@@ -127,6 +127,9 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         fact.setObservedAt(observation.observedAt());
         fact.setIngestedAt(clock.instant());
         if (strict && replay(fact)) return MetricIngestResult.DUPLICATE;
+        if (strict && fact.getTemporality() == MetricAggregationTemporality.CUMULATIVE) {
+            validateNeighbours(fact);
+        }
         try {
             repository.saveAndFlush(fact);
             return MetricIngestResult.INSERTED;
@@ -135,6 +138,33 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
                 return MetricIngestResult.DUPLICATE;
             }
             throw duplicateRace;
+        }
+    }
+
+    private void validateNeighbours(MetricFact row) {
+        repository.findFirstBySystemKeyAndMetricIdAndSourceSeriesKeyAndTemporalityAndWindowStartAndWindowEndBeforeOrderByWindowEndDesc(
+                row.getSystemKey(), row.getMetricId(), row.getSourceSeriesKey(), row.getTemporality(),
+                row.getWindowStart(), row.getWindowEnd()).ifPresent(prior -> requireMonotone(prior, row));
+        repository.findFirstBySystemKeyAndMetricIdAndSourceSeriesKeyAndTemporalityAndWindowStartAndWindowEndAfterOrderByWindowEndAsc(
+                row.getSystemKey(), row.getMetricId(), row.getSourceSeriesKey(), row.getTemporality(),
+                row.getWindowStart(), row.getWindowEnd()).ifPresent(next -> requireMonotone(row, next));
+    }
+
+    private void requireMonotone(MetricFact prior, MetricFact next) {
+        if (next.getInstrument() == MetricInstrument.COUNTER) {
+            if (next.getValue() < prior.getValue()) throw new MetricObservation.CumulativeDecrease();
+            return;
+        }
+        // Timer means may decrease. Only the population, duration sum and each bucket are cumulative.
+        if (next.getSampleCount() < prior.getSampleCount() || next.getSampleSum() < prior.getSampleSum()
+                || !java.util.Objects.equals(prior.getExplicitBoundsJson(), next.getExplicitBoundsJson())) {
+            throw new MetricObservation.CumulativeDecrease();
+        }
+        var before = readLongList(prior.getBucketCountsJson());
+        var after = readLongList(next.getBucketCountsJson());
+        if (before.size() != after.size()) throw new MetricObservation.CumulativeDecrease();
+        for (int i = 0; i < before.size(); i++) {
+            if (after.get(i) < before.get(i)) throw new MetricObservation.CumulativeDecrease();
         }
     }
 
@@ -553,6 +583,14 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
             if (current.getTemporality() == MetricAggregationTemporality.DELTA) {
                 aggregate.addRaw(current, decoded.buckets(current));
             } else if (current.getTemporality() == MetricAggregationTemporality.CUMULATIVE) {
+                if (fixedAdmission && "otlp".equals(current.getSource()) && current.getSourceSeriesKey() != null
+                        && Set.of("RUN-011","RUN-012","REL-016","RUN-005").contains(current.getMetricId())) {
+                    // Do not charge a new window for activity that may predate its left edge.
+                    // The first sample after a gap is still a baseline for the next difference.
+                    if (previous != null && (previous.getWindowEnd().isBefore(windowStart)
+                            || previous.getTemporality() != current.getTemporality()
+                            || !previous.getWindowStart().equals(current.getWindowStart()))) previous = null;
+                }
                 if (previous == null && current.getWindowStart().isBefore(windowStart)) {
                     if (key.instrument() == MetricInstrument.TIMER
                             && ((current.getSampleCount() != null && current.getSampleCount() > 0)

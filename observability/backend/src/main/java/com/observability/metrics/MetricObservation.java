@@ -178,6 +178,10 @@ public record MetricObservation(
                 instrument,temporality,source,status,observedAt,systemKey,sourceSeriesKey,unit,verifiedStart);
     }
 
+    public static final class CumulativeDecrease extends IllegalArgumentException {
+        public CumulativeDecrease() { super("CUMULATIVE_DECREASE"); }
+    }
+
     public static final class Conflict extends IllegalArgumentException {
         public Conflict() { super("POINT_CONFLICT"); }
     }

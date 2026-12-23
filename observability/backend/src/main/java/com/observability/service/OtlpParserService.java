@@ -508,6 +508,7 @@ public class OtlpParserService {
 
     static String reasonOf(RuntimeException cause) {
         if (cause instanceof OtlpMetricPayload.InvalidNumber invalid) return invalid.reason();
+        if (cause instanceof MetricObservation.CumulativeDecrease) return "CUMULATIVE_DECREASE";
         if (cause instanceof MetricObservation.Conflict) return "POINT_CONFLICT";
         if (Set.of("UNMAPPED","INVALID_HISTOGRAM_VALUE","INVALID_BUCKET_SHAPE","INVALID_BUCKET_COUNT",
                 "INVALID_BUCKET_BOUND","COUNT_SAFE_INTEGER_REQUIRED").contains(String.valueOf(cause.getMessage())))
@@ -1843,7 +1844,7 @@ public class OtlpParserService {
         }
         try {
             metricIngestPort.ingest(observation);
-        } catch (MetricObservation.Conflict conflict) {
+        } catch (MetricObservation.Conflict | MetricObservation.CumulativeDecrease conflict) {
             throw conflict;
         } catch (MetricIngestException e) {
             rejectionLedger.record(systemKey, metricName, "PERSIST_FAILED", e);
