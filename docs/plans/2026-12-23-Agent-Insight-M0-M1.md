@@ -67,3 +67,10 @@ W12 已按原分母复验，开发侧平台固定批及合成项通过，正式�
   - B5：已有 W12 38 行同摘要与 44 库清权，缺逐包（001/002、004/005、006、008）回退恢复及本轮全量 PID/端口/监听销项；拟基于独立 W8 基线与候选配置逐包验证并核对终态端口。
   - B6：已有 `gate12.json`（00:58:27）、`26f5ab02`（00:58:40）、`external12.count`（9/12）及两批回执/冷读；仅只读核验历史放行差集，不新增外呼，历史放行缺同期完整门证部分保留 BLOCKED 交 04 裁定。
 - **独占资源与复用**：新建 `D:/m13obs/`（`build/`、`cache/`、`runs/`、`baseline/`），独占端口段 `20300–20399`。从 `D:/m11obs/m2` 复制隔离 Maven 私库至 `D:/m13obs/cache/m2-cand`（不写旧库和默认 `.m2`），只读复用 `observability/frontend/node_modules`（缓存/输出改道 `D:/m13obs/`）、Playwright Chromium 1234、Collector 0.156.0、Prometheus 3.14.0 与 Redis 可执行文件，复制 W8 JAR 至 `D:/m13obs/baseline/w8/` 作回退基线。
+
+**M1.3 执行结果与交回（2026-12-24 03:10 UTC+9）**
+
+- 干净输入提交 `24f51a84`（修正路径 `40b2dbe6`）后，隔离构建后端 JAR、前端 57 文件与 4 个启动器并只读冻结至 `tmp/test/releases/m13-20261224-r1/`，脱敏清单入库 `docs/tests/observability/evidence/m13-20261224-r1/m13-artifact-freeze.json`（提交 `a5971d0b`）。
+- 原生回归：后端 40 类 533 项（含 7 项 `FixedBatchStatusProbe`）、前端 8 文件 269 项、双仓 `suite.py check`、表格审计与 `git diff --check` 均退出 0。
+- 活体复验（提交 `477eb6f1`）：`run-fixed-b3`（69/85 双版与 145 行复算）、`run-b2-online`（S+/S−、P+/P−、发前白名单、冻结 Collector、真实 Redis 同会话撤权、冻结 `LocalPause`）、`run-b3-live`（15 个同群/窗口/缺量/DF 场景与双页）、`run-b4-status`（#1–#12 归属、真实消费接口、回环 SSE 截断、双语检查器与导出）及 `run-b5-rollback`（逐包回退与事实摘要一致）全部退出 0；16 次运行全部 `postHashMatch=True`、`portClosed=True`，`20300–20399` 残留端口 0、进程 0、6 个 H2 库清权清零。
+- B6 仅只读核历史（0 新增外呼），保留历史放行 BLOCKED；应用仓真实发送入口缺口（APP-WP-001/009）与人工工时（R5 `WAITING_SOURCE`）如实保留。生产修复 0 项，正式案净变化 0，详见[M1.3 补证与复验报告](../tests/observability/M1.3-补证与复验-20261224.md)，交 04 独立复核，停在 M1。
