@@ -609,6 +609,12 @@ test('TTFT 延迟分布使用所选时段样本，并按与配对表一致的系
   expect(panel.getAllByText('system-a/model-b').length).toBeGreaterThan(0);
 });
 
+test('维度明细明确区分 Span 错误率和概览的生命周期计数', async () => {
+  renderTab();
+  await waitSettled();
+  expect(screen.getByTestId('perf-error-rate-source')).toHaveTextContent(/Span.*ERROR.*REL-018.*失败和开始计数/);
+});
+
 test('维度明细标明平均耗时只基于部分调用，区分实测零和未计时', async () => {
   mocks.performance.mockReturnValue({ rows: [
     { agent: 'bank/partial', calls: 10, totalLatency: 250, latencyP95: 280, latencySampleCount: 2 },

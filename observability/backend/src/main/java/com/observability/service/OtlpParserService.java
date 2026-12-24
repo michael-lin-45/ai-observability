@@ -1809,9 +1809,9 @@ public class OtlpParserService {
             String systemKey,
             String sourceSeriesKey,
             SemanticMappingProfile profile) {
-        if (!SemanticMappingRepository.LEGACY_PROFILE.equals(profile.name())
+        if (!(SemanticMappingRepository.LEGACY_PROFILE.equals(profile.name()) || "openjiuwen-v1".equals(profile.name()))
                 || !metricId.equals(LlmLifecycleProjection.metricIdFor(metricName))) {
-            throw new IllegalArgumentException("LLM lifecycle projection requires an exact legacy-profile source mapping");
+            throw new IllegalArgumentException("LLM lifecycle projection requires an exact approved source mapping");
         }
         if (instrument != MetricInstrument.COUNTER || !monotonic
                 || (temporality != MetricAggregationTemporality.DELTA

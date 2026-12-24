@@ -84,7 +84,23 @@ def observe(session,trace,span,start,end,question,answer,intent,ok,count,usage):
     point=dict(asInt='1',startTimeUnixNano=str(start),timeUnixNano=str(end),
                attributes=attrs({'endpoint':'/api/bank/chat','agent_id':producer,'ai.metric.id':'REL-016'}))
     metric=dict(name='ai.agent.http.request.count',unit='1',sum=dict(dataPoints=[point],aggregationTemporality=1,isMonotonic=True))
-    queue(trace,session,event,{'traces':resource('Spans',[root]),'logs':resource('Logs',[log]),'metrics':resource('Metrics',[metric])})
+    outcome_attrs = attrs({'endpoint':'/api/bank/chat', 'agent_id':producer,
+                           'outcome':'success' if ok else 'error', 'modality':'text'})
+    outcome = dict(name='ai.request.outcome.total', unit='1',
+                   sum=dict(dataPoints=[dict(point, attributes=outcome_attrs)], aggregationTemporality=1,
+                            isMonotonic=True))
+    bounds = [5,10,25,50,100,200,500,1000,2000,5000,10000,30000,60000]
+    buckets = ['0'] * (len(bounds) + 1)
+    buckets[sum(duration > bound for bound in bounds)] = '1'
+    timing = dict(startTimeUnixNano=str(start), timeUnixNano=str(end), count='1', sum=duration,
+                  explicitBounds=bounds, bucketCounts=buckets, min=duration, max=duration,
+                  attributes=attrs({'ai.metric.id':'RUN-002', 'ai.metric.kind':'timer',
+                                    'endpoint':'/api/bank/chat', 'agent_id':producer,
+                                    'result':'completed' if ok else 'error', 'modality':'text'}))
+    elapsed = dict(name='ai.agent.turn.server.duration', unit='ms',
+                   histogram=dict(dataPoints=[timing], aggregationTemporality=1))
+    queue(trace,session,event,{'traces':resource('Spans',[root]),'logs':resource('Logs',[log]),
+                               'metrics':resource('Metrics',[metric,outcome,elapsed])})
 
 def groups(frame):
     result=[]

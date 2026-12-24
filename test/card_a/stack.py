@@ -65,6 +65,19 @@ def api():
     ready(29602,p)
     time.sleep(5)
 
+def session_log_links(cfg):
+    # Only this dedicated deployment has one session producer. Keep the actual JVM service.name.
+    marker = '          - delete_key(attributes, "ai.io.prompt")'
+    if cfg.count(marker) != 1:
+        raise ValueError("Collector log pipeline changed")
+    statement = ('          - set(attributes["obs.producer"], "card-gateway") where '
+                 'resource.attributes["system_key"] == "credit-card-jiuwen-java" and '
+                 'IsMatch(resource.attributes["service.name"], "^card-(intent|rights|mock)$") and '
+                 'attributes["session.id"] != nil and attributes["turn.id"] != nil and '
+                 'attributes["obs.producer"] == nil and attributes["producer"] == nil')
+    return cfg.replace(marker, statement + "\n" + marker)
+
+
 def platform():
     start('redis',29601,['redis-server','--port','29601','--bind',addr,'--save','','--appendonly','no'])
     obs=root/'observability'
@@ -85,7 +98,7 @@ def platform():
     cfg=(obs/'otel-collector/config-demo.yaml').read_text(encoding='utf8')
     for k,v in [('0.0.0.0:4317',addr+':29607'),('0.0.0.0:4318',addr+':29608'),(':9090',':29600'),(':9464',':29604'),(':13133',':29603'),('port: 8887','port: 29609')]:
         cfg=cfg.replace(k,v)
-    (w/'collector.yaml').write_text(cfg,encoding='utf8')
+    (w/'collector.yaml').write_text(session_log_links(cfg),encoding='utf8')
     start('collector',29608,[tools/'otelcol-contrib.exe','--config=collector.yaml'],OBS_INGEST_TOKEN=secret('ingest'))
     for file in ['prometheus.yml','recording-rules.yml','alert-rules.yml']:
         (w/file).write_text((obs/'prometheus'/file).read_text(encoding='utf8').replace('127.0.0.1:9464','127.0.0.1:29604'),encoding='utf8')

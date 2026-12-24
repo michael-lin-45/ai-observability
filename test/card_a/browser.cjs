@@ -6,6 +6,7 @@ const at='http://127.0.0.1:', w=process.env.CARD_WORK || path.resolve(__dirname,
  const b=await chromium.launch({headless:true,executablePath:process.env.CARD_CHROME || undefined});
  try{
  const p=await b.newPage({viewport:{width:1536,height:960},locale:'zh-CN'});
+ p.on('requestfailed',r=>console.log('failed',new URL(r.url()).pathname,r.failure()?.errorText));
  p.on('pageerror',e=>console.log('pageerror',e.name,e.message.slice(0,110)));
  p.on('response',r=>{if(r.status()>=400)console.log('http',r.status(),new URL(r.url()).pathname.slice(0,80))});
  const save=async n=>{
@@ -46,17 +47,61 @@ const at='http://127.0.0.1:', w=process.env.CARD_WORK || path.resolve(__dirname,
    if(name==='catalog') await p.getByText('RUN-005',{exact:true}).first().evaluate(el=>el.scrollIntoView({block:'center'}));
    await save('obs-'+name);
    const pageText=await p.locator('body').innerText();
-   if(name==='catalog') assert.match(pageText,/RUN-005\s+数据新鲜/);
-   if(name==='logs') for(const turn of turns)assert.ok(pageText.includes(turn.session) && pageText.includes('benefits='+turn.count));
+   if(name==='catalog'){
+     assert.match(pageText,/RUN-005\s+数据新鲜/);
+     await p.getByText('REL-018',{exact:true}).first().evaluate(el=>el.scrollIntoView({block:'center'}));
+     await save('obs-reliability');
+     assert.match(pageText,/REL-018\s+(?:数据新鲜|正常|预警|告警|异常)\s+模型调用错误率\s+[\d.]+\s+%/);
+   }
+   if(name==='logs'){
+     for(const turn of turns)assert.ok(pageText.includes(turn.session) && pageText.includes('benefits='+turn.count));
+     const last=turns[1];
+     const target=service=>p.locator('span').filter({hasText:'['+service+']'}).filter({
+       has:p.getByRole('button',{name:'查看Trace '+last.trace,exact:true})
+     }).first();
+     for(const service of ['card-intent','card-rights','card-mock']){
+       assert.ok(await target(service).getByRole('button',{name:'查看会话 '+last.session,exact:true}).isVisible());
+     }
+     await target('card-mock').getByRole('button',{name:'查看Trace '+last.trace,exact:true}).click();
+     await p.waitForURL(u=>u.pathname==='/trace' && u.hash.includes(last.trace));
+     await p.getByTestId('tvd-rows').waitFor({timeout:12000});
+     await save('obs-log-to-trace');
+     await p.goto(at+'29605/logs?sessionId='+last.session+'&systemKey=credit-card-jiuwen-java');
+     await target('card-rights').getByRole('button',{name:'查看会话 '+last.session,exact:true}).click({timeout:12000});
+     await p.waitForURL(u=>u.pathname==='/session' && u.searchParams.get('sessionId')===last.session);
+     await p.getByText('我能用机场贵宾厅吗？',{exact:true}).first().waitFor({timeout:12000});
+     await save('obs-log-to-session');
+   }
    if(name==='session'||name==='trace'){
      const row=p.locator('tr').filter({hasText:name==='session'?turns[0].session:turns[1].trace});
      await row.getByText('查看',{exact:true}).first().click({timeout:8000});
      await p.waitForTimeout(1900); await save('obs-'+name+'-detail');
      const detail=await p.locator('body').innerText();
      if(name==='session') assert.ok(detail.includes('我的信用卡有哪些权益？') && detail.includes('我能用机场贵宾厅吗？'));
-     if(name==='trace') assert.ok(detail.includes(turns[1].trace) && detail.includes('sensenova-6.8-flash-lite') && detail.includes('LLM 调用'));
+     if(name==='trace'){
+       assert.ok(detail.includes(turns[1].trace) && detail.includes('sensenova-6.8-flash-lite') && detail.includes('LLM 调用'));
+       const rows=p.getByTestId('tvd-rows');
+       assert.match(await rows.innerText(),/query_cards/);
+       assert.match(await rows.innerText(),/query_benefits/);
+       const calls=rows.getByText('LLM 调用',{exact:true});
+       assert.equal(await calls.count(),2);
+       for(const n of [0,1]){
+         await calls.nth(n).click({timeout:5000});
+         for(const side of ['in','out']){
+           await p.getByTestId('tvd-dtab-'+side).click();
+           const body=await p.getByTestId('tvd-dbody').innerText();
+           await save('obs-llm-'+n+'-'+side);
+           assert.ok(body.length>8 && !/无输入内容|无输出内容|未采集正文/.test(body));
+           if(side==='in')assert.match(body,/机场贵宾厅/);
+         }
+       }
+     }
    }
    if(name==='insight'){
+     await p.getByText('Agent 性能',{exact:true}).first().click({timeout:6000});
+     await p.waitForTimeout(2100); await save('obs-insight-performance');
+     assert.ok((await p.locator('body').innerText()).includes('card_rights_query'));
+     assert.match(await p.getByTestId('perf-error-rate-source').innerText(),/Span.*ERROR.*REL-018/);
      await p.getByText('Token 用量',{exact:true}).first().click({timeout:6000});
      await p.waitForTimeout(2000);await save('obs-insight-token');
      assert.ok((await p.locator('body').innerText()).includes('sensenova-6.8-flash-lite'));

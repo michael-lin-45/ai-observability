@@ -11,6 +11,13 @@ source_namespace:
     provider: [gen_ai.provider.name, gen_ai.system]
     model: [gen_ai.request.model, gen_ai.response.model]
 match_rules:
+  # Exact, private operands for REL-018. Never accept an attribute-only override.
+  - source_name: llm.call.started
+    match: exact
+    metric_id: __raw_llm_call_started
+  - source_name: llm.call.failed
+    match: exact
+    metric_id: __raw_llm_call_failed
   - when_attr: ai.metric.id
     use_attr_value: true
   - source_name: jiuwenclaw.request.count

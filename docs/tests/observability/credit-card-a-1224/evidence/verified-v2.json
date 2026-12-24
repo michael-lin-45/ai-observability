@@ -1,0 +1,162 @@
+{
+  "session": "s5610125a322a",
+  "system": "credit-card-jiuwen-java",
+  "turns": [
+    {
+      "trace": "c51efa012bac9b9350c0b4b915a35199",
+      "benefits": 36,
+      "spans": 31,
+      "missingParents": 0,
+      "nodes": [
+        "query_cards",
+        "check_test_mode",
+        "query_benefits",
+        "assemble_full_benefits",
+        "check_error",
+        "check_bind_card",
+        "thinking_reply",
+        "check_has_benefits",
+        "match_benefit_llm",
+        "assemble_specific_reply",
+        "guide_llm",
+        "guide_validate",
+        "guide_reply",
+        "check_ad_insert",
+        "benefit_reply"
+      ],
+      "logs": {
+        "card-gateway": 1,
+        "card-intent": 1,
+        "card-mock": 3,
+        "card-rights": 1
+      },
+      "calls": 2,
+      "withInputOutput": 2,
+      "input": 3204,
+      "output": 30,
+      "tokens": 3234,
+      "ms": 17526
+    },
+    {
+      "trace": "912114a4c7cb7ece39f5e7e0c8d3b1a9",
+      "benefits": 4,
+      "spans": 31,
+      "missingParents": 0,
+      "nodes": [
+        "query_cards",
+        "check_test_mode",
+        "query_benefits",
+        "assemble_full_benefits",
+        "check_error",
+        "check_bind_card",
+        "thinking_reply",
+        "check_has_benefits",
+        "match_benefit_llm",
+        "assemble_specific_reply",
+        "guide_llm",
+        "guide_validate",
+        "guide_reply",
+        "check_ad_insert",
+        "benefit_reply"
+      ],
+      "logs": {
+        "card-gateway": 1,
+        "card-intent": 1,
+        "card-mock": 3,
+        "card-rights": 1
+      },
+      "calls": 2,
+      "withInputOutput": 2,
+      "input": 3584,
+      "output": 60,
+      "tokens": 3644,
+      "ms": 2398
+    }
+  ],
+  "sessionTokens": 6878,
+  "metrics": {
+    "REL-016": {
+      "status": "FRESH",
+      "source": "sql-fallback",
+      "points": 6
+    },
+    "RUN-005": {
+      "status": "FRESH",
+      "source": "prometheus",
+      "points": 5
+    },
+    "RUN-011": {
+      "status": "FRESH",
+      "source": "sql-fallback",
+      "points": 13
+    },
+    "RUN-012": {
+      "status": "FRESH",
+      "source": "sql-fallback",
+      "points": 13
+    },
+    "RUN-014": {
+      "status": "FRESH",
+      "source": "sql-derived:RUN-011,RUN-012",
+      "points": 13
+    },
+    "RUN-002": {
+      "status": "FRESH",
+      "source": "prometheus",
+      "points": 1
+    },
+    "AGT-001": {
+      "status": "FRESH",
+      "source": "prometheus",
+      "points": 4
+    },
+    "REL-003": {
+      "status": "FRESH",
+      "source": "prometheus",
+      "points": 1
+    },
+    "REL-005": {
+      "status": "FRESH",
+      "source": "sql-derived:RUN-002,REL-016",
+      "points": 1
+    },
+    "REL-006": {
+      "status": "FRESH",
+      "source": "prometheus",
+      "points": 1
+    },
+    "REL-015": {
+      "status": "FRESH",
+      "source": "prometheus",
+      "points": 3
+    },
+    "REL-018": {
+      "status": "FRESH",
+      "source": "prometheus",
+      "points": 1
+    }
+  },
+  "insight": {
+    "generatedAt": "2026-12-24T13:30:00.533982900Z",
+    "fresh": [
+      "AGT-001",
+      "BUS-021",
+      "REL-001",
+      "REL-003",
+      "REL-005",
+      "REL-006",
+      "REL-015",
+      "REL-016",
+      "REL-018",
+      "RUN-002",
+      "RUN-005",
+      "RUN-011",
+      "RUN-012",
+      "RUN-014",
+      "RUN-024"
+    ],
+    "noData": 43,
+    "waiting": 41,
+    "evidence": "WAITING_SOURCE"
+  }
+}

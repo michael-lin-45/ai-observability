@@ -19,7 +19,11 @@ def service(name,port,path,args,**extra):
     start(name,port,cmd,work,OTEL_SERVICE_NAME='card-'+name,
           OTEL_RESOURCE_ATTRIBUTES='system_key='+system+',deployment.environment.name=demo',
           OTEL_EXPORTER_OTLP_ENDPOINT='http://127.0.0.1:29608',OTEL_EXPORTER_OTLP_PROTOCOL='http/protobuf',
-          OTEL_LOGS_EXPORTER='none',OTEL_METRIC_EXPORT_INTERVAL='10000',OTEL_BSP_SCHEDULE_DELAY='1000',
+          OTEL_LOGS_EXPORTER='otlp',CARD_APP_LOGS='true',
+          OTEL_INSTRUMENTATION_LOGBACK_APPENDER_ENABLED='false',
+          OTEL_INSTRUMENTATION_LOG4J_APPENDER_ENABLED='false',
+          OTEL_INSTRUMENTATION_JAVA_UTIL_LOGGING_ENABLED='false',
+          OTEL_METRIC_EXPORT_INTERVAL='10000',OTEL_BSP_SCHEDULE_DELAY='1000',
           OTEL_INSTRUMENTATION_RUNTIME_TELEMETRY_ENABLED='false',OTEL_INSTRUMENTATION_MICROMETER_ENABLED='false',
           OTEL_INSTRUMENTATION_OPENTELEMETRY_API_ENABLED='true',OTEL_PROPAGATORS='tracecontext',**extra)
 
@@ -34,7 +38,7 @@ def rights():
             ['--server.address='+addr,'--server.port=29612'],LLM_API_BASE=cfg['base_url'],
             LLM_MODEL=cfg['name'],LLM_API_KEY=cfg['api_key'],HTTP_SSL_VERIFY='true',
             URL_FIND_BIND_CARD=mock+'/paycard/findBindCard.json',URL_MY_RIGHTS=mock+'/ciblive/api/myrights/myallright',
-            CARD_USAGE_RECEIPT='true',WORKFLOW_EXECUTE_TIMEOUT='115',LLM_TIMEOUT_MS='48000',
+            CARD_MOCK_ORIGIN=mock,CARD_DEMO_MODEL_IO='true',CARD_USAGE_RECEIPT='true',WORKFLOW_EXECUTE_TIMEOUT='115',LLM_TIMEOUT_MS='48000',
             SAFETY_FENCE_URL=mock+'/text/v4',DEFAULT_USER_ID='card_demo')
 
 def intent():

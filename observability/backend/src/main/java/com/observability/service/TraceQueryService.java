@@ -2527,6 +2527,8 @@ public class TraceQueryService {
         }
         vo.setIntent(resolvedIntent != null && !resolvedIntent.isBlank() ? resolvedIntent : "未识别");
         vo.setIntentSequence(buildTraceIntentSequenceFromSpans(spans));
+        vo.setLlmCalls((int) spans.stream().filter(s -> "GEN_AI".equals(
+                normalizeSpanKind(s.getOperationName(), parseAttributes(s.getAttributes())))).count());
         String l2Agent = extractFinalL2Agent(spans);
         vo.setAgentChain(l2Agent != null && !l2Agent.isBlank() ? l2Agent : summary[1]);
         Long ttft = computeTTFT(spans);

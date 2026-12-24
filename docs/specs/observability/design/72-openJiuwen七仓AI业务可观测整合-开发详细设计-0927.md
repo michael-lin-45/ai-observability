@@ -1811,3 +1811,11 @@ Root Spring载体已有`GraphDefinitionRegistry`并导出`graph.definition`。�
 - **三次结果**：`cold-nextpack-1015c-root-base`为API/首屏/七Tab/refresh `7224/9326/13048/4346 ms`；`repeat-1`为`8057/11907/16452/4546 ms`；`repeat-2`为`7930/12137/16766/4386 ms`。三次均96项coverage、7 Tab、同一snapshot，功能E2E 3/3通过。热overview两次为`72/54`、`102/56`、`60/59 ms`。指标状态仍按原逻辑包含`WAITING_*`、`NO_DATA`、`STALE`，coverage计数不冒充数据可用率。
 - **判定**：首洞察API范围`7224–8057 ms`、首屏`9326–12137 ms`、七Tab`13048–16766 ms`，当前没有批准的洞察性能门槛。样本尚未做SQL/JVM分段profiling，不能归因给单条查询；物理冷盘/P95不在本次控制范围。故只签“诊断性功能E2E 3/3”，性能和OS冷端保持OPEN，正式`164 PASS / 41 NOT_RUN / 24 BLOCKED`及TC-REG-03状态不变。
 - **证据**：精选摘要与文件SHA在`docs/tests/observability/jiuwen-cold-insight-performance-20261015.md`；详细`cold-insight.json`及Playwright JSON留在ignored `tmp/test/jiuwen-next13-20261014/acceptance-copy/browser-cold-nextpack-1015c-*`。最终自有副本按PID、可执行文件、启动时间验证后停止，隔离H2保留；共享9090/8765未启停。
+
+### 信用卡权益接入补充
+
+2026-12-24 本地信用卡权益联调沿用 REL-018 模型错误率定义。legacy-default-v1 与 openjiuwen-v1 按精确名称接收 llm.call.started、llm.call.failed，内部操作数先于通用属性匹配，仍验证单调计数、单位和有界维度。单次调用仅在实际发起时计一次开始，异常或空回答计一次失败。以 Prometheus 规则或持久化操作数计算，不按 Span 回填历史数据，不新增可公开查询的内部 ID。
+
+Agent 性能明细按可归属的模型 Span 和 ERROR 状态聚合。显式 invoke_agent 调度先于 L0/L1/L2 旧命名规则判定。Trace 列表调用数与详情的 GEN_AI 语义一致。信用卡合成模式的图节点在分支条件通过后计时，仅保留受限的用户消息及回答预览，禁止导出模型凭据、系统提示和推理原文。日志按系统、会话生产者、会话、Trace、Span 关联。本地三个 JVM 与唯一会话生产者的映射限于独立演示 Collector。
+
+[本地复核记录](../../../tests/observability/credit-card-a-1224/增强复核.md) 只覆盖合成查询，不改变其他载体或正式签收状态。

@@ -187,6 +187,7 @@ class TraceQueryServiceListProjectionTest {
         );
         TraceListVO vo = listVo(spans);
         assertEquals("Chat", vo.getAgentChain());
+        assertEquals(1, vo.getLlmCalls());
         assertEquals(3150L, vo.getDurationMs());
     }
 

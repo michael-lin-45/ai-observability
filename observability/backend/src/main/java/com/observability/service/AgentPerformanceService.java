@@ -772,9 +772,11 @@ public class AgentPerformanceService {
     /** LLM 调用 span 判定: kind=GEN_AI，或 L0/L1/L2:<model> 命名约定 */
     private boolean isLlmSpan(SpanEntity s) {
         if (s == null) return false;
+        String operation = firstAttribute(s, "gen_ai.operation.name");
+        // Explicit dispatch semantics take precedence over legacy L0/L1/L2 model names.
+        if ("invoke_agent".equalsIgnoreCase(operation)) return false;
         if ("GEN_AI".equalsIgnoreCase(s.getKind())) return true;
         String name = s.getOperationName();
-        String operation = firstAttribute(s, "gen_ai.operation.name");
         if ("chat".equalsIgnoreCase(operation) || "text_completion".equalsIgnoreCase(operation)) return true;
         return name != null
                 && (name.startsWith("L0:") || name.startsWith("L1:") || name.startsWith("L2:"));
