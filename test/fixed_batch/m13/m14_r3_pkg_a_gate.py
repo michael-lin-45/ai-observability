@@ -3,7 +3,7 @@
 STRICTLY OFFLINE:
 - Zero backend, browser, collector, prometheus, Redis, or DB connections.
 - D:/m14obs/m14-r2a-20261224/ is strictly READ-ONLY.
-- Writes ONLY under unique new run root D:/m14obs/m14-r3-05-20261224-a1/A/.
+- A2 inputs are sealed. CLI replays to stdout only, callers may capture the report.
 - Retains all 43 prior R2-A gate cases and expands across A1/A3/A4/A5/A6.
 """
 import ast
@@ -24,7 +24,7 @@ REPO = Path("D:/GitHub/ai-observability")
 R2A_ROOT = Path("D:/m14obs/m14-r2a-20261224")
 R3_ROOT = Path("D:/m14obs/m14-r3-05-20261224-a2")
 # Exclusive new Review #17 run root so A/, A-d15/, and A-b1/ all remain untouched!
-OUT_DIR = R3_ROOT
+OUT_DIR = R3_ROOT  # legacy input fixture, never written
 PRIOR_R3_A1_ROOT = Path("D:/m14obs/m14-r3-05-20261224-a1")
 CATALOG_YAML = REPO / "observability/backend/src/main/resources/observability/metric-catalog-v1.yaml"
 REV14_JSON = Path("D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/14附件-M1.4-R2修订版A独立复核数据.json")
@@ -248,8 +248,7 @@ def audit_driver_ast_wiring() -> dict:
     return results
 
 
-def main() -> int:
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
+def replay() -> dict:
     rev14 = json.loads(REV14_JSON.read_text(encoding="utf-8"))
     ledger = c50r3.build_r3_ledger()
     tests = []
@@ -393,7 +392,8 @@ def main() -> int:
 
     tests.append(expect_reject("neg_mutate_r1_historical_root", PermissionError, "Refusing to mutate protected historical path", lambda: rt.assert_mutable_path(Path("D:/m14obs/m14-20261224-r1/runs/g2-006-clock-token-4/db-g2"), allowed_root=R3_ROOT)))
     tests.append(expect_reject("neg_mutate_r2_step1_historical_root", PermissionError, "Refusing to mutate protected historical path", lambda: rt.assert_mutable_path(Path("D:/m14obs/m14-r2-20261224-r1/offline"), allowed_root=R3_ROOT)))
-    tests.append(expect_pass("pos_mutable_r3_root", lambda: rt.assert_mutable_path(OUT_DIR / "test-output", allowed_root=R3_ROOT)))
+    new_root = Path("D:/m14obs/m14-r3-05-20261224-virtual18")
+    tests.append(expect_pass("pos_mutable_r3_root", lambda: rt.assert_mutable_path(new_root / "test-output", allowed_root=new_root)))
     assert len(tests) == 43
 
     # ========================================================================
@@ -1481,16 +1481,14 @@ def main() -> int:
             "allPassed": all(t["passed"] for t in tests),
         },
     }
-    out_file = OUT_DIR / "m14_r3_pkg_a_gate_report.json"
-    out_file.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
-    (OUT_DIR / "m14_r3_pkg_a_gate.exit").write_text("0\n", encoding="utf-8", newline="\n")
-    print(
-        f"M14_R3_PKG_A_GATE_OK total={report['summary']['total']} "
-        f"(retained=43, added={report['summary']['addedInR3PkgA']}, "
-        f"pos={report['summary']['positive']}, neg={report['summary']['negative']}) "
-        f"replay56={replay_56['replayedMetricViews']}/56 drivers_ast=6/6 out={out_file}"
-    )
-    return 0
+    report["inputRoot"] = report.pop("runRoot")
+    return report
+
+
+def main() -> int:
+    report = replay()
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+    return 0 if report["summary"]["allPassed"] else 1
 
 
 if __name__ == "__main__":

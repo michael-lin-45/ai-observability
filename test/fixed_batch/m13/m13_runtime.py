@@ -50,9 +50,7 @@ FORBIDDEN_MUTATION_ROOTS = (
     Path("D:/m14obs/m14-r2-20261224-r1"),
     Path("D:/m14obs/m14-r2a-20261224"),
     Path("D:/m14obs/m14-r3-02-20261224-161224-7e14d9"),
-    Path("D:/m14obs/m14-r3-05-20261224-a1/A"),
-    Path("D:/m14obs/m14-r3-05-20261224-a1/A-d15"),
-    Path("D:/m14obs/m14-r3-05-20261224-a1/A-b1"),
+    Path("D:/m14obs/m14-r3-05-20261224-a1"),
     Path("D:/GitHub/ai-observability"),
     Path("D:/GitHub/service-app-demo"),
     Path("D:/CodexScratch/agent-insight-poc"),
@@ -167,6 +165,12 @@ def assert_mutable_path(target: Path, allowed_root: Path | None = None) -> None:
             raise PermissionError(f"Refusing to mutate protected historical path: {resolved}")
         except ValueError:
             pass
+    if resolved.is_relative_to(ALLOWED_NEW_RUN_BASE):
+        for ancestor in (resolved, *resolved.parents):
+            if ancestor == ALLOWED_NEW_RUN_BASE:
+                break
+            if _is_sealed_directory(ancestor):
+                raise PermissionError(f"Refusing to write inside already-sealed run directory: {ancestor}")
     if allowed_root is not None:
         allow_res = allowed_root.resolve()
         for root in FORBIDDEN_MUTATION_ROOTS:
@@ -204,9 +208,11 @@ def prepare_exclusive_run_dir(out_dir: Path, allowed_root: Path, dry_run: bool =
     2. Rejects any forbidden root, any already-sealed ancestor directory, traversal outside allowed_root,
        equality with allowed_root, and any existing out_dir (no overwrite).
     3. Only creates out_dir when dry_run=False AFTER all checks pass."""
-    assert_mutable_path(out_dir, allowed_root=allowed_root)
     resolved_allow = allowed_root.resolve()
     resolved_out = out_dir.resolve()
+    if resolved_out.is_file():
+        raise FileExistsError(f"Refusing to overwrite existing run directory: {resolved_out}")
+    assert_mutable_path(out_dir, allowed_root=allowed_root)
     base_res = ALLOWED_NEW_RUN_BASE.resolve()
     if resolved_allow.parent != base_res or not NEW_RUN_ROOT_NAME_RE.fullmatch(resolved_allow.name):
         raise PermissionError(
@@ -215,15 +221,17 @@ def prepare_exclusive_run_dir(out_dir: Path, allowed_root: Path, dry_run: bool =
         )
     if resolved_out == resolved_allow:
         raise PermissionError(f"out_dir {resolved_out} must be an exclusive subdirectory strictly inside {resolved_allow}")
-    # Check no ancestor between allowed_root and out_dir is already a sealed run directory
-    cur = resolved_out.parent
-    while cur != resolved_allow and cur != cur.parent:
-        if _is_sealed_directory(cur):
-            raise PermissionError(f"Refusing to write inside already-sealed run directory: {cur}")
-        cur = cur.parent
     if resolved_out.exists():
         raise FileExistsError(f"Refusing to overwrite existing run directory: {resolved_out}")
+    if resolved_allow.exists():
+        raise PermissionError(f"Batch root must be new: {resolved_allow}")
+    if ".." in out_dir.parts or ".." in allowed_root.parts:
+        raise PermissionError("Noncanonical run path")
+    if any(not re.fullmatch(r"[A-Za-z0-9_-]+", part)
+           for part in resolved_out.relative_to(resolved_allow).parts):
+        raise PermissionError("Invalid run path component")
     if not dry_run:
+        resolved_allow.mkdir(exist_ok=False)
         resolved_out.mkdir(parents=True, exist_ok=False)
     return resolved_out
 
@@ -260,6 +268,7 @@ def safe_revoke_owned_users(
 
 def cold_read_revocation_check(db_dir: Path, tools_dir: Path) -> dict:
     """Open an offline H2 DB in an independent read-only JVM process (ACCESS_MODE_DATA=r;IFEXISTS=TRUE) and verify 0/0/0."""
+    tools_dir = tools_dir.resolve()
     tool_class = tools_dir / "ColdReadCheck.class"
     if not tool_class.exists():
         tools_dir.mkdir(parents=True, exist_ok=True)
@@ -290,11 +299,13 @@ def cold_read_revocation_check(db_dir: Path, tools_dir: Path) -> dict:
             encoding="utf-8",
         )
         javac = str(JAVA_HOME / "bin" / "javac.exe")
-        sp.run([javac, "-cp", str(h2_jar()), str(src)], check=True, stdout=sp.PIPE, stderr=sp.PIPE)
+        sp.run([javac, "-cp", str(h2_jar()), str(src)], check=True, stdout=sp.PIPE, stderr=sp.PIPE,
+               env=isolated_env(), cwd=tools_dir)
     db_file = (db_dir / "data" / "observability").resolve()
     cp = f"{tools_dir};{h2_jar()}"
     res = sp.run(
         [JAVA_EXE, "-cp", cp, "ColdReadCheck", str(db_file)],
+        env=isolated_env(), cwd=tools_dir,
         text=True,
         stdout=sp.PIPE,
         stderr=sp.PIPE,
@@ -331,6 +342,7 @@ def run_sql(release_dir: Path, db_dir: Path, statements: str) -> str:
     cp = f"{release_dir};{h2_jar()}"
     res = sp.run(
         [JAVA_EXE, "-Duser.timezone=Asia/Shanghai", "-cp", cp, "Local", "sql"],
+        env=isolated_env(),
         input=statements,
         text=True,
         cwd=str(db_dir),
@@ -343,13 +355,16 @@ def run_sql(release_dir: Path, db_dir: Path, statements: str) -> str:
 
 def hash_password(release_dir: Path, password: str) -> str:
     cp = f"{release_dir};{spring_bcrypt_cp()}"
-    return sp.check_output([JAVA_EXE, "-cp", cp, "Hash"], input=password, text=True)
+    return sp.check_output([JAVA_EXE, "-cp", cp, "Hash"], input=password, text=True, env=isolated_env())
 
 
-def create_user(release_dir: Path, db_dir: Path, system_keys: list[str], role_code: str = "VIEWER", prefix: str = "r2u") -> tuple[str, str]:
+def create_user(release_dir: Path, db_dir: Path, system_keys: list[str], role_code: str = "VIEWER",
+                prefix: str = "r2u", *, register=None) -> tuple[str, str]:
     pw = "Aa8!" + secrets.token_hex(14)
     hashed = hash_password(release_dir, pw)
     username = f"{prefix}_{secrets.token_hex(4)}"
+    if register is not None:
+        register(username)  # Local.sql uses auto-commit, even a partial insert needs revocation.
     stmts = [
         f"insert into auth_user(username,display_name,password_hash,must_change_password,password_changed_at,created_at,updated_at) "
         f"values('{username}','R2 Reader','{hashed}',false,now(),now(),now());",
@@ -433,6 +448,7 @@ def run_backend(
     launcher: str = "Local",
     override_jar: Path | None = None,
     tracked_manifest: Path | None = None,
+    isolated: bool = False,
 ):
     run_dir.mkdir(parents=True, exist_ok=True)
     db_dir.mkdir(parents=True, exist_ok=True)
@@ -446,7 +462,7 @@ def run_backend(
     log_path = run_dir / f"{run_id}.log"
     cls_path = run_dir / f"{run_id}.classes"
 
-    env = dict(os.environ)
+    env = isolated_env() if isolated else dict(os.environ)
     env.update({
         "JAVA_HOME": str(JAVA_HOME),
         "SERVER_ADDRESS": "127.0.0.1",
@@ -481,7 +497,11 @@ def run_backend(
 
     start_ts = now_iso()
     log_file = log_path.open("w", encoding="utf-8")
-    proc = sp.Popen(cmd, cwd=str(db_dir), env=env, stdin=sp.PIPE, stdout=log_file, stderr=log_file)
+    try:
+        proc = sp.Popen(cmd, cwd=str(db_dir), env=env, stdin=sp.PIPE, stdout=log_file, stderr=log_file)
+    except BaseException:
+        log_file.close()
+        raise
     meta = {
         "runId": run_id,
         "releaseId": manifest["releaseId"] if override_jar is None else f"BASELINE_W8_ON_{manifest['releaseId']}",
@@ -512,16 +532,33 @@ def run_backend(
         meta["readyTs"] = now_iso()
         yield proc, meta
     finally:
+        stop_error = None
         try:
             if proc.poll() is None:
                 proc.communicate(input=b"x", timeout=45)
-        except Exception:
+            elif isolated:
+                stop_error = "unexpected backend exit"
+        except Exception as exc:
+            stop_error = type(exc).__name__
             proc.kill()
             proc.wait(timeout=15)
-        log_file.close()
-        post_hashes = verify_frozen_artifacts(release_dir, manifest, override_jar=override_jar)
+        finally:
+            log_file.close()
         meta["endTs"] = now_iso()
         meta["exitCode"] = proc.returncode
-        meta["postHashesMatch"] = (post_hashes == pre_hashes)
+        meta["stopError"] = stop_error
         meta["portClosedAfterExit"] = wait_port_closed(port)
-        meta_file.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+        meta["postHashesMatch"] = False
+        try:
+            meta["postHashesMatch"] = verify_frozen_artifacts(release_dir, manifest, override_jar=override_jar) == pre_hashes
+        finally:
+            meta_file.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+        if isolated and (stop_error or proc.returncode != 0 or not meta["portClosedAfterExit"]
+                         or not meta["postHashesMatch"]):
+            raise RuntimeError(f"Unclean backend shutdown: {run_id} ({stop_error}, exit={proc.returncode})")
+
+
+def isolated_env() -> dict:
+    """Keep OS bootstrap paths only. No inherited Spring, JVM, proxy or exporter overrides."""
+    return {k: v for k, v in os.environ.items()
+            if k.upper() in {"SYSTEMROOT", "WINDIR", "COMSPEC", "PATH", "PATHEXT", "TEMP", "TMP", "SYSTEMDRIVE"}}
