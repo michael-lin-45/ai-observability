@@ -149,12 +149,20 @@ def execute(t,a,plan,s,codec,out):
     return effective,receipts
 
 
-def audit_log(path,case,blocked):
+def audit_log(path,report):
+    case=report["group"]
+    blocked=report["branch"]["batchRejected"]
     lines=path.read_text(encoding="utf8",errors="strict").splitlines()
     dropped=[x.split("Dropped governed metric point ",1)[1] for x in lines if "Dropped governed metric point " in x]
     reason="INVALID_BUCKET_COUNT" if case=="json-negative" else "INVALID_HISTOGRAM_VALUE"
     require(len(dropped)==int(not blocked) and all(re.fullmatch(
         r"metric=gen_ai\.client\.operation\.duration, reason="+reason+r", reasonType=[A-Za-z]+",x)
         for x in dropped),"unexplained or unsafe rejection log")
-    return dict(sha=rt.sha256_file(path),count=len(dropped),singleNegativeKey=case+"-bad",reason=None if blocked else reason)
-
+    first=report["delivery"][0]
+    bad,=[x for x in first["observed"] if x["logicalKey"]==case+"-bad"]
+    ids=[row["receipt_id"] for row in bad["history"] if row["outcome"]=="REJECTED" and row["reason"]==reason]
+    require(len(ids)==len(dropped),"log/receipt association")
+    return dict(sha=rt.sha256_file(path),count=len(dropped),singleNegativeKey=bad["logicalKey"],
+                logLines=[i for i,line in enumerate(lines,1) if "Dropped governed metric point " in line],
+                receiptIds=ids,wire=first["wire"],reply=first["responseSha"],reason=None if blocked else reason,
+                association="isolated single negative, not a key emitted by the logger")

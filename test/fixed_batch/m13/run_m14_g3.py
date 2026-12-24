@@ -396,7 +396,7 @@ def main(argv=None,*,offline=None):
                     require(not report["cleanupErrors"],"cleanup")
                     cold_check(plan,report,receipts)
                     if delta:
-                        report["rejectionLog"]=edge.audit_log(out/"g2-live.log",group,report["branch"]["batchRejected"])
+                        report["rejectionLog"]=edge.audit_log(out/"g2-live.log",report)
             except Exception as exc:
                 fail(report,exc)
         try:
