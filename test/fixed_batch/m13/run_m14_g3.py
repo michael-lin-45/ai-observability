@@ -128,11 +128,12 @@ def delivery(adapter,plan,report,codec,files):
         require(type(state.get("revision")) is int and state["revision"]==revision,"post-delivery revision")
     for trace in plan["traces"]:
         raw=(files/(trace["batch"]+".traces")).read_bytes()
+        checked=src.trace_guard(plan,trace,raw)
         rm,=json.loads(raw)["resourceSpans"]
         tags=src.attrs(rm["resource"]["attributes"])
         require(src.digest(raw)==trace["wireSha"] and tags["producer.id"]==tags["service.name"]==trace["producer"]
                 and rm["scopeSpans"][0]["spans"]==trace["spans"],"trace wire")
-        witness=dict(mode="positive_presend_guard",witnessPresent=True,witnessPassed=True,
+        witness=dict(mode="positive_presend_guard",witnessPresent=True,witnessPassed=bool(checked),checked=checked,
                      checkedBeforeSend=True,firstDiskMappingPresent=rt.sha256_file(files/(trace["batch"]+".traces"))==trace["wireSha"],
                      wireSha=trace["wireSha"],claimAppPresendPass=False)
         chk.check_presend_witness(witness)
@@ -367,6 +368,11 @@ def main(argv=None,*,offline=None):
             adapter.start()
             receipts=delivery(adapter,plan,report,codec,out)
             readback(adapter,plan,report)
+            # MetricRejectionLedger stores pending counts on a 30-second fixed delay.
+            if any(p["reason"] not in ("","EMPTY","HTTP_401") for b in plan["batches"] for p in b["points"]):
+                report["flushWaitStart"]=rt.now_iso()
+                io.time.sleep(35)
+                report["flushWaitEnd"]=rt.now_iso()
         report["exitCode"]=0
     except Exception as exc:
         fail(report,exc)

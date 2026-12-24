@@ -274,6 +274,11 @@ class Sandbox:
         def file_sha(path):
             return src.digest(b"offline DB stub") if path==getattr(self,"db",None) else SHA(path)
         def read(path):
+            if path.suffix==".traces" and self.fault in ("span-value","span-field"):
+                obj=json.loads(READ(path))
+                span=obj["resourceSpans"][0]["scopeSpans"][0]["spans"][0]
+                span["name" if self.fault=="span-value" else "unapproved"]="unexpected"
+                return src.canonical(obj)
             if path.name.endswith(".witness.json") and self.fault=="witness":return b"{}"
             if path.name.endswith(".wire") and hasattr(self,"replacement"):return self.replacement
             return READ(path)
@@ -296,7 +301,7 @@ FAULTS={"partial":["wire","forbidden","witness","wrong-key","wrong-writer","miss
             "lost-reason","same-receipt","wrong-ordinal","http-only","business","proto-count","stale","bad-fact",
             "cold-key","legacy","role","exit","startup","port","seal","receipt-code","wrong-digest"],
         "app":["wrong-conflict"],"paths":["collector-gap","rule-leak"],"integer":["lost-zero"],
-        "sampling":["wrong-parent","unauthorized","bogus-replay"],"duration":["heartbeat","exclusive"],
+        "sampling":["wrong-parent","unauthorized","bogus-replay","span-value","span-field"],"duration":["heartbeat","exclusive"],
         "cumulative":["gap-spread","lost-decrease","invent-first"],"buckets":["lost-refusal","wrong-sum"]}
 
 
@@ -326,9 +331,26 @@ def run(out,codec,group,fault,first="direct"):
     else:
         assert box.revoke and "cold" in doc
     if fault in ("wire","forbidden","witness"):assert not box.sent
+    if fault in ("span-value","span-field"):
+        assert doc["failure"]["reason"]=="trace field or value" and not box.spans
+        original=box.plan["traces"][0]
+        altered=dict(original,spans=[dict(s) for s in original["spans"]])
+        obj=json.loads(READ(run/(original["batch"]+".traces")))
+        altered["spans"][0]["name" if fault=="span-value" else "unapproved"]="unexpected"
+        obj["resourceSpans"][0]["scopeSpans"][0]["spans"]=altered["spans"]
+        buf=src.canonical(obj)
+        altered["wireSha"]=src.digest(buf)
+        try:
+            src.trace_guard(box.plan,altered,buf)
+        except task.chk.SourceMismatchError as e:
+            assert str(e)=="trace field or value"
+        else:
+            raise AssertionError("self-consistent but unapproved trace")
     if fault in ("role","port","exit"):assert doc["cleanupErrors"] and doc["quarantined"]
     elif fault!="good":assert not doc["cleanupErrors"]
     if fault=="good":
+        if group=="partial":
+            assert doc["flushWaitStart"] and doc["flushWaitEnd"]
         assert len(box.sent)==len(box.plan["batches"]) and len(set(box.sent))==len(box.sent)
         if group=="paths":assert sorted(r["protocol"] for r in doc["delivery"])==["unkeyed"]+["warning"]*3
     return result

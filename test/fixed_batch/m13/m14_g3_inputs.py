@@ -347,6 +347,28 @@ def check_book(plan):
                         p["options"]["trace"]==(f"{200*i+j+1:032x}" if j<keep else None),"sampling ledger")
 
 
+def trace_guard(plan,trace,raw):
+    """Rebuild every allowed span field from the admission ledger before sending."""
+    writer=trace["producer"]
+    batch,=[b for b in plan["batches"] if b["id"]==trace["batch"] and not b["repeat"]]
+    expected=[]
+    for p in batch["points"]:
+        require(p["producer"]==writer and writer in ("m1a","m1b"),"span writer")
+        tid=p["options"]["trace"]
+        if tid is None:
+            continue
+        seq=int(tid,16)
+        root=dict(traceId=tid,spanId=f"{seq*2:016x}",kind=2,name="request",status=dict(code=1),
+                  startTimeUnixNano=str((p["at"]-100)*10**6),endTimeUnixNano=str(p["at"]*10**6))
+        child=dict(root,spanId=f"{seq*2+1:016x}",kind=3,name="child",parentSpanId=root["spanId"])
+        expected.extend([root,child] if seq%2 else [child,root])
+    resource=dict(attributes=[dict(key=k,value=dict(stringValue=writer)) for k in ("service.name","producer.id")])
+    allowed=dict(resourceSpans=[dict(resource=resource,scopeSpans=[dict(scope=dict(name="m1"),spans=expected)])])
+    require(expected and raw==canonical(allowed) and digest(raw)==trace["wireSha"],"trace field or value")
+    return dict(producer=writer,scope="m1",count=len(expected),fields=sorted(set().union(*(set(s) for s in expected))),
+                expectedSha=digest(canonical(allowed)),traceIds=sorted({s["traceId"] for s in expected}))
+
+
 def freeze(plan,codec,output):
     for b in plan["batches"]:
         raw,keys=encode(b["points"],b["encoding"],codec)
