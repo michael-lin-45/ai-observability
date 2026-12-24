@@ -1,0 +1,2449 @@
+{
+  "task": "04-05-A6-I006-READY",
+  "base": "dd708aaabaab5cda0400e70436d600a6c23ba4b8",
+  "testCommit": "088d5fa33cc949ba8e6a11ce26a6d9343b66228a",
+  "authority": [
+    {
+      "path": "docs/tests/observability/evidence/m14-r3-20261224/m14_r3_cg35.json",
+      "sha256": "4086ab40894bc2de58a47588e07cf4b76d1f6f2a209bb1eb3630ce16d3d19833"
+    },
+    {
+      "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/37-M1.4-R3畸形桶与时序回退独立复核.md",
+      "sha256": "6e2c2d0de230cdf11e9cbc43f4dbe63243eacf8b787d184dde142407271da85e"
+    },
+    {
+      "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/38-M1.4-R3计量B包验收及C包差集复核.md",
+      "sha256": "2dcb7301fe0a656bc6af2129f42643495fbfe3586a0157c0bcd0ea8841b56294"
+    },
+    {
+      "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/38附件-M1.4-R3计量B包及50案调度索引.json",
+      "sha256": "091bf4dc66996124fea4ddefb24bb39ce5ba9da415c7ff05fbc6cff6534f655b"
+    },
+    {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/05-i006-map/index.json",
+      "sha256": "ee378ef4aec0a775c7e7be9c28a159e4f0cfadc7b5e505fa2d244b265af80235"
+    },
+    {
+      "path": "D:/m14obs/m14-r3-05-20261224-cg31-lc/C/lc/book.json",
+      "sha256": "a3b4cecbfab87efc2f4ee07c1edf6eeaee18bf82a472f659c4f026ae0219bcb2"
+    }
+  ],
+  "candidate": "m14-20261224-r2",
+  "manifestSha256": "42740c5f981c4b16d791d2cfd9a01063634b6757f9f2226c1acefa8da7876978",
+  "root": "D:/m14obs/m14-r3-05-20261225-i006-ready",
+  "index": "D:/m14obs/m14-r3-05-20261225-i006-ready/A-index.json",
+  "offline": [
+    {
+      "tag": "json-finalgate-cold-key",
+      "exit": 1,
+      "sends": [
+        "json-mixed",
+        "json-boundary",
+        "json-fixed"
+      ],
+      "summarySha": "783e59b61b957a8f62e7d73637e813bea7ecdf686ca4ad23e1eb61d9508b4ede",
+      "failure": {
+        "kind": "ValueError",
+        "reason": "",
+        "trace": [
+          [
+            "run_i006.py",
+            "verify",
+            229
+          ],
+          [
+            "run_m14_g3.py",
+            "cold_check",
+            301
+          ]
+        ]
+      },
+      "cleanup": [
+        {
+          "stage": "pre-reconcile",
+          "type": "ValueError"
+        }
+      ]
+    },
+    {
+      "tag": "json-finalgate-count",
+      "exit": 1,
+      "sends": [
+        "json-mixed",
+        "json-boundary"
+      ],
+      "summarySha": "c1e1ac47c0f0a518f5a23f572cb8d845d674172a28b9af445a97ad1afc874568",
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "viewer bucket",
+        "trace": [
+          [
+            "run_i006.py",
+            "main",
+            217
+          ],
+          [
+            "run_i006.py",
+            "execute",
+            148
+          ],
+          [
+            "i006_observe.py",
+            "capture",
+            99
+          ],
+          [
+            "i006_observe.py",
+            "page",
+            40
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": []
+    },
+    {
+      "tag": "json-finalgate-direction",
+      "exit": 1,
+      "sends": [],
+      "summarySha": "9fbd248d2985c2caa59c96593d5aeac27f646c3911d68b73c5fff10feee3b625",
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "wire mismatch",
+        "trace": [
+          [
+            "run_i006.py",
+            "main",
+            217
+          ],
+          [
+            "run_i006.py",
+            "execute",
+            128
+          ],
+          [
+            "run_m14_g3_edge.py",
+            "transmit",
+            87
+          ],
+          [
+            "run_i006.py",
+            "guard",
+            106
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": []
+    },
+    {
+      "tag": "json-finalgate-exclusive",
+      "exit": 1,
+      "sends": [
+        "json-mixed",
+        "json-boundary",
+        "json-fixed"
+      ],
+      "summarySha": "7533642a557bdf14261510236c90b935f5948c4088e369b2d972fcd87db72cf8",
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "normalized timer",
+        "trace": [
+          [
+            "run_i006.py",
+            "verify",
+            229
+          ],
+          [
+            "run_m14_g3.py",
+            "cold_check",
+            311
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": [
+        {
+          "stage": "pre-reconcile",
+          "type": "SourceMismatchError"
+        }
+      ]
+    },
+    {
+      "tag": "json-finalgate-good",
+      "exit": 0,
+      "sends": [
+        "json-mixed",
+        "json-boundary",
+        "json-fixed"
+      ],
+      "summarySha": "5f31f35b5cf0a37aa76bb0ca2a0d2c0db60fb13b56706e50bfc2b19b64297f16",
+      "failure": null,
+      "cleanup": []
+    },
+    {
+      "tag": "json-finalgate-lost-log",
+      "exit": 1,
+      "sends": [
+        "json-mixed",
+        "json-boundary",
+        "json-fixed"
+      ],
+      "summarySha": "aa01c21429b49b6ea49a47e5605f5117894812e2a14e40ba83ccf7563ec3ca76",
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "rejection coverage",
+        "trace": [
+          [
+            "run_i006.py",
+            "main",
+            239
+          ],
+          [
+            "run_i006.py",
+            "log_check",
+            170
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": []
+    },
+    {
+      "tag": "json-finalgate-lost-reason",
+      "exit": 1,
+      "sends": [
+        "json-mixed"
+      ],
+      "summarySha": "3c34f8508b9d5f3cc3e57724194566b554e9bd5a1c28124b6541e542c2776ec5",
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "receipt outcome json-old-in",
+        "trace": [
+          [
+            "run_i006.py",
+            "main",
+            217
+          ],
+          [
+            "run_i006.py",
+            "execute",
+            135
+          ],
+          [
+            "run_m14_g3.py",
+            "check_history",
+            76
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": []
+    },
+    {
+      "tag": "json-finalgate-pre-drift",
+      "exit": 1,
+      "sends": [
+        "json-mixed",
+        "json-boundary",
+        "json-fixed"
+      ],
+      "summarySha": "7aaf3266ab3722bf71bc45e9f808b809dc8898f003b74ec781dd892536936f7f",
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "durable receipt mismatch",
+        "trace": [
+          [
+            "run_i006.py",
+            "verify",
+            229
+          ],
+          [
+            "run_m14_g3.py",
+            "cold_check",
+            291
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": [
+        {
+          "stage": "pre-reconcile",
+          "type": "SourceMismatchError"
+        },
+        {
+          "stage": "cold-business-drift"
+        }
+      ]
+    },
+    {
+      "tag": "json-finalgate-reload",
+      "exit": 1,
+      "sends": [
+        "json-mixed",
+        "json-boundary"
+      ],
+      "summarySha": "d10889fc481aad70fe02f84980bd58706b30cdde26c1cdeb9b1966c600de367e",
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "rendered mean/time",
+        "trace": [
+          [
+            "run_i006.py",
+            "main",
+            217
+          ],
+          [
+            "run_i006.py",
+            "execute",
+            148
+          ],
+          [
+            "i006_observe.py",
+            "capture",
+            99
+          ],
+          [
+            "i006_observe.py",
+            "page",
+            24
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": []
+    },
+    {
+      "tag": "json-finalgate-rule-leak",
+      "exit": 1,
+      "sends": [
+        "json-mixed",
+        "json-boundary"
+      ],
+      "summarySha": "9c1cc6fc6556fc657ecd2008e4345668f8df8849b4e5fbb3fb6efd767b35b55d",
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "unexplained committed points",
+        "trace": [
+          [
+            "run_i006.py",
+            "main",
+            217
+          ],
+          [
+            "run_i006.py",
+            "execute",
+            147
+          ],
+          [
+            "run_m14_g3.py",
+            "check_trend",
+            264
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": []
+    },
+    {
+      "tag": "json-finalgate-rule-model",
+      "exit": 1,
+      "sends": [
+        "json-mixed",
+        "json-boundary"
+      ],
+      "summarySha": "4556e00b0e92bcdf34f9e4a2bc872a836a02b7c225b45cc5281fc4ef683de300",
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "rule labels",
+        "trace": [
+          [
+            "run_i006.py",
+            "main",
+            217
+          ],
+          [
+            "run_i006.py",
+            "execute",
+            148
+          ],
+          [
+            "i006_observe.py",
+            "capture",
+            107
+          ],
+          [
+            "i006_observe.py",
+            "rules",
+            60
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": []
+    },
+    {
+      "tag": "json-finalgate-rule-time",
+      "exit": 1,
+      "sends": [
+        "json-mixed",
+        "json-boundary"
+      ],
+      "summarySha": "6f4231dc4876b90f83cc44483bfa83d1b8ae0c2d6c22e1c8fd2430d950bb60e2",
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "series set",
+        "trace": [
+          [
+            "run_i006.py",
+            "main",
+            217
+          ],
+          [
+            "run_i006.py",
+            "execute",
+            148
+          ],
+          [
+            "i006_observe.py",
+            "capture",
+            107
+          ],
+          [
+            "i006_observe.py",
+            "rules",
+            72
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": []
+    },
+    {
+      "tag": "json-finalgate-scope",
+      "exit": 1,
+      "sends": [
+        "json-mixed",
+        "json-boundary"
+      ],
+      "summarySha": "3ebeefdd4faf1cca1b474594589e9c9b1d2f682245b26fc6968834ac742b31a9",
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "viewer scope",
+        "trace": [
+          [
+            "run_i006.py",
+            "main",
+            217
+          ],
+          [
+            "run_i006.py",
+            "execute",
+            148
+          ],
+          [
+            "i006_observe.py",
+            "capture",
+            99
+          ],
+          [
+            "i006_observe.py",
+            "page",
+            30
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": []
+    },
+    {
+      "tag": "json-finalgate-window",
+      "exit": 1,
+      "sends": [
+        "json-mixed",
+        "json-boundary"
+      ],
+      "summarySha": "4f4062cfb88e462aac12a4935ab0232bdfec44f00f86248efaeed65abaef4d97",
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "viewer scope",
+        "trace": [
+          [
+            "run_i006.py",
+            "main",
+            217
+          ],
+          [
+            "run_i006.py",
+            "execute",
+            148
+          ],
+          [
+            "i006_observe.py",
+            "capture",
+            99
+          ],
+          [
+            "i006_observe.py",
+            "page",
+            30
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": []
+    },
+    {
+      "tag": "json-finalgate-witness",
+      "exit": 1,
+      "sends": [],
+      "summarySha": "07cbf278b9dd02018e0a8c2f9ee1c9fa367870e32c1317538087d4b10b7d2b0f",
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "edge presend",
+        "trace": [
+          [
+            "run_i006.py",
+            "main",
+            217
+          ],
+          [
+            "run_i006.py",
+            "execute",
+            128
+          ],
+          [
+            "run_m14_g3_edge.py",
+            "transmit",
+            91
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": []
+    },
+    {
+      "tag": "proto-finalgate-direction",
+      "exit": 1,
+      "sends": [],
+      "summarySha": "a3b1df6c6767d0eadf477f61e4bd0c0ffab51488a5929e5e80b9781032a51019",
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "wire mismatch",
+        "trace": [
+          [
+            "run_i006.py",
+            "main",
+            217
+          ],
+          [
+            "run_i006.py",
+            "execute",
+            128
+          ],
+          [
+            "run_m14_g3_edge.py",
+            "transmit",
+            87
+          ],
+          [
+            "run_i006.py",
+            "guard",
+            106
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": []
+    },
+    {
+      "tag": "proto-finalgate-exclusive",
+      "exit": 1,
+      "sends": [
+        "proto-mixed",
+        "proto-boundary",
+        "proto-fixed"
+      ],
+      "summarySha": "4f6d97d1c0de56e2dc78b7bd9beb1867d37e4aa25961709e8460c5759aeddd0b",
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "normalized timer",
+        "trace": [
+          [
+            "run_i006.py",
+            "verify",
+            229
+          ],
+          [
+            "run_m14_g3.py",
+            "cold_check",
+            311
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": [
+        {
+          "stage": "pre-reconcile",
+          "type": "SourceMismatchError"
+        }
+      ]
+    },
+    {
+      "tag": "proto-finalgate-good",
+      "exit": 0,
+      "sends": [
+        "proto-mixed",
+        "proto-boundary",
+        "proto-fixed"
+      ],
+      "summarySha": "dd4ffd4432e8ba2d8008ee655dcf90b6cbd3184fd9322f71ee8a5be56652a81d",
+      "failure": null,
+      "cleanup": []
+    },
+    {
+      "tag": "proto-finalgate-lost-refusal",
+      "exit": 1,
+      "sends": [
+        "proto-mixed",
+        "proto-boundary",
+        "proto-fixed"
+      ],
+      "summarySha": "c68bd9a7595efc7e861ac18bb9ce598c068ca4a5ad9d074c0570cde35fae3ab0",
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "rejection ledger",
+        "trace": [
+          [
+            "run_i006.py",
+            "verify",
+            229
+          ],
+          [
+            "run_m14_g3.py",
+            "cold_check",
+            294
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": [
+        {
+          "stage": "pre-reconcile",
+          "type": "SourceMismatchError"
+        }
+      ]
+    },
+    {
+      "tag": "proto-finalgate-mean",
+      "exit": 1,
+      "sends": [
+        "proto-mixed",
+        "proto-boundary"
+      ],
+      "summarySha": "c702aa8e27010c02c01947e9388414ddc25bd07fe232c41c708171de17c65a22",
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "rendered mean/time",
+        "trace": [
+          [
+            "run_i006.py",
+            "main",
+            217
+          ],
+          [
+            "run_i006.py",
+            "execute",
+            148
+          ],
+          [
+            "i006_observe.py",
+            "capture",
+            99
+          ],
+          [
+            "i006_observe.py",
+            "page",
+            24
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": []
+    },
+    {
+      "tag": "proto-finalgate-missing",
+      "exit": 1,
+      "sends": [
+        "proto-mixed"
+      ],
+      "summarySha": "44a3ea7f09fadeec8132b715c4e6bc39a9dea65bcc4450bf9e44ecd856c2e1ba",
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "receipt envelope",
+        "trace": [
+          [
+            "run_i006.py",
+            "main",
+            217
+          ],
+          [
+            "run_i006.py",
+            "execute",
+            133
+          ],
+          [
+            "m14_g3_io.py",
+            "lookup",
+            132
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": []
+    },
+    {
+      "tag": "proto-finalgate-range",
+      "exit": 1,
+      "sends": [
+        "proto-mixed",
+        "proto-boundary"
+      ],
+      "summarySha": "fea83bf16c5b0e68073acccbaf68ea3b1d453dab38e4733563b720c5d452f4cb",
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "viewer source",
+        "trace": [
+          [
+            "run_i006.py",
+            "main",
+            217
+          ],
+          [
+            "run_i006.py",
+            "execute",
+            148
+          ],
+          [
+            "i006_observe.py",
+            "capture",
+            99
+          ],
+          [
+            "i006_observe.py",
+            "page",
+            37
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": []
+    },
+    {
+      "tag": "proto-finalgate-role",
+      "exit": 1,
+      "sends": [
+        "proto-mixed",
+        "proto-boundary",
+        "proto-fixed"
+      ],
+      "summarySha": "bd5b939b55ace5c16193318604a5a48a2fcbbc1114cc2f0ff25de3e83dae3166",
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "cleanup",
+        "trace": [
+          [
+            "run_i006.py",
+            "main",
+            237
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": [
+        {
+          "stage": "cold",
+          "type": "SourceMismatchError"
+        }
+      ]
+    },
+    {
+      "tag": "proto-finalgate-rule-count",
+      "exit": 1,
+      "sends": [
+        "proto-mixed",
+        "proto-boundary"
+      ],
+      "summarySha": "7ce20828dfbbd971abef7844d2b8b08516af389e6ba2d9eeb8dfffa9334859c6",
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "recorded operands",
+        "trace": [
+          [
+            "run_i006.py",
+            "main",
+            217
+          ],
+          [
+            "run_i006.py",
+            "execute",
+            148
+          ],
+          [
+            "i006_observe.py",
+            "capture",
+            107
+          ],
+          [
+            "i006_observe.py",
+            "rules",
+            81
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": []
+    },
+    {
+      "tag": "proto-finalgate-rule-direction",
+      "exit": 1,
+      "sends": [
+        "proto-mixed",
+        "proto-boundary",
+        "proto-fixed"
+      ],
+      "summarySha": "27e5f1478493d83be92af7b696a8d8156d9dc6c7b2c414e3feff4b8be28667f5",
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "rule labels",
+        "trace": [
+          [
+            "run_i006.py",
+            "main",
+            217
+          ],
+          [
+            "run_i006.py",
+            "execute",
+            153
+          ],
+          [
+            "i006_observe.py",
+            "capture",
+            107
+          ],
+          [
+            "i006_observe.py",
+            "rules",
+            60
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": []
+    },
+    {
+      "tag": "proto-finalgate-rule-source",
+      "exit": 1,
+      "sends": [
+        "proto-mixed",
+        "proto-boundary"
+      ],
+      "summarySha": "41795627729def60b1034e093d9f407ab27b155656f171748e3290ad3a28eeb7",
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "rule target",
+        "trace": [
+          [
+            "run_i006.py",
+            "main",
+            217
+          ],
+          [
+            "run_i006.py",
+            "execute",
+            148
+          ],
+          [
+            "i006_observe.py",
+            "capture",
+            107
+          ],
+          [
+            "i006_observe.py",
+            "rules",
+            55
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": []
+    },
+    {
+      "tag": "proto-finalgate-sum",
+      "exit": 1,
+      "sends": [
+        "proto-mixed",
+        "proto-boundary"
+      ],
+      "summarySha": "b4e2002719a049c4b6fd3b756db2a2c9143c4db07b55df050c29900a3240b075",
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "viewer bucket",
+        "trace": [
+          [
+            "run_i006.py",
+            "main",
+            217
+          ],
+          [
+            "run_i006.py",
+            "execute",
+            148
+          ],
+          [
+            "i006_observe.py",
+            "capture",
+            99
+          ],
+          [
+            "i006_observe.py",
+            "page",
+            40
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": []
+    },
+    {
+      "tag": "proto-finalgate-unsafe-log",
+      "exit": 1,
+      "sends": [
+        "proto-mixed",
+        "proto-boundary",
+        "proto-fixed"
+      ],
+      "summarySha": "0c0e885d1ec56fbfce771bbd355e11710b158004065e4c7123ca88aef68b8b0a",
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "unsafe rejection",
+        "trace": [
+          [
+            "run_i006.py",
+            "main",
+            239
+          ],
+          [
+            "run_i006.py",
+            "log_check",
+            164
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": []
+    },
+    {
+      "tag": "proto-finalgate-wrong-key",
+      "exit": 1,
+      "sends": [
+        "proto-mixed"
+      ],
+      "summarySha": "e99ef23841c215499176d5ec81cc0b472a07e46cdff8a98199ad5d39eac75a42",
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "receipt identity",
+        "trace": [
+          [
+            "run_i006.py",
+            "main",
+            217
+          ],
+          [
+            "run_i006.py",
+            "execute",
+            135
+          ],
+          [
+            "run_m14_g3.py",
+            "check_history",
+            73
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": []
+    },
+    {
+      "tag": "proto-finalgate-wrong-sum",
+      "exit": 1,
+      "sends": [
+        "proto-mixed",
+        "proto-boundary"
+      ],
+      "summarySha": "d8b74fb31c8c333cfd4976b22c8c69edc2a207375b04797f2c2b02000f75f251",
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "SQL operands",
+        "trace": [
+          [
+            "run_i006.py",
+            "main",
+            217
+          ],
+          [
+            "run_i006.py",
+            "execute",
+            143
+          ],
+          [
+            "run_m14_g3.py",
+            "sql_points",
+            185
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": []
+    }
+  ],
+  "sourceCursor": "NOT_OBSERVED",
+  "warning": "G4 response fixture only",
+  "live": "NOT_RUN",
+  "matrix": [
+    {
+      "id": "PLT-TC-001",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "PASS",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-002",
+      "package": "EXEMPT",
+      "group": "P",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-003",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-004",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-005",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-006",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "evidence22": "p006a first2+zero; p006b offset0/7/14; Review14 §2",
+      "scope22": "M1 fixed batch",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-007",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-008",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-009",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-010",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-011",
+      "package": "EXEMPT",
+      "group": "G2",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-012",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "evidence22": "p012a",
+      "scope22": "M1 fixed batch",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-016",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-017",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED",
+      "review35": "BLOCKED",
+      "review36": "BLOCKED",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-018",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-019",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-020",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-021",
+      "package": "C",
+      "group": "G4",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "FAIL",
+      "review32": "FAIL",
+      "review34": "FAIL",
+      "review35": "FAIL",
+      "review36": "FAIL",
+      "review37": "FAIL",
+      "review38": "FAIL"
+    },
+    {
+      "id": "PLT-TC-022",
+      "package": "C",
+      "group": "G4",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-023",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-024",
+      "package": "EXEMPT",
+      "group": "G4",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-025",
+      "package": "EXEMPT",
+      "group": "G4",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-026",
+      "package": "C",
+      "group": "G5",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED",
+      "review35": "BLOCKED",
+      "review36": "BLOCKED",
+      "review37": "BLOCKED",
+      "review38": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-027",
+      "package": "C",
+      "group": "G5",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED",
+      "review35": "BLOCKED",
+      "review36": "BLOCKED",
+      "review37": "BLOCKED",
+      "review38": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-028",
+      "package": "C",
+      "group": "G5",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED",
+      "review35": "BLOCKED",
+      "review36": "BLOCKED",
+      "review37": "BLOCKED",
+      "review38": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-031",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-032",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED",
+      "review35": "BLOCKED",
+      "review36": "BLOCKED",
+      "review37": "BLOCKED",
+      "review38": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-033",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED",
+      "review35": "BLOCKED",
+      "review36": "BLOCKED",
+      "review37": "BLOCKED",
+      "review38": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-034",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "APP-TC-001",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "APP-TC-002",
+      "package": "D",
+      "group": "S",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED",
+      "review35": "BLOCKED",
+      "review36": "BLOCKED",
+      "review37": "BLOCKED",
+      "review38": "BLOCKED"
+    },
+    {
+      "id": "APP-TC-003",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "APP-TC-004",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "evidence22": "a004a",
+      "scope22": "platform fixed batch only",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "APP-TC-005",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "APP-TC-019",
+      "package": "EXEMPT",
+      "group": "G1",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "APP-TC-040",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "APP-TC-045",
+      "package": "EXEMPT",
+      "group": "P",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "APP-TC-047",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "APP-TC-049",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED",
+      "review35": "BLOCKED",
+      "review36": "BLOCKED",
+      "review37": "BLOCKED",
+      "review38": "BLOCKED"
+    },
+    {
+      "id": "APP-TC-050",
+      "package": "D",
+      "group": "S",
+      "joint": [],
+      "review14": "WAITING_SOURCE",
+      "review20": "WAITING_SOURCE",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "WAITING_SOURCE",
+      "review23": "WAITING_SOURCE",
+      "review24": "WAITING_SOURCE",
+      "review25": "WAITING_SOURCE",
+      "review26": "WAITING_SOURCE",
+      "review29": "WAITING_SOURCE",
+      "review31": "WAITING_SOURCE",
+      "review32": "WAITING_SOURCE",
+      "review34": "WAITING_SOURCE",
+      "review35": "WAITING_SOURCE",
+      "review36": "WAITING_SOURCE",
+      "review37": "WAITING_SOURCE",
+      "review38": "WAITING_SOURCE"
+    },
+    {
+      "id": "INT-TC-001",
+      "package": "B",
+      "group": "G2",
+      "joint": [
+        "PLT-TC-001",
+        "PLT-TC-005",
+        "PLT-TC-006",
+        "APP-TC-004"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED",
+      "review35": "BLOCKED",
+      "review36": "BLOCKED",
+      "review37": "BLOCKED",
+      "review38": "PASS"
+    },
+    {
+      "id": "INT-TC-002",
+      "package": "B",
+      "group": "G1",
+      "joint": [
+        "PLT-TC-003",
+        "PLT-TC-004"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "INT-TC-003",
+      "package": "EXEMPT",
+      "group": "G1",
+      "joint": [
+        "PLT-TC-002",
+        "APP-TC-019"
+      ],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "INT-TC-004",
+      "package": "D",
+      "group": "S",
+      "joint": [
+        "PLT-TC-007",
+        "APP-TC-002",
+        "APP-TC-040",
+        "APP-TC-047"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED",
+      "review35": "BLOCKED",
+      "review36": "BLOCKED",
+      "review37": "BLOCKED",
+      "review38": "BLOCKED"
+    },
+    {
+      "id": "INT-TC-005",
+      "package": "B",
+      "group": "G1",
+      "joint": [
+        "PLT-TC-008",
+        "PLT-TC-009",
+        "PLT-TC-010",
+        "APP-TC-004",
+        "APP-TC-005"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "INT-TC-006",
+      "package": "C",
+      "group": "G3",
+      "joint": [
+        "PLT-TC-016",
+        "PLT-TC-017",
+        "PLT-TC-018",
+        "PLT-TC-019",
+        "PLT-TC-020",
+        "PLT-TC-023",
+        "APP-TC-003"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED",
+      "review35": "BLOCKED",
+      "review36": "BLOCKED",
+      "review37": "BLOCKED",
+      "review38": "BLOCKED"
+    },
+    {
+      "id": "INT-TC-007",
+      "package": "D",
+      "group": "S",
+      "joint": [
+        "PLT-TC-021",
+        "PLT-TC-022",
+        "PLT-TC-024",
+        "APP-TC-002"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED",
+      "review35": "BLOCKED",
+      "review36": "BLOCKED",
+      "review37": "BLOCKED",
+      "review38": "BLOCKED"
+    },
+    {
+      "id": "INT-TC-008",
+      "package": "EXEMPT",
+      "group": "G4",
+      "joint": [
+        "PLT-TC-025"
+      ],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "INT-TC-013",
+      "package": "C",
+      "group": "G6",
+      "joint": [
+        "PLT-TC-031",
+        "PLT-TC-032",
+        "PLT-TC-034",
+        "APP-TC-049"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED",
+      "review35": "BLOCKED",
+      "review36": "BLOCKED",
+      "review37": "BLOCKED",
+      "review38": "BLOCKED"
+    },
+    {
+      "id": "INT-TC-014",
+      "package": "D",
+      "group": "S",
+      "joint": [
+        "PLT-TC-033",
+        "APP-TC-050"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED",
+      "review35": "BLOCKED",
+      "review36": "BLOCKED",
+      "review37": "BLOCKED",
+      "review38": "BLOCKED"
+    }
+  ],
+  "counts": {
+    "PASS": 36,
+    "FAIL": 1,
+    "BLOCKED": 12,
+    "WAITING_SOURCE": 1
+  },
+  "review": "38 unchanged; INT-TC-006 BLOCKED pending 04",
+  "budgetRows": [
+    [
+      "PLT-WP-005 身份与更正",
+      "01",
+      "三行共6–9",
+      "G4 P021/022",
+      "保7改9、终态复用，补19项重复分类、修订及会话冲突",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-005 逐键确认",
+      "01",
+      "共用不加",
+      "G4 P024",
+      "已证段重复开发0，I007只引用",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-005 协议与修订",
+      "01",
+      "共用不加",
+      "G4 P025/I008",
+      "同25键只计一次，已证恢复切片重复开发0",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-002 同版封账",
+      "01",
+      "5–8",
+      "G2 P011/012",
+      "三代复用，补竞态与A004",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-001 精确读",
+      "01",
+      "4–6",
+      "ccd425d1、G1/G2",
+      "同一006修复链不重复计，补趋势、零值键和分窗",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-004 准入",
+      "01",
+      "4–7",
+      "G3",
+      "合法回执复用，补同源矩阵及累计边界",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-006 终态",
+      "01",
+      "2–4",
+      "G5、G6 W8",
+      "徽标复用，补成员、因果、详情和回退对应",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-008 隔离",
+      "01",
+      "4–7",
+      "G6",
+      "诊断及授权部分复用，补撤权介质、同号和事件预算",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "APP-WP-001 受理源账",
+      "02",
+      "3–5",
+      "A001/002、引用G3/G4",
+      "缺独立双源及父键处理，不能抵平台005",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "APP-WP-009 发前清理",
+      "02",
+      "3–6",
+      "A050、引用G6",
+      "缺同消息及实际介质原件，不能用接收侧代替",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "APP-WP-005 旧回调",
+      "02",
+      "3–5",
+      "历史反例、引用G1",
+      "A019固定轨通过，业务回调未修，不抵扣",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ]
+  ],
+  "labor": "WAITING_SOURCE",
+  "formalDelta": 0,
+  "productionChanges": 0,
+  "acceptance": "NOT_RUN",
+  "budgetDelta": "PLT-WP-004: offline delta only, no duplicate estimate"
+}
