@@ -49,6 +49,8 @@ FORBIDDEN_MUTATION_ROOTS = (
     Path("D:/m14obs/m14-r2-20261224-r1"),
     Path("D:/m14obs/m14-r2a-20261224"),
     Path("D:/m14obs/m14-r3-02-20261224-161224-7e14d9"),
+    Path("D:/m14obs/m14-r3-05-20261224-a1/A"),
+    Path("D:/m14obs/m14-r3-05-20261224-a1/A-d15"),
 )
 
 
@@ -152,16 +154,40 @@ def pinned_deps_record() -> dict:
 def assert_mutable_path(target: Path, allowed_root: Path | None = None) -> None:
     resolved = target.resolve()
     for root in FORBIDDEN_MUTATION_ROOTS:
+        root_res = root.resolve()
         try:
-            resolved.relative_to(root.resolve())
+            resolved.relative_to(root_res)
             raise PermissionError(f"Refusing to mutate protected historical path: {resolved}")
         except ValueError:
             pass
     if allowed_root is not None:
+        allow_res = allowed_root.resolve()
+        for root in FORBIDDEN_MUTATION_ROOTS:
+            root_res = root.resolve()
+            try:
+                allow_res.relative_to(root_res)
+                raise PermissionError(f"Refusing to use protected historical path as allowed_root: {allow_res}")
+            except ValueError:
+                pass
         try:
-            resolved.relative_to(allowed_root.resolve())
+            resolved.relative_to(allow_res)
         except ValueError:
-            raise PermissionError(f"Target path {resolved} is outside explicit allowed_root {allowed_root.resolve()}")
+            raise PermissionError(f"Target path {resolved} is outside explicit allowed_root {allow_res}")
+
+
+def prepare_exclusive_run_dir(out_dir: Path, allowed_root: Path, dry_run: bool = False) -> Path:
+    """Validate exclusive new run directory against forbidden roots, allowed_root containment, and non-existence
+    BEFORE creating any directory (dry_run=True performs zero filesystem writes)."""
+    assert_mutable_path(out_dir, allowed_root=allowed_root)
+    resolved_out = out_dir.resolve()
+    resolved_allow = allowed_root.resolve()
+    if resolved_out == resolved_allow:
+        raise PermissionError(f"out_dir {resolved_out} must be an exclusive subdirectory strictly inside {resolved_allow}")
+    if resolved_out.exists():
+        raise FileExistsError(f"Refusing to overwrite existing run directory: {resolved_out}")
+    if not dry_run:
+        resolved_out.mkdir(parents=True, exist_ok=False)
+    return resolved_out
 
 
 def safe_revoke_owned_users(

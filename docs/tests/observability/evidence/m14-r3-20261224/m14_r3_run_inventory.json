@@ -418,7 +418,7 @@
       "endTime": "2026-12-24T15:08:27+09:00",
       "rerunBy": "g6_driver_6",
       "logTail": "  File \"d:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m14_g6_security_rollback.py\", line 376, in main |     assert st_sent == 200 and json.loads(body_sent).get(\"data\", {}).get(\"accepted\", 0) == 0 | AssertionError",
-      "lastValidAssertionAndAssessment": "G6第5次退出1（L376 assert accepted==0失败）；根因已查明：发送user.email=sentinel_leak_check@secret.test，而IngestMaskingPolicy Tier-4明确不脱敏email(仅SECRET/NATIONAL_ID/PHONE/BANK_CARD)，故OtlpParserService.wouldMaskText返回false并accepted=1"
+      "lastValidAssertionAndAssessment": "G6第5次退出1；g6_driver_5.log直接仅证实L376合取断言失败，原运行脚本b63513f3与交付头4794761e不同，邮件策略仅为基于7ca1e77b的代码假设，G6-6不得倒填G6-5"
     },
     {
       "driverLog": "runs/g6_driver_6.log",

@@ -72,11 +72,17 @@ def make_g1_exps(key: str, expected_map: dict, exact_source: str, window: dict, 
     return exps
 
 
+def validate_g1_run_paths(root_dir: Path, out_dir: Path, allowed_root: Path | None = None, dry_run: bool = False) -> Path:
+    """Review #16 §4.1: Validate exclusive new G1 output directory BEFORE mkdir (rejects old roots, A/A-d15, D, traversal, overwrite)."""
+    allow = allowed_root if allowed_root is not None else root_dir
+    return rt.prepare_exclusive_run_dir(out_dir, allow, dry_run=dry_run)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--release-id", default="m14-20261224-r2")
-    ap.add_argument("--root-dir", default="D:/m14obs/m14-r2a-20261224")
-    ap.add_argument("--out-dir", default=None)
+    ap.add_argument("--root-dir", required=True, help="Exclusive new R3 run root (e.g. D:/m14obs/m14-r3-05-<date>-b1)")
+    ap.add_argument("--out-dir", required=True, help="Exclusive new output subdir strictly inside --root-dir")
     ap.add_argument("--port-base", type=int, default=20800)
     ap.add_argument("--only-part-b", action="store_true")
     args = ap.parse_args()
@@ -86,11 +92,7 @@ def main() -> int:
     tracked_manifest = REPO / "docs/tests/observability/evidence" / release_id / "m14-artifact-freeze.json"
     m14_root = Path(args.root_dir)
     tools_dir = m14_root / "tools"
-    out_dir = Path(args.out_dir) if args.out_dir else (m14_root / "runs/g1-fixed-pages")
-
-    if out_dir.exists():
-        raise FileExistsError(f"Refusing to overwrite {out_dir}")
-    out_dir.mkdir(parents=True, exist_ok=False)
+    out_dir = validate_g1_run_paths(m14_root, Path(args.out_dir), allowed_root=m14_root, dry_run=False)
 
     def revoke_and_cold(db_dir: Path, owned: list[str]) -> tuple[dict, dict]:
         if not (db_dir / "data" / "observability.mv.db").exists():

@@ -111,6 +111,7 @@ def make_ui_exps(key: str, tz_list: list[str], expected_map: dict, exact_source:
                 "expectedWindow": {"from": window["from"], "to": window["to"], "step": window["step"]},
                 "expectedRoute": route,
                 "requireReload": True, "requirePostReloadNetwork": True, "requireNavBinding": True,
+                "requireRequestedMetricIds": True,
                 "expectHiddenPanel": expect_hidden,
             }
             if expected_status:
@@ -119,11 +120,145 @@ def make_ui_exps(key: str, tz_list: list[str], expected_map: dict, exact_source:
     return exps
 
 
+def validate_g2_run_paths(root_dir: Path, out_dir: Path, allowed_root: Path | None = None, dry_run: bool = False) -> Path:
+    """Review #16 §4.1: Validate exclusive new G2 output directory BEFORE mkdir (rejects old roots, A/A-d15, D, traversal, overwrite)."""
+    allow = allowed_root if allowed_root is not None else root_dir
+    return rt.prepare_exclusive_run_dir(out_dir, allow, dry_run=dry_run)
+
+
+def query_prom_range(prom_port: int, expr: str, start_sec: float, end_sec: float, step_sec: int = 5) -> dict:
+    """Query Prometheus /api/v1/query_range to obtain actual sample series timestamps (never instant evaluation time)."""
+    qs = enc.urlencode({"query": expr, "start": f"{start_sec:.3f}", "end": f"{end_sec:.3f}", "step": f"{step_sec}s"})
+    with url.build_opener(url.ProxyHandler({})).open(f"http://127.0.0.1:{prom_port}/api/v1/query_range?{qs}", timeout=15) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def parse_prom_range_matrix(range_json: dict) -> list[dict]:
+    """Extract real sample records (labels, timeMs, value) from a Prometheus /api/v1/query_range matrix response."""
+    if not isinstance(range_json, dict) or range_json.get("status") != "success":
+        raise chk.PromStaleSampleError(f"Prometheus range query failed: {range_json!r}")
+    data = range_json.get("data") or {}
+    if data.get("resultType") != "matrix":
+        raise chk.PromStaleSampleError(
+            f"Expected Prometheus range query resultType='matrix' (instant 'vector' rejected): got {data.get('resultType')!r}"
+        )
+    out = []
+    for series in data.get("result") or []:
+        lbls = series.get("metric")
+        if not isinstance(lbls, dict) or not lbls:
+            raise chk.PromStaleSampleError(f"Prometheus range series missing metric labels: {series!r}")
+        for pair in series.get("values") or []:
+            if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+                raise chk.PromStaleSampleError(f"Malformed Prometheus range sample pair: {pair!r}")
+            out.append({
+                "labels": dict(lbls),
+                "timeMs": int(round(float(pair[0]) * 1000.0)),
+                "value": float(pair[1]),
+                "timestampSource": "prom_query_range_matrix",
+            })
+    return out
+
+
+def evaluate_g2_first_scrape_from_range(
+    raw_range_json: dict,
+    rule_range_json: dict,
+    expected_value: float,
+    expected_labels: dict[str, str],
+    window_bounds_ms: tuple[int, int] | None = None,
+) -> dict:
+    """Real G2 driver offline/online evaluation entry point for PLT-TC-001 first-scrape consecutive raw [20, 20] & rule [20]."""
+    raw_samples = parse_prom_range_matrix(raw_range_json)
+    rule_samples = parse_prom_range_matrix(rule_range_json)
+    return chk.check_prometheus_first_scrape(
+        raw_samples, rule_samples, expected_value=expected_value,
+        expected_labels=expected_labels, min_consecutive_raw=2, window_bounds_ms=window_bounds_ms,
+    )
+
+
+def evaluate_g2_phase_timeline(
+    phases: list[dict],
+    expected_increments: list[float],
+    prom_start_ms: int,
+    scrape_boundary_ms: int,
+    trusted_zero_baseline: dict,
+) -> dict:
+    """Real G2 driver offline/online evaluation entry point for PLT-TC-006 0/7/14s phases, first-scrape 2, and trusted zero."""
+    return chk.check_prometheus_phase_timeline(
+        phases, expected_increments, prom_start_ms=prom_start_ms,
+        trusted_zero_baseline=trusted_zero_baseline, scrape_boundary_ms=scrape_boundary_ms,
+        expected_offsets_sec=[0.0, 7.0, 14.0], min_phase_gap_ms=5000,
+    )
+
+
+def evaluate_g2_wal_recovery(
+    wal_dir_or_parsed: Path | dict,
+    metric_id: str,
+    system_key: str,
+    expected_value: float,
+    restart_boundary_ms: float,
+    window: str = "5m",
+    statistic: str = "value",
+    extra_labels: dict[str, str] | None = None,
+    skipped_scrape_slots_ms: list[int] | None = None,
+) -> dict:
+    """Real G2 driver offline/online evaluation entry point for PLT-TC-006 WAL recovery with exact window/statistic/label binding."""
+    wal_parsed = chk.parse_prometheus_wal_dir(wal_dir_or_parsed) if isinstance(wal_dir_or_parsed, Path) else wal_dir_or_parsed
+    return chk.check_prometheus_wal_recovery(
+        wal_parsed, metric_id=metric_id, system_key=system_key, expected_value=expected_value,
+        restart_boundary_ms=restart_boundary_ms, extra_labels=extra_labels,
+        window=window, statistic=statistic, skipped_scrape_slots_ms=skipped_scrape_slots_ms,
+    )
+
+
+def evaluate_g2_app004_utc_midnight(
+    submitted_events: list[dict],
+    pre_backfill_sealed: bool,
+    post_backfill_windows: list[float],
+    df_parsed_source: dict | None = None,
+) -> dict:
+    """Real G2 driver offline/online evaluation entry point for APP-TC-004 UTC midnight 3 keys (1, 3, 2) & pre-backfill unsealed."""
+    if not isinstance(submitted_events, list) or len(submitted_events) != 3:
+        raise chk.ValueMismatchError(f"APP-TC-004 requires exactly 3 UTC midnight boundary keys, got {len(submitted_events or [])}")
+    expected_times = ["00:00:00Z", "00:05:00.001Z", "00:05:00Z"]
+    actual_suffixes = [str(e.get("eventTimeUtc") or "") for e in submitted_events]
+    if any(s.endswith(":10Z") or e.get("inWindowPlus10s") is True for s, e in zip(actual_suffixes, submitted_events)):
+        if df_parsed_source is not None:
+            chk.check_df_cohort_integrity({"inWindowPlus10sUsedAsUtcMidnight": True}, df_parsed_source)
+        raise chk.ValueMismatchError(f"APP-TC-004 rejected +10s in-window substitution: {actual_suffixes}")
+    for idx, (ev_time, suffix) in enumerate(zip(actual_suffixes, expected_times)):
+        if not ev_time.endswith(suffix):
+            raise chk.ValueMismatchError(
+                f"APP-TC-004 key {idx+1} timestamp {ev_time!r} must match UTC boundary order 1/3/2 ending with {suffix!r}"
+            )
+    if pre_backfill_sealed is not False:
+        raise chk.ValueMismatchError("APP-TC-004 window must remain UNSEALED before missing key #2 is backfilled")
+    if post_backfill_windows != [1.0, 1.0, 1.0]:
+        raise chk.ValueMismatchError(f"APP-TC-004 post-backfill 3 adjacent windows expected [1.0, 1.0, 1.0], got {post_backfill_windows!r}")
+    return {"utcBoundaryOrder": actual_suffixes, "preBackfillSealed": False, "postBackfillWindows": post_backfill_windows}
+
+
+def evaluate_g2_tc012_double_rev_barrier(barrier_obs: dict) -> dict:
+    """Real G2 driver offline/online evaluation entry point for PLT-TC-012 in-query double-revision barrier & 60s visibility."""
+    if not isinstance(barrier_obs, dict):
+        raise chk.SourceMismatchError(f"Missing PLT-TC-012 double-revision barrier observation: {barrier_obs!r}")
+    if barrier_obs.get("mixedRevisionRejected") is not True:
+        raise chk.SourceMismatchError(f"PLT-TC-012 must verify in-query double-revision barrier rejects mixed revisions: {barrier_obs!r}")
+    revs = barrier_obs.get("revisionsObserved") or []
+    if len(revs) < 2 or any(revs[i] <= revs[i - 1] for i in range(1, len(revs))):
+        raise chk.SourceMismatchError(f"PLT-TC-012 requires >=2 strictly advancing revisions in barrier check, got {revs!r}")
+    if barrier_obs.get("watermarkMonotonic") is not True or not barrier_obs.get("graceStartIso"):
+        raise chk.SourceMismatchError(f"PLT-TC-012 missing continuous watermark or graceStartIso: {barrier_obs!r}")
+    vis = barrier_obs.get("visibleWithinSec")
+    if not isinstance(vis, (int, float)) or vis <= 0 or vis > 60.0:
+        raise chk.SourceMismatchError(f"PLT-TC-012 post-commit visibility SLA violated (must be <=60s): {vis!r}")
+    return {"revisionsObserved": revs, "visibleWithinSec": vis}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--release-id", default="m14-20261224-r2")
-    ap.add_argument("--root-dir", default="D:/m14obs/m14-r2a-20261224")
-    ap.add_argument("--out-dir", default=None)
+    ap.add_argument("--root-dir", required=True, help="Exclusive new R3 run root (e.g. D:/m14obs/m14-r3-05-<date>-b1)")
+    ap.add_argument("--out-dir", required=True, help="Exclusive new output subdir strictly inside --root-dir")
     ap.add_argument("--port-base", type=int, default=20810)
     args = ap.parse_args()
 
@@ -132,11 +267,7 @@ def main() -> int:
     tracked_manifest = REPO / "docs/tests/observability/evidence" / release_id / "m14-artifact-freeze.json"
     m14_root = Path(args.root_dir)
     tools_dir = m14_root / "tools"
-    out_dir = Path(args.out_dir) if args.out_dir else (m14_root / "runs/g2-006-clock-token")
-
-    if out_dir.exists():
-        raise FileExistsError(f"Refusing to overwrite {out_dir}")
-    out_dir.mkdir(parents=True, exist_ok=False)
+    out_dir = validate_g2_run_paths(m14_root, Path(args.out_dir), allowed_root=m14_root, dry_run=False)
 
     http_port, mgmt_port, redis_port, ui_port, prom_port, trend_port = (
         args.port_base, args.port_base + 1, args.port_base + 2,
@@ -524,9 +655,10 @@ def main() -> int:
             prom_log.close()
             prom_log = None
             wal_parsed = chk.parse_prometheus_wal_dir(out_dir / "tsdb/wal")
-            chk.check_prometheus_wal_recovery(
+            evaluate_g2_wal_recovery(
                 wal_parsed, metric_id="RUN-011", system_key="m1-a", expected_value=9.0,
                 restart_boundary_ms=restart_boundary_ts * 1000.0,
+                window="5m", statistic="value",
             )
             print(f"G2 PROMETHEUS DUAL RAW+RULE RECOVERY PASS: raw {biz_prom_before['rawSampleTimestamp']}->{biz_prom_after['rawSampleTimestamp']} rule {biz_prom_before['sampleTimestamp']}->{biz_prom_after['sampleTimestamp']} boundary={restart_boundary_ts}")
 

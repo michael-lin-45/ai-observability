@@ -60,7 +60,7 @@ def build_a2_run_inventory(rev14: dict) -> dict:
         ("g6_driver_2", "runs/g6-security-rollback-2", "G6", "g6_driver_3", "G6第2次退出1；SUPER_ADMIN绕过obs_user_system_scope致/admin/metric-rejections撤销仍200"),
         ("g6_driver_3", "runs/g6-security-rollback-3", "G6", "g6_driver_4", "G6第3次退出1；建DIAG_SCOPED角色SQL缺auth_role(system_role,version)非空列"),
         ("g6_driver_4", "runs/g6-security-rollback-4", "G6", "g6_driver_5", "G6第4次退出1；auth_role_permission列名应为permission_code"),
-        ("g6_driver_5", "runs/g6-security-rollback-5", "G6", "g6_driver_6", "G6第5次退出1（L376 assert accepted==0失败）；根因已查明：发送user.email=sentinel_leak_check@secret.test，而IngestMaskingPolicy Tier-4明确不脱敏email(仅SECRET/NATIONAL_ID/PHONE/BANK_CARD)，故OtlpParserService.wouldMaskText返回false并accepted=1"),
+        ("g6_driver_5", "runs/g6-security-rollback-5", "G6", "g6_driver_6", "G6第5次退出1；g6_driver_5.log直接仅证实L376合取断言失败，原运行脚本b63513f3与交付头4794761e不同，邮件策略仅为基于7ca1e77b的代码假设，G6-6不得倒填G6-5"),
         ("g6_driver_6", "runs/g6-security-rollback-6", "G6", None, "G6第6次退出0；改发手机哨兵user.contact=13800138999触发RESTRICTED_METRIC_FIELD(accepted=0、诊断拒绝账零泄露)，完成6包回退与W8 4态基线；事件8192B与三态回退补齐留C"),
     ]
 

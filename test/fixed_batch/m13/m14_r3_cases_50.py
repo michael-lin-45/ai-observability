@@ -9,7 +9,11 @@ Guarantees:
 """
 import hashlib
 import json
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import m13_checkers as chk
 
 REV14_JSON = Path("D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/14附件-M1.4-R2修订版A独立复核数据.json")
 REV14_EXPECTED_SHA = "4d03fa320b92117a90cfeb1f1521db61106044bf9de601f1303ba7ed31631dc6"
@@ -523,7 +527,7 @@ def package_of(case_id: str) -> str:
     raise ValueError(f"Case {case_id!r} has no package assignment")
 
 
-def build_r3_ledger() -> dict:
+def build_r3_ledger(candidate_promotions: dict[str, dict] | None = None) -> dict:
     # Verify immutable input hashes first
     assert _sha256(REV14_JSON) == REV14_EXPECTED_SHA, "14-attachment SHA-256 mismatch!"
     assert _sha256(REV15_MD) == REV15_MD_EXPECTED_SHA, "15-review MD SHA-256 mismatch!"
@@ -579,6 +583,8 @@ def build_r3_ledger() -> dict:
         counts_r3_pkg_a[r3_a_status] = counts_r3_pkg_a.get(r3_a_status, 0) + 1
         action_counts[gap["actionClass"]] = action_counts.get(gap["actionClass"], 0) + 1
 
+        # Explicit non-empty requiredEvidenceKeys bound to each case's sub-assertions & primary artifact
+        req_ev_keys = [f"{cid}:{sub}" for sub in gap["requiredSubassertions"]]
         rows.append({
             "id": cid,
             "stage13": m["stage13"],
@@ -598,6 +604,7 @@ def build_r3_ledger() -> dict:
             "minimalAction": gap["minimalAction"],
             "expectedRejectReason": gap["expectedRejectReason"],
             "unblockCondition": gap["unblockCondition"],
+            "requiredEvidenceKeys": req_ev_keys,
             "requiredSubassertions": gap["requiredSubassertions"],
             "jointDependencies": JOINT_DEPS.get(cid, []),
             "pkgALiveExecution": "NOT_RUN" if pkg != "EXEMPT" else "EXEMPT_REUSED",
@@ -606,8 +613,8 @@ def build_r3_ledger() -> dict:
     assert counts_review_14 == {"PASS": 8, "BLOCKED": 41, "WAITING_SOURCE": 1}
     assert counts_r3_pkg_a == {"PASS": 8, "BLOCKED": 41, "WAITING_SOURCE": 1}
 
-    return {
-        "schemaVersion": "m1.4-r3-cases-50.v1",
+    ledger_obj = {
+        "schemaVersion": "m1.4-r3-cases-50.v2",
         "batchId": "m14-r3-20261224",
         "package": "A",
         "releaseId": "m14-20261224-r2",
@@ -651,6 +658,13 @@ def build_r3_ledger() -> dict:
         },
         "rows": rows,
     }
+    # REAL A1 generation entry point consumes chk.apply_verified_promotions directly on the 50 real rows!
+    promo_check = chk.apply_verified_promotions(ledger_obj, candidate_promotions=candidate_promotions)
+    ledger_obj["promotionGateVerification"] = {
+        "checkedRows": promo_check["checkedRows"],
+        "evaluatedPromotions": promo_check["evaluatedPromotions"],
+    }
+    return ledger_obj
 
 
 def main() -> int:

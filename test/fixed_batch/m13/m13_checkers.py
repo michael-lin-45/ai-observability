@@ -34,6 +34,17 @@ def _iso_equal(actual: str, expected: str) -> bool:
         return False
 
 METRIC_ORDER = ["RUN-011", "RUN-012", "RUN-014", "RUN-024", "REL-016", "REL-001"]
+AUTHORITATIVE_50_CASE_IDS = frozenset({
+    "PLT-TC-001", "PLT-TC-002", "PLT-TC-003", "PLT-TC-004", "PLT-TC-005", "PLT-TC-006",
+    "PLT-TC-007", "PLT-TC-008", "PLT-TC-009", "PLT-TC-010", "PLT-TC-011", "PLT-TC-012",
+    "PLT-TC-016", "PLT-TC-017", "PLT-TC-018", "PLT-TC-019", "PLT-TC-020", "PLT-TC-021",
+    "PLT-TC-022", "PLT-TC-023", "PLT-TC-024", "PLT-TC-025", "PLT-TC-026", "PLT-TC-027",
+    "PLT-TC-028", "PLT-TC-031", "PLT-TC-032", "PLT-TC-033", "PLT-TC-034",
+    "APP-TC-001", "APP-TC-002", "APP-TC-003", "APP-TC-004", "APP-TC-005", "APP-TC-019",
+    "APP-TC-040", "APP-TC-045", "APP-TC-047", "APP-TC-049", "APP-TC-050",
+    "INT-TC-001", "INT-TC-002", "INT-TC-003", "INT-TC-004", "INT-TC-005", "INT-TC-006",
+    "INT-TC-007", "INT-TC-008", "INT-TC-013", "INT-TC-014",
+})
 MISSING_STATUSES = {
     "UNAVAILABLE", "WAITING_SOURCE", "WAITING_EVIDENCE",
     "WAITING_EVALUATION", "NO_DATA", "INCOMPLETE", "UNPROVEN",
@@ -455,6 +466,17 @@ def _validate_network_batch(net_obj: dict, tup: tuple, exp: dict) -> dict:
                 raise RequestContextMismatchError(
                     f"Navigation pageUrl query param {qk!r} mismatch on {tup}: got {act_qs.get(qk)!r}, expected {qvals!r} ({page_url!r})"
                 )
+
+    # Review #16 A3 fix: validate requestedMetricIds on the request itself whenever present (or required)!
+    # Rejects a request asking only for ['RUN-011'] or ['QLT-003'] even if response contains 6 items.
+    req_metric_ids = net_obj.get("requestedMetricIds")
+    if exp.get("requireRequestedMetricIds", False) and not isinstance(req_metric_ids, list):
+        raise MissingRequestContextError(f"Missing requestedMetricIds in network capture for {tup}")
+    if req_metric_ids is not None:
+        if not isinstance(req_metric_ids, list) or not set(METRIC_ORDER).issubset(set(req_metric_ids)):
+            raise RequestContextMismatchError(
+                f"Request requestedMetricIds mismatch on {tup}: got {req_metric_ids!r}, must cover all 6 fixed-batch metrics {METRIC_ORDER}"
+            )
 
     observed_sources = set()
     for mid in METRIC_ORDER:
@@ -1238,13 +1260,18 @@ def check_prometheus_first_scrape(
     min_consecutive_raw: int = 2,
     window_bounds_ms: tuple[int, int] | None = None,
 ) -> dict:
-    """A4: Verify P001 first-scrape consecutive raw [20, 20] and matching rule [20] with exact labels & real sample timestamps."""
+    """A4 + Review #16 fix: Verify P001 first-scrape consecutive raw [20, 20] and matching rule [20]
+    with REQUIRED labels on every sample, exact label match, and rule timestamp >= first raw timestamp."""
     if not raw_samples or len(raw_samples) < min_consecutive_raw:
         raise PromStaleSampleError(
             f"First-scrape raw sample count insufficient: got {len(raw_samples or [])}, need >= {min_consecutive_raw}"
         )
     if not rule_samples:
         raise PromStaleSampleError("First-scrape rule samples missing")
+    if not isinstance(expected_labels, dict) or not expected_labels:
+        raise PromStaleSampleError("First-scrape expected_labels must be a non-empty dict")
+    raw_ts_list = []
+    rule_ts_list = []
     for kind, slist in (("raw", raw_samples), ("rule", rule_samples)):
         prev_ts = None
         for s in slist:
@@ -1257,20 +1284,26 @@ def check_prometheus_first_scrape(
                 raise PromStaleSampleError(f"Instant query evaluation time cannot substitute for real {kind} sample timestamp: {s!r}")
             if s.get("syntheticFill") is True:
                 raise PromStaleSampleError(f"Synthetic missing-point fill forbidden in {kind} sample: {s!r}")
+            if not isinstance(lbls, dict) or not lbls:
+                raise PromStaleSampleError(f"Missing required labels dict on {kind} sample (unlabeled samples rejected): {s!r}")
+            for lk, lv in expected_labels.items():
+                if lbls.get(lk) != lv:
+                    raise PromStaleSampleError(f"{kind} label {lk!r} mismatch: got {lbls.get(lk)!r}, expected {lv!r}")
             if prev_ts is not None and ts <= prev_ts:
                 raise PromStaleSampleError(f"Non-increasing {kind} sample timestamps: {ts} <= {prev_ts}")
             prev_ts = ts
             if window_bounds_ms is not None and not (window_bounds_ms[0] <= ts <= window_bounds_ms[1]):
                 raise PromStaleSampleError(f"{kind} sample timeMs {ts} outside expected window {window_bounds_ms}")
-            if lbls is not None:
-                for lk, lv in expected_labels.items():
-                    if lbls.get(lk) != lv:
-                        raise PromStaleSampleError(f"{kind} label {lk!r} mismatch: got {lbls.get(lk)!r}, expected {lv!r}")
             if val is None or abs(float(val) - float(expected_value)) > 1e-6:
                 raise ValueMismatchError(
                     f"First-scrape {kind} sample value mismatch: expected {expected_value}, got {val!r} (firstDiff)"
                 )
-    return {"rawCount": len(raw_samples), "ruleCount": len(rule_samples), "value": expected_value}
+            (raw_ts_list if kind == "raw" else rule_ts_list).append(ts)
+    if min(rule_ts_list) < min(raw_ts_list):
+        raise PromStaleSampleError(
+            f"First-scrape rule sample ({min(rule_ts_list)}) precedes first raw sample ({min(raw_ts_list)})"
+        )
+    return {"rawCount": len(raw_samples), "ruleCount": len(rule_samples), "value": expected_value, "firstRawMs": min(raw_ts_list), "firstRuleMs": min(rule_ts_list)}
 
 
 def check_prometheus_phase_timeline(
@@ -1278,24 +1311,48 @@ def check_prometheus_phase_timeline(
     expected_increments: list[float],
     prom_start_ms: int,
     trusted_zero_baseline: dict | None = None,
+    scrape_boundary_ms: int | None = None,
+    expected_offsets_sec: list[float] | None = None,
+    min_phase_gap_ms: int = 5000,
+    max_offset_jitter_sec: float = 3.0,
 ) -> dict:
-    """A4: Verify P006 0/7/14s injection phases relative to actual scrape boundary, non-zero first scrape (2),
-    trusted zero baseline, and reject pre-submitted increments or missing-point fill-with-1."""
+    """A4 + Review #16 fix: Verify P006 0/7/14s injection phases relative to real scrape_boundary_ms,
+    strictly separated phase timestamps (rejecting same-ms injections), non-zero first scrape (2),
+    trusted zero baseline, and no missing-point fill-with-1."""
     if not isinstance(phases, list) or len(phases) != len(expected_increments):
         raise PromStaleSampleError(f"Phase count mismatch: got {len(phases or [])}, expected {len(expected_increments)}")
+    if not isinstance(scrape_boundary_ms, (int, float)) or scrape_boundary_ms < prom_start_ms:
+        raise PromStaleSampleError(
+            f"Missing or invalid real scrape_boundary_ms ({scrape_boundary_ms!r}) relative to prom_start_ms ({prom_start_ms})"
+        )
     if trusted_zero_baseline is not None:
         if trusted_zero_baseline.get("rawValue") != 0.0 or trusted_zero_baseline.get("isMissingPoint") is True:
             raise PromStaleSampleError(f"Invalid trusted zero baseline: {trusted_zero_baseline!r}")
-    prev_inj = prom_start_ms
-    for idx, (ph, exp_inc) in enumerate(zip(phases, expected_increments)):
+    exp_offsets = expected_offsets_sec if expected_offsets_sec is not None else [0.0, 7.0, 14.0]
+    if len(exp_offsets) != len(expected_increments):
+        raise PromStaleSampleError(f"expected_offsets_sec length mismatch: {len(exp_offsets)} != {len(expected_increments)}")
+    prev_inj = None
+    for idx, (ph, exp_inc, exp_off) in enumerate(zip(phases, expected_increments, exp_offsets)):
         inj_ms = ph.get("injectedAtMs")
         if not isinstance(inj_ms, (int, float)) or inj_ms <= prom_start_ms:
             raise PromStaleSampleError(
                 f"Phase {idx} increment injected before Prometheus started (injectedAtMs={inj_ms!r} <= prom_start_ms={prom_start_ms}); query-offset-only is rejected"
             )
-        if inj_ms < prev_inj:
-            raise PromStaleSampleError(f"Phase {idx} injectedAtMs out of order: {inj_ms} < {prev_inj}")
+        if prev_inj is not None:
+            if inj_ms <= prev_inj:
+                raise PromStaleSampleError(
+                    f"Phase {idx} injectedAtMs not strictly increasing (same-ms/out-of-order rejected): {inj_ms} <= {prev_inj}"
+                )
+            if (inj_ms - prev_inj) < min_phase_gap_ms:
+                raise PromStaleSampleError(
+                    f"Phase {idx} separation too small ({inj_ms - prev_inj}ms < {min_phase_gap_ms}ms): not distinct 0/7/14s phases"
+                )
         prev_inj = inj_ms
+        actual_off_sec = (inj_ms - scrape_boundary_ms) / 1000.0
+        if abs(actual_off_sec - float(exp_off)) > max_offset_jitter_sec:
+            raise PromStaleSampleError(
+                f"Phase {idx} offset relative to scrape_boundary_ms out of tolerance: actual={actual_off_sec:.2f}s vs target={exp_off}s"
+            )
         if ph.get("missingPointFilledWithOne") is True or ph.get("committedPointsSynthesized") is True:
             raise PromStaleSampleError(f"Phase {idx} illegally filled missing point with 1: {ph!r}")
         if ph.get("timestampSource") == "instant_query_time":
@@ -1307,7 +1364,7 @@ def check_prometheus_phase_timeline(
         raise ValueMismatchError(
             f"First-scrape non-zero increment mismatch: expected {expected_increments[0]}, got {first_raw!r}"
         )
-    return {"checkedPhases": len(phases)}
+    return {"checkedPhases": len(phases), "scrapeBoundaryMs": scrape_boundary_ms}
 
 
 def check_prometheus_wal_recovery(
@@ -1317,16 +1374,29 @@ def check_prometheus_wal_recovery(
     expected_value: float,
     restart_boundary_ms: float,
     extra_labels: dict[str, str] | None = None,
+    window: str = "5m",
+    statistic: str = "value",
+    skipped_scrape_slots_ms: list[int] | None = None,
 ) -> dict:
-    """A4: Verify directly from WAL/range samples that BOTH raw (workbuddy_committed_window) AND rule
-    (workbuddy:metric:window_value) have matching labels AND strictly newer actual sample timestamps > restart_boundary_ms."""
-    req_labels = {"metric_id": metric_id, "system_key": system_key, **(extra_labels or {})}
+    """A4 + Review #16 fix: Verify directly from WAL/range samples that BOTH raw (workbuddy_committed_window) AND rule
+    (workbuddy:metric:window_value) match EXACT window/statistic/system_key/metric_id/extra_labels (preventing raw 1m
+    mixing with rule 2m!), have strictly newer actual sample timestamps > restart_boundary_ms, rule >= raw, and
+    optional >=2 planned skipped scrape slots between pre-restart raw and restart_boundary_ms."""
+    req_labels = {"metric_id": metric_id, "system_key": system_key, "window": window, "statistic": statistic, **(extra_labels or {})}
     raw_samples = _extract_wal_series_samples(wal_parsed, "workbuddy_committed_window", req_labels)
     rule_samples = _extract_wal_series_samples(wal_parsed, "workbuddy:metric:window_value", req_labels)
     if not raw_samples:
-        raise PromStaleSampleError(f"No raw workbuddy_committed_window samples in WAL for {req_labels}")
+        raise PromStaleSampleError(f"No raw workbuddy_committed_window samples in WAL matching exact labels {req_labels}")
     if not rule_samples:
-        raise PromStaleSampleError(f"No rule workbuddy:metric:window_value samples in WAL for {req_labels}")
+        raise PromStaleSampleError(f"No rule workbuddy:metric:window_value samples in WAL matching exact labels {req_labels}")
+    # Verify exact label-set parity (excluding __name__) between matched raw and rule series
+    series_map = wal_parsed.get("series") or {}
+    raw_lbl_sets = [{k: v for k, v in (series_map.get(str(s["ref"])) or {}).items() if k != "__name__"} for s in raw_samples]
+    rule_lbl_sets = [{k: v for k, v in (series_map.get(str(s["ref"])) or {}).items() if k != "__name__"} for s in rule_samples]
+    if not any(rl in rule_lbl_sets for rl in raw_lbl_sets):
+        raise PromStaleSampleError(
+            f"Raw and rule WAL series label sets do not match for {req_labels}: raw={raw_lbl_sets[:2]} vs rule={rule_lbl_sets[:2]}"
+        )
     pre_raw = [s for s in raw_samples if s["timeMs"] < restart_boundary_ms]
     post_raw = [s for s in raw_samples if s["timeMs"] > restart_boundary_ms]
     pre_rule = [s for s in rule_samples if s["timeMs"] < restart_boundary_ms]
@@ -1343,6 +1413,13 @@ def check_prometheus_wal_recovery(
         raise PromStaleSampleError(
             f"No post-restart rule sample in WAL for {req_labels}: latest rule timeMs={latest_rule} <= restart_boundary_ms={restart_boundary_ms}"
         )
+    pre_raw_max = max(s["timeMs"] for s in pre_raw)
+    if skipped_scrape_slots_ms is not None:
+        valid_slots = [t for t in skipped_scrape_slots_ms if pre_raw_max < t < restart_boundary_ms]
+        if len(valid_slots) < 2:
+            raise PromStaleSampleError(
+                f"Expected >=2 planned skipped scrape slots strictly between preRawMaxMs ({pre_raw_max}) and restart_boundary_ms ({restart_boundary_ms}), got {skipped_scrape_slots_ms!r}"
+            )
     newest_raw = max(post_raw, key=lambda s: s["timeMs"])
     newest_rule = max(post_rule, key=lambda s: s["timeMs"])
     if abs(float(newest_raw["value"]) - float(expected_value)) > 1e-6:
@@ -1354,10 +1431,12 @@ def check_prometheus_wal_recovery(
             f"Post-restart rule sample ({newest_rule['timeMs']}) predates post-restart raw sample ({newest_raw['timeMs']})"
         )
     return {
-        "preRawMaxMs": max(s["timeMs"] for s in pre_raw),
+        "preRawMaxMs": pre_raw_max,
         "postRawMaxMs": newest_raw["timeMs"],
         "preRuleMaxMs": max(s["timeMs"] for s in pre_rule),
         "postRuleMaxMs": newest_rule["timeMs"],
+        "window": window,
+        "statistic": statistic,
     }
 
 
@@ -1766,16 +1845,29 @@ def evaluate_case_promotion(
     expected_release_id: str = "m14-20261224-r2",
     all_case_ids: list[str] | None = None,
     case_statuses: dict[str, str] | None = None,
+    authoritative_ids: frozenset[str] | set[str] | None = None,
+    require_structured_records: bool = False,
 ) -> str:
-    """A1: Data-driven promotion gate. Refuses PASS on wrong candidate, duplicate/missing case IDs,
-    missing evidence keys, stale outputs, non-zero batch exit, conflicting primary evidence,
-    missing sub-assertions, or unclosed joint (INT-TC-*) dependencies."""
+    """A1 + Review #16 fix: Strictly data-driven promotion gate.
+    Refuses PASS on:
+    - Non-authoritative or substituted case IDs (exact set == AUTHORITATIVE_50_CASE_IDS, rejects PLT-TC-999!).
+    - Missing or EMPTY requiredEvidenceKeys / requiredSubassertions on real ledger rows!
+    - Wrong candidate releaseId, stale output, primary evidence conflict, non-zero batch exit,
+      missing evidence keys, cross-batch/missing-locator/missing-sha256 records, incomplete subassertions,
+      or unclosed joint (INT-TC-*) dependencies."""
+    auth_set = frozenset(authoritative_ids) if authoritative_ids is not None else AUTHORITATIVE_50_CASE_IDS
     if all_case_ids is not None:
         if len(all_case_ids) != 50 or len(set(all_case_ids)) != 50:
             raise PromotionGateError(f"Invalid 50-case denominator: total={len(all_case_ids)}, unique={len(set(all_case_ids))}")
+        if frozenset(all_case_ids) != auth_set:
+            unknown = sorted(frozenset(all_case_ids) - auth_set)
+            missing_auth = sorted(auth_set - frozenset(all_case_ids))
+            raise PromotionGateError(
+                f"Denominator case IDs do not match authoritative 50-case set: unknown={unknown}, missing={missing_auth}"
+            )
     cid = case_spec.get("id")
-    if not cid:
-        raise PromotionGateError("Missing case id in case_spec")
+    if not cid or cid not in auth_set:
+        raise PromotionGateError(f"Unknown or non-authoritative case id {cid!r} (not in authoritative 50-case set)")
     if evidence_bundle.get("releaseId") != expected_release_id:
         raise PromotionGateError(
             f"Candidate releaseId mismatch for {cid}: got {evidence_bundle.get('releaseId')!r}, expected {expected_release_id!r}"
@@ -1789,16 +1881,41 @@ def evaluate_case_promotion(
         raise PromotionGateError(f"Non-zero batch exit ({batch_exit!r}) cannot promote {cid} to PASS")
     if batch_exit != 0 and evidence_bundle.get("claimWholeBatchPass") is True:
         raise PromotionGateError(f"Non-zero batch exit ({batch_exit!r}) cannot claim whole-batch PASS for {cid}")
-    req_keys = case_spec.get("requiredEvidenceKeys") or []
+
+    req_keys = case_spec.get("requiredEvidenceKeys")
+    if not isinstance(req_keys, (list, tuple, set)) or len(req_keys) == 0:
+        raise PromotionGateError(f"Case {cid} missing non-empty requiredEvidenceKeys declaration (empty spec cannot pass)")
     present_keys = set(evidence_bundle.get("evidenceKeys") or [])
     missing_keys = sorted(set(req_keys) - present_keys)
     if missing_keys:
         raise PromotionGateError(f"Missing required evidence keys for {cid}: {missing_keys}")
-    subassertions = case_spec.get("requiredSubassertions") or []
+
+    subassertions = case_spec.get("requiredSubassertions")
+    if not isinstance(subassertions, (list, tuple, set)) or len(subassertions) == 0:
+        raise PromotionGateError(f"Case {cid} missing non-empty requiredSubassertions declaration")
     passed_subs = set(evidence_bundle.get("passedSubassertions") or [])
     missing_subs = sorted(set(subassertions) - passed_subs)
     if missing_subs:
         raise PromotionGateError(f"Incomplete required sub-assertions for {cid}: {missing_subs}")
+
+    ev_records = evidence_bundle.get("evidenceRecords")
+    if require_structured_records or ev_records is not None:
+        if not isinstance(ev_records, dict):
+            raise PromotionGateError(f"Case {cid} missing structured evidenceRecords dict")
+        expected_batch = evidence_bundle.get("batchId")
+        for rk in req_keys:
+            rec = ev_records.get(rk)
+            if not isinstance(rec, dict):
+                raise PromotionGateError(f"Case {cid} missing structured evidenceRecord for key {rk!r}")
+            if not rec.get("locator") or not re.fullmatch(r"[0-9a-f]{64}", str(rec.get("sha256") or "")):
+                raise PromotionGateError(f"Case {cid} evidenceRecord {rk!r} missing valid locator or 64-hex sha256: {rec!r}")
+            if rec.get("exitCode") != 0:
+                raise PromotionGateError(f"Case {cid} evidenceRecord {rk!r} has non-zero exitCode: {rec.get('exitCode')!r}")
+            if expected_batch and rec.get("batchId") != expected_batch:
+                raise PromotionGateError(
+                    f"Case {cid} cross-batch evidence splicing rejected on {rk!r}: {rec.get('batchId')!r} != {expected_batch!r}"
+                )
+
     if cid.startswith("INT-TC-"):
         deps = case_spec.get("jointDependencies") or []
         if not deps:
@@ -1808,3 +1925,38 @@ def evaluate_case_promotion(
         if unclosed:
             raise PromotionGateError(f"Joint case {cid} has unclosed dependencies: {unclosed}")
     return "PASS"
+
+
+def apply_verified_promotions(
+    ledger: dict,
+    candidate_promotions: dict[str, dict] | None = None,
+    expected_release_id: str = "m14-20261224-r2",
+    require_structured_records: bool = True,
+) -> dict:
+    """Real ledger generation entry point: validates denominator against AUTHORITATIVE_50_CASE_IDS,
+    evaluates any candidate promotion strictly via evaluate_case_promotion (never pre-filling PASS,
+    never writing new 04 rulings), and returns structured verification results."""
+    rows = ledger.get("rows") or []
+    all_ids = [r.get("id") for r in rows]
+    if len(all_ids) != 50 or len(set(all_ids)) != 50 or frozenset(all_ids) != AUTHORITATIVE_50_CASE_IDS:
+        raise PromotionGateError(f"Ledger denominator failed authoritative 50-case check (len={len(all_ids)})")
+    for r in rows:
+        if not r.get("requiredEvidenceKeys") or not r.get("requiredSubassertions"):
+            raise PromotionGateError(f"Ledger row {r.get('id')!r} missing requiredEvidenceKeys/requiredSubassertions")
+    status_map = {r["id"]: r["r3PkgA_05Suggestion"] for r in rows}
+    evaluated = {}
+    for cid, bundle in (candidate_promotions or {}).items():
+        row = next((r for r in rows if r["id"] == cid), None)
+        if row is None:
+            raise PromotionGateError(f"Candidate promotion references non-existent case id {cid!r}")
+        verdict = evaluate_case_promotion(
+            row,
+            bundle,
+            expected_release_id=expected_release_id,
+            all_case_ids=all_ids,
+            case_statuses=status_map,
+            require_structured_records=require_structured_records,
+        )
+        evaluated[cid] = verdict
+        status_map[cid] = verdict
+    return {"checkedRows": len(rows), "evaluatedPromotions": evaluated, "resultingStatusMap": status_map}

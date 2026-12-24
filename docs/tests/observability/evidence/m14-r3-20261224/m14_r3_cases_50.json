@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "m1.4-r3-cases-50.v1",
+  "schemaVersion": "m1.4-r3-cases-50.v2",
   "batchId": "m14-r3-20261224",
   "package": "A",
   "releaseId": "m14-20261224-r2",
@@ -238,6 +238,11 @@
       "minimalAction": "B-G2独立独占首抓窗先封20键/10 Trace，启动Prom待连续两次raw=20、20及rule=20样本齐后再投其他场景",
       "expectedRejectReason": "ValueMismatchError / PromStaleSampleError（raw或rule!=20或连续样本<2）",
       "unblockCondition": "独占窗连续两抓raw=20,20与rule=20实测WAL/区间样本齐备且正式单查/批查/冷热/页面均为20",
+      "requiredEvidenceKeys": [
+        "PLT-TC-001:pre_scrape_20_10trace_ui_cold",
+        "PLT-TC-001:first_scrape_raw_20_20",
+        "PLT-TC-001:first_scrape_rule_20"
+      ],
       "requiredSubassertions": [
         "pre_scrape_20_10trace_ui_cold",
         "first_scrape_raw_20_20",
@@ -265,6 +270,9 @@
       "minimalAction": "保留引用，仅当公式/目录变化时重算",
       "expectedRejectReason": "ValueMismatchError / 缺规则填零",
       "unblockCondition": "已由14号裁定PASS",
+      "requiredEvidenceKeys": [
+        "PLT-TC-002:hist_145_12series_independent_recalc"
+      ],
       "requiredSubassertions": [
         "hist_145_12series_independent_recalc"
       ],
@@ -290,6 +298,10 @@
       "minimalAction": "B-G1复用脱敏银行A输入在同窗开趋势隔离实跑，绑定9810.18693旁账并验正式10060零漂移（不请求银行）",
       "expectedRejectReason": "ValueMismatchError（正式10060漂移或旁账未绑定）",
       "unblockCondition": "银行A同窗开趋势隔离、9810.18693旁账绑定与正式10060零漂移实证",
+      "requiredEvidenceKeys": [
+        "PLT-TC-003:bankA_10060_pages",
+        "PLT-TC-003:bankA_trend_9810_isolation_no_drift"
+      ],
       "requiredSubassertions": [
         "bankA_10060_pages",
         "bankA_trend_9810_isolation_no_drift"
@@ -316,6 +328,10 @@
       "minimalAction": "B-G1复用脱敏银行B输入，显式配对两热网格(11579.3079与10338.5386)及同窗冷读逐点差集",
       "expectedRejectReason": "ValueMismatchError（热网格未区分或冷热配对缺失）",
       "unblockCondition": "银行B两热网格11579.3079/10338.5386与同窗冷读明确配对与逐点差集实证",
+      "requiredEvidenceKeys": [
+        "PLT-TC-004:bankB_9947_pages",
+        "PLT-TC-004:bankB_two_hot_grids_11579_10338_vs_cold"
+      ],
       "requiredSubassertions": [
         "bankB_9947_pages",
         "bankB_two_hot_grids_11579_10338_vs_cold"
@@ -342,6 +358,11 @@
       "minimalAction": "B-G1从目录取RUN-014正名与REL-016正名，同参Java键复算，前后分别写入/解码回读777和0并验正式20/2050不污染，补显式零/空集/缺量/仅趋势零",
       "expectedRejectReason": "CacheKeyMismatchError（308614c8错名/缺0解码/自比）/ ValueMismatchError",
       "unblockCondition": "REL-016(777)与RUN-014(正名0)真实键前后解码见证、正式20/2050零污染及空/零/缺量/仅趋势零分支齐备",
+      "requiredEvidenceKeys": [
+        "PLT-TC-005:tamper_47_to_1_hide_restore",
+        "PLT-TC-005:real_key_777_and_0_decodable_bypass",
+        "PLT-TC-005:explicit_zero_empty_missing_trend_only"
+      ],
       "requiredSubassertions": [
         "tamper_47_to_1_hide_restore",
         "real_key_777_and_0_decodable_bypass",
@@ -369,6 +390,12 @@
       "minimalAction": "B-G2另窗做首抓非零2与可信零基线，相对真实抓取边界做0/7/14s投点（2/3/4），停抓两槽后等WAL/区间实存新raw>重启界且新rule>=新raw（均为9）",
       "expectedRejectReason": "PromStaleSampleError（旧raw+新rule、即时查询时间冒充、缺点填1、预投点冒充相位）",
       "unblockCondition": "首抓2、可信零基线、三相位投点、两缺抓槽及真实双样本WAL恢复全部验通（复用已证LocalPause/BUS-015）",
+      "requiredEvidenceKeys": [
+        "PLT-TC-006:local_pause_and_bus015_control",
+        "PLT-TC-006:first_scrape_2_and_zero_baseline",
+        "PLT-TC-006:phase_0_7_14_injections",
+        "PLT-TC-006:dual_raw_rule_wal_recovery"
+      ],
       "requiredSubassertions": [
         "local_pause_and_bus015_control",
         "first_scrape_2_and_zero_baseline",
@@ -397,6 +424,10 @@
       "minimalAction": "B-G1构建有版本链的DF固定账，补16调用逐版对应与逆序同键重放两次净增0（与APP-TC-040共享同批）",
       "expectedRejectReason": "ValueMismatchError / DfDirectionMismatchError / 重放净增!=0",
       "unblockCondition": "16调用逐版对应与逆序同键重放两次净增0实证",
+      "requiredEvidenceKeys": [
+        "PLT-TC-007:df_main_3846_full_9493_dir",
+        "PLT-TC-007:df_16calls_version_chain_reverse_replay_zero_delta"
+      ],
       "requiredSubassertions": [
         "df_main_3846_full_9493_dir",
         "df_16calls_version_chain_reverse_replay_zero_delta"
@@ -423,6 +454,10 @@
       "minimalAction": "B-G1同群DF版本链补13成1败、未受理排除、撤回一回执失效及同群6轮证零后计算9493/14",
       "expectedRejectReason": "ValueMismatchError / 跨群误除或撤回未失效",
       "unblockCondition": "13成1败、未受理排除、撤回失效与同群6轮证零均实证",
+      "requiredEvidenceKeys": [
+        "PLT-TC-008:df_split_8_6_14",
+        "PLT-TC-008:cohort_13ok_1fail_unaccepted_excluded_revoke_zero6"
+      ],
       "requiredSubassertions": [
         "df_split_8_6_14",
         "cohort_13ok_1fail_unaccepted_excluded_revoke_zero6"
@@ -449,6 +484,10 @@
       "minimalAction": "B-G1补逐桶正反序10/30、全窗25、零分母无点及缺输出时014/024不完整实证",
       "expectedRejectReason": "StatusValueInconsistencyError（零分母造值或缺输出仍FRESH）",
       "unblockCondition": "逐桶正反序10/30、全窗25、零分母无点与缺输出不完整全验通",
+      "requiredEvidenceKeys": [
+        "PLT-TC-009:reverse_weighted_25",
+        "PLT-TC-009:per_bucket_10_30_zero_denom_missing_output_incomplete"
+      ],
       "requiredSubassertions": [
         "reverse_weighted_25",
         "per_bucket_10_30_zero_denom_missing_output_incomplete"
@@ -475,6 +514,10 @@
       "minimalAction": "B-G1补分钟分布2+4/末3/余三分钟证零、仅左界NO_DATA与仅5m不造峰实证",
       "expectedRejectReason": "ValueMismatchError（左界入账或仅5m造峰）",
       "unblockCondition": "分钟2+4/末3/余三分钟零、仅左界NO_DATA、仅5m不造峰全验通",
+      "requiredEvidenceKeys": [
+        "PLT-TC-010:cohort9_peak_01_left_excluded",
+        "PLT-TC-010:minute_2_4_3_zeros_left_only_nodata_5m_no_peak"
+      ],
       "requiredSubassertions": [
         "cohort9_peak_01_left_excluded",
         "minute_2_4_3_zeros_left_only_nodata_5m_no_peak"
@@ -501,6 +544,9 @@
       "minimalAction": "A3离线回放确认12视图无差，B不重跑",
       "expectedRejectReason": "SourceMismatchError / ReloadStaleError",
       "unblockCondition": "已由14号裁定PASS",
+      "requiredEvidenceKeys": [
+        "PLT-TC-011:three_gen_12_views_raw_network_reload"
+      ],
       "requiredSubassertions": [
         "three_gen_12_views_raw_network_reload"
       ],
@@ -526,6 +572,11 @@
       "minimalAction": "B-G2同批独立窗补同一查询并发/同步两次变版屏障与拒混版断言、连续水位记录、宽限起点及<=60s可见计时",
       "expectedRejectReason": "SourceMismatchError（混版响应）/ Watermark或60s SLA超时",
       "unblockCondition": "双变版屏障拒混版、连续水位、宽限起点及60s内可见全部实证",
+      "requiredEvidenceKeys": [
+        "PLT-TC-012:unsealed_119_120_and_seq_6_7_8",
+        "PLT-TC-012:in_query_double_rev_barrier_no_mix",
+        "PLT-TC-012:continuous_watermark_grace_60s"
+      ],
       "requiredSubassertions": [
         "unsealed_119_120_and_seq_6_7_8",
         "in_query_double_rev_barrier_no_mix",
@@ -553,6 +604,10 @@
       "minimalAction": "C-G3先锁18逻辑点与36路径映射表，逐键验受理/隔离/落库/查询/规则输入/旧投影",
       "expectedRejectReason": "ValueMismatchError（错键同总或坏点贡献>0）",
       "unblockCondition": "原四点先1后4与18逻辑点36路径逐键全矩阵验通",
+      "requiredEvidenceKeys": [
+        "PLT-TC-016:four_path_3pos_2neg_12receipts",
+        "PLT-TC-016:18_logical_36_path_full_matrix"
+      ],
       "requiredSubassertions": [
         "four_path_3pos_2neg_12receipts",
         "18_logical_36_path_full_matrix"
@@ -579,6 +634,10 @@
       "minimalAction": "C-G3补全畸形直方图逐类混合法、合法修正新键与坏点事实/规则输入0",
       "expectedRejectReason": "ValueMismatchError（坏直方图受理>0或污染规则输入）",
       "unblockCondition": "全畸形类混合法、修正新键与坏点零贡献验通",
+      "requiredEvidenceKeys": [
+        "PLT-TC-017:malformed_hist_basic_zero",
+        "PLT-TC-017:neg_dup_nonfinite_mixed_valid_fix_zero_contrib"
+      ],
       "requiredSubassertions": [
         "malformed_hist_basic_zero",
         "neg_dup_nonfinite_mixed_valid_fix_zero_contrib"
@@ -605,6 +664,10 @@
       "minimalAction": "C-G3对已投合法/空直方图与心跳补规范查询回读断言",
       "expectedRejectReason": "ValueMismatchError（回读缺值/上界归桶错/空分布造延时）",
       "unblockCondition": "2500ms/3、1000含上界、桶和3、心跳不增、空分布无延时全部回读验通",
+      "requiredEvidenceKeys": [
+        "PLT-TC-018:hist_ingest_200",
+        "PLT-TC-018:hist_query_2500_3_1000_le_heartbeat_empty_no_latency"
+      ],
       "requiredSubassertions": [
         "hist_ingest_200",
         "hist_query_2500_3_1000_le_heartbeat_empty_no_latency"
@@ -631,6 +694,10 @@
       "minimalAction": "C-G3在同一CUMULATIVE链补无起点首5、同代下降、重排、跨桶缺采与恢复差额实证",
       "expectedRejectReason": "ValueMismatchError / CUMULATIVE_DECREASE未隔离",
       "unblockCondition": "无起点首5至恢复差额完整在线一条链实证",
+      "requiredEvidenceKeys": [
+        "PLT-TC-019:cum_5_8_2_4_net12",
+        "PLT-TC-019:cum_full_chain_first5_decrease_reorder_gap_recover"
+      ],
       "requiredSubassertions": [
         "cum_5_8_2_4_net12",
         "cum_full_chain_first5_decrease_reorder_gap_recover"
@@ -657,6 +724,10 @@
       "minimalAction": "C-G3补负1/超精度逐因拒收及显式零逐键落库与查询回读",
       "expectedRejectReason": "ValueMismatchError（拒因缺或显式零无事实回读）",
       "unblockCondition": "负1/超精度逐因拒收与显式零逐键事实查询全验通",
+      "requiredEvidenceKeys": [
+        "PLT-TC-020:dec_nodir_zero_accepted",
+        "PLT-TC-020:neg1_overflow_reasons_and_explicit_zero_readback"
+      ],
       "requiredSubassertions": [
         "dec_nodir_zero_accepted",
         "neg1_overflow_reasons_and_explicit_zero_readback"
@@ -683,6 +754,10 @@
       "minimalAction": "C-G4仅补20并发1 COMMITTED+19 DUPLICATE显式分类、值/版单变量冲突显式原因与更正修订+1（禁重跑024/025/I008）",
       "expectedRejectReason": "ConcurrencyOutcomeError（未分类19重复、accepted=0冒充冲突、修订差!=1）",
       "unblockCondition": "1+19分类、值/版单变量冲突分类及更正修订+1全部验通",
+      "requiredEvidenceKeys": [
+        "PLT-TC-021:concurrent_1_committed_19_duplicate",
+        "PLT-TC-021:single_var_value_version_conflicts_and_rev_plus1"
+      ],
       "requiredSubassertions": [
         "concurrent_1_committed_19_duplicate",
         "single_var_value_version_conflicts_and_rev_plus1"
@@ -709,6 +784,10 @@
       "minimalAction": "C-G4改用/api/v1/sessions/events自身测换序/换事件/先终后始、按域查冲突及冷读计数不增",
       "expectedRejectReason": "ConcurrencyOutcomeError（指标行冒充会话事件）",
       "unblockCondition": "会话事件自身换序/先终后始/按域查冲突与冷读不增全部验通",
+      "requiredEvidenceKeys": [
+        "PLT-TC-022:session_dup200_conflict409_span_error_cold",
+        "PLT-TC-022:session_own_reorder_terminal_first_scoped_conflict"
+      ],
       "requiredSubassertions": [
         "session_dup200_conflict409_span_error_cold",
         "session_own_reorder_terminal_first_scoped_conflict"
@@ -735,6 +814,10 @@
       "minimalAction": "C-G3补JSON逐键业务码与三键接纳隔离回执，并显式关联G4已证warning/partial不重试证据",
       "expectedRejectReason": "ValueMismatchError / CheckLogicalKeyMapping失败",
       "unblockCondition": "JSON与Proto双编码逐键2+1隔离且引用G4部分拒收不重试闭合",
+      "requiredEvidenceKeys": [
+        "PLT-TC-023:proto_2plus1_receipts",
+        "PLT-TC-023:json_2plus1_business_code_per_key_and_g4_ref"
+      ],
       "requiredSubassertions": [
         "proto_2plus1_receipts",
         "json_2plus1_business_code_per_key_and_g4_ref"
@@ -761,6 +844,11 @@
       "minimalAction": "C禁止重复运行PLT-TC-024",
       "expectedRejectReason": "ValueMismatchError（precommit收据!=0或净值!=10）",
       "unblockCondition": "已由14号裁定PASS",
+      "requiredEvidenceKeys": [
+        "PLT-TC-024:precommit_503_zero",
+        "PLT-TC-024:real_tcp_drop_proxy",
+        "PLT-TC-024:restart_30s_lookup9_replay10"
+      ],
       "requiredSubassertions": [
         "precommit_503_zero",
         "real_tcp_drop_proxy",
@@ -788,6 +876,9 @@
       "minimalAction": "C禁止重复运行PLT-TC-025",
       "expectedRejectReason": "ProtocolFixtureError",
       "unblockCondition": "已由14号裁定PASS",
+      "requiredEvidenceKeys": [
+        "PLT-TC-025:rb_18_events_10_cases_429_75s"
+      ],
       "requiredSubassertions": [
         "rb_18_events_10_cases_429_75s"
       ],
@@ -813,6 +904,10 @@
       "minimalAction": "C-G5补四未知+等待初始成功0、分母排除与四消费方实际入选/排除成员核对",
       "expectedRejectReason": "StatusValueInconsistencyError（未知/等待计入成功）",
       "unblockCondition": "四未知/等待成功0、分母排除与全链路消费方成员一致",
+      "requiredEvidenceKeys": [
+        "PLT-TC-026:trace5_waiting_to_completed",
+        "PLT-TC-026:four_unknown_waiting_zero_success_4consumers_members"
+      ],
       "requiredSubassertions": [
         "trace5_waiting_to_completed",
         "four_unknown_waiting_zero_success_4consumers_members"
@@ -839,6 +934,10 @@
       "minimalAction": "C-G5补独立根ERROR、本地固定503记录来源及双语详情页根OK子错并列证据",
       "expectedRejectReason": "StatusValueInconsistencyError / 缺真实503固定来源",
       "unblockCondition": "独立根ERROR、真实503来源与双语详情并列证据齐备",
+      "requiredEvidenceKeys": [
+        "PLT-TC-027:bilingual_list_badges_and_root_ok_child_err_api",
+        "PLT-TC-027:independent_root_err_real_503_source_bilingual_detail"
+      ],
       "requiredSubassertions": [
         "bilingual_list_badges_and_root_ok_child_err_api",
         "independent_root_err_real_503_source_bilingual_detail"
@@ -865,6 +964,10 @@
       "minimalAction": "C-G5追溯同一回环流对象截断至实际处理（禁手填状态），补200业务失败、明确取消、迟帧不覆盖等待及未完成成功0",
       "expectedRejectReason": "StreamCausalityError（手填状态或跨对象伪造）",
       "unblockCondition": "同对象截断因果、200业务失败、取消、迟帧与未完成成功0全验通",
+      "requiredEvidenceKeys": [
+        "PLT-TC-028:same_stream_truncation_causality",
+        "PLT-TC-028:http200_biz_fail_cancel_late_frame_zero_success"
+      ],
       "requiredSubassertions": [
         "same_stream_truncation_causality",
         "http200_biz_fail_cancel_late_frame_zero_success"
@@ -891,6 +994,10 @@
       "minimalAction": "C-G6同批双应用双主体枚举A仅见4键、B有权正控及两伪造键落库差集证零",
       "expectedRejectReason": "ValueMismatchError（键枚举缺失或伪造键落库!=0）",
       "unblockCondition": "A仅见4键、B正控与两伪造键零落库差集验通",
+      "requiredEvidenceKeys": [
+        "PLT-TC-031:cross_domain_403_404",
+        "PLT-TC-031:enum_4_keys_b_control_2_forged_zero_db_diff"
+      ],
       "requiredSubassertions": [
         "cross_domain_403_404",
         "enum_4_keys_b_control_2_forged_zero_db_diff"
@@ -917,6 +1024,10 @@
       "minimalAction": "C-G6补齐公式/会话/导出/旧令牌/缓存预热及换A/复授/清空全入口撤授零泄漏",
       "expectedRejectReason": "RejectionEndpointError / 任一入口B泄漏>0",
       "unblockCondition": "全入口撤授、旧令牌/缓存/导出零泄漏及复授清空全验通",
+      "requiredEvidenceKeys": [
+        "PLT-TC-032:session_18_7_18_403_and_rejection_acl",
+        "PLT-TC-032:formula_session_export_oldtoken_cache_regrant_clear"
+      ],
       "requiredSubassertions": [
         "session_18_7_18_403_and_rejection_acl",
         "formula_session_export_oldtoken_cache_regrant_clear"
@@ -943,6 +1054,10 @@
       "minimalAction": "C-G6沿OtlpParserService L1526-1555核清理后otel.events 8191/8192/8193B与EVENT_BYTE_LIMIT(禁以512/8192字符会话摘要或整批上限替代)、关键身份超限、真实落库回读及平台介质；按同消息摘要关联D",
       "expectedRejectReason": "TargetFieldBudgetError(缺accepted默认0/input_echo/旁字段代otel.events 8192B/缺EVENT_BYTE_LIMIT/哨兵泄露)",
       "unblockCondition": "otel.events 8191/8192/8193B+EVENT_BYTE_LIMIT、关键身份超限、真实回读、允许值与各平台介质核通并按同消息关联D",
+      "requiredEvidenceKeys": [
+        "PLT-TC-033:op128_disp256_6utf8_reused_c05",
+        "PLT-TC-033:otel_events_8192_sanitized_event_byte_limit_and_media"
+      ],
       "requiredSubassertions": [
         "op128_disp256_6utf8_reused_c05",
         "otel_events_8192_sanitized_event_byte_limit_and_media"
@@ -969,6 +1084,10 @@
       "minimalAction": "C-G6分流后用同会话短号+交换应用键，核仅A可见及两伪造写零落库",
       "expectedRejectReason": "ValueMismatchError（跨应用泄漏或伪造写落库>0）",
       "unblockCondition": "同会话短号交换键仅A可见与两伪造写零落库实证",
+      "requiredEvidenceKeys": [
+        "PLT-TC-034:mixed_startup_deny_non_online",
+        "PLT-TC-034:same_short_session_swap_app_key_zero_forged"
+      ],
       "requiredSubassertions": [
         "mixed_startup_deny_non_online",
         "same_short_session_swap_app_key_zero_forged"
@@ -995,6 +1114,10 @@
       "minimalAction": "C-G3先封存统一逻辑200键清单，映射各组实际键并验两节点/两次鉴权拒绝/重放逐键净增0",
       "expectedRejectReason": "ValueMismatchError（check_logical_key_mapping错键同总）",
       "unblockCondition": "同一逻辑200键映射、两节点、两次鉴权拒收与重放逐键净增0全验通",
+      "requiredEvidenceKeys": [
+        "APP-TC-001:sample_200_20_0_220traces",
+        "APP-TC-001:unified_200_logical_keys_mapping_replay_zero_delta"
+      ],
       "requiredSubassertions": [
         "sample_200_20_0_220traces",
         "unified_200_logical_keys_mapping_replay_zero_delta"
@@ -1021,6 +1144,9 @@
       "minimalAction": "由02在工作包D提交脱敏独立源账索引，经04确认后由05仅引用关联（禁止平台接收摘要替代）",
       "expectedRejectReason": "PromotionGateError（缺独立源端证据）",
       "unblockCondition": "02交付并经04接收独立双源/父暂挂/补到去重原件",
+      "requiredEvidenceKeys": [
+        "APP-TC-002:d1_02_independent_send_decisions_parent_hold"
+      ],
       "requiredSubassertions": [
         "d1_02_independent_send_decisions_parent_hold"
       ],
@@ -1046,6 +1172,9 @@
       "minimalAction": "C-G3按原两批同源逻辑键在双编码双路逐序对照受理与隔离",
       "expectedRejectReason": "ValueMismatchError（非同源键或冲突未隔离）",
       "unblockCondition": "原两批双编码双路同键逐序对照全部验通",
+      "requiredEvidenceKeys": [
+        "APP-TC-003:two_batches_same_source_dual_encoding_dual_path"
+      ],
       "requiredSubassertions": [
         "two_batches_same_source_dual_encoding_dual_path"
       ],
@@ -1071,6 +1200,10 @@
       "minimalAction": "B-G2独立UTC午夜三相邻窗按1(00:00)、3(00:05+1ms)、2(00:05)投递，先验缺2未封，补2后验三窗各1及生效时限",
       "expectedRejectReason": "ValueMismatchError（提前封账或三窗!=1,1,1）",
       "unblockCondition": "原UTC午夜三键1/3/2补前未封、补后三窗各1及生效时限实证",
+      "requiredEvidenceKeys": [
+        "APP-TC-004:ns_boundary_2_2_1",
+        "APP-TC-004:utc_midnight_3key_1_3_2_unsealed_then_1_1_1"
+      ],
       "requiredSubassertions": [
         "ns_boundary_2_2_1",
         "utc_midnight_3key_1_3_2_unsealed_then_1_1_1"
@@ -1097,6 +1230,10 @@
       "minimalAction": "B-G1在9轮群体同批补失败1、无模型1、空窗无均值及缺量不完整实证",
       "expectedRejectReason": "StatusValueInconsistencyError（空窗造均值或缺量伪完整）",
       "unblockCondition": "失败1、无模型1、空窗无均值及缺量不完整全验通",
+      "requiredEvidenceKeys": [
+        "APP-TC-005:cohort9_90_div_9_peak_01",
+        "APP-TC-005:fail1_nomodel1_empty_window_missing_incomplete"
+      ],
       "requiredSubassertions": [
         "cohort9_90_div_9_peak_01",
         "fail1_nomodel1_empty_window_missing_incomplete"
@@ -1123,6 +1260,9 @@
       "minimalAction": "A3离线回放LC视图，B不重跑",
       "expectedRejectReason": "ValueMismatchError / SourceMismatchError",
       "unblockCondition": "已由14号裁定PASS",
+      "requiredEvidenceKeys": [
+        "APP-TC-019:lc_two_versions_14in_6out_ui_reload"
+      ],
       "requiredSubassertions": [
         "lc_two_versions_14in_6out_ui_reload"
       ],
@@ -1148,6 +1288,10 @@
       "minimalAction": "引用B-G1 PLT-TC-007同批DF版本链验逐轮8数值及标题逆序重放",
       "expectedRejectReason": "DfDirectionMismatchError / ValueMismatchError",
       "unblockCondition": "逐轮8值与标题逆序重放与PLT-TC-007同批验通",
+      "requiredEvidenceKeys": [
+        "APP-TC-040:df_8turn_direction_ledger",
+        "APP-TC-040:df_8turn_exact_values_title_reverse_replay"
+      ],
       "requiredSubassertions": [
         "df_8turn_direction_ledger",
         "df_8turn_exact_values_title_reverse_replay"
@@ -1174,6 +1318,9 @@
       "minimalAction": "保留引用，不新增真实模型调用",
       "expectedRejectReason": "真实模型尝试>0或比例偏差",
       "unblockCondition": "已由14号裁定PASS",
+      "requiredEvidenceKeys": [
+        "APP-TC-045:hist_mixed_6turn_zero_model_attempt"
+      ],
       "requiredSubassertions": [
         "hist_mixed_6turn_zero_model_attempt"
       ],
@@ -1199,6 +1346,9 @@
       "minimalAction": "B-G1同群DF版本链补主窗9493/另窗6逐版热冷切换与失效后旧缓存命中0",
       "expectedRejectReason": "CacheKeyMismatchError / 旧缓存失效后仍命中",
       "unblockCondition": "同群DF主窗9493与另窗6逐版失效及旧缓存命中0实证",
+      "requiredEvidenceKeys": [
+        "APP-TC-047:df_same_cohort_9493_and_6_cache_invalidation_zero_stale_hit"
+      ],
       "requiredSubassertions": [
         "df_same_cohort_9493_and_6_cache_invalidation_zero_stale_hit"
       ],
@@ -1224,6 +1374,9 @@
       "minimalAction": "C-G6与P031/032/034同批建两应用双主体同短号各两轮，核换身份/猜键/详情/导出/缓存（外部控制台单列）",
       "expectedRejectReason": "RejectionEndpointError / 越权读取或导出>0",
       "unblockCondition": "两应用双主体同短号换身份/猜键/详情/导出/缓存全验通（外部控制台单列）",
+      "requiredEvidenceKeys": [
+        "APP-TC-049:dual_app_dual_user_same_short_id_export_cache"
+      ],
       "requiredSubassertions": [
         "dual_app_dual_user_same_short_id_export_cache"
       ],
@@ -1249,6 +1402,9 @@
       "minimalAction": "由02在工作包D先列生效配置与实际介质清单，按同消息摘要关联发前至首盘/下游介质脱敏与合法保留",
       "expectedRejectReason": "PromotionGateError（WAITING_SOURCE）",
       "unblockCondition": "02交付并经04接收同消息发前至首盘/下游介质独立链原件",
+      "requiredEvidenceKeys": [
+        "APP-TC-050:d2_02_presend_egress_firstdisk_media_chain"
+      ],
       "requiredSubassertions": [
         "d2_02_presend_egress_firstdisk_media_chain"
       ],
@@ -1274,6 +1430,9 @@
       "minimalAction": "不单跑；待B完成P001/005/006与A004全部PASS后由04联合复核",
       "expectedRejectReason": "PromotionGateError（联合依赖未闭）",
       "unblockCondition": "PLT-TC-001、PLT-TC-005、PLT-TC-006、APP-TC-004全部由04裁定PASS",
+      "requiredEvidenceKeys": [
+        "INT-TC-001:joint_ref_p001_p005_p006_a004"
+      ],
       "requiredSubassertions": [
         "joint_ref_p001_p005_p006_a004"
       ],
@@ -1304,6 +1463,9 @@
       "minimalAction": "不单跑；待B-G1完成P003与P004后联合复核",
       "expectedRejectReason": "PromotionGateError",
       "unblockCondition": "PLT-TC-003与PLT-TC-004均由04裁定PASS",
+      "requiredEvidenceKeys": [
+        "INT-TC-002:joint_ref_p003_p004"
+      ],
       "requiredSubassertions": [
         "joint_ref_p003_p004"
       ],
@@ -1332,6 +1494,9 @@
       "minimalAction": "保持引用，不扩至新请求",
       "expectedRejectReason": "PromotionGateError（任一依赖未PASS）",
       "unblockCondition": "已由14号裁定PASS",
+      "requiredEvidenceKeys": [
+        "INT-TC-003:joint_ref_p002_a019"
+      ],
       "requiredSubassertions": [
         "joint_ref_p002_a019"
       ],
@@ -1360,6 +1525,9 @@
       "minimalAction": "等D源端父子证据与B侧P007/A040/A047齐备后由04联合复核",
       "expectedRejectReason": "PromotionGateError",
       "unblockCondition": "PLT-TC-007与APP-TC-002/040/047均由04裁定PASS",
+      "requiredEvidenceKeys": [
+        "INT-TC-004:joint_ref_p007_a002_a040_a047"
+      ],
       "requiredSubassertions": [
         "joint_ref_p007_a002_a040_a047"
       ],
@@ -1390,6 +1558,10 @@
       "minimalAction": "B阶段列全原15版适用性与缺失视图，仅补缺失版并核逐窗独立期望差0",
       "expectedRejectReason": "PromotionGateError / 视图期望差!=0",
       "unblockCondition": "P008-010与A004/005全部PASS且原15版逐窗期望差0",
+      "requiredEvidenceKeys": [
+        "INT-TC-005:orig_15_versions_applicability_and_missing_views",
+        "INT-TC-005:joint_ref_p008_010_a004_005"
+      ],
       "requiredSubassertions": [
         "orig_15_versions_applicability_and_missing_views",
         "joint_ref_p008_010_a004_005"
@@ -1422,6 +1594,9 @@
       "minimalAction": "不单跑；待C-G3完成P016-020/023与A003后同键串联复核",
       "expectedRejectReason": "PromotionGateError",
       "unblockCondition": "PLT-TC-016..020/023与APP-TC-003全部由04裁定PASS",
+      "requiredEvidenceKeys": [
+        "INT-TC-006:joint_ref_p016_020_023_a003"
+      ],
       "requiredSubassertions": [
         "joint_ref_p016_020_023_a003"
       ],
@@ -1455,6 +1630,9 @@
       "minimalAction": "等D侧A002与C侧P021/P022齐备后由04联合复核（不重跑024）",
       "expectedRejectReason": "PromotionGateError",
       "unblockCondition": "PLT-TC-021/022/024与APP-TC-002均由04裁定PASS",
+      "requiredEvidenceKeys": [
+        "INT-TC-007:joint_ref_p021_p022_p024_a002"
+      ],
       "requiredSubassertions": [
         "joint_ref_p021_p022_p024_a002"
       ],
@@ -1485,6 +1663,9 @@
       "minimalAction": "C禁止重复运行INT-TC-008",
       "expectedRejectReason": "ProtocolFixtureError / batchSha256不匹配",
       "unblockCondition": "已由14号裁定PASS",
+      "requiredEvidenceKeys": [
+        "INT-TC-008:rb_25_keys_forward_committed_replay25"
+      ],
       "requiredSubassertions": [
         "rb_25_keys_forward_committed_replay25"
       ],
@@ -1512,6 +1693,9 @@
       "minimalAction": "不单跑；待C-G6完成P031/032/034与A049后同链复核",
       "expectedRejectReason": "PromotionGateError",
       "unblockCondition": "PLT-TC-031/032/034与APP-TC-049全部由04裁定PASS",
+      "requiredEvidenceKeys": [
+        "INT-TC-013:joint_ref_p031_032_034_a049"
+      ],
       "requiredSubassertions": [
         "joint_ref_p031_032_034_a049"
       ],
@@ -1542,6 +1726,9 @@
       "minimalAction": "等D侧A050与C侧P033按同一合成消息摘要关联齐备后由04联合复核",
       "expectedRejectReason": "PromotionGateError",
       "unblockCondition": "PLT-TC-033与APP-TC-050均由04裁定PASS且同消息摘要闭合",
+      "requiredEvidenceKeys": [
+        "INT-TC-014:joint_ref_p033_a050"
+      ],
       "requiredSubassertions": [
         "joint_ref_p033_a050"
       ],
@@ -1551,5 +1738,9 @@
       ],
       "pkgALiveExecution": "NOT_RUN"
     }
-  ]
+  ],
+  "promotionGateVerification": {
+    "checkedRows": 50,
+    "evaluatedPromotions": {}
+  }
 }
