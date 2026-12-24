@@ -1,7 +1,6 @@
 """R3 review 20: isolated G2 observations. No observations are shared across cases."""
 import concurrent.futures
 import datetime as dt
-import hashlib
 import json
 import time
 import urllib.parse as enc
@@ -151,15 +150,17 @@ class Evidence:
         row = read["results"][mid]
         if since is not None:
             require(0 <= read["endMs"] - since <= 60000, "visibility SLA exceeded")
+        # Aligned pending windows also pass through FixedBatchFormula.evaluate (online revision).
+        source = f"fixed-batch/online-r{state['revision']}-g{state['generation']}"
         if expected is None:
             require(row["status"] == "WAITING_EVALUATION" and row.get("rangeSummary") is None
-                    and not row.get("points") and row["source"] == "fixed-batch/incomplete",
+                    and not row.get("points") and row["source"] == source,
                     "missing sequence must wait without data")
         else:
             summary = row.get("rangeSummary") or {}
-            source = f"fixed-batch/online-r{state['revision']}-g{state['generation']}"
             require(row["status"] == summary.get("dataStatus") == "FRESH" and summary.get("state") == "COMPLETE"
-                    and summary.get("source") == row["source"] == source and summary.get("value") == expected
+                    and summary.get("source") == row["source"] == source
+                    and type(summary.get("value")) in (float, int) and summary["value"] == expected
                     and summary["systemKey"] == "m1-a" and when(summary["from"]) == end - STEP
                     and when(summary["to"]) == end, "formal result scope/value")
         return read

@@ -48,6 +48,88 @@ class Probe(base.Sandbox):
         self.releases = [threading.Event(), threading.Event()]
         self.arrived = [threading.Event(), threading.Event()]
 
+    def launch(self, cmd, **kw):
+        if self.case != PHASE:
+            return super().launch(cmd, **kw)
+        if cmd[-1] == "run":
+            if "SPRING_PROFILES_ACTIVE" not in kw["env"]:
+                base.OUT = Path(kw["cwd"]).parent
+                self.group = base.OUT.name
+                self.starts = 0
+                self.owned = []
+                self.reset_domain()
+                self.commits = []
+                self.history = []
+            return super().launch(cmd, **kw)
+        assert Path(cmd[0]).name == "prometheus.exe"
+        assert cmd[2] == f"--storage.tsdb.path={base.OUT / 'tsdb'}"
+        self.events.append("prom-up")
+        self.launched = self.ms
+        box = self
+
+        class Prom(base.Process):
+            def terminate(self):
+                box.history.extend(box.streams())
+                box.fs[base.OUT / "tsdb/wal/00000000"] = box.encode()
+                box.events.append("prom-down")
+                super().terminate()
+        return Prom(3, self.fault)
+
+    def streams(self):
+        data = []
+        for t in range(self.launched + 3000, self.ms + 1, 15000):
+            offset = 800 if self.group == "offset0" and self.fault == "skew" and t > self.launched + 3000 else 0
+            data.append((1, t + offset, 1))
+            seen = [amount for at, amount in self.commits if at < t]
+            if not seen:
+                continue
+            if self.group == "zero" and self.fault == "missing-zero":
+                continue
+            value = sum(seen)
+            if self.group == "first2" and self.fault == "first":
+                value = 0
+            if self.group == "offset7" and len(seen) == 2:
+                value = 4  # an alternate intermediate trend does not change the sealed sum
+            if self.group == "offset14" and self.history and self.fault == "stale":
+                continue
+            data.append((2, t, value))
+            if t + 4000 <= self.ms:
+                data.append((3, t + 4000, 8 if self.history and self.fault == "wrong-rule" else value))
+        return data
+
+    def series(self):
+        tags = dict(base.LABELS, system_key="m1-a", metric_id="RUN-011", statistic="value", window="5m",
+                    model="demo", gen_ai_token_type="input")
+        return {1: dict(base.LABELS, __name__="up"), 2: dict(tags, __name__="workbuddy_committed_window"),
+                3: dict(tags, __name__="workbuddy:metric:window_value")}
+
+    def prom(self, u):
+        if u.path == "/-/ready":
+            return response({}, True)
+        assert u.path == "/api/v1/query"
+        expr = parse.parse_qs(u.query)["query"][0]
+        assert expr.endswith("[180s]")
+        ref, = [k for k, tags in self.series().items() if tags["__name__"] == expr.split("{")[0]]
+        pts = [[t / 1000, str(value)] for k, t, value in self.history + self.streams() if k == ref]
+        data = [{"metric": self.series()[ref], "values": pts}] if pts else []
+        return response({"status": "success", "data": {"resultType": "matrix", "result": data}}, True)
+
+    def encode(self):
+        def record(buf):
+            return struct.pack(">BHI", 1, len(buf), g.chk._crc32c(buf)) + buf
+        series = b"\x01"
+        for ref, tags in self.series().items():
+            if ref == 3 and self.group == "first2" and self.fault == "foreign":
+                tags["instance"] = "other"
+            series += struct.pack(">QB", ref, len(tags))
+            for k, v in tags.items():
+                series += bytes([len(k)]) + k.encode() + bytes([len(v)]) + v.encode()
+        rows = self.history[:]
+        if self.group == "offset14" and self.fault == "not-skipped" and self.history[0][1] < self.launched:
+            rows.append((1, self.launched - 1000, 1))
+            rows.sort(key=lambda r: r[1])
+        return record(series) + b"".join(record(struct.pack(">BQqBBd", 2, k, t, 0, 0, v)) for k, t, v in rows)
+
     def java(self, cmd, **kw):
         if "javac.exe" in cmd[0]:
             src = self.fs[base.OUT / "tools/ColdReadCheck.java"]
@@ -82,6 +164,8 @@ class Probe(base.Sandbox):
             stamp = int(dp["timeUnixNano"])
             self.entries.append((writer, a["obs.m1.event"], int(a["obs.m1.sequence"]), int(a["obs.m1.version"]),
                                  int(a["obs.m1.ordinal"]), a["obs.m1.request"], stamp, mid, int(dp["asInt"])))
+            if mid == "RUN-011":
+                self.commits.append((self.ms, int(dp["asInt"])))
             self.state["generation"] += 1
             self.state["revision"] += 1
             self.seals[writer] = min(self.seals[writer], ((stamp - 1) // 300000000000) * 300000)
@@ -104,21 +188,23 @@ class Probe(base.Sandbox):
                                  "status": "FRESH" if self.fault == "mixed" and k == "REL-001" else "WAITING_EVALUATION"}
                              for k in payload["metricIds"]})
         mid, = payload["metricIds"]
+        source = "fixed-batch/online-r{revision}-g{generation}".format(**self.state)
         if self.state["through_ms"] < end or self.state["test_time"] < end + 120000:
             status = "UNAVAILABLE" if self.fault == "unavailable" else "WAITING_EVALUATION"
-            return response({mid: {"metricId": mid, "source": "fixed-batch/incomplete", "status": status, "points": []}})
+            if self.fault == "unbound":
+                source = "fixed-batch/incomplete"
+            return response({mid: {"metricId": mid, "source": source, "status": status, "points": []}})
         total = sum(row[-1] for row in self.entries if row[-2] == mid and left * 10**6 < row[6] <= end * 10**6)
-        source = "fixed-batch/online-r{revision}-g{generation}".format(**self.state)
         if self.fault == "slow6" and total == 6 or self.fault == "slow8" and total == 8:
             self.ms += 61000
-        if self.fault == "sum" or (self.fault == "cut" and "prom-down" in self.events):
+        if self.fault == "sum" or (self.fault == "cut" and self.group == "offset14" and self.history):
             total += 1
         return response({mid: {"metricId": mid, "status": "FRESH", "source": source,
                                "rangeSummary": {"from": payload["from"], "to": payload["to"], "systemKey": "m1-a",
                                                 "dataStatus": "FRESH", "state": "COMPLETE", "value": total, "source": source}}})
 
     def network(self, req, **kw):
-        u = parse.urlparse(req.full_url)
+        u = parse.urlparse(req if isinstance(req, str) else req.full_url)
         assert u.hostname == "127.0.0.1"
         if u.port == 20814:
             return self.prom(u)
@@ -176,7 +262,7 @@ class Probe(base.Sandbox):
         raise AssertionError("unplanned path " + path)
 
     def run_case(self):
-        with self.isolate(), patch.object(sys, "argv", base.ARGS[:-1] + [self.case]):
+        with patch.object(base, "OUT", OUT), self.isolate(), patch.object(sys, "argv", base.ARGS[:-1] + [self.case]):
             code = g.main()
         doc = json.loads(self.fs[OUT / "g2_summary.json"])
         status = int(self.fs[OUT / "g2.exit"])
@@ -184,12 +270,28 @@ class Probe(base.Sandbox):
         assert set(doc["sections"]).issubset({"catalogVerification", self.case})
         assert "tc001_seed_exclusive_window" not in doc["callTrace"]
         assert "/v1/traces" not in self.events and self.events.count("revoke") == self.events.count("cold") > 0
+        if self.case == PHASE:
+            if code == 0:
+                assert [x["group"] for x in doc["audit"]["groups"]] == ["first2", "zero", "offset0", "offset7", "offset14"]
+                assert self.events.count("cold") == 5
+            assert len(doc["audit"]["groups"]) == self.events.count("revoke")
         if self.case != PHASE:
             assert self.starts == 2 and "start-prom" not in self.events
             assert all(r[1].startswith("d12-" if self.case == RACE else "utc-") for r in self.entries)
         if self.fault == "no-second":
             assert len(self.entries) == 7
-        return {"case": self.case, "fault": self.fault, "commandExit": code, "fileExit": status,
+        children = [json.loads(self.fs[Path(entry["path"])]) for entry in doc["audit"].get("groups", [])]
+        if self.case == PHASE:
+            assert all(r["event_id"].startswith("p6-" + child["runId"] + "-")
+                       for child in children for r in child["audit"]["delta"]["plan"])
+            assert all(self.fs[Path(item["path"]).parent / "m1-scrape.credential"] == b""
+                       for item in doc["audit"]["groups"])
+            if not code:
+                assert [len(c["audit"]["prometheusRuns"]) for c in children] == [1, 1, 1, 1, 2]
+                assert all(p["exitCode"] == 1 for c in children for p in c["audit"]["prometheusRuns"])
+        return {"groups": [{"id": d["runId"], "exit": d["exitCode"], "error": d.get("error"),
+                             "delta": d["audit"].get("delta"), "cold": d.get("coldReads")} for d in children],
+                "case": self.case, "fault": self.fault, "commandExit": code, "fileExit": status,
                 "summaryExit": doc["exitCode"], "trace": doc["callTrace"], "error": doc.get("error"),
                 "cleanup": doc["cleanupErrors"], "revocations": self.events.count("revoke"),
                 "coldReads": self.events.count("cold"), "sent": [r[1] for r in self.entries],
@@ -211,10 +313,16 @@ def main():
         raise RuntimeError("assertions required")
     checks = {RACE: {"good": "", "watermark": "invalid online state", "clock": "clock/watermark",
                      "premature": "unexpected seal", "no-second": "TimeoutError", "mixed": "mixed revision",
+                     "unbound": "missing sequence",
                      "slow6": "visibility SLA", "slow8": "visibility SLA", "cold-key": "cold key/time/value"},
               UTC: {"good": "", "seq": "receipt mismatch", "rejected": "acceptance mismatch",
                     "unavailable": "missing sequence", "premature": "unexpected seal", "sum": "formal result",
-                    "cold-time": "cold key/time/value"}}
+                    "unbound": "missing sequence", "cold-time": "cold key/time/value"}}
+    checks[PHASE] = {"good": "", "missing-zero": "missing/nonfinite WAL", "first": "first raw or rule",
+                     "skew": "nonconsecutive target", "foreign": "missing/nonfinite WAL",
+                     "stale": "TimeoutError", "not-skipped": "samples during outage", "cut": "formal result",
+                     "wrong-rule": "first recovery rule", "revoke-count": "nonzero revocation",
+                     "cold-value": "cold key/time/value"}
     tasks = [(case, fault, reason) for case, faults in checks.items() for fault, reason in faults.items()
              if not sys.argv[1:] or case in sys.argv[1:]]
     assert tasks
@@ -228,7 +336,7 @@ def main():
                 assert exc.code == 2 and not box.events and not box.fs
     print(json.dumps({"synthetic": True, "selectionRejections": 3, "expected": tasks,
                       "scripts": {p.name: base.rt.sha256_file(p) for p in map(Path, (
-                          __file__, base.__file__, g.__file__, g.delta.__file__, g.rt.__file__, g.contract.__file__,
+                          __file__, base.__file__, g.__file__, g.delta.__file__, g.phase.__file__, g.rt.__file__, g.contract.__file__,
                           g.chk.__file__, g.b2mod.__file__))}}), flush=True)
     failures = []
     with concurrent.futures.ProcessPoolExecutor(max_workers=4) as pool:

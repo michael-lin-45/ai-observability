@@ -314,7 +314,8 @@ class Sandbox:
             stub(Path, "exists", file_exists)
             stub(Path, "is_file", lambda p: p in fs if p.is_relative_to(ROOT) else original_is_file(p))
             stub(Path, "iterdir", lambda p: iter([f for f in fs if f.parent == p]) if p.is_relative_to(ROOT) else iterdir(p))
-            stub(Path, "rglob", lambda p, glob: (f for f in fs if f.match(glob)) if p == OUT else rglob(p, glob))
+            stub(Path, "rglob", lambda p, glob: (f for f in fs if f.is_relative_to(p) and f.match(glob))
+                 if p == OUT else rglob(p, glob))
             stub(g.shutil, "disk_usage", lambda p: SimpleNamespace(free=2**30))
             stub(subprocess, "Popen", self.launch)
             stub(subprocess, "run", self.java)
@@ -381,7 +382,7 @@ def guard_probes():
             assert key != "fresh"
             results[key] = str(e)
     assert not ROOT.exists()
-    for key, args in (("missingCase", ARGS[:-2]), ("006", ARGS[:-1] + ["PLT-TC-006"]),
+    for key, args in (("missingCase", ARGS[:-2]), ("multiple", ARGS + ["--case", "PLT-TC-006"]),
                       ("wrongRelease", ARGS + ["--release-id", "other"])):
         sandbox = Sandbox(key)
         with sandbox.isolate(), patch.object(sys, "argv", args), contextlib.redirect_stderr(io.StringIO()):

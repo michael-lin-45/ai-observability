@@ -19,12 +19,13 @@ import m13_checkers as chk
 import m13_runtime as rt
 import m14_g2_contract as contract
 import m14_g2_delta as delta
+import m14_g2_phase as phase
 from m14_g2_contract import require
 import run_m13_b2_online as b2mod
 
 REPO = Path("D:/GitHub/ai-observability")
 UI_SCRIPT = REPO / "test/fixed_batch/m13/ui_b3_fixed.cjs"
-CASES = ("PLT-TC-001", "PLT-TC-012", "APP-TC-004")
+CASES = ("PLT-TC-001", "PLT-TC-006", "PLT-TC-012", "APP-TC-004")
 IDS = ["RUN-011", "RUN-012", "RUN-014", "RUN-024", "REL-016", "REL-001"]
 
 
@@ -312,6 +313,13 @@ def run_g2_workflow(io, cfg: G2RunConfig) -> dict:
         }
 
     try:
+        # Each 006 control and offset owns its backend, ledger, credentials, TSDB and closeout.
+        if isinstance(io, LiveG2IO) and cfg.cases == ("PLT-TC-006",):
+            io.out_dir, io.cfg = out_dir, cfg
+            call_trace.append("tc006_run_phases_and_wal")
+            report["sections"]["PLT-TC-006"] = io.run_tc006_phases_and_wal()
+            report.update({"pass": True, "exitCode": 0})
+            return report
         call_trace.append("setup_environment")
         io.setup(out_dir, cfg)
         call_trace.append("verify_catalog")
@@ -501,6 +509,8 @@ class LiveG2IO:
         self.prom_proc = sp.Popen(cmd, cwd=self.out_dir, env=rt.isolated_env(),
                                   stdout=self.prom_log, stderr=self.prom_log)
         self.audit["prometheus"] = {"pid": self.prom_proc.pid, "cmd": cmd, "start": rt.now_iso()}
+        if self.cfg.cases == ("PLT-TC-006",):
+            self.audit.setdefault("prometheusRuns", []).append(self.audit["prometheus"])
 
     def setup(self, out_dir: Path, cfg: G2RunConfig) -> None:
         self.out_dir = out_dir
@@ -670,60 +680,32 @@ class LiveG2IO:
                 "startMs": start, "endMs": end, "earliestMs": expected[0]["endMs"]}
 
     def run_tc006_phases_and_wal(self) -> dict:
-        t0, t1 = self.t_now, self.t_now + 300_000
-        w6 = {"from": iso(t0), "to": iso(t1), "step": "5m", "systemKey": "m1-a"}
-        prom_start_ms = int(time.time() * 1000)
-        self._start_prom("prometheus-tc006.log")
-        time.sleep(16.0)
-        t_zero_end = time.time()
-        zero_rj = query_prom_range(self.prom_port, 'workbuddy_committed_window{system_key="m1-a",metric_id="RUN-011",window="5m",statistic="value"}', prom_start_ms / 1000.0, t_zero_end, step_sec=5)
-        zero_samples = parse_prom_range_matrix(zero_rj)
-        trusted_zero = (
-            {"rawValue": float(zero_samples[-1]["value"]), "isMissingPoint": False}
-            if zero_samples else {"rawValue": None, "isMissingPoint": True}
-        )
-        scrape_boundary_ms = int(time.time() * 1000)
-        phases = []
-        for idx, (inc, target_off) in enumerate([(2, 0.0), (3, 7.0), (4, 14.0)]):
-            wait_s = (scrape_boundary_ms / 1000.0 + target_off) - time.time()
-            if wait_s > 0:
-                time.sleep(wait_s)
-            inj_ms = int(time.time() * 1000)
-            assert b2mod.post_rows(self.release_dir, self.http_port, self.tok_a, [
-                b2mod.make_metric_row("m1a", self.seq_a, f"tc6-in-{idx}", f"tc6-r-{idx}", inc, "input", t0 + 10_000 + idx * 1000),
-                b2mod.make_metric_row("m1a", self.seq_a + 1, f"tc6-out-{idx}", f"tc6-r-{idx}", 1, "output", t0 + 10_000 + idx * 1000),
-                b2mod.make_metric_row("m1a", self.seq_a + 2, f"tc6-req-{idx}", f"tc6-r-{idx}", 1, "req", t0 + 10_000 + idx * 1000),
-            ])[0] == 200
-            self.seq_a += 3
-            self.post_adm("admin/m1/test/control", {"now": iso(t1 + 130_000)})
-            self.post_adm("admin/m1/seal", {"system": "m1-a", "producer": "m1a", "last": self.seq_a - 1, "through": iso(t1)})
-            self.post_adm("admin/m1/seal", {"system": "m1-a", "producer": "m1b", "last": self.seq_b - 1, "through": iso(t1)})
-            phases.append({"injectedAtMs": inj_ms, "increment": float(inc), "observedFirstRawValue": None})
-        time.sleep(32.0)
-        phase_rj = query_prom_range(self.prom_port, 'workbuddy_committed_window{system_key="m1-a",metric_id="RUN-011",window="5m",statistic="value"}', phases[0]["injectedAtMs"] / 1000.0, time.time(), step_sec=5)
-        phase_samples = sorted(parse_prom_range_matrix(phase_rj), key=lambda s: s["timeMs"])
-        post_p0 = [s for s in phase_samples if s["timeMs"] >= phases[0]["injectedAtMs"]]
-        if post_p0:
-            phases[0]["observedFirstRawValue"] = float(post_p0[0]["value"])
-        t_stop_ms = int(time.time() * 1000)
-        self._stop_prom()
-        cut_v = (self.post_rd("metrics/query/batch", {**w6, "metricIds": ["RUN-011"]})["RUN-011"].get("rangeSummary") or {}).get("value")
-        skipped_slots = [t_stop_ms + 15_000, t_stop_ms + 30_000]
-        time.sleep(33.0)
-        restart_boundary_ms = time.time() * 1000.0
-        self._start_prom("prometheus-tc006-recover.log")
-        time.sleep(36.0)
-        self._stop_prom()
-        return {
-            "promStartMs": prom_start_ms,
-            "scrapeBoundaryMs": scrape_boundary_ms,
-            "trustedZeroBaseline": trusted_zero,
-            "phases": phases,
-            "cutTrendFactValue": cut_v,
-            "restartBoundaryMs": restart_boundary_ms,
-            "skippedScrapeSlotsMs": skipped_slots,
-            "walDirOrParsed": self.out_dir / "tsdb/wal",
-        }
+        groups = self.audit["groups"] = []
+        for group in phase.GROUPS:
+            out = self.out_dir / group
+            out.mkdir(exist_ok=False)
+            child = LiveG2IO(self.release_dir, self.tracked_manifest)
+            result = {"runId": group, "releaseId": self.cfg.release_id, "sections": {},
+                      "selectedCases": list(self.cfg.cases), "pass": False, "exitCode": 1}
+            try:
+                child.setup(out, self.cfg)
+                child.audit["scripts"]["m14_g2_phase.py"] = rt.sha256_file(Path(phase.__file__))
+                result["sections"]["catalogVerification"] = child.verify_catalog()
+                timing = phase.trial(child, group)
+                result["sections"]["PLT-TC-006"] = {"timing": timing, "pass": True}
+                result.update({"pass": True, "exitCode": 0})
+            except Exception as exc:
+                result["error"] = {"type": type(exc).__name__, "message": safe_error(exc)}
+            finally:
+                child.cleanup_and_finalize(result)
+            summary = out / "g2_summary.json"
+            entry = {"group": group, "path": str(summary), "sha256": rt.sha256_file(summary),
+                     "exitCode": result["exitCode"], "error": result.get("error"),
+                     "cleanupErrors": result["cleanupErrors"]}
+            groups.append(entry)
+            require(result["pass"] and result["exitCode"] == int((out / "g2.exit").read_text()) == 0
+                    and json.loads(summary.read_bytes())["pass"] is True, f"group {group} failed: {entry}")
+        return {"groups": groups, "localPauseAndBus015Reused": True, "pass": True}
 
     def run_tc012_double_rev_barrier(self) -> dict:
         return delta.race(self)
