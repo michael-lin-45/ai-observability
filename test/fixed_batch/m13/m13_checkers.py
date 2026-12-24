@@ -1259,9 +1259,16 @@ def check_prometheus_first_scrape(
     expected_labels: dict[str, str],
     min_consecutive_raw: int = 2,
     window_bounds_ms: tuple[int, int] | None = None,
+    min_raw_scrape_gap_ms: int = 10000,
+    expected_raw_metric_name: str = "workbuddy_committed_window",
+    expected_rule_metric_name: str = "workbuddy:metric:window_value",
 ) -> dict:
-    """A4 + Review #16 fix: Verify P001 first-scrape consecutive raw [20, 20] and matching rule [20]
-    with REQUIRED labels on every sample, exact label match, and rule timestamp >= first raw timestamp."""
+    """A4 + Review #17 fix: Verify P001 first-scrape consecutive raw [20, 20] and matching rule [20]:
+    - Distinguishes raw (__name__==workbuddy_committed_window) vs rule (__name__==workbuddy:metric:window_value)
+      so passing the same raw matrix for both raw & rule is rejected.
+    - Enforces >=min_raw_scrape_gap_ms (default 10s for 15s scrape cadence) between consecutive raw scrapes
+      so two 1-second-apart synthetic matrix rows cannot pose as two independent scrapes.
+    - Enforces identical identifying labels between raw and rule and rule timestamp >= first raw timestamp."""
     if not raw_samples or len(raw_samples) < min_consecutive_raw:
         raise PromStaleSampleError(
             f"First-scrape raw sample count insufficient: got {len(raw_samples or [])}, need >= {min_consecutive_raw}"
@@ -1272,7 +1279,12 @@ def check_prometheus_first_scrape(
         raise PromStaleSampleError("First-scrape expected_labels must be a non-empty dict")
     raw_ts_list = []
     rule_ts_list = []
-    for kind, slist in (("raw", raw_samples), ("rule", rule_samples)):
+    raw_id_labels = set()
+    rule_id_labels = set()
+    for kind, slist, exp_name in (
+        ("raw", raw_samples, expected_raw_metric_name),
+        ("rule", rule_samples, expected_rule_metric_name),
+    ):
         prev_ts = None
         for s in slist:
             ts = s.get("timeMs")
@@ -1286,11 +1298,22 @@ def check_prometheus_first_scrape(
                 raise PromStaleSampleError(f"Synthetic missing-point fill forbidden in {kind} sample: {s!r}")
             if not isinstance(lbls, dict) or not lbls:
                 raise PromStaleSampleError(f"Missing required labels dict on {kind} sample (unlabeled samples rejected): {s!r}")
+            if lbls.get("__name__") != exp_name:
+                raise PromStaleSampleError(
+                    f"First-scrape {kind} series __name__ mismatch: got {lbls.get('__name__')!r}, expected {exp_name!r} (same raw cannot spoof rule)"
+                )
             for lk, lv in expected_labels.items():
                 if lbls.get(lk) != lv:
                     raise PromStaleSampleError(f"{kind} label {lk!r} mismatch: got {lbls.get(lk)!r}, expected {lv!r}")
-            if prev_ts is not None and ts <= prev_ts:
-                raise PromStaleSampleError(f"Non-increasing {kind} sample timestamps: {ts} <= {prev_ts}")
+            id_tuple = tuple(sorted((k, v) for k, v in lbls.items() if k != "__name__"))
+            (raw_id_labels if kind == "raw" else rule_id_labels).add(id_tuple)
+            if prev_ts is not None:
+                if ts <= prev_ts:
+                    raise PromStaleSampleError(f"Non-increasing {kind} sample timestamps: {ts} <= {prev_ts}")
+                if kind == "raw" and (ts - prev_ts) < min_raw_scrape_gap_ms:
+                    raise PromStaleSampleError(
+                        f"Consecutive raw scrapes too close ({ts - prev_ts}ms < {min_raw_scrape_gap_ms}ms): cannot substitute 1s matrix rows for two 15s scrapes"
+                    )
             prev_ts = ts
             if window_bounds_ms is not None and not (window_bounds_ms[0] <= ts <= window_bounds_ms[1]):
                 raise PromStaleSampleError(f"{kind} sample timeMs {ts} outside expected window {window_bounds_ms}")
@@ -1299,6 +1322,8 @@ def check_prometheus_first_scrape(
                     f"First-scrape {kind} sample value mismatch: expected {expected_value}, got {val!r} (firstDiff)"
                 )
             (raw_ts_list if kind == "raw" else rule_ts_list).append(ts)
+    if not (raw_id_labels & rule_id_labels):
+        raise PromStaleSampleError(f"First-scrape raw and rule identifying labels do not match: raw={raw_id_labels} vs rule={rule_id_labels}")
     if min(rule_ts_list) < min(raw_ts_list):
         raise PromStaleSampleError(
             f"First-scrape rule sample ({min(rule_ts_list)}) precedes first raw sample ({min(raw_ts_list)})"
@@ -1316,18 +1341,19 @@ def check_prometheus_phase_timeline(
     min_phase_gap_ms: int = 5000,
     max_offset_jitter_sec: float = 3.0,
 ) -> dict:
-    """A4 + Review #16 fix: Verify P006 0/7/14s injection phases relative to real scrape_boundary_ms,
-    strictly separated phase timestamps (rejecting same-ms injections), non-zero first scrape (2),
-    trusted zero baseline, and no missing-point fill-with-1."""
+    """A4 + Review #17 fix: Verify P006 0/7/14s injection phases relative to real scrape_boundary_ms,
+    REQUIRED trusted_zero_baseline (rejecting None), strictly separated phase timestamps, non-zero first scrape (2),
+    and no missing-point fill-with-1."""
     if not isinstance(phases, list) or len(phases) != len(expected_increments):
         raise PromStaleSampleError(f"Phase count mismatch: got {len(phases or [])}, expected {len(expected_increments)}")
     if not isinstance(scrape_boundary_ms, (int, float)) or scrape_boundary_ms < prom_start_ms:
         raise PromStaleSampleError(
             f"Missing or invalid real scrape_boundary_ms ({scrape_boundary_ms!r}) relative to prom_start_ms ({prom_start_ms})"
         )
-    if trusted_zero_baseline is not None:
-        if trusted_zero_baseline.get("rawValue") != 0.0 or trusted_zero_baseline.get("isMissingPoint") is True:
-            raise PromStaleSampleError(f"Invalid trusted zero baseline: {trusted_zero_baseline!r}")
+    if not isinstance(trusted_zero_baseline, dict):
+        raise PromStaleSampleError(f"Missing required trusted_zero_baseline (None rejected): {trusted_zero_baseline!r}")
+    if trusted_zero_baseline.get("rawValue") != 0.0 or trusted_zero_baseline.get("isMissingPoint") is True:
+        raise PromStaleSampleError(f"Invalid trusted zero baseline: {trusted_zero_baseline!r}")
     exp_offsets = expected_offsets_sec if expected_offsets_sec is not None else [0.0, 7.0, 14.0]
     if len(exp_offsets) != len(expected_increments):
         raise PromStaleSampleError(f"expected_offsets_sec length mismatch: {len(exp_offsets)} != {len(expected_increments)}")
@@ -1364,7 +1390,7 @@ def check_prometheus_phase_timeline(
         raise ValueMismatchError(
             f"First-scrape non-zero increment mismatch: expected {expected_increments[0]}, got {first_raw!r}"
         )
-    return {"checkedPhases": len(phases), "scrapeBoundaryMs": scrape_boundary_ms}
+    return {"checkedPhases": len(phases), "scrapeBoundaryMs": scrape_boundary_ms, "trustedZeroVerified": True}
 
 
 def check_prometheus_wal_recovery(
@@ -1377,11 +1403,18 @@ def check_prometheus_wal_recovery(
     window: str = "5m",
     statistic: str = "value",
     skipped_scrape_slots_ms: list[int] | None = None,
+    min_slot_gap_ms: int = 10000,
 ) -> dict:
-    """A4 + Review #16 fix: Verify directly from WAL/range samples that BOTH raw (workbuddy_committed_window) AND rule
-    (workbuddy:metric:window_value) match EXACT window/statistic/system_key/metric_id/extra_labels (preventing raw 1m
-    mixing with rule 2m!), have strictly newer actual sample timestamps > restart_boundary_ms, rule >= raw, and
-    optional >=2 planned skipped scrape slots between pre-restart raw and restart_boundary_ms."""
+    """A4 + Review #17 fix:
+    - REQUIRES skipped_scrape_slots_ms with >=2 DISTINCT planned slots separated by >=min_slot_gap_ms
+      strictly between preRawMaxMs and restart_boundary_ms (rejects None and duplicate [t, t]!).
+    - Pairs pre-restart raw, pre-restart rule, post-restart raw, and post-restart rule on ONE SINGLE
+      identical identifying label set (all labels except __name__, e.g. same instance/job/window/statistic),
+      immediately rejecting post-restart raw from A mixed with post-restart rule from B!"""
+    if not isinstance(skipped_scrape_slots_ms, list) or len(skipped_scrape_slots_ms) < 2:
+        raise PromStaleSampleError(
+            f"Missing required >=2 planned skipped_scrape_slots_ms (None or <2 rejected): {skipped_scrape_slots_ms!r}"
+        )
     req_labels = {"metric_id": metric_id, "system_key": system_key, "window": window, "statistic": statistic, **(extra_labels or {})}
     raw_samples = _extract_wal_series_samples(wal_parsed, "workbuddy_committed_window", req_labels)
     rule_samples = _extract_wal_series_samples(wal_parsed, "workbuddy:metric:window_value", req_labels)
@@ -1389,55 +1422,77 @@ def check_prometheus_wal_recovery(
         raise PromStaleSampleError(f"No raw workbuddy_committed_window samples in WAL matching exact labels {req_labels}")
     if not rule_samples:
         raise PromStaleSampleError(f"No rule workbuddy:metric:window_value samples in WAL matching exact labels {req_labels}")
-    # Verify exact label-set parity (excluding __name__) between matched raw and rule series
+
     series_map = wal_parsed.get("series") or {}
-    raw_lbl_sets = [{k: v for k, v in (series_map.get(str(s["ref"])) or {}).items() if k != "__name__"} for s in raw_samples]
-    rule_lbl_sets = [{k: v for k, v in (series_map.get(str(s["ref"])) or {}).items() if k != "__name__"} for s in rule_samples]
-    if not any(rl in rule_lbl_sets for rl in raw_lbl_sets):
-        raise PromStaleSampleError(
-            f"Raw and rule WAL series label sets do not match for {req_labels}: raw={raw_lbl_sets[:2]} vs rule={rule_lbl_sets[:2]}"
-        )
-    pre_raw = [s for s in raw_samples if s["timeMs"] < restart_boundary_ms]
-    post_raw = [s for s in raw_samples if s["timeMs"] > restart_boundary_ms]
-    pre_rule = [s for s in rule_samples if s["timeMs"] < restart_boundary_ms]
-    post_rule = [s for s in rule_samples if s["timeMs"] > restart_boundary_ms]
-    if not pre_raw or not pre_rule:
-        raise PromStaleSampleError(f"Missing pre-restart WAL samples for {req_labels}: pre_raw={len(pre_raw)}, pre_rule={len(pre_rule)}")
-    if not post_raw:
-        latest_raw = max(s["timeMs"] for s in raw_samples)
-        raise PromStaleSampleError(
-            f"No post-restart raw sample in WAL for {req_labels}: latest raw timeMs={latest_raw} <= restart_boundary_ms={restart_boundary_ms}"
-        )
-    if not post_rule:
-        latest_rule = max(s["timeMs"] for s in rule_samples)
-        raise PromStaleSampleError(
-            f"No post-restart rule sample in WAL for {req_labels}: latest rule timeMs={latest_rule} <= restart_boundary_ms={restart_boundary_ms}"
-        )
-    pre_raw_max = max(s["timeMs"] for s in pre_raw)
-    if skipped_scrape_slots_ms is not None:
-        valid_slots = [t for t in skipped_scrape_slots_ms if pre_raw_max < t < restart_boundary_ms]
+
+    def _lbl_key(sample: dict) -> tuple[tuple[str, str], ...]:
+        lbls = series_map.get(str(sample["ref"])) or {}
+        return tuple(sorted((k, v) for k, v in lbls.items() if k != "__name__"))
+
+    raw_by_lbl: dict[tuple, list[dict]] = {}
+    rule_by_lbl: dict[tuple, list[dict]] = {}
+    for s in raw_samples:
+        raw_by_lbl.setdefault(_lbl_key(s), []).append(s)
+    for s in rule_samples:
+        rule_by_lbl.setdefault(_lbl_key(s), []).append(s)
+
+    common_lbls = sorted(set(raw_by_lbl.keys()) & set(rule_by_lbl.keys()))
+    if not common_lbls:
+        raise PromStaleSampleError(f"Raw and rule WAL series share no identical label set for {req_labels}")
+
+    best_match = None
+    last_reason = ""
+    for lk in common_lbls:
+        r_pre = [s for s in raw_by_lbl[lk] if s["timeMs"] < restart_boundary_ms]
+        r_post = [s for s in raw_by_lbl[lk] if s["timeMs"] > restart_boundary_ms]
+        u_pre = [s for s in rule_by_lbl[lk] if s["timeMs"] < restart_boundary_ms]
+        u_post = [s for s in rule_by_lbl[lk] if s["timeMs"] > restart_boundary_ms]
+        if not r_pre or not u_pre:
+            last_reason = f"Missing pre-restart WAL samples for identical label set {dict(lk)}"
+            continue
+        if not r_post:
+            last_reason = f"No post-restart raw sample in WAL for label set {dict(lk)}: latest raw timeMs={max(s['timeMs'] for s in raw_by_lbl[lk])} <= restart_boundary_ms={restart_boundary_ms}"
+            continue
+        if not u_post:
+            last_reason = f"No post-restart rule sample in WAL for SAME label set {dict(lk)} (cross-source raw/rule mixing rejected)"
+            continue
+        newest_raw = max(r_post, key=lambda s: s["timeMs"])
+        newest_rule = max(u_post, key=lambda s: s["timeMs"])
+        if abs(float(newest_raw["value"]) - float(expected_value)) > 1e-6:
+            raise ValueMismatchError(f"Post-restart WAL raw value mismatch: {newest_raw['value']} != {expected_value}")
+        if abs(float(newest_rule["value"]) - float(expected_value)) > 1e-6:
+            raise ValueMismatchError(f"Post-restart WAL rule value mismatch: {newest_rule['value']} != {expected_value}")
+        if newest_rule["timeMs"] < newest_raw["timeMs"]:
+            last_reason = f"Post-restart rule sample ({newest_rule['timeMs']}) predates post-restart raw sample ({newest_raw['timeMs']})"
+            continue
+        pre_raw_max = max(s["timeMs"] for s in r_pre)
+        valid_slots = sorted({int(t) for t in skipped_scrape_slots_ms if pre_raw_max < int(t) < restart_boundary_ms})
         if len(valid_slots) < 2:
             raise PromStaleSampleError(
-                f"Expected >=2 planned skipped scrape slots strictly between preRawMaxMs ({pre_raw_max}) and restart_boundary_ms ({restart_boundary_ms}), got {skipped_scrape_slots_ms!r}"
+                f"Expected >=2 DISTINCT planned skipped scrape slots strictly between preRawMaxMs ({pre_raw_max}) and restart_boundary_ms ({restart_boundary_ms}), got {skipped_scrape_slots_ms!r}"
             )
-    newest_raw = max(post_raw, key=lambda s: s["timeMs"])
-    newest_rule = max(post_rule, key=lambda s: s["timeMs"])
-    if abs(float(newest_raw["value"]) - float(expected_value)) > 1e-6:
-        raise ValueMismatchError(f"Post-restart WAL raw value mismatch: {newest_raw['value']} != {expected_value}")
-    if abs(float(newest_rule["value"]) - float(expected_value)) > 1e-6:
-        raise ValueMismatchError(f"Post-restart WAL rule value mismatch: {newest_rule['value']} != {expected_value}")
-    if newest_rule["timeMs"] < newest_raw["timeMs"]:
-        raise PromStaleSampleError(
-            f"Post-restart rule sample ({newest_rule['timeMs']}) predates post-restart raw sample ({newest_raw['timeMs']})"
-        )
-    return {
-        "preRawMaxMs": pre_raw_max,
-        "postRawMaxMs": newest_raw["timeMs"],
-        "preRuleMaxMs": max(s["timeMs"] for s in pre_rule),
-        "postRuleMaxMs": newest_rule["timeMs"],
-        "window": window,
-        "statistic": statistic,
-    }
+        if (valid_slots[-1] - valid_slots[0]) < min_slot_gap_ms:
+            raise PromStaleSampleError(
+                f"Skipped scrape slots not separated by >=15s cadence ({valid_slots[-1] - valid_slots[0]}ms < {min_slot_gap_ms}ms): {valid_slots}"
+            )
+        # Ensure NO actual raw sample landed on any skipped slot (within 2s)
+        for sl in valid_slots:
+            if any(abs(s["timeMs"] - sl) < 2000 for s in raw_by_lbl[lk]):
+                raise PromStaleSampleError(f"Skipped scrape slot {sl} actually has a raw WAL sample present!")
+        best_match = {
+            "preRawMaxMs": pre_raw_max,
+            "postRawMaxMs": newest_raw["timeMs"],
+            "preRuleMaxMs": max(s["timeMs"] for s in u_pre),
+            "postRuleMaxMs": newest_rule["timeMs"],
+            "skippedSlotsVerified": valid_slots,
+            "window": window,
+            "statistic": statistic,
+            "matchedLabels": dict(lk),
+        }
+        break
+    if best_match is None:
+        raise PromStaleSampleError(last_reason or f"WAL recovery failed for {req_labels}")
+    return best_match
 
 
 def load_catalog_canonical_names(catalog_yaml_path: Path) -> dict[str, str]:
@@ -1839,6 +1894,27 @@ def check_write_stop_evidence(record: dict) -> dict:
     return {"verified": True}
 
 
+def _resolve_json_locator(doc: dict, key_path: str):
+    cur = doc
+    for part in key_path.split("."):
+        if not part:
+            continue
+        if isinstance(cur, dict) and part in cur:
+            cur = cur[part]
+        else:
+            raise PromotionGateError(f"Evidence locator path {key_path!r} not found at segment {part!r}")
+    return cur
+
+
+def _assert_resolved_evidence_passed(node, locator: str) -> None:
+    if node is True:
+        return
+    if isinstance(node, dict):
+        if node.get("pass") is True or node.get("passed") is True or node.get("status") == "PASS":
+            return
+    raise PromotionGateError(f"Resolved evidence at {locator!r} did not pass: {node!r}")
+
+
 def evaluate_case_promotion(
     case_spec: dict,
     evidence_bundle: dict,
@@ -1847,14 +1923,11 @@ def evaluate_case_promotion(
     case_statuses: dict[str, str] | None = None,
     authoritative_ids: frozenset[str] | set[str] | None = None,
     require_structured_records: bool = False,
+    evidence_resolver=None,
 ) -> str:
-    """A1 + Review #16 fix: Strictly data-driven promotion gate.
-    Refuses PASS on:
-    - Non-authoritative or substituted case IDs (exact set == AUTHORITATIVE_50_CASE_IDS, rejects PLT-TC-999!).
-    - Missing or EMPTY requiredEvidenceKeys / requiredSubassertions on real ledger rows!
-    - Wrong candidate releaseId, stale output, primary evidence conflict, non-zero batch exit,
-      missing evidence keys, cross-batch/missing-locator/missing-sha256 records, incomplete subassertions,
-      or unclosed joint (INT-TC-*) dependencies."""
+    """A1 + Review #17 fix: Strictly data-driven promotion gate that ACTUALLY RESOLVES evidence files,
+    recomputes SHA-256 against real bytes (rejecting missing files & all-zero/forged hashes!),
+    traverses the JSON locator path, verifies the referenced assertion passed, and checks batchId & exitCode == 0."""
     auth_set = frozenset(authoritative_ids) if authoritative_ids is not None else AUTHORITATIVE_50_CASE_IDS
     if all_case_ids is not None:
         if len(all_case_ids) != 50 or len(set(all_case_ids)) != 50:
@@ -1907,14 +1980,45 @@ def evaluate_case_promotion(
             rec = ev_records.get(rk)
             if not isinstance(rec, dict):
                 raise PromotionGateError(f"Case {cid} missing structured evidenceRecord for key {rk!r}")
-            if not rec.get("locator") or not re.fullmatch(r"[0-9a-f]{64}", str(rec.get("sha256") or "")):
-                raise PromotionGateError(f"Case {cid} evidenceRecord {rk!r} missing valid locator or 64-hex sha256: {rec!r}")
+            loc = str(rec.get("locator") or "")
+            claimed_sha = str(rec.get("sha256") or "")
+            if "#" not in loc or not re.fullmatch(r"[0-9a-f]{64}", claimed_sha) or claimed_sha == "0" * 64:
+                raise PromotionGateError(
+                    f"Case {cid} evidenceRecord {rk!r} invalid locator (<file>#<key>) or forged/all-zero sha256: {rec!r}"
+                )
             if rec.get("exitCode") != 0:
                 raise PromotionGateError(f"Case {cid} evidenceRecord {rk!r} has non-zero exitCode: {rec.get('exitCode')!r}")
             if expected_batch and rec.get("batchId") != expected_batch:
                 raise PromotionGateError(
                     f"Case {cid} cross-batch evidence splicing rejected on {rk!r}: {rec.get('batchId')!r} != {expected_batch!r}"
                 )
+            file_part, key_part = loc.split("#", 1)
+            if not file_part.strip() or not key_part.strip():
+                raise PromotionGateError(f"Case {cid} evidenceRecord {rk!r} has empty file or key in locator {loc!r}")
+            if evidence_resolver is not None:
+                raw_bytes = evidence_resolver(file_part)
+                if raw_bytes is None:
+                    raise PromotionGateError(f"Case {cid} evidence file not found via resolver: {file_part!r}")
+            else:
+                fpath = Path(file_part)
+                if not fpath.is_file():
+                    raise PromotionGateError(f"Case {cid} evidence file does not exist on disk: {file_part!r}")
+                raw_bytes = fpath.read_bytes()
+            actual_sha = hashlib.sha256(raw_bytes).hexdigest()
+            if actual_sha != claimed_sha:
+                raise PromotionGateError(
+                    f"Case {cid} evidence SHA-256 mismatch on {file_part!r}: actual={actual_sha} != claimed={claimed_sha}"
+                )
+            try:
+                parsed_doc = json.loads(raw_bytes.decode("utf-8"))
+            except Exception as ex:
+                raise PromotionGateError(f"Case {cid} evidence file {file_part!r} is not valid JSON: {ex}") from ex
+            if parsed_doc.get("releaseId") and parsed_doc.get("releaseId") != expected_release_id:
+                raise PromotionGateError(f"Case {cid} evidence file releaseId mismatch: {parsed_doc.get('releaseId')!r}")
+            if "exitCode" in parsed_doc and parsed_doc.get("exitCode") != 0:
+                raise PromotionGateError(f"Case {cid} evidence file has non-zero exitCode: {parsed_doc.get('exitCode')!r}")
+            resolved_node = _resolve_json_locator(parsed_doc, key_part)
+            _assert_resolved_evidence_passed(resolved_node, loc)
 
     if cid.startswith("INT-TC-"):
         deps = case_spec.get("jointDependencies") or []
@@ -1932,10 +2036,11 @@ def apply_verified_promotions(
     candidate_promotions: dict[str, dict] | None = None,
     expected_release_id: str = "m14-20261224-r2",
     require_structured_records: bool = True,
+    evidence_resolver=None,
 ) -> dict:
     """Real ledger generation entry point: validates denominator against AUTHORITATIVE_50_CASE_IDS,
-    evaluates any candidate promotion strictly via evaluate_case_promotion (never pre-filling PASS,
-    never writing new 04 rulings), and returns structured verification results."""
+    evaluates any candidate promotion strictly via evaluate_case_promotion (resolving real files/hashes/locators!),
+    and returns structured verification results."""
     rows = ledger.get("rows") or []
     all_ids = [r.get("id") for r in rows]
     if len(all_ids) != 50 or len(set(all_ids)) != 50 or frozenset(all_ids) != AUTHORITATIVE_50_CASE_IDS:
@@ -1956,6 +2061,7 @@ def apply_verified_promotions(
             all_case_ids=all_ids,
             case_statuses=status_map,
             require_structured_records=require_structured_records,
+            evidence_resolver=evidence_resolver,
         )
         evaluated[cid] = verdict
         status_map[cid] = verdict

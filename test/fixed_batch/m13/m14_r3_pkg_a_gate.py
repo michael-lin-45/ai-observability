@@ -8,6 +8,7 @@ STRICTLY OFFLINE:
 """
 import ast
 import copy
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -21,15 +22,18 @@ import run_m14_g2_006_and_clock as g2mod
 
 REPO = Path("D:/GitHub/ai-observability")
 R2A_ROOT = Path("D:/m14obs/m14-r2a-20261224")
-R3_ROOT = Path("D:/m14obs/m14-r3-05-20261224-a1")
-# Use exclusive new runId directory A-b1 so prior A/ and A-d15/ remain untouched!
-OUT_DIR = R3_ROOT / "A-b1"
+R3_ROOT = Path("D:/m14obs/m14-r3-05-20261224-a2")
+# Exclusive new Review #17 run root so A/, A-d15/, and A-b1/ all remain untouched!
+OUT_DIR = R3_ROOT
+PRIOR_R3_A1_ROOT = Path("D:/m14obs/m14-r3-05-20261224-a1")
 CATALOG_YAML = REPO / "observability/backend/src/main/resources/observability/metric-catalog-v1.yaml"
 REV14_JSON = Path("D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/14附件-M1.4-R2修订版A独立复核数据.json")
 REV15_MD = Path("D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/15-M1.4-R3工作包D独立复核与复用裁定.md")
 REV15_JSON = Path("D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/15附件-M1.4-R3工作包D复核与复用索引.json")
 REV16_MD = Path("D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/16-M1.4-R3工作包A独立复核与B包准入裁定.md")
 REV16_JSON = Path("D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/16附件-M1.4-R3工作包A独立复核数据.json")
+REV17_MD = Path("D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/17-M1.4-R3工作包A第一批复核与B-G2准入裁定.md")
+REV17_JSON = Path("D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/17附件-M1.4-R3第一批复核与G2反例.json")
 D_ROOT = Path("D:/m14obs/m14-r3-02-20261224-161224-7e14d9/D")
 DF_MD = Path("D:/CodexScratch/agent-insight-poc/df/docs/tests/observability/agent-insight-poc-1222/phase3/逐次对账.md")
 R1_TOK_DOM = Path("D:/m14obs/m14-20261224-r1/runs/g2-006-clock-token-4/tok_gen1_sealed.dom.json")
@@ -191,10 +195,11 @@ def replay_56_views_offline(rev14: dict) -> dict:
 
 
 def audit_driver_ast_wiring() -> dict:
-    """A6: Pure static AST verification proving all 6 real drivers parse cleanly and invoke upgraded chk.* checkers."""
+    """A6: Pure static AST verification proving all 6 real drivers parse cleanly and invoke upgraded chk.* checkers,
+    plus verifying run_m14_g2_006_and_clock.main() routes through unified run_g2_workflow() calling all 5 G2 evaluators."""
     driver_requirements = {
         "run_m14_g1_fixed_pages.py": ["load_catalog_canonical_names", "compute_real_metric_cache_key", "check_redis_cache_key_binding", "check_redis_pollution_plan", "check_ui_dom", "check_df_turns"],
-        "run_m14_g2_006_and_clock.py": ["check_prometheus_business", "check_prometheus_recovery", "parse_prometheus_wal_dir", "check_prometheus_wal_recovery", "check_control_metric_healthy", "check_ui_dom", "check_token_generation"],
+        "run_m14_g2_006_and_clock.py": ["check_prometheus_first_scrape", "check_prometheus_phase_timeline", "parse_prometheus_wal_dir", "check_prometheus_wal_recovery", "check_ui_dom", "check_df_cohort_integrity", "check_cold_read_revocation"],
         "run_m14_g3_admission.py": ["check_logical_key_mapping", "check_cold_read_revocation"],
         "run_m14_g4_tx_recovery.py": ["check_concurrent_duplicate_outcomes", "check_conflict_single_variable", "check_session_conflict_outcomes", "check_precommit_zero_receipts", "check_response_boundaries"],
         "run_m14_g5_status_ui.py": ["check_b4_attribution", "check_stream_truncation_causality", "check_cold_read_revocation"],
@@ -213,12 +218,33 @@ def audit_driver_ast_wiring() -> dict:
         missing = sorted(set(req_calls) - called)
         if missing:
             raise AssertionError(f"Driver {fname} missing required chk.* call sites: {missing} (found {sorted(called)})")
-        results[fname] = {
+        entry = {
             "sha256": rt.sha256_file(fpath),
             "syntaxOk": True,
             "requiredCalls": req_calls,
             "verifiedCalls": sorted(called),
         }
+        if fname == "run_m14_g2_006_and_clock.py":
+            # Verify main() calls run_g2_workflow and run_g2_workflow calls all 5 G2 evaluators (incl. skipped_scrape_slots_ms)
+            fn_map = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+            main_calls = {n.func.id for n in ast.walk(fn_map["main"]) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
+            wf_calls = {}
+            for n in ast.walk(fn_map["run_g2_workflow"]):
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Name):
+                    wf_calls.setdefault(n.func.id, []).append(sorted(kw.arg for kw in n.keywords if kw.arg))
+            assert "run_g2_workflow" in main_calls, f"main() must call run_g2_workflow, got {main_calls}"
+            req_wf = {
+                "validate_g2_run_paths", "evaluate_g2_first_scrape_from_range",
+                "evaluate_g2_phase_timeline", "evaluate_g2_wal_recovery",
+                "evaluate_g2_tc012_double_rev_barrier", "evaluate_g2_app004_utc_midnight",
+            }
+            missing_wf = sorted(req_wf - set(wf_calls.keys()))
+            assert not missing_wf, f"run_g2_workflow missing calls: {missing_wf}"
+            assert any("skipped_scrape_slots_ms" in kws for kws in wf_calls["evaluate_g2_wal_recovery"]), (
+                f"evaluate_g2_wal_recovery in run_g2_workflow must pass skipped_scrape_slots_ms: {wf_calls['evaluate_g2_wal_recovery']}"
+            )
+            entry["unifiedWorkflowVerified"] = {"mainCalls": sorted(main_calls), "workflowEvaluatorCalls": {k: wf_calls[k] for k in sorted(req_wf)}}
+        results[fname] = entry
     return results
 
 
@@ -444,28 +470,32 @@ def main() -> int:
 
     # Real WAL Negative #2: P006 WAL has new rule (#12 @ 1798091554982) but ONLY old raw (#4 max 1798091516086 <= 1798091554370.7783) -> REJECTED!
     restart_boundary_ms = 1798091554370.7783
+    valid_r2a_slots = [1798091531086, 1798091546086]
     tests.append(expect_reject(
         "neg_a4_real_wal_p006_rule_new_raw_old",
         chk.PromStaleSampleError, "No post-restart raw sample in WAL",
-        lambda: chk.check_prometheus_wal_recovery(wal_parsed, "RUN-011", "m1-a", 9.0, restart_boundary_ms),
+        lambda: chk.check_prometheus_wal_recovery(wal_parsed, "RUN-011", "m1-a", 9.0, restart_boundary_ms, skipped_scrape_slots_ms=valid_r2a_slots),
     ))
 
     # Additional A4 negatives: instant query time, wrong window, pre-submitted phase increments, missing-point fill-with-1
     lbl_rel16 = {"metric_id": "REL-016", "system_key": "m1-a", "window": "5m", "statistic": "value"}
+    lbl_rel16_raw = {**lbl_rel16, "__name__": "workbuddy_committed_window"}
+    lbl_rel16_rule = {**lbl_rel16, "__name__": "workbuddy:metric:window_value"}
+    trusted_zero_ok = {"rawValue": 0.0, "isMissingPoint": False}
     tests.append(expect_reject(
         "neg_a4_instant_query_time_spoofing",
         chk.PromStaleSampleError, "Instant query evaluation time",
         lambda: chk.check_prometheus_first_scrape(
-            [{"timeMs": 1000, "value": 20.0, "labels": lbl_rel16, "timestampSource": "instant_query_time"}, {"timeMs": 16000, "value": 20.0, "labels": lbl_rel16}],
-            [{"timeMs": 17000, "value": 20.0, "labels": lbl_rel16}], 20.0, lbl_rel16,
+            [{"timeMs": 1000, "value": 20.0, "labels": lbl_rel16_raw, "timestampSource": "instant_query_time"}, {"timeMs": 16000, "value": 20.0, "labels": lbl_rel16_raw}],
+            [{"timeMs": 17000, "value": 20.0, "labels": lbl_rel16_rule}], 20.0, lbl_rel16,
         ),
     ))
     tests.append(expect_reject(
         "neg_a4_wrong_window_bounds",
         chk.PromStaleSampleError, "outside expected window",
         lambda: chk.check_prometheus_first_scrape(
-            [{"timeMs": 1000, "value": 20.0, "labels": lbl_rel16}, {"timeMs": 16000, "value": 20.0, "labels": lbl_rel16}],
-            [{"timeMs": 17000, "value": 20.0, "labels": lbl_rel16}], 20.0, lbl_rel16, window_bounds_ms=(50000, 90000),
+            [{"timeMs": 1000, "value": 20.0, "labels": lbl_rel16_raw}, {"timeMs": 16000, "value": 20.0, "labels": lbl_rel16_raw}],
+            [{"timeMs": 17000, "value": 20.0, "labels": lbl_rel16_rule}], 20.0, lbl_rel16, window_bounds_ms=(50000, 90000),
         ),
     ))
     tests.append(expect_reject(
@@ -473,7 +503,7 @@ def main() -> int:
         chk.PromStaleSampleError, "injected before Prometheus started",
         lambda: chk.check_prometheus_phase_timeline(
             [{"injectedAtMs": 900, "increment": 2, "observedFirstRawValue": 2}, {"injectedAtMs": 910, "increment": 3}, {"injectedAtMs": 920, "increment": 4}],
-            [2, 3, 4], prom_start_ms=1000, scrape_boundary_ms=1500,
+            [2, 3, 4], prom_start_ms=1000, scrape_boundary_ms=1500, trusted_zero_baseline=trusted_zero_ok,
         ),
     ))
     tests.append(expect_reject(
@@ -481,7 +511,7 @@ def main() -> int:
         chk.PromStaleSampleError, "illegally filled missing point with 1",
         lambda: chk.check_prometheus_phase_timeline(
             [{"injectedAtMs": 1500, "increment": 2, "observedFirstRawValue": 2, "missingPointFilledWithOne": True}, {"injectedAtMs": 8500, "increment": 3}, {"injectedAtMs": 15500, "increment": 4}],
-            [2, 3, 4], prom_start_ms=1000, scrape_boundary_ms=1500,
+            [2, 3, 4], prom_start_ms=1000, scrape_boundary_ms=1500, trusted_zero_baseline=trusted_zero_ok,
         ),
     ))
 
@@ -489,8 +519,8 @@ def main() -> int:
     tests.append(expect_pass(
         "pos_a4_first_scrape_20_20_and_rule_20",
         lambda: chk.check_prometheus_first_scrape(
-            [{"timeMs": 10000, "value": 20.0, "labels": lbl_rel16}, {"timeMs": 25000, "value": 20.0, "labels": lbl_rel16}],
-            [{"timeMs": 26000, "value": 20.0, "labels": lbl_rel16}],
+            [{"timeMs": 10000, "value": 20.0, "labels": lbl_rel16_raw}, {"timeMs": 25000, "value": 20.0, "labels": lbl_rel16_raw}],
+            [{"timeMs": 26000, "value": 20.0, "labels": lbl_rel16_rule}],
             20.0, lbl_rel16, window_bounds_ms=(5000, 30000),
         ),
     ))
@@ -498,14 +528,14 @@ def main() -> int:
         "pos_a4_phase_timeline_2_3_4_with_trusted_zero",
         lambda: chk.check_prometheus_phase_timeline(
             [{"injectedAtMs": 2000, "increment": 2, "observedFirstRawValue": 2.0}, {"injectedAtMs": 9000, "increment": 3}, {"injectedAtMs": 16000, "increment": 4}],
-            [2, 3, 4], prom_start_ms=1000, scrape_boundary_ms=2000, trusted_zero_baseline={"rawValue": 0.0, "isMissingPoint": False},
+            [2, 3, 4], prom_start_ms=1000, scrape_boundary_ms=2000, trusted_zero_baseline=trusted_zero_ok,
         ),
     ))
     wal_good = copy.deepcopy(wal_parsed)
     wal_good["samples"].append({"segment": "00000001", "ref": 4, "timeMs": 1798091554500, "value": 9.0})
     tests.append(expect_pass(
         "pos_a4_wal_dual_raw_and_rule_recovery",
-        lambda: chk.check_prometheus_wal_recovery(wal_good, "RUN-011", "m1-a", 9.0, restart_boundary_ms),
+        lambda: chk.check_prometheus_wal_recovery(wal_good, "RUN-011", "m1-a", 9.0, restart_boundary_ms, skipped_scrape_slots_ms=valid_r2a_slots),
     ))
 
     # ========================================================================
@@ -855,34 +885,67 @@ def main() -> int:
             all_case_ids=fake_ids_999,
         ),
     ))
+    # Real in-memory artifact bytes + real SHA-256 resolver for A1 positive control (upgraded from format-only "a"*64 per Review #17 §3.1)
+    a1_good_artifact_bytes = json.dumps({
+        "releaseId": "m14-20261224-r2",
+        "exitCode": 0,
+        "pass": True,
+        "sections": {
+            "PLT-TC-001": {
+                "pass": True,
+                "pre_scrape_20_10trace_ui_cold": {"pass": True, "acceptedBeforeScrape": 20, "dbDistinctTraces": 10},
+                "first_scrape_raw_20_20": {"pass": True, "rawCount": 2, "value": 20.0},
+                "first_scrape_rule_20": {"pass": True, "ruleCount": 1, "value": 20.0},
+            }
+        },
+    }, sort_keys=True).encode("utf-8")
+    a1_good_sha = hashlib.sha256(a1_good_artifact_bytes).hexdigest()
+    a1_mem_resolver = lambda p: a1_good_artifact_bytes if p == "mem://g2_summary.json" else None
+
     tests.append(expect_reject(
         "neg_r16_a1_cross_batch_splicing_rejected",
         chk.PromotionGateError, "cross-batch evidence splicing rejected",
-        lambda: c50r3.build_r3_ledger(candidate_promotions={
-            "PLT-TC-001": {
-                "releaseId": "m14-20261224-r2", "batchId": "b-g2-1", "batchExit": 0,
-                "evidenceKeys": list(real_row_001["requiredEvidenceKeys"]),
-                "passedSubassertions": list(real_row_001["requiredSubassertions"]),
-                "evidenceRecords": {
-                    rk: {"batchId": "other-batch" if i == 0 else "b-g2-1", "exitCode": 0, "locator": f"g2.json#{rk}", "sha256": "a" * 64}
-                    for i, rk in enumerate(real_row_001["requiredEvidenceKeys"])
-                },
-            }
-        }),
+        lambda: c50r3.build_r3_ledger(
+            candidate_promotions={
+                "PLT-TC-001": {
+                    "releaseId": "m14-20261224-r2", "batchId": "b-g2-1", "batchExit": 0,
+                    "evidenceKeys": list(real_row_001["requiredEvidenceKeys"]),
+                    "passedSubassertions": list(real_row_001["requiredSubassertions"]),
+                    "evidenceRecords": {
+                        rk: {
+                            "batchId": "other-batch" if i == 0 else "b-g2-1",
+                            "exitCode": 0,
+                            "locator": f"mem://g2_summary.json#sections.PLT-TC-001.{rk.split(':', 1)[1]}",
+                            "sha256": a1_good_sha,
+                        }
+                        for i, rk in enumerate(real_row_001["requiredEvidenceKeys"])
+                    },
+                }
+            },
+            evidence_resolver=a1_mem_resolver,
+        ),
     ))
     tests.append(expect_pass(
         "pos_r16_a1_real_ledger_apply_verified_promotions",
-        lambda: c50r3.build_r3_ledger(candidate_promotions={
-            "PLT-TC-001": {
-                "releaseId": "m14-20261224-r2", "batchId": "b-g2-1", "batchExit": 0,
-                "evidenceKeys": list(real_row_001["requiredEvidenceKeys"]),
-                "passedSubassertions": list(real_row_001["requiredSubassertions"]),
-                "evidenceRecords": {
-                    rk: {"batchId": "b-g2-1", "exitCode": 0, "locator": f"g2.json#{rk}", "sha256": "a" * 64}
-                    for rk in real_row_001["requiredEvidenceKeys"]
-                },
-            }
-        })["promotionGateVerification"],
+        lambda: c50r3.build_r3_ledger(
+            candidate_promotions={
+                "PLT-TC-001": {
+                    "releaseId": "m14-20261224-r2", "batchId": "b-g2-1", "batchExit": 0,
+                    "evidenceKeys": list(real_row_001["requiredEvidenceKeys"]),
+                    "passedSubassertions": list(real_row_001["requiredSubassertions"]),
+                    "evidenceRecords": {
+                        rk: {
+                            "batchId": "b-g2-1",
+                            "exitCode": 0,
+                            "locator": f"mem://g2_summary.json#sections.PLT-TC-001.{rk.split(':', 1)[1]}",
+                            "sha256": a1_good_sha,
+                        }
+                        for rk in real_row_001["requiredEvidenceKeys"]
+                    },
+                }
+            },
+            evidence_resolver=a1_mem_resolver,
+        )["promotionGateVerification"],
     ))
 
     # 8.2 A3: Request-level requestedMetricIds validation (rejects ['RUN-011'] & ['QLT-003'] even with 6-item response!)
@@ -929,8 +992,8 @@ def main() -> int:
         "neg_r16_a4_rule_precedes_first_raw_via_real_g2_driver",
         chk.PromStaleSampleError, "precedes first raw sample",
         lambda: g2mod.evaluate_g2_first_scrape_from_range(
-            {"status": "success", "data": {"resultType": "matrix", "result": [{"metric": lbl_rel16, "values": [[20.0, "20"], [35.0, "20"]]}]}},
-            {"status": "success", "data": {"resultType": "matrix", "result": [{"metric": lbl_rel16, "values": [[10.0, "20"]]}]}},
+            {"status": "success", "data": {"resultType": "matrix", "result": [{"metric": lbl_rel16_raw, "values": [[20.0, "20"], [35.0, "20"]]}]}},
+            {"status": "success", "data": {"resultType": "matrix", "result": [{"metric": lbl_rel16_rule, "values": [[10.0, "20"]]}]}},
             20.0, lbl_rel16,
         ),
     ))
@@ -938,8 +1001,8 @@ def main() -> int:
         "neg_r16_a4_instant_vector_rejected_by_real_g2_driver",
         chk.PromStaleSampleError, "instant 'vector' rejected",
         lambda: g2mod.evaluate_g2_first_scrape_from_range(
-            {"status": "success", "data": {"resultType": "vector", "result": [{"metric": lbl_rel16, "value": [20.0, "20"]}]}},
-            {"status": "success", "data": {"resultType": "matrix", "result": [{"metric": lbl_rel16, "values": [[21.0, "20"]]}]}},
+            {"status": "success", "data": {"resultType": "vector", "result": [{"metric": lbl_rel16_raw, "value": [20.0, "20"]}]}},
+            {"status": "success", "data": {"resultType": "matrix", "result": [{"metric": lbl_rel16_rule, "values": [[21.0, "20"]]}]}},
             20.0, lbl_rel16,
         ),
     ))
@@ -949,65 +1012,86 @@ def main() -> int:
             "2": {"__name__": "workbuddy:metric:window_value", "metric_id": "RUN-011", "system_key": "m1-a", "window": "2m", "statistic": "value"},
         },
         "samples": [
-            {"ref": 1, "timeMs": 1, "value": 9.0}, {"ref": 2, "timeMs": 2, "value": 9.0},
-            {"ref": 1, "timeMs": 4, "value": 9.0}, {"ref": 2, "timeMs": 5, "value": 9.0},
+            {"ref": 1, "timeMs": 1000, "value": 9.0}, {"ref": 2, "timeMs": 2000, "value": 9.0},
+            {"ref": 1, "timeMs": 46000, "value": 9.0}, {"ref": 2, "timeMs": 47000, "value": 9.0},
         ],
     }
     tests.append(expect_reject(
         "neg_r16_a4_raw_1m_rule_2m_rejected_by_real_g2_driver",
         chk.PromStaleSampleError, "matching exact labels",
-        lambda: g2mod.evaluate_g2_wal_recovery(wal_mix_1m_2m, "RUN-011", "m1-a", 9.0, restart_boundary_ms=3.0, window="5m", statistic="value"),
+        lambda: g2mod.evaluate_g2_wal_recovery(wal_mix_1m_2m, "RUN-011", "m1-a", 9.0, restart_boundary_ms=40000.0, window="5m", statistic="value", skipped_scrape_slots_ms=[16000, 31000]),
     ))
     tests.append(expect_reject(
         "neg_r16_a4_real_r2a_wal_rejected_by_real_g2_driver",
         chk.PromStaleSampleError, "No post-restart raw sample in WAL",
-        lambda: g2mod.evaluate_g2_wal_recovery(R2A_WAL_DIR, "RUN-011", "m1-a", 9.0, restart_boundary_ms=restart_boundary_ms, window="5m", statistic="value"),
+        lambda: g2mod.evaluate_g2_wal_recovery(R2A_WAL_DIR, "RUN-011", "m1-a", 9.0, restart_boundary_ms=restart_boundary_ms, window="5m", statistic="value", skipped_scrape_slots_ms=valid_r2a_slots),
     ))
     tests.append(expect_reject(
         "neg_r16_a4_same_time_1001ms_rejected_by_real_g2_driver",
         chk.PromStaleSampleError, "not strictly increasing",
         lambda: g2mod.evaluate_g2_phase_timeline(
             [{"injectedAtMs": 1001, "increment": 2, "observedFirstRawValue": 2.0}, {"injectedAtMs": 1001, "increment": 3}, {"injectedAtMs": 1001, "increment": 4}],
-            [2, 3, 4], prom_start_ms=1000, scrape_boundary_ms=1001, trusted_zero_baseline={"rawValue": 0.0, "isMissingPoint": False},
+            [2, 3, 4], prom_start_ms=1000, scrape_boundary_ms=1001, trusted_zero_baseline=trusted_zero_ok,
         ),
     ))
     tests.append(expect_reject(
         "neg_r16_a4_real_g2_driver_app004_plus10s_rejected",
         chk.ValueMismatchError, "+10s in-window",
         lambda: g2mod.evaluate_g2_app004_utc_midnight(
-            [{"eventTimeUtc": "2026-12-26T00:00:10Z"}, {"eventTimeUtc": "2026-12-26T00:10:10Z"}, {"eventTimeUtc": "2026-12-26T00:05:10Z"}],
+            [
+                {"key": "k1", "sequence": 1, "eventTimeUtc": "2026-12-26T00:00:10Z"},
+                {"key": "k3", "sequence": 3, "eventTimeUtc": "2026-12-26T00:10:10Z"},
+                {"key": "k2", "sequence": 2, "eventTimeUtc": "2026-12-26T00:05:10Z"},
+            ],
             pre_backfill_sealed=False, post_backfill_windows=[1.0, 1.0, 1.0], df_parsed_source=df_parsed,
         ),
     ))
     tests.append(expect_reject(
         "neg_r16_a4_real_g2_driver_tc012_mixed_rev_rejected",
-        chk.SourceMismatchError, "rejects mixed revisions",
-        lambda: g2mod.evaluate_g2_tc012_double_rev_barrier({"mixedRevisionRejected": False, "revisionsObserved": [47, 48], "watermarkMonotonic": True, "graceStartIso": "2026-12-26T00:05:00Z", "visibleWithinSec": 5.0}),
+        chk.SourceMismatchError, "did not reject mixed revision cleanly",
+        lambda: g2mod.evaluate_g2_tc012_double_rev_barrier({
+            "barrierPasses": 2, "barrierEnteredCount": 2,
+            "revisionsObserved": [47, 48, 49],
+            "inFlightStatus": "FRESH", "inFlightSource": "fixed-batch/online-r48-g50", "inFlightValue": 7.0,
+            "watermarkBeforeMs": 1798243500000, "watermarkAfterMs": 1798243500000,
+            "graceStartMs": 1798243500000, "commitAtMs": 1798243501000, "settledObservedAtMs": 1798243505000,
+            "settledValue": 8.0,
+        }),
     ))
+    valid_tc012_obs = {
+        "barrierPasses": 2, "barrierEnteredCount": 2,
+        "revisionsObserved": [47, 48, 49],
+        "inFlightStatus": "WAITING_EVALUATION", "inFlightSource": "fixed-batch/version-changed", "inFlightValue": None,
+        "watermarkBeforeMs": 1798243500000, "watermarkAfterMs": 1798243500000,
+        "graceStartMs": 1798243500000, "commitAtMs": 1798243501000, "settledObservedAtMs": 1798243509400,
+        "settledValue": 8.0,
+    }
+    valid_app004_events = [
+        {"key": "utc-k1", "sequence": 1, "eventTimeUtc": "2026-12-26T00:00:00Z"},
+        {"key": "utc-k3", "sequence": 3, "eventTimeUtc": "2026-12-26T00:05:00.001Z"},
+        {"key": "utc-k2", "sequence": 2, "eventTimeUtc": "2026-12-26T00:05:00Z"},
+    ]
     tests.append(expect_pass(
         "pos_r16_a4_real_g2_driver_all_five_entry_points",
         lambda: {
             "firstScrape": g2mod.evaluate_g2_first_scrape_from_range(
-                {"status": "success", "data": {"resultType": "matrix", "result": [{"metric": lbl_rel16, "values": [[10.0, "20"], [25.0, "20"]]}]}},
-                {"status": "success", "data": {"resultType": "matrix", "result": [{"metric": lbl_rel16, "values": [[26.0, "20"]]}]}},
+                {"status": "success", "data": {"resultType": "matrix", "result": [{"metric": lbl_rel16_raw, "values": [[10.0, "20"], [25.0, "20"]]}]}},
+                {"status": "success", "data": {"resultType": "matrix", "result": [{"metric": lbl_rel16_rule, "values": [[26.0, "20"]]}]}},
                 20.0, lbl_rel16, window_bounds_ms=(5000, 30000),
             ),
             "phases": g2mod.evaluate_g2_phase_timeline(
                 [{"injectedAtMs": 2000, "increment": 2, "observedFirstRawValue": 2.0}, {"injectedAtMs": 9000, "increment": 3}, {"injectedAtMs": 16000, "increment": 4}],
-                [2, 3, 4], prom_start_ms=1000, scrape_boundary_ms=2000, trusted_zero_baseline={"rawValue": 0.0, "isMissingPoint": False},
+                [2, 3, 4], prom_start_ms=1000, scrape_boundary_ms=2000, trusted_zero_baseline=trusted_zero_ok,
             ),
             "wal": g2mod.evaluate_g2_wal_recovery(
                 wal_good, "RUN-011", "m1-a", 9.0, restart_boundary_ms=restart_boundary_ms,
-                window="5m", statistic="value", skipped_scrape_slots_ms=[1798091531086, 1798091546086],
+                window="5m", statistic="value", skipped_scrape_slots_ms=valid_r2a_slots,
             ),
             "app004": g2mod.evaluate_g2_app004_utc_midnight(
-                [{"eventTimeUtc": "2026-12-26T00:00:00Z"}, {"eventTimeUtc": "2026-12-26T00:05:00.001Z"}, {"eventTimeUtc": "2026-12-26T00:05:00Z"}],
+                valid_app004_events,
                 pre_backfill_sealed=False, post_backfill_windows=[1.0, 1.0, 1.0],
             ),
-            "tc012": g2mod.evaluate_g2_tc012_double_rev_barrier({
-                "mixedRevisionRejected": True, "revisionsObserved": [47, 48, 49],
-                "watermarkMonotonic": True, "graceStartIso": "2026-12-26T00:05:00Z", "visibleWithinSec": 8.4,
-            }),
+            "tc012": g2mod.evaluate_g2_tc012_double_rev_barrier(valid_tc012_obs),
         },
     ))
 
@@ -1015,12 +1099,12 @@ def main() -> int:
     tests.append(expect_reject(
         "neg_r16_path_A_as_allowed_root_rejected",
         PermissionError, "protected historical path",
-        lambda: g2mod.validate_g2_run_paths(R3_ROOT / "A", R3_ROOT / "A/new-sub", allowed_root=R3_ROOT / "A", dry_run=True),
+        lambda: g2mod.validate_g2_run_paths(PRIOR_R3_A1_ROOT / "A", PRIOR_R3_A1_ROOT / "A/new-sub", allowed_root=PRIOR_R3_A1_ROOT / "A", dry_run=True),
     ))
     tests.append(expect_reject(
         "neg_r16_path_A_d15_as_allowed_root_rejected",
         PermissionError, "protected historical path",
-        lambda: g2mod.validate_g2_run_paths(R3_ROOT / "A-d15", R3_ROOT / "A-d15/new-sub", allowed_root=R3_ROOT / "A-d15", dry_run=True),
+        lambda: g2mod.validate_g2_run_paths(PRIOR_R3_A1_ROOT / "A-d15", PRIOR_R3_A1_ROOT / "A-d15/new-sub", allowed_root=PRIOR_R3_A1_ROOT / "A-d15", dry_run=True),
     ))
     tests.append(expect_reject(
         "neg_r16_path_traversal_and_existing_rejected",
@@ -1030,12 +1114,297 @@ def main() -> int:
     tests.append(expect_reject(
         "neg_r16_path_existing_overwrite_rejected",
         FileExistsError, "Refusing to overwrite existing run directory",
-        lambda: g2mod.validate_g2_run_paths(R3_ROOT, OUT_DIR, allowed_root=R3_ROOT, dry_run=True),
+        lambda: g2mod.validate_g2_run_paths(R3_ROOT, OUT_DIR / "pre_fix_r17_probes.json", allowed_root=R3_ROOT, dry_run=True),
     ))
     tests.append(expect_pass(
         "pos_r16_path_exclusive_new_b1_dry_run_no_write",
         lambda: {"validated": str(g2mod.validate_g2_run_paths(Path("D:/m14obs/m14-r3-05-20261224-b1"), Path("D:/m14obs/m14-r3-05-20261224-b1/g2-run1"), dry_run=True))},
     ))
+    assert len(tests) == 132
+
+    # ========================================================================
+    # SECTION 9: REVIEW #17 COUNTEREXAMPLES (15/15) + UNIFIED run_g2_workflow PROOFS
+    # ========================================================================
+    assert rt.sha256_file(REV17_MD) == "dbf30b57770e272f3ad512c4d4ca5d47cf073b9c68173310dd7567a31cb3b1d9"
+    assert rt.sha256_file(REV17_JSON) == "98b3a19558801a5af4df4d1288338bd87dde2e21ed84dd4806536a69f6a92cd3"
+    rev17 = json.loads(REV17_JSON.read_text(encoding="utf-8"))
+    r17_inputs = rev17["inputs"]
+    r17_expected = rev17["expected"]
+
+    # 9.1 Replay ALL 15 Review #17 inputs directly from 17附件.json against 17附件.expected!
+    r17_post_results = {}
+    for pname, pexp in r17_expected.items():
+        pinp = r17_inputs[pname]
+        if pname == "A1_missing_file":
+            fn = lambda inp=pinp: c50r3.build_r3_ledger(candidate_promotions=inp["candidate_promotions"])
+            exc_t, substr = chk.PromotionGateError, "forged/all-zero sha256"
+        elif pname == "001_same_raw_as_rule":
+            fn = lambda inp=pinp: g2mod.evaluate_g2_first_scrape_from_range(*inp)
+            exc_t, substr = chk.PromStaleSampleError, "1000ms < 10000ms"
+        elif pname == "012_one_change":
+            fn = lambda inp=pinp: g2mod.evaluate_g2_tc012_double_rev_barrier(*inp)
+            exc_t, substr = chk.SourceMismatchError, "barrierPasses==2"
+        elif pname == "004_cross_day_duplicate":
+            fn = lambda inp=pinp: g2mod.evaluate_g2_app004_utc_midnight(*inp)
+            exc_t, substr = chk.DuplicateKeyError, "3 distinct non-empty event keys"
+        elif pname == "006_zero_missing":
+            fn = lambda inp=pinp: g2mod.evaluate_g2_phase_timeline(*inp)
+            exc_t, substr = chk.PromStaleSampleError, "Missing required trusted_zero_baseline"
+        elif pname.startswith("006_slots_") or pname == "006_post_raw_A_rule_B":
+            fn = lambda inp=pinp: g2mod.evaluate_g2_wal_recovery(*inp)
+            if pname == "006_slots_None":
+                exc_t, substr = chk.PromStaleSampleError, "Missing required >=2 planned skipped_scrape_slots_ms"
+            elif pname == "006_slots_[16000, 16000]":
+                exc_t, substr = chk.PromStaleSampleError, "DISTINCT"
+            else:
+                exc_t, substr = chk.PromStaleSampleError, "cross-source raw/rule mixing rejected"
+        elif pname.startswith("path_"):
+            fn = lambda inp=pinp: g2mod.validate_g2_run_paths(Path(inp["root_dir"]), Path(inp["out_dir"]), dry_run=bool(inp["dry_run"]))
+            exc_t, substr = PermissionError, "Refusing to mutate"
+        else:
+            raise AssertionError(f"Unknown Review #17 probe: {pname}")
+
+        if pexp == "REJECT":
+            t_res = expect_reject(f"neg_r17_att17_{pname}", exc_t, substr, fn)
+            r17_post_results[pname] = ["REJECTED", t_res["actualError"], t_res["actualMessage"]]
+        else:
+            t_res = expect_pass(f"pos_r17_att17_{pname}", fn)
+            r17_post_results[pname] = ["ACCEPTED", str(t_res.get("detail"))]
+        tests.append(t_res)
+
+    # 9.2 Additional Review #17 controls (15s-spaced same-raw-as-rule __name__ check, nonexistent file with non-zero SHA, wrong SHA-256, failed assertion node)
+    tests.append(expect_reject(
+        "neg_r17_001_same_raw_as_rule_15s_spaced_name_check",
+        chk.PromStaleSampleError, "workbuddy:metric:window_value",
+        lambda: g2mod.evaluate_g2_first_scrape_from_range(
+            {"status": "success", "data": {"resultType": "matrix", "result": [{"metric": lbl_rel16_raw, "values": [[10.0, "20"], [25.0, "20"]]}]}},
+            {"status": "success", "data": {"resultType": "matrix", "result": [{"metric": lbl_rel16_raw, "values": [[10.0, "20"], [25.0, "20"]]}]}},
+            20.0, lbl_rel16,
+        ),
+    ))
+    tests.append(expect_reject(
+        "neg_r17_a1_nonexistent_file_nonzero_sha",
+        chk.PromotionGateError, "does not exist on disk",
+        lambda: c50r3.build_r3_ledger(
+            candidate_promotions={
+                "PLT-TC-001": {
+                    "releaseId": "m14-20261224-r2", "batchId": "b-g2-1", "batchExit": 0,
+                    "evidenceKeys": list(real_row_001["requiredEvidenceKeys"]),
+                    "passedSubassertions": list(real_row_001["requiredSubassertions"]),
+                    "evidenceRecords": {
+                        rk: {"batchId": "b-g2-1", "exitCode": 0, "locator": f"D:/m14obs/does-not-exist-17.json#sections.PLT-TC-001", "sha256": a1_good_sha}
+                        for rk in real_row_001["requiredEvidenceKeys"]
+                    },
+                }
+            },
+        ),
+    ))
+    tests.append(expect_reject(
+        "neg_r17_a1_wrong_sha256_on_existing_artifact",
+        chk.PromotionGateError, "SHA-256 mismatch",
+        lambda: c50r3.build_r3_ledger(
+            candidate_promotions={
+                "PLT-TC-001": {
+                    "releaseId": "m14-20261224-r2", "batchId": "b-g2-1", "batchExit": 0,
+                    "evidenceKeys": list(real_row_001["requiredEvidenceKeys"]),
+                    "passedSubassertions": list(real_row_001["requiredSubassertions"]),
+                    "evidenceRecords": {
+                        rk: {"batchId": "b-g2-1", "exitCode": 0, "locator": f"mem://g2_summary.json#sections.PLT-TC-001.{rk.split(':', 1)[1]}", "sha256": "b" * 64}
+                        for rk in real_row_001["requiredEvidenceKeys"]
+                    },
+                }
+            },
+            evidence_resolver=a1_mem_resolver,
+        ),
+    ))
+    a1_fail_artifact_bytes = json.dumps({
+        "releaseId": "m14-20261224-r2", "exitCode": 0, "pass": False,
+        "sections": {"PLT-TC-001": {"pre_scrape_20_10trace_ui_cold": {"pass": False}, "first_scrape_raw_20_20": {"pass": True}, "first_scrape_rule_20": {"pass": True}}},
+    }, sort_keys=True).encode("utf-8")
+    a1_fail_sha = hashlib.sha256(a1_fail_artifact_bytes).hexdigest()
+    tests.append(expect_reject(
+        "neg_r17_a1_failed_assertion_node_rejected",
+        chk.PromotionGateError, "did not pass",
+        lambda: c50r3.build_r3_ledger(
+            candidate_promotions={
+                "PLT-TC-001": {
+                    "releaseId": "m14-20261224-r2", "batchId": "b-g2-1", "batchExit": 0,
+                    "evidenceKeys": list(real_row_001["requiredEvidenceKeys"]),
+                    "passedSubassertions": list(real_row_001["requiredSubassertions"]),
+                    "evidenceRecords": {
+                        rk: {"batchId": "b-g2-1", "exitCode": 0, "locator": f"mem://fail.json#sections.PLT-TC-001.{rk.split(':', 1)[1]}", "sha256": a1_fail_sha}
+                        for rk in real_row_001["requiredEvidenceKeys"]
+                    },
+                }
+            },
+            evidence_resolver=lambda p: a1_fail_artifact_bytes if p == "mem://fail.json" else None,
+        ),
+    ))
+
+    # 9.3 Unified `run_g2_workflow(MockG2IO, cfg)` End-to-End Orchestration Proofs (EXACT path used by main()!)
+    class MockG2IO:
+        mode = "offline-mock"
+
+        def __init__(self, tc001_override=None, tc006_override=None, tc012_override=None, app004_override=None):
+            self.setup_called = False
+            self.cleanup_called = False
+            self.tc001_called = False
+            self.tc006_called = False
+            self.tc012_called = False
+            self.app004_called = False
+            self.tc001_override = tc001_override or {}
+            self.tc006_override = tc006_override or {}
+            self.tc012_override = tc012_override or {}
+            self.app004_override = app004_override or {}
+
+        def setup(self, out_dir, cfg):
+            self.setup_called = True
+
+        def verify_catalog(self):
+            return {"activeVersion": "2026-12-12.1", "liveSourceSha256": "e" * 64, "liveContentSha256": "f" * 64}
+
+        def run_tc001_exclusive_first_scrape(self):
+            self.tc001_called = True
+            base = {
+                "acceptedBeforeScrape": 20, "dbDistinctTraces": 10,
+                "coldReadSingle": 20.0, "coldReadBatch": 20.0,
+                "rawRangeJson": {"status": "success", "data": {"resultType": "matrix", "result": [{"metric": lbl_rel16_raw, "values": [[10.0, "20"], [25.0, "20"]]}]}},
+                "ruleRangeJson": {"status": "success", "data": {"resultType": "matrix", "result": [{"metric": lbl_rel16_rule, "values": [[26.0, "20"]]}]}},
+                "expectedLabels": lbl_rel16,
+                "windowBoundsMs": (5000, 30000),
+            }
+            base.update(self.tc001_override)
+            return base
+
+        def run_tc006_phases_and_wal(self):
+            self.tc006_called = True
+            base = {
+                "promStartMs": 1000, "scrapeBoundaryMs": 2000,
+                "trustedZeroBaseline": trusted_zero_ok,
+                "phases": [
+                    {"injectedAtMs": 2000, "increment": 2.0, "observedFirstRawValue": 2.0},
+                    {"injectedAtMs": 9000, "increment": 3.0},
+                    {"injectedAtMs": 16000, "increment": 4.0},
+                ],
+                "cutTrendFactValue": 9.0,
+                "restartBoundaryMs": restart_boundary_ms,
+                "skippedScrapeSlotsMs": valid_r2a_slots,
+                "walDirOrParsed": wal_good,
+            }
+            base.update(self.tc006_override)
+            return base
+
+        def run_tc012_double_rev_barrier(self):
+            self.tc012_called = True
+            base = dict(valid_tc012_obs)
+            base.update(self.tc012_override)
+            return base
+
+        def run_app004_utc_midnight(self):
+            self.app004_called = True
+            base = {
+                "submittedEvents": copy.deepcopy(valid_app004_events),
+                "preBackfillSealed": False,
+                "postBackfillWindows": [1.0, 1.0, 1.0],
+            }
+            base.update(self.app004_override)
+            return base
+
+        def cleanup_and_finalize(self, report):
+            self.cleanup_called = True
+            return {"mockCleanupDone": True}
+
+    def _mk_cfg():
+        return g2mod.G2RunConfig(
+            release_id="m14-20261224-r2",
+            root_dir=Path("D:/m14obs/m14-r3-05-20261224-b1"),
+            out_dir=Path("D:/m14obs/m14-r3-05-20261224-b1/g2-offline-dryrun"),
+            dry_run=True,
+            include_reused=False,
+        )
+
+    def _test_g2_happy_workflow():
+        mio = MockG2IO()
+        res = g2mod.run_g2_workflow(mio, _mk_cfg())
+        assert res["exitCode"] == 0 and res["pass"] is True
+        assert mio.setup_called and mio.cleanup_called
+        assert mio.tc001_called and mio.tc006_called and mio.tc012_called and mio.app004_called
+        expected_trace = [
+            "validate_g2_run_paths", "setup_environment", "verify_catalog",
+            "tc001_seed_exclusive_window", "tc001_evaluate_first_scrape",
+            "tc006_run_phases_and_wal", "tc006_evaluate_phase_timeline", "tc006_evaluate_wal_recovery",
+            "tc012_run_in_query_double_rev_barrier", "tc012_evaluate_double_rev_barrier",
+            "app004_run_utc_midnight", "app004_evaluate_utc_midnight",
+            "cleanup_and_finalize",
+        ]
+        assert res["callTrace"] == expected_trace, f"Unexpected callTrace: {res['callTrace']}"
+        assert set(res["reusedExempt"].keys()) == {"PLT-TC-011", "PLT-TC-006_LocalPause_BUS015"}
+        assert all(res["sections"][k]["pass"] is True for k in ("PLT-TC-001", "PLT-TC-006", "PLT-TC-012", "APP-TC-004"))
+        return {"callTrace": res["callTrace"], "reusedExempt": res["reusedExempt"]}
+
+    def _test_g2_tc001_fail_blocks_tc006():
+        mio = MockG2IO(tc001_override={"ruleRangeJson": r17_inputs["001_same_raw_as_rule"][1]})
+        res = g2mod.run_g2_workflow(mio, _mk_cfg())
+        assert res["exitCode"] == 1 and res["pass"] is False
+        assert mio.tc001_called is True
+        assert mio.tc006_called is False and mio.tc012_called is False and mio.app004_called is False
+        assert "PLT-TC-001" not in res["sections"] and "PLT-TC-006" not in res["sections"]
+        assert mio.cleanup_called is True
+        assert res["error"]["type"] == "PromStaleSampleError"
+        return {"callTrace": res["callTrace"], "error": res["error"]}
+
+    def _test_g2_tc006_wal_fail_stops_downstream():
+        bad_wal_inp = r17_inputs["006_post_raw_A_rule_B"]
+        mio = MockG2IO(tc006_override={
+            "walDirOrParsed": bad_wal_inp[0], "restartBoundaryMs": bad_wal_inp[4], "skippedScrapeSlotsMs": bad_wal_inp[8],
+        })
+        res = g2mod.run_g2_workflow(mio, _mk_cfg())
+        assert res["exitCode"] == 1 and res["pass"] is False
+        assert mio.tc001_called is True and mio.tc006_called is True
+        assert mio.tc012_called is False and mio.app004_called is False
+        assert "PLT-TC-006" not in res["sections"]
+        assert mio.cleanup_called is True
+        return {"callTrace": res["callTrace"], "error": res["error"]}
+
+    def _test_g2_tc012_one_change_stops_downstream():
+        mio = MockG2IO(tc012_override={"revisionsObserved": [47, 48]})
+        res = g2mod.run_g2_workflow(mio, _mk_cfg())
+        assert res["exitCode"] == 1 and res["pass"] is False
+        assert mio.tc012_called is True and mio.app004_called is False
+        assert "PLT-TC-012" not in res["sections"]
+        assert mio.cleanup_called is True
+        return {"callTrace": res["callTrace"], "error": res["error"]}
+
+    def _test_g2_app004_cross_day_no_pass():
+        mio = MockG2IO(app004_override={"submittedEvents": r17_inputs["004_cross_day_duplicate"][0]})
+        res = g2mod.run_g2_workflow(mio, _mk_cfg())
+        assert res["exitCode"] == 1 and res["pass"] is False
+        assert mio.app004_called is True
+        assert "APP-TC-004" not in res["sections"]
+        assert mio.cleanup_called is True
+        return {"callTrace": res["callTrace"], "error": res["error"]}
+
+    def _test_g2_bad_path_stops_before_setup():
+        mio = MockG2IO()
+        bad_cfg = g2mod.G2RunConfig(
+            release_id="m14-20261224-r2",
+            root_dir=PRIOR_R3_A1_ROOT / "A-b1",
+            out_dir=PRIOR_R3_A1_ROOT / "A-b1/never-write",
+            dry_run=True,
+        )
+        try:
+            g2mod.run_g2_workflow(mio, bad_cfg)
+        except PermissionError:
+            assert mio.setup_called is False and mio.tc001_called is False
+            raise
+        raise AssertionError("Expected PermissionError for sealed A-b1 path")
+
+    tests.append(expect_pass("pos_r17_g2_workflow_full_order_and_reused_skipped", _test_g2_happy_workflow))
+    tests.append(expect_pass("pos_r17_g2_workflow_tc001_fail_blocks_tc006", _test_g2_tc001_fail_blocks_tc006))
+    tests.append(expect_pass("pos_r17_g2_workflow_tc006_wal_fail_no_pass", _test_g2_tc006_wal_fail_stops_downstream))
+    tests.append(expect_pass("pos_r17_g2_workflow_tc012_one_change_no_pass", _test_g2_tc012_one_change_stops_downstream))
+    tests.append(expect_pass("pos_r17_g2_workflow_app004_cross_day_no_pass", _test_g2_app004_cross_day_no_pass))
+    tests.append(expect_reject("neg_r17_g2_workflow_bad_path_stops_before_setup", PermissionError, "Refusing to mutate", _test_g2_bad_path_stops_before_setup))
 
     # Replay all 56 views offline & audit all 6 drivers' AST wiring
     replay_56 = replay_56_views_offline(rev14)
@@ -1043,15 +1412,30 @@ def main() -> int:
 
     report = {
         "ts": rt.now_iso(),
-        "step": "M1.4-R3-PackageA-Batch1-Offline-Gate",
+        "step": "M1.4-R3-PackageA-Batch1-Rev17-Offline-Gate",
         "releaseId": "m14-20261224-r2",
         "runRoot": str(OUT_DIR).replace("\\", "/"),
-        "priorRunRootsPreserved": [str(R3_ROOT / "A").replace("\\", "/"), str(R3_ROOT / "A-d15").replace("\\", "/")],
+        "priorRunRootsPreserved": [
+            str(PRIOR_R3_A1_ROOT / "A").replace("\\", "/"),
+            str(PRIOR_R3_A1_ROOT / "A-d15").replace("\\", "/"),
+            str(PRIOR_R3_A1_ROOT / "A-b1").replace("\\", "/"),
+        ],
+        "review17Provenance": {
+            "review17MdSha256": rt.sha256_file(REV17_MD),
+            "review17JsonSha256": rt.sha256_file(REV17_JSON),
+            "preFixR17ProbesPath": str(OUT_DIR / "pre_fix_r17_probes.json").replace("\\", "/"),
+            "preFixR17ProbesSha256": rt.sha256_file(OUT_DIR / "pre_fix_r17_probes.json") if (OUT_DIR / "pre_fix_r17_probes.json").is_file() else None,
+            "postFix15Probes": r17_post_results,
+            "postFixAllMatchExpected": all(
+                (r17_post_results[k][0] == "REJECTED") == (v == "REJECT")
+                for k, v in r17_expected.items()
+            ),
+        },
         "review16Provenance": {
             "review16MdSha256": rt.sha256_file(REV16_MD),
             "review16JsonSha256": rt.sha256_file(REV16_JSON),
-            "preFixFalsePassProofPath": str(OUT_DIR / "pre_fix_false_pass_probes.json").replace("\\", "/"),
-            "preFixFalsePassProofSha256": rt.sha256_file(OUT_DIR / "pre_fix_false_pass_probes.json") if (OUT_DIR / "pre_fix_false_pass_probes.json").is_file() else None,
+            "preFixFalsePassProofPath": str(PRIOR_R3_A1_ROOT / "A-b1/pre_fix_false_pass_probes.json").replace("\\", "/"),
+            "preFixFalsePassProofSha256": rt.sha256_file(PRIOR_R3_A1_ROOT / "A-b1/pre_fix_false_pass_probes.json"),
         },
         "review15Provenance": {
             "review15MdSha256": rt.sha256_file(REV15_MD),

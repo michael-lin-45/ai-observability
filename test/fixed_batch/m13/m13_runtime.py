@@ -10,6 +10,7 @@ import hashlib
 import http.cookiejar
 import json
 import os
+import re
 import secrets
 import socket
 import subprocess as sp
@@ -51,7 +52,13 @@ FORBIDDEN_MUTATION_ROOTS = (
     Path("D:/m14obs/m14-r3-02-20261224-161224-7e14d9"),
     Path("D:/m14obs/m14-r3-05-20261224-a1/A"),
     Path("D:/m14obs/m14-r3-05-20261224-a1/A-d15"),
+    Path("D:/m14obs/m14-r3-05-20261224-a1/A-b1"),
+    Path("D:/GitHub/ai-observability"),
+    Path("D:/GitHub/service-app-demo"),
+    Path("D:/CodexScratch/agent-insight-poc"),
 )
+ALLOWED_NEW_RUN_BASE = Path("D:/m14obs")
+NEW_RUN_ROOT_NAME_RE = re.compile(r"^m14-r3-05-\d{8}-[a-z0-9][a-z0-9_-]*$")
 
 
 def sha256_file(path: Path) -> str:
@@ -175,14 +182,45 @@ def assert_mutable_path(target: Path, allowed_root: Path | None = None) -> None:
             raise PermissionError(f"Target path {resolved} is outside explicit allowed_root {allow_res}")
 
 
+def _is_sealed_directory(directory: Path) -> bool:
+    """Return True if an existing directory already contains sealed run outputs (.exit / report / summary)."""
+    if not directory.is_dir():
+        return False
+    for child in directory.iterdir():
+        if child.is_file() and (
+            child.suffix == ".exit"
+            or child.name.endswith("_report.json")
+            or child.name.endswith("_summary.json")
+            or child.name == "D-manifest.json"
+        ):
+            return True
+    return False
+
+
 def prepare_exclusive_run_dir(out_dir: Path, allowed_root: Path, dry_run: bool = False) -> Path:
-    """Validate exclusive new run directory against forbidden roots, allowed_root containment, and non-existence
-    BEFORE creating any directory (dry_run=True performs zero filesystem writes)."""
+    """Review #17 §2: Positive-allowlist exclusive new-run directory guard (validated BEFORE any mkdir).
+    1. Positive allowlist: allowed_root MUST be a direct child of D:/m14obs matching ^m14-r3-05-YYYYMMDD-<batch>$
+       (automatically rejects repos, tmp/test/releases/m14-20261224-r2, old r1/r2a roots, D roots, and nested sealed roots).
+    2. Rejects any forbidden root, any already-sealed ancestor directory, traversal outside allowed_root,
+       equality with allowed_root, and any existing out_dir (no overwrite).
+    3. Only creates out_dir when dry_run=False AFTER all checks pass."""
     assert_mutable_path(out_dir, allowed_root=allowed_root)
-    resolved_out = out_dir.resolve()
     resolved_allow = allowed_root.resolve()
+    resolved_out = out_dir.resolve()
+    base_res = ALLOWED_NEW_RUN_BASE.resolve()
+    if resolved_allow.parent != base_res or not NEW_RUN_ROOT_NAME_RE.fullmatch(resolved_allow.name):
+        raise PermissionError(
+            f"allowed_root {resolved_allow} violates positive exclusive run-root policy "
+            f"(must be direct child of {base_res} matching {NEW_RUN_ROOT_NAME_RE.pattern})"
+        )
     if resolved_out == resolved_allow:
         raise PermissionError(f"out_dir {resolved_out} must be an exclusive subdirectory strictly inside {resolved_allow}")
+    # Check no ancestor between allowed_root and out_dir is already a sealed run directory
+    cur = resolved_out.parent
+    while cur != resolved_allow and cur != cur.parent:
+        if _is_sealed_directory(cur):
+            raise PermissionError(f"Refusing to write inside already-sealed run directory: {cur}")
+        cur = cur.parent
     if resolved_out.exists():
         raise FileExistsError(f"Refusing to overwrite existing run directory: {resolved_out}")
     if not dry_run:

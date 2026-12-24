@@ -527,7 +527,7 @@ def package_of(case_id: str) -> str:
     raise ValueError(f"Case {case_id!r} has no package assignment")
 
 
-def build_r3_ledger(candidate_promotions: dict[str, dict] | None = None) -> dict:
+def build_r3_ledger(candidate_promotions: dict[str, dict] | None = None, evidence_resolver=None) -> dict:
     # Verify immutable input hashes first
     assert _sha256(REV14_JSON) == REV14_EXPECTED_SHA, "14-attachment SHA-256 mismatch!"
     assert _sha256(REV15_MD) == REV15_MD_EXPECTED_SHA, "15-review MD SHA-256 mismatch!"
@@ -659,7 +659,9 @@ def build_r3_ledger(candidate_promotions: dict[str, dict] | None = None) -> dict
         "rows": rows,
     }
     # REAL A1 generation entry point consumes chk.apply_verified_promotions directly on the 50 real rows!
-    promo_check = chk.apply_verified_promotions(ledger_obj, candidate_promotions=candidate_promotions)
+    promo_check = chk.apply_verified_promotions(
+        ledger_obj, candidate_promotions=candidate_promotions, evidence_resolver=evidence_resolver
+    )
     ledger_obj["promotionGateVerification"] = {
         "checkedRows": promo_check["checkedRows"],
         "evaluatedPromotions": promo_check["evaluatedPromotions"],
