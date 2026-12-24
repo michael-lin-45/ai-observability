@@ -1,15 +1,16 @@
-"""Single shared strict checker module for M1.3/M1.4 (used by BOTH live drivers and offline self-tests).
+"""Single shared strict checker module for M1.3/M1.4/M1.4-R2 (used by BOTH live drivers and offline self-tests).
 
-M1.4 upgrades (per 04 review 11 §2 & prompt 13 §二.2):
-1. Typed CheckerError hierarchy (all subclasses of ValueError) so negative self-tests assert exact
-   failure categories and reasons rather than catching arbitrary exceptions.
-2. Post-reload stale-response detection survives deepcopy + JSON round-trip by requiring strictly
-   advancing integer millisecond timestamps (post_net['ts'] > pre_net['ts']) while allowing real
-   new requests that return identical metric values.
-3. Navigation/window/system/locale/tz/source/6-metric-ID consistency checks on UI DOM & network.
-4. Explicit fault-marker verification (M13PAUSED / M13BACK) so uninjected runs cannot pose as faults.
-5. Prometheus recovery check requires strictly newer post-restart sample timestamp (rejects stale TSDB).
-6. Strict B5 rollback & independent read-only cold-read revocation verification.
+M1.4-R2 upgrades (per 04 review 12 §2-4 & handover §2-3):
+1. Strict request-context binding in check_ui_dom: if expectedSystemKey / expectedWindow / expectedRoute
+   is specified, missing fields in the captured network record now RAISE MissingRequestContextError
+   (never silently skipped!), and mismatched system/window/navigation/version raise exact typed errors.
+2. Exact Redis fingerprint key helper mirroring CachedMetricQueryService.fingerprint + ObservabilityRedisKeys
+   (rejects hand-assembled fake keys like 'metrics:query:sys:id:5m').
+3. Strict response_boundaries.exercise() verifier (rejects empty files, unexecuted fixtures, stale batches,
+   empty sender/receiver, wrong keys, 429 < 75000ms, retry budget violations).
+4. Strict verifiers for independent non-metric_fact control metrics, dual raw+rule Prometheus recovery
+   timestamps, real /api/v1/admin/metric-rejections ACL, target-field byte budgets (not side-field proxy),
+   non-empty W8 4-state rollback, and key-sorted fact content digest (not row-count-only).
 """
 import hashlib
 import json
@@ -52,6 +53,14 @@ class ReloadStaleError(CheckerError):
     """Post-reload network response is missing, reused, or has non-advancing timestamp."""
 
 
+class MissingRequestContextError(CheckerError):
+    """Required request context field (systemKey, window, pageUrl, etc.) is missing from network capture."""
+
+
+class RequestContextMismatchError(CheckerError):
+    """Captured request systemKey, window, or navigation route does not match expected view."""
+
+
 class DuplicateKeyError(CheckerError):
     """Duplicate metric ID, turn ID, or UI view tuple."""
 
@@ -65,15 +74,80 @@ class FaultMarkerMissingError(CheckerError):
 
 
 class PromStaleSampleError(CheckerError):
-    """Prometheus check lacks real business series or reuses pre-restart stale timestamp."""
+    """Prometheus check lacks real business series, raw+rule timestamps, or reuses stale TSDB sample."""
 
 
 class RollbackEvidenceError(CheckerError):
-    """B5 rollback summary lacks real control, UI evidence, or DB set match."""
+    """B5/W8 rollback summary lacks real control, non-empty 4-state evidence, digest match, or UI file."""
 
 
 class RevocationError(CheckerError):
     """Revocation or independent read-only cold-read check is non-zero or missing."""
+
+
+class ProtocolFixtureError(CheckerError):
+    """response_boundaries.exercise() result is missing, empty, uncalled, stale, or violates protocol rules."""
+
+
+class ControlMetricError(CheckerError):
+    """Independent control metric failed or drifted during fault injection (e.g. BUS-001 batch-query failure)."""
+
+
+class CacheKeyMismatchError(CheckerError):
+    """Redis pollution key does not match real CachedMetricQueryService fingerprint key."""
+
+
+class RejectionEndpointError(CheckerError):
+    """Rejection ledger ACL check used wrong route (e.g. 404) or lacked authorized positive control."""
+
+
+class TargetFieldBudgetError(CheckerError):
+    """Byte/character budget check relied on a side field instead of the actual target field or leaked sentinel."""
+
+
+def compute_real_metric_cache_key(
+    catalog_version: str,
+    metric_id: str,
+    canonical_name: str,
+    from_epoch_ms: int,
+    to_epoch_ms: int,
+    window: str,
+    system_key: str | None,
+    granted_system_keys: list[str] | None,
+    tags: dict[str, str] | None = None,
+    namespace: str = "workbuddy:obs:v1:demo",
+) -> str:
+    """Exact Python mirror of ObservabilityRedisKeys.prefix('metrics') + 'query:' + CachedMetricQueryService.fingerprint."""
+    def enc_field(val: str) -> str:
+        return f"{len(val)}:{val};"
+
+    parts = [
+        enc_field(catalog_version),
+        enc_field(metric_id),
+        enc_field(canonical_name),
+        enc_field(str(from_epoch_ms)),
+        enc_field(str(to_epoch_ms)),
+        enc_field(window),
+        enc_field("*" if system_key is None else system_key),
+        enc_field("!unresolved!" if granted_system_keys is None else ",".join(granted_system_keys)),
+    ]
+    for k, v in sorted((tags or {}).items()):
+        parts.append(enc_field(str(k)))
+        parts.append(enc_field(str(v)))
+    digest = hashlib.sha256("".join(parts).encode("utf-8")).hexdigest()
+    ns = namespace.strip().rstrip(":")
+    return f"{ns}:metrics:query:{digest}"
+
+
+def check_redis_cache_key_binding(actual_key: str, expected_real_key: str) -> None:
+    """Reject hand-assembled fake Redis keys (e.g. 'metrics:query:c-tc005:REL-016:5m')."""
+    if not actual_key or actual_key != expected_real_key:
+        raise CacheKeyMismatchError(
+            f"Redis cache key mismatch: actual={actual_key!r} != real fingerprint key {expected_real_key!r}"
+        )
+    suffix = actual_key.rsplit(":", 1)[-1]
+    if not re.fullmatch(r"[0-9a-f]{64}", suffix):
+        raise CacheKeyMismatchError(f"Redis cache key does not end with 64-hex SHA-256 fingerprint: {actual_key!r}")
 
 
 def parse_df_phase3_md(md_path: Path) -> dict:
@@ -224,22 +298,53 @@ def _validate_network_batch(net_obj: dict, tup: tuple, exp: dict) -> dict:
     src_prefix = exp.get("expectedSourcePrefix")
     expected_sys = exp.get("expectedSystemKey")
     expected_window = exp.get("expectedWindow")
+    expected_route = exp.get("expectedRoute")
 
-    if expected_sys is not None and "systemKey" in net_obj and net_obj["systemKey"] != expected_sys:
-        raise CheckerError(f"Network systemKey mismatch on {tup}: got {net_obj['systemKey']!r}, expected {expected_sys!r}")
-    if expected_window is not None and "window" in net_obj:
+    # R2 strict request context binding: NEVER skip missing fields when expected!
+    if expected_sys is not None:
+        actual_sys = net_obj.get("systemKey")
+        applied = net_obj.get("appliedSystems")
+        if actual_sys is None and not applied:
+            raise MissingRequestContextError(f"Missing systemKey/appliedSystems in network capture for {tup}")
+        if actual_sys is not None and actual_sys != expected_sys:
+            raise RequestContextMismatchError(
+                f"Network systemKey mismatch on {tup}: got {actual_sys!r}, expected {expected_sys!r}"
+            )
+        if actual_sys is None and applied != [expected_sys]:
+            raise RequestContextMismatchError(
+                f"Network appliedSystems mismatch on {tup}: got {applied!r}, expected {[expected_sys]!r}"
+            )
+
+    if expected_window is not None:
+        actual_win = net_obj.get("window")
+        if not isinstance(actual_win, dict):
+            raise MissingRequestContextError(f"Missing request window in network capture for {tup}")
         for wk in ("from", "to", "step"):
-            if wk in expected_window and net_obj["window"].get(wk) != expected_window[wk]:
-                raise CheckerError(
-                    f"Network window.{wk} mismatch on {tup}: got {net_obj['window'].get(wk)!r}, expected {expected_window[wk]!r}"
-                )
+            if wk in expected_window:
+                if wk not in actual_win or actual_win.get(wk) is None:
+                    raise MissingRequestContextError(f"Missing window.{wk} in network capture for {tup}")
+                if actual_win.get(wk) != expected_window[wk]:
+                    raise RequestContextMismatchError(
+                        f"Network window.{wk} mismatch on {tup}: got {actual_win.get(wk)!r}, expected {expected_window[wk]!r}"
+                    )
 
+    if expected_route is not None:
+        page_url = net_obj.get("pageUrl")
+        if not page_url:
+            raise MissingRequestContextError(f"Missing pageUrl in network capture for {tup}")
+        if expected_route not in str(page_url):
+            raise RequestContextMismatchError(
+                f"Navigation pageUrl mismatch on {tup}: {page_url!r} does not match expected route {expected_route!r}"
+            )
+
+    observed_sources = set()
     for mid in METRIC_ORDER:
         it = net_by_id[mid]
         ev = expected_map.get(mid)
         nv = it.get("value")
         st = it.get("status")
         src = str(it.get("source") or "")
+        observed_sources.add(src)
 
         if expected_source is not None:
             allowed_sources = {expected_source} if isinstance(expected_source, str) else set(expected_source)
@@ -252,7 +357,6 @@ def _validate_network_batch(net_obj: dict, tup: tuple, exp: dict) -> dict:
                 f"Source prefix mismatch on {tup}/{mid}: {src!r} does not start with {src_prefix!r}"
             )
 
-        # Status vs value consistency (always enforced)
         if st in MISSING_STATUSES and nv is not None:
             raise StatusValueInconsistencyError(
                 f"Status/value inconsistency on {tup}/{mid}: status={st!r} must not carry numeric value {nv!r}"
@@ -276,6 +380,9 @@ def _validate_network_batch(net_obj: dict, tup: tuple, exp: dict) -> dict:
         else:
             if nv is None or abs(float(nv) - float(ev)) > 1e-6:
                 raise ValueMismatchError(f"Network value mismatch on {tup}/{mid}: expected {ev}, got {nv}")
+
+    if exp.get("requireConsistentBatchSource", True) and len(observed_sources) > 1:
+        raise SourceMismatchError(f"Mixed source versions within single batch on {tup}: {sorted(observed_sources)}")
 
     return net_by_id
 
@@ -301,14 +408,12 @@ def check_ui_dom(doc: dict, expectations: list[dict]) -> None:
             raise CheckerError(f"Missing expected UI view record: {tup}")
         rec = by_tuple[tup]
 
-        # 1. Pre-reload network validation
         nets = rec.get("network") or []
         if not nets:
             raise CheckerError(f"Empty network capture for {tup}")
         pre_net = nets[-1]
         net_by_id = _validate_network_batch(pre_net, tup, exp)
 
-        # 2. Reload & post-reload network validation (survives deepcopy + JSON round-trip)
         if exp.get("requireReload", True):
             if "refreshedMatch" not in rec or rec["refreshedMatch"] is not True:
                 raise ReloadStaleError(f"Missing or non-true refreshedMatch for {tup}: {rec.get('refreshedMatch')!r}")
@@ -329,9 +434,16 @@ def check_ui_dom(doc: dict, expectations: list[dict]) -> None:
                     raise ReloadStaleError(
                         f"Post-reload response timestamp did not advance for {tup}: post_ts={post_ts} <= pre_ts={pre_ts}"
                     )
-                _validate_network_batch(post_net, tup, exp)
+                post_by_id = _validate_network_batch(post_net, tup, exp)
+                # Ensure reload did not drift to another source/revision unless explicitly allowed
+                if exp.get("requireSameSourceAcrossReload", True):
+                    pre_srcs = {m: net_by_id[m].get("source") for m in METRIC_ORDER}
+                    post_srcs = {m: post_by_id[m].get("source") for m in METRIC_ORDER}
+                    if pre_srcs != post_srcs:
+                        raise SourceMismatchError(
+                            f"Source drifted across reload on {tup}: pre={pre_srcs} vs post={post_srcs}"
+                        )
 
-        # 3. DOM values validation (supports hidden-panel mode for UNAVAILABLE/WAITING_EVALUATION/NO_DATA)
         if exp.get("expectHiddenPanel", False):
             if rec.get("fixedBatchPanelCount") != 0:
                 raise StatusValueInconsistencyError(
@@ -368,6 +480,56 @@ def check_ui_dom(doc: dict, expectations: list[dict]) -> None:
                     raise ValueMismatchError(
                         f"DOM value mismatch on {tup}/{mid}: expected {ev}, got {dv} ({dom_vals[idx]!r})"
                     )
+
+
+def check_response_boundaries(rb_doc: dict | None, expected_batch_sha: str | None = None, min_429_ms: int = 75000) -> None:
+    """Strictly verify real response_boundaries.exercise() output; rejects uncalled/empty/stale/wrong-key fixtures."""
+    if not isinstance(rb_doc, dict) or not rb_doc:
+        raise ProtocolFixtureError(f"Empty or non-dict response_boundaries output: {rb_doc!r}")
+    if rb_doc.get("exit") == 0 and "sender" not in rb_doc:
+        raise ProtocolFixtureError("Placeholder exit=0 without real exercise() sender/receiver timeline")
+    sender = rb_doc.get("sender")
+    receiver = rb_doc.get("receiver")
+    if not isinstance(sender, list) or not isinstance(receiver, list) or not sender or not receiver:
+        raise ProtocolFixtureError("Missing or empty sender/receiver timeline in response_boundaries result")
+    if [list(v[:2]) for v in sender] != [list(r) for r in receiver]:
+        raise ProtocolFixtureError("Sender/receiver timeline mismatch in response_boundaries")
+    cases_seen = {v[0] for v in sender}
+    required_cases = {"recover", "permanent", "conflict", "business_error", "partial", "warning", "warning_proto", "partial_proto", "unkeyed", "exhausted"}
+    missing = sorted(required_cases - cases_seen)
+    if missing:
+        raise ProtocolFixtureError(f"Missing required protocol cases in response_boundaries: {missing}")
+    rec_events = [v for v in sender if v[0] == "recover"]
+    if len(rec_events) != 3 or rec_events[0][2] != 429 or rec_events[1][2] != 503 or rec_events[2][2] != 200:
+        raise ProtocolFixtureError(f"Invalid recover sequence (expected 429->503->200): {rec_events}")
+    if int(rec_events[1][1]) < min_429_ms:
+        raise ProtocolFixtureError(f"429 Retry-After backoff violated: {rec_events[1][1]}ms < {min_429_ms}ms")
+    exh_events = [v for v in sender if v[0] == "exhausted"]
+    if len(exh_events) != 7 or any(e[3] != "backoff" for e in exh_events):
+        raise ProtocolFixtureError(f"Exhausted retry budget mismatch (expected 1 initial + 6 retries = 7): {exh_events}")
+    if expected_batch_sha is not None and rb_doc.get("batchSha256") != expected_batch_sha:
+        raise ProtocolFixtureError(
+            f"Stale or wrong batchSha256 in response_boundaries: got {rb_doc.get('batchSha256')!r}, expected {expected_batch_sha!r}"
+        )
+
+
+def check_control_metric_healthy(before: dict, during: dict, after: dict, expected_value: float) -> None:
+    """Verify independent control metric stayed healthy & constant before/during/after fault (rejects BUS-001 failure)."""
+    for phase, obj in (("before", before), ("during", during), ("after", after)):
+        if not isinstance(obj, dict):
+            raise ControlMetricError(f"Control metric missing in phase {phase}: {obj!r}")
+        st = obj.get("status")
+        if st != "FRESH":
+            raise ControlMetricError(
+                f"Control metric degraded in phase {phase}: status={st!r}, source={obj.get('source')!r}"
+            )
+        val = (obj.get("rangeSummary") or {}).get("value")
+        if val is None and obj.get("points"):
+            val = obj["points"][-1].get("value")
+        if val is None or abs(float(val) - float(expected_value)) > 1e-6:
+            raise ControlMetricError(
+                f"Control metric drifted in phase {phase}: got {val!r}, expected {expected_value}"
+            )
 
 
 def check_fault_markers(log_text: str, required_markers: tuple[str, ...] = ("M13PAUSED", "M13BACK")) -> None:
@@ -427,18 +589,72 @@ def check_prometheus_business(prom: dict, expected_value: float | None = None) -
             raise ValueMismatchError(f"Prometheus business metric value mismatch: expected {expected_value}, got {actual!r}")
 
 
-def check_prometheus_recovery(before_prom: dict, after_prom: dict, expected_value: float) -> None:
-    """Reject stale TSDB samples posing as post-restart Prometheus recovery."""
+def check_prometheus_recovery(before_prom: dict, after_prom: dict, expected_value: float, restart_boundary_ts: float | None = None) -> None:
+    """Reject stale TSDB samples or synthesized counts posing as post-restart Prometheus recovery."""
     check_prometheus_business(before_prom, expected_value=expected_value)
     check_prometheus_business(after_prom, expected_value=expected_value)
-    t_before = before_prom.get("sampleTimestamp")
-    t_after = after_prom.get("sampleTimestamp")
-    if not isinstance(t_before, (int, float)) or not isinstance(t_after, (int, float)):
-        raise PromStaleSampleError(f"Missing sampleTimestamp for Prometheus recovery check: before={t_before!r}, after={t_after!r}")
-    if t_after <= t_before:
-        raise PromStaleSampleError(
-            f"Stale Prometheus TSDB sample reused across restart: after_ts={t_after} <= before_ts={t_before}"
+    for field_name in ("sampleTimestamp", "rawSampleTimestamp"):
+        if field_name == "rawSampleTimestamp" and field_name not in after_prom and field_name not in before_prom:
+            continue
+        t_before = before_prom.get(field_name)
+        t_after = after_prom.get(field_name)
+        if not isinstance(t_before, (int, float)) or not isinstance(t_after, (int, float)):
+            raise PromStaleSampleError(f"Missing {field_name} for Prometheus recovery check: before={t_before!r}, after={t_after!r}")
+        if t_after <= t_before:
+            raise PromStaleSampleError(
+                f"Stale Prometheus TSDB {field_name} reused across restart: after={t_after} <= before={t_before}"
+            )
+        if restart_boundary_ts is not None and t_after <= restart_boundary_ts:
+            raise PromStaleSampleError(
+                f"Prometheus {field_name} ({t_after}) is not strictly newer than restart boundary ({restart_boundary_ts})"
+            )
+
+
+def check_rejection_endpoint_acl(record: dict) -> None:
+    """Verify real /api/v1/admin/metric-rejections endpoint with authorized 200 control before revocation."""
+    path = str(record.get("endpoint") or "")
+    if path != "/api/v1/admin/metric-rejections":
+        raise RejectionEndpointError(f"Invalid rejection ledger endpoint {path!r} (expected '/api/v1/admin/metric-rejections')")
+    if record.get("authorizedControlHttp") != 200:
+        raise RejectionEndpointError(
+            f"Rejection ledger missing HTTP 200 authorized positive control: got {record.get('authorizedControlHttp')!r}"
         )
+    if record.get("revokedDomainHttp") != 403:
+        raise RejectionEndpointError(
+            f"Rejection ledger revoked-domain expected HTTP 403 (not 404): got {record.get('revokedDomainHttp')!r}"
+        )
+
+
+def check_target_field_budget(record: dict) -> None:
+    """Verify actual target field retention/truncation/rejection (rejects side-field-only check or sentinel leak)."""
+    if not record.get("targetFieldName") or "observedTargetValue" not in record:
+        raise TargetFieldBudgetError(f"Budget check missing targetFieldName/observedTargetValue (side-field check insufficient): {record!r}")
+    if record.get("restrictedSentinelLeaked") is True:
+        raise TargetFieldBudgetError(f"Restricted sentinel leaked in {record.get('targetFieldName')!r}")
+    if "\ufffd" in str(record.get("observedTargetValue") or ""):
+        raise TargetFieldBudgetError(f"Corrupt UTF-8 U+FFFD found in target field {record.get('targetFieldName')!r}")
+    if record.get("expectRetained") and not record.get("observedTargetValue"):
+        raise TargetFieldBudgetError(f"Expected target field {record.get('targetFieldName')!r} to be retained, but observed empty/dropped")
+
+
+def check_w8_nonempty_rollback(w8_rec: dict) -> None:
+    """Verify W8 rollback baseline has 4 non-empty states (UNSET/WAITING_USER/ERROR/OK) — rejects empty DB."""
+    if not isinstance(w8_rec, dict) or w8_rec.get("obsTraceCount", 0) < 4:
+        raise RollbackEvidenceError(f"W8 baseline must contain >=4 non-empty traces (got {w8_rec!r})")
+    states = w8_rec.get("stateMapping") or {}
+    for req_st in ("UNSET", "WAITING_USER", "ERROR", "OK"):
+        if req_st not in states or not states[req_st]:
+            raise RollbackEvidenceError(f"W8 baseline missing explicit state mapping for {req_st}: {states!r}")
+
+
+def check_fact_content_digest(before_digest: str | None, after_digest: str | None) -> None:
+    """Require key-sorted SHA-256 content digest equality (rejects row-count-only comparison)."""
+    if not before_digest or not after_digest:
+        raise RollbackEvidenceError("Missing key-sorted fact content digest (count-only comparison is rejected)")
+    if not (re.fullmatch(r"[0-9a-f]{64}", before_digest) and re.fullmatch(r"[0-9a-f]{64}", after_digest)):
+        raise RollbackEvidenceError(f"Invalid SHA-256 fact content digest: before={before_digest!r}, after={after_digest!r}")
+    if before_digest != after_digest:
+        raise RollbackEvidenceError(f"Fact content digest drifted across rollback/restore: {before_digest} != {after_digest}")
 
 
 def check_precommit_zero_receipts(receipt_summary: dict) -> None:

@@ -105,10 +105,23 @@ async function run() {
         page.on('response', async (r) => {
           if (r.url().endsWith('/metrics/query/batch')) {
             try {
-              const data = (await r.json()).data;
+              let reqBody = null;
+              try {
+                const postRaw = r.request().postData();
+                if (postRaw) reqBody = JSON.parse(postRaw);
+              } catch {}
+              const jsonBody = await r.json();
+              const data = jsonBody.data;
+              const meta = jsonBody.meta || {};
               activeBucket.push({
                 code: r.status(),
                 ts: Date.now(),
+                url: r.url(),
+                pageUrl: page.url(),
+                systemKey: reqBody ? (reqBody.systemKey || null) : null,
+                window: reqBody ? { from: reqBody.from, to: reqBody.to, step: reqBody.step } : null,
+                appliedSystems: meta.applied_systems || null,
+                catalogVersion: meta.catalog_version || null,
                 items: Object.entries(data)
                   .filter(([id]) => ['RUN-011', 'RUN-012', 'RUN-014', 'RUN-024', 'REL-016', 'REL-001'].includes(id))
                   .map(([id, x]) => ({

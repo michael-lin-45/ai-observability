@@ -144,6 +144,18 @@ class OnlineSnapshotAvailabilityTest {
     }
 
     @Test
+    void nonTargetTableMissingMustNotBeMaskedAsFactUnavailable() {
+        // Real H2 exception when non-target table m1_entry is missing, while SQL text still mentions metric_fact!
+        db.execute("alter table m1_entry rename to m1_entry_missing");
+        try {
+            assertThatThrownBy(() -> snapshot.read(List.of(query("RUN-011")), catalog))
+                    .isInstanceOf(BadSqlGrammarException.class);
+        } finally {
+            db.execute("alter table m1_entry_missing rename to m1_entry");
+        }
+    }
+
+    @Test
     void transientConnectionAndTimeoutErrorsDegradeToUnavailable() {
         for (RuntimeException ex : List.of(
                 new CannotGetJdbcConnectionException("pool exhausted"),
