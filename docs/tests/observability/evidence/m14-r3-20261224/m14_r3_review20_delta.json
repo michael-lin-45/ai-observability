@@ -1,0 +1,1019 @@
+{
+  "task": "04-05-A-G2-R1",
+  "candidate": "m14-20261224-r2",
+  "inputs": {
+    "originalA": {
+      "path": "D:/GitHub/ai-observability/docs/tests/observability/evidence/m14-r3-20261224/m14_r3_cases_50.json",
+      "sha256": "7692ee679d50283844983f93668f62545d2cb94a4fb6d2101fcda0a7c2ce1af8"
+    },
+    "review20": {
+      "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/20附件-M1.4-R3工作包B-001复算与50案状态.json",
+      "sha256": "8a4a9483cddad550012b00131234a3341bddc944a83cc2e1993ddd3856ca151a"
+    },
+    "review18": {
+      "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/18附件-M1.4-R3工作包A适配层复核数据.json",
+      "sha256": "b3e408b1bf44e60bc270679d5d2d33dccbfe6b46e2b41b1babb2702853264dbe"
+    },
+    "before": {
+      "path": "D:/m14obs/m14-r3-05-20261224-ag2r1/A/before/probe.json",
+      "sha256": "5ab8d5bd8b99009515884cc2eaa3343196fe622aac4ebb06904de365c8cbbfd9"
+    },
+    "evidence": {
+      "path": "D:/m14obs/m14-r3-05-20261224-ag2r1/A/final01/results.jsonl",
+      "sha256": "9dcb12ea0132541c65ab4f5899b26af2bed199d56ac633349b554ad867e810a9"
+    },
+    "candidate": {
+      "path": "D:/m14obs/m14-r3-05-20261224-ag2r1/A/checks/r2.json",
+      "sha256": "144475535cfa67f9f1e0dddd5c8f972bbec44e83a8a769a95cc5484320931788"
+    }
+  },
+  "mode": "offline LiveG2IO with synthetic external IO",
+  "scripts": {
+    "test_m14_g2_delta.py": "9de8d02f10de42586b6b885f076ae1e15e03b6e5ad8b5e74d417be30eab49154",
+    "test_m14_g2_adapter.py": "54ea0030bb67a73fad92f94c68c65ff8d30854a4b241dc74893b2ae186ea8308",
+    "run_m14_g2_006_and_clock.py": "3f8f06cd89169645160b911a8899f5e6553aaf446b309b8d3cd2286308dedaed",
+    "m14_g2_delta.py": "683904918cce2b87e391bc0f3798b54985ae6e6d7004d7db4d6f4c2878bb22b0",
+    "m14_g2_phase.py": "4a1dc7e5149446fe2fde270348db6a5ad8d9b53e9c1182c96af2b88096c306b7",
+    "m13_runtime.py": "655929ade31868e6596ef59a8afae57e1b559e9efd372e0a45cceb26a9f4eb80",
+    "m14_g2_contract.py": "2a95bee74bc780e16aebf186948e764b0fb32c1bba7bd48b906dc884278fa4c9",
+    "m13_checkers.py": "8934fc25eecb9683d535028403796c306510fa45e71cd657e8d2de2c8d53c824",
+    "run_m13_b2_online.py": "9c17a2033a7303678df4f1adcd9ee4ec92b7a9727e323bc3e01f64456eb4e76b"
+  },
+  "selectRejected": 3,
+  "inheritedCounts": {
+    "PASS": 9,
+    "BLOCKED": 40,
+    "WAITING_SOURCE": 1,
+    "FAIL": 0
+  },
+  "formalDelta05": 0,
+  "matrix": [
+    {
+      "id": "PLT-TC-001",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "PASS",
+      "historyRef": "originalA.rows[id=PLT-TC-001]"
+    },
+    {
+      "id": "PLT-TC-002",
+      "package": "EXEMPT",
+      "group": "P",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-002]"
+    },
+    {
+      "id": "PLT-TC-003",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-003]"
+    },
+    {
+      "id": "PLT-TC-004",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-004]"
+    },
+    {
+      "id": "PLT-TC-005",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-005]"
+    },
+    {
+      "id": "PLT-TC-006",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-006]",
+      "ag2r1": {
+        "owner": "05",
+        "wp": "PLT-WP-001",
+        "basis": "20 §2 / 18 §3 / R3 §4",
+        "runId": "final01",
+        "scope": "RUN-011 分组首抓 2、确认零、三相位正式 9、停抓两槽与新抓新规则",
+        "synthetic": true,
+        "live": "NOT_RUN",
+        "formalDelta": 0,
+        "suggestion": "请04单案复核后裁定是否放行实装",
+        "newRuling": null,
+        "firstDifference": "before/probe.json#PLT-TC-006 (exit 2)",
+        "actualKeys": "groups[].delta.timing, groups[].delta.writes, groups[].cold",
+        "observations": [
+          {
+            "line": 20,
+            "fault": "good",
+            "reason": "",
+            "exit": 0,
+            "revokeCalls": 5
+          },
+          {
+            "line": 21,
+            "fault": "missing-zero",
+            "reason": "missing/nonfinite WAL",
+            "exit": 1,
+            "revokeCalls": 2
+          },
+          {
+            "line": 22,
+            "fault": "first",
+            "reason": "first raw or rule",
+            "exit": 1,
+            "revokeCalls": 1
+          },
+          {
+            "line": 23,
+            "fault": "skew",
+            "reason": "nonconsecutive target",
+            "exit": 1,
+            "revokeCalls": 3
+          },
+          {
+            "line": 24,
+            "fault": "foreign",
+            "reason": "missing/nonfinite WAL",
+            "exit": 1,
+            "revokeCalls": 1
+          },
+          {
+            "line": 25,
+            "fault": "stale",
+            "reason": "TimeoutError",
+            "exit": 1,
+            "revokeCalls": 5
+          },
+          {
+            "line": 26,
+            "fault": "not-skipped",
+            "reason": "samples during outage",
+            "exit": 1,
+            "revokeCalls": 5
+          },
+          {
+            "line": 27,
+            "fault": "cut",
+            "reason": "formal result",
+            "exit": 1,
+            "revokeCalls": 5
+          },
+          {
+            "line": 28,
+            "fault": "wrong-rule",
+            "reason": "first recovery rule",
+            "exit": 1,
+            "revokeCalls": 5
+          },
+          {
+            "line": 29,
+            "fault": "revoke-count",
+            "reason": "nonzero revocation",
+            "exit": 1,
+            "revokeCalls": 1
+          },
+          {
+            "line": 30,
+            "fault": "cold-value",
+            "reason": "cold key/time/value",
+            "exit": 1,
+            "revokeCalls": 1
+          }
+        ],
+        "unblock": "04 放行后使用独占新根在原 r2 实装，复查实际读数、收据、冷库、清权与退出，再由04裁定"
+      }
+    },
+    {
+      "id": "PLT-TC-007",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-007]"
+    },
+    {
+      "id": "PLT-TC-008",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-008]"
+    },
+    {
+      "id": "PLT-TC-009",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-009]"
+    },
+    {
+      "id": "PLT-TC-010",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-010]"
+    },
+    {
+      "id": "PLT-TC-011",
+      "package": "EXEMPT",
+      "group": "G2",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-011]"
+    },
+    {
+      "id": "PLT-TC-012",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-012]",
+      "ag2r1": {
+        "owner": "05",
+        "wp": "PLT-WP-002",
+        "basis": "20 §2 / 18 §3 / R3 §4",
+        "runId": "final01",
+        "scope": "6 键缺序与 119/120 秒、封账、单查询两次变版拒混、可见时限及 8 键冷读",
+        "synthetic": true,
+        "live": "NOT_RUN",
+        "formalDelta": 0,
+        "suggestion": "请04单案复核后裁定是否放行实装",
+        "newRuling": null,
+        "firstDifference": "before/probe.json#PLT-TC-012 (exit 2)",
+        "actualKeys": "observations.states, observations.seals, observations.barriers, observations.reads, cold",
+        "observations": [
+          {
+            "line": 2,
+            "fault": "good",
+            "reason": "",
+            "exit": 0,
+            "revokeCalls": 1
+          },
+          {
+            "line": 3,
+            "fault": "watermark",
+            "reason": "invalid online state",
+            "exit": 1,
+            "revokeCalls": 1
+          },
+          {
+            "line": 4,
+            "fault": "clock",
+            "reason": "clock/watermark",
+            "exit": 1,
+            "revokeCalls": 1
+          },
+          {
+            "line": 5,
+            "fault": "premature",
+            "reason": "unexpected seal",
+            "exit": 1,
+            "revokeCalls": 1
+          },
+          {
+            "line": 6,
+            "fault": "no-second",
+            "reason": "TimeoutError",
+            "exit": 1,
+            "revokeCalls": 1
+          },
+          {
+            "line": 7,
+            "fault": "mixed",
+            "reason": "mixed revision",
+            "exit": 1,
+            "revokeCalls": 1
+          },
+          {
+            "line": 8,
+            "fault": "unbound",
+            "reason": "missing sequence",
+            "exit": 1,
+            "revokeCalls": 1
+          },
+          {
+            "line": 9,
+            "fault": "slow6",
+            "reason": "visibility SLA",
+            "exit": 1,
+            "revokeCalls": 1
+          },
+          {
+            "line": 10,
+            "fault": "slow8",
+            "reason": "visibility SLA",
+            "exit": 1,
+            "revokeCalls": 1
+          },
+          {
+            "line": 11,
+            "fault": "cold-key",
+            "reason": "cold key/time/value",
+            "exit": 1,
+            "revokeCalls": 1
+          }
+        ],
+        "unblock": "04 放行后使用独占新根在原 r2 实装，复查实际读数、收据、冷库、清权与退出，再由04裁定"
+      }
+    },
+    {
+      "id": "PLT-TC-016",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-016]"
+    },
+    {
+      "id": "PLT-TC-017",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-017]"
+    },
+    {
+      "id": "PLT-TC-018",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-018]"
+    },
+    {
+      "id": "PLT-TC-019",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-019]"
+    },
+    {
+      "id": "PLT-TC-020",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-020]"
+    },
+    {
+      "id": "PLT-TC-021",
+      "package": "C",
+      "group": "G4",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-021]"
+    },
+    {
+      "id": "PLT-TC-022",
+      "package": "C",
+      "group": "G4",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-022]"
+    },
+    {
+      "id": "PLT-TC-023",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-023]"
+    },
+    {
+      "id": "PLT-TC-024",
+      "package": "EXEMPT",
+      "group": "G4",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-024]"
+    },
+    {
+      "id": "PLT-TC-025",
+      "package": "EXEMPT",
+      "group": "G4",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-025]"
+    },
+    {
+      "id": "PLT-TC-026",
+      "package": "C",
+      "group": "G5",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-026]"
+    },
+    {
+      "id": "PLT-TC-027",
+      "package": "C",
+      "group": "G5",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-027]"
+    },
+    {
+      "id": "PLT-TC-028",
+      "package": "C",
+      "group": "G5",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-028]"
+    },
+    {
+      "id": "PLT-TC-031",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-031]"
+    },
+    {
+      "id": "PLT-TC-032",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-032]"
+    },
+    {
+      "id": "PLT-TC-033",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-033]"
+    },
+    {
+      "id": "PLT-TC-034",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-034]"
+    },
+    {
+      "id": "APP-TC-001",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=APP-TC-001]"
+    },
+    {
+      "id": "APP-TC-002",
+      "package": "D",
+      "group": "S",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=APP-TC-002]"
+    },
+    {
+      "id": "APP-TC-003",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=APP-TC-003]"
+    },
+    {
+      "id": "APP-TC-004",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=APP-TC-004]",
+      "ag2r1": {
+        "owner": "05",
+        "wp": "PLT-WP-002",
+        "basis": "20 §2 / 18 §3 / R3 §4",
+        "runId": "final01",
+        "scope": "UTC 边界按 1、3、2 受理，缺序拒封，补后左开右闭各一键。仅平台合同",
+        "synthetic": true,
+        "live": "NOT_RUN",
+        "formalDelta": 0,
+        "suggestion": "请04单案复核后裁定是否放行实装",
+        "newRuling": null,
+        "firstDifference": "before/probe.json#APP-TC-004 (exit 2)",
+        "actualKeys": "observations.writes, observations.missing, observations.seals, observations.reads, cold.db-g2.utcWindows",
+        "observations": [
+          {
+            "line": 12,
+            "fault": "good",
+            "reason": "",
+            "exit": 0,
+            "revokeCalls": 1
+          },
+          {
+            "line": 13,
+            "fault": "seq",
+            "reason": "receipt mismatch",
+            "exit": 1,
+            "revokeCalls": 1
+          },
+          {
+            "line": 14,
+            "fault": "rejected",
+            "reason": "acceptance mismatch",
+            "exit": 1,
+            "revokeCalls": 1
+          },
+          {
+            "line": 15,
+            "fault": "unavailable",
+            "reason": "missing sequence",
+            "exit": 1,
+            "revokeCalls": 1
+          },
+          {
+            "line": 16,
+            "fault": "premature",
+            "reason": "unexpected seal",
+            "exit": 1,
+            "revokeCalls": 1
+          },
+          {
+            "line": 17,
+            "fault": "sum",
+            "reason": "formal result",
+            "exit": 1,
+            "revokeCalls": 1
+          },
+          {
+            "line": 18,
+            "fault": "unbound",
+            "reason": "missing sequence",
+            "exit": 1,
+            "revokeCalls": 1
+          },
+          {
+            "line": 19,
+            "fault": "cold-time",
+            "reason": "cold key/time/value",
+            "exit": 1,
+            "revokeCalls": 1
+          }
+        ],
+        "unblock": "04 放行后使用独占新根在原 r2 实装，复查实际读数、收据、冷库、清权与退出，再由04裁定"
+      }
+    },
+    {
+      "id": "APP-TC-005",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=APP-TC-005]"
+    },
+    {
+      "id": "APP-TC-019",
+      "package": "EXEMPT",
+      "group": "G1",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=APP-TC-019]"
+    },
+    {
+      "id": "APP-TC-040",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=APP-TC-040]"
+    },
+    {
+      "id": "APP-TC-045",
+      "package": "EXEMPT",
+      "group": "P",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=APP-TC-045]"
+    },
+    {
+      "id": "APP-TC-047",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=APP-TC-047]"
+    },
+    {
+      "id": "APP-TC-049",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=APP-TC-049]"
+    },
+    {
+      "id": "APP-TC-050",
+      "package": "D",
+      "group": "S",
+      "joint": [],
+      "review14": "WAITING_SOURCE",
+      "review20": "WAITING_SOURCE",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=APP-TC-050]"
+    },
+    {
+      "id": "INT-TC-001",
+      "package": "B",
+      "group": "G2",
+      "joint": [
+        "PLT-TC-001",
+        "PLT-TC-005",
+        "PLT-TC-006",
+        "APP-TC-004"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=INT-TC-001]"
+    },
+    {
+      "id": "INT-TC-002",
+      "package": "B",
+      "group": "G1",
+      "joint": [
+        "PLT-TC-003",
+        "PLT-TC-004"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=INT-TC-002]"
+    },
+    {
+      "id": "INT-TC-003",
+      "package": "EXEMPT",
+      "group": "G1",
+      "joint": [
+        "PLT-TC-002",
+        "APP-TC-019"
+      ],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=INT-TC-003]"
+    },
+    {
+      "id": "INT-TC-004",
+      "package": "D",
+      "group": "S",
+      "joint": [
+        "PLT-TC-007",
+        "APP-TC-002",
+        "APP-TC-040",
+        "APP-TC-047"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=INT-TC-004]"
+    },
+    {
+      "id": "INT-TC-005",
+      "package": "B",
+      "group": "G1",
+      "joint": [
+        "PLT-TC-008",
+        "PLT-TC-009",
+        "PLT-TC-010",
+        "APP-TC-004",
+        "APP-TC-005"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=INT-TC-005]"
+    },
+    {
+      "id": "INT-TC-006",
+      "package": "C",
+      "group": "G3",
+      "joint": [
+        "PLT-TC-016",
+        "PLT-TC-017",
+        "PLT-TC-018",
+        "PLT-TC-019",
+        "PLT-TC-020",
+        "PLT-TC-023",
+        "APP-TC-003"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=INT-TC-006]"
+    },
+    {
+      "id": "INT-TC-007",
+      "package": "D",
+      "group": "S",
+      "joint": [
+        "PLT-TC-021",
+        "PLT-TC-022",
+        "PLT-TC-024",
+        "APP-TC-002"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=INT-TC-007]"
+    },
+    {
+      "id": "INT-TC-008",
+      "package": "EXEMPT",
+      "group": "G4",
+      "joint": [
+        "PLT-TC-025"
+      ],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=INT-TC-008]"
+    },
+    {
+      "id": "INT-TC-013",
+      "package": "C",
+      "group": "G6",
+      "joint": [
+        "PLT-TC-031",
+        "PLT-TC-032",
+        "PLT-TC-034",
+        "APP-TC-049"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=INT-TC-013]"
+    },
+    {
+      "id": "INT-TC-014",
+      "package": "D",
+      "group": "S",
+      "joint": [
+        "PLT-TC-033",
+        "APP-TC-050"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=INT-TC-014]"
+    }
+  ],
+  "budgetRows": [
+    [
+      "PLT-WP-005 身份与更正",
+      "01",
+      "三行共6–9",
+      "G4 P021/022",
+      "保7改9、终态复用，补19项重复分类、修订及会话冲突",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-005 逐键确认",
+      "01",
+      "共用不加",
+      "G4 P024",
+      "已证段重复开发0，I007只引用",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-005 协议与修订",
+      "01",
+      "共用不加",
+      "G4 P025/I008",
+      "同25键只计一次，已证恢复切片重复开发0",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-002 同版封账",
+      "01",
+      "5–8",
+      "G2 P011/012",
+      "三代复用，补竞态与A004",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-001 精确读",
+      "01",
+      "4–6",
+      "ccd425d1、G1/G2",
+      "同一006修复链不重复计，补趋势、零值键和分窗",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-004 准入",
+      "01",
+      "4–7",
+      "G3",
+      "合法回执复用，补同源矩阵及累计边界",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-006 终态",
+      "01",
+      "2–4",
+      "G5、G6 W8",
+      "徽标复用，补成员、因果、详情和回退对应",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-008 隔离",
+      "01",
+      "4–7",
+      "G6",
+      "诊断及授权部分复用，补撤权介质、同号和事件预算",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "APP-WP-001 受理源账",
+      "02",
+      "3–5",
+      "A001/002、引用G3/G4",
+      "缺独立双源及父键处理，不能抵平台005",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "APP-WP-009 发前清理",
+      "02",
+      "3–6",
+      "A050、引用G6",
+      "缺同消息及实际介质原件，不能用接收侧代替",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "APP-WP-005 旧回调",
+      "02",
+      "3–5",
+      "历史反例、引用G1",
+      "A019固定轨通过，业务回调未修，不抵扣",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ]
+  ],
+  "budget05": {
+    "PLT-WP-001": "006 离线适配",
+    "PLT-WP-002": "012 及 APP-TC-004 平台边界适配",
+    "others": "只引用，无新增核销",
+    "labor": "WAITING_SOURCE"
+  }
+}
