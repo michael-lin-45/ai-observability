@@ -5,6 +5,10 @@ import com.observability.repository.MetricFactRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -34,6 +38,12 @@ class MetricQueryAdapterContractTest {
 
     @Autowired
     private MetricFactRepository repository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Test
     void strictCumulativeRejectsDecreaseWithoutChangingTheNextPredecessor() {
@@ -391,10 +401,17 @@ class MetricQueryAdapterContractTest {
             }).collect(Collectors.toSet());
             assertThat(results).containsExactlyInAnyOrder(
                     MetricIngestResult.INSERTED, MetricIngestResult.DUPLICATE);
+            assertThat(repository.countByFingerprint(observation.fingerprint())).isEqualTo(1);
         } finally {
             executor.shutdownNow();
+            // Worker threads committed this single row outside @DataJpaTest's rollback transaction;
+            // delete ONLY this test's committed fingerprint in a new transaction so shared-context tests stay clean.
+            TransactionTemplate cleanupTx = new TransactionTemplate(transactionManager);
+            cleanupTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            cleanupTx.executeWithoutResult(status ->
+                    jdbc.update("DELETE FROM metric_fact WHERE fingerprint = ?", observation.fingerprint()));
         }
-        assertThat(repository.countByFingerprint(observation.fingerprint())).isEqualTo(1);
+        assertThat(repository.countByFingerprint(observation.fingerprint())).isZero();
     }
 
     @Test

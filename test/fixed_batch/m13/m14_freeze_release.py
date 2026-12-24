@@ -2,6 +2,7 @@
 
 Never touches old m13-20261224-r1 release or manifest.
 """
+import argparse
 import datetime as dt
 import hashlib
 import json
@@ -15,13 +16,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import m13_runtime as rt
 
 REPO = Path("D:/GitHub/ai-observability")
-RELEASE_ID = "m14-20261224-r1"
-RELEASE_DIR = REPO / "tmp/test/releases" / RELEASE_ID
-TRACKED_DIR = REPO / "docs/tests/observability/evidence" / RELEASE_ID
 MANIFEST_NAME = "m14-artifact-freeze.json"
 
 OLD_REL = REPO / "tmp/test/releases/m13-20261224-r1"
 LAUNCHERS_SRC = REPO / "test/fixed_batch/m13/launchers"
+RECEIPT_WIRE_SRC = REPO / "test/fixed_batch/ReceiptWire.java"
 BACKEND_JAR = REPO / "observability/backend/target/observability-backend-0.1.0-SNAPSHOT.jar"
 FRONTEND_DIST = REPO / "observability/frontend/dist"
 DEPLOY_DIR = REPO / "observability/deploy"
@@ -62,8 +61,18 @@ def jar_embedded_hashes(jar_path: Path) -> dict:
 
 
 def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--release-id", default="m14-20261224-r2")
+    ap.add_argument("--round", default="M1.4-R2-OptionA")
+    args = ap.parse_args()
+    RELEASE_ID = args.release_id
+    RELEASE_DIR = REPO / "tmp/test/releases" / RELEASE_ID
+    TRACKED_DIR = REPO / "docs/tests/observability/evidence" / RELEASE_ID
+
     if RELEASE_DIR.exists():
         raise FileExistsError(f"Refusing to overwrite existing release dir: {RELEASE_DIR}")
+    if (TRACKED_DIR / MANIFEST_NAME).exists():
+        raise FileExistsError(f"Refusing to overwrite existing tracked manifest: {TRACKED_DIR / MANIFEST_NAME}")
     dirty_lines = [l for l in git_out("status", "--porcelain").splitlines() if l.strip()]
     if dirty_lines:
         raise RuntimeError(f"Working tree must be clean before freezing candidate! dirty={dirty_lines}")
@@ -89,7 +98,7 @@ def main() -> int:
         str(rt.resolve_pinned_jar("failureaccess")),
         str(rt.resolve_pinned_jar("opentelemetry-proto")),
     ])
-    sp.run([JAVAC, "-cp", wire_cp, "-d", str(RELEASE_DIR), str(LAUNCHERS_SRC / "Wire.java")], check=True)
+    sp.run([JAVAC, "-cp", wire_cp, "-d", str(RELEASE_DIR), str(LAUNCHERS_SRC / "Wire.java"), str(RECEIPT_WIRE_SRC)], check=True)
 
     # 3. Independent copy of collector & prometheus binaries + deploy configs
     shutil.copy2(OLD_REL / "tools/collector.exe", RELEASE_DIR / "tools/collector.exe")
@@ -114,7 +123,7 @@ def main() -> int:
             "embedded": embedded,
         }
     ]
-    for cls in ("Local.class", "LocalPause.class", "Hash.class", "Wire.class"):
+    for cls in ("Local.class", "LocalPause.class", "Hash.class", "Wire.class", "ReceiptWire.class"):
         p = RELEASE_DIR / cls
         artifacts.append({
             "path": f"tmp/test/releases/{RELEASE_ID}/{cls}",
@@ -159,7 +168,7 @@ def main() -> int:
     catalog_yaml = REPO / "observability/backend/src/main/resources/observability/metric-catalog-v1.yaml"
     pkg_lock = REPO / "observability/frontend/package-lock.json"
     manifest = {
-        "round": "M1.4",
+        "round": args.round,
         "releaseId": RELEASE_ID,
         "generatedAt": rt.now_iso(),
         "catalogPublication": {

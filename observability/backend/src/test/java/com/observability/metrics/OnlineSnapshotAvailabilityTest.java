@@ -156,6 +156,49 @@ class OnlineSnapshotAvailabilityTest {
     }
 
     @Test
+    void nearNameAndUnidentifiableMissingTableMustNotBeMaskedAsFactUnavailable() {
+        // 1. Real H2 exception when a near-name table (metric_fact_backup) is missing while SQL mentions metric_fact.
+        assertThatThrownBy(() -> {
+            try {
+                db.queryForList("select a.metric_id from metric_fact_backup a left join metric_fact f on a.metric_id=f.metric_id");
+            } catch (org.springframework.dao.DataAccessException ex) {
+                assertThat(OnlineSnapshot.isFactUnavailable(ex))
+                        .as("Real H2 missing metric_fact_backup must NOT match target table metric_fact: %s", ex.getMessage())
+                        .isFalse();
+                throw ex;
+            }
+        }).isInstanceOf(BadSqlGrammarException.class);
+
+        // 2. Explicit SQLState 42S02 variants for near-name tables and unidentifiable missing object.
+        for (String msg : List.of(
+                "Table \"METRIC_FACT_BACKUP\" not found; SQL statement:\nselect * from metric_fact_backup join metric_fact [42102-232]",
+                "Table \"MY_METRIC_FACT\" not found; SQL statement:\nselect * from metric_fact [42102-232]",
+                "Table 'obs.metric_fact_v2' doesn't exist; SQL statement: select * from metric_fact",
+                "Relation unavailable; SQL statement: select * from metric_fact [42102-232]")) {
+            var ex = new BadSqlGrammarException("select", "select * from metric_fact",
+                    new SQLException(msg, "42S02", 42102));
+            assertThat(OnlineSnapshot.isFactUnavailable(ex))
+                    .as("Must NOT degrade for non-target/unidentifiable message: %s", msg)
+                    .isFalse();
+        }
+    }
+
+    @Test
+    void uppercaseSchemaQualifiedAndMysqlMissingMetricFactDegradeToUnavailable() {
+        for (String msg : List.of(
+                "Table \"METRIC_FACT\" not found; SQL statement:\nselect * from m1_entry left join metric_fact [42102-232]",
+                "Table \"PUBLIC\".\"METRIC_FACT\" not found; SQL statement:\nselect * from metric_fact [42102-232]",
+                "Table `obs`.`metric_fact` doesn't exist",
+                "Table 'metric_fact' doesn't exist")) {
+            var ex = new BadSqlGrammarException("select", "select * from metric_fact",
+                    new SQLException(msg, "42S02", 42102));
+            assertThat(OnlineSnapshot.isFactUnavailable(ex))
+                    .as("Must degrade for authentic target table missing message: %s", msg)
+                    .isTrue();
+        }
+    }
+
+    @Test
     void transientConnectionAndTimeoutErrorsDegradeToUnavailable() {
         for (RuntimeException ex : List.of(
                 new CannotGetJdbcConnectionException("pool exhausted"),

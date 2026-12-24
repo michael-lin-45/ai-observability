@@ -102,22 +102,48 @@ async function run() {
         if (!login.ok()) throw new Error(`login failed for ${key}: ${login.status()}`);
         const page = await ctx.newPage();
         let activeBucket = [];
+        let currentNavId = 0;
+        let nextReqSeq = 0;
+        const reqMeta = new WeakMap();
+        page.on('request', (req) => {
+          if (req.url().endsWith('/metrics/query/batch')) {
+            nextReqSeq += 1;
+            reqMeta.set(req, {
+              navId: currentNavId,
+              requestId: `req-${currentNavId}-${nextReqSeq}`,
+              requestPageUrl: page.url(),
+              requestTs: Date.now(),
+              bucket: activeBucket,
+            });
+          }
+        });
         page.on('response', async (r) => {
           if (r.url().endsWith('/metrics/query/batch')) {
             try {
+              const bound = reqMeta.get(r.request());
+              if (!bound || bound.navId !== currentNavId) {
+                return;
+              }
               let reqBody = null;
               try {
                 const postRaw = r.request().postData();
                 if (postRaw) reqBody = JSON.parse(postRaw);
               } catch {}
               const jsonBody = await r.json();
+              if (bound.navId !== currentNavId) {
+                return;
+              }
               const data = jsonBody.data;
               const meta = jsonBody.meta || {};
-              activeBucket.push({
+              bound.bucket.push({
                 code: r.status(),
                 ts: Date.now(),
+                requestTs: bound.requestTs,
+                navId: bound.navId,
+                requestId: bound.requestId,
                 url: r.url(),
-                pageUrl: page.url(),
+                pageUrl: bound.requestPageUrl,
+                responsePageUrl: page.url(),
                 systemKey: reqBody ? (reqBody.systemKey || null) : null,
                 window: reqBody ? { from: reqBody.from, to: reqBody.to, step: reqBody.step } : null,
                 appliedSystems: meta.applied_systems || null,
@@ -141,6 +167,7 @@ async function run() {
         });
         for (const [route, locale] of routes) {
           const preNetwork = [];
+          currentNavId += 1;
           activeBucket = preNetwork;
           await page.addInitScript((lang) => localStorage.setItem('obs.locale', lang), locale);
           await page.goto(`${base}${route}&lang=${locale}&${qs}`, { waitUntil: 'domcontentloaded' });
@@ -161,6 +188,7 @@ async function run() {
               };
               if (checkReload) {
                 const postNetwork = [];
+                currentNavId += 1;
                 activeBucket = postNetwork;
                 await page.reload({ waitUntil: 'domcontentloaded' });
                 await waitNetworkPopulated(postNetwork, 15000);
@@ -182,6 +210,7 @@ async function run() {
             const rec = { key, route, locale, tz, dom, values, network: [...preNetwork] };
             if (checkReload) {
               const postNetwork = [];
+              currentNavId += 1;
               activeBucket = postNetwork;
               await page.reload({ waitUntil: 'domcontentloaded' });
               await panel.waitFor({ timeout: 15000 });

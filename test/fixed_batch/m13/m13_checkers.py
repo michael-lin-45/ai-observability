@@ -16,6 +16,7 @@ import hashlib
 import json
 import re
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 METRIC_ORDER = ["RUN-011", "RUN-012", "RUN-014", "RUN-024", "REL-016", "REL-001"]
 MISSING_STATUSES = {
@@ -296,24 +297,42 @@ def _validate_network_batch(net_obj: dict, tup: tuple, exp: dict) -> dict:
     expected_statuses = exp.get("expectedStatus") or {}
     expected_source = exp.get("expectedSource")
     src_prefix = exp.get("expectedSourcePrefix")
+    require_exact_source = exp.get("requireExactSource", True)
     expected_sys = exp.get("expectedSystemKey")
+    expected_applied = exp.get("expectedAppliedSystems")
     expected_window = exp.get("expectedWindow")
     expected_route = exp.get("expectedRoute")
 
-    # R2 strict request context binding: NEVER skip missing fields when expected!
-    if expected_sys is not None:
+    if require_exact_source and expected_source is None:
+        raise SourceMismatchError(
+            f"Missing pre-locked exact expectedSource on {tup} (prefix-only check {src_prefix!r} is rejected)"
+        )
+
+    # Blind spot #1: Validate BOTH systemKey AND appliedSystems against authorized expected scope!
+    if expected_sys is not None or expected_applied is not None:
         actual_sys = net_obj.get("systemKey")
         applied = net_obj.get("appliedSystems")
         if actual_sys is None and not applied:
             raise MissingRequestContextError(f"Missing systemKey/appliedSystems in network capture for {tup}")
-        if actual_sys is not None and actual_sys != expected_sys:
-            raise RequestContextMismatchError(
-                f"Network systemKey mismatch on {tup}: got {actual_sys!r}, expected {expected_sys!r}"
-            )
-        if actual_sys is None and applied != [expected_sys]:
-            raise RequestContextMismatchError(
-                f"Network appliedSystems mismatch on {tup}: got {applied!r}, expected {[expected_sys]!r}"
-            )
+        if expected_sys is not None:
+            if actual_sys is not None and actual_sys != expected_sys:
+                raise RequestContextMismatchError(
+                    f"Network systemKey mismatch on {tup}: got {actual_sys!r}, expected {expected_sys!r}"
+                )
+            exp_scope = list(expected_applied) if expected_applied is not None else [expected_sys]
+            if applied is None:
+                raise MissingRequestContextError(f"Missing appliedSystems in network capture for {tup}")
+            if list(applied) != exp_scope:
+                raise RequestContextMismatchError(
+                    f"Network appliedSystems mismatch on {tup}: got {applied!r}, expected {exp_scope!r}"
+                )
+        elif expected_applied is not None:
+            if applied is None:
+                raise MissingRequestContextError(f"Missing appliedSystems in network capture for {tup}")
+            if list(applied) != list(expected_applied):
+                raise RequestContextMismatchError(
+                    f"Network appliedSystems mismatch on {tup}: got {applied!r}, expected {list(expected_applied)!r}"
+                )
 
     if expected_window is not None:
         actual_win = net_obj.get("window")
@@ -328,14 +347,24 @@ def _validate_network_batch(net_obj: dict, tup: tuple, exp: dict) -> dict:
                         f"Network window.{wk} mismatch on {tup}: got {actual_win.get(wk)!r}, expected {expected_window[wk]!r}"
                     )
 
+    # Blind spot #2: Exact URL path + query param comparison (rejects RUN-0140 when expecting RUN-014!)
     if expected_route is not None:
         page_url = net_obj.get("pageUrl")
         if not page_url:
             raise MissingRequestContextError(f"Missing pageUrl in network capture for {tup}")
-        if expected_route not in str(page_url):
+        exp_parts = urlsplit(str(expected_route))
+        act_parts = urlsplit(str(page_url))
+        if act_parts.path != exp_parts.path:
             raise RequestContextMismatchError(
-                f"Navigation pageUrl mismatch on {tup}: {page_url!r} does not match expected route {expected_route!r}"
+                f"Navigation pageUrl path mismatch on {tup}: {act_parts.path!r} != {exp_parts.path!r} ({page_url!r})"
             )
+        exp_qs = parse_qs(exp_parts.query, keep_blank_values=True)
+        act_qs = parse_qs(act_parts.query, keep_blank_values=True)
+        for qk, qvals in exp_qs.items():
+            if qk not in act_qs or act_qs[qk] != qvals:
+                raise RequestContextMismatchError(
+                    f"Navigation pageUrl query param {qk!r} mismatch on {tup}: got {act_qs.get(qk)!r}, expected {qvals!r} ({page_url!r})"
+                )
 
     observed_sources = set()
     for mid in METRIC_ORDER:
@@ -434,6 +463,21 @@ def check_ui_dom(doc: dict, expectations: list[dict]) -> None:
                     raise ReloadStaleError(
                         f"Post-reload response timestamp did not advance for {tup}: post_ts={post_ts} <= pre_ts={pre_ts}"
                     )
+                pre_nav = pre_net.get("navId")
+                post_nav = post_net.get("navId")
+                if exp.get("requireNavBinding", False):
+                    if not isinstance(pre_nav, int) or not isinstance(post_nav, int):
+                        raise MissingRequestContextError(f"Missing navId binding on pre/post reload for {tup}")
+                    if not pre_net.get("requestId") or not post_net.get("requestId"):
+                        raise MissingRequestContextError(f"Missing requestId binding on pre/post reload for {tup}")
+                if isinstance(pre_nav, int) and isinstance(post_nav, int) and post_nav <= pre_nav:
+                    raise ReloadStaleError(
+                        f"Post-reload navId did not advance (stale pre-reload response leaked into reload bucket) for {tup}: post_nav={post_nav} <= pre_nav={pre_nav}"
+                    )
+                if pre_net.get("requestId") and post_net.get("requestId") and pre_net.get("requestId") == post_net.get("requestId"):
+                    raise ReloadStaleError(
+                        f"Post-reload reused identical requestId {post_net.get('requestId')!r} for {tup}"
+                    )
                 post_by_id = _validate_network_batch(post_net, tup, exp)
                 # Ensure reload did not drift to another source/revision unless explicitly allowed
                 if exp.get("requireSameSourceAcrossReload", True):
@@ -482,8 +526,14 @@ def check_ui_dom(doc: dict, expectations: list[dict]) -> None:
                     )
 
 
-def check_response_boundaries(rb_doc: dict | None, expected_batch_sha: str | None = None, min_429_ms: int = 75000) -> None:
-    """Strictly verify real response_boundaries.exercise() output; rejects uncalled/empty/stale/wrong-key fixtures."""
+def check_response_boundaries(
+    rb_doc: dict | None,
+    expected_batch_sha: str | None = None,
+    min_429_ms: int = 75000,
+    expected_forward_keys: int | None = None,
+) -> None:
+    """Strictly verify real response_boundaries.exercise() output; checks ALL 10 case classifications,
+    HTTP statuses, attempt counts, adjacent 429 retry delta, monotonic timestamps, and optional forwarded keys."""
     if not isinstance(rb_doc, dict) or not rb_doc:
         raise ProtocolFixtureError(f"Empty or non-dict response_boundaries output: {rb_doc!r}")
     if rb_doc.get("exit") == 0 and "sender" not in rb_doc:
@@ -494,35 +544,119 @@ def check_response_boundaries(rb_doc: dict | None, expected_batch_sha: str | Non
         raise ProtocolFixtureError("Missing or empty sender/receiver timeline in response_boundaries result")
     if [list(v[:2]) for v in sender] != [list(r) for r in receiver]:
         raise ProtocolFixtureError("Sender/receiver timeline mismatch in response_boundaries")
-    cases_seen = {v[0] for v in sender}
-    required_cases = {"recover", "permanent", "conflict", "business_error", "partial", "warning", "warning_proto", "partial_proto", "unkeyed", "exhausted"}
-    missing = sorted(required_cases - cases_seen)
+
+    by_case: dict[str, list] = {}
+    for ev in sender:
+        if not isinstance(ev, (list, tuple)) or len(ev) < 4:
+            raise ProtocolFixtureError(f"Malformed sender event in response_boundaries: {ev!r}")
+        by_case.setdefault(ev[0], []).append(ev)
+
+    required_cases = {
+        "recover", "permanent", "conflict", "business_error",
+        "partial", "warning", "warning_proto", "partial_proto", "unkeyed", "exhausted",
+    }
+    missing = sorted(required_cases - set(by_case.keys()))
     if missing:
         raise ProtocolFixtureError(f"Missing required protocol cases in response_boundaries: {missing}")
-    rec_events = [v for v in sender if v[0] == "recover"]
-    if len(rec_events) != 3 or rec_events[0][2] != 429 or rec_events[1][2] != 503 or rec_events[2][2] != 200:
-        raise ProtocolFixtureError(f"Invalid recover sequence (expected 429->503->200): {rec_events}")
-    if int(rec_events[1][1]) < min_429_ms:
-        raise ProtocolFixtureError(f"429 Retry-After backoff violated: {rec_events[1][1]}ms < {min_429_ms}ms")
-    exh_events = [v for v in sender if v[0] == "exhausted"]
-    if len(exh_events) != 7 or any(e[3] != "backoff" for e in exh_events):
-        raise ProtocolFixtureError(f"Exhausted retry budget mismatch (expected 1 initial + 6 retries = 7): {exh_events}")
+
+    # Blind spot #4: Validate EVERY single case's exact status, action, and attempt count!
+    single_case_contracts = {
+        "permanent": (400, "permanent"),
+        "conflict": (409, "conflict"),
+        "business_error": (200, "business_error"),
+        "partial": (200, "partial"),
+        "warning": (200, "warning"),
+        "warning_proto": (200, "warning"),
+        "partial_proto": (200, "partial"),
+        "unkeyed": (200, "unkeyed"),
+    }
+    for cname, (exp_status, exp_action) in single_case_contracts.items():
+        evs = by_case[cname]
+        if len(evs) != 1:
+            raise ProtocolFixtureError(f"Case {cname!r} expected exactly 1 attempt (no retry), got {len(evs)}: {evs}")
+        if int(evs[0][2]) != exp_status or str(evs[0][3]) != exp_action:
+            raise ProtocolFixtureError(
+                f"Case {cname!r} contract violation: expected status={exp_status}, action={exp_action!r}, got {evs[0]!r}"
+            )
+
+    # Blind spot #5: Adjacent 429 retry delta (t[1] - t[0] >= min_429_ms) and strict timestamp monotonicity!
+    rec_events = by_case["recover"]
+    if (
+        len(rec_events) != 3
+        or [int(e[2]) for e in rec_events] != [429, 503, 200]
+        or [str(e[3]) for e in rec_events] != ["backoff", "backoff", "unkeyed"]
+    ):
+        raise ProtocolFixtureError(f"Invalid recover sequence (expected 429/backoff->503/backoff->200/unkeyed): {rec_events}")
+    t0, t1, t2 = int(rec_events[0][1]), int(rec_events[1][1]), int(rec_events[2][1])
+    if t1 - t0 < min_429_ms:
+        raise ProtocolFixtureError(
+            f"429 Retry-After adjacent backoff violated: delta={t1 - t0}ms (t0={t0}, t1={t1}) < {min_429_ms}ms"
+        )
+    if t2 <= t1:
+        raise ProtocolFixtureError(f"Non-monotonic recover timestamps after 503: t2={t2} <= t1={t1}")
+
+    exh_events = by_case["exhausted"]
+    if len(exh_events) != 7 or any(int(e[2]) != 503 or str(e[3]) != "backoff" for e in exh_events):
+        raise ProtocolFixtureError(f"Exhausted retry budget mismatch (expected 1 initial + 6 retries = 7 of 503/backoff): {exh_events}")
+    for i in range(1, len(exh_events)):
+        if int(exh_events[i][1]) <= int(exh_events[i - 1][1]):
+            raise ProtocolFixtureError(
+                f"Non-monotonic exhausted retry timestamps at index {i}: {exh_events[i][1]} <= {exh_events[i - 1][1]}"
+            )
+
     if expected_batch_sha is not None and rb_doc.get("batchSha256") != expected_batch_sha:
         raise ProtocolFixtureError(
             f"Stale or wrong batchSha256 in response_boundaries: got {rb_doc.get('batchSha256')!r}, expected {expected_batch_sha!r}"
         )
+    if expected_forward_keys is not None:
+        fwd = rb_doc.get("forwardedKeys")
+        if fwd != expected_forward_keys:
+            raise ProtocolFixtureError(
+                f"Forwarded key count mismatch in response_boundaries: got {fwd!r}, expected {expected_forward_keys}"
+            )
 
 
-def check_control_metric_healthy(before: dict, during: dict, after: dict, expected_value: float) -> None:
-    """Verify independent control metric stayed healthy & constant before/during/after fault (rejects BUS-001 failure)."""
+def check_control_metric_healthy(
+    before: dict,
+    during: dict,
+    after: dict,
+    expected_value: float,
+    expected_metric_id: str | None = None,
+    expected_source: str | None = None,
+    expected_system_key: str | None = None,
+) -> None:
+    """Blind spot #6: Verify independent control metric stayed healthy, constant, and bound to
+    expected metricId, exact source (e.g. 'session-csat'), and authorized system scope across all 3 phases."""
     for phase, obj in (("before", before), ("during", during), ("after", after)):
         if not isinstance(obj, dict):
             raise ControlMetricError(f"Control metric missing in phase {phase}: {obj!r}")
+        if expected_metric_id is not None and obj.get("metricId") != expected_metric_id:
+            raise ControlMetricError(
+                f"Control metric ID mismatch in phase {phase}: got {obj.get('metricId')!r}, expected {expected_metric_id!r}"
+            )
         st = obj.get("status")
         if st != "FRESH":
             raise ControlMetricError(
                 f"Control metric degraded in phase {phase}: status={st!r}, source={obj.get('source')!r}"
             )
+        src = obj.get("source")
+        if expected_source is not None and src != expected_source:
+            raise ControlMetricError(
+                f"Control metric source mismatch in phase {phase}: got {src!r}, expected {expected_source!r}"
+            )
+        if expected_system_key is not None:
+            sys_val = obj.get("systemKey")
+            applied = obj.get("appliedSystems")
+            if sys_val is None and applied is None:
+                raise ControlMetricError(f"Control metric missing system scope in phase {phase}: {obj!r}")
+            if sys_val is not None and sys_val != expected_system_key:
+                raise ControlMetricError(
+                    f"Control metric systemKey mismatch in phase {phase}: got {sys_val!r}, expected {expected_system_key!r}"
+                )
+            if applied is not None and list(applied) != [expected_system_key]:
+                raise ControlMetricError(
+                    f"Control metric appliedSystems mismatch in phase {phase}: got {applied!r}, expected {[expected_system_key]!r}"
+                )
         val = (obj.get("rangeSummary") or {}).get("value")
         if val is None and obj.get("points"):
             val = obj["points"][-1].get("value")
@@ -589,25 +723,42 @@ def check_prometheus_business(prom: dict, expected_value: float | None = None) -
             raise ValueMismatchError(f"Prometheus business metric value mismatch: expected {expected_value}, got {actual!r}")
 
 
-def check_prometheus_recovery(before_prom: dict, after_prom: dict, expected_value: float, restart_boundary_ts: float | None = None) -> None:
-    """Reject stale TSDB samples or synthesized counts posing as post-restart Prometheus recovery."""
+def check_prometheus_recovery(
+    before_prom: dict,
+    after_prom: dict,
+    expected_value: float,
+    restart_boundary_ts: float,
+    expected_labels: dict[str, str] | None = None,
+) -> None:
+    """Blind spot #7: Strictly require BOTH rawSampleTimestamp AND sampleTimestamp AND restart_boundary_ts,
+    plus real labels and numeric values (never skip missing rawSampleTimestamp!)."""
+    if not isinstance(restart_boundary_ts, (int, float)):
+        raise PromStaleSampleError(f"Missing numeric restart_boundary_ts for Prometheus recovery check: {restart_boundary_ts!r}")
     check_prometheus_business(before_prom, expected_value=expected_value)
     check_prometheus_business(after_prom, expected_value=expected_value)
     for field_name in ("sampleTimestamp", "rawSampleTimestamp"):
-        if field_name == "rawSampleTimestamp" and field_name not in after_prom and field_name not in before_prom:
-            continue
         t_before = before_prom.get(field_name)
         t_after = after_prom.get(field_name)
         if not isinstance(t_before, (int, float)) or not isinstance(t_after, (int, float)):
-            raise PromStaleSampleError(f"Missing {field_name} for Prometheus recovery check: before={t_before!r}, after={t_after!r}")
+            raise PromStaleSampleError(f"Missing required {field_name} for Prometheus recovery check: before={t_before!r}, after={t_after!r}")
         if t_after <= t_before:
             raise PromStaleSampleError(
                 f"Stale Prometheus TSDB {field_name} reused across restart: after={t_after} <= before={t_before}"
             )
-        if restart_boundary_ts is not None and t_after <= restart_boundary_ts:
+        if t_after <= restart_boundary_ts:
             raise PromStaleSampleError(
                 f"Prometheus {field_name} ({t_after}) is not strictly newer than restart boundary ({restart_boundary_ts})"
             )
+    if expected_labels:
+        for phase, prom_obj in (("before", before_prom), ("after", after_prom)):
+            lbls = prom_obj.get("businessLabels")
+            if not isinstance(lbls, dict):
+                raise PromStaleSampleError(f"Missing businessLabels in Prometheus {phase} sample")
+            for k, v in expected_labels.items():
+                if lbls.get(k) != v:
+                    raise PromStaleSampleError(
+                        f"Prometheus label {k!r} mismatch in {phase}: got {lbls.get(k)!r}, expected {v!r}"
+                    )
 
 
 def check_rejection_endpoint_acl(record: dict) -> None:
@@ -626,25 +777,84 @@ def check_rejection_endpoint_acl(record: dict) -> None:
 
 
 def check_target_field_budget(record: dict) -> None:
-    """Verify actual target field retention/truncation/rejection (rejects side-field-only check or sentinel leak)."""
-    if not record.get("targetFieldName") or "observedTargetValue" not in record:
+    """Blind spot #8: Independently compute UTF-8 byte length on the actual target field, enforce maxBytes,
+    distinguish retain/truncate/reject policies, and require explicit boolean restrictedSentinelLeaked=False."""
+    if not isinstance(record, dict) or not record.get("targetFieldName") or "observedTargetValue" not in record:
         raise TargetFieldBudgetError(f"Budget check missing targetFieldName/observedTargetValue (side-field check insufficient): {record!r}")
-    if record.get("restrictedSentinelLeaked") is True:
+    if "restrictedSentinelLeaked" not in record or not isinstance(record.get("restrictedSentinelLeaked"), bool):
+        raise TargetFieldBudgetError(f"Budget check missing explicit boolean restrictedSentinelLeaked on {record.get('targetFieldName')!r}")
+    if record["restrictedSentinelLeaked"] is True:
         raise TargetFieldBudgetError(f"Restricted sentinel leaked in {record.get('targetFieldName')!r}")
-    if "\ufffd" in str(record.get("observedTargetValue") or ""):
+    max_bytes = record.get("maxBytes")
+    if not isinstance(max_bytes, int) or max_bytes <= 0:
+        raise TargetFieldBudgetError(f"Budget check missing positive integer maxBytes on {record.get('targetFieldName')!r}")
+    policy = record.get("policy")
+    if policy not in ("retain", "truncate", "reject"):
+        raise TargetFieldBudgetError(f"Budget check missing valid policy ('retain'|'truncate'|'reject') on {record.get('targetFieldName')!r}: {policy!r}")
+    val = record.get("observedTargetValue")
+    if policy == "reject":
+        if val is not None or record.get("persistedCount", 0) != 0:
+            raise TargetFieldBudgetError(
+                f"Rejected field {record.get('targetFieldName')!r} must have observedTargetValue=None and persistedCount=0: {record!r}"
+            )
+        return
+    if not isinstance(val, str) or not val:
+        raise TargetFieldBudgetError(f"Expected non-empty target field {record.get('targetFieldName')!r} for policy={policy!r}, got {val!r}")
+    if "\ufffd" in val:
         raise TargetFieldBudgetError(f"Corrupt UTF-8 U+FFFD found in target field {record.get('targetFieldName')!r}")
-    if record.get("expectRetained") and not record.get("observedTargetValue"):
-        raise TargetFieldBudgetError(f"Expected target field {record.get('targetFieldName')!r} to be retained, but observed empty/dropped")
+    actual_bytes = len(val.encode("utf-8"))
+    if actual_bytes > max_bytes:
+        raise TargetFieldBudgetError(
+            f"Target field {record.get('targetFieldName')!r} exceeded UTF-8 byte budget: {actual_bytes}B > maxBytes={max_bytes}B"
+        )
+    if policy == "truncate":
+        in_bytes = record.get("inputBytes")
+        if not isinstance(in_bytes, int) or in_bytes <= max_bytes:
+            raise TargetFieldBudgetError(
+                f"Truncate policy requires inputBytes > maxBytes on {record.get('targetFieldName')!r}: inputBytes={in_bytes!r}, maxBytes={max_bytes}"
+            )
+    if "expectedValue" in record and record["expectedValue"] is not None and val != record["expectedValue"]:
+        raise TargetFieldBudgetError(
+            f"Target field {record.get('targetFieldName')!r} value mismatch: actual len={actual_bytes}B != expected"
+        )
 
 
 def check_w8_nonempty_rollback(w8_rec: dict) -> None:
-    """Verify W8 rollback baseline has 4 non-empty states (UNSET/WAITING_USER/ERROR/OK) — rejects empty DB."""
+    """Blind spot #9: Verify W8 rollback baseline has >=4 non-empty traces and distinct faithful
+    projections for UNSET, WAITING_USER, ERROR, OK (rejects all-4-mapped-to-OK or conflating UNSET/WAITING_USER with OK)."""
     if not isinstance(w8_rec, dict) or w8_rec.get("obsTraceCount", 0) < 4:
         raise RollbackEvidenceError(f"W8 baseline must contain >=4 non-empty traces (got {w8_rec!r})")
     states = w8_rec.get("stateMapping") or {}
     for req_st in ("UNSET", "WAITING_USER", "ERROR", "OK"):
-        if req_st not in states or not states[req_st]:
+        if req_st not in states or not str(states[req_st]).strip():
             raise RollbackEvidenceError(f"W8 baseline missing explicit state mapping for {req_st}: {states!r}")
+    ok_like = {"OK", "SUCCESS", "NORMAL", "正常", "成功"}
+    err_like = {"ERROR", "FAILED", "FAILURE", "错误", "失败"}
+    if str(states["OK"]).strip().upper() not in ok_like and str(states["OK"]).strip() not in ok_like:
+        raise RollbackEvidenceError(f"W8 OK state must map to OK/normal, got {states['OK']!r}")
+    if str(states["ERROR"]).strip().upper() not in err_like and str(states["ERROR"]).strip() not in err_like:
+        raise RollbackEvidenceError(f"W8 ERROR state must map to ERROR/failed (not OK), got {states['ERROR']!r}")
+    for non_ok in ("UNSET", "WAITING_USER"):
+        mapped = str(states[non_ok]).strip()
+        if mapped.upper() in ok_like or mapped in ok_like:
+            raise RollbackEvidenceError(
+                f"W8 {non_ok} state illegally collapsed to OK/normal ({mapped!r}): {states!r}"
+            )
+    if len({str(states[k]).strip().upper() for k in ("UNSET", "WAITING_USER", "ERROR", "OK")}) < 3:
+        raise RollbackEvidenceError(f"W8 state mappings collapsed too many distinct states: {states!r}")
+    traces = w8_rec.get("traces")
+    if traces is not None:
+        if not isinstance(traces, list) or len(traces) < 4:
+            raise RollbackEvidenceError(f"W8 traces list must have >=4 entries: {traces!r}")
+        seen_raw = set()
+        for t in traces:
+            if not t.get("traceId") or not t.get("rawStatus") or not t.get("projectedStatus"):
+                raise RollbackEvidenceError(f"Malformed W8 trace row: {t!r}")
+            seen_raw.add(t["rawStatus"])
+            if t["rawStatus"] in states and str(t["projectedStatus"]).strip() != str(states[t["rawStatus"]]).strip():
+                raise RollbackEvidenceError(f"W8 trace {t['traceId']} projectedStatus disagrees with stateMapping: {t!r}")
+        if not {"UNSET", "WAITING_USER", "ERROR", "OK"}.issubset(seen_raw):
+            raise RollbackEvidenceError(f"W8 traces missing required raw states: {seen_raw}")
 
 
 def check_fact_content_digest(before_digest: str | None, after_digest: str | None) -> None:
