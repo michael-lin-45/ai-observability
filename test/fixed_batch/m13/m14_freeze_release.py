@@ -94,9 +94,9 @@ def main() -> int:
     # 3. Independent copy of collector & prometheus binaries + deploy configs
     shutil.copy2(OLD_REL / "tools/collector.exe", RELEASE_DIR / "tools/collector.exe")
     shutil.copy2(OLD_REL / "tools/prometheus.exe", RELEASE_DIR / "tools/prometheus.exe")
-    shutil.copy2(DEPLOY_DIR / "otel/config-m1-committed.yaml", RELEASE_DIR / "config/config-m1-committed.yaml")
-    shutil.copy2(DEPLOY_DIR / "prometheus/prometheus-m1-committed.yml", RELEASE_DIR / "config/prometheus-m1-committed.yml")
-    shutil.copy2(DEPLOY_DIR / "prometheus/recording-m1-committed.yml", RELEASE_DIR / "config/recording-m1-committed.yml")
+    shutil.copy2(REPO / "observability/otel-collector/config-m1-committed.yaml", RELEASE_DIR / "config/config-m1-committed.yaml")
+    shutil.copy2(REPO / "observability/prometheus/prometheus-m1-committed.yml", RELEASE_DIR / "config/prometheus-m1-committed.yml")
+    shutil.copy2(REPO / "observability/prometheus/recording-m1-committed.yml", RELEASE_DIR / "config/recording-m1-committed.yml")
 
     # 4. Independent copy of freshly built frontend dist
     dst_ui = RELEASE_DIR / "frontend"
