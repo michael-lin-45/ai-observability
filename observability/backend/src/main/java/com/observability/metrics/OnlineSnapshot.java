@@ -2,8 +2,16 @@ package com.observability.metrics;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.TransientDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.sql.SQLException;
+import java.sql.SQLNonTransientConnectionException;
+import java.sql.SQLTransientException;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -12,6 +20,7 @@ import static com.observability.metrics.FixedBatchQuery.*;
 
 /** A revision guards every operand, coverage witness and watermark in a response. */
 final class OnlineSnapshot {
+    private static final Logger log = LoggerFactory.getLogger(OnlineSnapshot.class);
     private final String system;
     private final JdbcTemplate db;
     private final ObjectMapper mapper;
@@ -39,23 +48,49 @@ final class OnlineSnapshot {
     Map<String,MetricQueryResult> read(List<MetricQuery> queries, BackendMetricCatalog catalog) {
         var result = new LinkedHashMap<String,MetricQueryResult>();
         for (int attempt=0; attempt<2; attempt++) {
-            long stamp = generation();
-            var state = db.queryForMap("select revision,test_time,(select min(through_ms) from m1_seal "
-                    + "where domain_key=?) as watermark from m1_state where domain_key=?",system,system);
+            final long stamp;
+            final Map<String,Object> state;
+            try {
+                stamp = generation();
+                state = db.queryForMap("select revision,test_time,(select min(through_ms) from m1_seal "
+                        + "where domain_key=?) as watermark from m1_state where domain_key=?",system,system);
+            } catch (DataAccessException ex) {
+                if (isFactUnavailable(ex)) {
+                    log.warn("[OnlineSnapshot] Online metadata/fact store unavailable system={} errorType={}",
+                            system, ex.getClass().getSimpleName());
+                    return allUnavailable(queries);
+                }
+                throw ex;
+            }
             Instant asOf = test && state.get("test_time") instanceof Long ms ? Instant.ofEpochMilli(ms) : Instant.now();
             Instant through = Instant.ofEpochMilli((long)state.get("watermark"));
             String label = "online-r" + state.get("revision") + "-g" + stamp;
             Map<List<Instant>,Window> windows = new HashMap<>();
+            Set<List<Instant>> unavailableWindows = new HashSet<>();
             for (var q : queries) {
                 var value = MetricQueryResult.waitingEvaluation(q, "fixed-batch/incomplete");
                 if (q.readableSystemKeys().equals(List.of(system)) && aligned(q.from()) && aligned(q.to())) {
-                    try {
-                        Window w = windows.computeIfAbsent(List.of(q.from(),q.to()), key -> load(q));
-                        var batch = new Batch(system,label,catalog.catalogVersion(),catalog.contentSha256(),
-                                q.from(),q.to(),asOf,through,Map.of(),List.of(),w.coverage);
-                        value = FixedBatchFormula.evaluate(q,batch,w.rows);
-                    } catch (Incomplete missing) {
-                        value = MetricQueryResult.waitingSource(q, "fixed-batch/unverified");
+                    var winKey = List.of(q.from(),q.to());
+                    if (unavailableWindows.contains(winKey)) {
+                        value = MetricQueryResult.unavailable(q, "fixed-batch/unavailable");
+                    } else {
+                        try {
+                            Window w = windows.computeIfAbsent(winKey, key -> load(q));
+                            var batch = new Batch(system,label,catalog.catalogVersion(),catalog.contentSha256(),
+                                    q.from(),q.to(),asOf,through,Map.of(),List.of(),w.coverage);
+                            value = FixedBatchFormula.evaluate(q,batch,w.rows);
+                        } catch (Incomplete missing) {
+                            value = MetricQueryResult.waitingSource(q, "fixed-batch/unverified");
+                        } catch (DataAccessException ex) {
+                            if (isFactUnavailable(ex)) {
+                                log.warn("[OnlineSnapshot] Online metric_fact read unavailable system={} metricId={} errorType={}",
+                                        system, q.metricId(), ex.getClass().getSimpleName());
+                                unavailableWindows.add(winKey);
+                                value = MetricQueryResult.unavailable(q, "fixed-batch/unavailable");
+                            } else {
+                                throw ex;
+                            }
+                        }
                     }
                 }
                 result.put(q.metricId(),value);
@@ -67,10 +102,46 @@ final class OnlineSnapshot {
                     try { Thread.sleep(20); } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
                 }
             }
-            if (stamp == generation()) return result;
+            try {
+                if (stamp == generation()) return result;
+            } catch (DataAccessException ex) {
+                if (isFactUnavailable(ex)) {
+                    log.warn("[OnlineSnapshot] Online generation recheck unavailable system={} errorType={}",
+                            system, ex.getClass().getSimpleName());
+                    return allUnavailable(queries);
+                }
+                throw ex;
+            }
         }
         for (var q : queries) result.put(q.metricId(),MetricQueryResult.waitingEvaluation(q,"fixed-batch/version-changed"));
         return result;
+    }
+
+    private static Map<String,MetricQueryResult> allUnavailable(List<MetricQuery> queries) {
+        var out = new LinkedHashMap<String,MetricQueryResult>();
+        for (var q : queries) out.put(q.metricId(), MetricQueryResult.unavailable(q, "fixed-batch/unavailable"));
+        return out;
+    }
+
+    static boolean isFactUnavailable(DataAccessException ex) {
+        if (ex instanceof TransientDataAccessException || ex instanceof DataAccessResourceFailureException) {
+            return true;
+        }
+        for (Throwable cur = ex; cur != null; cur = cur.getCause()) {
+            if (cur instanceof SQLTransientException || cur instanceof SQLNonTransientConnectionException) {
+                return true;
+            }
+            if (cur instanceof SQLException sql) {
+                String state = sql.getSQLState();
+                int code = sql.getErrorCode();
+                String msg = sql.getMessage();
+                boolean tableMissing = "42S02".equalsIgnoreCase(state) || code == 42102;
+                if (tableMissing && msg != null && msg.toLowerCase(Locale.ROOT).contains("metric_fact")) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private record Window(List<Delta> rows, List<Coverage> coverage) {}
