@@ -54,3 +54,16 @@ python -B stack.py stop phone gateway intent rights mock platform-ui prometheus 
 - 等到最后一轮所在的 5 分钟窗口关闭后运行 python -B verify_metrics.py START END。参数为 UTC ISO 时间，区间应覆盖全部动作且长度为 5 分钟整数倍。脚本核对逐项查询及最新 24 小时快照，在 CARD_WORK 写出 first22.json。没有转人工正样例时 BUS-001 允许无数据，脚本会据实报告该缺口。
 - 用 node browser.cjs first22 检查指标全景。它读取 first22.json，在本机选中信用卡系统并切换到全量字典，记录 22 项的显示值和状态到 first22-ui.json。页面使用最近 24 小时，固定查询区间和页面的样本总体可能不同。
 - 历史复查使用 python -B verify_metrics.py START END --historical，保留已有 first22.json，另存 first22-historical.json。要求 22 项均有有限点值，可为 FRESH 或 STALE。此模式仅列出实时洞察状态，不把实时快照当作历史快照。
+
+## 运行视图复查
+
+本机 rights 启用 CARD_GRAPH_RECEIPT，通过内部事件投递业务定义和阶段前驱。网关按精确版本绑定运行，回执不传给手机。更新前产生的旧 Trace 保持原状。用 node browser.cjs phone 生成两轮正常权益查询，等两次 graph accepted 和 Span 到达后执行以下命令。浏览器复查第三个参数为可选的历史无定义样本，仅适用于同一结构的本机历史请求。
+
+```powershell
+python -B -m unittest test_card_graph test_card_events
+python -B verify_graph.py
+$turns = Get-Content "$env:CARD_WORK/ui-turns.json" -Raw | ConvertFrom-Json
+node graph_views.cjs $turns[1].trace
+```
+
+verify_graph.py 可另传 ui-turns.json 文件路径，核对平台返回的图版本、执行、模型输入输出及父子关系。graph_views.cjs 在 CARD_WORK 写出按 Trace 命名的截图及全图 PNG。执行验证无需修改或补录历史。

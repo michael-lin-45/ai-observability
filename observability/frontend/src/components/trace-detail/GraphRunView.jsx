@@ -1,4 +1,5 @@
-import { CALL_WIDTH, packCalls, terminalHttpIds } from './collectedLayout';
+import { wrapObservedPath } from './observedLayout';
+import { CALL_WIDTH, packCalls, projectCalls } from './collectedLayout';
 import React, { useMemo, useRef, useState } from 'react';
 import { TVD_KIND, fmtD, fmtSpanDuration, ic } from './tvdTokens';
 import { snapshotGraphSvg } from './graphImageExport';
@@ -25,7 +26,7 @@ import { foldUnexecutedBranchClusters } from './graphSmartLayout';
  *
  * - 单意图、单 GRAPH_RUN 且有 graph.definition → **定义拓扑**（未执行灰节点、条件边）；
  * - 多 GRAPH_RUN / ORCHESTRATION → **复合运行路径**：层入口 + 编排 + 每张已执行图一列虚线框；
- * - 无定义的 collected 模式 → **已采集调用森林**，只连原始父边，无全局 START/END 或执行回放；
+ * - 无定义时展示已采集调用，跨 HTTP 祖先虚线与原始父边分开，不提供业务回放。
  * - 三种形态共用节点组件/回放器/hover 弹卡；节点点击 → Inspector（单一详情入口）。
  */
 
@@ -97,6 +98,7 @@ function layoutCanvasPaths(items, edges, endAnchor, collected) {
     return { ...edge, d: collected ? path : routeAroundGraphBoxes(path, from, to, obstacles, i) };
   });
   if (collected) return { obstacles, routedEdges: initialRoutes, end: null };
+  if (endAnchor?.wrapped) return { obstacles, routedEdges: initialRoutes, end: endAnchor };
   const routedEdges = separateOpposingGraphPorts(initialRoutes, nodes, obstacles);
 
   const outgoing = new Set(edges.filter((edge) => !edge.backedge).map((edge) => edge.from));
@@ -154,35 +156,6 @@ function computeGraphViewBox({ obstacles, routedEdges, end }, clusters) {
   return { vbW: maxX + 24 - minX, vbH: contentBottom - minY, minX, minY };
 }
 
-const INTERNAL_TELEMETRY_URL_RE = /\/(?:api\/v1\/(?:business-events|sessions\/events)|v1\/(?:traces|metrics|logs))(?:$|[?#])/i;
-const BARE_HTTP_METHOD_RE = /^(?:GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)$/i;
-
-/** 判断已采集调用里的内部遥测/纯系统 HTTP Client 叶子噪声（如 javaagent 采集的 /api/v1/business-events POST）。 */
-function isCollectedSystemHttpNoise(span, parentIds) {
-  if (!span || !span.spanId || parentIds.has(span.spanId)) return false;
-  const kind = String(span.spanKind || '').toUpperCase();
-  if (kind !== 'CLIENT' && kind !== 'HTTP') return false;
-  const attrs = span.attributes || {};
-  const url = String(attrs['url.full'] || attrs['http.url'] || attrs['url.path'] || attrs['http.target'] || '');
-  if (url && INTERNAL_TELEMETRY_URL_RE.test(url)) return true;
-  return BARE_HTTP_METHOD_RE.test(String(span.operationName || '').trim());
-}
-
-function filterCollectedSpansForBusiness(spans, hideSystemHttp, selectedId) {
-  const list = Array.isArray(spans) ? spans : [];
-  const parentIds = new Set(list.map((s) => s?.parentSpanId).filter(Boolean));
-  let hiddenCount = 0;
-  const kept = [];
-  for (const sp of list) {
-    const isNoise = isCollectedSystemHttpNoise(sp, parentIds);
-    if (isNoise) hiddenCount += 1;
-    if (!hideSystemHttp || !isNoise || (selectedId && sp.spanId === selectedId)) {
-      kept.push(sp);
-    }
-  }
-  return { spans: kept, hiddenCount };
-}
-
 function filterDefinitionToExecuted(def, executedIds) {
   if (!def || !Array.isArray(def.nodes) || !executedIds || executedIds.size === 0) {
     return def;
@@ -229,8 +202,36 @@ function filterDefinitionToExecuted(def, executedIds) {
  * - executedOnly / onToggleExecutedOnly：仅看已执行节点（抽屉默认开，与结构树对齐；关则看完整静态图定义）
  * - zoom / userZoomed / onZoomChange(next, isUser)：画布缩放；isUser=true 标记手动缩放（fit 不再覆盖）
  */
-export default function GraphRunView({
-  tvd,
+const CALL_MODES = [
+  ['business', '业务视图', '优先展示业务路径，无图定义时隐藏所有 HTTP 调用'],
+  ['compact', '精简视图', '保留入口和中间 HTTP，折叠末端 HTTP'],
+  ['full', '完整视图', '显示所有已采集调用和原始父子关系'],
+];
+
+export default function GraphRunView({ tvd, callMode, onCallModeChange, ...props }) {
+  useI18n();
+  const [localMode, setLocalMode] = useState('business');
+  React.useLayoutEffect(() => setLocalMode('business'), [tvd.traceId]);
+  const canSwitch = tvd.collectedSpans?.length > 0;
+  const mode = canSwitch ? callMode ?? localMode : 'business';
+  const canvas = useMemo(() => mode === 'business' || tvd.runCanvas === 'collected'
+    ? tvd : { ...tvd, runCanvas: 'collected' }, [tvd, mode]);
+  const modes = canSwitch && (
+    <div className="tvd-call-modes" role="group" aria-label={phrase('运行视图模式')}>
+      {CALL_MODES.map(([key, label, tip]) => (
+        <button type="button" key={key} data-testid={`tvd-mode-${key}`} title={phrase(tip)}
+          aria-pressed={mode === key} onClick={() => (onCallModeChange ?? setLocalMode)(key)}>
+          {phrase(label)}
+        </button>
+      ))}
+    </div>
+  );
+  return <RunModeCanvas key={mode} {...props} tvd={canvas} mode={mode} modes={modes}
+    missingSource={tvd.runCanvas === 'collected'} />;
+}
+
+function RunModeCanvas({
+  tvd, mode, modes, missingSource,
   selectedId,
   onSelect,
   graphColorMode,
@@ -261,8 +262,6 @@ export default function GraphRunView({
   const [hiddenKinds, setHiddenKinds] = useState(() => new Set());
   const [foldBranches, setFoldBranches] = useState(true);
   const [expandedClusterIds, setExpandedClusterIds] = useState(() => new Set());
-  const [collectedHideSystemHttp, setCollectedHideSystemHttp] = useState(true);
-  const [foldHttp, setFoldHttp] = useState(false);
   const [callWidth, setCallWidth] = useState(840);
   const playTimers = useRef([]);
   const svgRef = useRef(null);
@@ -274,20 +273,18 @@ export default function GraphRunView({
   React.useLayoutEffect(() => {
     setHiddenKinds(new Set());
     setExpandedClusterIds(new Set());
-    setCollectedHideSystemHttp(true);
-    setFoldHttp(false);
   }, [tvd.traceId]);
 
   React.useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (!collectedMode || !el) return undefined;
+    if ((!collectedMode && !tvd.graphDef?.wrapObserved) || !el) return undefined;
     const measure = () => { if (el.clientWidth) setCallWidth(el.clientWidth); };
     measure();
     if (typeof ResizeObserver === 'undefined') return undefined;
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [collectedMode, tvd.traceId]);
+  }, [collectedMode, tvd.traceId, tvd.graphDef?.wrapObserved]);
 
   const toggleExpandCluster = (clusterId) => {
     setExpandedClusterIds((prev) => {
@@ -299,7 +296,7 @@ export default function GraphRunView({
   };
 
   /* ── 显示序列与边 ── */
-  const { items, edges, endAnchor, clusters, missingDefinition, hasFoldableClusters, prunedErrorHubs, collectedNoiseCount, terminalCount } = useMemo(() => {
+  const { items, edges, endAnchor, clusters, missingDefinition, hasFoldableClusters, prunedErrorHubs } = useMemo(() => {
     if (routingMode) {
       const { input, stages, llmCalls } = tvd.routingPath;
       const items = layoutItems([input, ...stages].map(raw => ({
@@ -313,30 +310,9 @@ export default function GraphRunView({
       return { items, edges, endAnchor: null, clusters: [], missingDefinition: false };
     }
     if (collectedMode) {
-      const filtered = filterCollectedSpansForBusiness(tvd.collectedSpans || [], collectedHideSystemHttp, selectedId);
-      const laid = layoutCollectedForest(filtered.spans);
-      const terminal = terminalHttpIds(laid.nodes, selectedId);
-      const items = foldHttp
-        ? laid.nodes.filter(it => !terminal.has(it.span.id)).map((it, idx) => ({ ...it, idx }))
-        : laid.nodes;
-      const idToIdx = new Map(items.map((it, i) => [it.defNode.id, i]));
-      const edges = packCalls(items, laid.edges
-        .map((e) => {
-          const from = idToIdx.get(e.from);
-          const to = idToIdx.get(e.to);
-          if (from == null || to == null) return null;
-          return { from, to, cond: null };
-        })
-        .filter(Boolean), callWidth);
-      return {
-        items,
-        edges,
-        terminalCount: terminal.size,
-        endAnchor: null,
-        clusters: [],
-        missingDefinition: false,
-        collectedNoiseCount: filtered.hiddenCount,
-      };
+      const { items, edges } = projectCalls(layoutCollectedForest(tvd.collectedSpans), mode);
+      return { items, edges: packCalls(items, edges, callWidth), endAnchor: null,
+        clusters: [], missingDefinition: false };
     }
     if (composite) {
       const laid = layoutCompositeRunPath(tvd);
@@ -442,6 +418,16 @@ export default function GraphRunView({
         });
         effectiveDef = foldMeta.def;
       }
+      if (executedOnly && tvd.graphDef.wrapObserved && !rawAgents.length) {
+        const runs = matchedBusinessRuns(tvd);
+        const active = rawNodes.filter(it => it.executed);
+        if (runs.length === 1 && active.length === tvd.occ.length) {
+          const wrapped = wrapObservedPath(tvd.graphDef, runs[0], active.map(it => ({
+            ...it, llmBranches: it.span ? pickSat(it.span) : [],
+          })), callWidth);
+          if (wrapped) return wrapped;
+        }
+      }
       const laid = layoutDefinitionGraph(effectiveDef, {
         layerEntries: rawAgents.map((a) => ({ id: a.defNode.id, label: a.defNode.label })),
         executedNodeIds: tvd.occ,
@@ -521,7 +507,7 @@ export default function GraphRunView({
       clusters: [],
       missingDefinition: true,
     };
-  }, [tvd, isDefinition, composite, collectedMode, routingMode, expandAtomic, executedOnly, foldBranches, expandedClusterIds, collectedHideSystemHttp, selectedId, foldHttp, callWidth]);
+  }, [tvd, isDefinition, composite, collectedMode, routingMode, expandAtomic, executedOnly, foldBranches, expandedClusterIds, mode, callWidth]);
 
   const canvas = useMemo(
     () => layoutCanvasPaths(items, edges, endAnchor, collectedMode),
@@ -563,7 +549,9 @@ export default function GraphRunView({
   };
 
   /* ── 回放序列：逐节点 + 进入该节点的边 + Agent↔LLM 往返 ── */
-  const buildSteps = () => buildReplaySteps(items, edges, isDefinition ? tvd.occ : [], { sequential: composite })
+  const buildSteps = () => buildReplaySteps(items, edges, isDefinition ? tvd.occ : [], {
+    sequential: composite || !!endAnchor?.wrapped,
+  })
     .filter(step => {
       if (step.type !== 'edge') return true;
       const edge = edges[step.idx];
@@ -653,11 +641,13 @@ export default function GraphRunView({
     return (
       <div className="tvd-gwrap" id="tvd-graphview" data-testid="tvd-graphview"
         data-graph-id={canvasGraphId} data-graph-run-id={canvasGraphRunId} style={{ display: 'flex' }}>
-        <div className="tvd-gtools">{phrase('运行视图')}</div>
+        <div className="tvd-gtools">{modes || phrase('运行视图')}</div>
         <div className="tvd-gbody">
-          {collectedMode && <span data-testid="tvd-business-graph-status">{collectedStatusText}</span>}
+          {collectedMode && missingSource && <span data-testid="tvd-business-graph-status">{collectedStatusText}</span>}
           <div className="tvd-empty" data-testid="tvd-graph-empty">
-            {childGraphDefinitionUnavailable
+            {collectedMode && mode === 'business' && tvd.collectedSpans?.length
+              ? phrase('当前仅有 HTTP 调用，请切换到精简视图或完整视图')
+              : childGraphDefinitionUnavailable
               ? phrase('所选子图没有可展示的图定义或采集调用')
               : missingDefinition ? phrase('无图定义') : phrase('该 Trace 无业务执行步骤（仅系统调用），请在瀑布分析查看')}
           </div>
@@ -677,31 +667,15 @@ export default function GraphRunView({
       data-graph-id={canvasGraphId} data-graph-run-id={canvasGraphRunId} style={{ display: 'flex' }}>
       <div className="tvd-gtools">
         <div className="tvd-gcommands">
+          {modes}
           {routingMode && <span data-testid="tvd-routing-path-title">{phrase('本次路由顺序')}</span>}
           {routingMode && tvd.routingPath.handoff && <span>{phrase('人工客服指引')}</span>}
           {collectedMode && <span data-testid="tvd-collected-title">{phrase('已采集调用')}</span>}
-          {collectedMode && <span data-testid="tvd-business-graph-status" title={phrase('原始父调用关系不是业务执行路径')}>
+          {collectedMode && missingSource && <span data-testid="tvd-business-graph-status" title={phrase('原始父调用关系不是业务执行路径')}>
             {collectedStatusText}
           </span>}
-          {collectedMode && collectedNoiseCount > 0 && (
-            <button
-              className={`tvd-tgl${collectedHideSystemHttp ? ' on' : ' off'}`}
-              id="tvd-gcollected-filter"
-              type="button"
-              title={phrase('默认隐藏内部观测上报等系统 HTTP Client 调用，与瀑布分析口径一致；关闭可查看全部原始采集调用')}
-              aria-pressed={collectedHideSystemHttp}
-              onClick={() => setCollectedHideSystemHttp((v) => !v)}
-              data-testid="tvd-gcollected-filter"
-            >
-              {collectedHideSystemHttp ? phrase('已过滤系统 HTTP（{0}）', [collectedNoiseCount]) : phrase('显示全部调用')}
-            </button>
-          )}
-          {collectedMode && terminalCount > 0 && (
-            <button className={`tvd-tgl${foldHttp ? ' on' : ''}`} type="button"
-              data-testid="tvd-gcollected-http" aria-pressed={foldHttp}
-              onClick={() => setFoldHttp(v => !v)}>
-              {phrase(foldHttp ? '展开末端 HTTP（{0}）' : '折叠末端 HTTP（{0}）', [terminalCount])}
-            </button>
+          {collectedMode && edges.some(e => e.skipped) && (
+            <span className="tvd-call-bridge">{phrase('虚线跨过已隐藏的 HTTP 调用')}</span>
           )}
           {missingDefinition && !collectedMode && <span data-testid="tvd-graph-no-definition">{phrase('无图定义')}</span>}
           {composite && <span data-testid="tvd-inference-note">{phrase('虚线为推断展示关系，不计事实路径')}</span>}
@@ -950,8 +924,9 @@ function GraphCanvas({
   const minY = viewBox?.minY || 0;
   const hidden = hiddenKinds || new Set();
   const pan = useRef(null);
-  const [minimapOpen, setMinimapOpen] = useState(!collectedMode);
-  React.useEffect(() => setMinimapOpen(!collectedMode), [collectedMode, tvd.traceId]);
+  const openByDefault = !collectedMode && !end?.wrapped;
+  const [minimapOpen, setMinimapOpen] = useState(openByDefault);
+  React.useEffect(() => setMinimapOpen(openByDefault), [openByDefault, tvd.traceId]);
   const nodeWidth = collectedMode ? CALL_WIDTH : NODE_W;
   const [vpRect, setVpRect] = useState({ sl: 0, st: 0, cw: 0, ch: 0 });
   const graphPaths = edges.map(({ d }) => d);
@@ -1043,7 +1018,7 @@ function GraphCanvas({
         <svg
           id="tvd-gsvg"
           data-collected={collectedMode || undefined}
-          style={collectedMode ? { margin: '0 auto' } : undefined}
+          style={collectedMode || end?.wrapped ? { margin: '0 auto' } : undefined}
           ref={svgRef}
           width={Math.round(vbW * zoom)}
           height={Math.round(vbH * zoom)}
@@ -1132,15 +1107,16 @@ function GraphCanvas({
                   data-edge={i}
                   data-from={fromId || undefined}
                   data-to={toId || undefined}
-                  data-edge-state={e.routingOrder ? 'ROUTING_ORDER' : collectedMode ? 'COLLECTED_PARENT' : observed ? 'OBSERVED' : inferred ? 'INFERRED' : 'UNKNOWN'}
-                  strokeDasharray={inferred || e.routingOrder ? '5 4' : undefined}
+                  data-edge-state={e.routingOrder ? 'ROUTING_ORDER' : e.skipped ? 'COLLECTED_ANCESTOR' : collectedMode ? 'COLLECTED_PARENT' : observed ? 'OBSERVED' : inferred ? 'INFERRED' : 'UNKNOWN'}
+                  data-skipped-http={e.skipped || undefined}
+                  strokeDasharray={inferred || e.routingOrder || e.skipped ? '5 4' : undefined}
                   data-evidence-count={proofIds.length || undefined}
                   data-skip={e.skip || undefined}
                   data-backedge={e.backedge || undefined}
                   className={`g-edge${observed ? ' observed' : ''}${e.cond ? ' cond' : ''}${unused ? ' unused' : ''}${e.backedge ? ' back' : ''}${e.skip ? ' skip' : ''}${itemHidden(a) || itemHidden(b) ? ' legend-hide' : ''}`}
                   d={e.d}
                   markerEnd={e.backedge && !unused ? 'url(#tvdarr-back)' : 'url(#tvdarr)'}
-                ><title>{e.routingOrder ? phrase('同一请求的路由阶段顺序') : collectedMode ? '原始 parentSpanId 关系，非业务步骤证据' : observed ? `已观测业务转移；证据 ${proofIds.join(', ')}` : inferred ? '推断展示关系；不计事实路径，不参与业务边回放' : '定义关系；尚无业务转移证据'}</title></path>
+                ><title>{e.routingOrder ? phrase('同一请求的路由阶段顺序') : e.skipped ? phrase('跨过 {0} 个 HTTP 调用，仅表示祖先关系', [e.skipped]) : collectedMode ? '原始 parentSpanId 关系，非业务步骤证据' : observed ? `已观测业务转移；证据 ${proofIds.join(', ')}` : inferred ? '推断展示关系；不计事实路径，不参与业务边回放' : '定义关系；尚无业务转移证据'}</title></path>
               </g>
             );
           })}
@@ -1187,7 +1163,8 @@ function GraphCanvas({
             const isRouter = kindKey === 'router';
             const cx = it.x + nodeWidth / 2;
             const cy = it.y + NODE_H / 2;
-            const displayName = collectedMode ? it.defNode.label : canvasNodeLabel(it);
+            const displayName = collectedMode || (tvd.graphDef?.wrapObserved && it.defNode?.label)
+              ? it.defNode.label : canvasNodeLabel(it);
             const nodeIdAttr = collectedMode ? sp.id : canvasNodeId(it);
             const dur = graphMode ? displayDuration(it.span, tvd) : sp?.rawDurationMs;
             const durationLabel = !graphMode && sp?.durationMissing
@@ -1195,7 +1172,9 @@ function GraphCanvas({
               : fmtSpanDuration(dur, { subMs: (tvd.totalDurationMs || 0) > 0 && !unexecuted });
             let subLabel = unexecuted ? `${phrase(k.label)} · ${phrase(absent.text)}` : `${phrase(k.label)} · ${durationLabel}`;
             const executions = observedNodeExecutions(tvd, it);
-            if (executions) {
+            if (it.wrappedStep) {
+              subLabel = `${String(it.wrappedStep).padStart(2, '0')} · ${durationLabel}`;
+            } else if (executions) {
               subLabel += unexecuted && absent.attr === 'observed'
                 ? `×${executions.ids.length}` : ` · ${phrase('已观测执行')}×${executions.ids.length}`;
             } else if (!unexecuted && (it.loopCount > 1 || sp?.loopCount > 1)) {

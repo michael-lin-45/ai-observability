@@ -654,3 +654,9 @@
 #traceDrawerV2 .tvd-reasoning-text.capture{border-left-color:#d3adf7}
 @media (prefers-reduced-motion:reduce){#traceDrawerV2 *{animation:none!important;transition:none!important}
 }
+#traceDrawerV2 .tvd-call-modes{display:inline-flex;gap:2px;padding:3px;border-radius:8px;background:#eff3f8;border:1px solid #dce4ef}
+#traceDrawerV2 .tvd-call-modes button{border:0;background:transparent;color:#506482;padding:5px 10px;font:inherit;font-weight:600;cursor:pointer;border-radius:5px;white-space:nowrap}
+#traceDrawerV2 .tvd-call-modes button:hover{background:#dfe8f4}
+#traceDrawerV2 .tvd-call-modes button[aria-pressed=true]{color:white;background:#1c3d6e}
+#traceDrawerV2 .tvd-call-bridge{display:inline-flex;gap:6px;align-items:center}
+#traceDrawerV2 .tvd-call-bridge:before{content:'';width:20px;border-top:2px dashed #718cac}

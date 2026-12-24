@@ -721,7 +721,9 @@ export function parseGraphDefinition(raw) {
       }
     }
     const graphId = graphIdAliases.value;
-    return { graphId: graphId && graphId.trim() ? graphId : null, nodes, edges };
+    const presentation = def.layoutHint === 'wrap-observed'
+      ? { wrapObserved: true, name: typeof def.name === 'string' ? maskSensitiveText(def.name) : undefined } : {};
+    return { graphId: graphId && graphId.trim() ? graphId : null, nodes, edges, ...presentation };
   } catch (e) {
     return null;
   }
@@ -2008,6 +2010,7 @@ function sideBlocked(item, side, items = [], edges = []) {
  * 3. 侧挂选边：嵌套子图在右 → 左；右边已被主路径/END 占用或会撞节点 → 左；否则右。
  */
 export function pickSatelliteAttach(item, items = [], edges = []) {
+  if (item.wrappedStep) return { mode: 'below', side: 'bottom' };
   if ((item?.nested || []).length) {
     if (!sideBlocked(item, 'left', items, edges)) return { mode: 'side', side: 'left' };
     if (!belowBlocked(item, items, edges)) return { mode: 'below', side: 'bottom' };

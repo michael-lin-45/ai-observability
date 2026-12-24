@@ -1,5 +1,6 @@
 """Loopback-only adapter for the credit-card demo. Emit one session settlement per observed turn."""
 import card_events as events
+import card_graph
 import json, re, secrets, sqlite3, threading, time, urllib.request, urllib.parse
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -39,27 +40,35 @@ def queue(trace,session,event,signals):
         for kind,body in [('sessions',event),*signals.items()]:
             db.execute('insert into pending(trace,kind,payload) values (?,?,?)',(trace,kind,json.dumps(body)))
 
+def submit_graph(path, payload):
+    with post(base+'/api/v1/'+path, payload, auth) as response:
+        return json.load(response)
+
+
 def deliver():
     while True:
         with connect() as db:
             rows=db.execute('select id,trace,kind,payload,attempts from pending where attempts<4 order by id limit 16').fetchall()
         for i,trace,kind,payload,attempts in rows:
             try:
-                path={'sessions':'sessions/events','business':'business-events'}.get(kind)
-                url=base+'/api/v1/'+path if path else collector+'/v1/'+kind
-                with post(url,json.loads(payload),auth if path else {}) as r:
-                    receipt=json.load(r)
-                    if kind=='business' and receipt.get('code') != 0:
-                        raise ValueError('ingest rejected',receipt.get('code'))
-                    if kind=='sessions' and receipt.get('data',{}).get('ingest_status') not in ('ACCEPTED','DUPLICATE'):
-                        raise ValueError('session refused')
-                    if any(v not in (None, 0, '', '0') for v in receipt.get('partialSuccess',{}).values()): raise ValueError('partial export')
+                if kind == 'graph':
+                    card_graph.publish(json.loads(payload), system, submit_graph)
+                else:
+                    path={'sessions':'sessions/events','business':'business-events'}.get(kind)
+                    url=base+'/api/v1/'+path if path else collector+'/v1/'+kind
+                    with post(url,json.loads(payload),auth if path else {}) as r:
+                        receipt=json.load(r)
+                        if kind=='business' and receipt.get('code') != 0:
+                            raise ValueError('ingest rejected',receipt.get('code'))
+                        if kind=='sessions' and receipt.get('data',{}).get('ingest_status') not in ('ACCEPTED','DUPLICATE'):
+                            raise ValueError('session refused')
+                        if any(v not in (None, 0, '', '0') for v in receipt.get('partialSuccess',{}).values()): raise ValueError('partial export')
                 with connect() as db:db.execute('delete from pending where id=?',(i,))
                 print(trace,kind,'accepted',flush=True)
             except Exception as exc:
                 print(trace,kind,type(exc).__name__,getattr(exc,'code',''),flush=True)
                 # Counter deltas are not replay-safe after uncertain delivery.
-                with connect() as db: db.execute('update pending set attempts=? where id=?',(attempts+1 if kind in ('sessions','business') else 4,i))
+                with connect() as db: db.execute('update pending set attempts=? where id=?',(attempts+1 if kind in ('sessions','business','graph') else 4,i))
                 if kind=='business':break  # preserve visit -> exposure -> question -> outcome order
         time.sleep(.15 if not rows else .1)
 
@@ -220,6 +229,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(('data: '+(json.dumps(event,ensure_ascii=False) if event!='[DONE]' else event)+'\n\n').encode())
             self.wfile.flush()
         receipt={}
+        graph=None
         done=failed=False
         intent='UNKNOWN'
         answer=''
@@ -240,6 +250,11 @@ class Handler(BaseHTTPRequestHandler):
                     if kind=='message':answer+=str(event.get('content') or '')
                     elif kind=='info' and type(event.get('card_llm_tokens')) is int and 0<=event['card_llm_tokens']<=2147483647:
                         usage.append(event['card_llm_tokens'])
+                    elif kind=='info' and 'card_graph' in event:
+                        try:
+                            graph=card_graph.validate(event['card_graph'])
+                        except (ValueError,TypeError,KeyError,AttributeError):
+                            print(trace,'invalid graph receipt',flush=True)
                     elif kind=='info' and event.get('card_inference') in events.INFERENCE:
                         receipt={key:event.get(key) for key in ('card_result','card_inference','card_retrieval')}
                     elif kind=='query_result':benefits.extend(groups(event))
@@ -270,6 +285,9 @@ class Handler(BaseHTTPRequestHandler):
         end=time.time_ns()
         with connect() as db:
             cancelled=events.settle(db,system,session,trace,start,result,reason,receipt,disconnected)
+        if graph is not None:
+            with connect() as db:
+                events.insert(db,trace,'graph',graph)
         try:observe(session,trace,span,start,end,question,answer,intent,ok,count,usage,visible,receipt,cancelled)
         except Exception as exc:print(trace,'recording failed',type(exc).__name__,flush=True)
 

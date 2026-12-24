@@ -1,4 +1,26 @@
-// Only raw parent links are drawable here. Column membership never creates an edge.
+// Project the cycle-safe preorder forest, never the timestamp order. A projected
+// ancestor is only a display link. Keep the span's original parent for inspection.
+export function projectCalls(forest, mode) {
+  const parent = new Map(forest.edges.map(e => [e.to, e.from]));
+  const terminal = mode === 'compact' ? terminalHttpIds(forest.nodes) : null;
+  const visible = [];
+  const edges = [];
+  const nearest = new Map();
+  for (const item of forest.nodes) {
+    const { id, type } = item.span;
+    const direct = parent.get(id);
+    const ancestor = nearest.get(direct);
+    if (mode === 'business' ? type === 'http' : terminal?.has(id) && direct != null) {
+      if (ancestor) nearest.set(id, { ...ancestor, skipped: ancestor.skipped + 1 });
+      continue;
+    }
+    const idx = visible.length;
+    visible.push({ ...item, idx });
+    if (ancestor) edges.push({ from: ancestor.idx, to: idx, skipped: ancestor.skipped });
+    nearest.set(id, { idx, skipped: 0 });
+  }
+  return { items: visible, edges };
+}
 export const CALL_WIDTH = 216;
 const GAP = 26;
 const PAD = 16;

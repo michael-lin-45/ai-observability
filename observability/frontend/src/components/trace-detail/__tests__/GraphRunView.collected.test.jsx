@@ -88,12 +88,61 @@ test('collected canvas hides internal telemetry HTTP POST leaves by default and 
     roots: [],
   }} onSelect={() => {}} />);
 
+  expect(container.querySelectorAll('g.g-node')).toHaveLength(1);
+  fireEvent.click(screen.getByTestId('tvd-mode-compact'));
   expect(container.querySelectorAll('g.g-node')).toHaveLength(2);
-  const toggle = screen.getByTestId('tvd-gcollected-filter');
-  expect(toggle).toHaveAttribute('aria-pressed', 'true');
-  expect(toggle).toHaveTextContent('3');
-
-  fireEvent.click(toggle);
-  expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(screen.getByTestId('tvd-mode-full'));
   expect(container.querySelectorAll('g.g-node')).toHaveLength(5);
+});
+
+test('projects HTTP chains onto their nearest visible ancestor without changing calls or claiming evidence', () => {
+  const collectedSpans = [
+    ['root', null, 'AGENT'], ['hop', 'root', 'CLIENT'], ['hop2','hop','HTTP'],
+    ['work','hop2','GRAPH_NODE'], ['leaf','work','SERVER'], ['model','work','GEN_AI'],
+    ['orphan','absent','AGENT'],
+  ].map(([spanId,parentSpanId,spanKind]) => Object.freeze({spanId,parentSpanId,spanKind,operationName:spanId}));
+  const {container} = render(<GraphRunView tvd={{traceId:'chain',runCanvas:'collected',collectedSpans,spans:[],roots:[]}} />);
+  const paths = () => container.querySelectorAll('path.g-edge');
+  expect(paths()).toHaveLength(2);
+  expect(paths()[0]).toHaveAttribute('data-edge-state','COLLECTED_ANCESTOR');
+  expect(paths()[0]).toHaveAttribute('data-skipped-http','2');
+  expect(paths()[0]).toHaveAttribute('data-from','root');
+  expect(paths()[0]).toHaveAttribute('data-to','work');
+  expect(paths()[0]).toHaveAttribute('stroke-dasharray','5 4');
+  expect(paths()[1]).toHaveAttribute('data-edge-state','COLLECTED_PARENT');
+  fireEvent.click(screen.getByTestId('tvd-mode-compact'));
+  expect(paths()).toHaveLength(4);
+  fireEvent.click(screen.getByTestId('tvd-mode-full'));
+  expect(paths()).toHaveLength(5);
+  expect(paths()[2]).toHaveAttribute('data-from','hop2');
+  expect(container.querySelector('[data-edge-state="OBSERVED"]')).toBeNull();
+  expect(screen.queryByTestId('tvd-replay')).toBeNull();
+});
+
+test('HTTP-only traces keep the mode selector and have a recoverable empty business view', () => {
+  const tvd={traceId:'http',runCanvas:'collected',spans:[],roots:[],
+    collectedSpans:[{spanId:'r',spanKind:'HTTP',operationName:'POST'}]};
+  render(<GraphRunView tvd={tvd} />);
+  expect(screen.getByTestId('tvd-graph-empty')).toHaveTextContent('仅有 HTTP');
+  fireEvent.click(screen.getByTestId('tvd-mode-full'));
+  expect(screen.getByRole('button',{name:/POST/})).toBeInTheDocument();
+});
+
+test('the original definition, selection and replay return after inspecting raw calls', () => {
+  const graph = {spanId:'graph', spanKind:'GRAPH_RUN', graphId:'g', graphRunId:'r',
+    operationName:'graph', durationMs:12, attributes:{}, children:[]};
+  const tvd = buildTvdTrace({traceId:'definition', systemKey:'example', durationMs:12,
+    graphDefinition:JSON.stringify({graphId:'g', nodes:[{id:'a',label:'Defined stage'}],edges:[]}),
+    collectedSpans:[graph,{spanId:'raw',parentSpanId:'graph',operationName:'POST /service',spanKind:'HTTP'}],
+    spanTree:[graph], waterfallSpans:[{spanId:'graph',startOffsetMs:0}]});
+  const {container} = render(<GraphRunView tvd={tvd} selectedId="graph" onSelect={()=>{}} />);
+  const svg = () => container.querySelector('#tvd-gsvg').innerHTML;
+  const original = svg();
+  expect(screen.getByTestId('tvd-replay')).toBeInTheDocument();
+  fireEvent.click(screen.getByTestId('tvd-mode-full'));
+  expect(screen.queryByTestId('tvd-replay')).toBeNull();
+  expect(screen.queryByTestId('tvd-business-graph-status')).toBeNull();
+  expect(screen.getByRole('button',{name:/POST/})).toBeInTheDocument();
+  fireEvent.click(screen.getByTestId('tvd-mode-business'));
+  expect(svg()).toEqual(original);
 });

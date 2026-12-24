@@ -54,6 +54,8 @@ describe('已采集调用页面', () => {
     expect(screen.queryByTestId('tvd-graph-no-definition')).toBeNull();
     expect(screen.getByTestId('tvd-gsave')).toBeTruthy();
     expect(screen.getByTestId('tvd-gzoom-in')).toBeTruthy();
+    expect(screen.queryByTestId('tvd-gkind-http')).toBeNull();
+    fireEvent.click(screen.getByTestId('tvd-mode-compact'));
     expect(screen.getByTestId('tvd-gkind-http')).toBeTruthy();
     expect(screen.getByTestId('tvd-gkind-llm')).toBeTruthy();
     expect(screen.queryByTestId('tvd-gkind-tool')).toBeNull();
@@ -71,6 +73,7 @@ describe('已采集调用页面', () => {
     };
     render(<TraceDetailDrawer visible trace={trace} onClose={() => {}} />);
     fireEvent.click(screen.getByTestId('tvd-tabgraph'));
+    fireEvent.click(screen.getByTestId('tvd-mode-full'));
     expect(screen.getByRole('button', { name: /只在已采集列表/ })).toBeTruthy();
     fireEvent.click(screen.getByTestId('tvd-tabwf'));
     const waterfall = screen.getByTestId('tvd-wfview');
@@ -148,6 +151,7 @@ describe('无业务图的银行请求路由顺序', () => {
     const container = openRoute(input, [domain, follow, subgraph], [llm]);
     expect(screen.getByTestId('tvd-collected-title')).toHaveTextContent('已采集调用');
     expect(routingEdges(container)).toHaveLength(0);
+    fireEvent.click(screen.getByTestId('tvd-mode-full'));
     expect(container.querySelectorAll('[data-edge-state="COLLECTED_PARENT"]')).toHaveLength(4);
   });
 });

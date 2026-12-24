@@ -1,0 +1,54 @@
+[
+  {
+    "traceId": "0246800fdeb56259c0bc881bf2372244",
+    "runId": "e134358f-7746-46d8-ac76-f0dd41fb0547",
+    "revision": 2,
+    "definitionNodes": 24,
+    "definitionEdges": 26,
+    "spans": 31,
+    "observedEdges": 14,
+    "steps": [
+      "query_cards",
+      "check_test_mode",
+      "query_benefits",
+      "assemble_full_benefits",
+      "check_error",
+      "check_bind_card",
+      "thinking_reply",
+      "check_has_benefits",
+      "match_benefit_llm",
+      "assemble_specific_reply",
+      "guide_llm",
+      "guide_validate",
+      "guide_reply",
+      "check_ad_insert",
+      "benefit_reply"
+    ]
+  },
+  {
+    "traceId": "f0fb48b26ae0072333c014822dbe9a6f",
+    "runId": "1f9f823f-d2de-4d71-a2a7-ada6079b5473",
+    "revision": 2,
+    "definitionNodes": 24,
+    "definitionEdges": 26,
+    "spans": 31,
+    "observedEdges": 14,
+    "steps": [
+      "query_cards",
+      "check_test_mode",
+      "query_benefits",
+      "assemble_full_benefits",
+      "check_error",
+      "check_bind_card",
+      "thinking_reply",
+      "check_has_benefits",
+      "match_benefit_llm",
+      "assemble_specific_reply",
+      "guide_llm",
+      "guide_validate",
+      "guide_reply",
+      "check_ad_insert",
+      "benefit_reply"
+    ]
+  }
+]
