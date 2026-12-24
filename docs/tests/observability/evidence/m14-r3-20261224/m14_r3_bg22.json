@@ -1,0 +1,2163 @@
+{
+  "task": "04-05-B-G2-2",
+  "baseline": "9b6cfc939071b9dd5021373309f2b33d2a6e7fde",
+  "candidate": "m14-20261224-r2",
+  "manifestSha256": "42740c5f981c4b16d791d2cfd9a01063634b6757f9f2226c1acefa8da7876978",
+  "review20Columns": {
+    "path": "D:/GitHub/ai-observability/docs/tests/observability/evidence/m14-r3-20261224/m14_r3_review20_delta.json",
+    "sha256": "98438c614c608030f4b8288e2ce28475b7bd9c75d1dda9a3a4f0bef7fe490ff9"
+  },
+  "review21": {
+    "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/21附件-M1.4-R3余三案离线复算.json",
+    "sha256": "b9477ee68490b74f4996e9cc5597f44ef96d53e5d5255820745fc4a3b0268f85"
+  },
+  "scriptLocks": {
+    "test_m14_g2_delta.py": "9de8d02f10de42586b6b885f076ae1e15e03b6e5ad8b5e74d417be30eab49154",
+    "test_m14_g2_adapter.py": "54ea0030bb67a73fad92f94c68c65ff8d30854a4b241dc74893b2ae186ea8308",
+    "run_m14_g2_006_and_clock.py": "3f8f06cd89169645160b911a8899f5e6553aaf446b309b8d3cd2286308dedaed",
+    "m14_g2_delta.py": "683904918cce2b87e391bc0f3798b54985ae6e6d7004d7db4d6f4c2878bb22b0",
+    "m14_g2_phase.py": "4a1dc7e5149446fe2fde270348db6a5ad8d9b53e9c1182c96af2b88096c306b7",
+    "m13_runtime.py": "655929ade31868e6596ef59a8afae57e1b559e9efd372e0a45cceb26a9f4eb80",
+    "m14_g2_contract.py": "2a95bee74bc780e16aebf186948e764b0fb32c1bba7bd48b906dc884278fa4c9",
+    "m13_checkers.py": "8934fc25eecb9683d535028403796c306510fa45e71cd657e8d2de2c8d53c824",
+    "run_m13_b2_online.py": "9c17a2033a7303678df4f1adcd9ee4ec92b7a9727e323bc3e01f64456eb4e76b"
+  },
+  "formalDelta05": 0,
+  "productionDelta": 0,
+  "formalCounts": {
+    "PASS": 9,
+    "BLOCKED": 40,
+    "WAITING_SOURCE": 1,
+    "FAIL": 0
+  },
+  "budgetRows": [
+    [
+      "PLT-WP-005 身份与更正",
+      "01",
+      "三行共6–9",
+      "G4 P021/022",
+      "保7改9、终态复用，补19项重复分类、修订及会话冲突",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-005 逐键确认",
+      "01",
+      "共用不加",
+      "G4 P024",
+      "已证段重复开发0，I007只引用",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-005 协议与修订",
+      "01",
+      "共用不加",
+      "G4 P025/I008",
+      "同25键只计一次，已证恢复切片重复开发0",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-002 同版封账",
+      "01",
+      "5–8",
+      "G2 P011/012",
+      "三代复用，补竞态与A004",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-001 精确读",
+      "01",
+      "4–6",
+      "ccd425d1、G1/G2",
+      "同一006修复链不重复计，补趋势、零值键和分窗",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-004 准入",
+      "01",
+      "4–7",
+      "G3",
+      "合法回执复用，补同源矩阵及累计边界",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-006 终态",
+      "01",
+      "2–4",
+      "G5、G6 W8",
+      "徽标复用，补成员、因果、详情和回退对应",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-008 隔离",
+      "01",
+      "4–7",
+      "G6",
+      "诊断及授权部分复用，补撤权介质、同号和事件预算",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "APP-WP-001 受理源账",
+      "02",
+      "3–5",
+      "A001/002、引用G3/G4",
+      "缺独立双源及父键处理，不能抵平台005",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "APP-WP-009 发前清理",
+      "02",
+      "3–6",
+      "A050、引用G6",
+      "缺同消息及实际介质原件，不能用接收侧代替",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "APP-WP-005 旧回调",
+      "02",
+      "3–5",
+      "历史反例、引用G1",
+      "A019固定轨通过，业务回调未修，不抵扣",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ]
+  ],
+  "labor": "WAITING_SOURCE",
+  "acceptance": "NOT_RUN",
+  "attempts": {
+    "p012a": {
+      "runId": "04-05-B-G2-2-p012a",
+      "case": "PLT-TC-012",
+      "start": "2026-12-24T20:13:22.0687270+09:00",
+      "end": "2026-12-24T20:15:17.9765123+09:00",
+      "seconds": 115.907785,
+      "command": "python -B -X utf8 test/fixed_batch/m13/run_m14_g2_006_and_clock.py --case PLT-TC-012 --release-id m14-20261224-r2 --root-dir D:/m14obs/m14-r3-05-20261224-bg22-p012a --out-dir D:/m14obs/m14-r3-05-20261224-bg22-p012a/B/04-05-B-G2-2-p012a --port-base 20810",
+      "driverExit": 0,
+      "registration": {
+        "path": "D:/m14obs/m14-r3-05-20261224-bg22/B/p012a/registration.json",
+        "sha256": "ca1f8ce6852d2e84f00cb5f6e091abfd7efa861804d05964e3ca6dc8c0ab74a2"
+      },
+      "resource": {
+        "path": "D:/m14obs/m14-r3-05-20261224-bg22/B/p012a/post-resource.json",
+        "sha256": "5c23f95d6b3d693965b7e962d30f86961969831501469580c3deb19ea4fceeba"
+      },
+      "freeze": {
+        "path": "D:/m14obs/m14-r3-05-20261224-bg22/B/p012a/pre.json",
+        "sha256": "144475535cfa67f9f1e0dddd5c8f972bbec44e83a8a769a95cc5484320931788"
+      },
+      "summary": {
+        "path": "D:/m14obs/m14-r3-05-20261224-bg22-p012a/B/04-05-B-G2-2-p012a/g2_summary.json",
+        "sha256": "16b78346ebd36bfd7e59c61e7d02b5de92c73aed7eb2a872a9e2b0aee9e21176"
+      },
+      "recheck": {
+        "path": "D:/m14obs/m14-r3-05-20261224-bg22/B/p012a/recheck.json",
+        "sha256": "de1740c3e29f435adc2c8ff64c5a19792db01cb793d8e2cc622ebf871126df05"
+      },
+      "groups": {
+        "04-05-B-G2-2-p012a": {
+          "observed": {
+            "id": "04-05-B-G2-2-p012a",
+            "procs": [
+              [
+                "g2-init",
+                25688,
+                0
+              ],
+              [
+                "g2-live",
+                15528,
+                0
+              ]
+            ],
+            "cold": {
+              "metric_fact": 8,
+              "m1_receipt": 8,
+              "obs_trace": 0
+            },
+            "permission": [
+              0,
+              0,
+              0
+            ],
+            "dbSha": "ef244f829f722678936994888fda8d731bc015e51290e2626a22a14f396d2ce6",
+            "exit": 0,
+            "error": null,
+            "keys": 8,
+            "receipts": 8,
+            "watermarks": [
+              0,
+              0,
+              0,
+              1798110600000,
+              1798110300000,
+              1798110300000,
+              1798110600000
+            ],
+            "values": [
+              6.0,
+              8.0
+            ],
+            "latencyMs": [
+              119,
+              147
+            ],
+            "barriers": [
+              {
+                "entered": 1,
+                "atMs": 1798110896733,
+                "sentMs": 1798110896734,
+                "ackMs": 1798110896929
+              },
+              {
+                "entered": 2,
+                "atMs": 1798110897023,
+                "sentMs": 1798110897028,
+                "ackMs": 1798110897240
+              }
+            ],
+            "mixed": {
+              "REL-016": "fixed-batch/version-changed",
+              "REL-001": "fixed-batch/version-changed"
+            }
+          },
+          "source": [
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p012a/B/04-05-B-G2-2-p012a/expected.json",
+              "sha256": "319c4d4a600e62cc5a32be15000aed3ee50da00e6dac0918e626a96b88d09f04"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p012a/B/04-05-B-G2-2-p012a/confirmed.json",
+              "sha256": "6498715f2fe7fa6ff97853f22b162253abe9235ff702e54f06513bd28c4b5473"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p012a/B/04-05-B-G2-2-p012a/g2_summary.json",
+              "sha256": "16b78346ebd36bfd7e59c61e7d02b5de92c73aed7eb2a872a9e2b0aee9e21176"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p012a/B/04-05-B-G2-2-p012a/g2.exit",
+              "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p012a/B/04-05-B-G2-2-p012a/g2-init.meta.json",
+              "sha256": "a61821264e96cf357bce922fe703ccc80c96d0bb81a4233f68e7f24c75dba0ab"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p012a/B/04-05-B-G2-2-p012a/g2-live.meta.json",
+              "sha256": "ffaeb2d2a7c50146d47890bb3cca0ae7b3c523150f8a0831c84cccb8e75c8621"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p012a/B/04-05-B-G2-2-p012a/g2-prometheus.yml",
+              "sha256": "f917efba517f3739bbda1b5d07a516900f767bda4094d6a6dbb02a072a00c59c"
+            }
+          ],
+          "config": {
+            "SPRING_PROFILES_ACTIVE": "m1-committed,m1-online,m1-isolated-test",
+            "OBS_TREND_PORT": "20817",
+            "OBS_INGEST_SYSTEMS": "m1-a",
+            "OBS_CORS_ALLOWED_ORIGINS": "http://127.0.0.1:20813",
+            "OBS_METRIC_QUERY_SOURCE": "sql",
+            "observability.metrics.fixed-batch.enabled": "true",
+            "observability.metrics.fixed-batch.manifest": "D:/m11obs/input/full.json",
+            "observability.m1.system": "m1-a",
+            "observability.m1.producers": "m1a,m1b"
+          },
+          "catalog": {
+            "activeVersion": "2026-12-12.1",
+            "liveSourceSha256": "13433b79cd65e5b13cf07b73dba265795fe60e1d553df35b30cfa462bc4ab3b3",
+            "liveContentSha256": "d19aadb93db961aa8749162c500d354815e5ae060e8f3aea761598daada24160",
+            "yamlHeaderSourceSha256": "13433b79cd65e5b13cf07b73dba265795fe60e1d553df35b30cfa462bc4ab3b3",
+            "manifestYamlFileSha256": "b11c02588533f99155be9f1748f73e2c1389a98fb153a3e84f200c4a84b11e79",
+            "fullJsonContentSha256": "d19aadb93db961aa8749162c500d354815e5ae060e8f3aea761598daada24160"
+          },
+          "locators": [
+            "expected.rows",
+            "confirmed.writes[].wire/ackMs/receipts",
+            "confirmed.reads[].request/results",
+            "confirmed.states/seals",
+            "g2_summary.coldReads.db-g2",
+            "g2_summary.revoked.db-g2",
+            "g2_summary.audit.delta.missing"
+          ]
+        }
+      }
+    },
+    "a004a": {
+      "runId": "04-05-B-G2-2-a004a",
+      "case": "APP-TC-004",
+      "start": "2026-12-24T20:15:51.0582239+09:00",
+      "end": "2026-12-24T20:18:25.9022182+09:00",
+      "seconds": 154.843995,
+      "command": "python -B -X utf8 test/fixed_batch/m13/run_m14_g2_006_and_clock.py --case APP-TC-004 --release-id m14-20261224-r2 --root-dir D:/m14obs/m14-r3-05-20261224-bg22-a004a --out-dir D:/m14obs/m14-r3-05-20261224-bg22-a004a/B/04-05-B-G2-2-a004a --port-base 20810",
+      "driverExit": 0,
+      "registration": {
+        "path": "D:/m14obs/m14-r3-05-20261224-bg22/B/a004a/registration.json",
+        "sha256": "f5884353f0b1ecff2734e5d85cbf0966880aa2a56cc40eb6b4f9055f23594110"
+      },
+      "resource": {
+        "path": "D:/m14obs/m14-r3-05-20261224-bg22/B/a004a/post-resource.json",
+        "sha256": "db0add7ece767af1f640bc9287655cb1cc8c26e1bc10faa28f35d966c75d2b7c"
+      },
+      "freeze": {
+        "path": "D:/m14obs/m14-r3-05-20261224-bg22/B/a004a/pre.json",
+        "sha256": "144475535cfa67f9f1e0dddd5c8f972bbec44e83a8a769a95cc5484320931788"
+      },
+      "summary": {
+        "path": "D:/m14obs/m14-r3-05-20261224-bg22-a004a/B/04-05-B-G2-2-a004a/g2_summary.json",
+        "sha256": "82af7e41d813b7cd02ebddb8cfbc4bf0fd7dca184d7b9839ae1b26dd58998e8a"
+      },
+      "recheck": {
+        "path": "D:/m14obs/m14-r3-05-20261224-bg22/B/a004a/recheck.json",
+        "sha256": "16bc5e734cb95366d3ae4fec88382aa8e5165dba039e91e0f55685a588fa5e48"
+      },
+      "groups": {
+        "04-05-B-G2-2-a004a": {
+          "observed": {
+            "id": "04-05-B-G2-2-a004a",
+            "procs": [
+              [
+                "g2-init",
+                26864,
+                0
+              ],
+              [
+                "g2-live",
+                24516,
+                0
+              ]
+            ],
+            "cold": {
+              "metric_fact": 3,
+              "m1_receipt": 3,
+              "obs_trace": 0
+            },
+            "permission": [
+              0,
+              0,
+              0
+            ],
+            "dbSha": "f399089d4f36bebea5288cb0863c458c258e9148df4e361648008df88d1f1149",
+            "exit": 0,
+            "error": null,
+            "keys": 3,
+            "receipts": 3,
+            "timesMs": [
+              1798156800000,
+              1798157100001,
+              1798157100000
+            ],
+            "windows": [
+              [
+                "utc-k1"
+              ],
+              [
+                "utc-k2"
+              ],
+              [
+                "utc-k3"
+              ]
+            ],
+            "values": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          },
+          "source": [
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-a004a/B/04-05-B-G2-2-a004a/expected.json",
+              "sha256": "dc2f598497038e16b290b982bde73554ac0f91498cb196b349baeb90027a9651"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-a004a/B/04-05-B-G2-2-a004a/confirmed.json",
+              "sha256": "f26c111620e8d7323b4ebc36a2187a6d3df81c1f708efcf24a844dc9fd1b7e04"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-a004a/B/04-05-B-G2-2-a004a/g2_summary.json",
+              "sha256": "82af7e41d813b7cd02ebddb8cfbc4bf0fd7dca184d7b9839ae1b26dd58998e8a"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-a004a/B/04-05-B-G2-2-a004a/g2.exit",
+              "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-a004a/B/04-05-B-G2-2-a004a/g2-init.meta.json",
+              "sha256": "f158d270a2ebd635c735e62fe701262d46799fbb23369f9be6a6991bdbbaa2e3"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-a004a/B/04-05-B-G2-2-a004a/g2-live.meta.json",
+              "sha256": "1c69f99a95a259b4497d2bc1ce96f52f6ef13e3eacebcb9609fd24a87c016f5d"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-a004a/B/04-05-B-G2-2-a004a/g2-prometheus.yml",
+              "sha256": "7d7076d8a82b9390fd1fee848d72f8d09d9173dabb86c68b493c2c55e17723f8"
+            }
+          ],
+          "config": {
+            "SPRING_PROFILES_ACTIVE": "m1-committed,m1-online,m1-isolated-test",
+            "OBS_TREND_PORT": "20817",
+            "OBS_INGEST_SYSTEMS": "m1-a",
+            "OBS_CORS_ALLOWED_ORIGINS": "http://127.0.0.1:20813",
+            "OBS_METRIC_QUERY_SOURCE": "sql",
+            "observability.metrics.fixed-batch.enabled": "true",
+            "observability.metrics.fixed-batch.manifest": "D:/m11obs/input/full.json",
+            "observability.m1.system": "m1-a",
+            "observability.m1.producers": "m1a,m1b"
+          },
+          "catalog": {
+            "activeVersion": "2026-12-12.1",
+            "liveSourceSha256": "13433b79cd65e5b13cf07b73dba265795fe60e1d553df35b30cfa462bc4ab3b3",
+            "liveContentSha256": "d19aadb93db961aa8749162c500d354815e5ae060e8f3aea761598daada24160",
+            "yamlHeaderSourceSha256": "13433b79cd65e5b13cf07b73dba265795fe60e1d553df35b30cfa462bc4ab3b3",
+            "manifestYamlFileSha256": "b11c02588533f99155be9f1748f73e2c1389a98fb153a3e84f200c4a84b11e79",
+            "fullJsonContentSha256": "d19aadb93db961aa8749162c500d354815e5ae060e8f3aea761598daada24160"
+          },
+          "locators": [
+            "expected.rows",
+            "confirmed.writes[].wire/ackMs/receipts",
+            "confirmed.reads[].request/results",
+            "confirmed.states/seals",
+            "g2_summary.coldReads.db-g2",
+            "g2_summary.revoked.db-g2",
+            "g2_summary.audit.delta.missing"
+          ]
+        }
+      }
+    },
+    "p006a": {
+      "runId": "04-05-B-G2-2-p006a",
+      "case": "PLT-TC-006",
+      "start": "2026-12-24T20:18:39.7729269+09:00",
+      "end": "2026-12-24T20:26:45.6277660+09:00",
+      "seconds": 485.85484,
+      "command": "python -B -X utf8 test/fixed_batch/m13/run_m14_g2_006_and_clock.py --case PLT-TC-006 --release-id m14-20261224-r2 --root-dir D:/m14obs/m14-r3-05-20261224-bg22-p006a --out-dir D:/m14obs/m14-r3-05-20261224-bg22-p006a/B/04-05-B-G2-2-p006a --port-base 20810",
+      "driverExit": 1,
+      "registration": {
+        "path": "D:/m14obs/m14-r3-05-20261224-bg22/B/p006a/registration.json",
+        "sha256": "059bf0d7298447ac08fa8f9f660200bbf9b11249b6ac36217d2f882d32e55ca7"
+      },
+      "resource": {
+        "path": "D:/m14obs/m14-r3-05-20261224-bg22/B/p006a/post-resource.json",
+        "sha256": "01a309858dfda8512d481e609bbed17dcf1139f9800b952e0c02ca5b0d357c6f"
+      },
+      "freeze": {
+        "path": "D:/m14obs/m14-r3-05-20261224-bg22/B/p006a/pre.json",
+        "sha256": "144475535cfa67f9f1e0dddd5c8f972bbec44e83a8a769a95cc5484320931788"
+      },
+      "summary": {
+        "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006a/B/04-05-B-G2-2-p006a/g2_summary.json",
+        "sha256": "f2ee3768d6b50ffe92390573f0c087a55a0ad6e3ab94ec0b36328174dc01b6ca"
+      },
+      "recheck": {
+        "path": "D:/m14obs/m14-r3-05-20261224-bg22/B/p006a/recheck.json",
+        "sha256": "3ff1cd675909c6c3254d619bcd2b98a2440082d9fe964231f74935dcc3d2690d"
+      },
+      "groups": {
+        "first2": {
+          "observed": {
+            "id": "first2",
+            "procs": [
+              [
+                "g2-init",
+                23352,
+                0
+              ],
+              [
+                "g2-live",
+                15836,
+                0
+              ],
+              [
+                "prometheus",
+                10044,
+                1
+              ]
+            ],
+            "cold": {
+              "metric_fact": 3,
+              "m1_receipt": 3,
+              "obs_trace": 0
+            },
+            "permission": [
+              0,
+              0,
+              0
+            ],
+            "dbSha": "05b3d31ea61e72048c44d3fe49894698e027cc4661c7c92b94bc6b4be07956bb",
+            "exit": 0,
+            "error": null,
+            "keys": 3,
+            "receipts": 3,
+            "inputs": [
+              2
+            ],
+            "facts": 2.0,
+            "formal": [
+              2.0
+            ],
+            "up": [
+              [
+                1798111211086,
+                1.0
+              ],
+              [
+                1798111226086,
+                1.0
+              ],
+              [
+                1798111241086,
+                1.0
+              ]
+            ],
+            "raw": [
+              [
+                1798111211086,
+                2.0
+              ],
+              [
+                1798111226086,
+                2.0
+              ],
+              [
+                1798111241086,
+                2.0
+              ]
+            ],
+            "rule": [
+              [
+                1798111219982,
+                2.0
+              ],
+              [
+                1798111234982,
+                2.0
+              ]
+            ]
+          },
+          "source": [
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006a/B/04-05-B-G2-2-p006a/first2/expected.json",
+              "sha256": "cb1a103bf09a50d27753f905fbe9dfe824fda19beb4a3e26f20b2dbd7ae264c0"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006a/B/04-05-B-G2-2-p006a/first2/confirmed.json",
+              "sha256": "a04bb1b32031df24380dbd9961d140d84b7eb1e4edf4de4a2197b2fc68a74ee0"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006a/B/04-05-B-G2-2-p006a/first2/g2_summary.json",
+              "sha256": "b4b08e0b03abf660a6af787a70a44db0568726bd632a0c1bb4c164b06493e03c"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006a/B/04-05-B-G2-2-p006a/first2/g2.exit",
+              "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006a/B/04-05-B-G2-2-p006a/first2/g2-init.meta.json",
+              "sha256": "0cb59ed1214f2f12e499986e5c916475f4d9a35356fce44860a2fee03b32f20e"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006a/B/04-05-B-G2-2-p006a/first2/g2-live.meta.json",
+              "sha256": "5d25e6410f2a7ff1f1099024f90ebdf4d0207534186b73101362350efd20b74a"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006a/B/04-05-B-G2-2-p006a/first2/g2-prometheus.yml",
+              "sha256": "dddedf19302dc2d8ac0fdce0a9c3426570bb9893abb813ca0fcfc4919e66ca7f"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006a/B/04-05-B-G2-2-p006a/first2/tsdb/wal/00000000",
+              "sha256": "32f36d2ea8bada5076fd175e99c71820e23b611462f34f91abc3d95680d44869"
+            }
+          ],
+          "config": {
+            "SPRING_PROFILES_ACTIVE": "m1-committed,m1-online,m1-isolated-test",
+            "OBS_TREND_PORT": "20817",
+            "OBS_INGEST_SYSTEMS": "m1-a",
+            "OBS_CORS_ALLOWED_ORIGINS": "http://127.0.0.1:20813",
+            "OBS_METRIC_QUERY_SOURCE": "sql",
+            "observability.metrics.fixed-batch.enabled": "true",
+            "observability.metrics.fixed-batch.manifest": "D:/m11obs/input/full.json",
+            "observability.m1.system": "m1-a",
+            "observability.m1.producers": "m1a,m1b"
+          },
+          "catalog": {
+            "activeVersion": "2026-12-12.1",
+            "liveSourceSha256": "13433b79cd65e5b13cf07b73dba265795fe60e1d553df35b30cfa462bc4ab3b3",
+            "liveContentSha256": "d19aadb93db961aa8749162c500d354815e5ae060e8f3aea761598daada24160",
+            "yamlHeaderSourceSha256": "13433b79cd65e5b13cf07b73dba265795fe60e1d553df35b30cfa462bc4ab3b3",
+            "manifestYamlFileSha256": "b11c02588533f99155be9f1748f73e2c1389a98fb153a3e84f200c4a84b11e79",
+            "fullJsonContentSha256": "d19aadb93db961aa8749162c500d354815e5ae060e8f3aea761598daada24160"
+          },
+          "locators": [
+            "expected.rows",
+            "confirmed.writes[].wire/ackMs/receipts",
+            "confirmed.reads[].request/results",
+            "confirmed.states/seals",
+            "g2_summary.coldReads.db-g2",
+            "g2_summary.revoked.db-g2",
+            "g2_summary.audit.delta.timing"
+          ]
+        },
+        "zero": {
+          "observed": {
+            "id": "zero",
+            "procs": [
+              [
+                "g2-init",
+                21472,
+                0
+              ],
+              [
+                "g2-live",
+                23764,
+                0
+              ],
+              [
+                "prometheus",
+                28088,
+                1
+              ]
+            ],
+            "cold": {
+              "metric_fact": 3,
+              "m1_receipt": 3,
+              "obs_trace": 0
+            },
+            "permission": [
+              0,
+              0,
+              0
+            ],
+            "dbSha": "85e4a87899c1446c3bbc784d855b4d453e0b609acb5313e054be8d8dceee4773",
+            "exit": 0,
+            "error": null,
+            "keys": 3,
+            "receipts": 3,
+            "inputs": [
+              0
+            ],
+            "facts": 0.0,
+            "formal": [
+              0.0
+            ],
+            "up": [
+              [
+                1798111331086,
+                1.0
+              ],
+              [
+                1798111346086,
+                1.0
+              ],
+              [
+                1798111361086,
+                1.0
+              ]
+            ],
+            "raw": [
+              [
+                1798111331086,
+                0.0
+              ],
+              [
+                1798111346086,
+                0.0
+              ],
+              [
+                1798111361086,
+                0.0
+              ]
+            ],
+            "rule": [
+              [
+                1798111339982,
+                0.0
+              ],
+              [
+                1798111354982,
+                0.0
+              ]
+            ]
+          },
+          "source": [
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006a/B/04-05-B-G2-2-p006a/zero/expected.json",
+              "sha256": "30547b7bb7e762e7c30a76b419546dcd9b7e6392bfa0b57eee4a88920fb15c2d"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006a/B/04-05-B-G2-2-p006a/zero/confirmed.json",
+              "sha256": "fbf70ef2f91a7cd76ec73b7131799169ab774db18fb26529872eb8e61a61cccf"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006a/B/04-05-B-G2-2-p006a/zero/g2_summary.json",
+              "sha256": "892ec497c653fab7e836bc3b2219c4bf9acb9c5cf20dd6d7bca93ec2959ad5b7"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006a/B/04-05-B-G2-2-p006a/zero/g2.exit",
+              "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006a/B/04-05-B-G2-2-p006a/zero/g2-init.meta.json",
+              "sha256": "cb6cc4a5275b7d433d6cfc90199f2cf80925b4f199d4b56b644c8389bd55f6a4"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006a/B/04-05-B-G2-2-p006a/zero/g2-live.meta.json",
+              "sha256": "fab525f0780bfcb5dd91587f8edade8174685f5adafb307f6c7fcf223e1e33fa"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006a/B/04-05-B-G2-2-p006a/zero/g2-prometheus.yml",
+              "sha256": "965aa72ae26f127fefdb1dca44544eade371a7f2d7f0426c757b2bcf1188893b"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006a/B/04-05-B-G2-2-p006a/zero/tsdb/wal/00000000",
+              "sha256": "d79c4b1a23599d633ba4294ca321e837e1c2805593918ec8393b74f53840ddf6"
+            }
+          ],
+          "config": {
+            "SPRING_PROFILES_ACTIVE": "m1-committed,m1-online,m1-isolated-test",
+            "OBS_TREND_PORT": "20817",
+            "OBS_INGEST_SYSTEMS": "m1-a",
+            "OBS_CORS_ALLOWED_ORIGINS": "http://127.0.0.1:20813",
+            "OBS_METRIC_QUERY_SOURCE": "sql",
+            "observability.metrics.fixed-batch.enabled": "true",
+            "observability.metrics.fixed-batch.manifest": "D:/m11obs/input/full.json",
+            "observability.m1.system": "m1-a",
+            "observability.m1.producers": "m1a,m1b"
+          },
+          "catalog": {
+            "activeVersion": "2026-12-12.1",
+            "liveSourceSha256": "13433b79cd65e5b13cf07b73dba265795fe60e1d553df35b30cfa462bc4ab3b3",
+            "liveContentSha256": "d19aadb93db961aa8749162c500d354815e5ae060e8f3aea761598daada24160",
+            "yamlHeaderSourceSha256": "13433b79cd65e5b13cf07b73dba265795fe60e1d553df35b30cfa462bc4ab3b3",
+            "manifestYamlFileSha256": "b11c02588533f99155be9f1748f73e2c1389a98fb153a3e84f200c4a84b11e79",
+            "fullJsonContentSha256": "d19aadb93db961aa8749162c500d354815e5ae060e8f3aea761598daada24160"
+          },
+          "locators": [
+            "expected.rows",
+            "confirmed.writes[].wire/ackMs/receipts",
+            "confirmed.reads[].request/results",
+            "confirmed.states/seals",
+            "g2_summary.coldReads.db-g2",
+            "g2_summary.revoked.db-g2",
+            "g2_summary.audit.delta.timing"
+          ]
+        },
+        "offset0": {
+          "observed": {
+            "id": "offset0",
+            "procs": [
+              [
+                "g2-init",
+                4888,
+                0
+              ],
+              [
+                "g2-live",
+                23144,
+                0
+              ],
+              [
+                "prometheus",
+                21888,
+                1
+              ]
+            ],
+            "cold": {
+              "metric_fact": 9,
+              "m1_receipt": 9,
+              "obs_trace": 0
+            },
+            "permission": [
+              0,
+              0,
+              0
+            ],
+            "dbSha": "d0d204e5f7b5ebcd6288238e5b5fa446cfe5c4fc4ede09a0f64b99f668486b0c",
+            "exit": 1,
+            "error": {
+              "type": "SourceMismatchError",
+              "message": "nonconsecutive target slots"
+            }
+          },
+          "source": [
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006a/B/04-05-B-G2-2-p006a/offset0/expected.json",
+              "sha256": "3afcf14027524f6a28724eeb445836c5b20128087874589280ddd7ddd8f47939"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006a/B/04-05-B-G2-2-p006a/offset0/g2_summary.json",
+              "sha256": "8fce8f2c86244dca4ae426afabbd6ee7b48e66a33e6eb2a6899631f935db0665"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006a/B/04-05-B-G2-2-p006a/offset0/g2.exit",
+              "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006a/B/04-05-B-G2-2-p006a/offset0/g2-init.meta.json",
+              "sha256": "8f1e30b23bdb2eb9271f0362b874a0522512da9f5bff93c1029f3c6708e3cd57"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006a/B/04-05-B-G2-2-p006a/offset0/g2-live.meta.json",
+              "sha256": "f3a4461ae7d8dd8fe0935e00207f503ab99f1bde5f6f8beb017bc76840e2d91a"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006a/B/04-05-B-G2-2-p006a/offset0/g2-prometheus.yml",
+              "sha256": "3d4d20a8b181041f59115bd87cf40c503eee263ada544987ff49c96fae7eb081"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006a/B/04-05-B-G2-2-p006a/offset0/tsdb/wal/00000000",
+              "sha256": "eee84799d116d40e33c9f0049aa0ee3b8b703c40cb7ae4a70638f60e4da7f9e6"
+            }
+          ],
+          "config": {
+            "SPRING_PROFILES_ACTIVE": "m1-committed,m1-online,m1-isolated-test",
+            "OBS_TREND_PORT": "20817",
+            "OBS_INGEST_SYSTEMS": "m1-a",
+            "OBS_CORS_ALLOWED_ORIGINS": "http://127.0.0.1:20813",
+            "OBS_METRIC_QUERY_SOURCE": "sql",
+            "observability.metrics.fixed-batch.enabled": "true",
+            "observability.metrics.fixed-batch.manifest": "D:/m11obs/input/full.json",
+            "observability.m1.system": "m1-a",
+            "observability.m1.producers": "m1a,m1b"
+          },
+          "catalog": {
+            "activeVersion": "2026-12-12.1",
+            "liveSourceSha256": "13433b79cd65e5b13cf07b73dba265795fe60e1d553df35b30cfa462bc4ab3b3",
+            "liveContentSha256": "d19aadb93db961aa8749162c500d354815e5ae060e8f3aea761598daada24160",
+            "yamlHeaderSourceSha256": "13433b79cd65e5b13cf07b73dba265795fe60e1d553df35b30cfa462bc4ab3b3",
+            "manifestYamlFileSha256": "b11c02588533f99155be9f1748f73e2c1389a98fb153a3e84f200c4a84b11e79",
+            "fullJsonContentSha256": "d19aadb93db961aa8749162c500d354815e5ae060e8f3aea761598daada24160"
+          },
+          "locators": [
+            "expected.rows",
+            "confirmed.writes[].wire/ackMs/receipts",
+            "confirmed.reads[].request/results",
+            "confirmed.states/seals",
+            "g2_summary.coldReads.db-g2",
+            "g2_summary.revoked.db-g2",
+            "g2_summary.audit.delta.timing"
+          ]
+        }
+      }
+    },
+    "p006b": {
+      "runId": "04-05-B-G2-2-p006b",
+      "case": "PLT-TC-006",
+      "start": "2026-12-24T20:29:33.4918517+09:00",
+      "end": "2026-12-24T20:42:45.0007219+09:00",
+      "seconds": 791.50887,
+      "command": "python -B -X utf8 test/fixed_batch/m13/run_m14_g2_006_and_clock.py --case PLT-TC-006 --release-id m14-20261224-r2 --root-dir D:/m14obs/m14-r3-05-20261224-bg22-p006b --out-dir D:/m14obs/m14-r3-05-20261224-bg22-p006b/B/04-05-B-G2-2-p006b --port-base 20810 --resume-006 D:/m14obs/m14-r3-05-20261224-bg22-p006a/B/04-05-B-G2-2-p006a/g2_summary.json f2ee3768d6b50ffe92390573f0c087a55a0ad6e3ab94ec0b36328174dc01b6ca",
+      "driverExit": 0,
+      "registration": {
+        "path": "D:/m14obs/m14-r3-05-20261224-bg22/B/p006b/registration.json",
+        "sha256": "67b676baf0276176ffa8e54820c0ae4e729f64ffbef4acd75e6b5e3f3c258b81"
+      },
+      "resource": {
+        "path": "D:/m14obs/m14-r3-05-20261224-bg22/B/p006b/post-resource.json",
+        "sha256": "077d6ec8b7ae07832bdb1684e1ea4e603a2e84e5225649f389933c7635abb541"
+      },
+      "freeze": {
+        "path": "D:/m14obs/m14-r3-05-20261224-bg22/B/p006b/pre.json",
+        "sha256": "144475535cfa67f9f1e0dddd5c8f972bbec44e83a8a769a95cc5484320931788"
+      },
+      "summary": {
+        "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006b/B/04-05-B-G2-2-p006b/g2_summary.json",
+        "sha256": "9946e19e6f39a4c6219c4c2cdc342fa08c71819a7420398cdd9c7e87068cb9c6"
+      },
+      "recheck": {
+        "path": "D:/m14obs/m14-r3-05-20261224-bg22/B/p006b/recheck.json",
+        "sha256": "77a30ce0eac1909fdc124630d403daa39b2e5e37132592783f3a8f1572a3d820"
+      },
+      "groups": {
+        "offset0": {
+          "observed": {
+            "id": "offset0",
+            "procs": [
+              [
+                "g2-init",
+                12776,
+                0
+              ],
+              [
+                "g2-live",
+                10284,
+                0
+              ],
+              [
+                "prometheus",
+                1992,
+                1
+              ]
+            ],
+            "cold": {
+              "metric_fact": 9,
+              "m1_receipt": 9,
+              "obs_trace": 0
+            },
+            "permission": [
+              0,
+              0,
+              0
+            ],
+            "dbSha": "6833f24237ed0e64a8b3e120290e663e84c35eefe986ee9e71955e025b68d5bd",
+            "exit": 0,
+            "error": null,
+            "keys": 9,
+            "receipts": 9,
+            "inputs": [
+              2,
+              3,
+              4
+            ],
+            "facts": 9.0,
+            "formal": [
+              2.0,
+              5.0,
+              9.0
+            ],
+            "up": [
+              [
+                1798111856087,
+                1.0
+              ],
+              [
+                1798111871087,
+                1.0
+              ],
+              [
+                1798111886087,
+                1.0
+              ],
+              [
+                1798111901087,
+                1.0
+              ],
+              [
+                1798111916087,
+                1.0
+              ],
+              [
+                1798111931087,
+                1.0
+              ]
+            ],
+            "raw": [
+              [
+                1798111886087,
+                2.0
+              ],
+              [
+                1798111901087,
+                5.0
+              ],
+              [
+                1798111916087,
+                9.0
+              ],
+              [
+                1798111931087,
+                9.0
+              ]
+            ],
+            "rule": [
+              [
+                1798111894982,
+                2.0
+              ],
+              [
+                1798111909982,
+                5.0
+              ],
+              [
+                1798111924982,
+                9.0
+              ]
+            ],
+            "slotOffsetAndAckDelayMs": [
+              [
+                1798111871087,
+                150,
+                133
+              ],
+              [
+                1798111886087,
+                151,
+                55
+              ],
+              [
+                1798111901087,
+                150,
+                94
+              ]
+            ]
+          },
+          "source": [
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006b/B/04-05-B-G2-2-p006b/offset0/expected.json",
+              "sha256": "d44178b589e6c04b4c132794910d803851eb685b1b234cffa4c4fee4f7ff18c8"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006b/B/04-05-B-G2-2-p006b/offset0/confirmed.json",
+              "sha256": "b0ec0bf96be07106cbd5248072833103ac1ed7fbcdb1552ecc356677097c9107"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006b/B/04-05-B-G2-2-p006b/offset0/g2_summary.json",
+              "sha256": "a00e40289b87724e9ea3a66e74680590da411f672ac7da0f92c3f766421e78f6"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006b/B/04-05-B-G2-2-p006b/offset0/g2.exit",
+              "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006b/B/04-05-B-G2-2-p006b/offset0/g2-init.meta.json",
+              "sha256": "a430874dc57547f9ef214c8af9fd392bc44a0ae11af5c6e7b40c0ae593d61995"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006b/B/04-05-B-G2-2-p006b/offset0/g2-live.meta.json",
+              "sha256": "c057f3737b72e410d517a326e68903661ff349eed1eb56155f5861f3eaea88c1"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006b/B/04-05-B-G2-2-p006b/offset0/g2-prometheus.yml",
+              "sha256": "85ef3881c59bb8054114913ad13c77e5e72af9acdbd0291017fcac2f8208d5e6"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006b/B/04-05-B-G2-2-p006b/offset0/tsdb/wal/00000000",
+              "sha256": "992721a0e9b14b59a8d908ee703986ac1fa40882042b011651409bad4bf34453"
+            }
+          ],
+          "config": {
+            "SPRING_PROFILES_ACTIVE": "m1-committed,m1-online,m1-isolated-test",
+            "OBS_TREND_PORT": "20817",
+            "OBS_INGEST_SYSTEMS": "m1-a",
+            "OBS_CORS_ALLOWED_ORIGINS": "http://127.0.0.1:20813",
+            "OBS_METRIC_QUERY_SOURCE": "sql",
+            "observability.metrics.fixed-batch.enabled": "true",
+            "observability.metrics.fixed-batch.manifest": "D:/m11obs/input/full.json",
+            "observability.m1.system": "m1-a",
+            "observability.m1.producers": "m1a,m1b"
+          },
+          "catalog": {
+            "activeVersion": "2026-12-12.1",
+            "liveSourceSha256": "13433b79cd65e5b13cf07b73dba265795fe60e1d553df35b30cfa462bc4ab3b3",
+            "liveContentSha256": "d19aadb93db961aa8749162c500d354815e5ae060e8f3aea761598daada24160",
+            "yamlHeaderSourceSha256": "13433b79cd65e5b13cf07b73dba265795fe60e1d553df35b30cfa462bc4ab3b3",
+            "manifestYamlFileSha256": "b11c02588533f99155be9f1748f73e2c1389a98fb153a3e84f200c4a84b11e79",
+            "fullJsonContentSha256": "d19aadb93db961aa8749162c500d354815e5ae060e8f3aea761598daada24160"
+          },
+          "locators": [
+            "expected.rows",
+            "confirmed.writes[].wire/ackMs/receipts",
+            "confirmed.reads[].request/results",
+            "confirmed.states/seals",
+            "g2_summary.coldReads.db-g2",
+            "g2_summary.revoked.db-g2",
+            "g2_summary.audit.delta.timing"
+          ]
+        },
+        "offset7": {
+          "observed": {
+            "id": "offset7",
+            "procs": [
+              [
+                "g2-init",
+                16160,
+                0
+              ],
+              [
+                "g2-live",
+                8992,
+                0
+              ],
+              [
+                "prometheus",
+                12076,
+                1
+              ]
+            ],
+            "cold": {
+              "metric_fact": 9,
+              "m1_receipt": 9,
+              "obs_trace": 0
+            },
+            "permission": [
+              0,
+              0,
+              0
+            ],
+            "dbSha": "2af657f40914fe76e4307f5aefff4c99bede344c8f7478d021cbfe5821af3a7f",
+            "exit": 0,
+            "error": null,
+            "keys": 9,
+            "receipts": 9,
+            "inputs": [
+              2,
+              3,
+              4
+            ],
+            "facts": 9.0,
+            "formal": [
+              2.0,
+              5.0,
+              9.0
+            ],
+            "up": [
+              [
+                1798112111086,
+                1.0
+              ],
+              [
+                1798112126086,
+                1.0
+              ],
+              [
+                1798112141086,
+                1.0
+              ],
+              [
+                1798112156086,
+                1.0
+              ],
+              [
+                1798112171086,
+                1.0
+              ],
+              [
+                1798112186086,
+                1.0
+              ]
+            ],
+            "raw": [
+              [
+                1798112141086,
+                2.0
+              ],
+              [
+                1798112156086,
+                5.0
+              ],
+              [
+                1798112171086,
+                9.0
+              ],
+              [
+                1798112186086,
+                9.0
+              ]
+            ],
+            "rule": [
+              [
+                1798112149982,
+                2.0
+              ],
+              [
+                1798112164982,
+                5.0
+              ],
+              [
+                1798112179982,
+                9.0
+              ],
+              [
+                1798112194982,
+                9.0
+              ]
+            ],
+            "slotOffsetAndAckDelayMs": [
+              [
+                1798112126086,
+                7002,
+                146
+              ],
+              [
+                1798112141086,
+                7002,
+                96
+              ],
+              [
+                1798112156086,
+                7000,
+                168
+              ]
+            ]
+          },
+          "source": [
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006b/B/04-05-B-G2-2-p006b/offset7/expected.json",
+              "sha256": "a5ff56fddcd82b9d51999cb5add613f06bf81d96a332092835981b27ef13ffa6"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006b/B/04-05-B-G2-2-p006b/offset7/confirmed.json",
+              "sha256": "3f6a32be0f4b2c76d831d1cf9861b47f9289ad2ab3eed36210ecf4b25061a558"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006b/B/04-05-B-G2-2-p006b/offset7/g2_summary.json",
+              "sha256": "4a8a03054110e9989544902fc5485b9de876a19797c67e0ad2146dae62320c51"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006b/B/04-05-B-G2-2-p006b/offset7/g2.exit",
+              "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006b/B/04-05-B-G2-2-p006b/offset7/g2-init.meta.json",
+              "sha256": "029cc51e3a0986bafff2ba319a1e84c5c62d1b374c5781391c912fa566fa854c"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006b/B/04-05-B-G2-2-p006b/offset7/g2-live.meta.json",
+              "sha256": "eecd05f0d4a11e6a76ee78caf43496a139ee1e34a0b222df6f2523e4d6b5924d"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006b/B/04-05-B-G2-2-p006b/offset7/g2-prometheus.yml",
+              "sha256": "4ab00ba19b6e46b25f45218c43d4b9ccbf5d6b3c22f8fb4b1f3ff89b1329a0a7"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006b/B/04-05-B-G2-2-p006b/offset7/tsdb/wal/00000000",
+              "sha256": "c7f78de217d4a861be9fbf4e6e7ef5c410f7587b8569428c037ce956ad13ae25"
+            }
+          ],
+          "config": {
+            "SPRING_PROFILES_ACTIVE": "m1-committed,m1-online,m1-isolated-test",
+            "OBS_TREND_PORT": "20817",
+            "OBS_INGEST_SYSTEMS": "m1-a",
+            "OBS_CORS_ALLOWED_ORIGINS": "http://127.0.0.1:20813",
+            "OBS_METRIC_QUERY_SOURCE": "sql",
+            "observability.metrics.fixed-batch.enabled": "true",
+            "observability.metrics.fixed-batch.manifest": "D:/m11obs/input/full.json",
+            "observability.m1.system": "m1-a",
+            "observability.m1.producers": "m1a,m1b"
+          },
+          "catalog": {
+            "activeVersion": "2026-12-12.1",
+            "liveSourceSha256": "13433b79cd65e5b13cf07b73dba265795fe60e1d553df35b30cfa462bc4ab3b3",
+            "liveContentSha256": "d19aadb93db961aa8749162c500d354815e5ae060e8f3aea761598daada24160",
+            "yamlHeaderSourceSha256": "13433b79cd65e5b13cf07b73dba265795fe60e1d553df35b30cfa462bc4ab3b3",
+            "manifestYamlFileSha256": "b11c02588533f99155be9f1748f73e2c1389a98fb153a3e84f200c4a84b11e79",
+            "fullJsonContentSha256": "d19aadb93db961aa8749162c500d354815e5ae060e8f3aea761598daada24160"
+          },
+          "locators": [
+            "expected.rows",
+            "confirmed.writes[].wire/ackMs/receipts",
+            "confirmed.reads[].request/results",
+            "confirmed.states/seals",
+            "g2_summary.coldReads.db-g2",
+            "g2_summary.revoked.db-g2",
+            "g2_summary.audit.delta.timing"
+          ]
+        },
+        "offset14": {
+          "observed": {
+            "id": "offset14",
+            "procs": [
+              [
+                "g2-init",
+                1184,
+                0
+              ],
+              [
+                "g2-live",
+                16904,
+                0
+              ],
+              [
+                "prometheus",
+                21120,
+                1
+              ],
+              [
+                "prometheus",
+                17804,
+                1
+              ]
+            ],
+            "cold": {
+              "metric_fact": 9,
+              "m1_receipt": 9,
+              "obs_trace": 0
+            },
+            "permission": [
+              0,
+              0,
+              0
+            ],
+            "dbSha": "fe7492c044119b8c365fa3eeda431841de1e2390f841e55ea6e5c4aa0ca6f972",
+            "exit": 0,
+            "error": null,
+            "keys": 9,
+            "receipts": 9,
+            "inputs": [
+              2,
+              3,
+              4
+            ],
+            "facts": 9.0,
+            "formal": [
+              2.0,
+              5.0,
+              9.0,
+              9.0
+            ],
+            "up": [
+              [
+                1798112411086,
+                1.0
+              ],
+              [
+                1798112426086,
+                1.0
+              ],
+              [
+                1798112441086,
+                1.0
+              ],
+              [
+                1798112456086,
+                1.0
+              ],
+              [
+                1798112471086,
+                1.0
+              ],
+              [
+                1798112486086,
+                1.0
+              ],
+              [
+                1798112501086,
+                1.0
+              ],
+              [
+                1798112546085,
+                1.0
+              ]
+            ],
+            "raw": [
+              [
+                1798112441086,
+                2.0
+              ],
+              [
+                1798112456086,
+                5.0
+              ],
+              [
+                1798112471086,
+                9.0
+              ],
+              [
+                1798112486086,
+                9.0
+              ],
+              [
+                1798112501086,
+                9.0
+              ],
+              [
+                1798112546085,
+                9.0
+              ]
+            ],
+            "rule": [
+              [
+                1798112449982,
+                2.0
+              ],
+              [
+                1798112464982,
+                5.0
+              ],
+              [
+                1798112479982,
+                9.0
+              ],
+              [
+                1798112494982,
+                9.0
+              ],
+              [
+                1798112539982,
+                9.0
+              ],
+              [
+                1798112554982,
+                9.0
+              ]
+            ],
+            "slotOffsetAndAckDelayMs": [
+              [
+                1798112426086,
+                14001,
+                768
+              ],
+              [
+                1798112441086,
+                14001,
+                239
+              ],
+              [
+                1798112456086,
+                14001,
+                107
+              ]
+            ],
+            "skipped": [
+              1798112516086,
+              1798112531086
+            ],
+            "restartReady": 1798112533259,
+            "recoveryPair": [
+              [
+                1798112546085,
+                9.0
+              ],
+              [
+                1798112554982,
+                9.0
+              ]
+            ]
+          },
+          "source": [
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006b/B/04-05-B-G2-2-p006b/offset14/expected.json",
+              "sha256": "dd9cd4ef35ca321b5adc4e072a5d4130d1052347ab0f57800f423f094ecc3a00"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006b/B/04-05-B-G2-2-p006b/offset14/confirmed.json",
+              "sha256": "495bd2fa42b901c21abf25a09a0e5cf57e06da989e80f491db7f17186047596b"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006b/B/04-05-B-G2-2-p006b/offset14/g2_summary.json",
+              "sha256": "4edceaba1ffe1c55ccfdb4b71f6e6c1e95d363efe94f38e83a8df1c203397ea2"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006b/B/04-05-B-G2-2-p006b/offset14/g2.exit",
+              "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006b/B/04-05-B-G2-2-p006b/offset14/g2-init.meta.json",
+              "sha256": "cabe1175153b1f5406b78f3dd8f6df7ebd64942de32f9efea7046f435a781cee"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006b/B/04-05-B-G2-2-p006b/offset14/g2-live.meta.json",
+              "sha256": "604b94378ea9cbdccf1fe6f8ffaf789c08a7e096116bfbbd8f0a80ba27d95cc5"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006b/B/04-05-B-G2-2-p006b/offset14/g2-prometheus.yml",
+              "sha256": "75ecf82966f351d70e8de4713c20b3afb551b20d7f656f8ca9d50cb2cdb54d5d"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006b/B/04-05-B-G2-2-p006b/offset14/tsdb/wal/00000000",
+              "sha256": "815542cbfbb5308e1e6c183dbb3d965ccb25b7d8eaf87fbdbad9aebc4b890c01"
+            },
+            {
+              "path": "D:/m14obs/m14-r3-05-20261224-bg22-p006b/B/04-05-B-G2-2-p006b/offset14/tsdb/wal/00000001",
+              "sha256": "9b1f3b51a41bac03f8ace8ce5dcfa11ba667ec22223a84a95c90b434c8e2b9a2"
+            }
+          ],
+          "config": {
+            "SPRING_PROFILES_ACTIVE": "m1-committed,m1-online,m1-isolated-test",
+            "OBS_TREND_PORT": "20817",
+            "OBS_INGEST_SYSTEMS": "m1-a",
+            "OBS_CORS_ALLOWED_ORIGINS": "http://127.0.0.1:20813",
+            "OBS_METRIC_QUERY_SOURCE": "sql",
+            "observability.metrics.fixed-batch.enabled": "true",
+            "observability.metrics.fixed-batch.manifest": "D:/m11obs/input/full.json",
+            "observability.m1.system": "m1-a",
+            "observability.m1.producers": "m1a,m1b"
+          },
+          "catalog": {
+            "activeVersion": "2026-12-12.1",
+            "liveSourceSha256": "13433b79cd65e5b13cf07b73dba265795fe60e1d553df35b30cfa462bc4ab3b3",
+            "liveContentSha256": "d19aadb93db961aa8749162c500d354815e5ae060e8f3aea761598daada24160",
+            "yamlHeaderSourceSha256": "13433b79cd65e5b13cf07b73dba265795fe60e1d553df35b30cfa462bc4ab3b3",
+            "manifestYamlFileSha256": "b11c02588533f99155be9f1748f73e2c1389a98fb153a3e84f200c4a84b11e79",
+            "fullJsonContentSha256": "d19aadb93db961aa8749162c500d354815e5ae060e8f3aea761598daada24160"
+          },
+          "locators": [
+            "expected.rows",
+            "confirmed.writes[].wire/ackMs/receipts",
+            "confirmed.reads[].request/results",
+            "confirmed.states/seals",
+            "g2_summary.coldReads.db-g2",
+            "g2_summary.revoked.db-g2",
+            "g2_summary.audit.delta.timing"
+          ]
+        }
+      }
+    }
+  },
+  "matrix": [
+    {
+      "id": "PLT-TC-001",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "PASS",
+      "historyRef": "originalA.rows[id=PLT-TC-001]"
+    },
+    {
+      "id": "PLT-TC-002",
+      "package": "EXEMPT",
+      "group": "P",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-002]"
+    },
+    {
+      "id": "PLT-TC-003",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-003]"
+    },
+    {
+      "id": "PLT-TC-004",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-004]"
+    },
+    {
+      "id": "PLT-TC-005",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-005]"
+    },
+    {
+      "id": "PLT-TC-006",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-006]",
+      "bg22": {
+        "owner": "05",
+        "wp": "PLT-WP-001",
+        "requirement": "首抓 2、真实输入零、0/7/14 秒三相位各 9、两缺槽、断抓正式仍 9、同源就绪后新抓及新规则。",
+        "basis": "21 / R3 §4 §7",
+        "executionAttempts": [
+          "p006a",
+          "p006b"
+        ],
+        "formalDelta05": 0,
+        "ruling04": null,
+        "condition": "04 逐案复核独立输入、原始观测、逐库读回、清权与退出后裁定",
+        "measured": "PASS",
+        "suggestion05": "申请04复核本批差集"
+      }
+    },
+    {
+      "id": "PLT-TC-007",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-007]"
+    },
+    {
+      "id": "PLT-TC-008",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-008]"
+    },
+    {
+      "id": "PLT-TC-009",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-009]"
+    },
+    {
+      "id": "PLT-TC-010",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-010]"
+    },
+    {
+      "id": "PLT-TC-011",
+      "package": "EXEMPT",
+      "group": "G2",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-011]"
+    },
+    {
+      "id": "PLT-TC-012",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-012]",
+      "bg22": {
+        "owner": "05",
+        "wp": "PLT-WP-002",
+        "requirement": "同查询双屏障无值拒混版，119/120 秒缺序、补齐 6 及重封 8，确认至可见均不超 60 秒。",
+        "basis": "21 / R3 §4 §7",
+        "executionAttempts": [
+          "p012a"
+        ],
+        "formalDelta05": 0,
+        "ruling04": null,
+        "condition": "04 逐案复核独立输入、原始观测、逐库读回、清权与退出后裁定",
+        "measured": "PASS",
+        "suggestion05": "申请04复核本批差集"
+      }
+    },
+    {
+      "id": "PLT-TC-016",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-016]"
+    },
+    {
+      "id": "PLT-TC-017",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-017]"
+    },
+    {
+      "id": "PLT-TC-018",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-018]"
+    },
+    {
+      "id": "PLT-TC-019",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-019]"
+    },
+    {
+      "id": "PLT-TC-020",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-020]"
+    },
+    {
+      "id": "PLT-TC-021",
+      "package": "C",
+      "group": "G4",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-021]"
+    },
+    {
+      "id": "PLT-TC-022",
+      "package": "C",
+      "group": "G4",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-022]"
+    },
+    {
+      "id": "PLT-TC-023",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-023]"
+    },
+    {
+      "id": "PLT-TC-024",
+      "package": "EXEMPT",
+      "group": "G4",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-024]"
+    },
+    {
+      "id": "PLT-TC-025",
+      "package": "EXEMPT",
+      "group": "G4",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-025]"
+    },
+    {
+      "id": "PLT-TC-026",
+      "package": "C",
+      "group": "G5",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-026]"
+    },
+    {
+      "id": "PLT-TC-027",
+      "package": "C",
+      "group": "G5",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-027]"
+    },
+    {
+      "id": "PLT-TC-028",
+      "package": "C",
+      "group": "G5",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-028]"
+    },
+    {
+      "id": "PLT-TC-031",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-031]"
+    },
+    {
+      "id": "PLT-TC-032",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-032]"
+    },
+    {
+      "id": "PLT-TC-033",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-033]"
+    },
+    {
+      "id": "PLT-TC-034",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=PLT-TC-034]"
+    },
+    {
+      "id": "APP-TC-001",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=APP-TC-001]"
+    },
+    {
+      "id": "APP-TC-002",
+      "package": "D",
+      "group": "S",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=APP-TC-002]"
+    },
+    {
+      "id": "APP-TC-003",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=APP-TC-003]"
+    },
+    {
+      "id": "APP-TC-004",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=APP-TC-004]",
+      "bg22": {
+        "owner": "05",
+        "wp": "PLT-WP-002",
+        "requirement": "UTC 三键按 1、3、2 实交，补前缺 2 拒封，补后三窗各一。只覆盖平台合同。",
+        "basis": "21 / R3 §4 §7",
+        "executionAttempts": [
+          "a004a"
+        ],
+        "formalDelta05": 0,
+        "ruling04": null,
+        "condition": "04 逐案复核独立输入、原始观测、逐库读回、清权与退出后裁定",
+        "measured": "PASS",
+        "suggestion05": "申请04复核本批差集"
+      }
+    },
+    {
+      "id": "APP-TC-005",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=APP-TC-005]"
+    },
+    {
+      "id": "APP-TC-019",
+      "package": "EXEMPT",
+      "group": "G1",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=APP-TC-019]"
+    },
+    {
+      "id": "APP-TC-040",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=APP-TC-040]"
+    },
+    {
+      "id": "APP-TC-045",
+      "package": "EXEMPT",
+      "group": "P",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=APP-TC-045]"
+    },
+    {
+      "id": "APP-TC-047",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=APP-TC-047]"
+    },
+    {
+      "id": "APP-TC-049",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=APP-TC-049]"
+    },
+    {
+      "id": "APP-TC-050",
+      "package": "D",
+      "group": "S",
+      "joint": [],
+      "review14": "WAITING_SOURCE",
+      "review20": "WAITING_SOURCE",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=APP-TC-050]"
+    },
+    {
+      "id": "INT-TC-001",
+      "package": "B",
+      "group": "G2",
+      "joint": [
+        "PLT-TC-001",
+        "PLT-TC-005",
+        "PLT-TC-006",
+        "APP-TC-004"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=INT-TC-001]"
+    },
+    {
+      "id": "INT-TC-002",
+      "package": "B",
+      "group": "G1",
+      "joint": [
+        "PLT-TC-003",
+        "PLT-TC-004"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=INT-TC-002]"
+    },
+    {
+      "id": "INT-TC-003",
+      "package": "EXEMPT",
+      "group": "G1",
+      "joint": [
+        "PLT-TC-002",
+        "APP-TC-019"
+      ],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=INT-TC-003]"
+    },
+    {
+      "id": "INT-TC-004",
+      "package": "D",
+      "group": "S",
+      "joint": [
+        "PLT-TC-007",
+        "APP-TC-002",
+        "APP-TC-040",
+        "APP-TC-047"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=INT-TC-004]"
+    },
+    {
+      "id": "INT-TC-005",
+      "package": "B",
+      "group": "G1",
+      "joint": [
+        "PLT-TC-008",
+        "PLT-TC-009",
+        "PLT-TC-010",
+        "APP-TC-004",
+        "APP-TC-005"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=INT-TC-005]"
+    },
+    {
+      "id": "INT-TC-006",
+      "package": "C",
+      "group": "G3",
+      "joint": [
+        "PLT-TC-016",
+        "PLT-TC-017",
+        "PLT-TC-018",
+        "PLT-TC-019",
+        "PLT-TC-020",
+        "PLT-TC-023",
+        "APP-TC-003"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=INT-TC-006]"
+    },
+    {
+      "id": "INT-TC-007",
+      "package": "D",
+      "group": "S",
+      "joint": [
+        "PLT-TC-021",
+        "PLT-TC-022",
+        "PLT-TC-024",
+        "APP-TC-002"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=INT-TC-007]"
+    },
+    {
+      "id": "INT-TC-008",
+      "package": "EXEMPT",
+      "group": "G4",
+      "joint": [
+        "PLT-TC-025"
+      ],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=INT-TC-008]"
+    },
+    {
+      "id": "INT-TC-013",
+      "package": "C",
+      "group": "G6",
+      "joint": [
+        "PLT-TC-031",
+        "PLT-TC-032",
+        "PLT-TC-034",
+        "APP-TC-049"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=INT-TC-013]"
+    },
+    {
+      "id": "INT-TC-014",
+      "package": "D",
+      "group": "S",
+      "joint": [
+        "PLT-TC-033",
+        "APP-TC-050"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "historyRef": "originalA.rows[id=INT-TC-014]"
+    }
+  ],
+  "schedulingFix": {
+    "commit": "2be8c41db55aa86bab1eefe0d70405290645214d",
+    "scripts": {
+      "test_m14_g2_delta.py": "9de8d02f10de42586b6b885f076ae1e15e03b6e5ad8b5e74d417be30eab49154",
+      "test_m14_g2_adapter.py": "54ea0030bb67a73fad92f94c68c65ff8d30854a4b241dc74893b2ae186ea8308",
+      "run_m14_g2_006_and_clock.py": "610473ec16fe841643ea4c37e95948db8db3854b8eea7301cb113d4c08769684",
+      "m14_g2_delta.py": "683904918cce2b87e391bc0f3798b54985ae6e6d7004d7db4d6f4c2878bb22b0",
+      "m14_g2_phase.py": "fb5182b93e6fe3a9f8855de51a03201cdae98eb3150430c248cd8ade2b623862",
+      "m13_runtime.py": "655929ade31868e6596ef59a8afae57e1b559e9efd372e0a45cceb26a9f4eb80",
+      "m14_g2_contract.py": "2a95bee74bc780e16aebf186948e764b0fb32c1bba7bd48b906dc884278fa4c9",
+      "m13_checkers.py": "8934fc25eecb9683d535028403796c306510fa45e71cd657e8d2de2c8d53c824",
+      "run_m13_b2_online.py": "9c17a2033a7303678df4f1adcd9ee4ec92b7a9727e323bc3e01f64456eb4e76b"
+    },
+    "evidence": {
+      "path": "D:/m14obs/m14-r3-05-20261224-bg22/B/phase-fix/results.jsonl",
+      "sha256": "7e40a616c63850b7ab344f9a08d2819fbf4963d758171fa6c52936aa2a6107d5"
+    }
+  }
+}
