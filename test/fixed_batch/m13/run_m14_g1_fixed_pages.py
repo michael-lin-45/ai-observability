@@ -179,7 +179,7 @@ def collect(out, group, plan, ports, report):
         report["profile"] = env
         with backend("g1-init", {}):
             pass
-        users = install(db, datasets, owned)
+        users = install(db, datasets + ([dict(sk="b3-weighted",rows=[])] if group=="weighted" else []), owned)
         if group == "cache":
             work = out/"redis"
             work.mkdir(exist_ok=False)
@@ -258,6 +258,12 @@ def collect(out, group, plan, ports, report):
                             for k in IDS), "unapproved empty view")
                     views[sk]["emptyStatus"] = NO_SUMMARY
                 exps += make_g1_exps(sk, expected, source, w, sk, expected_status=statuses, expect_hidden=sk in EMPTY)
+            if group=="weighted":
+                sk = "b3-weighted"
+                before = plan["replay"]["body"]["data"]
+                views[sk] = dict(user=list(users[sk]),window=plan["window"],reverse=before,checkReload=True)
+                exps += make_g1_exps(sk,dict(zip(IDS,[67,33,100,25,4,None])),"fixed-batch/v1",
+                                     plan["window"],sk,{k:v["status"] for k,v in before.items()})
             dom = run_ui(cache.RELEASE, out/"g1.dom.json", views, http, ui)
             chk.check_ui_dom(dom, exps)
             for rec in dom["results"]:

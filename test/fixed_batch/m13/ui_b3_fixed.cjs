@@ -101,6 +101,27 @@ async function run() {
         });
         if (!login.ok()) throw new Error(`login failed for ${key}: ${login.status()}`);
         const page = await ctx.newPage();
+        if (cfg.reverse) {
+          await page.route(base + '/api/v1/metrics/query/batch', async (route) => {
+            const req = route.request();
+            const q = req.postDataJSON();
+            const ids = Object.keys(cfg.reverse);
+            if (!ids.every(id => q.metricIds.includes(id)) ||
+                Date.parse(q.from) !== Date.parse(w.from) || Date.parse(q.to) !== Date.parse(w.to) ||
+                q.step !== w.step || (q.systemKey && q.systemKey !== key)) return route.continue();
+            const res = await route.fetch({maxRedirects: 0});
+            const body = await res.json();
+            if (res.status() !== 200 || body.code !== 0 || req.method() !== 'POST' ||
+                JSON.stringify(body.meta.applied_systems) !== JSON.stringify([key]) ||
+                body.meta.catalog_version !== '2026-12-12.1' ||
+                !ids.every(id => body.data[id])) return route.abort();
+            for (const id of ids) {
+              const item = cfg.reverse[id];
+              body.data[id] = {...item, points: [...item.points].reverse()};
+            }
+            await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
+          });
+        }
         let activeBucket = [];
         let currentNavId = 0;
         let nextReqSeq = 0;
@@ -136,6 +157,8 @@ async function run() {
               const data = jsonBody.data;
               const meta = jsonBody.meta || {};
               bound.bucket.push({
+                ...(cfg.reverse ? {request: reqBody, envelopeCode: jsonBody.code,
+                  delivered: Object.fromEntries(Object.entries(data).filter(([k]) => Object.hasOwn(cfg.reverse, k)))} : {}),
                 code: r.status(),
                 ts: Date.now(),
                 requestTs: bound.requestTs,

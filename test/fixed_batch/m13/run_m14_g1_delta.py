@@ -12,7 +12,7 @@ from m14_g1_cache import RELEASE, MANIFEST, save
 from m13_runtime import sha256_file as sha
 
 ROOT = Path("D:/m14obs/m14-r3-05-20261224-bg11-formulab/B/04-05-B-G1-1-formulab")
-GROUPS = ("seconds",)
+GROUPS = ("seconds","weighted")
 OFFSETS = [54,56,58,62,64,66,68,70,72]
 
 
@@ -35,6 +35,8 @@ def source():
 
 
 def prepare(group):
+    if group=="weighted":
+        return weighted()
     require(group=="seconds","unknown group")
     obj,refs=source()
     ds,=[d for d in obj["datasets"] if d["sk"]=="b3-nine"]
@@ -53,6 +55,8 @@ def prepare(group):
 
 def validate(group,plan):
     require(plan==prepare(group),"sealed source or plan difference")
+    if group!="seconds":
+        return
     rows=plan["rows"]
     require(len(rows)==len({r["event_id"] for r in rows})==27 and
             [sum(r["amount"] for r in rows if r["metric"]==mid) for mid in ("RUN-011","RUN-012","REL-016")]
@@ -80,6 +84,25 @@ def preflight(group):
             rejected.append({"name":name,"type":type(exc).__name__})
         else:
             raise RuntimeError("negative accepted: "+name)
+    if group=="weighted":
+        before=plan["replay"]["body"]["data"]
+        after=copy.deepcopy(before)
+        for item in after.values():
+            item["points"].reverse()
+        reversal(before,after)
+        reject("unchanged",lambda:reversal(before,before))
+        for name,alter in {
+            "missing-point":lambda x:x["RUN-011"]["points"].pop(),
+            "arithmetic-mean":lambda x:x["RUN-024"]["rangeSummary"].update(value=20),
+            "changed-count":lambda x:x["RUN-024"]["points"][0].update(count=1),
+        }.items():
+            alt=copy.deepcopy(after)
+            alter(alt)
+            reject(name,lambda:reversal(before,alt))
+        alt=copy.deepcopy(plan)
+        alt["datasets"][0]["manifest"]["coverage"][0]["accepted"]=[]
+        reject("empty-coverage",lambda:validate(group,alt))
+        return plan,rejected
     for name,mutate in {
         "same-second":lambda p:p["rows"][3].update(endNs=p["rows"][0]["endNs"]),
         "duplicate":lambda p:p["rows"][1].update(event_id=p["rows"][0]["event_id"]),
@@ -94,6 +117,51 @@ def preflight(group):
         reject(name,lambda:validate(group,alt))
     reject("simultaneous-sends",lambda:schedule([dict(sentMs=0,ackMs=1)]*9))
     return plan,rejected
+
+
+def weighted():
+    path=ROOT/"g1_summary.json"
+    ref=g.groups.locked(path,"180bae101f5e031b8a815337ece5c25944d637961b228f34edd261e444383087")
+    w=g.groups.window("b3-weighted",g.groups.START,g.groups.END)
+    r,=[x for x in read(path)["responses"] if x["request"]==dict(w,metricIds=g.IDS)]
+    data=g.lock.envelope(r["http"],r["body"],"weighted")
+    require(r["body"]["meta"]["applied_systems"]==["b3-weighted"] and
+            r["body"]["meta"]["catalog_version"]=="2026-12-12.1" and set(data)==set(g.IDS)
+            and [data[k].get("rangeSummary",{}).get("value") for k in g.IDS]==[67,33,100,25,4,None]
+            and [(p["timestamp"],p["sum"],p["count"]) for p in data["RUN-024"]["points"]]
+            ==[(g.groups.MID,10,1),(g.groups.END,90,3)],"original operands")
+    start,end="2026-12-23T03:00:00Z","2026-12-23T03:05:00Z"
+    turn=g.b3mod.turn("zd-1",end,end,inp=500,out=200,in_eff=False)
+    d=g.b3mod.derive_batch_from_turns("c-zero-denom","v1",start,end,[turn],minute_res=False,bucket_ends=[end])
+    cov,=d["manifest"]["coverage"]
+    require(cov["accepted"]==["zd-1"] and cov["effective"]==[] and len(d["rows"])==1,"zero denominator")
+    d.update(window=g.groups.window(d["sk"],start,end),expected=[None]*4+[1,None],
+             statuses=dict(zip(g.IDS,["NO_DATA"]*4+["FRESH","WAITING_SOURCE"])))
+    return dict(group="weighted",case="PLT-TC-009",sources=[ref],datasets=[d],replay=r,window=w)
+
+
+def reversal(before,after):
+    require(set(before)==set(after)==set(g.IDS),"response keys")
+    for mid,item in before.items():
+        require(len(item["points"])==(0 if mid=="REL-001" else 2)
+                and after[mid]==dict(item,points=item["points"][::-1]),"response permutation "+mid)
+
+
+def check_replay(dom,plan):
+    count=0
+    for rec in dom["results"]:
+        if rec["key"]!="b3-weighted":
+            continue
+        for phase in ("network","networkAfterReload"):
+            targets=[n for n in rec[phase] if set(g.IDS)<=set(n["request"]["metricIds"])]
+            require(targets,"missing browser request")
+            for n in targets:
+                require(n["code"]==200 and n["envelopeCode"]==0 and n["appliedSystems"]==["b3-weighted"]
+                        and all(delta.when(n["request"][k])==delta.when(plan["window"][k]) for k in ("from","to")),
+                        "replay scope")
+                reversal(plan["replay"]["body"]["data"],n["delivered"])
+            count+=1
+    require(count==4,"incomplete navigations")
 
 
 def seconds(args,out,plan,s):
@@ -163,7 +231,15 @@ def main():
         save(out/"input.json",plan)
         s["inputSha256"]=sha(out/"input.json")
         require(s["inputSha256"]==args.input_sha,"preflight binding")
-        seconds(args,out,plan,s)
+        if group=="seconds":
+            seconds(args,out,plan,s)
+        else:
+            ports=s["ports"]=list(range(args.port_base,args.port_base+5))
+            require(not any(g.rt.port_open(p) for p in ports),"occupied port")
+            g.collect(out,group,plan,ports,s)
+            if group=="weighted":
+                check_replay(read(out/"g1.dom.json"),plan)
+            s["pass"]=not s["cleanupErrors"]
         require(not s["cleanupErrors"] and s.get("pass"),"group did not complete")
         s["exitCode"]=0
     except Exception as ex:
