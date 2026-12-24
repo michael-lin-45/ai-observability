@@ -410,10 +410,23 @@ def main(argv=None,*,offline=None):
             report["cleanupErrors"].append(dict(stage="binding",type=type(exc).__name__))
         if report["cleanupErrors"]:
             report.update(quarantined=True,exitCode=1)
-        save(out/"g3_summary.json",dict(report,end=rt.now_iso()))
-        with (out/"g3.exit").open("x") as f:
-            f.write(str(report["exitCode"]))
+        seal_result(out,report)
     return report["exitCode"]
+
+
+def seal_result(out,report):
+    # Exit markers seal the entire directory against further database changes.
+    if "i006Exit" in report:
+        try:
+            with (out/"i006.exit").open("x") as f:
+                f.write(str(report["i006Exit"]))
+        except OSError as exc:
+            report["cleanupErrors"].append(dict(stage="joint-exit",type=type(exc).__name__))
+            report["quarantined"]=True
+            fail(report,exc)
+    save(out/"g3_summary.json",dict(report,end=rt.now_iso()))
+    with (out/"g3.exit").open("x") as f:
+        f.write(str(report["exitCode"]))
 
 
 def fail(report,exc):

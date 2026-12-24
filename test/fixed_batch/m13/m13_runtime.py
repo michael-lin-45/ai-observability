@@ -463,6 +463,7 @@ def run_backend(
     override_jar: Path | None = None,
     tracked_manifest: Path | None = None,
     isolated: bool = False,
+    validate_env=None,
 ):
     run_dir.mkdir(parents=True, exist_ok=True)
     db_dir.mkdir(parents=True, exist_ok=True)
@@ -493,6 +494,8 @@ def run_backend(
     })
     if extra_env:
         env.update(extra_env)
+    if validate_env is not None:
+        validate_env(env)
 
     cmd = [
         JAVA_EXE,

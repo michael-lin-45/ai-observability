@@ -47,8 +47,26 @@ class Adapter(live.LiveG2IO):
         self.edges={p:secrets.token_hex(32) for p in plan["roles"]}
         self.s["runtime"]=self.audit
 
+    def init_profile(self):
+        require(self.prom_port==self.port+4 and 20300<=self.port<=20991,"unbound Prometheus port")
+        return {"observability.metrics.prometheus.base-url":f"http://127.0.0.1:{self.prom_port}",
+                "observability.metrics.query-source":"sql"}
+
+    def validate_env(self,env):
+        expected=self.init_profile()
+        require(all(env.get(k)==v for k,v in expected.items()) and
+                env.get("OBS_PROMETHEUS_URL")==expected["observability.metrics.prometheus.base-url"]
+                and env.get("OBS_METRIC_QUERY_SOURCE","sql")=="sql","final metric overrides")
+        for key in env:
+            normalized=key.lower().replace("_","").replace(".","").replace("-","")
+            require(normalized not in ("springapplicationjson","javatooloptions","jdkjavaoptions",
+                    "springconfiglocation","springconfigadditionallocation"),"indirect override")
+            if normalized in ("observabilitymetricsprometheusbaseurl","observabilitymetricsquerysource"):
+                require(key in expected,"ambiguous metric override")
+        self.s.setdefault("validatedProfiles",[]).append(expected)
+
     def configure_isolated_profile(self,extra):
-        extra["observability.metrics.query-source"]="sql"
+        extra.update(self.init_profile())
         if not self.online:
             binding,=[s for s in extra["OBS_INGEST_WRITERS"].split(",") if s.endswith(":m1-a:m1a")]
             extra["OBS_INGEST_WRITERS"]=binding
@@ -158,10 +176,21 @@ class Adapter(live.LiveG2IO):
             r=rt.safe_revoke_owned_users(RELEASE,self.db_dir,self.owned_users,allowed_root=self.dir)
             self.s["revoked"]=r
             require(all(r[k]==0 for k in ("enabledUsers","testRoles","systemScopes")),"revocation")
-        def cold():
+        def cold(key):
             lines=cold_lines(db,self.online)
-            self.s["cold"]=dict(path=db.as_posix(),sha256=rt.sha256_file(db),rows=lines)
+            self.s[key]=dict(path=db.as_posix(),sha256=rt.sha256_file(db),rows=lines)
             header,=[line.split("|") for line in lines if line.startswith("M|")]
-            require(len(header)==6 and header[3:]==["0","0","0"],"cold revocation")
+            require(len(header)==6 and all(x.isdigit() for x in header[1:]),"cold header")
+            if key=="cold":
+                require(header[3:]==["0","0","0"],"cold revocation")
+        # Still revoke on a failed first read. Never infer earlier rows from a later checkpoint.
+        attempt("pre-cold",lambda:cold("beforeRevoke"))
         attempt("revoke",revoke)
-        attempt("cold",cold)
+        attempt("cold",lambda:cold("cold"))
+        def business(key):
+            return sorted("|".join(line.split("|")[:3]) if line.startswith("M|") else line
+                          for line in self.s[key]["rows"])
+        if "beforeRevoke" in self.s and "cold" in self.s:
+            self.s["businessStable"]=business("beforeRevoke")==business("cold")
+            if not self.s["businessStable"]:
+                errors.append(dict(stage="cold-business-drift"))

@@ -53,6 +53,7 @@ class Sandbox:
 
     @contextlib.contextmanager
     def backend(self,release,out,db,tag,*args,**kwargs):
+        kwargs["validate_env"]({"OBS_PROMETHEUS_URL":f"http://127.0.0.1:{args[3]}",**args[-1]})
         if tag=="g2-live":
             env=args[-1]
             online="m1-online" in env["SPRING_PROFILES_ACTIVE"]
@@ -241,8 +242,9 @@ class Sandbox:
         return "\n".join(lines)
 
     def cold(self,db,online):
-        assert db==self.db and self.revoke
-        records=["M|%d|%d|%d|0|0"%(int(self.fault=="legacy"),len(self.facts),int(self.fault=="role"))]
+        assert db==self.db
+        auth="3|2|3" if not self.revoke else ("1|0|0" if self.fault=="role" else "0|0|0")
+        records=[f"M|{int(self.fault=='legacy')}|{len(self.facts)}|{auth}"]
         for r in self.receipts:
             records.append("P|"+"|".join(str(v) for v in r.values()))
         for p in self.facts:
@@ -269,9 +271,10 @@ class Sandbox:
 
     @contextlib.contextmanager
     def install(self):
-        def revoke(*a,**kw):
-            self.revoke=True
-            return dict(enabledUsers=0,testRoles=0,systemScopes=0)
+        def sql(release,db,statements):
+            if "checkpoint sync;" in statements:
+                self.revoke=True
+                return "0|\n0|\n0|"
         def scan(path,pat):
             if pat=="*.mv.db":return iter([self.db])
             return SCAN(path,pat)
@@ -290,8 +293,8 @@ class Sandbox:
             for obj,name,fn in [
                 (rt,"port_open",lambda port:self.proc is not None and self.proc.poll() is None and port-PORT in (5,6,8)),
                 (rt,"wait_port_closed",lambda port:self.fault!="port"),
-                (rt,"run_backend",self.backend),(rt,"run_sql",lambda *a:None),(rt,"api_login",self.login),
-                (rt,"create_user",self.user),(rt,"safe_revoke_owned_users",revoke),
+                (rt,"run_backend",self.backend),(rt,"run_sql",sql),(rt,"api_login",self.login),
+                (rt,"create_user",self.user),
                 (rt,"sha256_file",file_sha),(Path,"rglob",scan),(Path,"read_bytes",read),
                 (io,"exchange",self.exchange),(io,"cold_lines",self.cold),
                 (io,"sp",SimpleNamespace(Popen=self.collector,STDOUT=-2,TimeoutExpired=io.sp.TimeoutExpired)),

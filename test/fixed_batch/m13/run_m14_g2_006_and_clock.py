@@ -575,9 +575,10 @@ class LiveG2IO:
         args = (self.http_port, self.mgmt_port, self.redis_port, self.prom_port)
         def backend(name, env):
             return rt.run_backend(self.release_dir, out_dir, self.db_dir, name, *args, env,
-                                  tracked_manifest=self.tracked_manifest, isolated=True)
+                                  tracked_manifest=self.tracked_manifest, isolated=True,
+                                  **({"validate_env": self.validate_env} if cfg.cases == ("G3",) else {}))
 
-        init = backend("g2-init", {})
+        init = backend("g2-init", self.init_profile() if cfg.cases == ("G3",) else {})
         init.__enter__()
         self.backend_cm = init
         time.sleep(2)

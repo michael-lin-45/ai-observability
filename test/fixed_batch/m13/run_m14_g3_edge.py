@@ -150,8 +150,6 @@ def execute(t,a,plan,s,codec,out):
     t.readback(a,effective,s)
     observe.capture(a,plan,s,"after",1 if blocked else 2)
     s["i006Exit"]=int(any(r["page"]!="VERIFIED" or r["rule"]!="VERIFIED" for r in s["observations"]))
-    with (out/"i006.exit").open("x") as f:
-        f.write(str(s["i006Exit"]))
     s["branch"]["brother"]="absent_after_batch_decode" if blocked else "committed_once"
     return effective,receipts
 
