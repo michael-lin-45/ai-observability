@@ -231,10 +231,12 @@ def main() -> int:
             dom_doc = json.loads(dom_path.read_text(encoding="utf-8"))
             assert dom_doc.get("errors", 0) == 0
             for loc in ("zh-CN", "en-US"):
-                rec = next(r for r in dom_doc["locales"] if r["locale"] == loc)
-                rows_by_id = {x["traceId"]: x for x in rec["rows"]}
-                assert rows_by_id[t13]["hasRetryBadge"] is True and rows_by_id[t14]["hasRetryBadge"] is True
-                assert rows_by_id[t8]["hasRetryBadge"] is False and rows_by_id[t12]["hasRetryBadge"] is False
+                rec = dom_doc["locales"][loc]
+                rows_list = rec["rows"]
+                def find_row(trace_id):
+                    return next(x for x in rows_list if trace_id in x.get("text", ""))
+                assert find_row(t13)["hasRetrySymbol"] is True and find_row(t14)["hasRetrySymbol"] is True
+                assert find_row(t8)["hasRetrySymbol"] is False and find_row(t12)["hasRetrySymbol"] is False
 
             report["trace5Transition"] = {"beforeStatus": d5_before.get("status"), "afterBusinessStatus": d5_after.get("businessStatus")}
             report["trace7SseNoFabricatedCode2"] = {"traceId": t7_id, "detailStatusCode": d7.get("statusCode"), "detailStatus": d7.get("status"), "listStatusCode": by_id[t7_id]["statusCode"]}

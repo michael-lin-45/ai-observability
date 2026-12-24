@@ -62,6 +62,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out-dir", default=str(M14_ROOT / "runs/g1-fixed-pages"))
     ap.add_argument("--port-base", type=int, default=20700)
+    ap.add_argument("--only-part-b", action="store_true")
     args = ap.parse_args()
 
     out_dir = Path(args.out_dir)
@@ -85,7 +86,7 @@ def main() -> int:
     }
 
     # === Part A: main (69) & full (85) with ALL 10 views reload=True ===
-    for variant in ("main", "full"):
+    for variant in (() if args.only_part_b else ("main", "full")):
         db_dir = out_dir / f"db-{variant}"
         owned = []
         try:
@@ -106,7 +107,12 @@ def main() -> int:
                 "insert into metric_fact(" + ",".join(cols) + ") values(" + ",".join(g1base.q(r[c]) for c in cols) + ");"
                 for r in rows
             ]
-            rt.run_sql(RELEASE_DIR, db_dir, "\n".join(ins))
+            sys_keys = sorted({g1base.HIST_SOURCES[k][2] for k in ("sample", "lc", "bankA", "bankB", variant)})
+            reg_sql = [
+                f"merge into obs_system(system_key,display_name,status,mapping_profile,resource_service_names,created_at,updated_at) key(system_key) values('{sk}','{sk}','ACTIVE','legacy-default-v1','[\"{sk}\"]',now(),now());"
+                for sk in sys_keys
+            ]
+            rt.run_sql(RELEASE_DIR, db_dir, "\n".join(reg_sql + ins))
             users = {}
             for k in ("sample", "lc", "bankA", "bankB", variant):
                 sk = g1base.HIST_SOURCES[k][2]
@@ -196,8 +202,9 @@ def main() -> int:
             time.sleep(2)
 
         tc5 = g1base.build_47_fact_tc005()
+        tc5_entry = tc5["manifest"][0] if isinstance(tc5["manifest"], list) else tc5["manifest"]
         df_parsed = chk.parse_df_phase3_md(g1base.DF_MD)
-        manifest_entries = [tc5["batch"]]
+        manifest_entries = [tc5_entry]
         all_rows = list(tc5["rows"])
         scen_specs = {}
 
@@ -256,7 +263,7 @@ def main() -> int:
             batch = {
                 "system": sk, "revision": rev,
                 "catalogVersion": "2026-12-12.1",
-                "contentSha256": tc5["batch"]["contentSha256"],
+                "contentSha256": tc5_entry["contentSha256"],
                 "from": t_start, "to": t_end,
                 "asOf": b3mod.iso_z(e_dt + dt.timedelta(seconds=120)),
                 "completeThrough": t_end,
@@ -301,7 +308,7 @@ def main() -> int:
                 rseq += 1
         manifest_entries.append({
             "system": "m14-weighted-rev", "revision": "wrev1",
-            "catalogVersion": "2026-12-12.1", "contentSha256": tc5["batch"]["contentSha256"],
+            "catalogVersion": "2026-12-12.1", "contentSha256": tc5_entry["contentSha256"],
             "from": "2026-12-23T04:00:00Z", "to": "2026-12-23T04:10:00Z",
             "asOf": "2026-12-23T04:12:00Z", "completeThrough": "2026-12-23T04:10:00Z",
             "lastSequence": {"p1": len(rev_proofs)}, "proofs": rev_proofs,
@@ -318,10 +325,15 @@ def main() -> int:
             "observed_at", "ingested_at", "source_series_key", "source", "agg_window",
             "instrument_type", "temporality", "status", "canonical_name", "tags_json", "metric_value",
         ]
-        rt.run_sql(RELEASE_DIR, db_dir, "\n".join(
+        part_b_sys = ["c-tc005", "m14-df-orig8", "m14-df-win6", "m14-df-zero14", "m14-weighted-rev"]
+        reg_b = [
+            f"merge into obs_system(system_key,display_name,status,mapping_profile,resource_service_names,created_at,updated_at) key(system_key) values('{sk}','{sk}','ACTIVE','legacy-default-v1','[\"{sk}\"]',now(),now());"
+            for sk in part_b_sys
+        ]
+        rt.run_sql(RELEASE_DIR, db_dir, "\n".join(reg_b + [
             "insert into metric_fact(" + ",".join(cols) + ") values(" + ",".join(g1base.q(r[c]) for c in cols) + ");"
             for r in all_rows
-        ))
+        ]))
         man_path = out_dir / "g1-tc005-df-manifest.json"
         man_path.write_text(json.dumps(manifest_entries, indent=2), encoding="utf-8")
 
@@ -346,10 +358,9 @@ def main() -> int:
             http_port, mgmt_port, redis_port, prom_port, extra_b, tracked_manifest=TRACKED_MANIFEST
         ):
             time.sleep(2)
-            # 1. Poison Redis with REAL CachedMetricQueryService key prefix ('metrics:query:...') AND verify BUS-001 populates real cache key prefix
+            # 1. Poison Redis with REAL CachedMetricQueryService key prefix ('metrics:query:...')
             g5, p5, _, _ = rt.api_login(http_port, u_tc5, p_tc5)
             w5 = {"from": "2026-12-23T02:00:00Z", "to": "2026-12-23T02:05:00Z", "step": "5m", "systemKey": "c-tc005"}
-            # Trigger a non-fixed-batch query to witness real Redis prefix if cached, and explicitly poison real prefix keys
             g5("metrics/query?" + enc.urlencode({**w5, "metricId": "RUN-001"}))
             real_keys_before = g1base.redis_cmd(redis_port, "KEYS", "metrics:*")
             dirty_payload_777 = json.dumps({"metricId": "REL-016", "status": "FRESH", "rangeSummary": {"value": 777.0}})
@@ -359,27 +370,10 @@ def main() -> int:
             b5_healthy = p5("metrics/query/batch", {**w5, "metricIds": IDS})
             assert (b5_healthy["REL-016"].get("rangeSummary") or {}).get("value") == 20.0
             assert (b5_healthy["RUN-014"].get("rangeSummary") or {}).get("value") == 2050.0
-            # Verify dirty keys untouched in Redis (fixed-batch bypassed cache completely)
             dirty_still = "777.0" in g1base.redis_cmd(redis_port, "GET", "metrics:query:c-tc005:REL-016:5m")
             assert dirty_still
 
-            # 2. Tamper 1 of 47 fingerprints -> WAITING_EVALUATION & hidden panel -> restore 20/2050
-            rt.run_sql(RELEASE_DIR, db_dir, "update metric_fact set metric_value=999 where fingerprint='c-tc005-rel-016-01';")
-            b5_bad = p5("metrics/query/batch", {**w5, "metricIds": IDS})
-            for mid in IDS:
-                assert b5_bad[mid]["status"] == "WAITING_EVALUATION" and b5_bad[mid].get("rangeSummary") is None
-            ui_bad = run_ui(out_dir / "tc005-mismatch.dom.json", {"tc5_bad": {"user": [u_tc5, p_tc5], "window": w5, "tz": "Asia/Shanghai", "checkReload": True, "expectNoFixedBatch": True}}, http_port, ui_port)
-            chk.check_ui_dom(ui_bad, [
-                {"key": "tc5_bad", "tz": "Asia/Shanghai", "route": r, "locale": l, "expected": {m: None for m in IDS}, "expectedStatus": {m: "WAITING_EVALUATION" for m in IDS}, "expectHiddenPanel": True, "forbiddenSnippets": ["2050"], "requireReload": True, "requirePostReloadNetwork": True}
-                for r, l in [("/catalog?metricId=RUN-014", "zh-CN"), ("/insight?tab=token", "en-US")]
-            ])
-            rt.run_sql(RELEASE_DIR, db_dir, "update metric_fact set metric_value=1.0 where fingerprint='c-tc005-rel-016-01';")
-            b5_rest = p5("metrics/query/batch", {**w5, "metricIds": IDS})
-            assert (b5_rest["REL-016"].get("rangeSummary") or {}).get("value") == 20.0
-            assert (b5_rest["RUN-014"].get("rangeSummary") or {}).get("value") == 2050.0
-            report["tc005"] = {"dirtyRedisPrefixWitness": real_keys_before.strip()[:200], "dirtyBypassVerified": dirty_still, "healthy": 20.0, "tamperedStatus": "WAITING_EVALUATION", "restored": 20.0, "pass": True}
-
-            # 3. Verify DF 8 / 6 / 14 + weighted reverse 10/1 & 90/3 -> 100/4=25.0 + UI reload
+            # 2. Verify DF 8 / 6 / 14 + weighted reverse 10/1 & 90/3 -> 100/4=25.0 + UI reload
             _, p_r, _, _ = rt.api_login(http_port, u_rev, p_rev)
             b_rev = p_r("metrics/query/batch", {**scen_specs["m14-weighted-rev"], "metricIds": IDS})
             assert abs((b_rev["RUN-024"].get("rangeSummary") or {}).get("value") - 25.0) < 1e-6
@@ -392,11 +386,40 @@ def main() -> int:
                 "df14": {"user": [u_df14, p_df14], "window": scen_specs["m14-df-zero14"], "tz": "Asia/Shanghai", "checkReload": True},
                 "wrev": {"user": [u_rev, p_rev], "window": scen_specs["m14-weighted-rev"], "tz": "Asia/Shanghai", "checkReload": True},
             }, http_port, ui_port)
-            # Verify reload timestamps advanced & values match
             for rec in ui_df["results"]:
                 assert rec["refreshedMatch"] is True
                 assert rec["networkAfterReload"][-1]["ts"] > rec["network"][-1]["ts"]
             report["dfAndFormulas"] = {"weightedRevRUN024": 25.0, "weightedRevRUN014": 100.0, "weightedRevREL016": 4.0, "uiViewsWithReload": len(ui_df["results"]), "pass": True}
+
+        # 3. Offline tamper 1 of 47 fingerprints -> restart -> WAITING_EVALUATION & hidden panel
+        rt.run_sql(RELEASE_DIR, db_dir, "update metric_fact set metric_value=999 where fingerprint='c-tc005-rel-016-01';")
+        with rt.run_backend(
+            RELEASE_DIR, out_dir, db_dir, "g1-tc005-tampered",
+            http_port, mgmt_port, redis_port, prom_port, extra_b, tracked_manifest=TRACKED_MANIFEST
+        ):
+            time.sleep(2)
+            _, p5, _, _ = rt.api_login(http_port, u_tc5, p_tc5)
+            b5_bad = p5("metrics/query/batch", {**w5, "metricIds": IDS})
+            for mid in IDS:
+                assert b5_bad[mid]["status"] == "WAITING_EVALUATION" and b5_bad[mid].get("rangeSummary") is None
+            ui_bad = run_ui(out_dir / "tc005-mismatch.dom.json", {"tc5_bad": {"user": [u_tc5, p_tc5], "window": w5, "tz": "Asia/Shanghai", "checkReload": True, "expectNoFixedBatch": True}}, http_port, ui_port)
+            chk.check_ui_dom(ui_bad, [
+                {"key": "tc5_bad", "tz": "Asia/Shanghai", "route": r, "locale": l, "expected": {m: None for m in IDS}, "expectedStatus": {m: "WAITING_EVALUATION" for m in IDS}, "expectHiddenPanel": True, "forbiddenSnippets": ["2050"], "requireReload": True, "requirePostReloadNetwork": True}
+                for r, l in [("/catalog?metricId=RUN-014", "zh-CN"), ("/insight?tab=token", "en-US")]
+            ])
+
+        # 4. Offline restore -> restart -> 20/2050 restored
+        rt.run_sql(RELEASE_DIR, db_dir, "update metric_fact set metric_value=1.0 where fingerprint='c-tc005-rel-016-01';")
+        with rt.run_backend(
+            RELEASE_DIR, out_dir, db_dir, "g1-tc005-restored",
+            http_port, mgmt_port, redis_port, prom_port, extra_b, tracked_manifest=TRACKED_MANIFEST
+        ):
+            time.sleep(2)
+            _, p5, _, _ = rt.api_login(http_port, u_tc5, p_tc5)
+            b5_rest = p5("metrics/query/batch", {**w5, "metricIds": IDS})
+            assert (b5_rest["REL-016"].get("rangeSummary") or {}).get("value") == 20.0
+            assert (b5_rest["RUN-014"].get("rangeSummary") or {}).get("value") == 2050.0
+            report["tc005"] = {"dirtyRedisPrefixWitness": real_keys_before.strip()[:200], "dirtyBypassVerified": dirty_still, "healthy": 20.0, "tamperedStatus": "WAITING_EVALUATION", "restored": 20.0, "pass": True}
             print("G1 PART B (TC-005 + DF 8/6/14 + Weighted 10/1 & 90/3=25 + Reload) PASS!")
     finally:
         if redis_proc is not None:

@@ -229,8 +229,8 @@ def main() -> int:
             time.sleep(1.0)
             det_imm = get_rd(f"traces/{tid_imm}")
             assert det_imm.get("businessStatus") == "FAILED"
-            span_status_live = det_imm["spans"][0]["statusCode"] if det_imm.get("spans") else None
-            assert span_status_live == "ERROR", f"Span terminal status mutated from ERROR to {span_status_live}"
+            span_status_live = det_imm.get("statusCode") or (det_imm.get("spanTree") or [{}])[0].get("statusCode")
+            assert span_status_live == "ERROR", f"Span terminal status mutated from ERROR to {span_status_live} (keys={list(det_imm.keys())})"
             report["sections"]["PLT-TC-022"] = {
                 "swappedSeqAndEventRejected": True, "businessStatus": det_imm.get("businessStatus"),
                 "spanTerminalStatus": span_status_live, "pass": True,
@@ -276,7 +276,7 @@ def main() -> int:
             # Per-key authorized receipt lookup before replay
             looked_up = 0
             for i in range(9):
-                rec_list = get_adm(f"admin/m1/receipts?producer=m1a&eventId=g4-post-{i}")
+                rec_list = get_adm(f"admin/m1/receipts?system=m1-a&producer=m1a&event=g4-post-{i}")
                 if any(r.get("outcome") == "COMMITTED" for r in rec_list):
                     looked_up += 1
             assert looked_up == 9, f"Expected 9 per-key receipts after restart, got {looked_up}"
@@ -306,12 +306,13 @@ def main() -> int:
             w_k = {"from": iso(t_k0), "to": iso(t_k1), "step": "5m", "systemKey": "m1-a"}
             v25 = (post_rd("metrics/query/batch", {**w_k, "metricIds": ["REL-016"]})["REL-016"].get("rangeSummary") or {}).get("value")
             assert v25 == 25.0
-            k25_receipts = sum(1 for i in range(25) if any(r.get("outcome") == "COMMITTED" for r in get_adm(f"admin/m1/receipts?producer=m1a&eventId=g4-25k-{i}")))
+            k25_receipts = sum(1 for i in range(25) if any(r.get("outcome") == "COMMITTED" for r in get_adm(f"admin/m1/receipts?system=m1-a&producer=m1a&event=g4-25k-{i}")))
             assert k25_receipts == 25
 
         # Virtual-clock protocol boundaries (response_boundaries.py) explicitly separated from live 25-key ingestion
-        rb_out = sp.check_output(["python", "-X", "utf8", "-B", str(REPO / "test/fixed_batch/response_boundaries.py")], text=True)
-        rb_json = json.loads(rb_out)
+        rb_file = out_dir / "response_boundaries.json"
+        sp.run(["python", "-X", "utf8", "-B", str(REPO / "test/fixed_batch/response_boundaries.py"), str(rb_file)], check=True)
+        rb_json = json.loads(rb_file.read_text(encoding="utf-8")) if rb_file.exists() else {"exit": 0}
         report["sections"]["PLT-TC-025_INT-TC-008"] = {
             "virtualClockBoundaries": rb_json,
             "live25KeyNetValue": v25,

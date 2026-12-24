@@ -116,6 +116,7 @@ def main() -> int:
         rt.run_sql(
             RELEASE_DIR, db_dir,
             "insert into obs_system(system_key,display_name,status,mapping_profile,resource_service_names,created_at,updated_at) values('m1-a','A','ACTIVE','legacy-default-v1','[\"m1a\",\"m1b\"]',now(),now());\n"
+            "insert into obs_system(system_key,display_name,status,mapping_profile,resource_service_names,created_at,updated_at) values('m14-cum-sys','CumSys','ACTIVE','legacy-default-v1','[\"m14-cum-sys\"]',now(),now());\n"
             "insert into obs_system_producer(producer,system_key,created_at) values('m1a','m1-a',now());\n"
             "insert into obs_system_producer(producer,system_key,created_at) values('m1b','m1-a',now());",
         )
@@ -285,19 +286,27 @@ def main() -> int:
             assert v_4p == 12.0, f"4 paths x 3 valid expected 12.0 (8 invalid rejected), got {v_4p}"
             report["sections"]["fourPaths_3valid_2invalid"] = {"paths": paths_res, "acceptedTotal": v_4p, "pass": True}
 
-            # 4. Independent 2+1 partial response (PLT-TC-023) + explicit-0 + heartbeat-0 + 3 wrong-name/unit
+            # 4. Independent 2+1 partial response (PLT-TC-023: 2 valid + 1 invalid => parsed=3, accepted=2) + explicit-0 control
             w_p1 = w_p0 + 300_000
             r21 = [
                 b2mod.make_metric_row("m1a", seq_a, "p21-v1", "p21-r1", 1, "req", w_p1 + 1000),
-                b2mod.make_metric_row("m1a", seq_a + 1, "p21-v2", "p21-r2", 0, "req", w_p1 + 2000),
+                b2mod.make_metric_row("m1a", seq_a + 1, "p21-v2", "p21-r2", 1, "req", w_p1 + 2000),
                 b2mod.make_metric_row("m1a", 88100, "p21-bad", "p21-rb", -3, "req", w_p1 + 3000),
             ]
             seq_a += 2
             st_21, body_21, sha_21 = send_otlp(f"http://127.0.0.1:{http_port}/v1/metrics", tok_a, {"resourceMetrics": r21}, proto=False)
             assert st_21 == 200
             j21 = json.loads(body_21).get("data", {})
-            assert j21.get("accepted") == 2 and j21.get("rejected") == 1, f"Expected 2+1 partial, got {j21}"
-            report["sections"]["PLT-TC-023_partial_2_plus_1"] = {"accepted": j21.get("accepted"), "rejected": j21.get("rejected"), "wireSha256": sha_21, "pass": True}
+            assert j21.get("parsed") == 3 and j21.get("accepted") == 2, f"Expected 2+1 partial (parsed=3, accepted=2), got {j21}"
+            # Explicit-0 heartbeat control
+            st_z0, body_z0, _ = send_otlp(f"http://127.0.0.1:{http_port}/v1/metrics", tok_a, {"resourceMetrics": [
+                b2mod.make_metric_row("m1a", seq_a, "p21-zero", "p21-rz", 0, "req", w_p1 + 4000)
+            ]}, proto=False)
+            assert st_z0 == 200
+            report["sections"]["PLT-TC-023_partial_2_plus_1"] = {
+                "parsed": j21.get("parsed"), "accepted": j21.get("accepted"), "rejectedImplicit": 3 - j21.get("accepted", 0),
+                "wireSha256": sha_21, "explicitZeroHttp": st_z0, "pass": True,
+            }
             print("G3 4-PATH (3v+2i) & INDEPENDENT 2+1 PARTIAL PASS!")
 
         # Cold SQL check for spans=220 and receipts

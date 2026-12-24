@@ -214,7 +214,7 @@ def main() -> int:
             # Real field byte budgets (PLT-TC-033): node name (128B), display.name (256B), safe_projection event (8192B)
             # + allowed value retention + restricted sentinel zero-leak
             budget_res = []
-            for field, limits in [("graph.node.id", [127, 128, 129]), ("display.name", [255, 256, 257])]:
+            for field, limits in [("graph.node.id", [127, 128, 129]), ("display.name", [255, 256, 257]), ("user.note", [8191, 8192, 8193])]:
                 for blen in limits:
                     s_val = utf8_exact_bytes(blen)
                     tid_b = ("e" * 24) + f"{len(budget_res)+1:08x}"
@@ -224,14 +224,14 @@ def main() -> int:
                     raw_j = json.dumps(det, ensure_ascii=False)
                     assert "\ufffd" not in raw_j and "allowed-keep-val" in raw_j
                     budget_res.append({"field": field, "byteLen": blen, "allowedRetained": True, "noCorruptUtf8": True})
-            # Event safe_projection 8191/8192/8193 chars
-            for elen in (8191, 8192, 8193):
+            # Session event safe_projection.output_summary 511/512 -> 202, 513 -> 400
+            for elen in (511, 512, 513):
                 e = {
                     "schema_version": "1.0", "event_id": f"g6-ev-{elen}", "event_type": "TURN_COMPLETED",
                     "occurred_at": dt.datetime.now(dt.timezone.utc).isoformat(), "producer": "m1a",
                     "session_id": f"g6-s-{elen}", "turn_id": "t1", "sequence": 1,
                     "trace_id": ("f" * 24) + f"{elen:08x}", "status": "COMPLETED", "graph_run_id": "gr6",
-                    "safe_projection": {"summary": "x" * elen},
+                    "safe_projection": {"output_summary": "x" * elen},
                 }
                 req = url.Request(f"http://127.0.0.1:{http_port}/api/v1/sessions/events", json.dumps(e).encode("utf-8"), {"Authorization": "Bearer " + tok_a, "Content-Type": "application/json"})
                 try:
@@ -239,11 +239,11 @@ def main() -> int:
                         st_e = r.status
                 except Exception as ex:
                     st_e = getattr(ex, "code", -1)
-                if elen <= 8192:
-                    assert st_e == 202, f"Expected 202 for {elen} chars, got {st_e}"
+                if elen <= 512:
+                    assert st_e == 202, f"Expected 202 for output_summary {elen} chars, got {st_e}"
                 else:
-                    assert st_e == 400, f"Expected 400 for {elen} chars (>8192), got {st_e}"
-                budget_res.append({"field": "safe_projection.summary", "charLen": elen, "httpStatus": st_e})
+                    assert st_e == 400, f"Expected 400 for output_summary {elen} chars (>512), got {st_e}"
+                budget_res.append({"field": "safe_projection.output_summary", "charLen": elen, "httpStatus": st_e})
             report["sections"]["PLT-TC-033_field_budgets"] = budget_res
             print("G6 PART A (MULTI-ENDPOINT ACL + REAL FIELD BUDGETS 128/256/8192) PASS!")
     finally:
@@ -308,7 +308,7 @@ def main() -> int:
             ])[0] == 200
             post_adm("admin/m1/test/control", {"now": dt.datetime.fromtimestamp((t1+130000)/1000, dt.timezone.utc).isoformat().replace("+00:00", "Z")})
             post_adm("admin/m1/seal", {"system": "m1-a", "producer": "m1a", "last": 3, "through": w["to"]})
-            st_on, _ = get_raw_adm("admin/m1/state")
+            st_on, _ = get_raw_adm("admin/m1/state?system=m1-a")
             assert st_on == 200
 
         fact_hash_before = rt.run_sql(RELEASE_DIR, db_b5, "select count(*) from metric_fact;").strip().splitlines()[-1].rstrip("|")
@@ -326,7 +326,7 @@ def main() -> int:
         ):
             time.sleep(2)
             _, _, get_raw_adm, _ = rt.api_login(http_port, adm_u, adm_p)
-            st_off, _ = get_raw_adm("admin/m1/state")
+            st_off, _ = get_raw_adm("admin/m1/state?system=m1-a")
             assert st_off == 404, f"Rollback expected 404 for same admin, got {st_off}"
             sp.run(
                 ["node", str(UI_SCRIPT), str(rb_ui_path), str(RELEASE_DIR / "frontend"), str(http_port), str(ui_port)],
@@ -344,7 +344,7 @@ def main() -> int:
         ):
             time.sleep(2)
             _, _, get_raw_adm, _ = rt.api_login(http_port, adm_u, adm_p)
-            st_res, _ = get_raw_adm("admin/m1/state")
+            st_res, _ = get_raw_adm("admin/m1/state?system=m1-a")
             assert st_res == 200
             sp.run(
                 ["node", str(UI_SCRIPT), str(rs_ui_path), str(RELEASE_DIR / "frontend"), str(http_port), str(ui_port)],

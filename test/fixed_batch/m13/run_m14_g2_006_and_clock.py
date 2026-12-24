@@ -159,7 +159,7 @@ def main() -> int:
         now_ms = int(time.time() * 1000)
         t_tc6_1 = ((now_ms // 300_000) + 1) * 300_000
         t_tc6_0 = t_tc6_1 - 300_000
-        delta_base_ms = now_ms - 45_000
+        delta_base_ms = max(t_tc6_0 + 10_000, min(now_ms - 30_000, t_tc6_1 - 25_000))
         t_tc1_1 = t_tc6_0
         t_tc1_0 = t_tc1_1 - 300_000
         t_day = 1798070400000
@@ -262,10 +262,10 @@ def main() -> int:
             s_http, s_body = get_raw("metrics/query?" + enc.urlencode({**w_tc6, "metricId": "RUN-011"}))
             b_http, b_body = post_raw("metrics/query/batch", {**w_tc6, "metricIds": IDS + ["BUS-001"]})
             x_http, _ = get_raw("metrics/query?" + enc.urlencode({**w_tc6, "systemKey": "m1-b", "metricId": "RUN-011"}))
-            assert s_http == 200 and s_body.get("code") == 200, f"Single paused failed: {s_http} {s_body}"
+            assert s_http == 200 and s_body.get("code") == 0, f"Single paused failed: {s_http} {s_body}"
             assert s_body["data"]["status"] == "UNAVAILABLE" and s_body["data"].get("rangeSummary") is None
             assert s_body["data"]["source"] == "fixed-batch/unavailable"
-            assert b_http == 200 and b_body.get("code") == 200, f"Batch paused failed: {b_http} {b_body}"
+            assert b_http == 200 and b_body.get("code") == 0, f"Batch paused failed: {b_http} {b_body}"
             for mid in IDS:
                 it = b_body["data"][mid]
                 assert it["status"] == "UNAVAILABLE" and it.get("rangeSummary") is None and it["source"] == "fixed-batch/unavailable", f"Bad paused item {mid}: {it}"
