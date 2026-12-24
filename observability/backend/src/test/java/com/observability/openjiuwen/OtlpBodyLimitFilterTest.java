@@ -5,10 +5,15 @@ import jakarta.servlet.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.convert.ApplicationConversionService;
+import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.mock.web.*;
 import java.io.*;
 import java.time.Duration;
 import java.util.*;
+import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.GZIPOutputStream;
 import static org.assertj.core.api.Assertions.*;
@@ -156,6 +161,114 @@ class OtlpBodyLimitFilterTest {
         requests.get(0).input.listener.onError(new IOException());
         assertThat(filter.activeReads()).isEqualTo(8); assertThat(filter.queuedReads()).isEqualTo(7);
         assertThat(requests.get(8).input.listener).isNotNull();
+    }
+    @Test void m1ProfileAdmitsTwentyFirstAttemptsWithEightReadersAndRejectsTheNext() throws Exception {
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.getBeanFactory().setConversionService(ApplicationConversionService.getSharedInstance());
+            for (var source : new YamlPropertySourceLoader().load("m1-committed",
+                    new ClassPathResource("application-m1-committed.yml"))) {
+                context.getEnvironment().getPropertySources().addFirst(source);
+            }
+            context.registerBean(MetricRejectionLedger.class, () -> ledger);
+            context.register(OtlpBodyLimitFilter.class);
+            context.refresh();
+            var m1 = context.getBean(OtlpBodyLimitFilter.class);
+            byte[] body = {7};
+            var requests = new ArrayList<Request>();
+            var responses = new ArrayList<MockHttpServletResponse>();
+            var ready = new CountDownLatch(20);
+            var send = new CountDownLatch(1);
+            var submitted = new ArrayList<Future<Void>>();
+            var pool = Executors.newFixedThreadPool(20);
+            try {
+                for (int i = 0; i < 20; i++) {
+                    var request = new Request("/v1/metrics", "application/json", body);
+                    request.input.ready = false;
+                    requests.add(request);
+                    var response = new MockHttpServletResponse();
+                    responses.add(response);
+                    submitted.add(pool.submit(() -> {
+                        ready.countDown();
+                        assertThat(send.await(5, TimeUnit.SECONDS)).isTrue();
+                        m1.doFilter(request, response, (req, res) -> fail("unread body reached downstream"));
+                        return null;
+                    }));
+                }
+                assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+                send.countDown();
+                for (var future : submitted) future.get(5, TimeUnit.SECONDS);
+            } finally {
+                pool.shutdownNow();
+                assertThat(pool.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
+            }
+            assertThat(responses).extracting(MockHttpServletResponse::getStatus)
+                    .as("all twenty first-attempt requests admitted").containsOnly(200);
+            assertThat(m1.activeReads()).isEqualTo(8);
+            assertThat(m1.queuedReads()).isEqualTo(12);
+            assertThat(requests.stream().filter(request -> request.input.listener != null).count()).isEqualTo(8);
+            assertThat(requests).allMatch(request -> request.input.reads == 0);
+
+            var extra = new Request("/v1/metrics", "application/json", body);
+            var overflow = new MockHttpServletResponse();
+            m1.doFilter(extra, overflow, (req, res) -> fail("overflow reached downstream"));
+            assertThat(overflow.getStatus()).isEqualTo(503);
+            assertThat(overflow.getContentAsString()).contains("503000", "OTLP_READ_BUSY");
+            assertThat(extra.input.listener).isNull();
+            assertThat(extra.input.reads).isZero();
+            assertThat(ledger.pendingCount("UNKNOWN", "otlp.metrics", "OTLP_READ_BUSY")).isEqualTo(1);
+
+            var remaining = new ArrayList<>(requests);
+            while (!remaining.isEmpty()) {
+                var next = remaining.stream().filter(request -> request.input.listener != null)
+                        .findFirst().orElseThrow();
+                int index = requests.indexOf(next);
+                next.input.ready = true;
+                next.input.pump();
+                assertThat(next.getAsyncContext()).isInstanceOfSatisfying(MockAsyncContext.class,
+                        async -> assertThat(async.getDispatchedPath()).isNotNull());
+                next.setDispatcherType(DispatcherType.ASYNC);
+                next.setAsyncStarted(false);
+                var dispatched = new AtomicBoolean();
+                m1.doFilter(next, responses.get(index), (req, res) -> {
+                    assertThat(req.getInputStream().readAllBytes()).isEqualTo(body);
+                    dispatched.set(true);
+                });
+                assertThat(dispatched).isTrue();
+                assertThat(next.input.reads).isEqualTo(1);
+                remaining.remove(next);
+            }
+            assertThat(m1.activeReads()).isZero();
+            assertThat(m1.queuedReads()).isZero();
+        }
+    }
+    @ParameterizedTest @ValueSource(ints={-1,13})
+    void queueCapacityOutsideTheSupportedRangeIsRejected(int capacity) {
+        assertThatIllegalArgumentException().isThrownBy(() ->
+                new OtlpBodyLimitFilter(ledger, Duration.ofSeconds(30), Duration.ofSeconds(10), "", capacity))
+                .withMessageContaining("OTLP read queue capacity");
+    }
+    @Test void queuedTimeoutFreesTheWaitingSlotWithoutStartingABodyRead() throws Exception {
+        try (var m1 = new OtlpBodyLimitFilter(ledger, Duration.ofSeconds(30), Duration.ofSeconds(10), "", 12)) {
+            FilterChain chain = (req, res) -> fail("unread body reached downstream");
+            for (int i = 0; i < 8; i++) {
+                var active = new Request("/v1/metrics", "application/json", new byte[]{7});
+                active.input.ready = false;
+                m1.doFilter(active, new MockHttpServletResponse(), chain);
+            }
+            var waiting = new Request("/v1/metrics", "application/json", new byte[]{7});
+            var response = new MockHttpServletResponse();
+            m1.doFilter(waiting, response, chain);
+            assertThat(m1.queuedReads()).isEqualTo(1);
+            assertThat(waiting.input.listener).isNull();
+            var async = (MockAsyncContext) waiting.getAsyncContext();
+            for (var listener : async.getListeners()) listener.onTimeout(new AsyncEvent(async));
+            assertThat(response.getStatus()).isEqualTo(408);
+            assertThat(waiting.input.reads).isZero();
+            assertThat(waiting.input.listener).isNull();
+            assertThat(m1.activeReads()).isEqualTo(8);
+            assertThat(m1.queuedReads()).isZero();
+            assertThat(ledger.pendingCount("UNKNOWN", "otlp.metrics", "OTLP_BODY_TIMEOUT")).isEqualTo(1);
+        }
     }
     @Test void nonAsyncContainerFailsClosedInsteadOfResurrectingTheUnsafeWorkerReader() throws Exception {
         var request=request("application/x-protobuf",new byte[]{1}); request.setAsyncSupported(false);
