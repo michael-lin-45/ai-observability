@@ -9,6 +9,8 @@ import math
 from pathlib import Path
 import re
 import traceback
+import sys
+import run_m14_g3_edge as edge
 
 import m14_g3_inputs as src
 import m14_g3_io as io
@@ -325,7 +327,7 @@ def cold_check(plan,report,receipts):
 
 
 def scripts():
-    files=[Path(m.__file__) for m in (src,io,rt,chk,d,lock,src.b2,src.vectors,src.sampling_vectors,
+    files=[Path(m.__file__) for m in (edge,src,io,rt,chk,d,lock,src.b2,src.vectors,src.sampling_vectors,
               src.g.groups,src.g.cache,src.g,io.live)]
     return {p.name:rt.sha256_file(p) for p in files+[Path(__file__),io.COLD,src.CODEC,src.HERE.parent/"response_boundaries.py"]}
 
@@ -334,7 +336,7 @@ def main(argv=None,*,offline=None):
     ap=argparse.ArgumentParser(allow_abbrev=False)
     ap.add_argument("--root-dir",type=Path,required=True)
     ap.add_argument("--out-dir",type=Path,required=True)
-    ap.add_argument("--group",action="append",choices=src.GROUPS,required=True)
+    ap.add_argument("--group",action="append",choices=src.GROUPS+edge.CASES,required=True)
     ap.add_argument("--first",choices=["direct","collector","direct-proto","collector-proto"],default="direct")
     ap.add_argument("--port-base",type=int,required=True)
     ap.add_argument("--release-id",choices=[lock.RELEASE],required=True)
@@ -342,6 +344,9 @@ def main(argv=None,*,offline=None):
     ap.add_argument("--mode",choices=["offline","live"],required=True)
     args=ap.parse_args(argv)
     group=args.group[0]
+    delta=group in edge.CASES
+    if delta and (args.first!="collector" or not 20700<=args.port_base<=20981):
+        ap.error("G3 edge requires an isolated Collector port and Collector first")
     root=args.root_dir
     if (not __debug__ or len(args.group)!=1 or not 20300<=args.port_base<=20991 or
             args.out_dir.parent!=root/("A" if offline else "C") or (args.mode=="offline")!=(offline is not None)):
@@ -353,7 +358,7 @@ def main(argv=None,*,offline=None):
     ledger=None
     try:
         report["candidate"]=lock.locked_candidate(RELEASE,MANIFEST)
-        plan=src.book(group,args.base_ms,args.first)
+        plan=edge.book(group,args.base_ms) if delta else src.book(group,args.base_ms,args.first)
         if not offline:
             if group=="sampling":
                 require(args.base_ms%300000<278000,"sampling cohort crosses a bucket")
@@ -363,15 +368,18 @@ def main(argv=None,*,offline=None):
                     "stale anchor")
         conduit=contextlib.nullcontext(offline.codec) if offline else src.Codec(out)
         with conduit as codec:
-            ledger=report["inputSha"]=src.freeze(plan,codec,out)
+            ledger=report["inputSha"]=(edge.freeze if delta else src.freeze)(plan,codec,out)
             if offline:
                 offline.bind(json.loads((out/"book.json").read_bytes()),out,codec)
             require(rt.sha256_file(out/"book.json")==ledger and json.loads((out/"book.json").read_bytes())==plan,
                     "book drift")
             adapter=io.Adapter(out,plan,args.port_base,report)
             adapter.start()
-            receipts=delivery(adapter,plan,report,codec,out)
-            readback(adapter,plan,report)
+            if delta:
+                plan,receipts=edge.execute(sys.modules[__name__],adapter,plan,report,codec,out)
+            else:
+                receipts=delivery(adapter,plan,report,codec,out)
+                readback(adapter,plan,report)
             # MetricRejectionLedger stores pending counts on a 30-second fixed delay.
             if any(p["reason"] not in ("","EMPTY","HTTP_401") for b in plan["batches"] for p in b["points"]):
                 report["flushWaitStart"]=rt.now_iso()
@@ -387,6 +395,8 @@ def main(argv=None,*,offline=None):
                 if report["exitCode"]==0:
                     require(not report["cleanupErrors"],"cleanup")
                     cold_check(plan,report,receipts)
+                    if delta:
+                        report["rejectionLog"]=edge.audit_log(out/"g2-live.log",group,report["branch"]["batchRejected"])
             except Exception as exc:
                 fail(report,exc)
         try:
