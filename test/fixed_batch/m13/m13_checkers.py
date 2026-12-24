@@ -401,6 +401,8 @@ def _validate_network_batch(net_obj: dict, tup: tuple, exp: dict) -> dict:
     expected_applied = exp.get("expectedAppliedSystems")
     expected_window = exp.get("expectedWindow")
     expected_route = exp.get("expectedRoute")
+    if "expectedCatalogVersion" in exp and net_obj.get("catalogVersion") != exp["expectedCatalogVersion"]:
+        raise SourceMismatchError(f"Catalog version mismatch for {tup}")
 
     if require_exact_source and expected_source is None:
         raise SourceMismatchError(
@@ -1559,9 +1561,10 @@ def check_redis_pollution_plan(
         namespace=namespace,
     )
     check_redis_cache_key_binding(actual_key, expected_key)
-    if java_witness_key is not None:
-        check_redis_cache_key_binding(java_witness_key, expected_key)
-    if granted_system_keys is None or not granted_system_keys:
+    if not java_witness_key:
+        raise CacheKeyMismatchError(f"Missing target Java witness for {metric_id}")
+    check_redis_cache_key_binding(java_witness_key, expected_key)
+    if granted_system_keys != [system_key]:
         raise CacheKeyMismatchError(f"Missing granted_system_keys authorization scope for {metric_id}")
 
     for phase, raw_payload in (("before", readback_before), ("after", readback_after)):
@@ -1573,15 +1576,23 @@ def check_redis_pollution_plan(
             raise CacheKeyMismatchError(f"Undecodable Redis readback JSON ({phase}) for {metric_id}: {ex}") from ex
         if not isinstance(decoded, dict) or decoded.get("metricId") != metric_id:
             raise CacheKeyMismatchError(f"Decoded Redis payload ({phase}) metricId mismatch for {metric_id}: {decoded!r}")
-        obs_val = (decoded.get("rangeSummary") or {}).get("value")
-        if obs_val is None and isinstance(decoded.get("points"), list) and decoded["points"]:
-            obs_val = decoded["points"][-1].get("value")
-        if obs_val is None or abs(float(obs_val) - float(expected_poison_value)) > 1e-6:
+        points = decoded.get("points")
+        if (decoded.get("canonicalName") != catalog_canonical or decoded.get("window") != window
+                or decoded.get("status") != "FRESH" or not decoded.get("sourceUpdatedAt")
+                or not isinstance(points, list) or len(points) != 1 or not isinstance(points[0], dict)
+                or not _iso_equal(points[0].get("timestamp"),
+                                  _dt.datetime.fromtimestamp(to_epoch_ms/1000, _dt.timezone.utc).isoformat())
+                or points[0].get("systemKey") != system_key or points[0].get("tags") != (tags or {})):
+            raise CacheKeyMismatchError(f"Invalid target cache object ({phase}) for {metric_id}")
+        obs_val = points[0].get("value")
+        if type(obs_val) not in (int, float) or obs_val != expected_poison_value:
             raise CacheKeyMismatchError(
                 f"Decoded Redis poison value mismatch ({phase}) for {metric_id}: expected {expected_poison_value}, got {obs_val!r}"
             )
 
-    if formal_value is None or abs(float(formal_value) - float(expected_formal_value)) > 1e-6:
+    if readback_before != readback_after:
+        raise CacheKeyMismatchError(f"Redis readback changed for {metric_id}")
+    if type(formal_value) not in (int, float) or formal_value != expected_formal_value:
         raise ValueMismatchError(
             f"Formal query value polluted for {metric_id}: expected {expected_formal_value}, got {formal_value!r}"
         )

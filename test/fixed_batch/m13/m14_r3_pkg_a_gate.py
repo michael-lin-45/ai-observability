@@ -198,7 +198,9 @@ def audit_driver_ast_wiring() -> dict:
     """A6: Pure static AST verification proving all 6 real drivers parse cleanly and invoke upgraded chk.* checkers,
     plus verifying run_m14_g2_006_and_clock.main() routes through unified run_g2_workflow() calling all 5 G2 evaluators."""
     driver_requirements = {
-        "run_m14_g1_fixed_pages.py": ["load_catalog_canonical_names", "compute_real_metric_cache_key", "check_redis_cache_key_binding", "check_redis_pollution_plan", "check_ui_dom", "check_df_turns"],
+        "run_m14_g1_fixed_pages.py": ["check_ui_dom", "check_cold_read_revocation"],
+        "m14_g1_cache.py": ["load_catalog_canonical_names", "compute_real_metric_cache_key", "check_redis_cache_key_binding", "check_redis_pollution_plan"],
+        "m14_g1_groups.py": ["check_df_turns", "check_df_cohort_integrity"],
         "run_m14_g2_006_and_clock.py": ["check_prometheus_first_scrape", "check_prometheus_phase_timeline", "parse_prometheus_wal_dir", "check_prometheus_wal_recovery", "check_ui_dom", "check_df_cohort_integrity", "check_cold_read_revocation"],
         "run_m14_g3_admission.py": ["check_logical_key_mapping", "check_cold_read_revocation"],
         "run_m14_g4_tx_recovery.py": ["check_concurrent_duplicate_outcomes", "check_conflict_single_variable", "check_session_conflict_outcomes", "check_precommit_zero_receipts", "check_response_boundaries"],
@@ -551,42 +553,45 @@ def replay() -> dict:
     assert old_wrong_key == rev14["redis"]["byDriverName"] and old_wrong_key.endswith("308614c8175d7bdcc0ec19c3a3c86e1c80a93309d0651bc0e337690c06172025")
     assert old_right_key == rev14["redis"]["byCatalogName"] and old_right_key.endswith("f8293d6c4e66dfcafbde6e7aec7ae4c927188cfdbd75d0570c9eea19880f7009")
 
-    dirty0_json = json.dumps({"metricId": "RUN-014", "status": "FRESH", "source": "dirty-redis", "rangeSummary": {"value": 0.0}})
-    dirty777_json = json.dumps({"metricId": "REL-016", "status": "FRESH", "source": "dirty-redis", "rangeSummary": {"value": 777.0}})
+    # Recorded Java cache key vectors, used only as offline checker fixtures.
+    fixture0_java = 'm13r2:g1-tc005-live:metrics:query:f8293d6c4e66dfcafbde6e7aec7ae4c927188cfdbd75d0570c9eea19880f7009'
+    dirty0_json = '{"metricId":"RUN-014","canonicalName":"ai.agent.token.usage.total","window":"5m","points":[{"timestamp":"2026-12-23T02:05:00Z","value":0.0,"count":null,"sum":null,"p50":null,"p95":null,"p99":null,"tags":{},"systemKey":"c-tc005","system_key":"c-tc005"}],"status":"FRESH","sourceUpdatedAt":"2026-12-24T11:51:14.532743300Z","freshnessSeconds":0,"source":"dirty-redis","thresholdStatus":"UNKNOWN","source_states":{}}'
+    fixture777_java = 'm13r2:g1-tc005-live:metrics:query:510bfd91f9916033de37c7bf100cf4bfd5f5b558fe428c5e9d67e6311bbc2356'
+    dirty777_json = '{"metricId":"REL-016","canonicalName":"ai.agent.http.request.count","window":"5m","points":[{"timestamp":"2026-12-23T02:05:00Z","value":777.0,"count":null,"sum":null,"p50":null,"p95":null,"p99":null,"tags":{},"systemKey":"c-tc005","system_key":"c-tc005"}],"status":"FRESH","sourceUpdatedAt":"2026-12-24T11:51:13.984416100Z","freshnessSeconds":0,"source":"dirty-redis","thresholdStatus":"UNKNOWN","source_states":{}}'
     rel016_key = chk.compute_real_metric_cache_key("2026-12-12.1", "REL-016", "ai.agent.http.request.count", old_from_ms, old_to_ms, "5m", "c-tc005", ["c-tc005"], namespace=old_ns)
 
     tests.append(expect_reject(
         "neg_a5_run014_wrong_canonical_name_308614c8_rejected",
         chk.CacheKeyMismatchError, "Canonical name mismatch for RUN-014",
-        lambda: chk.check_redis_pollution_plan(CATALOG_YAML, "2026-12-12.1", "RUN-014", "ai.agent.token.total.count", old_wrong_key, old_from_ms, old_to_ms, "5m", "c-tc005", ["c-tc005"], old_ns, dirty0_json, dirty0_json, 0.0, 2050.0, 2050.0),
+        lambda: chk.check_redis_pollution_plan(CATALOG_YAML, "2026-12-12.1", "RUN-014", "ai.agent.token.total.count", old_wrong_key, old_from_ms, old_to_ms, "5m", "c-tc005", ["c-tc005"], old_ns, dirty0_json, dirty0_json, 0.0, 2050.0, 2050.0, java_witness_key=fixture0_java),
     ))
     tests.append(expect_reject(
         "neg_a5_run014_old_hash_308614c8_even_with_right_name",
         chk.CacheKeyMismatchError, "Redis cache key mismatch",
-        lambda: chk.check_redis_pollution_plan(CATALOG_YAML, "2026-12-12.1", "RUN-014", "ai.agent.token.usage.total", old_wrong_key, old_from_ms, old_to_ms, "5m", "c-tc005", ["c-tc005"], old_ns, dirty0_json, dirty0_json, 0.0, 2050.0, 2050.0),
+        lambda: chk.check_redis_pollution_plan(CATALOG_YAML, "2026-12-12.1", "RUN-014", "ai.agent.token.usage.total", old_wrong_key, old_from_ms, old_to_ms, "5m", "c-tc005", ["c-tc005"], old_ns, dirty0_json, dirty0_json, 0.0, 2050.0, 2050.0, java_witness_key=fixture0_java),
     ))
     tests.append(expect_reject(
         "neg_a5_missing_zero_readback_rejected",
         chk.CacheKeyMismatchError, "Missing Redis readback payload",
-        lambda: chk.check_redis_pollution_plan(CATALOG_YAML, "2026-12-12.1", "RUN-014", "ai.agent.token.usage.total", old_right_key, old_from_ms, old_to_ms, "5m", "c-tc005", ["c-tc005"], old_ns, dirty0_json, None, 0.0, 2050.0, 2050.0),
+        lambda: chk.check_redis_pollution_plan(CATALOG_YAML, "2026-12-12.1", "RUN-014", "ai.agent.token.usage.total", old_right_key, old_from_ms, old_to_ms, "5m", "c-tc005", ["c-tc005"], old_ns, dirty0_json, None, 0.0, 2050.0, 2050.0, java_witness_key=fixture0_java),
     ))
     tests.append(expect_reject(
         "neg_a5_undecodable_substring_only_readback",
         chk.CacheKeyMismatchError, "Undecodable Redis readback JSON",
-        lambda: chk.check_redis_pollution_plan(CATALOG_YAML, "2026-12-12.1", "REL-016", "ai.agent.http.request.count", rel016_key, old_from_ms, old_to_ms, "5m", "c-tc005", ["c-tc005"], old_ns, "not-json-777.0", dirty777_json, 777.0, 20.0, 20.0),
+        lambda: chk.check_redis_pollution_plan(CATALOG_YAML, "2026-12-12.1", "REL-016", "ai.agent.http.request.count", rel016_key, old_from_ms, old_to_ms, "5m", "c-tc005", ["c-tc005"], old_ns, "not-json-777.0", dirty777_json, 777.0, 20.0, 20.0, java_witness_key=fixture777_java),
     ))
     tests.append(expect_reject(
         "neg_a5_wrong_granted_system_scope_dimension",
         chk.CacheKeyMismatchError, "Redis cache key mismatch",
-        lambda: chk.check_redis_pollution_plan(CATALOG_YAML, "2026-12-12.1", "REL-016", "ai.agent.http.request.count", rel016_key, old_from_ms, old_to_ms, "5m", "c-tc005", ["c-tc005", "other-sys"], old_ns, dirty777_json, dirty777_json, 777.0, 20.0, 20.0),
+        lambda: chk.check_redis_pollution_plan(CATALOG_YAML, "2026-12-12.1", "REL-016", "ai.agent.http.request.count", rel016_key, old_from_ms, old_to_ms, "5m", "c-tc005", ["c-tc005", "other-sys"], old_ns, dirty777_json, dirty777_json, 777.0, 20.0, 20.0, java_witness_key=fixture777_java),
     ))
     tests.append(expect_pass(
         "pos_a5_run014_catalog_name_f8293d6c_and_zero_decodable",
-        lambda: chk.check_redis_pollution_plan(CATALOG_YAML, "2026-12-12.1", "RUN-014", "ai.agent.token.usage.total", old_right_key, old_from_ms, old_to_ms, "5m", "c-tc005", ["c-tc005"], old_ns, dirty0_json, dirty0_json, 0.0, 2050.0, 2050.0),
+        lambda: chk.check_redis_pollution_plan(CATALOG_YAML, "2026-12-12.1", "RUN-014", "ai.agent.token.usage.total", old_right_key, old_from_ms, old_to_ms, "5m", "c-tc005", ["c-tc005"], old_ns, dirty0_json, dirty0_json, 0.0, 2050.0, 2050.0, java_witness_key=fixture0_java),
     ))
     tests.append(expect_pass(
         "pos_a5_rel016_catalog_name_and_777_decodable",
-        lambda: chk.check_redis_pollution_plan(CATALOG_YAML, "2026-12-12.1", "REL-016", "ai.agent.http.request.count", rel016_key, old_from_ms, old_to_ms, "5m", "c-tc005", ["c-tc005"], old_ns, dirty777_json, dirty777_json, 777.0, 20.0, 20.0),
+        lambda: chk.check_redis_pollution_plan(CATALOG_YAML, "2026-12-12.1", "REL-016", "ai.agent.http.request.count", rel016_key, old_from_ms, old_to_ms, "5m", "c-tc005", ["c-tc005"], old_ns, dirty777_json, dirty777_json, 777.0, 20.0, 20.0, java_witness_key=fixture777_java),
     ))
 
     # ========================================================================

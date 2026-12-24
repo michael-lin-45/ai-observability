@@ -1,27 +1,17 @@
-"""M1.4-R2 Revised Option A — G1: Fixed-batch reconciliation, real Java Redis fingerprint witness,
-DF/formula verification & full UI refresh on frozen candidate m14-20261224-r2.
-
-Upgrades wired per 04 review 13 §3:
-- Every check_ui_dom call passes pre-locked exact expectedSource, expectedSystemKey, expectedAppliedSystems,
-  expectedWindow, expectedRoute, and requireNavBinding=True.
-- PLT-TC-005 verifies REAL Java CachedMetricQueryService Redis key format (m13r2:<runId>:metrics:query:<64-hex>)
-  against Python chk.compute_real_metric_cache_key() via chk.check_redis_cache_key_binding(), then poisons
-  the exact real SHA-256 keys for REL-016 (777) and RUN-014 (0) to prove fixed-batch bypasses dirty Redis cache,
-  plus no-manifest/explicit-zero/WAITING_EXTERNAL/47-fact 1-mismatch tamper & restore!
-- PLT-TC-003/004: bankA 10060/4=2515, bankB 9947/4=2486.75 hot + cold restart check.
-- PLT-TC-007/008/009/010 + APP-TC-005/040/047: DF 8 turns / 16 receipts (chk.check_df_turns),
-  6/8/14 windows, 9-turn cohort (90/9=10, peak 0.1), weighted reverse 10/1 & 90/3 = 25.0, left-bound 120 excluded.
-- Saves independent g1.exit alongside g1_summary.json.
-"""
+"""R3 G1 scoped delta. Execution requires independent clearance per group."""
 import argparse
 import datetime as dt
-import hashlib
+import os
+import shutil
 import json
 import re
 import subprocess as sp
 import sys
 import time
-import urllib.parse as enc
+import m14_g1_cache as cache
+import m14_g1_groups as groups
+import m14_g2_contract as lock
+from m14_g2_contract import require
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -31,22 +21,51 @@ import m13_runtime as rt
 import run_c_g1_fixed_pages as g1base
 import run_m13_b3 as b3mod
 
-REPO = Path("D:/GitHub/ai-observability")
+COLD = Path(__file__).with_name("G1ColdRead.java")
 UI_SCRIPT = Path(__file__).resolve().parent / "ui_b3_fixed.cjs"
-M11_INPUT = Path("D:/m11obs/input")
 IDS = ["RUN-011", "RUN-012", "RUN-014", "RUN-024", "REL-016", "REL-001"]
 
 
 def run_ui(release_dir: Path, ui_out: Path, ui_inputs: dict, http_port: int, ui_port: int) -> dict:
-    sp.run(
-        ["node", str(UI_SCRIPT), str(ui_out), str(release_dir / "frontend"), str(http_port), str(ui_port)],
-        input=json.dumps(ui_inputs), text=True, check=True, timeout=360,
-    )
-    return json.loads(ui_out.read_text(encoding="utf-8"))
+    work = ui_out.parent/"browser-tmp"
+    work.mkdir(exist_ok=False)
+    env = dict(rt.isolated_env(), PLAYWRIGHT_BROWSERS_PATH=str(Path(os.environ["LOCALAPPDATA"])/"ms-playwright"),
+               TEMP=str(work), TMP=str(work), USERPROFILE=str(work))
+    with (work/"node.log").open("xb") as stream:
+        sp.run(["node", str(UI_SCRIPT), str(ui_out), str(release_dir / "frontend"), str(http_port), str(ui_port)],
+               input=json.dumps(ui_inputs), env=env, cwd=work, text=True, check=True, timeout=360,
+               stdout=stream, stderr=sp.STDOUT)
+    doc = json.loads(ui_out.read_text(encoding="utf-8"))
+    assets = doc["served"]
+    root = (release_dir/"frontend").resolve()
+    require(doc["servedCount"] == len(assets) and "index.html" in assets and any(k.endswith(".js") for k in assets)
+            and all((root/k).resolve().is_relative_to(root) and rt.sha256_file(root/k)==v
+                    for k,v in assets.items()), "served frontend files")
+    return doc
 
 
-def iso_to_epoch_ms(ts_z: str) -> int:
-    return int(dt.datetime.fromisoformat(ts_z.replace("Z", "+00:00")).timestamp() * 1000)
+def cold_read(file, datasets, report):
+    raw = sp.run([rt.JAVA_EXE, "-Duser.timezone=Asia/Shanghai", "-cp", str(rt.h2_jar()), str(COLD),
+                  str(file.with_name("observability"))], cwd=file.parent, env=rt.isolated_env(),
+                 text=True, capture_output=True, timeout=90, check=True)
+    lines = raw.stdout.splitlines()
+    enabled, scopes, roles, traces, online_tables = map(int, lines[:5])
+    result = report["cold"] = dict(dbPath=file.as_posix(), dbSha256=rt.sha256_file(file),
+            readOnlyCheck=True, enabledUsers=enabled, systemScopes=scopes, allUserRoles=roles,
+            spans=traces, onlineReceiptTables=online_tables, facts=lines[5:])
+    chk.check_cold_read_revocation(result)
+    require(online_tables == traces == 0, "unexpected online schema or traces")
+    expected = []
+    for d in datasets:
+        for r in d["rows"]:
+            stamp = dt.datetime.fromisoformat(r["window_end"]).replace(tzinfo=dt.timezone(dt.timedelta(hours=8)))
+            expected.append((d["sk"],r["metric_id"],r["fingerprint"],float(r["metric_value"]),
+                             b3mod.iso_z(stamp),r["source_series_key"]))
+    actual = []
+    for line in lines[5:]:
+        sk, mid, key, value, at, series = line.split("|")
+        actual.append((sk,mid,key,float(value),at,series))
+    require(sorted(expected)==sorted(actual), "cold per-fact mismatch")
 
 
 def make_g1_exps(key: str, expected_map: dict, exact_source: str, window: dict, system_key: str,
@@ -56,12 +75,12 @@ def make_g1_exps(key: str, expected_map: dict, exact_source: str, window: dict, 
         e = {
             "key": key, "tz": "Asia/Shanghai", "route": route, "locale": loc,
             "expected": expected_map,
-            "expectedSource": exact_source,
+            "expectedSource": exact_source, "expectedCatalogVersion": "2026-12-12.1",
             "expectedSystemKey": system_key,
             "expectedAppliedSystems": [system_key],
             "expectedWindow": {"from": window["from"], "to": window["to"], "step": window["step"]},
             "expectedRoute": route,
-            "requireReload": True, "requirePostReloadNetwork": True, "requireNavBinding": True,
+            "requireRequestedMetricIds": True, "requireReload": True, "requirePostReloadNetwork": True, "requireNavBinding": True,
             "expectHiddenPanel": expect_hidden,
         }
         if expected_status:
@@ -75,573 +94,234 @@ def make_g1_exps(key: str, expected_map: dict, exact_source: str, window: dict, 
 def validate_g1_run_paths(root_dir: Path, out_dir: Path, allowed_root: Path | None = None, dry_run: bool = False) -> Path:
     """Review #16 §4.1: Validate exclusive new G1 output directory BEFORE mkdir (rejects old roots, A/A-d15, D, traversal, overwrite)."""
     allow = allowed_root if allowed_root is not None else root_dir
+    require(root_dir.resolve() == allow.resolve(), "G1 root mismatch")
     return rt.prepare_exclusive_run_dir(out_dir, allow, dry_run=dry_run)
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--release-id", default="m14-20261224-r2")
-    ap.add_argument("--root-dir", required=True, help="Exclusive new R3 run root (e.g. D:/m14obs/m14-r3-05-<date>-b1)")
-    ap.add_argument("--out-dir", required=True, help="Exclusive new output subdir strictly inside --root-dir")
-    ap.add_argument("--port-base", type=int, default=20800)
-    ap.add_argument("--only-part-b", action="store_true")
-    args = ap.parse_args()
+def prepare(group):
+    if group == "cache":
+        seed = g1base.build_47_fact_tc005()
+        rows = seed["rows"]
+        require(len(rows) == len({r["fingerprint"] for r in rows}) == 47, "seed cardinality")
+        totals = {k: sum(r["metric_value"] for r in rows if r["metric_id"] == k)
+                  for k in ("RUN-011", "RUN-012", "REL-016")}
+        require(totals == {"RUN-011": 1400, "RUN-012": 650, "REL-016": 20}, "seed drift")
+        seed.update(expected=[1400, 650, 2050, 102.5, 20, None], window=cache.WINDOW)
+        return {"datasets": [seed], "cases": ["PLT-TC-005"], "scope": "A5 exact target keys only"}
+    return groups.plan(group)
 
-    release_id = args.release_id
-    release_dir = REPO / "tmp/test/releases" / release_id
-    tracked_manifest = REPO / "docs/tests/observability/evidence" / release_id / "m14-artifact-freeze.json"
-    m14_root = Path(args.root_dir)
-    tools_dir = m14_root / "tools"
-    out_dir = validate_g1_run_paths(m14_root, Path(args.out_dir), allowed_root=m14_root, dry_run=False)
 
-    def revoke_and_cold(db_dir: Path, owned: list[str]) -> tuple[dict, dict]:
-        if not (db_dir / "data" / "observability.mv.db").exists():
-            return {"enabledUsers": 0, "systemScopes": 0, "testRoles": 0, "ownedCount": 0}, {"readOnlyCheck": True, "enabledUsers": 0, "systemScopes": 0, "allUserRoles": 0}
-        rev = rt.safe_revoke_owned_users(release_dir, db_dir, owned, allowed_root=m14_root)
-        assert rev == {"enabledUsers": 0, "systemScopes": 0, "testRoles": 0, "ownedCount": len(owned)}, f"Revoke failed: {rev}"
-        cr = rt.cold_read_revocation_check(db_dir, tools_dir)
-        chk.check_cold_read_revocation(cr)
-        return rev, cr
+def install(db, datasets, owned):
+    columns = ("system_key metric_id fingerprint window_start window_end observed_at ingested_at "
+               "source_series_key source agg_window instrument_type temporality status canonical_name tags_json metric_value").split()
+    credentials = {}
+    for data in datasets:
+        sk = data["sk"]
+        require(re.fullmatch("[a-z0-9-]+", sk) and sk not in credentials, "duplicate or invalid system")
+        sql = [f"insert into obs_system(system_key,display_name,status,mapping_profile,resource_service_names,created_at,updated_at) "
+               f"values('{sk}','{sk}','ACTIVE','legacy-default-v1','[\"{sk}\"]',now(),now());"]
+        for row in data["rows"]:
+            require(row["system_key"] == sk, "cross-domain seed")
+            sql.append("insert into metric_fact(" + ",".join(columns) + ") values(" +
+                       ",".join(g1base.q(row[k]) for k in columns) + ");")
+        rt.run_sql(cache.RELEASE, db, "\n".join(sql))
+        credentials[sk] = rt.create_user(cache.RELEASE, db, [sk], "VIEWER", "r3g1", register=owned.append)
+    return credentials
 
-    http_port, mgmt_port, redis_port, ui_port, prom_port = (
-        args.port_base, args.port_base + 1, args.port_base + 2, args.port_base + 3, args.port_base + 4
-    )
-    report = {
-        "runId": out_dir.name,
-        "releaseId": release_id,
-        "scriptSha256": rt.sha256_file(Path(__file__)),
-        "checkerSha256": rt.sha256_file(Path(__file__).resolve().parent / "m13_checkers.py"),
-        "uiDriverSha256": rt.sha256_file(UI_SCRIPT),
-        "pinnedDeps": rt.pinned_deps_record(),
-        "variants": {},
-        "tc005": {},
-        "dfAndFormulas": {},
-        "revoked": {},
-        "coldReads": {},
-    }
-    exit_code = 1
-    try:
-        # === Part A: main (69) & full (85) with ALL 10 views reload=True + exact pre-locked source from manifest! ===
-        for variant in (() if args.only_part_b else ("main", "full")):
-            db_dir = out_dir / f"db-{variant}"
-            owned = []
-            try:
-                with rt.run_backend(
-                    release_dir, out_dir, db_dir, f"g1-{variant}-init",
-                    http_port, mgmt_port, redis_port, prom_port, tracked_manifest=tracked_manifest
-                ):
-                    time.sleep(2)
-                rows = []
-                for k in ("sample", "lc", "bankA", "bankB", variant):
-                    rows.extend(g1base.load_hist_rows(k))
-                cols = [
-                    "system_key", "metric_id", "fingerprint", "window_start", "window_end",
-                    "observed_at", "ingested_at", "source_series_key", "source", "agg_window",
-                    "instrument_type", "temporality", "status", "canonical_name", "tags_json", "metric_value",
-                ]
-                ins = [
-                    "insert into metric_fact(" + ",".join(cols) + ") values(" + ",".join(g1base.q(r[c]) for c in cols) + ");"
-                    for r in rows
-                ]
-                sys_keys = sorted({g1base.HIST_SOURCES[k][2] for k in ("sample", "lc", "bankA", "bankB", variant)})
-                reg_sql = [
-                    f"merge into obs_system(system_key,display_name,status,mapping_profile,resource_service_names,created_at,updated_at) key(system_key) values('{sk}','{sk}','ACTIVE','legacy-default-v1','[\"{sk}\"]',now(),now());"
-                    for sk in sys_keys
-                ]
-                rt.run_sql(release_dir, db_dir, "\n".join(reg_sql + ins))
-                users = {}
-                for k in ("sample", "lc", "bankA", "bankB", variant):
-                    sk = g1base.HIST_SOURCES[k][2]
-                    u, p = rt.create_user(release_dir, db_dir, [sk], "VIEWER", f"m14g1{k[:3]}")
-                    users[k] = (u, p)
-                    owned.append(u)
 
-                manifest_path = M11_INPUT / f"{variant}.json"
-                man_entries = json.loads(manifest_path.read_text(encoding="utf-8"))
-                man_rev_by_win = {(e["system"], e["from"], e["to"]): f"fixed-batch/{e['revision']}" for e in man_entries}
-
-                extra = {
-                    "OBS_CORS_ALLOWED_ORIGINS": f"http://127.0.0.1:{ui_port}",
-                    "OBS_METRIC_QUERY_SOURCE": "sql",
-                    "observability.metrics.fixed-batch.enabled": "true",
-                    "observability.metrics.fixed-batch.manifest": str(manifest_path),
-                }
-                with rt.run_backend(
-                    release_dir, out_dir, db_dir, f"g1-{variant}-live",
-                    http_port, mgmt_port, redis_port, prom_port, extra, tracked_manifest=tracked_manifest
-                ):
-                    time.sleep(2)
-                    api_vals = {}
-                    for k in ("sample", "lc", "bankA", "bankB", variant):
-                        g, p, _, _ = rt.api_login(http_port, *users[k])
-                        w = g1base.hist_window(k)
-                        b = p("metrics/query/batch", {**w, "metricIds": IDS})
-                        s = {m: g("metrics/query?" + enc.urlencode({**w, "metricId": m})) for m in IDS}
-                        for m in IDS:
-                            bv = (b[m].get("rangeSummary") or {}).get("value")
-                            sv = (s[m].get("rangeSummary") or {}).get("value")
-                            assert bv == sv and b[m].get("status") == s[m].get("status"), f"Single!=Batch on {variant}/{k}/{m}"
-                        api_vals[k] = {
-                            m: {"val": (b[m].get("rangeSummary") or {}).get("value"), "st": b[m].get("status"), "src": b[m].get("source")}
-                            for m in IDS
-                        }
-                    # Independent assertions: bankA 10060/4=2515, bankB 9947/4=2486.75, lc 14/6/20, DF main=3846, full=9493
-                    assert abs(api_vals["bankA"]["RUN-024"]["val"] - 2515.0) < 1e-6
-                    assert abs(api_vals["bankB"]["RUN-024"]["val"] - 2486.75) < 1e-6
-                    assert abs(api_vals["lc"]["RUN-011"]["val"] - 14.0) < 1e-6 and abs(api_vals["lc"]["RUN-012"]["val"] - 6.0) < 1e-6
-                    if variant == "main":
-                        assert abs(api_vals["main"]["RUN-014"]["val"] - 3846.0) < 1e-6
-                    else:
-                        assert abs(api_vals["full"]["RUN-014"]["val"] - 9493.0) < 1e-6
-
-                    ui_inputs = {
-                        k: {"user": list(users[k]), "window": g1base.hist_window(k), "tz": "Asia/Shanghai", "checkReload": True}
-                        for k in ("sample", "lc", "bankA", "bankB", variant)
-                    }
-                    ui_path = out_dir / f"g1-{variant}.dom.json"
-                    ui_doc = run_ui(release_dir, ui_path, ui_inputs, http_port, ui_port)
-                    exps = []
-                    for k in ("sample", "lc", "bankA", "bankB", variant):
-                        sk = g1base.HIST_SOURCES[k][2]
-                        w = g1base.hist_window(k)
-                        # Pre-locked exact source from manifest revision (NOT copied from UI response!)
-                        exps.extend(make_g1_exps(
-                            k, {m: api_vals[k][m]["val"] for m in IDS},
-                            man_rev_by_win[(sk, w["from"], w["to"])], w, sk,
-                            expected_status={m: api_vals[k][m]["st"] for m in IDS},
-                        ))
-                    chk.check_ui_dom(ui_doc, exps)
-
-                # Cold-read restart check for bankB (PLT-TC-004 hot/cold correspondence)
-                if variant == "full":
-                    with rt.run_backend(
-                        release_dir, out_dir, db_dir, "g1-full-cold",
-                        http_port, mgmt_port, redis_port, prom_port, extra, tracked_manifest=tracked_manifest
-                    ):
-                        time.sleep(2)
-                        _, p_b, _, _ = rt.api_login(http_port, *users["bankB"])
-                        b_cold = p_b("metrics/query/batch", {**g1base.hist_window("bankB"), "metricIds": IDS})
-                        assert abs((b_cold["RUN-024"].get("rangeSummary") or {}).get("value") - 2486.75) < 1e-6
-                        assert abs((b_cold["RUN-014"].get("rangeSummary") or {}).get("value") - 9947.0) < 1e-6
-
-                report["variants"][variant] = {
-                    "rowCount": len(rows), "uiFile": str(ui_path).replace("\\", "/"),
-                    "viewsWithReload": len(exps), "apiValues": api_vals, "pass": True,
-                }
-                print(f"G1 {variant} PASS (rows={len(rows)}, 10/10 views exact-source + nav-bound reload verified)")
-            finally:
-                rev, cr = revoke_and_cold(db_dir, owned)
-                report["revoked"][f"db-{variant}"] = rev
-                report["coldReads"][f"db-{variant}"] = cr
-
-        # === Part B: PLT-TC-005 (REAL Java SHA-256 Redis key witness + dirty bypass + 47-fact tamper/restore + empty controls) + DF/Formulas ===
-        db_dir = out_dir / "db-tc005-df"
-        owned = []
-        redis_proc = None
+def collect(out, group, plan, ports, report):
+    http, mgmt, redis, ui, prom = ports
+    datasets = plan["datasets"]
+    db = out/"db-g1"
+    errors = report["cleanupErrors"]
+    owned = []
+    proc = handle = None
+    def cleanup(stage, action):
         try:
-            redis_dir = out_dir / "redis"
-            redis_dir.mkdir(parents=True, exist_ok=True)
-            redis_proc = sp.Popen(
-                [str(rt.REDIS_EXE), "--port", str(redis_port), "--bind", "127.0.0.1", "--save", "", "--appendonly", "no", "--dir", str(redis_dir)],
-                stdout=sp.DEVNULL, stderr=sp.DEVNULL,
-            )
-            time.sleep(1.0)
-            assert "PONG" in g1base.redis_cmd(redis_port, "PING")
+            return action()
+        except Exception as exc:
+            errors.append({"stage": stage, "error": type(exc).__name__})
+            return None
 
-            with rt.run_backend(
-                release_dir, out_dir, db_dir, "g1-tc005-init",
-                http_port, mgmt_port, redis_port, prom_port, tracked_manifest=tracked_manifest
-            ):
-                time.sleep(2)
+    def backend(tag, env):
+        return rt.run_backend(cache.RELEASE, out, db, tag, http, mgmt, redis, prom, env,
+                              tracked_manifest=cache.MANIFEST, isolated=True)
 
-            tc5 = g1base.build_47_fact_tc005()
-            tc5_entry = tc5["manifest"][0] if isinstance(tc5["manifest"], list) else tc5["manifest"]
-            df_parsed = chk.parse_df_phase3_md(g1base.DF_MD)
-            # Self-verify authoritative DF 8-turn / 16-receipt direction ledger
-            chk.check_df_turns(df_parsed, df_parsed["turns"])
-            manifest_entries = [tc5_entry]
-            all_rows = list(tc5["rows"])
-            scen_specs = {}
-            scen_sources = {"c-tc005": f"fixed-batch/{tc5_entry['revision']}"}
-
-            def add_df_scen(sk: str, turns_list: list, t_start: str, t_end: str, rev: str, extra_zero: int = 0):
-                b_dt = dt.datetime.fromisoformat(t_start.replace("Z", "+00:00"))
-                e_dt = dt.datetime.fromisoformat(t_end.replace("Z", "+00:00"))
-                r_rows, proofs, acc_ids = [], [], []
-                seq = 1
-                for idx, t in enumerate(turns_list, start=1):
-                    we = b_dt + dt.timedelta(seconds=idx * 10)
-                    ws = we - dt.timedelta(seconds=1)
-                    acc_ids.append(t["turnId"])
-                    for mid, canon, tj, val in [
-                        ("REL-016", "ai.agent.http.request.count", "{}", 1.0),
-                        ("RUN-011", "gen_ai.client.token.usage", '{"gen_ai.token.type":"input"}', float(t["inputTokens"])),
-                        ("RUN-012", "gen_ai.client.token.usage", '{"gen_ai.token.type":"output"}', float(t["outputTokens"])),
-                    ]:
-                        fp = f"{sk}-{mid.lower()}-{idx:02d}"
-                        r_rows.append({
-                            "system_key": sk, "metric_id": mid, "fingerprint": fp,
-                            "window_start": b3mod.h2_ts(ws), "window_end": b3mod.h2_ts(we),
-                            "observed_at": b3mod.h2_ts(we), "ingested_at": b3mod.h2_ts(e_dt),
-                            "source_series_key": mid, "source": "otlp", "agg_window": "raw",
-                            "instrument_type": "COUNTER", "temporality": "DELTA", "status": "FRESH",
-                            "canonical_name": canon, "tags_json": tj, "metric_value": val,
-                        })
-                        dg = hashlib.sha256("\n".join([
-                            sk, mid, fp, b3mod.iso_z(ws), b3mod.iso_z(we), "DELTA", str(val), tj, mid, "otlp"
-                        ]).encode()).hexdigest()
-                        proofs.append({"fingerprint": fp, "partition": "p1", "sequence": seq, "zeroOrigin": False, "digest": dg})
-                        seq += 1
-                for zi in range(extra_zero):
-                    we = b_dt + dt.timedelta(seconds=(len(turns_list) + zi + 1) * 10)
-                    ws = we - dt.timedelta(seconds=1)
-                    acc_ids.append(f"zero-{zi+1}")
-                    fp = f"{sk}-rel016-z{zi+1}"
-                    r_rows.append({
-                        "system_key": sk, "metric_id": "REL-016", "fingerprint": fp,
-                        "window_start": b3mod.h2_ts(ws), "window_end": b3mod.h2_ts(we),
-                        "observed_at": b3mod.h2_ts(we), "ingested_at": b3mod.h2_ts(e_dt),
-                        "source_series_key": "REL-016", "source": "otlp", "agg_window": "raw",
-                        "instrument_type": "COUNTER", "temporality": "DELTA", "status": "FRESH",
-                        "canonical_name": "ai.agent.http.request.count", "tags_json": "{}", "metric_value": 1.0,
-                    })
-                    dg = hashlib.sha256("\n".join([
-                        sk, "REL-016", fp, b3mod.iso_z(ws), b3mod.iso_z(we), "DELTA", "1.0", "{}", "REL-016", "otlp"
-                    ]).encode()).hexdigest()
-                    proofs.append({"fingerprint": fp, "partition": "p1", "sequence": seq, "zeroOrigin": False, "digest": dg})
-                    seq += 1
-                manifest_entries.append({
-                    "system": sk, "revision": rev,
-                    "catalogVersion": "2026-12-12.1",
-                    "contentSha256": tc5_entry["contentSha256"],
-                    "from": t_start, "to": t_end,
-                    "asOf": b3mod.iso_z(e_dt + dt.timedelta(seconds=120)),
-                    "completeThrough": t_end,
-                    "lastSequence": {"p1": len(proofs)},
-                    "proofs": proofs,
-                    "coverage": [{"end": t_end, "accepted": acc_ids, "effective": acc_ids, "verifiedUsage": True, "minuteResolution": True}],
-                })
-                all_rows.extend(r_rows)
-                scen_specs[sk] = {"from": t_start, "to": t_end, "step": "5m", "systemKey": sk}
-                scen_sources[sk] = f"fixed-batch/{rev}"
-
-            add_df_scen("m14-df-orig8", df_parsed["turns"], "2026-12-23T03:00:00Z", "2026-12-23T03:05:00Z", "df8")
-            add_df_scen("m14-df-win6", df_parsed["turns"][:6], "2026-12-23T03:05:00Z", "2026-12-23T03:10:00Z", "df6")
-            add_df_scen("m14-df-zero14", df_parsed["turns"], "2026-12-23T03:10:00Z", "2026-12-23T03:15:00Z", "df14", extra_zero=6)
-
-            # APP-TC-005 + PLT-TC-010: 9-turn cohort (3 + 6 = 9 accepted, 90 total tokens => 90/9=10, 6 reqs in 1 min => peak 6/60=0.1) + left-bound 120 excluded!
-            t9_0 = dt.datetime.fromisoformat("2026-12-23T05:00:00+00:00")
-            t9_1 = t9_0 + dt.timedelta(minutes=5)
-            p9, acc9, s9 = [], [], 1
-            # Left-bound event at EXACT t9_0 (120 tokens) -> MUST be excluded from (t9_0, t9_1]!
-            for mid, canon, tj, val in [("REL-016", "ai.agent.http.request.count", "{}", 1.0), ("RUN-011", "gen_ai.client.token.usage", '{"gen_ai.token.type":"input"}', 120.0)]:
-                fp = f"m14-c9-left-{mid.lower()}"
-                all_rows.append({
-                    "system_key": "m14-cohort9", "metric_id": mid, "fingerprint": fp,
-                    "window_start": b3mod.h2_ts(t9_0 - dt.timedelta(seconds=1)), "window_end": b3mod.h2_ts(t9_0),
-                    "observed_at": b3mod.h2_ts(t9_0), "ingested_at": b3mod.h2_ts(t9_1),
-                    "source_series_key": mid, "source": "otlp", "agg_window": "raw",
-                    "instrument_type": "COUNTER", "temporality": "DELTA", "status": "FRESH",
-                    "canonical_name": canon, "tags_json": tj, "metric_value": val,
-                })
-            # 6 turns in minute 1 (t9_0 + 5..30s -> peak 6/60=0.1) + 3 turns in minute 3 (t9_0 + 130..140s), each 7 in + 3 out = 10 => total 90/9=10!
-            offsets_9 = [5, 10, 15, 20, 25, 30, 130, 135, 140]
-            for i, off_s in enumerate(offsets_9, start=1):
-                we = t9_0 + dt.timedelta(seconds=off_s)
-                ws = we - dt.timedelta(seconds=1)
-                acc9.append(f"c9-t{i}")
-                for mid, canon, tj, val in [
-                    ("REL-016", "ai.agent.http.request.count", "{}", 1.0),
-                    ("RUN-011", "gen_ai.client.token.usage", '{"gen_ai.token.type":"input"}', 7.0),
-                    ("RUN-012", "gen_ai.client.token.usage", '{"gen_ai.token.type":"output"}', 3.0),
-                ]:
-                    fp = f"m14-c9-{mid.lower()}-{i:02d}"
-                    all_rows.append({
-                        "system_key": "m14-cohort9", "metric_id": mid, "fingerprint": fp,
-                        "window_start": b3mod.h2_ts(ws), "window_end": b3mod.h2_ts(we),
-                        "observed_at": b3mod.h2_ts(we), "ingested_at": b3mod.h2_ts(t9_1),
-                        "source_series_key": mid, "source": "otlp", "agg_window": "raw",
-                        "instrument_type": "COUNTER", "temporality": "DELTA", "status": "FRESH",
-                        "canonical_name": canon, "tags_json": tj, "metric_value": val,
-                    })
-                    dg = hashlib.sha256("\n".join([
-                        "m14-cohort9", mid, fp, b3mod.iso_z(ws), b3mod.iso_z(we), "DELTA", str(val), tj, mid, "otlp"
-                    ]).encode()).hexdigest()
-                    p9.append({"fingerprint": fp, "partition": "p1", "sequence": s9, "zeroOrigin": False, "digest": dg})
-                    s9 += 1
-            manifest_entries.append({
-                "system": "m14-cohort9", "revision": "c9v1",
-                "catalogVersion": "2026-12-12.1", "contentSha256": tc5_entry["contentSha256"],
-                "from": "2026-12-23T05:00:00Z", "to": "2026-12-23T05:05:00Z",
-                "asOf": "2026-12-23T05:07:00Z", "completeThrough": "2026-12-23T05:05:00Z",
-                "lastSequence": {"p1": len(p9)}, "proofs": p9,
-                "coverage": [{"end": "2026-12-23T05:05:00Z", "accepted": acc9, "effective": acc9, "verifiedUsage": True, "minuteResolution": True}],
-            })
-            scen_specs["m14-cohort9"] = {"from": "2026-12-23T05:00:00Z", "to": "2026-12-23T05:05:00Z", "step": "5m", "systemKey": "m14-cohort9"}
-            scen_sources["m14-cohort9"] = "fixed-batch/c9v1"
-
-            # PLT-TC-009: reverse 10/1 (bucket 1) & 90/3 (bucket 2) => weighted 100/4=25.0
-            b0 = dt.datetime.fromisoformat("2026-12-23T04:00:00+00:00")
-            b1 = b0 + dt.timedelta(minutes=5)
-            b2 = b1 + dt.timedelta(minutes=5)
-            rev_proofs, rseq = [], 1
-            for b_idx, (bt, req_n, tin, tout) in enumerate([(b1, 1, 7.0, 3.0), (b2, 3, 70.0, 20.0)], start=1):
-                ws = bt - dt.timedelta(seconds=1)
-                for mid, canon, tj, val in [
-                    ("REL-016", "ai.agent.http.request.count", "{}", float(req_n)),
-                    ("RUN-011", "gen_ai.client.token.usage", '{"gen_ai.token.type":"input"}', tin),
-                    ("RUN-012", "gen_ai.client.token.usage", '{"gen_ai.token.type":"output"}', tout),
-                ]:
-                    fp = f"m14-rev-b{b_idx}-{mid.lower()}"
-                    all_rows.append({
-                        "system_key": "m14-weighted-rev", "metric_id": mid, "fingerprint": fp,
-                        "window_start": b3mod.h2_ts(ws), "window_end": b3mod.h2_ts(bt),
-                        "observed_at": b3mod.h2_ts(bt), "ingested_at": b3mod.h2_ts(b2),
-                        "source_series_key": mid, "source": "otlp", "agg_window": "raw",
-                        "instrument_type": "COUNTER", "temporality": "DELTA", "status": "FRESH",
-                        "canonical_name": canon, "tags_json": tj, "metric_value": val,
-                    })
-                    dg = hashlib.sha256("\n".join([
-                        "m14-weighted-rev", mid, fp, b3mod.iso_z(ws), b3mod.iso_z(bt), "DELTA", str(val), tj, mid, "otlp"
-                    ]).encode()).hexdigest()
-                    rev_proofs.append({"fingerprint": fp, "partition": "p1", "sequence": rseq, "zeroOrigin": False, "digest": dg})
-                    rseq += 1
-            manifest_entries.append({
-                "system": "m14-weighted-rev", "revision": "wrev1",
-                "catalogVersion": "2026-12-12.1", "contentSha256": tc5_entry["contentSha256"],
-                "from": "2026-12-23T04:00:00Z", "to": "2026-12-23T04:10:00Z",
-                "asOf": "2026-12-23T04:12:00Z", "completeThrough": "2026-12-23T04:10:00Z",
-                "lastSequence": {"p1": len(rev_proofs)}, "proofs": rev_proofs,
-                "coverage": [
-                    {"end": "2026-12-23T04:05:00Z", "accepted": ["r1"], "effective": ["r1"], "verifiedUsage": True, "minuteResolution": True},
-                    {"end": "2026-12-23T04:10:00Z", "accepted": ["r2", "r3", "r4"], "effective": ["r2", "r3", "r4"], "verifiedUsage": True, "minuteResolution": True},
-                ],
-            })
-            scen_specs["m14-weighted-rev"] = {"from": "2026-12-23T04:00:00Z", "to": "2026-12-23T04:10:00Z", "step": "5m", "systemKey": "m14-weighted-rev"}
-            scen_sources["m14-weighted-rev"] = "fixed-batch/wrev1"
-
-            # Seed 1 non-fixed-batch RUN-001 row on c-tc005 inside w5 so Java CachedMetricQueryService caches it into Redis DB 0!
-            w5_obs = dt.datetime.fromisoformat("2026-12-23T02:02:00+00:00")
-            all_rows.append({
-                "system_key": "c-tc005", "metric_id": "RUN-001", "fingerprint": "c-tc005-run001-redis-witness",
-                "window_start": b3mod.h2_ts(w5_obs - dt.timedelta(seconds=10)), "window_end": b3mod.h2_ts(w5_obs),
-                "observed_at": b3mod.h2_ts(w5_obs), "ingested_at": b3mod.h2_ts(w5_obs),
-                "source_series_key": "RUN-001", "source": "otlp", "agg_window": "5m",
-                "instrument_type": "TIMER", "temporality": "DELTA", "status": "FRESH",
-                "canonical_name": "ai.agent.turn.client.duration", "tags_json": "{}", "metric_value": 123.0,
-            })
-
-            cols = [
-                "system_key", "metric_id", "fingerprint", "window_start", "window_end",
-                "observed_at", "ingested_at", "source_series_key", "source", "agg_window",
-                "instrument_type", "temporality", "status", "canonical_name", "tags_json", "metric_value",
-            ]
-            part_b_sys = ["c-tc005", "m14-df-orig8", "m14-df-win6", "m14-df-zero14", "m14-weighted-rev", "m14-cohort9"]
-            reg_b = [
-                f"merge into obs_system(system_key,display_name,status,mapping_profile,resource_service_names,created_at,updated_at) key(system_key) values('{sk}','{sk}','ACTIVE','legacy-default-v1','[\"{sk}\"]',now(),now());"
-                for sk in part_b_sys
-            ]
-            rt.run_sql(release_dir, db_dir, "\n".join(reg_b + [
-                "insert into metric_fact(" + ",".join(cols) + ") values(" + ",".join(g1base.q(r[c]) for c in cols) + ");"
-                for r in all_rows
-            ]))
-            man_path = out_dir / "g1-tc005-df-manifest.json"
-            man_path.write_text(json.dumps(manifest_entries, indent=2), encoding="utf-8")
-
-            u_tc5, p_tc5 = rt.create_user(release_dir, db_dir, ["c-tc005"], "VIEWER", "m14tc5")
-            u_df8, p_df8 = rt.create_user(release_dir, db_dir, ["m14-df-orig8"], "VIEWER", "m14df8")
-            u_df6, p_df6 = rt.create_user(release_dir, db_dir, ["m14-df-win6"], "VIEWER", "m14df6")
-            u_df14, p_df14 = rt.create_user(release_dir, db_dir, ["m14-df-zero14"], "VIEWER", "m14df14")
-            u_rev, p_rev = rt.create_user(release_dir, db_dir, ["m14-weighted-rev"], "VIEWER", "m14rev")
-            u_c9, p_c9 = rt.create_user(release_dir, db_dir, ["m14-cohort9"], "VIEWER", "m14c9")
-            owned.extend([u_tc5, u_df8, u_df6, u_df14, u_rev, u_c9])
-
-            redis_ns = "m13r2:g1-tc005-live"
-            extra_b = {
-                "OBS_CORS_ALLOWED_ORIGINS": f"http://127.0.0.1:{ui_port}",
-                "OBS_METRIC_QUERY_SOURCE": "sql",
-                "OBS_REDIS_ENABLED": "true",
-                "OBS_REDIS_DATABASE": "0",
-                "OBS_REDIS_NAMESPACE": redis_ns,
-                "OBS_METRIC_CACHE_ENABLED": "true",
-                "OBS_METRIC_CACHE_OP_TIMEOUT": "PT3S",
-                "OBS_METRIC_CACHE_FAILURE_COOLDOWN": "PT1S",
-                "OBS_REDIS_CONNECT_TIMEOUT": "3s",
-                "OBS_REDIS_TIMEOUT": "3s",
-                "SPRING_DATA_REDIS_HOST": "127.0.0.1",
-                "SPRING_DATA_REDIS_PORT": str(redis_port),
-                "observability.metrics.fixed-batch.enabled": "true",
-                "observability.metrics.fixed-batch.manifest": str(man_path),
-            }
-            with rt.run_backend(
-                release_dir, out_dir, db_dir, "g1-tc005-live",
-                http_port, mgmt_port, redis_port, prom_port, extra_b, tracked_manifest=tracked_manifest
-            ):
-                time.sleep(2)
-                g5, p5, _, _ = rt.api_login(http_port, u_tc5, p_tc5)
-                w5 = {"from": "2026-12-23T02:00:00Z", "to": "2026-12-23T02:05:00Z", "step": "5m", "systemKey": "c-tc005"}
-                w5_from_ms = iso_to_epoch_ms(w5["from"])
-                w5_to_ms = iso_to_epoch_ms(w5["to"])
-
-                # 1. REAL Java CachedMetricQueryService Redis key witness!
-                # First query populates Redis DB 0; second query confirms live redis-cache hit!
-                r001_first = g5("metrics/query?" + enc.urlencode({**w5, "metricId": "RUN-001"}))
-                r001_second = g5("metrics/query?" + enc.urlencode({**w5, "metricId": "RUN-001"}))
-                assert r001_second.get("source") == "redis-cache", f"Expected live redis-cache hit on 2nd RUN-001 query, got {r001_second}"
-                raw_keys_resp = g1base.redis_cmd(redis_port, "KEYS", f"{redis_ns}:metrics:query:*")
-                java_keys = re.findall(rf"{re.escape(redis_ns)}:metrics:query:[0-9a-f]{{64}}", raw_keys_resp)
-                expected_run001_key = chk.compute_real_metric_cache_key(
-                    "2026-12-12.1", "RUN-001", "ai.agent.turn.client.duration",
-                    w5_from_ms, w5_to_ms, "5m", "c-tc005", ["c-tc005"], namespace=redis_ns,
-                )
-                assert java_keys, f"Java CachedMetricQueryService did not write any Redis key under {redis_ns}: raw={raw_keys_resp!r}"
-                # STRICT cross-language witness: real Java Redis key MUST equal Python compute_real_metric_cache_key!
-                chk.check_redis_cache_key_binding(java_keys[0], expected_run001_key)
-
-                # Now load authoritative canonical names directly from metric-catalog-v1.yaml (A5 fix: NO hardcoded wrong RUN-014 name or self-comparison!)
-                catalog_yaml = Path("D:/GitHub/ai-observability/observability/backend/src/main/resources/observability/metric-catalog-v1.yaml")
-                catalog_names = chk.load_catalog_canonical_names(catalog_yaml)
-                rel016_canonical = catalog_names["REL-016"]
-                run014_canonical = catalog_names["RUN-014"]
-                real_rel016_key = chk.compute_real_metric_cache_key(
-                    "2026-12-12.1", "REL-016", rel016_canonical,
-                    w5_from_ms, w5_to_ms, "5m", "c-tc005", ["c-tc005"], namespace=redis_ns,
-                )
-                real_run014_key = chk.compute_real_metric_cache_key(
-                    "2026-12-12.1", "RUN-014", run014_canonical,
-                    w5_from_ms, w5_to_ms, "5m", "c-tc005", ["c-tc005"], namespace=redis_ns,
-                )
-                dirty_777 = json.dumps({"metricId": "REL-016", "status": "FRESH", "source": "dirty-redis", "rangeSummary": {"value": 777.0}})
-                dirty_0 = json.dumps({"metricId": "RUN-014", "status": "FRESH", "source": "dirty-redis", "rangeSummary": {"value": 0.0}})
-                g1base.redis_cmd(redis_port, "SET", real_rel016_key, dirty_777)
-                g1base.redis_cmd(redis_port, "SET", real_run014_key, dirty_0)
-                rb_rel_before = g1base.redis_cmd(redis_port, "GET", real_rel016_key)
-                rb_run_before = g1base.redis_cmd(redis_port, "GET", real_run014_key)
-
-                b5_healthy = p5("metrics/query/batch", {**w5, "metricIds": IDS + ["QLT-003"]})
-                rel016_formal = (b5_healthy["REL-016"].get("rangeSummary") or {}).get("value")
-                run014_formal = (b5_healthy["RUN-014"].get("rangeSummary") or {}).get("value")
-                rb_rel_after = g1base.redis_cmd(redis_port, "GET", real_rel016_key)
-                rb_run_after = g1base.redis_cmd(redis_port, "GET", real_run014_key)
-                chk.check_redis_pollution_plan(
-                    catalog_yaml, "2026-12-12.1", "REL-016", rel016_canonical, real_rel016_key,
-                    w5_from_ms, w5_to_ms, "5m", "c-tc005", ["c-tc005"], redis_ns,
-                    rb_rel_before, rb_rel_after, 777.0, rel016_formal, 20.0,
-                )
-                chk.check_redis_pollution_plan(
-                    catalog_yaml, "2026-12-12.1", "RUN-014", run014_canonical, real_run014_key,
-                    w5_from_ms, w5_to_ms, "5m", "c-tc005", ["c-tc005"], redis_ns,
-                    rb_run_before, rb_run_after, 0.0, run014_formal, 2050.0,
-                )
-                assert b5_healthy["QLT-003"].get("status") == "WAITING_EXTERNAL"
-                # Uncovered window -> WAITING_SOURCE
-                w_unc = {"from": "2026-12-23T01:00:00Z", "to": "2026-12-23T01:05:00Z", "step": "5m", "systemKey": "c-tc005"}
-                b5_unc = p5("metrics/query/batch", {**w_unc, "metricIds": ["REL-016"]})["REL-016"]
-                assert b5_unc.get("status") == "WAITING_SOURCE" and b5_unc.get("rangeSummary") is None
-                dirty_still = "777.0" in rb_rel_after and "0.0" in rb_run_after
-                assert dirty_still
-
-                # 2. Verify APP-TC-005/PLT-TC-010 (9-turn 90/9=10, peak 0.1, left-bound 120 excluded) & PLT-TC-009 (reverse 10/1 & 90/3 = 25)
-                _, p_r, _, _ = rt.api_login(http_port, u_rev, p_rev)
-                b_rev = p_r("metrics/query/batch", {**scen_specs["m14-weighted-rev"], "metricIds": IDS})
-                assert abs((b_rev["RUN-024"].get("rangeSummary") or {}).get("value") - 25.0) < 1e-6
-                assert abs((b_rev["RUN-014"].get("rangeSummary") or {}).get("value") - 100.0) < 1e-6
-                assert abs((b_rev["REL-016"].get("rangeSummary") or {}).get("value") - 4.0) < 1e-6
-
-                _, p_c9_api, _, _ = rt.api_login(http_port, u_c9, p_c9)
-                b_c9 = p_c9_api("metrics/query/batch", {**scen_specs["m14-cohort9"], "metricIds": IDS})
-                assert abs((b_c9["REL-016"].get("rangeSummary") or {}).get("value") - 9.0) < 1e-6
-                assert abs((b_c9["RUN-014"].get("rangeSummary") or {}).get("value") - 90.0) < 1e-6
-                assert abs((b_c9["RUN-024"].get("rangeSummary") or {}).get("value") - 10.0) < 1e-6
-                assert abs((b_c9["REL-001"].get("rangeSummary") or {}).get("value") - 0.1) < 1e-6
-
-                # DF + weighted + cohort9 UI + exact-source & nav-bound reload!
-                api_df = {}
-                for k, sk, cred in [
-                    ("df8", "m14-df-orig8", (u_df8, p_df8)),
-                    ("df6", "m14-df-win6", (u_df6, p_df6)),
-                    ("df14", "m14-df-zero14", (u_df14, p_df14)),
-                    ("wrev", "m14-weighted-rev", (u_rev, p_rev)),
-                    ("c9", "m14-cohort9", (u_c9, p_c9)),
-                ]:
-                    _, pa, _, _ = rt.api_login(http_port, *cred)
-                    bb = pa("metrics/query/batch", {**scen_specs[sk], "metricIds": IDS})
-                    api_df[k] = (sk, {m: (bb[m].get("rangeSummary") or {}).get("value") for m in IDS})
-
-                ui_df = run_ui(release_dir, out_dir / "g1-df-weighted.dom.json", {
-                    "df8": {"user": [u_df8, p_df8], "window": scen_specs["m14-df-orig8"], "tz": "Asia/Shanghai", "checkReload": True},
-                    "df6": {"user": [u_df6, p_df6], "window": scen_specs["m14-df-win6"], "tz": "Asia/Shanghai", "checkReload": True},
-                    "df14": {"user": [u_df14, p_df14], "window": scen_specs["m14-df-zero14"], "tz": "Asia/Shanghai", "checkReload": True},
-                    "wrev": {"user": [u_rev, p_rev], "window": scen_specs["m14-weighted-rev"], "tz": "Asia/Shanghai", "checkReload": True},
-                    "c9": {"user": [u_c9, p_c9], "window": scen_specs["m14-cohort9"], "tz": "Asia/Shanghai", "checkReload": True},
-                }, http_port, ui_port)
-                df_exps = []
-                for k, (sk, emap) in api_df.items():
-                    df_exps.extend(make_g1_exps(k, emap, scen_sources[sk], scen_specs[sk], sk))
-                chk.check_ui_dom(ui_df, df_exps)
-                report["dfAndFormulas"] = {
-                    "dfTurnsVerified": 8, "dfReceiptsVerified": 16,
-                    "cohort9": {"REL-016": 9.0, "RUN-014": 90.0, "RUN-024": 10.0, "REL-001": 0.1, "leftBound120Excluded": True},
-                    "weightedRev": {"RUN-024": 25.0, "RUN-014": 100.0, "REL-016": 4.0},
-                    "uiViewsWithReload": len(df_exps), "pass": True,
-                }
-
-            # 3. Offline tamper 1 of 47 fingerprints -> restart -> WAITING_EVALUATION & hidden panel
-            rt.run_sql(release_dir, db_dir, "update metric_fact set metric_value=999 where fingerprint='c-tc005-rel-016-01';")
-            with rt.run_backend(
-                release_dir, out_dir, db_dir, "g1-tc005-tampered",
-                http_port, mgmt_port, redis_port, prom_port, extra_b, tracked_manifest=tracked_manifest
-            ):
-                time.sleep(2)
-                _, p5, _, _ = rt.api_login(http_port, u_tc5, p_tc5)
-                b5_bad = p5("metrics/query/batch", {**w5, "metricIds": IDS})
-                for mid in IDS:
-                    assert b5_bad[mid]["status"] == "WAITING_EVALUATION" and b5_bad[mid].get("rangeSummary") is None
-                ui_bad = run_ui(release_dir, out_dir / "tc005-mismatch.dom.json", {
-                    "tc5_bad": {"user": [u_tc5, p_tc5], "window": w5, "tz": "Asia/Shanghai", "checkReload": True, "expectNoFixedBatch": True}
-                }, http_port, ui_port)
-                chk.check_ui_dom(ui_bad, make_g1_exps(
-                    "tc5_bad", {m: None for m in IDS}, b5_bad["REL-016"]["source"], w5, "c-tc005",
-                    expected_status={m: "WAITING_EVALUATION" for m in IDS}, expect_hidden=True, forbidden=["2050"],
-                ))
-
-            # 4. Offline restore -> restart -> 20/2050 restored
-            rt.run_sql(release_dir, db_dir, "update metric_fact set metric_value=1.0 where fingerprint='c-tc005-rel-016-01';")
-            with rt.run_backend(
-                release_dir, out_dir, db_dir, "g1-tc005-restored",
-                http_port, mgmt_port, redis_port, prom_port, extra_b, tracked_manifest=tracked_manifest
-            ):
-                time.sleep(2)
-                _, p5, _, _ = rt.api_login(http_port, u_tc5, p_tc5)
-                b5_rest = p5("metrics/query/batch", {**w5, "metricIds": IDS})
-                assert (b5_rest["REL-016"].get("rangeSummary") or {}).get("value") == 20.0
-                assert (b5_rest["RUN-014"].get("rangeSummary") or {}).get("value") == 2050.0
-                report["tc005"] = {
-                    "javaObservedRun001Key": java_keys[0],
-                    "pythonComputedRun001Key": expected_run001_key,
-                    "poisonedRel016Key": real_rel016_key,
-                    "poisonedRun014Key": real_run014_key,
-                    "dirtyBypassVerified": dirty_still,
-                    "waitingExternalQlt003": "WAITING_EXTERNAL",
-                    "uncoveredWaitingSource": b5_unc.get("status"),
-                    "healthy": 20.0, "tamperedStatus": "WAITING_EVALUATION", "restored": 20.0, "pass": True,
-                }
-                print("G1 PART B (REAL JAVA REDIS KEY WITNESS + TC-005 + COHORT9 + DF + WEIGHTED) PASS!")
-        finally:
-            if redis_proc is not None:
-                redis_proc.terminate()
+    manifest = out/"manifest.json"
+    cache.save(manifest, [x["manifest"] for x in datasets])
+    report["manifestSha256"] = rt.sha256_file(manifest)
+    env = {"OBS_CORS_ALLOWED_ORIGINS": f"http://127.0.0.1:{ui}", "OBS_METRIC_QUERY_SOURCE": "sql",
+           "observability.metrics.fixed-batch.enabled": "true",
+           "observability.metrics.fixed-batch.manifest": manifest.as_posix()}
+    try:
+        if group == "cache":
+            proof = cache.witness(out/"witness")
+            cache.validate_java(proof, out/"witness/catalog.yaml")
+            report["proofSha256"] = rt.sha256_file(out/"witness/java.json")
+            env.update(OBS_REDIS_ENABLED="true", OBS_REDIS_DATABASE="0", OBS_REDIS_NAMESPACE=cache.NS,
+                       OBS_METRIC_CACHE_ENABLED="true", OBS_METRIC_CACHE_OP_TIMEOUT="PT3S",
+                       SPRING_DATA_REDIS_HOST="127.0.0.1", SPRING_DATA_REDIS_PORT=str(redis))
+        report["profile"] = env
+        with backend("g1-init", {}):
+            pass
+        users = install(db, datasets, owned)
+        if group == "cache":
+            work = out/"redis"
+            work.mkdir(exist_ok=False)
+            handle = (out/"redis.log").open("xb")
+            require(not rt.port_open(redis), "Redis already occupied")
+            cmd = [str(rt.REDIS_EXE), "--bind", "127.0.0.1", "--port", str(redis), "--save", "",
+                   "--appendonly", "no", "--dir", str(work)]
+            proc = sp.Popen(cmd, cwd=work, env=rt.isolated_env(), stdout=handle, stderr=sp.STDOUT)
+            report["redis"] = dict(pid=proc.pid, cmd=cmd, start=rt.now_iso())
+            for _ in range(60):
+                require(proc.poll() is None, "premature Redis exit")
                 try:
-                    redis_proc.wait(timeout=8)
-                except Exception:
-                    redis_proc.kill()
-            rev, cr = revoke_and_cold(db_dir, owned)
-            report["revoked"]["db-tc005-df"] = rev
-            report["coldReads"]["db-tc005-df"] = cr
-        exit_code = 0
+                    if cache.redis(redis, "PING") == "PONG":
+                        break
+                except OSError:
+                    pass
+                time.sleep(.25)
+            else:
+                raise TimeoutError("Redis readiness")
+        for file, digest in (("input.json", report["inputSha256"]), ("manifest.json", report["manifestSha256"])):
+            require(rt.sha256_file(out/file) == digest, "pre-send drift")
+        with backend("g1-live", env):
+            views, exps = {}, []
+            report["observed"] = {}
+            for data in datasets:
+                sk, w = data["sk"], data["window"]
+                _, _, raw, raw_post = rt.api_login(http, *users[sk])
+                def post(path, request):
+                    status, body = raw_post(path, request)
+                    report.setdefault("responses", []).append(dict(at=rt.now_iso(), request=request,
+                                                                    http=status, body=body))
+                    data = lock.envelope(status, body, path)
+                    require(body["meta"]["applied_systems"] == [sk]
+                            and body["meta"]["catalog_version"] == cat["activeVersion"], "batch scope/version")
+                    return data
+                cat = lock.catalog(cache.RELEASE, cache.MANIFEST, raw("metrics/catalog?envelope=true"))
+                report["catalog"] = cat
+                if group == "cache":
+                    require(proc.poll() is None and cat["activeVersion"] == proof["catalogVersion"]
+                            and cat["liveSourceSha256"] == proof["sourceSha256"], "live catalog/cache")
+                    cache.exercise(proof, out/"witness/catalog.yaml", redis, post, report.setdefault("pollution", {}))
+                values = report["observed"][sk] = {}
+                expected = dict(zip(IDS, data["expected"], strict=True))
+                source = "fixed-batch/" + data["manifest"]["revision"]
+                statuses = data.get("statuses", {k:"FRESH" if v is not None else "WAITING_SOURCE"
+                                                 for k,v in expected.items()})
+                for subwindow, subexpected in [(w, expected)] + data.get("probes", []):
+                    query = dict(subwindow, metricIds=list(subexpected))
+                    response = post("metrics/query/batch", query)
+                    values[subwindow["from"] + "/" + subwindow["to"]] = dict(request=query, result=response)
+                    require(set(response) == set(subexpected), "batch scope")
+                    for mid, value in subexpected.items():
+                        result = response[mid]
+                        require(result["metricId"] == mid and result["source"] == source, "source/version")
+                        if value is None:
+                            require(result["status"] == statuses.get(mid, "WAITING_SOURCE")
+                                    and not result.get("points") and not result.get("rangeSummary"), "missing data state")
+                        else:
+                            summary = result["rangeSummary"]
+                            require(result["status"] == summary["dataStatus"] == "FRESH"
+                                    and summary["source"] == source and summary["state"] == "COMPLETE"
+                                    and type(summary["value"]) in (float, int) and summary["value"] == value
+                                    and all(summary[k] == subwindow[k] for k in ("from", "to", "systemKey")),
+                                    "formal value/window")
+                            if mid=="RUN-024":
+                                n = subexpected.get("REL-016", 1 if subwindow["to"]==groups.MID else 3)
+                                require(summary["count"] == n and summary["sum"] == value*n, "cohort operands")
+                                if sk.startswith("b3-weighted"):
+                                    stamps = [(groups.MID,10,1,10),(groups.END,30,3,90)]
+                                    require([(p["timestamp"],p["value"],p["count"],p["sum"]) for p in result["points"]]
+                                            == [v for v in stamps if subwindow["from"]<v[0]<=subwindow["to"]],
+                                            "weighted bucket operands")
+                views[sk] = {"user": list(users[sk]), "window": w, "checkReload": True}
+                exps += make_g1_exps(sk, expected, source, w, sk, expected_status=statuses)
+            dom = run_ui(cache.RELEASE, out/"g1.dom.json", views, http, ui)
+            chk.check_ui_dom(dom, exps)
+            report["views"] = len(exps)
     finally:
-        (out_dir / "g1_summary.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
-        (out_dir / "g1.exit").write_text(f"{exit_code}\n", encoding="utf-8", newline="\n")
-    return exit_code
+        if proc is not None:
+            def stop():
+                require(proc.poll() is None, "Redis stopped early")
+                proc.terminate()
+                require(proc.wait(timeout=10) in (0, 1, -15), "Redis stop")
+            cleanup("redis-stop", stop)
+            if proc.poll() is None:
+                cleanup("redis-kill", lambda: (proc.kill(), proc.wait(timeout=10)))
+            report["redis"].update(exit=proc.poll(), end=rt.now_iso())
+        if handle:
+            cleanup("redis-log", handle.close)
+        closed = report["closed"] = {p: cleanup("port", lambda: rt.wait_port_closed(p)) for p in ports}
+        if not all(closed.values()):
+            errors.append({"stage": "port-close"})
+        def cold():
+            cold_read(file, datasets, report)
+        def revoke():
+            rev = rt.safe_revoke_owned_users(cache.RELEASE, db, owned, allowed_root=out)
+            report["revoked"] = rev
+            require(rev["enabledUsers"] == rev["testRoles"] == rev["systemScopes"] == 0, "revocation")
+        file = db/"data/observability.mv.db"
+        inventory = list(out.rglob("*.mv.db"))
+        if inventory == [file] and file.resolve().is_relative_to(out.resolve()) and closed[http] and closed[mgmt]:
+            cleanup("revoke", revoke)
+            cleanup("cold", cold)
+        elif inventory or db.exists() or owned:
+            errors.append({"stage": "inventory-or-open-db"})
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(allow_abbrev=False)
+    ap.add_argument("--release-id", choices=[lock.RELEASE], default=lock.RELEASE)
+    ap.add_argument("--root-dir", required=True, type=Path)
+    ap.add_argument("--out-dir", required=True, type=Path)
+    ap.add_argument("--port-base", type=int, default=20810)
+    ap.add_argument("--group", choices=("cache", "formula", "df", "bank"), action="append", required=True)
+    ap.add_argument("--plan-only", action="store_true")
+    args = ap.parse_args()
+    if len(args.group) != 1 or not 20300 <= args.port_base <= 20995 or not __debug__:
+        ap.error("one group and an isolated port range required")
+    group, = args.group
+    if not args.plan_only and group in ("bank", "df"):
+        ap.error("source review only, no live entry for this group")
+    if args.out_dir.parent != args.root_dir / ("A" if args.plan_only else "B"):
+        ap.error("expected <root>/<A for plans or B for execution>/<runId>")
+    out = validate_g1_run_paths(args.root_dir, args.out_dir)
+    report = dict(runId=out.name, releaseId=args.release_id, group=group, start=rt.now_iso(),
+                  mode="plan" if args.plan_only else "execution", cleanupErrors=[], exitCode=1)
+    try:
+        report["scripts"] = {p.name: rt.sha256_file(p) for p in [
+            Path(__file__), Path(rt.__file__), Path(chk.__file__), Path(groups.__file__), Path(cache.__file__),
+            Path(g1base.__file__), Path(b3mod.__file__), Path(lock.__file__), cache.SOURCE, UI_SCRIPT, COLD]}
+        report["candidate"] = lock.locked_candidate(cache.RELEASE, cache.MANIFEST)
+        plan = prepare(group)
+        cache.save(out/"input.json", plan)
+        report.update(inputSha256=rt.sha256_file(out/"input.json"), cases=plan["cases"])
+        if not args.plan_only:
+            ports = report["ports"] = list(range(args.port_base, args.port_base+5))
+            require(not any(rt.port_open(p) for p in ports) and shutil.disk_usage(out).free > 512*1024**2,
+                    "ports/disk")
+            collect(out, group, plan, ports, report)
+    except Exception as exc:
+        report["failure"] = type(exc).__name__
+        if isinstance(exc, chk.CheckerError):
+            report["reason"] = str(exc)[:220]
+    finally:
+        try:
+            report["postVerified"] = lock.locked_candidate(cache.RELEASE, cache.MANIFEST) == report["candidate"]
+        except Exception as exc:
+            report["cleanupErrors"].append({"stage": "freeze", "error": type(exc).__name__})
+        if report["cleanupErrors"]:
+            report["quarantined"] = True
+        if not report.get("failure") and report.get("postVerified") and not report["cleanupErrors"]:
+            report["exitCode"] = 0
+        report["end"] = rt.now_iso()
+        cache.save(out/"g1_summary.json", report)
+        with (out/"g1.exit").open("x", encoding="ascii") as f:
+            f.write(str(report["exitCode"])+"\n")
+    return report["exitCode"]
 
 
 if __name__ == "__main__":
