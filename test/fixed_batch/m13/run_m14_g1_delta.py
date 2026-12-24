@@ -7,12 +7,13 @@ from pathlib import Path
 import run_m14_g1_fixed_pages as g
 import run_m14_g2_006_and_clock as online
 import m14_g2_delta as delta
+import m14_g1_sources as src
 from m14_g2_contract import require
 from m14_g1_cache import RELEASE, MANIFEST, save
 from m13_runtime import sha256_file as sha
 
 ROOT = Path("D:/m14obs/m14-r3-05-20261224-bg11-formulab/B/04-05-B-G1-1-formulab")
-GROUPS = ("seconds","weighted")
+GROUPS = ("seconds","weighted","trend")
 OFFSETS = [54,56,58,62,64,66,68,70,72]
 
 
@@ -23,7 +24,7 @@ def read(path):
 def scripts():
     return {str(p.resolve()):sha(p) for p in [
         *(Path(mod.__file__) for mod in [g,g.rt,g.chk,g.groups,g.cache,g.g1base,g.b3mod,g.lock,online,delta,delta.b2]),
-        g.COLD,g.UI_SCRIPT,Path(__file__)]}
+        g.COLD,g.UI_SCRIPT,Path(__file__),Path(src.__file__)]}
 
 
 def source():
@@ -35,6 +36,8 @@ def source():
 
 
 def prepare(group):
+    if group=="trend":
+        return src.trend()
     if group=="weighted":
         return weighted()
     require(group=="seconds","unknown group")
@@ -84,6 +87,19 @@ def preflight(group):
             rejected.append({"name":name,"type":type(exc).__name__})
         else:
             raise RuntimeError("negative accepted: "+name)
+    if group=="trend":
+        for name,alter in {
+            "no-trend":lambda x:x["series"].clear(),
+            "formal-zero":lambda x:x["datasets"][0]["rows"].append(dict(metric_value=0)),
+            "counter-increase":lambda x:x["series"][0]["values"][-1].__setitem__(1,18),
+            "different-metric":lambda x:x["series"][0]["metric"].update(metric_id="RUN-012"),
+            "different-system":lambda x:x["series"][0]["metric"].update(system_key="other"),
+            "different-time":lambda x:x["datasets"][0]["window"].update(to=src.END),
+        }.items():
+            alt=copy.deepcopy(plan)
+            alter(alt)
+            reject(name,lambda:validate(group,alt))
+        return plan,rejected
     if group=="weighted":
         before=plan["replay"]["body"]["data"]
         after=copy.deepcopy(before)
@@ -236,7 +252,8 @@ def main():
         else:
             ports=s["ports"]=list(range(args.port_base,args.port_base+5))
             require(not any(g.rt.port_open(p) for p in ports),"occupied port")
-            g.collect(out,group,plan,ports,s)
+            observer=src.Trend(out,ports[-1],plan,s) if "series" in plan else None
+            g.collect(out,group,plan,ports,s,observer)
             if group=="weighted":
                 check_replay(read(out/"g1.dom.json"),plan)
             s["pass"]=not s["cleanupErrors"]

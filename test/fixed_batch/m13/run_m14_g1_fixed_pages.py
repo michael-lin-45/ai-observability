@@ -24,7 +24,7 @@ import run_m13_b3 as b3mod
 COLD = Path(__file__).with_name("G1ColdRead.java")
 UI_SCRIPT = Path(__file__).resolve().parent / "ui_b3_fixed.cjs"
 IDS = ["RUN-011", "RUN-012", "RUN-014", "RUN-024", "REL-016", "REL-001"]
-EMPTY = {"b3-empty-window", "b3-left-only"}
+EMPTY = {"b3-empty-window", "b3-left-only", "g1-trend-only"}
 NO_SUMMARY = {"zh-CN": "当前范围和窗口没有可核对的同版闭桶。",
               "en-US": "No consistent closed batch for this scope and window."}
 
@@ -144,7 +144,7 @@ def install(db, datasets, owned):
     return credentials
 
 
-def collect(out, group, plan, ports, report):
+def collect(out, group, plan, ports, report, observer=None):
     http, mgmt, redis, ui, prom = ports
     datasets = plan["datasets"]
     db = out/"db-g1"
@@ -169,6 +169,9 @@ def collect(out, group, plan, ports, report):
            "observability.metrics.fixed-batch.enabled": "true",
            "observability.metrics.fixed-batch.manifest": manifest.as_posix()}
     try:
+        if observer:
+            observer.start()
+            env["OBS_METRIC_QUERY_SOURCE"]="prometheus"
         if group == "cache":
             proof = cache.witness(out/"witness")
             cache.validate_java(proof, out/"witness/catalog.yaml")
@@ -202,6 +205,8 @@ def collect(out, group, plan, ports, report):
         for file, digest in (("input.json", report["inputSha256"]), ("manifest.json", report["manifestSha256"])):
             require(rt.sha256_file(out/file) == digest, "pre-send drift")
         with backend("g1-live", env):
+            if observer:
+                observer.observe()
             views, exps = {}, []
             report["observed"] = {}
             for data in datasets:
@@ -254,7 +259,7 @@ def collect(out, group, plan, ports, report):
                                             "weighted bucket operands")
                 views[sk] = {"user": list(users[sk]), "window": w, "checkReload": True}
                 if sk in EMPTY:
-                    require(group=="formula" and all(statuses[k]=="NO_DATA" and expected[k] is None
+                    require(group in ("formula","trend") and all(statuses[k]=="NO_DATA" and expected[k] is None
                             for k in IDS), "unapproved empty view")
                     views[sk]["emptyStatus"] = NO_SUMMARY
                 exps += make_g1_exps(sk, expected, source, w, sk, expected_status=statuses, expect_hidden=sk in EMPTY)
@@ -270,7 +275,11 @@ def collect(out, group, plan, ports, report):
                 if rec["key"] in EMPTY:
                     check_empty_view(rec)
             report["views"] = len(exps)
+            if observer:
+                observer.observe()
     finally:
+        if observer:
+            cleanup("trend-stop",observer.stop)
         if proc is not None:
             def stop():
                 require(proc.poll() is None, "Redis stopped early")
