@@ -13,6 +13,14 @@ from pathlib import Path
 
 REV14_JSON = Path("D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/14附件-M1.4-R2修订版A独立复核数据.json")
 REV14_EXPECTED_SHA = "4d03fa320b92117a90cfeb1f1521db61106044bf9de601f1303ba7ed31631dc6"
+REV15_MD = Path("D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/15-M1.4-R3工作包D独立复核与复用裁定.md")
+REV15_MD_EXPECTED_SHA = "aaa7eaaaf2cf6bc12a1dff2aa54c6908d2bb77ff6c0274baea7a62573cb74bc9"
+REV15_JSON = Path("D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/15附件-M1.4-R3工作包D复核与复用索引.json")
+REV15_JSON_EXPECTED_SHA = "2134ce9b237ea0c1140fd2b3a075a5656a16969eff33278c054288db12ce549e"
+D_ROOT = Path("D:/m14obs/m14-r3-02-20261224-161224-7e14d9/D")
+D_MANIFEST_EXPECTED_SHA = "b09182fda17f58d973f883ab95344d5d1d6645bf56281f446a72dce67a4dbf20"
+D_INPUT_INDEX_EXPECTED_SHA = "a3b2d9c7347a7cf9cdac605ffe84b2090969b97f43dc2737590c50a3a7565689"
+D_SOURCE_LEDGER_EXPECTED_SHA = "775703a2ccc712fe2c6e9dd06afb9f1a37dbc4851bf2ebe50c8af9c8b02d3b57"
 HANDOVER_R3_MD = Path("D:/CodexScratch/agent-insight-poc/整改规划/成果/09-M1.4补充整改/M1.4-R3补充整改交接单.md")
 HANDOVER_R3_EXPECTED_SHA = "3fc926ba8db65bec75c6a49529193bb9844d86cf557e077a3cfbedb1faf2a6f9"
 FREEZE_MANIFEST = Path("D:/GitHub/ai-observability/docs/tests/observability/evidence/m14-20261224-r2/m14-artifact-freeze.json")
@@ -415,12 +423,12 @@ CASE_GAP_SPECS = {
     },
     "PLT-TC-033": {
         "actionClass": "必须实跑", "sharedRun": "C-G6-security+D",
-        "existingEvidence": "g6-security-rollback-6 operation_name 128B、display.name 256B、output_summary 512与手机哨兵13800138999零泄露；A2已查明G6-5 user.email属IngestMaskingPolicy白名单放行差异",
-        "firstDiff": "缺事件8192字节(8191/8192/8193+多字节UTF-8)、关键键超限、允许值保留与成功/拒绝/死信/重放各介质关联（发前及首盘待D）",
-        "minimalAction": "C-G6补事件8192B三界+多字节、关键键超限、允许值与平台介质核查；按同消息摘要关联D",
-        "expectedRejectReason": "TargetFieldBudgetError（旁字段代8192或哨兵泄露）",
-        "unblockCondition": "事件8192B三界、关键键超限、允许值与各平台介质核通并明确G6-5策略口径",
-        "requiredSubassertions": ["op128_disp256_sum512_phone_sentinel", "event_8192_3bounds_multibyte_key_limit_media"],
+        "existingEvidence": "15号§3已确认复用G6-6六组UTF-8码点观察(operation_name 127/128/129B->127/128/126B, display.name 255/256/257B->255/256/256B, C05)及C04第五次合取失败基线；真实8192B控制点已定位为OtlpParserService.java L1526-1555(otel.events / EVENT_BYTE_LIMIT)",
+        "firstDiff": "output_summary 511/512/513仅HTTP 202/202/400且驱动L357/364存在输入回填/写死持久数；G66S L378缺accepted默认0已修；缺清理后单个SpanEvent对象(otel.events)8191/8192/8193B三界+多字节UTF-8及EVENT_BYTE_LIMIT拒因、关键身份超限与同消息全介质关联(发前/首盘待D)",
+        "minimalAction": "C-G6沿OtlpParserService L1526-1555核清理后otel.events 8191/8192/8193B与EVENT_BYTE_LIMIT(禁以512/8192字符会话摘要或整批上限替代)、关键身份超限、真实落库回读及平台介质；按同消息摘要关联D",
+        "expectedRejectReason": "TargetFieldBudgetError(缺accepted默认0/input_echo/旁字段代otel.events 8192B/缺EVENT_BYTE_LIMIT/哨兵泄露)",
+        "unblockCondition": "otel.events 8191/8192/8193B+EVENT_BYTE_LIMIT、关键身份超限、真实回读、允许值与各平台介质核通并按同消息关联D",
+        "requiredSubassertions": ["op128_disp256_6utf8_reused_c05", "otel_events_8192_sanitized_event_byte_limit_and_media"],
     },
     "PLT-TC-034": {
         "actionClass": "必须实跑", "sharedRun": "C-G6-security",
@@ -518,10 +526,18 @@ def package_of(case_id: str) -> str:
 def build_r3_ledger() -> dict:
     # Verify immutable input hashes first
     assert _sha256(REV14_JSON) == REV14_EXPECTED_SHA, "14-attachment SHA-256 mismatch!"
+    assert _sha256(REV15_MD) == REV15_MD_EXPECTED_SHA, "15-review MD SHA-256 mismatch!"
+    assert _sha256(REV15_JSON) == REV15_JSON_EXPECTED_SHA, "15-attachment JSON SHA-256 mismatch!"
+    assert _sha256(D_ROOT / "D-manifest.json") == D_MANIFEST_EXPECTED_SHA, "D-manifest SHA-256 mismatch!"
+    assert _sha256(D_ROOT / "D-input-index.json") == D_INPUT_INDEX_EXPECTED_SHA, "D-input-index SHA-256 mismatch!"
+    assert _sha256(D_ROOT / "D-source-ledger.json") == D_SOURCE_LEDGER_EXPECTED_SHA, "D-source-ledger SHA-256 mismatch!"
     assert _sha256(HANDOVER_R3_MD) == HANDOVER_R3_EXPECTED_SHA, "R3 handover SHA-256 mismatch!"
     assert _sha256(FREEZE_MANIFEST) == FREEZE_EXPECTED_SHA, "Freeze manifest SHA-256 mismatch!"
 
     rev14 = json.loads(REV14_JSON.read_text(encoding="utf-8"))
+    rev15 = json.loads(REV15_JSON.read_text(encoding="utf-8"))
+    d_input = json.loads((D_ROOT / "D-input-index.json").read_text(encoding="utf-8"))
+    d_ledger = json.loads((D_ROOT / "D-source-ledger.json").read_text(encoding="utf-8"))
     matrix = rev14["matrix"]
     assert len(matrix) == 50, f"Expected 50 rows in 14-attachment matrix, got {len(matrix)}"
 
@@ -599,8 +615,29 @@ def build_r3_ledger() -> dict:
         "initializedFrom": {
             "rev14Json": str(REV14_JSON).replace("\\", "/"),
             "rev14Sha256": REV14_EXPECTED_SHA,
+            "rev15Md": str(REV15_MD).replace("\\", "/"),
+            "rev15MdSha256": REV15_MD_EXPECTED_SHA,
+            "rev15Json": str(REV15_JSON).replace("\\", "/"),
+            "rev15JsonSha256": REV15_JSON_EXPECTED_SHA,
+            "dManifestSha256": D_MANIFEST_EXPECTED_SHA,
+            "dInputIndexSha256": D_INPUT_INDEX_EXPECTED_SHA,
+            "dSourceLedgerSha256": D_SOURCE_LEDGER_EXPECTED_SHA,
             "handoverR3Md": str(HANDOVER_R3_MD).replace("\\", "/"),
             "handoverR3Sha256": HANDOVER_R3_EXPECTED_SHA,
+        },
+        "dPackageReuseSummary": {
+            "batch": d_input["batch"],
+            "status": rev15["status"],
+            "decision5Cases": rev15["decision"],
+            "caseInputsCount": len(d_input["caseInputs"]),
+            "dFilesCount": len(d_ledger["files"]),
+            "dRecordsCount": len(d_ledger["records"]),
+            "dMainCount": len(d_ledger["main"]),
+            "reuse05": rev15["reuse05"],
+            "separateCaseRefs": rev15["separateCaseRefs"],
+            "verifiedG6BoundaryBytes": rev15["boundaryBytes"],
+            "realEvent8192ControlPoint": "OtlpParserService.java:L1526-1555 (otel.events / EVENT_BYTE_LIMIT)",
+            "firstDiskCandidateNote": "SessionBridge L136-159 / PayloadConfiguration / EncryptedPayloadStore / TransactionalSessionEventPublisher 为首盘候选，实际最早耐久提交未证，23行介质矩阵接收为覆盖清单。",
         },
         "denominator": {"total": 50, "PLT": plt_n, "APP": app_n, "INT": int_n},
         "packageSplit": pkg_counts,
@@ -660,7 +697,61 @@ def main() -> int:
     }
     out_sub = out_dir / "m14_r3_pkg_a_subassertions.json"
     out_sub.write_text(json.dumps(subplan, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
-    print(f"R3_LEDGER_OK total={ledger['denominator']} pkg={ledger['packageSplit']} status={ledger['statusCounts']['r3PkgA_05Suggestion']}")
+
+    # Write dedicated machine-readable D-package reuse & DF historical direction index per Review #15 §3
+    rev15 = json.loads(REV15_JSON.read_text(encoding="utf-8"))
+    d_input = json.loads((D_ROOT / "D-input-index.json").read_text(encoding="utf-8"))
+    d_ledger = json.loads((D_ROOT / "D-source-ledger.json").read_text(encoding="utf-8"))
+    d_reuse = {
+        "schemaVersion": "m1.4-r3-d-reuse-index.v1",
+        "releaseId": "m14-20261224-r2",
+        "dBatch": d_input["batch"],
+        "provenance": {
+            "review15Md": str(REV15_MD).replace("\\", "/"),
+            "review15MdSha256": REV15_MD_EXPECTED_SHA,
+            "review15Json": str(REV15_JSON).replace("\\", "/"),
+            "review15JsonSha256": REV15_JSON_EXPECTED_SHA,
+            "dManifest": str(D_ROOT / "D-manifest.json").replace("\\", "/"),
+            "dManifestSha256": D_MANIFEST_EXPECTED_SHA,
+            "dInputIndex": str(D_ROOT / "D-input-index.json").replace("\\", "/"),
+            "dInputIndexSha256": D_INPUT_INDEX_EXPECTED_SHA,
+            "dSourceLedger": str(D_ROOT / "D-source-ledger.json").replace("\\", "/"),
+            "dSourceLedgerSha256": D_SOURCE_LEDGER_EXPECTED_SHA,
+        },
+        "review15Decision": rev15["decision"],
+        "reuse05Rules": rev15["reuse05"],
+        "separateCaseRefs": rev15["separateCaseRefs"],
+        "taggedSourceRefs": rev15["taggedSourceRefs"],
+        "runChecks": rev15["runChecks"],
+        "caseInputs": d_input["caseInputs"],
+        "historicalDF": d_input["historicalDF"],
+        "limits": d_input["limits"],
+        "dSourceLedgerCounts": {
+            "files": len(d_ledger["files"]),
+            "records": len(d_ledger["records"]),
+            "main": len(d_ledger["main"]),
+        },
+        "verifiedG6BoundaryBytes": {
+            "operation_name": {"127": 127, "128": 128, "129": 126},
+            "display.name": {"255": 255, "256": 256, "257": 256},
+            "scope": "同输入同合同免重复，不外推至首盘及全介质；output_summary 511/512/513 仅有 HTTP 202/202/400 且原驱动 L357/364 存在输入回填/写死持久数。",
+        },
+        "realEvent8192ControlPoint": {
+            "file": "observability/backend/src/main/java/com/observability/service/OtlpParserService.java",
+            "lines": "L1526-1555",
+            "targetField": "otel.events",
+            "byteBasis": "sanitized single SpanEvent JSON object via objectMapper.writeValueAsBytes(one).length <= 8192",
+            "rejectionReason": "EVENT_BYTE_LIMIT",
+            "forbiddenSubstitutes": ["safe_projection.output_summary 512 chars", "8192 char session summary", "whole-batch request limit", "HTTP response limit"],
+        },
+        "firstDiskAndMediaRuling": {
+            "candidates": ["SessionBridge L136-159", "PayloadConfiguration L23-47", "EncryptedPayloadStore L54-76", "TransactionalSessionEventPublisher L33-41"],
+            "status": "首盘候选，实际最早耐久提交未证；23行介质矩阵接收为覆盖清单，未认定任何路径不适用。",
+        },
+    }
+    out_d = out_dir / "m14_r3_d_reuse_index.json"
+    out_d.write_text(json.dumps(d_reuse, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    print(f"R3_LEDGER_OK total={ledger['denominator']} pkg={ledger['packageSplit']} status={ledger['statusCounts']['r3PkgA_05Suggestion']} d_refs={len(rev15['taggedSourceRefs'])}")
     return 0
 
 

@@ -1023,14 +1023,14 @@
       "sharedRun": "C-G6-security+D",
       "developerReferenceR2a": "g6-security-rollback-6",
       "review14Assessment": "操作名128、展示256、摘要512及诊断拒绝有效。另补事件8192字节三界、关键键超限、允许值与成功拒绝死信重放各介质，判明首败哨兵差异。",
-      "existingEvidence": "g6-security-rollback-6 operation_name 128B、display.name 256B、output_summary 512与手机哨兵13800138999零泄露；A2已查明G6-5 user.email属IngestMaskingPolicy白名单放行差异",
-      "firstDiff": "缺事件8192字节(8191/8192/8193+多字节UTF-8)、关键键超限、允许值保留与成功/拒绝/死信/重放各介质关联（发前及首盘待D）",
-      "minimalAction": "C-G6补事件8192B三界+多字节、关键键超限、允许值与平台介质核查；按同消息摘要关联D",
-      "expectedRejectReason": "TargetFieldBudgetError（旁字段代8192或哨兵泄露）",
-      "unblockCondition": "事件8192B三界、关键键超限、允许值与各平台介质核通并明确G6-5策略口径",
+      "existingEvidence": "15号§3已确认复用G6-6六组UTF-8码点观察(operation_name 127/128/129B->127/128/126B, display.name 255/256/257B->255/256/256B, C05)及C04第五次合取失败基线；真实8192B控制点已定位为OtlpParserService.java L1526-1555(otel.events / EVENT_BYTE_LIMIT)",
+      "firstDiff": "output_summary 511/512/513仅HTTP 202/202/400且驱动L357/364存在输入回填/写死持久数；G66S L378缺accepted默认0已修；缺清理后单个SpanEvent对象(otel.events)8191/8192/8193B三界+多字节UTF-8及EVENT_BYTE_LIMIT拒因、关键身份超限与同消息全介质关联(发前/首盘待D)",
+      "minimalAction": "C-G6沿OtlpParserService L1526-1555核清理后otel.events 8191/8192/8193B与EVENT_BYTE_LIMIT(禁以512/8192字符会话摘要或整批上限替代)、关键身份超限、真实落库回读及平台介质；按同消息摘要关联D",
+      "expectedRejectReason": "TargetFieldBudgetError(缺accepted默认0/input_echo/旁字段代otel.events 8192B/缺EVENT_BYTE_LIMIT/哨兵泄露)",
+      "unblockCondition": "otel.events 8191/8192/8193B+EVENT_BYTE_LIMIT、关键身份超限、真实回读、允许值与各平台介质核通并按同消息关联D",
       "requiredSubassertions": [
-        "op128_disp256_sum512_phone_sentinel",
-        "event_8192_3bounds_multibyte_key_limit_media"
+        "op128_disp256_6utf8_reused_c05",
+        "otel_events_8192_sanitized_event_byte_limit_and_media"
       ],
       "jointDependencies": [],
       "pkgALiveExecution": "NOT_RUN"

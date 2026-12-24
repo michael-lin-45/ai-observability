@@ -897,6 +897,14 @@ def check_target_field_budget(record: dict) -> None:
         raise TargetFieldBudgetError(f"Budget check missing explicit boolean restrictedSentinelLeaked on {record.get('targetFieldName')!r}")
     if record["restrictedSentinelLeaked"] is True:
         raise TargetFieldBudgetError(f"Restricted sentinel leaked in {record.get('targetFieldName')!r}")
+    if record.get("valueSource") == "input_echo":
+        raise TargetFieldBudgetError(
+            f"Target field {record.get('targetFieldName')!r} used input_echo instead of actual storage readback"
+        )
+    if record.get("persistedCountHardcoded") is True:
+        raise TargetFieldBudgetError(
+            f"Target field {record.get('targetFieldName')!r} hardcoded persistedCount instead of querying storage"
+        )
     max_bytes = record.get("maxBytes")
     if not isinstance(max_bytes, int) or max_bytes <= 0:
         raise TargetFieldBudgetError(f"Budget check missing positive integer maxBytes on {record.get('targetFieldName')!r}")
@@ -1570,24 +1578,42 @@ def check_stream_truncation_causality(record: dict) -> dict:
     return {"streamId": record["streamId"], "observedStatusCode": record.get("observedStatusCode")}
 
 
-def check_event_8192_budget(records: list[dict]) -> dict:
-    """A6: Verify actual event 8192-byte budget (8191/8192/8193 + multi-byte UTF-8), rejecting side-field proxies."""
+def check_event_8192_budget(records: list[dict], require_sanitized_control_contract: bool = False) -> dict:
+    """A6 + Review #15 §3: Verify actual 8192-byte single sanitized SpanEvent JSON object budget
+    (OtlpParserService.java L1526-1555: objectMapper.writeValueAsBytes(one).length <= 8192 -> otel.events,
+    > 8192 -> rejectionLedger 'otel.events' / 'EVENT_BYTE_LIMIT'). Rejects side-field proxies, session summary
+    512/8192 char limits, whole-batch request limits, and input-echoed/hardcoded values."""
     if not isinstance(records, list) or len(records) < 3:
         raise TargetFieldBudgetError(f"Event 8192B check requires B-1/B/B+1 records, got {len(records or [])}")
-    allowed_targets = {"event", "event.payload", "span.event", "span.events", "session.event.payload"}
+    allowed_targets = {"otel.events", "event", "event.payload", "span.event", "span.events", "session.event.payload"}
+    forbidden_proxies = {
+        "safe_projection.output_summary", "session_summary_512", "session_summary_8192_chars",
+        "whole_batch_request_limit", "http_response_limit",
+    }
     seen_sizes = set()
     has_multibyte = False
+    saw_event_byte_limit = False
     for rec in records:
-        if rec.get("targetFieldName") not in allowed_targets:
+        tf = rec.get("targetFieldName")
+        if tf in forbidden_proxies or tf not in allowed_targets:
             raise TargetFieldBudgetError(
-                f"Side-field proxy {rec.get('targetFieldName')!r} cannot substitute for 8192-byte event target field"
+                f"Side-field proxy {tf!r} cannot substitute for 8192-byte event target field (OtlpParserService L1526-1555 otel.events)"
             )
+        if require_sanitized_control_contract:
+            if tf != "otel.events":
+                raise TargetFieldBudgetError(f"Expected real control point targetFieldName='otel.events', got {tf!r}")
+            if rec.get("byteBasis") != "sanitized_single_span_event_json":
+                raise TargetFieldBudgetError(
+                    f"Expected byteBasis='sanitized_single_span_event_json' (distinguish raw wire vs sanitized event), got {rec.get('byteBasis')!r}"
+                )
         if rec.get("maxBytes") != 8192:
             raise TargetFieldBudgetError(f"Expected maxBytes=8192 for event budget, got {rec.get('maxBytes')!r}")
         check_target_field_budget(rec)
         in_b = rec.get("inputBytes")
         if isinstance(in_b, int):
             seen_sizes.add(in_b)
+            if in_b > 8192 and rec.get("rejectionReason") == "EVENT_BYTE_LIMIT":
+                saw_event_byte_limit = True
         if rec.get("multiByteUtf8") is True:
             has_multibyte = True
     missing = {8191, 8192, 8193} - seen_sizes
@@ -1595,7 +1621,99 @@ def check_event_8192_budget(records: list[dict]) -> dict:
         raise TargetFieldBudgetError(f"Event 8192B budget missing required boundary sizes {sorted(missing)} (seen {sorted(seen_sizes)})")
     if not has_multibyte:
         raise TargetFieldBudgetError("Event 8192B budget missing multi-byte UTF-8 boundary test")
-    return {"checkedSizes": sorted(seen_sizes), "multiByteUtf8": True}
+    if require_sanitized_control_contract and not saw_event_byte_limit:
+        raise TargetFieldBudgetError("Event >8192B record missing required rejectionReason='EVENT_BYTE_LIMIT' on otel.events")
+    return {"checkedSizes": sorted(seen_sizes), "multiByteUtf8": True, "eventByteLimitVerified": saw_event_byte_limit}
+
+
+def check_sentinel_rejection_envelope(
+    http_status: int,
+    body_text: str,
+    sentinel_value: str,
+    rejection_ledger_http: int,
+    rejection_ledger_text: str,
+    expected_reason: str = "RESTRICTED_METRIC_FIELD",
+    persisted_delta: int | None = None,
+) -> dict:
+    """Review #15 §3 (A, C04/C05): Reject defaulting missing 'accepted' to 0 (G66S L378 bug).
+    Requires valid HTTP 200, explicit JSON business envelope with integer 'accepted' == 0,
+    explicit persisted_delta == 0, rejection ledger HTTP 200 with expected_reason, and zero sentinel plaintext."""
+    if http_status != 200:
+        raise TargetFieldBudgetError(f"Sentinel ingest expected HTTP 200, got {http_status!r}")
+    try:
+        parsed = json.loads(body_text)
+    except Exception as ex:
+        raise TargetFieldBudgetError(f"Sentinel response is not valid JSON envelope: {ex}") from ex
+    if not isinstance(parsed, dict) or not isinstance(parsed.get("data"), dict):
+        raise TargetFieldBudgetError(f"Sentinel response missing business envelope 'data' dict: {parsed!r}")
+    data = parsed["data"]
+    if "accepted" not in data or type(data["accepted"]) is not int:
+        raise TargetFieldBudgetError(
+            f"Sentinel response missing explicit integer 'accepted' key (cannot default missing key to 0): {data!r}"
+        )
+    if data["accepted"] != 0:
+        raise TargetFieldBudgetError(f"Sentinel metric was accepted (accepted={data['accepted']} != 0): {data!r}")
+    if persisted_delta is None or type(persisted_delta) is not int or persisted_delta != 0:
+        raise TargetFieldBudgetError(f"Sentinel check requires explicit persisted_delta == 0, got {persisted_delta!r}")
+    if rejection_ledger_http != 200:
+        raise RejectionEndpointError(f"Rejection ledger query failed: HTTP {rejection_ledger_http!r}")
+    if expected_reason not in (rejection_ledger_text or ""):
+        raise TargetFieldBudgetError(f"Rejection ledger missing expected reason {expected_reason!r}")
+    if sentinel_value and sentinel_value in (rejection_ledger_text or ""):
+        raise TargetFieldBudgetError(f"Sentinel plaintext leaked into rejection ledger!")
+    return {"accepted": 0, "persistedDelta": 0, "reason": expected_reason, "leaked": False}
+
+
+def check_presend_witness(record: dict) -> dict:
+    """Review #15 §3 (A/C, H02/TS): Separate positive pre-send protection from intentional receiver negative control.
+    Rejects discarding witness (TS L132-134), sending when check failed, missing witness, or promoting app-side status
+    from wire digest alone."""
+    if not isinstance(record, dict):
+        raise TargetFieldBudgetError(f"Invalid pre-send witness record: {record!r}")
+    mode = record.get("mode")
+    if mode not in ("positive_presend_guard", "receiver_negative_control"):
+        raise TargetFieldBudgetError(f"Pre-send check must declare mode ('positive_presend_guard'|'receiver_negative_control'), got {mode!r}")
+    if mode == "receiver_negative_control":
+        if record.get("claimAppPresendPass") is True:
+            raise TargetFieldBudgetError("Receiver negative-control fault injection cannot claim application-side pre-send PASS")
+        return {"mode": mode, "appPresendClaimed": False}
+    if record.get("witnessDiscarded") is True or record.get("witnessPresent") is not True:
+        raise TargetFieldBudgetError("Positive pre-send guard rejected: witness missing or discarded (TS L132-134 pattern)")
+    if record.get("checkedBeforeSend") is not True:
+        raise TargetFieldBudgetError("Positive pre-send guard rejected: payload not checked before send")
+    if record.get("sentWhenCheckFailed") is True or record.get("witnessPassed") is not True:
+        raise TargetFieldBudgetError("Positive pre-send guard rejected: payload sent despite failed pre-send check")
+    if record.get("wireDigestOnly") is True or not record.get("firstDiskMappingPresent"):
+        raise TargetFieldBudgetError("Positive pre-send guard rejected: wire digest alone cannot promote app-side status without first-disk mapping")
+    return {"mode": mode, "witnessVerified": True}
+
+
+def check_df_cohort_integrity(record: dict, parsed_df_source: dict) -> dict:
+    """Review #15 §3 (B, L11-L18/L40-L45/B01/B02): Validate historical DF 8-turn direction ledger totals
+    and reject invalid test-fixture substitutions (chat 1..6 slice as mixed, synthetic zero14 cross-cohort /14,
+    minute-1(6)+minute-3(3) as original 3+6+fail1+nomodel1, or +10s window points as UTC midnight 3 keys)."""
+    if (
+        parsed_df_source.get("mainInput") != 3188
+        or parsed_df_source.get("mainOutput") != 658
+        or parsed_df_source.get("namingInput") != 2672
+        or parsed_df_source.get("namingOutput") != 2975
+        or parsed_df_source.get("totalInput") != 5860
+        or parsed_df_source.get("totalOutput") != 3633
+        or parsed_df_source.get("grandTotal") != 9493
+    ):
+        raise DfDirectionMismatchError(f"DF historical direction ledger totals mismatch: {parsed_df_source!r}")
+    turn_totals = [t["totalTokens"] for t in parsed_df_source.get("turns") or []]
+    if turn_totals != [1292, 975, 1315, 1216, 1164, 1284, 1049, 1198]:
+        raise DfDirectionMismatchError(f"DF per-turn totals mismatch: {turn_totals}")
+    if record.get("chat1To6SliceUsedAsMixed") is True:
+        raise DfDirectionMismatchError("G1S L327 chat-1..6 slice (df-win6) cannot substitute for historical mixed 6-turn cohort")
+    if record.get("syntheticZeroRowsDividedAcrossCohorts") is True:
+        raise DfDirectionMismatchError("G1S L328 synthetic zero14 rows cannot be divided across cohorts (9493/14 forbidden without same-cohort proven zero)")
+    if record.get("uniformMinute6And3UsedAsOriginal3And6") is True:
+        raise ValueMismatchError("G1S L346-355 minute-1(6)+minute-3(3) fixture cannot substitute for original 3+6 + fail1 + proven-no-model1")
+    if record.get("inWindowPlus10sUsedAsUtcMidnight") is True:
+        raise ValueMismatchError("G2S L683-704 +10s in-window points cannot substitute for UTC midnight 00:00/00:05/00:05+1ms with pre-backfill unsealed check")
+    return {"grandTotal": 9493, "mean8": 9493 / 8.0, "turns": 8}
 
 
 def check_three_state_rollback(enabled_state: dict, rollback_state: dict, restore_state: dict) -> dict:

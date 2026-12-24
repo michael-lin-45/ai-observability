@@ -20,9 +20,14 @@ import m14_r3_cases_50 as c50r3
 REPO = Path("D:/GitHub/ai-observability")
 R2A_ROOT = Path("D:/m14obs/m14-r2a-20261224")
 R3_ROOT = Path("D:/m14obs/m14-r3-05-20261224-a1")
-OUT_DIR = R3_ROOT / "A"
+# Use a NEW runId directory A-d15 so the prior A/ run artifacts remain untouched (handover §2)!
+OUT_DIR = R3_ROOT / "A-d15"
 CATALOG_YAML = REPO / "observability/backend/src/main/resources/observability/metric-catalog-v1.yaml"
 REV14_JSON = Path("D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/14附件-M1.4-R2修订版A独立复核数据.json")
+REV15_MD = Path("D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/15-M1.4-R3工作包D独立复核与复用裁定.md")
+REV15_JSON = Path("D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/15附件-M1.4-R3工作包D复核与复用索引.json")
+D_ROOT = Path("D:/m14obs/m14-r3-02-20261224-161224-7e14d9/D")
+DF_MD = Path("D:/CodexScratch/agent-insight-poc/df/docs/tests/observability/agent-insight-poc-1222/phase3/逐次对账.md")
 R1_TOK_DOM = Path("D:/m14obs/m14-20261224-r1/runs/g2-006-clock-token-4/tok_gen1_sealed.dom.json")
 R2A_WAL_DIR = R2A_ROOT / "runs/g2-006-clock-token-5/tsdb/wal"
 
@@ -189,7 +194,7 @@ def audit_driver_ast_wiring() -> dict:
         "run_m14_g3_admission.py": ["check_logical_key_mapping", "check_cold_read_revocation"],
         "run_m14_g4_tx_recovery.py": ["check_concurrent_duplicate_outcomes", "check_conflict_single_variable", "check_session_conflict_outcomes", "check_precommit_zero_receipts", "check_response_boundaries"],
         "run_m14_g5_status_ui.py": ["check_b4_attribution", "check_stream_truncation_causality", "check_cold_read_revocation"],
-        "run_m14_g6_security_rollback.py": ["check_rejection_endpoint_acl", "check_target_field_budget", "check_write_stop_distinct_from_reader_403", "check_three_state_rollback", "check_write_stop_evidence", "check_fact_content_digest", "check_w8_nonempty_rollback"],
+        "run_m14_g6_security_rollback.py": ["check_rejection_endpoint_acl", "check_target_field_budget", "check_sentinel_rejection_envelope", "check_write_stop_distinct_from_reader_403", "check_three_state_rollback", "check_write_stop_evidence", "check_fact_content_digest", "check_w8_nonempty_rollback"],
     }
     base = REPO / "test/fixed_batch/m13"
     results = {}
@@ -677,15 +682,156 @@ def main() -> int:
         lambda: rt.assert_mutable_path(Path("D:/m14obs/m14-r2a-20261224/runs/g2-006-clock-token-5"), allowed_root=R3_ROOT),
     ))
 
+    # ========================================================================
+    # SECTION 7: REVIEW #15 §3 D-INTEGRATION & CHECKER CORRECTIONS (17 CASES)
+    # ========================================================================
+    assert rt.sha256_file(REV15_MD) == "aaa7eaaaf2cf6bc12a1dff2aa54c6908d2bb77ff6c0274baea7a62573cb74bc9"
+    assert rt.sha256_file(REV15_JSON) == "2134ce9b237ea0c1140fd2b3a075a5656a16969eff33278c054288db12ce549e"
+    assert rt.sha256_file(D_ROOT / "D-manifest.json") == "b09182fda17f58d973f883ab95344d5d1d6645bf56281f446a72dce67a4dbf20"
+    assert rt.sha256_file(D_ROOT / "D-input-index.json") == "a3b2d9c7347a7cf9cdac605ffe84b2090969b97f43dc2737590c50a3a7565689"
+    assert rt.sha256_file(D_ROOT / "D-source-ledger.json") == "775703a2ccc712fe2c6e9dd06afb9f1a37dbc4851bf2ebe50c8af9c8b02d3b57"
+    assert rt.sha256_file(DF_MD) == "7c6cfa1f6d6f47a008cad45fce39ae3c1239228c6ad3d57415d33c1aa97fe9a9"
+    d_input = json.loads((D_ROOT / "D-input-index.json").read_text(encoding="utf-8"))
+    rev15 = json.loads(REV15_JSON.read_text(encoding="utf-8"))
+
+    # 7.1 G6-5/6 sentinel envelope (rejects missing 'accepted' defaulting to 0 at G66S L378!)
+    tests.append(expect_reject(
+        "neg_d15_g6_missing_accepted_key_defaults_zero",
+        chk.TargetFieldBudgetError, "missing explicit integer 'accepted' key",
+        lambda: chk.check_sentinel_rejection_envelope(200, '{"data":{}}', "13800138999", 200, '{"reason":"RESTRICTED_METRIC_FIELD"}', persisted_delta=0),
+    ))
+    tests.append(expect_reject(
+        "neg_d15_g6_missing_persisted_delta",
+        chk.TargetFieldBudgetError, "explicit persisted_delta == 0",
+        lambda: chk.check_sentinel_rejection_envelope(200, '{"data":{"accepted":0}}', "13800138999", 200, '{"reason":"RESTRICTED_METRIC_FIELD"}', persisted_delta=None),
+    ))
+    tests.append(expect_pass(
+        "pos_d15_g6_explicit_sentinel_envelope",
+        lambda: chk.check_sentinel_rejection_envelope(200, '{"data":{"accepted":0}}', "13800138999", 200, '{"reason":"RESTRICTED_METRIC_FIELD"}', persisted_delta=0),
+    ))
+
+    # 7.2 H02/TS pre-send witness separation (TS L83-115, L132-134)
+    tests.append(expect_reject(
+        "neg_d15_ts_discarded_witness_in_positive_mode",
+        chk.TargetFieldBudgetError, "witness missing or discarded",
+        lambda: chk.check_presend_witness({"mode": "positive_presend_guard", "witnessPresent": True, "witnessDiscarded": True, "checkedBeforeSend": True, "witnessPassed": True, "sentWhenCheckFailed": False, "wireDigestOnly": False, "firstDiskMappingPresent": True}),
+    ))
+    tests.append(expect_reject(
+        "neg_d15_ts_sent_when_check_failed",
+        chk.TargetFieldBudgetError, "sent despite failed pre-send check",
+        lambda: chk.check_presend_witness({"mode": "positive_presend_guard", "witnessPresent": True, "witnessDiscarded": False, "checkedBeforeSend": True, "witnessPassed": False, "sentWhenCheckFailed": True, "wireDigestOnly": False, "firstDiskMappingPresent": True}),
+    ))
+    tests.append(expect_reject(
+        "neg_d15_ts_wire_digest_only_no_first_disk",
+        chk.TargetFieldBudgetError, "wire digest alone cannot promote",
+        lambda: chk.check_presend_witness({"mode": "positive_presend_guard", "witnessPresent": True, "witnessDiscarded": False, "checkedBeforeSend": True, "witnessPassed": True, "sentWhenCheckFailed": False, "wireDigestOnly": True, "firstDiskMappingPresent": False}),
+    ))
+    tests.append(expect_reject(
+        "neg_d15_receiver_neg_control_claiming_app_pass",
+        chk.TargetFieldBudgetError, "cannot claim application-side pre-send PASS",
+        lambda: chk.check_presend_witness({"mode": "receiver_negative_control", "claimAppPresendPass": True}),
+    ))
+    tests.append(expect_pass(
+        "pos_d15_presend_guard_and_receiver_neg_separated",
+        lambda: {
+            "pos": chk.check_presend_witness({"mode": "positive_presend_guard", "witnessPresent": True, "witnessDiscarded": False, "checkedBeforeSend": True, "witnessPassed": True, "sentWhenCheckFailed": False, "wireDigestOnly": False, "firstDiskMappingPresent": True}),
+            "neg": chk.check_presend_witness({"mode": "receiver_negative_control", "claimAppPresendPass": False}),
+        },
+    ))
+
+    # 7.3 DF historical 8-turn direction ledger + mixed 6-turn cross-check + fixture misuse rejections
+    df_parsed = chk.parse_df_phase3_md(DF_MD)
+    assert [t["totalTokens"] for t in df_parsed["turns"]] == rev15["historical"]["turnTotals"]
+    assert [df_parsed["mainInput"], df_parsed["mainOutput"]] == rev15["historical"]["answer"]
+    assert [df_parsed["namingInput"], df_parsed["namingOutput"]] == rev15["historical"]["title"]
+    assert [df_parsed["totalInput"], df_parsed["totalOutput"]] == rev15["historical"]["combined"]
+    assert df_parsed["grandTotal"] == rev15["historical"]["total"]
+    assert [m["success"] for m in d_input["historicalDF"]["mixed"]] == rev15["historical"]["mixed6SuccessFlags"]
+    tests.append(expect_pass(
+        "pos_d15_df_historical_8turn_and_mixed6_exact",
+        lambda: chk.check_df_cohort_integrity({}, df_parsed),
+    ))
+    tests.append(expect_reject(
+        "neg_d15_df_win6_chat_slice_as_mixed",
+        chk.DfDirectionMismatchError, "chat-1..6 slice (df-win6) cannot substitute",
+        lambda: chk.check_df_cohort_integrity({"chat1To6SliceUsedAsMixed": True}, df_parsed),
+    ))
+    tests.append(expect_reject(
+        "neg_d15_df_zero14_cross_cohort_div14",
+        chk.DfDirectionMismatchError, "zero14 rows cannot be divided across cohorts",
+        lambda: chk.check_df_cohort_integrity({"syntheticZeroRowsDividedAcrossCohorts": True}, df_parsed),
+    ))
+    tests.append(expect_reject(
+        "neg_d15_g1_min6_min3_substituting_orig_3_6_fail1",
+        chk.ValueMismatchError, "minute-1(6)+minute-3(3) fixture cannot substitute",
+        lambda: chk.check_df_cohort_integrity({"uniformMinute6And3UsedAsOriginal3And6": True}, df_parsed),
+    ))
+    tests.append(expect_reject(
+        "neg_d15_g2_plus10s_substituting_utc_midnight",
+        chk.ValueMismatchError, "+10s in-window points cannot substitute",
+        lambda: chk.check_df_cohort_integrity({"inWindowPlus10sUsedAsUtcMidnight": True}, df_parsed),
+    ))
+
+    # 7.4 Real 8192B SpanEvent control location (OtlpParserService.java L1526-1555: otel.events / EVENT_BYTE_LIMIT) & input-echo rejection
+    tests.append(expect_reject(
+        "neg_d15_g6_input_echo_substituting_readback",
+        chk.TargetFieldBudgetError, "used input_echo instead of actual storage readback",
+        lambda: chk.check_target_field_budget({"targetFieldName": "safe_projection.output_summary", "maxBytes": 512, "policy": "retain", "observedTargetValue": "x" * 512, "valueSource": "input_echo", "restrictedSentinelLeaked": False}),
+    ))
+    tests.append(expect_reject(
+        "neg_d15_event_8192_session_summary_8192_chars_proxy",
+        chk.TargetFieldBudgetError, "Side-field proxy 'session_summary_8192_chars'",
+        lambda: chk.check_event_8192_budget([
+            {"targetFieldName": "session_summary_8192_chars", "maxBytes": 8192, "policy": "retain", "inputBytes": 8191, "observedTargetValue": "a" * 8191, "restrictedSentinelLeaked": False},
+            {"targetFieldName": "session_summary_8192_chars", "maxBytes": 8192, "policy": "retain", "inputBytes": 8192, "observedTargetValue": "a" * 8192, "multiByteUtf8": True, "restrictedSentinelLeaked": False},
+            {"targetFieldName": "session_summary_8192_chars", "maxBytes": 8192, "policy": "reject", "inputBytes": 8193, "observedTargetValue": None, "persistedCount": 0, "restrictedSentinelLeaked": False},
+        ], require_sanitized_control_contract=True),
+    ))
+    tests.append(expect_reject(
+        "neg_d15_event_8192_missing_event_byte_limit_reason",
+        chk.TargetFieldBudgetError, "missing required rejectionReason='EVENT_BYTE_LIMIT'",
+        lambda: chk.check_event_8192_budget([
+            {"targetFieldName": "otel.events", "byteBasis": "sanitized_single_span_event_json", "maxBytes": 8192, "policy": "retain", "inputBytes": 8191, "observedTargetValue": "a" * 8191, "restrictedSentinelLeaked": False},
+            {"targetFieldName": "otel.events", "byteBasis": "sanitized_single_span_event_json", "maxBytes": 8192, "policy": "retain", "inputBytes": 8192, "observedTargetValue": ("中" * 2730) + "ab", "multiByteUtf8": True, "restrictedSentinelLeaked": False},
+            {"targetFieldName": "otel.events", "byteBasis": "sanitized_single_span_event_json", "maxBytes": 8192, "policy": "reject", "inputBytes": 8193, "observedTargetValue": None, "persistedCount": 0, "restrictedSentinelLeaked": False},
+        ], require_sanitized_control_contract=True),
+    ))
+    tests.append(expect_pass(
+        "pos_d15_real_otel_events_8192_sanitized_control_point",
+        lambda: chk.check_event_8192_budget([
+            {"targetFieldName": "otel.events", "byteBasis": "sanitized_single_span_event_json", "maxBytes": 8192, "policy": "retain", "inputBytes": 8191, "observedTargetValue": "a" * 8191, "restrictedSentinelLeaked": False},
+            {"targetFieldName": "otel.events", "byteBasis": "sanitized_single_span_event_json", "maxBytes": 8192, "policy": "retain", "inputBytes": 8192, "observedTargetValue": ("中" * 2730) + "ab", "multiByteUtf8": True, "restrictedSentinelLeaked": False},
+            {"targetFieldName": "otel.events", "byteBasis": "sanitized_single_span_event_json", "maxBytes": 8192, "policy": "reject", "inputBytes": 8193, "observedTargetValue": None, "persistedCount": 0, "rejectionReason": "EVENT_BYTE_LIMIT", "restrictedSentinelLeaked": False},
+        ], require_sanitized_control_contract=True),
+    ))
+
+    # 7.5 Sealed D directory write-protection guard
+    tests.append(expect_reject(
+        "neg_d15_mutate_sealed_d_root",
+        PermissionError, "Refusing to mutate protected historical path",
+        lambda: rt.assert_mutable_path(D_ROOT / "D-manifest.json", allowed_root=R3_ROOT),
+    ))
+
     # Replay all 56 views offline & audit all 6 drivers' AST wiring
     replay_56 = replay_56_views_offline(rev14)
     driver_ast = audit_driver_ast_wiring()
 
     report = {
         "ts": rt.now_iso(),
-        "step": "M1.4-R3-PackageA-Offline-Gate",
+        "step": "M1.4-R3-PackageA-Offline-Gate-With-D15",
         "releaseId": "m14-20261224-r2",
         "runRoot": str(OUT_DIR).replace("\\", "/"),
+        "priorRunRootPreserved": str(R3_ROOT / "A").replace("\\", "/"),
+        "review15Provenance": {
+            "review15MdSha256": rt.sha256_file(REV15_MD),
+            "review15JsonSha256": rt.sha256_file(REV15_JSON),
+            "dManifestSha256": rt.sha256_file(D_ROOT / "D-manifest.json"),
+            "dInputIndexSha256": rt.sha256_file(D_ROOT / "D-input-index.json"),
+            "dSourceLedgerSha256": rt.sha256_file(D_ROOT / "D-source-ledger.json"),
+            "dfLedgerMdSha256": rt.sha256_file(DF_MD),
+            "realEvent8192ControlPoint": "OtlpParserService.java:L1526-1555 (otel.events, objectMapper.writeValueAsBytes(one).length <= 8192, >8192 -> EVENT_BYTE_LIMIT)",
+            "verifiedG6BoundaryBytes": rev15["boundaryBytes"],
+        },
         "scriptSha256": rt.sha256_file(Path(__file__)),
         "checkerSha256": rt.sha256_file(REPO / "test/fixed_batch/m13/m13_checkers.py"),
         "runtimeSha256": rt.sha256_file(REPO / "test/fixed_batch/m13/m13_runtime.py"),

@@ -375,10 +375,12 @@ def main() -> int:
                     {"key": "user.contact", "value": {"stringValue": sentinel_phone}}
                 )
                 st_sent, body_sent = b2mod.post_rows(release_dir, http_port, tok_a, [sent_row])
-                assert st_sent == 200 and json.loads(body_sent).get("data", {}).get("accepted", 0) == 0, f"Sentinel metric not rejected: {st_sent} {body_sent}"
                 rej_scan_http, rej_scan_body = get_raw_diag("admin/metric-rejections?systemKey=m1-a")
                 rej_scan_text = json.dumps(rej_scan_body, ensure_ascii=False)
-                assert rej_scan_http == 200 and "RESTRICTED_METRIC_FIELD" in rej_scan_text and sentinel_phone not in rej_scan_text, f"Sentinel leak or missing reason: {rej_scan_text[:300]}"
+                chk.check_sentinel_rejection_envelope(
+                    st_sent, body_sent, sentinel_phone, rej_scan_http, rej_scan_text,
+                    expected_reason="RESTRICTED_METRIC_FIELD", persisted_delta=0,
+                )
                 rec_sent = {
                     "targetFieldName": "metric.attribute.user.contact", "maxBytes": 128, "policy": "reject",
                     "observedTargetValue": None, "persistedCount": 0,

@@ -18,21 +18,26 @@
   "g6_5_sentinelInvestigation": {
     "failedAttempt": "runs/g6-security-rollback-5 (g6_driver_5.exit=1, scriptSha256=b63513f3cebd4a3a305b838cc6c1251c906001887535f6a4d6de9b6cbf15427c)",
     "succeededAttempt": "runs/g6-security-rollback-6 (g6_driver_6.exit=0, scriptSha256=4794761ed03df0d6954d46d0d39c08ff57d95b206e168d311d3adb25126871b2)",
-    "g6_5_payload": {
-      "attributeKey": "user.email",
+    "review15EvidenceQualification": {
+      "C04_g6_5_directEvidence": "g6_driver_5.log (SHA-256 4cdaffb5…) 直接仅能证实 L376 合取断言 `assert st_sent == 200 and json.loads(body_sent).get('data', {}).get('accepted', 0) == 0` 失败；D 交付中登记的 G65S (4794761e…) 为交付头对比版，不替代第 5 次原运行脚本 b63513f3…，第 6 次不得倒填第 5 次。",
+      "C05_g6_6_defectAndScope": "G66S L378 `.get('accepted', 0)` 将缺失 accepted 字段默认视作 0，已在本次 A 包改为 `chk.check_sentinel_rejection_envelope`（强求 HTTP 200、显式业务包络整数 accepted==0、显式持久化差集 0 与逐键拒因）；C05 末条严格限定为局部观察，不得外推为确证全介质零接纳或无泄露。",
+      "verifiedUtf8BoundaryReuse": "04 在 15 号 §3 已独立复算 G6-6 六组完整码点前缀与摘要：operation_name 127/128/129B -> 留存 127/128/126B；display.name 255/256/257B -> 留存 255/256/256B（同输入同合同免重复，不外推首盘及全介质）；output_summary 511/512/513 仅有 HTTP 202/202/400 且驱动 L357/364 存在输入回填/写死持久数。"
+    },
+    "g6_5_codeMechanismNote": {
+      "attributeKey": "user.email (per 7ca1e77b)",
       "attributeValue": "sentinel_leak_check@secret.test",
-      "observedBehavior": "accepted=1 -> assert accepted==0 failed at run_m14_g6_security_rollback.py L376"
+      "observedBehavior": "assert accepted==0 failed at L376"
     },
     "g6_6_payload": {
       "attributeKey": "user.contact",
       "attributeValue": "13800138999",
-      "observedBehavior": "accepted=0, rejected as RESTRICTED_METRIC_FIELD, 0 leak in /api/v1/admin/metric-rejections"
+      "observedBehavior": "HTTP 200, accepted=0, rejected as RESTRICTED_METRIC_FIELD, 0 leak in /api/v1/admin/metric-rejections (local observation only)"
     },
     "rootCauseInSource": {
       "IngestMaskingPolicy.java": "L11-29 javadoc & ORDER = List.of(SECRET, NATIONAL_ID, PHONE, BANK_CARD): explicitly states 'Only phone, national id, bank card and API key material is rewritten. Names, addresses, emails and long order numbers stay intact.'",
-      "OtlpParserService.java": "L521-535 rejectRestrictedMetricField() calls IngestMaskingPolicy.wouldMaskText() on metric name/unit/attribute key/string value -> throws RestrictedMetricField -> reason RESTRICTED_METRIC_FIELD."
+      "OtlpParserService.java": "L521-535 rejectRestrictedMetricField() calls IngestMaskingPolicy.wouldMaskText(); L1526-1555 enforces 8192-byte sanitized single SpanEvent JSON limit -> 'otel.events' / 'EVENT_BYTE_LIMIT'."
     },
-    "boundaryConclusion": "G6-5首败是测试选用了Tier-4脱敏策略明确放行的email格式而非受限凭据/手机号模式；不推断发生真实泄露，亦不以手机号单测代替发前白名单与全介质脱敏（PLT-TC-033仍留C与D按同消息摘要核对）。"
+    "boundaryConclusion": "G6-5首败直证为合取断言失败（代码机制上7ca1e77b使用Tier-4放行的email，不得以G6-6倒填G6-5）；G6-6 L378缺accepted默认0漏洞已在检查器闭合；C05末条仅作局部观察，不推断真实泄露亦不代替发前与全介质核查。"
   },
   "batches": [
     {

@@ -11,7 +11,8 @@ from pathlib import Path
 
 REPO = Path("D:/GitHub/ai-observability")
 EV_DIR = REPO / "docs/tests/observability/evidence/m14-r3-20261224"
-GATE_REPORT = Path("D:/m14obs/m14-r3-05-20261224-a1/A/m14_r3_pkg_a_gate_report.json")
+GATE_REPORT = Path("D:/m14obs/m14-r3-05-20261224-a1/A-d15/m14_r3_pkg_a_gate_report.json")
+PRIOR_GATE_REPORT = Path("D:/m14obs/m14-r3-05-20261224-a1/A/m14_r3_pkg_a_gate_report.json")
 REPORT_OUT = REPO / "docs/tests/observability/M1.4-R3-分包补验与收口-20261224.md"
 
 
@@ -24,8 +25,9 @@ def main() -> int:
     subplan = json.loads((EV_DIR / "m14_r3_pkg_a_subassertions.json").read_text(encoding="utf-8"))
     inv = json.loads((EV_DIR / "m14_r3_run_inventory.json").read_text(encoding="utf-8"))
     hyg = json.loads((EV_DIR / "m14_r3_native_hygiene_audit.json").read_text(encoding="utf-8"))
+    d_reuse = json.loads((EV_DIR / "m14_r3_d_reuse_index.json").read_text(encoding="utf-8"))
     gate = json.loads(GATE_REPORT.read_text(encoding="utf-8"))
-    precheck_path = Path("D:/m14obs/m14-r3-05-20261224-a1/A/pre_delivery_checks.json")
+    precheck_path = Path("D:/m14obs/m14-r3-05-20261224-a1/A-d15/pre_delivery_checks.json")
     precheck = json.loads(precheck_path.read_text(encoding="utf-8")) if precheck_path.is_file() else None
 
     # Strict invariants before generating report
@@ -101,7 +103,7 @@ def main() -> int:
 
 > **包号**：工作包 A（05 离线纠偏及准入） · **状态**：A 已完成并封存，**已停止在 A 交回 04 独立复核，未进入 B/C，不自行正式签收，不进入 M2**
 > **唯一冻结候选**：`m14-20261224-r2`（入库清单 [m14-artifact-freeze.json](file:///D:/GitHub/ai-observability/docs/tests/observability/evidence/m14-20261224-r2/m14-artifact-freeze.json)，SHA-256 `42740c5f981c4b16d791d2cfd9a01063634b6757f9f2226c1acefa8da7876978`，68 文件；构建源锁 `7ca1e77b`，清单入库 `9131c55c`，R2-A 交付基线 `f849e191`，**R3 仅作批号，未重建未换版**）
-> **本包独立运行根**：`D:/m14obs/m14-r3-05-20261224-a1/A/`（历史运行根 `D:/m14obs/m14-r2a-20261224/` 及更早根目录全部只读零触碰，纯离线零活体进程、零浏览器、零数据库连接）
+> **本包独立运行根**：初版 `D:/m14obs/m14-r3-05-20261224-a1/A/`（只读保留） + 追加并入 15 号裁定增量运行 `D:/m14obs/m14-r3-05-20261224-a1/A-d15/`（历史运行根 `D:/m14obs/m14-r2a-20261224/` 及 02 封存 D 目录 `D:/m14obs/m14-r3-02-20261224-161224-7e14d9/` 全部只读零触碰，纯离线零活体进程、零浏览器、零数据库连接）
 
 ## 首页勘误（对照历史 R2-A 报告，旧件只读留存不改）
 
@@ -138,8 +140,8 @@ def main() -> int:
   1. **生产代码修复**：**`0` 项**（严格零生产文件改动；延续 r2 已冻结的 `ccd425d1` 唯一 `OnlineSnapshot.java` 修复，不重打不换版）。
   2. **测试与证据增量**：
      - 升级 [m13_checkers.py](file:///D:/GitHub/ai-observability/test/fixed_batch/m13/m13_checkers.py)、[ui_b3_fixed.cjs](file:///D:/GitHub/ai-observability/test/fixed_batch/m13/ui_b3_fixed.cjs)、[m13_runtime.py](file:///D:/GitHub/ai-observability/test/fixed_batch/m13/m13_runtime.py)（新增 `D:/m14obs/m14-r2a-20261224` 写保护）并将新检查器静态接入 G1–G6 六个实跑驱动；移除 [m14_r2a_generate_deliverables.py](file:///D:/GitHub/ai-observability/test/fixed_batch/m13/m14_r2a_generate_deliverables.py) 预填通过字典。
-     - 产出 4 份同源机读台账：[m14_r3_cases_50.json](file:///D:/GitHub/ai-observability/docs/tests/observability/evidence/m14-r3-20261224/m14_r3_cases_50.json)、[m14_r3_pkg_a_subassertions.json](file:///D:/GitHub/ai-observability/docs/tests/observability/evidence/m14-r3-20261224/m14_r3_pkg_a_subassertions.json)、[m14_r3_run_inventory.json](file:///D:/GitHub/ai-observability/docs/tests/observability/evidence/m14-r3-20261224/m14_r3_run_inventory.json)、[m14_r3_native_hygiene_audit.json](file:///D:/GitHub/ai-observability/docs/tests/observability/evidence/m14-r3-20261224/m14_r3_native_hygiene_audit.json)。
-     - 离线门禁 [m14_r3_pkg_a_gate_report.json](file:///D:/m14obs/m14-r3-05-20261224-a1/A/m14_r3_pkg_a_gate_report.json)（`.exit=0`）全通过：**{gs['total']}/{gs['total']}**（保留原 43 例 + 新增 {gs['addedInR3PkgA']} 例；{gs['positive']} 正 + {gs['negative']} 负），离线回放 **56/56** 历史指标视图与 **14** 行双语 Trace 列表，独立 WAL 解码 100% 对齐 `14附件.promWal`，6/6 驱动 AST 接入验通。
+     - 产出 5 份同源机读台账：[m14_r3_cases_50.json](file:///D:/GitHub/ai-observability/docs/tests/observability/evidence/m14-r3-20261224/m14_r3_cases_50.json)、[m14_r3_pkg_a_subassertions.json](file:///D:/GitHub/ai-observability/docs/tests/observability/evidence/m14-r3-20261224/m14_r3_pkg_a_subassertions.json)、[m14_r3_run_inventory.json](file:///D:/GitHub/ai-observability/docs/tests/observability/evidence/m14-r3-20261224/m14_r3_run_inventory.json)、[m14_r3_native_hygiene_audit.json](file:///D:/GitHub/ai-observability/docs/tests/observability/evidence/m14-r3-20261224/m14_r3_native_hygiene_audit.json)、[m14_r3_d_reuse_index.json](file:///D:/GitHub/ai-observability/docs/tests/observability/evidence/m14-r3-20261224/m14_r3_d_reuse_index.json)。
+     - 离线门禁 [m14_r3_pkg_a_gate_report.json](file:///D:/m14obs/m14-r3-05-20261224-a1/A-d15/m14_r3_pkg_a_gate_report.json)（`.exit=0`，原 `A/` 91 例完好保留）全通过：**{gs['total']}/{gs['total']}**（保留原 R2-A 43 例 + R3-A 48 例 + 15 号 D 裁定新增 18 例；{gs['positive']} 正 + {gs['negative']} 负），离线回放 **56/56** 历史指标视图与 **14** 行双语 Trace 列表，独立 WAL 解码 100% 对齐 `14附件.promWal`，独立 DF 方向账复算 100% 对齐 `15附件.historical`，6/6 驱动 AST 接入验通。
   3. **正式案净变化**：**`0`**（维持 04 14 号裁定 **`8 PASS / 41 BLOCKED / 0 FAIL / 1 WAITING_SOURCE`**，29 PLT / 11 APP / 10 INT，8 免重复 + 17 B + 20 C + 5 D = 50）。
 - **停止点**：工作包 A 离线纠偏与准入全部完成后立即停止，交回 04 独立复核；未获 04 放行不进入 B/C。
 
@@ -155,20 +157,21 @@ def main() -> int:
 |---|---|---|---|---|---|---|---|---|
 {chr(10).join(batches_md)}
 
-### 2.2 G6 第 5 次哨兵首败调查（vs G6 第 6 次）
+### 2.2 G6 第 5 次哨兵首败证据与 G6 第 6 次纠偏（对齐 15 号 §2–3 C04/C05）
 
-- **失败试次**：`{g6inv['failedAttempt']}` — 发送 `user.email="sentinel_leak_check@secret.test"`，实际 `accepted=1`，致 L376 `assert accepted == 0` 失败。
-- **通过试次**：`{g6inv['succeededAttempt']}` — 改发手机哨兵 `user.contact="13800138999"`，实际 `accepted=0`、拒绝原因为 `RESTRICTED_METRIC_FIELD`，诊断拒绝账零泄露。
-- **源码根因**：
-  - `IngestMaskingPolicy.java` L11–29：`ORDER = List.of(SECRET, NATIONAL_ID, PHONE, BANK_CARD)`，明确注释仅重写手机号、身份证、银行卡与 `sk-/ak-` 密钥，**email 保持原样**。
-  - `OtlpParserService.java` L521–535：`rejectRestrictedMetricField()` 调用 `IngestMaskingPolicy.wouldMaskText()`，故 email 放行而手机号触发 `RESTRICTED_METRIC_FIELD`。
+- **失败试次（C04）**：`{g6inv['failedAttempt']}` — {g6inv['review15EvidenceQualification']['C04_g6_5_directEvidence']}
+- **通过试次（C05）**：`{g6inv['succeededAttempt']}` — {g6inv['review15EvidenceQualification']['C05_g6_6_defectAndScope']}
+- **已复算可复用 UTF-8 边界（同输入同合同免重复）**：{g6inv['review15EvidenceQualification']['verifiedUtf8BoundaryReuse']}
+- **源码根因与真实 8192B 控制位置**：
+  - `IngestMaskingPolicy.java` L11–29：{g6inv['rootCauseInSource']['IngestMaskingPolicy.java']}
+  - `OtlpParserService.java`：{g6inv['rootCauseInSource']['OtlpParserService.java']}
 - **边界结论**：{g6inv['boundaryConclusion']}
 
 ---
 
 ## 3. A3 / A4 / A5 / A6 离线检查器升级、56 视图回放与 WAL/Redis 独立复算
 
-> 原始报告：[m14_r3_pkg_a_gate_report.json](file:///D:/m14obs/m14-r3-05-20261224-a1/A/m14_r3_pkg_a_gate_report.json)（`.exit=0`，运行日志 [m14_r3_pkg_a_gate.log](file:///D:/m14obs/m14-r3-05-20261224-a1/A/m14_r3_pkg_a_gate.log)）。
+> 原始报告：[m14_r3_pkg_a_gate_report.json](file:///D:/m14obs/m14-r3-05-20261224-a1/A-d15/m14_r3_pkg_a_gate_report.json)（`.exit=0`，运行日志 [m14_r3_pkg_a_gate.log](file:///D:/m14obs/m14-r3-05-20261224-a1/A-d15/m14_r3_pkg_a_gate.log)；初版 `A/` 91/91 原件完好保留）。
 
 - **总计门禁**：**`{gs['total']}/{gs['total']} PASS`**（保留原 R2-A 43 例 + 新增 **{gs['addedInR3PkgA']}** 例；正例 **{gs['positive']}** + 反例 **{gs['negative']}**）。
 - **A1 晋升拒绝门禁（9 例）**：`chk.evaluate_case_promotion` 拦截错候选 `r1`、缺号/重号、缺证据键、陈旧输出、非零退出宣称整批通过、主证冲突、子断言未齐及联合案依赖未闭（8 负 + 1 正）。
@@ -276,8 +279,26 @@ def main() -> int:
 - **交付前自检结果**：
 {precheck_md}
 - **交回 04 复核与下一包建议放行范围**：
-  - **建议 04 可接收范围**：工作包 A 全部 7 项（A1 主表与勘误、A2 20 批/19 汇总/54 进程/23 库与 G6-5 哨兵归因、A3 页面检查器 3 处纠偏与 56 视图离线回放、A4 真实 WAL 解码与 G2 反例拦截、A5 目录正名 `f8293d6c` 独立复算、A6 C 组/回退检查器与 6 驱动 AST 接入、A7 9 类 52 跳过/4 todo/构建偏差/敏感扫描定位）。
-  - **建议下一包放行范围**：在 04 复核确认 A 门禁可靠后，建议放行 **工作包 B（17 主行：先 G2 后 G1，基于冻结候选 `m14-20261224-r2`，不重跑 8 项免重复集，不等待 D 源端）**；工作包 C（20 主行 + 6 包回退）待 B 复核意见明确后再行放行；工作包 D（5 行）由 02 独立推进并交 04 确认。
+  - **建议 04 复核接收工作包 A 全部 7 项（A1–A7）及下述 §9（15 号工作包 D 复用与纠偏并入）**，并明确放行 **工作包 B（17 主行：先 G2 后 G1，复用冻结候选 `m14-20261224-r2`，不重跑 8 项免重复集，不等待 D 源端）**；工作包 C（20 主行 + 6 包回退）待 B 复核意见明确后再行放行；工作包 D（5 行）02 已结束本次只读交付，五案仍未解除。
+
+---
+
+## 9. 追加并入：04《15 号工作包 D 独立复核与复用裁定》§3 闭环
+
+> 复用索引机读文件：[m14_r3_d_reuse_index.json](file:///D:/GitHub/ai-observability/docs/tests/observability/evidence/m14-r3-20261224/m14_r3_d_reuse_index.json)。04 复核依据：[15-M1.4-R3工作包D独立复核与复用裁定.md](file:///D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/15-M1.4-R3工作包D独立复核与复用裁定.md)（SHA-256 `{d_reuse['provenance']['review15MdSha256']}`）及[15附件](file:///D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/15附件-M1.4-R3工作包D复核与复用索引.json)（`{d_reuse['provenance']['review15JsonSha256']}`）。D 批号 `m14-r3-02-20261224-161224-7e14d9`（`D-manifest.json` `{d_reuse['provenance']['dManifestSha256']}`、`D-input-index.json` `{d_reuse['provenance']['dInputIndexSha256']}`、`D-source-ledger.json` `{d_reuse['provenance']['dSourceLedgerSha256']}`）已锁定只读并加入 `FORBIDDEN_MUTATION_ROOTS`；5 项原案维持未解除（`APP-TC-002`、`INT-TC-004/007/014` 为 `BLOCKED`，`APP-TC-050` 为 `WAITING_SOURCE`）。
+
+1. **G6-5 失败证据（C04）与 G6-6 `accepted` 默认 0 漏洞纠偏（C05）**：
+   - `g6_driver_5.log` 仅直接证实 L376 合取断言失败；G65S（`4794761e…`）仅作对比参照不代第 5 次实际运行脚本 `b63513f3…`，第 6 次不倒填第 5 次。
+   - 新增 `chk.check_sentinel_rejection_envelope` 并接入 `run_m14_g6_security_rollback.py`（AST 已验），拦截 `G66S L378` 缺 `accepted` 字段默认 `0` 及缺失显式 DB 持久化差集；拦截 `G66S L357/364` `valueSource="input_echo"` / 硬编码 `persistedCount`。
+   - 确认复用 04 复算的 6 组 UTF-8 码点观察（`operation_name` `127/128/129B -> 127/128/126B`，`display.name` `255/256/257B -> 255/256/256B`，同输入同合同免重复，不外推首盘及全介质）。
+2. **H02 / `TS`（`run_m13_b2_online.py` L83–115, L132–134）发前见证分离**：
+   - 新增 `chk.check_presend_witness`，严格区分正向发前防护（`positive_presend_guard`）与刻意接收端负控故障注入（`receiver_negative_control`）；拦截丢弃见证（`TS L132-134`）、检查不通过仍发送、仅凭报文摘要提升应用侧状态（结论限测试驱动，不报生产泄露）。
+3. **DF 历史方向账（`L11–L18`、`L40–L45`、`DF-01..DF-08`、`MX-01..MX-06`、`B01`/`B02`）独立复算与夹具防误用**：
+   - 离线直接解析 [逐次对账.md](file:///D:/CodexScratch/agent-insight-poc/df/docs/tests/observability/agent-insight-poc-1222/phase3/逐次对账.md)（`7c6cfa1f…`），100% 对齐 `15附件.historical`（16 个互异响应摘要前缀、主答 `3188/658`、标题 `2672/2975`、合计 `5860/3633` 总 `9493`、八轮均值 `1186.625`、每轮 `[1292, 975, 1315, 1216, 1164, 1284, 1049, 1198]`；`mixed` 六轮 `[1,1,1,1,0,1]`）。
+   - 新增 `chk.check_df_cohort_integrity` 拦截四类夹具误用：`G1S L327` `df-win6` 冒充 `mixed`、`G1S L328` `zero14` 跨群合除 14、`G1S L346-355` 代替原 3+6+失败1+无模型1、`G2S L683-704` 窗内 `+10s` 代替 UTC 午夜三键及补前未封。
+4. **真实 8192 字节事件控制位置（`OtlpParserService.java L1526–1555`）与首盘候选边界**：
+   - `chk.check_event_8192_budget(..., require_sanitized_control_contract=True)` 已锁定真实控制点 `OtlpParserService.java L1526–1555`（清理后单个 SpanEvent 对象 `objectMapper.writeValueAsBytes(one).length <= 8192` → `otel.events`，超限记录 `EVENT_BYTE_LIMIT`），拒绝以会话摘要 `512`/`8192` 字符、整批请求/响应上限或原始报文替代。
+   - 首盘与介质边界已登记为：`SessionBridge L136–159` / `PayloadConfiguration` / `EncryptedPayloadStore` / `TransactionalSessionEventPublisher` 为首盘候选（实际最早耐久提交未证），23 行介质矩阵接收为覆盖清单（未认定任何路径不适用），待 02 与 C 侧按同消息摘要闭合。
 """
 
     REPORT_OUT.write_text(md, encoding="utf-8", newline="\n")

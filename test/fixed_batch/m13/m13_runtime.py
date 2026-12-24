@@ -48,6 +48,7 @@ FORBIDDEN_MUTATION_ROOTS = (
     Path("D:/m14obs/m14-20261224-r1"),
     Path("D:/m14obs/m14-r2-20261224-r1"),
     Path("D:/m14obs/m14-r2a-20261224"),
+    Path("D:/m14obs/m14-r3-02-20261224-161224-7e14d9"),
 )
 
 
