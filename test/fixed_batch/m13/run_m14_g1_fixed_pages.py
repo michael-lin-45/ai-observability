@@ -496,31 +496,47 @@ def main() -> int:
                 # STRICT cross-language witness: real Java Redis key MUST equal Python compute_real_metric_cache_key!
                 chk.check_redis_cache_key_binding(java_keys[0], expected_run001_key)
 
-                # Now compute the EXACT real SHA-256 Redis keys for REL-016 & RUN-014 and poison them with 777 & 0!
+                # Now load authoritative canonical names directly from metric-catalog-v1.yaml (A5 fix: NO hardcoded wrong RUN-014 name or self-comparison!)
+                catalog_yaml = Path("D:/GitHub/ai-observability/observability/backend/src/main/resources/observability/metric-catalog-v1.yaml")
+                catalog_names = chk.load_catalog_canonical_names(catalog_yaml)
+                rel016_canonical = catalog_names["REL-016"]
+                run014_canonical = catalog_names["RUN-014"]
                 real_rel016_key = chk.compute_real_metric_cache_key(
-                    "2026-12-12.1", "REL-016", "ai.agent.http.request.count",
+                    "2026-12-12.1", "REL-016", rel016_canonical,
                     w5_from_ms, w5_to_ms, "5m", "c-tc005", ["c-tc005"], namespace=redis_ns,
                 )
                 real_run014_key = chk.compute_real_metric_cache_key(
-                    "2026-12-12.1", "RUN-014", "ai.agent.token.total.count",
+                    "2026-12-12.1", "RUN-014", run014_canonical,
                     w5_from_ms, w5_to_ms, "5m", "c-tc005", ["c-tc005"], namespace=redis_ns,
                 )
-                chk.check_redis_cache_key_binding(real_rel016_key, real_rel016_key)
-                chk.check_redis_cache_key_binding(real_run014_key, real_run014_key)
                 dirty_777 = json.dumps({"metricId": "REL-016", "status": "FRESH", "source": "dirty-redis", "rangeSummary": {"value": 777.0}})
                 dirty_0 = json.dumps({"metricId": "RUN-014", "status": "FRESH", "source": "dirty-redis", "rangeSummary": {"value": 0.0}})
                 g1base.redis_cmd(redis_port, "SET", real_rel016_key, dirty_777)
                 g1base.redis_cmd(redis_port, "SET", real_run014_key, dirty_0)
+                rb_rel_before = g1base.redis_cmd(redis_port, "GET", real_rel016_key)
+                rb_run_before = g1base.redis_cmd(redis_port, "GET", real_run014_key)
 
                 b5_healthy = p5("metrics/query/batch", {**w5, "metricIds": IDS + ["QLT-003"]})
-                assert (b5_healthy["REL-016"].get("rangeSummary") or {}).get("value") == 20.0
-                assert (b5_healthy["RUN-014"].get("rangeSummary") or {}).get("value") == 2050.0
+                rel016_formal = (b5_healthy["REL-016"].get("rangeSummary") or {}).get("value")
+                run014_formal = (b5_healthy["RUN-014"].get("rangeSummary") or {}).get("value")
+                rb_rel_after = g1base.redis_cmd(redis_port, "GET", real_rel016_key)
+                rb_run_after = g1base.redis_cmd(redis_port, "GET", real_run014_key)
+                chk.check_redis_pollution_plan(
+                    catalog_yaml, "2026-12-12.1", "REL-016", rel016_canonical, real_rel016_key,
+                    w5_from_ms, w5_to_ms, "5m", "c-tc005", ["c-tc005"], redis_ns,
+                    rb_rel_before, rb_rel_after, 777.0, rel016_formal, 20.0,
+                )
+                chk.check_redis_pollution_plan(
+                    catalog_yaml, "2026-12-12.1", "RUN-014", run014_canonical, real_run014_key,
+                    w5_from_ms, w5_to_ms, "5m", "c-tc005", ["c-tc005"], redis_ns,
+                    rb_run_before, rb_run_after, 0.0, run014_formal, 2050.0,
+                )
                 assert b5_healthy["QLT-003"].get("status") == "WAITING_EXTERNAL"
                 # Uncovered window -> WAITING_SOURCE
                 w_unc = {"from": "2026-12-23T01:00:00Z", "to": "2026-12-23T01:05:00Z", "step": "5m", "systemKey": "c-tc005"}
                 b5_unc = p5("metrics/query/batch", {**w_unc, "metricIds": ["REL-016"]})["REL-016"]
                 assert b5_unc.get("status") == "WAITING_SOURCE" and b5_unc.get("rangeSummary") is None
-                dirty_still = "777.0" in g1base.redis_cmd(redis_port, "GET", real_rel016_key)
+                dirty_still = "777.0" in rb_rel_after and "0.0" in rb_run_after
                 assert dirty_still
 
                 # 2. Verify APP-TC-005/PLT-TC-010 (9-turn 90/9=10, peak 0.1, left-bound 120 excluded) & PLT-TC-009 (reverse 10/1 & 90/3 = 25)

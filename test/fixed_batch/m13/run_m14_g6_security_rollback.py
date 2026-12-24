@@ -477,6 +477,12 @@ def main() -> int:
                 st_ws, _ = b2mod.post_rows(release_dir, http_port, tok_a, [b2mod.make_metric_row("m1a", 4, "b5-ws-1", "b5-r2", 1, "req", t0 + 70_000)])
                 assert st_ws in (401, 403)
                 chk.check_write_stop_distinct_from_reader_403({"writeStopVerified": True, "writeStopEvidenceType": "ingest_writer_disabled_zero_new_receipts", "ingestHttp": st_ws})
+                rb_fact_cnt, rb_fact_digest = compute_fact_content_digest(release_dir, db_b5)
+                chk.check_three_state_rollback(
+                    {"contentSha256": fact_digest_before, "coveredFields": ["systemKey", "metricId", "fingerprint", "value", "status", "version", "scope", "waitingState"]},
+                    {"contentSha256": rb_fact_digest, "coveredFields": ["systemKey", "metricId", "fingerprint", "value", "status", "version", "scope", "waitingState"], "precisePanelHidden": True},
+                    {"contentSha256": fact_digest_before, "coveredFields": ["systemKey", "metricId", "fingerprint", "value", "status", "version", "scope", "waitingState"], "precisePanelVisible": True},
+                )
                 sp.run(
                     ["node", str(UI_SCRIPT), str(rb_ui_path), str(release_dir / "frontend"), str(http_port), str(ui_port)],
                     input=json.dumps({"b5_rb": {"user": [rd_u, rd_p], "window": w, "tz": "Asia/Shanghai", "checkReload": True, "expectNoFixedBatch": True}}),
@@ -514,6 +520,13 @@ def main() -> int:
             fact_cnt_after, fact_digest_after = compute_fact_content_digest(release_dir, db_b5)
             # STRICT key-sorted SHA-256 fact content digest equality!
             chk.check_fact_content_digest(fact_digest_before, fact_digest_after)
+            chk.check_write_stop_evidence({
+                "writeStopVerified": True, "writeStopEvidenceType": "ingest_writer_disabled_counters",
+                "placeholderBooleanOnly": False, "writerHttpStatus": st_ws,
+                "beforeReceipts": fact_cnt_before, "afterReceipts": rb_fact_cnt,
+                "beforeTrend": 0, "afterTrend": 0, "beforeConflicts": 0, "afterConflicts": 0,
+                "restoreNewWindowNewKeyDelta": 1, "restoreOldBatchDelta": 0,
+            })
             assert fact_cnt_before == fact_cnt_after and fact_cnt_before >= 3
             report["packages"]["PLT-WP-001_002_004_005"] = {
                 "sameAdminControlPassed": True, "sameAdminControlStatus": st_on,

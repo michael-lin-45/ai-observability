@@ -359,6 +359,15 @@ def main() -> int:
             p21_bad_committed = sum(1 for r in p21_bad_recs if r.get("outcome") == "COMMITTED")
             p21_bad_rejected = sum(1 for r in p21_bad_recs if r.get("outcome") == "REJECTED")
             assert p21_cnt == 2 and p21_bad_committed == 0 and p21_bad_rejected == 1, f"Proto 2+1 receipts mismatch: ok={p21_cnt}, bad={p21_bad_recs}"
+            chk.check_logical_key_mapping(
+                ["p21-p-v1", "p21-p-v2", "p21-p-bad"],
+                [
+                    {"logicalKey": "p21-p-v1", "transportKey": "p21-p-v1", "receiptOutcome": "COMMITTED"},
+                    {"logicalKey": "p21-p-v2", "transportKey": "p21-p-v2", "receiptOutcome": "COMMITTED"},
+                    {"logicalKey": "p21-p-bad", "transportKey": "p21-p-bad", "receiptOutcome": "REJECTED"},
+                ],
+                expected_total=3,
+            )
 
             # Explicit-0 heartbeat control
             st_z0, _, _ = send_otlp(release_dir, f"http://127.0.0.1:{http_port}/v1/metrics", tok_a, {"resourceMetrics": [

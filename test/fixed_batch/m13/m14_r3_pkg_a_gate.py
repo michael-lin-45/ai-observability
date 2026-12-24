@@ -1,0 +1,736 @@
+"""M1.4-R3 Work Package A Offline Gate (A1 + A3 + A4 + A5 + A6 + 56-View Replay + WAL Replay + Driver AST Audit).
+
+STRICTLY OFFLINE:
+- Zero backend, browser, collector, prometheus, Redis, or DB connections.
+- D:/m14obs/m14-r2a-20261224/ is strictly READ-ONLY.
+- Writes ONLY under unique new run root D:/m14obs/m14-r3-05-20261224-a1/A/.
+- Retains all 43 prior R2-A gate cases and expands across A1/A3/A4/A5/A6.
+"""
+import ast
+import copy
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import m13_checkers as chk
+import m13_runtime as rt
+import m14_r3_cases_50 as c50r3
+
+REPO = Path("D:/GitHub/ai-observability")
+R2A_ROOT = Path("D:/m14obs/m14-r2a-20261224")
+R3_ROOT = Path("D:/m14obs/m14-r3-05-20261224-a1")
+OUT_DIR = R3_ROOT / "A"
+CATALOG_YAML = REPO / "observability/backend/src/main/resources/observability/metric-catalog-v1.yaml"
+REV14_JSON = Path("D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/14附件-M1.4-R2修订版A独立复核数据.json")
+R1_TOK_DOM = Path("D:/m14obs/m14-20261224-r1/runs/g2-006-clock-token-4/tok_gen1_sealed.dom.json")
+R2A_WAL_DIR = R2A_ROOT / "runs/g2-006-clock-token-5/tsdb/wal"
+
+
+def expect_reject(name: str, expected_exc: type[Exception], must_contain: str, fn) -> dict:
+    try:
+        fn()
+    except expected_exc as e:
+        msg = str(e)
+        if must_contain not in msg:
+            raise AssertionError(
+                f"Negative test {name} raised {type(e).__name__} but message {msg!r} lacked {must_contain!r}"
+            )
+        return {
+            "case": name, "kind": "negative", "expectedError": expected_exc.__name__,
+            "expectedContains": must_contain, "actualError": type(e).__name__, "actualMessage": msg, "passed": True,
+        }
+    except Exception as e:
+        raise AssertionError(
+            f"Negative test {name} raised WRONG exception {type(e).__name__}: {e} (expected {expected_exc.__name__})"
+        )
+    raise AssertionError(f"Negative self-test FAILED to reject: {name}")
+
+
+def expect_pass(name: str, fn) -> dict:
+    res = fn()
+    out = {"case": name, "kind": "positive", "passed": True}
+    if isinstance(res, dict):
+        out["detail"] = res
+    return out
+
+
+def make_full_bound_ui_view():
+    items = [
+        {"id": "RUN-011", "source": "fixed-batch/online-r38-g50", "status": "FRESH", "value": 10.0},
+        {"id": "RUN-012", "source": "fixed-batch/online-r38-g50", "status": "FRESH", "value": 3.0},
+        {"id": "RUN-014", "source": "fixed-batch/online-r38-g50", "status": "FRESH", "value": 13.0},
+        {"id": "RUN-024", "source": "fixed-batch/online-r38-g50", "status": "FRESH", "value": 13.0},
+        {"id": "REL-016", "source": "fixed-batch/online-r38-g50", "status": "FRESH", "value": 1.0},
+        {"id": "REL-001", "source": "fixed-batch/online-r38-g50", "status": "FRESH", "value": 1.0 / 60.0},
+    ]
+    pre = {
+        "code": 200, "ts": 1798083100000, "requestTs": 1798083099900,
+        "navId": 1, "requestId": "req-1-1",
+        "systemKey": "m1-a", "appliedSystems": ["m1-a"],
+        "pageUrl": "http://127.0.0.1:20813/catalog?metricId=RUN-014&lang=zh-CN",
+        "window": {"from": "2026-12-25T01:00:00Z", "to": "2026-12-25T01:05:00Z", "step": "5m"},
+        "items": copy.deepcopy(items),
+    }
+    post = copy.deepcopy(pre)
+    post["ts"] = 1798083101500
+    post["requestTs"] = 1798083101400
+    post["navId"] = 2
+    post["requestId"] = "req-2-2"
+    doc = {
+        "errors": 0,
+        "results": [{
+            "key": "tok_g1", "tz": "Asia/Shanghai", "route": "/catalog?metricId=RUN-014", "locale": "zh-CN",
+            "values": ["10", "3", "13", "13", "1", "0.016667"],
+            "valuesAfterReload": ["10", "3", "13", "13", "1", "0.016667"],
+            "dom": "10 3 13 13 1 0.016667",
+            "refreshedMatch": True,
+            "network": [pre],
+            "networkAfterReload": [post],
+        }],
+    }
+    exp = [{
+        "key": "tok_g1", "tz": "Asia/Shanghai", "route": "/catalog?metricId=RUN-014", "locale": "zh-CN",
+        "expected": {"RUN-011": 10.0, "RUN-012": 3.0, "RUN-014": 13.0, "RUN-024": 13.0, "REL-016": 1.0, "REL-001": 1.0 / 60.0},
+        "expectedSource": "fixed-batch/online-r38-g50",
+        "expectedSystemKey": "m1-a",
+        "expectedAppliedSystems": ["m1-a"],
+        "expectedWindow": {"from": "2026-12-25T01:00:00Z", "to": "2026-12-25T01:05:00Z", "step": "5m"},
+        "expectedRoute": "/catalog?metricId=RUN-014",
+        "requireReload": True, "requirePostReloadNetwork": True, "requireNavBinding": True,
+    }]
+    return doc, exp
+
+
+def replay_56_views_offline(rev14: dict) -> dict:
+    """A3: Offline replay of ALL 56 metric DOM views from 14-attachment.views (13 DOM files)
+    using the upgraded check_ui_dom — zero browser launched, zero modification to R2-A files."""
+    views = rev14["views"]
+    assert len(views) == 56, f"Expected 56 views in 14-attachment, got {len(views)}"
+    by_file: dict[str, list[dict]] = {}
+    for v in views:
+        by_file.setdefault(v["file"], []).append(v)
+    assert len(by_file) == 13, f"Expected 13 DOM files for 56 views, got {len(by_file)}"
+
+    replayed = 0
+    missing_fields_report = {"requestedMetricIdsAbsentInR2a": 0, "systemKeyNullWithAppliedSystems": 0}
+    per_file_summary = []
+
+    for rel_file, vlist in sorted(by_file.items()):
+        dom_path = R2A_ROOT / rel_file
+        doc = json.loads(dom_path.read_text(encoding="utf-8"))
+        exps = []
+        for idx, rec in enumerate(doc["results"]):
+            v = vlist[idx]
+            # Validate identity matches 14-attachment view entry
+            assert rec["key"] == v["case"] and rec["locale"] == v["lang"] and rec["tz"] == v["tz"]
+            exp_vals = {mid: v["values"][i] for i, mid in enumerate(chk.METRIC_ORDER)}
+            exp_states = {mid: v["states"][i] for i, mid in enumerate(chk.METRIC_ORDER)}
+            src_list = v["sources"]
+            exp_src = src_list[0] if len(src_list) == 1 else src_list
+            is_hidden = rec.get("fixedBatchPanelCount") == 0
+            # Track absent optional fields in historical R2-A captures honestly
+            for n in (rec.get("network") or []) + (rec.get("networkAfterReload") or []):
+                if "requestedMetricIds" not in n:
+                    missing_fields_report["requestedMetricIdsAbsentInR2a"] += 1
+                    break
+            if v["system"] is None and v["applied"]:
+                missing_fields_report["systemKeyNullWithAppliedSystems"] += 1
+            exps.append({
+                "key": rec["key"], "tz": rec["tz"], "route": rec["route"], "locale": rec["locale"],
+                "expected": exp_vals,
+                "expectedStatus": exp_states,
+                "expectedSource": exp_src,
+                "requireConsistentBatchSource": (len(src_list) == 1),
+                "expectedSystemKey": v["system"],
+                "expectedAppliedSystems": v["applied"],
+                "expectedWindow": v["window"],
+                "expectedRoute": rec["route"],
+                "expectHiddenPanel": is_hidden,
+                "requireReload": True,
+                "requirePostReloadNetwork": True,
+                "requireNavBinding": True,
+                "requireRequestTs": True,
+                "requireReloadValues": not is_hidden,
+            })
+        chk.check_ui_dom(doc, exps)
+        replayed += len(exps)
+        per_file_summary.append({
+            "file": rel_file,
+            "sha256": rt.sha256_file(dom_path),
+            "views": len(exps),
+            "servedCount": doc.get("servedCount"),
+            "errors": doc.get("errors"),
+            "replayPassed": True,
+        })
+
+    # Also replay G5 bilingual trace-list DOM (14 rows across zh-CN / en-US)
+    g5_dom_path = R2A_ROOT / "runs/g5-status-ui/g5-tracelist.dom.json"
+    g5_doc = json.loads(g5_dom_path.read_text(encoding="utf-8"))
+    assert g5_doc.get("errors") == 0
+    for loc in ("zh-CN", "en-US"):
+        assert len(g5_doc["locales"][loc]["rows"]) == 7
+
+    assert replayed == 56
+    return {
+        "replayedMetricViews": replayed,
+        "domFilesCount": len(per_file_summary),
+        "g5BilingualRows": 14,
+        "missingHistoricalFields": missing_fields_report,
+        "files": per_file_summary,
+    }
+
+
+def audit_driver_ast_wiring() -> dict:
+    """A6: Pure static AST verification proving all 6 real drivers parse cleanly and invoke upgraded chk.* checkers."""
+    driver_requirements = {
+        "run_m14_g1_fixed_pages.py": ["load_catalog_canonical_names", "compute_real_metric_cache_key", "check_redis_cache_key_binding", "check_redis_pollution_plan", "check_ui_dom", "check_df_turns"],
+        "run_m14_g2_006_and_clock.py": ["check_prometheus_business", "check_prometheus_recovery", "parse_prometheus_wal_dir", "check_prometheus_wal_recovery", "check_control_metric_healthy", "check_ui_dom", "check_token_generation"],
+        "run_m14_g3_admission.py": ["check_logical_key_mapping", "check_cold_read_revocation"],
+        "run_m14_g4_tx_recovery.py": ["check_concurrent_duplicate_outcomes", "check_conflict_single_variable", "check_session_conflict_outcomes", "check_precommit_zero_receipts", "check_response_boundaries"],
+        "run_m14_g5_status_ui.py": ["check_b4_attribution", "check_stream_truncation_causality", "check_cold_read_revocation"],
+        "run_m14_g6_security_rollback.py": ["check_rejection_endpoint_acl", "check_target_field_budget", "check_write_stop_distinct_from_reader_403", "check_three_state_rollback", "check_write_stop_evidence", "check_fact_content_digest", "check_w8_nonempty_rollback"],
+    }
+    base = REPO / "test/fixed_batch/m13"
+    results = {}
+    for fname, req_calls in driver_requirements.items():
+        fpath = base / fname
+        tree = ast.parse(fpath.read_text(encoding="utf-8"), filename=str(fpath))
+        called = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                if isinstance(node.func.value, ast.Name) and node.func.value.id == "chk":
+                    called.add(node.func.attr)
+        missing = sorted(set(req_calls) - called)
+        if missing:
+            raise AssertionError(f"Driver {fname} missing required chk.* call sites: {missing} (found {sorted(called)})")
+        results[fname] = {
+            "sha256": rt.sha256_file(fpath),
+            "syntaxOk": True,
+            "requiredCalls": req_calls,
+            "verifiedCalls": sorted(called),
+        }
+    return results
+
+
+def main() -> int:
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    rev14 = json.loads(REV14_JSON.read_text(encoding="utf-8"))
+    ledger = c50r3.build_r3_ledger()
+    tests = []
+
+    # ========================================================================
+    # SECTION 1: ALL 43 ORIGINAL R2-A GATE CASES (100% RETAINED)
+    # ========================================================================
+    d_ok, e_ok = make_full_bound_ui_view()
+    tests.append(expect_pass("pos_ui_bound_same_values_newer_ts_and_nav", lambda: chk.check_ui_dom(d_ok, e_ok)))
+
+    r1_tok = json.loads(R1_TOK_DOM.read_text(encoding="utf-8"))
+    r1_one = copy.deepcopy(r1_tok["results"][0])
+    tests.append(expect_reject(
+        "neg_ui_missing_request_system_and_window_fields",
+        chk.MissingRequestContextError, "Missing systemKey/appliedSystems",
+        lambda: chk.check_ui_dom({"errors": 0, "results": [r1_one]}, [{
+            "key": r1_one["key"], "tz": r1_one["tz"], "route": r1_one["route"], "locale": r1_one["locale"],
+            "expected": {"RUN-011": 10.0, "RUN-012": 3.0, "RUN-014": 13.0, "RUN-024": 13.0, "REL-016": 1.0, "REL-001": 1.0 / 60.0},
+            "expectedSource": "fixed-batch/online-r38-g50",
+            "expectedSystemKey": "other-sys",
+            "expectedWindow": {"from": "1990-01-01T00:00:00Z", "to": "1990-01-01T00:05:00Z", "step": "5m"},
+            "requireReload": True, "requirePostReloadNetwork": True,
+        }]),
+    ))
+
+    d_b1, e_b1 = make_full_bound_ui_view()
+    d_b1["results"][0]["networkAfterReload"][0]["appliedSystems"] = ["m1-b"]
+    tests.append(expect_reject("neg_blindspot1_applied_systems_mismatch_on_reload", chk.RequestContextMismatchError, "appliedSystems mismatch", lambda: chk.check_ui_dom(d_b1, e_b1)))
+
+    d_b2, e_b2 = make_full_bound_ui_view()
+    d_b2["results"][0]["network"][0]["pageUrl"] = "http://127.0.0.1:20813/catalog?metricId=RUN-0140&lang=zh-CN"
+    tests.append(expect_reject("neg_blindspot2_route_query_substring_run0140", chk.RequestContextMismatchError, "query param 'metricId' mismatch", lambda: chk.check_ui_dom(d_b2, e_b2)))
+
+    d_b2n, e_b2n = make_full_bound_ui_view()
+    d_b2n["results"][0]["networkAfterReload"][0]["navId"] = 1
+    tests.append(expect_reject("neg_blindspot2b_stale_nav_id_in_reload_bucket", chk.ReloadStaleError, "navId did not advance", lambda: chk.check_ui_dom(d_b2n, e_b2n)))
+
+    d_b3, e_b3 = make_full_bound_ui_view()
+    for net in (d_b3["results"][0]["network"][0], d_b3["results"][0]["networkAfterReload"][0]):
+        for it in net["items"]:
+            it["source"] = "fixed-batch/online-r999-g999"
+    e_b3[0].pop("expectedSource")
+    e_b3[0]["expectedSourcePrefix"] = "fixed-batch/online-"
+    tests.append(expect_reject("neg_blindspot3_both_pre_and_post_r999_g999_prefix_only_rejected", chk.SourceMismatchError, "Missing pre-locked exact expectedSource", lambda: chk.check_ui_dom(d_b3, e_b3)))
+
+    d_b3e, e_b3e = make_full_bound_ui_view()
+    for net in (d_b3e["results"][0]["network"][0], d_b3e["results"][0]["networkAfterReload"][0]):
+        for it in net["items"]:
+            it["source"] = "fixed-batch/online-r999-g999"
+    tests.append(expect_reject("neg_blindspot3b_both_pre_and_post_r999_g999_exact_source", chk.SourceMismatchError, "Exact source mismatch", lambda: chk.check_ui_dom(d_b3e, e_b3e)))
+
+    d_sys, e_sys = make_full_bound_ui_view()
+    e_sys[0]["expectedSystemKey"] = "wrong-sys"
+    tests.append(expect_reject("neg_ui_wrong_system_key", chk.RequestContextMismatchError, "systemKey mismatch", lambda: chk.check_ui_dom(d_sys, e_sys)))
+
+    d_win, e_win = make_full_bound_ui_view()
+    e_win[0]["expectedWindow"]["from"] = "1990-01-01T00:00:00Z"
+    tests.append(expect_reject("neg_ui_wrong_1990_window", chk.RequestContextMismatchError, "window.from mismatch", lambda: chk.check_ui_dom(d_win, e_win)))
+
+    d_mix, e_mix = make_full_bound_ui_view()
+    d_mix["results"][0]["network"][0]["items"][1]["source"] = "fixed-batch/online-r39-g51"
+    e_mix[0]["requireExactSource"] = False
+    e_mix[0].pop("expectedSource")
+    e_mix[0]["expectedSourcePrefix"] = "fixed-batch/online-"
+    tests.append(expect_reject("neg_ui_mixed_versions_in_batch", chk.SourceMismatchError, "Mixed source versions", lambda: chk.check_ui_dom(d_mix, e_mix)))
+
+    d_cp, e_cp = make_full_bound_ui_view()
+    d_cp["results"][0]["networkAfterReload"] = json.loads(json.dumps(d_cp["results"][0]["network"]))
+    tests.append(expect_reject("neg_ui_json_roundtrip_stale_reload", chk.ReloadStaleError, "timestamp did not advance", lambda: chk.check_ui_dom(d_cp, e_cp)))
+
+    d_nav, e_nav = make_full_bound_ui_view()
+    d_nav["results"][0]["network"][0]["pageUrl"] = "http://127.0.0.1:20813/insight?tab=token"
+    tests.append(expect_reject("neg_ui_wrong_navigation_url", chk.RequestContextMismatchError, "pageUrl path mismatch", lambda: chk.check_ui_dom(d_nav, e_nav)))
+
+    valid_rb = {
+        "batchSha256": "a" * 64, "forwardedKeys": 25,
+        "sender": [
+            ["recover", 0, 429, "backoff"], ["recover", 75000, 503, "backoff"], ["recover", 76000, 200, "unkeyed"],
+            ["permanent", 0, 400, "permanent"], ["conflict", 0, 409, "conflict"], ["business_error", 0, 200, "business_error"],
+            ["partial", 0, 200, "partial"], ["warning", 0, 200, "warning"], ["warning_proto", 0, 200, "warning"],
+            ["partial_proto", 0, 200, "partial"], ["unkeyed", 0, 200, "unkeyed"],
+            *[["exhausted", i * 1000, 503, "backoff"] for i in range(7)],
+        ],
+        "receiver": [
+            ["recover", 0], ["recover", 75000], ["recover", 76000],
+            ["permanent", 0], ["conflict", 0], ["business_error", 0],
+            ["partial", 0], ["warning", 0], ["warning_proto", 0], ["partial_proto", 0], ["unkeyed", 0],
+            *[["exhausted", i * 1000] for i in range(7)],
+        ],
+    }
+    tests.append(expect_pass("pos_response_boundaries_valid", lambda: chk.check_response_boundaries(valid_rb, expected_batch_sha="a" * 64, expected_forward_keys=25)))
+    tests.append(expect_reject("neg_rb_placeholder_exit0_uncalled", chk.ProtocolFixtureError, "Placeholder exit=0", lambda: chk.check_response_boundaries({"exit": 0})))
+    tests.append(expect_reject("neg_rb_empty_dict", chk.ProtocolFixtureError, "Empty or non-dict", lambda: chk.check_response_boundaries({})))
+    bad_perm = copy.deepcopy(valid_rb)
+    bad_perm["sender"][3] = ["permanent", 0, 200, "backoff"]
+    tests.append(expect_reject("neg_blindspot4_permanent_200_backoff", chk.ProtocolFixtureError, "Case 'permanent' contract violation", lambda: chk.check_response_boundaries(bad_perm)))
+    bad_delta = copy.deepcopy(valid_rb)
+    bad_delta["sender"][0][1] = 74000
+    bad_delta["receiver"][0][1] = 74000
+    bad_delta["sender"][1][1] = 75000
+    bad_delta["receiver"][1][1] = 75000
+    tests.append(expect_reject("neg_blindspot5_429_adjacent_delta_1s", chk.ProtocolFixtureError, "adjacent backoff violated", lambda: chk.check_response_boundaries(bad_delta)))
+    tests.append(expect_reject("neg_rb_stale_batch_sha", chk.ProtocolFixtureError, "Stale or wrong batchSha256", lambda: chk.check_response_boundaries(valid_rb, expected_batch_sha="b" * 64)))
+
+    healthy_ctrl = {"metricId": "BUS-015", "status": "FRESH", "source": "session-csat", "systemKey": "m1-a", "appliedSystems": ["m1-a"], "rangeSummary": {"value": 1.0}}
+    failed_bus001 = {"metricId": "BUS-001", "status": "UNAVAILABLE", "source": "batch-query", "systemKey": "m1-a", "appliedSystems": ["m1-a"], "rangeSummary": None}
+    drifted_src = {**healthy_ctrl, "source": "other-source"}
+    tests.append(expect_pass("pos_independent_control_metric_bus015_session_csat", lambda: chk.check_control_metric_healthy(healthy_ctrl, healthy_ctrl, healthy_ctrl, 1.0, expected_metric_id="BUS-015", expected_source="session-csat", expected_system_key="m1-a")))
+    tests.append(expect_reject("neg_control_metric_bus001_unavailable", chk.ControlMetricError, "degraded in phase during", lambda: chk.check_control_metric_healthy(healthy_ctrl, failed_bus001, healthy_ctrl, 1.0, expected_source="session-csat")))
+    tests.append(expect_reject("neg_blindspot6_control_source_drift", chk.ControlMetricError, "source mismatch in phase during", lambda: chk.check_control_metric_healthy(healthy_ctrl, drifted_src, healthy_ctrl, 1.0, expected_metric_id="BUS-015", expected_source="session-csat", expected_system_key="m1-a")))
+
+    real_key = chk.compute_real_metric_cache_key("2026-12-12.1", "REL-016", "ai.agent.http.request.count", 1798070400000, 1798070700000, "5m", "c-tc005", ["c-tc005"])
+    tests.append(expect_pass("pos_real_redis_fingerprint_key", lambda: chk.check_redis_cache_key_binding(real_key, real_key)))
+    tests.append(expect_reject("neg_fake_hand_assembled_redis_key", chk.CacheKeyMismatchError, "Redis cache key mismatch", lambda: chk.check_redis_cache_key_binding("metrics:query:c-tc005:REL-016:5m", real_key)))
+
+    p_before = {"apiStatus": "success", "upValue": 1.0, "committedSampleCount": 3, "businessMetricName": "workbuddy:metric:window_value", "businessSeriesCount": 1, "businessSampleValue": 9.0, "sampleTimestamp": 1000.0, "rawSampleTimestamp": 995.0, "businessLabels": {"metric_id": "RUN-011", "system_key": "m1-a"}}
+    p_after_ok = {**p_before, "sampleTimestamp": 1060.0, "rawSampleTimestamp": 1055.0}
+    p_after_stale_raw = {**p_before, "sampleTimestamp": 1060.0, "rawSampleTimestamp": 995.0}
+    p_before_no_raw = {k: v for k, v in p_before.items() if k != "rawSampleTimestamp"}
+    p_after_no_raw = {k: v for k, v in p_after_ok.items() if k != "rawSampleTimestamp"}
+    tests.append(expect_pass("pos_prom_dual_raw_and_rule_recovery", lambda: chk.check_prometheus_recovery(p_before, p_after_ok, 9.0, restart_boundary_ts=1040.0, expected_labels={"metric_id": "RUN-011", "system_key": "m1-a"})))
+    tests.append(expect_reject("neg_prom_stale_raw_timestamp", chk.PromStaleSampleError, "rawSampleTimestamp", lambda: chk.check_prometheus_recovery(p_before, p_after_stale_raw, 9.0, restart_boundary_ts=1040.0)))
+    tests.append(expect_reject("neg_blindspot7_missing_raw_sample_timestamp_both", chk.PromStaleSampleError, "Missing required rawSampleTimestamp", lambda: chk.check_prometheus_recovery(p_before_no_raw, p_after_no_raw, 9.0, restart_boundary_ts=1040.0)))
+
+    tests.append(expect_pass("pos_rejection_endpoint_acl", lambda: chk.check_rejection_endpoint_acl({"endpoint": "/api/v1/admin/metric-rejections", "authorizedControlHttp": 200, "revokedDomainHttp": 403})))
+    tests.append(expect_reject("neg_rejection_wrong_route_404", chk.RejectionEndpointError, "Invalid rejection ledger endpoint", lambda: chk.check_rejection_endpoint_acl({"endpoint": "/api/v1/metrics/rejections", "authorizedControlHttp": 404, "revokedDomainHttp": 404})))
+
+    tests.append(expect_pass("pos_target_field_budget_128b_retain", lambda: chk.check_target_field_budget({"targetFieldName": "operation_name", "maxBytes": 128, "policy": "retain", "observedTargetValue": "a" * 128, "restrictedSentinelLeaked": False})))
+    tests.append(expect_pass("pos_target_field_budget_128b_truncate", lambda: chk.check_target_field_budget({"targetFieldName": "operation_name", "maxBytes": 128, "policy": "truncate", "inputBytes": 129, "observedTargetValue": "a" * 128, "restrictedSentinelLeaked": False})))
+    tests.append(expect_pass("pos_target_field_budget_reject", lambda: chk.check_target_field_budget({"targetFieldName": "metric.name", "maxBytes": 128, "policy": "reject", "observedTargetValue": None, "persistedCount": 0, "restrictedSentinelLeaked": False})))
+    tests.append(expect_reject("neg_side_field_only_budget", chk.TargetFieldBudgetError, "side-field check insufficient", lambda: chk.check_target_field_budget({"allowedRetained": True, "noCorruptUtf8": True})))
+    tests.append(expect_reject("neg_blindspot8a_129b_in_128b_field", chk.TargetFieldBudgetError, "exceeded UTF-8 byte budget: 129B > maxBytes=128B", lambda: chk.check_target_field_budget({"targetFieldName": "operation_name", "maxBytes": 128, "policy": "retain", "observedTargetValue": "a" * 129, "restrictedSentinelLeaked": False})))
+    tests.append(expect_reject("neg_blindspot8b_missing_sentinel_verdict", chk.TargetFieldBudgetError, "missing explicit boolean restrictedSentinelLeaked", lambda: chk.check_target_field_budget({"targetFieldName": "operation_name", "maxBytes": 128, "policy": "retain", "observedTargetValue": "a" * 128})))
+
+    tests.append(expect_pass("pos_w8_nonempty_4_states", lambda: chk.check_w8_nonempty_rollback({"obsTraceCount": 4, "stateMapping": {"UNSET": "UNSET", "WAITING_USER": "WAITING_USER", "ERROR": "ERROR", "OK": "OK"}})))
+    tests.append(expect_reject("neg_w8_empty_db_rollback", chk.RollbackEvidenceError, ">=4 non-empty traces", lambda: chk.check_w8_nonempty_rollback({"obsTraceCount": 0, "catalogCount": 93})))
+    tests.append(expect_reject("neg_blindspot9_w8_all_four_mapped_to_ok", chk.RollbackEvidenceError, "must map to ERROR/failed", lambda: chk.check_w8_nonempty_rollback({"obsTraceCount": 4, "stateMapping": {"UNSET": "OK", "WAITING_USER": "OK", "ERROR": "OK", "OK": "OK"}})))
+    tests.append(expect_reject("neg_blindspot9b_w8_unset_mapped_to_ok", chk.RollbackEvidenceError, "illegally collapsed to OK/normal", lambda: chk.check_w8_nonempty_rollback({"obsTraceCount": 4, "stateMapping": {"UNSET": "OK", "WAITING_USER": "WAITING_USER", "ERROR": "ERROR", "OK": "OK"}})))
+    tests.append(expect_pass("pos_fact_content_digest_equal", lambda: chk.check_fact_content_digest("c" * 64, "c" * 64)))
+    tests.append(expect_reject("neg_fact_count_only_instead_of_digest", chk.RollbackEvidenceError, "Invalid SHA-256 fact content digest", lambda: chk.check_fact_content_digest("3", "3")))
+
+    tests.append(expect_reject("neg_mutate_r1_historical_root", PermissionError, "Refusing to mutate protected historical path", lambda: rt.assert_mutable_path(Path("D:/m14obs/m14-20261224-r1/runs/g2-006-clock-token-4/db-g2"), allowed_root=R3_ROOT)))
+    tests.append(expect_reject("neg_mutate_r2_step1_historical_root", PermissionError, "Refusing to mutate protected historical path", lambda: rt.assert_mutable_path(Path("D:/m14obs/m14-r2-20261224-r1/offline"), allowed_root=R3_ROOT)))
+    tests.append(expect_pass("pos_mutable_r3_root", lambda: rt.assert_mutable_path(OUT_DIR / "test-output", allowed_root=R3_ROOT)))
+    assert len(tests) == 43
+
+    # ========================================================================
+    # SECTION 2: A1 DATA-DRIVEN PROMOTION REFUSAL SUITE (9 CASES)
+    # ========================================================================
+    all_50_ids = [r["id"] for r in ledger["rows"]]
+    base_spec = {"id": "PLT-TC-001", "requiredEvidenceKeys": ["first_scrape_20", "cold_read_20"], "requiredSubassertions": ["s1", "s2"]}
+    base_ev = {"releaseId": "m14-20261224-r2", "batchExit": 0, "evidenceKeys": ["first_scrape_20", "cold_read_20"], "passedSubassertions": ["s1", "s2"]}
+    tests.append(expect_pass("pos_a1_promotion_all_conditions_met", lambda: {"status": chk.evaluate_case_promotion(base_spec, base_ev, all_case_ids=all_50_ids)}))
+    tests.append(expect_reject("neg_a1_wrong_candidate_r1", chk.PromotionGateError, "Candidate releaseId mismatch", lambda: chk.evaluate_case_promotion(base_spec, {**base_ev, "releaseId": "m14-20261224-r1"}, all_case_ids=all_50_ids)))
+    tests.append(expect_reject("neg_a1_duplicate_or_missing_50_ids", chk.PromotionGateError, "Invalid 50-case denominator", lambda: chk.evaluate_case_promotion(base_spec, base_ev, all_case_ids=all_50_ids[:49])))
+    tests.append(expect_reject("neg_a1_missing_evidence_key", chk.PromotionGateError, "Missing required evidence keys", lambda: chk.evaluate_case_promotion(base_spec, {**base_ev, "evidenceKeys": ["first_scrape_20"]}, all_case_ids=all_50_ids)))
+    tests.append(expect_reject("neg_a1_stale_output", chk.PromotionGateError, "Stale evidence output rejected", lambda: chk.evaluate_case_promotion(base_spec, {**base_ev, "staleOutput": True}, all_case_ids=all_50_ids)))
+    tests.append(expect_reject("neg_a1_nonzero_exit_whole_batch_pass", chk.PromotionGateError, "Non-zero batch exit", lambda: chk.evaluate_case_promotion(base_spec, {**base_ev, "batchExit": 1, "claimWholeBatchPass": True}, all_case_ids=all_50_ids)))
+    tests.append(expect_reject("neg_a1_primary_evidence_conflict", chk.PromotionGateError, "Conflicting primary evidence", lambda: chk.evaluate_case_promotion(base_spec, {**base_ev, "primaryEvidenceConflict": True}, all_case_ids=all_50_ids)))
+    tests.append(expect_reject("neg_a1_incomplete_subassertions", chk.PromotionGateError, "Incomplete required sub-assertions", lambda: chk.evaluate_case_promotion(base_spec, {**base_ev, "passedSubassertions": ["s1"]}, all_case_ids=all_50_ids)))
+    joint_spec = {"id": "INT-TC-001", "requiredEvidenceKeys": ["ref"], "requiredSubassertions": ["j"], "jointDependencies": ["PLT-TC-001", "PLT-TC-006"]}
+    tests.append(expect_reject("neg_a1_unclosed_joint_dependency", chk.PromotionGateError, "unclosed dependencies: ['PLT-TC-006']", lambda: chk.evaluate_case_promotion(joint_spec, {**base_ev, "evidenceKeys": ["ref"], "passedSubassertions": ["j"]}, all_case_ids=all_50_ids, case_statuses={"PLT-TC-001": "PASS", "PLT-TC-006": "BLOCKED"})))
+
+    # ========================================================================
+    # SECTION 3: A3 THREE NEW UI LEAK FIXES + UNRELATED POSITIVE CONTROL
+    # ========================================================================
+    # A3-neg1: same nav/target appended last response with only 5 items -> REJECTED!
+    d_a3_5, e_a3_5 = make_full_bound_ui_view()
+    bad5 = copy.deepcopy(d_a3_5["results"][0]["networkAfterReload"][0])
+    bad5["requestId"] = "req-2-3"
+    bad5["requestTs"] += 100
+    bad5["ts"] += 100
+    bad5["items"] = bad5["items"][:5]
+    d_a3_5["results"][0]["networkAfterReload"].append(bad5)
+    tests.append(expect_reject("neg_a3_post_latest_missing_item_5_of_6", chk.CheckerError, "metric set/length mismatch", lambda: chk.check_ui_dom(d_a3_5, e_a3_5)))
+
+    # A3-neg2: valuesAfterReload mutated to six '999' while refreshedMatch=True -> REJECTED!
+    d_a3_999, e_a3_999 = make_full_bound_ui_view()
+    d_a3_999["results"][0]["valuesAfterReload"] = ["999", "999", "999", "999", "999", "999"]
+    d_a3_999["results"][0]["refreshedMatch"] = True
+    tests.append(expect_reject("neg_a3_post_displayed_wrong_999_flag_true", chk.ValueMismatchError, "DOM value mismatch (afterReload)", lambda: chk.check_ui_dom(d_a3_999, e_a3_999)))
+
+    # A3-neg3: reload requestTs predates initial requestTs -> REJECTED!
+    d_a3_ts, e_a3_ts = make_full_bound_ui_view()
+    d_a3_ts["results"][0]["networkAfterReload"][0]["requestTs"] = d_a3_ts["results"][0]["network"][0]["requestTs"] - 500
+    tests.append(expect_reject("neg_a3_post_request_predates_first", chk.ReloadStaleError, "requestTs predates pre-reload", lambda: chk.check_ui_dom(d_a3_ts, e_a3_ts)))
+
+    # A3-pos: subsequent unrelated non-fixed-batch overview request (different window, 0 items) does NOT interfere!
+    d_a3_unrel, e_a3_unrel = make_full_bound_ui_view()
+    unrelated_req = {
+        "code": 200, "ts": 1798083102500, "requestTs": 1798083102400, "navId": 2, "requestId": "req-2-99",
+        "systemKey": "m1-a", "appliedSystems": ["m1-a"],
+        "pageUrl": "http://127.0.0.1:20813/catalog?metricId=RUN-014&lang=zh-CN",
+        "window": {"from": "2026-12-24T04:00:00Z", "to": "2026-12-24T05:00:00Z", "step": "5m"},
+        "requestedMetricIds": ["BUS-001", "RUN-001"],
+        "items": [],
+    }
+    d_a3_unrel["results"][0]["networkAfterReload"].append(unrelated_req)
+    tests.append(expect_pass("pos_a3_unrelated_subsequent_request_ignored", lambda: chk.check_ui_dom(d_a3_unrel, e_a3_unrel)))
+
+    # ========================================================================
+    # SECTION 4: A4 REAL WAL PARSE + G2 SAMPLING NEGATIVE/POSITIVE SUITE
+    # ========================================================================
+    wal_parsed = chk.parse_prometheus_wal_dir(R2A_WAL_DIR)
+    assert wal_parsed["files"] == rev14["promWal"]["files"]
+    assert wal_parsed["series"] == rev14["promWal"]["series"]
+    assert wal_parsed["samples"] == rev14["promWal"]["samples"]
+    tests.append(expect_pass("pos_a4_independent_wal_decode_matches_14att_exact", lambda: {"files": 2, "series": 15, "samples": 30}))
+
+    # Real WAL Negative #1: P001 WAL #6 (REL-016 raw) & #14 (REL-016 rule) are 3.0, NOT 20.0 -> REJECTED!
+    wal_p001_raw = [s for s in wal_parsed["samples"] if s["ref"] == 6]
+    wal_p001_rule = [s for s in wal_parsed["samples"] if s["ref"] == 14]
+    tests.append(expect_reject(
+        "neg_a4_real_wal_p001_first_scrape_3_not_20",
+        chk.ValueMismatchError, "expected 20.0, got 3.0",
+        lambda: chk.check_prometheus_first_scrape(wal_p001_raw, wal_p001_rule, 20.0, {"metric_id": "REL-016", "system_key": "m1-a"}),
+    ))
+
+    # Real WAL Negative #2: P006 WAL has new rule (#12 @ 1798091554982) but ONLY old raw (#4 max 1798091516086 <= 1798091554370.7783) -> REJECTED!
+    restart_boundary_ms = 1798091554370.7783
+    tests.append(expect_reject(
+        "neg_a4_real_wal_p006_rule_new_raw_old",
+        chk.PromStaleSampleError, "No post-restart raw sample in WAL",
+        lambda: chk.check_prometheus_wal_recovery(wal_parsed, "RUN-011", "m1-a", 9.0, restart_boundary_ms),
+    ))
+
+    # Additional A4 negatives: instant query time, wrong window, pre-submitted phase increments, missing-point fill-with-1
+    tests.append(expect_reject(
+        "neg_a4_instant_query_time_spoofing",
+        chk.PromStaleSampleError, "Instant query evaluation time",
+        lambda: chk.check_prometheus_first_scrape(
+            [{"timeMs": 1000, "value": 20.0, "timestampSource": "instant_query_time"}, {"timeMs": 16000, "value": 20.0}],
+            [{"timeMs": 17000, "value": 20.0}], 20.0, {"metric_id": "REL-016"},
+        ),
+    ))
+    tests.append(expect_reject(
+        "neg_a4_wrong_window_bounds",
+        chk.PromStaleSampleError, "outside expected window",
+        lambda: chk.check_prometheus_first_scrape(
+            [{"timeMs": 1000, "value": 20.0}, {"timeMs": 16000, "value": 20.0}],
+            [{"timeMs": 17000, "value": 20.0}], 20.0, {"metric_id": "REL-016"}, window_bounds_ms=(50000, 90000),
+        ),
+    ))
+    tests.append(expect_reject(
+        "neg_a4_phase_presubmitted_before_prom_start",
+        chk.PromStaleSampleError, "injected before Prometheus started",
+        lambda: chk.check_prometheus_phase_timeline(
+            [{"injectedAtMs": 900, "increment": 2, "observedFirstRawValue": 2}, {"injectedAtMs": 910, "increment": 3}, {"injectedAtMs": 920, "increment": 4}],
+            [2, 3, 4], prom_start_ms=1000,
+        ),
+    ))
+    tests.append(expect_reject(
+        "neg_a4_phase_missing_point_filled_with_one",
+        chk.PromStaleSampleError, "illegally filled missing point with 1",
+        lambda: chk.check_prometheus_phase_timeline(
+            [{"injectedAtMs": 1500, "increment": 2, "observedFirstRawValue": 2, "missingPointFilledWithOne": True}, {"injectedAtMs": 8500, "increment": 3}, {"injectedAtMs": 15500, "increment": 4}],
+            [2, 3, 4], prom_start_ms=1000,
+        ),
+    ))
+
+    # A4 independent positive controls (live execution reserved for Package B)
+    tests.append(expect_pass(
+        "pos_a4_first_scrape_20_20_and_rule_20",
+        lambda: chk.check_prometheus_first_scrape(
+            [{"timeMs": 10000, "value": 20.0, "labels": {"metric_id": "REL-016", "system_key": "m1-a"}}, {"timeMs": 25000, "value": 20.0, "labels": {"metric_id": "REL-016", "system_key": "m1-a"}}],
+            [{"timeMs": 26000, "value": 20.0, "labels": {"metric_id": "REL-016", "system_key": "m1-a"}}],
+            20.0, {"metric_id": "REL-016", "system_key": "m1-a"}, window_bounds_ms=(5000, 30000),
+        ),
+    ))
+    tests.append(expect_pass(
+        "pos_a4_phase_timeline_2_3_4_with_trusted_zero",
+        lambda: chk.check_prometheus_phase_timeline(
+            [{"injectedAtMs": 2000, "increment": 2, "observedFirstRawValue": 2.0}, {"injectedAtMs": 9000, "increment": 3}, {"injectedAtMs": 16000, "increment": 4}],
+            [2, 3, 4], prom_start_ms=1000, trusted_zero_baseline={"rawValue": 0.0, "isMissingPoint": False},
+        ),
+    ))
+    wal_good = copy.deepcopy(wal_parsed)
+    wal_good["samples"].append({"segment": "00000001", "ref": 4, "timeMs": 1798091554500, "value": 9.0})
+    tests.append(expect_pass(
+        "pos_a4_wal_dual_raw_and_rule_recovery",
+        lambda: chk.check_prometheus_wal_recovery(wal_good, "RUN-011", "m1-a", 9.0, restart_boundary_ms),
+    ))
+
+    # ========================================================================
+    # SECTION 5: A5 CATALOG-BACKED REDIS CANONICAL NAME & POLLUTION SUITE
+    # ========================================================================
+    cat_names = chk.load_catalog_canonical_names(CATALOG_YAML)
+    assert cat_names["RUN-014"] == "ai.agent.token.usage.total"
+    assert cat_names["REL-016"] == "ai.agent.http.request.count"
+    old_from_ms, old_to_ms = 1797991200000, 1797991500000  # 2026-12-23T02:00:00Z .. 02:05:00Z
+    old_ns = "m13r2:g1-tc005-live"
+    old_wrong_key = chk.compute_real_metric_cache_key("2026-12-12.1", "RUN-014", "ai.agent.token.total.count", old_from_ms, old_to_ms, "5m", "c-tc005", ["c-tc005"], namespace=old_ns)
+    old_right_key = chk.compute_real_metric_cache_key("2026-12-12.1", "RUN-014", "ai.agent.token.usage.total", old_from_ms, old_to_ms, "5m", "c-tc005", ["c-tc005"], namespace=old_ns)
+    assert old_wrong_key == rev14["redis"]["byDriverName"] and old_wrong_key.endswith("308614c8175d7bdcc0ec19c3a3c86e1c80a93309d0651bc0e337690c06172025")
+    assert old_right_key == rev14["redis"]["byCatalogName"] and old_right_key.endswith("f8293d6c4e66dfcafbde6e7aec7ae4c927188cfdbd75d0570c9eea19880f7009")
+
+    dirty0_json = json.dumps({"metricId": "RUN-014", "status": "FRESH", "source": "dirty-redis", "rangeSummary": {"value": 0.0}})
+    dirty777_json = json.dumps({"metricId": "REL-016", "status": "FRESH", "source": "dirty-redis", "rangeSummary": {"value": 777.0}})
+    rel016_key = chk.compute_real_metric_cache_key("2026-12-12.1", "REL-016", "ai.agent.http.request.count", old_from_ms, old_to_ms, "5m", "c-tc005", ["c-tc005"], namespace=old_ns)
+
+    tests.append(expect_reject(
+        "neg_a5_run014_wrong_canonical_name_308614c8_rejected",
+        chk.CacheKeyMismatchError, "Canonical name mismatch for RUN-014",
+        lambda: chk.check_redis_pollution_plan(CATALOG_YAML, "2026-12-12.1", "RUN-014", "ai.agent.token.total.count", old_wrong_key, old_from_ms, old_to_ms, "5m", "c-tc005", ["c-tc005"], old_ns, dirty0_json, dirty0_json, 0.0, 2050.0, 2050.0),
+    ))
+    tests.append(expect_reject(
+        "neg_a5_run014_old_hash_308614c8_even_with_right_name",
+        chk.CacheKeyMismatchError, "Redis cache key mismatch",
+        lambda: chk.check_redis_pollution_plan(CATALOG_YAML, "2026-12-12.1", "RUN-014", "ai.agent.token.usage.total", old_wrong_key, old_from_ms, old_to_ms, "5m", "c-tc005", ["c-tc005"], old_ns, dirty0_json, dirty0_json, 0.0, 2050.0, 2050.0),
+    ))
+    tests.append(expect_reject(
+        "neg_a5_missing_zero_readback_rejected",
+        chk.CacheKeyMismatchError, "Missing Redis readback payload",
+        lambda: chk.check_redis_pollution_plan(CATALOG_YAML, "2026-12-12.1", "RUN-014", "ai.agent.token.usage.total", old_right_key, old_from_ms, old_to_ms, "5m", "c-tc005", ["c-tc005"], old_ns, dirty0_json, None, 0.0, 2050.0, 2050.0),
+    ))
+    tests.append(expect_reject(
+        "neg_a5_undecodable_substring_only_readback",
+        chk.CacheKeyMismatchError, "Undecodable Redis readback JSON",
+        lambda: chk.check_redis_pollution_plan(CATALOG_YAML, "2026-12-12.1", "REL-016", "ai.agent.http.request.count", rel016_key, old_from_ms, old_to_ms, "5m", "c-tc005", ["c-tc005"], old_ns, "not-json-777.0", dirty777_json, 777.0, 20.0, 20.0),
+    ))
+    tests.append(expect_reject(
+        "neg_a5_wrong_granted_system_scope_dimension",
+        chk.CacheKeyMismatchError, "Redis cache key mismatch",
+        lambda: chk.check_redis_pollution_plan(CATALOG_YAML, "2026-12-12.1", "REL-016", "ai.agent.http.request.count", rel016_key, old_from_ms, old_to_ms, "5m", "c-tc005", ["c-tc005", "other-sys"], old_ns, dirty777_json, dirty777_json, 777.0, 20.0, 20.0),
+    ))
+    tests.append(expect_pass(
+        "pos_a5_run014_catalog_name_f8293d6c_and_zero_decodable",
+        lambda: chk.check_redis_pollution_plan(CATALOG_YAML, "2026-12-12.1", "RUN-014", "ai.agent.token.usage.total", old_right_key, old_from_ms, old_to_ms, "5m", "c-tc005", ["c-tc005"], old_ns, dirty0_json, dirty0_json, 0.0, 2050.0, 2050.0),
+    ))
+    tests.append(expect_pass(
+        "pos_a5_rel016_catalog_name_and_777_decodable",
+        lambda: chk.check_redis_pollution_plan(CATALOG_YAML, "2026-12-12.1", "REL-016", "ai.agent.http.request.count", rel016_key, old_from_ms, old_to_ms, "5m", "c-tc005", ["c-tc005"], old_ns, dirty777_json, dirty777_json, 777.0, 20.0, 20.0),
+    ))
+
+    # ========================================================================
+    # SECTION 6: A6 C-GROUP & ROLLBACK NEGATIVE/POSITIVE SUITE
+    # ========================================================================
+    tests.append(expect_reject(
+        "neg_a6_wrong_key_same_total",
+        chk.ValueMismatchError, "Logical key set mismatch",
+        lambda: chk.check_logical_key_mapping(["k1", "k2", "k3"], [
+            {"logicalKey": "k1", "transportKey": "t1", "receiptOutcome": "COMMITTED"},
+            {"logicalKey": "k2", "transportKey": "t2", "receiptOutcome": "COMMITTED"},
+            {"logicalKey": "k999", "transportKey": "t3", "receiptOutcome": "COMMITTED"},
+        ], expected_total=3),
+    ))
+    tests.append(expect_pass(
+        "pos_a6_exact_logical_key_mapping",
+        lambda: chk.check_logical_key_mapping(["k1", "k2", "k3"], [
+            {"logicalKey": "k1", "transportKey": "t1", "receiptOutcome": "COMMITTED"},
+            {"logicalKey": "k2", "transportKey": "t2", "receiptOutcome": "COMMITTED"},
+            {"logicalKey": "k3", "transportKey": "t3", "receiptOutcome": "REJECTED"},
+        ], expected_total=3),
+    ))
+
+    tests.append(expect_reject(
+        "neg_a6_single_committed_pretending_19_duplicates",
+        chk.ConcurrencyOutcomeError, "Unclassified concurrent attempt outcomes",
+        lambda: chk.check_concurrent_duplicate_outcomes([{"outcome": "COMMITTED"}] + [{"outcome": "HTTP_200_ONLY"}] * 19),
+    ))
+    tests.append(expect_pass(
+        "pos_a6_concurrent_1_committed_19_duplicate",
+        lambda: chk.check_concurrent_duplicate_outcomes([{"outcome": "COMMITTED"}] + [{"outcome": "DUPLICATE"}] * 19),
+    ))
+
+    tests.append(expect_reject(
+        "neg_a6_accepted_zero_pretending_conflict_classification",
+        chk.ConcurrencyOutcomeError, "missing explicit conflict classification",
+        lambda: chk.check_conflict_single_variable({"changedVariable": "value", "conflictReason": "ACCEPTED_ZERO", "accepted": 0}, {"changedVariable": "version", "conflictReason": "VERSION_CONFLICT", "accepted": 0}, 1, 7.0, 7.0, 9.0, 9.0),
+    ))
+    tests.append(expect_pass(
+        "pos_a6_single_variable_conflicts_and_rev_plus1",
+        lambda: chk.check_conflict_single_variable({"changedVariable": "value", "conflictReason": "VALUE_CONFLICT", "accepted": 0}, {"changedVariable": "version", "conflictReason": "VERSION_CONFLICT", "accepted": 0}, 1, 7.0, 7.0, 9.0, 9.0),
+    ))
+
+    tests.append(expect_reject(
+        "neg_a6_metric_conflict_pretending_session_conflict",
+        chk.ConcurrencyOutcomeError, "substituted non-session source",
+        lambda: chk.check_session_conflict_outcomes({"sourceType": "metric_fact", "endpoint": "/v1/metrics", "outOfOrderRejected": True, "swappedEventRejected": True, "sameTextDuplicate200": True, "diffTextConflict409": True, "terminalBeforeStartRejected": True, "coldReadDelta": 0}),
+    ))
+    tests.append(expect_pass(
+        "pos_a6_real_session_event_conflicts",
+        lambda: chk.check_session_conflict_outcomes({"sourceType": "session_event", "endpoint": "/api/v1/sessions/events", "outOfOrderRejected": True, "swappedEventRejected": True, "sameTextDuplicate200": True, "diffTextConflict409": True, "terminalBeforeStartRejected": True, "coldReadDelta": 0}),
+    ))
+
+    tests.append(expect_reject(
+        "neg_a6_manual_same_id_stream_disconnect_override",
+        chk.StreamCausalityError, "manual state override",
+        lambda: chk.check_stream_truncation_causality({"streamId": "t7", "observedHandlerStreamId": "t7", "truncationSource": "loopback_sse_drop", "manualStateOverride": True, "fakeCode2": False, "observedStatusCode": "UNSET", "incompleteSuccessCount": 0}),
+    ))
+    tests.append(expect_pass(
+        "pos_a6_same_stream_truncation_causality",
+        lambda: chk.check_stream_truncation_causality({"streamId": "t7", "observedHandlerStreamId": "t7", "truncationSource": "loopback_sse_drop", "manualStateOverride": False, "fakeCode2": False, "observedStatusCode": "UNSET", "incompleteSuccessCount": 0}),
+    ))
+
+    tests.append(expect_reject(
+        "neg_a6_side_field_512_substituting_event_8192",
+        chk.TargetFieldBudgetError, "Side-field proxy 'safe_projection.output_summary'",
+        lambda: chk.check_event_8192_budget([
+            {"targetFieldName": "safe_projection.output_summary", "maxBytes": 512, "policy": "retain", "inputBytes": 511, "observedTargetValue": "x" * 511, "restrictedSentinelLeaked": False},
+            {"targetFieldName": "safe_projection.output_summary", "maxBytes": 512, "policy": "retain", "inputBytes": 512, "observedTargetValue": "x" * 512, "restrictedSentinelLeaked": False},
+            {"targetFieldName": "safe_projection.output_summary", "maxBytes": 512, "policy": "reject", "inputBytes": 513, "observedTargetValue": None, "persistedCount": 0, "restrictedSentinelLeaked": False},
+        ]),
+    ))
+    tests.append(expect_pass(
+        "pos_a6_event_8192_3bounds_multibyte",
+        lambda: chk.check_event_8192_budget([
+            {"targetFieldName": "event.payload", "maxBytes": 8192, "policy": "retain", "inputBytes": 8191, "observedTargetValue": "a" * 8191, "restrictedSentinelLeaked": False},
+            {"targetFieldName": "event.payload", "maxBytes": 8192, "policy": "retain", "inputBytes": 8192, "observedTargetValue": ("中" * 2730) + "ab", "multiByteUtf8": True, "restrictedSentinelLeaked": False},
+            {"targetFieldName": "event.payload", "maxBytes": 8192, "policy": "truncate", "inputBytes": 8193, "observedTargetValue": "a" * 8192, "restrictedSentinelLeaked": False},
+        ]),
+    ))
+
+    cov8 = ["systemKey", "metricId", "fingerprint", "value", "status", "version", "scope", "waitingState"]
+    tests.append(expect_reject(
+        "neg_a6_row_count_only_three_state_rollback",
+        chk.RollbackEvidenceError, "row-count-only rejected",
+        lambda: chk.check_three_state_rollback(
+            {"contentSha256": "3", "coveredFields": cov8},
+            {"contentSha256": "3", "coveredFields": cov8, "precisePanelHidden": True},
+            {"contentSha256": "3", "coveredFields": cov8, "precisePanelVisible": True},
+        ),
+    ))
+    tests.append(expect_pass(
+        "pos_a6_three_state_rollback_8field_digest",
+        lambda: chk.check_three_state_rollback(
+            {"contentSha256": "d" * 64, "coveredFields": cov8},
+            {"contentSha256": "d" * 64, "coveredFields": cov8, "precisePanelHidden": True},
+            {"contentSha256": "d" * 64, "coveredFields": cov8, "precisePanelVisible": True},
+        ),
+    ))
+
+    tests.append(expect_reject(
+        "neg_a6_hardcoded_zero_new_receipts_placeholder",
+        chk.RollbackEvidenceError, "Hardcoded boolean placeholder",
+        lambda: chk.check_write_stop_evidence({
+            "writeStopVerified": True, "writeStopEvidenceType": "ingest_writer_disabled_zero_new_receipts",
+            "placeholderBooleanOnly": True, "writerHttpStatus": 401,
+        }),
+    ))
+    tests.append(expect_reject(
+        "neg_a6_reader_403_pretending_write_stop",
+        chk.RollbackEvidenceError, "reader_403 cannot substitute",
+        lambda: chk.check_write_stop_evidence({"writeStopVerified": True, "writeStopEvidenceType": "reader_403", "writerHttpStatus": 403}),
+    ))
+    tests.append(expect_pass(
+        "pos_a6_real_write_stop_counters_and_restore_delta",
+        lambda: chk.check_write_stop_evidence({
+            "writeStopVerified": True, "writeStopEvidenceType": "ingest_writer_disabled_counters",
+            "placeholderBooleanOnly": False, "writerHttpStatus": 401,
+            "beforeReceipts": 3, "afterReceipts": 3, "beforeTrend": 0, "afterTrend": 0, "beforeConflicts": 0, "afterConflicts": 0,
+            "restoreNewWindowNewKeyDelta": 1, "restoreOldBatchDelta": 0,
+        }),
+    ))
+
+    # Protected R2-A historical root guard
+    tests.append(expect_reject(
+        "neg_a6_mutate_r2a_historical_root",
+        PermissionError, "Refusing to mutate protected historical path",
+        lambda: rt.assert_mutable_path(Path("D:/m14obs/m14-r2a-20261224/runs/g2-006-clock-token-5"), allowed_root=R3_ROOT),
+    ))
+
+    # Replay all 56 views offline & audit all 6 drivers' AST wiring
+    replay_56 = replay_56_views_offline(rev14)
+    driver_ast = audit_driver_ast_wiring()
+
+    report = {
+        "ts": rt.now_iso(),
+        "step": "M1.4-R3-PackageA-Offline-Gate",
+        "releaseId": "m14-20261224-r2",
+        "runRoot": str(OUT_DIR).replace("\\", "/"),
+        "scriptSha256": rt.sha256_file(Path(__file__)),
+        "checkerSha256": rt.sha256_file(REPO / "test/fixed_batch/m13/m13_checkers.py"),
+        "runtimeSha256": rt.sha256_file(REPO / "test/fixed_batch/m13/m13_runtime.py"),
+        "uiDriverSha256": rt.sha256_file(REPO / "test/fixed_batch/m13/ui_b3_fixed.cjs"),
+        "walDecodeSummary": {
+            "files": wal_parsed["files"],
+            "seriesCount": len(wal_parsed["series"]),
+            "sampleCount": len(wal_parsed["samples"]),
+            "exactMatch14Attachment": True,
+            "p001WalFirstScrapeValues": [s["value"] for s in wal_p001_raw],
+            "p006WalRawMaxTimeMs": max(s["timeMs"] for s in wal_parsed["samples"] if s["ref"] == 4),
+            "p006WalRuleMaxTimeMs": max(s["timeMs"] for s in wal_parsed["samples"] if s["ref"] == 12),
+            "restartBoundaryMs": restart_boundary_ms,
+        },
+        "redisCanonicalAudit": {
+            "catalogYaml": str(CATALOG_YAML).replace("\\", "/"),
+            "run014CatalogName": cat_names["RUN-014"],
+            "rel016CatalogName": cat_names["REL-016"],
+            "oldWrongDriverKey": old_wrong_key,
+            "recomputedCatalogKey": old_right_key,
+            "matches14AttachmentByCatalogName": old_right_key == rev14["redis"]["byCatalogName"],
+        },
+        "replay56Views": replay_56,
+        "driverAstWiring": driver_ast,
+        "selfTests": tests,
+        "summary": {
+            "total": len(tests),
+            "retainedFromR2a": 43,
+            "addedInR3PkgA": len(tests) - 43,
+            "positive": sum(1 for t in tests if t["kind"] == "positive"),
+            "negative": sum(1 for t in tests if t["kind"] == "negative"),
+            "allPassed": all(t["passed"] for t in tests),
+        },
+    }
+    out_file = OUT_DIR / "m14_r3_pkg_a_gate_report.json"
+    out_file.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    (OUT_DIR / "m14_r3_pkg_a_gate.exit").write_text("0\n", encoding="utf-8", newline="\n")
+    print(
+        f"M14_R3_PKG_A_GATE_OK total={report['summary']['total']} "
+        f"(retained=43, added={report['summary']['addedInR3PkgA']}, "
+        f"pos={report['summary']['positive']}, neg={report['summary']['negative']}) "
+        f"replay56={replay_56['replayedMetricViews']}/56 drivers_ast=6/6 out={out_file}"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

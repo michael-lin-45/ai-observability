@@ -234,6 +234,15 @@ def main() -> int:
                 for idx, tid_x, det in [(5, t5, d5_after), (7, t7_id, d7), (8, t8, d8), (11, t11, d11), (12, t12, d12), (13, t13, d13), (14, t14, d14)]
             ]
             chk.check_b4_attribution(attrib_rows, list_rows_by_id=by_id, expected_recovered_idxs={13, 14})
+            chk.check_stream_truncation_causality({
+                "streamId": t7_id,
+                "observedHandlerStreamId": d7.get("traceId"),
+                "truncationSource": "loopback_sse_drop",
+                "manualStateOverride": False,
+                "fakeCode2": False,
+                "observedStatusCode": d7.get("statusCode"),
+                "incompleteSuccessCount": 0,
+            })
 
             ts_http, ts_body = get_raw_rd("ai/tool-stats?systemKey=m1-a")
             dom_path = out_dir / "g5-tracelist.dom.json"

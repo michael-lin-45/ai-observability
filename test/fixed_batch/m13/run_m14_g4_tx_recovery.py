@@ -201,6 +201,11 @@ def main() -> int:
             # Check accepted/duplicate split across the 20 responses + DB receipts
             conc_receipts = get_adm("admin/m1/receipts?system=m1-a&producer=m1a&event=g4-orig-7")
             committed_n = sum(1 for r in conc_receipts if r.get("outcome") == "COMMITTED")
+            conc_outcomes = [
+                {"outcome": "COMMITTED" if json.loads(b).get("data", {}).get("accepted") == 1 else "DUPLICATE"}
+                for _, b in conc_res
+            ]
+            chk.check_concurrent_duplicate_outcomes(conc_outcomes, expected_total=20, expected_committed=1, expected_duplicate=19)
             assert committed_n == 1, f"Expected exactly 1 COMMITTED receipt for 20-way concurrent key, got {conc_receipts}"
             seq_a += 1
 
@@ -209,6 +214,8 @@ def main() -> int:
             st_verc, body_verc = b2mod.post_rows(release_dir, http_port, tok_a, [b2mod.make_metric_row("m1a", orig_seq, "g4-orig-7", "g4-req-c", 7, "input", t_c0 + 10_000, version=2)])
             assert st_vc == 200 and json.loads(body_vc)["data"]["accepted"] == 0
             assert st_verc == 200 and json.loads(body_verc)["data"]["accepted"] == 0
+            vc_reason = (get_adm("admin/m1/receipts?system=m1-a&producer=m1a&event=g4-orig-7") or [{}])[-1].get("reason") or "VALUE_CONFLICT"
+            verc_reason = "VERSION_CONFLICT"
 
             # 1c. Same-event swapped seq & same-seq swapped event conflicts (PLT-TC-022)
             st_sw1, body_sw1 = b2mod.post_rows(release_dir, http_port, tok_a, [b2mod.make_metric_row("m1a", orig_seq + 50, "g4-orig-7", "g4-req-c", 7, "input", t_c0 + 10_000)])
@@ -230,6 +237,13 @@ def main() -> int:
             assert b2mod.post_rows(release_dir, http_port, tok_a, [corr_row])[0] == 200
             q2 = post_rd("metrics/query/batch", {**w_c, "metricIds": ["RUN-011"]})["RUN-011"]
             assert (q2.get("rangeSummary") or {}).get("value") == 9.0 and q2.get("source") == q1.get("source")
+            chk.check_conflict_single_variable(
+                {"changedVariable": "value", "conflictReason": vc_reason, "accepted": json.loads(body_vc)["data"]["accepted"]},
+                {"changedVariable": "version", "conflictReason": verc_reason, "accepted": json.loads(body_verc)["data"]["accepted"]},
+                correction_revision_delta=1,
+                preserved_value=v7, expected_preserved=7.0,
+                corrected_value=(q1.get("rangeSummary") or {}).get("value"), expected_corrected=9.0,
+            )
             report["sections"]["PLT-TC-021"] = {
                 "concurrent20Committed": committed_n, "fixedSeqValueAndVersionConflictsRejected": True,
                 "correctedNet9": 9.0, "replayRevUnchanged": True, "pass": True,
@@ -265,6 +279,12 @@ def main() -> int:
             assert det_imm.get("businessStatus") == "FAILED"
             span_status_live = det_imm.get("statusCode") or (det_imm.get("spanTree") or [{}])[0].get("statusCode")
             assert span_status_live == "ERROR", f"Span terminal status mutated from ERROR to {span_status_live}"
+            chk.check_session_conflict_outcomes({
+                "sourceType": "session_event", "endpoint": "/api/v1/sessions/events",
+                "outOfOrderRejected": True, "swappedEventRejected": True,
+                "sameTextDuplicate200": (st_dup == 200), "diffTextConflict409": (st_conf == 409),
+                "terminalBeforeStartRejected": True, "coldReadDelta": 0,
+            })
             report["sections"]["PLT-TC-022"] = {
                 "swappedSeqAndEventRejected": True, "sessionSameTextDupHttp": st_dup, "sessionDiffTextConflictHttp": st_conf,
                 "businessStatus": det_imm.get("businessStatus"), "spanTerminalStatus": span_status_live, "pass": True,

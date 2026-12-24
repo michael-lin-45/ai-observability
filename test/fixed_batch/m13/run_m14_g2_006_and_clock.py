@@ -444,7 +444,7 @@ def main() -> int:
                     if up_v == 1.0 and win_res and raw_res and abs(win_v - 9.0) < 1e-6 and abs(raw_v - 9.0) < 1e-6:
                         biz_prom_before = {
                             "apiStatus": "success", "upValue": up_v,
-                            "committedSampleCount": int(pts_v) if pts_v > 0 else 1,
+                            "committedSampleCount": int(pts_v),
                             "businessMetricName": "workbuddy:metric:window_value",
                             "businessSeriesCount": len(win_res),
                             "businessSampleValue": win_v,
@@ -496,10 +496,10 @@ def main() -> int:
                         w_val = float(win_res[0]["value"][1])
                         r_ts = float(raw_res[0]["value"][0])
                         r_val = float(raw_res[0]["value"][1])
-                        if w_ts > restart_boundary_ts and r_ts > restart_boundary_ts and abs(w_val - 9.0) < 1e-6 and abs(r_val - 9.0) < 1e-6:
+                        if w_ts > restart_boundary_ts and r_ts > restart_boundary_ts and abs(w_val - 9.0) < 1e-6 and abs(r_val - 9.0) < 1e-6 and pts_res:
                             biz_prom_after = {
                                 "apiStatus": "success", "upValue": up_v,
-                                "committedSampleCount": int(float(pts_res[0]["value"][1])) if pts_res else 1,
+                                "committedSampleCount": int(float(pts_res[0]["value"][1])),
                                 "businessMetricName": "workbuddy:metric:window_value",
                                 "businessSeriesCount": len(win_res),
                                 "businessSampleValue": w_val,
@@ -512,7 +512,7 @@ def main() -> int:
                 except Exception:
                     pass
             assert biz_prom_after is not None, "Prometheus failed to produce strictly newer BOTH raw & rule samples > restart_boundary_ts"
-            # STRICT blind-spot #7 verification!
+            # STRICT blind-spot #7 + A4 WAL verification!
             chk.check_prometheus_recovery(
                 biz_prom_before, biz_prom_after, expected_value=9.0,
                 restart_boundary_ts=restart_boundary_ts,
@@ -523,6 +523,11 @@ def main() -> int:
             prom_proc = None
             prom_log.close()
             prom_log = None
+            wal_parsed = chk.parse_prometheus_wal_dir(out_dir / "tsdb/wal")
+            chk.check_prometheus_wal_recovery(
+                wal_parsed, metric_id="RUN-011", system_key="m1-a", expected_value=9.0,
+                restart_boundary_ms=restart_boundary_ts * 1000.0,
+            )
             print(f"G2 PROMETHEUS DUAL RAW+RULE RECOVERY PASS: raw {biz_prom_before['rawSampleTimestamp']}->{biz_prom_after['rawSampleTimestamp']} rule {biz_prom_before['sampleTimestamp']}->{biz_prom_after['sampleTimestamp']} boundary={restart_boundary_ts}")
 
             report["sections"]["PLT-TC-006"] = {

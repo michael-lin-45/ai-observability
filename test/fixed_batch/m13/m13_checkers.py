@@ -16,6 +16,7 @@ import datetime as _dt
 import hashlib
 import json
 import re
+import struct
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -118,6 +119,79 @@ class RejectionEndpointError(CheckerError):
 
 class TargetFieldBudgetError(CheckerError):
     """Byte/character budget check relied on a side field instead of the actual target field or leaked sentinel."""
+
+
+class PromotionGateError(CheckerError):
+    """Data-driven case promotion rejected due to wrong candidate, missing/stale evidence, non-zero exit, or open dependencies."""
+
+
+class ConcurrencyOutcomeError(CheckerError):
+    """Concurrent/conflict/session-event verification lacked explicit outcome classification or substituted wrong source."""
+
+
+class StreamCausalityError(CheckerError):
+    """Stream truncation verification used synthetic/manual disconnect override instead of same-object causality."""
+
+
+def _window_matches_expected(actual_win: dict | None, expected_win: dict | None) -> bool:
+    if not isinstance(actual_win, dict) or not isinstance(expected_win, dict):
+        return False
+    for wk in ("from", "to", "step"):
+        if wk in expected_win:
+            av, ev = actual_win.get(wk), expected_win[wk]
+            if av is None:
+                return False
+            matched = _iso_equal(av, ev) if wk in ("from", "to") else (av == ev)
+            if not matched:
+                return False
+    return True
+
+
+def _is_unrelated_overview_batch(net: dict, expected_window: dict | None) -> bool:
+    """Return True ONLY for an unrelated non-fixed-batch overview call (empty METRIC_ORDER items,
+    disjoint requestedMetricIds if present, AND different window when expected_window is provided)."""
+    if not isinstance(net, dict):
+        return False
+    if net.get("code") not in (None, 200):
+        # Never ignore a non-200 failure response as 'unrelated'
+        return False
+    items = net.get("items") or []
+    if len(items) > 0:
+        # Carries fixed-batch metric items -> this IS a target fixed-batch request (even if only 5 items!)
+        return False
+    req_ids = net.get("requestedMetricIds")
+    if isinstance(req_ids, list) and (set(req_ids) & set(METRIC_ORDER)):
+        return False
+    if expected_window is not None and _window_matches_expected(net.get("window"), expected_window):
+        # Targets the exact expected evidence window -> NOT unrelated!
+        return False
+    return True
+
+
+def _select_target_batch_response(nets: list, expected_window: dict | None) -> dict:
+    """Select the LAST target fixed-batch network response by request identity (NEVER filtering by len(items)==6)."""
+    candidates = [n for n in nets if isinstance(n, dict) and not _is_unrelated_overview_batch(n, expected_window)]
+    return candidates[-1] if candidates else nets[-1]
+
+
+def _validate_dom_values(dom_vals: list, net_by_id: dict, expected_map: dict, locale: str, tup: tuple, label: str) -> None:
+    if not isinstance(dom_vals, list) or len(dom_vals) != 6 or any(not str(v).strip() for v in dom_vals):
+        raise CheckerError(f"Incomplete DOM dd values ({label}) for {tup}: {dom_vals}")
+    for idx, mid in enumerate(METRIC_ORDER):
+        ev = expected_map.get(mid)
+        dv = _parse_dom_number(dom_vals[idx])
+        st = net_by_id[mid].get("status")
+        if ev is None:
+            if dv is not None:
+                raise ValueMismatchError(
+                    f"DOM value mismatch ({label}) on {tup}/{mid}: expected missing label, got {dv} ({dom_vals[idx]!r})"
+                )
+            _validate_missing_dom_label(dom_vals[idx], st, locale, f"{tup}/{mid} ({label})", metric_id=mid)
+        else:
+            if dv is None or abs(float(dv) - float(ev)) > 1e-5:
+                raise ValueMismatchError(
+                    f"DOM value mismatch ({label}) on {tup}/{mid}: expected {ev}, got {dv} ({dom_vals[idx]!r})"
+                )
 
 
 def compute_real_metric_cache_key(
@@ -456,9 +530,9 @@ def check_ui_dom(doc: dict, expectations: list[dict]) -> None:
         nets = rec.get("network") or []
         if not nets:
             raise CheckerError(f"Empty network capture for {tup}")
-        fb_nets = [n for n in nets if isinstance(n, dict) and len(n.get("items") or []) == len(METRIC_ORDER)]
-        pre_net = fb_nets[-1] if fb_nets else nets[-1]
+        pre_net = _select_target_batch_response(nets, exp.get("expectedWindow"))
         net_by_id = _validate_network_batch(pre_net, tup, exp)
+        post_by_id = None
 
         if exp.get("requireReload", True):
             if "refreshedMatch" not in rec or rec["refreshedMatch"] is not True:
@@ -467,8 +541,7 @@ def check_ui_dom(doc: dict, expectations: list[dict]) -> None:
                 post_nets = rec.get("networkAfterReload") or []
                 if not post_nets:
                     raise ReloadStaleError(f"Missing post-reload /metrics/query/batch capture for {tup}")
-                fb_post = [n for n in post_nets if isinstance(n, dict) and len(n.get("items") or []) == len(METRIC_ORDER)]
-                post_net = fb_post[-1] if fb_post else post_nets[-1]
+                post_net = _select_target_batch_response(post_nets, exp.get("expectedWindow"))
                 if post_net is pre_net:
                     raise ReloadStaleError(f"Post-reload network reused pre-reload object reference for {tup}")
                 pre_ts = pre_net.get("ts")
@@ -481,6 +554,31 @@ def check_ui_dom(doc: dict, expectations: list[dict]) -> None:
                     raise ReloadStaleError(
                         f"Post-reload response timestamp did not advance for {tup}: post_ts={post_ts} <= pre_ts={pre_ts}"
                     )
+                # A3 fix: enforce request-initiation timestamp monotonicity (reject reload request predating initial request!)
+                pre_req_ts = pre_net.get("requestTs")
+                post_req_ts = post_net.get("requestTs")
+                if exp.get("requireRequestTs", True):
+                    if not isinstance(pre_req_ts, (int, float)) or not isinstance(post_req_ts, (int, float)):
+                        raise ReloadStaleError(
+                            f"Missing numeric requestTs on pre/post reload for {tup}: pre_req_ts={pre_req_ts!r}, post_req_ts={post_req_ts!r}"
+                        )
+                if isinstance(pre_req_ts, (int, float)) and pre_ts < pre_req_ts:
+                    raise ReloadStaleError(
+                        f"Pre-reload response ts precedes requestTs for {tup}: ts={pre_ts} < requestTs={pre_req_ts}"
+                    )
+                if isinstance(post_req_ts, (int, float)) and post_ts < post_req_ts:
+                    raise ReloadStaleError(
+                        f"Post-reload response ts precedes requestTs for {tup}: ts={post_ts} < requestTs={post_req_ts}"
+                    )
+                if isinstance(pre_req_ts, (int, float)) and isinstance(post_req_ts, (int, float)):
+                    if post_req_ts <= pre_req_ts:
+                        raise ReloadStaleError(
+                            f"Post-reload requestTs predates pre-reload requestTs for {tup}: post_req_ts={post_req_ts} <= pre_req_ts={pre_req_ts}"
+                        )
+                    if post_req_ts < pre_ts:
+                        raise ReloadStaleError(
+                            f"Post-reload requestTs predates pre-reload response ts for {tup}: post_req_ts={post_req_ts} < pre_ts={pre_ts}"
+                        )
                 pre_nav = pre_net.get("navId")
                 post_nav = post_net.get("navId")
                 if exp.get("requireNavBinding", False):
@@ -521,26 +619,22 @@ def check_ui_dom(doc: dict, expectations: list[dict]) -> None:
                     raise ValueMismatchError(f"Forbidden stale text {forbidden!r} leaked in hidden-panel body on {tup}")
             continue
 
-        dom_vals = rec.get("values") or []
-        if len(dom_vals) != 6 or any(not str(v).strip() for v in dom_vals):
-            raise CheckerError(f"Incomplete DOM dd values for {tup}: {dom_vals}")
-
         expected_map = exp["expected"]
         locale = exp["locale"]
-        for idx, mid in enumerate(METRIC_ORDER):
-            ev = expected_map.get(mid)
-            dv = _parse_dom_number(dom_vals[idx])
-            st = net_by_id[mid].get("status")
-            if ev is None:
-                if dv is not None:
-                    raise ValueMismatchError(
-                        f"DOM value mismatch on {tup}/{mid}: expected missing label, got {dv} ({dom_vals[idx]!r})"
-                    )
-                _validate_missing_dom_label(dom_vals[idx], st, locale, f"{tup}/{mid}", metric_id=mid)
+        dom_vals = rec.get("values") or []
+        _validate_dom_values(dom_vals, net_by_id, expected_map, locale, tup, label="initial")
+
+        # A3 fix: independently validate valuesAfterReload (NEVER trust refreshedMatch=True alone!)
+        if exp.get("requireReload", True):
+            reload_vals = rec.get("valuesAfterReload")
+            if reload_vals is None:
+                if exp.get("requireReloadValues", True):
+                    raise ReloadStaleError(f"Missing valuesAfterReload array for {tup} (cannot trust refreshedMatch flag alone)")
             else:
-                if dv is None or abs(float(dv) - float(ev)) > 1e-5:
+                _validate_dom_values(reload_vals, post_by_id or net_by_id, expected_map, locale, tup, label="afterReload")
+                if [str(x).strip() for x in reload_vals] != [str(x).strip() for x in dom_vals]:
                     raise ValueMismatchError(
-                        f"DOM value mismatch on {tup}/{mid}: expected {ev}, got {dv} ({dom_vals[idx]!r})"
+                        f"DOM values drifted across reload on {tup}: initial={dom_vals!r} vs afterReload={reload_vals!r}"
                     )
 
 
@@ -965,3 +1059,634 @@ def check_b5_rollback(summary: dict, expected_dbs: set[str] | None = None) -> No
         if db_name not in cold_reads:
             raise RevocationError(f"B5 missing independent cold-read verification for {db_name}")
         check_cold_read_revocation(cold_reads[db_name])
+
+
+# ============================================================================
+# M1.4-R3 Work Package A upgrades (A1 / A4 / A5 / A6)
+# ============================================================================
+
+def _crc32c(data: bytes) -> int:
+    poly = 0x82F63B78
+    crc = 0xFFFFFFFF
+    for b in data:
+        crc ^= b
+        for _ in range(8):
+            crc = (crc >> 1) ^ poly if (crc & 1) else (crc >> 1)
+    return crc ^ 0xFFFFFFFF
+
+
+def _snappy_decompress(src: bytes) -> bytes:
+    i, n = 0, len(src)
+    ulen, shift = 0, 0
+    while True:
+        b = src[i]
+        i += 1
+        ulen |= (b & 0x7F) << shift
+        if not (b & 0x80):
+            break
+        shift += 7
+    out = bytearray()
+    while i < n:
+        tag = src[i]
+        i += 1
+        t = tag & 0x03
+        if t == 0:
+            ln = tag >> 2
+            if ln < 60:
+                ln += 1
+            else:
+                extra = ln - 59
+                ln = int.from_bytes(src[i:i + extra], "little") + 1
+                i += extra
+            out.extend(src[i:i + ln])
+            i += ln
+        else:
+            if t == 1:
+                ln = ((tag >> 2) & 0x07) + 4
+                off = ((tag & 0xE0) << 3) | src[i]
+                i += 1
+            elif t == 2:
+                ln = (tag >> 2) + 1
+                off = int.from_bytes(src[i:i + 2], "little")
+                i += 2
+            else:
+                ln = (tag >> 2) + 1
+                off = int.from_bytes(src[i:i + 4], "little")
+                i += 4
+            for _ in range(ln):
+                out.append(out[-off])
+    if len(out) != ulen:
+        raise PromStaleSampleError(f"WAL snappy uncompressed length mismatch: {len(out)} != {ulen}")
+    return bytes(out)
+
+
+def _uvarint(buf: bytes, pos: int) -> tuple[int, int]:
+    v, s = 0, 0
+    while True:
+        b = buf[pos]
+        pos += 1
+        v |= (b & 0x7F) << s
+        if not (b & 0x80):
+            return v, pos
+        s += 7
+
+
+def _varint(buf: bytes, pos: int) -> tuple[int, int]:
+    u, pos = _uvarint(buf, pos)
+    return (u >> 1) ^ -(u & 1), pos
+
+
+def parse_prometheus_wal_dir(wal_dir: Path) -> dict:
+    """Read-only pure-Python Prometheus TSDB WAL v2 decoder with CRC32C and Snappy verification."""
+    series: dict[str, dict[str, str]] = {}
+    samples: list[dict] = []
+    files: dict[str, dict] = {}
+    for seg in sorted(Path(wal_dir).iterdir()):
+        if not seg.is_file() or not seg.name.isdigit():
+            continue
+        raw = seg.read_bytes()
+        pos, n, rec_count = 0, len(raw), 0
+        frag = bytearray()
+        while pos < n:
+            if pos % 32768 + 7 > 32768:
+                pos = ((pos // 32768) + 1) * 32768
+                continue
+            rtype_byte = raw[pos]
+            if rtype_byte == 0:
+                pos = ((pos // 32768) + 1) * 32768
+                continue
+            compressed = bool(rtype_byte & 0x08)
+            ftype = rtype_byte & 0x07
+            length = struct.unpack(">H", raw[pos + 1:pos + 3])[0]
+            crc = struct.unpack(">I", raw[pos + 3:pos + 7])[0]
+            payload = raw[pos + 7:pos + 7 + length]
+            pos += 7 + length
+            if _crc32c(payload) != crc:
+                raise PromStaleSampleError(f"WAL CRC32C mismatch in segment {seg.name}")
+            if ftype == 1:
+                rec = _snappy_decompress(payload) if compressed else payload
+                rec_count += 1
+            elif ftype == 2:
+                frag = bytearray(payload)
+                continue
+            elif ftype == 3:
+                frag.extend(payload)
+                continue
+            elif ftype == 4:
+                frag.extend(payload)
+                rec = _snappy_decompress(bytes(frag)) if compressed else bytes(frag)
+                frag.clear()
+                rec_count += 1
+            else:
+                raise PromStaleSampleError(f"Unknown WAL fragment type {ftype} in {seg.name}")
+            kind = rec[0]
+            p = 1
+            if kind == 1:
+                while p < len(rec):
+                    ref = struct.unpack(">Q", rec[p:p + 8])[0]
+                    p += 8
+                    lcnt, p = _uvarint(rec, p)
+                    lbls = {}
+                    for _ in range(lcnt):
+                        kl, p = _uvarint(rec, p)
+                        k = rec[p:p + kl].decode("utf-8")
+                        p += kl
+                        vl, p = _uvarint(rec, p)
+                        v = rec[p:p + vl].decode("utf-8")
+                        p += vl
+                        lbls[k] = v
+                    series[str(ref)] = lbls
+            elif kind == 2:
+                if p + 16 <= len(rec):
+                    base_ref = struct.unpack(">Q", rec[p:p + 8])[0]
+                    p += 8
+                    base_ts = struct.unpack(">q", rec[p:p + 8])[0]
+                    p += 8
+                    while p < len(rec):
+                        dref, p = _varint(rec, p)
+                        dts, p = _varint(rec, p)
+                        val = struct.unpack(">d", rec[p:p + 8])[0]
+                        p += 8
+                        samples.append({"segment": seg.name, "ref": base_ref + dref, "timeMs": base_ts + dts, "value": val})
+        files[seg.name] = {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest(), "records": rec_count}
+    return {"files": files, "series": series, "samples": samples}
+
+
+def _extract_wal_series_samples(wal_parsed: dict, metric_name: str, required_labels: dict[str, str]) -> list[dict]:
+    matched_refs = set()
+    for ref_str, lbls in (wal_parsed.get("series") or {}).items():
+        if lbls.get("__name__") != metric_name:
+            continue
+        if all(lbls.get(k) == v for k, v in required_labels.items()):
+            matched_refs.add(int(ref_str))
+    return [s for s in (wal_parsed.get("samples") or []) if int(s["ref"]) in matched_refs]
+
+
+def check_prometheus_first_scrape(
+    raw_samples: list[dict],
+    rule_samples: list[dict],
+    expected_value: float,
+    expected_labels: dict[str, str],
+    min_consecutive_raw: int = 2,
+    window_bounds_ms: tuple[int, int] | None = None,
+) -> dict:
+    """A4: Verify P001 first-scrape consecutive raw [20, 20] and matching rule [20] with exact labels & real sample timestamps."""
+    if not raw_samples or len(raw_samples) < min_consecutive_raw:
+        raise PromStaleSampleError(
+            f"First-scrape raw sample count insufficient: got {len(raw_samples or [])}, need >= {min_consecutive_raw}"
+        )
+    if not rule_samples:
+        raise PromStaleSampleError("First-scrape rule samples missing")
+    for kind, slist in (("raw", raw_samples), ("rule", rule_samples)):
+        prev_ts = None
+        for s in slist:
+            ts = s.get("timeMs")
+            val = s.get("value")
+            lbls = s.get("labels")
+            if not isinstance(ts, (int, float)):
+                raise PromStaleSampleError(f"Missing real sample timeMs in {kind} sample: {s!r}")
+            if s.get("timestampSource") == "instant_query_time":
+                raise PromStaleSampleError(f"Instant query evaluation time cannot substitute for real {kind} sample timestamp: {s!r}")
+            if s.get("syntheticFill") is True:
+                raise PromStaleSampleError(f"Synthetic missing-point fill forbidden in {kind} sample: {s!r}")
+            if prev_ts is not None and ts <= prev_ts:
+                raise PromStaleSampleError(f"Non-increasing {kind} sample timestamps: {ts} <= {prev_ts}")
+            prev_ts = ts
+            if window_bounds_ms is not None and not (window_bounds_ms[0] <= ts <= window_bounds_ms[1]):
+                raise PromStaleSampleError(f"{kind} sample timeMs {ts} outside expected window {window_bounds_ms}")
+            if lbls is not None:
+                for lk, lv in expected_labels.items():
+                    if lbls.get(lk) != lv:
+                        raise PromStaleSampleError(f"{kind} label {lk!r} mismatch: got {lbls.get(lk)!r}, expected {lv!r}")
+            if val is None or abs(float(val) - float(expected_value)) > 1e-6:
+                raise ValueMismatchError(
+                    f"First-scrape {kind} sample value mismatch: expected {expected_value}, got {val!r} (firstDiff)"
+                )
+    return {"rawCount": len(raw_samples), "ruleCount": len(rule_samples), "value": expected_value}
+
+
+def check_prometheus_phase_timeline(
+    phases: list[dict],
+    expected_increments: list[float],
+    prom_start_ms: int,
+    trusted_zero_baseline: dict | None = None,
+) -> dict:
+    """A4: Verify P006 0/7/14s injection phases relative to actual scrape boundary, non-zero first scrape (2),
+    trusted zero baseline, and reject pre-submitted increments or missing-point fill-with-1."""
+    if not isinstance(phases, list) or len(phases) != len(expected_increments):
+        raise PromStaleSampleError(f"Phase count mismatch: got {len(phases or [])}, expected {len(expected_increments)}")
+    if trusted_zero_baseline is not None:
+        if trusted_zero_baseline.get("rawValue") != 0.0 or trusted_zero_baseline.get("isMissingPoint") is True:
+            raise PromStaleSampleError(f"Invalid trusted zero baseline: {trusted_zero_baseline!r}")
+    prev_inj = prom_start_ms
+    for idx, (ph, exp_inc) in enumerate(zip(phases, expected_increments)):
+        inj_ms = ph.get("injectedAtMs")
+        if not isinstance(inj_ms, (int, float)) or inj_ms <= prom_start_ms:
+            raise PromStaleSampleError(
+                f"Phase {idx} increment injected before Prometheus started (injectedAtMs={inj_ms!r} <= prom_start_ms={prom_start_ms}); query-offset-only is rejected"
+            )
+        if inj_ms < prev_inj:
+            raise PromStaleSampleError(f"Phase {idx} injectedAtMs out of order: {inj_ms} < {prev_inj}")
+        prev_inj = inj_ms
+        if ph.get("missingPointFilledWithOne") is True or ph.get("committedPointsSynthesized") is True:
+            raise PromStaleSampleError(f"Phase {idx} illegally filled missing point with 1: {ph!r}")
+        if ph.get("timestampSource") == "instant_query_time":
+            raise PromStaleSampleError(f"Phase {idx} used instant query time instead of actual sample timestamp")
+        if abs(float(ph.get("increment", -1)) - float(exp_inc)) > 1e-6:
+            raise ValueMismatchError(f"Phase {idx} increment mismatch: expected {exp_inc}, got {ph.get('increment')!r}")
+    first_raw = phases[0].get("observedFirstRawValue")
+    if first_raw is None or abs(float(first_raw) - float(expected_increments[0])) > 1e-6:
+        raise ValueMismatchError(
+            f"First-scrape non-zero increment mismatch: expected {expected_increments[0]}, got {first_raw!r}"
+        )
+    return {"checkedPhases": len(phases)}
+
+
+def check_prometheus_wal_recovery(
+    wal_parsed: dict,
+    metric_id: str,
+    system_key: str,
+    expected_value: float,
+    restart_boundary_ms: float,
+    extra_labels: dict[str, str] | None = None,
+) -> dict:
+    """A4: Verify directly from WAL/range samples that BOTH raw (workbuddy_committed_window) AND rule
+    (workbuddy:metric:window_value) have matching labels AND strictly newer actual sample timestamps > restart_boundary_ms."""
+    req_labels = {"metric_id": metric_id, "system_key": system_key, **(extra_labels or {})}
+    raw_samples = _extract_wal_series_samples(wal_parsed, "workbuddy_committed_window", req_labels)
+    rule_samples = _extract_wal_series_samples(wal_parsed, "workbuddy:metric:window_value", req_labels)
+    if not raw_samples:
+        raise PromStaleSampleError(f"No raw workbuddy_committed_window samples in WAL for {req_labels}")
+    if not rule_samples:
+        raise PromStaleSampleError(f"No rule workbuddy:metric:window_value samples in WAL for {req_labels}")
+    pre_raw = [s for s in raw_samples if s["timeMs"] < restart_boundary_ms]
+    post_raw = [s for s in raw_samples if s["timeMs"] > restart_boundary_ms]
+    pre_rule = [s for s in rule_samples if s["timeMs"] < restart_boundary_ms]
+    post_rule = [s for s in rule_samples if s["timeMs"] > restart_boundary_ms]
+    if not pre_raw or not pre_rule:
+        raise PromStaleSampleError(f"Missing pre-restart WAL samples for {req_labels}: pre_raw={len(pre_raw)}, pre_rule={len(pre_rule)}")
+    if not post_raw:
+        latest_raw = max(s["timeMs"] for s in raw_samples)
+        raise PromStaleSampleError(
+            f"No post-restart raw sample in WAL for {req_labels}: latest raw timeMs={latest_raw} <= restart_boundary_ms={restart_boundary_ms}"
+        )
+    if not post_rule:
+        latest_rule = max(s["timeMs"] for s in rule_samples)
+        raise PromStaleSampleError(
+            f"No post-restart rule sample in WAL for {req_labels}: latest rule timeMs={latest_rule} <= restart_boundary_ms={restart_boundary_ms}"
+        )
+    newest_raw = max(post_raw, key=lambda s: s["timeMs"])
+    newest_rule = max(post_rule, key=lambda s: s["timeMs"])
+    if abs(float(newest_raw["value"]) - float(expected_value)) > 1e-6:
+        raise ValueMismatchError(f"Post-restart WAL raw value mismatch: {newest_raw['value']} != {expected_value}")
+    if abs(float(newest_rule["value"]) - float(expected_value)) > 1e-6:
+        raise ValueMismatchError(f"Post-restart WAL rule value mismatch: {newest_rule['value']} != {expected_value}")
+    if newest_rule["timeMs"] < newest_raw["timeMs"]:
+        raise PromStaleSampleError(
+            f"Post-restart rule sample ({newest_rule['timeMs']}) predates post-restart raw sample ({newest_raw['timeMs']})"
+        )
+    return {
+        "preRawMaxMs": max(s["timeMs"] for s in pre_raw),
+        "postRawMaxMs": newest_raw["timeMs"],
+        "preRuleMaxMs": max(s["timeMs"] for s in pre_rule),
+        "postRuleMaxMs": newest_rule["timeMs"],
+    }
+
+
+def load_catalog_canonical_names(catalog_yaml_path: Path) -> dict[str, str]:
+    """A5: Load authoritative metric_id -> canonical_name mappings directly from metric-catalog-v1.yaml."""
+    text = Path(catalog_yaml_path).read_text(encoding="utf-8")
+    mapping: dict[str, str] = {}
+    cur_id = None
+    for line in text.splitlines():
+        m_id = re.match(r'^\s*-\s+id:\s*"([^"]+)"\s*$', line)
+        if m_id:
+            cur_id = m_id.group(1)
+            continue
+        if cur_id is not None:
+            m_cn = re.match(r'^\s*canonical_name:\s*"([^"]+)"\s*$', line)
+            if m_cn:
+                mapping[cur_id] = m_cn.group(1)
+                cur_id = None
+    if not mapping:
+        raise CheckerError(f"Failed to load any canonical_name entries from {catalog_yaml_path}")
+    return mapping
+
+
+def check_redis_pollution_plan(
+    catalog_yaml_path: Path,
+    catalog_version: str,
+    metric_id: str,
+    driver_canonical_name: str,
+    actual_key: str,
+    from_epoch_ms: int,
+    to_epoch_ms: int,
+    window: str,
+    system_key: str | None,
+    granted_system_keys: list[str] | None,
+    namespace: str,
+    readback_before: str | None,
+    readback_after: str | None,
+    expected_poison_value: float,
+    formal_value: float,
+    expected_formal_value: float,
+    java_witness_key: str | None = None,
+    tags: dict[str, str] | None = None,
+) -> dict:
+    """A5: Independently validate canonical_name against catalog YAML, recompute SHA-256 Redis key
+    (forbidding self-comparison), verify granted_system_keys scope, decode BOTH before/after Redis JSON
+    payloads (e.g. 777 and 0), and verify formal query value stayed unpolluted."""
+    catalog_map = load_catalog_canonical_names(catalog_yaml_path)
+    if metric_id not in catalog_map:
+        raise CacheKeyMismatchError(f"Metric {metric_id!r} not found in catalog {catalog_yaml_path}")
+    catalog_canonical = catalog_map[metric_id]
+    if driver_canonical_name != catalog_canonical:
+        raise CacheKeyMismatchError(
+            f"Canonical name mismatch for {metric_id}: driver used {driver_canonical_name!r}, catalog defines {catalog_canonical!r}"
+        )
+    expected_key = compute_real_metric_cache_key(
+        catalog_version=catalog_version,
+        metric_id=metric_id,
+        canonical_name=catalog_canonical,
+        from_epoch_ms=from_epoch_ms,
+        to_epoch_ms=to_epoch_ms,
+        window=window,
+        system_key=system_key,
+        granted_system_keys=granted_system_keys,
+        tags=tags,
+        namespace=namespace,
+    )
+    check_redis_cache_key_binding(actual_key, expected_key)
+    if java_witness_key is not None:
+        check_redis_cache_key_binding(java_witness_key, expected_key)
+    if granted_system_keys is None or not granted_system_keys:
+        raise CacheKeyMismatchError(f"Missing granted_system_keys authorization scope for {metric_id}")
+
+    for phase, raw_payload in (("before", readback_before), ("after", readback_after)):
+        if not isinstance(raw_payload, str) or not raw_payload.strip():
+            raise CacheKeyMismatchError(f"Missing Redis readback payload ({phase}) for {metric_id} (substring grep alone is rejected)")
+        try:
+            decoded = json.loads(raw_payload)
+        except Exception as ex:
+            raise CacheKeyMismatchError(f"Undecodable Redis readback JSON ({phase}) for {metric_id}: {ex}") from ex
+        if not isinstance(decoded, dict) or decoded.get("metricId") != metric_id:
+            raise CacheKeyMismatchError(f"Decoded Redis payload ({phase}) metricId mismatch for {metric_id}: {decoded!r}")
+        obs_val = (decoded.get("rangeSummary") or {}).get("value")
+        if obs_val is None and isinstance(decoded.get("points"), list) and decoded["points"]:
+            obs_val = decoded["points"][-1].get("value")
+        if obs_val is None or abs(float(obs_val) - float(expected_poison_value)) > 1e-6:
+            raise CacheKeyMismatchError(
+                f"Decoded Redis poison value mismatch ({phase}) for {metric_id}: expected {expected_poison_value}, got {obs_val!r}"
+            )
+
+    if formal_value is None or abs(float(formal_value) - float(expected_formal_value)) > 1e-6:
+        raise ValueMismatchError(
+            f"Formal query value polluted for {metric_id}: expected {expected_formal_value}, got {formal_value!r}"
+        )
+    return {
+        "metricId": metric_id,
+        "canonicalName": catalog_canonical,
+        "expectedKey": expected_key,
+        "poisonValue": expected_poison_value,
+        "formalValue": formal_value,
+    }
+
+
+def check_logical_key_mapping(
+    expected_logical_keys: list[str],
+    observed_mappings: list[dict],
+    expected_total: int | None = None,
+) -> dict:
+    """A6: Verify exact 1-to-1 logical key set mapping (rejects wrong-key same-total!)."""
+    exp_set = set(expected_logical_keys)
+    if len(exp_set) != len(expected_logical_keys):
+        raise DuplicateKeyError("Duplicate keys in expected_logical_keys")
+    if expected_total is not None and len(exp_set) != expected_total:
+        raise ValueMismatchError(f"Expected total {expected_total} != unique expected keys {len(exp_set)}")
+    obs_set = set()
+    for row in observed_mappings or []:
+        lk = row.get("logicalKey")
+        if not lk:
+            raise CheckerError(f"Missing logicalKey in observed mapping row: {row!r}")
+        if lk in obs_set:
+            raise DuplicateKeyError(f"Duplicate observed logicalKey: {lk!r}")
+        if not row.get("transportKey") or not row.get("receiptOutcome"):
+            raise CheckerError(f"Incomplete per-key mapping/receipt for {lk!r}: {row!r}")
+        obs_set.add(lk)
+    if obs_set != exp_set:
+        missing = sorted(exp_set - obs_set)[:5]
+        extra = sorted(obs_set - exp_set)[:5]
+        raise ValueMismatchError(
+            f"Logical key set mismatch (same total does not prove same keys): missing={missing}, extra={extra}"
+        )
+    return {"verifiedKeys": len(obs_set)}
+
+
+def check_concurrent_duplicate_outcomes(
+    outcomes: list[dict],
+    expected_total: int = 20,
+    expected_committed: int = 1,
+    expected_duplicate: int = 19,
+) -> dict:
+    """A6: Verify explicit 1 COMMITTED + 19 DUPLICATE classification across 20 concurrent attempts
+    (rejects inferring 19 duplicates solely from 1 COMMITTED + HTTP 200!)."""
+    if not isinstance(outcomes, list) or len(outcomes) != expected_total:
+        raise ConcurrencyOutcomeError(f"Expected {expected_total} explicit attempt outcomes, got {len(outcomes or [])}")
+    committed = sum(1 for o in outcomes if o.get("outcome") == "COMMITTED")
+    duplicate = sum(1 for o in outcomes if o.get("outcome") == "DUPLICATE")
+    unclassified = sum(1 for o in outcomes if o.get("outcome") not in ("COMMITTED", "DUPLICATE"))
+    if unclassified > 0:
+        raise ConcurrencyOutcomeError(f"Unclassified concurrent attempt outcomes found ({unclassified}): cannot infer DUPLICATE from HTTP 200")
+    if committed != expected_committed or duplicate != expected_duplicate:
+        raise ConcurrencyOutcomeError(
+            f"Concurrent outcome counts mismatch: committed={committed} (exp {expected_committed}), duplicate={duplicate} (exp {expected_duplicate})"
+        )
+    return {"total": expected_total, "committed": committed, "duplicate": duplicate}
+
+
+def check_conflict_single_variable(
+    value_conflict: dict,
+    version_conflict: dict,
+    correction_revision_delta: int,
+    preserved_value: float,
+    expected_preserved: float,
+    corrected_value: float,
+    expected_corrected: float,
+) -> dict:
+    """A6: Verify single-variable value conflict, single-variable version conflict, and correction delta == 1."""
+    for label, rec, exp_var in (
+        ("valueConflict", value_conflict, "value"),
+        ("versionConflict", version_conflict, "version"),
+    ):
+        if not isinstance(rec, dict) or rec.get("changedVariable") != exp_var:
+            raise ConcurrencyOutcomeError(f"{label} missing single-variable changedVariable={exp_var!r}: {rec!r}")
+        if not rec.get("conflictReason") or rec.get("conflictReason") in ("ACCEPTED_ZERO", "UNKNOWN", ""):
+            raise ConcurrencyOutcomeError(f"{label} missing explicit conflict classification (accepted=0 alone is insufficient): {rec!r}")
+        if rec.get("accepted", 0) != 0:
+            raise ConcurrencyOutcomeError(f"{label} must reject conflicted write (accepted=0): {rec!r}")
+    if correction_revision_delta != 1:
+        raise ConcurrencyOutcomeError(f"Correction revision delta must be exactly +1 relative to initial, got {correction_revision_delta!r}")
+    if abs(float(preserved_value) - float(expected_preserved)) > 1e-6:
+        raise ValueMismatchError(f"Preserved value drifted after conflicts: {preserved_value} != {expected_preserved}")
+    if abs(float(corrected_value) - float(expected_corrected)) > 1e-6:
+        raise ValueMismatchError(f"Corrected value mismatch: {corrected_value} != {expected_corrected}")
+    return {"correctionRevisionDelta": correction_revision_delta}
+
+
+def check_session_conflict_outcomes(record: dict) -> dict:
+    """A6: Verify PLT-TC-022 out-of-order / event-swap / conflict tests use REAL session events
+    (/api/v1/sessions/events), NEVER OTLP metric rows."""
+    if not isinstance(record, dict):
+        raise ConcurrencyOutcomeError(f"Invalid session conflict record: {record!r}")
+    if record.get("sourceType") != "session_event" or record.get("endpoint") != "/api/v1/sessions/events":
+        raise ConcurrencyOutcomeError(
+            f"Session conflict test substituted non-session source (sourceType={record.get('sourceType')!r}, endpoint={record.get('endpoint')!r})"
+        )
+    required_checks = ("outOfOrderRejected", "swappedEventRejected", "sameTextDuplicate200", "diffTextConflict409", "terminalBeforeStartRejected")
+    for k in required_checks:
+        if record.get(k) is not True:
+            raise ConcurrencyOutcomeError(f"Session conflict missing required verification {k}=True: {record!r}")
+    if record.get("coldReadDelta") != 0:
+        raise ConcurrencyOutcomeError(f"Cold read mutated span/session count: coldReadDelta={record.get('coldReadDelta')!r}")
+    return {"verified": True}
+
+
+def check_stream_truncation_causality(record: dict) -> dict:
+    """A6: Verify PLT-TC-028 same-stream-object truncation causality (forbids manual state override or synthetic same-ID UNSET)."""
+    if not isinstance(record, dict):
+        raise StreamCausalityError(f"Invalid stream truncation record: {record!r}")
+    if record.get("manualStateOverride") is True:
+        raise StreamCausalityError("Stream truncation used manual state override (e.g. setting disconnected/UNSET manually)")
+    if record.get("truncationSource") != "loopback_sse_drop":
+        raise StreamCausalityError(f"Invalid truncationSource: {record.get('truncationSource')!r}")
+    if not record.get("streamId") or record.get("streamId") != record.get("observedHandlerStreamId"):
+        raise StreamCausalityError(
+            f"Stream causality broken: emitted streamId={record.get('streamId')!r} != observedHandlerStreamId={record.get('observedHandlerStreamId')!r}"
+        )
+    if record.get("fakeCode2") is True or str(record.get("observedStatusCode") or "").upper() == "OK":
+        raise StreamCausalityError(f"Truncated stream illegally projected as OK or fake code=2: {record!r}")
+    if record.get("incompleteSuccessCount", 0) != 0:
+        raise StreamCausalityError(f"Incomplete/truncated stream contributed non-zero success count: {record!r}")
+    return {"streamId": record["streamId"], "observedStatusCode": record.get("observedStatusCode")}
+
+
+def check_event_8192_budget(records: list[dict]) -> dict:
+    """A6: Verify actual event 8192-byte budget (8191/8192/8193 + multi-byte UTF-8), rejecting side-field proxies."""
+    if not isinstance(records, list) or len(records) < 3:
+        raise TargetFieldBudgetError(f"Event 8192B check requires B-1/B/B+1 records, got {len(records or [])}")
+    allowed_targets = {"event", "event.payload", "span.event", "span.events", "session.event.payload"}
+    seen_sizes = set()
+    has_multibyte = False
+    for rec in records:
+        if rec.get("targetFieldName") not in allowed_targets:
+            raise TargetFieldBudgetError(
+                f"Side-field proxy {rec.get('targetFieldName')!r} cannot substitute for 8192-byte event target field"
+            )
+        if rec.get("maxBytes") != 8192:
+            raise TargetFieldBudgetError(f"Expected maxBytes=8192 for event budget, got {rec.get('maxBytes')!r}")
+        check_target_field_budget(rec)
+        in_b = rec.get("inputBytes")
+        if isinstance(in_b, int):
+            seen_sizes.add(in_b)
+        if rec.get("multiByteUtf8") is True:
+            has_multibyte = True
+    missing = {8191, 8192, 8193} - seen_sizes
+    if missing:
+        raise TargetFieldBudgetError(f"Event 8192B budget missing required boundary sizes {sorted(missing)} (seen {sorted(seen_sizes)})")
+    if not has_multibyte:
+        raise TargetFieldBudgetError("Event 8192B budget missing multi-byte UTF-8 boundary test")
+    return {"checkedSizes": sorted(seen_sizes), "multiByteUtf8": True}
+
+
+def check_three_state_rollback(enabled_state: dict, rollback_state: dict, restore_state: dict) -> dict:
+    """A6: Verify 3-state (enabled / rollback / restore) stable business-key SHA-256 digests covering
+    value, status, fingerprint, version, scope, and waiting state (rejects row-count-only or missing rollback digest)."""
+    required_fields = {"systemKey", "metricId", "fingerprint", "value", "status", "version", "scope", "waitingState"}
+    for phase, st in (("enabled", enabled_state), ("rollback", rollback_state), ("restore", restore_state)):
+        if not isinstance(st, dict):
+            raise RollbackEvidenceError(f"Missing {phase} state in 3-state rollback check")
+        digest = st.get("contentSha256")
+        if not digest or not re.fullmatch(r"[0-9a-f]{64}", str(digest)):
+            raise RollbackEvidenceError(f"Missing or non-SHA256 contentSha256 in {phase} state (row-count-only rejected): {st!r}")
+        covered = set(st.get("coveredFields") or [])
+        missing_f = sorted(required_fields - covered)
+        if missing_f:
+            raise RollbackEvidenceError(f"{phase} digest missing required projection fields {missing_f}: {st!r}")
+    check_fact_content_digest(enabled_state["contentSha256"], rollback_state["contentSha256"])
+    check_fact_content_digest(enabled_state["contentSha256"], restore_state["contentSha256"])
+    if rollback_state.get("precisePanelHidden") is not True or restore_state.get("precisePanelVisible") is not True:
+        raise RollbackEvidenceError("3-state rollback missing precisePanelHidden/precisePanelVisible confirmation")
+    return {"digest": enabled_state["contentSha256"]}
+
+
+def check_write_stop_evidence(record: dict) -> dict:
+    """A6: Verify real write-stop evidence (forbids hardcoded zeroNewReceipts boolean placeholder and reader_403)."""
+    check_write_stop_distinct_from_reader_403(record)
+    if record.get("placeholderBooleanOnly") is True:
+        raise RollbackEvidenceError("Hardcoded boolean placeholder zeroNewReceipts=True is rejected without real before/after counters")
+    if record.get("writerHttpStatus") not in (401, 403):
+        raise RollbackEvidenceError(f"Expected registered writer stop HTTP 401/403, got {record.get('writerHttpStatus')!r}")
+    for counter in ("beforeReceipts", "afterReceipts", "beforeTrend", "afterTrend", "beforeConflicts", "afterConflicts"):
+        if not isinstance(record.get(counter), int):
+            raise RollbackEvidenceError(f"Missing integer counter {counter!r} in write-stop evidence: {record!r}")
+    if record["afterReceipts"] != record["beforeReceipts"]:
+        raise RollbackEvidenceError(f"Receipts grew while writes stopped: {record['beforeReceipts']} -> {record['afterReceipts']}")
+    if record["afterTrend"] != record["beforeTrend"]:
+        raise RollbackEvidenceError(f"Trend grew while writes stopped: {record['beforeTrend']} -> {record['afterTrend']}")
+    if record["afterConflicts"] != record["beforeConflicts"]:
+        raise RollbackEvidenceError(f"Conflicts grew while writes stopped: {record['beforeConflicts']} -> {record['afterConflicts']}")
+    if record.get("restoreNewWindowNewKeyDelta") != 1 or record.get("restoreOldBatchDelta") != 0:
+        raise RollbackEvidenceError(
+            f"Post-restore write verification failed: newKeyDelta={record.get('restoreNewWindowNewKeyDelta')!r}, oldBatchDelta={record.get('restoreOldBatchDelta')!r}"
+        )
+    return {"verified": True}
+
+
+def evaluate_case_promotion(
+    case_spec: dict,
+    evidence_bundle: dict,
+    expected_release_id: str = "m14-20261224-r2",
+    all_case_ids: list[str] | None = None,
+    case_statuses: dict[str, str] | None = None,
+) -> str:
+    """A1: Data-driven promotion gate. Refuses PASS on wrong candidate, duplicate/missing case IDs,
+    missing evidence keys, stale outputs, non-zero batch exit, conflicting primary evidence,
+    missing sub-assertions, or unclosed joint (INT-TC-*) dependencies."""
+    if all_case_ids is not None:
+        if len(all_case_ids) != 50 or len(set(all_case_ids)) != 50:
+            raise PromotionGateError(f"Invalid 50-case denominator: total={len(all_case_ids)}, unique={len(set(all_case_ids))}")
+    cid = case_spec.get("id")
+    if not cid:
+        raise PromotionGateError("Missing case id in case_spec")
+    if evidence_bundle.get("releaseId") != expected_release_id:
+        raise PromotionGateError(
+            f"Candidate releaseId mismatch for {cid}: got {evidence_bundle.get('releaseId')!r}, expected {expected_release_id!r}"
+        )
+    if evidence_bundle.get("staleOutput") is True:
+        raise PromotionGateError(f"Stale evidence output rejected for {cid}")
+    if evidence_bundle.get("primaryEvidenceConflict") is True:
+        raise PromotionGateError(f"Conflicting primary evidence rejected for {cid}")
+    batch_exit = evidence_bundle.get("batchExit")
+    if batch_exit != 0 and not evidence_bundle.get("isolatedFrontSegmentVerified"):
+        raise PromotionGateError(f"Non-zero batch exit ({batch_exit!r}) cannot promote {cid} to PASS")
+    if batch_exit != 0 and evidence_bundle.get("claimWholeBatchPass") is True:
+        raise PromotionGateError(f"Non-zero batch exit ({batch_exit!r}) cannot claim whole-batch PASS for {cid}")
+    req_keys = case_spec.get("requiredEvidenceKeys") or []
+    present_keys = set(evidence_bundle.get("evidenceKeys") or [])
+    missing_keys = sorted(set(req_keys) - present_keys)
+    if missing_keys:
+        raise PromotionGateError(f"Missing required evidence keys for {cid}: {missing_keys}")
+    subassertions = case_spec.get("requiredSubassertions") or []
+    passed_subs = set(evidence_bundle.get("passedSubassertions") or [])
+    missing_subs = sorted(set(subassertions) - passed_subs)
+    if missing_subs:
+        raise PromotionGateError(f"Incomplete required sub-assertions for {cid}: {missing_subs}")
+    if cid.startswith("INT-TC-"):
+        deps = case_spec.get("jointDependencies") or []
+        if not deps:
+            raise PromotionGateError(f"Joint case {cid} missing declared jointDependencies")
+        status_map = case_statuses or {}
+        unclosed = [d for d in deps if status_map.get(d) != "PASS"]
+        if unclosed:
+            raise PromotionGateError(f"Joint case {cid} has unclosed dependencies: {unclosed}")
+    return "PASS"

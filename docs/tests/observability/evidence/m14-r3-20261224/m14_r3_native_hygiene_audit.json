@@ -1,0 +1,630 @@
+{
+  "schemaVersion": "m1.4-r3-native-hygiene-audit.v1",
+  "nonOverlappingNativeSummary": {
+    "onlineSnapshotPreFix": {
+      "classes": 1,
+      "run": 7,
+      "passed": 5,
+      "failed": 2,
+      "errors": 0,
+      "skipped": 0,
+      "log": "offline/online_snapshot_pre_fix.log"
+    },
+    "onlineSnapshotPostFix": {
+      "classes": 2,
+      "run": 24,
+      "passed": 24,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "log": "offline/online_snapshot_post_fix.log"
+    },
+    "alertPairPreFix": {
+      "classes": 2,
+      "run": 32,
+      "passed": 31,
+      "failed": 1,
+      "errors": 0,
+      "skipped": 0,
+      "log": "offline/alert_pair_pre_fix.log"
+    },
+    "sevenTargetedClasses": {
+      "classes": 7,
+      "run": 76,
+      "passed": 72,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 4,
+      "skipDetail": "全部4跳过均属ProcessExpiryContentHttpAcceptanceTest",
+      "log": "offline/seven_native_tests_post_fix.log"
+    },
+    "backendFullCleanPackage": {
+      "classes": 356,
+      "run": 2607,
+      "passed": 2555,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 52,
+      "duration": "22m04s",
+      "log": "build/backend_clean_package.log"
+    },
+    "frontendVitest": {
+      "files": 163,
+      "total": 1578,
+      "passed": 1574,
+      "failed": 0,
+      "todo": 4,
+      "durationSec": 294.74,
+      "retryTestNote": "AIInsightsPage.retry.test.jsx未改代码原样通过；历史首败原因未获确定性证明，不归为确定资源争用",
+      "log": "build/frontend_vitest.log"
+    }
+  },
+  "skippedClasses9Audit": [
+    {
+      "class": "com.observability.ingest.MbankAliasOldConfigJarAcceptanceTest",
+      "runFailErrorSkip": [
+        2,
+        0,
+        0,
+        2
+      ],
+      "skipTrigger": "Assumptions.assumeTrue(LEGACY_CONTROL != null && freshJar != null) — 缺外部旧版对照JAR参数",
+      "m1_86_87_applicability": "旧配置/别名JAR历史对照门，非M1.4-R3核心切片；r2候选JAR摘要5a4a13d3已独立锁定",
+      "equivalentEvidence": "m14-artifact-freeze.json 68文件哈希锁定 + IdentityIngestHttpAcceptanceTest(20/20)",
+      "minimalEntryIfNeeded": "无需M1重跑；如需回归旧版别名兼容，提供LEGACY_CONTROL后单跑该类"
+    },
+    {
+      "class": "com.observability.metrics.GenAiActualWireFactTest",
+      "runFailErrorSkip": [
+        5,
+        0,
+        0,
+        5
+      ],
+      "skipTrigger": "@EnabledIfSystemProperty(named='bank.genai.wire.fixture', matches='.+') — 需银行实际线源回放夹具",
+      "m1_86_87_applicability": "属02/银行真实线源回放门（86 §8.7外部输入），非纯平台离线构建门",
+      "equivalentEvidence": "平台侧由RawLlmLifecycleMetricFactTest(7/7)及G3/G1覆盖；银行线源归D与历史脱敏输入",
+      "minimalEntryIfNeeded": "如02提供脱敏wire fixture，仅需 `-Dbank.genai.wire.fixture=<path> -Dtest=GenAiActualWireFactTest`"
+    },
+    {
+      "class": "com.observability.metrics.RootTaskStartActualWireFactTest",
+      "runFailErrorSkip": [
+        8,
+        0,
+        0,
+        8
+      ],
+      "skipTrigger": "@EnabledIfSystemProperty(named='bank.run-start.wire.fixture', matches='.+')",
+      "m1_86_87_applicability": "属银行真实线源回放门，不阻M1.4-R3平台离线/隔离补验",
+      "equivalentEvidence": "平台生命周期解析由MetricQueryAdapterContractTest(23/23)+G3覆盖",
+      "minimalEntryIfNeeded": "提供 `-Dbank.run-start.wire.fixture=<path>` 后定向单跑该类"
+    },
+    {
+      "class": "com.observability.metrics.UserHandoffActualWireFactTest",
+      "runFailErrorSkip": [
+        6,
+        0,
+        0,
+        6
+      ],
+      "skipTrigger": "@EnabledIfSystemProperty(named='bank.handoff.wire.fixture', matches='.+')",
+      "m1_86_87_applicability": "属银行人工转接真实线源回放门，非M1固定批/Token核心切片",
+      "equivalentEvidence": "平台准入与映射由FixedBatchQueryTest(17/17)+G3覆盖",
+      "minimalEntryIfNeeded": "提供 `-Dbank.handoff.wire.fixture=<path>` 后定向单跑该类"
+    },
+    {
+      "class": "com.observability.metrics.UserRequestActualWireFactTest",
+      "runFailErrorSkip": [
+        7,
+        0,
+        0,
+        7
+      ],
+      "skipTrigger": "@EnabledIfSystemProperty(named='bank.request.wire.fixture', matches='.+')",
+      "m1_86_87_applicability": "属银行用户请求真实线源回放门，非纯平台构建门",
+      "equivalentEvidence": "平台请求计量由G2/G1/G3覆盖；银行输入由历史脱敏输入复用",
+      "minimalEntryIfNeeded": "提供 `-Dbank.request.wire.fixture=<path>` 后定向单跑该类"
+    },
+    {
+      "class": "com.observability.process.ProcessExpiryContentHttpAcceptanceTest",
+      "runFailErrorSkip": [
+        15,
+        0,
+        0,
+        4
+      ],
+      "skipTrigger": "Assumptions.assumeTrue(input != null / cpFile != null) — 15项中11项已过，4项需隔离真实源回放输入或根测试classpath",
+      "m1_86_87_applicability": "11项HTTP同源/跨系统权限与到期内容测试已全通过；4项跳过属M16外部真实源回放，不阻M1.4-R3",
+      "equivalentEvidence": "同类11/15 HTTP验收方法已在7类定向与全量均通过",
+      "minimalEntryIfNeeded": "无需M1补跑；若需M16实源回放，注入外部replay input单跑该类"
+    },
+    {
+      "class": "com.observability.session.BankNativeMeterPipelineAcceptanceTest",
+      "runFailErrorSkip": [
+        72,
+        0,
+        0,
+        10
+      ],
+      "skipTrigger": "Assumptions.assumeTrue(external != null) — 72项中62项已过，10项需外部owned meter/model pipeline实采输入",
+      "m1_86_87_applicability": "62项平台原生活体管道已全通过；10项跳过依赖银行真实模型外部输入（受禁真实模型调用约束）",
+      "equivalentEvidence": "同类62/72方法通过 + 历史脱敏银行A/B固定轨",
+      "minimalEntryIfNeeded": "严禁为消SKIP新增真实模型调用；保留SKIP并单列"
+    },
+    {
+      "class": "com.observability.session.SessionBusinessResultSourceHttpTest",
+      "runFailErrorSkip": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "skipTrigger": "@EnabledIfSystemProperty(named='bank.business-result.vertical.enabled', matches='true')",
+      "m1_86_87_applicability": "属银行纵向业务结果垂直联动开关门，非M1默认离线构建门",
+      "equivalentEvidence": "G2已实证独立BUS-015(session-csat=0.5)在metric_fact故障前后保持FRESH",
+      "minimalEntryIfNeeded": "无需M1重跑；如需银行垂直回归，传 `-Dbank.business-result.vertical.enabled=true` 单跑"
+    },
+    {
+      "class": "com.observability.session.SessionOutboxWorkerHttpAcceptanceTest",
+      "runFailErrorSkip": [
+        9,
+        0,
+        0,
+        9
+      ],
+      "skipTrigger": "Assumptions.assumeTrue(external != null) — 9项均需外部historical14/B1/B2/W3-2A/carrier中断清册",
+      "m1_86_87_applicability": "属银行Outbox外部载体中断回放门（86 §8.7外部清册），非M1.4-R3核心切片",
+      "equivalentEvidence": "平台会话事件幂等/冲突/终态由G4/G5及C-G4会话自身事件补验覆盖",
+      "minimalEntryIfNeeded": "需02/载体提供对应外部manifest时定向单跑，不要求整仓重建"
+    }
+  ],
+  "frontendTodos4Audit": [
+    {
+      "file": "observability/frontend/src/pages/__tests__/traceProcessMaintenance.contract.test.jsx",
+      "line": 74,
+      "title": "it.todo('M16-P1 页面只读查询恢复副本时显示普通事实，不出现到期过程正文');",
+      "m1Applicability": "不属M1固定批/可观测主线（属M16/M17到期过程副本维护契约占位），保留todo不伪造PASS"
+    },
+    {
+      "file": "observability/frontend/src/pages/__tests__/traceProcessMaintenance.contract.test.jsx",
+      "line": 75,
+      "title": "it.todo('M16-P3 不接受路径穿越/符号链接/膨胀 zip 的恢复副本路径');",
+      "m1Applicability": "不属M1固定批/可观测主线（属M16/M17到期过程副本维护契约占位），保留todo不伪造PASS"
+    },
+    {
+      "file": "observability/frontend/src/pages/__tests__/traceProcessMaintenance.contract.test.jsx",
+      "line": 76,
+      "title": "it.todo('M16-P4 拒绝/失败/404 分支文案可读且不泄露服务端路径与凭据');",
+      "m1Applicability": "不属M1固定批/可观测主线（属M16/M17到期过程副本维护契约占位），保留todo不伪造PASS"
+    },
+    {
+      "file": "observability/frontend/src/pages/__tests__/traceProcessMaintenance.contract.test.jsx",
+      "line": 80,
+      "title": "it.todo('M17-P3 公开 marker 的逻辑移除不得表述为磁盘擦除');",
+      "m1Applicability": "不属M1固定批/可观测主线（属M16/M17到期过程副本维护契约占位），保留todo不伪造PASS"
+    }
+  ],
+  "buildIsolationDeviation": {
+    "logPath": "D:/m14obs/m14-r2a-20261224/build/backend_clean_package.log",
+    "logLine": 37418,
+    "observedPath": "D:/GitHub/ai-observability/observability/backend/target/observability-backend-0.0.1-SNAPSHOT.jar",
+    "deviationDescription": "R2-A全量打包执行 `mvn -o clean package` 时未将 `-Dproject.build.directory` 重定向至新运行根，直接写入仓内默认 target/ 目录。",
+    "verifiedExclusivityAndBinding": {
+      "singleExclusiveBuilder": true,
+      "sourceCommit": "7ca1e77b5f01b4d96cffd05eca03e59e81bd4fc2",
+      "builtJarSha256": "5a4a13d3cf468ed42decc22e35cd90e5508c05ea7500a9841a71f4fe61b39433",
+      "matchesFrozenR2": true,
+      "command": "mvn -o clean package",
+      "rebuildRequired": false
+    }
+  },
+  "historicalSecretScan": {
+    "policy": "严格不自批豁免；仅作脱敏定位与规则分列，由04独立复核处置",
+    "f232ed5a_to_f849e191": {
+      "exit": 1,
+      "filesScanned": 25,
+      "hitCount": 28,
+      "hits": [
+        {
+          "file": "observability/backend/src/test/java/com/observability/ingest/IdentityIngestHttpAcceptanceTest.java",
+          "line": 51,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "observability/backend/src/test/java/com/observability/ingest/IdentityIngestHttpAcceptanceTest.java",
+          "line": 53,
+          "rule": "password-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "observability/backend/src/test/java/com/observability/ingest/IdentityIngestHttpAcceptanceTest.java",
+          "line": 307,
+          "rule": "authorization-header",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "observability/backend/src/test/java/com/observability/ingest/StoragePartialFailureHttpTest.java",
+          "line": 33,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "observability/backend/src/test/java/com/observability/process/ProcessExpiryContentHttpAcceptanceTest.java",
+          "line": 174,
+          "rule": "password-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "observability/backend/src/test/java/com/observability/process/ProcessExpiryContentHttpAcceptanceTest.java",
+          "line": 501,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "observability/backend/src/test/java/com/observability/process/ProcessExpiryContentHttpAcceptanceTest.java",
+          "line": 917,
+          "rule": "authorization-header",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "observability/backend/src/test/java/com/observability/process/ProcessExpiryContentHttpAcceptanceTest.java",
+          "line": 950,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/m13_runtime.py",
+          "line": 278,
+          "rule": "password-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/m13_runtime.py",
+          "line": 316,
+          "rule": "password-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/m13_runtime.py",
+          "line": 352,
+          "rule": "password-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/m13_runtime.py",
+          "line": 396,
+          "rule": "password-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g2_006_and_clock.py",
+          "line": 218,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g2_006_and_clock.py",
+          "line": 219,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g3_admission.py",
+          "line": 217,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g3_admission.py",
+          "line": 218,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g4_tx_recovery.py",
+          "line": 166,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g4_tx_recovery.py",
+          "line": 167,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g5_status_ui.py",
+          "line": 146,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g5_status_ui.py",
+          "line": 147,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g6_security_rollback.py",
+          "line": 164,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g6_security_rollback.py",
+          "line": 165,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g6_security_rollback.py",
+          "line": 190,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g6_security_rollback.py",
+          "line": 191,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g6_security_rollback.py",
+          "line": 247,
+          "rule": "password-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g6_security_rollback.py",
+          "line": 429,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g6_security_rollback.py",
+          "line": 430,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/ui_b3_fixed.cjs",
+          "line": 99,
+          "rule": "password-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        }
+      ]
+    },
+    "9de33783_to_f849e191": {
+      "exit": 1,
+      "filesScanned": 32,
+      "hitCount": 28,
+      "hits": [
+        {
+          "file": "observability/backend/src/test/java/com/observability/ingest/IdentityIngestHttpAcceptanceTest.java",
+          "line": 51,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "observability/backend/src/test/java/com/observability/ingest/IdentityIngestHttpAcceptanceTest.java",
+          "line": 53,
+          "rule": "password-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "observability/backend/src/test/java/com/observability/ingest/IdentityIngestHttpAcceptanceTest.java",
+          "line": 307,
+          "rule": "authorization-header",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "observability/backend/src/test/java/com/observability/ingest/StoragePartialFailureHttpTest.java",
+          "line": 33,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "observability/backend/src/test/java/com/observability/process/ProcessExpiryContentHttpAcceptanceTest.java",
+          "line": 174,
+          "rule": "password-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "observability/backend/src/test/java/com/observability/process/ProcessExpiryContentHttpAcceptanceTest.java",
+          "line": 501,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "observability/backend/src/test/java/com/observability/process/ProcessExpiryContentHttpAcceptanceTest.java",
+          "line": 917,
+          "rule": "authorization-header",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "observability/backend/src/test/java/com/observability/process/ProcessExpiryContentHttpAcceptanceTest.java",
+          "line": 950,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/m13_runtime.py",
+          "line": 278,
+          "rule": "password-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/m13_runtime.py",
+          "line": 316,
+          "rule": "password-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/m13_runtime.py",
+          "line": 352,
+          "rule": "password-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/m13_runtime.py",
+          "line": 396,
+          "rule": "password-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g2_006_and_clock.py",
+          "line": 218,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g2_006_and_clock.py",
+          "line": 219,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g3_admission.py",
+          "line": 217,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g3_admission.py",
+          "line": 218,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g4_tx_recovery.py",
+          "line": 166,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g4_tx_recovery.py",
+          "line": 167,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g5_status_ui.py",
+          "line": 146,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g5_status_ui.py",
+          "line": 147,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g6_security_rollback.py",
+          "line": 164,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g6_security_rollback.py",
+          "line": 165,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g6_security_rollback.py",
+          "line": 190,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g6_security_rollback.py",
+          "line": 191,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g6_security_rollback.py",
+          "line": 247,
+          "rule": "password-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g6_security_rollback.py",
+          "line": 429,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/run_m14_g6_security_rollback.py",
+          "line": 430,
+          "rule": "token-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        },
+        {
+          "file": "test/fixed_batch/m13/ui_b3_fixed.cjs",
+          "line": 99,
+          "rule": "password-assignment",
+          "scope": "test-fixture-or-driver",
+          "waivedBy05": false
+        }
+      ]
+    }
+  }
+}

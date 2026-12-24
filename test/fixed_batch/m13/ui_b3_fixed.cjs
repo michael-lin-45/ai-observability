@@ -145,6 +145,7 @@ async function run() {
                 pageUrl: bound.requestPageUrl,
                 responsePageUrl: page.url(),
                 systemKey: reqBody ? (reqBody.systemKey || null) : null,
+                requestedMetricIds: reqBody && Array.isArray(reqBody.metricIds) ? reqBody.metricIds : null,
                 window: reqBody ? { from: reqBody.from, to: reqBody.to, step: reqBody.step } : null,
                 appliedSystems: meta.applied_systems || null,
                 catalogVersion: meta.catalog_version || null,

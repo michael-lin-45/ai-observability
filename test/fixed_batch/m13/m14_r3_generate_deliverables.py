@@ -1,0 +1,289 @@
+"""M1.4-R3 Work Package A (A1): Strictly data-driven report generator.
+
+Rules enforced:
+- ZERO hardcoded PASS overrides.
+- Reads ALL status counts, 50-case rows, run inventory, native hygiene, and 91-case offline gate strictly from JSON artifacts.
+- Verifies 50-case uniqueness, 29/11/10 split, 8/17/20/5 package split, 8 PASS / 41 BLOCKED / 0 FAIL / 1 WAITING_SOURCE,
+  net formal case change == 0, and markdown table pipe integrity (bad_pipes == 0).
+"""
+import json
+from pathlib import Path
+
+REPO = Path("D:/GitHub/ai-observability")
+EV_DIR = REPO / "docs/tests/observability/evidence/m14-r3-20261224"
+GATE_REPORT = Path("D:/m14obs/m14-r3-05-20261224-a1/A/m14_r3_pkg_a_gate_report.json")
+REPORT_OUT = REPO / "docs/tests/observability/M1.4-R3-分包补验与收口-20261224.md"
+
+
+def _esc(val: str) -> str:
+    return str(val).replace("|", "／").replace("\n", " ").strip()
+
+
+def main() -> int:
+    ledger = json.loads((EV_DIR / "m14_r3_cases_50.json").read_text(encoding="utf-8"))
+    subplan = json.loads((EV_DIR / "m14_r3_pkg_a_subassertions.json").read_text(encoding="utf-8"))
+    inv = json.loads((EV_DIR / "m14_r3_run_inventory.json").read_text(encoding="utf-8"))
+    hyg = json.loads((EV_DIR / "m14_r3_native_hygiene_audit.json").read_text(encoding="utf-8"))
+    gate = json.loads(GATE_REPORT.read_text(encoding="utf-8"))
+    precheck_path = Path("D:/m14obs/m14-r3-05-20261224-a1/A/pre_delivery_checks.json")
+    precheck = json.loads(precheck_path.read_text(encoding="utf-8")) if precheck_path.is_file() else None
+
+    # Strict invariants before generating report
+    assert ledger["denominator"] == {"total": 50, "PLT": 29, "APP": 11, "INT": 10}
+    assert ledger["packageSplit"] == {"EXEMPT": 8, "B": 17, "C": 20, "D": 5}
+    assert ledger["statusCounts"]["review14_04"] == {"PASS": 8, "BLOCKED": 41, "WAITING_SOURCE": 1}
+    assert ledger["statusCounts"]["r3PkgA_05Suggestion"] == {"PASS": 8, "BLOCKED": 41, "WAITING_SOURCE": 1}
+    assert ledger["statusCounts"]["netFormalCaseChange"] == 0
+    assert gate["summary"]["allPassed"] is True
+    assert gate["replay56Views"]["replayedMetricViews"] == 56
+
+    # Build 50-row markdown table from ledger JSON
+    rows_50_md = []
+    for r in ledger["rows"]:
+        rows_50_md.append(
+            f"|{r['id']}|{r['stage13']}|{r['deliveryR2a05']}|{r['review14_04']}|{r['r3PkgA_05Suggestion']}|{r['r3PkgA_04Ruling']}|{r['r3Package']}|{r['group']}|{r['actionClass']}|{_esc(r['sharedRun'])}|{_esc(r['firstDiff'])}|{_esc(r['unblockCondition'])}|"
+        )
+    assert len(rows_50_md) == 50
+    for ln in rows_50_md:
+        assert ln.count("|") == 13, f"Malformed 50-case pipe row: {ln}"
+
+    # Build 20-batch A2 table
+    batches_md = []
+    for b in inv["batches"]:
+        batches_md.append(
+            f"|`{b['driverLog']}`|{b['driverExit']}|`{b['runDir']}`|{b['dirExit'] if b['dirExit'] is not None else '-'}|`{str(b['scriptSha256'])[:10]}`|{b['scriptMatchesR2aDeliveryHead']}|{b['startTime']}..{b['endTime']}|{b['rerunBy'] or '终版'}|{_esc(b['lastValidAssertionAndAssessment'])}|"
+        )
+    assert len(batches_md) == 20
+    for ln in batches_md:
+        assert ln.count("|") == 10, f"Malformed batch pipe row: {ln}"
+
+    # Build 9 skipped backend classes table
+    skips_md = []
+    for s in hyg["skippedClasses9Audit"]:
+        q = s["runFailErrorSkip"]
+        skips_md.append(
+            f"|`{s['class'].split('.')[-1]}`|{q[0]}/{q[1]}/{q[2]}/{q[3]}|{_esc(s['skipTrigger'])}|{_esc(s['m1_86_87_applicability'])}|{_esc(s['equivalentEvidence'])}|{_esc(s['minimalEntryIfNeeded'])}|"
+        )
+    assert len(skips_md) == 9
+
+    # Build 6-package rollback table
+    rb_md = []
+    for x in subplan["sixPackageRollbackGaps"]:
+        rb_md.append(
+            f"|{x['package']}|{_esc(x['reused'])}|{_esc(x['firstDiff'])}|{_esc(x['minimalAction'])}|{_esc(x['expectedRejectReason'])}|{_esc(x['unblockCondition'])}|"
+        )
+
+    # Pre-delivery self-check block
+    if precheck:
+        pc_lines = [
+            f"- 空白与行尾校验：`git diff --check f849e191` 退出码 `{precheck['diffCheckF849']}`；累计 `git diff --check f232ed5a` 退出码 `{precheck['diffCheckF232']}`。",
+            f"- 生产白名单核查：`git diff --name-only f849e191 -- observability/backend/src/main observability/frontend/src` 命中 **`{precheck['prodFilesChangedSinceF849']}`** 个文件（工作包 A 零生产改动）。",
+            f"- 跨仓联合检查：`python -B test/split/suite.py check --app D:/GitHub/service-app-demo` 退出码 `{precheck['suiteCheckExit']}`；`acceptance` 状态：**`NOT_RUN`**（分开单列）。",
+            f"- `ui_b3_fixed.cjs` 离线语法检查：`node --check` 退出码 `{precheck['nodeCheckExit']}`。",
+            f"- `secret_scan.py`（严格不自豁免、规则与位置分列）：",
+            f"  - 工作包 A 增量（`f849e191..工作区`，{precheck['secretScanPkgA']['files']} 个文件）：退出码 `{precheck['secretScanPkgA']['exit']}`，命中 **`{len(precheck['secretScanPkgA']['hits'])}`** 处" + ("（详见下述定位列表，均位于旧驱动已有测试占位值行，本次新增脚本与交付文档 0 命中）" if precheck['secretScanPkgA']['hits'] else "（0 命中）") + "。",
+            f"  - 历史累计基线 `f232ed5a..工作区`（{precheck['secretScanF232']['files']} 个文件）：退出码 `{precheck['secretScanF232']['exit']}`，命中 **`{len(precheck['secretScanF232']['hits'])}`** 处；`9de33783..工作区`（{precheck['secretScan9de3']['files']} 个文件）：退出码 `{precheck['secretScan9de3']['exit']}`，命中 **`{len(precheck['secretScan9de3']['hits'])}`** 处。",
+        ]
+        if precheck["secretScanPkgA"]["hits"]:
+            for h in precheck["secretScanPkgA"]["hits"]:
+                pc_lines.append(f"    - `{h}`")
+        precheck_md = "\n".join(pc_lines)
+    else:
+        precheck_md = "- 待提交前执行并自动回填。"
+
+    g6inv = inv["g6_5_sentinelInvestigation"]
+    wal = gate["walDecodeSummary"]
+    red = gate["redisCanonicalAudit"]
+    rep56 = gate["replay56Views"]
+    gs = gate["summary"]
+
+    md = f"""# M1.4-R3 分包补验与收口报告 — 工作包 A（离线纠偏与准入，2026-12-24）
+
+> **包号**：工作包 A（05 离线纠偏及准入） · **状态**：A 已完成并封存，**已停止在 A 交回 04 独立复核，未进入 B/C，不自行正式签收，不进入 M2**
+> **唯一冻结候选**：`m14-20261224-r2`（入库清单 [m14-artifact-freeze.json](file:///D:/GitHub/ai-observability/docs/tests/observability/evidence/m14-20261224-r2/m14-artifact-freeze.json)，SHA-256 `42740c5f981c4b16d791d2cfd9a01063634b6757f9f2226c1acefa8da7876978`，68 文件；构建源锁 `7ca1e77b`，清单入库 `9131c55c`，R2-A 交付基线 `f849e191`，**R3 仅作批号，未重建未换版**）
+> **本包独立运行根**：`D:/m14obs/m14-r3-05-20261224-a1/A/`（历史运行根 `D:/m14obs/m14-r2a-20261224/` 及更早根目录全部只读零触碰，纯离线零活体进程、零浏览器、零数据库连接）
+
+## 首页勘误（对照历史 R2-A 报告，旧件只读留存不改）
+
+> 历史报告 [M1.4-R2-修订版A修复与收口复验-20261224.md](file:///D:/GitHub/ai-observability/docs/tests/observability/M1.4-R2-修订版A修复与收口复验-20261224.md) 与旧开发表 [m14_r2a_cases_50.json](file:///D:/GitHub/ai-observability/docs/tests/observability/evidence/m14-20261224-r2/m14_r2a_cases_50.json) 保持只读原样，以下错误在本 R3 首页逐项勘误：
+
+1. **候选清单文件名勘误**：R2-A 交付消息误写 `manifest.json`；实际入库文件名为 [m14-artifact-freeze.json](file:///D:/GitHub/ai-observability/docs/tests/observability/evidence/m14-20261224-r2/m14-artifact-freeze.json)（SHA-256 `42740c5f981c4b16d791d2cfd9a01063634b6757f9f2226c1acefa8da7876978`）。
+2. **50 案起算基线勘误**：R2-A 报告宣称 `25 PASS / 24 BLOCKED / 0 FAIL / 1 WAITING_SOURCE` 仅作历史交付对照；R3 唯一初值为 04 [14号复核](file:///D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/14-M1.4-R2修订版A独立复核与工时核销意见.md)及[机读附件](file:///D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/14附件-M1.4-R2修订版A独立复核数据.json) `matrix.review` = **`8 PASS / 41 BLOCKED / 0 FAIL / 1 WAITING_SOURCE`**，本包正式案净变化 **`0`**。原 `m14_r2a_generate_deliverables.py` 中的硬编码 `R2A_UPDATES` 预填通过字典已移除。
+3. **原生测试通过/跳过数勘误**：
+   - 7 类定向实为 **76 发现 = 72 通过 + 4 跳过**（4 跳过均属 `ProcessExpiryContentHttpAcceptanceTest`），非 `76/76` 全通。
+   - 后端全量实为 **356 类、2607 发现 = 2555 通过 + 52 跳过 + 0 失败 + 0 错误**（9 个跳过类合计 52 跳过），非 `2607/2607` 全通。
+   - 前端 Vitest 实为 **163 文件、1574 通过 + 4 todo（总 1578）、0 失败**；`AIInsightsPage.retry.test.jsx` 历史首败原因未证，不再归为确定资源争用。
+4. **运行批次与首败口径勘误**：
+   - `g1-fixed-pages-2` 的 `g1_driver_2.exit` 与 `g1.exit` 均为 `1`（前段 `main`/`full` 可独立取证，尾段在 Redis 断言失败，绝不得以 Part B 替代宣称整批通过）；`g1-fixed-pages-partb-3` 退出 `0` 仅覆盖其自身。
+   - `g6-security-rollback-5`（`exit=1`）首败根因已查明：测试发送了 `user.email`，而 `IngestMaskingPolicy` Tier-4 明确仅脱敏 `SECRET/NATIONAL_ID/PHONE/BANK_CARD`、放行 email，致 `accepted=1`；G6-6 改用手机哨兵 `13800138999` 触发 `RESTRICTED_METRIC_FIELD`（详见 §2.2）。
+5. **G2 采样/WAL 与 G1 缓存键勘误**：
+   - `PLT-TC-001` 实际 WAL `#6`/`#14` 首抓原始与规则值均为 **`3.0`**（非 `20.0`），驱动因兜底写入首结果且未强制 `20` 产生误判。
+   - `PLT-TC-006` 实际 `2/3/4` 在 Prometheus 启动前已预投，且 WAL 第二段仅见规则 `#12`（`1798091554982`）、无重启后新原始样本 `#4`（停在 `1798091516086 <= 1798091554370.7783`），且原驱动存在缺 `pts` 填 `1` 兜底（已在 A4 清除并接入反例拦截）。
+   - `PLT-TC-005` `RUN-014` 原驱动误用 `ai.agent.token.total.count`（尾码 `308614c8…`）且键自比、缺 `0` 解码回读；现行目录正名为 `ai.agent.token.usage.total`（同旧窗同参应为 `f8293d6c…`，已在 A5 独立复算验证并拦截旧键）。
+6. **后端默认 `target/` 构建隔离偏差**：`backend_clean_package.log L37418` 写入仓内默认 `target/`，已记录单一独占构建、命令与源锁 `7ca1e77b`，产物 JAR 摘要 `5a4a13d3…` 与冻结 r2 完全一致，不重打。
+
+---
+
+## 1. 封面、三仓基线与三项变化分列
+
+- **授权与复核依据**：
+  - [15-M1.4 外部 Coding Agent R3 续作提示词](file:///D:/CodexScratch/agent-insight-poc/整改规划/启动提示词/15-M1.4外部CodingAgent-R3续作提示词.md)（首次仅执行工作包 A，交回 04 后停止）
+  - [M1.4-R3 补充整改交接单](file:///D:/CodexScratch/agent-insight-poc/整改规划/成果/09-M1.4补充整改/M1.4-R3补充整改交接单.md)（SHA-256 `3fc926ba8db65bec75c6a49529193bb9844d86cf557e077a3cfbedb1faf2a6f9`）
+  - [14-M1.4-R2 修订版 A 独立复核与工时核销意见](file:///D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/14-M1.4-R2修订版A独立复核与工时核销意见.md)（SHA-256 `49504199a5875d6b83f2e031c30418d9a18cb1fb1ca8dd702d3b3f7ae7cc8fce`）及[机读附件](file:///D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/14附件-M1.4-R2修订版A独立复核数据.json)（SHA-256 `4d03fa320b92117a90cfeb1f1521db61106044bf9de601f1303ba7ed31631dc6`）
+- **三仓起始基线（均干净）**：
+  - 平台仓 `D:/GitHub/ai-observability`：`codex/m1-fixed-batch` @ `f849e191d92844c0def4f707dae048560eaba39c`（本包仅本地提交平台测试、检查器、离线审计与报告文档）
+  - 应用仓 `D:/GitHub/service-app-demo`：`develop` @ `544180ccc98f16326e23cd26744bfdb6858287a8`（全程只读零改动）
+  - 平台关联工作树 `D:/CodexScratch/agent-insight-poc/df`：`codex/insight-phase3-dify` @ `09a69a51d2f7ed251de8e12c8bd30c58e020c84c`（全程只读零改动）
+- **三项变化分列**：
+  1. **生产代码修复**：**`0` 项**（严格零生产文件改动；延续 r2 已冻结的 `ccd425d1` 唯一 `OnlineSnapshot.java` 修复，不重打不换版）。
+  2. **测试与证据增量**：
+     - 升级 [m13_checkers.py](file:///D:/GitHub/ai-observability/test/fixed_batch/m13/m13_checkers.py)、[ui_b3_fixed.cjs](file:///D:/GitHub/ai-observability/test/fixed_batch/m13/ui_b3_fixed.cjs)、[m13_runtime.py](file:///D:/GitHub/ai-observability/test/fixed_batch/m13/m13_runtime.py)（新增 `D:/m14obs/m14-r2a-20261224` 写保护）并将新检查器静态接入 G1–G6 六个实跑驱动；移除 [m14_r2a_generate_deliverables.py](file:///D:/GitHub/ai-observability/test/fixed_batch/m13/m14_r2a_generate_deliverables.py) 预填通过字典。
+     - 产出 4 份同源机读台账：[m14_r3_cases_50.json](file:///D:/GitHub/ai-observability/docs/tests/observability/evidence/m14-r3-20261224/m14_r3_cases_50.json)、[m14_r3_pkg_a_subassertions.json](file:///D:/GitHub/ai-observability/docs/tests/observability/evidence/m14-r3-20261224/m14_r3_pkg_a_subassertions.json)、[m14_r3_run_inventory.json](file:///D:/GitHub/ai-observability/docs/tests/observability/evidence/m14-r3-20261224/m14_r3_run_inventory.json)、[m14_r3_native_hygiene_audit.json](file:///D:/GitHub/ai-observability/docs/tests/observability/evidence/m14-r3-20261224/m14_r3_native_hygiene_audit.json)。
+     - 离线门禁 [m14_r3_pkg_a_gate_report.json](file:///D:/m14obs/m14-r3-05-20261224-a1/A/m14_r3_pkg_a_gate_report.json)（`.exit=0`）全通过：**{gs['total']}/{gs['total']}**（保留原 43 例 + 新增 {gs['addedInR3PkgA']} 例；{gs['positive']} 正 + {gs['negative']} 负），离线回放 **56/56** 历史指标视图与 **14** 行双语 Trace 列表，独立 WAL 解码 100% 对齐 `14附件.promWal`，6/6 驱动 AST 接入验通。
+  3. **正式案净变化**：**`0`**（维持 04 14 号裁定 **`8 PASS / 41 BLOCKED / 0 FAIL / 1 WAITING_SOURCE`**，29 PLT / 11 APP / 10 INT，8 免重复 + 17 B + 20 C + 5 D = 50）。
+- **停止点**：工作包 A 离线纠偏与准入全部完成后立即停止，交回 04 独立复核；未获 04 放行不进入 B/C。
+
+---
+
+## 2. A2 历史 20 次驱动、19 份汇总、54 进程与 23 库复核台账
+
+> 完整机读台账：[m14_r3_run_inventory.json](file:///D:/GitHub/ai-observability/docs/tests/observability/evidence/m14-r3-20261224/m14_r3_run_inventory.json)。20 份顶层驱动退出码中 **6 次 `0`、14 次非零**（含 1 次 `SyntaxError`）；19 份组汇总中仅 **6 份**脚本摘要匹配交付头 `f849e191`；54 份进程 meta（52 r2 + 2 W8；50 退出 0、4 退出 1）；23 个 H2 库独立冷读三项权限均 `0/0/0`（注：`ColdReadCheck.java` 可选业务表 `-1` 表示表缺席或未取得，不作零写入证明）。原始命令行历史未落盘，统一据实标注“未留存”不倒填。
+
+### 2.1 20 次驱动逐批版本、退出、时间与重跑链
+
+|顶层日志|顶层退出|运行目录|目录退出|脚本摘要前缀|匹配交付头|进程起止时间|重跑指向|最后有效断言与评估结论|
+|---|---|---|---|---|---|---|---|---|
+{chr(10).join(batches_md)}
+
+### 2.2 G6 第 5 次哨兵首败调查（vs G6 第 6 次）
+
+- **失败试次**：`{g6inv['failedAttempt']}` — 发送 `user.email="sentinel_leak_check@secret.test"`，实际 `accepted=1`，致 L376 `assert accepted == 0` 失败。
+- **通过试次**：`{g6inv['succeededAttempt']}` — 改发手机哨兵 `user.contact="13800138999"`，实际 `accepted=0`、拒绝原因为 `RESTRICTED_METRIC_FIELD`，诊断拒绝账零泄露。
+- **源码根因**：
+  - `IngestMaskingPolicy.java` L11–29：`ORDER = List.of(SECRET, NATIONAL_ID, PHONE, BANK_CARD)`，明确注释仅重写手机号、身份证、银行卡与 `sk-/ak-` 密钥，**email 保持原样**。
+  - `OtlpParserService.java` L521–535：`rejectRestrictedMetricField()` 调用 `IngestMaskingPolicy.wouldMaskText()`，故 email 放行而手机号触发 `RESTRICTED_METRIC_FIELD`。
+- **边界结论**：{g6inv['boundaryConclusion']}
+
+---
+
+## 3. A3 / A4 / A5 / A6 离线检查器升级、56 视图回放与 WAL/Redis 独立复算
+
+> 原始报告：[m14_r3_pkg_a_gate_report.json](file:///D:/m14obs/m14-r3-05-20261224-a1/A/m14_r3_pkg_a_gate_report.json)（`.exit=0`，运行日志 [m14_r3_pkg_a_gate.log](file:///D:/m14obs/m14-r3-05-20261224-a1/A/m14_r3_pkg_a_gate.log)）。
+
+- **总计门禁**：**`{gs['total']}/{gs['total']} PASS`**（保留原 R2-A 43 例 + 新增 **{gs['addedInR3PkgA']}** 例；正例 **{gs['positive']}** + 反例 **{gs['negative']}**）。
+- **A1 晋升拒绝门禁（9 例）**：`chk.evaluate_case_promotion` 拦截错候选 `r1`、缺号/重号、缺证据键、陈旧输出、非零退出宣称整批通过、主证冲突、子断言未齐及联合案依赖未闭（8 负 + 1 正）。
+- **A3 页面检查器与 56 视图离线回放**：
+  - 修复全部 3 处误放并加入无关请求正控：`neg_a3_post_latest_missing_item_5_of_6`（同导航同目标末包 5 项拦截）、`neg_a3_post_displayed_wrong_999_flag_true`（刷新显示 6 个 `999` 虽标志为真仍拦截）、`neg_a3_post_request_predates_first`（刷新 `requestTs` 早于首次拦截）、`pos_a3_unrelated_subsequent_request_ignored`（后续无关概览请求不干扰）。
+  - 零浏览器离线回放 13 份 DOM 文件全部 **`{rep56['replayedMetricViews']}/56`** 指标视图及 G5 双语 14 行 Trace 列表全部通过；如实单列历史 R2-A 缺失可选字段：`requestedMetricIdsAbsentInR2a={rep56['missingHistoricalFields']['requestedMetricIdsAbsentInR2a']}`（已在 `ui_b3_fixed.cjs` 补采供 B/C 使用）、`systemKeyNullWithAppliedSystems={rep56['missingHistoricalFields']['systemKeyNullWithAppliedSystems']}`。
+- **A4 Prometheus WAL 独立解码与 G2 采样拦截**：
+  - 纯 Python CRC32C + Snappy 解码 `00000000`（964B, 7 记录）与 `00000001`（80B, 2 记录），还原 **{wal['seriesCount']} 序列、{wal['sampleCount']} 样本**，与 `14附件.promWal` **100% 逐字节吻合**。
+  - 以真实 WAL 样本回放直接拦截两项历史错误结论：
+    1. `neg_a4_real_wal_p001_first_scrape_3_not_20`：真实 WAL `#6`/`#14` 样本 `{wal['p001WalFirstScrapeValues']}` 对比预期 `20.0` → 抛出 `ValueMismatchError`。
+    2. `neg_a4_real_wal_p006_rule_new_raw_old`：真实 WAL 原始 `#4` 最大时间 `{wal['p006WalRawMaxTimeMs']}` `<=` 重启界 `{wal['restartBoundaryMs']}`（虽规则 `#12` 为 `{wal['p006WalRuleMaxTimeMs']}`）→ 抛出 `PromStaleSampleError`。
+  - 另覆即时查询时间冒充、错窗、预投点冒充相位、缺点填 `1` 等反例及独立正控；`run_m14_g2_006_and_clock.py` 已移除缺 `pts` 填 `1` 兜底并接入 `parse_prometheus_wal_dir` / `check_prometheus_wal_recovery`。
+- **A5 目录规范名与 Redis 缓存键独立复算**：
+  - 从现行 [metric-catalog-v1.yaml](file:///D:/GitHub/ai-observability/observability/backend/src/main/resources/observability/metric-catalog-v1.yaml) 读取规范名：`RUN-014 -> {red['run014CatalogName']}`、`REL-016 -> {red['rel016CatalogName']}`。
+  - 拦截旧错名键 `{red['oldWrongDriverKey']}`（尾码 `308614c8…`）；同旧窗同参复算目录正名键为 `{red['recomputedCatalogKey']}`（尾码 `f8293d6c…`），与 `14附件.redis.byCatalogName` **逐字节一致（`{red['matches14AttachmentByCatalogName']}`）**。
+  - 拦截缺 `0` 解码回读、仅字符串不可解码、授权域 `granted_system_keys` 偏移，并通过 `777` 与 `0` 双值解码正控；已接入 `run_m14_g1_fixed_pages.py`。
+- **A6 C 组与回退反例及 6 驱动 AST 接入**：
+  - 逐一覆盖错键同总、1 COMMITTED 冒充 19 重复、`accepted=0` 冒充值/版冲突、指标行冒充会话事件冲突、手填同 ID 断流、旁字段代 8192B 事件预算、仅比行数三态回退、硬填 `zeroNewReceipts=True` 布尔占位、`reader_403` 冒充停写及 R2-A 历史根写保护（全部正反例通过）。
+  - 静态 AST 核验 **6/6** 实装驱动（`run_m14_g1..g6*.py`）语法全部通过且均显式调用对应升级后的 `chk.*` 检查器。
+
+---
+
+## 4. A7 原生跳过（9 类 52 跳过 + 前端 4 todo）、构建隔离与敏感扫描
+
+> 完整机读台账：[m14_r3_native_hygiene_audit.json](file:///D:/GitHub/ai-observability/docs/tests/observability/evidence/m14-r3-20261224/m14_r3_native_hygiene_audit.json)。不累计重叠样本，不以 0 失败抹除 SKIP/todo。
+
+### 4.1 非重叠原生测试台账
+
+- `OnlineSnapshotAvailabilityTest` 改前红灯：7 发现 = 5 通过 + **2 失败** + 0 跳过（`online_snapshot_pre_fix.log`）
+- `OnlineSnapshotAvailabilityTest` + `FixedBatchQueryTest` 改后绿灯：24 发现 = 24 通过 + 0 失败 + 0 跳过（`online_snapshot_post_fix.log`）
+- `MetricQueryAdapterContractTest` + `AlertMultiSystemEvaluationTest` 改前最小对：32 发现 = 31 通过 + **1 失败** + 0 跳过（`alert_pair_pre_fix.log`）
+- 7 类定向修订后：76 发现 = **72 通过 + 0 失败 + 4 跳过**（4 跳过全属 `ProcessExpiryContentHttpAcceptanceTest`）
+- 后端全量 `mvn -o clean package`：356 类、2607 发现 = **2555 通过 + 0 失败 + 0 错误 + 52 跳过**（22m04s；默认 `target/` 隔离偏差已记案，单一独占构建且产物 JAR `5a4a13d3…` 与冻结 r2 吻合，无需整仓重打）
+- 前端 `npx vitest run`：163 文件、1578 总计 = **1574 通过 + 4 todo + 0 失败**（294.74s；4 `it.todo` 均在 `traceProcessMaintenance.contract.test.jsx` L74/75/76/80，属 M16/M17 过程副本维护占位；`AIInsightsPage.retry.test.jsx` 历史首败原因未证）
+
+### 4.2 后端 9 个跳过类逐类适用性（合计 52 跳过 = 100% 闭环）
+
+|测试类|发现/败/错/跳|跳过触发条件|86 §8.7 与 M1 适用性|既有等效证明|最小补验入口（如确需）|
+|---|---|---|---|---|---|
+{chr(10).join(skips_md)}
+
+---
+
+## 5. 原始 50 案逐行主表（同源生成，净变化 0）
+
+> 唯一机读主表：[m14_r3_cases_50.json](file:///D:/GitHub/ai-observability/docs/tests/observability/evidence/m14-r3-20261224/m14_r3_cases_50.json)（50 唯一号 = 29 PLT + 11 APP + 10 INT；归属 = **8 免重复 + 17 B + 20 C + 5 D**；本包 05 建议保持 14 号裁定 **`8 PASS / 41 BLOCKED / 0 FAIL / 1 WAITING_SOURCE`**，04 裁定列保持 `PENDING_04_REVIEW`）。
+
+|原号|13号|R2-A(05)|14号(04)|R3-A(05)|R3-A(04)|归属包|组|类别|共用run|首差|解除条件|
+|---|---|---|---|---|---|---|---|---|---|---|---|
+{chr(10).join(rows_50_md)}
+
+---
+
+## 6. B / C 最小实跑差集、6 包回退差集与 D 输入需求索引
+
+> 完整逐子项清单：[m14_r3_pkg_a_subassertions.json](file:///D:/GitHub/ai-observability/docs/tests/observability/evidence/m14-r3-20261224/m14_r3_pkg_a_subassertions.json)。
+
+- **免重复保留集合（8 项，直接引用不重跑）**：`PLT-TC-002`、`APP-TC-045`、`PLT-TC-011`、`APP-TC-019`、`INT-TC-003`、`PLT-TC-024`、`PLT-TC-025`、`INT-TC-008`。继续复用 `OnlineSnapshot` 生产修复、`LocalPause` + `BUS-015(session-csat=0.5)` 混批对照、56 指标视图及 G5 双语列表；保留 `NAME_MISMATCH` P2 观察项与 B6 另册 `BLOCKED`。
+- **工作包 B 最小实跑差集（17 主行，A 放行后先 G2 后 G1，严格独占窗）**：
+  - `B-G2-run1`（4 实跑 + 1 联合引用）：`PLT-TC-001`（20 键独占首抓窗连续 `20,20` + 规则）、`PLT-TC-006`（首抓 2 + 可信零基线 + 0/7/14s 相对真实抓取边界投点 + 两缺抓槽后 WAL/区间实存新 raw & 新 rule `9`）、`PLT-TC-012`（同查询内双变版屏障拒混版 + 连续水位 + 60s 内可见）、`APP-TC-004`（原 UTC 午夜 00:00/00:05/00:05+1ms 按 1/3/2 乱序先验未封再补齐各窗 1）、`INT-TC-001`（联合引用）。
+  - `B-G1-bank` / `B-G1-cache` / `B-G1-df`（10 实跑 + 2 联合引用）：`PLT-TC-003`（银行 A 同窗趋势 9810.18693 隔离不漂 10060）、`PLT-TC-004`（银行 B 两热网格 11579.3079/10338.5386 与同窗冷读逐点差集）、`PLT-TC-005`（目录正名 `RUN-014` & `REL-016` 真实键前后解码读回 777/0 + 显式零/空集/缺量/仅趋势零）、`PLT-TC-007..010` & `APP-TC-005/040/047`（有版本链 DF 固定账 + 16 调用逆序重放净 0 + 13 成 1 败/撤回失效/6 轮证零 + 逐桶 10/30 + 分钟 2+4/3/余三零 + 失效后旧缓存 0）、`INT-TC-002`/`INT-TC-005`。
+- **工作包 C 最小实跑差集（20 主行 + 6 包回退，B 放行后按 G3→G4→G5→G6）**：
+  - `C-G3-admission`：`PLT-TC-016..020/023`、`APP-TC-001/003`、`INT-TC-006`（统一逻辑键与 36 路径映射、畸形直方图全类、2500ms/3 回查、CUMULATIVE 完整一条链、负 1/超精度/显式零回读、JSON 2+1 逐键、200 同源逻辑键映射）。
+  - `C-G4-conflict`：仅补 `PLT-TC-021`（1 COMMITTED + 19 DUPLICATE 显式分类、值/版单变量冲突分类、更正修订 +1）与 `PLT-TC-022`（会话事件自身换序/先终后始/按域查冲突/冷读不增）；**禁重跑 024/025/I008**。
+  - `C-G5-status`：`PLT-TC-026/027/028`（四未知/等待成功 0 + 四消费方实际成员、独立根 ERROR + 本地固定 503 来源 + 双语详情并列、同流对象截断因果 + 200 业务失败/取消/迟帧）。
+  - `C-G6-security`：`PLT-TC-031..034`、`APP-TC-049`、`INT-TC-013`（双应用双主体同短号各两轮、A 仅见 4 键与 2 伪造键零落库差集、全入口撤授零泄漏、事件 8192B 三界+多字节与平台介质关联）。
+- **6 包回退未证差集（归 C）**：
+
+|原包|直接复用|首差|最小动作|预期拒因|解除条件|
+|---|---|---|---|---|---|
+{chr(10).join(rb_md)}
+
+- **工作包 D 输入需求（5 行，由 02 单独在仓外 D 根目录提供，经 04 确认后由 05 仅引用）**：
+  - `APP-TC-002`（及联合 `INT-TC-004`/`INT-TC-007`）：02 独立发送决定（主辅顺逆、重复、仅改版、更正）、合法父未到暂挂、下游缺席及补到去重原件（平台接收摘要不可替代）。
+  - `APP-TC-050`（`WAITING_SOURCE`，及联合 `INT-TC-014`）：02 同一合成消息发前白名单、序列化前、出口字节摘要、首盘至队列/压缩解压/工具/异常/日志/死信/重放独立链与生效配置清单。
+
+---
+
+## 7. 11 行原预算工时核销表（原样继承，A 归入对应原行不设新预算）
+
+> 全部 11 行实际人工工时仍记 **`WAITING_SOURCE`**（不以机器时长/重试/案号折算人工，不改 M2 排期）。工作包 A 离线纠偏按所服务细项归入既有原包行。
+
+|原包细项|责任|原估人日|唯一主证或引用|本包 A 增量回填与复用|实际人时|余开发/新增验证|
+|---|---|---|---|---|---|---|
+|PLT-WP-005 身份与更正|01|三行共6–9|G4 P021/022 + A6门禁|A6补齐1+19并发/单变量冲突/会话自身事件检查器与AST接入；实装留C|WAITING_SOURCE|待估/待估|
+|PLT-WP-005 逐键确认|01|共用不加|G4 P024（14号PASS）|免重复保留，C不重跑；I007待D侧A002|WAITING_SOURCE|待估/待估|
+|PLT-WP-005 协议与修订|01|共用不加|G4 P025/I008（14号PASS）|免重复保留，同25键计一次，C不重跑|WAITING_SOURCE|待估/待估|
+|PLT-WP-002 同版封账|01|5–8|G2 P011（14号PASS）/P012|A3离线回放12视图无差；P012双变版屏障与A004 UTC三键留B|WAITING_SOURCE|待估/待估|
+|PLT-WP-001 精确读|01|4–6|`ccd425d1`、A4/A5门禁|A4 WAL解码拦截旧3与旧raw；A5目录正名`f8293d6c`拦截旧`308614c8`；实装留B|WAITING_SOURCE|待估/待估|
+|PLT-WP-004 准入|01|4–7|G3 + A6门禁|A6补齐同源逻辑键映射检查器与AST接入；36路径与累计链留C|WAITING_SOURCE|待估/待估|
+|PLT-WP-006 终态|01|2–4|G5/G6 W8 + A6门禁|A6补齐同流对象截断因果检查器与AST接入；成员/详情/W8语义差异留C|WAITING_SOURCE|待估/待估|
+|PLT-WP-008 隔离|01|4–7|G6 + A2/A6门禁|A2查明G6-5 email策略边界；A6补齐8192B/三态回退/停写计数检查器；实装留C|WAITING_SOURCE|待估/待估|
+|APP-WP-001 受理源账|02|3–5|S、引用G3/G4|A1列明D输入需求；缺02独立双源与父暂挂原件|WAITING_SOURCE|待估/待估|
+|APP-WP-009 发前清理|02|3–6|S、引用G6|A1列明D输入需求；A050保持`WAITING_SOURCE`|WAITING_SOURCE|待估/待估|
+|APP-WP-005 旧回调|02|3–5|历史反例、引用G1 A019|A019/I003免重复保留PASS；旧业务回调FAIL留账不抵扣|WAITING_SOURCE|待估/待估|
+
+---
+
+## 8. 清权终态、交付前自检与建议放行范围
+
+- **活体与清权终态（工作包 A）**：
+  - 本包 A 所有实装批次均未启动：**`NOT_RUN`**（零后端、零浏览器、零 Collector/Prometheus/Redis、零新建 H2 库）。
+  - 历史 `D:/m14obs/m14-r2a-20261224/` 23 库独立冷读 `0/0/0` 及 54 进程清权沿用原账且全程零触碰；`D:/m14obs/m14-r2a-20261224` 已加入 `m13_runtime.py` `FORBIDDEN_MUTATION_ROOTS` 并经门禁验证。
+  - B6 历史 9/12 联测放行背书仍另册保留 **`BLOCKED`**，零新增外部模型/向量/重排调用。
+- **交付前自检结果**：
+{precheck_md}
+- **交回 04 复核与下一包建议放行范围**：
+  - **建议 04 可接收范围**：工作包 A 全部 7 项（A1 主表与勘误、A2 20 批/19 汇总/54 进程/23 库与 G6-5 哨兵归因、A3 页面检查器 3 处纠偏与 56 视图离线回放、A4 真实 WAL 解码与 G2 反例拦截、A5 目录正名 `f8293d6c` 独立复算、A6 C 组/回退检查器与 6 驱动 AST 接入、A7 9 类 52 跳过/4 todo/构建偏差/敏感扫描定位）。
+  - **建议下一包放行范围**：在 04 复核确认 A 门禁可靠后，建议放行 **工作包 B（17 主行：先 G2 后 G1，基于冻结候选 `m14-20261224-r2`，不重跑 8 项免重复集，不等待 D 源端）**；工作包 C（20 主行 + 6 包回退）待 B 复核意见明确后再行放行；工作包 D（5 行）由 02 独立推进并交 04 确认。
+"""
+
+    REPORT_OUT.write_text(md, encoding="utf-8", newline="\n")
+    print(f"R3_DELIVERABLES_OK report={REPORT_OUT} lines={len(md.splitlines())} gate={gs['total']}/{gs['total']} replay56=56/56")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
