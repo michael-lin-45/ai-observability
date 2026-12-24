@@ -179,13 +179,13 @@ def _parse_dom_number(txt: str):
     raise StatusValueInconsistencyError(f"Unrecognized DOM metric value text: {txt!r}")
 
 
-def _validate_missing_dom_label(dom_text: str, status: str | None, locale: str, ctx_label: str) -> None:
+def _validate_missing_dom_label(dom_text: str, status: str | None, locale: str, ctx_label: str, metric_id: str = "") -> None:
     s = str(dom_text).strip()
     if not status:
         if s not in ALL_MISSING_LABELS:
             raise StatusValueInconsistencyError(f"Unrecognized missing DOM label on {ctx_label}: {s!r}")
         return
-    if status == "INCOMPLETE":
+    if status == "INCOMPLETE" or (status == "WAITING_SOURCE" and metric_id.startswith("RUN-")):
         allowed = INCOMPLETE_LABELS.get(locale, INCOMPLETE_LABELS["zh-CN"] | INCOMPLETE_LABELS["en-US"])
         if s not in allowed:
             raise StatusValueInconsistencyError(
@@ -362,7 +362,7 @@ def check_ui_dom(doc: dict, expectations: list[dict]) -> None:
                     raise ValueMismatchError(
                         f"DOM value mismatch on {tup}/{mid}: expected missing label, got {dv} ({dom_vals[idx]!r})"
                     )
-                _validate_missing_dom_label(dom_vals[idx], st, locale, f"{tup}/{mid}")
+                _validate_missing_dom_label(dom_vals[idx], st, locale, f"{tup}/{mid}", metric_id=mid)
             else:
                 if dv is None or abs(float(dv) - float(ev)) > 1e-5:
                     raise ValueMismatchError(
