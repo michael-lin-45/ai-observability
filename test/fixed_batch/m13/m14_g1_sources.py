@@ -153,3 +153,116 @@ class Trend:
         finally:
             if self.file:
                 self.file.close()
+
+
+BANK_LEDGER=Path("D:/m14obs/m14-r3-05-20261224-ag11b/A/inputs02/bank.json")
+PAIR=Path("D:/CodexScratch/agent-insight-poc/df/docs/tests/observability/agent-insight-poc-1222/bank/同场基准对照.md")
+
+
+def instant(value):
+    stamp=dt.datetime.fromisoformat(value)-dt.timedelta(hours=8)
+    precision="seconds" if not stamp.microsecond else ("microseconds" if stamp.microsecond%1000 else "milliseconds")
+    return stamp.isoformat(timespec=precision)+"Z"
+
+
+def digest(row):
+    parts=[row["system_key"],row["metric_id"],row["fingerprint"],instant(row["window_start"]),
+           instant(row["window_end"]),row["temporality"],str(float(row["metric_value"])),
+           row["tags_json"],row["source_series_key"],row["source"]]
+    return hashlib.sha256("\n".join(parts).encode()).hexdigest()
+
+
+def bank(side):
+    lock=g.groups.locked
+    snap=g.groups.BANK/"prom-snapshot.json"
+    refs=[lock(BANK_LEDGER,"3f529ae69708eadb5dd611941073e90d899abb09d704d3ed3ebfe7d9819043fe"),
+          lock(snap,"7bfd7f49e747bfe58b1d0fdb32c5b4afeccf434a9a88708027e73325867744e4"),
+          lock(PAIR,"10b5ca67e4dd4b33539cf02804e33d3e901948b432ebe2ed6f3b59a1514e409e")]
+    source=json.loads(BANK_LEDGER.read_bytes())
+    require(source==g.groups.bank(),"input relock")
+    old=source["bank"][side]
+    w=old["frozenWindow"]
+    sk=w["systemKey"]
+    group="bank"+side
+    rows=g.g1base.load_hist_rows(group)
+    manifest,=[m for m in json.loads(g.lock.FULL.read_bytes()) if m["system"]==sk and m["from"]==w["from"]]
+    proofs={v["fingerprint"]:v for v in manifest["proofs"]}
+    changes=[]
+    for r in rows:
+        k=r["fingerprint"]
+        proof=proofs[k]
+        require(digest(r)==proof["digest"] and sk==r["system_key"],"pre-conversion identity")
+        raw=old["rawTimes"][k]
+        for field in ("window_start","window_end","observed_at","ingested_at"):
+            before=dt.datetime.fromisoformat(r[field])
+            r[field]=(before-dt.timedelta(hours=1)).isoformat(sep=" ")
+            require(dt.datetime.fromisoformat(instant(r[field])).replace(tzinfo=None)==before-dt.timedelta(hours=9),
+                    "UTC mismatch")
+        stamp=instant(r["window_end"])
+        ns=raw["endNs"]
+        expected=dt.datetime.fromtimestamp(ns//10**9,dt.timezone.utc)+dt.timedelta(microseconds=(ns%10**9+500)//1000)
+        require(dt.datetime.fromisoformat(stamp)==expected and START<stamp<=MID,"raw OTLP time")
+        changes.append(dict(key=k,before=proof["digest"],after=digest(r),raw=raw,utc=stamp))
+        proof["digest"]=digest(r)
+    require(manifest["revision"]==group and len(manifest["coverage"])==1,"historical batch")
+    manifest.update({"from":START,"to":END,"completeThrough":MID,"asOf":"2026-12-22T15:07:00Z"})
+    manifest["coverage"][0]["end"]=MID
+    values=[8777,1283,10060,2515,4,None] if side=="A" else [8990,957,9947,2486.75,4,None]
+    d=dict(sk=sk,rows=rows,manifest=manifest,window=g.groups.window(sk,START,MID),expected=values)
+    grid=old["grid"]
+    require(grid[0]["cold"]==values[2] and grid[0]["paired"] and grid[0]["end"]==MID,"closed pair")
+    series=json.loads(snap.read_bytes())
+    selected=[v for v in series[1]+series[2] if v["metric"]["system_key"]==sk]
+    hot,=[v for v in selected if v["metric"].get("metric_id")=="RUN-014"]
+    points=dict(hot["values"])
+    require(float(points[epoch(MID)])==grid[0]["hot"],"snapshot corroboration")
+    plan=dict(group=group,case="PLT-TC-003" if side=="A" else "PLT-TC-004",datasets=[d],
+              sources=refs+source["sources"],conversion=changes,grid=grid,history=old["historical"],
+              snapshot014={s:float(points[epoch(s)]) for s in (MID,END)})
+    if side=="A":
+        plan["series"]=[dict(metric=v["metric"],values=[[t,x] for t,x in v["values"] if epoch(START)<t<=epoch(MID)])
+                        for v in selected]
+        plan["origin"]="historical raw and recording-rule snapshot replay, no live bank"
+    else:
+        require(len(grid)==2 and grid[1]["end"]==END and not grid[1]["paired"] and grid[1]["cold"] is None
+                and END not in old["historical"]["cold"]["RUN-014"],"unpaired historic point")
+    return plan
+
+
+def bank_probe(plan,report,post,observer,out,views,exps,http,ui):
+    d,=plan["datasets"]
+    sk=d["sk"]
+    window=d["window"]
+    original,=report["responses"]
+    closed=original["body"]["data"]
+    version="fixed-batch/"+plan["group"]
+    open_only=post("metrics/query/batch",dict(g.groups.window(sk,MID,END),metricIds=g.IDS))
+    partial=post("metrics/query/batch",dict(g.groups.window(sk,START,END),metricIds=g.IDS))
+    for mid,value in zip(g.IDS,d["expected"],strict=True):
+        o,p,c=open_only[mid],partial[mid],closed[mid]
+        require(o["status"]=="WAITING_EVALUATION" and not o["points"] and not o.get("rangeSummary")
+                and o["source"]==p["source"]==c["source"]==version and p["points"]==c["points"]
+                and p["status"]==c["status"] and p["metricId"]==o["metricId"]==mid,"open bucket "+mid)
+        if value is None:
+            require(mid=="REL-001" and not p.get("rangeSummary"),"no minute evidence")
+        else:
+            require(p["rangeSummary"]==dict(c["rangeSummary"],state="PARTIAL",reason="OPEN_BUCKET")
+                    and [(i["timestamp"],i["value"],i["systemKey"]) for i in p["points"]]==[(MID,value,sk)],
+                    "partial inclusion "+mid)
+    report["paired"]=[]
+    for point in plan["grid"]:
+        hits=[p for p in partial["RUN-014"]["points"] if p["timestamp"]==point["end"]]
+        require([p["value"] for p in hits]==([point["cold"]] if point["paired"] else []),"historic pairing")
+        report["paired"].append(dict(historical=point,formal=hits))
+    if observer:
+        observer.stop()
+        report["isolation"]=dict(at=g.rt.now_iso(),port=observer.port)
+        require(not g.rt.port_open(observer.port),"trend still active")
+        again=post("metrics/query/batch",dict(window,metricIds=g.IDS))
+        require(again==closed,"isolated six results drift")
+        dest=out/"isolated"
+        dest.mkdir()
+        dom=g.run_ui(g.cache.RELEASE,dest/"g1.dom.json",views,http,ui)
+        g.chk.check_ui_dom(dom,exps)
+        require(not g.rt.port_open(observer.port),"trend reconnected")
+        report["isolation"].update(views=len(exps),end=g.rt.now_iso())

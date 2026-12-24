@@ -13,7 +13,7 @@ from m14_g1_cache import RELEASE, MANIFEST, save
 from m13_runtime import sha256_file as sha
 
 ROOT = Path("D:/m14obs/m14-r3-05-20261224-bg11-formulab/B/04-05-B-G1-1-formulab")
-GROUPS = ("seconds","weighted","trend")
+GROUPS = ("seconds","weighted","trend","bankA","bankB")
 OFFSETS = [54,56,58,62,64,66,68,70,72]
 
 
@@ -36,6 +36,8 @@ def source():
 
 
 def prepare(group):
+    if group in ("bankA","bankB"):
+        return src.bank(group[-1])
     if group=="trend":
         return src.trend()
     if group=="weighted":
@@ -87,6 +89,24 @@ def preflight(group):
             rejected.append({"name":name,"type":type(exc).__name__})
         else:
             raise RuntimeError("negative accepted: "+name)
+    if group in ("bankA","bankB"):
+        for name,alter in {
+            "one-hour":lambda d:d["rows"][0].update(window_end=plan["conversion"][0]["raw"]["csv"]),
+            "cross-system":lambda d:d["rows"][0].update(system_key="other"),
+            "missing-key":lambda d:d["rows"].pop(),
+            "closed-tail":lambda d:d["manifest"].update(completeThrough=src.END),
+            "changed-temporality":lambda d:d["rows"][0].update(temporality="GAUGE"),
+            "stale-digest":lambda d:d["manifest"]["proofs"][0].update(digest=plan["conversion"][0]["before"]),
+        }.items():
+            alt=copy.deepcopy(plan)
+            alter(alt["datasets"][0])
+            reject(name,lambda:validate(group,alt))
+        if group=="bankB":
+            for fill in (0,9947):
+                alt=copy.deepcopy(plan)
+                alt["grid"][1].update(cold=fill,paired=True)
+                reject("fabricated-second-"+str(fill),lambda:validate(group,alt))
+        return plan,rejected
     if group=="trend":
         for name,alter in {
             "no-trend":lambda x:x["series"].clear(),
@@ -253,7 +273,7 @@ def main():
             ports=s["ports"]=list(range(args.port_base,args.port_base+5))
             require(not any(g.rt.port_open(p) for p in ports),"occupied port")
             observer=src.Trend(out,ports[-1],plan,s) if "series" in plan else None
-            g.collect(out,group,plan,ports,s,observer)
+            g.collect(out,group,plan,ports,s,observer,src.bank_probe if group in ("bankA","bankB") else None)
             if group=="weighted":
                 check_replay(read(out/"g1.dom.json"),plan)
             s["pass"]=not s["cleanupErrors"]

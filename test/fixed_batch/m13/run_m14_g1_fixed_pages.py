@@ -75,11 +75,11 @@ def cold_read(file, datasets, report):
         for r in d["rows"]:
             stamp = dt.datetime.fromisoformat(r["window_end"]).replace(tzinfo=dt.timezone(dt.timedelta(hours=8)))
             expected.append((d["sk"],r["metric_id"],r["fingerprint"],float(r["metric_value"]),
-                             b3mod.iso_z(stamp),r["source_series_key"]))
+                             stamp.astimezone(dt.timezone.utc),r["source_series_key"]))
     actual = []
     for line in lines[5:]:
         sk, mid, key, value, at, series = line.split("|")
-        actual.append((sk,mid,key,float(value),at,series))
+        actual.append((sk,mid,key,float(value),dt.datetime.fromisoformat(at),series))
     require(sorted(expected)==sorted(actual), "cold per-fact mismatch")
 
 
@@ -144,7 +144,7 @@ def install(db, datasets, owned):
     return credentials
 
 
-def collect(out, group, plan, ports, report, observer=None):
+def collect(out, group, plan, ports, report, observer=None, bank_probe=None):
     http, mgmt, redis, ui, prom = ports
     datasets = plan["datasets"]
     db = out/"db-g1"
@@ -277,6 +277,8 @@ def collect(out, group, plan, ports, report, observer=None):
             report["views"] = len(exps)
             if observer:
                 observer.observe()
+            if bank_probe:
+                bank_probe(plan,report,post,observer,out,views,exps,http,ui)
     finally:
         if observer:
             cleanup("trend-stop",observer.stop)
