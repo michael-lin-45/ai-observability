@@ -6,7 +6,7 @@ from unittest.mock import patch
 from test_m14_g3_edge import Box, PORT, task, rt, save
 
 io=task.io
-ROOT=Path("D:/m14obs/m14-r3-05-20261225-cg34-pre")
+ROOT=Path("D:/m14obs/m14-r3-05-20261225-cg35")
 
 
 def command(root):
@@ -22,6 +22,7 @@ def command(root):
     save(root/"A"/"command.json",dict(argv=argv,code=code,opens=box.opens,stopped=box.stopped))
     assert code==doc["exitCode"]==doc["i006Exit"]==0 and box.revoke and box.opens==box.stopped
     assert doc["businessStable"] and doc["beforeRevoke"]["rows"][0]=="M|0|1|3|2|3"
+    assert doc["beforeReconciled"]==doc["reconciled"]
     assert doc["cold"]["rows"][0]=="M|0|1|0|0|0" and len(doc["validatedProfiles"])==2
     assert (out/"g3.exit").read_text()==(out/"i006.exit").read_text()=="0"
 
@@ -58,10 +59,15 @@ def lifecycle(out,case):
     with patch.object(rt,"run_sql",sql),patch.object(rt,"wait_port_closed",lambda p:True), \
             patch.object(io,"cold_lines",read),patch.object(Path,"rglob",lambda p,s:iter([db])), \
             patch.object(rt,"sha256_file",lambda p:"offline-stub"):
-        a.finish()
+        def verify(snapshot):
+            assert calls==["read"] and snapshot["rows"][0].endswith("|3|2|3")
+            if case=="pre-mismatch":
+                raise ValueError("hot/cold mismatch")
+        a.finish(verify)
     stages=[x["stage"] for x in report["cleanupErrors"]]
     assert stages=={"old":["revoke","cold"],"double":["revoke","cold"],"pre-error":["pre-cold"],
-                   "appears":["cold-business-drift"],"replace":["cold-business-drift"]}.get(case,[])
+                   "pre-mismatch":["pre-reconcile"],"appears":["cold-business-drift"],
+                   "replace":["cold-business-drift"]}.get(case,[])
     assert calls==(["read","read"] if case=="old" else ["read","sql","read"])
     if case=="old":
         assert report["cleanupErrors"][0]["type"]=="PermissionError"
@@ -91,6 +97,9 @@ def profile(out,case):
         del env[url]
     env.update({"foreign":{url:"http://192.0.2.1:20704"},"default":{url:"http://127.0.0.1:19864"},
                 "wrong-port":{url:"http://127.0.0.1:20705"},"wrong-source":{source:"prometheus"},
+                "redis-default":{"OBS_REDIS_PORT":"6379"},"redis-host":{"spring.data.redis.host":"192.0.2.1"},
+                "redis-url":{"SPRING_DATA_REDIS_URL":"redis://localhost"},
+                "redis-alias":{"SPRING_DATA_REDIS_PORT":"6379"},
                 "alias":{"OBSERVABILITY_METRICS_QUERY_SOURCE":"prometheus"},
                 "indirect":{"SPRING_APPLICATION_JSON":"{}"},"legacy":{"OBS_PROMETHEUS_URL":"x"}}.get(case,{}))
     class Boundary(Exception):
@@ -116,8 +125,9 @@ if __name__=="__main__":
         out=ROOT/"offline"/sys.argv[1]
         rt.assert_mutable_path(out,allowed_root=ROOT)
         out.mkdir()
-        rows=[lifecycle(out/k,k) for k in ("normal","joint","old","double","appears","replace","pre-error")]
+        rows=[lifecycle(out/k,k) for k in ("normal","joint","old","double","appears","replace","pre-error","pre-mismatch")]
         env=[profile(out/"profiles",k) for k in ("valid","foreign","default","wrong-port","wrong-source",
-                                               "alias","indirect","legacy","missing")]
+                                               "alias","indirect","legacy","missing","redis-host","redis-default",
+                                               "redis-url","redis-alias")]
         save(out/"results.json",dict(lifecycle=rows,profiles=env))
         print(len(rows),len(env))

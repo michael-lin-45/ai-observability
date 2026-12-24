@@ -50,7 +50,9 @@ class Adapter(live.LiveG2IO):
     def init_profile(self):
         require(self.prom_port==self.port+4 and 20300<=self.port<=20991,"unbound Prometheus port")
         return {"observability.metrics.prometheus.base-url":f"http://127.0.0.1:{self.prom_port}",
-                "observability.metrics.query-source":"sql"}
+                "observability.metrics.query-source":"sql","OBS_METRIC_QUERY_SOURCE":"sql",
+                "OBS_REDIS_HOST":"127.0.0.1","OBS_REDIS_PORT":str(self.port+2),
+                "spring.data.redis.host":"127.0.0.1","spring.data.redis.port":str(self.port+2)}
 
     def validate_env(self,env):
         expected=self.init_profile()
@@ -61,7 +63,10 @@ class Adapter(live.LiveG2IO):
             normalized=key.lower().replace("_","").replace(".","").replace("-","")
             require(normalized not in ("springapplicationjson","javatooloptions","jdkjavaoptions",
                     "springconfiglocation","springconfigadditionallocation"),"indirect override")
-            if normalized in ("observabilitymetricsprometheusbaseurl","observabilitymetricsquerysource"):
+            require(normalized not in ("springdataredisurl","springredisurl","springdataredisclusternodes",
+                                       "springdataredissentinelnodes"),"indirect Redis override")
+            if normalized in ("observabilitymetricsprometheusbaseurl","observabilitymetricsquerysource",
+                              "springdataredishost","springdataredisport","obsredishost","obsredisport"):
                 require(key in expected,"ambiguous metric override")
         self.s.setdefault("validatedProfiles",[]).append(expected)
 
@@ -130,7 +135,7 @@ class Adapter(live.LiveG2IO):
             time.sleep(.1)
         raise TimeoutError("platform receipt")
 
-    def finish(self):
+    def finish(self,verify_before=None):
         errors=self.s["cleanupErrors"]
         def attempt(label,fn):
             try:
@@ -185,6 +190,8 @@ class Adapter(live.LiveG2IO):
                 require(header[3:]==["0","0","0"],"cold revocation")
         # Still revoke on a failed first read. Never infer earlier rows from a later checkpoint.
         attempt("pre-cold",lambda:cold("beforeRevoke"))
+        if verify_before and "beforeRevoke" in self.s:
+            attempt("pre-reconcile",lambda:verify_before(self.s["beforeRevoke"]))
         attempt("revoke",revoke)
         attempt("cold",lambda:cold("cold"))
         def business(key):

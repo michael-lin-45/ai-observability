@@ -394,7 +394,11 @@ def main(argv=None,*,offline=None):
     finally:
         if adapter:
             try:
-                adapter.finish()
+                def verify_before(snapshot):
+                    check=dict(cold=snapshot)
+                    cold_check(plan,check,receipts)
+                    report["beforeReconciled"]=check["reconciled"]
+                adapter.finish(verify_before if delta and report["exitCode"]==0 else None)
                 if report["exitCode"]==0:
                     require(not report["cleanupErrors"],"cleanup")
                     cold_check(plan,report,receipts)
