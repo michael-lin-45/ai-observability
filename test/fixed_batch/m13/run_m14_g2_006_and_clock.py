@@ -517,6 +517,12 @@ class LiveG2IO:
         if self.cfg.cases == ("PLT-TC-006",):
             self.audit.setdefault("prometheusRuns", []).append(self.audit["prometheus"])
 
+    def configure_isolated_profile(self, extra):
+        """Optional isolated test fixture before the live backend starts."""
+
+    def reconcile_effective(self, result):
+        delta.reconcile(result, self.audit["delta"])
+
     def setup(self, out_dir: Path, cfg: G2RunConfig) -> None:
         self.out_dir = out_dir
         self.cfg = cfg
@@ -563,6 +569,7 @@ class LiveG2IO:
             "observability.metrics.fixed-batch.manifest": contract.FULL.as_posix(),
             "observability.m1.system": "m1-a", "observability.m1.producers": "m1a,m1b",
         }
+        self.configure_isolated_profile(extra)
         self.audit["profile"] = {k: v for k, v in extra.items() if k not in
                                  {"OBS_TREND_CREDENTIAL", "OBS_INGEST_TOKEN", "OBS_INGEST_WRITERS"}}
         args = (self.http_port, self.mgmt_port, self.redis_port, self.prom_port)
@@ -766,7 +773,7 @@ class LiveG2IO:
                 require(all(type(counts[k]) is int and counts[k] >= 0
                             for k in ("metric_fact", "m1_receipt", "obs_trace")), "cold count unavailable")
                 if extra and report["pass"]:
-                    delta.reconcile(result, self.audit["delta"])
+                    self.reconcile_effective(result)
                 if "PLT-TC-001" in report["sections"]:
                     before = self.audit["beforeScrape"]
                     require(counts["metric_fact"] == counts["m1_receipt"] == len(before["receipts"])
