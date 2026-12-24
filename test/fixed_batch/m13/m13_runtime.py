@@ -43,6 +43,7 @@ FORBIDDEN_MUTATION_ROOTS = (
     Path("D:/m13obs/runs"),
     Path("D:/m13obs/r2"),
     Path("D:/m13obs/r3"),
+    Path("D:/m13obs/c-20261224-r1"),
     Path("D:/m13obs/a04-20261224-0428"),
 )
 
@@ -75,7 +76,11 @@ def wait_port_closed(port: int, timeout: float = 15.0) -> bool:
 
 
 def load_manifest(release_dir: Path, tracked_manifest: Path | None = None) -> dict:
-    rel_m = release_dir / "m13-artifact-freeze.json"
+    if tracked_manifest is not None:
+        rel_m = release_dir / tracked_manifest.name
+    else:
+        cands = sorted(release_dir.glob("*-artifact-freeze.json"))
+        rel_m = cands[0] if cands else (release_dir / "m13-artifact-freeze.json")
     rel_bytes = rel_m.read_bytes()
     if tracked_manifest is not None:
         tr_bytes = tracked_manifest.read_bytes()
@@ -202,7 +207,7 @@ def cold_read_revocation_check(db_dir: Path, tools_dir: Path) -> dict:
             "      long roles = q(s, \"select count(*) from auth_user_role\");\n"
             "      long facts = qOpt(s, \"select count(*) from metric_fact\");\n"
             "      long receipts = qOpt(s, \"select count(*) from m1_receipt\");\n"
-            "      long traces = qOpt(s, \"select count(*) from obs_trace\");\n"
+            "      long traces = qOpt(s, \"select count(*) from spans\");\n"
             "      System.out.println(enabled + \",\" + scopes + \",\" + roles + \",\" + facts + \",\" + receipts + \",\" + traces);\n"
             "    }\n"
             "  }\n"
