@@ -131,6 +131,8 @@ class Adapter(live.LiveG2IO):
                 raise
             self.s["collector"].update(exit=self.collector.returncode,end=rt.now_iso())
             require(not early and self.collector.returncode in (0,1,-15),"collector exit")
+        if self.prom_proc or self.prom_log:
+            attempt("prometheus",self._stop_prom)
         if self.collector:
             attempt("collector",stop)
         if self.stream:

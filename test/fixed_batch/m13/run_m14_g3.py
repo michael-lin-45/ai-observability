@@ -329,7 +329,8 @@ def cold_check(plan,report,receipts):
 def scripts():
     files=[Path(m.__file__) for m in (edge,src,io,rt,chk,d,lock,src.b2,src.vectors,src.sampling_vectors,
               src.g.groups,src.g.cache,src.g,io.live)]
-    return {p.name:rt.sha256_file(p) for p in files+[Path(__file__),io.COLD,src.CODEC,src.HERE.parent/"response_boundaries.py"]}
+    return {p.name:rt.sha256_file(p) for p in files+[Path(__file__),Path(edge.observe.__file__),edge.observe.PAGE,
+            io.COLD,src.CODEC,src.HERE.parent/"response_boundaries.py"]}
 
 
 def main(argv=None,*,offline=None):
@@ -359,6 +360,8 @@ def main(argv=None,*,offline=None):
     try:
         report["candidate"]=lock.locked_candidate(RELEASE,MANIFEST)
         plan=edge.book(group,args.base_ms) if delta else src.book(group,args.base_ms,args.first)
+        if delta:
+            require(len({(p["at"]-1)//300000 for b in plan["batches"] for p in b["points"]})==1,"edge window split")
         if not offline:
             if group=="sampling":
                 require(args.base_ms%300000<278000,"sampling cohort crosses a bucket")

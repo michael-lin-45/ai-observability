@@ -8,6 +8,7 @@ import m14_g3_inputs as src
 import m14_g3_io as io
 import m13_runtime as rt
 import m13_checkers as chk
+import m14_g3_observe as observe
 from m14_g2_contract import require
 from m14_g1_cache import save
 
@@ -110,6 +111,7 @@ def transmit(t,a,b,s,codec,out):
 def execute(t,a,plan,s,codec,out):
     mixed,fixed,after=plan["batches"]
     receipts={}
+    a._start_prom("edge-prom.log")
     initial=transmit(t,a,mixed,s,codec,out)
     blocked=initial["protocol"]=="batch_decode_rejected"
     chosen=after if blocked else fixed
@@ -141,10 +143,15 @@ def execute(t,a,plan,s,codec,out):
                 require(not raw.strip(),"decode leaked rule inputs")
             else:
                 t.check_trend(dict(plan,batches=[mixed]),raw.decode())
+            observe.capture(a,plan,s,"before",int(not missing))
     for p in mixed["points"]+chosen["points"]:
         require(a.lookup(p,0,False)==histories[p["event"]],"late receipt drift")
     effective=dict(plan,batches=([chosen] if blocked else [mixed,chosen]))
     t.readback(a,effective,s)
+    observe.capture(a,plan,s,"after",1 if blocked else 2)
+    s["i006Exit"]=int(any(r["page"]!="VERIFIED" or r["rule"]!="VERIFIED" for r in s["observations"]))
+    with (out/"i006.exit").open("x") as f:
+        f.write(str(s["i006Exit"]))
     s["branch"]["brother"]="absent_after_batch_decode" if blocked else "committed_once"
     return effective,receipts
 
