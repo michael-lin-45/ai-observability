@@ -3,35 +3,62 @@ package com.observability.insight;
 import java.util.List;
 
 import com.observability.security.CurrentUserPrincipal;
+import com.observability.security.PermissionCodes;
 import com.observability.security.ScopedReadResponse;
 import com.observability.security.SystemQueryScope;
+import com.observability.security.SystemScopeRequestParser;
 import com.observability.security.SystemScopeService;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
- * 服务端计算的洞察范围上下文（B1-R03）。
+ * 服务端计算的洞察范围上下文（B1-R03 + Topic 87 §4.2/§4.3）。
  *
- * <p>三个来源全部是服务端真值，客户端参数只能收窄（{@link SystemQueryScope}）：</p>
- * <ul>
- *   <li>{@code appliedSystems} —— 本次查询实际触达的系统（排序去重）；</li>
- *   <li>{@code scopeFingerprint} —— applied 集合 canonical JSON 的 SHA-256，进缓存键；</li>
- *   <li>{@code authorizationVersion} —— 授权全集（未收窄）的修订号，授权一变（撤销/扩授）
- *       旧快照与旧缓存即结构性失效，不靠人工清理。</li>
- * </ul>
- *
- * <p>该上下文随快照信封返回、写入 insight_finding_audit，并参与缓存键；
- * 任何客户端 body 字段都不得覆盖它。</p>
+ * <p>包含操作码、范围选择类型、实际触达系统集合、集合指纹、授权版本、
+ * 单调递增的 accessRevision/rollupRevision、scopeRevision 与 queryRevision。
+ * 任何权限撤销、汇总变更或范围切换都会结构性隔离缓存与快照（B15）。</p>
  */
 public record InsightScopeContext(
         List<String> appliedSystems,
         String scopeKind,
         String scopeFingerprint,
-        String authorizationVersion) {
+        String authorizationVersion,
+        String operation,
+        long accessRevision,
+        long rollupRevision,
+        String scopeRevision,
+        String queryRevision) {
 
     public static final String KIND_AUTHORIZED_SET = "AUTHORIZED_SET";
     public static final String KIND_SYSTEM = "SYSTEM";
+    public static final String KIND_SUBSET = "SUBSET";
+
+    /** Backwards-compatible 4-arg constructor retained for pre-87 unit tests. */
+    public InsightScopeContext(
+            List<String> appliedSystems,
+            String scopeKind,
+            String scopeFingerprint,
+            String authorizationVersion) {
+        this(
+                appliedSystems,
+                scopeKind,
+                scopeFingerprint,
+                authorizationVersion,
+                PermissionCodes.OBS_INSIGHT_READ,
+                1L,
+                1L,
+                scopeFingerprint,
+                "a1:r1");
+    }
 
     public InsightScopeContext {
         appliedSystems = List.copyOf(appliedSystems == null ? List.of() : appliedSystems);
+        operation = operation == null ? "" : operation;
+        if (scopeRevision == null || scopeRevision.isBlank()) {
+            scopeRevision = scopeFingerprint == null ? "" : scopeFingerprint;
+        }
+        if (queryRevision == null || queryRevision.isBlank()) {
+            queryRevision = "a" + accessRevision + ":r" + rollupRevision;
+        }
     }
 
     /** 从收窄后的可读集合 + 授权修订号构建；指纹与修订号由服务端计算。 */
@@ -43,16 +70,45 @@ public record InsightScopeContext(
         if (applied.isEmpty()) {
             kind = KIND_AUTHORIZED_SET;
         }
+        String fingerprint = SystemScopeService.revisionOf(applied);
         return new InsightScopeContext(
                 applied,
                 kind,
-                com.observability.security.SystemScopeService.revisionOf(applied),
-                authorizationRevision == null ? "" : authorizationRevision);
+                fingerprint,
+                authorizationRevision == null ? "" : authorizationRevision,
+                PermissionCodes.OBS_INSIGHT_READ,
+                1L,
+                1L,
+                fingerprint,
+                "a1:r1");
     }
 
-    /** 缓存键/缓存诊断使用的范围段：指纹 + 授权版本。 */
+    public static InsightScopeContext fromQueryScope(SystemQueryScope scope, String authorizationRevision) {
+        List<String> applied = scope.readableSystemKeys();
+        String fingerprint = SystemScopeService.revisionOf(applied);
+        return new InsightScopeContext(
+                applied,
+                scope.scopeKind(),
+                fingerprint,
+                authorizationRevision == null ? "" : authorizationRevision,
+                scope.operation(),
+                scope.accessRevision(),
+                scope.rollupRevision(),
+                scope.effectiveScopeRevision(),
+                scope.queryRevision());
+    }
+
+    /** 缓存键/缓存诊断使用的范围段：包含操作、范围类型、集合指纹、授权版本及修订号。 */
     public String scopeSegment() {
-        return scopeFingerprint + "@" + authorizationVersion;
+        return operation + "|" + scopeKind + "|" + scopeFingerprint + "@" + authorizationVersion
+                + "|a" + accessRevision + ":r" + rollupRevision;
+    }
+
+    /** 供 InsightSnapshotCache 精确按范围失效与过滤诊断的键尾后缀。 */
+    public String cacheScopeSuffix() {
+        return "|" + operation + "|" + scopeKind + "|" + scopeFingerprint + "|"
+                + (authorizationVersion == null ? "" : authorizationVersion)
+                + "|a" + accessRevision + ":r" + rollupRevision;
     }
 
     /** 快照/缓存条目是否属于同一范围（同指纹且同授权版本）。 */
@@ -63,23 +119,59 @@ public record InsightScopeContext(
                 && authorizationVersion.equals(otherAuthorizationVersion == null ? "" : otherAuthorizationVersion);
     }
 
+    /** 完整范围校验：核对指纹、授权版本、accessRevision、rollupRevision 与 scopeKind。 */
+    public boolean matches(InsightSnapshot snapshot) {
+        if (snapshot == null) {
+            return false;
+        }
+        return matches(snapshot.scopeFingerprint(), snapshot.authorizationVersion())
+                && accessRevision == snapshot.accessRevision()
+                && rollupRevision == snapshot.rollupRevision()
+                && (scopeKind == null || scopeKind.equals(snapshot.scopeKind()));
+    }
+
     /** 单域场景下的系统键；集合场景必须为 null，不得冒充单域身份。 */
     public String singleSystemKey() {
         return appliedSystems.size() == 1 ? appliedSystems.get(0) : null;
     }
 
     /**
-     * 控制器统一入口：从认证主体解析收窄范围 + 授权全集修订号（B1-R03）。
-     *
-     * <p>零 scope 由 {@link ScopedReadResponse#scope} 抛 {@code AccessDeniedException}
-     * （穿透到 filter 链 → 403 + 安全审计）；调用方不得在 try 块内吞掉它。</p>
+     * Legacy controller entry retained for direct Java callers without HttpServletRequest.
      */
     public static InsightScopeContext resolve(
             SystemScopeService systemScopeService,
             String systemKey,
             CurrentUserPrincipal principal) {
-        SystemQueryScope scope = ScopedReadResponse.scope(systemScopeService, systemKey, principal);
+        return resolve(systemScopeService, systemKey, PermissionCodes.OBS_INSIGHT_READ, principal, null);
+    }
+
+    /**
+     * Multi-system operation-aware controller entry (Topic 87 §4.1/§4.2, B15).
+     */
+    public static InsightScopeContext resolve(
+            SystemScopeService systemScopeService,
+            HttpServletRequest httpRequest,
+            String permissionCode,
+            CurrentUserPrincipal principal) {
+        SystemScopeRequestParser.ParsedScopeRequest parsed = SystemScopeRequestParser.parseGetRequest(httpRequest);
+        SystemQueryScope scope = ScopedReadResponse.scope(
+                systemScopeService, parsed, permissionCode, principal, httpRequest);
         String revision = systemScopeService.snapshot(principal).systemScopeRevision();
-        return InsightScopeContext.of(scope.readableSystemKeys(), revision);
+        return fromQueryScope(scope, revision);
+    }
+
+    public static InsightScopeContext resolve(
+            SystemScopeService systemScopeService,
+            String systemKey,
+            String permissionCode,
+            CurrentUserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        SystemScopeRequestParser.ParsedScopeRequest parsed = httpRequest != null
+                ? SystemScopeRequestParser.parseGetRequest(httpRequest)
+                : SystemScopeRequestParser.parseLegacySingleKey(systemKey);
+        SystemQueryScope scope = ScopedReadResponse.scope(
+                systemScopeService, parsed, permissionCode, principal, httpRequest);
+        String revision = systemScopeService.snapshot(principal).systemScopeRevision();
+        return fromQueryScope(scope, revision);
     }
 }

@@ -446,7 +446,7 @@ export function normalizeScopeMeta(source) {
     .map((key) => key.trim());
   const scopeKind = firstDefined(meta.scope_kind, meta.scopeKind, null);
 
-  return {
+  const normalized = {
     appliedSystems,
     scopeKind: typeof scopeKind === 'string' && scopeKind.trim() !== ''
       ? scopeKind.trim().toUpperCase()
@@ -455,6 +455,25 @@ export function normalizeScopeMeta(source) {
     catalogVersion: firstDefined(meta.catalog_version, meta.catalogVersion) ?? null,
     semanticMappingVersion: firstDefined(meta.semantic_mapping_version, meta.semanticMappingVersion) ?? null,
   };
+
+  const scopeRevision = firstDefined(meta.scope_revision, meta.scopeRevision);
+  if (typeof scopeRevision === 'string' && scopeRevision.trim() !== '') {
+    normalized.scopeRevision = scopeRevision.trim();
+  }
+  const rawAccessRevision = firstDefined(meta.access_revision, meta.accessRevision);
+  if (rawAccessRevision !== undefined && rawAccessRevision !== null && Number.isFinite(Number(rawAccessRevision))) {
+    normalized.accessRevision = Number(rawAccessRevision);
+  }
+  const rawRollupRevision = firstDefined(meta.rollup_revision, meta.rollupRevision);
+  if (rawRollupRevision !== undefined && rawRollupRevision !== null && Number.isFinite(Number(rawRollupRevision))) {
+    normalized.rollupRevision = Number(rawRollupRevision);
+  }
+  const queryRevision = firstDefined(meta.query_revision, meta.queryRevision);
+  if (typeof queryRevision === 'string' && queryRevision.trim() !== '') {
+    normalized.queryRevision = queryRevision.trim();
+  }
+
+  return normalized;
 }
 
 export function normalizeAlertEvent(event = {}) {

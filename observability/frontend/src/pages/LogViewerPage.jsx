@@ -44,8 +44,12 @@ function LogViewerPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const initialQuery = readLogSearchParams(location.search);
-  // L8 §N.10.1 规则2/3：日志查询随共享范围（systemKey 收窄 + generation 代际 + abort）
-  const { ready, mode, systemKey, scopeGeneration, expectedSystems, validateScope, scope, isCurrent } = useScopedQuery();
+  // L8 §N.10.1 规则2/3 + 87 P2：按 OBS_LOG_READ 解析范围，支持 all/single/subset + 跨页校验（B16）
+  const {
+    ready, mode, scopeParams, scopeGeneration, expectedSystems,
+    expectedAccessRevision, expectedRollupRevision, selectionInvalidReason,
+    validateScope, scope, isCurrent,
+  } = useScopedQuery({ permissionCode: 'OBS_LOG_READ' });
   const [logResult, setLogResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -68,20 +72,42 @@ function LogViewerPage() {
   const totalElements = visibleResult?.totalElements ?? 0;
 
   const scopeRef = useRef(null);
-  scopeRef.current = { ready, mode, systemKey, scopeGeneration, expectedSystems, validateScope, refreshScope: scope.refreshScope, isCurrent };
+  scopeRef.current = {
+    ready,
+    mode,
+    scopeParams,
+    scopeGeneration,
+    expectedSystems,
+    expectedAccessRevision,
+    expectedRollupRevision,
+    selectionInvalidReason,
+    validateScope,
+    refreshScope: scope.refreshScope,
+    isCurrent,
+  };
+
+  // B11：切换范围立即清空旧日志与错误
+  useEffect(() => {
+    setLogResult(null);
+    setError(null);
+  }, [scopeGeneration]);
 
   const loadLogs = useCallback(async (overrideParams) => {
     const requestedQuery = overrideParams ? { ...queryRef.current, ...overrideParams } : queryRef.current;
     queryRef.current = requestedQuery;
     setQuery(requestedQuery);
     const sc = scopeRef.current;
-    // L8 §N.10.1 规则1/4：范围未就绪/零授权时停业务查询并给受控提示
+    // L8 §N.10.1 规则1/4 + B03/B16：范围未就绪/零授权/跨页不匹配时停业务查询并给受控提示
     if (!sc.ready) {
       logAbortRef.current?.abort();
       setError(sc.mode === 'none'
         ? '尚未获系统授权，日志查询已停用。'
         : sc.mode === 'selection-required'
-          ? '当前选中的系统已不在授权范围内，请重新选择系统范围。'
+          ? (sc.selectionInvalidReason === 'OPERATION_SCOPE_MISMATCH'
+            ? '当前选中的系统包含本页无权访问的范围，请重新选择系统范围。'
+            : sc.selectionInvalidReason === 'EMPTY_ROLLUP'
+              ? '当前没有计入默认汇总的系统，请显式选择系统范围。'
+              : '当前选中的系统已不在授权范围内，请重新选择系统范围。')
           : '系统范围尚未就绪，日志查询暂未开始。');
       setLogResult(null);
       setLoading(false);
@@ -102,12 +128,18 @@ function LogViewerPage() {
         turnId: requestedQuery.searchTurnId || undefined,
         page: requestedQuery.page,
         size: PAGE_SIZE,
-        ...(sc.systemKey ? { systemKey: sc.systemKey } : {}),
+        ...sc.scopeParams,
         signal: controller.signal,
         includeMeta: sc.validateScope,
-      }), { expectedSystems: sc.expectedSystems, validate: sc.validateScope, refreshScope: sc.refreshScope,
+      }), {
+        expectedSystems: sc.expectedSystems,
+        expectedAccessRevision: sc.expectedAccessRevision,
+        expectedRollupRevision: sc.expectedRollupRevision,
+        validate: sc.validateScope,
+        refreshScope: sc.refreshScope,
         metaOf: (value) => value?.meta ?? normalizeScopeMeta(value),
-        isCurrent: () => !controller.signal.aborted && sc.isCurrent(sc.scopeGeneration) });
+        isCurrent: () => !controller.signal.aborted && sc.isCurrent(sc.scopeGeneration),
+      });
       const result = scopedResult?.data ?? scopedResult;
       if (controller.signal.aborted || !sc.isCurrent(sc.scopeGeneration)) return;
       setLogResult(result ? {
@@ -117,11 +149,11 @@ function LogViewerPage() {
         totalElements: result.totalElements || 0,
       } : null);
     } catch (err) {
-      if (controller.signal.aborted || !sc.isCurrent(sc.scopeGeneration)) return;
+      if (controller.signal.aborted || !sc.isCurrent(sc.scopeGeneration) || err?.name === 'AbortError') return;
       setError(err.message);
       setLogResult(null);
     } finally {
-      if (!controller.signal.aborted) setLoading(false);
+      if (!controller.signal.aborted && sc.isCurrent(sc.scopeGeneration)) setLoading(false);
     }
   }, []); // 空依赖，通过 ref 绕过 stale closure
 

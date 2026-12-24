@@ -229,7 +229,7 @@ test('selectSystem 仅接受 ALL_AUTHORIZED 或可见 key；真实切换递增 g
   expect(generation()).toBe(3);
 });
 
-test('切换账号：旧选中系统不可见进入 selection-required，不自动扩大为全集，可显式改选', async () => {
+test('切换账号（B13）：彻底重置前账号选择并递增 generation，不继承旧选择', async () => {
   api.me.mockResolvedValueOnce(ALICE).mockResolvedValueOnce(BOB);
 
   renderScopeChain();
@@ -239,13 +239,14 @@ test('切换账号：旧选中系统不可见进入 selection-required，不自�
   expect(mode()).toBe('single');
   const generationBeforeSwitch = generation();
 
-  // bob 只剩 crm 授权：mbank-demo 不可见
+  // bob 登录：彻底重置选择，不继承 alice 的 mbank-demo，直接按 bob 自身范围生效
   fireEvent.click(screen.getByText('auth-login'));
-  expect(await screen.findByText('selection-required')).toBeInTheDocument();
-  expect(selected()).toBe('mbank-demo');
+  await waitFor(() => expect(keys()).toBe('crm'));
+  expect(mode()).toBe('all');
+  expect(selected()).toBe('');
   expect(generation()).toBe(generationBeforeSwitch + 1);
 
-  // 显式改选可见系统；显式选全集也允许，但不允许静默扩权
+  // 可继续显式选择 bob 的可见系统
   fireEvent.click(screen.getByText('select-crm'));
   expect(screen.getByTestId('last-select').textContent).toBe('true');
   expect(mode()).toBe('single');
@@ -362,7 +363,7 @@ test('业务查询403刷新me并清空已撤销范围，但不伪装为退出登
   }
 });
 
-test('计入汇总列表（rollupSystemKeys）变化时递增 generation；若原选中系统被移出汇总则回到 all', async () => {
+test('计入汇总列表（rollupSystemKeys）变化时递增 generation；显式选中的非汇总系统仍可继续查看（B03）', async () => {
   api.me
     .mockResolvedValueOnce({ ...ALICE, rollupSystemKeys: ['mbank-demo', 'crm'] })
     .mockResolvedValueOnce({ ...ALICE, rollupSystemKeys: ['mbank-demo'] });
@@ -377,7 +378,8 @@ test('计入汇总列表（rollupSystemKeys）变化时递增 generation；若�
   expect(generation()).toBe(2);
 
   fireEvent.click(screen.getByText('refresh-scope'));
-  await waitFor(() => expect(mode()).toBe('all'));
-  expect(selected()).toBe('');
-  expect(generation()).toBe(3);
+  await waitFor(() => expect(generation()).toBe(3));
+  // B03：crm 仍有授权，移出默认汇总后显式单选仍有效
+  expect(mode()).toBe('single');
+  expect(selected()).toBe('crm');
 });

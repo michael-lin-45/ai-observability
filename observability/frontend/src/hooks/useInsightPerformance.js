@@ -3,7 +3,10 @@ import { fetchAgentPerformance } from '../api/client';
 import { fetchWithScopeValidation, useScopedQuery } from './useScopedQuery';
 
 export default function useInsightPerformance(window, dimension, refreshVersion) {
-  const { ready, systemKey, scopeGeneration, expectedSystems, validateScope, isCurrent, scope } = useScopedQuery();
+  const {
+    ready, scopeParams, scopeGeneration, expectedSystems,
+    expectedAccessRevision, expectedRollupRevision, validateScope, isCurrent, scope,
+  } = useScopedQuery({ permissionCode: 'OBS_INSIGHT_READ' });
   const { from, to } = window || {};
   const [response, setResponse] = useState(null);
   const refreshScope = scope.refreshScope;
@@ -15,8 +18,15 @@ export default function useInsightPerformance(window, dimension, refreshVersion)
     const controller = new AbortController();
     const current = () => !controller.signal.aborted && isCurrent(scopeGeneration);
     fetchWithScopeValidation(() => fetchAgentPerformance({
-      from, to, dimension, systemKey, includeMeta: true, signal: controller.signal,
-    }), { expectedSystems, refreshScope, validate: validateScope, isCurrent: current })
+      from, to, dimension, ...scopeParams, includeMeta: true, signal: controller.signal,
+    }), {
+      expectedSystems,
+      expectedAccessRevision,
+      expectedRollupRevision,
+      refreshScope,
+      validate: validateScope,
+      isCurrent: current,
+    })
       .then(({ data }) => {
         if (current()) setResponse({
           key,
@@ -32,7 +42,7 @@ export default function useInsightPerformance(window, dimension, refreshVersion)
         if (current()) setResponse({ key, dataKey, rows: [], error: true });
       });
     return () => controller.abort();
-  }, [ready, from, to, dimension, key, dataKey, systemKey, scopeGeneration, expectedSystems, validateScope, isCurrent, refreshScope]);
+  }, [ready, from, to, dimension, key, dataKey, scopeParams, scopeGeneration, expectedSystems, expectedAccessRevision, expectedRollupRevision, validateScope, isCurrent, refreshScope]);
 
   if (!ready) return { rows: [], loading: false };
   if (response?.key === key) return response;

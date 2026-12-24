@@ -191,17 +191,7 @@ public class LogQueryService {
      * request key. A key outside the grant is refused rather than widened (R-41, I-14).
      */
     private static List<String> readableSystems(SystemQueryScope scope) {
-        Set<String> visible = scope == null || scope.visibleSystemKeys() == null
-                ? Set.of() : scope.visibleSystemKeys();
-        String requested = scope == null ? null : scope.requestedSystemKey();
-        if (requested == null || requested.isBlank()) {
-            return List.copyOf(new TreeSet<>(visible));
-        }
-        String key = requested.trim();
-        if (!visible.contains(key)) {
-            throw new AccessDeniedException("systemKey is not granted: " + key);
-        }
-        return List.of(key);
+        return scope == null ? List.of() : scope.readableSystemKeys();
     }
 
     private static String normalized(String value) {

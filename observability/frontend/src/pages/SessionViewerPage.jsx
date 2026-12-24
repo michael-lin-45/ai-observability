@@ -25,8 +25,12 @@ import { openTraceDetail } from '../utils/nav';
 function SessionViewerPage() {
   useI18n();
   const showQueryScope = useObsDisplayOption('showQueryScope');
-  // L8 §N.10.1 规则2/3：列表查询随共享范围（systemKey 收窄 + generation 代际 + abort）
-  const { ready, mode, systemKey, scopeGeneration, expectedSystems, validateScope, scope, isCurrent } = useScopedQuery();
+  // L8 §N.10.1 规则2/3 + 87 P2：按 OBS_SESSION_READ 解析范围，支持 all/single/subset + 跨页校验
+  const {
+    ready, mode, scopeParams, scopeGeneration, expectedSystems,
+    expectedAccessRevision, expectedRollupRevision, selectionInvalidReason,
+    validateScope, scope, isCurrent,
+  } = useScopedQuery({ permissionCode: 'OBS_SESSION_READ' });
   const [filters, setFilters] = useState({
     sessionId: '',
     userId: '',
@@ -64,7 +68,7 @@ function SessionViewerPage() {
 
   const handleSearch = useCallback(async (pageNum = 0) => {
     const snap = scope.snapshotRef?.current;
-    if (snap ? !isQueryableScope(snap) : !ready) return;
+    if (!ready || (snap && !isQueryableScope(snap))) return;
     const nextPage = resolveListPage(pageNum);
     searchAbortRef.current?.abort();
     const controller = new AbortController();
@@ -80,12 +84,18 @@ function SessionViewerPage() {
         ...(from ? { from } : {}),
         page: nextPage,
         size: pageSize,
-        ...(systemKey ? { systemKey } : {}),
+        ...scopeParams,
         signal: controller.signal,
         includeMeta: validateScope,
-      }), { expectedSystems, validate: validateScope, refreshScope: scope.refreshScope,
+      }), {
+        expectedSystems,
+        expectedAccessRevision,
+        expectedRollupRevision,
+        validate: validateScope,
+        refreshScope: scope.refreshScope,
         metaOf: (value) => value?.meta ?? normalizeScopeMeta(value),
-        isCurrent: () => !controller.signal.aborted && isCurrent(scopeGeneration) });
+        isCurrent: () => !controller.signal.aborted && isCurrent(scopeGeneration),
+      });
       const data = result?.data ?? result;
       if (controller.signal.aborted || !isCurrent(scopeGeneration)) return;
       const actualMeta = normalizeScopeMeta(result?.meta ?? result);
@@ -104,15 +114,15 @@ function SessionViewerPage() {
       }
       setPage(nextPage);
     } catch (err) {
-      if (controller.signal.aborted || !isCurrent(scopeGeneration)) return;
+      if (controller.signal.aborted || !isCurrent(scopeGeneration) || err?.name === 'AbortError') return;
       setError(err.message);
       setSessions([]);
       setTotalElements(0);
       setAppliedSystems([]);
     } finally {
-      if (!controller.signal.aborted) setLoading(false);
+      if (!controller.signal.aborted && isCurrent(scopeGeneration)) setLoading(false);
     }
-  }, [filters, pageSize, ready, systemKey, scopeGeneration, expectedSystems, validateScope, scope.refreshScope, isCurrent]);
+  }, [filters, pageSize, ready, scopeParams, scopeGeneration, expectedSystems, expectedAccessRevision, expectedRollupRevision, validateScope, scope.refreshScope, isCurrent]);
 
   useEffect(() => () => {
     searchAbortRef.current?.abort();
@@ -121,9 +131,13 @@ function SessionViewerPage() {
     restoreHandledRef.current = false;
   }, [scopeGeneration]);
 
+  // B11：切换范围立即清空旧列表与弹窗状态，防止加载期间旧会话闪回
   useEffect(() => {
+    setSessions([]);
+    setTotalElements(0);
     setAppliedSystems([]);
     setDetailNotice(null);
+    setError(null);
   }, [scopeGeneration]);
 
   // L8：首次挂载与 generation 变化（切系统/切账户/授权变更）时自动加载；
@@ -140,14 +154,18 @@ function SessionViewerPage() {
       setError(mode === 'none'
         ? '尚未获系统授权，会话查询已停用。'
         : mode === 'selection-required'
-          ? '当前选中的系统已不在授权范围内，请重新选择系统范围。'
+          ? (selectionInvalidReason === 'OPERATION_SCOPE_MISMATCH'
+            ? '当前选中的系统包含本页无权访问的范围，请重新选择系统范围。'
+            : selectionInvalidReason === 'EMPTY_ROLLUP'
+              ? '当前没有计入默认汇总的系统，请显式选择系统范围。'
+              : '当前选中的系统已不在授权范围内，请重新选择系统范围。')
           : '系统范围尚未就绪，会话查询暂未开始。');
       return;
     }
     if (loadedGenerationRef.current === scopeGeneration) return;
     loadedGenerationRef.current = scopeGeneration;
     handleSearch();
-  }, [ready, mode, scopeGeneration, handleSearch]);
+  }, [ready, mode, selectionInvalidReason, scopeGeneration, handleSearch]);
 
   useGlobalRefresh(() => handleSearch(page), { enabled: ready });
 

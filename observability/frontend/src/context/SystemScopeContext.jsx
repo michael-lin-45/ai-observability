@@ -9,20 +9,36 @@ import {
   SYSTEM_SCOPE_FORBIDDEN,
   SYSTEM_SCOPE_UPDATED,
 } from '../lib/systemScopeEvents';
+import {
+  isQueryableScope,
+  normalizeUniqueSorted,
+  requiredPermissionsForPath,
+  resolveOperationScope,
+  scopeKindForMode,
+} from '../lib/systemScopeModel';
+
+export {
+  isQueryableScope,
+  requiredPermissionsForPath,
+  resolveOperationScope,
+  scopeKindForMode,
+};
 
 /**
- * L8 共享系统范围（§N.10.1 单元2）。
+ * 共享系统范围状态机（87 P2 多系统授权与驾驶舱视图模板，兼容 L8 §N.10.1）。
  *
- * 数据来源：/auth/me 的 readableSystemKeys + systemScopeRevision（经 AuthContext
- * normalizeUser 归一）。本 Context 只做"授权范围 → 共享选择状态"的状态机：
- *   mode ∈ loading | all | single | none | selection-required
+ * 数据来源：/auth/me 的 readableSystemKeys、rollupSystemKeys、systemScopeRevision、
+ * effectiveSystemsByPermission、rollupSystemsByPermission、accessRevision、rollupRevision。
+ *
+ *   mode ∈ loading | all | single | subset | none | selection-required
  *   - loading            me 成功但缺/畸形范围字段 →「系统范围尚未就绪」，停业务查询
- *   - all                授权全集（不是全库），请求省略 systemKey
- *   - single             显式选中一个可见系统
+ *   - all                动态授权汇总集（readable ∩ rollup），请求省略 systemKey/systemKeys
+ *   - single             显式选中单个可见系统（允许非汇总系统，B03），请求带 systemKey
+ *   - subset             显式选中明确系统集合（手工快照，不随新增系统扩大，B04），请求带 systemKeys
  *   - none               零授权 →「尚未获系统授权」，不发假全集请求
- *   - selection-required 选中系统不再可见 → 提示重新选择，不自动扩大为全集
+ *   - selection-required 选中失效、无可汇总系统或跨页操作范围不匹配 → 提示重选，不自动扩大
  *
- * generation 单调递增：切账户、范围 revision 变化、切系统、退出/401 都使旧
+ * generation 单调递增：切账户、范围/权限修订变化、切系统、退出/401 都使旧
  * generation 失效；内容相同的重复 me 刷新不递增（查询不被无效失效）。
  */
 export const ALL_AUTHORIZED = 'ALL_AUTHORIZED';
@@ -32,12 +48,28 @@ const RELOAD_SCOPE_KEY = 'obsScopeForReload';
 
 const EMPTY_SCOPE = {
   identity: null,
+  subject: null,
   mode: 'loading',
   selectedSystemKey: null,
+  selectedSystemKeys: [],
   generation: 0,
+  requireExplicitSelection: false,
 };
 
-/** 范围身份：主体 + revision + 授权 key 集合（及启用汇总子集），内容相同即视为同一代。 */
+function sameKeyList(a, b) {
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+  return a.every((item, idx) => item === b[idx]);
+}
+
+function serializePermMap(map) {
+  if (!map || typeof map !== 'object') return '';
+  return Object.keys(map)
+    .sort()
+    .map((perm) => `${perm}=${normalizeUniqueSorted(map[perm]).join(',')}`)
+    .join(';');
+}
+
+/** 范围身份：主体 + 修订号 + 授权/汇总集合（含按操作映射），内容相同即视为同一代。 */
 function scopeIdentity(user) {
   if (!user) return 'unauthenticated';
   const keys = Array.isArray(user.readableSystemKeys) ? user.readableSystemKeys : null;
@@ -46,7 +78,14 @@ function scopeIdentity(user) {
   const rollupPart = Array.isArray(user.rollupSystemKeys)
     ? `|rollup:${user.rollupSystemKeys.join('\u0000')}`
     : '';
-  return `${subject}|${user.systemScopeRevision ?? ''}|${keys.join('\u0000')}${rollupPart}`;
+  const revPart = `|ar:${user.accessRevision ?? ''}|rr:${user.rollupRevision ?? ''}`;
+  const permPart = user.effectiveSystemsByPermission
+    ? `|ep:${serializePermMap(user.effectiveSystemsByPermission)}`
+    : '';
+  const rollupPermPart = user.rollupSystemsByPermission
+    ? `|rp:${serializePermMap(user.rollupSystemsByPermission)}`
+    : '';
+  return `${subject}|${user.systemScopeRevision ?? ''}|${keys.join('\u0000')}${rollupPart}${revPart}${permPart}${rollupPermPart}`;
 }
 
 function reloadScopeHint() {
@@ -64,60 +103,136 @@ function initialScope(user, hint) {
   if (sameSubject && hint.mode === 'all' && hint.systemKey === null && validReloadRange(hint.range)) {
     return advanceScope(EMPTY_SCOPE, user);
   }
+  if (sameSubject && hint.mode === 'subset' && Array.isArray(hint.systemKeys) && hint.systemKeys.length > 0) {
+    return advanceScope({
+      ...EMPTY_SCOPE,
+      mode: 'subset',
+      selectedSystemKey: null,
+      selectedSystemKeys: normalizeUniqueSorted(hint.systemKeys),
+      requireExplicitSelection: true,
+    }, user);
+  }
   const selectedSystemKey = sameSubject && typeof hint.systemKey === 'string' ? hint.systemKey : null;
-  return advanceScope({ ...EMPTY_SCOPE, selectedSystemKey, requireExplicitSelection: true }, user);
+  return advanceScope({
+    ...EMPTY_SCOPE,
+    selectedSystemKey,
+    selectedSystemKeys: selectedSystemKey ? [selectedSystemKey] : [],
+    requireExplicitSelection: true,
+  }, user);
 }
 
 /**
  * 纯函数：由 me 主体推导下一代范围状态（便于独立钉住状态规则）。
  * identity 未变化时原样返回（generation 不递增）。
  */
-export function isQueryableScope(snap) {
-  return snap?.mode === 'all'
-    || (snap?.mode === 'single' && typeof snap.selectedSystemKey === 'string' && snap.selectedSystemKey !== '');
-}
-
 export function advanceScope(prev, user) {
   const identity = scopeIdentity(user);
   if (prev.identity === identity) return prev;
 
+  const nextSubject = user ? (user.id ?? user.username ?? '') : null;
+  const accountSwitched = prev.subject !== null && nextSubject !== null && prev.subject !== nextSubject;
   const keys = Array.isArray(user?.readableSystemKeys) ? user.readableSystemKeys : null;
   const rollupKeys = Array.isArray(user?.rollupSystemKeys) ? user.rollupSystemKeys : null;
-  const next = { ...prev, identity, generation: prev.generation + 1 };
+  const effectiveRollup = rollupKeys ?? keys;
+  const next = { ...prev, identity, subject: nextSubject, generation: prev.generation + 1 };
+
   if (!user || !keys) {
     // 未登录或 me 未携带范围字段：fail closed，绝不沿用旧账户范围。
     return {
       ...next,
       mode: user ? 'loading' : 'none',
       selectedSystemKey: null,
-      requireExplicitSelection: Boolean(user && prev.requireExplicitSelection),
+      selectedSystemKeys: [],
+      requireExplicitSelection: Boolean(user && !accountSwitched && prev.requireExplicitSelection),
     };
   }
-  if (keys.length === 0 || (rollupKeys && rollupKeys.length === 0)) {
-    return { ...next, mode: 'none', selectedSystemKey: null };
+  if (keys.length === 0) {
+    return {
+      ...next,
+      mode: 'none',
+      selectedSystemKey: null,
+      selectedSystemKeys: [],
+      requireExplicitSelection: false,
+    };
   }
-  if (prev.selectedSystemKey && !keys.includes(prev.selectedSystemKey)) {
-    // 选中系统不再可见：保留 stale key 供展示，但业务查询按 selection-required 拒绝。
-    return { ...next, mode: 'selection-required' };
+
+  // B13：切换账号必须彻底清空原选择，绝不继承上一个账号的选中状态。
+  if (accountSwitched) {
+    if (effectiveRollup && effectiveRollup.length > 0) {
+      return {
+        ...next,
+        mode: 'all',
+        selectedSystemKey: null,
+        selectedSystemKeys: [],
+        requireExplicitSelection: false,
+      };
+    }
+    return {
+      ...next,
+      mode: 'selection-required',
+      selectedSystemKey: null,
+      selectedSystemKeys: [],
+      requireExplicitSelection: false,
+    };
   }
-  if (prev.selectedSystemKey && rollupKeys && !rollupKeys.includes(prev.selectedSystemKey)) {
-    // 账号仍有授权，但该系统在设置中被移出计入汇总：回到全部授权系统汇总视图。
-    return { ...next, mode: 'all', selectedSystemKey: null, requireExplicitSelection: false };
+
+  // B04 / B03：手工子集选择（subset）保持明确快照，不随新增系统自动扩大；
+  // 只要子集中所有系统仍具授权（含非汇总系统），继续保持 subset；任一被撤则进入 selection-required。
+  if (prev.mode === 'subset' && Array.isArray(prev.selectedSystemKeys) && prev.selectedSystemKeys.length > 0) {
+    const allStillAuthorized = prev.selectedSystemKeys.every((k) => keys.includes(k));
+    if (!allStillAuthorized) {
+      return { ...next, mode: 'selection-required', selectedSystemKey: null };
+    }
+    return {
+      ...next,
+      mode: 'subset',
+      selectedSystemKey: null,
+      selectedSystemKeys: normalizeUniqueSorted(prev.selectedSystemKeys),
+      requireExplicitSelection: false,
+    };
   }
+
+  // 单系统选择（含非汇总系统 B03）：仍在授权内则保持 single；被撤则进入 selection-required。
   if (prev.selectedSystemKey) {
-    return { ...next, mode: 'single', requireExplicitSelection: false };
+    if (!keys.includes(prev.selectedSystemKey)) {
+      return { ...next, mode: 'selection-required' };
+    }
+    return {
+      ...next,
+      mode: 'single',
+      selectedSystemKey: prev.selectedSystemKey,
+      selectedSystemKeys: [prev.selectedSystemKey],
+      requireExplicitSelection: false,
+    };
   }
+
   if (prev.requireExplicitSelection) {
     return { ...next, mode: 'selection-required' };
   }
-  return { ...next, mode: 'all', selectedSystemKey: null };
+
+  // B03：有授权系统但默认汇总集合为空 → 提示显式重选，不发无限制查询。
+  if (effectiveRollup && effectiveRollup.length === 0) {
+    return {
+      ...next,
+      mode: 'selection-required',
+      selectedSystemKey: null,
+      selectedSystemKeys: [],
+      requireExplicitSelection: false,
+    };
+  }
+
+  return {
+    ...next,
+    mode: 'all',
+    selectedSystemKey: null,
+    selectedSystemKeys: [],
+    requireExplicitSelection: false,
+  };
 }
 
 export function SystemScopeProvider({ children }) {
   const auth = useOptionalAuth();
   const user = auth?.user ?? null;
-  // Callback identity must survive a content-identical me refresh, but the
-  // callback must still consume the current account/auth implementation.
   const authRef = useRef(auth);
   const userRef = useRef(user);
   authRef.current = auth;
@@ -125,7 +240,6 @@ export function SystemScopeProvider({ children }) {
 
   const [reloadHint, setReloadHint] = useState(reloadScopeHint);
   const [state, setState] = useState(() => initialScope(user, reloadHint));
-  // Do not render old scope for one commit while waiting for a passive effect to consume new me.
   const effectiveState = advanceScope(state, user);
 
   useEffect(() => {
@@ -146,7 +260,6 @@ export function SystemScopeProvider({ children }) {
 
   const stateRef = useRef(effectiveState);
   stateRef.current = effectiveState;
-  // 业务查询在 React 重渲染之前就会读到这次刷新的结论，避免撤销后的校验重试再打一次列表。
   const snapshotRef = useRef(effectiveState);
   if (effectiveState.generation >= snapshotRef.current.generation) {
     snapshotRef.current = effectiveState;
@@ -157,48 +270,104 @@ export function SystemScopeProvider({ children }) {
   const rollupRef = useRef(user?.rollupSystemKeys);
   rollupRef.current = user?.rollupSystemKeys;
 
+  /** 切回动态汇总（all）；若汇总集合为空但存在授权系统，进入 selection-required（B03）。 */
+  const selectAll = useCallback(() => {
+    const prev = stateRef.current;
+    const readable = keysRef.current;
+    if (!Array.isArray(readable) || readable.length === 0) return false;
+    const effectiveRollup = Array.isArray(rollupRef.current) ? rollupRef.current : readable;
+    if (effectiveRollup.length === 0) {
+      if (prev.mode !== 'selection-required' || prev.selectedSystemKey !== null || prev.selectedSystemKeys.length > 0) {
+        setState({
+          ...prev,
+          mode: 'selection-required',
+          selectedSystemKey: null,
+          selectedSystemKeys: [],
+          generation: prev.generation + 1,
+          requireExplicitSelection: false,
+        });
+      }
+      return false;
+    }
+    if (prev.mode === 'all') return true;
+    setState({
+      ...prev,
+      mode: 'all',
+      selectedSystemKey: null,
+      selectedSystemKeys: [],
+      generation: prev.generation + 1,
+      requireExplicitSelection: false,
+    });
+    return true;
+  }, []);
+
   /**
-   * 仅接受 ALL_AUTHORIZED 或当前可选 key；all 请求省略 systemKey，single 显式传 key。
+   * 仅接受 ALL_AUTHORIZED 或当前授权可读 key（含非汇总系统，B03）。
    * 真实切换递增 generation（旧查询失效）；重复选择幂等不递增。
    */
   const selectSystem = useCallback((key) => {
-    const prev = stateRef.current;
-    const visible = Array.isArray(rollupRef.current) ? rollupRef.current : keysRef.current;
     if (key === ALL_AUTHORIZED) {
-      if (prev.mode !== 'all' && Array.isArray(visible) && visible.length > 0) {
-        setState({
-          ...prev, mode: 'all', selectedSystemKey: null, generation: prev.generation + 1,
-          requireExplicitSelection: false,
-        });
-        return true;
-      }
-      return prev.mode === 'all';
+      return selectAll();
     }
-    if (typeof key === 'string' && Array.isArray(visible) && visible.includes(key)) {
+    const prev = stateRef.current;
+    const readable = keysRef.current;
+    if (typeof key === 'string' && Array.isArray(readable) && readable.includes(key)) {
       if (prev.mode === 'single' && prev.selectedSystemKey === key) return true;
       setState({
-        ...prev, mode: 'single', selectedSystemKey: key, generation: prev.generation + 1,
+        ...prev,
+        mode: 'single',
+        selectedSystemKey: key,
+        selectedSystemKeys: [key],
+        generation: prev.generation + 1,
         requireExplicitSelection: false,
       });
       return true;
     }
     return false;
+  }, [selectAll]);
+
+  /**
+   * 显式选择明确系统子集（subset 模式，B04）。
+   * - 拒绝空集合与包含未授权系统的集合；
+   * - 即使所选恰好等于当前全量系统，也保持 subset（新增系统 C 时不会自动扩大）。
+   */
+  const selectSubset = useCallback((keys) => {
+    const sorted = normalizeUniqueSorted(keys);
+    if (sorted.length === 0) return false;
+    const readable = keysRef.current;
+    if (!Array.isArray(readable) || !sorted.every((k) => readable.includes(k))) {
+      return false;
+    }
+    const prev = stateRef.current;
+    if (prev.mode === 'subset' && sameKeyList(prev.selectedSystemKeys, sorted)) {
+      return true;
+    }
+    setState({
+      ...prev,
+      mode: 'subset',
+      selectedSystemKey: null,
+      selectedSystemKeys: sorted,
+      generation: prev.generation + 1,
+      requireExplicitSelection: false,
+    });
+    return true;
   }, []);
 
-  // Store the range and selection on the same history entry for one explicit reload.
   const saveScopeForReload = useCallback((range) => {
     const current = stateRef.current;
-    const { mode, selectedSystemKey } = current;
+    const { mode, selectedSystemKey, selectedSystemKeys } = current;
     const currentUser = userRef.current;
     const subject = currentUser?.id ?? currentUser?.username;
     const keepRange = subject != null && isQueryableScope(current) && validReloadRange(range);
-    const preserveSelection = mode === 'single' || mode === 'selection-required';
+    const preserveSelection = mode === 'single' || mode === 'subset' || mode === 'selection-required';
     if (!keepRange && !preserveSelection && !reloadScopeHint()) return true;
     try {
       const historyState = { ...window.history.state };
       if (keepRange || preserveSelection) {
         historyState[RELOAD_SCOPE_KEY] = {
-          subject, systemKey: selectedSystemKey,
+          subject,
+          systemKey: selectedSystemKey,
+          ...(mode === 'subset' ? { mode: 'subset', systemKeys: selectedSystemKeys } : {}),
           ...(keepRange ? { mode, range } : {}),
         };
       } else {
@@ -211,7 +380,6 @@ export function SystemScopeProvider({ children }) {
     }
   }, []);
 
-  /** 授权撤销/窗口聚焦时对账：拉新 me，由 effect 重新推导范围与 generation。 */
   const refreshScope = useCallback(async () => {
     const currentAuth = authRef.current;
     if (typeof currentAuth?.refreshMe === 'function') {
@@ -229,7 +397,6 @@ export function SystemScopeProvider({ children }) {
       }
       return refreshInFlight.current;
     }
-    // 隔离组件测试的 legacy 主体没有 refreshMe：直接按当前主体重算一次。
     const next = advanceScope(snapshotRef.current, userRef.current);
     snapshotRef.current = next;
     stateRef.current = next;
@@ -264,14 +431,13 @@ export function SystemScopeProvider({ children }) {
     };
   }, [user, refreshScope]);
 
-  // An empty authorization set alone never proves that the installation is empty.
   const [directory, setDirectory] = useState(null);
   const canReadDirectory = auth?.status === 'authenticated'
     && auth.permissions?.includes('OBS_SETTINGS_READ');
   useEffect(() => {
     if (!canReadDirectory || !user) return undefined;
     const controller = new AbortController();
-    fetchAuthorizedSystems(controller.signal).then(rows => {
+    fetchAuthorizedSystems(controller.signal).then((rows) => {
       if (!controller.signal.aborted && Array.isArray(rows)) setDirectory({ user, rows });
     }).catch(() => { /* Keep the authenticated snapshot on transient failures. */ });
     return () => controller.abort();
@@ -284,51 +450,105 @@ export function SystemScopeProvider({ children }) {
     && effectiveState.mode === reloadHint.mode && isQueryableScope(effectiveState)
     ? reloadHint.range : undefined;
 
-  const value = useMemo(() => ({
-    mode: effectiveState.mode,
-    selectedSystemKey: effectiveState.selectedSystemKey,
-    readableSystemKeys: Array.isArray(user?.readableSystemKeys) ? user.readableSystemKeys : [],
-    rollupSystemKeys: Array.isArray(user?.rollupSystemKeys) ? user.rollupSystemKeys : null,
-    emptyPlatform: user?.roles?.includes('SUPER_ADMIN') && user?.readableSystemKeys?.length === 0
-      && systems?.length === 0,
-    systemDisplays: {
-      ...user?.systemDisplays,
-      ...Object.fromEntries((systems || []).filter(row => row?.displayName && user?.readableSystemKeys?.includes(row.systemKey))
-        .map(row => [row.systemKey, row.displayName])),
-    },
-    generation: effectiveState.generation,
+  const resolveScopeForPermission = useCallback((permissionCodeOrList) => (
+    resolveOperationScope(userRef.current, permissionCodeOrList)
+  ), []);
+
+  const value = useMemo(() => {
+    const readableSystemKeys = Array.isArray(user?.readableSystemKeys) ? user.readableSystemKeys : [];
+    const rollupSystemKeys = Array.isArray(user?.rollupSystemKeys) ? user.rollupSystemKeys : null;
+    const expectedSystems = effectiveState.mode === 'all'
+      ? (rollupSystemKeys ?? readableSystemKeys)
+      : effectiveState.mode === 'single' && effectiveState.selectedSystemKey
+        ? [effectiveState.selectedSystemKey]
+        : effectiveState.mode === 'subset'
+          ? effectiveState.selectedSystemKeys
+          : [];
+    return {
+      mode: effectiveState.mode,
+      scopeKind: scopeKindForMode(effectiveState.mode),
+      selectedSystemKey: effectiveState.selectedSystemKey,
+      selectedSystemKeys: effectiveState.selectedSystemKeys,
+      expectedSystems,
+      readableSystemKeys,
+      rollupSystemKeys,
+      effectiveSystemsByPermission: user?.effectiveSystemsByPermission,
+      rollupSystemsByPermission: user?.rollupSystemsByPermission,
+      systemScopeRevision: user?.systemScopeRevision,
+      accessRevision: user?.accessRevision,
+      rollupRevision: user?.rollupRevision,
+      emptyPlatform: user?.roles?.includes('SUPER_ADMIN') && user?.readableSystemKeys?.length === 0
+        && systems?.length === 0,
+      systemDisplays: {
+        ...user?.systemDisplays,
+        ...Object.fromEntries((systems || [])
+          .filter((row) => row?.displayName && user?.readableSystemKeys?.includes(row.systemKey))
+          .map((row) => [row.systemKey, row.displayName])),
+      },
+      generation: effectiveState.generation,
+      selectAll,
+      resetToAll: selectAll,
+      selectSystem,
+      selectSubset,
+      resolveScopeForPermission,
+      refreshScope,
+      saveScopeForReload,
+      reloadTimeRange,
+      snapshotRef,
+      isLegacy: false,
+    };
+  }, [
+    effectiveState,
+    user,
+    systems,
+    selectAll,
     selectSystem,
+    selectSubset,
+    resolveScopeForPermission,
     refreshScope,
     saveScopeForReload,
     reloadTimeRange,
     snapshotRef,
-    isLegacy: false,
-  }), [effectiveState, user, systems, selectSystem, refreshScope, saveScopeForReload, reloadTimeRange, snapshotRef]);
+  ]);
 
   return <SystemScopeContext.Provider value={value}>{children}</SystemScopeContext.Provider>;
 }
 
-// 隔离组件测试（无 Provider）与生产缺 Provider 的兜底，对齐 AuthContext 的
-// LEGACY/DENY 双轨：测试模式保留旧的"all"兼容路径；生产缺 Provider fail closed。
 const ISOLATED_TEST_MODE = import.meta.env?.MODE === 'test';
 
 const LEGACY_SCOPE = {
   mode: 'all',
+  scopeKind: 'AUTHORIZED_SET',
   selectedSystemKey: null,
+  selectedSystemKeys: [],
+  expectedSystems: [],
   readableSystemKeys: [],
+  rollupSystemKeys: null,
   generation: 0,
   isLegacy: true,
+  selectAll: () => false,
+  resetToAll: () => false,
   selectSystem: () => false,
+  selectSubset: () => false,
+  resolveScopeForPermission: () => ({ visibleKeys: [], rollupKeys: [], operationScoped: false }),
   refreshScope: async () => null,
 };
 
 const DENY_ALL_SCOPE = {
   mode: 'none',
+  scopeKind: 'NONE',
   selectedSystemKey: null,
+  selectedSystemKeys: [],
+  expectedSystems: [],
   readableSystemKeys: [],
+  rollupSystemKeys: null,
   generation: 0,
   isLegacy: false,
+  selectAll: () => false,
+  resetToAll: () => false,
   selectSystem: () => false,
+  selectSubset: () => false,
+  resolveScopeForPermission: () => ({ visibleKeys: [], rollupKeys: [], operationScoped: false }),
   refreshScope: async () => null,
 };
 

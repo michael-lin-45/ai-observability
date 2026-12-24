@@ -47,7 +47,11 @@ public record InsightSnapshot(
         List<Map<String,Object>> factEvidenceRefs,
         String factEvidenceStatus,
         List<InsightMetricCoverage> sliceBreakdowns,
-        Map<String, Object> observations) {
+        Map<String, Object> observations,
+        String scopeRevision,
+        long accessRevision,
+        long rollupRevision,
+        String queryRevision) {
 
     public InsightSnapshot(String snapshotId, InsightWindow window, String catalogVersion, String sourceSha256,
                            String ruleVersion, Instant generatedAt, List<InsightMetricCoverage> coverage,
@@ -57,7 +61,8 @@ public record InsightSnapshot(
                            String scopeFingerprint, String authorizationVersion) {
         this(snapshotId,window,catalogVersion,sourceSha256,ruleVersion,generatedAt,coverage,dataReadiness,
                 topInsights,historicalReferences,dataBacklog,tabSummaries,appliedSystems,scopeKind,scopeFingerprint,
-                authorizationVersion,List.of(),"NOT_CONFIGURED",coverage,Map.of());
+                authorizationVersion,List.of(),"NOT_CONFIGURED",coverage,Map.of(),
+                scopeFingerprint,1L,1L,"a1:r1");
     }
 
     public InsightSnapshot(String snapshotId, InsightWindow window, String catalogVersion, String sourceSha256,
@@ -69,7 +74,22 @@ public record InsightSnapshot(
                            List<Map<String,Object>> factEvidenceRefs, String factEvidenceStatus) {
         this(snapshotId,window,catalogVersion,sourceSha256,ruleVersion,generatedAt,coverage,dataReadiness,
                 topInsights,historicalReferences,dataBacklog,tabSummaries,appliedSystems,scopeKind,scopeFingerprint,
-                authorizationVersion,factEvidenceRefs,factEvidenceStatus,coverage,Map.of());
+                authorizationVersion,factEvidenceRefs,factEvidenceStatus,coverage,Map.of(),
+                scopeFingerprint,1L,1L,"a1:r1");
+    }
+
+    public InsightSnapshot(String snapshotId, InsightWindow window, String catalogVersion, String sourceSha256,
+                           String ruleVersion, Instant generatedAt, List<InsightMetricCoverage> coverage,
+                           Map<String,Object> dataReadiness, List<Map<String,Object>> topInsights,
+                           List<Map<String,Object>> historicalReferences, Map<String,Object> dataBacklog,
+                           Map<String,Object> tabSummaries, List<String> appliedSystems, String scopeKind,
+                           String scopeFingerprint, String authorizationVersion,
+                           List<Map<String,Object>> factEvidenceRefs, String factEvidenceStatus,
+                           List<InsightMetricCoverage> sliceBreakdowns, Map<String, Object> observations) {
+        this(snapshotId,window,catalogVersion,sourceSha256,ruleVersion,generatedAt,coverage,dataReadiness,
+                topInsights,historicalReferences,dataBacklog,tabSummaries,appliedSystems,scopeKind,scopeFingerprint,
+                authorizationVersion,factEvidenceRefs,factEvidenceStatus,sliceBreakdowns,observations,
+                scopeFingerprint,1L,1L,"a1:r1");
     }
 
     public InsightSnapshot {
@@ -143,6 +163,10 @@ public record InsightSnapshot(
         map.put("appliedSystems", appliedSystems);
         map.put("scopeKind", scopeKind);
         map.put("scopeFingerprint", scopeFingerprint);
+        map.put("scopeRevision", scopeRevision == null ? scopeFingerprint : scopeRevision);
+        map.put("accessRevision", accessRevision);
+        map.put("rollupRevision", rollupRevision);
+        map.put("queryRevision", queryRevision == null ? ("a" + accessRevision + ":r" + rollupRevision) : queryRevision);
         map.put("authorizationVersion", authorizationVersion);
         map.put("fact_evidence_refs", factEvidenceRefs);
         map.put("factEvidenceStatus", factEvidenceStatus);

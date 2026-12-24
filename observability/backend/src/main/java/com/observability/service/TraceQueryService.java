@@ -227,17 +227,7 @@ public class TraceQueryService {
      * semantics as the log vertical slice's {@code LogQueryService#readableSystems}.
      */
     private static List<String> readableSystems(SystemQueryScope scope) {
-        Set<String> visible = scope == null || scope.visibleSystemKeys() == null
-                ? Set.of() : scope.visibleSystemKeys();
-        String requested = scope == null ? null : scope.requestedSystemKey();
-        if (requested == null || requested.isBlank()) {
-            return List.copyOf(new TreeSet<>(visible));
-        }
-        String key = requested.trim();
-        if (!visible.contains(key)) {
-            throw new AccessDeniedException("systemKey is not granted: " + key);
-        }
-        return List.of(key);
+        return scope == null ? List.of() : scope.readableSystemKeys();
     }
 
     private static boolean isPresent(String value) {
@@ -277,7 +267,7 @@ public class TraceQueryService {
                 traceIds.add((String) row[0]);
             }
             Map<String, List<SpanEntity>> spansByTrace =
-                    groupSpansByTrace(onlyReadableSpans(spanRepository.findByTraceIdIn(traceIds), readable));
+                    onlyFullyOwnedTraces(groupSpansByTrace(spanRepository.findByTraceIdIn(traceIds)), readable);
             for (String tid : traceIds) {
                 List<SpanEntity> spans = spansByTrace.get(tid);
                 if (spans == null || spans.isEmpty()) continue;
@@ -296,21 +286,31 @@ public class TraceQueryService {
     }
 
     /**
-     * 只保留授权系统内的 span。
-     *
-     * <p>{@code findByTraceIdIn} 是跨切面共用的批量装载方法（会话/洞察也在用），不能改它的签名，
-     * 因此在服务层过滤：一条 trace 若同时落在多个系统，越权那半段的属性（prompt/response、
-     * session/user id、意图）不得进入本页行 VO。
+     * All-or-nothing cross-system trace ownership guard (Topic 87 §4.2, B09):
+     * a trace is visible if and only if EVERY span of that trace belongs to a non-blank
+     * {@code systemKey} inside {@code readable}. Any trace with even one foreign or unscoped span
+     * is excluded entirely rather than partially projected.
      */
-    private static List<SpanEntity> onlyReadableSpans(List<SpanEntity> spans, List<String> readable) {
+    private static Map<String, List<SpanEntity>> onlyFullyOwnedTraces(
+            Map<String, List<SpanEntity>> spansByTrace, List<String> readable) {
         Set<String> readableSet = new HashSet<>(readable);
-        List<SpanEntity> kept = new ArrayList<>(spans.size());
-        for (SpanEntity span : spans) {
-            if (readableSet.contains(span.getSystemKey())) {
-                kept.add(span);
+        Map<String, List<SpanEntity>> owned = new HashMap<>();
+        for (Map.Entry<String, List<SpanEntity>> entry : spansByTrace.entrySet()) {
+            List<SpanEntity> spans = entry.getValue();
+            if (spans == null || spans.isEmpty()) continue;
+            boolean allOwned = true;
+            for (SpanEntity span : spans) {
+                String sk = span.getSystemKey();
+                if (sk == null || sk.isBlank() || !readableSet.contains(sk)) {
+                    allOwned = false;
+                    break;
+                }
+            }
+            if (allOwned) {
+                owned.put(entry.getKey(), spans);
             }
         }
-        return kept;
+        return owned;
     }
 
     private Map<String, List<SpanEntity>> groupSpansByTrace(List<SpanEntity> allSpans) {
@@ -323,9 +323,14 @@ public class TraceQueryService {
 
     private void sortTracesByTimestampDesc(List<TraceListVO> vos) {
         vos.sort((a, b) -> {
+            if (a.getTimestamp() == null && b.getTimestamp() == null) {
+                return Comparator.nullsLast(String::compareTo).compare(a.getTraceId(), b.getTraceId());
+            }
             if (a.getTimestamp() == null) return 1;
             if (b.getTimestamp() == null) return -1;
-            return b.getTimestamp().compareTo(a.getTimestamp());
+            int cmp = b.getTimestamp().compareTo(a.getTimestamp());
+            if (cmp != 0) return cmp;
+            return Comparator.nullsLast(String::compareTo).compare(a.getTraceId(), b.getTraceId());
         });
     }
 
@@ -442,6 +447,11 @@ public class TraceQueryService {
             return TraceDetailAccess.notFound();
         }
         List<String> readable = readableSystems(scope);
+        for (SpanEntity span : spans) {
+            if (span.getSystemKey() == null || span.getSystemKey().isBlank()) {
+                return TraceDetailAccess.outOfScope("UNKNOWN_SYSTEM");
+            }
+        }
         Set<String> systems = systemKeysOf(spans);
         if (!readable.containsAll(systems)) {
             String denied = systems.stream().filter(key -> !readable.contains(key)).findFirst().orElse(null);
@@ -2304,8 +2314,8 @@ public class TraceQueryService {
         List<TraceListVO> result = new ArrayList<>();
         for (int start = 0; start < traceIds.size(); start += batchSize) {
             List<String> batchIds = traceIds.subList(start, Math.min(start + batchSize, traceIds.size()));
-            List<SpanEntity> batchSpans = onlyReadableSpans(spanRepository.findByTraceIdIn(batchIds), readable);
-            Map<String, List<SpanEntity>> spansByTrace = groupSpansByTrace(batchSpans);
+            Map<String, List<SpanEntity>> spansByTrace =
+                    onlyFullyOwnedTraces(groupSpansByTrace(spanRepository.findByTraceIdIn(batchIds)), readable);
 
             for (String tid : batchIds) {
                 List<SpanEntity> spans = spansByTrace.get(tid);

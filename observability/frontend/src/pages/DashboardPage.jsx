@@ -45,8 +45,10 @@ function DashboardPage() {
   const { config } = useDisplayConfig();
   const dashboardRange = useMetricDisplayRange();
   const {
-    ready, mode, systemKey, scopeGeneration, validateScope, expectedSystems, scope, isCurrent,
-  } = useScopedQuery();
+    ready, mode, systemKey, scopeParams, scopeGeneration, validateScope,
+    expectedSystems, expectedAccessRevision, expectedRollupRevision,
+    selectionInvalidReason, scope, isCurrent,
+  } = useScopedQuery({ requiredPermissions: ['OBS_DASHBOARD_READ', 'OBS_METRICS_READ'] });
   const [batchState, setBatchState] = useState(null);
   const [catalog, setCatalog] = useState([]);
   const [clockSkewRejectionCount, setClockSkewRejectionCount] = useState(null);
@@ -83,14 +85,25 @@ function DashboardPage() {
     return () => { active = false; };
   }, []);
 
+  // B11：切换范围立即清空旧卡片与错误，加载期间零旧数据闪回
+  useEffect(() => {
+    setBatchState(null);
+    setClockSkewRejectionCount(null);
+    setError(null);
+  }, [scopeGeneration]);
+
   const loadMetrics = useCallback(async () => {
-    // L8 §N.10.1 规则1/4：范围未就绪/零授权/选中失效时停业务查询并给受控提示。
+    // L8 §N.10.1 规则1/4 + B03/B16：范围未就绪/零授权/选中失效/跨页不匹配时停业务查询并给受控提示。
     if (!ready) {
       batchAbortRef.current?.abort();
       setScopeHint(mode === 'none'
         ? '尚未获系统授权，无法查询本页数据；请联系管理员开通系统范围。'
         : mode === 'selection-required'
-          ? '当前选中的系统已不在授权范围内，请在顶栏重新选择系统范围。'
+          ? (selectionInvalidReason === 'OPERATION_SCOPE_MISMATCH'
+            ? '当前选中的系统包含本页无权访问的范围，请在顶栏重新选择系统范围。'
+            : selectionInvalidReason === 'EMPTY_ROLLUP'
+              ? '当前没有计入默认汇总的系统，请在顶栏显式选择要查看的系统。'
+              : '当前选中的系统已不在授权范围内，请在顶栏重新选择系统范围。')
           : '系统范围尚未就绪，暂不发起业务查询。');
       setBatchState(null);
       setLoading(false);
@@ -103,19 +116,20 @@ function DashboardPage() {
     setLoading(true);
     try {
       const range = rangeToQuery(dashboardRange);
-      // L8 §N.10.1 规则2/5：single/all 从共享范围取数；includeMeta 消费
-      // applied_systems 并与期望比对，不符刷新一次仍不符拒呈现（legacy 不校验）。
+      // L8 §N.10.1 规则2/5 + B11/B12：支持 all/single/subset + applied_systems 与修订号校验。
       const batchP = metricIds.length
         ? fetchWithScopeValidation(
           () => fetchMetricBatch({
             metricIds,
             ...range,
-            ...(systemKey ? { systemKey } : {}),
+            ...scopeParams,
             ...(validateScope ? { includeMeta: true } : {}),
             signal: controller.signal,
           }),
           {
             expectedSystems,
+            expectedAccessRevision,
+            expectedRollupRevision,
             refreshScope: scope.refreshScope,
             validate: validateScope,
             isCurrent: () => !controller.signal.aborted && isCurrent(scopeGeneration),
@@ -125,15 +139,16 @@ function DashboardPage() {
       const [batchResult, skewResult] = await Promise.allSettled([
         batchP,
         fetchClockSkewRejections({
-          ...(systemKey ? { systemKey } : {}),
+          ...scopeParams,
           signal: controller.signal,
         }),
       ]);
-      if (controller.signal.aborted) return; // 旧代在途响应不落地
+      if (controller.signal.aborted || !isCurrent(scopeGeneration)) return; // 旧代在途响应不落地
       const errors = [];
       if (batchResult.status === 'fulfilled') {
         setBatchState({ queryKey, results: withQuerySystemKey(batchResult.value || EMPTY_BATCH, systemKey) });
       } else {
+        if (batchResult.reason?.name === 'AbortError') return;
         const unavailable = Object.fromEntries(metricIds.map((metricId) => [metricId, { status: 'UNAVAILABLE' }]));
         setBatchState({ queryKey, results: unavailable });
         errors.push(batchResult.reason?.message || 'batch failed');
@@ -148,11 +163,11 @@ function DashboardPage() {
       setError(errors.length ? errors.join('；') : null);
     } finally {
       // 无论成功失败都要落地 loading，否则首屏会永远停在骨架上。
-      if (!controller.signal.aborted) setLoading(false);
+      if (!controller.signal.aborted && isCurrent(scopeGeneration)) setLoading(false);
     }
     // scopeGeneration 进依赖：generation 变化（切系统/切账户/授权变更）强制重取。
     // scope 只为取 refreshScope（useCallback 稳定），不整体入依赖以免引用漂移。
-  }, [metricIds, dashboardRange, queryKey, ready, mode, systemKey, scopeGeneration, validateScope, expectedSystems, scope.refreshScope, isCurrent]);
+  }, [metricIds, dashboardRange, queryKey, ready, mode, systemKey, scopeParams, scopeGeneration, validateScope, expectedSystems, expectedAccessRevision, expectedRollupRevision, selectionInvalidReason, scope.refreshScope, isCurrent]);
 
   useEffect(() => {
     loadMetrics();

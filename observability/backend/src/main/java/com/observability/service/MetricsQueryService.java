@@ -266,6 +266,7 @@ public class MetricsQueryService {
             return evaluateDerived(query, descriptor, derivationStack, queryWindow);
         }
         MetricQueryResult result = queryPhysical(query, descriptor, derivationStack, queryWindow);
+        result = com.observability.metrics.ScopedMetricQueryResults.verifyPointsWithinScope(query, result);
         result = normalizeNoData(query, result);
         if (sourceCapabilities != null) result = sourceCapabilities.applyMetricAbsence(query, result);
         result = failClosedInvalidPercent(query, descriptor, result);

@@ -55,8 +55,11 @@ public class InsightsEngineController {
     @PreAuthorize("hasAuthority('OBS_INSIGHT_READ')")
     public ApiResponse<Map<String, Object>> getInsightsReport(
             @RequestParam(required = false) String systemKey,
-            @AuthenticationPrincipal CurrentUserPrincipal principal) {
-        InsightScopeContext scope = InsightScopeContext.resolve(systemScopeService, systemKey, principal);
+            @AuthenticationPrincipal CurrentUserPrincipal principal,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        InsightScopeContext scope = InsightScopeContext.resolve(
+                systemScopeService, systemKey, com.observability.security.PermissionCodes.OBS_INSIGHT_READ,
+                principal, httpRequest);
         try {
             return ApiResponse.ok(insightsEngineService.generateReport(scope));
         } catch (Exception e) {
@@ -69,8 +72,11 @@ public class InsightsEngineController {
     @PreAuthorize("hasAuthority('OBS_INSIGHT_READ')")
     public ApiResponse<List<Map<String, Object>>> getBottlenecks(
             @RequestParam(required = false) String systemKey,
-            @AuthenticationPrincipal CurrentUserPrincipal principal) {
-        InsightScopeContext scope = InsightScopeContext.resolve(systemScopeService, systemKey, principal);
+            @AuthenticationPrincipal CurrentUserPrincipal principal,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        InsightScopeContext scope = InsightScopeContext.resolve(
+                systemScopeService, systemKey, com.observability.security.PermissionCodes.OBS_INSIGHT_READ,
+                principal, httpRequest);
         try {
             return ApiResponse.ok(insightsEngineService.analyzePerformance(scope));
         } catch (Exception e) {
@@ -84,8 +90,11 @@ public class InsightsEngineController {
     public ApiResponse<Map<String, Object>> getRootCause(
             @PathVariable String sessionId,
             @RequestParam(required = false) String systemKey,
-            @AuthenticationPrincipal CurrentUserPrincipal principal) {
-        InsightScopeContext scope = InsightScopeContext.resolve(systemScopeService, systemKey, principal);
+            @AuthenticationPrincipal CurrentUserPrincipal principal,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        InsightScopeContext scope = InsightScopeContext.resolve(
+                systemScopeService, systemKey, com.observability.security.PermissionCodes.OBS_INSIGHT_READ,
+                principal, httpRequest);
         try {
             return ApiResponse.ok(insightsEngineService.analyzeSlowSession(sessionId, scope));
         } catch (Exception e) {
@@ -98,8 +107,11 @@ public class InsightsEngineController {
     @PreAuthorize("hasAuthority('OBS_INSIGHT_READ')")
     public ApiResponse<UnsatisfiedBlock> getUnsatisfied(
             @RequestParam(required = false) String systemKey,
-            @AuthenticationPrincipal CurrentUserPrincipal principal) {
-        InsightScopeContext scope = InsightScopeContext.resolve(systemScopeService, systemKey, principal);
+            @AuthenticationPrincipal CurrentUserPrincipal principal,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        InsightScopeContext scope = InsightScopeContext.resolve(
+                systemScopeService, systemKey, com.observability.security.PermissionCodes.OBS_INSIGHT_READ,
+                principal, httpRequest);
         try {
             return ApiResponse.ok(insightsEngineService.clusterUnsatisfied(scope));
         } catch (Exception e) {
@@ -112,8 +124,11 @@ public class InsightsEngineController {
     @PreAuthorize("hasAuthority('OBS_INSIGHT_READ')")
     public ApiResponse<Map<String, Object>> getConversion(
             @RequestParam(required = false) String systemKey,
-            @AuthenticationPrincipal CurrentUserPrincipal principal) {
-        InsightScopeContext scope = InsightScopeContext.resolve(systemScopeService, systemKey, principal);
+            @AuthenticationPrincipal CurrentUserPrincipal principal,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        InsightScopeContext scope = InsightScopeContext.resolve(
+                systemScopeService, systemKey, com.observability.security.PermissionCodes.OBS_INSIGHT_READ,
+                principal, httpRequest);
         try {
             return ApiResponse.ok(insightsEngineService.analyzeConversion(scope));
         } catch (Exception e) {
@@ -126,8 +141,11 @@ public class InsightsEngineController {
     @PreAuthorize("hasAuthority('OBS_INSIGHT_READ')")
     public ApiResponse<List<Map<String, Object>>> getActions(
             @RequestParam(required = false) String systemKey,
-            @AuthenticationPrincipal CurrentUserPrincipal principal) {
-        InsightScopeContext scope = InsightScopeContext.resolve(systemScopeService, systemKey, principal);
+            @AuthenticationPrincipal CurrentUserPrincipal principal,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        InsightScopeContext scope = InsightScopeContext.resolve(
+                systemScopeService, systemKey, com.observability.security.PermissionCodes.OBS_INSIGHT_READ,
+                principal, httpRequest);
         try {
             return ApiResponse.ok(insightsEngineService.suggestActions(scope));
         } catch (Exception e) {
@@ -140,8 +158,11 @@ public class InsightsEngineController {
     @PreAuthorize("hasAuthority('OBS_INSIGHT_ACTION')")
     public ApiResponse<Map<String, Object>> refresh(
             @RequestParam(required = false) String systemKey,
-            @AuthenticationPrincipal CurrentUserPrincipal principal) {
-        InsightScopeContext scope = InsightScopeContext.resolve(systemScopeService, systemKey, principal);
+            @AuthenticationPrincipal CurrentUserPrincipal principal,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        InsightScopeContext scope = InsightScopeContext.resolve(
+                systemScopeService, systemKey, com.observability.security.PermissionCodes.OBS_INSIGHT_ACTION,
+                principal, httpRequest);
         try {
             return ApiResponse.ok(insightsEngineService.refresh(scope));
         } catch (Exception e) {

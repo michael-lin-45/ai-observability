@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 
+import com.observability.security.SystemQueryScope;
 import org.springframework.security.access.AccessDeniedException;
 
 /** Backend-stable metric query; callers never submit PromQL. */
@@ -20,7 +21,12 @@ public record MetricQuery(
         String window,
         Map<String, String> tags,
         String systemKey,
-        List<String> grantedSystemKeys) {
+        List<String> grantedSystemKeys,
+        String operation,
+        String scopeKind,
+        long accessRevision,
+        long rollupRevision,
+        String ruleVersion) {
 
     /** Same identifier shape the ingest side writes into {@code metric_fact.system_key}. */
     private static final Pattern SYSTEM_KEY = Pattern.compile(com.observability.ingest.SystemIdentifiers.SYSTEM_PATTERN);
@@ -32,7 +38,7 @@ public record MetricQuery(
             Instant to,
             String window,
             Map<String, String> tags) {
-        this(metricId, canonicalName, from, to, window, tags, null, null);
+        this(metricId, canonicalName, from, to, window, tags, null, null, null, null, 1L, 1L, null);
     }
 
     public MetricQuery(
@@ -43,7 +49,19 @@ public record MetricQuery(
             String window,
             Map<String, String> tags,
             String systemKey) {
-        this(metricId, canonicalName, from, to, window, tags, systemKey, null);
+        this(metricId, canonicalName, from, to, window, tags, systemKey, null, null, null, 1L, 1L, null);
+    }
+
+    public MetricQuery(
+            String metricId,
+            String canonicalName,
+            Instant from,
+            Instant to,
+            String window,
+            Map<String, String> tags,
+            String systemKey,
+            List<String> grantedSystemKeys) {
+        this(metricId, canonicalName, from, to, window, tags, systemKey, grantedSystemKeys, null, null, 1L, 1L, null);
     }
 
     public MetricQuery {
@@ -73,7 +91,7 @@ public record MetricQuery(
 
     public MetricQuery withSystemKey(String replacement) {
         return new MetricQuery(metricId, canonicalName, from, to, window, tags, replacement,
-                grantedSystemKeys);
+                grantedSystemKeys, operation, scopeKind, accessRevision, rollupRevision, ruleVersion);
     }
 
     /**
@@ -83,7 +101,32 @@ public record MetricQuery(
     public MetricQuery withGrantedSystemKeys(Collection<String> keys) {
         Objects.requireNonNull(keys, "grantedSystemKeys");
         return new MetricQuery(metricId, canonicalName, from, to, window, tags, systemKey,
-                new java.util.ArrayList<>(keys));
+                new java.util.ArrayList<>(keys), operation, scopeKind, accessRevision, rollupRevision, ruleVersion);
+    }
+
+    public MetricQuery withScopeMetadata(String operation,
+                                         String scopeKind,
+                                         long accessRevision,
+                                         long rollupRevision,
+                                         String ruleVersion) {
+        return new MetricQuery(metricId, canonicalName, from, to, window, tags, systemKey,
+                grantedSystemKeys, operation, scopeKind, accessRevision, rollupRevision, ruleVersion);
+    }
+
+    /** Attaches full server-resolved scope, selection kind, operation, and revisions. */
+    public MetricQuery withScope(SystemQueryScope scope) {
+        Objects.requireNonNull(scope, "scope");
+        List<String> applied = scope.readableSystemKeys();
+        String singleKey = applied.size() == 1 ? applied.get(0) : null;
+        return new MetricQuery(
+                metricId, canonicalName, from, to, window, tags,
+                singleKey,
+                applied,
+                scope.operation(),
+                scope.scopeKind(),
+                scope.accessRevision(),
+                scope.rollupRevision(),
+                ruleVersion);
     }
 
     /**
@@ -101,7 +144,7 @@ public record MetricQuery(
             return grantedSystemKeys;
         }
         if (!grantedSystemKeys.contains(systemKey)) {
-            throw new AccessDeniedException("systemKey is not granted: " + systemKey);
+            throw new AccessDeniedException("SYSTEM_SCOPE_FORBIDDEN");
         }
         return List.of(systemKey);
     }
@@ -112,7 +155,7 @@ public record MetricQuery(
     }
 
     /**
-     * Copies the authorized range - and the explicit narrowing key - of {@code parent} onto this
+     * Copies the authorized range, narrowing key, and revision metadata of {@code parent} onto this
      * query. Derived operands and recording-rule sub-reads must run under exactly the scope the
      * caller was granted; otherwise a derived metric would read every system the parent was not
      * allowed to see, or would widen a single-system filter back to the whole grant.
@@ -122,7 +165,13 @@ public record MetricQuery(
         if (parent == null || parent.grantedSystemKeys() == null) {
             return this;
         }
-        MetricQuery scoped = withGrantedSystemKeys(parent.grantedSystemKeys());
+        MetricQuery scoped = withGrantedSystemKeys(parent.grantedSystemKeys())
+                .withScopeMetadata(
+                        parent.operation(),
+                        parent.scopeKind(),
+                        parent.accessRevision(),
+                        parent.rollupRevision(),
+                        parent.ruleVersion());
         return parent.systemKey() == null ? scoped : scoped.withSystemKey(parent.systemKey());
     }
 

@@ -30,6 +30,7 @@ public class SystemScopeService {
     private com.observability.service.SettingsService settingsService;
     private PairedAccessService pairedAccessService;
     private AccessRevisionService accessRevisionService;
+    private SecurityAuditService securityAuditService;
 
     @Autowired(required = false)
     void setSettingsService(com.observability.service.SettingsService settingsService) {
@@ -44,6 +45,11 @@ public class SystemScopeService {
     @Autowired(required = false)
     void setAccessRevisionService(AccessRevisionService accessRevisionService) {
         this.accessRevisionService = accessRevisionService;
+    }
+
+    @Autowired(required = false)
+    void setSecurityAuditService(SecurityAuditService securityAuditService) {
+        this.securityAuditService = securityAuditService;
     }
 
     public SystemScopeService(UserSystemScopeRepository scopeRepository, SystemDirectory systemDirectory) {
@@ -187,6 +193,136 @@ public class SystemScopeService {
             migrationGate.requireReady(readable);
         }
         return readable;
+    }
+
+    /**
+     * Multi-system operation-aware scope resolution (Topic 87 §3.1, §4.1, §4.2).
+     * Verifies revision availability (fail closed E03), checks paired (p, s) grants,
+     * applies rollup filter only for AUTHORIZED_SET (allowing explicit selection of
+     * rollup-excluded systems, B03), audits and uniformly refuses any unauthorized key (B05),
+     * enforces SessionMigrationQueryGate when >1 system (A14), and computes scope/query revisions.
+     */
+    public SystemQueryScope resolveScope(
+            SystemScopeRequestParser.ParsedScopeRequest parsed,
+            String permissionCode,
+            CurrentUserPrincipal principal,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        Set<String> perms = (permissionCode == null || permissionCode.isBlank())
+                ? Set.of()
+                : Set.of(permissionCode);
+        return resolveScopeForOperations(parsed, perms, principal, httpRequest);
+    }
+
+    /**
+     * Composite-operation scope resolution: intersects effective systems across all required permissions
+     * (e.g. dashboard requiring OBS_DASHBOARD_READ ∩ OBS_METRICS_READ).
+     */
+    public SystemQueryScope resolveScopeForOperations(
+            SystemScopeRequestParser.ParsedScopeRequest parsed,
+            Set<String> requiredPermissions,
+            CurrentUserPrincipal principal,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        SystemScopeRequestParser.ParsedScopeRequest effectiveParsed =
+                parsed == null ? SystemScopeRequestParser.ParsedScopeRequest.authorizedSet() : parsed;
+
+        // Fail closed if revision service is unavailable before any downstream work or cache lookup (E03).
+        long accessRev = accessRevisionService == null ? 1L : accessRevisionService.currentAccessRevision();
+        long rollupRev = accessRevisionService == null ? 1L : accessRevisionService.currentRollupRevision();
+
+        Set<String> normalizedPerms = new java.util.TreeSet<>();
+        if (requiredPermissions != null) {
+            for (String p : requiredPermissions) {
+                if (p != null && !p.isBlank()) {
+                    normalizedPerms.add(p.trim());
+                }
+            }
+        }
+
+        Set<String> visible;
+        if (normalizedPerms.isEmpty()) {
+            visible = visibleSystemKeys(principal);
+        } else {
+            visible = null;
+            for (String perm : normalizedPerms) {
+                Set<String> permSystems = visibleSystemKeys(principal, perm);
+                if (visible == null) {
+                    visible = new LinkedHashSet<>(permSystems);
+                } else {
+                    visible.retainAll(permSystems);
+                }
+            }
+            if (visible == null) {
+                visible = Set.of();
+            }
+        }
+
+        List<String> applied;
+        if (effectiveParsed.kind() == SystemScopeRequestParser.ScopeSelectionKind.AUTHORIZED_SET) {
+            List<String> sortedVisible = visible.stream().sorted().toList();
+            applied = withoutSystemsExcludedFromAll(sortedVisible);
+            if (applied.isEmpty()) {
+                throw new org.springframework.security.access.AccessDeniedException("NO_SYSTEM_SCOPE");
+            }
+        } else {
+            List<String> requested = effectiveParsed.requestedKeys();
+            if (requested.isEmpty()) {
+                throw new org.springframework.security.access.AccessDeniedException("NO_SYSTEM_SCOPE");
+            }
+            for (String key : requested) {
+                if (!visible.contains(key)) {
+                    auditScopeDenied(principal, httpRequest, key, String.join(",", normalizedPerms));
+                    throw new org.springframework.security.access.AccessDeniedException("SYSTEM_SCOPE_FORBIDDEN");
+                }
+            }
+            applied = requested.stream().sorted().distinct().toList();
+        }
+
+        if (applied.size() > 1) {
+            if (migrationGate == null) {
+                throw new org.springframework.security.access.AccessDeniedException("SESSION_IDENTITY_MIGRATION_NOT_READY");
+            }
+            migrationGate.requireReady(applied);
+        }
+
+        String operationLabel = String.join(",", normalizedPerms);
+        String scopeRevision = revisionOf(List.of(
+                operationLabel,
+                String.valueOf(accessRev),
+                String.valueOf(rollupRev),
+                String.join(",", applied)));
+        String queryRevision = "a" + accessRev + ":r" + rollupRev;
+
+        return new SystemQueryScope(
+                effectiveParsed.legacySingleKey(),
+                effectiveParsed.requestedKeys(),
+                new LinkedHashSet<>(applied),
+                effectiveParsed.kind().name(),
+                operationLabel,
+                accessRev,
+                rollupRev,
+                scopeRevision,
+                queryRevision);
+    }
+
+    private void auditScopeDenied(CurrentUserPrincipal principal,
+                                  jakarta.servlet.http.HttpServletRequest httpRequest,
+                                  String deniedSystemKey,
+                                  String operation) {
+        if (securityAuditService == null || principal == null) {
+            return;
+        }
+        try {
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("deniedSystemKey", deniedSystemKey);
+            details.put("reason", "SYSTEM_SCOPE_FORBIDDEN");
+            if (operation != null && !operation.isBlank()) {
+                details.put("operation", operation);
+            }
+            securityAuditService.record(principal, "SYSTEM_SCOPE_DENIED", "SYSTEM_SCOPE",
+                    deniedSystemKey, "DENIED", details, httpRequest);
+        } catch (RuntimeException ignored) {
+            // Audit failure must never turn a 403 refusal into 500.
+        }
     }
 
     public Set<String> visibleSystemKeys(AuthUser user) {

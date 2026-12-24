@@ -55,9 +55,15 @@ public class CachedMetricQueryService {
     private final Duration redisOpTimeout;
     private final int maxEntryBytes;
     private final Supplier<String> catalogVersion;
+    private com.observability.security.AccessRevisionService accessRevisionService;
     private final AtomicLong redisUnavailableUntilEpochMillis = new AtomicLong();
     private final ConcurrentHashMap<String, CompletableFuture<MetricQueryResult>> inFlight =
             new ConcurrentHashMap<>();
+
+    @Autowired(required = false)
+    public void setAccessRevisionService(com.observability.security.AccessRevisionService accessRevisionService) {
+        this.accessRevisionService = accessRevisionService;
+    }
 
     @Autowired
     public CachedMetricQueryService(
@@ -169,6 +175,11 @@ public class CachedMetricQueryService {
 
     /** Query the best-effort cache first, then the authoritative/hot source chain on a miss. */
     public MetricQueryResult query(MetricQuery query, Supplier<MetricQueryResult> source) {
+        if (accessRevisionService != null) {
+            // Fail closed before reading cache if revision service is unavailable (Topic 87 §4.3, E03).
+            accessRevisionService.currentAccessRevision();
+            accessRevisionService.currentRollupRevision();
+        }
         String key = keyPrefix + fingerprint(query);
         if (redisUnavailable()) {
             return loadSingleFlight(key, source, false);
@@ -378,13 +389,34 @@ public class CachedMetricQueryService {
     }
 
     private boolean matches(MetricQuery query, MetricQueryResult cached) {
-        return query.metricId().equals(cached.metricId())
-                && query.canonicalName().equals(cached.canonicalName())
-                && query.window().equals(cached.window());
+        if (!query.metricId().equals(cached.metricId())
+                || !query.canonicalName().equals(cached.canonicalName())
+                || !query.window().equals(cached.window())) {
+            return false;
+        }
+        if (query.hasResolvedSystemScope()) {
+            java.util.Set<String> allowed = new java.util.HashSet<>(query.readableSystemKeys());
+            if (cached.sourceStates() != null) {
+                for (String stateSystem : cached.sourceStates().keySet()) {
+                    if (!allowed.contains(stateSystem)) {
+                        return false;
+                    }
+                }
+            }
+            if (cached.points() != null) {
+                for (MetricPoint point : cached.points()) {
+                    String pointSystem = ScopedMetricQueryResults.extractSystemKey(point);
+                    if (pointSystem != null && !allowed.contains(pointSystem)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
     }
 
     private String fingerprint(MetricQuery query) {
-        StringBuilder canonical = new StringBuilder(256);
+        StringBuilder canonical = new StringBuilder(320);
         appendFingerprintField(canonical, catalogVersion.get());
         appendFingerprintField(canonical, query.metricId());
         appendFingerprintField(canonical, query.canonicalName());
@@ -392,10 +424,15 @@ public class CachedMetricQueryService {
         appendFingerprintField(canonical, String.valueOf(query.to().toEpochMilli()));
         appendFingerprintField(canonical, query.window());
         appendFingerprintField(canonical, query.systemKey() == null ? "*" : query.systemKey());
-        // The authorized range belongs in the key: two accounts whose grants differ must never
-        // share one entry, or a wider read is served from a narrower account's cache (R-41, I-14).
+        // The authorized range, operation, scopeKind, and monotonic revisions belong in the key:
+        // two accounts or revisions must never share one entry (R-41, I-14, Topic 87 §4.3, B12/B13).
         appendFingerprintField(canonical, query.grantedSystemKeys() == null
                 ? "!unresolved!" : String.join(",", query.grantedSystemKeys()));
+        appendFingerprintField(canonical, query.operation() == null ? "" : query.operation());
+        appendFingerprintField(canonical, query.scopeKind() == null ? "" : query.scopeKind());
+        appendFingerprintField(canonical, String.valueOf(query.accessRevision()));
+        appendFingerprintField(canonical, String.valueOf(query.rollupRevision()));
+        appendFingerprintField(canonical, query.ruleVersion() == null ? "" : query.ruleVersion());
         query.tags().entrySet().stream()
                 .sorted(Map.Entry.comparingByKey(Comparator.naturalOrder()))
                 .forEach(entry -> {

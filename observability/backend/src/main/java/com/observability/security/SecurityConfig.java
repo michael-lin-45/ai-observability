@@ -296,7 +296,7 @@ public class SecurityConfig {
                                 "/api/v1/graph-topologies",
                                 "/api/v1/graph-runs").hasAuthority(IngestTokenFilter.INGEST_AUTHORITY)
                         .requestMatchers("/api/v1/auth/**").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/metrics/query/batch")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/metrics/query/batch", "/api/v1/metrics/export")
                         .hasAuthority(PermissionCodes.OBS_METRICS_READ)
                         .requestMatchers(HttpMethod.GET, "/api/v1/metrics", "/api/v1/metrics/**")
                         .hasAuthority(PermissionCodes.OBS_METRICS_READ)

@@ -33,8 +33,11 @@ export default function useInsightTabSlice(tabKey) {
   } = useInsightSnapshot();
   // 同一快照内的刷新状态切换不触发额外切片请求；快照 ID 变化或失败仍会重新处理。
   const snapshotFailure = snapshotStatus === 'error' ? snapshotError || '统一快照未取到数据' : null;
-  // L8 §N.10.1 规则2：Tab 切片与共享快照同一 systemKey（generation 变化由 Provider 重取驱动）
-  const { ready, systemKey, scopeGeneration, expectedSystems, validateScope, scope, isCurrent } = useScopedQuery();
+  // L8 §N.10.1 规则2 + 87 P2：Tab 切片与共享快照同一范围参数（all/single/subset）
+  const {
+    ready, scopeParams, scopeGeneration, expectedSystems,
+    expectedAccessRevision, expectedRollupRevision, validateScope, scope, isCurrent,
+  } = useScopedQuery({ permissionCode: 'OBS_INSIGHT_READ' });
   const [state, setState] = useState({
     loading: true,
     slice: null,
@@ -85,10 +88,17 @@ export default function useInsightTabSlice(tabKey) {
         const slice = normalizeInsightTabSlice(await fetchWithScopeValidation(() => fetchInsightTab(tabKey, {
           range,
           snapshotId: snapshotIdRef.current,
-          ...(systemKey ? { systemKey } : {}),
+          ...scopeParams,
           signal: controller.signal,
-        }), { expectedSystems, validate: validateScope, refreshScope: scope.refreshScope, metaOf: (value) => value,
-          isCurrent: () => mine === seq.current && !controller.signal.aborted && isCurrent(scopeGeneration) }));
+        }), {
+          expectedSystems,
+          expectedAccessRevision,
+          expectedRollupRevision,
+          validate: validateScope,
+          refreshScope: scope.refreshScope,
+          metaOf: (value) => value,
+          isCurrent: () => mine === seq.current && !controller.signal.aborted && isCurrent(scopeGeneration),
+        }));
         if (mine !== seq.current) return; // ★ 过期响应：丢弃，不覆盖更新的结果
         if (controller.signal.aborted) return; // 旧代在途响应不落地
         if (slice && slice.snapshotId === snapshotIdRef.current) {
@@ -106,7 +116,7 @@ export default function useInsightTabSlice(tabKey) {
         if (mine !== seq.current) return;
       }
     } catch (err) {
-      if (mine !== seq.current || controller.signal.aborted || !isCurrent(scopeGeneration)) return; // abort 不是业务失败
+      if (mine !== seq.current || controller.signal.aborted || !isCurrent(scopeGeneration) || err?.name === 'AbortError') return; // abort 不是业务失败
       setState({
         loading: false,
         slice: null,
@@ -114,7 +124,7 @@ export default function useInsightTabSlice(tabKey) {
         windowMismatch: false,
       });
     }
-  }, [tabKey, range, snapshotId, snapshotFailure, ready, systemKey, scopeGeneration, expectedSystems, validateScope, scope.refreshScope, isCurrent]);
+  }, [tabKey, range, snapshotId, snapshotFailure, ready, scopeParams, scopeGeneration, expectedSystems, expectedAccessRevision, expectedRollupRevision, validateScope, scope.refreshScope, isCurrent]);
 
   useEffect(() => {
     setState({ loading: true, slice: null, error: null, windowMismatch: false });

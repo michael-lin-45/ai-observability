@@ -127,17 +127,19 @@ class TraceQueryServiceSystemScopeTest {
     }
 
     /**
-     * 一条 traceId 同时落在两个系统（摄入侧的 CROSS_SYSTEM_TRACE 形态）时，列表行只能由授权
-     * 系统内的那半段 span 构成：越权那半段的 agents/intent 不得出现在行里。
+     * 一条 traceId 同时落在两个系统（摄入侧的 CROSS_SYSTEM_TRACE 形态）时，按 Topic 87 B09 全有或全无
+     * 归属规则：只有当所有归属系统都在当前范围内时该 trace 才可见，单系统视角下整条排除且不计入总数。
      */
     @Test
     void aCrossSystemTraceNeverSurfacesSpansOutsideTheGrant() {
         spanRepository.saveAndFlush(businessSpan(DEMO_TRACE, JIUWEN_SYSTEM, "L2:WealthInterpret"));
 
-        Map<String, Object> page = list(new SystemQueryScope(null, Set.of(DEMO_SYSTEM)));
+        Map<String, Object> singleSystemPage = list(new SystemQueryScope(null, Set.of(DEMO_SYSTEM)));
+        assertThat(traceIds(singleSystemPage)).isEmpty();
+        assertThat(singleSystemPage.get("totalElements")).isEqualTo(0);
 
-        assertThat(traceIds(page)).containsExactly(DEMO_TRACE);
-        assertThat(agentChain(page)).doesNotContain("WealthInterpret");
+        Map<String, Object> multiSystemPage = list(new SystemQueryScope(null, Set.of(DEMO_SYSTEM, JIUWEN_SYSTEM)));
+        assertThat(traceIds(multiSystemPage)).containsExactlyInAnyOrder(DEMO_TRACE, JIUWEN_TRACE);
     }
 
     /**

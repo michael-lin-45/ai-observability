@@ -59,7 +59,10 @@ async function probeWithPermission(granted, promiseFn) {
 function HealthBadge() {
   useI18n();
   const auth = useAuth();
-  const { ready, systemKey, scopeGeneration, expectedSystems, validateScope, scope, isCurrent } = useScopedQuery();
+  const {
+    ready, scopeParams, scopeGeneration, expectedSystems,
+    expectedAccessRevision, expectedRollupRevision, validateScope, scope, isCurrent,
+  } = useScopedQuery({ permissionCode: 'OBS_METRICS_READ' });
   const granted = (code) => auth.isLegacy === true || auth.permissions?.includes(code) === true;
   const metricsAllowed = ready && granted('OBS_METRICS_READ');
   const storageAllowed = granted('OBS_SETTINGS_READ');
@@ -98,11 +101,17 @@ function HealthBadge() {
         from: from.toISOString(),
         to: to.toISOString(),
         step: '5m',
-        ...(systemKey ? { systemKey } : {}),
+        ...scopeParams,
         signal: controller.signal,
         includeMeta: validateScope,
-      }), { expectedSystems, validate: validateScope, refreshScope: scope.refreshScope,
-        isCurrent: () => current() && isCurrent(scopeGeneration) });
+      }), {
+        expectedSystems,
+        expectedAccessRevision,
+        expectedRollupRevision,
+        validate: validateScope,
+        refreshScope: scope.refreshScope,
+        isCurrent: () => current() && isCurrent(scopeGeneration),
+      });
     });
     if (!current()) return;
 
@@ -159,7 +168,7 @@ function HealthBadge() {
       controller.abort();
       clearInterval(timer);
     };
-  }, [metricsAllowed, storageAllowed, traceAllowed, systemKey, scopeGeneration, expectedSystems, validateScope, scope.refreshScope, isCurrent]);
+  }, [metricsAllowed, storageAllowed, traceAllowed, scopeParams, scopeGeneration, expectedSystems, expectedAccessRevision, expectedRollupRevision, validateScope, scope.refreshScope, isCurrent]);
 
   const cfg = STATE_CONFIG[state] || STATE_CONFIG.PARTIAL;
   const dotColor = state === 'HEALTHY' ? cfg.color : cfg.color;
