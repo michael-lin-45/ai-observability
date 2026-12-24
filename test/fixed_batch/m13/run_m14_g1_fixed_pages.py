@@ -156,7 +156,7 @@ def main() -> int:
 
                 manifest_path = M11_INPUT / f"{variant}.json"
                 man_entries = json.loads(manifest_path.read_text(encoding="utf-8"))
-                man_rev_by_sys = {e["system"]: f"fixed-batch/{e['revision']}" for e in man_entries}
+                man_rev_by_win = {(e["system"], e["from"], e["to"]): f"fixed-batch/{e['revision']}" for e in man_entries}
 
                 extra = {
                     "OBS_CORS_ALLOWED_ORIGINS": f"http://127.0.0.1:{ui_port}",
@@ -205,7 +205,7 @@ def main() -> int:
                         # Pre-locked exact source from manifest revision (NOT copied from UI response!)
                         exps.extend(make_g1_exps(
                             k, {m: api_vals[k][m]["val"] for m in IDS},
-                            man_rev_by_sys[sk], w, sk,
+                            man_rev_by_win[(sk, w["from"], w["to"])], w, sk,
                             expected_status={m: api_vals[k][m]["st"] for m in IDS},
                         ))
                     chk.check_ui_dom(ui_doc, exps)
@@ -418,6 +418,17 @@ def main() -> int:
             scen_specs["m14-weighted-rev"] = {"from": "2026-12-23T04:00:00Z", "to": "2026-12-23T04:10:00Z", "step": "5m", "systemKey": "m14-weighted-rev"}
             scen_sources["m14-weighted-rev"] = "fixed-batch/wrev1"
 
+            # Seed 1 non-fixed-batch RUN-001 row on c-tc005 inside w5 so Java CachedMetricQueryService caches it into Redis DB 0!
+            w5_obs = dt.datetime.fromisoformat("2026-12-23T02:02:00+00:00")
+            all_rows.append({
+                "system_key": "c-tc005", "metric_id": "RUN-001", "fingerprint": "c-tc005-run001-redis-witness",
+                "window_start": b3mod.h2_ts(w5_obs - dt.timedelta(seconds=10)), "window_end": b3mod.h2_ts(w5_obs),
+                "observed_at": b3mod.h2_ts(w5_obs), "ingested_at": b3mod.h2_ts(w5_obs),
+                "source_series_key": "RUN-001", "source": "otlp", "agg_window": "5m",
+                "instrument_type": "TIMER", "temporality": "DELTA", "status": "FRESH",
+                "canonical_name": "ai.agent.turn.client.duration", "tags_json": "{}", "metric_value": 123.0,
+            })
+
             cols = [
                 "system_key", "metric_id", "fingerprint", "window_start", "window_end",
                 "observed_at", "ingested_at", "source_series_key", "source", "agg_window",
@@ -448,7 +459,13 @@ def main() -> int:
                 "OBS_CORS_ALLOWED_ORIGINS": f"http://127.0.0.1:{ui_port}",
                 "OBS_METRIC_QUERY_SOURCE": "sql",
                 "OBS_REDIS_ENABLED": "true",
+                "OBS_REDIS_DATABASE": "0",
                 "OBS_REDIS_NAMESPACE": redis_ns,
+                "OBS_METRIC_CACHE_ENABLED": "true",
+                "OBS_METRIC_CACHE_OP_TIMEOUT": "PT3S",
+                "OBS_METRIC_CACHE_FAILURE_COOLDOWN": "PT1S",
+                "OBS_REDIS_CONNECT_TIMEOUT": "3s",
+                "OBS_REDIS_TIMEOUT": "3s",
                 "SPRING_DATA_REDIS_HOST": "127.0.0.1",
                 "SPRING_DATA_REDIS_PORT": str(redis_port),
                 "observability.metrics.fixed-batch.enabled": "true",
@@ -465,8 +482,10 @@ def main() -> int:
                 w5_to_ms = iso_to_epoch_ms(w5["to"])
 
                 # 1. REAL Java CachedMetricQueryService Redis key witness!
-                # Query RUN-001 (non-fixed-batch metric) so Java CachedMetricQueryService writes a real key to Redis!
-                g5("metrics/query?" + enc.urlencode({**w5, "metricId": "RUN-001"}))
+                # First query populates Redis DB 0; second query confirms live redis-cache hit!
+                r001_first = g5("metrics/query?" + enc.urlencode({**w5, "metricId": "RUN-001"}))
+                r001_second = g5("metrics/query?" + enc.urlencode({**w5, "metricId": "RUN-001"}))
+                assert r001_second.get("source") == "redis-cache", f"Expected live redis-cache hit on 2nd RUN-001 query, got {r001_second}"
                 raw_keys_resp = g1base.redis_cmd(redis_port, "KEYS", f"{redis_ns}:metrics:query:*")
                 java_keys = re.findall(rf"{re.escape(redis_ns)}:metrics:query:[0-9a-f]{{64}}", raw_keys_resp)
                 expected_run001_key = chk.compute_real_metric_cache_key(

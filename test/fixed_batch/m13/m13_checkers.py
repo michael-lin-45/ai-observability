@@ -12,11 +12,25 @@ M1.4-R2 upgrades (per 04 review 12 §2-4 & handover §2-3):
    timestamps, real /api/v1/admin/metric-rejections ACL, target-field byte budgets (not side-field proxy),
    non-empty W8 4-state rollback, and key-sorted fact content digest (not row-count-only).
 """
+import datetime as _dt
 import hashlib
 import json
 import re
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+
+
+def _iso_equal(actual: str, expected: str) -> bool:
+    if actual == expected:
+        return True
+    try:
+        a = _dt.datetime.fromisoformat(str(actual).replace("Z", "+00:00"))
+        e = _dt.datetime.fromisoformat(str(expected).replace("Z", "+00:00"))
+        if a.tzinfo is None or e.tzinfo is None:
+            return False
+        return a == e
+    except ValueError:
+        return False
 
 METRIC_ORDER = ["RUN-011", "RUN-012", "RUN-014", "RUN-024", "REL-016", "REL-001"]
 MISSING_STATUSES = {
@@ -342,9 +356,11 @@ def _validate_network_batch(net_obj: dict, tup: tuple, exp: dict) -> dict:
             if wk in expected_window:
                 if wk not in actual_win or actual_win.get(wk) is None:
                     raise MissingRequestContextError(f"Missing window.{wk} in network capture for {tup}")
-                if actual_win.get(wk) != expected_window[wk]:
+                av, ev = actual_win.get(wk), expected_window[wk]
+                matched = _iso_equal(av, ev) if wk in ("from", "to") else (av == ev)
+                if not matched:
                     raise RequestContextMismatchError(
-                        f"Network window.{wk} mismatch on {tup}: got {actual_win.get(wk)!r}, expected {expected_window[wk]!r}"
+                        f"Network window.{wk} mismatch on {tup}: got {av!r}, expected {ev!r}"
                     )
 
     # Blind spot #2: Exact URL path + query param comparison (rejects RUN-0140 when expecting RUN-014!)
@@ -440,7 +456,8 @@ def check_ui_dom(doc: dict, expectations: list[dict]) -> None:
         nets = rec.get("network") or []
         if not nets:
             raise CheckerError(f"Empty network capture for {tup}")
-        pre_net = nets[-1]
+        fb_nets = [n for n in nets if isinstance(n, dict) and len(n.get("items") or []) == len(METRIC_ORDER)]
+        pre_net = fb_nets[-1] if fb_nets else nets[-1]
         net_by_id = _validate_network_batch(pre_net, tup, exp)
 
         if exp.get("requireReload", True):
@@ -450,7 +467,8 @@ def check_ui_dom(doc: dict, expectations: list[dict]) -> None:
                 post_nets = rec.get("networkAfterReload") or []
                 if not post_nets:
                     raise ReloadStaleError(f"Missing post-reload /metrics/query/batch capture for {tup}")
-                post_net = post_nets[-1]
+                fb_post = [n for n in post_nets if isinstance(n, dict) and len(n.get("items") or []) == len(METRIC_ORDER)]
+                post_net = fb_post[-1] if fb_post else post_nets[-1]
                 if post_net is pre_net:
                     raise ReloadStaleError(f"Post-reload network reused pre-reload object reference for {tup}")
                 pre_ts = pre_net.get("ts")

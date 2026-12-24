@@ -355,8 +355,10 @@ def main() -> int:
             st_21p, body_21p, sha_21p = send_otlp(release_dir, f"http://127.0.0.1:{http_port}/v1/metrics", tok_a, {"resourceMetrics": r21_proto}, proto=True)
             assert st_21p == 200, f"Proto 2+1 failed: {st_21p}"
             p21_cnt = sum(1 for eid in ("p21-p-v1", "p21-p-v2") if any(r.get("outcome") == "COMMITTED" for r in get_adm(f"admin/m1/receipts?system=m1-a&producer=m1a&event={eid}")))
-            p21_bad_cnt = len(get_adm("admin/m1/receipts?system=m1-a&producer=m1a&event=p21-p-bad"))
-            assert p21_cnt == 2 and p21_bad_cnt == 0, f"Proto 2+1 receipts mismatch: ok={p21_cnt}, bad={p21_bad_cnt}"
+            p21_bad_recs = get_adm("admin/m1/receipts?system=m1-a&producer=m1a&event=p21-p-bad")
+            p21_bad_committed = sum(1 for r in p21_bad_recs if r.get("outcome") == "COMMITTED")
+            p21_bad_rejected = sum(1 for r in p21_bad_recs if r.get("outcome") == "REJECTED")
+            assert p21_cnt == 2 and p21_bad_committed == 0 and p21_bad_rejected == 1, f"Proto 2+1 receipts mismatch: ok={p21_cnt}, bad={p21_bad_recs}"
 
             # Explicit-0 heartbeat control
             st_z0, _, _ = send_otlp(release_dir, f"http://127.0.0.1:{http_port}/v1/metrics", tok_a, {"resourceMetrics": [
@@ -368,7 +370,7 @@ def main() -> int:
                 "validAndEmptyHistHttp": st_oh,
                 "decimalAndNoDirAccepted": json.loads(body_d20).get("data", {}).get("accepted", 0),
                 "json2Plus1": {"parsed": j21.get("parsed"), "accepted": j21.get("accepted"), "wireSha256": sha_21j},
-                "proto2Plus1": {"httpStatus": st_21p, "validCommitted": p21_cnt, "badReceipts": p21_bad_cnt, "wireSha256": sha_21p},
+                "proto2Plus1": {"httpStatus": st_21p, "validCommitted": p21_cnt, "badCommitted": p21_bad_committed, "badRejected": p21_bad_rejected, "wireSha256": sha_21p},
                 "explicitZeroHttp": st_z0, "pass": True,
             }
             print("G3 ALL ADMISSION & DUAL-ENCODING 2+1 CHECKS PASS!")

@@ -136,14 +136,15 @@ def main() -> int:
                 time.sleep(2)
             rt.run_sql(
                 release_dir, db_sec,
-                "insert into obs_system(system_key,display_name,status,mapping_profile,resource_service_names,created_at,updated_at) values('m1-a','A','ACTIVE','legacy-default-v1','[\"m1a\",\"m1a-app2\"]',now(),now());\n"
+                "insert into obs_system(system_key,display_name,status,mapping_profile,resource_service_names,created_at,updated_at) values('m1-a','A','ACTIVE','legacy-default-v1','[\"m1a\"]',now(),now());\n"
                 "insert into obs_system(system_key,display_name,status,mapping_profile,resource_service_names,created_at,updated_at) values('m1-b','B','ACTIVE','legacy-default-v1','[\"m1b\"]',now(),now());\n"
                 "insert into obs_system_producer(producer,system_key,created_at) values('m1a','m1-a',now());\n"
-                "insert into obs_system_producer(producer,system_key,created_at) values('m1a-app2','m1-a',now());\n"
-                "insert into obs_system_producer(producer,system_key,created_at) values('m1b','m1-b',now());",
+                "insert into obs_system_producer(producer,system_key,created_at) values('m1b','m1-b',now());\n"
+                "insert into auth_role(code,name,description,system_role,version,created_at,updated_at) values('DIAG_SCOPED','Scoped Diagnostics','Scoped diagnostics reader',false,0,now(),now());\n"
+                "insert into auth_role_permission(role_id,permission_code) select id,'OBS_ADMIN_DIAGNOSTICS' from auth_role where code='DIAG_SCOPED';",
             )
             adm_u, adm_p = rt.create_user(release_dir, db_sec, ["m1-a", "m1-b"], "SUPER_ADMIN", "m14g6adm")
-            diag_u, diag_p = rt.create_user(release_dir, db_sec, ["m1-a", "m1-b"], "SUPER_ADMIN", "m14g6diag")
+            diag_u, diag_p = rt.create_user(release_dir, db_sec, ["m1-a", "m1-b"], "DIAG_SCOPED", "m14g6diag")
             rd_a_u, rd_a_p = rt.create_user(release_dir, db_sec, ["m1-a"], "VIEWER", "m14g6rda")
             rd_ab_u, rd_ab_p = rt.create_user(release_dir, db_sec, ["m1-a", "m1-b"], "VIEWER", "m14g6ab")
             owned_sec.extend([adm_u, diag_u, rd_a_u, rd_ab_u])
@@ -151,9 +152,36 @@ def main() -> int:
             diag_uid = int(rt.run_sql(release_dir, db_sec, f"select id from auth_user where username='{diag_u}';").strip().splitlines()[-1].rstrip("|"))
 
             tok_a, tok_a2, tok_b = secrets.token_hex(32), secrets.token_hex(32), secrets.token_hex(32)
-            bindings = (
+            # PLT-TC-034 Startup-Blocking Negative Control: mixing 2 writers on same system m1-a without online isolation MUST fail startup with INVALID_INGEST_WRITER_BINDING!
+            mixed_bindings = (
                 f"{hashlib.sha256(tok_a.encode()).hexdigest()}:m1-a:m1a,"
                 f"{hashlib.sha256(tok_a2.encode()).hexdigest()}:m1-a:m1a-app2,"
+                f"{hashlib.sha256(tok_b.encode()).hexdigest()}:m1-b:m1b"
+            )
+            extra_mixed = {
+                "SPRING_PROFILES_ACTIVE": "m1-committed,m1-isolated-test",
+                "OBS_TREND_PORT": str(trend_port),
+                "OBS_TREND_CREDENTIAL": secrets.token_hex(32),
+                "OBS_INGEST_TOKEN": secrets.token_hex(32),
+                "OBS_INGEST_WRITERS": mixed_bindings,
+                "OBS_INGEST_SYSTEMS": "m1-a,m1-b",
+                "OBS_METRIC_QUERY_SOURCE": "sql",
+            }
+            mixed_blocked = False
+            try:
+                with rt.run_backend(
+                    release_dir, out_dir, db_sec, "g6-tc034-mixed-startup-deny",
+                    http_port, mgmt_port, redis_port, prom_port, extra_mixed, tracked_manifest=tracked_manifest
+                ):
+                    pass
+            except RuntimeError:
+                mixed_log = (out_dir / "g6-tc034-mixed-startup-deny.log").read_text(encoding="utf-8", errors="replace")
+                mixed_blocked = "INVALID_INGEST_WRITER_BINDING" in mixed_log
+            assert mixed_blocked, "PLT-TC-034 failed: same-system dual-app mixed startup was NOT blocked with INVALID_INGEST_WRITER_BINDING!"
+
+            # Split positive control bindings: m1-a:m1a and m1-b:m1b
+            bindings = (
+                f"{hashlib.sha256(tok_a.encode()).hexdigest()}:m1-a:m1a,"
                 f"{hashlib.sha256(tok_b.encode()).hexdigest()}:m1-b:m1b"
             )
             extra_sec = {
@@ -185,11 +213,9 @@ def main() -> int:
                 for i in range(5, 12):
                     emit_trace(http_port, tok_b, "m1b", ("b" * 24) + f"{i:08x}", f"{300+i:016x}", f"sb-{i}")
 
-                # PLT-TC-034 / APP-TC-049: Dual-app positive control (m1a-app2 writes to m1-a with its own token)
-                # + forged producer negative control (tok_a tries to forge producer m1a-app2 or m1b -> 403, 0 persisted!)
-                emit_trace(http_port, tok_a2, "m1a-app2", ("c" * 24) + "00000001", "0000000000000901", "sa2-1")
+                # PLT-TC-034 / APP-TC-049: forged producer negative controls (tok_a forging unregistered producer or m1b -> 403, 0 persisted!)
                 forged_tid = ("c" * 24) + "00000099"
-                st_forge_same_sys = emit_trace(http_port, tok_a, "m1a-app2", forged_tid, "0000000000000999", "sa-forge", expect_status=403)
+                st_forge_same_sys = emit_trace(http_port, tok_a, "m1a-forged", forged_tid, "0000000000000999", "sa-forge", expect_status=403)
                 st_forge_cross_sys = emit_trace(http_port, tok_a, "m1b", ("c" * 24) + "00000098", "0000000000000998", "sb-forge", expect_status=403)
                 time.sleep(1.5)
 
@@ -198,16 +224,15 @@ def main() -> int:
                 get_rda, _, get_raw_rda, _ = rt.api_login(http_port, rd_a_u, rd_a_p)
                 get_rdab, _, get_raw_rdab, post_raw_rdab = rt.api_login(http_port, rd_ab_u, rd_ab_p)
 
-                # Verify forged trace was NOT persisted
                 assert get_raw_rda(f"traces/{forged_tid}")[0] == 404
                 assert len(get_adm("traces?systemKey=m1-b&size=50")["content"]) == 11
-                assert len(get_rda("traces?systemKey=m1-a&size=50")["content"]) == 8
+                assert len(get_rda("traces?systemKey=m1-a&size=50")["content"]) == 7
                 assert get_raw_rda("traces?systemKey=m1-b&size=50")[0] == 403
                 assert get_raw_rda(f"traces/{b_trace_ids[0]}")[0] == 404
                 assert get_raw_rda("traces/" + ("9" * 32))[0] == 404
 
-                c19_1 = len(get_rdab("traces?size=50")["content"])
-                assert c19_1 == 19
+                c18_1 = len(get_rdab("traces?size=50")["content"])
+                assert c18_1 == 18
 
                 # REAL /api/v1/admin/metric-rejections positive control (HTTP 200) BEFORE revoking diag_u's m1-b scope!
                 rej_auth_http, rej_auth_body = get_raw_diag("admin/metric-rejections?systemKey=m1-b")
@@ -232,7 +257,7 @@ def main() -> int:
                 # Revoke m1-b from both rd_ab_u and diag_u
                 assert adm_scope("DELETE", rdab_uid, "m1-b") == 200
                 assert adm_scope("DELETE", diag_uid, "m1-b") == 200
-                c8 = len(get_rdab("traces?size=50")["content"])
+                c7 = len(get_rdab("traces?size=50")["content"])
                 rej_rev_http, _ = get_raw_diag("admin/metric-rejections?systemKey=m1-b")
                 rej_acl_rec = {
                     "endpoint": "/api/v1/admin/metric-rejections",
@@ -250,12 +275,12 @@ def main() -> int:
                     "logsB": get_raw_rdab("logs?systemKey=m1-b&size=10")[0],
                     "adminMetricRejectionsB": rej_rev_http,
                 }
-                assert c8 == 8 and rev_checks["tracesB"] == 403 and rev_checks["traceDetailB"] == 404
+                assert c7 == 7 and rev_checks["tracesB"] == 403 and rev_checks["traceDetailB"] == 404
                 assert rev_checks["metricSingleB"] == 403 and rev_checks["metricBatchB"] == 403 and rev_checks["logsB"] == 403
 
                 assert adm_scope("POST", rdab_uid, "m1-b") == 200
-                c19_2 = len(get_rdab("traces?size=50")["content"])
-                assert c19_2 == 19
+                c18_2 = len(get_rdab("traces?size=50")["content"])
+                assert c18_2 == 18
 
                 assert adm_scope("DELETE", rdab_uid, "m1-a") == 200
                 assert adm_scope("DELETE", rdab_uid, "m1-b") == 200
@@ -263,8 +288,9 @@ def main() -> int:
                 st_empty_mb = post_raw_rdab("metrics/query/batch", {"metricIds": ["REL-016"], "step": "5m"})[0]
                 assert st_empty_tr == 403
                 report["sections"]["sameSessionMultiEndpointAcl"] = {
-                    "transitions": [c19_1, c8, c19_2], "afterRevokeB": rev_checks,
+                    "transitions": [c18_1, c7, c18_2], "afterRevokeB": rev_checks,
                     "rejectionEndpointAcl": rej_acl_rec,
+                    "tc034MixedStartupBlocked": mixed_blocked,
                     "dualAppForgedSameSysHttp": st_forge_same_sys,
                     "dualAppForgedCrossSysHttp": st_forge_cross_sys,
                     "emptyTracesHttp": st_empty_tr, "emptyMetricBatchHttp": st_empty_mb, "pass": True,
@@ -341,19 +367,22 @@ def main() -> int:
                     chk.check_target_field_budget(rec_e)
                     budget_checks.append(rec_e)
 
-                # 4. Restricted sentinel zero-leak check: metric carrying restricted field sentinel 'user.email=sentinel@secret.test' MUST be rejected (accepted=0)!
+                # 4. Restricted sentinel zero-leak check: synthetic phone sentinel matching IngestMaskingPolicy.PHONE ('13800138999')
+                # MUST be rejected as RESTRICTED_METRIC_FIELD (accepted=0) and NEVER leak into /api/v1/admin/metric-rejections!
+                sentinel_phone = "13800138999"
                 sent_row = b2mod.make_metric_row("m1a", 1, "g6-sentinel", "g6-sreq", 1, "req", int(time.time() * 1000))
                 sent_row["scopeMetrics"][0]["metrics"][0]["sum"]["dataPoints"][0]["attributes"].append(
-                    {"key": "user.email", "value": {"stringValue": "sentinel_leak_check@secret.test"}}
+                    {"key": "user.contact", "value": {"stringValue": sentinel_phone}}
                 )
                 st_sent, body_sent = b2mod.post_rows(release_dir, http_port, tok_a, [sent_row])
-                assert st_sent == 200 and json.loads(body_sent).get("data", {}).get("accepted", 0) == 0
+                assert st_sent == 200 and json.loads(body_sent).get("data", {}).get("accepted", 0) == 0, f"Sentinel metric not rejected: {st_sent} {body_sent}"
                 rej_scan_http, rej_scan_body = get_raw_diag("admin/metric-rejections?systemKey=m1-a")
-                assert rej_scan_http == 200 and "sentinel_leak_check@secret.test" not in json.dumps(rej_scan_body)
+                rej_scan_text = json.dumps(rej_scan_body, ensure_ascii=False)
+                assert rej_scan_http == 200 and "RESTRICTED_METRIC_FIELD" in rej_scan_text and sentinel_phone not in rej_scan_text, f"Sentinel leak or missing reason: {rej_scan_text[:300]}"
                 rec_sent = {
-                    "targetFieldName": "metric.attribute.user.email", "maxBytes": 128, "policy": "reject",
+                    "targetFieldName": "metric.attribute.user.contact", "maxBytes": 128, "policy": "reject",
                     "observedTargetValue": None, "persistedCount": 0,
-                    "restrictedSentinelLeaked": ("sentinel_leak_check@secret.test" in json.dumps(rej_scan_body)),
+                    "restrictedSentinelLeaked": (sentinel_phone in rej_scan_text),
                 }
                 chk.check_target_field_budget(rec_sent)
                 budget_checks.append(rec_sent)

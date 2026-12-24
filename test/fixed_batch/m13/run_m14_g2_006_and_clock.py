@@ -43,7 +43,7 @@ def iso(ms: int) -> str:
 
 
 def h2_ts(ms: int) -> str:
-    return dt.datetime.fromtimestamp(ms / 1000.0, dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    return dt.datetime.fromtimestamp(ms / 1000.0, dt.timezone.utc).astimezone(dt.timezone(dt.timedelta(hours=8))).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def exact_online_source(get_adm, system: str = "m1-a") -> tuple[str, dict]:
@@ -240,19 +240,26 @@ def main() -> int:
             get_adm, post_adm, get_raw_adm, _ = rt.api_login(http_port, adm_u, adm_p)
             get_rd, post_rd, get_raw, post_raw = rt.api_login(http_port, rd_u, rd_p)
 
-            # 0. Live catalog verification (version + contentSha256)
-            cat_http, cat_body = get_raw("metrics/catalog")
+            # 0. Live catalog verification (envelope=true: catalogVersion + YAML source_sha256 + live contentSha256!)
+            cat_http, cat_body = get_raw("metrics/catalog?envelope=true")
             assert cat_http == 200 and cat_body.get("code") == 0
-            cat_meta = cat_body.get("meta") or {}
+            cat_env = cat_body.get("data") or {}
             manifest_doc = json.loads(tracked_manifest.read_text(encoding="utf-8"))
             full_json_sha = json.loads(Path("D:/m11obs/input/full.json").read_text(encoding="utf-8"))[0]["contentSha256"]
+            yaml_text = (REPO / "observability/backend/src/main/resources/observability/metric-catalog-v1.yaml").read_text(encoding="utf-8")
+            yaml_hdr_sha = next(l.split(":", 1)[1].strip().strip('"').strip("'") for l in yaml_text.splitlines() if l.strip().startswith("source_sha256:"))
             report["sections"]["catalogVerification"] = {
-                "activeVersion": cat_meta.get("catalog_version"),
-                "catalogCount": len(cat_body.get("data") or []),
-                "manifestSourceSha256": manifest_doc["catalogPublication"]["sourceSha256"],
+                "activeVersion": cat_env.get("catalogVersion"),
+                "catalogCount": len(cat_env.get("metrics") or cat_env.get("entries") or []),
+                "liveSourceSha256": cat_env.get("sourceSha256"),
+                "yamlHeaderSourceSha256": yaml_hdr_sha,
+                "manifestYamlFileSha256": manifest_doc["catalogPublication"]["sourceSha256"],
+                "liveContentSha256": cat_env.get("contentSha256"),
                 "fullJsonContentSha256": full_json_sha,
             }
-            assert cat_meta.get("catalog_version") == "2026-12-12.1", f"Unexpected live catalog version: {cat_meta}"
+            assert cat_env.get("catalogVersion") == "2026-12-12.1", f"Unexpected live catalog version: {cat_env}"
+            assert cat_env.get("sourceSha256") == yaml_hdr_sha, "Live sourceSha256 != YAML source_sha256!"
+            assert cat_env.get("contentSha256") == full_json_sha, "Live contentSha256 != full.json!"
 
             # 1. PLT-TC-001: 20 accepted BEFORE first scrape, only 10 Traces retained
             rows_20 = [

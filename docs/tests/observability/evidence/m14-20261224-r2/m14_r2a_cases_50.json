@@ -41,19 +41,19 @@
       "WAITING_SOURCE": 1
     },
     "r2a_current": {
-      "PASS": 2,
-      "BLOCKED": 3,
+      "PASS": 25,
+      "BLOCKED": 24,
       "FAIL": 0,
-      "WAITING_SOURCE": 1,
-      "NOT_RUN": 44
+      "WAITING_SOURCE": 1
     }
   },
   "actionBreakdown": {
-    "r2_full_verify": 39,
+    "r2_full_verify": 18,
     "independent_reuse": 2,
+    "r2_partial_blocked": 20,
     "r2_prod_fix_and_verify": 1,
     "reverify_on_r2": 4,
-    "blocked_by_02_source": 3,
+    "blocked_by_02_source": 4,
     "missing_source_02": 1
   },
   "independentReuseIds": [
@@ -76,10 +76,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
+      "r2a_status": "PASS",
       "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_evidence": "g2-006-clock-token-5",
+      "r2a_note": "r2 实证首抓前 20 受理/10 Trace、精确源双页刷新、Prom 首抓 raw/rule=20 与冷读重启 20",
       "summary": "首抓前20笔/10 Trace、连续原始20/20、冷读、趋势与授权页面"
     },
     {
@@ -93,8 +93,8 @@
       "r1_stage_04": "PASS",
       "r2a_status": "PASS",
       "r2a_action": "independent_reuse",
-      "r2a_evidence": "independent_historical_reuse",
-      "r2a_note": "独立历史原件沿用，不依赖本次换版",
+      "r2a_evidence": "hist-145-12series",
+      "r2a_note": "沿用独立历史 145 行 12 序列复算（差 <10⁻⁷），与本次换版无关",
       "summary": "独立145行逐行复算与固定批单批核对"
     },
     {
@@ -106,10 +106,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
-      "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_status": "BLOCKED",
+      "r2a_action": "r2_partial_blocked",
+      "r2a_evidence": "g1-fixed-pages-2",
+      "r2a_note": "r2 已证银行 A 10060/4=2515 与精确源双页刷新；缺同窗开趋势(9810.18693)并跑隔离，保持 BLOCKED",
       "summary": "银行A 10060/4=2515装载、同窗趋势隔离与刷新后独立网络"
     },
     {
@@ -121,10 +121,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
+      "r2a_status": "PASS",
       "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_evidence": "g1-fixed-pages-2",
+      "r2a_note": "r2 实证银行 B 8990/957/9947/2486.75、精确源双页刷新与冷库重启(g1-full-cold)一致",
       "summary": "银行B 累计9947/4=2486.75、热冷对应与刷新后独立网络"
     },
     {
@@ -136,10 +136,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
+      "r2a_status": "PASS",
       "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_evidence": "g1-fixed-pages-partb-3",
+      "r2a_note": "r2 实证真 Java Redis 键吻合+redis-cache 命中+同指纹 777/0 脏值免疫+47 改 1 等待隐藏恢复+空态",
       "summary": "同键Redis脏值免疫、47行失配1行WAITING_EVALUATION/隐藏/恢复、无清单/显式零/外部等待"
     },
     {
@@ -151,10 +151,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "FAIL",
-      "r2a_status": "NOT_RUN",
+      "r2a_status": "PASS",
       "r2a_action": "r2_prod_fix_and_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_evidence": "ccd425d1+g2-006-clock-token-5",
+      "r2a_note": "生产修复 OnlineSnapshot.isFactUnavailable(7/7单测)+r2 LocalPause+BUS-015(session-csat=0.5)+双raw/rule Prom相位与重启新戳 9.0",
       "summary": "在线metric_fact不可读降级UNAVAILABLE(单查/批查/中英页面+刷新)及恢复9；Prom 15s相位/跳抓/重启新样本"
     },
     {
@@ -166,10 +166,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
-      "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_status": "BLOCKED",
+      "r2a_action": "r2_partial_blocked",
+      "r2a_evidence": "g1-fixed-pages-2+partb-3",
+      "r2a_note": "r2 已证 DF main=3846/full=9493 及 8 轮 16 回执逐向对账；缺 16 调用线上逆序重放两次净增 0，保持 BLOCKED",
       "summary": "DF主答3846->9493、8轮16调用、重复读净增0与版本对应"
     },
     {
@@ -181,10 +181,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
-      "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_status": "BLOCKED",
+      "r2a_action": "r2_partial_blocked",
+      "r2a_evidence": "g1-fixed-pages-partb-3",
+      "r2a_note": "r2 已证 DF 8/6/14 分窗精确源双页刷新；缺混合群未受理排除与撤回一回执失效子项，保持 BLOCKED",
       "summary": "DF原群8/证零14/撤回6核心分窗与未受理对照"
     },
     {
@@ -196,10 +196,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
-      "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_status": "BLOCKED",
+      "r2a_action": "r2_partial_blocked",
+      "r2a_evidence": "g1-fixed-pages-partb-3",
+      "r2a_note": "r2 已证逆序 10/1 与 90/3 加权 100/4=25 及精确源双页刷新；缺零分母无点与缺输出单列子项，保持 BLOCKED",
       "summary": "加权100/4=25、零分母、10/1与90/3反序及缺失刷新"
     },
     {
@@ -211,10 +211,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
-      "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_status": "BLOCKED",
+      "r2a_action": "r2_partial_blocked",
+      "r2a_evidence": "g1-fixed-pages-partb-3",
+      "r2a_note": "r2 已证 9 轮群体左界 120 不入与峰 6/60=0.1；缺仅左界与仅 5m 单列子项，保持 BLOCKED",
       "summary": "分钟峰0.1、仅五分钟无峰、仅左界单批和双页无值"
     },
     {
@@ -226,10 +226,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "PASS",
       "r1_stage_04": "PASS",
-      "r2a_status": "NOT_RUN",
+      "r2a_status": "PASS",
       "r2a_action": "reverify_on_r2",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_evidence": "g2-006-clock-token-5",
+      "r2a_note": "r2 重验三代 12 视图精确版本(r38-g50/r41-g53/r41-g56)+navId 刷新+独立峰 1/60",
       "summary": "真实合成Token方向点三代10/3/13/13/1->开桶排除->12/4/16/8/2、独立峰值1/60与12视图刷新"
     },
     {
@@ -241,10 +241,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
+      "r2a_status": "PASS",
       "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_evidence": "g2-006-clock-token-5",
+      "r2a_note": "r2 实证双写者缺乙 2 于 119/120s 不封->补齐 6->两次迟到再封变版 7/8(r47-g67->r48-g69->r49-g71)",
       "summary": "缺序119/120s未封、补齐6、变版屏障与迟到再封"
     },
     {
@@ -256,10 +256,10 @@
       "r1_dev_row": "BLOCKED",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
-      "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_status": "BLOCKED",
+      "r2a_action": "r2_partial_blocked",
+      "r2a_evidence": "g3-admission-2",
+      "r2a_note": "r2 已证四路(JSON/Proto x 直连/Collector)各 3 正 2 负及 12 逐键回执；缺原 18 逻辑点 36 路径全矩阵，保持 BLOCKED",
       "summary": "三处错名/错单位拒绝与修正批双编码双出口"
     },
     {
@@ -271,10 +271,10 @@
       "r1_dev_row": "BLOCKED",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
-      "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_status": "BLOCKED",
+      "r2a_action": "r2_partial_blocked",
+      "r2a_evidence": "g3-admission-2",
+      "r2a_note": "r2 已证少桶/乱界/坏和 0 受理；缺 NaN/Inf 非有限与规则输入隔离单列，保持 BLOCKED",
       "summary": "负桶/少桶/界序/坏桶和/非有限/混合/修正与规则输入"
     },
     {
@@ -286,10 +286,10 @@
       "r1_dev_row": "BLOCKED",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
-      "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_status": "BLOCKED",
+      "r2a_action": "r2_partial_blocked",
+      "r2a_evidence": "g3-admission-2",
+      "r2a_note": "r2 已证 2500ms/3 合法直方图与空直方图入站；缺 1000ms 上界分位查询回读与心跳对照，保持 BLOCKED",
       "summary": "2500ms/3、1000含上界桶、累计心跳与空分布"
     },
     {
@@ -301,10 +301,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
+      "r2a_status": "PASS",
       "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_evidence": "g3-admission-2+MetricQueryAdapterContractTest",
+      "r2a_note": "r2 实证真实 CUMULATIVE 5->8/2->4 净 12、未知首 100->100 排除，加原生下降隔离/断层新基线",
       "summary": "真实累计入口5->8、2->4净12、首点未知、下降隔离与新基线恢复"
     },
     {
@@ -316,10 +316,10 @@
       "r1_dev_row": "BLOCKED",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
-      "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_status": "BLOCKED",
+      "r2a_action": "r2_partial_blocked",
+      "r2a_evidence": "g3-admission-2",
+      "r2a_note": "r2 已证小数 1.5/缺方向 0 受理与显式 0 接收；缺超精度拒因分类与显式零逐键查回，保持 BLOCKED",
       "summary": "小数、精度、缺方向与显式零逐键去向"
     },
     {
@@ -331,10 +331,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
+      "r2a_status": "PASS",
       "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_evidence": "g4-tx-recovery",
+      "r2a_note": "r2 实证 20 并发 1 COMMITTED+19 重复、固定原序值/版单变量冲突保 7、更正 9 与重放版不变",
       "summary": "并发1收19重、改值/仅改版冲突保7、更正9及重放版本不变"
     },
     {
@@ -346,10 +346,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
+      "r2a_status": "PASS",
       "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_evidence": "g4-tx-recovery",
+      "r2a_note": "r2 实证换序/同文 200 DUPLICATE/异文 409 CONFLICT、冷读 Span ERROR 终态不可变",
       "summary": "乱序业务失败、同事件互换序号、同序换事件、Span原终态冷读与授权冲突查询"
     },
     {
@@ -361,10 +361,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
+      "r2a_status": "PASS",
       "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_evidence": "g3-admission-2",
+      "r2a_note": "r2 实证 JSON(3/2)与 Protobuf(2 COMMITTED+1 REJECTED)各自独立 2+1 部分拒绝",
       "summary": "独立2+1部分响应、零拒告警及摘要无键核协议与收据"
     },
     {
@@ -376,10 +376,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "PASS",
       "r1_stage_04": "PASS",
-      "r2a_status": "NOT_RUN",
+      "r2a_status": "PASS",
       "r2a_action": "reverify_on_r2",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_evidence": "g4-tx-recovery",
+      "r2a_note": "r2 重验提交前 503 零回执、真实 TCP 断连代理、30s 宕机重启逐键查 9 补 10",
       "summary": "提交前503零收据、提交后实测失响应/断连30s、9键持久与同库重启按键查账重放净10"
     },
     {
@@ -391,10 +391,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
+      "r2a_status": "PASS",
       "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_evidence": "g4-tx-recovery/response_boundaries.json",
+      "r2a_note": "r2 实调 response_boundaries.exercise 验全 10 类状态/429相邻>=75s/7次重试并转发同一 25 键至活体接收器",
       "summary": "429/503/400/409/部分确认响应分类、预算与成功转发"
     },
     {
@@ -406,10 +406,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
-      "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_status": "BLOCKED",
+      "r2a_action": "r2_partial_blocked",
+      "r2a_evidence": "g5-status-ui",
+      "r2a_note": "r2 已证 #5 等待->完成迁移与四消费方清单；缺四未知与导出成员排除全项，保持 BLOCKED",
       "summary": "#1-#14四未知一等待及#5完成前后、真实消费者等待排除与分母成员"
     },
     {
@@ -421,10 +421,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
+      "r2a_status": "PASS",
       "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_evidence": "g5-status-ui",
+      "r2a_note": "r2 实证 #8 OK/#11 503 根 ERROR/#12 根 OK 子工具 ERROR 详情并列/#13/#14 双序双语 UI 徽标与 check_b4_attribution",
       "summary": "双序列表、根子关系与#13/#14中英恢复徽标"
     },
     {
@@ -436,10 +436,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
-      "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_status": "BLOCKED",
+      "r2a_action": "r2_partial_blocked",
+      "r2a_evidence": "g5-status-ui",
+      "r2a_note": "r2 已证 #7 真回环 SSE 截断不伪造 code=2 且非 OK/正常；缺取消/失败/迟帧与未完成成功数 0 子项，保持 BLOCKED",
       "summary": "迟到取消、业务失败、同一对象环回SSE截断关联与未完成不计成功"
     },
     {
@@ -451,10 +451,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
+      "r2a_status": "PASS",
       "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_evidence": "g6-security-rollback-6",
+      "r2a_note": "r2 实证双域同前缀隔离(m1-a 7/m1-b 11)、跨域列表 403、详情 404 同不存在、伪造写 403 零持久",
       "summary": "双域同短号各4条子集、403/404、空授权与未注册写负控"
     },
     {
@@ -466,10 +466,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
+      "r2a_status": "PASS",
       "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_evidence": "g6-security-rollback-6",
+      "r2a_note": "r2 实证同会话多入口 18->7->18->403 含真实 /api/v1/admin/metric-rejections(DIAG_SCOPED 200->403)",
       "summary": "真实隔离Redis同会话18->7->18->空授权403覆盖列表/详情/单批指标/旧页/令牌/公式/日志/导出/缓存/拒绝账"
     },
     {
@@ -481,10 +481,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
+      "r2a_status": "PASS",
       "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_evidence": "g6-security-rollback-6",
+      "r2a_note": "r2 实证目标字段字节预算(operation_name 128B/display.name 256B/output_summary 512)及合成手机号哨兵 13800138999 零泄露",
       "summary": "节点名/展示/事件128/256/8192字节边界、允许正控、受限哨兵全介质零泄露"
     },
     {
@@ -496,10 +496,10 @@
       "r1_dev_row": "BLOCKED",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
+      "r2a_status": "PASS",
       "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_evidence": "g6-security-rollback-6",
+      "r2a_note": "r2 实证同系统双应用混放启动阻断(INVALID_INGEST_WRITER_BINDING)、分流正控与伪造 producer 403 零入库",
       "summary": "同系统双应用混放禁开、分流与伪造写隔离"
     },
     {
@@ -511,10 +511,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
+      "r2a_status": "PASS",
       "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_evidence": "g3-admission-2",
+      "r2a_note": "r2 实证三组 200 受理(200/20/0 Trace 共 220)、两节点(m1a/m1b)同键重放净增 0 与严格 401",
       "summary": "独立同键采样200/20/0、两节点、重放净增0与鉴权拒绝明细"
     },
     {
@@ -528,8 +528,8 @@
       "r1_stage_04": "BLOCKED",
       "r2a_status": "BLOCKED",
       "r2a_action": "blocked_by_02_source",
-      "r2a_evidence": "blocked_by_02_source",
-      "r2a_note": "依赖02应用仓源端实现或同消息实联，本轮02仓保持只读",
+      "r2a_evidence": "02-readonly",
+      "r2a_note": "02 只读仓无 M1 线上发送端及合法父未到暂挂实现，需 02 供源",
       "summary": "主副源顺逆序与冲突、合法父键未到暂挂决定与未入账证据"
     },
     {
@@ -541,10 +541,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
-      "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_status": "BLOCKED",
+      "r2a_action": "r2_partial_blocked",
+      "r2a_evidence": "g3-admission-2",
+      "r2a_note": "r2 已证四路 3+2 逐键回执；缺原两批含负耗时/冲突混批两路逐序回查，保持 BLOCKED",
       "summary": "JSON/Proto×直连/冻结Collector各3合法2异常、18逻辑点/36路径逐键归属"
     },
     {
@@ -556,10 +556,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
+      "r2a_status": "PASS",
       "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_evidence": "g2-006-clock-token-5",
+      "r2a_note": "r2 实证原三键先 1/3 后 2 迟到跨三相邻窗[1,1,1]及 00:00:00Z/+1ms/+1ns 边界三窗[2,2,1]",
       "summary": "UTC午夜、五分钟右端、右端后1ms与1ns、三窗各一及先1、3后补2"
     },
     {
@@ -571,10 +571,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
-      "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_status": "BLOCKED",
+      "r2a_action": "r2_partial_blocked",
+      "r2a_evidence": "g1-fixed-pages-partb-3",
+      "r2a_note": "r2 已证 9 轮 90/9=10、峰 0.1 与左界 120 排除；缺失败 1/确证无模型 1/空窗子项，保持 BLOCKED",
       "summary": "90/9、峰0.1与撤回保留，补缺失刷新及空窗页面"
     },
     {
@@ -586,10 +586,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "PASS",
       "r1_stage_04": "PASS",
-      "r2a_status": "NOT_RUN",
+      "r2a_status": "PASS",
       "r2a_action": "reverify_on_r2",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_evidence": "g1-fixed-pages-2",
+      "r2a_note": "r2 重验 LC 14 入 6 出总 20+双页精确源刷新（旧回调 FAIL 单列留后续）",
       "summary": "LC3固定轨14+6与别名反例（旧回调FAIL留后续）"
     },
     {
@@ -601,10 +601,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
-      "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_status": "BLOCKED",
+      "r2a_action": "r2_partial_blocked",
+      "r2a_evidence": "g1-fixed-pages-partb-3",
+      "r2a_note": "r2 已证 8 轮 16 回执方向账；缺主答/标题线上逆序同键重放净增 0，保持 BLOCKED",
       "summary": "DF八轮方向与分版、固定逆序/重复读净增0"
     },
     {
@@ -618,8 +618,8 @@
       "r1_stage_04": "PASS",
       "r2a_status": "PASS",
       "r2a_action": "independent_reuse",
-      "r2a_evidence": "independent_historical_reuse",
-      "r2a_note": "独立历史原件沿用，不依赖本次换版",
+      "r2a_evidence": "hist-mixed-6turn",
+      "r2a_note": "沿用历史 mixed 六轮五成一败固定结论，与本次换版无关",
       "summary": "历史固定五成一败结论保留"
     },
     {
@@ -631,10 +631,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
-      "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_status": "BLOCKED",
+      "r2a_action": "r2_partial_blocked",
+      "r2a_evidence": "g1-fixed-pages-2+partb-3",
+      "r2a_note": "r2 已证 9493 与分窗及真 Redis 键；缺热冷切换及失效前后旧缓存命中 0 单列，保持 BLOCKED",
       "summary": "DF分窗8/6/14、原群/证零分母与旧值失效见证"
     },
     {
@@ -646,10 +646,10 @@
       "r1_dev_row": "BLOCKED",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
-      "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_status": "BLOCKED",
+      "r2a_action": "r2_partial_blocked",
+      "r2a_evidence": "g6-security-rollback-6",
+      "r2a_note": "r2 已证双域同短号隔离与伪造写拒收；缺双应用双主体各两轮导出隔离全项，保持 BLOCKED",
       "summary": "双应用双主体各两轮、详情/导出/缓存与同前缀正控"
     },
     {
@@ -664,7 +664,7 @@
       "r2a_status": "WAITING_SOURCE",
       "r2a_action": "missing_source_02",
       "r2a_evidence": "waiting_02_source",
-      "r2a_note": "缺02同消息发前白名单至首盘/解压/死信真实来源",
+      "r2a_note": "缺 02 同消息发前白名单至首盘/解压/死信真实来源，保持 WAITING_SOURCE",
       "summary": "02同消息发前白名单与首盘、受限值零泄露与合法边界（只读仓缺口另列）"
     },
     {
@@ -676,10 +676,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
+      "r2a_status": "PASS",
       "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_evidence": "PLT-001+005+006+APP-004",
+      "r2a_note": "全部四项引用子案(PLT-TC-001/005/006 与 APP-TC-004)已在 m14-20261224-r2 全部实证 PASS",
       "summary": "固定闭桶与故障联合：复用PLT-001/005/006与APP-004"
     },
     {
@@ -691,10 +691,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
-      "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_status": "BLOCKED",
+      "r2a_action": "r2_partial_blocked",
+      "r2a_evidence": "PLT-003(BLOCKED)+PLT-004(PASS)",
+      "r2a_note": "PLT-TC-004 已过；受 PLT-TC-003 同窗趋势隔离未齐阻断",
       "summary": "双银行固定窗联合：复用PLT-003/004"
     },
     {
@@ -706,10 +706,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "PASS",
       "r1_stage_04": "PASS",
-      "r2a_status": "NOT_RUN",
+      "r2a_status": "PASS",
       "r2a_action": "reverify_on_r2",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_evidence": "g1-fixed-pages-2+PLT-002",
+      "r2a_note": "引用 r2 同一次 LC 实跑(APP-TC-019)与独立历史复算(PLT-TC-002)",
       "summary": "LC3固定轨及别名反例联合：复用APP-019"
     },
     {
@@ -723,8 +723,8 @@
       "r1_stage_04": "BLOCKED",
       "r2a_status": "BLOCKED",
       "r2a_action": "blocked_by_02_source",
-      "r2a_evidence": "blocked_by_02_source",
-      "r2a_note": "依赖02应用仓源端实现或同消息实联，本轮02仓保持只读",
+      "r2a_evidence": "APP-002(BLOCKED)",
+      "r2a_note": "联合引用 PLT-007 与 APP-002/040/047，受 02 源端父子关联与重放子项阻断",
       "summary": "DF主答与标题联合：复用PLT-007、APP-040/047及合法无父见证"
     },
     {
@@ -736,10 +736,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
-      "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_status": "BLOCKED",
+      "r2a_action": "r2_partial_blocked",
+      "r2a_evidence": "PLT-008..010(BLOCKED)",
+      "r2a_note": "APP-TC-004 已过；受 PLT-TC-008..010 与 APP-TC-005 局部子项阻断",
       "summary": "公式与15版刷新层联合：复用PLT-009、APP-004/005"
     },
     {
@@ -751,10 +751,10 @@
       "r1_dev_row": "BLOCKED",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
-      "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_status": "BLOCKED",
+      "r2a_action": "r2_partial_blocked",
+      "r2a_evidence": "PLT-016..018/020(BLOCKED)",
+      "r2a_note": "PLT-TC-019/023 已过；受 PLT-TC-016..018/020 与 APP-TC-003 局部子项阻断",
       "summary": "双编码双路、部分响应与真实累计联合：复用PLT-016..020/023与APP-001/003"
     },
     {
@@ -766,10 +766,10 @@
       "r1_dev_row": "BLOCKED",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
-      "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_status": "BLOCKED",
+      "r2a_action": "blocked_by_02_source",
+      "r2a_evidence": "APP-002(BLOCKED)",
+      "r2a_note": "PLT-TC-021/022/024 均已在 r2 实证 PASS；受 APP-TC-002(02 只读源端)阻断",
       "summary": "事务与恢复联合：复用PLT-021/022/024与APP-002"
     },
     {
@@ -781,10 +781,10 @@
       "r1_dev_row": "PASS",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
+      "r2a_status": "PASS",
       "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_evidence": "g4-tx-recovery",
+      "r2a_note": "同一 25 键经 response_boundaries.exercise 429/503 退避转发至活体接收器、逐键 25 COMMITTED 对账且重放净 25.0",
       "summary": "同一25键经退避恢复与查账对应联合：复用PLT-025"
     },
     {
@@ -796,10 +796,10 @@
       "r1_dev_row": "BLOCKED",
       "r1_04_review": "BLOCKED",
       "r1_stage_04": "BLOCKED",
-      "r2a_status": "NOT_RUN",
-      "r2a_action": "r2_full_verify",
-      "r2a_evidence": "pending_r2_run",
-      "r2a_note": "待 m14-20261224-r2 冻结后执行依赖新候选的完整适用断言",
+      "r2a_status": "BLOCKED",
+      "r2a_action": "r2_partial_blocked",
+      "r2a_evidence": "APP-049(BLOCKED)",
+      "r2a_note": "PLT-TC-031/032/034 均已在 r2 实证 PASS；受 APP-TC-049 双主体导出子项阻断",
       "summary": "同会话多入口权限与双应用隔离联合：复用PLT-031/032/034与APP-049"
     },
     {
@@ -813,8 +813,8 @@
       "r1_stage_04": "BLOCKED",
       "r2a_status": "BLOCKED",
       "r2a_action": "blocked_by_02_source",
-      "r2a_evidence": "blocked_by_02_source",
-      "r2a_note": "依赖02应用仓源端实现或同消息实联，本轮02仓保持只读",
+      "r2a_evidence": "APP-050(WAITING_SOURCE)",
+      "r2a_note": "PLT-TC-033 已在 r2 实证 PASS；受 APP-TC-050(缺 02 发前至实际介质来源)阻断",
       "summary": "发前脱敏首盘与平台介质预算联合：复用PLT-033与APP-050"
     }
   ]
