@@ -1,0 +1,3516 @@
+{
+  "task": "04-05-A6-G3-1",
+  "branch": "codex/m1-fixed-batch",
+  "owner": "05",
+  "base": "1cce7bf812bf92231de20c2c282f2ca831bb34ed",
+  "testCommit": "c915bbee52ef207a4301ac732b5b6a28f68bef27",
+  "candidate": "m14-20261224-r2",
+  "manifestSha256": "42740c5f981c4b16d791d2cfd9a01063634b6757f9f2226c1acefa8da7876978",
+  "authority": [
+    {
+      "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/26-M1.4-R3工作包B独立复核与C入口裁定.md",
+      "sha256": "9d8b8c698c07179f848a5a316cb8a58a67ead095eb4d7c2463eaf9a0e17fec1a"
+    },
+    {
+      "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/26附件-M1.4-R3工作包B复核与50案状态.json",
+      "sha256": "30ee779c64c063f809f82996e7d86f758aacad3bbe97c9c440f7e698332e30fc"
+    },
+    {
+      "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/01-可观测平台历史问题/03-测试用例.md",
+      "sha256": "f2af6b25fd78402f964ed548266edf2202a2d59c751182e6934c452c4c7fba88"
+    },
+    {
+      "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/02-现有业务与采集适配/03-测试用例.md",
+      "sha256": "419381f834d8d0fd643602475b61c1bc14215c839f772d77d8160d447a9bba7c"
+    },
+    {
+      "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/09-M1.4补充整改/M1.4-R3补充整改交接单.md",
+      "sha256": "3fc926ba8db65bec75c6a49529193bb9844d86cf557e077a3cfbedb1faf2a6f9"
+    },
+    {
+      "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/15-M1.4-R3工作包D独立复核与复用裁定.md",
+      "sha256": "aaa7eaaaf2cf6bc12a1dff2aa54c6908d2bb77ff6c0274baea7a62573cb74bc9"
+    },
+    {
+      "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/16-M1.4-R3工作包A独立复核与B包准入裁定.md",
+      "sha256": "163614abe1c80a78cb44a82033818f6c878b372dfe8117050b19d2b05bdb972e"
+    },
+    {
+      "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/04-联合验收与追溯矩阵.md",
+      "sha256": "ff2762080977f83d5fc3e7f83095a228ae549956181a66a23ff7e3dcf24aad12"
+    },
+    {
+      "path": "docs/tests/observability/evidence/m14-r3-20261224/m14_r3_bg13.json",
+      "sha256": "ff5166b344533f6cb175c56b19ebed24188b1f74f64cb8f36fc5485673dbe113"
+    },
+    {
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31/A/review.json",
+      "sha256": "7c7811356b00f5bbda2f6a3618b771e6491fcb8831119b1d854442a67d5f6509"
+    },
+    {
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31/A/before-after-final.json",
+      "sha256": "f37ea88209f4cec656e5fb30dd3fb700f90927e7a1b28431f726e777c2f89c7f"
+    }
+  ],
+  "root": "D:/m14obs/m14-r3-05-20261224-ag31",
+  "index": "D:/m14obs/m14-r3-05-20261224-ag31/A-index.json",
+  "runs": [
+    {
+      "tag": "p4",
+      "group": "partial",
+      "fault": "good",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6p4-partial-good/A/partial-good",
+      "status": 0,
+      "sha": "5597fedf5864b41ea2428ea811e153ecd0b2f530c2c0e4cf194443bc3a26c339",
+      "input": "e5cf4957cad61eacbbd5f93869988f70c42c72156e1994b8c3c5c54e1cd1eb37",
+      "cleanup": [],
+      "first": "direct",
+      "observation": {
+        "facts": 4,
+        "receipts": 6,
+        "spans": 0,
+        "legacy": 0
+      },
+      "failure": null,
+      "outcomes": {
+        "COMMITTED": 4,
+        "REJECTED": 2
+      },
+      "queries": 1,
+      "observed": 2
+    },
+    {
+      "tag": "p4",
+      "group": "paths",
+      "fault": "good",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6p4-paths-good/A/paths-good",
+      "status": 0,
+      "sha": "802b389cd920b78d1b6de8a4c75c6818bc0c70721ec2cf754c920a7a49f35d2d",
+      "input": "528344db0f652fda1c248cfe40c28458608bcfc0bef71fe849bfce61a0f90b92",
+      "cleanup": [],
+      "first": "direct",
+      "observation": {
+        "facts": 18,
+        "receipts": 36,
+        "spans": 0,
+        "legacy": 0
+      },
+      "failure": null,
+      "outcomes": {
+        "COMMITTED": 18,
+        "DUPLICATE": 18
+      },
+      "queries": 2,
+      "observed": 4
+    },
+    {
+      "tag": "p4",
+      "group": "four",
+      "fault": "good",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6p4-four-good/A/four-good",
+      "status": 0,
+      "sha": "4cb36f0a0fceeab4233d6479e0340d313d0279cb6dd18b9260a7a67774369c66",
+      "input": "5cd525b0731378e592e19bfe6f10367adc346cfd30e5f2fd431f283c4d8c6f8d",
+      "cleanup": [],
+      "first": "direct",
+      "observation": {
+        "facts": 10,
+        "receipts": 32,
+        "spans": 0,
+        "legacy": 0
+      },
+      "failure": null,
+      "outcomes": {
+        "COMMITTED": 10,
+        "REJECTED": 12,
+        "DUPLICATE": 10
+      },
+      "queries": 2,
+      "observed": 8
+    },
+    {
+      "tag": "p4",
+      "group": "app",
+      "fault": "good",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6p4-app-good/A/app-good",
+      "status": 0,
+      "sha": "776b2f70ef8f1130f19984cea275fe5157c656359b8496fa1a18a6c1b129afc5",
+      "input": "7e92bfaa6e56ee693c89dd3f775fb66e8704f48be7588cecb2287db85c1400bc",
+      "cleanup": [],
+      "first": "direct",
+      "observation": {
+        "facts": 3,
+        "receipts": 20,
+        "spans": 0,
+        "legacy": 0
+      },
+      "failure": null,
+      "outcomes": {
+        "COMMITTED": 3,
+        "DUPLICATE": 9,
+        "REJECTED": 4,
+        "CONFLICT": 4
+      },
+      "queries": 1,
+      "observed": 8
+    },
+    {
+      "tag": "p4",
+      "group": "integer",
+      "fault": "good",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6p4-integer-good/A/integer-good",
+      "status": 0,
+      "sha": "6985807f211b3f16e045cf2a6f29d0e4d8bbeec93fad600157d4663c2650fdfc",
+      "input": "d702757c6002f42709c821a8552cad0fce88adc077af5b4345e3c04d67faa262",
+      "cleanup": [],
+      "first": "direct",
+      "observation": {
+        "facts": 2,
+        "receipts": 20,
+        "spans": 0,
+        "legacy": 0
+      },
+      "failure": null,
+      "outcomes": {
+        "REJECTED": 16,
+        "COMMITTED": 2,
+        "DUPLICATE": 2
+      },
+      "queries": 1,
+      "observed": 4
+    },
+    {
+      "tag": "p4",
+      "group": "buckets",
+      "fault": "good",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6p4-buckets-good/A/buckets-good",
+      "status": 0,
+      "sha": "f0d6639a4715b6986045f36369a5ebb579d307dc393c6af106abd559015fcf3d",
+      "input": "e9b305dc60560578c0eb5c47a43917fea87293bec6116f11f93f117bb814f7ae",
+      "cleanup": [],
+      "first": "direct",
+      "observation": {
+        "facts": 20,
+        "receipts": 54,
+        "spans": 0,
+        "legacy": 0
+      },
+      "failure": null,
+      "outcomes": {
+        "COMMITTED": 20,
+        "REJECTED": 17,
+        "DUPLICATE": 17
+      },
+      "queries": 1,
+      "observed": 37
+    },
+    {
+      "tag": "p4",
+      "group": "duration",
+      "fault": "good",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6p4-duration-good/A/duration-good",
+      "status": 0,
+      "sha": "f5e7db7f19587045db0c88d6e534a1a65b45464d22918fd38c6e07b5725090b0",
+      "input": "a25fc2d05893297ede5d9e4be7af87e2bac048f6e5b30260d05b7ca790c67225",
+      "cleanup": [],
+      "first": "direct",
+      "observation": {
+        "facts": 7,
+        "receipts": 0,
+        "spans": 0,
+        "legacy": 0
+      },
+      "failure": null,
+      "outcomes": {},
+      "queries": 3,
+      "observed": 8
+    },
+    {
+      "tag": "p4",
+      "group": "cumulative",
+      "fault": "good",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6p4-cumulative-good/A/cumulative-good",
+      "status": 0,
+      "sha": "a9f9abc472f7f46784dc5b3fb078136e52a900d1c18e83ee3da9d161e179b75b",
+      "input": "49f284df3e8805e52f954963dd6a485230997a563196cb12033ab8b4e0369736",
+      "cleanup": [],
+      "first": "direct",
+      "observation": {
+        "facts": 12,
+        "receipts": 0,
+        "spans": 0,
+        "legacy": 0
+      },
+      "failure": null,
+      "outcomes": {},
+      "queries": 6,
+      "observed": 13
+    },
+    {
+      "tag": "p4",
+      "group": "sampling",
+      "fault": "good",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6p4-sampling-good/A/sampling-good",
+      "status": 0,
+      "sha": "5317ae2a9db2db66a50785574745bedfc8b280ee81949f5a889ce4ee29fe8044",
+      "input": "0b0c3bae3dfb0a0ea14551a5fd7d7b3eb36c7cc253df380a7cd41016aa8b0c53",
+      "cleanup": [],
+      "first": "direct",
+      "observation": {
+        "facts": 600,
+        "receipts": 1200,
+        "spans": 440,
+        "legacy": 0
+      },
+      "failure": null,
+      "outcomes": {
+        "COMMITTED": 600,
+        "DUPLICATE": 600,
+        "401": 2
+      },
+      "queries": 3,
+      "observed": 14
+    },
+    {
+      "tag": "co",
+      "group": "paths",
+      "fault": "good",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6co-paths-good/A/paths-good",
+      "status": 0,
+      "sha": "df8249287b84231b1b15ad56f09dd1ab68dbc558f1309105efb69eede61652e0",
+      "input": "f48df95936904ca652eb249a42d771852aabb7974fb392faa571d5ee43ca678d",
+      "cleanup": [],
+      "first": "collector",
+      "observation": {
+        "facts": 18,
+        "receipts": 36,
+        "spans": 0,
+        "legacy": 0
+      },
+      "failure": null,
+      "outcomes": {
+        "COMMITTED": 18,
+        "DUPLICATE": 18
+      },
+      "queries": 2,
+      "observed": 4
+    },
+    {
+      "tag": "co",
+      "group": "four",
+      "fault": "good",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6co-four-good/A/four-good",
+      "status": 0,
+      "sha": "09e1863cc24f96b0681f5b2d05c60194a833b411641286b9aad70cfde1b259e2",
+      "input": "7ed0461a5a0a336f01a7926e87b0bfb81bc19ef0bbcda7985e9f4464790aea80",
+      "cleanup": [],
+      "first": "collector",
+      "observation": {
+        "facts": 10,
+        "receipts": 32,
+        "spans": 0,
+        "legacy": 0
+      },
+      "failure": null,
+      "outcomes": {
+        "COMMITTED": 10,
+        "REJECTED": 12,
+        "DUPLICATE": 10
+      },
+      "queries": 2,
+      "observed": 8
+    },
+    {
+      "tag": "co",
+      "group": "app",
+      "fault": "good",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6co-app-good/A/app-good",
+      "status": 0,
+      "sha": "d99767630c26b95a1e4ea4f99e353c07f8a80f22c4df657cf0c8580053bc5056",
+      "input": "f281f28060a6c73e441864025682ece64c04a35e2fe344d1d0890d5273e57acb",
+      "cleanup": [],
+      "first": "collector",
+      "observation": {
+        "facts": 3,
+        "receipts": 20,
+        "spans": 0,
+        "legacy": 0
+      },
+      "failure": null,
+      "outcomes": {
+        "COMMITTED": 3,
+        "DUPLICATE": 9,
+        "REJECTED": 4,
+        "CONFLICT": 4
+      },
+      "queries": 1,
+      "observed": 8
+    },
+    {
+      "tag": "dp",
+      "group": "app",
+      "fault": "good",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6dp-app-good/A/app-good",
+      "status": 0,
+      "sha": "720d4fa8dd7861d07fa420daaa092c6068756fc2aa97c17e74bb6419e52ae48a",
+      "input": "8829ae7bb82efe60344593d448838f6c66c9b8c965373b56248ee394ae4a16b3",
+      "cleanup": [],
+      "first": "direct-proto",
+      "observation": {
+        "facts": 3,
+        "receipts": 20,
+        "spans": 0,
+        "legacy": 0
+      },
+      "failure": null,
+      "outcomes": {
+        "COMMITTED": 3,
+        "DUPLICATE": 9,
+        "REJECTED": 4,
+        "CONFLICT": 4
+      },
+      "queries": 1,
+      "observed": 8
+    },
+    {
+      "tag": "cp",
+      "group": "app",
+      "fault": "good",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6cp-app-good/A/app-good",
+      "status": 0,
+      "sha": "b45b13fe25e6a53b251d1431d3b7098c395066fb367bbde2bd6b9ba14b25d974",
+      "input": "c027c7b4444f8b6272f515eac5270c6c82fe147d6b9e89157bc6b09c2e6f1fb1",
+      "cleanup": [],
+      "first": "collector-proto",
+      "observation": {
+        "facts": 3,
+        "receipts": 20,
+        "spans": 0,
+        "legacy": 0
+      },
+      "failure": null,
+      "outcomes": {
+        "COMMITTED": 3,
+        "DUPLICATE": 9,
+        "REJECTED": 4,
+        "CONFLICT": 4
+      },
+      "queries": 1,
+      "observed": 8
+    },
+    {
+      "tag": "nt",
+      "group": "partial",
+      "fault": "wire",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nt-partial-wire/A/partial-wire",
+      "status": 1,
+      "sha": "e3edced979aea8ec3cd19ab9818c2d1f1493d3459a1fbc72026a84eaf858ecc9",
+      "input": "e5cf4957cad61eacbbd5f93869988f70c42c72156e1994b8c3c5c54e1cd1eb37",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "sealed bytes or mapping",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            368
+          ],
+          [
+            "run_m14_g3.py",
+            "delivery",
+            90
+          ],
+          [
+            "run_m14_g3.py",
+            "guard",
+            26
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nt",
+      "group": "partial",
+      "fault": "forbidden",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nt-partial-forbidden/A/partial-forbidden",
+      "status": 1,
+      "sha": "ffc2a75eaf409b74afbfeee51e4d135fe31117d2a237d661ee49a11c412ff0be",
+      "input": "e5cf4957cad61eacbbd5f93869988f70c42c72156e1994b8c3c5c54e1cd1eb37",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "sealed bytes or mapping",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            368
+          ],
+          [
+            "run_m14_g3.py",
+            "delivery",
+            90
+          ],
+          [
+            "run_m14_g3.py",
+            "guard",
+            26
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nt",
+      "group": "partial",
+      "fault": "witness",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nt-partial-witness/A/partial-witness",
+      "status": 1,
+      "sha": "f16fe7b53c6fce628e432f3accf35beb56889da1824fba5b1c3c9806e95d5234",
+      "input": "e5cf4957cad61eacbbd5f93869988f70c42c72156e1994b8c3c5c54e1cd1eb37",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "lost witness",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            368
+          ],
+          [
+            "run_m14_g3.py",
+            "delivery",
+            95
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nt",
+      "group": "partial",
+      "fault": "wrong-key",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nt-partial-wrong-key/A/partial-wrong-key",
+      "status": 1,
+      "sha": "ab3b41e2d0b265f4aaf6db70d0469e90fe7591c91d64185fbff68c124ce757f5",
+      "input": "e5cf4957cad61eacbbd5f93869988f70c42c72156e1994b8c3c5c54e1cd1eb37",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "receipt identity",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            368
+          ],
+          [
+            "run_m14_g3.py",
+            "delivery",
+            112
+          ],
+          [
+            "run_m14_g3.py",
+            "check_history",
+            68
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nt",
+      "group": "partial",
+      "fault": "wrong-writer",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nt-partial-wrong-writer/A/partial-wrong-writer",
+      "status": 1,
+      "sha": "699189bdf1dfd7816964505685780b870ba7ba12bbdf581cbc1ef58aa896f25a",
+      "input": "e5cf4957cad61eacbbd5f93869988f70c42c72156e1994b8c3c5c54e1cd1eb37",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "receipt identity",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            368
+          ],
+          [
+            "run_m14_g3.py",
+            "delivery",
+            112
+          ],
+          [
+            "run_m14_g3.py",
+            "check_history",
+            68
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nt",
+      "group": "partial",
+      "fault": "missing",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nt-partial-missing/A/partial-missing",
+      "status": 1,
+      "sha": "efe118ef66b86cf3f7bf1df952c817c7f6527d014bd29fec3d96cf726d664c06",
+      "input": "e5cf4957cad61eacbbd5f93869988f70c42c72156e1994b8c3c5c54e1cd1eb37",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "receipt envelope",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            368
+          ],
+          [
+            "run_m14_g3.py",
+            "delivery",
+            109
+          ],
+          [
+            "m14_g3_io.py",
+            "lookup",
+            109
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nt",
+      "group": "partial",
+      "fault": "missing-accepted",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nt-partial-missing-accepted/A/partial-missing-accepted",
+      "status": 1,
+      "sha": "6269e4647d4c6d2853fe74ba9e2b896dc19248996bfe220b4f11a9142c6bcf6e",
+      "input": "e5cf4957cad61eacbbd5f93869988f70c42c72156e1994b8c3c5c54e1cd1eb37",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "business counts",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            368
+          ],
+          [
+            "run_m14_g3.py",
+            "delivery",
+            103
+          ],
+          [
+            "run_m14_g3.py",
+            "response",
+            47
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nt",
+      "group": "partial",
+      "fault": "bool-accepted",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nt-partial-bool-accepted/A/partial-bool-accepted",
+      "status": 1,
+      "sha": "a4fa37db9701646831920d5249fe8c6c20d09da6a2fc26eb1eec9bb867104e05",
+      "input": "e5cf4957cad61eacbbd5f93869988f70c42c72156e1994b8c3c5c54e1cd1eb37",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "business counts",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            368
+          ],
+          [
+            "run_m14_g3.py",
+            "delivery",
+            103
+          ],
+          [
+            "run_m14_g3.py",
+            "response",
+            47
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nt",
+      "group": "partial",
+      "fault": "lost-reason",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nt-partial-lost-reason/A/partial-lost-reason",
+      "status": 1,
+      "sha": "3d6b10801c4eb1fa3e864e5f79613f7b08b93606e5dc428be5dbcc264cd0ec4e",
+      "input": "e5cf4957cad61eacbbd5f93869988f70c42c72156e1994b8c3c5c54e1cd1eb37",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "receipt outcome json-bad",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            368
+          ],
+          [
+            "run_m14_g3.py",
+            "delivery",
+            112
+          ],
+          [
+            "run_m14_g3.py",
+            "check_history",
+            71
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nt",
+      "group": "partial",
+      "fault": "same-receipt",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nt-partial-same-receipt/A/partial-same-receipt",
+      "status": 1,
+      "sha": "3a67985b67ba9d011b59f46d665577cefa06dfc8b341fafd4e9f693e473170e5",
+      "input": "e5cf4957cad61eacbbd5f93869988f70c42c72156e1994b8c3c5c54e1cd1eb37",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "receipt reused",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            368
+          ],
+          [
+            "run_m14_g3.py",
+            "delivery",
+            116
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nt",
+      "group": "partial",
+      "fault": "wrong-ordinal",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nt-partial-wrong-ordinal/A/partial-wrong-ordinal",
+      "status": 1,
+      "sha": "f925991728d3ad584979e01654a3b2d2c9096571fcf42dea7f89e664ca4550b6",
+      "input": "e5cf4957cad61eacbbd5f93869988f70c42c72156e1994b8c3c5c54e1cd1eb37",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "receipt identity",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            368
+          ],
+          [
+            "run_m14_g3.py",
+            "delivery",
+            112
+          ],
+          [
+            "run_m14_g3.py",
+            "check_history",
+            68
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nt",
+      "group": "partial",
+      "fault": "http-only",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nt-partial-http-only/A/partial-http-only",
+      "status": 1,
+      "sha": "6f74cf885f8470193fa74bd53a569c1e350998e53f679f9800e7ea751f574101",
+      "input": "e5cf4957cad61eacbbd5f93869988f70c42c72156e1994b8c3c5c54e1cd1eb37",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "JSONDecodeError",
+        "reason": "",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            368
+          ],
+          [
+            "run_m14_g3.py",
+            "delivery",
+            103
+          ],
+          [
+            "run_m14_g3.py",
+            "response",
+            41
+          ],
+          [
+            "__init__.py",
+            "loads",
+            346
+          ],
+          [
+            "decoder.py",
+            "decode",
+            337
+          ],
+          [
+            "decoder.py",
+            "raw_decode",
+            355
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nt",
+      "group": "partial",
+      "fault": "business",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nt-partial-business/A/partial-business",
+      "status": 1,
+      "sha": "dc0938cd1ba383118c51b214b8d51c07922ebea137ba5ec5cdde2a3268e497f2",
+      "input": "e5cf4957cad61eacbbd5f93869988f70c42c72156e1994b8c3c5c54e1cd1eb37",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "metrics envelope",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            368
+          ],
+          [
+            "run_m14_g3.py",
+            "delivery",
+            103
+          ],
+          [
+            "run_m14_g3.py",
+            "response",
+            46
+          ],
+          [
+            "m14_g2_contract.py",
+            "envelope",
+            39
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nu",
+      "group": "partial",
+      "fault": "proto-count",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nu-partial-proto-count/A/partial-proto-count",
+      "status": 1,
+      "sha": "2f3a0ae6013349e083ee06270444cc16c2b8cae538ef3695abd3b5310f8562cf",
+      "input": "e5cf4957cad61eacbbd5f93869988f70c42c72156e1994b8c3c5c54e1cd1eb37",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "partial rejection count",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            368
+          ],
+          [
+            "run_m14_g3.py",
+            "delivery",
+            103
+          ],
+          [
+            "run_m14_g3.py",
+            "response",
+            56
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nu",
+      "group": "partial",
+      "fault": "stale",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nu-partial-stale/A/partial-stale",
+      "status": 1,
+      "sha": "4eaa37bd14888aaccad6969be3a2f65c8db01b5d9721e3909cf1531a9ff3b9c9",
+      "input": "e5cf4957cad61eacbbd5f93869988f70c42c72156e1994b8c3c5c54e1cd1eb37",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "authorized value REL-016",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            369
+          ],
+          [
+            "run_m14_g3.py",
+            "readback",
+            210
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nu",
+      "group": "partial",
+      "fault": "bad-fact",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nu-partial-bad-fact/A/partial-bad-fact",
+      "status": 1,
+      "sha": "447dbbe5a87edc1c1f3c9aa20c64dcce37e85b45556e77ce24fe76e7f1482fee",
+      "input": "e5cf4957cad61eacbbd5f93869988f70c42c72156e1994b8c3c5c54e1cd1eb37",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "legacy/fact delta",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            379
+          ],
+          [
+            "run_m14_g3.py",
+            "cold_check",
+            278
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nu",
+      "group": "partial",
+      "fault": "cold-key",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nu-partial-cold-key/A/partial-cold-key",
+      "status": 1,
+      "sha": "8de9de7cbb95c35f7882527be4065e4584e21acee3250f39c375334314cfda53",
+      "input": "e5cf4957cad61eacbbd5f93869988f70c42c72156e1994b8c3c5c54e1cd1eb37",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "ValueError",
+        "reason": "",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            379
+          ],
+          [
+            "run_m14_g3.py",
+            "cold_check",
+            294
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nu",
+      "group": "partial",
+      "fault": "legacy",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nu-partial-legacy/A/partial-legacy",
+      "status": 1,
+      "sha": "0897ff120e364f8b98450ae9a3faa40fca08c37cffc74ca37246fc369efc5028",
+      "input": "e5cf4957cad61eacbbd5f93869988f70c42c72156e1994b8c3c5c54e1cd1eb37",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "legacy/fact delta",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            379
+          ],
+          [
+            "run_m14_g3.py",
+            "cold_check",
+            278
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nu",
+      "group": "partial",
+      "fault": "role",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nu-partial-role/A/partial-role",
+      "status": 1,
+      "sha": "d5deef2ef50b99c15a39b75a33795745d085f6dcd9b6f0afbe78632e35663a04",
+      "input": "e5cf4957cad61eacbbd5f93869988f70c42c72156e1994b8c3c5c54e1cd1eb37",
+      "cleanup": [
+        {
+          "stage": "cold",
+          "type": "SourceMismatchError"
+        }
+      ],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "cleanup",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            378
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nu",
+      "group": "partial",
+      "fault": "exit",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nu-partial-exit/A/partial-exit",
+      "status": 1,
+      "sha": "dd96fbb78ef55070f4d32f5eafa377f7cfef49358eda8de820e50c56e0052dfc",
+      "input": "e5cf4957cad61eacbbd5f93869988f70c42c72156e1994b8c3c5c54e1cd1eb37",
+      "cleanup": [
+        {
+          "stage": "backend",
+          "type": "RuntimeError"
+        }
+      ],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "cleanup",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            378
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nu",
+      "group": "partial",
+      "fault": "startup",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nu-partial-startup/A/partial-startup",
+      "status": 1,
+      "sha": "09fa183d15ab5effba3c4bac320af1826b2ad5ab944dda50f17354eecf913255",
+      "input": "e5cf4957cad61eacbbd5f93869988f70c42c72156e1994b8c3c5c54e1cd1eb37",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "RuntimeError",
+        "reason": "",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            367
+          ],
+          [
+            "m14_g3_io.py",
+            "start",
+            66
+          ],
+          [
+            "run_m14_g2_006_and_clock.py",
+            "setup",
+            597
+          ],
+          [
+            "contextlib.py",
+            "__enter__",
+            137
+          ],
+          [
+            "test_m14_g3.py",
+            "backend",
+            64
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nu",
+      "group": "partial",
+      "fault": "port",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nu-partial-port/A/partial-port",
+      "status": 1,
+      "sha": "9b5f6a0b6a9c94835611bac11da3642bd08705c6f98957078b78b5d66f6d37c7",
+      "input": "e5cf4957cad61eacbbd5f93869988f70c42c72156e1994b8c3c5c54e1cd1eb37",
+      "cleanup": [
+        {
+          "stage": "open ports"
+        },
+        {
+          "stage": "unsafe database inventory"
+        }
+      ],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "cleanup",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            378
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nu",
+      "group": "partial",
+      "fault": "seal",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nu-partial-seal/A/partial-seal",
+      "status": 1,
+      "sha": "0066891a8ad748c41eb11dee55fb37d68d930660249814ede50b395ffdad166c",
+      "input": "e5cf4957cad61eacbbd5f93869988f70c42c72156e1994b8c3c5c54e1cd1eb37",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "seal gap",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            369
+          ],
+          [
+            "run_m14_g3.py",
+            "readback",
+            193
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nu",
+      "group": "partial",
+      "fault": "receipt-code",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nu-partial-receipt-code/A/partial-receipt-code",
+      "status": 1,
+      "sha": "6a037ad10a214df5605fc67a8aaa3bc347928ebedfc5e066795f8b3fc43ace58",
+      "input": "e5cf4957cad61eacbbd5f93869988f70c42c72156e1994b8c3c5c54e1cd1eb37",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "receipt envelope",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            368
+          ],
+          [
+            "run_m14_g3.py",
+            "delivery",
+            109
+          ],
+          [
+            "m14_g3_io.py",
+            "lookup",
+            109
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nu",
+      "group": "partial",
+      "fault": "wrong-digest",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nu-partial-wrong-digest/A/partial-wrong-digest",
+      "status": 1,
+      "sha": "411ff59d8233b359f76de97d2c941a0b668cd8a950a403a1e03c99bb4aebed1b",
+      "input": "e5cf4957cad61eacbbd5f93869988f70c42c72156e1994b8c3c5c54e1cd1eb37",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "receipt/fact digest",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            379
+          ],
+          [
+            "run_m14_g3.py",
+            "cold_check",
+            295
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nv",
+      "group": "paths",
+      "fault": "collector-gap",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nv-paths-collector-gap/A/paths-collector-gap",
+      "status": 1,
+      "sha": "8bc07d8ba9eb4a0d3bdbf64b98f54491abe94b466188f0f4cbc3b71d51dc6d44",
+      "input": "528344db0f652fda1c248cfe40c28458608bcfc0bef71fe849bfce61a0f90b92",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "TimeoutError",
+        "reason": "",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            368
+          ],
+          [
+            "run_m14_g3.py",
+            "delivery",
+            109
+          ],
+          [
+            "m14_g3_io.py",
+            "lookup",
+            113
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nv",
+      "group": "paths",
+      "fault": "rule-leak",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nv-paths-rule-leak/A/paths-rule-leak",
+      "status": 1,
+      "sha": "7aedb1db48bbd1e8af2264e376f2c71ce3dd14cb617ffe7dc40751a63b28507a",
+      "input": "528344db0f652fda1c248cfe40c28458608bcfc0bef71fe849bfce61a0f90b92",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "unexplained committed points",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            369
+          ],
+          [
+            "run_m14_g3.py",
+            "readback",
+            236
+          ],
+          [
+            "run_m14_g3.py",
+            "check_trend",
+            257
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nv",
+      "group": "app",
+      "fault": "wrong-conflict",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nv-app-wrong-conflict/A/app-wrong-conflict",
+      "status": 1,
+      "sha": "23780b6d9d7eef460febd874260ac951c59e15af8cfa227e4d7b4d0a9aa782a3",
+      "input": "7e92bfaa6e56ee693c89dd3f775fb66e8704f48be7588cecb2287db85c1400bc",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "receipt outcome app-conflict",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            368
+          ],
+          [
+            "run_m14_g3.py",
+            "delivery",
+            112
+          ],
+          [
+            "run_m14_g3.py",
+            "check_history",
+            71
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nv",
+      "group": "integer",
+      "fault": "lost-zero",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nv-integer-lost-zero/A/integer-lost-zero",
+      "status": 1,
+      "sha": "c9c4f4597d7132e98652cfd0b1ac2930bcd14772209d4bbc06a43a2eb64d8de1",
+      "input": "d702757c6002f42709c821a8552cad0fce88adc077af5b4345e3c04d67faa262",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "authorized value RUN-011",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            369
+          ],
+          [
+            "run_m14_g3.py",
+            "readback",
+            210
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nv",
+      "group": "buckets",
+      "fault": "lost-refusal",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nv-buckets-lost-refusal/A/buckets-lost-refusal",
+      "status": 1,
+      "sha": "978557d0c8c248fd8ac1d552bacf5a0e5e9b65a680c01707d3b7432b14ca87c6",
+      "input": "e9b305dc60560578c0eb5c47a43917fea87293bec6116f11f93f117bb814f7ae",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "rejection ledger",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            379
+          ],
+          [
+            "run_m14_g3.py",
+            "cold_check",
+            287
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nv",
+      "group": "buckets",
+      "fault": "wrong-sum",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nv-buckets-wrong-sum/A/buckets-wrong-sum",
+      "status": 1,
+      "sha": "00d537535b7341144efb8564eade70a0b1d32a150f2c7d1c72c52e23fd2298ee",
+      "input": "e9b305dc60560578c0eb5c47a43917fea87293bec6116f11f93f117bb814f7ae",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "SQL operands",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            369
+          ],
+          [
+            "run_m14_g3.py",
+            "readback",
+            231
+          ],
+          [
+            "run_m14_g3.py",
+            "sql_points",
+            178
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nv",
+      "group": "duration",
+      "fault": "heartbeat",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nv-duration-heartbeat/A/duration-heartbeat",
+      "status": 1,
+      "sha": "eeefab823eea5ec5f1672ba4051fbd907c0540f5f20d464f756d36ff9878ec2a",
+      "input": "a25fc2d05893297ede5d9e4be7af87e2bac048f6e5b30260d05b7ca790c67225",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "normalized timer",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            379
+          ],
+          [
+            "run_m14_g3.py",
+            "cold_check",
+            304
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nv",
+      "group": "duration",
+      "fault": "exclusive",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nv-duration-exclusive/A/duration-exclusive",
+      "status": 1,
+      "sha": "bb6920a2bf8ffe0acd0ed70625765345b49933efdf176291d64cda68bc3a706b",
+      "input": "a25fc2d05893297ede5d9e4be7af87e2bac048f6e5b30260d05b7ca790c67225",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "normalized timer",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            379
+          ],
+          [
+            "run_m14_g3.py",
+            "cold_check",
+            304
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nv",
+      "group": "cumulative",
+      "fault": "gap-spread",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nv-cumulative-gap-spread/A/cumulative-gap-spread",
+      "status": 1,
+      "sha": "43e92c6e2451ea1ee5c915bd59af34d5646472d9330eb55a7b9aeb7c8c46ec82",
+      "input": "49f284df3e8805e52f954963dd6a485230997a563196cb12033ab8b4e0369736",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "recovery increment",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            369
+          ],
+          [
+            "run_m14_g3.py",
+            "readback",
+            236
+          ],
+          [
+            "run_m14_g3.py",
+            "check_trend",
+            254
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nv",
+      "group": "cumulative",
+      "fault": "lost-decrease",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nv-cumulative-lost-decrease/A/cumulative-lost-decrease",
+      "status": 1,
+      "sha": "82466547de9f26f9b7fbf99442f8522299e7490699408841ad4f21f2aef6d7dd",
+      "input": "49f284df3e8805e52f954963dd6a485230997a563196cb12033ab8b4e0369736",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "rejection ledger",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            379
+          ],
+          [
+            "run_m14_g3.py",
+            "cold_check",
+            287
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nv",
+      "group": "cumulative",
+      "fault": "invent-first",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nv-cumulative-invent-first/A/cumulative-invent-first",
+      "status": 1,
+      "sha": "52cfd1116bd648919126df946f395e85480a87ce66b8c3847bef46e3ac4ba09a",
+      "input": "49f284df3e8805e52f954963dd6a485230997a563196cb12033ab8b4e0369736",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "SQL population",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            369
+          ],
+          [
+            "run_m14_g3.py",
+            "readback",
+            220
+          ],
+          [
+            "run_m14_g3.py",
+            "sql_points",
+            170
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nv",
+      "group": "sampling",
+      "fault": "wrong-parent",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nv-sampling-wrong-parent/A/sampling-wrong-parent",
+      "status": 1,
+      "sha": "630d9dbc3864f6f4a782a5a32635c3636cb1ad7e6b16fd0c2f87d933bcf43458",
+      "input": "0b0c3bae3dfb0a0ea14551a5fd7d7b3eb36c7cc253df380a7cd41016aa8b0c53",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "trace or parent mismatch",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            379
+          ],
+          [
+            "run_m14_g3.py",
+            "cold_check",
+            290
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nv",
+      "group": "sampling",
+      "fault": "unauthorized",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nv-sampling-unauthorized/A/sampling-unauthorized",
+      "status": 1,
+      "sha": "5a31af71fe61335907dadbbee3695ef582b7e84d1755f5e9654f0c3415cb596f",
+      "input": "0b0c3bae3dfb0a0ea14551a5fd7d7b3eb36c7cc253df380a7cd41016aa8b0c53",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "strict auth rejection",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            368
+          ],
+          [
+            "run_m14_g3.py",
+            "delivery",
+            103
+          ],
+          [
+            "run_m14_g3.py",
+            "response",
+            38
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    },
+    {
+      "tag": "nv",
+      "group": "sampling",
+      "fault": "bogus-replay",
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31-a6nv-sampling-bogus-replay/A/sampling-bogus-replay",
+      "status": 1,
+      "sha": "7dfdc78012c31523e7c893411725e39f8d1c0eac2efacc14b5e1131b1682f105",
+      "input": "0b0c3bae3dfb0a0ea14551a5fd7d7b3eb36c7cc253df380a7cd41016aa8b0c53",
+      "cleanup": [],
+      "first": "direct",
+      "observation": null,
+      "failure": {
+        "kind": "SourceMismatchError",
+        "reason": "receipt outcome admit-000",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            368
+          ],
+          [
+            "run_m14_g3.py",
+            "delivery",
+            112
+          ],
+          [
+            "run_m14_g3.py",
+            "check_history",
+            71
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      }
+    }
+  ],
+  "scripts": {
+    "m14_g3_inputs.py": "2ec46449aaa6ed6dac1553cccbe770e843f07d22b70a53a4fa981f518bd01b7d",
+    "m14_g3_io.py": "b9bafcc8b2b1f4e8471b4a315dbc3922c26d36fe729245140999629dc22d83c4",
+    "m13_runtime.py": "655929ade31868e6596ef59a8afae57e1b559e9efd372e0a45cceb26a9f4eb80",
+    "m13_checkers.py": "9d24a795a5bd29afe783d94f71de2cf7967711f25088ca1eb70592a479808ded",
+    "m14_g2_delta.py": "683904918cce2b87e391bc0f3798b54985ae6e6d7004d7db4d6f4c2878bb22b0",
+    "m14_g2_contract.py": "2a95bee74bc780e16aebf186948e764b0fb32c1bba7bd48b906dc884278fa4c9",
+    "run_m13_b2_online.py": "9c17a2033a7303678df4f1adcd9ee4ec92b7a9727e323bc3e01f64456eb4e76b",
+    "vectors.py": "e5bde0284e95dd2e0b30c95350f81873ce9a092063f8b3cf8fbcb004d9a656fe",
+    "sampling_vectors.py": "2f3a5fd447b824d268c481ffb814a0b5c2266c8bc453c9d57061e1d3880307fe",
+    "m14_g1_groups.py": "6e677c677962cbb9036e950a6879258603fa7cf57d8d54b27ed58227321467db",
+    "m14_g1_cache.py": "c193b766e37eb7a8b1ed56075149ae23b459e8c370d67ac107be093cd31397e5",
+    "run_m14_g1_fixed_pages.py": "c96db72fbfc3924a58aade1bd4d4f5fbcb465d59891dd3c798d0086ebcd2b6a9",
+    "run_m14_g2_006_and_clock.py": "cc9df903559d4d39e2d19be474dfb91becca64577687a49dcb811a5149316e41",
+    "run_m14_g3.py": "a79fe14f146b15b8de892dac64e1fb6c7fe1c73c5e7663fc4610af7172d52889",
+    "G3Read.java": "9b9ac440b3c950b40b6ccf3054d9c9841b98f39db9b42b4b6877849c70efd01e",
+    "G3Wire.java": "fb85e0bf8b55dcad99c0aa9896c3a52a394cd48d406150e39c78dba1c8d205d5",
+    "response_boundaries.py": "92ffaf4e97ad9faea1f9db2231cc6cb0563824c0d6d8327c84216edeac3ab201"
+  },
+  "test": "cc746b9489650952b83edd6245ddf99d35fb74dda7a38ca2fa399f0eb32b9f97",
+  "freeze": "42740c5f981c4b16d791d2cfd9a01063634b6757f9f2226c1acefa8da7876978",
+  "sourceRefs": [
+    {
+      "path": "D:/GitHub/ai-observability/test/fixed_batch/vectors.py",
+      "sha256": "e5bde0284e95dd2e0b30c95350f81873ce9a092063f8b3cf8fbcb004d9a656fe"
+    },
+    {
+      "path": "D:/GitHub/ai-observability/test/fixed_batch/sampling_vectors.py",
+      "sha256": "2f3a5fd447b824d268c481ffb814a0b5c2266c8bc453c9d57061e1d3880307fe"
+    },
+    {
+      "path": "D:/m14obs/m14-r2a-20261224/runs/g3-admission-2/g3_summary.json",
+      "sha256": "f2e209f12a85a5b9b3cc14f52bbe13e92e0d6c44be3260ae4e84661a788b8f0e"
+    },
+    {
+      "path": "D:/m14obs/m14-r2a-20261224/runs/g3-admission-2/g3-live.log",
+      "sha256": "83dd9187ce93ff06f68240c7da02d4b39b5f371dc6c0b82b6ecd4496707495c0"
+    },
+    {
+      "path": "D:/m14obs/m14-r2a-20261224/runs/g4-tx-recovery/response_boundaries.json",
+      "sha256": "a02b936bd52943b8bdad77968623a6746e576bd70a47e02d0ebb7024a1542622"
+    },
+    {
+      "path": "D:/m11obs/dual.py",
+      "sha256": "0ca555bbff04b76218759a3a21612009d34fcd6e42e6299b4a254e175faec929"
+    },
+    {
+      "path": "D:/m11obs/neg.out",
+      "sha256": "3b600edc3388f543ded93f8099bb20c97401a716955a4e7b6ab5eb6347ae2c21"
+    },
+    {
+      "path": "D:/m14obs/m14-r3-02-20261224-161224-7e14d9/D/D-input-index.json",
+      "sha256": "a3b2d9c7347a7cf9cdac605ffe84b2090969b97f43dc2737590c50a3a7565689"
+    },
+    {
+      "path": "D:/m14obs/m14-r3-02-20261224-161224-7e14d9/D/D-source-ledger.json",
+      "sha256": "775703a2ccc712fe2c6e9dd06afb9f1a37dbc4851bf2ebe50c8af9c8b02d3b57"
+    }
+  ],
+  "offlineOnly": true,
+  "firstFailure": {
+    "p1": "offline clock double missing time()",
+    "n1": "port isolation correctly prevented unsafe DB open, test expected revoke"
+  },
+  "retest": "v0→v1 p2/n1 →v2 p3/n2 → final p4/co/dp/cp and nt/nu/nv. Attempts retained.",
+  "inputs": "a6<tag>/<group>-<fault>.registration.json + .result.json; runs[].path/{book.json,batch.wire,batch.witness.json,g3_summary.json,g3.exit}",
+  "fields": "book.batches[].{points,mapping,encoding,route,repeat,wireSha}; g3_summary.{runtime.profile,roles,delivery,queries,trend,cold,closed,revoked,cleanupErrors}",
+  "review": "PENDING_04_REVIEW",
+  "counts": {
+    "PASS": 22,
+    "BLOCKED": 27,
+    "FAIL": 0,
+    "WAITING_SOURCE": 1
+  },
+  "formalDelta": 0,
+  "matrix": [
+    {
+      "id": "PLT-TC-001",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "PASS",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS"
+    },
+    {
+      "id": "PLT-TC-002",
+      "package": "EXEMPT",
+      "group": "P",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS"
+    },
+    {
+      "id": "PLT-TC-003",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "ag11": {
+        "owner": "05",
+        "group": "bank",
+        "locator": "bank.A.grid,rawTimes,factContributions",
+        "offline": "A 16 键与原始时间配对。15:05 热 9810.186933333334、冷 10060，r2 重放窗右端 16:05。",
+        "unlock": "同一 UTC 窗趋势启用及隔离，正式 10060、4、2515 不漂移。",
+        "inputs": [
+          "bank.json"
+        ],
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "reuse": "ag11",
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "run": "bankAb",
+        "expected": "原 A 5+5+6 点，开启、隔离趋势不漂移。",
+        "actual": "热估 9810.186933333334。六项前后一致，8777+1283=10060，4，2515，分钟等待。",
+        "locator": "trend.reads, responses[0:4], paired, isolation, isolated/g1.dom.json, input.conversion",
+        "reuse": "bank.json A, prom-snapshot[1:3]",
+        "firstDifference": "pre-registration uppercase root refused",
+        "approvedScope": "PASS",
+        "advice": "REVIEW",
+        "remaining": "04 独立复核限定范围",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-004",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "ag11": {
+        "owner": "05",
+        "group": "bank",
+        "locator": "bank.B.grid,rawTimes,factContributions",
+        "offline": "B 15 键原始点均归 15:05。热 11579.3079、冷 9947。15:10 热 10338.5386 缺同网格冷点。",
+        "unlock": "补独立第二格冷依据及双格同窗差集，正式 9947、4、2486.75。",
+        "inputs": [
+          "bank.json"
+        ],
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "reuse": "ag11",
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "run": "bankBa",
+        "expected": "原 B 6+6+3 点，两热格不相加，末格排除。",
+        "actual": "首热 11579.3079，冷 8990+957=9947，4，2486.75。次热 10338.5386，无冷点。末窗等待，跨窗 PARTIAL。",
+        "locator": "responses[0:3], paired, input.grid, input.snapshot014, input.conversion",
+        "reuse": "bank.json B, hot/cold-query, 同场基准对照 L70",
+        "firstDifference": null,
+        "approvedScope": "PASS",
+        "advice": "REVIEW",
+        "remaining": "04 独立复核限定范围",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-005",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "ag11": {
+        "owner": "05",
+        "group": "cache+formula",
+        "locator": "datasets,java.json.targets",
+        "offline": "47 键已锁。两个冻结 Java 对象命中，Python 键相符。复用改单键隐藏、恢复及等待。",
+        "unlock": "实测两 SET 与四 GET 逐字节相同，正式 20/2050。另核显式零、空集、缺量、仅趋势零。",
+        "inputs": [
+          "cache.json",
+          "formula.json"
+        ],
+        "advice": "REQUEST_CACHE_AND_FORMULA_ONLY",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "owner": "05",
+        "runs": [
+          "cachea",
+          "formulaa",
+          "formulab"
+        ],
+        "expect": "同权同窗 Redis 777/0 原字节不变，正式 20、2050。确证零与无点、缺量、外部等待、仅趋势零须区分。",
+        "actual": "双写四读、两项及六项与双页刷新一致；47 键。确证 0/0 且受理 1，空窗 NO_DATA，缺方向 WAITING_SOURCE。旧等待、错键和恢复复用。",
+        "advice": "BLOCKED",
+        "remaining": "trend.json 所查零有真零依据。缺同窗仅趋势零且不得标精确的对照，未启趋势。",
+        "keys": [
+          "c-tc005",
+          "b3-verified-zero",
+          "b3-empty-window",
+          "b3-input-only"
+        ],
+        "locator": "recheck-v2.json.summary[sk], g1_summary.json.responses[index], g1.dom.json.results[key], cold.facts",
+        "firstDifference": "formulaa empty-window and left-only 4 panel timeouts. Same locked input in formulab.",
+        "approvedScope": "PASS",
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "run": "trenda",
+        "expected": "同域同窗 RUN-011 只有趋势零，无正式零证。",
+        "actual": "20 个正计数持平，两次 increase=0，正式冷账 0 行，六项 NO_DATA，双页无数值面板。",
+        "locator": "trend.reads[0:2], responses[0], cold.facts, DOM statusText*",
+        "reuse": "24 §1 显零、缺源、外部等待及双键",
+        "firstDifference": null,
+        "approvedScope": "PASS",
+        "advice": "REVIEW",
+        "remaining": "04 独立复核限定范围",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-006",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "evidence22": "p006a first2+zero; p006b offset0/7/14; Review14 §2",
+      "scope22": "M1 fixed batch",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS"
+    },
+    {
+      "id": "PLT-TC-007",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "PASS",
+      "ag11": {
+        "owner": "05",
+        "group": "df",
+        "locator": "historicalFacts,expectedChain",
+        "offline": "33→49 历史键，16 调用方向吻合，标题 8 对新增。",
+        "unlock": "同批真实逐键确认、主答 3846→全量 9493，逆序同键重放两次净增 0。",
+        "inputs": [
+          "df.json"
+        ],
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "reuse": "ag11",
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "locator": "report §18.3",
+        "remaining": "真实调用到请求见证、双向更正与撤量边界待 04 裁定，mixed 分群",
+        "formalDelta": 0
+      },
+      "bg13": {
+        "owner": "05",
+        "runs": [
+          "chaina"
+        ],
+        "expected": "3846→9493，受理 8。标题 16 方向乱序重放两次净增零。",
+        "actual": "16 调用分别据 L11–18，两版 30→46。双向更正替换旧贡献，32 DUPLICATE、同向新增冲突及同键异文隔离。",
+        "advice": "REVIEW",
+        "remaining": "仅请求级投影，不代表原生 16 调用独立入账。",
+        "locator": "input.{calls,main,second,first,update}, g1_summary.{audit.delta,versions,cold}, <label>/g1.dom.json",
+        "firstDifference": null,
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-008",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "ag11": {
+        "owner": "05",
+        "group": "df",
+        "locator": "mixed,combinedMean,expectedChain",
+        "offline": "两窗 8 和 6，mixed 为 5 成 1 败。无同群六轮独立证零。",
+        "unlock": "同群受理和 13 成 1 败、排除未受理、撤回一条失效。证零前不得除 14。",
+        "inputs": [
+          "df.json"
+        ],
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "reuse": "ag11",
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "locator": "report §18.3",
+        "remaining": "真实调用到请求见证、双向更正与撤量边界待 04 裁定，mixed 分群",
+        "formalDelta": 0
+      },
+      "bg13": {
+        "owner": "05",
+        "runs": [
+          "chaina",
+          "cohorta"
+        ],
+        "expected": "8+6，13 成 1 败，未受理排除。仅同群证零 9493/14。撤一回执失效。",
+        "actual": "历史受理计数合14，合窗四项等待。合成同群缺向等待，补齐后分母14。两次未受理测试点均拒绝。",
+        "advice": "BLOCKED",
+        "remaining": "未见同链撤销入口。缺向→补齐不能替代完整→撤销。需明确受支持的撤销合同及回执。",
+        "locator": "input.{calls,main,second,first,update}, g1_summary.{audit.delta,versions,cold}, <label>/g1.dom.json",
+        "firstDifference": null,
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-009",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "ag11": {
+        "owner": "05",
+        "group": "formula",
+        "locator": "datasets[b3-weighted,b3-weighted-reverse,b3-empty-window,b3-input-only]",
+        "offline": "两种插入顺序的分桶、全窗及分子分母，缺输出与空窗已接入。",
+        "unlock": "正式逐桶 10、30，全窗 100/4=25。空分母无点，缺输出 014 和 024 不完整。",
+        "inputs": [
+          "formula.json"
+        ],
+        "advice": "REQUEST_FORMULA_ONLY",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "owner": "05",
+        "runs": [
+          "formulaa",
+          "formulab"
+        ],
+        "expect": "两桶 10、30，合窗 100/4=25；空分母无点，缺输出时 014、024 不完整。",
+        "actual": "两种相反插入顺序实测分桶及合计均吻合。API 均按时间返回，另以原始点逆序离线复算 25。空集、缺方向与双页刷新通过。",
+        "advice": "REVIEW",
+        "remaining": "请 04 复核返回顺序口径。未重排真实网络响应。",
+        "keys": [
+          "b3-weighted",
+          "b3-weighted-reverse",
+          "b3-empty-window",
+          "b3-input-only"
+        ],
+        "locator": "recheck-v2.json.summary[sk], g1_summary.json.responses[index], g1.dom.json.results[key], cold.facts",
+        "firstDifference": "formulaa empty-window and left-only 4 panel timeouts. Same locked input in formulab.",
+        "approvedScope": "PASS",
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "run": "weighteda",
+        "expected": "原桶逆序仍 100/4，已受理且有效分母为零不报均值。",
+        "actual": "逐份接收 90/3、10/1，双页刷新 25。另有受理 1 有效 0，024 无点无摘要。",
+        "locator": "input.replay, DOM network*.delivered, responses[0], input.datasets[0].manifest.coverage",
+        "reuse": "formulab 正序与缺输出",
+        "firstDifference": null,
+        "approvedScope": "PASS",
+        "advice": "REVIEW",
+        "remaining": "04 独立复核限定范围",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-010",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "ag11": {
+        "owner": "05",
+        "group": "formula",
+        "locator": "datasets[b3-left-bound,b3-left-only,b3-5m-only]",
+        "offline": "真实插入路径含左界 120、两序列同分钟 2+4、末分钟 3。",
+        "unlock": "闭分钟 0/6/0/0/3，峰 0.1。左界独点 NO_DATA，仅 5m 无峰。",
+        "inputs": [
+          "formula.json"
+        ],
+        "advice": "REQUEST_FORMULA_ONLY",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "owner": "05",
+        "runs": [
+          "formulaa",
+          "formulab"
+        ],
+        "expect": "左界排除，分钟 0、6、0、0、3。两序列 2+4，峰 6/60。仅左界不造点，5m 无峰。",
+        "actual": "按独立成员、完整水位与逐键冷读复核 9 人次，API/DOM 0.1。仅左界 NO_DATA，仅 5m WAITING_SOURCE。",
+        "advice": "REVIEW",
+        "remaining": "提交 04 独立复算，未声明瞬时峰。",
+        "keys": [
+          "b3-left-bound",
+          "b3-left-only",
+          "b3-5m-only"
+        ],
+        "locator": "recheck-v2.json.summary[sk], g1_summary.json.responses[index], g1.dom.json.results[key], cold.facts",
+        "firstDifference": "formulaa empty-window and left-only 4 panel timeouts. Same locked input in formulab.",
+        "approvedScope": "PASS",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-011",
+      "package": "EXEMPT",
+      "group": "G2",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS"
+    },
+    {
+      "id": "PLT-TC-012",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "evidence22": "p012a",
+      "scope22": "M1 fixed batch",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS"
+    },
+    {
+      "id": "PLT-TC-016",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "ag31": {
+        "owner": "05",
+        "groups": [
+          "four",
+          "paths"
+        ],
+        "expected": "先 1/4 后 4/4，18 逻辑点和 36 路径。历史 4×(3+2) 分列。",
+        "offlineObserved": "两种首路独库，按两批、两编码回查 10 提交/10 重复/12 拒绝，另 18 提交/18 重复。",
+        "remaining": "四路各 3+2 和原 12 合法只复用。新鲜库对照及同键双投待实取。",
+        "advice": "REQUEST_04_REVIEW",
+        "live": "NOT_RUN",
+        "firstDifference": "see runs[].failure and firstFailure",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-017",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "ag31": {
+        "owner": "05",
+        "groups": [
+          "buckets"
+        ],
+        "expected": "桶和、负桶、少桶、重复界、非有限各混一正再新键修正。",
+        "offlineObserved": "20 提交，逐点及拒绝账、旧投影、SQL 与规则输入检查。",
+        "remaining": "部分就绪。Proto uint64 上溢与有符号负桶分列。负桶 JSON、非有限不以双路齐全计，待解码级证据。",
+        "advice": "PARTIAL",
+        "live": "NOT_RUN",
+        "firstDifference": "see runs[].failure and firstFailure",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-018",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "ag31": {
+        "owner": "05",
+        "groups": [
+          "duration",
+          "paths"
+        ],
+        "expected": "两制 2500ms/3，1000 含上界，心跳不增、空分布不出时延。",
+        "offlineObserved": "13 界 14 桶，三个 SQL 截面、7 事实、两份 2500/3，历史合法及空样本引用。",
+        "remaining": "原生累计无在线逐事件收据，须按系列、起止时间核全量桶。",
+        "advice": "REQUEST_04_REVIEW",
+        "live": "NOT_RUN",
+        "firstDifference": "see runs[].failure and firstFailure",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-019",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "ag31": {
+        "owner": "05",
+        "groups": [
+          "cumulative"
+        ],
+        "expected": "已证两代 8+4 作同链对照，未知首 5 不推，下降隔离，重排与跨窗恢复。",
+        "offlineObserved": "6 个 SQL 截面，未知后差 3、重排净 10、缺采和新基线空、恢复差 3，12 事实。",
+        "remaining": "原生累计按来源序列与时间定位，拒绝按单点应答和拒绝账核，需实库。",
+        "advice": "REQUEST_04_REVIEW",
+        "live": "NOT_RUN",
+        "firstDifference": "see runs[].failure and firstFailure",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-020",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "ag31": {
+        "owner": "05",
+        "groups": [
+          "integer"
+        ],
+        "expected": "负 1、1.5、超精度、缺方向分因，显零有事实与实际点。",
+        "offlineObserved": "双编码 2 个零提交，2 重复，16 拒绝，缺零则失败。",
+        "remaining": "只测有单位和方向的 Token 零，不能用请求量零替代。",
+        "advice": "REQUEST_04_REVIEW",
+        "live": "NOT_RUN",
+        "firstDifference": "see runs[].failure and firstFailure",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-021",
+      "package": "C",
+      "group": "G4",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-022",
+      "package": "C",
+      "group": "G4",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-023",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "ag31": {
+        "owner": "05",
+        "groups": [
+          "partial",
+          "paths"
+        ],
+        "expected": "JSON/Proto 独立 2+1，警告和部分成功不重试，无键不推进。",
+        "offlineObserved": "4 提交、2 拒绝，缺业务码、漏键及错误拒绝数均拒绝。旧 G4 三例只读引用。",
+        "remaining": "优先单组 partial。需新 JSON 包络及逐键实证。",
+        "advice": "REQUEST_04_REVIEW",
+        "live": "NOT_RUN",
+        "firstDifference": "see runs[].failure and firstFailure",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-024",
+      "package": "EXEMPT",
+      "group": "G4",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS"
+    },
+    {
+      "id": "PLT-TC-025",
+      "package": "EXEMPT",
+      "group": "G4",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS"
+    },
+    {
+      "id": "PLT-TC-026",
+      "package": "C",
+      "group": "G5",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-027",
+      "package": "C",
+      "group": "G5",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-028",
+      "package": "C",
+      "group": "G5",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-031",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-032",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-033",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-034",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED"
+    },
+    {
+      "id": "APP-TC-001",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "ag31": {
+        "owner": "05",
+        "groups": [
+          "sampling"
+        ],
+        "expected": "同一 200 键三档、双节点、两次拒绝、重放净增 0。",
+        "offlineObserved": "600 提交和 600 重复，模拟 401 两次，220 条 Trace、440 个 Span，逐父键核对。",
+        "remaining": "仅测试输入。无应用原生发端签名，不能代 02。",
+        "advice": "REQUEST_04_REVIEW",
+        "live": "NOT_RUN",
+        "firstDifference": "see runs[].failure and firstFailure",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "APP-TC-002",
+      "package": "D",
+      "group": "S",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED"
+    },
+    {
+      "id": "APP-TC-003",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "ag31": {
+        "owner": "05",
+        "groups": [
+          "app"
+        ],
+        "expected": "原两批 2 正，再 1 正、负耗时、同键冲突各 1；四路同键。",
+        "offlineObserved": "四种首投独库，逐库 3 提交、9 重复、4 冲突、4 拒绝。",
+        "remaining": "对照独立数据库，非跨租户授权实证。原生发端需 02。",
+        "advice": "REQUEST_04_REVIEW",
+        "live": "NOT_RUN",
+        "firstDifference": "see runs[].failure and firstFailure",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "APP-TC-004",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "evidence22": "a004a",
+      "scope22": "platform fixed batch only",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS"
+    },
+    {
+      "id": "APP-TC-005",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "ag11": {
+        "owner": "05",
+        "group": "formula",
+        "locator": "datasets[b3-nine,b3-nine-withdrawn,b3-verified-zero,b3-empty-window]",
+        "offline": "原逐轮账 3+6，t8 失败实际 8+2，t9 无模型双向证零。",
+        "unlock": "同批 90/9=10、峰 0.1，撤量不完整，空窗无均值。",
+        "inputs": [
+          "formula.json"
+        ],
+        "advice": "REQUEST_FORMULA_ONLY",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "owner": "05",
+        "runs": [
+          "formulaa",
+          "formulab"
+        ],
+        "expect": "3+6 含失败 1、确证无模型 1，90/9=10，峰 0.1，撤量失效、空窗无均值。",
+        "actual": "同群 t1–t9，t8 有调用失败 8+2，t9 无模型双向零。六项 72/18/90/10/9/0.1。撤量后四项等待，空窗无值。",
+        "advice": "REVIEW",
+        "remaining": "按批准版本复用原逐轮账和分钟汇总，未逐秒打散真实应用投递。请 04 区分平台公式与应用原案。",
+        "keys": [
+          "b3-nine",
+          "b3-nine-withdrawn",
+          "b3-empty-window"
+        ],
+        "locator": "recheck-v2.json.summary[sk], g1_summary.json.responses[index], g1.dom.json.results[key], cold.facts",
+        "firstDifference": "formulaa empty-window and left-only 4 panel timeouts. Same locked input in formulab.",
+        "approvedScope": "PASS",
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "run": "secondsa",
+        "expected": "九键逐秒打散，3+6，含失败及已证无模型。",
+        "actual": "27 次逐点 COMMITTED，冷账九键 72+18，均值 10，峰 0.1。仅平台入口，终态取原账。",
+        "locator": "audit.delta.writes, cold.effectiveFacts, responses[0].results, input.turns",
+        "reuse": "formulab 撤量、空窗与原九键",
+        "firstDifference": null,
+        "approvedScope": "PASS",
+        "advice": "REVIEW",
+        "remaining": "04 独立复核限定范围",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "APP-TC-019",
+      "package": "EXEMPT",
+      "group": "G1",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS"
+    },
+    {
+      "id": "APP-TC-040",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "PASS",
+      "ag11": {
+        "owner": "05",
+        "group": "df",
+        "locator": "calls,expectedTransitions",
+        "offline": "逐轮 1292/975/1315/1216/1164/1284/1049/1198，拒绝错向等合计。",
+        "unlock": "引用 P007 同批标题逆序双重放与方向对账。",
+        "inputs": [
+          "df.json"
+        ],
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "reuse": "ag11",
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "locator": "report §18.3",
+        "remaining": "真实调用到请求见证、双向更正与撤量边界待 04 裁定，mixed 分群",
+        "formalDelta": 0
+      },
+      "bg13": {
+        "owner": "05",
+        "runs": [
+          "chaina"
+        ],
+        "expected": "逐轮 1292/975/1315/1216/1164/1284/1049/1198。",
+        "actual": "冷读按请求两方向相加与八行逐一相符。补后 5860+3633=9493、均值 1186.625。",
+        "advice": "REVIEW",
+        "remaining": "平台固定数据。独立调用取历史源，复用 P007。",
+        "locator": "input.{calls,main,second,first,update}, g1_summary.{audit.delta,versions,cold}, <label>/g1.dom.json",
+        "firstDifference": null,
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "APP-TC-045",
+      "package": "EXEMPT",
+      "group": "P",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS"
+    },
+    {
+      "id": "APP-TC-047",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "PASS",
+      "ag11": {
+        "owner": "05",
+        "group": "df",
+        "locator": "historicalFacts.requests,expectedChain",
+        "offline": "主窗与另窗分开，旧缓存失效尚无实测。",
+        "unlock": "同源逐版冷热值、旧缓存命中 0，主窗 9493 与另窗 6 不合除。",
+        "inputs": [
+          "df.json"
+        ],
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "reuse": "ag11",
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "locator": "report §18.3",
+        "remaining": "真实调用到请求见证、双向更正与撤量边界待 04 裁定，mixed 分群",
+        "formalDelta": 0
+      },
+      "bg13": {
+        "owner": "05",
+        "runs": [
+          "chaina",
+          "cohorta"
+        ],
+        "expected": "主窗 9493、另窗 6，跨版热冷和页面不漂移，旧缓存命中 0。",
+        "actual": "三窗四版热读和恢复相同，未取旧版，历史不跨群合除。Redis 无读取，固定批提前分流。",
+        "advice": "BLOCKED",
+        "remaining": "只证绕过与无陈旧结果。实际旧缓存命中后失效缺可达路径，待04裁定适用性。",
+        "locator": "input.{calls,main,second,first,update}, g1_summary.{audit.delta,versions,cold}, <label>/g1.dom.json",
+        "firstDifference": null,
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "APP-TC-049",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED"
+    },
+    {
+      "id": "APP-TC-050",
+      "package": "D",
+      "group": "S",
+      "joint": [],
+      "review14": "WAITING_SOURCE",
+      "review20": "WAITING_SOURCE",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "WAITING_SOURCE",
+      "review23": "WAITING_SOURCE",
+      "review24": "WAITING_SOURCE",
+      "review25": "WAITING_SOURCE",
+      "review26": "WAITING_SOURCE"
+    },
+    {
+      "id": "INT-TC-001",
+      "package": "B",
+      "group": "G2",
+      "joint": [
+        "PLT-TC-001",
+        "PLT-TC-005",
+        "PLT-TC-006",
+        "APP-TC-004"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "ag11": {
+        "owner": "05",
+        "group": "ref",
+        "locator": "joint",
+        "offline": "P001、P006、A004 平台已收。",
+        "unlock": "仅引用 P005 补齐后的裁定。",
+        "inputs": [],
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "owner": "05",
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "depends": [
+          "PLT-TC-001",
+          "PLT-TC-005",
+          "PLT-TC-006",
+          "APP-TC-004"
+        ],
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "depends": [
+          "PLT-TC-001",
+          "PLT-TC-005",
+          "PLT-TC-006",
+          "APP-TC-004"
+        ],
+        "formalDelta": 0
+      },
+      "ag31": {
+        "owner": "05",
+        "advice": "REFERENCE_ONLY",
+        "depends": [
+          "PLT-TC-001",
+          "PLT-TC-005",
+          "PLT-TC-006",
+          "APP-TC-004"
+        ],
+        "live": "NOT_RUN",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "INT-TC-002",
+      "package": "B",
+      "group": "G1",
+      "joint": [
+        "PLT-TC-003",
+        "PLT-TC-004"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "ag11": {
+        "owner": "05",
+        "group": "ref",
+        "locator": "joint",
+        "offline": "两银行历史原件已核，第二格缺冷点。",
+        "unlock": "仅引用 P003/P004，两格与开关均齐。",
+        "inputs": [],
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "owner": "05",
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "depends": [
+          "PLT-TC-003",
+          "PLT-TC-004"
+        ],
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "depends": [
+          "PLT-TC-003",
+          "PLT-TC-004"
+        ],
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "INT-TC-003",
+      "package": "EXEMPT",
+      "group": "G1",
+      "joint": [
+        "PLT-TC-002",
+        "APP-TC-019"
+      ],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS"
+    },
+    {
+      "id": "INT-TC-004",
+      "package": "D",
+      "group": "S",
+      "joint": [
+        "PLT-TC-007",
+        "APP-TC-002",
+        "APP-TC-040",
+        "APP-TC-047"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "bg12": {
+        "owner": "05",
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "depends": [
+          "PLT-TC-007",
+          "APP-TC-002",
+          "APP-TC-040",
+          "APP-TC-047"
+        ],
+        "formalDelta": 0
+      },
+      "bg13": {
+        "owner": "05",
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "depends": [
+          "PLT-TC-007",
+          "APP-TC-002",
+          "APP-TC-040",
+          "APP-TC-047"
+        ],
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "INT-TC-005",
+      "package": "B",
+      "group": "G1",
+      "joint": [
+        "PLT-TC-008",
+        "PLT-TC-009",
+        "PLT-TC-010",
+        "APP-TC-004",
+        "APP-TC-005"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "ag11": {
+        "owner": "05",
+        "group": "ref",
+        "locator": "joint,formula.versions",
+        "offline": "15 版 30 历史视图归档，未保留独立刷新网络。",
+        "unlock": "仅引用 P008–010 和 A004/005，适用视图独立期望差 0。",
+        "inputs": [],
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "owner": "05",
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "depends": [
+          "PLT-TC-008",
+          "PLT-TC-009",
+          "PLT-TC-010",
+          "APP-TC-004",
+          "APP-TC-005"
+        ],
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "depends": [
+          "PLT-TC-008",
+          "PLT-TC-009",
+          "PLT-TC-010",
+          "APP-TC-004",
+          "APP-TC-005"
+        ],
+        "formalDelta": 0
+      },
+      "bg13": {
+        "owner": "05",
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "depends": [
+          "PLT-TC-008",
+          "PLT-TC-009",
+          "PLT-TC-010",
+          "APP-TC-004",
+          "APP-TC-005"
+        ],
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "INT-TC-006",
+      "package": "C",
+      "group": "G3",
+      "joint": [
+        "PLT-TC-016",
+        "PLT-TC-017",
+        "PLT-TC-018",
+        "PLT-TC-019",
+        "PLT-TC-020",
+        "PLT-TC-023",
+        "APP-TC-003"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "ag31": {
+        "owner": "05",
+        "groups": [
+          "paths",
+          "four",
+          "buckets",
+          "duration",
+          "cumulative",
+          "integer",
+          "partial",
+          "app"
+        ],
+        "expected": "引用七案，合法按同键、非法零贡献，拒绝日志、授权页。",
+        "offlineObserved": "跨组对照及反例仅覆盖驱动。",
+        "remaining": "引用核验，缺实际双出口、无原值日志和授权页，禁止独立晋升。",
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "firstDifference": "see runs[].failure and firstFailure",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "INT-TC-007",
+      "package": "D",
+      "group": "S",
+      "joint": [
+        "PLT-TC-021",
+        "PLT-TC-022",
+        "PLT-TC-024",
+        "APP-TC-002"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED"
+    },
+    {
+      "id": "INT-TC-008",
+      "package": "EXEMPT",
+      "group": "G4",
+      "joint": [
+        "PLT-TC-025"
+      ],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS"
+    },
+    {
+      "id": "INT-TC-013",
+      "package": "C",
+      "group": "G6",
+      "joint": [
+        "PLT-TC-031",
+        "PLT-TC-032",
+        "PLT-TC-034",
+        "APP-TC-049"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED"
+    },
+    {
+      "id": "INT-TC-014",
+      "package": "D",
+      "group": "S",
+      "joint": [
+        "PLT-TC-033",
+        "APP-TC-050"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED"
+    }
+  ],
+  "budgetRows": [
+    [
+      "PLT-WP-005 身份与更正",
+      "01",
+      "三行共6–9",
+      "G4 P021/022",
+      "保7改9、终态复用，补19项重复分类、修订及会话冲突",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-005 逐键确认",
+      "01",
+      "共用不加",
+      "G4 P024",
+      "已证段重复开发0，I007只引用",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-005 协议与修订",
+      "01",
+      "共用不加",
+      "G4 P025/I008",
+      "同25键只计一次，已证恢复切片重复开发0",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-002 同版封账",
+      "01",
+      "5–8",
+      "G2 P011/012",
+      "三代复用，补竞态与A004",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-001 精确读",
+      "01",
+      "4–6",
+      "ccd425d1、G1/G2",
+      "同一006修复链不重复计，补趋势、零值键和分窗",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-004 准入",
+      "01",
+      "4–7",
+      "G3",
+      "合法回执复用，补同源矩阵及累计边界",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-006 终态",
+      "01",
+      "2–4",
+      "G5、G6 W8",
+      "徽标复用，补成员、因果、详情和回退对应",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-008 隔离",
+      "01",
+      "4–7",
+      "G6",
+      "诊断及授权部分复用，补撤权介质、同号和事件预算",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "APP-WP-001 受理源账",
+      "02",
+      "3–5",
+      "A001/002、引用G3/G4",
+      "缺独立双源及父键处理，不能抵平台005",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "APP-WP-009 发前清理",
+      "02",
+      "3–6",
+      "A050、引用G6",
+      "缺同消息及实际介质原件，不能用接收侧代替",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "APP-WP-005 旧回调",
+      "02",
+      "3–5",
+      "历史反例、引用G1",
+      "A019固定轨通过，业务回调未修，不抵扣",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ]
+  ],
+  "labor": "WAITING_SOURCE",
+  "budgetDelta": {
+    "PLT-WP-004": "G3 test delta only",
+    "PLT-WP-005": "receipt and protocol checks only, no repeated component labor",
+    "joint": "reference only"
+  },
+  "acceptance": "NOT_RUN",
+  "C": "NOT_RUN",
+  "productionChanges": 0
+}
