@@ -34,6 +34,12 @@ import {
   updateUser,
   updateUserRoles,
 } from '../../api/security';
+import {
+  deleteDashboardBinding,
+  fetchDashboardBindings,
+  listDashboardTemplates,
+  upsertDashboardBinding,
+} from '../../api/dashboardTemplates';
 import { clampListPage } from '../../utils/listQuery';
 import { useAuth } from '../../security/AuthContext';
 import { useI18n } from '../../i18n/I18nProvider';
@@ -190,6 +196,10 @@ function RolesPicker({ roles, selected, onChange, disabled = false, isEn = false
 function EffectiveAccessDrawer({
   user,
   canWrite,
+  canAssignTemplate = false,
+  userBinding = null,
+  publishedTemplates = [],
+  onBindingsChanged,
   locale,
   onClose,
 }) {
@@ -203,6 +213,10 @@ function EffectiveAccessDrawer({
   const [grantApprovalRef, setGrantApprovalRef] = useState('');
   const [mutating, setMutating] = useState(false);
   const [mutationError, setMutationError] = useState('');
+  const [selectedTemplateId, setSelectedTemplateId] = useState('');
+  const [templateBusy, setTemplateBusy] = useState(false);
+  const [templateError, setTemplateError] = useState('');
+  const [templateSuccess, setTemplateSuccess] = useState('');
 
   const loadEffectiveAccess = useCallback(async () => {
     if (!user?.id) return;
@@ -234,6 +248,9 @@ function EffectiveAccessDrawer({
   useEffect(() => {
     if (user) {
       setMutationError('');
+      setTemplateError('');
+      setTemplateSuccess('');
+      setSelectedTemplateId(userBinding?.templateId != null ? String(userBinding.templateId) : '');
       setGrantPermission('');
       setGrantSystem('');
       setGrantApprovalRef('');
@@ -241,7 +258,43 @@ function EffectiveAccessDrawer({
     } else {
       setData(null);
     }
-  }, [user, loadEffectiveAccess]);
+  }, [user, loadEffectiveAccess, userBinding?.templateId]);
+
+  const handleSaveUserTemplate = async () => {
+    if (!user?.id || !canAssignTemplate || !selectedTemplateId) return;
+    setTemplateBusy(true);
+    setTemplateError('');
+    setTemplateSuccess('');
+    try {
+      await upsertDashboardBinding('user', user.id, {
+        templateId: Number.isNaN(Number(selectedTemplateId)) ? selectedTemplateId : Number(selectedTemplateId),
+        ...(userBinding?.version != null ? { expectedRevision: userBinding.version } : {}),
+      });
+      setTemplateSuccess(isEn ? 'User template override saved.' : '用户覆盖模板已保存。');
+      if (typeof onBindingsChanged === 'function') await onBindingsChanged();
+    } catch (err) {
+      setTemplateError(errorMessage(err, isEn));
+    } finally {
+      setTemplateBusy(false);
+    }
+  };
+
+  const handleUnbindUserTemplate = async () => {
+    if (!user?.id || !canAssignTemplate) return;
+    setTemplateBusy(true);
+    setTemplateError('');
+    setTemplateSuccess('');
+    try {
+      await deleteDashboardBinding('user', user.id);
+      setSelectedTemplateId('');
+      setTemplateSuccess(isEn ? 'User template override removed.' : '已解除用户覆盖模板。');
+      if (typeof onBindingsChanged === 'function') await onBindingsChanged();
+    } catch (err) {
+      setTemplateError(errorMessage(err, isEn));
+    } finally {
+      setTemplateBusy(false);
+    }
+  };
 
   const handleGrantPair = async (event) => {
     event.preventDefault();
@@ -592,6 +645,70 @@ function EffectiveAccessDrawer({
                   </form>
                 </>
               )}
+              <Divider style={{ margin: '8px 0' }} />
+              <div data-testid="user-template-override-section" style={{ display: 'grid', gap: 8 }}>
+                <Text strong>{isEn ? 'User Dashboard Template Override' : '用户驾驶舱覆盖模板'}</Text>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  {isEn
+                    ? 'Overrides role default templates for this user. Binding never grants extra business systems.'
+                    : '优先级高于角色默认模板；绑定模板不会向用户授予任何额外业务系统权限。'}
+                </Text>
+                {templateError && (
+                  <Alert role="alert" type="error" showIcon message={templateError} />
+                )}
+                {templateSuccess && (
+                  <Alert type="success" showIcon message={templateSuccess} />
+                )}
+                {canAssignTemplate ? (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                    <select
+                      id="user-template-select"
+                      data-testid="user-template-select"
+                      aria-label={isEn ? 'User override template' : '用户覆盖模板'}
+                      value={selectedTemplateId}
+                      disabled={templateBusy}
+                      onChange={(e) => setSelectedTemplateId(e.target.value)}
+                      style={{ height: 32, minWidth: 220, border: '1px solid #d9d9d9', borderRadius: 6, padding: '0 8px' }}
+                    >
+                      <option value="">{isEn ? 'Select published template' : '请选择已发布模板'}</option>
+                      {publishedTemplates.map((tpl) => (
+                        <option key={tpl.id} value={String(tpl.id)}>
+                          {isEn ? (tpl.nameEn || tpl.nameZh || tpl.code) : (tpl.nameZh || tpl.nameEn || tpl.code)} ({tpl.code})
+                        </option>
+                      ))}
+                    </select>
+                    <Button
+                      type="primary"
+                      size="small"
+                      loading={templateBusy}
+                      disabled={!selectedTemplateId}
+                      data-testid="user-template-save-btn"
+                      onClick={handleSaveUserTemplate}
+                    >
+                      {isEn ? 'Save override' : '保存覆盖模板'}
+                    </Button>
+                    {userBinding && (
+                      <Button
+                        size="small"
+                        danger
+                        loading={templateBusy}
+                        data-testid="user-template-unbind-btn"
+                        onClick={handleUnbindUserTemplate}
+                      >
+                        {isEn ? 'Unbind' : '解除绑定'}
+                      </Button>
+                    )}
+                  </div>
+                ) : (
+                  <div data-testid="user-template-override-readonly">
+                    {userBinding ? (
+                      <Tag color="purple">{userBinding.templateCode || userBinding.templateId}</Tag>
+                    ) : (
+                      <Text type="secondary">{isEn ? 'No user override (uses role default or system default)' : '未设置覆盖模板（沿用角色或系统默认）'}</Text>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </Spin>
@@ -605,6 +722,7 @@ export default function UserManagementPage() {
   const { locale } = useI18n();
   const isEn = locale === 'en-US';
   const canWrite = auth?.hasPermission?.('OBS_USER_WRITE') === true;
+  const canAssignTemplate = auth?.hasPermission?.('OBS_DASHBOARD_TEMPLATE_ASSIGN') === true;
 
   const [draftFilters, setDraftFilters] = useState(EMPTY_FILTERS);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
@@ -612,6 +730,8 @@ export default function UserManagementPage() {
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [userPage, setUserPage] = useState(EMPTY_PAGE);
   const [roles, setRoles] = useState([]);
+  const [userBindings, setUserBindings] = useState([]);
+  const [publishedTemplates, setPublishedTemplates] = useState([]);
   const [loadingUsers, setLoadingUsers] = useState(true);
   const [loadingRoles, setLoadingRoles] = useState(false);
   const [listError, setListError] = useState('');
@@ -693,6 +813,36 @@ export default function UserManagementPage() {
   useEffect(() => {
     loadRoles();
   }, [loadRoles]);
+
+  const loadTemplateBindings = useCallback(async () => {
+    try {
+      const [bindingsResp, templatesResp] = await Promise.all([
+        fetchDashboardBindings().catch(() => null),
+        listDashboardTemplates().catch(() => []),
+      ]);
+      if (!mountedRef.current) return;
+      if (bindingsResp && Array.isArray(bindingsResp.userBindings)) {
+        setUserBindings(bindingsResp.userBindings);
+      }
+      const list = Array.isArray(templatesResp)
+        ? templatesResp
+        : (Array.isArray(templatesResp?.items) ? templatesResp.items : []);
+      setPublishedTemplates(list.filter((tpl) => (
+        ['PUBLISHED', 'ACTIVE'].includes(String(tpl?.status || '').toUpperCase())
+      )));
+    } catch {
+      // Optional P4 binding metadata; degrade cleanly if unavailable
+    }
+  }, []);
+
+  useEffect(() => {
+    loadTemplateBindings();
+  }, [loadTemplateBindings]);
+
+  const userBindingByUserId = useMemo(
+    () => new Map(userBindings.map((b) => [b.userId, b])),
+    [userBindings],
+  );
 
   const updateForm = (name, value) => setForm((current) => ({ ...current, [name]: value }));
 
@@ -871,6 +1021,15 @@ export default function UserManagementPage() {
         : <span>—</span>,
     },
     {
+      title: isEn ? 'Template override' : '驾驶舱覆盖模板', key: 'templateOverride', width: 150,
+      render: (_, user) => {
+        const binding = userBindingByUserId.get(user.id);
+        return binding
+          ? <Tag color="purple" data-testid={`user-template-badge-${user.id}`}>{binding.templateCode || binding.templateId}</Tag>
+          : <Text type="secondary">—</Text>;
+      },
+    },
+    {
       title: isEn ? 'Lock status' : '锁定状态', key: 'locked', width: 110,
       render: (_, user) => user.locked
         ? <Tag color="error">{isEn ? 'Locked' : '已锁定'}</Tag>
@@ -918,7 +1077,7 @@ export default function UserManagementPage() {
         );
       },
     },
-  ], [canWrite, loadUsers, roles, isEn, locale]);
+  ], [canWrite, loadUsers, roles, isEn, locale, userBindingByUserId]);
 
   const conflictActive = actionError === CONFLICT_MESSAGE || actionError === CONFLICT_MESSAGE_EN;
   const modalConflictActive = modalError === CONFLICT_MESSAGE || modalError === CONFLICT_MESSAGE_EN;
@@ -1186,6 +1345,10 @@ export default function UserManagementPage() {
       <EffectiveAccessDrawer
         user={effectiveAccessUser}
         canWrite={canWrite}
+        canAssignTemplate={canAssignTemplate}
+        userBinding={effectiveAccessUser ? userBindingByUserId.get(effectiveAccessUser.id) || null : null}
+        publishedTemplates={publishedTemplates}
+        onBindingsChanged={loadTemplateBindings}
         locale={locale}
         onClose={() => setEffectiveAccessUser(null)}
       />

@@ -3,11 +3,15 @@ package com.observability.security;
 import com.observability.model.AuthPermission;
 import com.observability.model.AuthRole;
 import com.observability.model.AuthUser;
+import com.observability.model.ObsDashboardTemplate;
+import com.observability.model.ObsRoleDashboardBinding;
 import com.observability.model.ObsRoleSystemScope;
 import com.observability.model.ObsUserScopePair;
 import com.observability.repository.AuthPermissionRepository;
 import com.observability.repository.AuthRoleRepository;
 import com.observability.repository.AuthUserRepository;
+import com.observability.repository.DashboardTemplateRepository;
+import com.observability.repository.RoleDashboardBindingRepository;
 import com.observability.repository.RoleSystemScopeRepository;
 import com.observability.repository.UserScopePairRepository;
 import com.observability.security.dto.PageResponse;
@@ -49,6 +53,18 @@ public class RoleAdminService {
     private AccessRevisionService accessRevisionService;
     private AccessDelegationGuard delegationGuard;
     private PairedAccessService pairedAccessService;
+    private RoleDashboardBindingRepository roleDashboardBindingRepository;
+    private DashboardTemplateRepository dashboardTemplateRepository;
+
+    @Autowired(required = false)
+    void setRoleDashboardBindingRepository(RoleDashboardBindingRepository roleDashboardBindingRepository) {
+        this.roleDashboardBindingRepository = roleDashboardBindingRepository;
+    }
+
+    @Autowired(required = false)
+    void setDashboardTemplateRepository(DashboardTemplateRepository dashboardTemplateRepository) {
+        this.dashboardTemplateRepository = dashboardTemplateRepository;
+    }
 
     @Autowired(required = false)
     void setRoleSystemScopeRepository(RoleSystemScopeRepository roleSystemScopeRepository) {
@@ -368,7 +384,21 @@ public class RoleAdminService {
                 .map(ObsRoleSystemScope::getSystemKey)
                 .toList();
         Long accessRev = accessRevisionService == null ? null : accessRevisionService.currentAccessRevision();
-        return RoleResponse.from(role, userCount, systemKeys, accessRev);
+        Long templateId = null;
+        String templateCode = null;
+        Integer templatePriority = null;
+        if (role.getId() != null && roleDashboardBindingRepository != null) {
+            var bindingOpt = roleDashboardBindingRepository.findByRoleId(role.getId());
+            if (bindingOpt.isPresent()) {
+                templateId = bindingOpt.get().getTemplateId();
+                templatePriority = bindingOpt.get().getPriority();
+                if (dashboardTemplateRepository != null) {
+                    templateCode = dashboardTemplateRepository.findById(templateId)
+                            .map(ObsDashboardTemplate::getCode).orElse(null);
+                }
+            }
+        }
+        return RoleResponse.from(role, userCount, systemKeys, accessRev, templateId, templateCode, templatePriority);
     }
 
     private void checkVersion(long current, Long requested) {

@@ -21,6 +21,12 @@ import {
   previewRoleAccess,
   updateRole,
 } from '../../api/security';
+import {
+  deleteDashboardBinding,
+  fetchDashboardBindings,
+  listDashboardTemplates,
+  upsertDashboardBinding,
+} from '../../api/dashboardTemplates';
 import { clampListPage } from '../../utils/listQuery';
 import { useAuth } from '../../security/AuthContext';
 import { useI18n } from '../../i18n/I18nProvider';
@@ -33,6 +39,7 @@ import RoleAccessEditor from '../../components/security/RoleAccessEditor';
 const { Title, Paragraph, Text } = Typography;
 const PAGE_SIZE = 20;
 const ROLE_WRITE_PERMISSION = 'OBS_ROLE_WRITE';
+const TEMPLATE_ASSIGN_PERMISSION = 'OBS_DASHBOARD_TEMPLATE_ASSIGN';
 const CONFLICT_MESSAGE = '数据已被其他管理员修改，请刷新';
 const CONFLICT_MESSAGE_EN = 'Data was modified by another administrator. Please refresh.';
 
@@ -183,10 +190,18 @@ function RoleManagementPage() {
   const { locale } = useI18n();
   const isEn = locale === 'en-US';
   const canWrite = hasPermission(ROLE_WRITE_PERMISSION);
+  const canAssignTemplate = hasPermission(TEMPLATE_ASSIGN_PERMISSION);
 
   const [rolePage, setRolePage] = useState(normalizePage());
   const [permissions, setPermissions] = useState([]);
   const [systems, setSystems] = useState([]);
+  const [roleBindings, setRoleBindings] = useState([]);
+  const [publishedTemplates, setPublishedTemplates] = useState([]);
+  const [bindingTemplateId, setBindingTemplateId] = useState('');
+  const [bindingPriority, setBindingPriority] = useState(0);
+  const [bindingBusy, setBindingBusy] = useState(false);
+  const [bindingError, setBindingError] = useState('');
+  const [bindingSuccess, setBindingSuccess] = useState('');
   const [rolesLoading, setRolesLoading] = useState(true);
   const [permissionsLoading, setPermissionsLoading] = useState(true);
   const [rolesError, setRolesError] = useState('');
@@ -256,6 +271,36 @@ function RoleManagementPage() {
   useEffect(() => {
     loadRoles();
   }, [loadRoles, roleReloadKey]);
+
+  const loadTemplateBindings = useCallback(async () => {
+    try {
+      const [bindingsResp, templatesResp] = await Promise.all([
+        fetchDashboardBindings().catch(() => null),
+        listDashboardTemplates().catch(() => []),
+      ]);
+      if (!mountedRef.current) return;
+      if (bindingsResp && Array.isArray(bindingsResp.roleBindings)) {
+        setRoleBindings(bindingsResp.roleBindings);
+      }
+      const list = Array.isArray(templatesResp)
+        ? templatesResp
+        : (Array.isArray(templatesResp?.items) ? templatesResp.items : []);
+      setPublishedTemplates(list.filter((tpl) => (
+        ['PUBLISHED', 'ACTIVE'].includes(String(tpl?.status || '').toUpperCase())
+      )));
+    } catch {
+      // Optional P4 binding metadata; degrade cleanly if unavailable
+    }
+  }, []);
+
+  useEffect(() => {
+    loadTemplateBindings();
+  }, [loadTemplateBindings, roleReloadKey]);
+
+  const roleBindingByRoleId = useMemo(
+    () => new Map(roleBindings.map((b) => [b.roleId, b])),
+    [roleBindings],
+  );
 
   useEffect(() => {
     let active = true;
@@ -338,6 +383,53 @@ function RoleManagementPage() {
     setAccessEditor({ role });
     setAccessPermissions(Array.isArray(role.permissions) ? [...role.permissions] : []);
     setAccessSystems(Array.isArray(role.systemKeys) ? [...role.systemKeys] : []);
+    const existingBinding = roleBindingByRoleId.get(role.id);
+    setBindingTemplateId(existingBinding?.templateId != null ? String(existingBinding.templateId) : '');
+    setBindingPriority(Number.isFinite(existingBinding?.priority) ? existingBinding.priority : 0);
+    setBindingError('');
+    setBindingSuccess('');
+  };
+
+  const handleSaveRoleBinding = async () => {
+    const role = accessEditor?.role;
+    if (!role || !canAssignTemplate || !bindingTemplateId) return;
+    const priority = Math.max(0, Math.floor(Number(bindingPriority) || 0));
+    setBindingBusy(true);
+    setBindingError('');
+    setBindingSuccess('');
+    try {
+      const existing = roleBindingByRoleId.get(role.id);
+      await upsertDashboardBinding('role', role.id, {
+        templateId: Number.isNaN(Number(bindingTemplateId)) ? bindingTemplateId : Number(bindingTemplateId),
+        priority,
+        ...(existing?.version != null ? { expectedRevision: existing.version } : {}),
+      });
+      setBindingSuccess(isEn ? 'Role template binding saved.' : '角色默认模板绑定已保存。');
+      await loadTemplateBindings();
+    } catch (err) {
+      setBindingError(errorMessage(err, isEn ? 'Failed to bind template' : '绑定默认模板失败', isEn));
+    } finally {
+      setBindingBusy(false);
+    }
+  };
+
+  const handleUnbindRoleTemplate = async () => {
+    const role = accessEditor?.role;
+    if (!role || !canAssignTemplate) return;
+    setBindingBusy(true);
+    setBindingError('');
+    setBindingSuccess('');
+    try {
+      await deleteDashboardBinding('role', role.id);
+      setBindingTemplateId('');
+      setBindingPriority(0);
+      setBindingSuccess(isEn ? 'Role template binding removed.' : '已解除角色默认模板绑定。');
+      await loadTemplateBindings();
+    } catch (err) {
+      setBindingError(errorMessage(err, isEn ? 'Failed to unbind template' : '解除模板绑定失败', isEn));
+    } finally {
+      setBindingBusy(false);
+    }
   };
 
   const saveMetadata = async () => {
@@ -502,6 +594,20 @@ function RoleManagementPage() {
       },
     },
     {
+      title: isEn ? 'Default template' : '默认驾驶舱模板',
+      key: 'dashboardTemplate',
+      render: (_, role) => {
+        const binding = roleBindingByRoleId.get(role.id);
+        if (!binding) return <Text type="secondary">{isEn ? 'Default (unbound)' : '未绑定（系统默认）'}</Text>;
+        return (
+          <Space size={4} wrap>
+            <Tag color="cyan" data-testid={`role-template-badge-${role.id}`}>{binding.templateCode || binding.templateId}</Tag>
+            <Tag>{isEn ? `P${binding.priority ?? 0}` : `优先级 ${binding.priority ?? 0}`}</Tag>
+          </Space>
+        );
+      },
+    },
+    {
       title: isEn ? 'Permissions' : '权限数',
       key: 'permissionCount',
       render: (_, role) => role.permissionCount ?? role.permissions?.length ?? 0,
@@ -553,7 +659,7 @@ function RoleManagementPage() {
         </Space>
       ),
     },
-  ], [canWrite, isEn]);
+  ], [canWrite, isEn, roleBindingByRoleId]);
 
   const conflictActive = alertMessage === CONFLICT_MESSAGE || alertMessage === CONFLICT_MESSAGE_EN;
 
@@ -884,6 +990,93 @@ function RoleManagementPage() {
                   if (next.length > 0) setAccessValidationError('');
                 }}
                 onSystemsChange={setAccessSystems}
+                defaultTemplateSlot={(
+                  <div data-testid="role-template-binding-section" style={{ display: 'grid', gap: 8 }}>
+                    <Text strong>{isEn ? 'Default Dashboard Template Binding' : '角色默认驾驶舱模板绑定'}</Text>
+                    {bindingError && (
+                      <Alert role="alert" type="error" showIcon message={bindingError} />
+                    )}
+                    {bindingSuccess && (
+                      <Alert type="success" showIcon message={bindingSuccess} />
+                    )}
+                    {canAssignTemplate ? (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'end' }}>
+                        <div style={{ display: 'grid', gap: 4, minWidth: 220 }}>
+                          <label htmlFor="role-template-select" style={{ fontSize: 12 }}>
+                            {isEn ? 'Published template' : '已发布模板'}
+                          </label>
+                          <select
+                            id="role-template-select"
+                            data-testid="role-template-select"
+                            aria-label={isEn ? 'Published template' : '已发布模板'}
+                            value={bindingTemplateId}
+                            disabled={bindingBusy}
+                            onChange={(e) => setBindingTemplateId(e.target.value)}
+                            style={{ height: 32, border: '1px solid #d9d9d9', borderRadius: 6, padding: '0 8px' }}
+                          >
+                            <option value="">{isEn ? 'Select published template' : '请选择已发布模板'}</option>
+                            {publishedTemplates.map((tpl) => (
+                              <option key={tpl.id} value={String(tpl.id)}>
+                                {isEn ? (tpl.nameEn || tpl.nameZh || tpl.code) : (tpl.nameZh || tpl.nameEn || tpl.code)} ({tpl.code})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div style={{ display: 'grid', gap: 4, width: 120 }}>
+                          <label htmlFor="role-template-priority" style={{ fontSize: 12 }}>
+                            {isEn ? 'Priority (>= 0)' : '优先级（非负整数）'}
+                          </label>
+                          <Input
+                            id="role-template-priority"
+                            data-testid="role-template-priority"
+                            aria-label={isEn ? 'Template priority' : '模板优先级'}
+                            type="number"
+                            min={0}
+                            value={bindingPriority}
+                            disabled={bindingBusy}
+                            onChange={(e) => setBindingPriority(Math.max(0, Number(e.target.value) || 0))}
+                          />
+                        </div>
+                        <Button
+                          type="primary"
+                          size="small"
+                          loading={bindingBusy}
+                          disabled={!bindingTemplateId}
+                          data-testid="role-template-save-btn"
+                          onClick={handleSaveRoleBinding}
+                        >
+                          {isEn ? 'Save binding' : '保存绑定'}
+                        </Button>
+                        {roleBindingByRoleId.has(accessEditor.role.id) && (
+                          <Button
+                            size="small"
+                            danger
+                            loading={bindingBusy}
+                            data-testid="role-template-unbind-btn"
+                            onClick={handleUnbindRoleTemplate}
+                          >
+                            {isEn ? 'Unbind' : '解除绑定'}
+                          </Button>
+                        )}
+                      </div>
+                    ) : (
+                      <div data-testid="role-template-binding-readonly">
+                        {roleBindingByRoleId.has(accessEditor.role.id) ? (
+                          <Space size={6}>
+                            <Tag color="cyan">{roleBindingByRoleId.get(accessEditor.role.id)?.templateCode}</Tag>
+                            <Tag>
+                              {isEn
+                                ? `Priority ${roleBindingByRoleId.get(accessEditor.role.id)?.priority ?? 0}`
+                                : `优先级 ${roleBindingByRoleId.get(accessEditor.role.id)?.priority ?? 0}`}
+                            </Tag>
+                          </Space>
+                        ) : (
+                          <Text type="secondary">{isEn ? 'No custom template bound (system default)' : '未绑定自定义模板（使用系统默认）'}</Text>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
               />
             )}
           </>

@@ -47,7 +47,10 @@ function formatCardValue(value, unit) {
 function MetricCard({
   label,
   primaryLabel,
+  catalogMetricName,
   scopeTag,
+  titleReviewWarning,
+  applicabilityBanner,
   icon,
   value,
   unit,
@@ -145,6 +148,24 @@ function MetricCard({
               {scopeTag}
             </span>
           )}
+          {titleReviewWarning && (
+            <span
+              data-testid="card-title-review-warning"
+              title={typeof titleReviewWarning === 'string' ? titleReviewWarning : undefined}
+              style={{
+                fontSize: 10,
+                padding: '1px 6px',
+                borderRadius: 999,
+                background: '#fffbe6',
+                color: '#ad6800',
+                border: '1px solid #ffe58f',
+                whiteSpace: 'nowrap',
+                lineHeight: 1.4,
+              }}
+            >
+              {phrase('标题待人工复核')}
+            </span>
+          )}
         {Number.isSafeInteger(clockSkewRejectionCount) && clockSkewRejectionCount > 0 && (
           <span
             data-testid="metric-clock-skew-rejections"
@@ -177,6 +198,16 @@ function MetricCard({
           {icon && <span style={{ fontSize: 16 }}>{icon}</span>}
         </span>
       </div>
+
+      {/* 原始目录指标名称：自定义标题与目录指标名不同时始终并列显示，防止误导（D13） */}
+      {catalogMetricName && String(catalogMetricName).trim() !== String(label || '').trim() && (
+        <div
+          data-testid="metric-card-catalog-name"
+          style={{ fontSize: 11, color: 'rgba(0,0,0,.45)', marginTop: -2, marginBottom: 2 }}
+        >
+          {catalogMetricName}
+        </div>
+      )}
 
       {/* 主数值 + 单位（变化标注不在这行：见下方曲线区块，避免被副指标顶离曲线） */}
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, minWidth: 0 }}>
@@ -256,6 +287,8 @@ function MetricCard({
       )}
 
       {sourceUpdate}
+
+      {applicabilityBanner}
 
       {coverageFooter}
 

@@ -7,6 +7,8 @@ import com.observability.model.AuthRole;
 import com.observability.model.AuthUser;
 import com.observability.model.ObsAccessIdempotency;
 import com.observability.model.ObsAccessPreview;
+import com.observability.model.ObsDashboardTemplate;
+import com.observability.model.ObsRoleDashboardBinding;
 import com.observability.model.ObsRoleSystemScope;
 import com.observability.model.ObsUserScopePair;
 import com.observability.repository.AccessIdempotencyRepository;
@@ -14,8 +16,11 @@ import com.observability.repository.AccessPreviewRepository;
 import com.observability.repository.AuthPermissionRepository;
 import com.observability.repository.AuthRoleRepository;
 import com.observability.repository.AuthUserRepository;
+import com.observability.repository.DashboardTemplateRepository;
+import com.observability.repository.RoleDashboardBindingRepository;
 import com.observability.repository.RoleSystemScopeRepository;
 import com.observability.repository.UserScopePairRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.observability.security.dto.AccessSourceDto;
 import com.observability.security.dto.RoleAccessCommitRequest;
 import com.observability.security.dto.RoleAccessPreviewRequest;
@@ -69,6 +74,18 @@ public class RoleAccessService {
     private final SecurityAuditService auditService;
     private final SecuritySessionService sessionService;
     private final ObjectMapper objectMapper;
+    private RoleDashboardBindingRepository roleDashboardBindingRepository;
+    private DashboardTemplateRepository dashboardTemplateRepository;
+
+    @Autowired(required = false)
+    void setRoleDashboardBindingRepository(RoleDashboardBindingRepository roleDashboardBindingRepository) {
+        this.roleDashboardBindingRepository = roleDashboardBindingRepository;
+    }
+
+    @Autowired(required = false)
+    void setDashboardTemplateRepository(DashboardTemplateRepository dashboardTemplateRepository) {
+        this.dashboardTemplateRepository = dashboardTemplateRepository;
+    }
 
     public RoleAccessService(AuthRoleRepository roleRepository,
                              AuthPermissionRepository permissionRepository,
@@ -333,11 +350,47 @@ public class RoleAccessService {
         auditService.record(actor, "ROLE_ACCESS_REPLACED", TARGET_TYPE_ROLE,
                 String.valueOf(savedRole.getId()), "SUCCESS", auditDetails, httpRequest);
 
+        Long boundTemplateId = null;
+        String boundTemplateCode = null;
+        Integer boundPriority = null;
+        if (request.templateId() != null && roleDashboardBindingRepository != null && dashboardTemplateRepository != null) {
+            ObsDashboardTemplate tpl = dashboardTemplateRepository.findById(request.templateId())
+                    .orElseThrow(() -> SecurityAdminException.notFound("TEMPLATE_NOT_FOUND"));
+            if (!ObsDashboardTemplate.STATUS_PUBLISHED.equals(tpl.getStatus()) || tpl.getPublishedVersion() <= 0) {
+                throw SecurityAdminException.conflict("TEMPLATE_NOT_PUBLISHED");
+            }
+            int priority = request.priority() == null ? 0 : request.priority();
+            if (priority < 0) {
+                throw SecurityAdminException.badRequest("INVALID_PRIORITY");
+            }
+            ObsRoleDashboardBinding binding = roleDashboardBindingRepository.findByRoleId(savedRole.getId())
+                    .orElseGet(() -> ObsRoleDashboardBinding.builder().roleId(savedRole.getId()).build());
+            binding.setTemplateId(tpl.getId());
+            binding.setPriority(priority);
+            binding.setUpdatedBy(actorName);
+            binding.setUpdatedAt(now);
+            roleDashboardBindingRepository.saveAndFlush(binding);
+            boundTemplateId = tpl.getId();
+            boundTemplateCode = tpl.getCode();
+            boundPriority = priority;
+        } else if (roleDashboardBindingRepository != null && dashboardTemplateRepository != null) {
+            Optional<ObsRoleDashboardBinding> existingBinding = roleDashboardBindingRepository.findByRoleId(savedRole.getId());
+            if (existingBinding.isPresent()) {
+                boundTemplateId = existingBinding.get().getTemplateId();
+                boundPriority = existingBinding.get().getPriority();
+                boundTemplateCode = dashboardTemplateRepository.findById(boundTemplateId)
+                        .map(ObsDashboardTemplate::getCode).orElse(null);
+            }
+        }
+
         RoleResponse response = RoleResponse.from(
                 savedRole,
                 affectedUsers.size(),
                 List.copyOf(nextSystems),
-                nextAccessRevision);
+                nextAccessRevision,
+                boundTemplateId,
+                boundTemplateCode,
+                boundPriority);
 
         idempotencyRepository.saveAndFlush(ObsAccessIdempotency.builder()
                 .requestId(requestId)

@@ -9,7 +9,7 @@ import { catalogName, emptyNames, filterPickerCatalog, hasNamingConflict, slotNa
 import { moveItem } from './displayOrder';
 import { configCopy as c, configError } from './configCopy';
 
-export default function CardConfigDialog({ card, catalog, previewLocale, onCancel, onApply }) {
+export default function CardConfigDialog({ card, catalog, previewLocale, availableCapabilities = [], onCancel, onApply }) {
   useI18n();
   const [draft, setDraft] = useState(() => structuredClone(card));
   const [error, setError] = useState('');
@@ -46,6 +46,30 @@ export default function CardConfigDialog({ card, catalog, previewLocale, onCance
             <Button type="text" size="small" icon={<DownOutlined />} aria-label={c('下移副指标', 'Move secondary down')} disabled={index === draft.secondary.length - 1}
               onClick={() => setDraft({ ...draft, secondary: moveItem(draft.secondary, index, 1) })} /></>} />)}
         <Button data-testid="add-secondary" onClick={() => setDraft({ ...draft, secondary: [...draft.secondary, { expr: '', label: '', alias: emptyNames() }] })}>{c('＋ 添加副指标', '＋ Add secondary metric')}</Button>
+        <section style={{ marginTop: 12, padding: '10px 12px', border: '1px solid #f0f0f0', borderRadius: 6, background: '#fafafa', display: 'grid', gap: 8 }}>
+          <strong style={{ fontSize: 12 }}>{c('业务能力约束（可选）', 'Business capability requirements (optional)')}</strong>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+            <input
+              type="checkbox"
+              data-testid="card-required-checkbox"
+              checked={Boolean(draft.required)}
+              onChange={(e) => setDraft({ ...draft, required: e.target.checked })}
+            />
+            <span>{c('必选卡（若目标范围无任何系统满足此卡能力，将阻止绑定或触发整页不适用）', 'Required card (blocks binding or marks page incompatible if no target system supports it)')}</span>
+          </label>
+          <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
+            <span>{c('所需系统能力编码（逗号分隔）', 'Required capability codes (comma-separated)')}</span>
+            <input
+              data-testid="card-required-capabilities"
+              value={Array.isArray(draft.requiredCapabilities) ? draft.requiredCapabilities.join(', ') : ''}
+              placeholder={availableCapabilities.length ? availableCapabilities.slice(0, 3).join(', ') : 'e.g. CREDIT_CARD_BENEFITS'}
+              onChange={(e) => {
+                const list = e.target.value.split(',').map((s) => s.trim()).filter(Boolean);
+                setDraft({ ...draft, requiredCapabilities: list });
+              }}
+            />
+          </label>
+        </section>
       </div><aside className="mc-local-preview"><strong>{c('卡片预览', 'Card preview')}</strong><p className="mc-muted">{c('别名为空时使用对应语言的目录名称。', 'Blank aliases use the catalog name in the same language.')}</p>
         <div className="mc-preview-primary">{slotName(draft.primary, catalog, previewLocale)}<b>—</b></div>
         {draft.secondary.map((slot, index) => <div className="mc-preview-secondary" key={index}>{slotName(slot, catalog, previewLocale)} <span>—</span></div>)}

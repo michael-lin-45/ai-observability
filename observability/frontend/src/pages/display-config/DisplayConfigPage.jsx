@@ -13,7 +13,7 @@ import { useDisplayConfig } from './DisplayConfigContext';
 import PermissionGate from '../../components/PermissionGate';
 import { useAuth } from '../../security/AuthContext';
 import { phrase } from '../../i18n/phrases';
-import DashboardConfigEditor from './DashboardConfigEditor';
+import DashboardTemplateManager from './DashboardTemplateManager';
 import { importDisplayDraft, prepareDisplayDraft, validateDisplayDraft } from './displayConfigModel';
 import { configCopy as c, configError } from './configCopy';
 import {
@@ -220,7 +220,13 @@ export default function DisplayConfigPage() {
           {
             key: 'dashboard',
             label: phrase('驾驶舱'),
-            children: <DashboardConfigEditor draft={draft} catalog={catalog} onChange={setDraft} />,
+            children: (
+              <DashboardTemplateManager
+                legacyDraft={draft}
+                onLegacyDraftChange={setDraft}
+                catalog={catalog}
+              />
+            ),
           },
           {
             key: 'monitor',

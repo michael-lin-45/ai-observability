@@ -47,7 +47,9 @@ public class SecurityAuditService {
             "deletedLogs", "purged",
             "systemKeys", "addedCount", "lostCount", "previewId", "accessRevision",
             "rollupRevision", "sourceKind", "permissionCode", "targetUserId",
-            "batchId", "approvalRef");
+            "batchId", "approvalRef",
+            "templateId", "templateCode", "publishedVersion", "targetVersion",
+            "bindingKind", "priority", "capabilityCode", "impactCount");
     private static final Set<String> SAFE_SOURCES = Set.of("form-login", "self-service", "bootstrap");
     private static final Set<String> SAFE_STATUSES = Set.of("enabled", "disabled", "locked", "unlocked");
     private static final Set<String> SAFE_SOURCE_KINDS = Set.of(
@@ -187,7 +189,8 @@ public class SecurityAuditService {
         if (value instanceof Number number && Set.of("version", "authVersion", "referenceCount",
                 "affectedUserCount", "days", "deletedSpans", "deletedMetricsAgg", "deletedSnapshots",
                 "deletedLogs", "addedCount", "lostCount", "accessRevision", "rollupRevision",
-                "targetUserId").contains(key)) {
+                "targetUserId", "templateId", "publishedVersion", "targetVersion",
+                "priority", "impactCount").contains(key)) {
             long numeric = number.longValue();
             return numeric >= 0 ? numeric : null;
         }
@@ -205,8 +208,9 @@ public class SecurityAuditService {
                 case "cutoff" -> SAFE_CUTOFF.matcher(stringValue).matches() ? stringValue : null;
                 case "sourceKind" -> SAFE_SOURCE_KINDS.contains(stringValue) ? stringValue : null;
                 case "permissionCode" -> PermissionCodes.isKnown(stringValue) ? stringValue : null;
-                case "previewId", "batchId", "approvalRef" -> SAFE_IDENTIFIER.matcher(stringValue).matches()
-                        ? stringValue : null;
+                case "previewId", "batchId", "approvalRef", "templateCode", "capabilityCode" ->
+                        SAFE_IDENTIFIER.matcher(stringValue).matches() ? stringValue : null;
+                case "bindingKind" -> Set.of("ROLE", "USER").contains(stringValue) ? stringValue : null;
                 default -> null;
             };
         }
