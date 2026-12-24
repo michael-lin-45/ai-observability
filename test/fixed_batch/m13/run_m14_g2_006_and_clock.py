@@ -38,6 +38,7 @@ class G2RunConfig:
     dry_run: bool = False
     include_reused: bool = False
     cases: tuple[str, ...] = ("PLT-TC-001", "PLT-TC-006", "PLT-TC-012", "APP-TC-004")
+    resume_006: tuple[str, str] | None = None
 
 
 def iso(ms: int) -> str:
@@ -317,7 +318,11 @@ def run_g2_workflow(io, cfg: G2RunConfig) -> dict:
         if isinstance(io, LiveG2IO) and cfg.cases == ("PLT-TC-006",):
             io.out_dir, io.cfg = out_dir, cfg
             call_trace.append("tc006_run_phases_and_wal")
-            report["sections"]["PLT-TC-006"] = io.run_tc006_phases_and_wal()
+            section = "PLT-TC-006"
+            if cfg.resume_006:
+                report["scope"] = "remaining groups only; prior runs require separate review"
+                section += "/delta"
+            report["sections"][section] = io.run_tc006_phases_and_wal()
             report.update({"pass": True, "exitCode": 0})
             return report
         call_trace.append("setup_environment")
@@ -681,7 +686,11 @@ class LiveG2IO:
 
     def run_tc006_phases_and_wal(self) -> dict:
         groups = self.audit["groups"] = []
-        for group in phase.GROUPS:
+        selected = phase.GROUPS
+        if self.cfg.resume_006:
+            selected = phase.remaining(*self.cfg.resume_006)
+            self.audit["continuation"] = {"prior": self.cfg.resume_006, "requestedGroups": selected}
+        for group in selected:
             out = self.out_dir / group
             out.mkdir(exist_ok=False)
             child = LiveG2IO(self.release_dir, self.tracked_manifest)
@@ -807,9 +816,12 @@ def main() -> int:
     ap.add_argument("--out-dir", required=True, help="Exclusive new output subdir strictly inside --root-dir")
     ap.add_argument("--port-base", type=int, default=20810)
     ap.add_argument("--case", choices=CASES, required=True, action="append")
+    ap.add_argument("--resume-006", nargs=2, metavar=("FAILED_SUMMARY", "SHA256"))
     args = ap.parse_args()
     if len(args.case) != 1:
         ap.error("select exactly one case")
+    if args.resume_006 and args.case != ["PLT-TC-006"]:
+        ap.error("continuation requires PLT-TC-006")
 
     release_dir = REPO / "tmp/test/releases" / args.release_id
     tracked_manifest = REPO / "docs/tests/observability/evidence" / args.release_id / "m14-artifact-freeze.json"
@@ -819,6 +831,7 @@ def main() -> int:
         out_dir=Path(args.out_dir),
         port_base=args.port_base,
         cases=tuple(args.case),
+        resume_006=tuple(args.resume_006) if args.resume_006 else None,
     )
     io = LiveG2IO(release_dir, tracked_manifest)
     res = run_g2_workflow(io, cfg)

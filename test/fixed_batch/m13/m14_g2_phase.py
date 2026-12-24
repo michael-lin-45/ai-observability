@@ -1,10 +1,12 @@
 """RUN-011 phase probes. Forecast from live range selectors, certify against the stopped WAL."""
+import hashlib
 import json
 import math
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
 import m13_checkers as chk
 from m14_g2_contract import RAW, RULE, require
@@ -12,6 +14,39 @@ from m14_g2_delta import Evidence, INPUT, STEP, event, iso, now, wait_until
 
 GROUPS = ("first2", "zero", "offset0", "offset7", "offset14")
 PERIOD = 15000
+
+
+def remaining(path, digest):
+    """Retry a failed timing group and its successors. Never give credit for skipped groups."""
+    summary = Path(path).resolve()
+    require(summary.name == "g2_summary.json" and summary.is_relative_to(Path("D:/m14obs").resolve())
+            and summary.parents[1].name == "B" and summary.parents[2].name.startswith("m14-r3-05-"),
+            "invalid continuation source")
+    raw = summary.read_bytes()
+    require(hashlib.sha256(raw).hexdigest() == digest, "prior digest")
+    prev = json.loads(raw)
+    require(prev["mode"] == "live" and prev["selectedCases"] == ["PLT-TC-006"]
+            and prev["releaseId"] == "m14-20261224-r2" and not prev["cleanupErrors"]
+            and prev["exitCode"] == int((summary.parent / "g2.exit").read_text()) == 1
+            and prev["pass"] is False, "not a clean failed 006 run")
+    attempted = prev["audit"]["groups"]
+    start = GROUPS.index(attempted[0]["group"])
+    require(tuple(g["group"] for g in attempted) == GROUPS[start:start+len(attempted)], "group order")
+    for i, item in enumerate(attempted):
+        p = summary.parent / item["group"]
+        body = (p / "g2_summary.json").read_bytes()
+        require(hashlib.sha256(body).hexdigest() == item["sha256"], "prior child digest")
+        child = json.loads(body)
+        failed = i == len(attempted) - 1
+        require(child["exitCode"] == item["exitCode"] == int((p / "g2.exit").read_text()) == int(failed)
+                and child["pass"] is (not failed) and not child["cleanupErrors"] and child["postVerified"]
+                and child["runId"] == item["group"] and all(child["portClosed"].values()), "prior child exit")
+        cold = child["coldReads"]["db-g2"]
+        require(cold["enabledUsers"] == cold["systemScopes"] == cold["allUserRoles"] == 0, "prior cleanup")
+    name = attempted[-1]["group"]
+    require(name.startswith("offset") and child["error"]["message"] in
+            ("nonconsecutive target slots", "phase timing miss"), "not a scheduling failure")
+    return GROUPS[GROUPS.index(name):]
 
 
 def target(io):
@@ -157,7 +192,11 @@ def trial(io, group):
                        for n, (kind, val) in enumerate((("input", amount), ("output", 1), ("req", 1)), 1)])
     ev.plan([row for batch in groups for row in batch])
     for i, batch in enumerate(groups):
-        write = ev.send(batch, targets[i])
+        # Avoid competing for the scheduler with the scrape at S+0. Keep the original
+        # slot, nominal timestamp and strict 0..500 ms measured offset check below.
+        dispatch = targets[i] + (150 if offset == 0 else 0)
+        write = ev.send(batch, dispatch)
+        write["dispatchTargetMs"] = dispatch
         write["scheduledMs"] = targets[i]
         ev.seal("m1a", batch[-1]["seq_no"], end)
         sealed = ev.snapshot(end, end + 130000, end)
