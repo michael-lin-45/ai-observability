@@ -103,7 +103,7 @@ def build_r2_ledger() -> dict:
 def main() -> int:
     ledger = build_r2_ledger()
     TRACKED_OUT.parent.mkdir(parents=True, exist_ok=True)
-    TRACKED_OUT.write_text(json.dumps(ledger, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    TRACKED_OUT.write_text(json.dumps(ledger, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     print(f"M14_R2_CASES_50_OK total=50 r2_counts={ledger['errataCounts']['r2_current']} out={TRACKED_OUT}")
     return 0
 
