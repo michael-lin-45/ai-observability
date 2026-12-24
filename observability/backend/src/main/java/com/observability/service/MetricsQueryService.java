@@ -277,6 +277,19 @@ public class MetricsQueryService {
             BackendMetricCatalog.MetricDescriptor descriptor,
             Set<String> derivationStack,
             QueryWindow queryWindow) {
+        // First positive scrape is a baseline for question counters. Scraped five-minute
+        // gauge maxima also need not be the instantaneous in-flight count. Prefer the
+        // scoped persisted input when available; retain the hot route for other producers.
+        // For first-visible latency the initial scrape can also omit a full timer sample.
+        if (("USG-003".equals(query.metricId()) || "RUN-017".equals(query.metricId())
+                || "RUN-003".equals(query.metricId()))
+                && query.hasResolvedSystemScope() && query.readableSystemKeys().size() == 1 && sqlMetricQueryPort != null
+                && "5m".equals(query.window()) && "prometheus".equalsIgnoreCase(governedQuerySource)) {
+            MetricQueryResult facts = sqlMetricQueryPort.query(query);
+            // Aging must change freshness only, never the measured total or the last gauge.
+            if (!isEmptyResult(facts) && (facts.status() == MetricDataStatus.FRESH
+                    || facts.status() == MetricDataStatus.STALE)) return facts;
+        }
         if ("BUS-001".equals(query.metricId())) {
             // The first positive Prometheus scrape supplies a baseline, not an increment.
             // The persisted OTLP facts retain the source window and temporality.
@@ -813,7 +826,8 @@ public class MetricsQueryService {
         }
         if ("%".equals(descriptor.displayUnit())) {
             boolean cumulative = CUMULATIVE_FEEDBACK_RATIOS.contains(descriptor.canonicalMetricId())
-                    || CUMULATIVE_FEEDBACK_RATIOS.contains(descriptor.requestedMetricId());
+                    || CUMULATIVE_FEEDBACK_RATIOS.contains(descriptor.requestedMetricId())
+                    || BusinessEventFunnelQuery.usesSelectedPeriod(descriptor.canonicalMetricId());
             if (cumulative) {
                 Instant latest = latestPointAt(points);
                 if (latest == null) {

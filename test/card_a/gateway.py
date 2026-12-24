@@ -1,4 +1,5 @@
 """Loopback-only adapter for the credit-card demo. Emit one session settlement per observed turn."""
+import card_events as events
 import json, re, secrets, sqlite3, threading, time, urllib.request, urllib.parse
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -27,6 +28,7 @@ def connect():
 
 def initialize():
     with connect() as db:
+        events.initialize(db)
         db.execute('create table if not exists turns (session text primary key, seq integer)')
         db.execute('create table if not exists pending (id integer primary key, trace text, kind text, payload text, attempts integer default 0)')
 
@@ -43,10 +45,13 @@ def deliver():
             rows=db.execute('select id,trace,kind,payload,attempts from pending where attempts<4 order by id limit 16').fetchall()
         for i,trace,kind,payload,attempts in rows:
             try:
-                url=base+'/api/v1/sessions/events' if kind=='sessions' else collector+'/v1/'+kind
-                with post(url,json.loads(payload),auth if kind=='sessions' else {}) as r:
+                path={'sessions':'sessions/events','business':'business-events'}.get(kind)
+                url=base+'/api/v1/'+path if path else collector+'/v1/'+kind
+                with post(url,json.loads(payload),auth if path else {}) as r:
                     receipt=json.load(r)
-                    if kind=='sessions' and ('QUARANTINED' in str(receipt) or 'REJECTED' in str(receipt)):
+                    if kind=='business' and receipt.get('code') != 0:
+                        raise ValueError('ingest rejected',receipt.get('code'))
+                    if kind=='sessions' and receipt.get('data',{}).get('ingest_status') not in ('ACCEPTED','DUPLICATE'):
                         raise ValueError('session refused')
                     if any(v not in (None, 0, '', '0') for v in receipt.get('partialSuccess',{}).values()): raise ValueError('partial export')
                 with connect() as db:db.execute('delete from pending where id=?',(i,))
@@ -54,27 +59,73 @@ def deliver():
             except Exception as exc:
                 print(trace,kind,type(exc).__name__,getattr(exc,'code',''),flush=True)
                 # Counter deltas are not replay-safe after uncertain delivery.
-                with connect() as db: db.execute('update pending set attempts=? where id=?',(attempts+1 if kind=='sessions' else 4,i))
-        time.sleep(.6 if not rows else 1)
+                with connect() as db: db.execute('update pending set attempts=? where id=?',(attempts+1 if kind in ('sessions','business') else 4,i))
+                if kind=='business':break  # preserve visit -> exposure -> question -> outcome order
+        time.sleep(.15 if not rows else .1)
+
+active_lock=threading.Lock()
+active=0
+
+def counter(name, start, end, labels):
+    pt=dict(asInt='1',startTimeUnixNano=str(start),timeUnixNano=str(end),attributes=attrs(labels))
+    return dict(name=name,unit='1',sum=dict(dataPoints=[pt],aggregationTemporality=1,isMonotonic=True))
+
+def activity(trace, delta):
+    global active
+    with active_lock:
+        active+=delta
+        now=time.time_ns()
+        gauge=dict(name='ai.agent.run.concurrency',unit='1',gauge=dict(dataPoints=[
+            dict(asInt=str(active),timeUnixNano=str(now),attributes=attrs({
+                'ai.metric.id':'RUN-017','ai.metric.kind':'gauge','agent_id':producer}))]))
+        with connect() as db:
+            events.insert(db,trace,'metrics',resource('Metrics',[gauge]))
+
+def sample_active():
+    while True:
+        time.sleep(5)
+        if active: activity('active',0)
+
+def extra_metrics(start,end,visible,receipt):
+    out=[]
+    if visible is not None:
+        ms=(visible-start)/1_000_000
+        bounds=[5,10,25,50,100,200,500,1000,2000,5000,10000,30000,60000]
+        buckets=['0']*(len(bounds)+1)
+        buckets[sum(ms>limit for limit in bounds)]='1'
+        pt=dict(startTimeUnixNano=str(start),timeUnixNano=str(visible),count='1',sum=ms,
+                explicitBounds=bounds,bucketCounts=buckets,min=ms,max=ms,
+                attributes=attrs({'ai.metric.id':'RUN-003','ai.metric.kind':'timer',
+                                  'agent_id':producer,'modality':'text'}))
+        out.append(dict(name='ai.agent.turn.first.visible.content.duration',unit='ms',
+                        histogram=dict(dataPoints=[pt],aggregationTemporality=1)))
+    if receipt.get('card_retrieval') in ('HIT','EMPTY'):
+        tags={'source_type':'business','business_type':'card_rights','modality':'text','channel':'mobile'}
+        out.append(counter('ai.business.retrieval.total',start,end,tags))
+        if receipt['card_retrieval']=='EMPTY':
+            out.append(counter('ai.business.retrieval.empty.total',start,end,tags))
+    return out
 
 def summarize(text):
     return re.sub(r'https?://\S+|(?:sk|ak)-[\w-]+|[\w.%-]+@[\w.-]+|\d{5,}', '[已隐藏]',text,flags=re.I)[:480]
 
-def observe(session,trace,span,start,end,question,answer,intent,ok,count,usage):
+def observe(session,trace,span,start,end,question,answer,intent,ok,count,usage,visible,receipt,cancelled):
     duration=(end-start)//1_000_000
-    status='COMPLETED' if ok else 'FAILED'
-    summary=summarize(answer)
+    status='CANCELLED' if cancelled else 'COMPLETED' if ok else 'FAILED'
+    if cancelled:
+        visible=None
+    summary='' if cancelled else summarize(answer)
     projection=dict(input_summary=summarize(question),output_summary=summary,intent=intent,
-                    duration_ms=duration,channel='mobile',user_id_token='card_demo')
-    if ok:
+                    duration_ms=duration,channel='mobile',user_id_token=events.USER)
+    if ok and not cancelled:
         projection['agent_path']='L2:card_rights'
         if len(usage)==1: projection['tokens']=usage[0]
-    event=dict(schema_version='1.0',producer=producer,event_id=trace,event_type='TURN_'+status,status=status,
+    event=dict(schema_version='1.0',producer=producer,event_id=trace,event_type='SESSION_CANCELLED' if cancelled else 'TURN_'+status,status=status,
                occurred_at=datetime.fromtimestamp(end/1e9,timezone.utc).isoformat(),session_id=session,
                turn_id=trace,trace_id=trace,safe_projection=projection)
     meta={'http.request.method':'POST','url.path':'/api/bank/chat','ai.span.kind':'HTTP',
           'session.id':session,'session_id':session,'turn.id':trace,'turn_id':trace,
-          'intent':intent,'ai.intent':intent,'user_id':'card_demo','ai.agent.name':'card-gateway',
+          'intent':intent,'ai.intent':intent,'user_id':events.USER,'ai.agent.name':'card-gateway',
           'card.result':status,'card.benefit.count':count}
     root=dict(traceId=trace,spanId=span,name='POST /api/bank/chat',kind=2,startTimeUnixNano=str(start),
               endTimeUnixNano=str(end),status={'code':1 if ok else 2},attributes=attrs(meta))
@@ -100,7 +151,7 @@ def observe(session,trace,span,start,end,question,answer,intent,ok,count,usage):
     elapsed = dict(name='ai.agent.turn.server.duration', unit='ms',
                    histogram=dict(dataPoints=[timing], aggregationTemporality=1))
     queue(trace,session,event,{'traces':resource('Spans',[root]),'logs':resource('Logs',[log]),
-                               'metrics':resource('Metrics',[metric,outcome,elapsed])})
+                               'metrics':resource('Metrics',[metric,outcome,elapsed,*extra_metrics(start,end,visible,receipt)])})
 
 def groups(frame):
     result=[]
@@ -122,24 +173,53 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         parsed=urllib.parse.urlsplit(self.path)
-        if parsed.path!='/api/bank/chat':return self.send_error(404)
+        if parsed.path not in ('/api/bank/chat','/api/bank/track','/api/bank/suggestion-impressions'):
+            return self.send_error(404)
         if self.headers.get('Origin') not in (None,'http://127.0.0.1:29615'):return self.send_error(403)
-        session=urllib.parse.parse_qs(parsed.query).get('sessionId',[''])[0]
-        size=int(self.headers.get('Content-Length',0))
-        if not re.fullmatch('[a-zA-Z0-9_-]{1,80}',session) or not 0<size<16384:return self.send_error(400)
         try:
-            question=json.loads(self.rfile.read(size))['message'].strip()
-            if not 0<len(question)<=300 or summarize(question)!=question:return self.send_error(400)
+            size=int(self.headers.get('Content-Length',0))
+            if not 0<size<16384:return self.send_error(400)
+            data=json.loads(self.rfile.read(size))
+            if not isinstance(data,dict):return self.send_error(400)
+            if parsed.path!='/api/bank/chat':
+                with connect() as db:
+                    status=events.browser(db,system,parsed.path,data)
+                self.send_response(status)
+                self.end_headers()
+                return
+            session=urllib.parse.parse_qs(parsed.query).get('sessionId',[''])[0]
+            question=data['message'].strip()
+            if not events.valid(session) or not 0<len(question)<=300 or summarize(question)!=question:
+                return self.send_error(400)
         except (KeyError,TypeError,ValueError,AttributeError):return self.send_error(400)
+        trace,span=secrets.token_hex(16),secrets.token_hex(8)
+        start=time.time_ns()
+        with connect() as db:
+            status=events.admit(db,system,session,data,trace,start)
+            if status!=200:return self.send_error(status)
+            now=time.time_ns()
+            counters=[counter('ai.agent.question.total.count',start,now,
+                        {'ai.metric.id':'USG-003','ai.metric.kind':'counter','agent_id':producer,'modality':'text'})]
+            if events.handoff(question):
+                counters.append(counter('ai.agent.handoff.user.initiated.count',start,now,
+                                {'ai.metric.id':'BUS-001','ai.metric.kind':'counter','handoff_reason':'keyword'}))
+            events.insert(db,trace,'metrics',resource('Metrics',counters))
+        activity(trace,1)
+        try:
+            self.run_chat(session,trace,span,start,question)
+        finally:
+            activity(trace,-1)
+
+    def run_chat(self,session,trace,span,start,question):
         self.send_response(200)
         self.send_header('Content-Type','text/event-stream;charset=utf-8')
+        self.send_header('X-Trace-Id',trace)
         self.send_header('Cache-Control','no-store')
         self.end_headers()
         def send(event):
             self.wfile.write(('data: '+(json.dumps(event,ensure_ascii=False) if event!='[DONE]' else event)+'\n\n').encode())
             self.wfile.flush()
-        trace,span=secrets.token_hex(16),secrets.token_hex(8)
-        start=time.time_ns()
+        receipt={}
         done=failed=False
         intent='UNKNOWN'
         answer=''
@@ -147,7 +227,7 @@ class Handler(BaseHTTPRequestHandler):
         usage=[]
         try:
             req=urllib.request.Request('http://127.0.0.1:29611/api/bank/chat/stream',
-                json.dumps(dict(session_id=session,message=question,userId='card_demo')).encode(),
+                json.dumps(dict(session_id=session,message=question,userId=events.USER)).encode(),
                 headers={'Content-Type':'application/json','Accept':'text/event-stream','traceparent':f'00-{trace}-{span}-01'})
             with http.open(req,timeout=165) as resp:
                 for line in resp:
@@ -160,6 +240,8 @@ class Handler(BaseHTTPRequestHandler):
                     if kind=='message':answer+=str(event.get('content') or '')
                     elif kind=='info' and type(event.get('card_llm_tokens')) is int and 0<=event['card_llm_tokens']<=2147483647:
                         usage.append(event['card_llm_tokens'])
+                    elif kind=='info' and event.get('card_inference') in events.INFERENCE:
+                        receipt={key:event.get(key) for key in ('card_result','card_inference','card_retrieval')}
                     elif kind=='query_result':benefits.extend(groups(event))
                     elif kind in ('STEP_RESULT','COMPLETE'):
                         intent=event.get('intent') or intent
@@ -171,16 +253,28 @@ class Handler(BaseHTTPRequestHandler):
             print(trace,type(exc).__name__,flush=True)
             failed=True
         count=sum(len(g['items']) for g in benefits)
-        ok=bool(done and not failed and count and intent=='CARD_RIGHTS_QUERY')
+        result,reason=events.classify(done,failed,intent,receipt,answer,count)
+        ok=result in ('completed','chitchat')
         if not ok:
             answer=answer if done and answer and not failed else '本次未能查到信用卡权益，请稍后重试。'
         answer=answer or '已查询到以下权益。'
-        try:observe(session,trace,span,start,time.time_ns(),question,answer,intent,ok,count,usage)
+        visible=None
+        disconnected=False
+        try:
+            send(dict(type='COMPLETE' if ok else 'ERROR',intent=intent,content=answer,
+                      benefitGroups=benefits,traceId=trace,turn_id=trace))
+            visible=time.time_ns()
+            send('[DONE]')
+        except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError):
+            disconnected=True
+        end=time.time_ns()
+        with connect() as db:
+            cancelled=events.settle(db,system,session,trace,start,result,reason,receipt,disconnected)
+        try:observe(session,trace,span,start,end,question,answer,intent,ok,count,usage,visible,receipt,cancelled)
         except Exception as exc:print(trace,'recording failed',type(exc).__name__,flush=True)
-        send(dict(type='COMPLETE' if ok else 'ERROR',intent=intent,content=answer,benefitGroups=benefits,traceId=trace))
-        send('[DONE]')
 
 if __name__=='__main__':
     initialize()
+    threading.Thread(target=sample_active,daemon=True).start()
     threading.Thread(target=deliver,daemon=True).start()
     ThreadingHTTPServer((addr,29614),Handler).serve_forever()

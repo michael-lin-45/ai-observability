@@ -711,7 +711,7 @@ public final class BusinessEventFunnelQuery {
         };
     }
 
-    private static boolean usesSelectedPeriod(String metricId) {
+    public static boolean usesSelectedPeriod(String metricId) {
         return SELECTED_PERIOD_METRICS.contains(metricId);
     }
 

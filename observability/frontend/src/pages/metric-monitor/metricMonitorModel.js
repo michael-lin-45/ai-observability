@@ -11,6 +11,15 @@ const WAITING_STATES = new Set([
 ]);
 // Each answer-feedback ratio point already covers the range up to its timestamp.
 const CUMULATIVE_FEEDBACK_RATIOS = new Set(['QLT-023', 'QLT-031']);
+// BusinessEventFunnelQuery emits running totals from query.from(), not disjoint buckets.
+const PERIOD_RATIOS = new Set([
+  'USG-006', 'USG-014', 'USG-015', 'USG-016', 'USG-017',
+  'BUS-003', 'BUS-008', 'BUS-009', 'BUS-017', 'BUS-018', 'QLT-027',
+]);
+
+function isPeriodRatio(entry, result) {
+  return result?.source === 'business-event' && PERIOD_RATIOS.has(entry?.metricId);
+}
 
 export function normalizeCatalogPayload(payload) {
   if (Array.isArray(payload)) {
@@ -482,7 +491,11 @@ export function reduceMetricResult(entry, result) {
   let p50 = null;
   let p95 = null;
   let p99 = null;
-  if (isCounter) {
+  if (isPeriodRatio(entry, result)) {
+    // Sorted by timestamp. Each authorized system contributes its final observation once.
+    const finalBySystem = new Map(rawPoints.map(point => [pointSystem(point) || '', point]));
+    value = finalBySystem.size === 1 ? pointValue(latest) : weightedRatio([...finalBySystem.values()]);
+  } else if (isCounter) {
     value = rawPoints.reduce((total, point) => total + pointValue(point), 0);
   } else if (isTimer) {
     value = aggregateValue(entry, rawPoints);
@@ -588,7 +601,7 @@ export function toMetricView(entry, result) {
   // 桶比率的标签跟着实际用的口径走：按分母做了区间加权才是「窗口加权比率」；
   // 来源没给分母（退回末点）或累计型比率仍是「当前值」。
   const ratioLabel = weightedRatio(rawPoints) === null ? '当前值' : '窗口加权比率';
-  const valueLabel = entry?.semanticType === 'RATIO' && kind === 'DISTINCT_COUNT'
+  const valueLabel = isPeriodRatio(entry, result) || (entry?.semanticType === 'RATIO' && kind === 'DISTINCT_COUNT')
     ? '当前值'
     : kind === 'RATIO'
       ? (CUMULATIVE_FEEDBACK_RATIOS.has(entry?.metricId) ? '当前值' : ratioLabel)

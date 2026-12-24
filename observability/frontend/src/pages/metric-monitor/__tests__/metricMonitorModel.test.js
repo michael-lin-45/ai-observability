@@ -998,3 +998,16 @@ describe('display plan tiers', () => {
     expect(hidden.governanceDrawer).toEqual([]);
   });
 });
+
+test.each(['USG-006', 'USG-014', 'USG-015', 'USG-016', 'USG-017', 'BUS-003', 'BUS-008', 'QLT-027'])(
+  'uses the final business-event period observation for %s', (metricId) => {
+    const entry = { metricId, semanticType: 'RATIO', aggregation: 'Ratio', displayUnit: '%' };
+    const result = { status: 'FRESH', source: 'business-event', points: [
+      { timestamp: '2026-12-24T14:20:00Z', value: 5 / 40, count: 40 },
+      { timestamp: '2026-12-24T14:15:00Z', value: 3 / 14, count: 14 },
+    ] };
+    expect(toMetricView(entry, result)).toMatchObject({ current: 12.5, valueLabel: '当前值' });
+    result.points.push({ timestamp: '2026-12-24T14:15:00Z', value: 0.5, count: 2, systemKey: 'b' });
+    expect(reduceMetricResult(entry, result).value).toBeCloseTo(6 / 42, 12);
+  },
+);

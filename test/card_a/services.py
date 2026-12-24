@@ -38,7 +38,7 @@ def rights():
             ['--server.address='+addr,'--server.port=29612'],LLM_API_BASE=cfg['base_url'],
             LLM_MODEL=cfg['name'],LLM_API_KEY=cfg['api_key'],HTTP_SSL_VERIFY='true',
             URL_FIND_BIND_CARD=mock+'/paycard/findBindCard.json',URL_MY_RIGHTS=mock+'/ciblive/api/myrights/myallright',
-            CARD_MOCK_ORIGIN=mock,CARD_DEMO_MODEL_IO='true',CARD_USAGE_RECEIPT='true',WORKFLOW_EXECUTE_TIMEOUT='115',LLM_TIMEOUT_MS='48000',
+            CARD_MOCK_ORIGIN=mock,CARD_DEMO_MODEL_IO='true',CARD_USAGE_RECEIPT='true',CARD_TURN_RECEIPT='true',WORKFLOW_EXECUTE_TIMEOUT='115',LLM_TIMEOUT_MS='48000',
             SAFETY_FENCE_URL=mock+'/text/v4',DEFAULT_USER_ID='card_demo')
 
 def intent():

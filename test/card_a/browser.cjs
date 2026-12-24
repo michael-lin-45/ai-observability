@@ -18,18 +18,25 @@ const at='http://127.0.0.1:', w=process.env.CARD_WORK || path.resolve(__dirname,
   await p.goto(at+'29615',{waitUntil:'networkidle'}); await save('phone-home');
   const turns=[];
   for(const [n,s] of [['phone-all','我的信用卡有哪些权益？'],['phone-airport','我能用机场贵宾厅吗？']]){
+   const prior=await p.locator('details li').count();
+   const painted=p.waitForResponse(r=>r.url().endsWith('/api/bank/track') &&
+     r.request().postDataJSON().eventType==='mbank_turn_client_timing',{timeout:165000});
    const res=p.waitForResponse(r=>r.url().includes('/api/bank/chat?'),{timeout:145000});
    await p.getByText(s,{exact:true}).first().click({timeout:8000});
    const response=await res;
    const sid=new URL(response.url()).searchParams.get('sessionId');
-   const raw=await response.text();const evt=JSON.parse(raw.split('\n').find(l=>l.startsWith('data:')).slice(5));
-   console.log(evt.type,evt.traceId,evt.benefitGroups?.length);
-   await p.waitForTimeout(2900);await save(n);
-   assert.equal(evt.type,'COMPLETE');
-   assert.equal(evt.intent,'CARD_RIGHTS_QUERY');
-   const count=evt.benefitGroups.reduce((v,g)=>v+g.items.length,0);
-   assert.ok(count>0 && await p.locator('details').count()>0);
-   turns.push({session:sid,trace:evt.traceId,count});
+   const trace=response.headers()['x-trace-id'];
+   assert.match(trace,/^[0-9a-f]{32}$/);
+   const ack=await painted;
+   const client=ack.request().postDataJSON();
+   assert.equal(ack.status(),204);
+   assert.equal(client.sessionId,sid);
+   assert.equal(client.result,'completed');
+   assert.equal(client.turnId,response.request().postDataJSON().turnId);
+   await p.waitForTimeout(800);await save(n);
+   const count=await p.locator('details li').count()-prior;
+   assert.ok(count>0);
+   turns.push({session:sid,trace,count});
   }
   assert.equal(turns[0].session,turns[1].session);
   assert.notEqual(turns[0].trace,turns[1].trace);
@@ -39,6 +46,31 @@ const at='http://127.0.0.1:', w=process.env.CARD_WORK || path.resolve(__dirname,
   await p.goto(at+'29605/login',{waitUntil:'networkidle'});
   await p.locator('#login-username').fill('cardadmin');await p.locator('#login-password').fill(fs.readFileSync(path.join(w,'private','admin'),'utf8').trim());
   await p.locator('#login-password').press('Enter');await p.waitForURL(u=>u.pathname!='/login',{timeout:15000});
+  if (process.argv[2] === 'first22') {
+   const report=JSON.parse(fs.readFileSync(path.join(w,'first22.json'),'utf8'));
+   const ids=Object.keys(report.metrics);
+   assert.equal(ids.length,22);
+   await p.goto(at+'29605/catalog');
+   await p.getByTestId('system-scope-selector').locator('.ant-select').first().click();
+   const scoped=p.waitForResponse(r=>r.url().endsWith('/metrics/query/batch') &&
+     r.request().method()==='POST' && r.request().postDataJSON().systemKey===report.systemKey,{timeout:45000});
+   await p.locator('.ant-select-item-option').filter({hasText:'信用卡服务'}).first().click({timeout:12000});
+   assert.ok((await scoped).ok());
+   await p.getByText('全量字典',{exact:true}).first().click();
+   await p.getByText('USG-014',{exact:true}).first().waitFor();
+   await p.waitForFunction(()=>document.body.innerText.includes('已查询 99/99'));
+   const cards={};
+   for(const id of ids){
+    const card=p.getByText(id,{exact:true}).first();
+    const lines=await card.evaluate(el=>el.closest('[role="button"], button')?.innerText || el.parentNode.parentNode.innerText);
+    cards[id]=lines.split('\n').filter(line=>line!=='低优先级').slice(0,5);
+    assert.match(cards[id][1],/^(数据新鲜|数据陈旧|正常|预警|告警|异常)$/,cards[id].join(' '));
+    assert.match(cards[id][3],/^[0-9,.]+$/,id);
+   }
+   fs.writeFileSync(path.join(w,'first22-ui.json'),JSON.stringify(cards,null,2)+'\n');
+   console.log('full catalog',Object.keys(cards).length,'stale',ids.filter(id=>cards[id][1]==='数据陈旧'));
+   return;
+  }
   const turns=JSON.parse(fs.readFileSync(path.join(w,'ui-turns.json'),'utf8'));
   for(const name of process.argv.slice(2)){
    await p.goto(at+'29605/'+name);
