@@ -15,6 +15,7 @@ import java.sql.SQLTransientException;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 
 import static com.observability.metrics.FixedBatchQuery.*;
 
@@ -123,6 +124,10 @@ final class OnlineSnapshot {
         return out;
     }
 
+    private static final Pattern SQL_STATEMENT_SPLIT = Pattern.compile("(?i);\\s*sql\\s+statement\\s*:");
+    private static final Pattern MISSING_METRIC_FACT_TABLE = Pattern.compile(
+            "(?i)\\b(?:table|relation)\\s+[\"'`\\[]?(?:[a-z0-9_]+[\"'`\\]]?\\s*\\.\\s*[\"'`\\[]?)*metric_fact[\"'`\\]]?\\s+(?:not\\s+found|doesn't\\s+exist|does\\s+not\\s+exist)\\b");
+
     static boolean isFactUnavailable(DataAccessException ex) {
         if (ex instanceof TransientDataAccessException || ex instanceof DataAccessResourceFailureException) {
             return true;
@@ -136,12 +141,21 @@ final class OnlineSnapshot {
                 int code = sql.getErrorCode();
                 String msg = sql.getMessage();
                 boolean tableMissing = "42S02".equalsIgnoreCase(state) || code == 42102;
-                if (tableMissing && msg != null && msg.toLowerCase(Locale.ROOT).contains("metric_fact")) {
+                if (tableMissing && isMissingMetricFactTableMessage(msg)) {
                     return true;
                 }
             }
         }
         return false;
+    }
+
+    private static boolean isMissingMetricFactTableMessage(String msg) {
+        if (msg == null || msg.isBlank()) {
+            return false;
+        }
+        String head = SQL_STATEMENT_SPLIT.split(msg, 2)[0];
+        String firstLine = head.split("\\R", 2)[0];
+        return MISSING_METRIC_FACT_TABLE.matcher(firstLine).find();
     }
 
     private record Window(List<Delta> rows, List<Coverage> coverage) {}
