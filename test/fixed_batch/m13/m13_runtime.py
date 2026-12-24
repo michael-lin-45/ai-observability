@@ -266,7 +266,7 @@ def safe_revoke_owned_users(
     return {"enabledUsers": vals[0], "systemScopes": vals[1], "testRoles": vals[2], "ownedCount": len(owned_usernames)}
 
 
-def cold_read_revocation_check(db_dir: Path, tools_dir: Path) -> dict:
+def cold_read_revocation_check(db_dir: Path, tools_dir: Path, *, effective=False) -> dict:
     """Open an offline H2 DB in an independent read-only JVM process (ACCESS_MODE_DATA=r;IFEXISTS=TRUE) and verify 0/0/0."""
     tools_dir = tools_dir.resolve()
     tool_class = tools_dir / "ColdReadCheck.class"
@@ -285,6 +285,13 @@ def cold_read_revocation_check(db_dir: Path, tools_dir: Path) -> dict:
             "      long facts = qOpt(s, \"select count(*) from metric_fact\");\n"
             "      long receipts = qOpt(s, \"select count(*) from m1_receipt\");\n"
             "      long traces = qOpt(s, \"select count(*) from spans\");\n"
+            "      if (args.length == 2) try (ResultSet rs = s.executeQuery(\"select a.producer,a.event_id,e.seq_no,"
+            "e.source_version,a.point_no,a.request_id,a.end_ns,a.metric_id,f.metric_value from m1_entry a "
+            "join m1_event e on a.domain_key=e.domain_key and a.producer=e.producer and a.event_id=e.event_id "
+            "join metric_fact f on a.domain_key=f.system_key and a.metric_id=f.metric_id and a.fact_key=f.fingerprint "
+            "where a.domain_key='m1-a' and a.effective=true order by a.revision\")) {\n"
+            "        while(rs.next()){ for(int i=1;i<=9;i++){ if(i>1) System.out.print(\"|\"); System.out.print(rs.getString(i)); } System.out.println(); }\n"
+            "      }\n"
             "      System.out.println(enabled + \",\" + scopes + \",\" + roles + \",\" + facts + \",\" + receipts + \",\" + traces);\n"
             "    }\n"
             "  }\n"
@@ -304,7 +311,7 @@ def cold_read_revocation_check(db_dir: Path, tools_dir: Path) -> dict:
     db_file = (db_dir / "data" / "observability").resolve()
     cp = f"{tools_dir};{h2_jar()}"
     res = sp.run(
-        [JAVA_EXE, "-cp", cp, "ColdReadCheck", str(db_file)],
+        [JAVA_EXE, "-cp", cp, "ColdReadCheck", str(db_file)] + (["effective"] if effective else []),
         env=isolated_env(), cwd=tools_dir,
         text=True,
         stdout=sp.PIPE,
@@ -312,9 +319,16 @@ def cold_read_revocation_check(db_dir: Path, tools_dir: Path) -> dict:
         check=True,
     )
     parts = [int(x.strip()) for x in res.stdout.strip().splitlines()[-1].split(",")]
+    rows = []
+    if effective:
+        for line in res.stdout.strip().splitlines()[:-1]:
+            producer, event, seq, version, ordinal, request, end, metric, value = line.split("|")
+            rows.append(dict(producer=producer, event_id=event, seq_no=int(seq), source_version=int(version),
+                             point_no=int(ordinal), request=request, endNs=int(end), metric=metric, amount=float(value)))
     mv_file = db_dir / "data" / "observability.mv.db"
     return {
         "readOnlyCheck": True,
+        **({"effectiveFacts": rows} if effective else {}),
         "dbPath": str(mv_file).replace("\\", "/"),
         "dbSha256": sha256_file(mv_file) if mv_file.exists() else None,
         "enabledUsers": parts[0],

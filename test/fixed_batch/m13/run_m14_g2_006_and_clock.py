@@ -1,4 +1,4 @@
-"""R3 G2 shared orchestration. Live scope is limited to the r2 001 delta after review approval."""
+"""R3 G2 shared orchestration. Live execution requires a separate review grant for the selected case."""
 import argparse
 import concurrent.futures
 import dataclasses
@@ -18,11 +18,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import m13_checkers as chk
 import m13_runtime as rt
 import m14_g2_contract as contract
+import m14_g2_delta as delta
 from m14_g2_contract import require
 import run_m13_b2_online as b2mod
 
 REPO = Path("D:/GitHub/ai-observability")
 UI_SCRIPT = REPO / "test/fixed_batch/m13/ui_b3_fixed.cjs"
+CASES = ("PLT-TC-001", "PLT-TC-012", "APP-TC-004")
 IDS = ["RUN-011", "RUN-012", "RUN-014", "RUN-024", "REL-016", "REL-001"]
 
 
@@ -279,12 +281,12 @@ def run_g2_workflow(io, cfg: G2RunConfig) -> dict:
     and offline verification (MockG2IO).
     Guarantees:
     - Exclusive path validation BEFORE any directory creation or I/O.
-    - `PLT-TC-001` exclusive first-scrape MUST pass BEFORE any `PLT-TC-006` write is invoked.
+    - Live runs are single-case. The old multi-case order is exercised by offline fixtures only.
     - Any critical assertion failure immediately stops downstream dependent steps, sets `exitCode = 1`,
       `pass = False`, never emits a false-pass summary, and runs cleanup in `finally`."""
     if isinstance(io, LiveG2IO):
-        require(cfg.cases == ("PLT-TC-001",) and not cfg.dry_run and not cfg.include_reused,
-                "only explicit PLT-TC-001 is selectable")
+        require(len(cfg.cases) == 1 and cfg.cases[0] in CASES and not cfg.dry_run and not cfg.include_reused,
+                "one explicit G2 case required")
         require(cfg.release_id == contract.RELEASE and io.release_dir == REPO / "tmp/test/releases" / contract.RELEASE
                 and io.tracked_manifest == REPO / "docs/tests/observability/evidence" / contract.RELEASE / "m14-artifact-freeze.json",
                 "frozen candidate required")
@@ -516,7 +518,10 @@ class LiveG2IO:
         self.audit["ports"] = self.ports
         self.audit["diskFreeBytes"] = shutil.disk_usage(out_dir).free
         require(self.audit["diskFreeBytes"] > 512 * 1024**2, "insufficient isolated disk")
-        self.audit["reuse"] = contract.reuse_001()
+        if cfg.cases == ("PLT-TC-001",):
+            self.audit["reuse"] = contract.reuse_001()
+        else:
+            self.audit["scripts"]["m14_g2_delta.py"] = rt.sha256_file(Path(delta.__file__))
         self.credential = out_dir / "m1-scrape.credential"
         scrape_tok = secrets.token_hex(32)
         with self.credential.open("x", encoding="ascii") as handle:
@@ -721,90 +726,10 @@ class LiveG2IO:
         }
 
     def run_tc012_double_rev_barrier(self) -> dict:
-        t0, t1 = self.t_now + 600_000, self.t_now + 900_000
-        w12 = {"from": iso(t0), "to": iso(t1), "step": "5m", "systemKey": "m1-a"}
-        assert b2mod.post_rows(self.release_dir, self.http_port, self.tok_a, [b2mod.make_metric_row("m1a", self.seq_a, "d12-a1", "d12-a1", 3, "req", t0 + 10_000)])[0] == 200
-        self.seq_a += 1
-        assert b2mod.post_rows(self.release_dir, self.http_port, self.tok_b, [b2mod.make_metric_row("m1b", self.seq_b, "d12-b1", "d12-b1", 3, "req", t0 + 20_000)])[0] == 200
-        self.seq_b += 1
-        self.post_adm("admin/m1/test/control", {"now": iso(t1 + 130_000)})
-        self.post_adm("admin/m1/seal", {"system": "m1-a", "producer": "m1a", "last": self.seq_a - 1, "through": iso(t1)})
-        self.post_adm("admin/m1/seal", {"system": "m1-a", "producer": "m1b", "last": self.seq_b - 1, "through": iso(t1)})
-        st0 = self.get_adm("admin/m1/state?system=m1-a")
-        revs = [int(st0["revision"])]
-        wm_before = int(t1)
-
-        # Arm REAL OnlineSnapshot.barrier(passes=2)
-        self.post_adm("admin/m1/test/control", {"passes": 2})
-        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as ex:
-            fut = ex.submit(self.post_rd, "metrics/query/batch", {**w12, "metricIds": ["REL-016"]})
-            for pass_no, late_id in [(1, "d12-late-1"), (2, "d12-late-2")]:
-                deadline = time.time() + 10.0
-                while time.time() < deadline:
-                    entered = self.post_adm("admin/m1/test/control", {})
-                    if int(entered) >= pass_no:
-                        break
-                    time.sleep(0.05)
-                assert b2mod.post_rows(self.release_dir, self.http_port, self.tok_a, [b2mod.make_metric_row("m1a", self.seq_a, late_id, late_id, 1, "req", t0 + 30_000 + pass_no * 1000)])[0] == 200
-                self.seq_a += 1
-                self.post_adm("admin/m1/seal", {"system": "m1-a", "producer": "m1a", "last": self.seq_a - 1, "through": iso(t1)})
-                st_cur = self.get_adm("admin/m1/state?system=m1-a")
-                revs.append(int(st_cur["revision"]))
-            commit_ms = int(time.time() * 1000)
-            in_flight_res = fut.result(timeout=15)["REL-016"]
-        settled_res = self.post_rd("metrics/query/batch", {**w12, "metricIds": ["REL-016"]})["REL-016"]
-        settled_ms = int(time.time() * 1000)
-        return {
-            "barrierPasses": 2,
-            "barrierEnteredCount": int(self.post_adm("admin/m1/test/control", {})),
-            "revisionsObserved": revs,
-            "inFlightStatus": in_flight_res.get("status"),
-            "inFlightSource": in_flight_res.get("source"),
-            "inFlightValue": (in_flight_res.get("rangeSummary") or {}).get("value"),
-            "watermarkBeforeMs": wm_before,
-            "watermarkAfterMs": int(t1),
-            "graceStartMs": int(t1),
-            "commitAtMs": commit_ms,
-            "settledObservedAtMs": settled_ms,
-            "settledValue": (settled_res.get("rangeSummary") or {}).get("value"),
-        }
+        return delta.race(self)
 
     def run_app004_utc_midnight(self) -> dict:
-        t_day = int(dt.datetime(2026, 12, 26, 0, 0, 0, tzinfo=dt.timezone.utc).timestamp() * 1000)
-        ns_0000 = t_day * 10**6
-        ns_0005 = (t_day + 300_000) * 10**6
-        ns_0005_1ms = (t_day + 300_001) * 10**6
-        # Submit key 1 (00:00:00Z) and key 3 (00:05:00.001Z) FIRST, leaving key 2 (00:05:00Z) missing!
-        assert b2mod.post_rows(self.release_dir, self.http_port, self.tok_a, [
-            make_ns_row("m1a", self.seq_a, "utc-k1", "utc-k1", 1, "req", ns_0000),
-            make_ns_row("m1a", self.seq_a + 2, "utc-k3", "utc-k3", 1, "req", ns_0005_1ms),
-        ])[0] == 200
-        self.post_adm("admin/m1/test/control", {"now": iso(t_day + 600_000 + 130_000)})
-        w_mid = {"from": iso(t_day), "to": iso(t_day + 300_000), "step": "5m", "systemKey": "m1-a"}
-        pre_q = self.post_rd("metrics/query/batch", {**w_mid, "metricIds": ["REL-016"]})["REL-016"]
-        pre_sealed = (pre_q.get("status") == "FRESH")
-        # Backfill missing key 2 (00:05:00Z)
-        assert b2mod.post_rows(self.release_dir, self.http_port, self.tok_a, [
-            make_ns_row("m1a", self.seq_a + 1, "utc-k2", "utc-k2", 1, "req", ns_0005),
-        ])[0] == 200
-        self.seq_a += 3
-        self.post_adm("admin/m1/seal", {"system": "m1-a", "producer": "m1a", "last": self.seq_a - 1, "through": iso(t_day + 600_000)})
-        self.post_adm("admin/m1/seal", {"system": "m1-a", "producer": "m1b", "last": self.seq_b - 1, "through": iso(t_day + 600_000)})
-        wins = [
-            {"from": iso(t_day - 300_000), "to": iso(t_day), "step": "5m", "systemKey": "m1-a"},
-            {"from": iso(t_day), "to": iso(t_day + 300_000), "step": "5m", "systemKey": "m1-a"},
-            {"from": iso(t_day + 300_000), "to": iso(t_day + 600_000), "step": "5m", "systemKey": "m1-a"},
-        ]
-        vals = [(self.post_rd("metrics/query/batch", {**w, "metricIds": ["REL-016"]})["REL-016"].get("rangeSummary") or {}).get("value") for w in wins]
-        return {
-            "submittedEvents": [
-                {"key": "utc-k1", "sequence": 1, "eventTimeUtc": "2026-12-26T00:00:00Z"},
-                {"key": "utc-k3", "sequence": 3, "eventTimeUtc": "2026-12-26T00:05:00.001Z"},
-                {"key": "utc-k2", "sequence": 2, "eventTimeUtc": "2026-12-26T00:05:00Z"},
-            ],
-            "preBackfillSealed": pre_sealed,
-            "postBackfillWindows": vals,
-        }
+        return delta.midnight(self)
 
     def cleanup_and_finalize(self, report: dict) -> dict:
         errors = report["cleanupErrors"] = []
@@ -841,13 +766,16 @@ class LiveG2IO:
                 require(all(result[k] == 0 for k in ("enabledUsers", "systemScopes", "testRoles")),
                         "nonzero revocation")
             def cold():
-                result = rt.cold_read_revocation_check(self.db_dir, self.tools_dir)
+                extra = self.cfg.cases != ("PLT-TC-001",)
+                result = rt.cold_read_revocation_check(self.db_dir, self.tools_dir, effective=extra)
                 report["coldReads"] = {"db-g2": result}
                 chk.check_cold_read_revocation(result)
                 require(result["dbSha256"] and Path(result["dbPath"]).resolve() == db.resolve(), "cold DB binding")
                 counts = result["businessCounts"]
                 require(all(type(counts[k]) is int and counts[k] >= 0
                             for k in ("metric_fact", "m1_receipt", "obs_trace")), "cold count unavailable")
+                if extra and report["pass"]:
+                    delta.reconcile(result, self.audit["delta"])
                 if "PLT-TC-001" in report["sections"]:
                     before = self.audit["beforeScrape"]
                     require(counts["metric_fact"] == counts["m1_receipt"] == len(before["receipts"])
@@ -896,8 +824,10 @@ def main() -> int:
     ap.add_argument("--root-dir", required=True, help="Exclusive new R3 run root under D:/m14obs matching m14-r3-05-YYYYMMDD-<batch>")
     ap.add_argument("--out-dir", required=True, help="Exclusive new output subdir strictly inside --root-dir")
     ap.add_argument("--port-base", type=int, default=20810)
-    ap.add_argument("--case", choices=["PLT-TC-001"], required=True)
+    ap.add_argument("--case", choices=CASES, required=True, action="append")
     args = ap.parse_args()
+    if len(args.case) != 1:
+        ap.error("select exactly one case")
 
     release_dir = REPO / "tmp/test/releases" / args.release_id
     tracked_manifest = REPO / "docs/tests/observability/evidence" / args.release_id / "m14-artifact-freeze.json"
@@ -906,7 +836,7 @@ def main() -> int:
         root_dir=Path(args.root_dir),
         out_dir=Path(args.out_dir),
         port_base=args.port_base,
-        cases=(args.case,),
+        cases=tuple(args.case),
     )
     io = LiveG2IO(release_dir, tracked_manifest)
     res = run_g2_workflow(io, cfg)
