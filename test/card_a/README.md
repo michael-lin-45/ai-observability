@@ -1,0 +1,44 @@
+# 信用卡权益联调（里程碑 A）
+
+本目录用于 Windows 本机合成数据演示。平台与应用工作树同级，三份业务仓由 CARD_REPOS 定位。所有进程只监听 127.0.0.1，使用 29600 至 29615 专用端口。请勿放入行内数据或输入真实身份信息。手机端问题会发送至已配置的外部模型。
+
+## 启动前
+
+- 按本仓要求构建 observability/backend，在 observability/frontend 和同级 service-app-demo/demo/mobile-bank-ui 运行 npm ci。后台使用 PATH 中的 Java 17。PATH 还需有 redis-server、node、Python 3.12 和 Maven。Python 依赖为 PyYAML 和 psutil。
+- CARD_WORK 默认为两棵工作树同级的 run。使用独立的新目录，先建仅当前 Windows 用户可访问的 private 子目录。不要复用共享 H2、Redis、Prometheus 或已有部署目录。将 JDK 21 放在 CARD_WORK/jdk-21*/，Maven 本地库放在 CARD_WORK/m2，需有 com.h2database:h2:2.3.232。
+- CARD_TOOLS 指向含 otelcol-contrib.exe、opentelemetry-javaagent.jar 和 prometheus-*/prometheus.exe 的目录。CARD_REPOS 默认为 D:/GitHub。BANK_LOCAL_CONFIG 指向受限的手机银行 application-local.yml。只读 models.domain.api-key，模型名和服务地址从同级应用仓 mobile-bank-spring-ai 的 application.yml 读取。请先核对服务地址。不要把密钥写进命令行或版本库。
+- 用 JDK 21 构建三仓。中控根目录执行 mvn clean package -DskipTests，bank-life 根目录执行 mvn -pl life-card-rights -am clean package，桩仓根目录执行 mvn clean package。使用隔离的 Maven 库时加上 "-Dmaven.repo.local=$env:CARD_WORK/m2"。需事先具备项目依赖。启动时将各仓 target 制品复制到运行区并输出 SHA-256。构建后恢复 PATH 中的 Java 17。
+
+## 运行与复核
+
+在本目录执行下列命令。首次启动会在独立 H2 自动建表后短暂停止本实例，注册一个系统及一个会话生产者，随后重新启动。保留 data、registered、private 和 promdata 的对应关系。登录脚本处理首次改密，密码保存在 private/admin。仅限本地开发。
+
+```powershell
+$env:PYTHONUTF8='1'
+python -B stack.py platform
+python -B stack.py login
+python -B services.py mock rights intent gateway phone
+```
+
+手机端 http://127.0.0.1:29615 ，观测平台 http://127.0.0.1:29605/login ，账号 cardadmin。请使用上述 IP，网关校验浏览器来源。系统标识 credit-card-jiuwen-java。Redis 在 29601，后端在 29600，Collector HTTP 在 29608，Prometheus 在 29610，中控、权益、桩和网关依次使用 29611 至 29614。
+
+浏览器脚本需要 PW_CORE 指向已安装的 playwright-core，可用 CARD_CHROME 指定 Chromium 可执行文件。phone 会调用真实模型并覆盖运行区最近一次的截图与 ui-turns.json。其余命令复查该次请求。等 Collector 导出、Prometheus 抓取和洞察快照更新后再检查。当前页应包含刚生成的样例，过期数据需调整查询时间窗。verify.py 使用断言，请勿开启 Python 优化模式。
+
+```powershell
+node browser.cjs phone
+node browser.cjs catalog session trace logs insight
+python -B verify.py
+```
+
+停止时仅操作当前运行区记录的 PID，进程创建时间不符会拒绝操作。启动前确认端口空闲。
+
+```powershell
+python -B stack.py stop phone gateway intent rights mock platform-ui prometheus collector backend redis
+```
+
+## 采集边界
+
+- 三个 JVM 用 Java Agent 采集 HTTP，网关透传 traceparent。中控补充调度 Span，权益服务在统一模型客户端记录耗时与实际 usage。启用 CARD_USAGE_RECEIPT 后，仅在模型用量完整时发送轮次用量回执。不要对未知用量填零。
+- 网关汇聚中控 SSE，向手机返回含分组的完成帧和结束标记。会话摘要经 sessions/events 写入。根 Span、轮次结果日志与请求计数走 OTLP。当前仅有网关结果日志。浏览器侧未启用额外埋点。没有逐字首响测量。
+- SQLite 只存轮次序号和待投递记录。会话最多尝试四次，导出结果不明确的遥测保留待查，避免计数翻倍。不能用投递成功替代平台查询。检查 private/delivery.db 的 pending 表时只读记录数，勿导出载荷。
+- MOCK_DEMO_CARDS 仅为 card_demo 返回合成绑卡，权益取桩仓样例。中控外部内容安全开关关闭，权益服务安全接口指向本地桩。其他业务域禁用。此演示没有验证行内数据库、生产鉴权或完整脱敏。
