@@ -1,5 +1,7 @@
 // System-owned UI copy only. Never rewrite stored records or business values.
 export const additionalPhrases = {
+  '展开末端 HTTP（{0}）': 'Show terminal HTTP calls ({0})',
+  '折叠末端 HTTP（{0}）': 'Collapse terminal HTTP calls ({0})',
   '理财购买漏斗': 'Wealth purchase funnel',
   '理财产品曝光': 'Wealth product impressions',
   '点击购买': 'Purchase clicks',

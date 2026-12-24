@@ -1,3 +1,4 @@
+import { CALL_WIDTH, packCalls, terminalHttpIds } from './collectedLayout';
 import React, { useMemo, useRef, useState } from 'react';
 import { TVD_KIND, fmtD, fmtSpanDuration, ic } from './tvdTokens';
 import { snapshotGraphSvg } from './graphImageExport';
@@ -59,31 +60,6 @@ function withLlmBranches(items, pickSatellites) {
   }));
 }
 
-/** 同一父节点的多个子调用共用一条横线，再各自接入，避免每条子边各画一根错开的横档。 */
-function routeCollectedFan(items, edges) {
-  const byFrom = new Map();
-  edges.forEach((edge) => {
-    if (!byFrom.has(edge.from)) byFrom.set(edge.from, []);
-    byFrom.get(edge.from).push(edge);
-  });
-  return edges.map((edge) => {
-    const group = byFrom.get(edge.from) || [];
-    if (group.length < 2) return edge;
-    const parent = items[edge.from];
-    const child = items[edge.to];
-    if (!parent || !child || !(child.x > parent.x)) return edge;
-    const siblings = group.map((item) => items[item.to]).filter(Boolean);
-    if (!siblings.every((item) => Math.abs(item.x - child.x) < 1)) return edge;
-    const busX = parent.x + NODE_W + 28;
-    const y0 = parent.y + NODE_H / 2;
-    const y1 = child.y + NODE_H / 2;
-    return {
-      ...edge,
-      d: `M ${parent.x + NODE_W},${y0} L ${busX},${y0} L ${busX},${y1} L ${child.x - 6},${y1}`,
-    };
-  });
-}
-
 function clampFitZoom(z) {
   const snapped = Math.round(Number(z) * 20) / 20;
   return Math.min(GRAPH_ZOOM_FIT_MAX, Math.max(GRAPH_ZOOM_MIN, snapped));
@@ -111,7 +87,7 @@ function edgePath(a, b) {
 }
 
 function layoutCanvasPaths(items, edges, endAnchor, collected) {
-  const nodes = items.map(canvasBox);
+  const nodes = items.map(item => collected ? { ...canvasBox(item), w: CALL_WIDTH } : canvasBox(item));
   const satellites = nodes.flatMap((node) => atomicSatelliteRects(node, node.llmBranches || [], nodes, edges));
   const obstacles = [...nodes, ...satellites];
   const initialRoutes = edges.map((edge, i) => {
@@ -286,6 +262,8 @@ export default function GraphRunView({
   const [foldBranches, setFoldBranches] = useState(true);
   const [expandedClusterIds, setExpandedClusterIds] = useState(() => new Set());
   const [collectedHideSystemHttp, setCollectedHideSystemHttp] = useState(true);
+  const [foldHttp, setFoldHttp] = useState(false);
+  const [callWidth, setCallWidth] = useState(840);
   const playTimers = useRef([]);
   const svgRef = useRef(null);
   const scrollRef = useRef(null);
@@ -297,7 +275,19 @@ export default function GraphRunView({
     setHiddenKinds(new Set());
     setExpandedClusterIds(new Set());
     setCollectedHideSystemHttp(true);
+    setFoldHttp(false);
   }, [tvd.traceId]);
+
+  React.useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!collectedMode || !el) return undefined;
+    const measure = () => { if (el.clientWidth) setCallWidth(el.clientWidth); };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [collectedMode, tvd.traceId]);
 
   const toggleExpandCluster = (clusterId) => {
     setExpandedClusterIds((prev) => {
@@ -309,7 +299,7 @@ export default function GraphRunView({
   };
 
   /* ── 显示序列与边 ── */
-  const { items, edges, endAnchor, clusters, missingDefinition, hasFoldableClusters, prunedErrorHubs, collectedNoiseCount } = useMemo(() => {
+  const { items, edges, endAnchor, clusters, missingDefinition, hasFoldableClusters, prunedErrorHubs, collectedNoiseCount, terminalCount } = useMemo(() => {
     if (routingMode) {
       const { input, stages, llmCalls } = tvd.routingPath;
       const items = layoutItems([input, ...stages].map(raw => ({
@@ -325,19 +315,23 @@ export default function GraphRunView({
     if (collectedMode) {
       const filtered = filterCollectedSpansForBusiness(tvd.collectedSpans || [], collectedHideSystemHttp, selectedId);
       const laid = layoutCollectedForest(filtered.spans);
-      const items = laid.nodes;
+      const terminal = terminalHttpIds(laid.nodes, selectedId);
+      const items = foldHttp
+        ? laid.nodes.filter(it => !terminal.has(it.span.id)).map((it, idx) => ({ ...it, idx }))
+        : laid.nodes;
       const idToIdx = new Map(items.map((it, i) => [it.defNode.id, i]));
-      const edges = routeCollectedFan(items, laid.edges
+      const edges = packCalls(items, laid.edges
         .map((e) => {
           const from = idToIdx.get(e.from);
           const to = idToIdx.get(e.to);
           if (from == null || to == null) return null;
           return { from, to, cond: null };
         })
-        .filter(Boolean));
+        .filter(Boolean), callWidth);
       return {
         items,
         edges,
+        terminalCount: terminal.size,
         endAnchor: null,
         clusters: [],
         missingDefinition: false,
@@ -527,7 +521,7 @@ export default function GraphRunView({
       clusters: [],
       missingDefinition: true,
     };
-  }, [tvd, isDefinition, composite, collectedMode, routingMode, expandAtomic, executedOnly, foldBranches, expandedClusterIds, collectedHideSystemHttp, selectedId]);
+  }, [tvd, isDefinition, composite, collectedMode, routingMode, expandAtomic, executedOnly, foldBranches, expandedClusterIds, collectedHideSystemHttp, selectedId, foldHttp, callWidth]);
 
   const canvas = useMemo(
     () => layoutCanvasPaths(items, edges, endAnchor, collectedMode),
@@ -700,6 +694,13 @@ export default function GraphRunView({
               data-testid="tvd-gcollected-filter"
             >
               {collectedHideSystemHttp ? phrase('已过滤系统 HTTP（{0}）', [collectedNoiseCount]) : phrase('显示全部调用')}
+            </button>
+          )}
+          {collectedMode && terminalCount > 0 && (
+            <button className={`tvd-tgl${foldHttp ? ' on' : ''}`} type="button"
+              data-testid="tvd-gcollected-http" aria-pressed={foldHttp}
+              onClick={() => setFoldHttp(v => !v)}>
+              {phrase(foldHttp ? '展开末端 HTTP（{0}）' : '折叠末端 HTTP（{0}）', [terminalCount])}
             </button>
           )}
           {missingDefinition && !collectedMode && <span data-testid="tvd-graph-no-definition">{phrase('无图定义')}</span>}
@@ -949,7 +950,9 @@ function GraphCanvas({
   const minY = viewBox?.minY || 0;
   const hidden = hiddenKinds || new Set();
   const pan = useRef(null);
-  const [minimapOpen, setMinimapOpen] = useState(true);
+  const [minimapOpen, setMinimapOpen] = useState(!collectedMode);
+  React.useEffect(() => setMinimapOpen(!collectedMode), [collectedMode, tvd.traceId]);
+  const nodeWidth = collectedMode ? CALL_WIDTH : NODE_W;
   const [vpRect, setVpRect] = useState({ sl: 0, st: 0, cw: 0, ch: 0 });
   const graphPaths = edges.map(({ d }) => d);
 
@@ -977,6 +980,10 @@ function GraphCanvas({
 
   const nodeFill = (it) => {
     if (it.executed === false) return '#fafafa'; // 规格 `5.4 未执行态
+    if (collectedMode && !it.span?.err) {
+      const kind = TVD_KIND[nodeKind(it)] || TVD_KIND.other;
+      return 'rgba(' + kind.rgb + ',0.045)';
+    }
     if (colorMode === 'status') return it.span && it.span.err ? '#fef2f2' : '#f0fdf4';
     return '#ffffff';
   };
@@ -1035,6 +1042,8 @@ function GraphCanvas({
       >
         <svg
           id="tvd-gsvg"
+          data-collected={collectedMode || undefined}
+          style={collectedMode ? { margin: '0 auto' } : undefined}
           ref={svgRef}
           width={Math.round(vbW * zoom)}
           height={Math.round(vbH * zoom)}
@@ -1109,8 +1118,8 @@ function GraphCanvas({
             const b = items[e.to];
             if (!a || !b) return null;
             const condHit = e.cond ? edgeCondHit(e) : null;
-            const fromId = canvasEndpointId(a);
-            const toId = canvasEndpointId(b);
+            const fromId = collectedMode ? a.span.id : canvasEndpointId(a);
+            const toId = collectedMode ? b.span.id : canvasEndpointId(b);
             const proofIds = businessEdgeProofIds(tvd, a, b);
             const observed = proofIds.length > 0;
             const inferred = !collectedMode && !observed && e.inferred === true;
@@ -1176,10 +1185,10 @@ function GraphCanvas({
             const absent = unexecuted ? absentNodeLabel(tvd, it.defNode && it.defNode.id, it.evidenceGraphSpan) : null;
             const kindHidden = itemHidden(it);
             const isRouter = kindKey === 'router';
-            const cx = it.x + NODE_W / 2;
+            const cx = it.x + nodeWidth / 2;
             const cy = it.y + NODE_H / 2;
-            const displayName = canvasNodeLabel(it);
-            const nodeIdAttr = canvasNodeId(it);
+            const displayName = collectedMode ? it.defNode.label : canvasNodeLabel(it);
+            const nodeIdAttr = collectedMode ? sp.id : canvasNodeId(it);
             const dur = graphMode ? displayDuration(it.span, tvd) : sp?.rawDurationMs;
             const durationLabel = !graphMode && sp?.durationMissing
               ? phrase('耗时未提供')
@@ -1275,7 +1284,7 @@ function GraphCanvas({
                     className="g-box"
                     x={it.x}
                     y={it.y}
-                    width={NODE_W}
+                    width={nodeWidth}
                     height={NODE_H}
                     rx="8"
                     stroke={nodeStroke(it)}
@@ -1294,10 +1303,10 @@ function GraphCanvas({
                 ) : (
                   <>
                     <text className="g-nlabel" x={it.x + 10} y={it.y + 18} title={displayName}>
-                      {fitText(displayName, NODE_W - 20, 12)}
+                      {fitText(displayName, nodeWidth - 20, 12)}
                     </text>
                     <text className="g-nsub" x={it.x + 10} y={it.y + 34} fill={k.c} title={subTitle}>
-                      {fitText(subLabel, NODE_W - 20, 10.5)}
+                      {fitText(subLabel, nodeWidth - 20, 10.5)}
                     </text>
                   </>
                 )}
@@ -1418,7 +1427,7 @@ function GraphCanvas({
                     key={`mm-${it.idx}`}
                     x={offX + (it.x - minX) * scale}
                     y={offY + (it.y - minY) * scale}
-                    width={Math.max(4, NODE_W * scale)}
+                    width={Math.max(4, nodeWidth * scale)}
                     height={Math.max(3, NODE_H * scale)}
                     rx="1.5"
                     fill={it.isFoldedCluster ? '#faad14' : it.executed === false ? '#d9d9d9' : '#1c3d6e'}
