@@ -128,7 +128,9 @@ class Sandbox:
                     for model,rows in groups.items():
                         rows.sort(key=lambda f:f["at"])
                         latest=rows[-1]
-                        point=dict(timestamp=q["to"],systemKey="m1-a",tags={"model":model})
+                        ts=task.dt.datetime.fromisoformat(q["to"])+task.dt.timedelta(milliseconds=int(self.fault=="offset"))
+                        point=dict(timestamp=ts.isoformat(timespec="milliseconds").replace("+00:00","Z"),
+                                   systemKey="m1-a",tags={"model":model})
                         if mid=="RUN-005":
                             if latest["options"].get("cumulative"):
                                 rows=[latest]
@@ -206,6 +208,8 @@ class Sandbox:
                 body={"partialSuccess":{"rejectedDataPoints":str(denied+int(self.fault=="proto-count"))}}
             elif not denied and self.plan["group"]=="paths":
                 body={"partialSuccess":{"errorMessage":"offline warning"}}
+            elif collector:
+                body={"partialSuccess":{}}
             return 200,(task.base64.b64decode(self.codec.call("fixture",src.canonical(body))) if proto else src.canonical(body))
         data=dict(parsed=len(b["points"]),accepted=len(b["points"])-denied,quarantined=0)
         if self.fault=="missing-accepted":del data["accepted"]
@@ -300,7 +304,7 @@ class Sandbox:
 FAULTS={"partial":["wire","forbidden","witness","wrong-key","wrong-writer","missing","missing-accepted","bool-accepted",
             "lost-reason","same-receipt","wrong-ordinal","http-only","business","proto-count","stale","bad-fact",
             "cold-key","legacy","role","exit","startup","port","seal","receipt-code","wrong-digest"],
-        "app":["wrong-conflict"],"paths":["collector-gap","rule-leak"],"integer":["lost-zero"],
+        "app":["wrong-conflict"],"paths":["collector-gap","rule-leak"],"integer":["lost-zero"],"four":["offset"],
         "sampling":["wrong-parent","unauthorized","bogus-replay","span-value","span-field"],"duration":["heartbeat","exclusive"],
         "cumulative":["gap-spread","lost-decrease","invent-first"],"buckets":["lost-refusal","wrong-sum"]}
 
@@ -351,6 +355,13 @@ def run(out,codec,group,fault,first="direct"):
     if fault=="good":
         if group=="partial":
             assert doc["flushWaitStart"] and doc["flushWaitEnd"]
+        if group=="four":
+            assert all(r["protocol"]=="unkeyed" for r in doc["delivery"] if r["batch"].endswith("-dual"))
+            q=doc["queries"][-1]
+            assert q["request"]["to"]!=q["body"]["data"]["RUN-005"]["points"][0]["timestamp"]
+    if fault=="offset":
+        assert doc["failure"]["reason"]=="SQL series"
+    if fault=="good":
         assert len(box.sent)==len(box.plan["batches"]) and len(set(box.sent))==len(box.sent)
         if group=="paths":assert sorted(r["protocol"] for r in doc["delivery"])==["unkeyed"]+["warning"]*3
     return result

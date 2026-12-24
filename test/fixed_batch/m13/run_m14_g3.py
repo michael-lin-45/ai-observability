@@ -3,6 +3,7 @@ import argparse
 import base64
 import collections
 import contextlib
+import datetime as dt
 import json
 import math
 from pathlib import Path
@@ -54,6 +55,8 @@ def response(codec,code,raw,b):
         require(set(partial)<= {"rejectedDataPoints","errorMessage"} and type(count) in (str,int)
                 and str(count).isdigit() and type(partial.get("errorMessage","")) is str,"partial response")
         require(int(count)==(0 if b["route"]=="collector" else rejected),"partial rejection count")
+        if not int(count) and not partial.get("errorMessage"):
+            return "unkeyed"
     return classify(code,src.canonical(body))
 
 
@@ -174,7 +177,8 @@ def sql_points(adapter,s,mid,at,expected):
     actual={}
     for pt in row["points"]:
         model=pt["tags"]["model"]
-        require(model not in actual and pt["timestamp"]==stamp and pt["systemKey"]=="m1-a","SQL series")
+        require(model not in actual and dt.datetime.fromisoformat(pt["timestamp"])==dt.datetime.fromisoformat(stamp)
+                and pt["systemKey"]=="m1-a","SQL series")
         actual[model]=(pt["value"],pt.get("count"),pt.get("sum"))
     require(actual==expected,"SQL operands")
 
