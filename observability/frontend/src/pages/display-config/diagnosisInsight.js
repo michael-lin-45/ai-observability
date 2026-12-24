@@ -7,8 +7,11 @@ import { catalogDisplayName, dashboardAliasName } from './dashboardPresentation'
 import { displayDigits, normalizeDisplayUnit, toDisplayValue } from '../metric-monitor/metricMonitorModel';
 
 const WAITING = new Set(['WAITING_SOURCE', 'WAITING_EVALUATION', 'WAITING_EXTERNAL']);
+const EXCLUDED_COVERAGES = new Set(['PARTIAL', 'SPLIT_ONLY', 'UNAVAILABLE', 'WAITING', 'NO_DATA']);
 
 const REASON_ORDER = [
+  'PARTIAL_COVERAGE',
+  'SPLIT_ONLY_COVERAGE',
   'STALE_REFERENCE_ONLY',
   'NO_VALUE',
   'NO_TARGET',
@@ -21,6 +24,8 @@ const REASON_ORDER = [
 ];
 
 const REASON_LABEL = {
+  PARTIAL_COVERAGE: '部分样本覆盖，不参与全量判定',
+  SPLIT_ONLY_COVERAGE: '仅分列展示，不参与全量判定',
   STALE_REFERENCE_ONLY: '仅历史参考，不参与当前判定',
   NO_VALUE: '待补阈值',
   NO_TARGET: '目标基线待定',
@@ -116,6 +121,8 @@ export function collectCockpitScanItems(config, samples, catalog) {
         label: card.primary?.alias ? dashboardAliasName(card, card.primary, catalog) : diagnosisItemLabel(card, card.title, card.primary?.expr, catalog),
         value: evaluated?.value,
         statusHint: evaluated?.status,
+        coverage: evaluated?.coverage,
+        samples,
         catalog,
       });
       (card.secondary || []).forEach((spec, index) => {
@@ -126,6 +133,8 @@ export function collectCockpitScanItems(config, samples, catalog) {
           label: spec.alias ? dashboardAliasName(card, spec, catalog) : diagnosisItemLabel(card, spec.label, spec.expr, catalog),
           value: evaluated?.secondary?.[index]?.value,
           statusHint: evaluated?.secondary?.[index]?.status,
+          coverage: evaluated?.secondary?.[index]?.coverage,
+          samples,
           catalog,
         });
       });
@@ -134,10 +143,34 @@ export function collectCockpitScanItems(config, samples, catalog) {
   return items;
 }
 
-function pushScanItem(items, { zone, card, expr, label, value, statusHint, catalog }) {
+function pushScanItem(items, { zone, card, expr, label, value, statusHint, coverage, samples, catalog }) {
   const metricId = resolveCatalogIds(expr)[0];
   if (!metricId) return;
   const entry = catalog.get(metricId);
+  const sampleCoverage = coverage || samples?.[metricId]?.coverage || null;
+  const normalizedCoverage = sampleCoverage ? String(sampleCoverage).toUpperCase() : null;
+  if (normalizedCoverage && EXCLUDED_COVERAGES.has(normalizedCoverage)) {
+    const unjudgedReason = normalizedCoverage === 'PARTIAL'
+      ? 'PARTIAL_COVERAGE'
+      : normalizedCoverage === 'SPLIT_ONLY'
+        ? 'SPLIT_ONLY_COVERAGE'
+        : normalizedCoverage === 'WAITING'
+          ? 'WAITING_DATA'
+          : 'NO_SAMPLE';
+    items.push({
+      metricId,
+      expr,
+      label,
+      zoneId: zone.id,
+      zoneName: dashboardZoneName(zone),
+      cardId: card.id,
+      coverage: normalizedCoverage,
+      judgeable: false,
+      status: 'UNKNOWN',
+      unjudgedReason,
+    });
+    return;
+  }
   const target = thresholdTarget(entry);
   const waiting = WAITING.has(statusHint) || WAITING.has(entry?.status);
   if (!target.active) {
@@ -296,8 +329,11 @@ function countReasons(scanned) {
 }
 
 function unjudgableDetail(reasons) {
+  const nonPendingReasons = new Set(['OBSERVE_ONLY', 'BAND', 'PARTIAL_COVERAGE', 'SPLIT_ONLY_COVERAGE']);
   if (getActiveLocale() === 'en-US') {
     const labels = {
+      PARTIAL_COVERAGE: 'Partial system coverage (excluded from full-scope assessment)',
+      SPLIT_ONLY_COVERAGE: 'Split-only metric (excluded from full-scope assessment)',
       STALE_REFERENCE_ONLY: 'Historical reference only (excluded from current assessment)',
       NO_VALUE: 'Missing thresholds', NO_TARGET: 'Pending target baselines', WAITING_DATA: 'Data sources not connected',
       NO_SAMPLE: 'No samples in this window', DIRECTION_UNKNOWN: 'Undefined metric direction',
@@ -308,7 +344,7 @@ function unjudgableDetail(reasons) {
       .sort((a, b) => REASON_ORDER.indexOf(a) - REASON_ORDER.indexOf(b));
     if (!keys.length) return '';
     const total = Object.values(reasons).reduce((sum, count) => sum + count, 0);
-    const pending = REASON_ORDER.filter((key) => !['OBSERVE_ONLY', 'BAND'].includes(key))
+    const pending = REASON_ORDER.filter((key) => !nonPendingReasons.has(key))
       .reduce((sum, key) => sum + (reasons[key] || 0), 0);
     const text = `Items not assessed: ${total}. ${keys.map((key) => `${labels[key] || key}: ${reasons[key]}`).join('; ')}.`;
     return pending ? `${text} Missing inputs can enable automatic assessment of ${pending} items.` : text;
@@ -324,7 +360,7 @@ function unjudgableDetail(reasons) {
   if (entries.length === 0) return '';
   const total = Object.values(reasons).reduce((sum, count) => sum + count, 0);
   const pending = REASON_ORDER
-    .filter((key) => key !== 'OBSERVE_ONLY' && key !== 'BAND')
+    .filter((key) => !nonPendingReasons.has(key))
     .reduce((sum, key) => sum + (reasons[key] || 0), 0);
   const head = `共 ${total} 项未参与判定：${entries.join('、')}。`;
   if (pending === 0) return head;

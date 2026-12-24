@@ -83,7 +83,7 @@ public final class ScopedMetricQueryResults {
                 }
                 for(MetricPoint p:result.points()) {
                     Map<String,String> tags=new LinkedHashMap<>(p.tags()); tags.put("system_key",system);
-                    points.add(new MetricPoint(p.timestamp(),p.value(),p.count(),p.sum(),p.p50(),p.p95(),p.p99(),tags,system));
+                    points.add(new MetricPoint(p.timestamp(),p.value(),p.count(),p.sum(),p.p50(),p.p95(),p.p99(),tags,system,p.sourceContract()));
                 }
             }
         }

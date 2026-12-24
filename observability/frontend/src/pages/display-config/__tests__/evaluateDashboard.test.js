@@ -51,19 +51,20 @@ test('buildSamples does not require realtime and skips empty batch', () => {
 });
 
 test('dashboard feedback ratios and disjoint session buckets keep their own range semantics', () => {
+  // REL-003 is a disjoint bucket ratio; QLT-031 and BUS-021 are selected-period cumulative ratios (Topic 87 P3).
   const samples = buildSamples({
     'QLT-031': { status: 'FRESH', source: 'answer-feedback', points: [
       { timestamp: '2026-12-03T13:05:00Z', value: 1, count: 1 },
       { timestamp: '2026-12-03T13:10:00Z', value: 0.5, count: 2 },
     ] },
-    'BUS-021': { status: 'FRESH', source: 'session-csat', points: [
+    'REL-003': { status: 'FRESH', source: 'disjoint-bucket', points: [
       { timestamp: '2026-12-03T13:05:00Z', value: 1, count: 1 },
       { timestamp: '2026-12-03T13:10:00Z', value: 0.25, count: 4 },
     ] },
-  }, null, ['QLT-031', 'BUS-021'].map(metricId => ({ metricId, instrument: 'DERIVED', semanticType: 'RATIO' })));
+  }, null, ['QLT-031', 'REL-003'].map(metricId => ({ metricId, instrument: 'DERIVED', semanticType: 'RATIO' })));
 
   expect(samples['QLT-031'].value).toBe(0.5);
-  expect(samples['BUS-021'].value).toBe(0.4);
+  expect(samples['REL-003'].value).toBe(0.4);
 });
 
 test('maps the business completion cockpit alias to BUS-020 and preserves external wait state', () => {

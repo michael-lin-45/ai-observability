@@ -173,7 +173,7 @@ public final class SettledTurnCohortQuery implements MetricQueryPort {
         private MetricPoint point(Instant at, String producer, String system, boolean contextLimit) {
             return new MetricPoint(at, denominator == 0 ? null : (double) numerator / denominator,
                     (double) denominator, (double) numerator, null, null, null,
-                    Map.of("producer_id", producer), system);
+                    Map.of("producer_id", producer), system, SOURCE);
         }
     }
 }

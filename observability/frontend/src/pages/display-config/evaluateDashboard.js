@@ -63,20 +63,51 @@ export function buildSamples(batchResults, realtime, catalogEntries = []) {
   return samples;
 }
 
+function resolveExprCoverage(expr, samples) {
+  let ids = [];
+  try {
+    ids = collectMetricIds(expr || '')
+      .map((id) => DASHBOARD_ALIAS_METRICS[id] || id)
+      .filter((id) => id && id !== 'WINDOW_SECONDS' && !String(id).startsWith('COCKPIT.'));
+  } catch {
+    ids = [];
+  }
+  const coverages = ids.map((id) => samples?.[id]?.coverage).filter(Boolean);
+  if (coverages.length === 0) return null;
+  for (const priority of ['UNAVAILABLE', 'WAITING', 'SPLIT_ONLY', 'PARTIAL', 'NO_DATA', 'FULL']) {
+    if (coverages.includes(priority)) return priority;
+  }
+  return coverages[0];
+}
+
 export function evaluateCard(card, samples, windowSeconds, options = {}) {
+  const primaryCoverage = resolveExprCoverage(card?.primary?.expr, samples);
+  const secondary = (card.secondary || []).map((item) => {
+    const coverage = resolveExprCoverage(item.expr, samples);
+    const coverageField = coverage ? { coverage } : {};
+    try {
+      const value = evaluateFormula(item.expr, samples, windowSeconds);
+      return {
+        label: item.label || item.expr,
+        value,
+        ...coverageField,
+        status: dashboardCardSourceStatus({ primary: item }, samples, value, null, options),
+      };
+    } catch {
+      return {
+        label: item.label || item.expr,
+        value: null,
+        ...coverageField,
+        status: dashboardCardSourceStatus({ primary: item }, samples, null, 'missing', options),
+      };
+    }
+  });
+  const primaryCoverageField = primaryCoverage ? { coverage: primaryCoverage } : {};
   try {
     const value = evaluateFormula(card.primary?.expr || '', samples, windowSeconds);
-    const secondary = (card.secondary || []).map((item) => {
-      try {
-        const value = evaluateFormula(item.expr, samples, windowSeconds);
-        return { label: item.label || item.expr, value,
-          status: dashboardCardSourceStatus({ primary: item }, samples, value, null, options) };
-      } catch {
-        return { label: item.label || item.expr, value: null, status: 'NO_DATA' };
-      }
-    });
     return {
       value,
+      ...primaryCoverageField,
       secondary,
       error: null,
       status: dashboardCardSourceStatus(card, samples, value, null, options),
@@ -84,7 +115,8 @@ export function evaluateCard(card, samples, windowSeconds, options = {}) {
   } catch (err) {
     return {
       value: null,
-      secondary: [],
+      ...primaryCoverageField,
+      secondary,
       error: err.message,
       status: dashboardCardSourceStatus(card, samples, null, err.message, options),
     };

@@ -288,6 +288,26 @@ groups:
           statistic: value
           instrument: derived
 
+      # REL-003 的分母样本：保留每桶有效请求分母以支持跨系统按分母加权（Topic 87 P3）
+      - record: workbuddy:metric:window_value
+        expr: |
+          (
+            sum without (metric_id, statistic, instrument, window, endpoint, intent, agent_id, modality, result, producer_id, application) (
+              workbuddy:metric:window_value{metric_id="REL-016",window="5m",statistic="value"}
+            ) > 0
+          )
+          or
+          (
+            sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, status_class, error_type, endpoint, intent, agent_id, modality, result) (
+              increase(workbuddy_ai_request_outcome_total{outcome=~"success|fallback|rejected|client_error|timeout|error|cancelled"}[5m])
+            ) > 0
+          )
+        labels:
+          metric_id: REL-003
+          window: 5m
+          statistic: count
+          instrument: derived
+
   # ── 20260830 指标接线扩展（RUN-004/005/011/012/014、REL-015/018；AGT-002 无 run 级数据源暂撤）──
   # 来源序列不含 ai_metric_id 标签，按 __name__ 匹配后 label_replace 固定 metric_id。
   # 单位注意：_milliseconds 序列本身已是 ms，一律不再乘 1000；比率为 0-1 值（目录 unit="1"）。
@@ -1249,6 +1269,21 @@ groups:
           statistic: value
           instrument: derived
 
+      # QLT-011 的分母样本：保留每桶进入 RAG 检索的查询轮次（Topic 87 P3）
+      - record: workbuddy:metric:window_value
+        expr: |
+          label_replace(
+            sum without (__name__, job, instance, collection, retriever, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
+              increase(workbuddy_deepflux_rag_retrieval_hit_rate_count[5m])
+            ) > 0,
+            "metric_id", "QLT-011", "application", ".*"
+          )
+        labels:
+          metric_id: QLT-011
+          window: 5m
+          statistic: count
+          instrument: derived
+
       # ── Wave-5 P0 可补指标规则（AGT-016~020 / REL-003 / REL-006 / BUS-019 / QLT-024）──
 
       # AGT-016 Skill 执行次数（兼容 ai.metric.id=AGT-016 / ai.skill.execution.total / gen_ai.skill.call.count）
@@ -1691,6 +1726,48 @@ groups:
           statistic: value
           instrument: derived
 
+      # AGT-019 的分母样本：保留每桶 Skill 加载尝试总数（Topic 87 P3）
+      - record: workbuddy:metric:window_value
+        expr: |
+          (
+            sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, result, error_type) (
+              increase(workbuddy_ai_skill_load_attempt_total[5m])
+            ) > 0
+          )
+          or
+          (
+            (
+              (
+                sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, error_type) (
+                  increase(workbuddy_ai_skill_load_failed_total[5m])
+                )
+                or
+                0 * sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+                  increase(workbuddy_ai_skill_execution_total[5m])
+                )
+              )
+              +
+              (
+                sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, result, error_type) (
+                  increase(workbuddy_ai_skill_execution_total[5m])
+                )
+                or
+                0 * sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, error_type) (
+                  increase(workbuddy_ai_skill_load_failed_total[5m])
+                )
+              )
+            ) > 0
+            unless on (system_key)
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, result, error_type) (
+              increase(workbuddy_ai_skill_load_attempt_total[5m])
+            ) > 0)
+          )
+        labels:
+          metric_id: AGT-019
+          window: 5m
+          statistic: count
+          instrument: derived
+
       # AGT-020 工具实际终态执行总数（单所有者优先：ai.metric.id=AGT-020 > ai.tool.execution.total > gen_ai.tool.calls > bank.jiuwen.tool.execution.count）
       - record: workbuddy:metric:window_value
         expr: |
@@ -1797,6 +1874,32 @@ groups:
           statistic: value
           instrument: derived
 
+      # REL-006 的分母样本：保留每桶互斥有效结局分母（Topic 87 P3）
+      - record: workbuddy:metric:window_value
+        expr: |
+          (
+            sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, status_class, error_type, endpoint, intent, agent_id, modality, result) (
+              increase(workbuddy_ai_request_outcome_total{outcome=~"success|error|client_error|timeout|rejected|fallback|cancelled"}[5m])
+            ) > 0
+          )
+          or
+          (
+            (
+              sum without (metric_id, statistic, instrument, window, endpoint, intent, agent_id, modality, result, producer_id, application) (
+                workbuddy:metric:window_value{metric_id="REL-016",window="5m",statistic="value"}
+              ) > 0
+            )
+            unless on (system_key)
+              (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, outcome, status_class, error_type, endpoint, intent, agent_id, modality, result) (
+                increase(workbuddy_ai_request_outcome_total[5m])
+              ) > 0)
+          )
+        labels:
+          metric_id: REL-006
+          window: 5m
+          statistic: count
+          instrument: derived
+
       # BUS-019 无有效检索结果占比（优先独立业务检索源，缺省时复用 QLT-011 同源 RAG 空检索计数）
       - record: workbuddy:metric:window_value
         expr: |
@@ -1839,6 +1942,32 @@ groups:
           statistic: value
           instrument: derived
 
+      # BUS-019 的分母样本：保留每桶业务检索（或同源 RAG 回退）查询轮次（Topic 87 P3）
+      - record: workbuddy:metric:window_value
+        expr: |
+          (
+            sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id) (
+              increase(workbuddy_ai_business_retrieval_total[5m])
+            ) > 0
+          )
+          or
+          (
+            (
+              sum without (__name__, job, instance, collection, retriever, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, producer_id) (
+                increase(workbuddy_deepflux_rag_retrieval_hit_rate_count[5m])
+              ) > 0
+            )
+            unless on (system_key)
+            (sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id) (
+              increase(workbuddy_ai_business_retrieval_total[5m])
+            ) > 0)
+          )
+        labels:
+          metric_id: BUS-019
+          window: 5m
+          statistic: count
+          instrument: derived
+
       # QLT-024 低置信度意图占比 = (confidence_bucket="low" 或 ambiguous="true" 不重计) / ai_intent_routing_total
       - record: workbuddy:metric:window_value
         expr: |
@@ -1865,6 +1994,18 @@ groups:
           metric_id: QLT-024
           window: 5m
           statistic: value
+          instrument: derived
+
+      # QLT-024 的分母样本：保留每桶意图路由预测总轮次（Topic 87 P3）
+      - record: workbuddy:metric:window_value
+        expr: |
+          sum without (__name__, job, instance, ai_metric_id, ai_metric_kind, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job, application, service, telemetry_sdk_language, telemetry_sdk_name, telemetry_sdk_version, platform, producer_id, confidence_bucket, ambiguous, confidence_threshold_version) (
+            increase(workbuddy_ai_intent_routing_total[5m])
+          ) > 0
+        labels:
+          metric_id: QLT-024
+          window: 5m
+          statistic: count
           instrument: derived
 
   # RUN-004/005 external GenAI second sources are folded into their single value rules above.

@@ -52,6 +52,23 @@ public final class RecordingRuleDerivedQuery {
                 || Wave5RawLifecycleProjection.isInternalMetricId(metricId);
     }
 
+    /**
+     * Evaluate per-system points without collapsing across systems, so {@link CrossSystemMetricAggregator}
+     * can verify system scope, detect heterogeneous contracts, enforce DECISION gates, and compute
+     * governed cross-system aggregates + {@code perSystemValues}.
+     */
+    public MetricQueryResult evaluatePerSystem(
+            MetricQuery query,
+            Function<MetricQuery, MetricQueryResult> sources) {
+        if (query == null || !supports(query.metricId()) || sources == null || catalog == null) {
+            return MetricQueryResult.noData(query, "sql-derived");
+        }
+        if (query.hasResolvedSystemScope() && query.systemKey() == null && query.readableSystemKeys().size() > 1) {
+            return ScopedMetricQueryResults.queryEachSystem(query, scoped -> evaluate(scoped, sources));
+        }
+        return evaluate(query, sources);
+    }
+
     public MetricQueryResult evaluate(
             MetricQuery query,
             Function<MetricQuery, MetricQueryResult> sources) {
@@ -127,7 +144,7 @@ public final class RecordingRuleDerivedQuery {
             if (finite(peakCount)) {
                 peaks.add(new MetricPoint(
                         evaluationTime, peakCount / 60.0, null, null,
-                        null, null, null, Map.of()));
+                        null, null, null, Map.of(), target.systemKey()));
             }
         }
         if (peaks.isEmpty()) {
@@ -194,7 +211,11 @@ public final class RecordingRuleDerivedQuery {
                 }
             }
         }
-        return ratioSeries(target, numerator, denominator, true, zeroIfNumeratorAbsent, zeroWitnesses, true);
+        return withContract(
+                ratioSeries(target, numerator, denominator, true, zeroIfNumeratorAbsent, zeroWitnesses, true),
+                "AGT-002".equals(target.metricId()) ? "run002-completed-over-agt001"
+                        : ("REL-003".equals(target.metricId()) || "REL-006".equals(target.metricId())
+                                ? "run002-completed-over-rel016" : null));
     }
 
     private MetricQueryResult agt018(
@@ -229,11 +250,11 @@ public final class RecordingRuleDerivedQuery {
         MetricQueryResult attempts = sources.apply(
                 rawSourceQuery(target, Wave5RawLifecycleProjection.RAW_SKILL_LOAD_ATTEMPT_ID, skillTag));
         if (isUsable(attempts)) {
-            return ratioByPredicate(target, attempts, point -> {
+            return withContract(ratioByPredicate(target, attempts, point -> {
                 String res = point.tags().get("result");
                 return "parse_error".equals(res) || "schema_error".equals(res)
                         || "not_found".equals(res) || "error".equals(res) || "failed".equals(res);
-            }, point -> true);
+            }, point -> true), "ai.skill.load.attempt.total");
         }
         MetricQueryResult failed = sources.apply(
                 rawSourceQuery(target, Wave5RawLifecycleProjection.RAW_SKILL_LOAD_FAILED_ID, skillTag));
@@ -256,7 +277,8 @@ public final class RecordingRuleDerivedQuery {
             }
             var derived = evaluator.ratio(f, total, 0);
             if (derived.isPresent()) {
-                points.add(new MetricPoint(ts, derived.getAsDouble(), total, null, null, null, null, Map.of()));
+                points.add(new MetricPoint(ts, derived.getAsDouble(), total, null, null, null, null, Map.of(),
+                        target.systemKey(), "skill-load-failed-plus-agt016"));
             }
         }
         return points.isEmpty()
@@ -278,11 +300,11 @@ public final class RecordingRuleDerivedQuery {
                     point -> Wave5RawLifecycleProjection.ALLOWED_REQUEST_OUTCOMES
                             .contains(point.tags().get("outcome")));
             if (!preferRel016Denominator || !isUsable(validOutcomes)) {
-                return validOutcomes;
+                return withContract(validOutcomes, "ai.request.outcome.total");
             }
             MetricQueryResult rel016 = sources.apply(sourceQuery(target, "REL-016", Map.of()));
             if (!isUsable(rel016)) {
-                return validOutcomes;
+                return withContract(validOutcomes, "ai.request.outcome.total");
             }
             List<MetricPoint> points = new ArrayList<>();
             for (Instant ts : validOutcomes.points().stream().map(MetricPoint::timestamp).toList()) {
@@ -299,12 +321,13 @@ public final class RecordingRuleDerivedQuery {
                 if (finite(denom) && denom > 0.0) {
                     var ratio = evaluator.ratio(successCount, denom, 0);
                     if (ratio.isPresent() && ratio.getAsDouble() <= 1.0) {
-                        points.add(new MetricPoint(ts, ratio.getAsDouble(), denom, null, null, null, null, Map.of()));
+                        points.add(new MetricPoint(ts, ratio.getAsDouble(), denom, null, null, null, null, Map.of(),
+                                target.systemKey(), "ai.request.outcome.total"));
                     }
                 }
             }
             return points.isEmpty()
-                    ? validOutcomes
+                    ? withContract(validOutcomes, "ai.request.outcome.total")
                     : derivedResult(target, points, outcomes, rel016);
         }
         return ratioCountOverValue(
@@ -319,16 +342,21 @@ public final class RecordingRuleDerivedQuery {
         MetricQueryResult total = sources.apply(
                 rawSourceQuery(target, Wave5RawLifecycleProjection.RAW_BUSINESS_RETRIEVAL_ID, Map.of()));
         if (isUsable(total)) {
-            return ratioSeries(target, empty, total, false, true);
+            return withContract(ratioSeries(target, empty, total, false, true), "ai.business.retrieval.total");
         }
         MetricQueryResult qlt011 = sources.apply(sourceQuery(target, "QLT-011", Map.of()));
         if (!isUsable(qlt011)) {
             return MetricQueryResult.noData(target, "sql-derived:QLT-011");
         }
-        return new MetricQueryResult(
+        return withContract(new MetricQueryResult(
                 target.metricId(), target.canonicalName(), target.window(),
-                qlt011.points(), qlt011.status(), qlt011.sourceUpdatedAt(),
-                qlt011.freshnessSeconds(), "sql-derived:QLT-011");
+                qlt011.points().stream()
+                        .map(p -> p.systemKey() != null || target.systemKey() == null ? p
+                                : new MetricPoint(p.timestamp(), p.value(), p.count(), p.sum(),
+                                        p.p50(), p.p95(), p.p99(), p.tags(), target.systemKey(), p.sourceContract()))
+                        .toList(),
+                qlt011.status(), qlt011.sourceUpdatedAt(),
+                qlt011.freshnessSeconds(), "sql-derived:QLT-011"), "qlt011-rag-hit-rate-fallback");
     }
 
     private MetricQueryResult qlt024(
@@ -336,12 +364,25 @@ public final class RecordingRuleDerivedQuery {
             Function<MetricQuery, MetricQueryResult> sources) {
         MetricQueryResult routing = sources.apply(
                 rawSourceQuery(target, Wave5RawLifecycleProjection.RAW_INTENT_ROUTING_ID, Map.of()));
-        return ratioByPredicate(
+        return withContract(ratioByPredicate(
                 target,
                 routing,
                 point -> "low".equals(point.tags().get("confidence_bucket"))
                         || "true".equalsIgnoreCase(point.tags().get("ambiguous")),
-                point -> true);
+                point -> true), "ai.intent.routing.total");
+    }
+
+    private static MetricQueryResult withContract(MetricQueryResult result, String contract) {
+        if (result == null || contract == null || result.points() == null || result.points().isEmpty()) {
+            return result;
+        }
+        List<MetricPoint> tagged = result.points().stream()
+                .map(p -> p.sourceContract() == null ? p.withSourceContract(contract) : p)
+                .toList();
+        return new MetricQueryResult(
+                result.metricId(), result.canonicalName(), result.window(), tagged,
+                result.status(), result.sourceUpdatedAt(), result.freshnessSeconds(), result.source(),
+                result.thresholdStatus(), result.sourceStates(), result.rangeSummary());
     }
 
     private MetricQueryResult ratioByPredicate(
@@ -379,7 +420,7 @@ public final class RecordingRuleDerivedQuery {
                         && (ratio < 0.0 || ratio > 1.0 || !Double.isFinite(ratio))) {
                     return MetricQueryResult.noData(target, "sql-derived:private-raw:invalid-ratio");
                 }
-                points.add(new MetricPoint(ts, ratio, denom, null, null, null, null, Map.of()));
+                points.add(new MetricPoint(ts, ratio, denom, null, null, null, null, Map.of(), target.systemKey()));
             }
         }
         return points.isEmpty()
@@ -477,7 +518,7 @@ public final class RecordingRuleDerivedQuery {
             }
             derivedPoints.add(new MetricPoint(
                     timestamp, ratio, denominatorValue,
-                    null, null, null, null, Map.of()));
+                    null, null, null, null, Map.of(), target.systemKey()));
         }
         if (derivedPoints.isEmpty()) {
             return MetricQueryResult.noData(target, sourceName(numerator, denominator));
@@ -525,7 +566,7 @@ public final class RecordingRuleDerivedQuery {
                 return MetricQueryResult.noData(target, "derived-token-safe-integer-range");
             double sum = leftValue + rightValue;
             sums.add(new MetricPoint(timestamp, sum, null, sum, null, null, null,
-                    "RUN-014".equals(target.metricId()) ? target.tags() : Map.of()));
+                    "RUN-014".equals(target.metricId()) ? target.tags() : Map.of(), target.systemKey()));
         }
         if (sums.isEmpty()) {
             return MetricQueryResult.noData(target, sourceName(left, right));
@@ -627,6 +668,23 @@ public final class RecordingRuleDerivedQuery {
     private static MetricQueryResult collapseAuthorizedSystems(MetricQuery query, MetricQueryResult split) {
         if (split == null || split.points() == null || split.points().isEmpty()) {
             return split;
+        }
+        // Never collapse unapproved DECISION metrics across multiple systems (Topic 87 §6).
+        if (MetricAggregationCatalog.isDecisionLocked(query.metricId())
+                && ScopedMetricQueryResults.reportingSystems(split.points()).size() > 1) {
+            return split;
+        }
+        // Check authoritative sourceContract equality across systems BEFORE collapsing (C14).
+        String baselineContract = null;
+        for (MetricPoint point : split.points()) {
+            String contract = point.resolvedSourceContract();
+            if (contract != null) {
+                if (baselineContract == null) {
+                    baselineContract = contract;
+                } else if (!baselineContract.equals(contract)) {
+                    return split;
+                }
+            }
         }
         boolean ratio = BOUNDED_RATIO_METRICS.contains(query.metricId()) || "RUN-024".equals(query.metricId());
         Map<Instant, List<MetricPoint>> byTime = new LinkedHashMap<>();

@@ -70,6 +70,8 @@ public class MetricsQueryService {
     private final DerivedMetricEvaluator derivedMetricEvaluator;
     private final MetricThresholdEvaluator thresholdEvaluator;
     private final RecordingRuleDerivedQuery recordingRuleDerivedQuery;
+    private final com.observability.metrics.CrossSystemMetricAggregator crossSystemMetricAggregator =
+            new com.observability.metrics.CrossSystemMetricAggregator();
     /** Per-item wait ceiling in queryGovernedBatch; HTTP layer timeouts are the first line of defence. */
     private static final Duration BATCH_ITEM_WAIT_LIMIT = Duration.ofSeconds(60);
     private final ExecutorService governedBatchExecutor = Executors.newFixedThreadPool(
@@ -243,12 +245,13 @@ public class MetricsQueryService {
                 : metricCatalog.describe(query.metricId());
         MetricQueryResult catalogState = catalogState(query, descriptor);
         if (catalogState != null) {
-            return catalogState;
+            return crossSystemMetricAggregator.aggregate(query, descriptor, catalogState);
         }
         if ((usesSettledTurnCohort(query) || usesSdkRootCohort(query) || usesNativeRunCohort(query))
                 && query.systemKey() == null && query.readableSystemKeys().size() > 1) {
             MetricQueryResult merged = com.observability.metrics.ScopedMetricQueryResults.queryEachSystem(query,
                     scoped -> queryGoverned(scoped, derivationStack, queryWindow)).withSource("scoped-derived");
+            merged = crossSystemMetricAggregator.aggregate(query, descriptor, merged);
             return applyThreshold(descriptor, merged);
         }
         if (descriptor != null
@@ -261,15 +264,18 @@ public class MetricsQueryService {
             if(query.hasResolvedSystemScope() && query.systemKey()==null) {
                 MetricQueryResult merged = com.observability.metrics.ScopedMetricQueryResults.queryEachSystem(query,
                         scoped -> evaluateDerived(scoped, descriptor, derivationStack, queryWindow));
+                merged = crossSystemMetricAggregator.aggregate(query, descriptor, merged);
                 return applyThreshold(descriptor, merged);
             }
-            return evaluateDerived(query, descriptor, derivationStack, queryWindow);
+            MetricQueryResult derivedResult = evaluateDerived(query, descriptor, derivationStack, queryWindow);
+            return crossSystemMetricAggregator.aggregate(query, descriptor, derivedResult);
         }
         MetricQueryResult result = queryPhysical(query, descriptor, derivationStack, queryWindow);
         result = com.observability.metrics.ScopedMetricQueryResults.verifyPointsWithinScope(query, result);
         result = normalizeNoData(query, result);
         if (sourceCapabilities != null) result = sourceCapabilities.applyMetricAbsence(query, result);
         result = failClosedInvalidPercent(query, descriptor, result);
+        result = crossSystemMetricAggregator.aggregate(query, descriptor, result);
         return applyThreshold(descriptor, result);
     }
 
@@ -438,7 +444,7 @@ public class MetricsQueryService {
             return null;
         }
         try {
-            MetricQueryResult derived = recordingRuleDerivedQuery.evaluate(query, source -> {
+            MetricQueryResult derived = recordingRuleDerivedQuery.evaluatePerSystem(query, source -> {
                 if (RecordingRuleDerivedQuery.isRawSource(source.metricId())) {
                     return queryLlmLifecycle(source.metricId(), source);
                 }
@@ -789,7 +795,10 @@ public class MetricsQueryService {
         return value == null || (Double.isFinite(value) && value >= 0.0 && value <= 1.0);
     }
 
-    private static final Set<String> CUMULATIVE_FEEDBACK_RATIOS = Set.of("QLT-023", "QLT-031");
+    private static final Set<String> CUMULATIVE_SELECTED_PERIOD_RATIOS = Set.of(
+            "USG-006", "USG-014", "USG-015", "USG-016", "USG-017",
+            "BUS-003", "BUS-008", "BUS-012", "BUS-015", "BUS-017", "BUS-021",
+            "QLT-023", "QLT-027", "QLT-031");
 
     private MetricQueryResult applyThreshold(
             BackendMetricCatalog.MetricDescriptor descriptor,
@@ -799,7 +808,13 @@ public class MetricsQueryService {
                 || result.status() != MetricDataStatus.FRESH) {
             return result.withThresholdStatus(MetricThresholdStatus.UNKNOWN);
         }
-        Double value = thresholdValue(descriptor, result.points());
+        // Partial results must NOT trigger full cross-system alert thresholds (Topic 87 §6).
+        if ("PARTIAL".equals(result.coverage())) {
+            return result.withThresholdStatus(MetricThresholdStatus.UNKNOWN);
+        }
+        Double value = "FULL".equals(result.coverage()) && result.aggregatedValue() != null
+                ? result.aggregatedValue()
+                : thresholdValue(descriptor, result.points());
         MetricThresholdStatus status = value == null
                 ? MetricThresholdStatus.UNKNOWN
                 : thresholdEvaluator.evaluate(thresholdEvaluator.from(descriptor), value);
@@ -813,8 +828,8 @@ public class MetricsQueryService {
             return null;
         }
         if ("%".equals(descriptor.displayUnit())) {
-            boolean cumulative = CUMULATIVE_FEEDBACK_RATIOS.contains(descriptor.canonicalMetricId())
-                    || CUMULATIVE_FEEDBACK_RATIOS.contains(descriptor.requestedMetricId());
+            boolean cumulative = CUMULATIVE_SELECTED_PERIOD_RATIOS.contains(descriptor.canonicalMetricId())
+                    || CUMULATIVE_SELECTED_PERIOD_RATIOS.contains(descriptor.requestedMetricId());
             if (cumulative) {
                 Instant latest = latestPointAt(points);
                 if (latest == null) {

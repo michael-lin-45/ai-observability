@@ -4,6 +4,7 @@ import { dashboardZoneName } from '../i18n/metricPresentation';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import MetricCard from '../components/MetricCard';
 import MetricSourceUpdate from '../components/MetricSourceUpdate';
+import CrossSystemCoverageBadge from '../components/metrics/CrossSystemCoverageBadge';
 import ZoneBadge from '../components/dashboard/ZoneBadge';
 import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import DiagnosisInsightStrip from '../components/dashboard/DiagnosisInsightStrip';
@@ -193,6 +194,15 @@ function DashboardPage() {
 
   const zones = config?.dashboard?.zones || [];
   const letters = visibleLetters(zones);
+  const appliedScopeLabel = useMemo(() => {
+    if (!ready || scope?.isLegacy || !Array.isArray(expectedSystems) || expectedSystems.length === 0) {
+      return null;
+    }
+    const displays = scope?.systemDisplays || {};
+    const names = expectedSystems.map((key) => displays[key] || key);
+    if (names.length <= 2) return names.join(' + ');
+    return `${names.slice(0, 2).join(' + ')} +${names.length - 2}`;
+  }, [ready, scope?.isLegacy, scope?.systemDisplays, expectedSystems]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -233,7 +243,9 @@ function DashboardPage() {
                 const presented = presentDashboardCard(card, evaluated, catalog);
                 const primaryId = resolveDashboardMetricId(card.primary?.expr);
                 const entry = catalogById.get(primaryId) || catalogById.get(card.primary?.expr);
-                const sparkData = sparkDisplaySeries(card.primary?.expr, batch[primaryId], entry);
+                const primarySample = primaryId ? samples[primaryId] : null;
+                const nonFullGoverned = Boolean(primarySample?.serverGoverned && primarySample.coverage !== 'FULL');
+                const sparkData = nonFullGoverned ? [] : sparkDisplaySeries(card.primary?.expr, batch[primaryId], entry);
                 // 与主数值同源：presented.empty 为真时不给 delta（否则会用 toMetricView 的
                 // 混算口径标出一个主数值根本没给出的变化率，见 dashboardSpark.presentDashboardDelta）
                 const change = presentDashboardDelta(sparkData, entry, { empty: presented.empty });
@@ -241,16 +253,30 @@ function DashboardPage() {
                 const sourceStatusLabel = demoWindow ? DEMO_SOURCE_LABEL[sourceStatus] : null;
                 const isLatencySampleCard = !demoWindow && ['RUN-004', 'RUN-005'].includes(primaryId);
                 const sourceUpdatedAt = demoWindow && !presented.empty && batch[primaryId]?.sourceUpdatedAt;
+                const coverageEmptyText = primarySample?.coverage === 'PARTIAL' || primarySample?.coverage === 'SPLIT_ONLY'
+                  ? '—'
+                  : emptyTextForStatus(evaluated.status, evaluated.error);
+                const coverageFooter = primarySample?.serverGoverned ? (
+                  <CrossSystemCoverageBadge
+                    reduction={primarySample}
+                    entry={entry}
+                    totalSystems={expectedSystems.length}
+                    systemDisplays={scope?.systemDisplays}
+                    compact
+                  />
+                ) : null;
                 return (
                   <MetricCard
                     key={card.id}
                     label={presented.title}
                     primaryLabel={presented.primaryLabel}
+                    scopeTag={appliedScopeLabel}
                     title={presented.hint}
                     value={presented.value}
                     unit={presented.unit}
                     subLines={presented.subLines}
                     sourceUpdate={sourceUpdatedAt ? <MetricSourceUpdate timestamp={sourceUpdatedAt} /> : null}
+                    coverageFooter={coverageFooter}
                     sparkData={sparkData}
                     sparkColor={zone.color || '#1677ff'}
                     delta={change.text}
@@ -262,7 +288,7 @@ function DashboardPage() {
                     empty={presented.empty}
                     // 只有该卡自身被判 LOADING 时才进骨架态；全局刷新期间已显示的值不动
                     loading={evaluated.status === 'LOADING'}
-                    emptyText={emptyTextForStatus(evaluated.status, evaluated.error)}
+                    emptyText={coverageEmptyText}
                   />
                 );
               })}

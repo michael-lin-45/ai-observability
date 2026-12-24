@@ -356,7 +356,8 @@ test('does not add BUS-017 ratios across authorized systems', () => {
 });
 
 test('weights a business ratio across authorized systems by its denominator', () => {
-  const entry = { metricId: 'BUS-008', semanticType: 'RATIO', aggregation: 'Ratio', displayUnit: '%' };
+  // REL-003 is a true disjoint bucket ratio (unlike BUS-008 which is a selected-period cumulative ratio under Topic 87 P3).
+  const entry = { metricId: 'REL-003', semanticType: 'RATIO', aggregation: 'Ratio', displayUnit: '%' };
   const result = {
     status: 'FRESH',
     source_states: { 'mbank-demo': 'FRESH', 'mobile-bank-jiuwen-java': 'FRESH' },
@@ -375,7 +376,8 @@ test('weights a business ratio across authorized systems by its denominator', ()
 });
 
 test('weights a disjoint bucket ratio over the whole range for a single system', () => {
-  const entry = { metricId: 'BUS-021', semanticType: 'RATIO', aggregation: 'Ratio', displayUnit: '%' };
+  // REL-003 is a true disjoint bucket ratio (unlike BUS-021 which is a selected-period cumulative ratio under Topic 87 P3).
+  const entry = { metricId: 'REL-003', semanticType: 'RATIO', aggregation: 'Ratio', displayUnit: '%' };
   const result = {
     status: 'FRESH',
     points: [

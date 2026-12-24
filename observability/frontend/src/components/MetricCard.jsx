@@ -47,6 +47,7 @@ function formatCardValue(value, unit) {
 function MetricCard({
   label,
   primaryLabel,
+  scopeTag,
   icon,
   value,
   unit,
@@ -55,6 +56,7 @@ function MetricCard({
   deltaNote,
   subLines,
   sourceUpdate,
+  coverageFooter,
   sparkData,
   sparkColor,
   sourceStatus,
@@ -126,6 +128,23 @@ function MetricCard({
       >
         <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', minWidth: 0 }}>
           <span>{label}</span>
+          {scopeTag && (
+            <span
+              data-testid="metric-card-scope"
+              style={{
+                fontSize: 10,
+                padding: '1px 6px',
+                borderRadius: 999,
+                background: '#f5f5f5',
+                color: 'rgba(0,0,0,.55)',
+                border: '1px solid #e8e8e8',
+                whiteSpace: 'nowrap',
+                lineHeight: 1.4,
+              }}
+            >
+              {scopeTag}
+            </span>
+          )}
         {Number.isSafeInteger(clockSkewRejectionCount) && clockSkewRejectionCount > 0 && (
           <span
             data-testid="metric-clock-skew-rejections"
@@ -237,6 +256,8 @@ function MetricCard({
       )}
 
       {sourceUpdate}
+
+      {coverageFooter}
 
       {metricId && (
         <code style={{ fontSize: 9, color: '#8c8c8c', marginTop: 2 }}>{metricId}</code>
