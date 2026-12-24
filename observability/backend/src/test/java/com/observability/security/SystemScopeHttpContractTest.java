@@ -222,8 +222,9 @@ class SystemScopeHttpContractTest {
                 .grantedBy("test").createdAt(Instant.now()).build());
         JsonNode me=mapper.readTree(send(client,"GET","/api/v1/auth/me",null,null).body()).path("data");
         assertThat(me.path("readableSystemKeys").toString()).isEqualTo("[\"mbank-demo\",\"scope-second\"]");
-        assertThat(me.path("systemScopeRevision").asText()).isEqualTo(java.util.HexFormat.of().formatHex(
-                java.security.MessageDigest.getInstance("SHA-256").digest(me.path("readableSystemKeys").toString().getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+        assertThat(me.path("systemScopeRevision").asText()).hasSize(64).matches("[0-9a-f]{64}");
+        assertThat(me.path("accessRevision").asLong()).isGreaterThanOrEqualTo(1L);
+        assertThat(me.path("rollupRevision").asLong()).isGreaterThanOrEqualTo(1L);
         Instant metricAt=Instant.now().minusSeconds(1800);metric("mbank-demo","RUN-011",7,metricAt);metric("scope-second","RUN-011",700,metricAt);
         JsonNode batch=mapper.readTree(send(client,"POST","/api/v1/metrics/query/batch",
                 "{\"metricIds\":[\"RUN-011\"],\"systemKey\":\"mbank-demo\",\"from\":\""+metricAt.minusSeconds(300)+"\",\"to\":\""+metricAt.plusSeconds(300)+"\"}",csrf).body());

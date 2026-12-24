@@ -1,0 +1,60 @@
+package com.observability.security;
+
+import com.observability.dto.ApiResponse;
+import com.observability.model.ObsAccessMigration;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Controlled staged-migration endpoints for Topic 87 paired authorization cutover. */
+@RestController
+@RequestMapping("/api/v1/security/access-migration")
+public class AccessMigrationController {
+
+    private final AccessMigrationService migrationService;
+
+    public AccessMigrationController(AccessMigrationService migrationService) {
+        this.migrationService = migrationService;
+    }
+
+    @PostMapping("/baseline")
+    @PreAuthorize("hasAuthority('OBS_ROLE_WRITE')")
+    public ApiResponse<AccessMigrationService.BaselineReport> captureBaseline(
+            @AuthenticationPrincipal CurrentUserPrincipal actor) {
+        return ApiResponse.ok(migrationService.captureBaseline(actor));
+    }
+
+    @PostMapping("/{batchId}/expand")
+    @PreAuthorize("hasAuthority('OBS_ROLE_WRITE')")
+    public ApiResponse<AccessMigrationService.ExpandReport> expand(
+            @AuthenticationPrincipal CurrentUserPrincipal actor,
+            @PathVariable String batchId) {
+        return ApiResponse.ok(migrationService.expandLegacyPairs(actor, batchId));
+    }
+
+    @PostMapping("/{batchId}/shadow-diff")
+    @PreAuthorize("hasAuthority('OBS_ROLE_WRITE')")
+    public ApiResponse<AccessMigrationService.ShadowDiffReport> shadowDiff(
+            @AuthenticationPrincipal CurrentUserPrincipal actor,
+            @PathVariable String batchId) {
+        return ApiResponse.ok(migrationService.runShadowDiff(actor, batchId, null, null));
+    }
+
+    @PostMapping("/{batchId}/cutover")
+    @PreAuthorize("hasAuthority('OBS_ROLE_WRITE')")
+    public ApiResponse<AccessMigrationService.CutoverReport> cutover(
+            @AuthenticationPrincipal CurrentUserPrincipal actor,
+            @PathVariable String batchId) {
+        return ApiResponse.ok(migrationService.cutover(actor, batchId));
+    }
+
+    @GetMapping("/{batchId}")
+    @PreAuthorize("hasAuthority('OBS_ROLE_READ')")
+    public ApiResponse<ObsAccessMigration> status(@PathVariable String batchId) {
+        return ApiResponse.ok(migrationService.getBatch(batchId));
+    }
+}

@@ -2,8 +2,10 @@ package com.observability.security;
 
 import com.observability.model.AuthRole;
 import com.observability.model.AuthUser;
+import com.observability.model.ObsUserScopePair;
 import com.observability.repository.AuthRoleRepository;
 import com.observability.repository.AuthUserRepository;
+import com.observability.repository.UserScopePairRepository;
 import com.observability.security.dto.PageResponse;
 import com.observability.security.dto.PasswordResetRequest;
 import com.observability.security.dto.UserAdminResponse;
@@ -12,6 +14,7 @@ import com.observability.security.dto.UserPatchRequest;
 import com.observability.security.dto.UserRolesRequest;
 import com.observability.security.dto.UserUnlockRequest;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -45,6 +48,24 @@ public class UserAdminService {
     private final PasswordPolicy passwordPolicy;
     private final SecurityAuditService auditService;
     private final SecuritySessionService sessionService;
+    private UserScopePairRepository userScopePairRepository;
+    private AccessRevisionService accessRevisionService;
+    private AccessDelegationGuard delegationGuard;
+
+    @Autowired(required = false)
+    void setUserScopePairRepository(UserScopePairRepository userScopePairRepository) {
+        this.userScopePairRepository = userScopePairRepository;
+    }
+
+    @Autowired(required = false)
+    void setAccessRevisionService(AccessRevisionService accessRevisionService) {
+        this.accessRevisionService = accessRevisionService;
+    }
+
+    @Autowired(required = false)
+    void setDelegationGuard(AccessDelegationGuard delegationGuard) {
+        this.delegationGuard = delegationGuard;
+    }
 
     public UserAdminService(AuthUserRepository userRepository,
                             AuthRoleRepository roleRepository,
@@ -95,6 +116,9 @@ public class UserAdminService {
         }
         Set<String> roleCodes = normalizeCodes(request.roles(), "ROLE_CODES", true);
         LinkedHashSet<AuthRole> roles = resolveRoles(roleCodes);
+        if (delegationGuard != null) {
+            delegationGuard.assertCanAssignRoles(actor, null, roles, httpRequest);
+        }
         Instant now = Instant.now();
         AuthUser user = AuthUser.builder()
                 .username(username)
@@ -156,6 +180,9 @@ public class UserAdminService {
         if (enabledChanged) {
             user.setEnabled(enabled);
             user.setAuthVersion(user.getAuthVersion() + 1);
+            if (accessRevisionService != null) {
+                accessRevisionService.bumpAccessRevision(actor == null ? "system" : actor.getUsername());
+            }
         }
         AuthUser saved = userRepository.saveAndFlush(user);
         Map<String, Object> details = details("enabled", saved.isEnabled(),
@@ -185,6 +212,9 @@ public class UserAdminService {
         checkVersion(user.getVersion(), version);
         Set<String> roleCodes = normalizeCodes(rawRoleCodes, "ROLE_CODES", true);
         LinkedHashSet<AuthRole> roles = resolveRoles(roleCodes);
+        if (delegationGuard != null) {
+            delegationGuard.assertCanAssignRoles(actor, user, roles, httpRequest);
+        }
         if (sameActor(actor, user) && !hasAdministrativePermissions(roles)) {
             throw SecurityAdminException.conflict("SELF_ADMIN_ACCESS_REMOVAL_FORBIDDEN");
         }
@@ -197,9 +227,37 @@ public class UserAdminService {
         if (roleCodesEqual(user.getRoles(), roles)) {
             return UserAdminResponse.from(user);
         }
+        Set<Long> previousRoleIds = user.getRoles() == null ? Set.of() : user.getRoles().stream()
+                .map(AuthRole::getId)
+                .filter(java.util.Objects::nonNull)
+                .collect(java.util.stream.Collectors.toSet());
+        Set<Long> nextRoleIds = roles.stream()
+                .map(AuthRole::getId)
+                .filter(java.util.Objects::nonNull)
+                .collect(java.util.stream.Collectors.toSet());
         user.setRoles(roles);
         user.setAuthVersion(user.getAuthVersion() + 1);
         AuthUser saved = userRepository.saveAndFlush(user);
+        long nextAccessRevision = accessRevisionService == null ? 0L
+                : accessRevisionService.bumpAccessRevision(actor == null ? "system" : actor.getUsername());
+        if (userScopePairRepository != null) {
+            Instant now = Instant.now();
+            for (Long removedRoleId : previousRoleIds) {
+                if (!nextRoleIds.contains(removedRoleId)) {
+                    List<ObsUserScopePair> activeLegacy = userScopePairRepository
+                            .findByUserIdAndSourceRoleIdAndStatus(saved.getId(), removedRoleId, ObsUserScopePair.STATUS_ACTIVE);
+                    for (ObsUserScopePair pair : activeLegacy) {
+                        if (ObsUserScopePair.SOURCE_LEGACY_COMPAT.equals(pair.getSourceKind())) {
+                            pair.setStatus(ObsUserScopePair.STATUS_REVOKED);
+                            pair.setRevokedAt(now);
+                            pair.setRevokedRevision(nextAccessRevision);
+                            userScopePairRepository.save(pair);
+                        }
+                    }
+                }
+            }
+            userScopePairRepository.flush();
+        }
         // 用户名不进 details：白名单里没有 username 键，传了也只是静默丢弃。
         // 需要回溯是谁的行时用 targetId（审计已记 user id），别再造一个假字段。
         auditService.record(actor, "USER_ROLES_REPLACED", "AUTH_USER", String.valueOf(saved.getId()), "SUCCESS",

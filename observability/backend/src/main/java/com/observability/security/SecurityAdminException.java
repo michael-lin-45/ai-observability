@@ -36,6 +36,14 @@ public class SecurityAdminException extends RuntimeException {
         return new SecurityAdminException(400, 400101, message);
     }
 
+    public static SecurityAdminException forbidden(String message) {
+        return new SecurityAdminException(403, 403101, message);
+    }
+
+    public static SecurityAdminException forbidden(String message, Map<String, Object> details) {
+        return new SecurityAdminException(403, 403101, message, details);
+    }
+
     public static SecurityAdminException notFound(String message) {
         return new SecurityAdminException(404, 404101, message);
     }

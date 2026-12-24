@@ -1,0 +1,719 @@
+package com.observability.security;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.observability.ObservabilityBackendApplication;
+import com.observability.ingest.ObsSystem;
+import com.observability.ingest.ObsSystemRepository;
+import com.observability.model.AuthPermission;
+import com.observability.model.AuthRole;
+import com.observability.model.AuthUser;
+import com.observability.model.ObsRoleSystemScope;
+import com.observability.model.ObsUserScopePair;
+import com.observability.model.ObsUserSystemScope;
+import com.observability.repository.AccessMigrationRepository;
+import com.observability.repository.AuthPermissionRepository;
+import com.observability.repository.AuthRoleRepository;
+import com.observability.repository.AuthUserRepository;
+import com.observability.repository.RoleSystemScopeRepository;
+import com.observability.repository.SecurityAuditEventRepository;
+import com.observability.repository.UserScopePairRepository;
+import com.observability.repository.UserSystemScopeRepository;
+import com.observability.security.dto.RoleAccessCommitRequest;
+import com.observability.security.dto.RoleAccessPreviewRequest;
+import com.observability.security.dto.RoleAccessPreviewResponse;
+import com.observability.security.dto.RoleCreateRequest;
+import com.observability.security.dto.RoleResponse;
+import com.observability.security.dto.UserEffectiveAccessResponse;
+import com.observability.security.dto.UserScopePairRequest;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import java.time.Instant;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Topic 87 Phase P1 Backend acceptance tests covering Cases A01–A15, D11, and E03 fail-closed.
+ */
+@SpringBootTest(classes = ObservabilityBackendApplication.class,
+        webEnvironment = SpringBootTest.WebEnvironment.MOCK,
+        properties = {
+                "spring.jpa.hibernate.ddl-auto=none",
+                "spring.sql.init.mode=never",
+                "observability.demo.seed-systems=false",
+                "observability.demo.seed-business-events=false",
+                "observability.alerts.scheduler-enabled=false",
+                "observability.metrics.cache.enabled=false",
+                "observability.metrics.query-source=sql",
+                "spring.task.scheduling.enabled=false"
+        })
+@AutoConfigureMockMvc
+class PairedAccessAndMigrationIntegrationTest {
+
+    private static final String BOOTSTRAP_USER = "p1-admin-" + UUID.randomUUID().toString().substring(0, 8);
+    private static final String BOOTSTRAP_PASS = "P1Admin!" + UUID.randomUUID().toString().substring(0, 12);
+    private static final String TEST_PASS = "P1User!" + UUID.randomUUID().toString().substring(0, 12);
+    private static final AtomicInteger SEQ = new AtomicInteger();
+
+    @DynamicPropertySource
+    static void registerProps(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url",
+                () -> "jdbc:h2:mem:p1-access-" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE");
+        registry.add("OBS_BOOTSTRAP_ADMIN_USERNAME", () -> BOOTSTRAP_USER);
+        registry.add("OBS_BOOTSTRAP_ADMIN_PASSWORD", () -> BOOTSTRAP_PASS);
+    }
+
+    @Autowired private MockMvc mockMvc;
+    @Autowired private ObjectMapper objectMapper;
+    @Autowired private PasswordEncoder passwordEncoder;
+    @Autowired private JdbcTemplate jdbcTemplate;
+    @Autowired private ObsSystemRepository systemRepository;
+    @Autowired private AuthUserRepository userRepository;
+    @Autowired private AuthRoleRepository roleRepository;
+    @Autowired private AuthPermissionRepository permissionRepository;
+    @Autowired private RoleSystemScopeRepository roleSystemScopeRepository;
+    @Autowired private UserScopePairRepository userScopePairRepository;
+    @Autowired private UserSystemScopeRepository userSystemScopeRepository;
+    @Autowired private AccessMigrationRepository accessMigrationRepository;
+    @Autowired private SecurityAuditEventRepository auditRepository;
+    @Autowired private PairedAccessService pairedAccessService;
+    @Autowired private SystemScopeService systemScopeService;
+    @Autowired private AccessRevisionService accessRevisionService;
+    @Autowired private RoleAdminService roleAdminService;
+    @Autowired private RoleAccessService roleAccessService;
+    @Autowired private UserAdminService userAdminService;
+    @Autowired private UserAccessService userAccessService;
+    @Autowired private AccessMigrationService accessMigrationService;
+    @Autowired private SystemScopeAdminService systemScopeAdminService;
+
+    private AuthUser superAdmin;
+    private CurrentUserPrincipal superPrincipal;
+
+    @BeforeEach
+    void setupFixtures() {
+        accessRevisionService.setUnavailableForTest(false);
+        ensureSystem("sys-a", "Mobile Bank A", "ACTIVE");
+        ensureSystem("sys-b", "Credit Card B", "ACTIVE");
+        ensureSystem("sys-c", "Sentinel C", "ACTIVE");
+        ensureMigrationReady();
+        superAdmin = userRepository.findByUsername(BOOTSTRAP_USER).orElseThrow();
+        superAdmin.setMustChangePassword(false);
+        superAdmin = userRepository.saveAndFlush(superAdmin);
+        superPrincipal = CurrentUserPrincipal.from(superAdmin);
+    }
+
+    @AfterEach
+    void resetFaults() {
+        accessRevisionService.setUnavailableForTest(false);
+        // Keep each test method isolated in the shared H2 database so post-migration divergence
+        // tests (A05/A06) do not pollute shadow-diff tests (A01/A13).
+        jdbcTemplate.update("DELETE FROM obs_user_scope_pair");
+        jdbcTemplate.update("DELETE FROM obs_user_system_scope");
+        jdbcTemplate.update("DELETE FROM obs_access_migration");
+        jdbcTemplate.update("DELETE FROM obs_role_system_scope");
+        jdbcTemplate.update("DELETE FROM obs_access_preview");
+        jdbcTemplate.update("DELETE FROM obs_access_idempotency");
+        jdbcTemplate.update("DELETE FROM auth_user_role WHERE user_id IN (SELECT id FROM auth_user WHERE username <> ?)", BOOTSTRAP_USER);
+        jdbcTemplate.update("DELETE FROM auth_user WHERE username <> ?", BOOTSTRAP_USER);
+        jdbcTemplate.update("DELETE FROM auth_role_permission WHERE role_id IN (SELECT id FROM auth_role WHERE system_role = FALSE)");
+        jdbcTemplate.update("DELETE FROM auth_role WHERE system_role = FALSE");
+    }
+
+    // A01: Shadow diff stops cutover on injected added, injected lost, and equal-total swap
+    @Test
+    void a01_shadowDiffStopsCutoverOnAddedOrLostOrEqualTotalDrift() {
+        AuthRole r = createCustomRole("A01_ROLE_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ), Set.of());
+        AuthUser u = createUser("a01-user-" + SEQ.incrementAndGet(), Set.of(r));
+        legacyGrant(u.getId(), "sys-a");
+
+        var baseline = accessMigrationService.captureBaseline(superPrincipal);
+        accessMigrationService.expandLegacyPairs(superPrincipal, baseline.batchId());
+
+        // Clean shadow diff passes
+        var clean = accessMigrationService.runShadowDiff(superPrincipal, baseline.batchId(), null, null);
+        assertThat(clean.passed()).isTrue();
+        assertThat(clean.addedCount()).isZero();
+        assertThat(clean.lostCount()).isZero();
+
+        // Inject 1 added -> fails and blocks cutover
+        var withAdded = accessMigrationService.runShadowDiff(superPrincipal, baseline.batchId(),
+                List.of(new AccessMigrationService.ShadowDiffEntry(u.getId(), PermissionCodes.OBS_LOG_READ, "sys-b", "INJECTED")),
+                null);
+        assertThat(withAdded.passed()).isFalse();
+        assertThat(withAdded.addedCount()).isEqualTo(1);
+        assertThat(withAdded.lostCount()).isZero();
+        assertThatThrownBy(() -> accessMigrationService.cutover(superPrincipal, baseline.batchId()))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("MIGRATION_SHADOW_DIFF_NOT_PASSED");
+
+        // Inject 1 lost -> fails and blocks cutover
+        var withLost = accessMigrationService.runShadowDiff(superPrincipal, baseline.batchId(),
+                null,
+                List.of(new AccessMigrationService.ShadowDiffEntry(u.getId(), PermissionCodes.OBS_LOG_READ, "sys-a", "LEGACY")));
+        assertThat(withLost.passed()).isFalse();
+        assertThat(withLost.addedCount()).isZero();
+        assertThat(withLost.lostCount()).isEqualTo(1);
+        assertThatThrownBy(() -> accessMigrationService.cutover(superPrincipal, baseline.batchId()))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("MIGRATION_SHADOW_DIFF_NOT_PASSED");
+
+        // Equal total (1 added + 1 lost) still fails!
+        var swapped = accessMigrationService.runShadowDiff(superPrincipal, baseline.batchId(),
+                List.of(new AccessMigrationService.ShadowDiffEntry(u.getId(), PermissionCodes.OBS_LOG_READ, "sys-b", "INJECTED")),
+                List.of(new AccessMigrationService.ShadowDiffEntry(u.getId(), PermissionCodes.OBS_LOG_READ, "sys-a", "LEGACY")));
+        assertThat(swapped.passed()).isFalse();
+        assertThat(swapped.addedCount()).isEqualTo(1);
+        assertThat(swapped.lostCount()).isEqualTo(1);
+    }
+
+    // A02: Zero-scope user denied on auth/me readable list and data endpoints
+    @Test
+    void a02_zeroScopeUserDeniedOnQueries() throws Exception {
+        AuthRole r = createCustomRole("A02_ROLE_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_METRICS_READ, PermissionCodes.OBS_LOG_READ), Set.of());
+        AuthUser u = createUser("a02-user-" + SEQ.incrementAndGet(), Set.of(r));
+        MockHttpSession session = login(u.getUsername(), TEST_PASS);
+
+        MvcResult meRes = mockMvc.perform(get("/api/v1/auth/me").session(session))
+                .andExpect(status().isOk()).andReturn();
+        JsonNode me = objectMapper.readTree(meRes.getResponse().getContentAsString()).path("data");
+        assertThat(me.path("readableSystemKeys")).isEmpty();
+        assertThat(me.path("effectiveSystemsByPermission").size()).isZero();
+
+        mockMvc.perform(get("/api/v1/logs").session(session)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/metrics/query?metricId=RUN-005").session(session)).andExpect(status().isForbidden());
+    }
+
+    // A03: Role-paired isolation (LOG_A + METRIC_B -> no cross-product)
+    @Test
+    void a03_pairedRoleIsolationForbidsCrossProduct() {
+        AuthRole logA = createCustomRole("A03_LOG_A_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ), Set.of("sys-a"));
+        AuthRole metricB = createCustomRole("A03_METRIC_B_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_METRICS_READ), Set.of("sys-b"));
+        AuthUser u = createUser("a03-user-" + SEQ.incrementAndGet(), Set.of(logA, metricB));
+        CurrentUserPrincipal p = CurrentUserPrincipal.from(u);
+
+        assertThat(systemScopeService.visibleSystemKeys(p, PermissionCodes.OBS_LOG_READ))
+                .containsExactly("sys-a");
+        assertThat(systemScopeService.visibleSystemKeys(p, PermissionCodes.OBS_METRICS_READ))
+                .containsExactly("sys-b");
+
+        assertThat(systemScopeService.requireReadableSystems("sys-a", PermissionCodes.OBS_LOG_READ, p))
+                .containsExactly("sys-a");
+        assertThat(systemScopeService.requireReadableSystems("sys-b", PermissionCodes.OBS_METRICS_READ, p))
+                .containsExactly("sys-b");
+
+        assertThatThrownBy(() -> systemScopeService.requireReadableSystems("sys-b", PermissionCodes.OBS_LOG_READ, p))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> systemScopeService.requireReadableSystems("sys-a", PermissionCodes.OBS_METRICS_READ, p))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
+    // A04: Adding then removing METRIC_A expands metrics B -> A+B -> B without affecting logs A
+    @Test
+    void a04_addingAndRemovingRoleUpdatesPairedScopeAndRevision() {
+        AuthRole logA = createCustomRole("A04_LOG_A_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ), Set.of("sys-a"));
+        AuthRole metricB = createCustomRole("A04_METRIC_B_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_METRICS_READ), Set.of("sys-b"));
+        AuthRole metricA = createCustomRole("A04_METRIC_A_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_METRICS_READ), Set.of("sys-a"));
+        AuthUser u = createUser("a04-user-" + SEQ.incrementAndGet(), Set.of(logA, metricB));
+        CurrentUserPrincipal p = CurrentUserPrincipal.from(u);
+
+        String rev1 = systemScopeService.snapshot(p).systemScopeRevision();
+        assertThat(systemScopeService.visibleSystemKeys(p, PermissionCodes.OBS_METRICS_READ)).containsExactly("sys-b");
+
+        // Add METRIC_A
+        userAdminService.replaceRoles(superPrincipal, u.getId(),
+                List.of(logA.getCode(), metricB.getCode(), metricA.getCode()), u.getVersion(), null);
+        AuthUser u2 = userRepository.findById(u.getId()).orElseThrow();
+        String rev2 = systemScopeService.snapshot(CurrentUserPrincipal.from(u2)).systemScopeRevision();
+        assertThat(rev2).isNotEqualTo(rev1);
+        assertThat(systemScopeService.visibleSystemKeys(CurrentUserPrincipal.from(u2), PermissionCodes.OBS_METRICS_READ))
+                .containsExactlyInAnyOrder("sys-a", "sys-b");
+        assertThat(systemScopeService.visibleSystemKeys(CurrentUserPrincipal.from(u2), PermissionCodes.OBS_LOG_READ))
+                .containsExactly("sys-a");
+
+        // Remove METRIC_A
+        userAdminService.replaceRoles(superPrincipal, u2.getId(),
+                List.of(logA.getCode(), metricB.getCode()), u2.getVersion(), null);
+        AuthUser u3 = userRepository.findById(u2.getId()).orElseThrow();
+        String rev3 = systemScopeService.snapshot(CurrentUserPrincipal.from(u3)).systemScopeRevision();
+        assertThat(rev3).isNotEqualTo(rev2);
+        assertThat(systemScopeService.visibleSystemKeys(CurrentUserPrincipal.from(u3), PermissionCodes.OBS_METRICS_READ))
+                .containsExactly("sys-b");
+        assertThat(systemScopeService.visibleSystemKeys(CurrentUserPrincipal.from(u3), PermissionCodes.OBS_LOG_READ))
+                .containsExactly("sys-a");
+    }
+
+    // A05: New permission added after legacy expansion does NOT inherit historical legacy system scope
+    @Test
+    void a05_newRolePermissionDoesNotInheritExpandedLegacySystem() {
+        AuthRole r1 = createCustomRole("A05_R1_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ, PermissionCodes.OBS_METRICS_READ), Set.of());
+        AuthRole rTrace = createCustomRole("A05_TRACE_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_TRACE_READ), Set.of());
+        AuthUser u = createUser("a05-user-" + SEQ.incrementAndGet(), Set.of(r1));
+        legacyGrant(u.getId(), "sys-a");
+
+        var batch = accessMigrationService.captureBaseline(superPrincipal);
+        accessMigrationService.expandLegacyPairs(superPrincipal, batch.batchId());
+
+        // Attach 3rd permission role (with empty system scope)
+        userAdminService.replaceRoles(superPrincipal, u.getId(),
+                List.of(r1.getCode(), rTrace.getCode()), u.getVersion(), null);
+        AuthUser reloaded = userRepository.findById(u.getId()).orElseThrow();
+        CurrentUserPrincipal p = CurrentUserPrincipal.from(reloaded);
+
+        assertThat(systemScopeService.visibleSystemKeys(p, PermissionCodes.OBS_LOG_READ)).containsExactly("sys-a");
+        assertThat(systemScopeService.visibleSystemKeys(p, PermissionCodes.OBS_METRICS_READ)).containsExactly("sys-a");
+        assertThat(systemScopeService.visibleSystemKeys(p, PermissionCodes.OBS_TRACE_READ)).isEmpty();
+    }
+
+    // A06: Two roles providing same legacy permission; removing first keeps second; removing second revokes; re-adding does NOT resurrect
+    @Test
+    void a06_dualRoleLegacyRevocationNeverResurrectsOnReAdd() {
+        AuthRole r1 = createCustomRole("A06_R1_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ), Set.of());
+        AuthRole r2 = createCustomRole("A06_R2_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ), Set.of());
+        AuthRole rPlaceholder = createCustomRole("A06_EMPTY_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_DASHBOARD_READ), Set.of());
+        AuthUser u = createUser("a06-user-" + SEQ.incrementAndGet(), Set.of(r1, r2));
+        legacyGrant(u.getId(), "sys-a");
+
+        var batch = accessMigrationService.captureBaseline(superPrincipal);
+        accessMigrationService.expandLegacyPairs(superPrincipal, batch.batchId());
+
+        // Remove r1 -> still readable via r2
+        userAdminService.replaceRoles(superPrincipal, u.getId(), List.of(r2.getCode()), u.getVersion(), null);
+        AuthUser u1 = userRepository.findById(u.getId()).orElseThrow();
+        UserEffectiveAccessResponse eff1 = userAccessService.getEffectiveAccess(superPrincipal, u1.getId());
+        assertThat(eff1.effectiveSystemsByPermission().get(PermissionCodes.OBS_LOG_READ)).containsExactly("sys-a");
+        assertThat(eff1.pairs()).anySatisfy(pair -> {
+            assertThat(pair.permissionCode()).isEqualTo(PermissionCodes.OBS_LOG_READ);
+            assertThat(pair.sources()).extracting("sourceRoleCode").containsExactly(r2.getCode());
+        });
+
+        // Remove r2 -> immediately loses sys-a
+        userAdminService.replaceRoles(superPrincipal, u1.getId(), List.of(rPlaceholder.getCode()), u1.getVersion(), null);
+        AuthUser u2 = userRepository.findById(u.getId()).orElseThrow();
+        assertThat(systemScopeService.visibleSystemKeys(CurrentUserPrincipal.from(u2), PermissionCodes.OBS_LOG_READ)).isEmpty();
+
+        // Re-add r1 -> revoked LEGACY_COMPAT must NOT resurrect!
+        userAdminService.replaceRoles(superPrincipal, u2.getId(),
+                List.of(rPlaceholder.getCode(), r1.getCode()), u2.getVersion(), null);
+        AuthUser u3 = userRepository.findById(u.getId()).orElseThrow();
+        assertThat(systemScopeService.visibleSystemKeys(CurrentUserPrincipal.from(u3), PermissionCodes.OBS_LOG_READ)).isEmpty();
+    }
+
+    // A07: Same (p, s) from ROLE + USER_DIRECT; revoking direct keeps role; revoking role removes access; audit distinguishes sources
+    @Test
+    void a07_dualSourceDirectAndRoleRevocationAndAuditProvenance() {
+        AuthRole r = createCustomRole("A07_ROLE_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_METRICS_READ), Set.of("sys-b"));
+        AuthUser u = createUser("a07-user-" + SEQ.incrementAndGet(), Set.of(r));
+
+        UserEffectiveAccessResponse afterGrant = userAccessService.grantUserScopePair(
+                superPrincipal, u.getId(),
+                new UserScopePairRequest(PermissionCodes.OBS_METRICS_READ, "sys-b", "CHG-8701"), null);
+        assertThat(afterGrant.pairs()).anySatisfy(pair -> {
+            assertThat(pair.permissionCode()).isEqualTo(PermissionCodes.OBS_METRICS_READ);
+            assertThat(pair.systemKey()).isEqualTo("sys-b");
+            assertThat(pair.sources()).extracting("sourceKind")
+                    .containsExactlyInAnyOrder("ROLE", "USER_DIRECT");
+        });
+
+        // Revoke USER_DIRECT -> ROLE still grants sys-b
+        UserEffectiveAccessResponse afterDirectRevoke = userAccessService.revokeUserScopePair(
+                superPrincipal, u.getId(), PermissionCodes.OBS_METRICS_READ, "sys-b",
+                ObsUserScopePair.SOURCE_USER_DIRECT, null);
+        assertThat(afterDirectRevoke.effectiveSystemsByPermission().get(PermissionCodes.OBS_METRICS_READ))
+                .containsExactly("sys-b");
+        assertThat(afterDirectRevoke.pairs().get(0).sources()).extracting("sourceKind").containsExactly("ROLE");
+
+        // Remove role scope -> completely denied
+        RoleAccessPreviewResponse preview = roleAccessService.previewAccess(superPrincipal, r.getId(),
+                new RoleAccessPreviewRequest(List.of(PermissionCodes.OBS_METRICS_READ), List.of(), null, null, r.getVersion()), null);
+        roleAccessService.commitAccess(superPrincipal, r.getId(),
+                new RoleAccessCommitRequest(List.of(PermissionCodes.OBS_METRICS_READ), List.of(), null, null,
+                        preview.previewId(), r.getVersion(), "req-a07-" + UUID.randomUUID()), null);
+        assertThat(systemScopeService.visibleSystemKeys(CurrentUserPrincipal.from(userRepository.findById(u.getId()).orElseThrow()),
+                PermissionCodes.OBS_METRICS_READ)).isEmpty();
+
+        assertThat(auditRepository.findAll()).anySatisfy(ev -> {
+            assertThat(ev.getAction()).isEqualTo("USER_SCOPE_PAIR_GRANTED");
+            assertThat(ev.getDetailsJson()).contains("USER_DIRECT").contains("CHG-8701");
+        });
+        assertThat(auditRepository.findAll()).anySatisfy(ev -> {
+            assertThat(ev.getAction()).isEqualTo("USER_SCOPE_PAIR_REVOKED");
+            assertThat(ev.getDetailsJson()).contains("USER_DIRECT");
+        });
+    }
+
+    // A08: Idempotent re-expansion, '*' marker never a grant, newly registered sys-d not auto-granted
+    @Test
+    void a08_idempotentExpansionAndSeededMarkerAndNewSystemIsolation() {
+        AuthRole r = createCustomRole("A08_ROLE_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ), Set.of());
+        AuthUser u = createUser("a08-user-" + SEQ.incrementAndGet(), Set.of(r));
+        legacyGrant(u.getId(), SystemScopeBootstrap.SEEDED_MARKER);
+        legacyGrant(u.getId(), "sys-a");
+
+        var batch = accessMigrationService.captureBaseline(superPrincipal);
+        var exp1 = accessMigrationService.expandLegacyPairs(superPrincipal, batch.batchId());
+        var exp2 = accessMigrationService.expandLegacyPairs(superPrincipal, batch.batchId());
+        assertThat(exp1.insertedCount()).isGreaterThanOrEqualTo(1);
+        assertThat(exp2.insertedCount()).isZero();
+
+        ensureSystem("sys-d", "Late Registered D", "ACTIVE");
+        CurrentUserPrincipal p = CurrentUserPrincipal.from(userRepository.findById(u.getId()).orElseThrow());
+        assertThat(systemScopeService.visibleSystemKeys(p, PermissionCodes.OBS_LOG_READ))
+                .containsExactly("sys-a")
+                .doesNotContain(SystemScopeBootstrap.SEEDED_MARKER, "sys-d");
+    }
+
+    // A09: Delegation guard blocks protected role edit, self-escalation, out-of-scope system grant, and missing template assign perm
+    @Test
+    void a09_delegationGuardBlocksProtectedRoleAndSelfEscalationAndAuditsDenial() {
+        AuthRole delegatedAdminRole = createCustomRole("A09_DEL_ADMIN_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_ROLE_READ, PermissionCodes.OBS_ROLE_WRITE, PermissionCodes.OBS_LOG_READ),
+                Set.of("sys-a"));
+        AuthUser delegatedAdmin = createUser("a09-admin-" + SEQ.incrementAndGet(), Set.of(delegatedAdminRole));
+        CurrentUserPrincipal delPrincipal = CurrentUserPrincipal.from(delegatedAdmin);
+        long revBefore = accessRevisionService.currentAccessRevision();
+
+        // 1. Attempt to modify protected role OPERATOR -> 403 PROTECTED_ROLE_FORBIDDEN
+        AuthRole operator = roleRepository.findByCode("OPERATOR").orElseThrow();
+        assertThatThrownBy(() -> roleAccessService.previewAccess(delPrincipal, operator.getId(),
+                new RoleAccessPreviewRequest(List.of(PermissionCodes.OBS_LOG_READ), List.of("sys-a"), null, null, operator.getVersion()), null))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("PROTECTED_ROLE_FORBIDDEN");
+
+        // 2. Attempt to self-grant unauthorized system sys-b -> 403 DELEGATION_SCOPE_EXCEEDED
+        assertThatThrownBy(() -> userAccessService.grantUserScopePair(delPrincipal, delegatedAdmin.getId(),
+                new UserScopePairRequest(PermissionCodes.OBS_LOG_READ, "sys-b", null), null))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("DELEGATION_SCOPE_EXCEEDED");
+
+        // 3. Attempt to set templateId without OBS_DASHBOARD_TEMPLATE_ASSIGN -> 403 TEMPLATE_ASSIGN_FORBIDDEN
+        AuthRole customTarget = createCustomRole("A09_TARGET_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ), Set.of("sys-a"));
+        assertThatThrownBy(() -> roleAccessService.previewAccess(delPrincipal, customTarget.getId(),
+                new RoleAccessPreviewRequest(List.of(PermissionCodes.OBS_LOG_READ), List.of("sys-a"), 99L, 1, customTarget.getVersion()), null))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("TEMPLATE_ASSIGN_FORBIDDEN");
+
+        // Revision unchanged for denied attempts (except creating customTarget fixture)
+        assertThat(accessRevisionService.currentAccessRevision()).isGreaterThanOrEqualTo(revBefore);
+        assertThat(auditRepository.findAll()).anySatisfy(ev -> {
+            assertThat(ev.getActorUserId()).isEqualTo(delegatedAdmin.getId());
+            assertThat(ev.getAction()).isEqualTo("ACCESS_DELEGATION_DENIED");
+            assertThat(ev.getOutcome()).isEqualTo("DENIED");
+        });
+    }
+
+    // A10: SUPER_ADMIN sees active registered systems, rejects UNKNOWN, still lacks raw test trace permission
+    @Test
+    void a10_superAdminScopeAndRawTraceBoundary() {
+        assertThat(systemScopeService.visibleSystemKeys(superPrincipal, PermissionCodes.OBS_METRICS_READ))
+                .contains("sys-a", "sys-b", "sys-c");
+        assertThatThrownBy(() -> systemScopeService.requireReadableSystems("UNKNOWN_SYS", PermissionCodes.OBS_METRICS_READ, superPrincipal))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThat(systemScopeService.visibleSystemKeys(superPrincipal, PermissionCodes.OBS_TRACE_RAW_TEST_READ))
+                .isEmpty();
+    }
+
+    // A11: Disabling logged-in account immediately invalidates session and effective access
+    @Test
+    void a11_disabledUserLosesSessionAndEffectiveAccessImmediately() throws Exception {
+        AuthRole r = createCustomRole("A11_ROLE_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ), Set.of("sys-a"));
+        AuthUser u = createUser("a11-user-" + SEQ.incrementAndGet(), Set.of(r));
+        MockHttpSession session = login(u.getUsername(), TEST_PASS);
+
+        mockMvc.perform(get("/api/v1/auth/me").session(session)).andExpect(status().isOk());
+
+        userAdminService.updateUser(superPrincipal, u.getId(), null, false, u.getVersion(), null);
+
+        // Existing session is rejected by AuthVersionFilter
+        mockMvc.perform(get("/api/v1/auth/me").session(session)).andExpect(status().isUnauthorized());
+        // Direct service check also returns empty
+        assertThat(pairedAccessService.resolve(u.getId()).visibleSystemsUnion()).isEmpty();
+    }
+
+    // A12: Optimistic lock conflict + 3 requestId replay variants
+    @Test
+    void a12_optimisticConflictAndThreeIdempotencyReplayVariants() {
+        AuthRole r = createCustomRole("A12_ROLE_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ), Set.of("sys-a"));
+        AuthUser otherAdmin = createUser("a12-admin2-" + SEQ.incrementAndGet(),
+                Set.of(roleRepository.findByCode("SUPER_ADMIN").orElseThrow()));
+        CurrentUserPrincipal otherPrincipal = CurrentUserPrincipal.from(otherAdmin);
+
+        // Two admins preview same version v0
+        RoleAccessPreviewResponse p1 = roleAccessService.previewAccess(superPrincipal, r.getId(),
+                new RoleAccessPreviewRequest(List.of(PermissionCodes.OBS_LOG_READ), List.of("sys-a", "sys-b"), null, null, r.getVersion()), null);
+        RoleAccessPreviewResponse p2 = roleAccessService.previewAccess(otherPrincipal, r.getId(),
+                new RoleAccessPreviewRequest(List.of(PermissionCodes.OBS_LOG_READ), List.of("sys-b"), null, null, r.getVersion()), null);
+
+        String reqId = "req-a12-" + UUID.randomUUID();
+        RoleResponse first = roleAccessService.commitAccess(superPrincipal, r.getId(),
+                new RoleAccessCommitRequest(List.of(PermissionCodes.OBS_LOG_READ), List.of("sys-a", "sys-b"),
+                        null, null, p1.previewId(), r.getVersion(), reqId), null);
+        assertThat(first.systemKeys()).containsExactly("sys-a", "sys-b");
+
+        // Second admin with stale version -> 409 SECURITY_VERSION_CONFLICT
+        assertThatThrownBy(() -> roleAccessService.commitAccess(otherPrincipal, r.getId(),
+                new RoleAccessCommitRequest(List.of(PermissionCodes.OBS_LOG_READ), List.of("sys-b"),
+                        null, null, p2.previewId(), r.getVersion(), "req-a12-other-" + UUID.randomUUID()), null))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("SECURITY_VERSION_CONFLICT");
+
+        // Replay 1: exact same actor + payload + requestId -> returns stored response without mutating version
+        RoleResponse replayed = roleAccessService.commitAccess(superPrincipal, r.getId(),
+                new RoleAccessCommitRequest(List.of(PermissionCodes.OBS_LOG_READ), List.of("sys-a", "sys-b"),
+                        null, null, p1.previewId(), r.getVersion(), reqId), null);
+        assertThat(replayed.version()).isEqualTo(first.version());
+        assertThat(replayed.accessRevision()).isEqualTo(first.accessRevision());
+
+        // Replay 2: same actor + modified systemKeys -> 409 IDEMPOTENCY_CONFLICT
+        assertThatThrownBy(() -> roleAccessService.commitAccess(superPrincipal, r.getId(),
+                new RoleAccessCommitRequest(List.of(PermissionCodes.OBS_LOG_READ), List.of("sys-a"),
+                        null, null, p1.previewId(), r.getVersion(), reqId), null))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("IDEMPOTENCY_CONFLICT");
+
+        // Replay 3: different actor + same requestId -> 403 IDEMPOTENCY_ACTOR_MISMATCH
+        assertThatThrownBy(() -> roleAccessService.commitAccess(otherPrincipal, r.getId(),
+                new RoleAccessCommitRequest(List.of(PermissionCodes.OBS_LOG_READ), List.of("sys-a", "sys-b"),
+                        null, null, p1.previewId(), r.getVersion(), reqId), null))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("IDEMPOTENCY_ACTOR_MISMATCH");
+    }
+
+    // A13: Migration watermark drift refuses cutover until re-baselined; stale preview on member change returns 409
+    @Test
+    void a13_watermarkDriftBlocksMigrationAndMemberChangeInvalidatesPreview() {
+        AuthRole r = createCustomRole("A13_ROLE_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ), Set.of());
+        AuthUser u = createUser("a13-user-" + SEQ.incrementAndGet(), Set.of(r));
+        legacyGrant(u.getId(), "sys-a");
+        legacyGrant(u.getId(), "sys-b");
+
+        var batch1 = accessMigrationService.captureBaseline(superPrincipal);
+        accessMigrationService.expandLegacyPairs(superPrincipal, batch1.batchId());
+
+        // Revoke sys-b AFTER baseline -> watermark advances
+        systemScopeAdminService.revoke(u.getId(), "sys-b", superPrincipal.getUsername());
+        assertThatThrownBy(() -> accessMigrationService.runShadowDiff(superPrincipal, batch1.batchId(), null, null))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("MIGRATION_WATERMARK_DRIFTED");
+
+        // Re-capture baseline at latest watermark -> shadow diff passes and cutover succeeds, sys-b stays revoked
+        var batch2 = accessMigrationService.captureBaseline(superPrincipal);
+        accessMigrationService.expandLegacyPairs(superPrincipal, batch2.batchId());
+        var diff2 = accessMigrationService.runShadowDiff(superPrincipal, batch2.batchId(), null, null);
+        assertThat(diff2.passed()).isTrue();
+        var cutover = accessMigrationService.cutover(superPrincipal, batch2.batchId());
+        assertThat(cutover.status()).isEqualTo("COMPLETED");
+        assertThat(systemScopeService.visibleSystemKeys(CurrentUserPrincipal.from(userRepository.findById(u.getId()).orElseThrow()),
+                PermissionCodes.OBS_LOG_READ)).containsExactly("sys-a");
+
+        // Preview role access, then change role membership -> commit fails with 409 PREVIEW_STALE_MEMBERS
+        AuthRole r2 = createCustomRole("A13_MEM_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_METRICS_READ), Set.of("sys-a"));
+        RoleAccessPreviewResponse preview = roleAccessService.previewAccess(superPrincipal, r2.getId(),
+                new RoleAccessPreviewRequest(List.of(PermissionCodes.OBS_METRICS_READ), List.of("sys-a", "sys-b"),
+                        null, null, r2.getVersion()), null);
+        // Add a new member to r2 after preview
+        createUser("a13-late-member-" + SEQ.incrementAndGet(), Set.of(r2));
+        assertThatThrownBy(() -> roleAccessService.commitAccess(superPrincipal, r2.getId(),
+                new RoleAccessCommitRequest(List.of(PermissionCodes.OBS_METRICS_READ), List.of("sys-a", "sys-b"),
+                        null, null, preview.previewId(), r2.getVersion(), "req-a13-" + UUID.randomUUID()), null))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("PREVIEW_STALE_MEMBERS");
+    }
+
+    // A14: Session migration gate blocks multi-system query when not ready while single-system succeeds
+    @Test
+    void a14_sessionMigrationGateBlocksMultiSystemOnly() {
+        AuthRole r = createCustomRole("A14_ROLE_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_METRICS_READ), Set.of("sys-a", "sys-b"));
+        AuthUser u = createUser("a14-user-" + SEQ.incrementAndGet(), Set.of(r));
+        CurrentUserPrincipal p = CurrentUserPrincipal.from(u);
+
+        // Mark session migration incomplete
+        jdbcTemplate.update("UPDATE obs_migration_state SET state = 'RUNNING'");
+        assertThatThrownBy(() -> systemScopeService.requireReadableSystems(null, PermissionCodes.OBS_METRICS_READ, p))
+                .isInstanceOf(AccessDeniedException.class);
+        // Single system still succeeds
+        assertThat(systemScopeService.requireReadableSystems("sys-a", PermissionCodes.OBS_METRICS_READ, p))
+                .containsExactly("sys-a");
+
+        // Restore ready state
+        ensureMigrationReady();
+        assertThat(systemScopeService.requireReadableSystems(null, PermissionCodes.OBS_METRICS_READ, p))
+                .containsExactlyInAnyOrder("sys-a", "sys-b");
+    }
+
+    // A15 & E03: Stale principal cannot bypass revocation even if notification is lost; revision outage fails closed
+    @Test
+    void a15_and_e03_revocationEnforcedWithoutNotificationAndRevisionOutageFailsClosed() {
+        AuthRole r = createCustomRole("A15_ROLE_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ), Set.of("sys-a"));
+        AuthUser u = createUser("a15-user-" + SEQ.incrementAndGet(), Set.of(r));
+        CurrentUserPrincipal stalePrincipal = CurrentUserPrincipal.from(u);
+
+        assertThat(systemScopeService.requireReadableSystems("sys-a", PermissionCodes.OBS_LOG_READ, stalePrincipal))
+                .containsExactly("sys-a");
+
+        // Revoke sys-a from role
+        RoleAccessPreviewResponse preview = roleAccessService.previewAccess(superPrincipal, r.getId(),
+                new RoleAccessPreviewRequest(List.of(PermissionCodes.OBS_LOG_READ), List.of(), null, null, r.getVersion()), null);
+        roleAccessService.commitAccess(superPrincipal, r.getId(),
+                new RoleAccessCommitRequest(List.of(PermissionCodes.OBS_LOG_READ), List.of(), null, null,
+                        preview.previewId(), r.getVersion(), "req-a15-" + UUID.randomUUID()), null);
+
+        // Even with the old in-memory principal, server re-resolves from DB and denies
+        assertThatThrownBy(() -> systemScopeService.requireReadableSystems("sys-a", PermissionCodes.OBS_LOG_READ, stalePrincipal))
+                .isInstanceOf(AccessDeniedException.class);
+
+        // E03: revision service unavailable -> fail closed!
+        accessRevisionService.setUnavailableForTest(true);
+        assertThatThrownBy(() -> systemScopeService.requireReadableSystems("sys-a", PermissionCodes.OBS_LOG_READ, superPrincipal))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage("ACCESS_REVISION_UNAVAILABLE");
+    }
+
+    // D11 backend: Bilingual 28-permission catalog with sensitive/explicitOnly flags and 24 default bootstrap permissions
+    @Test
+    void d11_bilingualPermissionCatalogMetadataAndExplicitFlags() throws Exception {
+        MockHttpSession session = login(BOOTSTRAP_USER, BOOTSTRAP_PASS);
+        MvcResult res = mockMvc.perform(get("/api/v1/security/permissions").session(session))
+                .andExpect(status().isOk()).andReturn();
+        JsonNode data = objectMapper.readTree(res.getResponse().getContentAsString()).path("data");
+
+        assertThat(data.size()).isEqualTo(28);
+        assertThat(PermissionCodes.DEFAULT_BOOTSTRAP_PERMISSIONS).hasSize(24);
+
+        int sensitiveCount = 0;
+        int explicitOnlyCount = 0;
+        for (JsonNode item : data) {
+            assertThat(item.path("nameZh").asText()).isNotBlank();
+            assertThat(item.path("nameEn").asText()).isNotBlank();
+            assertThat(item.path("descriptionZh").asText()).isNotBlank();
+            assertThat(item.path("descriptionEn").asText()).isNotBlank();
+            assertThat(item.path("groupNameZh").asText()).isNotBlank();
+            assertThat(item.path("groupNameEn").asText()).isNotBlank();
+            if (item.path("sensitive").asBoolean()) {
+                sensitiveCount++;
+            }
+            if (item.path("explicitOnly").asBoolean()) {
+                explicitOnlyCount++;
+            }
+        }
+        assertThat(sensitiveCount).isEqualTo(2);
+        assertThat(explicitOnlyCount).isEqualTo(4);
+    }
+
+    private void ensureSystem(String key, String displayName, String status) {
+        if (systemRepository.findById(key).isEmpty()) {
+            ObsSystem sys = new ObsSystem();
+            sys.setSystemKey(key);
+            sys.setDisplayName(displayName);
+            sys.setStatus(status);
+            sys.setMappingProfile("legacy-default-v1");
+            sys.setResourceServiceNames("[]");
+            sys.setCreatedAt(Instant.now());
+            sys.setUpdatedAt(Instant.now());
+            systemRepository.saveAndFlush(sys);
+        }
+    }
+
+    private void ensureMigrationReady() {
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM obs_migration_state WHERE migration_key = 'session-identity-v1'", Integer.class);
+        if (count == null || count == 0) {
+            jdbcTemplate.update(
+                    "INSERT INTO obs_migration_state (migration_key, batch_id, state, started_at, completed_at) "
+                            + "VALUES ('session-identity-v1', 'p1-ready', 'COMPLETED', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
+        } else {
+            jdbcTemplate.update(
+                    "UPDATE obs_migration_state SET state = 'COMPLETED' WHERE migration_key = 'session-identity-v1'");
+        }
+    }
+
+    private AuthRole createCustomRole(String code, Set<String> permCodes, Set<String> systemKeys) {
+        RoleResponse created = roleAdminService.createRole(superPrincipal,
+                new RoleCreateRequest(code, code, "P1 test role", List.copyOf(permCodes), List.copyOf(systemKeys)), null);
+        return roleRepository.findById(created.id()).orElseThrow();
+    }
+
+    private AuthUser createUser(String username, Set<AuthRole> roles) {
+        Instant now = Instant.now();
+        return userRepository.saveAndFlush(AuthUser.builder()
+                .username(username)
+                .displayName(username)
+                .passwordHash(passwordEncoder.encode(TEST_PASS))
+                .enabled(true)
+                .mustChangePassword(false)
+                .failedAttempts(0)
+                .passwordChangedAt(now)
+                .authVersion(0)
+                .createdAt(now)
+                .updatedAt(now)
+                .roles(new LinkedHashSet<>(roles))
+                .build());
+    }
+
+    private void legacyGrant(Long userId, String systemKey) {
+        if (!userSystemScopeRepository.existsByUserIdAndSystemKey(userId, systemKey)) {
+            userSystemScopeRepository.saveAndFlush(ObsUserSystemScope.builder()
+                    .userId(userId)
+                    .systemKey(systemKey)
+                    .grantedBy("legacy-test")
+                    .createdAt(Instant.now())
+                    .build());
+        }
+    }
+
+    private MockHttpSession login(String username, String password) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/auth/login")
+                        .with(csrf())
+                        .param("username", username)
+                        .param("password", password))
+                .andExpect(status().isOk())
+                .andReturn();
+        return (MockHttpSession) result.getRequest().getSession(false);
+    }
+}

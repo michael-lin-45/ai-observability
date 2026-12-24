@@ -426,8 +426,10 @@ public class SecurityBootstrapInitializer implements ApplicationRunner {
                 permission = new AuthPermission();
                 permission.setCode(code);
             }
-            String name = humanize(code);
+            PermissionCatalogMetadata.Entry meta = PermissionCatalogMetadata.of(code);
+            String name = meta.nameZh();
             String permissionGroup = permissionGroup(code);
+            String description = meta.descriptionZh();
             if (!name.equals(permission.getName())) {
                 permission.setName(name);
                 changed = true;
@@ -436,8 +438,8 @@ public class SecurityBootstrapInitializer implements ApplicationRunner {
                 permission.setPermissionGroup(permissionGroup);
                 changed = true;
             }
-            if (!code.equals(permission.getDescription())) {
-                permission.setDescription(code);
+            if (!description.equals(permission.getDescription())) {
+                permission.setDescription(description);
                 changed = true;
             }
             if (!Integer.valueOf(displayOrder).equals(permission.getDisplayOrder())) {
@@ -535,7 +537,9 @@ public class SecurityBootstrapInitializer implements ApplicationRunner {
                 PermissionCodes.OBS_INSIGHT_READ);
         return List.of(
                 new RoleDefinition("SUPER_ADMIN", "Super administrator", "All observability and security permissions",
-                        PermissionCodes.DEFAULT_BOOTSTRAP_PERMISSIONS),
+                        union(PermissionCodes.DEFAULT_BOOTSTRAP_PERMISSIONS,
+                                Set.of(PermissionCodes.OBS_DASHBOARD_TEMPLATE_PUBLISH,
+                                        PermissionCodes.OBS_DASHBOARD_TEMPLATE_ASSIGN))),
                 new RoleDefinition("OPERATOR", "Operator", "Monitoring, alert and insight operations",
                         union(monitoringRead,
                                 Set.of(PermissionCodes.OBS_INSIGHT_ACTION,
@@ -562,25 +566,8 @@ public class SecurityBootstrapInitializer implements ApplicationRunner {
         return Set.copyOf(result);
     }
 
-    private static String humanize(String code) {
-        return code.replace('_', ' ');
-    }
-
     private static String permissionGroup(String code) {
-        if (code.contains("DASHBOARD") || code.contains("METRICS") || code.contains("SESSION")
-                || code.contains("TRACE") || code.contains("LOG") || code.contains("INSIGHT")) {
-            return "MONITOR";
-        }
-        if (code.contains("ALERT") || code.contains("DISPLAY") || code.contains("METRIC_DICT")) {
-            return "GOVERNANCE";
-        }
-        if (code.contains("SETTINGS") || code.contains("PROMPT")) {
-            return "CONFIGURATION";
-        }
-        if (code.contains("USER") || code.contains("ROLE") || code.contains("SECURITY")) {
-            return "SECURITY";
-        }
-        return "SYSTEM";
+        return PermissionCatalogMetadata.of(code).group();
     }
 
     private static final class SchemaValidationException extends RuntimeException {

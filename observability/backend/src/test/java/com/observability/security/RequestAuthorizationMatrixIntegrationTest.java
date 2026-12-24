@@ -529,11 +529,12 @@ class RequestAuthorizationMatrixIntegrationTest {
         ordinaryEndpointProbeCatalogExcludesOnlyDashboardAndRawDiagnostics();
     }
 
-    /** Catalog-only RAW permissions use separate gated diagnostics, not this ordinary endpoint matrix. */
+    /** Catalog-only RAW & explicit dashboard template permissions use separate gated paths, not this ordinary matrix. */
     @Test
     void ordinaryEndpointProbeCatalogExcludesOnlyDashboardAndRawDiagnostics() {
         Set<String> separate = Set.of(PermissionCodes.OBS_DASHBOARD_READ,
-                PermissionCodes.OBS_TRACE_RAW_TEST_READ, PermissionCodes.OBS_TRACE_RAW_TEST_MANAGE);
+                PermissionCodes.OBS_TRACE_RAW_TEST_READ, PermissionCodes.OBS_TRACE_RAW_TEST_MANAGE,
+                PermissionCodes.OBS_DASHBOARD_TEMPLATE_PUBLISH, PermissionCodes.OBS_DASHBOARD_TEMPLATE_ASSIGN);
         assertThat(PermissionCodes.ALL).containsAll(separate);
         Set<String> expected = new LinkedHashSet<>(PermissionCodes.ALL);
         expected.removeAll(separate);

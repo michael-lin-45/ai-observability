@@ -53,10 +53,16 @@ public class SettingsService {
 
     private final AtomicReference<Map<String, Boolean>> rollupPolicy = new AtomicReference<>(Map.of());
     private JdbcTemplate jdbc;
+    private com.observability.security.AccessRevisionService accessRevisionService;
 
     @Autowired(required = false)
     public void setJdbcTemplate(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    @Autowired(required = false)
+    public void setAccessRevisionService(com.observability.security.AccessRevisionService accessRevisionService) {
+        this.accessRevisionService = accessRevisionService;
     }
 
     public static boolean isIncludedInAllByDefault(String systemKey) {
@@ -165,6 +171,13 @@ public class SettingsService {
                 if (!Boolean.TRUE.equals(entry.getValue())) {
                     jdbc.update("INSERT INTO obs_rollup_exclusion (system_key) VALUES (?)", entry.getKey());
                 }
+            }
+        }
+        if (accessRevisionService != null) {
+            try {
+                accessRevisionService.bumpRollupRevision("settings");
+            } catch (RuntimeException ex) {
+                log.warn("[Settings] failed to bump rollup revision: {}", ex.getMessage());
             }
         }
         log.info("[Settings] rollupPolicy={}", next);

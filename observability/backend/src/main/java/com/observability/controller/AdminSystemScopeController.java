@@ -3,10 +3,13 @@ package com.observability.controller;
 import java.util.Map;
 
 import com.observability.dto.ApiResponse;
+import com.observability.security.AccessDelegationGuard;
 import com.observability.security.CurrentUserPrincipal;
+import com.observability.security.SecurityAdminException;
 import com.observability.security.SecurityAuditService;
 import com.observability.security.SystemScopeAdminService;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -28,6 +31,12 @@ public class AdminSystemScopeController {
 
     private final SystemScopeAdminService scopeAdmin;
     private final SecurityAuditService auditService;
+    private AccessDelegationGuard delegationGuard;
+
+    @Autowired(required = false)
+    void setDelegationGuard(AccessDelegationGuard delegationGuard) {
+        this.delegationGuard = delegationGuard;
+    }
 
     public AdminSystemScopeController(SystemScopeAdminService scopeAdmin, SecurityAuditService auditService) {
         this.scopeAdmin = scopeAdmin;
@@ -49,11 +58,21 @@ public class AdminSystemScopeController {
             @RequestBody ScopeRequest body,
             @AuthenticationPrincipal CurrentUserPrincipal principal,
             HttpServletRequest request) {
+        String key = body.systemKey() == null ? "" : body.systemKey().trim();
+        if (delegationGuard != null && !key.isEmpty()) {
+            try {
+                delegationGuard.assertCanDelegateSystems(principal, java.util.Set.of(key),
+                        "USER_SYSTEM_SCOPE", String.valueOf(body.userId()), request);
+            } catch (SecurityAdminException forbidden) {
+                return ResponseEntity.status(forbidden.getHttpStatus())
+                        .body(ApiResponse.error(forbidden.getCode(), forbidden.getMessage()));
+            }
+        }
         try {
             scopeAdmin.grant(body.userId(), body.systemKey(), actor(principal));
         } catch (IllegalArgumentException invalid) {
             auditService.record(principal,"SYSTEM_SCOPE_GRANT","USER_SYSTEM_SCOPE",String.valueOf(body.userId()),
-                    "DENIED",Map.of("systemKey",body.systemKey()==null?"":body.systemKey().trim()),request);
+                    "DENIED",Map.of("systemKey",key),request);
             // 授予未登记系统是用法错误，冒成 500 会让人以为写路径坏了。
             return ResponseEntity.badRequest().body(ApiResponse.error(400, invalid.getMessage()));
         }
@@ -64,15 +83,25 @@ public class AdminSystemScopeController {
 
     @DeleteMapping
     @PreAuthorize("hasAuthority('OBS_ROLE_WRITE')")
-    public ApiResponse<Map<String, Object>> revoke(
+    public ResponseEntity<ApiResponse<Map<String, Object>>> revoke(
             @RequestParam long userId,
             @RequestParam String systemKey,
             @AuthenticationPrincipal CurrentUserPrincipal principal,
             HttpServletRequest request) {
+        String key = systemKey == null ? "" : systemKey.trim();
+        if (delegationGuard != null && !key.isEmpty()) {
+            try {
+                delegationGuard.assertCanDelegateSystems(principal, java.util.Set.of(key),
+                        "USER_SYSTEM_SCOPE", String.valueOf(userId), request);
+            } catch (SecurityAdminException forbidden) {
+                return ResponseEntity.status(forbidden.getHttpStatus())
+                        .body(ApiResponse.error(forbidden.getCode(), forbidden.getMessage()));
+            }
+        }
         scopeAdmin.revoke(userId, systemKey, actor(principal));
         audit(principal, request, "SYSTEM_SCOPE_REVOKE", new ScopeRequest(userId, systemKey));
-        return ApiResponse.ok(Map.of("userId", userId,
-                "systemKeys", scopeAdmin.grantedSystemKeys(userId)));
+        return ResponseEntity.ok(ApiResponse.ok(Map.of("userId", userId,
+                "systemKeys", scopeAdmin.grantedSystemKeys(userId))));
     }
 
     private void audit(CurrentUserPrincipal principal, HttpServletRequest request,

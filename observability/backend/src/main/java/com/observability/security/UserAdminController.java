@@ -5,11 +5,16 @@ import com.observability.security.dto.PageResponse;
 import com.observability.security.dto.PasswordResetRequest;
 import com.observability.security.dto.UserAdminResponse;
 import com.observability.security.dto.UserCreateRequest;
+import com.observability.security.dto.UserEffectiveAccessResponse;
+import com.observability.security.dto.UserLegacyMigrateToRoleRequest;
 import com.observability.security.dto.UserPatchRequest;
 import com.observability.security.dto.UserRolesRequest;
+import com.observability.security.dto.UserScopePairRequest;
 import com.observability.security.dto.UserUnlockRequest;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -27,9 +32,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class UserAdminController {
 
     private final UserAdminService service;
+    private UserAccessService userAccessService;
 
     public UserAdminController(UserAdminService service) {
         this.service = service;
+    }
+
+    @Autowired(required = false)
+    void setUserAccessService(UserAccessService userAccessService) {
+        this.userAccessService = userAccessService;
     }
 
     @GetMapping
@@ -89,5 +100,46 @@ public class UserAdminController {
             @RequestBody UserUnlockRequest request,
             HttpServletRequest httpRequest) {
         return ApiResponse.ok(service.unlockUser(actor, id, request, httpRequest));
+    }
+
+    @GetMapping("/{id}/effective-access")
+    @PreAuthorize("hasAnyAuthority('OBS_ROLE_READ', 'OBS_USER_READ')")
+    public ApiResponse<UserEffectiveAccessResponse> effectiveAccess(
+            @AuthenticationPrincipal CurrentUserPrincipal actor,
+            @PathVariable Long id) {
+        return ApiResponse.ok(userAccessService.getEffectiveAccess(actor, id));
+    }
+
+    @PostMapping("/{id}/scope-pairs")
+    @PreAuthorize("hasAuthority('OBS_ROLE_WRITE')")
+    public ApiResponse<UserEffectiveAccessResponse> grantScopePair(
+            @AuthenticationPrincipal CurrentUserPrincipal actor,
+            @PathVariable Long id,
+            @RequestBody UserScopePairRequest request,
+            HttpServletRequest httpRequest) {
+        return ApiResponse.ok(userAccessService.grantUserScopePair(actor, id, request, httpRequest));
+    }
+
+    @DeleteMapping("/{id}/scope-pairs")
+    @PreAuthorize("hasAuthority('OBS_ROLE_WRITE')")
+    public ApiResponse<UserEffectiveAccessResponse> revokeScopePair(
+            @AuthenticationPrincipal CurrentUserPrincipal actor,
+            @PathVariable Long id,
+            @RequestParam String permissionCode,
+            @RequestParam String systemKey,
+            @RequestParam(required = false) String sourceKind,
+            HttpServletRequest httpRequest) {
+        return ApiResponse.ok(userAccessService.revokeUserScopePair(
+                actor, id, permissionCode, systemKey, sourceKind, httpRequest));
+    }
+
+    @PostMapping("/{id}/migrate-legacy-to-role")
+    @PreAuthorize("hasAuthority('OBS_ROLE_WRITE') and hasAuthority('OBS_USER_WRITE')")
+    public ApiResponse<UserEffectiveAccessResponse> migrateLegacyToRole(
+            @AuthenticationPrincipal CurrentUserPrincipal actor,
+            @PathVariable Long id,
+            @RequestBody UserLegacyMigrateToRoleRequest request,
+            HttpServletRequest httpRequest) {
+        return ApiResponse.ok(userAccessService.migrateLegacyToRole(actor, id, request, httpRequest));
     }
 }

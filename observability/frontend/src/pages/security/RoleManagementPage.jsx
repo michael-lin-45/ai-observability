@@ -2,41 +2,57 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Alert from 'antd/es/alert';
 import Button from 'antd/es/button';
 import Card from 'antd/es/card';
-import Checkbox from 'antd/es/checkbox';
+import Descriptions from 'antd/es/descriptions';
 import Empty from 'antd/es/empty';
 import Input from 'antd/es/input';
 import Modal from 'antd/es/modal';
+import Space from 'antd/es/space';
 import Spin from 'antd/es/spin';
 import Table from 'antd/es/table';
 import Tag from 'antd/es/tag';
 import Typography from 'antd/es/typography';
 import {
+  commitRoleAccess,
   createRole,
   deleteRole,
   fetchPermissions,
   fetchRoles,
+  fetchSecuritySystems,
+  previewRoleAccess,
   updateRole,
-  updateRolePermissions,
 } from '../../api/security';
 import { clampListPage } from '../../utils/listQuery';
 import { useAuth } from '../../security/AuthContext';
+import { useI18n } from '../../i18n/I18nProvider';
+import {
+  evaluatePermissionCatalog,
+  getPermissionLabel,
+} from '../../security/permissionCatalog';
+import RoleAccessEditor from '../../components/security/RoleAccessEditor';
 
 const { Title, Paragraph, Text } = Typography;
 const PAGE_SIZE = 20;
 const ROLE_WRITE_PERMISSION = 'OBS_ROLE_WRITE';
 const CONFLICT_MESSAGE = '数据已被其他管理员修改，请刷新';
-const PERMISSION_SELECTION_REQUIRED_MESSAGE = '请至少选择一项权限';
+const CONFLICT_MESSAGE_EN = 'Data was modified by another administrator. Please refresh.';
 
 function isConflict(error) {
   return error?.response?.status === 409 || error?.status === 409;
 }
 
-function errorMessage(error, fallback) {
-  if (isConflict(error)) return CONFLICT_MESSAGE;
+function errorMessage(error, fallback, isEn = false) {
+  if (isConflict(error)) return isEn ? CONFLICT_MESSAGE_EN : CONFLICT_MESSAGE;
   const body = error?.response?.data;
   if (typeof body?.message === 'string' && body.message.trim()) return body.message;
   if (typeof error?.message === 'string' && error.message.trim()) return error.message;
   return fallback;
+}
+
+function generateRequestId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `req-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 function normalizePage(value) {
@@ -51,107 +67,126 @@ function normalizePage(value) {
 }
 
 function sortPermissionCatalog(permissions) {
-  const groups = new Map();
-  (Array.isArray(permissions) ? permissions : []).forEach((permission) => {
-    const groupName = permission?.permissionGroup || '未分组';
-    if (!groups.has(groupName)) groups.set(groupName, []);
-    groups.get(groupName).push(permission);
-  });
-  return [...groups.entries()]
-    .sort(([left], [right]) => left.localeCompare(right, 'zh-Hans'))
-    .map(([name, items]) => ({
-      name,
-      items: items.slice().sort((left, right) => {
-        const leftOrder = Number.isFinite(left?.displayOrder) ? left.displayOrder : Number.MAX_SAFE_INTEGER;
-        const rightOrder = Number.isFinite(right?.displayOrder) ? right.displayOrder : Number.MAX_SAFE_INTEGER;
-        return leftOrder - rightOrder || String(left?.code || '').localeCompare(String(right?.code || ''));
-      }),
-    }));
+  return evaluatePermissionCatalog(permissions).groups.map((group) => ({
+    name: group.nameZh,
+    key: group.key,
+    items: group.items,
+  }));
 }
 
-function toggleSelection(current, code, checked) {
-  if (checked) return current.includes(code) ? current : [...current, code];
-  return current.filter((item) => item !== code);
+function formatPair(pair, locale) {
+  if (!pair) return '';
+  const perm = pair.permissionCode || pair.permission || '';
+  const sys = pair.systemKey || pair.system || '';
+  const label = getPermissionLabel(perm, locale);
+  return `${label} (${perm}) × ${sys}`;
 }
 
-function RolePermissionChoices({ groups, selected, onChange, disabled = false, catalogOnly = false }) {
+function PreviewDiffSummary({ preview, locale }) {
+  const isEn = locale === 'en-US';
+  if (!preview) return null;
+  const addedPerms = Array.isArray(preview.addedPermissions) ? preview.addedPermissions : [];
+  const removedPerms = Array.isArray(preview.removedPermissions) ? preview.removedPermissions : [];
+  const addedSystems = Array.isArray(preview.addedSystems) ? preview.addedSystems : [];
+  const removedSystems = Array.isArray(preview.removedSystems) ? preview.removedSystems : [];
+  const addedPairs = Array.isArray(preview.addedPairs) ? preview.addedPairs : [];
+  const removedPairs = Array.isArray(preview.removedPairs) ? preview.removedPairs : [];
+  const remainingSources = Array.isArray(preview.remainingSources) ? preview.remainingSources : [];
+
   return (
-    <div className="role-permission-groups" aria-label={catalogOnly ? '固定权限目录' : '角色权限矩阵'}>
-      {groups.map((group) => (
-        <section key={group.name} className="role-permission-group" data-testid={`permission-group-${group.name}`}>
-          <h3 className="role-permission-group-title">{group.name}</h3>
-          <div className="role-permission-items">
-            {group.items.map((permission) => (
-              catalogOnly ? (
-                <span key={permission.code} className="role-permission-catalog-item">
-                  <Text strong data-testid="permission-catalog-item">{permission.name}</Text>
-                  <Text type="secondary">{permission.code}</Text>
-                </span>
-              ) : (
-                <Checkbox
-                  key={permission.code}
-                  checked={selected.includes(permission.code)}
-                  disabled={disabled}
-                  aria-label={permission.name}
-                  onChange={(event) => onChange(permission.code, event.target.checked)}
-                >
-                  <span>{permission.name}</span>
-                  <Text type="secondary" style={{ marginLeft: 6 }}>{permission.code}</Text>
-                </Checkbox>
-              )
-            ))}
-          </div>
-        </section>
-      ))}
-    </div>
-  );
-}
+    <div data-testid="role-access-preview-summary" style={{ display: 'grid', gap: 12 }}>
+      <Alert
+        type="info"
+        showIcon
+        message={isEn
+          ? `Preview ready · ${preview.affectedUserCount ?? 0} user(s) affected`
+          : `变更预览就绪 · 预计影响 ${preview.affectedUserCount ?? 0} 名用户`}
+        description={isEn
+          ? 'Review the added and removed (permission, system) pairs below before confirming.'
+          : '请核对下方新增与移除的授权对及剩余有效来源，确认无误后再提交。'}
+      />
 
-function RoleMetadataFields({ draft, onChange, includePermissions, groups, permissionSelection, onPermissionChange }) {
-  return (
-    <div className="role-form-fields">
-      <label htmlFor="role-code">角色编码</label>
-      <Input
-        id="role-code"
-        aria-label="角色编码"
-        value={draft.code}
-        disabled={Boolean(draft.version)}
-        onChange={(event) => onChange({ ...draft, code: event.target.value })}
-      />
-      <label htmlFor="role-name">角色名称</label>
-      <Input
-        id="role-name"
-        aria-label="角色名称"
-        value={draft.name}
-        onChange={(event) => onChange({ ...draft, name: event.target.value })}
-      />
-      <label htmlFor="role-description">角色描述</label>
-      <Input.TextArea
-        id="role-description"
-        aria-label="角色描述"
-        value={draft.description}
-        rows={3}
-        onChange={(event) => onChange({ ...draft, description: event.target.value })}
-      />
-      {includePermissions && (
-        <div className="role-form-permissions">
-          <div className="role-form-label">权限</div>
-          <RolePermissionChoices
-            groups={groups}
-            selected={permissionSelection}
-            onChange={onPermissionChange}
-          />
-        </div>
-      )}
+      <Descriptions bordered size="small" column={1}>
+        <Descriptions.Item label={isEn ? 'Affected users' : '受影响用户数'}>
+          <Text strong>{preview.affectedUserCount ?? 0}</Text>
+        </Descriptions.Item>
+        <Descriptions.Item label={isEn ? 'Added permissions' : '新增功能权限'}>
+          {addedPerms.length === 0 ? <Text type="secondary">{isEn ? 'None' : '无'}</Text> : (
+            <Space size={[4, 4]} wrap>
+              {addedPerms.map((code) => <Tag color="green" key={code}>{getPermissionLabel(code, locale)} ({code})</Tag>)}
+            </Space>
+          )}
+        </Descriptions.Item>
+        <Descriptions.Item label={isEn ? 'Removed permissions' : '移除功能权限'}>
+          {removedPerms.length === 0 ? <Text type="secondary">{isEn ? 'None' : '无'}</Text> : (
+            <Space size={[4, 4]} wrap>
+              {removedPerms.map((code) => <Tag color="red" key={code}>{getPermissionLabel(code, locale)} ({code})</Tag>)}
+            </Space>
+          )}
+        </Descriptions.Item>
+        <Descriptions.Item label={isEn ? 'Added systems' : '新增业务系统'}>
+          {addedSystems.length === 0 ? <Text type="secondary">{isEn ? 'None' : '无'}</Text> : (
+            <Space size={[4, 4]} wrap>
+              {addedSystems.map((key) => <Tag color="green" key={key}>{key}</Tag>)}
+            </Space>
+          )}
+        </Descriptions.Item>
+        <Descriptions.Item label={isEn ? 'Removed systems' : '移除业务系统'}>
+          {removedSystems.length === 0 ? <Text type="secondary">{isEn ? 'None' : '无'}</Text> : (
+            <Space size={[4, 4]} wrap>
+              {removedSystems.map((key) => <Tag color="red" key={key}>{key}</Tag>)}
+            </Space>
+          )}
+        </Descriptions.Item>
+        <Descriptions.Item label={isEn ? 'Added (permission, system) pairs' : '新增授权对'}>
+          {addedPairs.length === 0 ? <Text type="secondary">{isEn ? 'None' : '无'}</Text> : (
+            <Space size={[4, 4]} wrap>
+              {addedPairs.map((pair, idx) => (
+                <Tag color="green" key={`add-${pair.permissionCode}-${pair.systemKey}-${idx}`}>
+                  {formatPair(pair, locale)}
+                </Tag>
+              ))}
+            </Space>
+          )}
+        </Descriptions.Item>
+        <Descriptions.Item label={isEn ? 'Removed (permission, system) pairs' : '移除授权对'}>
+          {removedPairs.length === 0 ? <Text type="secondary">{isEn ? 'None' : '无'}</Text> : (
+            <Space size={[4, 4]} wrap>
+              {removedPairs.map((pair, idx) => (
+                <Tag color="red" key={`rem-${pair.permissionCode}-${pair.systemKey}-${idx}`}>
+                  {formatPair(pair, locale)}
+                </Tag>
+              ))}
+            </Space>
+          )}
+        </Descriptions.Item>
+        {remainingSources.length > 0 && (
+          <Descriptions.Item label={isEn ? 'Remaining active sources' : '仍有效的其他来源'}>
+            <Space size={[4, 4]} wrap>
+              {remainingSources.map((src, idx) => (
+                <Tag color="blue" key={`rem-src-${idx}`}>
+                  {typeof src === 'string'
+                    ? src
+                    : `${src.sourceKind || 'SOURCE'}${src.roleCode ? `:${src.roleCode}` : ''}${src.permissionCode ? ` (${src.permissionCode} × ${src.systemKey || ''})` : ''}`}
+                </Tag>
+              ))}
+            </Space>
+          </Descriptions.Item>
+        )}
+      </Descriptions>
     </div>
   );
 }
 
 function RoleManagementPage() {
-  const { hasPermission } = useAuth();
+  const { hasPermission, permissions: actorPermissions, isSuperAdmin } = useAuth();
+  const { locale } = useI18n();
+  const isEn = locale === 'en-US';
   const canWrite = hasPermission(ROLE_WRITE_PERMISSION);
+
   const [rolePage, setRolePage] = useState(normalizePage());
   const [permissions, setPermissions] = useState([]);
+  const [systems, setSystems] = useState([]);
   const [rolesLoading, setRolesLoading] = useState(true);
   const [permissionsLoading, setPermissionsLoading] = useState(true);
   const [rolesError, setRolesError] = useState('');
@@ -161,14 +196,23 @@ function RoleManagementPage() {
   const [codeFilter, setCodeFilter] = useState('');
   const [roleReloadKey, setRoleReloadKey] = useState(0);
   const [catalogReloadKey, setCatalogReloadKey] = useState(0);
+
   const [metadataEditor, setMetadataEditor] = useState(null);
   const [metadataDraft, setMetadataDraft] = useState({ code: '', name: '', description: '', version: null });
-  const [permissionEditor, setPermissionEditor] = useState(null);
-  const [permissionSelection, setPermissionSelection] = useState([]);
-  const [permissionValidationError, setPermissionValidationError] = useState('');
+  const [createPermissions, setCreatePermissions] = useState([]);
+  const [createSystems, setCreateSystems] = useState([]);
+
+  const [accessEditor, setAccessEditor] = useState(null);
+  const [accessPermissions, setAccessPermissions] = useState([]);
+  const [accessSystems, setAccessSystems] = useState([]);
+  const [accessPreview, setAccessPreview] = useState(null);
+  const [accessValidationError, setAccessValidationError] = useState('');
+  const [accessConflictError, setAccessConflictError] = useState('');
+
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [saving, setSaving] = useState(false);
   const [alertMessage, setAlertMessage] = useState('');
+
   const mountedRef = useRef(false);
   const rolesRequest = useRef(0);
   const permissionsRequest = useRef(0);
@@ -182,11 +226,9 @@ function RoleManagementPage() {
     };
   }, []);
 
-  const groupedPermissions = useMemo(() => sortPermissionCatalog(permissions), [permissions]);
+  const catalogEvaluation = useMemo(() => evaluatePermissionCatalog(permissions), [permissions]);
   const loading = rolesLoading || permissionsLoading;
   const error = rolesError || permissionsError;
-  // 角色数变少（别的管理员删了角色）时，本地页码可能已经越过新的最后一页；
-  // 统一钳制，两边（请求与分页器）不再各拿一套页码。
   const requestedPage = clampListPage(pageNumber, rolePage.totalElements, PAGE_SIZE);
 
   const loadRoles = useCallback(async () => {
@@ -201,11 +243,15 @@ function RoleManagementPage() {
       setRolePage(normalizePage(response));
     } catch (requestError) {
       if (!mountedRef.current || request !== rolesRequest.current) return;
-      setRolesError(errorMessage(requestError, '角色列表加载失败，请重试'));
+      setRolesError(errorMessage(
+        requestError,
+        isEn ? 'Failed to load roles. Please retry.' : '角色列表加载失败，请重试',
+        isEn,
+      ));
     } finally {
       if (mountedRef.current && request === rolesRequest.current) setRolesLoading(false);
     }
-  }, [codeFilter, requestedPage]);
+  }, [codeFilter, requestedPage, isEn]);
 
   useEffect(() => {
     loadRoles();
@@ -213,35 +259,45 @@ function RoleManagementPage() {
 
   useEffect(() => {
     let active = true;
-    // StrictMode 会双挂载：同一个 catalogReloadKey 只发一次 GET，第二次挂载复用
-    // 在途请求并把结果落到自己这次的生命周期上，否则既多打一次接口又会在卸载后 setState。
     if (!catalogRequest.current || catalogRequest.current.key !== catalogReloadKey) {
+      const systemsPromise = typeof fetchSecuritySystems === 'function'
+        ? fetchSecuritySystems().catch(() => [])
+        : Promise.resolve([]);
       catalogRequest.current = {
         key: catalogReloadKey,
         request: ++permissionsRequest.current,
-        promise: fetchPermissions(),
+        promise: Promise.all([fetchPermissions(), systemsPromise]),
       };
       setPermissionsLoading(true);
       setPermissionsError('');
     }
     const pending = catalogRequest.current;
     pending.promise
-      .then((response) => {
+      .then(([permResponse, sysResponse]) => {
         if (!active || pending.request !== permissionsRequest.current) return;
-        setPermissions(Array.isArray(response) ? response : []);
+        setPermissions(Array.isArray(permResponse) ? permResponse : []);
+        const sysList = Array.isArray(sysResponse)
+          ? sysResponse
+          : (Array.isArray(sysResponse?.systems) ? sysResponse.systems : []);
+        setSystems(sysList);
       })
       .catch((requestError) => {
         if (!active || pending.request !== permissionsRequest.current) return;
-        setPermissionsError(errorMessage(requestError, '权限目录加载失败，请重试'));
+        setPermissionsError(errorMessage(
+          requestError,
+          isEn ? 'Failed to load permission catalog. Please retry.' : '权限目录加载失败，请重试',
+          isEn,
+        ));
       })
       .finally(() => {
         if (!active || pending.request !== permissionsRequest.current) return;
         setPermissionsLoading(false);
       });
     return () => { active = false; };
-  }, [catalogReloadKey]);
+  }, [catalogReloadKey, isEn]);
 
   const reloadRoles = useCallback(() => setRoleReloadKey((value) => value + 1), []);
+  const reloadCatalog = useCallback(() => setCatalogReloadKey((value) => value + 1), []);
   const retry = useCallback(() => {
     setRoleReloadKey((value) => value + 1);
     setCatalogReloadKey((value) => value + 1);
@@ -251,15 +307,14 @@ function RoleManagementPage() {
     event.preventDefault();
     setPageNumber(0);
     setCodeFilter(draftCode.trim());
-    // 页码与筛选值都没变时 loadRoles 的依赖不变，光靠 state 不会重新请求；
-    // 「查询」必须每次都真的重查一遍，所以显式 bump 一次 reload key。
     setRoleReloadKey((value) => value + 1);
   };
 
   const openCreate = () => {
     setAlertMessage('');
     setMetadataDraft({ code: '', name: '', description: '', version: null });
-    setPermissionSelection([]);
+    setCreatePermissions([]);
+    setCreateSystems([]);
     setMetadataEditor({ kind: 'create' });
   };
 
@@ -274,15 +329,21 @@ function RoleManagementPage() {
     setMetadataEditor({ kind: 'edit', role });
   };
 
-  const openPermissions = (role) => {
+  const openAccessEditor = (role) => {
     setAlertMessage('');
-    setPermissionValidationError('');
+    setAccessValidationError('');
+    setAccessConflictError('');
+    setAccessPreview(null);
     setMetadataEditor(null);
-    setPermissionEditor({ role });
-    setPermissionSelection(Array.isArray(role.permissions) ? [...role.permissions] : []);
+    setAccessEditor({ role });
+    setAccessPermissions(Array.isArray(role.permissions) ? [...role.permissions] : []);
+    setAccessSystems(Array.isArray(role.systemKeys) ? [...role.systemKeys] : []);
   };
 
   const saveMetadata = async () => {
+    if (metadataEditor.kind === 'create' && !catalogEvaluation.canSubmit) {
+      return;
+    }
     setSaving(true);
     setAlertMessage('');
     try {
@@ -291,7 +352,8 @@ function RoleManagementPage() {
           code: metadataDraft.code,
           name: metadataDraft.name,
           description: metadataDraft.description,
-          permissionCodes: permissionSelection,
+          permissionCodes: createPermissions,
+          systemKeys: createSystems,
         });
       } else {
         await updateRole(metadataEditor.role.id, {
@@ -304,32 +366,81 @@ function RoleManagementPage() {
       setMetadataEditor(null);
       reloadRoles();
     } catch (requestError) {
-      setAlertMessage(errorMessage(requestError, '角色保存失败，请重试'));
+      setAlertMessage(errorMessage(
+        requestError,
+        isEn ? 'Failed to save role. Please retry.' : '角色保存失败，请重试',
+        isEn,
+      ));
     } finally {
       setSaving(false);
     }
   };
 
-  const savePermissions = async () => {
-    const role = permissionEditor.role;
+  const handlePreviewAccess = async () => {
+    const role = accessEditor?.role;
+    if (!role || !catalogEvaluation.canSubmit) return;
+    setAccessConflictError('');
     setAlertMessage('');
-    // 空集合在这里不等于「刻意清空全部权限」：权限目录被截断时勾选框会整片消失，
-    // 直接提交就等于悄悄把该角色的权限全删。与用户页的角色选择器同口径——空选择先挡住。
-    if (permissionSelection.length === 0) {
-      setPermissionValidationError(PERMISSION_SELECTION_REQUIRED_MESSAGE);
+    if (accessPermissions.length === 0) {
+      setAccessValidationError(isEn ? 'Select at least one permission.' : '请至少选择一项权限');
       return;
     }
-    setPermissionValidationError('');
+    setAccessValidationError('');
     setSaving(true);
     try {
-      await updateRolePermissions(role.id, {
-        permissionCodes: permissionSelection,
-        version: role.version,
+      const expectedRevision = role.accessRevision ?? role.version ?? 0;
+      const preview = await previewRoleAccess(role.id, {
+        permissionCodes: accessPermissions,
+        systemKeys: accessSystems,
+        expectedRevision,
       });
-      setPermissionEditor(null);
+      setAccessPreview(preview);
+    } catch (requestError) {
+      const msg = errorMessage(
+        requestError,
+        isEn ? 'Failed to preview access changes.' : '预览授权变更失败，请重试',
+        isEn,
+      );
+      if (isConflict(requestError)) {
+        setAccessConflictError(msg);
+      } else {
+        setAlertMessage(msg);
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCommitAccess = async () => {
+    const role = accessEditor?.role;
+    if (!role || !accessPreview) return;
+    setAccessConflictError('');
+    setAlertMessage('');
+    setSaving(true);
+    try {
+      const expectedRevision = accessPreview.expectedRevision ?? role.accessRevision ?? role.version ?? 0;
+      await commitRoleAccess(role.id, {
+        permissionCodes: accessPermissions,
+        systemKeys: accessSystems,
+        previewId: accessPreview.previewId,
+        expectedRevision,
+        requestId: generateRequestId(),
+      });
+      setAccessEditor(null);
+      setAccessPreview(null);
       reloadRoles();
     } catch (requestError) {
-      setAlertMessage(errorMessage(requestError, '角色权限保存失败，请重试'));
+      const msg = errorMessage(
+        requestError,
+        isEn ? 'Failed to apply access changes.' : '提交授权变更失败，请重试',
+        isEn,
+      );
+      if (isConflict(requestError)) {
+        setAccessPreview(null);
+        setAccessConflictError(msg);
+      } else {
+        setAlertMessage(msg);
+      }
     } finally {
       setSaving(false);
     }
@@ -346,7 +457,11 @@ function RoleManagementPage() {
       reloadRoles();
     } catch (requestError) {
       setDeleteTarget(null);
-      setAlertMessage(errorMessage(requestError, '角色删除失败，请重试'));
+      setAlertMessage(errorMessage(
+        requestError,
+        isEn ? 'Failed to delete role. Please retry.' : '角色删除失败，请重试',
+        isEn,
+      ));
     } finally {
       setSaving(false);
     }
@@ -354,74 +469,120 @@ function RoleManagementPage() {
 
   const columns = useMemo(() => [
     {
-      title: '角色编码',
+      title: isEn ? 'Role code' : '角色编码',
       dataIndex: 'code',
       key: 'code',
       render: (value) => <Text code>{value}</Text>,
     },
     {
-      title: '角色名称',
+      title: isEn ? 'Role name' : '角色名称',
       dataIndex: 'name',
       key: 'name',
     },
     {
-      title: '角色类型',
+      title: isEn ? 'Role type' : '角色类型',
       key: 'type',
-      render: (_, role) => role.systemRole ? <Tag>系统内置，只读</Tag> : <Tag color="blue">自定义</Tag>,
+      render: (_, role) => role.systemRole
+        ? <Tag>{isEn ? 'Built-in, read-only' : '系统内置，只读'}</Tag>
+        : <Tag color="blue">{isEn ? 'Custom' : '自定义'}</Tag>,
     },
     {
-      title: '权限数',
+      title: isEn ? 'Authorized systems' : '授权业务系统',
+      key: 'systemKeys',
+      render: (_, role) => {
+        const keys = Array.isArray(role.systemKeys) ? role.systemKeys : [];
+        if (keys.length === 0) {
+          return <Text type="secondary">{isEn ? 'None' : '无业务系统'}</Text>;
+        }
+        return (
+          <Space size={[4, 4]} wrap>
+            {keys.map((key) => <Tag color="geekblue" key={key}>{key}</Tag>)}
+          </Space>
+        );
+      },
+    },
+    {
+      title: isEn ? 'Permissions' : '权限数',
       key: 'permissionCount',
       render: (_, role) => role.permissionCount ?? role.permissions?.length ?? 0,
     },
     {
-      title: '用户数',
+      title: isEn ? 'Users' : '用户数',
       key: 'userCount',
       render: (_, role) => role.userCount ?? 0,
     },
     {
-      title: '操作',
+      title: isEn ? 'Actions' : '操作',
       key: 'actions',
       render: (_, role) => (
-        <div className="role-actions">
+        <Space size={4} wrap className="role-actions">
           {role.systemRole || !canWrite ? (
-            <Button size="small" onClick={() => openPermissions(role)} aria-label={`查看权限 ${role.code}`}>
-              查看权限
+            <Button
+              size="small"
+              onClick={() => openAccessEditor(role)}
+              aria-label={isEn ? `View access ${role.code}` : `查看权限 ${role.code}`}
+            >
+              {isEn ? 'View access' : '查看权限'}
             </Button>
           ) : (
             <>
-              <Button size="small" onClick={() => openEdit(role)} aria-label={`编辑 ${role.code}`}>
-                编辑
+              <Button
+                size="small"
+                onClick={() => openEdit(role)}
+                aria-label={isEn ? `Edit ${role.code}` : `编辑 ${role.code}`}
+              >
+                {isEn ? 'Edit' : '编辑'}
               </Button>
-              <Button size="small" onClick={() => openPermissions(role)} aria-label={`编辑权限 ${role.code}`}>
-                编辑权限
+              <Button
+                size="small"
+                onClick={() => openAccessEditor(role)}
+                aria-label={isEn ? `Edit access ${role.code}` : `编辑权限 ${role.code}`}
+              >
+                {isEn ? 'Edit access' : '编辑权限'}
               </Button>
-              <Button size="small" danger onClick={() => setDeleteTarget(role)} aria-label={`删除 ${role.code}`}>
-                删除
+              <Button
+                size="small"
+                danger
+                onClick={() => setDeleteTarget(role)}
+                aria-label={isEn ? `Delete ${role.code}` : `删除 ${role.code}`}
+              >
+                {isEn ? 'Delete' : '删除'}
               </Button>
             </>
           )}
-        </div>
+        </Space>
       ),
     },
-  ], [canWrite]);
+  ], [canWrite, isEn]);
+
+  const conflictActive = alertMessage === CONFLICT_MESSAGE || alertMessage === CONFLICT_MESSAGE_EN;
 
   return (
     <div className="role-management-page" style={{ minWidth: 0 }}>
       <div className="role-page-header" style={{ display: 'flex', justifyContent: 'space-between', gap: 16, alignItems: 'flex-start', marginBottom: 16 }}>
         <div>
-          <Title level={4} style={{ margin: 0 }}>角色与权限</Title>
+          <Title level={4} style={{ margin: 0 }}>{isEn ? 'Roles and Permissions' : '角色与权限'}</Title>
           <Paragraph type="secondary" style={{ margin: '4px 0 0' }}>
-            管理自定义角色及其固定权限目录，系统内置角色仅供查看。
+            {isEn
+              ? 'Manage custom roles, feature permissions, and explicit business system scopes. Built-in roles are read-only.'
+              : '管理自定义角色、功能权限与显式业务系统范围，系统内置角色仅供查看。'}
           </Paragraph>
         </div>
-        {canWrite && <Button type="primary" aria-label="新建角色" onClick={openCreate}>新建角色</Button>}
+        {canWrite && (
+          <Button
+            type="primary"
+            aria-label={isEn ? 'Create role' : '新建角色'}
+            onClick={openCreate}
+          >
+            {isEn ? 'Create role' : '新建角色'}
+          </Button>
+        )}
       </div>
 
       {alertMessage && (
         <Alert
           role="alert"
-          type={alertMessage === CONFLICT_MESSAGE ? 'warning' : 'error'}
+          type={conflictActive ? 'warning' : 'error'}
           showIcon
           message={alertMessage}
           closable
@@ -436,35 +597,44 @@ function RoleManagementPage() {
           type="error"
           showIcon
           message={error}
-          description="请检查网络或权限后重试。"
-          action={<Button size="small" onClick={retry} aria-label="重试加载角色">重试</Button>}
+          description={isEn ? 'Check network connectivity or permissions and retry.' : '请检查网络或权限后重试。'}
+          action={(
+            <Button size="small" onClick={retry} aria-label={isEn ? 'Retry loading roles' : '重试加载角色'}>
+              {isEn ? 'Retry' : '重试'}
+            </Button>
+          )}
           style={{ marginBottom: 16 }}
         />
       )}
 
       {loading && (
-        <div role="status" aria-label="正在加载角色" style={{ marginBottom: 16 }}>
-          <Spin size="small" /> <span style={{ marginLeft: 8 }}>正在加载角色与权限目录…</span>
+        <div role="status" aria-label={isEn ? 'Loading roles' : '正在加载角色'} style={{ marginBottom: 16 }}>
+          <Spin size="small" />
+          <span style={{ marginLeft: 8 }}>
+            {isEn ? 'Loading roles and permission catalog…' : '正在加载角色与权限目录…'}
+          </span>
         </div>
       )}
 
-      <Card title="角色列表" style={{ marginBottom: 16 }}>
+      <Card title={isEn ? 'Roles' : '角色列表'} style={{ marginBottom: 16 }}>
         <form
-          aria-label="角色筛选"
+          aria-label={isEn ? 'Filter roles' : '角色筛选'}
           onSubmit={submitCodeFilter}
           style={{ display: 'flex', alignItems: 'end', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}
         >
           <div style={{ display: 'grid', gap: 6 }}>
-            <label htmlFor="role-code-filter">角色编码筛选</label>
+            <label htmlFor="role-code-filter">{isEn ? 'Role code filter' : '角色编码筛选'}</label>
             <Input
               id="role-code-filter"
-              aria-label="角色编码筛选"
+              aria-label={isEn ? 'Role code filter' : '角色编码筛选'}
               value={draftCode}
-              placeholder="按角色编码搜索"
+              placeholder={isEn ? 'Search by role code' : '按角色编码搜索'}
               onChange={(event) => setDraftCode(event.target.value)}
             />
           </div>
-          <Button type="primary" htmlType="submit" aria-label="查询角色">查询角色</Button>
+          <Button type="primary" htmlType="submit" aria-label={isEn ? 'Search roles' : '查询角色'}>
+            {isEn ? 'Search roles' : '查询角色'}
+          </Button>
         </form>
         <div style={{ overflowX: 'auto' }}>
           <Table
@@ -473,12 +643,14 @@ function RoleManagementPage() {
             dataSource={rolePage.content}
             columns={columns}
             size="small"
-            scroll={{ x: 860 }}
+            scroll={{ x: 960 }}
             locale={{
               emptyText: rolesLoading ? null : (
                 <div style={{ display: 'grid', justifyItems: 'center', gap: 8 }}>
-                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无角色" />
-                  <Button size="small" onClick={retry} aria-label="重试加载角色">重试</Button>
+                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={isEn ? 'No roles found' : '暂无角色'} />
+                  <Button size="small" onClick={retry} aria-label={isEn ? 'Retry loading roles' : '重试加载角色'}>
+                    {isEn ? 'Retry' : '重试'}
+                  </Button>
                 </div>
               ),
             }}
@@ -487,90 +659,262 @@ function RoleManagementPage() {
               pageSize: rolePage.size || PAGE_SIZE,
               total: rolePage.totalElements,
               showSizeChanger: false,
-              showTotal: (total) => `共 ${total} 个角色`,
+              showTotal: (total) => (isEn ? `${total} roles total` : `共 ${total} 个角色`),
               onChange: (nextPage) => setPageNumber(clampListPage(nextPage - 1, rolePage.totalElements, PAGE_SIZE)),
             }}
           />
         </div>
       </Card>
 
-      <Card title="固定权限目录">
+      <Card title={isEn ? 'Permission Catalog' : '固定权限目录'}>
         {permissions.length === 0 && !permissionsLoading ? (
-          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无权限目录" />
+          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={isEn ? 'No permission catalog loaded' : '暂无权限目录'} />
         ) : (
-          <RolePermissionChoices groups={groupedPermissions} selected={[]} onChange={() => {}} disabled catalogOnly />
+          <RoleAccessEditor
+            permissions={permissions}
+            systems={systems}
+            selectedPermissions={[]}
+            selectedSystems={[]}
+            disabled
+            catalogOnly
+            showSystemSection={false}
+          />
         )}
       </Card>
 
       <Modal
         open={Boolean(metadataEditor)}
-        title={metadataEditor?.kind === 'create' ? '新建角色' : '编辑角色'}
+        width={metadataEditor?.kind === 'create' ? 860 : 520}
+        title={metadataEditor?.kind === 'create'
+          ? (isEn ? 'Create role' : '新建角色')
+          : (isEn ? 'Edit role' : '编辑角色')}
         onCancel={() => { if (!saving) setMetadataEditor(null); }}
         footer={[
-          <Button key="cancel" onClick={() => setMetadataEditor(null)} disabled={saving}>取消</Button>,
-          <Button key="submit" type="primary" onClick={saveMetadata} loading={saving} aria-label={metadataEditor?.kind === 'create' ? '创建角色' : '保存角色'}>
-            {metadataEditor?.kind === 'create' ? '创建角色' : '保存角色'}
+          <Button key="cancel" onClick={() => setMetadataEditor(null)} disabled={saving}>
+            {isEn ? 'Cancel' : '取消'}
+          </Button>,
+          <Button
+            key="submit"
+            type="primary"
+            onClick={saveMetadata}
+            loading={saving}
+            disabled={metadataEditor?.kind === 'create' && !catalogEvaluation.canSubmit}
+            aria-label={metadataEditor?.kind === 'create'
+              ? (isEn ? 'Create role submit' : '创建角色')
+              : (isEn ? 'Save role' : '保存角色')}
+          >
+            {metadataEditor?.kind === 'create'
+              ? (isEn ? 'Create role' : '创建角色')
+              : (isEn ? 'Save role' : '保存角色')}
           </Button>,
         ]}
       >
         {metadataEditor && (
-          <RoleMetadataFields
-            draft={metadataDraft}
-            onChange={setMetadataDraft}
-            includePermissions={metadataEditor.kind === 'create'}
-            groups={groupedPermissions}
-            permissionSelection={permissionSelection}
-            onPermissionChange={(code, checked) => setPermissionSelection((current) => toggleSelection(current, code, checked))}
-          />
+          <div className="role-form-fields" style={{ display: 'grid', gap: 10 }}>
+            <div>
+              <label htmlFor="role-code">{isEn ? 'Role code' : '角色编码'}</label>
+              <Input
+                id="role-code"
+                aria-label={isEn ? 'Role code' : '角色编码'}
+                value={metadataDraft.code}
+                disabled={Boolean(metadataDraft.version)}
+                onChange={(event) => setMetadataDraft({ ...metadataDraft, code: event.target.value })}
+              />
+            </div>
+            <div>
+              <label htmlFor="role-name">{isEn ? 'Role name' : '角色名称'}</label>
+              <Input
+                id="role-name"
+                aria-label={isEn ? 'Role name' : '角色名称'}
+                value={metadataDraft.name}
+                onChange={(event) => setMetadataDraft({ ...metadataDraft, name: event.target.value })}
+              />
+            </div>
+            <div>
+              <label htmlFor="role-description">{isEn ? 'Description' : '角色描述'}</label>
+              <Input.TextArea
+                id="role-description"
+                aria-label={isEn ? 'Description' : '角色描述'}
+                value={metadataDraft.description}
+                rows={2}
+                onChange={(event) => setMetadataDraft({ ...metadataDraft, description: event.target.value })}
+              />
+            </div>
+            {metadataEditor.kind === 'create' && (
+              <div style={{ marginTop: 8 }}>
+                <RoleAccessEditor
+                  permissions={permissions}
+                  systems={systems}
+                  selectedPermissions={createPermissions}
+                  selectedSystems={createSystems}
+                  onPermissionsChange={setCreatePermissions}
+                  onSystemsChange={setCreateSystems}
+                  actorPermissions={actorPermissions}
+                  isSuperAdmin={isSuperAdmin}
+                  catalogError={permissionsError}
+                  onRefreshCatalog={reloadCatalog}
+                />
+              </div>
+            )}
+          </div>
         )}
       </Modal>
 
       <Modal
-        open={Boolean(permissionEditor)}
-        title={permissionEditor ? `${permissionEditor.role.systemRole ? '查看' : '编辑'}权限 · ${permissionEditor.role.code}` : ''}
-        onCancel={() => { if (!saving) { setPermissionValidationError(''); setPermissionEditor(null); } }}
-        footer={permissionEditor?.role.systemRole || !canWrite ? (
-          <Button key="close" onClick={() => { setPermissionValidationError(''); setPermissionEditor(null); }}>关闭</Button>
-        ) : [
-          <Button key="cancel" onClick={() => { setPermissionValidationError(''); setPermissionEditor(null); }} disabled={saving}>取消</Button>,
-          <Button key="submit" type="primary" onClick={savePermissions} loading={saving} aria-label="保存权限">保存权限</Button>,
+        open={Boolean(accessEditor)}
+        width={880}
+        title={accessEditor
+          ? (accessEditor.role.systemRole || !canWrite
+            ? (isEn ? `View access · ${accessEditor.role.code}` : `查看权限 · ${accessEditor.role.code}`)
+            : (isEn ? `Edit access · ${accessEditor.role.code}` : `编辑权限 · ${accessEditor.role.code}`))
+          : ''}
+        onCancel={() => {
+          if (!saving) {
+            setAccessValidationError('');
+            setAccessConflictError('');
+            setAccessPreview(null);
+            setAccessEditor(null);
+          }
+        }}
+        footer={accessEditor?.role.systemRole || !canWrite ? (
+          <Button
+            key="close"
+            onClick={() => {
+              setAccessValidationError('');
+              setAccessConflictError('');
+              setAccessPreview(null);
+              setAccessEditor(null);
+            }}
+          >
+            {isEn ? 'Close' : '关闭'}
+          </Button>
+        ) : accessPreview ? [
+          <Button
+            key="back"
+            onClick={() => setAccessPreview(null)}
+            disabled={saving}
+            aria-label={isEn ? 'Back to edit' : '返回修改'}
+          >
+            {isEn ? 'Back to edit' : '返回修改'}
+          </Button>,
+          <Button
+            key="confirm"
+            type="primary"
+            onClick={handleCommitAccess}
+            loading={saving}
+            aria-label={isEn ? 'Confirm and apply' : '确认提交'}
+          >
+            {isEn ? 'Confirm & Apply' : '确认提交'}
+          </Button>,
+        ] : [
+          <Button
+            key="cancel"
+            onClick={() => {
+              setAccessValidationError('');
+              setAccessConflictError('');
+              setAccessPreview(null);
+              setAccessEditor(null);
+            }}
+            disabled={saving}
+          >
+            {isEn ? 'Cancel' : '取消'}
+          </Button>,
+          <Button
+            key="preview"
+            type="primary"
+            onClick={handlePreviewAccess}
+            loading={saving}
+            disabled={!catalogEvaluation.canSubmit}
+            aria-label={isEn ? 'Preview changes' : '预览变更'}
+          >
+            {isEn ? 'Preview changes' : '预览变更'}
+          </Button>,
         ]}
       >
-        {permissionEditor && (
+        {accessEditor && (
           <>
-            {permissionValidationError ? (
+            {accessConflictError && (
               <Alert
                 role="alert"
                 type="warning"
                 showIcon
-                message={permissionValidationError}
+                message={accessConflictError}
+                description={isEn
+                  ? 'Reload roles and preview again with the latest revision.'
+                  : '请刷新角色列表获取最新版本后重新预览提交。'}
+                action={(
+                  <Button
+                    size="small"
+                    onClick={() => {
+                      setAccessConflictError('');
+                      setAccessPreview(null);
+                      reloadRoles();
+                    }}
+                  >
+                    {isEn ? 'Reload' : '刷新角色'}
+                  </Button>
+                )}
                 style={{ marginBottom: 12 }}
               />
-            ) : null}
-            <RolePermissionChoices
-              groups={groupedPermissions}
-              selected={permissionSelection}
-              disabled={permissionEditor.role.systemRole || !canWrite}
-              onChange={(code, checked) => {
-                const next = toggleSelection(permissionSelection, code, checked);
-                setPermissionSelection(next);
-                if (next.length > 0) setPermissionValidationError('');
-              }}
-            />
+            )}
+            {accessValidationError && (
+              <Alert
+                role="alert"
+                type="warning"
+                showIcon
+                message={accessValidationError}
+                style={{ marginBottom: 12 }}
+              />
+            )}
+            {accessPreview ? (
+              <PreviewDiffSummary preview={accessPreview} locale={locale} />
+            ) : (
+              <RoleAccessEditor
+                permissions={permissions}
+                systems={systems}
+                selectedPermissions={accessPermissions}
+                selectedSystems={accessSystems}
+                disabled={accessEditor.role.systemRole || !canWrite}
+                actorPermissions={actorPermissions}
+                isSuperAdmin={isSuperAdmin}
+                catalogError={permissionsError}
+                onRefreshCatalog={reloadCatalog}
+                onPermissionsChange={(next) => {
+                  setAccessPermissions(next);
+                  if (next.length > 0) setAccessValidationError('');
+                }}
+                onSystemsChange={setAccessSystems}
+              />
+            )}
           </>
         )}
       </Modal>
 
       <Modal
         open={Boolean(deleteTarget)}
-        title="确认删除角色"
+        title={isEn ? 'Confirm role deletion' : '确认删除角色'}
         onCancel={() => { if (!saving) setDeleteTarget(null); }}
         footer={[
-          <Button key="cancel" onClick={() => setDeleteTarget(null)} disabled={saving}>取消</Button>,
-          <Button key="confirm" danger type="primary" onClick={confirmDelete} loading={saving} aria-label="确认删除角色">确认删除角色</Button>,
+          <Button key="cancel" onClick={() => setDeleteTarget(null)} disabled={saving}>
+            {isEn ? 'Cancel' : '取消'}
+          </Button>,
+          <Button
+            key="confirm"
+            danger
+            type="primary"
+            onClick={confirmDelete}
+            loading={saving}
+            aria-label={isEn ? 'Confirm delete role' : '确认删除角色'}
+          >
+            {isEn ? 'Delete role' : '确认删除角色'}
+          </Button>,
         ]}
       >
-        <p>确定删除自定义角色「{deleteTarget?.code}」吗？删除后不可恢复。</p>
+        <p>
+          {isEn
+            ? `Delete custom role "${deleteTarget?.code}"? This action cannot be undone.`
+            : `确定删除自定义角色「${deleteTarget?.code}」吗？删除后不可恢复。`}
+        </p>
       </Modal>
     </div>
   );

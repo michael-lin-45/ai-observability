@@ -1,0 +1,385 @@
+package com.observability.security;
+
+import com.observability.ingest.RegisteredSystem;
+import com.observability.ingest.SystemDirectory;
+import com.observability.model.AuthPermission;
+import com.observability.model.AuthRole;
+import com.observability.model.AuthUser;
+import com.observability.model.ObsAccessMigration;
+import com.observability.model.ObsRoleSystemScope;
+import com.observability.model.ObsUserScopePair;
+import com.observability.model.ObsUserSystemScope;
+import com.observability.repository.AccessMigrationRepository;
+import com.observability.repository.AuthUserRepository;
+import com.observability.repository.RoleSystemScopeRepository;
+import com.observability.repository.UserScopePairRepository;
+import com.observability.repository.UserSystemScopeRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
+
+/**
+ * Authoritative paired effective authorization engine (Topic 87 §3.1).
+ * Effective permissions are ordered pairs (permissionCode, systemKey) with traceable provenance.
+ */
+@Service
+public class PairedAccessService {
+
+    public static final String SUPER_ADMIN_ROLE = "SUPER_ADMIN";
+    public static final String SOURCE_SUPER_ADMIN = "SUPER_ADMIN";
+    public static final String SOURCE_ROLE = "ROLE";
+    public static final String SOURCE_LEGACY_UNMIGRATED = "LEGACY_UNMIGRATED";
+
+    private final AuthUserRepository userRepository;
+    private final RoleSystemScopeRepository roleSystemScopeRepository;
+    private final UserScopePairRepository userScopePairRepository;
+    private final UserSystemScopeRepository userSystemScopeRepository;
+    private final AccessMigrationRepository accessMigrationRepository;
+    private final SystemDirectory systemDirectory;
+
+    public PairedAccessService(AuthUserRepository userRepository,
+                               RoleSystemScopeRepository roleSystemScopeRepository,
+                               UserScopePairRepository userScopePairRepository,
+                               UserSystemScopeRepository userSystemScopeRepository,
+                               AccessMigrationRepository accessMigrationRepository,
+                               SystemDirectory systemDirectory) {
+        this.userRepository = userRepository;
+        this.roleSystemScopeRepository = roleSystemScopeRepository;
+        this.userScopePairRepository = userScopePairRepository;
+        this.userSystemScopeRepository = userSystemScopeRepository;
+        this.accessMigrationRepository = accessMigrationRepository;
+        this.systemDirectory = systemDirectory;
+    }
+
+    public record AccessSource(
+            String sourceKind,
+            String sourceId,
+            Long sourceRoleId,
+            String sourceRoleCode,
+            String approvalRef) {
+    }
+
+    public record AccessPair(String permissionCode, String systemKey) implements Comparable<AccessPair> {
+        private static final Comparator<AccessPair> ORDER = Comparator
+                .comparing(AccessPair::permissionCode, Comparator.nullsLast(String::compareTo))
+                .thenComparing(AccessPair::systemKey, Comparator.nullsLast(String::compareTo));
+
+        @Override
+        public int compareTo(AccessPair other) {
+            return ORDER.compare(this, other);
+        }
+    }
+
+    public record EffectiveAccessResolution(
+            Long userId,
+            String username,
+            boolean enabled,
+            Set<String> roleCodes,
+            Map<String, List<String>> systemsByPermission,
+            Map<AccessPair, List<AccessSource>> pairSources) {
+
+        public Set<String> visibleSystemsUnion() {
+            TreeSet<String> union = new TreeSet<>();
+            systemsByPermission.values().forEach(union::addAll);
+            return Set.copyOf(union);
+        }
+
+        public Set<String> systemsForPermission(String permissionCode) {
+            if (permissionCode == null || permissionCode.isBlank()) {
+                return visibleSystemsUnion();
+            }
+            List<String> list = systemsByPermission.get(permissionCode.trim());
+            return list == null ? Set.of() : Set.copyOf(list);
+        }
+    }
+
+    /** Active registered systems D; ignores blank, marker '*', and disabled/deregistered systems. */
+    public Set<String> activeRegisteredSystems() {
+        return systemDirectory.systems().stream()
+                .filter(Objects::nonNull)
+                .filter(s -> s.systemKey() != null && !s.systemKey().isBlank())
+                .filter(s -> !SystemScopeBootstrap.SEEDED_MARKER.equals(s.systemKey().trim()))
+                .filter(s -> s.status() == null || "ACTIVE".equalsIgnoreCase(s.status().trim()))
+                .map(s -> s.systemKey().trim())
+                .collect(Collectors.toCollection(TreeSet::new));
+    }
+
+    public boolean isActiveRegisteredSystem(String systemKey) {
+        if (systemKey == null || systemKey.isBlank()) {
+            return false;
+        }
+        String trimmed = systemKey.trim();
+        if (SystemScopeBootstrap.SEEDED_MARKER.equals(trimmed)) {
+            return false;
+        }
+        return activeRegisteredSystems().contains(trimmed);
+    }
+
+    @Transactional(readOnly = true)
+    public EffectiveAccessResolution resolve(CurrentUserPrincipal principal) {
+        if (principal == null || principal.getUserId() == null) {
+            return empty(null, null, false);
+        }
+        return resolve(principal.getUserId());
+    }
+
+    @Transactional(readOnly = true)
+    public EffectiveAccessResolution resolve(Long userId) {
+        if (userId == null) {
+            return empty(null, null, false);
+        }
+        AuthUser user = userRepository.findById(userId).orElse(null);
+        if (user == null) {
+            return empty(userId, null, false);
+        }
+        return resolveEntity(user);
+    }
+
+    @Transactional(readOnly = true)
+    public EffectiveAccessResolution resolveEntity(AuthUser user) {
+        if (user == null || user.getId() == null) {
+            return empty(null, null, false);
+        }
+        if (!user.isEnabled()) {
+            return empty(user.getId(), user.getUsername(), false);
+        }
+        Set<String> activeSystems = activeRegisteredSystems();
+        Set<AuthRole> roles = user.getRoles() == null ? Set.of() : user.getRoles();
+        Map<Long, AuthRole> roleById = new LinkedHashMap<>();
+        Map<Long, Set<String>> permsByRoleId = new LinkedHashMap<>();
+        Set<String> roleCodes = new TreeSet<>();
+        Set<String> userPermissions = new TreeSet<>();
+
+        for (AuthRole role : roles) {
+            if (role == null) {
+                continue;
+            }
+            if (role.getCode() != null) {
+                roleCodes.add(role.getCode());
+            }
+            Set<String> rolePerms = new TreeSet<>();
+            if (role.getPermissions() != null) {
+                for (AuthPermission perm : role.getPermissions()) {
+                    if (perm != null && perm.getCode() != null) {
+                        rolePerms.add(perm.getCode());
+                        userPermissions.add(perm.getCode());
+                    }
+                }
+            }
+            if (role.getId() != null) {
+                roleById.put(role.getId(), role);
+                permsByRoleId.put(role.getId(), rolePerms);
+            }
+        }
+
+        Map<AccessPair, List<AccessSource>> pairSources = new TreeMap<>();
+
+        // SUPER_ADMIN retains registered-system scope special case, while STILL enforcing functional permissions.
+        if (roleCodes.contains(SUPER_ADMIN_ROLE)) {
+            AccessSource superSource = new AccessSource(SOURCE_SUPER_ADMIN, SOURCE_SUPER_ADMIN, 0L, SUPER_ADMIN_ROLE, null);
+            for (String perm : userPermissions) {
+                for (String sys : activeSystems) {
+                    addSource(pairSources, new AccessPair(perm, sys), superSource);
+                }
+            }
+            return buildResolution(user, roleCodes, pairSources);
+        }
+
+        // 1. Role-scoped grants: obs_role_system_scope(r) ∩ D for each permission held by role r.
+        boolean hasAnyRoleScope = false;
+        if (!roleById.isEmpty()) {
+            List<ObsRoleSystemScope> roleScopes = roleSystemScopeRepository.findByRoleIdIn(roleById.keySet());
+            hasAnyRoleScope = !roleScopes.isEmpty();
+            for (ObsRoleSystemScope scope : roleScopes) {
+                String sys = scope.getSystemKey();
+                if (sys == null || !activeSystems.contains(sys)) {
+                    continue;
+                }
+                AuthRole role = roleById.get(scope.getRoleId());
+                Set<String> rolePerms = permsByRoleId.getOrDefault(scope.getRoleId(), Set.of());
+                if (role == null || rolePerms.isEmpty()) {
+                    continue;
+                }
+                AccessSource source = new AccessSource(
+                        SOURCE_ROLE,
+                        String.valueOf(role.getId()),
+                        role.getId(),
+                        role.getCode(),
+                        null);
+                for (String perm : rolePerms) {
+                    addSource(pairSources, new AccessPair(perm, sys), source);
+                }
+            }
+        }
+
+        // 2. User scope pairs (LEGACY_COMPAT & USER_DIRECT).
+        List<ObsUserScopePair> allUserPairs = userScopePairRepository.findByUserId(user.getId());
+        Set<String> systemsWithAnyPairRow = allUserPairs.stream()
+                .map(ObsUserScopePair::getSystemKey)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Set<String> currentLegacySystems = userSystemScopeRepository
+                .findByUserIdOrderBySystemKeyAsc(user.getId()).stream()
+                .map(ObsUserSystemScope::getSystemKey)
+                .filter(Objects::nonNull)
+                .filter(k -> !SystemScopeBootstrap.SEEDED_MARKER.equals(k))
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+
+        for (ObsUserScopePair pair : allUserPairs) {
+            if (!ObsUserScopePair.STATUS_ACTIVE.equalsIgnoreCase(pair.getStatus())) {
+                continue;
+            }
+            String sys = pair.getSystemKey();
+            String perm = pair.getPermissionCode();
+            if (sys == null || perm == null || !activeSystems.contains(sys) || !userPermissions.contains(perm)) {
+                continue;
+            }
+            if (ObsUserScopePair.SOURCE_LEGACY_COMPAT.equals(pair.getSourceKind())) {
+                if (!currentLegacySystems.contains(sys)) {
+                    continue;
+                }
+                Long sourceRoleId = pair.getSourceRoleId();
+                if (sourceRoleId == null || !roleById.containsKey(sourceRoleId)) {
+                    continue;
+                }
+                if (!permsByRoleId.getOrDefault(sourceRoleId, Set.of()).contains(perm)) {
+                    continue;
+                }
+                AuthRole sourceRole = roleById.get(sourceRoleId);
+                addSource(pairSources, new AccessPair(perm, sys), new AccessSource(
+                        ObsUserScopePair.SOURCE_LEGACY_COMPAT,
+                        pair.getSourceId(),
+                        sourceRoleId,
+                        sourceRole.getCode(),
+                        pair.getApprovalRef()));
+            } else if (ObsUserScopePair.SOURCE_USER_DIRECT.equals(pair.getSourceKind())) {
+                addSource(pairSources, new AccessPair(perm, sys), new AccessSource(
+                        ObsUserScopePair.SOURCE_USER_DIRECT,
+                        pair.getSourceId(),
+                        0L,
+                        null,
+                        pair.getApprovalRef()));
+            }
+        }
+
+        // 3. Pre-migration legacy fallback: ONLY if migration is not COMPLETED, user has no role-scope rows,
+        // and NO row (ACTIVE or REVOKED) exists in obs_user_scope_pair for (userId, sys).
+        boolean migrationCompleted = accessMigrationRepository.existsByStatus(ObsAccessMigration.STATUS_COMPLETED);
+        if (!migrationCompleted && !hasAnyRoleScope) {
+            for (String sys : currentLegacySystems) {
+                if (!activeSystems.contains(sys) || systemsWithAnyPairRow.contains(sys)) {
+                    continue;
+                }
+                AccessSource legacySource = new AccessSource(
+                        SOURCE_LEGACY_UNMIGRATED,
+                        "legacy:" + user.getId() + ":" + sys,
+                        0L,
+                        null,
+                        null);
+                for (String perm : userPermissions) {
+                    addSource(pairSources, new AccessPair(perm, sys), legacySource);
+                }
+            }
+        }
+
+        return buildResolution(user, roleCodes, pairSources);
+    }
+
+    /**
+     * Computes exact legacy baseline (permission, systemKey) pairs for migration shadow-diff.
+     */
+    @Transactional(readOnly = true)
+    public Set<AccessPair> computeLegacyBaselinePairs(AuthUser user, Set<String> activeSystems) {
+        if (user == null || user.getId() == null || !user.isEnabled()) {
+            return Set.of();
+        }
+        Set<String> roleCodes = new TreeSet<>();
+        Set<String> userPermissions = new TreeSet<>();
+        if (user.getRoles() != null) {
+            for (AuthRole role : user.getRoles()) {
+                if (role == null) {
+                    continue;
+                }
+                if (role.getCode() != null) {
+                    roleCodes.add(role.getCode());
+                }
+                if (role.getPermissions() != null) {
+                    for (AuthPermission perm : role.getPermissions()) {
+                        if (perm != null && perm.getCode() != null) {
+                            userPermissions.add(perm.getCode());
+                        }
+                    }
+                }
+            }
+        }
+        Set<String> legacySystems;
+        if (roleCodes.contains(SUPER_ADMIN_ROLE)) {
+            legacySystems = activeSystems;
+        } else {
+            legacySystems = userSystemScopeRepository.findByUserIdOrderBySystemKeyAsc(user.getId()).stream()
+                    .map(ObsUserSystemScope::getSystemKey)
+                    .filter(Objects::nonNull)
+                    .filter(k -> !SystemScopeBootstrap.SEEDED_MARKER.equals(k))
+                    .filter(activeSystems::contains)
+                    .collect(Collectors.toCollection(TreeSet::new));
+        }
+        TreeSet<AccessPair> pairs = new TreeSet<>();
+        for (String perm : userPermissions) {
+            for (String sys : legacySystems) {
+                pairs.add(new AccessPair(perm, sys));
+            }
+        }
+        return pairs;
+    }
+
+    public Set<String> visibleSystemsUnion(CurrentUserPrincipal principal) {
+        return resolve(principal).visibleSystemsUnion();
+    }
+
+    public Set<String> effectiveSystemsForPermission(CurrentUserPrincipal principal, String permissionCode) {
+        return resolve(principal).systemsForPermission(permissionCode);
+    }
+
+    private static void addSource(Map<AccessPair, List<AccessSource>> map, AccessPair pair, AccessSource source) {
+        map.computeIfAbsent(pair, ignored -> new ArrayList<>()).add(source);
+    }
+
+    private static EffectiveAccessResolution buildResolution(AuthUser user,
+                                                             Set<String> roleCodes,
+                                                             Map<AccessPair, List<AccessSource>> pairSources) {
+        Map<String, TreeSet<String>> byPermTemp = new TreeMap<>();
+        Map<AccessPair, List<AccessSource>> immutableSources = new LinkedHashMap<>();
+        for (Map.Entry<AccessPair, List<AccessSource>> entry : pairSources.entrySet()) {
+            byPermTemp.computeIfAbsent(entry.getKey().permissionCode(), ignored -> new TreeSet<>())
+                    .add(entry.getKey().systemKey());
+            immutableSources.put(entry.getKey(), List.copyOf(entry.getValue()));
+        }
+        Map<String, List<String>> byPerm = new LinkedHashMap<>();
+        for (Map.Entry<String, TreeSet<String>> entry : byPermTemp.entrySet()) {
+            byPerm.put(entry.getKey(), List.copyOf(entry.getValue()));
+        }
+        return new EffectiveAccessResolution(
+                user.getId(),
+                user.getUsername(),
+                user.isEnabled(),
+                Set.copyOf(roleCodes),
+                Map.copyOf(byPerm),
+                Map.copyOf(immutableSources));
+    }
+
+    private static EffectiveAccessResolution empty(Long userId, String username, boolean enabled) {
+        return new EffectiveAccessResolution(userId, username, enabled, Set.of(), Map.of(), Map.of());
+    }
+}

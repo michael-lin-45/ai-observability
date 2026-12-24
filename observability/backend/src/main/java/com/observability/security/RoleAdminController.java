@@ -3,11 +3,15 @@ package com.observability.security;
 import com.observability.dto.ApiResponse;
 import com.observability.security.dto.PageResponse;
 import com.observability.security.dto.PermissionResponse;
+import com.observability.security.dto.RoleAccessCommitRequest;
+import com.observability.security.dto.RoleAccessPreviewRequest;
+import com.observability.security.dto.RoleAccessPreviewResponse;
 import com.observability.security.dto.RoleCreateRequest;
 import com.observability.security.dto.RolePermissionsRequest;
 import com.observability.security.dto.RoleResponse;
 import com.observability.security.dto.RoleUpdateRequest;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,9 +32,62 @@ import java.util.List;
 public class RoleAdminController {
 
     private final RoleAdminService service;
+    private RoleAccessService roleAccessService;
+    private com.observability.ingest.SystemDirectory systemDirectory;
+    private com.observability.ingest.ObsSystemRepository obsSystemRepository;
+    private com.observability.service.SettingsService settingsService;
 
     public RoleAdminController(RoleAdminService service) {
         this.service = service;
+    }
+
+    @Autowired(required = false)
+    void setRoleAccessService(RoleAccessService roleAccessService) {
+        this.roleAccessService = roleAccessService;
+    }
+
+    @Autowired(required = false)
+    void setSystemDirectory(com.observability.ingest.SystemDirectory systemDirectory) {
+        this.systemDirectory = systemDirectory;
+    }
+
+    @Autowired(required = false)
+    void setObsSystemRepository(com.observability.ingest.ObsSystemRepository obsSystemRepository) {
+        this.obsSystemRepository = obsSystemRepository;
+    }
+
+    @Autowired(required = false)
+    void setSettingsService(com.observability.service.SettingsService settingsService) {
+        this.settingsService = settingsService;
+    }
+
+    @GetMapping("/systems")
+    @PreAuthorize("hasAnyAuthority('OBS_ROLE_READ', 'OBS_USER_READ')")
+    public ApiResponse<List<java.util.Map<String, Object>>> systems() {
+        if (systemDirectory == null) {
+            return ApiResponse.ok(List.of());
+        }
+        java.util.Map<String, String> displayNames = new java.util.LinkedHashMap<>();
+        if (obsSystemRepository != null) {
+            obsSystemRepository.findAll().forEach(row -> {
+                if (row.getSystemKey() != null && row.getDisplayName() != null && !row.getDisplayName().isBlank()) {
+                    displayNames.put(row.getSystemKey(), row.getDisplayName());
+                }
+            });
+        }
+        List<java.util.Map<String, Object>> result = systemDirectory.systems().stream()
+                .filter(sys -> sys.status() == null || "ACTIVE".equalsIgnoreCase(sys.status()))
+                .sorted(java.util.Comparator.comparing(com.observability.ingest.RegisteredSystem::systemKey))
+                .map(sys -> {
+                    java.util.Map<String, Object> item = new java.util.LinkedHashMap<>();
+                    item.put("systemKey", sys.systemKey());
+                    item.put("displayName", displayNames.getOrDefault(sys.systemKey(), sys.systemKey()));
+                    item.put("status", sys.status() == null ? "ACTIVE" : sys.status());
+                    item.put("includedInAll", settingsService == null || settingsService.isIncludedInAll(sys.systemKey()));
+                    return item;
+                })
+                .toList();
+        return ApiResponse.ok(result);
     }
 
     @GetMapping("/permissions")
@@ -86,5 +143,25 @@ public class RoleAdminController {
             @RequestBody RolePermissionsRequest request,
             HttpServletRequest httpRequest) {
         return ApiResponse.ok(service.updatePermissions(actor, id, request, httpRequest));
+    }
+
+    @PostMapping("/roles/{id}/access-preview")
+    @PreAuthorize("hasAuthority('OBS_ROLE_WRITE')")
+    public ApiResponse<RoleAccessPreviewResponse> previewAccess(
+            @AuthenticationPrincipal CurrentUserPrincipal actor,
+            @PathVariable Long id,
+            @RequestBody RoleAccessPreviewRequest request,
+            HttpServletRequest httpRequest) {
+        return ApiResponse.ok(roleAccessService.previewAccess(actor, id, request, httpRequest));
+    }
+
+    @PutMapping("/roles/{id}/access")
+    @PreAuthorize("hasAuthority('OBS_ROLE_WRITE')")
+    public ApiResponse<RoleResponse> commitAccess(
+            @AuthenticationPrincipal CurrentUserPrincipal actor,
+            @PathVariable Long id,
+            @RequestBody RoleAccessCommitRequest request,
+            HttpServletRequest httpRequest) {
+        return ApiResponse.ok(roleAccessService.commitAccess(actor, id, request, httpRequest));
     }
 }
