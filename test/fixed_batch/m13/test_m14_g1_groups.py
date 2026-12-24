@@ -194,6 +194,15 @@ class Box(base.Sandbox):
                     values.append(str(item["value"]) if item["value"] is not None else label)
                 results.append(dict(key=sk,route=route,locale=loc,tz="Asia/Shanghai",network=[net(1)],
                                     networkAfterReload=[net(2)],values=values,valuesAfterReload=values,refreshedMatch=True))
+                if sk in ("b3-empty-window","b3-left-only"):
+                    for item in items:
+                        item.update(pointCount=len(data[item["id"]]["points"]),hasSummary=False,envelopeCode=0)
+                    status = "当前范围和窗口没有可核对的同版闭桶。" if loc=="zh-CN" else "No consistent closed batch for this scope and window."
+                    assert view["emptyStatus"][loc]==status
+                    rec = results[-1]
+                    del rec["values"], rec["valuesAfterReload"]
+                    rec.update(statusText=status,statusTextAfterReload=status,
+                               fixedBatchPanelCount=0,fixedBatchPanelCountAfterReload=0)
         root = g.cache.RELEASE/"frontend"
         assets = {k:g.rt.sha256_file(root/k) for k in ("index.html","assets/index-DZfgdOhi.js")}
         return dict(results=results,errors=0,servedCount=len(assets),served=assets)
@@ -232,6 +241,25 @@ def reject(name, fn, types=(g.chk.CheckerError,)):
         print(json.dumps(dict(rejected=name, error=type(exc).__name__, detail=str(exc)[:180])))
         return
     raise AssertionError("unexpected acceptance: "+name)
+
+
+def empty_delta():
+    w = g.groups.window("b3-empty-window",g.groups.START,g.groups.MID)
+    box = Box("")
+    box.owned.append("viewer")
+    doc = box.ui({"b3-empty-window":dict(user=["viewer"],window=w,checkReload=True,emptyStatus=g.NO_SUMMARY)})
+    for rec in doc["results"]:
+        g.check_empty_view(rec)
+        for field,bad in [("statusText",""),("statusTextAfterReload","old"),
+                          ("fixedBatchPanelCount",1),("fixedBatchPanelCountAfterReload",1)]:
+            reject(rec["locale"]+" "+field,lambda:g.check_empty_view(dict(rec,**{field:bad})))
+        for phase in ("network","networkAfterReload"):
+            for field,bad in [("value",0),("status","WAITING_SOURCE"),("pointCount",1),
+                              ("hasSummary",True),("envelopeCode",1)]:
+                alt=copy.deepcopy(rec)
+                alt[phase]=copy.deepcopy(alt[phase])
+                alt[phase][0]["items"][0][field]=bad
+                reject(rec["locale"]+" "+phase+" "+field,lambda:g.check_empty_view(alt))
 
 
 def source_delta():
@@ -329,6 +357,7 @@ if __name__=="__main__":
     if not __debug__:
         raise RuntimeError("assertions required")
     mutations()
+    empty_delta()
     source_delta()
     for name in ("bank","df"):
         Box("").execute(name,True)

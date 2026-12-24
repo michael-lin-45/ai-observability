@@ -24,6 +24,21 @@ import run_m13_b3 as b3mod
 COLD = Path(__file__).with_name("G1ColdRead.java")
 UI_SCRIPT = Path(__file__).resolve().parent / "ui_b3_fixed.cjs"
 IDS = ["RUN-011", "RUN-012", "RUN-014", "RUN-024", "REL-016", "REL-001"]
+EMPTY = {"b3-empty-window", "b3-left-only"}
+NO_SUMMARY = {"zh-CN": "当前范围和窗口没有可核对的同版闭桶。",
+              "en-US": "No consistent closed batch for this scope and window."}
+
+
+def check_empty_view(rec):
+    expected = NO_SUMMARY[rec["locale"]]
+    require(rec["fixedBatchPanelCount"] == rec["fixedBatchPanelCountAfterReload"] == 0
+            and rec["statusText"] == rec["statusTextAfterReload"] == expected, "empty scope DOM")
+    for phase in ("network","networkAfterReload"):
+        targets = [n for n in rec[phase] if n["items"]]
+        require(targets and all(len(n["items"]) == 6 and {i["id"] for i in n["items"]} == set(IDS)
+                and all(i["envelopeCode"]==0 and i["status"]=="NO_DATA" and i["value"] is None
+                        and i["pointCount"]==0 and i["hasSummary"] is False for i in n["items"])
+                for n in targets), "empty scope network")
 
 
 def run_ui(release_dir: Path, ui_out: Path, ui_inputs: dict, http_port: int, ui_port: int) -> dict:
@@ -238,9 +253,16 @@ def collect(out, group, plan, ports, report):
                                             == [v for v in stamps if subwindow["from"]<v[0]<=subwindow["to"]],
                                             "weighted bucket operands")
                 views[sk] = {"user": list(users[sk]), "window": w, "checkReload": True}
-                exps += make_g1_exps(sk, expected, source, w, sk, expected_status=statuses)
+                if sk in EMPTY:
+                    require(group=="formula" and all(statuses[k]=="NO_DATA" and expected[k] is None
+                            for k in IDS), "unapproved empty view")
+                    views[sk]["emptyStatus"] = NO_SUMMARY
+                exps += make_g1_exps(sk, expected, source, w, sk, expected_status=statuses, expect_hidden=sk in EMPTY)
             dom = run_ui(cache.RELEASE, out/"g1.dom.json", views, http, ui)
             chk.check_ui_dom(dom, exps)
+            for rec in dom["results"]:
+                if rec["key"] in EMPTY:
+                    check_empty_view(rec)
             report["views"] = len(exps)
     finally:
         if proc is not None:

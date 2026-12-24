@@ -156,6 +156,11 @@ async function run() {
                     source: x.source,
                     status: x.status,
                     value: x.rangeSummary ? x.rangeSummary.value : null,
+                    ...(cfg.emptyStatus ? {
+                      pointCount: Array.isArray(x.points) ? x.points.length : null,
+                      hasSummary: x.rangeSummary != null,
+                      envelopeCode: jsonBody.code,
+                    } : {}),
                   })),
               });
             } catch {}
@@ -173,6 +178,30 @@ async function run() {
           await page.addInitScript((lang) => localStorage.setItem('obs.locale', lang), locale);
           await page.goto(`${base}${route}&lang=${locale}&${qs}`, { waitUntil: 'domcontentloaded' });
           try {
+            if (cfg.emptyStatus) {
+              const capture = async (network) => {
+                const status = page.getByRole('status').filter({ hasText: cfg.emptyStatus[locale] });
+                await status.waitFor({ state: 'visible', timeout: 18000 });
+                await waitNetworkPopulated(network, 10000);
+                return {
+                  panel: await page.getByTestId('fixed-batch').count(),
+                  text: (await status.innerText()).trim(), network: [...network],
+                };
+              };
+              const before = await capture(preNetwork);
+              currentNavId += 1;
+              activeBucket = [];
+              await page.reload({ waitUntil: 'domcontentloaded' });
+              const after = await capture(activeBucket);
+              results.push({
+                key, route, locale, tz, network: before.network, networkAfterReload: after.network,
+                fixedBatchPanelCount: before.panel, fixedBatchPanelCountAfterReload: after.panel,
+                statusText: before.text, statusTextAfterReload: after.text,
+                refreshedMatch: before.text === after.text && before.panel === after.panel,
+              });
+              console.log(`UI_EMPTY ${key} ${tz} ${locale} ${route} panels=${before.panel}/${after.panel}`);
+              continue;
+            }
             if (expectNoFixedBatch) {
               await waitNetworkPopulated(preNetwork, 15000);
               await new Promise((r) => setTimeout(r, 1500));
