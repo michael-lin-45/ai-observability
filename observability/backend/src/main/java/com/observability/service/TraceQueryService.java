@@ -258,14 +258,13 @@ public class TraceQueryService {
                                                     Map<String, Object> appliedFilters) {
         List<TraceListVO> pageContent = new ArrayList<>();
         long total = 0;
-        List<Object[]> pageRows = candidateProjectionEnabled
-                ? spanRepository.findBusinessTracePageSince(from, size, page * size, readable)
-                : spanRepository.findBusinessTracePageSinceLegacy(from, size, page * size, readable);
+        Map<String, Optional<String>> producerSystemCache = new HashMap<>();
+        TrustedRootExclusion exclusion = computeExcludedTrustedRoots(from, readable, producerSystemCache);
+        Set<String> excluded = exclusion.excludedTraceIds();
+        List<Object[]> pageRows = queryBusinessTracePage(from, size, page * size, readable, excluded);
         if (pageRows.isEmpty() && page > 0) {
             // 页码越界（前端翻页按钮不会到达）：回查第 0 页仅取真实 total，保持 envelope 契约
-            List<Object[]> firstRows = candidateProjectionEnabled
-                    ? spanRepository.findBusinessTracePageSince(from, 1, 0, readable)
-                    : spanRepository.findBusinessTracePageSinceLegacy(from, 1, 0, readable);
+            List<Object[]> firstRows = queryBusinessTracePage(from, 1, 0, readable, excluded);
             if (!firstRows.isEmpty()) {
                 total = ((Number) firstRows.get(0)[1]).longValue();
             }
@@ -276,23 +275,110 @@ public class TraceQueryService {
             for (Object[] row : pageRows) {
                 traceIds.add((String) row[0]);
             }
-            Map<String, List<SpanEntity>> spansByTrace =
-                    groupSpansByTrace(onlyReadableSpans(spanRepository.findByTraceIdIn(traceIds), readable));
+            Map<String, List<SpanEntity>> spansByTrace = new HashMap<>();
+            List<String> missingIds = new ArrayList<>();
+            Map<String, List<SpanEntity>> preloaded = exclusion.preloadedSpans();
+            for (String tid : traceIds) {
+                List<SpanEntity> cached = preloaded == null ? null : preloaded.get(tid);
+                if (cached != null) {
+                    spansByTrace.put(tid, cached);
+                } else {
+                    missingIds.add(tid);
+                }
+            }
+            if (!missingIds.isEmpty()) {
+                spansByTrace.putAll(groupSpansByTrace(
+                        onlyReadableSpans(spanRepository.findByTraceIdIn(missingIds), readable)));
+            }
+            final TrustedRootContext[] lazyCtx = {exclusion.pageContext()};
+            java.util.function.Supplier<TrustedRootContext> ctxSupplier = () -> {
+                if (lazyCtx[0] == null) {
+                    lazyCtx[0] = buildTrustedRootContext(traceIds, producerSystemCache);
+                }
+                return lazyCtx[0];
+            };
             for (String tid : traceIds) {
                 List<SpanEntity> spans = spansByTrace.get(tid);
                 if (spans == null || spans.isEmpty()) continue;
                 spans.sort(Comparator.comparing(SpanEntity::getStartTime,
                         Comparator.nullsLast(Comparator.naturalOrder())));
-                TraceListVO vo = buildTraceListVOFromSpans(spans);
+                TraceListVO vo = buildTraceListVOFromSpans(spans, ctxSupplier);
                 if (vo != null) pageContent.add(vo);
             }
-            fillMissingUserIds(pageContent, spansByTrace);
+            fillMissingUserIds(pageContent, spansByTrace, producerSystemCache);
             // SpanDurationNormalizer 可能微调 start_time，按 VO 时间戳重排一次对齐旧口径
             sortTracesByTimestampDesc(pageContent);
         }
 
         return traceListEnvelope(pageContent, (int) Math.min(total, Integer.MAX_VALUE),
                 (int) Math.ceil((double) total / size), page, size, appliedFilters, readable);
+    }
+
+    private List<Object[]> queryBusinessTracePage(Instant from, int limit, int offset,
+                                                  List<String> readable, Set<String> excluded) {
+        if (excluded == null || excluded.isEmpty()) {
+            return candidateProjectionEnabled
+                    ? spanRepository.findBusinessTracePageSince(from, limit, offset, readable)
+                    : spanRepository.findBusinessTracePageSinceLegacy(from, limit, offset, readable);
+        }
+        return candidateProjectionEnabled
+                ? spanRepository.findBusinessTracePageSinceExcluding(from, limit, offset, readable, excluded)
+                : spanRepository.findBusinessTracePageSinceLegacyExcluding(from, limit, offset, readable, excluded);
+    }
+
+    private record TrustedRootExclusion(Set<String> excludedTraceIds,
+                                        Map<String, List<SpanEntity>> preloadedSpans,
+                                        TrustedRootContext pageContext) {}
+
+    /**
+     * D8 SQL/VO consistency reconciliation: evaluates only the narrow bank workflow.input candidate set
+     * against the exact same {@link #resolveTrustedBusinessEntryRoot} predicate used by exact-ID and VO
+     * assembly, ensuring invalid legacy NULL rows, conflicting receipts, unregistered producers, and
+     * cross-domain traces (when both domains are readable) are excluded before GROUP BY and COUNT(*) OVER().
+     */
+    private TrustedRootExclusion computeExcludedTrustedRoots(Instant from,
+                                                             List<String> readable,
+                                                             Map<String, Optional<String>> producerSystemCache) {
+        if (!readable.contains(com.observability.ingest.BankInputExecutionIdentity.SYSTEM)) {
+            return new TrustedRootExclusion(Set.of(), null, null);
+        }
+        List<String> rawCandidates = candidateProjectionEnabled
+                ? spanRepository.findProjectedTrustedEntryCandidateTraceIdsSince(from)
+                : spanRepository.findLegacyTrustedEntryCandidateTraceIdsSince(from);
+        if (rawCandidates == null || rawCandidates.isEmpty()) {
+            return new TrustedRootExclusion(Set.of(), null, null);
+        }
+        List<String> candidateIds = new ArrayList<>(new LinkedHashSet<>(rawCandidates));
+        final int batchSize = 200;
+        Set<String> excluded = new LinkedHashSet<>();
+        Map<String, List<SpanEntity>> singleBatchSpans = null;
+        TrustedRootContext singleBatchCtx = null;
+        boolean singleBatch = candidateIds.size() <= batchSize;
+        for (int start = 0; start < candidateIds.size(); start += batchSize) {
+            List<String> batchIds = candidateIds.subList(start, Math.min(start + batchSize, candidateIds.size()));
+            Map<String, List<SpanEntity>> batchSpans = groupSpansByTrace(
+                    onlyReadableSpans(spanRepository.findByTraceIdIn(batchIds), readable));
+            TrustedRootContext batchCtx = buildTrustedRootContext(batchIds, producerSystemCache);
+            for (String tid : batchIds) {
+                List<SpanEntity> spans = batchSpans.get(tid);
+                if (spans == null || spans.isEmpty()) continue;
+                boolean hasBusiness = false;
+                for (SpanEntity s : spans) {
+                    if (isListBusinessSpan(s)) {
+                        hasBusiness = true;
+                        break;
+                    }
+                }
+                if (!hasBusiness && resolveTrustedBusinessEntryRoot(spans, batchCtx) == null) {
+                    excluded.add(tid);
+                }
+            }
+            if (singleBatch) {
+                singleBatchSpans = batchSpans;
+                singleBatchCtx = batchCtx;
+            }
+        }
+        return new TrustedRootExclusion(excluded, singleBatchSpans, singleBatchCtx);
     }
 
     /**
@@ -335,6 +421,11 @@ public class TraceQueryService {
      * 三元组精确匹配，消除逐 trace N+1 查询。
      */
     private void fillMissingUserIds(List<TraceListVO> vos, Map<String, List<SpanEntity>> spansByTrace) {
+        fillMissingUserIds(vos, spansByTrace, new HashMap<>());
+    }
+
+    private void fillMissingUserIds(List<TraceListVO> vos, Map<String, List<SpanEntity>> spansByTrace,
+                                    Map<String, Optional<String>> producerSystemCache) {
         if (vos == null || vos.isEmpty()) return;
         List<TraceListVO> missing = new ArrayList<>();
         for (TraceListVO vo : vos) {
@@ -361,7 +452,7 @@ public class TraceQueryService {
                 ownSpans = spanRepository.findByTraceIdAndSystemKeyOrderByStartTimeAsc(
                         vo.getTraceId(), vo.getSystemKey());
             }
-            var identity = trustedSessionIdentity(ownSpans, vo.getSessionId());
+            var identity = trustedSessionIdentity(ownSpans, vo.getSessionId(), producerSystemCache);
             if (identity != null) {
                 identities.put(vo, identity);
             }
@@ -401,6 +492,11 @@ public class TraceQueryService {
     }
 
     private com.observability.session.SessionIdentity trustedSessionIdentity(List<SpanEntity> spans,String sessionId) {
+        return trustedSessionIdentity(spans, sessionId, null);
+    }
+
+    private com.observability.session.SessionIdentity trustedSessionIdentity(
+            List<SpanEntity> spans, String sessionId, Map<String, Optional<String>> producerSystemCache) {
         if(systemDirectory==null || sessionId==null || sessionId.isBlank() || "未采集".equals(sessionId)) return null;
         Set<String> systems=systemKeysOf(spans);
         if(systems.size()!=1) return null;
@@ -409,16 +505,23 @@ public class TraceQueryService {
         for(SpanEntity span:spans) {
             Map<String,String> attrs=parseAttributes(span.getAttributes());
             String resource=span.getServiceName();
-            if(resource==null || !systemDirectory.systemKeyForProducer(resource).filter(system::equals).isPresent()) return null;
+            if(resource==null || !lookupSystemKeyForProducer(resource, producerSystemCache).filter(system::equals).isPresent()) return null;
             String explicit=attrs.get("obs.producer");
             if(explicit!=null && !explicit.isBlank()) {
-                if(!systemDirectory.systemKeyForProducer(explicit).filter(system::equals).isPresent()) return null;
+                if(!lookupSystemKeyForProducer(explicit, producerSystemCache).filter(system::equals).isPresent()) return null;
                 if(!explicit.equals(resource)) return null;
                 producers.add(explicit);
-            } else if(span.getServiceName()!=null && systemDirectory.systemKeyForProducer(span.getServiceName())
+            } else if(span.getServiceName()!=null && lookupSystemKeyForProducer(span.getServiceName(), producerSystemCache)
                     .filter(system::equals).isPresent()) producers.add(span.getServiceName());
         }
         return producers.size()==1 ? com.observability.session.SessionIdentity.of(system,producers.iterator().next(),sessionId) : null;
+    }
+
+    private Optional<String> lookupSystemKeyForProducer(String producer,
+                                                        Map<String, Optional<String>> producerSystemCache) {
+        if (systemDirectory == null || producer == null) return Optional.empty();
+        if (producerSystemCache == null) return systemDirectory.systemKeyForProducer(producer);
+        return producerSystemCache.computeIfAbsent(producer, systemDirectory::systemKeyForProducer);
     }
 
 
@@ -2308,17 +2411,25 @@ public class TraceQueryService {
         // 避免大筛选（最多 5000~20000 条 trace）一次性将全量 span attributes 驻留内存。
         final int batchSize = 200;
         List<TraceListVO> result = new ArrayList<>();
+        Map<String, Optional<String>> producerSystemCache = new HashMap<>();
         for (int start = 0; start < traceIds.size(); start += batchSize) {
             List<String> batchIds = traceIds.subList(start, Math.min(start + batchSize, traceIds.size()));
             List<SpanEntity> batchSpans = onlyReadableSpans(spanRepository.findByTraceIdIn(batchIds), readable);
             Map<String, List<SpanEntity>> spansByTrace = groupSpansByTrace(batchSpans);
+            final TrustedRootContext[] lazyBatchCtx = {null};
+            java.util.function.Supplier<TrustedRootContext> ctxSupplier = () -> {
+                if (lazyBatchCtx[0] == null) {
+                    lazyBatchCtx[0] = buildTrustedRootContext(batchIds, producerSystemCache);
+                }
+                return lazyBatchCtx[0];
+            };
 
             for (String tid : batchIds) {
                 List<SpanEntity> spans = spansByTrace.get(tid);
                 if (spans == null || spans.isEmpty()) continue;
                 spans.sort(Comparator.comparing(SpanEntity::getStartTime,
                         Comparator.nullsLast(Comparator.naturalOrder())));
-                TraceListVO vo = buildTraceListVOFromSpans(spans);
+                TraceListVO vo = buildTraceListVOFromSpans(spans, ctxSupplier);
                 if (vo == null) continue;
 
                 if (intent != null && !intent.isBlank()) {
@@ -2478,6 +2589,14 @@ public class TraceQueryService {
      * 仅当 trace 含至少一条业务 span（L0/L1/L2/llm）时才返回，否则返回 null（排除 OTLP 导出自 trace）。
      */
     private TraceListVO buildTraceListVOFromSpans(List<SpanEntity> spans) {
+        return buildTraceListVOFromSpans(spans, () -> buildTrustedRootContext(
+                spans == null || spans.isEmpty() || spans.get(0) == null || !isPresent(spans.get(0).getTraceId())
+                        ? List.of() : List.of(spans.get(0).getTraceId()),
+                new HashMap<>()));
+    }
+
+    private TraceListVO buildTraceListVOFromSpans(List<SpanEntity> spans,
+                                                  java.util.function.Supplier<TrustedRootContext> ctxSupplier) {
         if (spans == null || spans.isEmpty()) return null;
         // 归一化「畸大」span 时长（见 SpanDurationNormalizer），使列表「耗时」展示真实量级。
         SpanDurationNormalizer.normalize(spans);
@@ -2493,7 +2612,7 @@ public class TraceQueryService {
             }
         }
         if (!hasBusiness) {
-            firstBiz = resolveTrustedBusinessEntryRoot(spans);
+            firstBiz = resolveTrustedBusinessEntryRoot(spans, ctxSupplier.get());
             if (firstBiz == null) return null;
         }
 
@@ -2547,23 +2666,70 @@ public class TraceQueryService {
         return vo;
     }
 
+    private record TrustedRootContext(boolean bankRegistered,
+                                      Set<String> allowedServices,
+                                      Map<String, List<com.observability.session.SessionFactEvent>> receiptsByTrace,
+                                      boolean receiptsPreloaded) {
+        List<com.observability.session.SessionFactEvent> receiptsFor(String traceId) {
+            if (!receiptsPreloaded || receiptsByTrace == null || traceId == null) return List.of();
+            return receiptsByTrace.getOrDefault(traceId, List.of());
+        }
+    }
+
+    private TrustedRootContext buildTrustedRootContext(Collection<String> candidateTraceIds,
+                                                       Map<String, Optional<String>> producerSystemCache) {
+        if (systemDirectory == null) {
+            return new TrustedRootContext(false, Set.of(), null, false);
+        }
+        var registered = systemDirectory.systems().stream()
+                .filter(s -> com.observability.ingest.BankInputExecutionIdentity.SYSTEM.equals(s.systemKey()))
+                .toList();
+        boolean bankRegistered = false;
+        Set<String> allowedServices = Set.of();
+        if (registered.size() == 1 && "ACTIVE".equals(registered.get(0).status())
+                && com.observability.ingest.BankInputExecutionIdentity.SYSTEM.equals(
+                        lookupSystemKeyForProducer(com.observability.ingest.BankInputExecutionIdentity.PRODUCER,
+                                producerSystemCache).orElse(null))) {
+            bankRegistered = true;
+            allowedServices = registered.get(0).resourceServiceNames();
+        }
+        Map<String, List<com.observability.session.SessionFactEvent>> receiptsByTrace = null;
+        boolean receiptsPreloaded = false;
+        if (bankRegistered && sessionFactEvents != null && candidateTraceIds != null) {
+            receiptsByTrace = new HashMap<>();
+            receiptsPreloaded = true;
+            if (candidateTraceIds.size() == 1) {
+                String onlyTraceId = candidateTraceIds.iterator().next();
+                List<com.observability.session.SessionFactEvent> found =
+                        sessionFactEvents.findByTraceIdAndSystemKey(
+                                onlyTraceId, com.observability.ingest.BankInputExecutionIdentity.SYSTEM);
+                if (found != null && !found.isEmpty()) {
+                    receiptsByTrace.put(onlyTraceId, found);
+                }
+            } else if (!candidateTraceIds.isEmpty()) {
+                List<com.observability.session.SessionFactEvent> all =
+                        sessionFactEvents.findByTraceIdInAndSystemKey(
+                                candidateTraceIds, com.observability.ingest.BankInputExecutionIdentity.SYSTEM);
+                if (all != null) {
+                    for (var ev : all) {
+                        if (ev != null && isPresent(ev.getTraceId())) {
+                            receiptsByTrace.computeIfAbsent(ev.getTraceId(), k -> new ArrayList<>()).add(ev);
+                        }
+                    }
+                }
+            }
+        }
+        return new TrustedRootContext(bankRegistered, allowedServices, receiptsByTrace, receiptsPreloaded);
+    }
+
     /**
      * D8 窄口径：识别已受理的可信业务入口根（workflow.input + BankInputExecutionIdentity）。
      * 校验：唯一 ACTIVE 注册 system/producer、同 Trace 唯一真实根（拒绝仅子节点与多根歧义）、
      * 完整执行组、session/turn 归属以及已有回执一致性；无回执时仍保留技术根可见且不补造业务字段。
      */
-    private SpanEntity resolveTrustedBusinessEntryRoot(List<SpanEntity> spans) {
-        if (spans == null || spans.isEmpty() || systemDirectory == null) return null;
-        var registered = systemDirectory.systems().stream()
-                .filter(s -> com.observability.ingest.BankInputExecutionIdentity.SYSTEM.equals(s.systemKey()))
-                .toList();
-        if (registered.size() != 1 || !"ACTIVE".equals(registered.get(0).status())
-                || !com.observability.ingest.BankInputExecutionIdentity.SYSTEM.equals(
-                        systemDirectory.systemKeyForProducer(
-                                com.observability.ingest.BankInputExecutionIdentity.PRODUCER).orElse(null))) {
-            return null;
-        }
-        var allowedServices = registered.get(0).resourceServiceNames();
+    private SpanEntity resolveTrustedBusinessEntryRoot(List<SpanEntity> spans, TrustedRootContext ctx) {
+        if (spans == null || spans.isEmpty() || ctx == null || !ctx.bankRegistered()) return null;
+        var allowedServices = ctx.allowedServices();
         String traceId = spans.get(0).getTraceId();
         if (!isPresent(traceId)) return null;
 
@@ -2589,32 +2755,29 @@ public class TraceQueryService {
                 uniqueRoot.getOperationName(), uniqueRoot.getAttributes());
         if (meta == null) return null;
 
-        if (sessionFactEvents != null) {
-            List<com.observability.session.SessionFactEvent> receipts =
-                    sessionFactEvents.findByTraceIdAndSystemKey(traceId, com.observability.ingest.BankInputExecutionIdentity.SYSTEM);
-            if (receipts != null) {
-                for (var receipt : receipts) {
-                    if (receipt == null) continue;
-                    if (!com.observability.ingest.BankInputExecutionIdentity.PRODUCER.equals(receipt.getProducer())) {
-                        return null;
-                    }
-                    if (!meta.sessionId().equals(receipt.getSessionId())) return null;
-                    if (isPresent(receipt.getTurnId()) && !meta.turnId().equals(receipt.getTurnId())) return null;
-                    if (isPresent(receipt.getSafeProjectionJson())) {
-                        try {
-                            JsonNode proj = objectMapper.readTree(receipt.getSafeProjectionJson());
-                            JsonNode execNode = proj.get("input_execution_id");
-                            if (execNode != null && execNode.isTextual() && !meta.executionId().equals(execNode.textValue())) {
-                                return null;
-                            }
-                            JsonNode reqNode = proj.get("request_id");
-                            if (meta.requestId() != null && reqNode != null && reqNode.isTextual()
-                                    && !meta.requestId().equals(reqNode.textValue())) {
-                                return null;
-                            }
-                        } catch (Exception ignored) {
+        List<com.observability.session.SessionFactEvent> receipts = ctx.receiptsFor(traceId);
+        if (receipts != null) {
+            for (var receipt : receipts) {
+                if (receipt == null) continue;
+                if (!com.observability.ingest.BankInputExecutionIdentity.PRODUCER.equals(receipt.getProducer())) {
+                    return null;
+                }
+                if (!meta.sessionId().equals(receipt.getSessionId())) return null;
+                if (isPresent(receipt.getTurnId()) && !meta.turnId().equals(receipt.getTurnId())) return null;
+                if (isPresent(receipt.getSafeProjectionJson())) {
+                    try {
+                        JsonNode proj = objectMapper.readTree(receipt.getSafeProjectionJson());
+                        JsonNode execNode = proj.get("input_execution_id");
+                        if (execNode != null && execNode.isTextual() && !meta.executionId().equals(execNode.textValue())) {
                             return null;
                         }
+                        JsonNode reqNode = proj.get("request_id");
+                        if (meta.requestId() != null && reqNode != null && reqNode.isTextual()
+                                && !meta.requestId().equals(reqNode.textValue())) {
+                            return null;
+                        }
+                    } catch (Exception ignored) {
+                        return null;
                     }
                 }
             }

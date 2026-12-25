@@ -1,6 +1,7 @@
 package com.observability.session;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -21,6 +22,8 @@ public interface SessionFactEventRepository extends JpaRepository<SessionFactEve
     List<SessionFactEvent> findBySessionIdOrderBySequenceNoAsc(String sessionId);
 
     List<SessionFactEvent> findByTraceIdAndSystemKey(String traceId, String systemKey);
+
+    List<SessionFactEvent> findByTraceIdInAndSystemKey(Collection<String> traceIds, String systemKey);
 
     List<SessionFactEvent> findBySystemKeyAndProducerAndSessionIdOrderBySequenceNoAsc(
             String systemKey,

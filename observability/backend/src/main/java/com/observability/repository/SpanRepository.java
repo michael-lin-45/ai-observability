@@ -1,5 +1,6 @@
 package com.observability.repository;
 
+import com.observability.ingest.BankInputExecutionIdentity;
 import com.observability.model.SpanEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -217,6 +218,43 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
             + "GROUP BY trace_id ORDER BY MIN(start_time) DESC LIMIT :limit OFFSET :offset", nativeQuery = true)
     List<Object[]> findBusinessTracePageSinceLegacy(@Param("from") Instant from, @Param("limit") int limit,
                                                    @Param("offset") int offset, @Param("systemKeys") Collection<String> systemKeys);
+
+    /**
+     * D8 reconciliation candidate lookup: scoped strictly to the registered bank systemKey and
+     * workflow.input entry operation; caller only invokes this when {@code systemKeys} already grants
+     * {@link BankInputExecutionIdentity#SYSTEM}.
+     */
+    @Query(value = "SELECT DISTINCT trace_id FROM spans WHERE start_time >= :from "
+            + "AND system_key = '" + BankInputExecutionIdentity.SYSTEM + "' "
+            + "AND operation_name = '" + SpanBusinessCandidate.TRUSTED_ENTRY_OPERATION + "' "
+            + "AND (business_candidate_v1 = TRUE OR business_candidate_v1 IS NULL)",
+            nativeQuery = true)
+    List<String> findProjectedTrustedEntryCandidateTraceIdsSince(@Param("from") Instant from);
+
+    @Query(value = "SELECT DISTINCT trace_id FROM spans WHERE start_time >= :from "
+            + "AND " + SpanBusinessCandidate.TRUSTED_ENTRY_ROOT_SQL,
+            nativeQuery = true)
+    List<String> findLegacyTrustedEntryCandidateTraceIdsSince(@Param("from") Instant from);
+
+    @Query(value = "SELECT trace_id, COUNT(*) OVER() AS total_cnt FROM (" + SpanBusinessCandidate.PROJECTED_ROWS + ") candidates "
+            + "WHERE trace_id NOT IN (:excludedTraceIds) "
+            + "GROUP BY trace_id ORDER BY MIN(start_time) DESC LIMIT :limit OFFSET :offset",
+            nativeQuery = true)
+    List<Object[]> findBusinessTracePageSinceExcluding(@Param("from") Instant from,
+                                                       @Param("limit") int limit,
+                                                       @Param("offset") int offset,
+                                                       @Param("systemKeys") Collection<String> systemKeys,
+                                                       @Param("excludedTraceIds") Collection<String> excludedTraceIds);
+
+    @Query(value = "SELECT trace_id, COUNT(*) OVER() AS total_cnt FROM (" + SpanBusinessCandidate.SCOPED_LEGACY_ROWS + ") candidates "
+            + "WHERE trace_id NOT IN (:excludedTraceIds) "
+            + "GROUP BY trace_id ORDER BY MIN(start_time) DESC LIMIT :limit OFFSET :offset",
+            nativeQuery = true)
+    List<Object[]> findBusinessTracePageSinceLegacyExcluding(@Param("from") Instant from,
+                                                             @Param("limit") int limit,
+                                                             @Param("offset") int offset,
+                                                             @Param("systemKeys") Collection<String> systemKeys,
+                                                             @Param("excludedTraceIds") Collection<String> excludedTraceIds);
 
     /**
      * 轻量链路探针：只读取索引列并在命中第一条 span 后立即返回，供健康角标使用。
