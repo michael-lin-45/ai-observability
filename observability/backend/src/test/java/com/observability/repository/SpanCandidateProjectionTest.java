@@ -12,7 +12,7 @@ class SpanCandidateProjectionTest {
     @BeforeEach void open() throws Exception {
         db=DriverManager.getConnection("jdbc:h2:mem:projection-"+UUID.randomUUID()+";MODE=MySQL","sa","");
         db.createStatement().execute("CREATE TABLE spans(id BIGINT PRIMARY KEY,system_key VARCHAR,trace_id VARCHAR,"+
-                "operation_name VARCHAR,start_time TIMESTAMP,attributes CLOB,business_candidate_v1 BOOLEAN)");
+                "parent_span_id VARCHAR,operation_name VARCHAR,start_time TIMESTAMP,attributes CLOB,business_candidate_v1 BOOLEAN)");
         insert(1,"L0:real","{}"); insert(2,"scheduler","{\"body\":\"not business\"}");
         insert(3,"opaque","{\"gen_ai.operation.name\":\"execute_tool\"}");
         db.setAutoCommit(false);
