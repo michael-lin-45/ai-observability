@@ -173,8 +173,9 @@ public class DashboardTemplateController {
 
     @GetMapping("/dashboard-bindings")
     @PreAuthorize("hasAnyAuthority('OBS_DISPLAY_CONFIG_READ', 'OBS_ROLE_READ', 'OBS_USER_READ')")
-    public ApiResponse<BindingsListResponse> listBindings() {
-        return ApiResponse.ok(templateService.listBindings());
+    public ApiResponse<BindingsListResponse> listBindings(
+            @AuthenticationPrincipal CurrentUserPrincipal actor) {
+        return ApiResponse.ok(templateService.listBindings(actor));
     }
 
     @PutMapping("/dashboard-bindings/{kind}/{id}")

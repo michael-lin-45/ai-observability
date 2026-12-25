@@ -128,9 +128,10 @@ public class UserAdminController {
             @RequestParam String permissionCode,
             @RequestParam String systemKey,
             @RequestParam(required = false) String sourceKind,
+            @RequestParam(required = false) String sourceId,
             HttpServletRequest httpRequest) {
         return ApiResponse.ok(userAccessService.revokeUserScopePair(
-                actor, id, permissionCode, systemKey, sourceKind, httpRequest));
+                actor, id, permissionCode, systemKey, sourceKind, sourceId, httpRequest));
     }
 
     @PostMapping("/{id}/migrate-legacy-to-role")

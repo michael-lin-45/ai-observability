@@ -58,8 +58,8 @@ public class AccessRevisionService {
     public long bumpAccessRevision(String actor) {
         assertAvailable();
         try {
-            ObsAccessRevision row = repository.findById(SCOPE_GLOBAL_ACCESS)
-                    .orElseGet(() -> newRow(SCOPE_GLOBAL_ACCESS));
+            ObsAccessRevision row = repository.findByIdForUpdate(SCOPE_GLOBAL_ACCESS)
+                    .orElseGet(() -> initializeRow(SCOPE_GLOBAL_ACCESS));
             long next = row.getRevision() + 1;
             row.setRevision(next);
             row.setUpdatedBy(safeActor(actor));
@@ -75,8 +75,8 @@ public class AccessRevisionService {
     public long bumpRollupRevision(String actor) {
         assertAvailable();
         try {
-            ObsAccessRevision row = repository.findById(SCOPE_ROLLUP_POLICY)
-                    .orElseGet(() -> newRow(SCOPE_ROLLUP_POLICY));
+            ObsAccessRevision row = repository.findByIdForUpdate(SCOPE_ROLLUP_POLICY)
+                    .orElseGet(() -> initializeRow(SCOPE_ROLLUP_POLICY));
             long next = row.getRollupRevision() + 1;
             row.setRollupRevision(next);
             row.setRevision(next);

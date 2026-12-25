@@ -40,6 +40,18 @@ public final class ScopedReadResponse {
                 "a" + accessRev + ":r" + rollupRev);
     }
 
+    /** Legacy single-key entry with explicit operation permission code (preserves 4-arg controller compatibility). */
+    public static SystemQueryScope scope(SystemScopeService service,
+                                         String key,
+                                         String permissionCode,
+                                         CurrentUserPrincipal principal) {
+        return scope(service,
+                SystemScopeRequestParser.parseLegacySingleKey(key),
+                permissionCode,
+                principal,
+                null);
+    }
+
     /** Multi-system operation-aware scope resolution from an HTTP GET request. */
     public static SystemQueryScope scope(SystemScopeService service,
                                          HttpServletRequest request,

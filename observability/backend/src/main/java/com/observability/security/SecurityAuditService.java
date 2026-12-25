@@ -46,14 +46,14 @@ public class SecurityAuditService {
             "days", "cutoff", "deletedSpans", "deletedMetricsAgg", "deletedSnapshots",
             "deletedLogs", "purged",
             "systemKeys", "addedCount", "lostCount", "previewId", "accessRevision",
-            "rollupRevision", "sourceKind", "permissionCode", "targetUserId",
+            "rollupRevision", "sourceKind", "sourceId", "permissionCode", "targetUserId",
             "batchId", "approvalRef",
             "templateId", "templateCode", "publishedVersion", "targetVersion",
             "bindingKind", "priority", "capabilityCode", "impactCount", "operation");
     private static final Set<String> SAFE_SOURCES = Set.of("form-login", "self-service", "bootstrap");
     private static final Set<String> SAFE_STATUSES = Set.of("enabled", "disabled", "locked", "unlocked");
     private static final Set<String> SAFE_SOURCE_KINDS = Set.of(
-            "ROLE", "LEGACY_COMPAT", "USER_DIRECT", "SUPER_ADMIN", "LEGACY_UNMIGRATED");
+            "ROLE", "LEGACY_COMPAT", "LEGACY_API_DIRECT", "USER_DIRECT", "SUPER_ADMIN", "LEGACY_UNMIGRATED");
     private static final Pattern SAFE_ROLE_CODE = Pattern.compile("[A-Z][A-Z0-9_]{2,63}");
     /** Directory keys are lowercase identifiers; anything else (free text, secrets) fails this shape. */
     private static final Pattern SAFE_SYSTEM_KEY = Pattern.compile("[a-z0-9][a-z0-9_.-]{0,63}");
@@ -208,7 +208,7 @@ public class SecurityAuditService {
                 case "cutoff" -> SAFE_CUTOFF.matcher(stringValue).matches() ? stringValue : null;
                 case "sourceKind" -> SAFE_SOURCE_KINDS.contains(stringValue) ? stringValue : null;
                 case "permissionCode" -> PermissionCodes.isKnown(stringValue) ? stringValue : null;
-                case "previewId", "batchId", "approvalRef", "templateCode", "capabilityCode" ->
+                case "previewId", "batchId", "approvalRef", "sourceId", "templateCode", "capabilityCode" ->
                         SAFE_IDENTIFIER.matcher(stringValue).matches() ? stringValue : null;
                 case "bindingKind" -> Set.of("ROLE", "USER").contains(stringValue) ? stringValue : null;
                 default -> null;

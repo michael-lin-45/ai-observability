@@ -28,6 +28,7 @@ import com.observability.repository.RoleDashboardBindingRepository;
 import com.observability.repository.RoleSystemScopeRepository;
 import com.observability.repository.SystemCapabilityRepository;
 import com.observability.repository.UserDashboardBindingRepository;
+import com.observability.security.AccessDelegationGuard;
 import com.observability.security.AccessRevisionService;
 import com.observability.security.CurrentUserPrincipal;
 import com.observability.security.PairedAccessService;
@@ -93,6 +94,12 @@ public class DashboardTemplateService {
     private final SecurityAuditService auditService;
     private final SystemDirectory systemDirectory;
     private final ObjectMapper objectMapper;
+    private AccessDelegationGuard delegationGuard;
+
+    @Autowired(required = false)
+    void setDelegationGuard(AccessDelegationGuard delegationGuard) {
+        this.delegationGuard = delegationGuard;
+    }
 
     @Autowired
     public DashboardTemplateService(
@@ -576,6 +583,11 @@ public class DashboardTemplateService {
                 throw DashboardTemplateException.conflict("IDEMPOTENCY_CONFLICT",
                         "requestId already used with different publish payload");
             }
+            if (actor != null && delegationGuard != null && !delegationGuard.actorHoldsLivePermission(
+                    actor, PermissionCodes.OBS_DASHBOARD_TEMPLATE_PUBLISH)) {
+                throw DashboardTemplateException.forbidden("PERMISSION_REVOKED",
+                        "Actor no longer holds OBS_DASHBOARD_TEMPLATE_PUBLISH");
+            }
             return readJson(idem.getResponseJson(), PublishResponse.class);
         }
 
@@ -843,6 +855,18 @@ public class DashboardTemplateService {
 
     @Transactional(readOnly = true)
     public BindingsListResponse listBindings() {
+        return listBindings(null);
+    }
+
+    @Transactional(readOnly = true)
+    public BindingsListResponse listBindings(CurrentUserPrincipal actor) {
+        Set<String> visibleSystems = (actor != null && delegationGuard != null)
+                ? delegationGuard.visibleAdminReadSystems(actor)
+                : null;
+        if (visibleSystems != null && visibleSystems.isEmpty()) {
+            return new BindingsListResponse(List.of(), List.of());
+        }
+
         Map<Long, ObsDashboardTemplate> templatesById = templateRepository.findAll().stream()
                 .collect(Collectors.toMap(ObsDashboardTemplate::getId, t -> t));
         Map<Long, AuthRole> rolesById = roleRepository.findAll().stream()
@@ -851,6 +875,15 @@ public class DashboardTemplateService {
                 .collect(Collectors.toMap(AuthUser::getId, u -> u));
 
         List<BindingItemResponse> roleBindings = roleBindingRepository.findAll().stream()
+                .filter(b -> {
+                    if (visibleSystems == null) {
+                        return true;
+                    }
+                    Set<String> roleSystems = roleSystemScopeRepository.findByRoleIdOrderBySystemKeyAsc(b.getRoleId()).stream()
+                            .map(ObsRoleSystemScope::getSystemKey)
+                            .collect(Collectors.toSet());
+                    return !roleSystems.isEmpty() && visibleSystems.containsAll(roleSystems);
+                })
                 .sorted(Comparator.comparingInt(ObsRoleDashboardBinding::getPriority).reversed()
                         .thenComparing(ObsRoleDashboardBinding::getRoleId))
                 .map(b -> {
@@ -873,6 +906,17 @@ public class DashboardTemplateService {
                 }).toList();
 
         List<BindingItemResponse> userBindings = userBindingRepository.findAll().stream()
+                .filter(b -> {
+                    if (visibleSystems == null) {
+                        return true;
+                    }
+                    AuthUser user = usersById.get(b.getUserId());
+                    if (user == null) {
+                        return false;
+                    }
+                    Set<String> userSystems = pairedAccessService.resolveEntity(user).visibleSystemsUnion();
+                    return !userSystems.isEmpty() && visibleSystems.containsAll(userSystems);
+                })
                 .sorted(Comparator.comparing(ObsUserDashboardBinding::getUserId))
                 .map(b -> {
                     AuthUser user = usersById.get(b.getUserId());
@@ -936,11 +980,13 @@ public class DashboardTemplateService {
                     .orElseThrow(() -> DashboardTemplateException.notFound("ROLE_NOT_FOUND",
                             "Role not found: " + targetId));
 
-            // D07: Stage-2 target compatibility validation (role systems + role members)
-            List<TargetScopeCheck> targets = new ArrayList<>();
             Set<String> roleSystems = roleSystemScopeRepository.findByRoleIdOrderBySystemKeyAsc(role.getId()).stream()
                     .map(ObsRoleSystemScope::getSystemKey)
                     .collect(Collectors.toCollection(TreeSet::new));
+            assertCanManageRoleBinding(actor, role, roleSystems, httpRequest);
+
+            // D07: Stage-2 target compatibility validation (role systems + role members)
+            List<TargetScopeCheck> targets = new ArrayList<>();
             targets.add(new TargetScopeCheck("role#" + role.getId(), roleSystems));
             ValidationReport stage2 = validator.validateStage2ForTargets(publishedPayload, templateCaps, targets);
             if (!stage2.valid()) {
@@ -976,6 +1022,8 @@ public class DashboardTemplateService {
             AuthUser user = userRepository.findById(targetId)
                     .orElseThrow(() -> DashboardTemplateException.notFound("USER_NOT_FOUND",
                             "User not found: " + targetId));
+
+            assertCanManageUserBinding(actor, user, httpRequest);
 
             // D07: Stage-2 target compatibility validation for user (without leaking unauthorized systems)
             Set<String> userSystems = resolveUserDashboardSystems(user.getId());
@@ -1021,11 +1069,19 @@ public class DashboardTemplateService {
             HttpServletRequest httpRequest) {
         String normalizedKind = kind == null ? "" : kind.trim().toLowerCase(Locale.ROOT);
         if ("role".equals(normalizedKind)) {
+            roleRepository.findById(targetId).ifPresent(role -> {
+                Set<String> roleSystems = roleSystemScopeRepository.findByRoleIdOrderBySystemKeyAsc(role.getId()).stream()
+                        .map(ObsRoleSystemScope::getSystemKey)
+                        .collect(Collectors.toCollection(TreeSet::new));
+                assertCanManageRoleBinding(actor, role, roleSystems, httpRequest);
+            });
             roleBindingRepository.deleteByRoleId(targetId);
             roleBindingRepository.flush();
             audit(actor, "DASHBOARD_BINDING_DELETED", targetId, "SUCCESS",
                     Map.of("bindingKind", "ROLE"), httpRequest);
         } else if ("user".equals(normalizedKind)) {
+            userRepository.findById(targetId).ifPresent(user ->
+                    assertCanManageUserBinding(actor, user, httpRequest));
             userBindingRepository.deleteByUserId(targetId);
             userBindingRepository.flush();
             audit(actor, "DASHBOARD_BINDING_DELETED", targetId, "SUCCESS",
@@ -1033,6 +1089,36 @@ public class DashboardTemplateService {
         } else {
             throw DashboardTemplateException.badRequest("INVALID_BINDING_KIND",
                     "Binding kind must be 'role' or 'user'");
+        }
+    }
+
+    private void assertCanManageRoleBinding(CurrentUserPrincipal actor,
+                                            AuthRole role,
+                                            Set<String> roleSystems,
+                                            HttpServletRequest httpRequest) {
+        if (actor == null || delegationGuard == null || delegationGuard.isSuperAdmin(actor)) {
+            return;
+        }
+        delegationGuard.assertCanModifyRole(actor, role, httpRequest);
+        String targetId = role.getId() == null ? null : String.valueOf(role.getId());
+        if (roleSystems == null || roleSystems.isEmpty()) {
+            delegationGuard.assertSuperAdmin(actor, "AUTH_ROLE", targetId, httpRequest);
+        } else {
+            delegationGuard.assertCanDelegateSystems(actor, roleSystems, "AUTH_ROLE", targetId, httpRequest);
+        }
+    }
+
+    private void assertCanManageUserBinding(CurrentUserPrincipal actor,
+                                            AuthUser user,
+                                            HttpServletRequest httpRequest) {
+        if (actor == null || delegationGuard == null || delegationGuard.isSuperAdmin(actor)) {
+            return;
+        }
+        delegationGuard.assertCanManageTargetUser(actor, user, httpRequest);
+        Set<String> userSystems = pairedAccessService.resolveEntity(user).visibleSystemsUnion();
+        if (!userSystems.isEmpty()) {
+            String targetId = user.getId() == null ? null : String.valueOf(user.getId());
+            delegationGuard.assertCanDelegateSystems(actor, userSystems, "AUTH_USER", targetId, httpRequest);
         }
     }
 
@@ -1482,7 +1568,7 @@ public class DashboardTemplateService {
             Optional<AuthRole> roleOpt = roleRepository.findById(rb.getRoleId());
             if (roleOpt.isPresent()) {
                 AuthRole role = roleOpt.get();
-                List<AuthUser> members = userRepository.findUsersByRoleIdForUpdate(role.getId());
+                List<AuthUser> members = userRepository.findUsersByRoleId(role.getId());
                 for (AuthUser member : members) {
                     uniqueAffectedUserIds.add(member.getId());
                 }

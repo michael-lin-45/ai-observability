@@ -291,7 +291,8 @@ public class AlertController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(ApiResponse.error(401, "Authentication required"));
         }
-        var scope = com.observability.security.ScopedReadResponse.scope(systemScopeService, systemKey, principal);
+        var scope = ScopedReadResponse.scope(
+                systemScopeService, systemKey, com.observability.security.PermissionCodes.OBS_ALERT_WRITE, principal);
         AlertEvent existing = alertService.getEvent(id);
         if (existing == null || existing.getSystemKey() == null
                 || !scope.readableSystemKeys().contains(existing.getSystemKey())) {
@@ -330,7 +331,8 @@ public class AlertController {
             @RequestParam(required=false) String systemKey,
             @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal,
             HttpServletRequest request) {
-        var scope = com.observability.security.ScopedReadResponse.scope(systemScopeService, systemKey, principal);
+        var scope = ScopedReadResponse.scope(
+                systemScopeService, systemKey, com.observability.security.PermissionCodes.OBS_ALERT_WRITE, principal);
         AlertEvent existing = alertService.getEvent(id);
         if (existing == null || existing.getSystemKey() == null
                 || !scope.readableSystemKeys().contains(existing.getSystemKey())) {

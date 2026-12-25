@@ -33,7 +33,8 @@ public class InvocationRecordController {
             @RequestParam(required = false, defaultValue = "all") String category,
             @RequestParam(required=false) String systemKey,
             @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
-        var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
+        var scope = com.observability.security.ScopedReadResponse.scope(
+                systemScopeService, systemKey, com.observability.security.PermissionCodes.OBS_INSIGHT_READ, principal);
         return com.observability.security.ScopedReadResponse.unavailable(scope,"SEED_HAS_NO_TRUSTED_SYSTEM_ATTRIBUTION","AGT-016/017/018 governed evidence");
     }
 }

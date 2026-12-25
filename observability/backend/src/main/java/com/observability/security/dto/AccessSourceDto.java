@@ -5,5 +5,15 @@ public record AccessSourceDto(
         String sourceId,
         Long sourceRoleId,
         String sourceRoleCode,
-        String approvalRef) {
+        String approvalRef,
+        boolean revocable) {
+
+    public AccessSourceDto(
+            String sourceKind,
+            String sourceId,
+            Long sourceRoleId,
+            String sourceRoleCode,
+            String approvalRef) {
+        this(sourceKind, sourceId, sourceRoleId, sourceRoleCode, approvalRef, false);
+    }
 }

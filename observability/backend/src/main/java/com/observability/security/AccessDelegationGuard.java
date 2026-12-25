@@ -310,6 +310,43 @@ public class AccessDelegationGuard {
         assertCanDelegateUserPair(actor, targetUserId, permissionCode, systemKey, httpRequest);
     }
 
+    /**
+     * Non-throwing, audit-free capability check for whether {@code actor} may revoke a user-owned
+     * {@code (permissionCode, systemKey)} pair on {@code targetUser} at the live DB revision.
+     */
+    public boolean canActorRevokeUserPair(CurrentUserPrincipal actor,
+                                          AuthUser targetUser,
+                                          String permissionCode,
+                                          String systemKey) {
+        if (actor == null || permissionCode == null || permissionCode.isBlank()
+                || systemKey == null || systemKey.isBlank()) {
+            return false;
+        }
+        PairedAccessService.EffectiveAccessResolution live = pairedAccessService.resolve(actor);
+        if (live.username() != null) {
+            if (!live.enabled()) {
+                return false;
+            }
+            if (live.roleCodes().contains(PairedAccessService.SUPER_ADMIN_ROLE)) {
+                return true;
+            }
+        } else if (actor.getRoleCodes().contains(PairedAccessService.SUPER_ADMIN_ROLE)) {
+            return true;
+        }
+        if (targetUser != null && targetUser.getRoles() != null && targetUser.getRoles().stream()
+                .anyMatch(r -> r != null && PairedAccessService.SUPER_ADMIN_ROLE.equals(r.getCode()))) {
+            return false;
+        }
+        Set<String> held = heldPermissions(actor, live);
+        if (!held.contains(PermissionCodes.OBS_ROLE_WRITE)) {
+            return false;
+        }
+        if (!held.contains(permissionCode)) {
+            return false;
+        }
+        return live.systemsForPermission(permissionCode).contains(systemKey);
+    }
+
     public void assertCanDelegateLegacySystemGrant(CurrentUserPrincipal actor,
                                                    Long targetUserId,
                                                    String systemKey,

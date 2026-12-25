@@ -60,6 +60,13 @@ public class AccessMigrationController {
         return ApiResponse.ok(migrationService.abandonBatch(actor, batchId));
     }
 
+    @GetMapping("/historical-direct-audit")
+    @PreAuthorize("hasAuthority('OBS_ROLE_READ')")
+    public ApiResponse<AccessMigrationService.HistoricalDirectAuditReport> historicalDirectAudit(
+            @AuthenticationPrincipal CurrentUserPrincipal actor) {
+        return ApiResponse.ok(migrationService.auditHistoricalMixedDirectRecords(actor));
+    }
+
     @GetMapping("/{batchId}")
     @PreAuthorize("hasAuthority('OBS_ROLE_READ')")
     public ApiResponse<ObsAccessMigration> status(

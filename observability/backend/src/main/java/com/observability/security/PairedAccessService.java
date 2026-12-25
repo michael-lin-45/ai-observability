@@ -171,11 +171,17 @@ public class PairedAccessService {
     }
 
     /**
-     * True iff the row represents a committed LEGACY_COMPAT grant (ACTIVE or formally REVOKED after cutover).
-     * Never matches uncommitted migration candidates (STAGED / DISCARDED) or supplemental USER_DIRECT grants (A, B).
+     * True iff the row represents a paired-managed legacy grant (LEGACY_COMPAT or LEGACY_API_DIRECT)
+     * that is committed (ACTIVE or formally REVOKED).
+     * Never matches uncommitted migration candidates (STAGED / DISCARDED) or supplemental USER_DIRECT grants (A, B, N).
      */
-    private static boolean isCommittedLegacyCompatRow(ObsUserScopePair pair) {
-        if (pair == null || !ObsUserScopePair.SOURCE_LEGACY_COMPAT.equals(pair.getSourceKind())) {
+    static boolean isPairedManagedLegacyRow(ObsUserScopePair pair) {
+        if (pair == null) {
+            return false;
+        }
+        boolean isLegacyManagedKind = ObsUserScopePair.SOURCE_LEGACY_COMPAT.equals(pair.getSourceKind())
+                || ObsUserScopePair.SOURCE_LEGACY_API_DIRECT.equals(pair.getSourceKind());
+        if (!isLegacyManagedKind) {
             return false;
         }
         return ObsUserScopePair.STATUS_ACTIVE.equalsIgnoreCase(pair.getStatus())
@@ -441,15 +447,15 @@ public class PairedAccessService {
             }
         }
 
-        // 2. User scope pairs (LEGACY_COMPAT & USER_DIRECT).
+        // 2. User scope pairs (LEGACY_COMPAT, LEGACY_API_DIRECT & USER_DIRECT).
         // Live resolution strictly ignores STAGED and DISCARDED candidate rows; Step 3 legacy fallback
-        // is ONLY suppressed by committed LEGACY_COMPAT rows (ACTIVE or REVOKED), never by STAGED,
-        // DISCARDED, or supplemental USER_DIRECT grants (Round 4 A & B).
+        // is ONLY suppressed by paired-managed legacy rows (LEGACY_COMPAT or LEGACY_API_DIRECT, ACTIVE or REVOKED),
+        // never by STAGED, DISCARDED, or supplemental USER_DIRECT grants (Round 4 A & B, Round 7 N).
         List<ObsUserScopePair> allUserPairs = user.getId() > 0
                 ? userScopePairRepository.findByUserId(user.getId())
                 : List.of();
-        Set<String> committedLegacyCompatSystems = allUserPairs.stream()
-                .filter(PairedAccessService::isCommittedLegacyCompatRow)
+        Set<String> pairedManagedLegacySystems = allUserPairs.stream()
+                .filter(PairedAccessService::isPairedManagedLegacyRow)
                 .map(ObsUserScopePair::getSystemKey)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
@@ -512,11 +518,11 @@ public class PairedAccessService {
         }
 
         // 3. Pre-migration legacy fallback: ONLY if caller allows pre-migration fallback, migration is not COMPLETED,
-        // user has no role-scope rows, and NO committed LEGACY_COMPAT row (ACTIVE or REVOKED) exists for (userId, sys).
+        // user has no role-scope rows, and NO paired-managed legacy row (ACTIVE or REVOKED) exists for (userId, sys).
         boolean migrationCompleted = accessMigrationRepository.existsByStatus(ObsAccessMigration.STATUS_COMPLETED);
         if (allowPreMigrationFallback && !migrationCompleted && !hasAnyRoleScope) {
             for (String sys : currentLegacySystems) {
-                if (!activeSystems.contains(sys) || committedLegacyCompatSystems.contains(sys)) {
+                if (!activeSystems.contains(sys) || pairedManagedLegacySystems.contains(sys)) {
                     continue;
                 }
                 AccessSource legacySource = new AccessSource(
@@ -546,8 +552,8 @@ public class PairedAccessService {
             return Set.of();
         }
         Set<String> activeSystems = activeRegisteredSystems();
-        Set<String> committedLegacyCompatSystems = userScopePairRepository.findByUserId(user.getId()).stream()
-                .filter(PairedAccessService::isCommittedLegacyCompatRow)
+        Set<String> pairedManagedLegacySystems = userScopePairRepository.findByUserId(user.getId()).stream()
+                .filter(PairedAccessService::isPairedManagedLegacyRow)
                 .map(ObsUserScopePair::getSystemKey)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
@@ -556,7 +562,7 @@ public class PairedAccessService {
                 .filter(Objects::nonNull)
                 .filter(k -> !SystemScopeBootstrap.SEEDED_MARKER.equals(k))
                 .filter(activeSystems::contains)
-                .filter(k -> !committedLegacyCompatSystems.contains(k))
+                .filter(k -> !pairedManagedLegacySystems.contains(k))
                 .collect(Collectors.toCollection(TreeSet::new));
     }
 
