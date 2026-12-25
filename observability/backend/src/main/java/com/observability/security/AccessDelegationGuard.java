@@ -4,6 +4,7 @@ import com.observability.model.AuthPermission;
 import com.observability.model.AuthRole;
 import com.observability.model.AuthUser;
 import com.observability.model.ObsRoleSystemScope;
+import com.observability.repository.AuthUserRepository;
 import com.observability.repository.RoleSystemScopeRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,9 +21,10 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Enforces server-side delegation boundaries (Topic 87 §3.1.5, A09).
+ * Enforces server-side pair-aware delegation boundaries (Topic 87 §3.1.5, A09, R1).
  * Non-SUPER_ADMIN actors cannot modify protected roles, cannot assign/remove SUPER_ADMIN,
- * cannot delegate permissions or systems they do not hold, and cannot self-escalate.
+ * cannot delegate permissions, systems, or (permission, system) pairs they do not hold
+ * at the current live DB revision, and cannot self-escalate.
  */
 @Component
 public class AccessDelegationGuard {
@@ -33,6 +35,8 @@ public class AccessDelegationGuard {
     private final PairedAccessService pairedAccessService;
     private final RoleSystemScopeRepository roleSystemScopeRepository;
     private final SecurityAuditService auditService;
+    private AuthUserRepository userRepository;
+    private AccessRevisionService accessRevisionService;
     private TransactionTemplate requiresNewTx;
 
     public AccessDelegationGuard(PairedAccessService pairedAccessService,
@@ -41,6 +45,16 @@ public class AccessDelegationGuard {
         this.pairedAccessService = pairedAccessService;
         this.roleSystemScopeRepository = roleSystemScopeRepository;
         this.auditService = auditService;
+    }
+
+    @Autowired(required = false)
+    void setUserRepository(AuthUserRepository userRepository) {
+        this.userRepository = userRepository;
+    }
+
+    @Autowired(required = false)
+    void setAccessRevisionService(AccessRevisionService accessRevisionService) {
+        this.accessRevisionService = accessRevisionService;
     }
 
     @Autowired(required = false)
@@ -53,7 +67,14 @@ public class AccessDelegationGuard {
     }
 
     public boolean isSuperAdmin(CurrentUserPrincipal actor) {
-        return actor != null && actor.getRoleCodes().contains(PairedAccessService.SUPER_ADMIN_ROLE);
+        if (actor == null) {
+            return false;
+        }
+        PairedAccessService.EffectiveAccessResolution live = pairedAccessService.resolve(actor);
+        if (live.username() != null) {
+            return live.enabled() && live.roleCodes().contains(PairedAccessService.SUPER_ADMIN_ROLE);
+        }
+        return actor.getRoleCodes().contains(PairedAccessService.SUPER_ADMIN_ROLE);
     }
 
     public boolean isProtectedRole(AuthRole role) {
@@ -76,10 +97,15 @@ public class AccessDelegationGuard {
                                              String targetType,
                                              String targetId,
                                              HttpServletRequest httpRequest) {
-        if (actor == null || isSuperAdmin(actor) || permissionCodes == null || permissionCodes.isEmpty()) {
+        if (actor == null || permissionCodes == null || permissionCodes.isEmpty()) {
             return;
         }
-        Set<String> held = actor.getPermissionCodes();
+        PairedAccessService.EffectiveAccessResolution live = resolveLiveActorForDelegation(
+                actor, targetType, targetId, httpRequest);
+        if (live == null) {
+            return;
+        }
+        Set<String> held = heldPermissions(actor, live);
         for (String code : permissionCodes) {
             if (!held.contains(code)) {
                 auditDenied(actor, targetType, targetId, "DELEGATION_SCOPE_EXCEEDED", httpRequest);
@@ -93,12 +119,100 @@ public class AccessDelegationGuard {
                                          String targetType,
                                          String targetId,
                                          HttpServletRequest httpRequest) {
-        if (actor == null || isSuperAdmin(actor) || systemKeys == null || systemKeys.isEmpty()) {
+        if (actor == null || systemKeys == null || systemKeys.isEmpty()) {
             return;
         }
-        Set<String> delegable = pairedAccessService.visibleSystemsUnion(actor);
+        PairedAccessService.EffectiveAccessResolution live = resolveLiveActorForDelegation(
+                actor, targetType, targetId, httpRequest);
+        if (live == null) {
+            return;
+        }
+        Set<String> delegable = live.visibleSystemsUnion();
         for (String key : systemKeys) {
             if (!delegable.contains(key)) {
+                auditDenied(actor, targetType, targetId, "DELEGATION_SCOPE_EXCEEDED", httpRequest);
+                throw SecurityAdminException.forbidden("DELEGATION_SCOPE_EXCEEDED");
+            }
+        }
+    }
+
+    /**
+     * Pair-aware delegation guard: verifies actor holds every permission, every system,
+     * and every ordered (permissionCode, systemKey) pair in the Cartesian product.
+     */
+    public void assertCanDelegatePairs(CurrentUserPrincipal actor,
+                                       Collection<String> permissionCodes,
+                                       Collection<String> systemKeys,
+                                       String targetType,
+                                       String targetId,
+                                       HttpServletRequest httpRequest) {
+        if (actor == null) {
+            return;
+        }
+        boolean hasPerms = permissionCodes != null && !permissionCodes.isEmpty();
+        boolean hasSystems = systemKeys != null && !systemKeys.isEmpty();
+        if (!hasPerms && !hasSystems) {
+            return;
+        }
+        PairedAccessService.EffectiveAccessResolution live = resolveLiveActorForDelegation(
+                actor, targetType, targetId, httpRequest);
+        if (live == null) {
+            return;
+        }
+        Set<String> held = heldPermissions(actor, live);
+        if (hasPerms) {
+            for (String perm : permissionCodes) {
+                if (!held.contains(perm)) {
+                    auditDenied(actor, targetType, targetId, "DELEGATION_SCOPE_EXCEEDED", httpRequest);
+                    throw SecurityAdminException.forbidden("DELEGATION_SCOPE_EXCEEDED");
+                }
+            }
+        }
+        if (hasSystems) {
+            Set<String> delegableSystems = live.visibleSystemsUnion();
+            for (String sys : systemKeys) {
+                if (!delegableSystems.contains(sys)) {
+                    auditDenied(actor, targetType, targetId, "DELEGATION_SCOPE_EXCEEDED", httpRequest);
+                    throw SecurityAdminException.forbidden("DELEGATION_SCOPE_EXCEEDED");
+                }
+            }
+        }
+        if (hasPerms && hasSystems) {
+            for (String perm : permissionCodes) {
+                Set<String> allowedSystems = live.systemsForPermission(perm);
+                for (String sys : systemKeys) {
+                    if (!allowedSystems.contains(sys)) {
+                        auditDenied(actor, targetType, targetId, "DELEGATION_SCOPE_EXCEEDED", httpRequest);
+                        throw SecurityAdminException.forbidden("DELEGATION_SCOPE_EXCEEDED");
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Pair-aware delegation guard for an explicit set of newly added (permissionCode, systemKey) pairs.
+     */
+    public void assertCanDelegatePairSet(CurrentUserPrincipal actor,
+                                         Collection<PairedAccessService.AccessPair> pairs,
+                                         String targetType,
+                                         String targetId,
+                                         HttpServletRequest httpRequest) {
+        if (actor == null || pairs == null || pairs.isEmpty()) {
+            return;
+        }
+        PairedAccessService.EffectiveAccessResolution live = resolveLiveActorForDelegation(
+                actor, targetType, targetId, httpRequest);
+        if (live == null) {
+            return;
+        }
+        Set<String> held = heldPermissions(actor, live);
+        for (PairedAccessService.AccessPair pair : pairs) {
+            if (pair == null) {
+                continue;
+            }
+            if (!held.contains(pair.permissionCode())
+                    || !live.systemsForPermission(pair.permissionCode()).contains(pair.systemKey())) {
                 auditDenied(actor, targetType, targetId, "DELEGATION_SCOPE_EXCEEDED", httpRequest);
                 throw SecurityAdminException.forbidden("DELEGATION_SCOPE_EXCEEDED");
             }
@@ -110,30 +224,48 @@ public class AccessDelegationGuard {
                                           String permissionCode,
                                           String systemKey,
                                           HttpServletRequest httpRequest) {
-        if (actor == null || isSuperAdmin(actor)) {
+        if (actor == null) {
             return;
         }
         String targetId = targetUserId == null ? null : String.valueOf(targetUserId);
-        if (actor.getUserId() != null && actor.getUserId().equals(targetUserId)) {
-            // Self-escalation check: actor cannot grant themselves a (p, s) pair they do not already hold.
-            Set<String> ownForPerm = pairedAccessService.effectiveSystemsForPermission(actor, permissionCode);
-            if (!actor.getPermissionCodes().contains(permissionCode) || !ownForPerm.contains(systemKey)) {
-                auditDenied(actor, "AUTH_USER", targetId, "DELEGATION_SCOPE_EXCEEDED", httpRequest);
-                throw SecurityAdminException.forbidden("DELEGATION_SCOPE_EXCEEDED");
-            }
+        // Enforced identically for both self and other target users (R1): actor must hold the exact (p, s) pair.
+        assertCanDelegatePairs(actor, Set.of(permissionCode), Set.of(systemKey), "AUTH_USER", targetId, httpRequest);
+    }
+
+    public void assertCanDelegateLegacySystemGrant(CurrentUserPrincipal actor,
+                                                   Long targetUserId,
+                                                   String systemKey,
+                                                   HttpServletRequest httpRequest) {
+        if (actor == null || systemKey == null || systemKey.isBlank()) {
+            return;
         }
-        assertCanDelegatePermissions(actor, Set.of(permissionCode), "AUTH_USER", targetId, httpRequest);
-        assertCanDelegateSystems(actor, Set.of(systemKey), "AUTH_USER", targetId, httpRequest);
+        String targetId = targetUserId == null ? null : String.valueOf(targetUserId);
+        Set<String> targetPerms = Set.of();
+        if (userRepository != null && targetUserId != null) {
+            targetPerms = userRepository.findById(targetUserId)
+                    .map(AccessDelegationGuard::extractUserPermissions)
+                    .orElse(Set.of());
+        }
+        if (targetPerms.isEmpty()) {
+            assertCanDelegateSystems(actor, Set.of(systemKey), "USER_SYSTEM_SCOPE", targetId, httpRequest);
+        } else {
+            assertCanDelegatePairs(actor, targetPerms, Set.of(systemKey), "USER_SYSTEM_SCOPE", targetId, httpRequest);
+        }
     }
 
     public void assertCanAssignRoles(CurrentUserPrincipal actor,
                                      AuthUser targetUser,
                                      Collection<AuthRole> nextRoles,
                                      HttpServletRequest httpRequest) {
-        if (actor == null || isSuperAdmin(actor)) {
+        if (actor == null) {
             return;
         }
         String targetId = targetUser == null || targetUser.getId() == null ? null : String.valueOf(targetUser.getId());
+        PairedAccessService.EffectiveAccessResolution live = resolveLiveActorForDelegation(
+                actor, "AUTH_USER", targetId, httpRequest);
+        if (live == null) {
+            return;
+        }
         Set<String> currentCodes = targetUser == null || targetUser.getRoles() == null
                 ? Set.of()
                 : targetUser.getRoles().stream().map(AuthRole::getCode).collect(Collectors.toSet());
@@ -148,35 +280,114 @@ public class AccessDelegationGuard {
             throw SecurityAdminException.forbidden("PROTECTED_ROLE_FORBIDDEN");
         }
 
-        // Non-SUPER_ADMIN cannot assign newly added roles whose permissions or systems exceed their own scope.
+        // Non-SUPER_ADMIN cannot assign newly added roles whose permissions, systems, or (p, s) pairs exceed their own.
         Set<String> addedRoleCodes = new LinkedHashSet<>(nextCodes);
         addedRoleCodes.removeAll(currentCodes);
         if (addedRoleCodes.isEmpty()) {
             return;
         }
-        Set<String> actorPermissions = actor.getPermissionCodes();
-        Set<String> actorSystems = pairedAccessService.visibleSystemsUnion(actor);
+        Set<String> addedPermsAcrossRoles = new LinkedHashSet<>();
+        boolean nextRolesHaveAnySystemScope = false;
         for (AuthRole role : nextRoles) {
+            if (role == null) {
+                continue;
+            }
+            Set<String> roleSystems = role.getId() == null
+                    ? Set.of()
+                    : roleSystemScopeRepository.findByRoleIdOrderBySystemKeyAsc(role.getId()).stream()
+                    .map(ObsRoleSystemScope::getSystemKey)
+                    .collect(Collectors.toCollection(LinkedHashSet::new));
+            if (!roleSystems.isEmpty()) {
+                nextRolesHaveAnySystemScope = true;
+            }
             if (!addedRoleCodes.contains(role.getCode())) {
                 continue;
             }
-            if (role.getPermissions() != null) {
-                for (AuthPermission perm : role.getPermissions()) {
-                    if (perm != null && !actorPermissions.contains(perm.getCode())) {
-                        auditDenied(actor, "AUTH_USER", targetId, "DELEGATION_SCOPE_EXCEEDED", httpRequest);
-                        throw SecurityAdminException.forbidden("DELEGATION_SCOPE_EXCEEDED");
-                    }
-                }
+            Set<String> rolePerms = role.getPermissions() == null
+                    ? Set.of()
+                    : role.getPermissions().stream()
+                    .filter(p -> p != null && p.getCode() != null)
+                    .map(AuthPermission::getCode)
+                    .collect(Collectors.toCollection(LinkedHashSet::new));
+            addedPermsAcrossRoles.addAll(rolePerms);
+            assertCanDelegatePairs(actor, rolePerms, roleSystems, "AUTH_USER", targetId, httpRequest);
+        }
+
+        // Guard pre-migration fallback: if targetUser has unmigrated legacy systems and no role scopes,
+        // adding new permissions activates (addedPerm, legacySystem) pairs via Step 3 fallback.
+        if (targetUser != null && !addedPermsAcrossRoles.isEmpty() && !nextRolesHaveAnySystemScope) {
+            Set<String> unmigratedLegacySystems = pairedAccessService.unmigratedLegacySystems(targetUser);
+            if (!unmigratedLegacySystems.isEmpty()) {
+                assertCanDelegatePairs(actor, addedPermsAcrossRoles, unmigratedLegacySystems,
+                        "AUTH_USER", targetId, httpRequest);
             }
-            if (role.getId() != null) {
-                for (ObsRoleSystemScope scope : roleSystemScopeRepository.findByRoleIdOrderBySystemKeyAsc(role.getId())) {
-                    if (!actorSystems.contains(scope.getSystemKey())) {
-                        auditDenied(actor, "AUTH_USER", targetId, "DELEGATION_SCOPE_EXCEEDED", httpRequest);
-                        throw SecurityAdminException.forbidden("DELEGATION_SCOPE_EXCEEDED");
+        }
+    }
+
+    public boolean actorHoldsLivePermission(CurrentUserPrincipal actor, String permissionCode) {
+        if (actor == null || permissionCode == null || permissionCode.isBlank()) {
+            return false;
+        }
+        if (isSuperAdmin(actor)) {
+            return true;
+        }
+        PairedAccessService.EffectiveAccessResolution live = pairedAccessService.resolve(actor);
+        if (live.username() != null && !live.enabled()) {
+            return false;
+        }
+        return heldPermissions(actor, live).contains(permissionCode.trim());
+    }
+
+    private PairedAccessService.EffectiveAccessResolution resolveLiveActorForDelegation(
+            CurrentUserPrincipal actor,
+            String targetType,
+            String targetId,
+            HttpServletRequest httpRequest) {
+        if (accessRevisionService != null) {
+            accessRevisionService.currentAccessRevision();
+        }
+        PairedAccessService.EffectiveAccessResolution live = pairedAccessService.resolve(actor);
+        if (live.username() != null) {
+            if (!live.enabled()) {
+                auditDenied(actor, targetType, targetId, "DELEGATION_SCOPE_EXCEEDED", httpRequest);
+                throw SecurityAdminException.forbidden("DELEGATION_SCOPE_EXCEEDED");
+            }
+            if (live.roleCodes().contains(PairedAccessService.SUPER_ADMIN_ROLE)) {
+                return null;
+            }
+            return live;
+        }
+        if (actor.getRoleCodes().contains(PairedAccessService.SUPER_ADMIN_ROLE)) {
+            return null;
+        }
+        return live;
+    }
+
+    private Set<String> heldPermissions(CurrentUserPrincipal actor,
+                                        PairedAccessService.EffectiveAccessResolution live) {
+        if (live.username() != null && userRepository != null && actor.getUserId() != null) {
+            return userRepository.findById(actor.getUserId())
+                    .map(AccessDelegationGuard::extractUserPermissions)
+                    .orElse(Set.of());
+        }
+        return actor.getPermissionCodes();
+    }
+
+    private static Set<String> extractUserPermissions(AuthUser user) {
+        if (user == null || !user.isEnabled() || user.getRoles() == null) {
+            return Set.of();
+        }
+        Set<String> perms = new LinkedHashSet<>();
+        for (AuthRole role : user.getRoles()) {
+            if (role != null && role.getPermissions() != null) {
+                for (AuthPermission perm : role.getPermissions()) {
+                    if (perm != null && perm.getCode() != null) {
+                        perms.add(perm.getCode());
                     }
                 }
             }
         }
+        return perms;
     }
 
     private void auditDenied(CurrentUserPrincipal actor, String targetType, String targetId,

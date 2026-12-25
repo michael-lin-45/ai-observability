@@ -40,17 +40,35 @@ public class SatisfactionController {
     /**
      * 获取满意度聚合数据
      */
+    /** Backwards-compatible overload for direct Java test callers without HttpServletRequest. */
+    public ApiResponse<Map<String, Object>> getSatisfaction(
+            Instant from, Instant to, String systemKey,
+            com.observability.security.CurrentUserPrincipal principal) {
+        return getSatisfaction(from, to, systemKey, principal, null);
+    }
+
     @GetMapping
     @PreAuthorize("hasAuthority('OBS_INSIGHT_READ')")
     public ApiResponse<Map<String, Object>> getSatisfaction(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(required=false) String systemKey,
-            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
-        var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        var scope = com.observability.security.ScopedReadResponse.scope(
+                systemScopeService,
+                httpRequest != null
+                        ? com.observability.security.SystemScopeRequestParser.parseGetRequest(httpRequest)
+                        : (systemKey == null || systemKey.isBlank()
+                                ? com.observability.security.SystemScopeRequestParser.ParsedScopeRequest.authorizedSet()
+                                : com.observability.security.SystemScopeRequestParser.ParsedScopeRequest.singleSystem(systemKey.trim())),
+                PermissionCodes.OBS_INSIGHT_READ,
+                principal,
+                httpRequest);
         try {
             boolean canReplay = principal != null
-                    && principal.getPermissionCodes().contains(PermissionCodes.OBS_SESSION_READ);
+                    && systemScopeService.visibleSystemKeys(principal, PermissionCodes.OBS_SESSION_READ)
+                            .containsAll(scope.readableSystemKeys());
             Map<String, Object> result = satisfactionService.getSatisfaction(from, to, scope, canReplay);
             return com.observability.security.ScopedReadResponse.withScope(ApiResponse.ok(result),scope);
         } catch (Exception e) {

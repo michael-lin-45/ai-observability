@@ -80,7 +80,8 @@ public class InsightAuditService {
         if (request == null) {
             throw new IllegalArgumentException("处置留痕请求体不能为空");
         }
-        List<String> authorized = systemScopeService.requireReadableSystems(null, principal);
+        List<String> authorized = systemScopeService.requireReadableSystems(
+                null, com.observability.security.PermissionCodes.OBS_INSIGHT_ACTION, principal);
         InsightScopeContext scope = scopeFromEvidence(request, principal, authorized);
 
         String findingId = trimToNull(request.findingId());
@@ -175,7 +176,8 @@ public class InsightAuditService {
         if (trimToNull(findingId) == null) {
             throw new IllegalArgumentException("findingId 不能为空");
         }
-        List<String> authorized = systemScopeService.requireReadableSystems(null, principal);
+        List<String> authorized = systemScopeService.requireReadableSystems(
+                null, com.observability.security.PermissionCodes.OBS_INSIGHT_READ, principal);
         List<InsightFindingAudit> rows = audits.findByFindingIdOrderByOccurredAtAsc(findingId);
         List<InsightFindingAudit> visible = rows.stream()
                 .filter(row -> isVisible(row, principal, authorized))
@@ -185,7 +187,8 @@ public class InsightAuditService {
 
     /** 运维视图：最近若干条操作留痕（新→旧）；只返回当前授权可见的行。 */
     public Map<String, Object> recent(CurrentUserPrincipal principal) {
-        List<String> authorized = systemScopeService.requireReadableSystems(null, principal);
+        List<String> authorized = systemScopeService.requireReadableSystems(
+                null, com.observability.security.PermissionCodes.OBS_INSIGHT_READ, principal);
         List<InsightFindingAudit> rows = audits.findTop50ByOrderByOccurredAtDesc();
         List<InsightFindingAudit> visible = rows.stream()
                 .filter(row -> isVisible(row, principal, authorized))

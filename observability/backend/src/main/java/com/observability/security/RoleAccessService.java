@@ -135,9 +135,6 @@ public class RoleAccessService {
         Set<String> nextPerms = normalizePermissionCodes(request.permissionCodes());
         Set<String> nextSystems = normalizeSystemKeys(request.systemKeys());
 
-        delegationGuard.assertCanDelegatePermissions(actor, nextPerms, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
-        delegationGuard.assertCanDelegateSystems(actor, nextSystems, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
-
         Set<String> currentPerms = role.getPermissions() == null ? Set.of() : role.getPermissions().stream()
                 .map(AuthPermission::getCode)
                 .collect(Collectors.toCollection(TreeSet::new));
@@ -148,8 +145,19 @@ public class RoleAccessService {
         Set<PairedAccessService.AccessPair> currentPairs = cartesian(currentPerms, currentSystems);
         Set<PairedAccessService.AccessPair> nextPairs = cartesian(nextPerms, nextSystems);
 
-        List<RoleAccessPreviewResponse.AccessPairDto> addedPairs = nextPairs.stream()
+        Set<String> addedPerms = new TreeSet<>(nextPerms);
+        addedPerms.removeAll(currentPerms);
+        Set<String> addedSystems = new TreeSet<>(nextSystems);
+        addedSystems.removeAll(currentSystems);
+        List<PairedAccessService.AccessPair> addedRaw = nextPairs.stream()
                 .filter(p -> !currentPairs.contains(p))
+                .toList();
+
+        delegationGuard.assertCanDelegatePermissions(actor, addedPerms, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
+        delegationGuard.assertCanDelegateSystems(actor, addedSystems, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
+        delegationGuard.assertCanDelegatePairSet(actor, addedRaw, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
+
+        List<RoleAccessPreviewResponse.AccessPairDto> addedPairs = addedRaw.stream()
                 .map(p -> new RoleAccessPreviewResponse.AccessPairDto(p.permissionCode(), p.systemKey()))
                 .toList();
         List<PairedAccessService.AccessPair> removedRaw = currentPairs.stream()
@@ -287,8 +295,25 @@ public class RoleAccessService {
             throw SecurityAdminException.conflict("PREVIEW_STALE_MEMBERS");
         }
 
-        delegationGuard.assertCanDelegatePermissions(actor, nextPerms, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
-        delegationGuard.assertCanDelegateSystems(actor, nextSystems, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
+        // Re-verify delegation against actor's live DB revision and current role state on commit (R1).
+        Set<String> currentPerms = role.getPermissions() == null ? Set.of() : role.getPermissions().stream()
+                .map(AuthPermission::getCode)
+                .collect(Collectors.toCollection(TreeSet::new));
+        Set<String> currentSystems = roleSystemScopeRepository.findByRoleIdOrderBySystemKeyAsc(role.getId()).stream()
+                .map(ObsRoleSystemScope::getSystemKey)
+                .collect(Collectors.toCollection(TreeSet::new));
+        Set<String> addedPerms = new TreeSet<>(nextPerms);
+        addedPerms.removeAll(currentPerms);
+        Set<String> addedSystems = new TreeSet<>(nextSystems);
+        addedSystems.removeAll(currentSystems);
+        Set<PairedAccessService.AccessPair> currentPairs = cartesian(currentPerms, currentSystems);
+        List<PairedAccessService.AccessPair> addedPairs = cartesian(nextPerms, nextSystems).stream()
+                .filter(p -> !currentPairs.contains(p))
+                .toList();
+
+        delegationGuard.assertCanDelegatePermissions(actor, addedPerms, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
+        delegationGuard.assertCanDelegateSystems(actor, addedSystems, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
+        delegationGuard.assertCanDelegatePairSet(actor, addedPairs, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
 
         // 3. Atomic update: role permissions + role system scope + revoke invalidated LEGACY_COMPAT pairs.
         LinkedHashSet<AuthPermission> resolvedPerms = new LinkedHashSet<>();
@@ -412,7 +437,7 @@ public class RoleAccessService {
                                                Long roleId,
                                                HttpServletRequest httpRequest) {
         if ((templateId != null || priority != null)
-                && (actor == null || !actor.getPermissionCodes().contains(PermissionCodes.OBS_DASHBOARD_TEMPLATE_ASSIGN))) {
+                && (actor == null || !delegationGuard.actorHoldsLivePermission(actor, PermissionCodes.OBS_DASHBOARD_TEMPLATE_ASSIGN))) {
             auditService.record(actor, "ACCESS_DELEGATION_DENIED", TARGET_TYPE_ROLE,
                     roleId == null ? null : String.valueOf(roleId), "DENIED",
                     Map.of("reason", "TEMPLATE_ASSIGN_FORBIDDEN"), httpRequest);

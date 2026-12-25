@@ -86,6 +86,52 @@ public class SystemScopeService {
         return visibleSystemKeys(principal.getUserId(), principal.getRoleCodes());
     }
 
+    /**
+     * Computes the union of effective systems across ONLY the explicitly listed permission codes (R3).
+     * Never falls back to unrelated permissions held by the caller.
+     */
+    public Set<String> visibleSystemKeysForAnyPermission(CurrentUserPrincipal principal,
+                                                         java.util.Collection<String> permissionCodes) {
+        if (principal == null || permissionCodes == null || permissionCodes.isEmpty()) {
+            return Set.of();
+        }
+        if (pairedAccessService != null) {
+            PairedAccessService.EffectiveAccessResolution resolution = pairedAccessService.resolve(principal);
+            java.util.TreeSet<String> union = new java.util.TreeSet<>();
+            for (String perm : permissionCodes) {
+                if (perm != null && !perm.isBlank()) {
+                    union.addAll(resolution.systemsForPermission(perm.trim()));
+                }
+            }
+            return Set.copyOf(union);
+        }
+        return visibleSystemKeys(principal.getUserId(), principal.getRoleCodes());
+    }
+
+    /** Per-endpoint multi-authority contract: narrows strictly to the listed permissions (R3). */
+    public List<String> requireReadableSystemsForAnyPermission(String key,
+                                                               java.util.Collection<String> permissionCodes,
+                                                               CurrentUserPrincipal principal) {
+        if (accessRevisionService != null) {
+            accessRevisionService.currentAccessRevision();
+        }
+        Set<String> visible = visibleSystemKeysForAnyPermission(principal, permissionCodes);
+        List<String> readable = new SystemQueryScope(key, visible).readableSystemKeys();
+        if (key == null || key.isBlank()) {
+            readable = withoutSystemsExcludedFromAll(readable);
+        }
+        if (readable.isEmpty()) {
+            throw new org.springframework.security.access.AccessDeniedException("NO_SYSTEM_SCOPE");
+        }
+        if (readable.size() > 1) {
+            if (migrationGate == null) {
+                throw new org.springframework.security.access.AccessDeniedException("SESSION_IDENTITY_MIGRATION_NOT_READY");
+            }
+            migrationGate.requireReady(readable);
+        }
+        return readable;
+    }
+
     public Map<String, List<String>> effectiveSystemsByPermission(CurrentUserPrincipal principal) {
         if (principal == null) {
             return Map.of();
@@ -331,6 +377,19 @@ public class SystemScopeService {
         }
         if (pairedAccessService != null) {
             return pairedAccessService.resolveEntity(user).visibleSystemsUnion();
+        }
+        Set<String> roleCodes = user.getRoles() == null ? Set.of() : user.getRoles().stream()
+                .map(AuthRole::getCode)
+                .collect(Collectors.toSet());
+        return visibleSystemKeys(user.getId(), roleCodes);
+    }
+
+    public Set<String> visibleSystemKeys(AuthUser user, String permissionCode) {
+        if (user == null || user.getId() == null) {
+            return Set.of();
+        }
+        if (pairedAccessService != null) {
+            return pairedAccessService.resolveEntity(user).systemsForPermission(permissionCode);
         }
         Set<String> roleCodes = user.getRoles() == null ? Set.of() : user.getRoles().stream()
                 .map(AuthRole::getCode)

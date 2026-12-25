@@ -36,9 +36,15 @@ public class RoleAdminController {
     private com.observability.ingest.SystemDirectory systemDirectory;
     private com.observability.ingest.ObsSystemRepository obsSystemRepository;
     private com.observability.service.SettingsService settingsService;
+    private SystemScopeService systemScopeService;
 
     public RoleAdminController(RoleAdminService service) {
         this.service = service;
+    }
+
+    @Autowired(required = false)
+    void setSystemScopeService(SystemScopeService systemScopeService) {
+        this.systemScopeService = systemScopeService;
     }
 
     @Autowired(required = false)
@@ -63,10 +69,15 @@ public class RoleAdminController {
 
     @GetMapping("/systems")
     @PreAuthorize("hasAnyAuthority('OBS_ROLE_READ', 'OBS_USER_READ')")
-    public ApiResponse<List<java.util.Map<String, Object>>> systems() {
+    public ApiResponse<List<java.util.Map<String, Object>>> systems(
+            @AuthenticationPrincipal CurrentUserPrincipal actor) {
         if (systemDirectory == null) {
             return ApiResponse.ok(List.of());
         }
+        java.util.Set<String> allowed = (systemScopeService != null && actor != null)
+                ? systemScopeService.visibleSystemKeysForAnyPermission(
+                        actor, List.of(PermissionCodes.OBS_ROLE_READ, PermissionCodes.OBS_USER_READ))
+                : null;
         java.util.Map<String, String> displayNames = new java.util.LinkedHashMap<>();
         if (obsSystemRepository != null) {
             obsSystemRepository.findAll().forEach(row -> {
@@ -77,6 +88,7 @@ public class RoleAdminController {
         }
         List<java.util.Map<String, Object>> result = systemDirectory.systems().stream()
                 .filter(sys -> sys.status() == null || "ACTIVE".equalsIgnoreCase(sys.status()))
+                .filter(sys -> allowed == null || allowed.contains(sys.systemKey()))
                 .sorted(java.util.Comparator.comparing(com.observability.ingest.RegisteredSystem::systemKey))
                 .map(sys -> {
                     java.util.Map<String, Object> item = new java.util.LinkedHashMap<>();

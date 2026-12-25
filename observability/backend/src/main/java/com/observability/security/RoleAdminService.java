@@ -160,8 +160,7 @@ public class RoleAdminService {
         Set<String> permissionCodes = normalizePermissionCodes(request.permissionCodes(), true);
         Set<String> systemKeys = normalizeSystemKeys(request.systemKeys());
         if (delegationGuard != null) {
-            delegationGuard.assertCanDelegatePermissions(actor, permissionCodes, "AUTH_ROLE", code, httpRequest);
-            delegationGuard.assertCanDelegateSystems(actor, systemKeys, "AUTH_ROLE", code, httpRequest);
+            delegationGuard.assertCanDelegatePairs(actor, permissionCodes, systemKeys, "AUTH_ROLE", code, httpRequest);
         }
         LinkedHashSet<AuthPermission> permissions = resolvePermissions(permissionCodes);
         Instant now = Instant.now();
@@ -263,12 +262,22 @@ public class RoleAdminService {
         }
         checkVersion(role.getVersion(), request.version());
         Set<String> permissionCodes = normalizePermissionCodes(request.permissionCodes(), false);
-        if (delegationGuard != null) {
-            delegationGuard.assertCanDelegatePermissions(actor, permissionCodes, "AUTH_ROLE", String.valueOf(id), httpRequest);
-        }
         Set<String> currentPermissionCodes = role.getPermissions() == null ? Set.of() : role.getPermissions().stream()
                 .map(AuthPermission::getCode)
                 .collect(java.util.stream.Collectors.toSet());
+        if (delegationGuard != null) {
+            Set<String> addedPermissions = new LinkedHashSet<>(permissionCodes);
+            addedPermissions.removeAll(currentPermissionCodes);
+            Set<String> currentSystems = roleSystemScopeRepository == null
+                    ? Set.of()
+                    : roleSystemScopeRepository.findByRoleIdOrderBySystemKeyAsc(role.getId()).stream()
+                    .map(ObsRoleSystemScope::getSystemKey)
+                    .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+            if (!addedPermissions.isEmpty()) {
+                delegationGuard.assertCanDelegatePairs(actor, addedPermissions, currentSystems,
+                        "AUTH_ROLE", String.valueOf(id), httpRequest);
+            }
+        }
         if (currentPermissionCodes.equals(permissionCodes)) {
             return toResponse(role);
         }

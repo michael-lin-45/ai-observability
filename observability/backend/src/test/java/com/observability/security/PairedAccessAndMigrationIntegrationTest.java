@@ -716,4 +716,228 @@ class PairedAccessAndMigrationIntegrationTest {
                 .andReturn();
         return (MockHttpSession) result.getRequest().getSession(false);
     }
+    @Autowired private AccessDelegationGuard reviewGuard;
+    @Test void reviewPreserveLegacyIfNoExpansion() {
+        AuthRole role=createCustomRole("REVIEW_LOG_"+SEQ.incrementAndGet(),Set.of(PermissionCodes.OBS_LOG_READ),Set.of());
+        AuthUser user=createUser("rev-log-"+SEQ.incrementAndGet(),Set.of(role));
+        legacyGrant(user.getId(),"sys-a");
+        var p=CurrentUserPrincipal.from(user);
+        assertThat(systemScopeService.visibleSystemKeys(p,PermissionCodes.OBS_LOG_READ)).contains("sys-a");
+        var base=accessMigrationService.captureBaseline(superPrincipal);
+        try {
+            var check=accessMigrationService.runShadowDiff(superPrincipal,base.batchId(),null,null);
+            System.out.println("REVIEW shadow="+check.passed()+" lost="+check.lostCount());
+            if(check.passed()) accessMigrationService.cutover(superPrincipal,base.batchId());
+        } catch(SecurityAdminException blocked) { return; }
+        assertThat(systemScopeService.visibleSystemKeys(p,PermissionCodes.OBS_LOG_READ)).as("legacy must survive").contains("sys-a");
+    }
+    @Test void reviewDelegationPair() {
+        AuthRole a=createCustomRole("REVIEW_A_"+SEQ.incrementAndGet(),Set.of(PermissionCodes.OBS_LOG_READ,PermissionCodes.OBS_ROLE_WRITE),Set.of("sys-a"));
+        AuthRole b=createCustomRole("REVIEW_B_"+SEQ.incrementAndGet(),Set.of(PermissionCodes.OBS_METRICS_READ),Set.of("sys-b"));
+        var p=CurrentUserPrincipal.from(createUser("rev-admin-"+SEQ.incrementAndGet(),Set.of(a,b)));
+        var other=createUser("rev-other-"+SEQ.incrementAndGet(),Set.of(a));
+        assertThat(systemScopeService.visibleSystemKeys(p,PermissionCodes.OBS_LOG_READ)).containsExactly("sys-a");
+        assertThatThrownBy(()->reviewGuard.assertCanDelegateUserPair(p,other.getId(),PermissionCodes.OBS_LOG_READ,"sys-b",null)).isInstanceOf(SecurityAdminException.class);
+    }
+
+    @Test void reviewDelegationWriteReadback() {
+        AuthRole a=createCustomRole("REVIEW_WR_"+SEQ.incrementAndGet(),Set.of(PermissionCodes.OBS_LOG_READ,PermissionCodes.OBS_ROLE_WRITE),Set.of("sys-a"));
+        AuthRole b=createCustomRole("REVIEW_MB_"+SEQ.incrementAndGet(),Set.of(PermissionCodes.OBS_METRICS_READ),Set.of("sys-b"));
+        AuthRole c=createCustomRole("REVIEW_LA_"+SEQ.incrementAndGet(),Set.of(PermissionCodes.OBS_LOG_READ),Set.of("sys-a"));
+        var p=CurrentUserPrincipal.from(createUser("rev-write-"+SEQ.incrementAndGet(),Set.of(a,b)));
+        var other=createUser("rev-read-"+SEQ.incrementAndGet(),Set.of(c));
+        assertThat(systemScopeService.visibleSystemKeys(p,PermissionCodes.OBS_LOG_READ)).containsExactly("sys-a");
+        assertThat(systemScopeService.visibleSystemKeys(CurrentUserPrincipal.from(other),PermissionCodes.OBS_LOG_READ)).containsExactly("sys-a");
+        try {
+            userAccessService.grantUserScopePair(p,other.getId(),new UserScopePairRequest(PermissionCodes.OBS_LOG_READ,"sys-b",null),null);
+        } catch(SecurityAdminException blocked) { System.out.println("REVIEW blocked "+blocked.getMessage()); }
+        var after=systemScopeService.visibleSystemKeys(CurrentUserPrincipal.from(other),PermissionCodes.OBS_LOG_READ);
+        System.out.println("REVIEW after="+after);
+        assertThat(after).containsExactly("sys-a");
+    }
+
+    // R1 expanded: positive same-pair delegation + negative cross-role delegation across createRole, updatePermissions,
+    // preview/commit (including mid-flight revocation), replaceRoles, and HTTP endpoint.
+    @Test
+    void r1_pairAwareDelegationPositiveAndAllWritePathsNegative() throws Exception {
+        AuthRole rLogA = createCustomRole("R1_LOG_A_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ, PermissionCodes.OBS_ROLE_READ, PermissionCodes.OBS_ROLE_WRITE,
+                        PermissionCodes.OBS_USER_READ, PermissionCodes.OBS_USER_WRITE),
+                Set.of("sys-a"));
+        AuthRole rMetricB = createCustomRole("R1_METRIC_B_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_METRICS_READ), Set.of("sys-b"));
+        AuthUser actorUser = createUser("r1-actor-" + SEQ.incrementAndGet(), Set.of(rLogA, rMetricB));
+        CurrentUserPrincipal actor = CurrentUserPrincipal.from(actorUser);
+
+        AuthRole rTargetLogEmpty = createCustomRole("R1_TARGET_LOG_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ), Set.of());
+        AuthUser target = createUser("r1-target-" + SEQ.incrementAndGet(), Set.of(rTargetLogEmpty));
+
+        // 1. Positive: actor holds (OBS_LOG_READ, sys-a) -> CAN grant (OBS_LOG_READ, sys-a) via HTTP
+        MockHttpSession actorSession = login(actorUser.getUsername(), TEST_PASS);
+        mockMvc.perform(post("/api/v1/security/users/" + target.getId() + "/scope-pairs")
+                        .session(actorSession)
+                        .with(csrf())
+                        .contentType("application/json")
+                        .content("{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"sys-a\",\"approvalRef\":\"CHG-R1-OK\"}"))
+                .andExpect(status().isOk());
+        assertThat(systemScopeService.visibleSystemKeys(
+                CurrentUserPrincipal.from(userRepository.findById(target.getId()).orElseThrow()),
+                PermissionCodes.OBS_LOG_READ)).containsExactly("sys-a");
+
+        // 2. Negative HTTP: actor does NOT hold (OBS_LOG_READ, sys-b) -> 403, no new row, target unchanged
+        mockMvc.perform(post("/api/v1/security/users/" + target.getId() + "/scope-pairs")
+                        .session(actorSession)
+                        .with(csrf())
+                        .contentType("application/json")
+                        .content("{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"sys-b\"}"))
+                .andExpect(status().isForbidden());
+        assertThat(systemScopeService.visibleSystemKeys(
+                CurrentUserPrincipal.from(userRepository.findById(target.getId()).orElseThrow()),
+                PermissionCodes.OBS_LOG_READ)).containsExactly("sys-a");
+
+        // 3. Negative createRole: cannot synthesize cross-product (OBS_LOG_READ, sys-b)
+        assertThatThrownBy(() -> roleAdminService.createRole(actor,
+                new RoleCreateRequest("R1_CROSS_" + SEQ.incrementAndGet(), "Cross", "bad",
+                        List.of(PermissionCodes.OBS_LOG_READ, PermissionCodes.OBS_METRICS_READ),
+                        List.of("sys-a", "sys-b")), null))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("DELEGATION_SCOPE_EXCEEDED");
+
+        // Positive createRole: valid same-pair role succeeds
+        RoleResponse validRole = roleAdminService.createRole(actor,
+                new RoleCreateRequest("R1_VALID_" + SEQ.incrementAndGet(), "Valid", "ok",
+                        List.of(PermissionCodes.OBS_LOG_READ), List.of("sys-a")), null);
+        assertThat(validRole.systemKeys()).containsExactly("sys-a");
+
+        // 4. Negative updatePermissions on existing role with sys-b
+        AuthRole roleOnB = createCustomRole("R1_ON_B_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_METRICS_READ), Set.of("sys-b"));
+        assertThatThrownBy(() -> roleAdminService.updatePermissions(actor, roleOnB.getId(),
+                new com.observability.security.dto.RolePermissionsRequest(
+                        List.of(PermissionCodes.OBS_METRICS_READ, PermissionCodes.OBS_LOG_READ), roleOnB.getVersion()), null))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("DELEGATION_SCOPE_EXCEEDED");
+
+        // 5. Negative previewAccess for cross-role pair
+        assertThatThrownBy(() -> roleAccessService.previewAccess(actor, roleOnB.getId(),
+                new RoleAccessPreviewRequest(List.of(PermissionCodes.OBS_LOG_READ), List.of("sys-b"),
+                        null, null, roleOnB.getVersion()), null))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("DELEGATION_SCOPE_EXCEEDED");
+
+        // 6. Negative assignRole: role with (OBS_LOG_READ, sys-b) cannot be assigned by actor
+        AuthRole forbiddenRole = createCustomRole("R1_FORB_ASSIGN_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ), Set.of("sys-b"));
+        AuthUser freshTarget = userRepository.findById(target.getId()).orElseThrow();
+        assertThatThrownBy(() -> userAdminService.replaceRoles(actor, freshTarget.getId(),
+                List.of(rTargetLogEmpty.getCode(), forbiddenRole.getCode()), freshTarget.getVersion(), null))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("DELEGATION_SCOPE_EXCEEDED");
+
+        // 7. Commit re-checks actor's live DB revision: preview valid update, revoke actor's sys-a, commit must FAIL
+        AuthRole editableRole = createCustomRole("R1_EDIT_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ), Set.of());
+        RoleAccessPreviewResponse preview = roleAccessService.previewAccess(actor, editableRole.getId(),
+                new RoleAccessPreviewRequest(List.of(PermissionCodes.OBS_LOG_READ), List.of("sys-a"),
+                        null, null, editableRole.getVersion()), null);
+        // Super admin revokes sys-a from actor's role rLogA before actor commits
+        RoleAccessPreviewResponse revokeP = roleAccessService.previewAccess(superPrincipal, rLogA.getId(),
+                new RoleAccessPreviewRequest(
+                        List.of(PermissionCodes.OBS_LOG_READ, PermissionCodes.OBS_ROLE_READ, PermissionCodes.OBS_ROLE_WRITE,
+                                PermissionCodes.OBS_USER_READ, PermissionCodes.OBS_USER_WRITE),
+                        List.of(), null, null, rLogA.getVersion()), null);
+        roleAccessService.commitAccess(superPrincipal, rLogA.getId(),
+                new RoleAccessCommitRequest(
+                        List.of(PermissionCodes.OBS_LOG_READ, PermissionCodes.OBS_ROLE_READ, PermissionCodes.OBS_ROLE_WRITE,
+                                PermissionCodes.OBS_USER_READ, PermissionCodes.OBS_USER_WRITE),
+                        List.of(), null, null, revokeP.previewId(), rLogA.getVersion(),
+                        "req-r1-revoke-" + UUID.randomUUID()), null);
+        assertThatThrownBy(() -> roleAccessService.commitAccess(actor, editableRole.getId(),
+                new RoleAccessCommitRequest(List.of(PermissionCodes.OBS_LOG_READ), List.of("sys-a"),
+                        null, null, preview.previewId(), editableRole.getVersion(),
+                        "req-r1-stale-" + UUID.randomUUID()), null))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("DELEGATION_SCOPE_EXCEEDED");
+
+        // Denied audit event must be persisted
+        assertThat(auditRepository.findAll()).anySatisfy(ev -> {
+            assertThat(ev.getActorUserId()).isEqualTo(actorUser.getId());
+            assertThat(ev.getAction()).isEqualTo("ACCESS_DELEGATION_DENIED");
+            assertThat(ev.getOutcome()).isEqualTo("DENIED");
+        });
+    }
+
+    // R2 expanded: zero-expansion blocked, partial missing row detected & retry succeeds, permission swap detected,
+    // user status drift detected, and atomic post-shadow tamper blocked inside cutover transaction.
+    @Test
+    void r2_strictPostCutoverMigrationBlocksZeroExpansionPartialMissingSwapAndTamper() {
+        AuthRole rLog = createCustomRole("R2_LOG_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ, PermissionCodes.OBS_METRICS_READ), Set.of());
+        AuthUser u = createUser("r2-user-" + SEQ.incrementAndGet(), Set.of(rLog));
+        legacyGrant(u.getId(), "sys-a");
+        CurrentUserPrincipal p = CurrentUserPrincipal.from(u);
+
+        // 1. Zero expansion -> runShadowDiff & cutover both blocked, legacy intact
+        var batchZero = accessMigrationService.captureBaseline(superPrincipal);
+        assertThatThrownBy(() -> accessMigrationService.runShadowDiff(superPrincipal, batchZero.batchId(), null, null))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("MIGRATION_EXPANSION_REQUIRED");
+        assertThatThrownBy(() -> accessMigrationService.cutover(superPrincipal, batchZero.batchId()))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("MIGRATION_EXPANSION_REQUIRED");
+        assertThat(systemScopeService.visibleSystemKeys(p, PermissionCodes.OBS_LOG_READ)).containsExactly("sys-a");
+
+        // 2. Partial missing row after expansion -> shadow diff detects lostCount=1 and blocks cutover
+        accessMigrationService.expandLegacyPairs(superPrincipal, batchZero.batchId());
+        jdbcTemplate.update(
+                "DELETE FROM obs_user_scope_pair WHERE user_id = ? AND permission_code = ?",
+                u.getId(), PermissionCodes.OBS_LOG_READ);
+        var partialDiff = accessMigrationService.runShadowDiff(superPrincipal, batchZero.batchId(), null, null);
+        assertThat(partialDiff.passed()).isFalse();
+        assertThat(partialDiff.lostCount()).isGreaterThanOrEqualTo(1);
+        assertThat(partialDiff.lostDetails()).anySatisfy(d -> {
+            assertThat(d.userId()).isEqualTo(u.getId());
+            assertThat(d.permissionCode()).isEqualTo(PermissionCodes.OBS_LOG_READ);
+            assertThat(d.systemKey()).isEqualTo("sys-a");
+        });
+        assertThatThrownBy(() -> accessMigrationService.cutover(superPrincipal, batchZero.batchId()))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("MIGRATION_SHADOW_DIFF_NOT_PASSED");
+
+        // 3. Permission swap (replace sys-a with sys-b on OBS_METRICS_READ) -> added + lost detected
+        jdbcTemplate.update(
+                "UPDATE obs_user_scope_pair SET system_key = 'sys-b' WHERE user_id = ? AND permission_code = ?",
+                u.getId(), PermissionCodes.OBS_METRICS_READ);
+        var swapDiff = accessMigrationService.runShadowDiff(superPrincipal, batchZero.batchId(), null, null);
+        assertThat(swapDiff.passed()).isFalse();
+        assertThat(swapDiff.lostCount()).isGreaterThanOrEqualTo(2);
+
+        // 4. Repair & retry expansion -> shadow diff passes
+        jdbcTemplate.update("DELETE FROM obs_user_scope_pair WHERE user_id = ?", u.getId());
+        var retryExp = accessMigrationService.expandLegacyPairs(superPrincipal, batchZero.batchId());
+        assertThat(retryExp.insertedCount()).isEqualTo(2);
+        var cleanDiff = accessMigrationService.runShadowDiff(superPrincipal, batchZero.batchId(), null, null);
+        assertThat(cleanDiff.passed()).isTrue();
+        assertThat(cleanDiff.addedCount()).isZero();
+        assertThat(cleanDiff.lostCount()).isZero();
+
+        // 5. Post-shadow DB tamper without bumping revision -> cutover inline re-verification MUST abort!
+        jdbcTemplate.update(
+                "DELETE FROM obs_user_scope_pair WHERE user_id = ? AND permission_code = ?",
+                u.getId(), PermissionCodes.OBS_LOG_READ);
+        assertThatThrownBy(() -> accessMigrationService.cutover(superPrincipal, batchZero.batchId()))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("MIGRATION_SHADOW_DIFF_NOT_PASSED");
+        // Batch is NOT completed, legacy still intact after repair
+        assertThat(accessMigrationService.getBatch(batchZero.batchId()).getStatus()).isNotEqualTo("COMPLETED");
+
+        // 6. Re-expand, re-verify, and complete cutover -> both permissions survive post-cutover
+        accessMigrationService.expandLegacyPairs(superPrincipal, batchZero.batchId());
+        assertThat(accessMigrationService.runShadowDiff(superPrincipal, batchZero.batchId(), null, null).passed()).isTrue();
+        var done = accessMigrationService.cutover(superPrincipal, batchZero.batchId());
+        assertThat(done.status()).isEqualTo("COMPLETED");
+        assertThat(systemScopeService.visibleSystemKeys(p, PermissionCodes.OBS_LOG_READ)).containsExactly("sys-a");
+        assertThat(systemScopeService.visibleSystemKeys(p, PermissionCodes.OBS_METRICS_READ)).containsExactly("sys-a");
+    }
 }

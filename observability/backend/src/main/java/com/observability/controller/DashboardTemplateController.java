@@ -202,8 +202,9 @@ public class DashboardTemplateController {
     @GetMapping("/system-capabilities")
     @PreAuthorize("hasAnyAuthority('OBS_DISPLAY_CONFIG_READ', 'OBS_DASHBOARD_READ')")
     public ApiResponse<List<SystemCapabilityResponse>> listSystemCapabilities(
+            @AuthenticationPrincipal CurrentUserPrincipal actor,
             @RequestParam(required = false) String systemKey) {
-        return ApiResponse.ok(templateService.listSystemCapabilities(systemKey));
+        return ApiResponse.ok(templateService.listSystemCapabilities(actor, systemKey));
     }
 
     @PutMapping("/system-capabilities/{systemKey}")

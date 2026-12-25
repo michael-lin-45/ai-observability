@@ -190,7 +190,8 @@ public class AlertController {
     @PreAuthorize("hasAuthority('OBS_ALERT_WRITE')")
     public ApiResponse<AlertEngineService.EvaluationSummary> evaluateNow(
             @AuthenticationPrincipal CurrentUserPrincipal principal) {
-        Set<String> authorizedSystems = systemScopeService.visibleSystemKeys(principal);
+        Set<String> authorizedSystems = systemScopeService.visibleSystemKeys(
+                principal, com.observability.security.PermissionCodes.OBS_ALERT_WRITE);
         if (authorizedSystems.isEmpty()) {
             throw new AccessDeniedException("NO_SYSTEM_SCOPE");
         }

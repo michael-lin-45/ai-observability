@@ -1035,12 +1035,62 @@ public class DashboardTemplateService {
         }
     }
 
+    /** Backwards-compatible internal overload (unscoped; never bound to HTTP). */
     @Transactional(readOnly = true)
     public List<SystemCapabilityResponse> listSystemCapabilities(String systemKey) {
         List<ObsSystemCapability> rows = (systemKey == null || systemKey.isBlank())
                 ? capabilityRepository.findAllByOrderBySystemKeyAscCapabilityCodeAsc()
                 : capabilityRepository.findBySystemKeyOrderByCapabilityCodeAsc(systemKey.trim());
         return rows.stream().map(this::toCapabilityResponse).toList();
+    }
+
+    /**
+     * Operation-scoped system capability query (R3):
+     * - Restricts strictly to systems visible under OBS_DISPLAY_CONFIG_READ or OBS_DASHBOARD_READ.
+     * - Rejects unauthorized explicit systemKey with 403 (never leaking existence).
+     * - Redacts admin evidenceRef for ordinary dashboard readers lacking OBS_DISPLAY_CONFIG_READ.
+     */
+    @Transactional(readOnly = true)
+    public List<SystemCapabilityResponse> listSystemCapabilities(CurrentUserPrincipal actor, String systemKey) {
+        if (actor == null) {
+            throw new org.springframework.security.access.AccessDeniedException("NO_SYSTEM_SCOPE");
+        }
+        Set<String> allowedSystems = systemScopeService.visibleSystemKeysForAnyPermission(
+                actor, List.of(PermissionCodes.OBS_DISPLAY_CONFIG_READ, PermissionCodes.OBS_DASHBOARD_READ));
+        boolean canReadAdminEvidence = actor.getRoleCodes().contains(SystemScopeService.ADMIN_ROLE)
+                || !systemScopeService.visibleSystemKeys(actor, PermissionCodes.OBS_DISPLAY_CONFIG_READ).isEmpty();
+
+        List<ObsSystemCapability> rows;
+        if (systemKey != null && !systemKey.isBlank()) {
+            String requested = systemKey.trim();
+            if (!allowedSystems.contains(requested)) {
+                throw new org.springframework.security.access.AccessDeniedException("SYSTEM_SCOPE_DENIED");
+            }
+            rows = capabilityRepository.findBySystemKeyOrderByCapabilityCodeAsc(requested);
+        } else {
+            if (allowedSystems.isEmpty()) {
+                return List.of();
+            }
+            rows = capabilityRepository.findAllByOrderBySystemKeyAscCapabilityCodeAsc().stream()
+                    .filter(row -> allowedSystems.contains(row.getSystemKey()))
+                    .toList();
+        }
+        return rows.stream()
+                .map(row -> canReadAdminEvidence ? toCapabilityResponse(row) : toRedactedCapabilityResponse(row))
+                .toList();
+    }
+
+    private SystemCapabilityResponse toRedactedCapabilityResponse(ObsSystemCapability row) {
+        return new SystemCapabilityResponse(
+                row.getId(),
+                row.getSystemKey(),
+                row.getCapabilityCode(),
+                row.getCapabilityVersion(),
+                row.getSupportStatus(),
+                null,
+                null,
+                null,
+                row.getUpdatedAt());
     }
 
     @Transactional
@@ -1346,7 +1396,14 @@ public class DashboardTemplateService {
             inter.retainAll(metrics);
             return inter;
         }
-        return new TreeSet<>(systemScopeService.visibleSystemKeys(actor));
+        if (!dash.isEmpty()) {
+            return new TreeSet<>(dash);
+        }
+        Set<String> displayAdmin = systemScopeService.visibleSystemKeys(actor, PermissionCodes.OBS_DISPLAY_CONFIG_READ);
+        if (!displayAdmin.isEmpty()) {
+            return new TreeSet<>(displayAdmin);
+        }
+        return Set.of();
     }
 
     private Set<String> resolveUserDashboardSystems(Long userId) {
@@ -1369,7 +1426,7 @@ public class DashboardTemplateService {
         if (!metrics.isEmpty()) {
             return new TreeSet<>(metrics);
         }
-        return new TreeSet<>(res.visibleSystemsUnion());
+        return Set.of();
     }
 
     private List<TargetScopeCheck> collectBoundTargets(Long templateId) {

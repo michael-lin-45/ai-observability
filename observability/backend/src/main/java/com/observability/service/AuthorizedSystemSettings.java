@@ -64,7 +64,11 @@ public class AuthorizedSystemSettings {
     }
 
     public List<Map<String, Object>> list(CurrentUserPrincipal principal) {
-        Set<String> visible = scopeService.visibleSystemKeys(principal);
+        return listForVisible(scopeService.visibleSystemKeys(
+                principal, com.observability.security.PermissionCodes.OBS_SETTINGS_READ));
+    }
+
+    private List<Map<String, Object>> listForVisible(Set<String> visible) {
         Map<String, Set<String>> producersBySystem = loadProducersBySystem(visible);
         List<Map<String, Object>> rows = new ArrayList<>();
         for (ObsSystem system : systems.findAll()) {
@@ -85,7 +89,7 @@ public class AuthorizedSystemSettings {
 
     public Map<String, String> displayNames(CurrentUserPrincipal principal) {
         Map<String, String> names = new LinkedHashMap<>();
-        for (Map<String, Object> row : list(principal)) {
+        for (Map<String, Object> row : listForVisible(scopeService.visibleSystemKeys(principal))) {
             names.put(String.valueOf(row.get("systemKey")), String.valueOf(row.get("displayName")));
         }
         return names;
@@ -95,7 +99,8 @@ public class AuthorizedSystemSettings {
         if (principal == null || rows == null) {
             return;
         }
-        Set<String> visible = scopeService.visibleSystemKeys(principal);
+        Set<String> visible = scopeService.visibleSystemKeys(
+                principal, com.observability.security.PermissionCodes.OBS_SETTINGS_WRITE);
         Map<String, Boolean> policyUpdates = new LinkedHashMap<>();
         Instant now = Instant.now();
         for (Object raw : rows) {

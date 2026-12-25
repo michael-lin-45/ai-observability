@@ -61,8 +61,7 @@ public class AdminSystemScopeController {
         String key = body.systemKey() == null ? "" : body.systemKey().trim();
         if (delegationGuard != null && !key.isEmpty()) {
             try {
-                delegationGuard.assertCanDelegateSystems(principal, java.util.Set.of(key),
-                        "USER_SYSTEM_SCOPE", String.valueOf(body.userId()), request);
+                delegationGuard.assertCanDelegateLegacySystemGrant(principal, body.userId(), key, request);
             } catch (SecurityAdminException forbidden) {
                 return ResponseEntity.status(forbidden.getHttpStatus())
                         .body(ApiResponse.error(forbidden.getCode(), forbidden.getMessage()));

@@ -148,6 +148,20 @@ public class PairedAccessService {
 
     @Transactional(readOnly = true)
     public EffectiveAccessResolution resolveEntity(AuthUser user) {
+        return resolveEntity(user, true);
+    }
+
+    /**
+     * Evaluates effective access strictly as if migration cutover is COMPLETED
+     * (disabling Step 3 LEGACY_UNMIGRATED pre-migration fallback). Used by shadow-diff & cutover gates (R2).
+     */
+    @Transactional(readOnly = true)
+    public EffectiveAccessResolution resolveEntityStrictPostCutover(AuthUser user) {
+        return resolveEntity(user, false);
+    }
+
+    @Transactional(readOnly = true)
+    public EffectiveAccessResolution resolveEntity(AuthUser user, boolean allowPreMigrationFallback) {
         if (user == null || user.getId() == null) {
             return empty(null, null, false);
         }
@@ -274,10 +288,10 @@ public class PairedAccessService {
             }
         }
 
-        // 3. Pre-migration legacy fallback: ONLY if migration is not COMPLETED, user has no role-scope rows,
-        // and NO row (ACTIVE or REVOKED) exists in obs_user_scope_pair for (userId, sys).
+        // 3. Pre-migration legacy fallback: ONLY if caller allows pre-migration fallback, migration is not COMPLETED,
+        // user has no role-scope rows, and NO row (ACTIVE or REVOKED) exists in obs_user_scope_pair for (userId, sys).
         boolean migrationCompleted = accessMigrationRepository.existsByStatus(ObsAccessMigration.STATUS_COMPLETED);
-        if (!migrationCompleted && !hasAnyRoleScope) {
+        if (allowPreMigrationFallback && !migrationCompleted && !hasAnyRoleScope) {
             for (String sys : currentLegacySystems) {
                 if (!activeSystems.contains(sys) || systemsWithAnyPairRow.contains(sys)) {
                     continue;
@@ -295,6 +309,31 @@ public class PairedAccessService {
         }
 
         return buildResolution(user, roleCodes, pairSources);
+    }
+
+    /**
+     * Returns active legacy system keys that would still be activated via Step 3 pre-migration fallback.
+     */
+    @Transactional(readOnly = true)
+    public Set<String> unmigratedLegacySystems(AuthUser user) {
+        if (user == null || user.getId() == null || !user.isEnabled()) {
+            return Set.of();
+        }
+        if (accessMigrationRepository.existsByStatus(ObsAccessMigration.STATUS_COMPLETED)) {
+            return Set.of();
+        }
+        Set<String> activeSystems = activeRegisteredSystems();
+        Set<String> systemsWithAnyPairRow = userScopePairRepository.findByUserId(user.getId()).stream()
+                .map(ObsUserScopePair::getSystemKey)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        return userSystemScopeRepository.findByUserIdOrderBySystemKeyAsc(user.getId()).stream()
+                .map(ObsUserSystemScope::getSystemKey)
+                .filter(Objects::nonNull)
+                .filter(k -> !SystemScopeBootstrap.SEEDED_MARKER.equals(k))
+                .filter(activeSystems::contains)
+                .filter(k -> !systemsWithAnyPairRow.contains(k))
+                .collect(Collectors.toCollection(TreeSet::new));
     }
 
     /**

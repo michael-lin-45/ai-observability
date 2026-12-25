@@ -103,8 +103,9 @@ public class InsightSnapshotController {
                 systemKey, com.observability.security.PermissionCodes.OBS_INSIGHT_READ, principal, httpRequest);
         try {
             Map<String, Object> slice = snapshots.tab(range, tabKey, snapshotId, scope);
-            boolean canReadTrace = principal != null && principal.getAuthorities().stream()
-                    .anyMatch(authority -> "OBS_TRACE_READ".equals(authority.getAuthority()));
+            boolean canReadTrace = principal != null
+                    && systemScopeService.visibleSystemKeys(principal, com.observability.security.PermissionCodes.OBS_TRACE_READ)
+                            .containsAll(scope.appliedSystems());
             if (!canReadTrace && slice.get("observations") instanceof Map<?, ?> observations
                     && observations.containsKey("failureTraces")) {
                 // Snapshot contents are cached by system scope. Filter only this response.
