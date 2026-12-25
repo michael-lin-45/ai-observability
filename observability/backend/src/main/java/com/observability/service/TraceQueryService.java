@@ -2617,7 +2617,7 @@ public class TraceQueryService {
     }
 
     private boolean isSuccessfulClientAttempt(SpanEntity span) {
-        if (isErrorStatus(span.getStatusCode())) {
+        if (!"CLIENT".equalsIgnoreCase(span.getKind()) || isErrorStatus(span.getStatusCode())) {
             return false;
         }
         Integer httpStatus = httpResponseStatus(span);
