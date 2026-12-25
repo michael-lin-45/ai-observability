@@ -42,10 +42,15 @@ def check(ui_turns):
         assert turn['userMessage'] == ui['question'] and turn['aiMessage'], ui['intent']
         trace = get('traces/' + tid)
         assert trace['sessionId'] == session and trace['systemKey'] == system, tid
-        assert trace['missingParentCount'] == 0 and trace['statusCode'] == 'OK', tid
+        assert trace['missingParentCount'] == 0, tid
+        assert trace['businessStatus'] == 'COMPLETED', (tid, trace['businessStatus'])
+        assert trace['businessStatusSource'] == 'EXACT_SESSION_TURN', tid
+        assert trace['fieldEvidence']['businessStatus']['turnId'] == turn['turnId'], tid
         spans = trace['collectedSpans']
         span_ids = {span['spanId'] for span in spans}
-        assert len(span_ids) == len(spans) and sum(not span['parentSpanId'] for span in spans) == 1, tid
+        roots = [span for span in spans if not span['parentSpanId']]
+        assert len(span_ids) == len(spans) and len(roots) == 1, tid
+        assert roots[0]['statusCode'] == 'OK' and roots[0]['attributes'].get('url.path') == '/api/bank/chat', tid
         paths = {span['attributes'].get('url.path') for span in spans}
         assert {'/api/bank/chat/stream', '/agent/' + ui['domain']} <= paths, tid
         logs = get('logs', traceId=tid, size=100)['content']
@@ -66,6 +71,7 @@ def check(ui_turns):
                 span['nodeId'] for span in spans if span['spanKind'] == 'GRAPH_NODE'
             }
         report['turns'].append(dict(**ui, spans=len(spans), modelSpans=len(models),
+                                    businessStatus=trace['businessStatus'], technicalStatus=trace['statusCode'],
                                     logs=len(logs), services=sorted(services)))
     report['metrics'] = {}
     for metric in ('REL-016', 'RUN-002', 'RUN-004', 'RUN-005', 'REL-018'):

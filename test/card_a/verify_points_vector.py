@@ -217,11 +217,14 @@ def reconcile(out):
                 raise
             return None
         if (trace['sessionId'] == turn['session'] and trace['missingParentCount'] == 0 and
-                trace['rootServiceName'] == 'card-gateway'):
+                trace['rootServiceName'] == 'card-gateway' and trace['businessStatus'] == 'COMPLETED'):
             return trace
         return None
 
     trace = wait_for(ready_trace, '未收到完整的 Trace')
+    assert trace['businessStatus'] == 'COMPLETED', trace['businessStatus']
+    assert trace['businessStatusSource'] == 'EXACT_SESSION_TURN'
+    assert trace['fieldEvidence']['businessStatus']['turnId'] == trace['traceId']
     calls, samples = trace_samples(trace, turn, es, embed, vector)
     expected = sum(s['ttftMs'] for s in samples)
 
@@ -258,6 +261,7 @@ def reconcile(out):
 
     view = wait_for(metric_view, '平台 RUN-004 没有本轮之后的新数据', timeout=110)
     return dict(turn=turn, keywordMatches=count, traceStatus=trace['statusCode'],
+                businessStatus=trace['businessStatus'], businessStatusSource=trace['businessStatusSource'],
                 traceCalls=calls, modelSamples=samples,
                 histogramDelta=delta, platformMetric=view, verifiedAt=datetime.now(timezone.utc).isoformat())
 

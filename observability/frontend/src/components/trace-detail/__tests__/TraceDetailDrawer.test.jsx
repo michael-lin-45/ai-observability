@@ -114,6 +114,16 @@ test.each([
   expect(screen.getByTestId('tvd-technical-status')).toHaveTextContent('技术状态 OK');
 });
 
+test.each([
+  ['COMPLETED', '业务已完成'], ['FAILED', '业务失败'],
+])('技术ERROR与%s业务终态同时可见', async (businessStatus, label) => {
+  render(<TraceDetailDrawer trace={{
+    ...trace, statusCode: 'ERROR', businessStatus, businessStatusSource: 'EXACT_SESSION_TURN',
+  }} visible onClose={() => {}} />);
+  expect(await screen.findByTestId('tvd-status-chip')).toHaveTextContent(label);
+  expect(screen.getByTestId('tvd-technical-status')).toHaveTextContent('技术状态 ERROR');
+});
+
 test('业务状态为UNKNOWN时隐藏业务终态缺源徽章', async () => {
   render(<TraceDetailDrawer trace={{ ...trace, statusCode: 'OK', businessStatus: 'UNKNOWN', businessStatusSource: 'WAITING_SOURCE' }} visible onClose={() => {}} />);
   expect(await screen.findByTestId('tvd-technical-status')).toHaveTextContent('技术状态 OK');

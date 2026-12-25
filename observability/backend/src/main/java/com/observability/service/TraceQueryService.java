@@ -71,6 +71,8 @@ public class TraceQueryService {
     private com.observability.session.SessionFactEventRepository sessionFactEvents;
     @Autowired(required = false)
     private TraceRootFactBinding traceRootFactBinding;
+    @Autowired(required = false)
+    private CreditCardTraceBusinessProjection creditCardBusinessProjection;
     private final RedisMetricsService redisMetrics;
     private final ObjectMapper objectMapper;
     private final SettingsService settingsService;
@@ -603,6 +605,7 @@ public class TraceQueryService {
         // The approved bank binding only projects the business header. Do not
         // expand session user/IO/token borrowing through this new source alias.
         boolean boundRootDomain=traceRootFactBinding!=null && traceRootFactBinding.handles(spans);
+        boolean creditCardTrace = CreditCardTraceBusinessProjection.handles(spans);
         var sessionIdentity=boundRootDomain ? null : trustedSessionIdentity(spans,sessionId);
         if(sessionIdentity!=null && (userId==null || userId.isBlank() || "未采集".equals(userId))) {
             userId=sessionRepository.findBySystemKeyAndProducerAndSessionId(sessionIdentity.systemKey(),
@@ -660,7 +663,7 @@ public class TraceQueryService {
                     sessionIdentity.systemKey(),sessionIdentity.producer(),sessionIdentity.sessionId(),traceId);
             // Business state is stricter than legacy IO enrichment below: no nearest-time
             // fallback or last-of-many guess may assert a business terminal outcome.
-            if (turnsByTrace != null && turnsByTrace.size() == 1) {
+            if (!creditCardTrace && turnsByTrace != null && turnsByTrace.size() == 1) {
                 String state = turnsByTrace.get(0).getStatus();
                 if (state != null) {
                     state = state.toUpperCase(java.util.Locale.ROOT);
@@ -817,6 +820,18 @@ public class TraceQueryService {
             vo.setBusinessStatus(projection==null ? "UNKNOWN" : projection.businessStatus());
             vo.setBusinessStatusSource(projection==null ? "WAITING_SOURCE" : "REGISTERED_ROOT_FACT");
             evidence.put("businessStatus",traceRootFactBinding.evidence(projection));
+            vo.setFieldEvidence(evidence);
+        } else if (creditCardTrace && creditCardBusinessProjection != null) {
+            var projection = creditCardBusinessProjection.resolve(traceId, spans).orElse(null);
+            if (projection != null) {
+                vo.setBusinessStatus(projection.status());
+                vo.setBusinessStatusSource("EXACT_SESSION_TURN");
+                evidence.put("businessStatus", Map.of("status", "AVAILABLE", "source", "REGISTERED_SESSION_TERMINAL",
+                        "eventId", projection.eventId(), "turnId", projection.turnId()));
+            } else {
+                evidence.put("businessStatus", Map.of("status", "WAITING_SOURCE",
+                        "reason", "CREDIT_CARD_SESSION_TERMINAL_UNRESOLVED"));
+            }
             vo.setFieldEvidence(evidence);
         }
         ProviderFirstOutputTiming.resolve(spans).ifPresent(first -> {

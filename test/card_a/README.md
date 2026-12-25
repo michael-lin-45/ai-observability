@@ -66,6 +66,16 @@ python -B verify_points_vector.py
 
 每次运行在 CARD_WORK 下新建 points-vector-* 目录，保存页面截图、直方图基线、会话和 Trace 标识及 verified.json 对账记录。报告同时记录 Trace 整体技术状态，验收要求手机入口成功并核对有效的 TTFT 样本。
 
+### Trace 业务终态复查
+
+信用卡四域沿用 card-gateway 的会话终态。平台从已登记的入口根 Span 取同系统、生产者、会话、轮次和 Trace 的坐标，核对持久化终态事件及物化轮次。缺事件、身份冲突、重复根或终态不一致时，业务状态保持等待来源。此投影不扩展会话内容的读取范围。技术状态按原有 Span 规则展示。
+
+- 从手机银行点击「积分商城有体重计可以用积分换吗？」执行积分商城向量回归，Trace 详情应显示业务已完成。技术状态取实际调用结果。
+- 选择同一轮商品已返回、辅助模型实际返回 HTTP 502 的 Trace。详情应同时显示业务已完成和技术状态 ERROR。展开 HTTP 调用可核对失败 Span 与 502 状态。
+- 提交一条未返回商品且网关已结算为失败的积分查询。核对会话回放与 Trace 详情均为业务失败，同时保留技术状态和原始 Span。
+- 用 `node browser.cjs domains` 生成四域样例，再运行 `python -B verify_domains.py`。四域各轮均需通过会话、Trace 和业务终态对账。
+
+
 ## 采集边界
 
 - 各 JVM 用 Java Agent 采集 HTTP，网关透传 traceparent。中控补充调度 Span，四域在统一模型客户端记录耗时与实际 usage。启用 CARD_USAGE_RECEIPT 后，仅在模型用量完整时发送轮次用量回执。不要对未知用量填零。
