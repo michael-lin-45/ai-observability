@@ -49,7 +49,7 @@ public class SecurityAuditService {
             "rollupRevision", "sourceKind", "permissionCode", "targetUserId",
             "batchId", "approvalRef",
             "templateId", "templateCode", "publishedVersion", "targetVersion",
-            "bindingKind", "priority", "capabilityCode", "impactCount");
+            "bindingKind", "priority", "capabilityCode", "impactCount", "operation");
     private static final Set<String> SAFE_SOURCES = Set.of("form-login", "self-service", "bootstrap");
     private static final Set<String> SAFE_STATUSES = Set.of("enabled", "disabled", "locked", "unlocked");
     private static final Set<String> SAFE_SOURCE_KINDS = Set.of(
@@ -203,7 +203,7 @@ public class SecurityAuditService {
                         ? stringValue : null;
                 case "deniedSystemKey", "systemKey" -> SAFE_SYSTEM_KEY.matcher(stringValue).matches()
                         ? stringValue : null;
-                case "reason" -> SAFE_DENIAL_REASON.matcher(stringValue).matches()
+                case "reason", "operation" -> SAFE_DENIAL_REASON.matcher(stringValue).matches()
                         ? stringValue : null;
                 case "cutoff" -> SAFE_CUTOFF.matcher(stringValue).matches() ? stringValue : null;
                 case "sourceKind" -> SAFE_SOURCE_KINDS.contains(stringValue) ? stringValue : null;

@@ -402,10 +402,29 @@ function DashboardPage() {
     if (allowed.length === 0) return;
     if (allowed.length === 1 && typeof scope?.selectSystem === 'function') {
       scope.selectSystem(allowed[0]);
-    } else if (allowed.length > 1 && typeof scope?.selectSystems === 'function') {
-      scope.selectSystems(allowed);
+    } else if (allowed.length > 1) {
+      if (typeof scope?.selectSubset === 'function') {
+        scope.selectSubset(allowed);
+      } else if (typeof scope?.selectSystems === 'function') {
+        scope.selectSystems(allowed);
+      }
     }
   }, [authorizedSystemSet, scope]);
+
+  if (mode === 'none') {
+    return (
+      <div style={{ padding: '48px 24px', maxWidth: 680, margin: '0 auto' }} data-testid="dashboard-no-system-scope">
+        <Alert
+          type="warning"
+          showIcon
+          message={isEn ? 'No authorized business systems' : '当前账号尚未获系统授权'}
+          description={isEn
+            ? 'Your account does not have access to any business systems for the dashboard. Contact an administrator to grant role or system access.'
+            : '您当前没有任何可访问的业务系统，服务端已拒绝数据查询（查询次数为 0）。请联系安全管理员在角色权限管理中为您的账号配置业务系统授权。'}
+        />
+      </div>
+    );
+  }
 
   if (!activeConfig) {
     return (

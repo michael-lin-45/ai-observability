@@ -1,0 +1,49 @@
+{
+  "round": "obs87-p5-1225",
+  "generatedAt": "2026-12-25T01:36:00Z",
+  "branch": "codex/system-views-1225",
+  "baseDevelopCommit": "9d763ec5",
+  "designCommit": "22022d17",
+  "phaseCommits": {
+    "P1": "5242b7dc",
+    "P2": "86eb84ef",
+    "P3": "6277140c",
+    "P4": "9e2b3bd7"
+  },
+  "appRepoBaseline": {
+    "repo": "service-app-demo",
+    "branch": "develop",
+    "commit": "544180c"
+  },
+  "artifacts": [
+    {
+      "path": "tmp/test/releases/obs87-p5-1225/observability-backend-0.1.0-SNAPSHOT.jar",
+      "sha256": "4e2ca17b0b24aa421841be071431f499a706b999db3336199979cc20dd05b208",
+      "built": true
+    },
+    {
+      "path": "observability/backend/src/main/resources/observability/metric-catalog-v1.yaml",
+      "sha256": "b11c02588533f99155be9f1748f73e2c1389a98fb153a3e84f200c4a84b11e79",
+      "built": false
+    }
+  ],
+  "liveVerificationEnvironment": {
+    "mode": "isolated-h2-sql-no-redis",
+    "databaseDir": "tmp/test/p5-live/data/obs87",
+    "querySource": "sql",
+    "metricCacheEnabled": false,
+    "alertSchedulerEnabled": false,
+    "systems": [
+      "mobile-bank-jiuwen-java",
+      "credit-card",
+      "sentinel-c",
+      "lab-excluded"
+    ],
+    "screenshotsCaptured": 11,
+    "liveDomChecks": {
+      "abc_no_sentinel_c_in_dom": true,
+      "abc_live_metrics_rendered": true,
+      "no_scope_alert_rendered": true
+    }
+  }
+}

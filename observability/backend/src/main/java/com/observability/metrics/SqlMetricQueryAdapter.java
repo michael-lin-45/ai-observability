@@ -449,6 +449,7 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
                 continue;
             }
             double emptyCount = totalCount - hitSum;
+            String pointSystemKey = readable.size() == 1 ? readable.get(0) : query.systemKey();
             points.add(new MetricPoint(
                     evaluationTime,
                     emptyCount / totalCount,
@@ -457,7 +458,9 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
                     null,
                     null,
                     null,
-                    Map.of()));
+                    Map.of(),
+                    pointSystemKey,
+                    "rag-hit-rate-v1"));
         }
         if (points.isEmpty()) {
             return noData(query);

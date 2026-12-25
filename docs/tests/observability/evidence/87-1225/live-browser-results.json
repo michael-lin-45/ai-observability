@@ -1,0 +1,29 @@
+{
+  "checks": [
+    {
+      "name": "abc_no_sentinel_c_in_dom",
+      "passed": true
+    },
+    {
+      "name": "abc_live_metrics_rendered",
+      "passed": true
+    },
+    {
+      "name": "no_scope_alert_rendered",
+      "passed": true
+    }
+  ],
+  "screenshots": [
+    "01-role-create-edit-bilingual-zh.png",
+    "01b-role-edit-modal-zh.png",
+    "02-role-bilingual-en.png",
+    "03-user-effective-access.png",
+    "04-topbar-multi-system-selector.png",
+    "05-dashboard-multi-system-summary.png",
+    "06-metrics-monitor-breakdown.png",
+    "07-template-manage-preview-publish.png",
+    "08-ordinary-user-default-template.png",
+    "09-template-inapplicable-partial-coverage.png",
+    "10-no-permission-scope-denied.png"
+  ]
+}
