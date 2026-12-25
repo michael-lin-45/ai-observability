@@ -486,9 +486,11 @@ public final class CrossSystemAggregationMath {
                 max = sum;
             }
         }
-        // 2. Verify complete 1-minute bucket coverage over (from, to] with O(1) fast-reject + single linear pass.
-        if (!hasCompleteOneMinuteCoverage(observedTimestamps, from, to)) {
-            return MathResult.rejected("MISSING_TIME_BUCKET");
+        // 2. Verify complete, pure single-grid 1-minute bucket coverage over (from, to] (Round 4 F + Round 5 J):
+        // every observed timestamp must belong to the SAME valid 1-minute grid (no mixed/off-grid timestamps).
+        String gridError = validatePureOneMinuteGrid(observedTimestamps, from, to);
+        if (gridError != null) {
+            return MathResult.rejected(gridError);
         }
         List<Double> sorted = new ArrayList<>(combinedSeries);
         Collections.sort(sorted);
@@ -496,17 +498,25 @@ public final class CrossSystemAggregationMath {
         return MathResult.ok(max, Map.of("max", max, "p95", p95, "points", (double) combinedSeries.size()));
     }
 
-    private static boolean hasCompleteOneMinuteCoverage(TreeSet<Instant> observedTimestamps, Instant from, Instant to) {
+    /**
+     * Returns {@code null} iff {@code observedTimestamps} matches ONE exact, complete 1-minute bucket grid
+     * over {@code (from, to]} with zero missing buckets and zero extra off-grid timestamps.
+     * Completeness sub-step scans sorted timestamps in O(1) auxiliary space.
+     */
+    private static String validatePureOneMinuteGrid(TreeSet<Instant> observedTimestamps, Instant from, Instant to) {
         if (from.equals(to)) {
-            return observedTimestamps.contains(to);
+            if (!observedTimestamps.contains(to)) {
+                return "MISSING_TIME_BUCKET";
+            }
+            return observedTimestamps.size() == 1 ? null : "INCOMPATIBLE_TIME_GRID";
         }
         if (!to.isAfter(from)) {
-            return false;
+            return "MISSING_TIME_BUCKET";
         }
         long spanSeconds = java.time.Duration.between(from, to).getSeconds();
         if (spanSeconds > MAX_MINUTE_GRID_RANGE_SECONDS) {
             // Fail closed beyond maximum governed standard range (90 days).
-            return false;
+            return "MISSING_TIME_BUCKET";
         }
         long firstWholeMin = Math.floorDiv(from.getEpochSecond(), 60L) + 1L;
         long lastWholeMin = Math.floorDiv(to.getEpochSecond(), 60L);
@@ -514,41 +524,63 @@ public final class CrossSystemAggregationMath {
         long offsetCount = Math.floorDiv(spanSeconds, 60L);
 
         if (wholeMinCount == 0L && offsetCount == 0L) {
-            return !observedTimestamps.isEmpty();
+            return observedTimestamps.isEmpty() ? "MISSING_TIME_BUCKET" : null;
         }
         long minRequired = Math.max(wholeMinCount, offsetCount);
         if (observedTimestamps.size() < minRequired) {
-            return false;
+            return "MISSING_TIME_BUCKET";
         }
 
-        // Single linear pass over sorted observedTimestamps: check contiguous whole-minute grid [firstWholeMin..lastWholeMin]
-        // OR (when wholeMinCount <= offsetCount) contiguous from-anchored grid [1..offsetCount].
+        // Single linear pass over sorted observedTimestamps: verify whether EVERY timestamp belongs
+        // exclusively to the contiguous whole-minute grid [firstWholeMin..lastWholeMin] OR exclusively
+        // to the contiguous from-anchored grid [1..offsetCount] (when offsetCount >= wholeMinCount).
         long expectedWhole = firstWholeMin;
+        boolean allOnWholeGrid = wholeMinCount > 0L;
         long expectedOffset = 1L;
+        boolean allOnOffsetGrid = offsetCount > 0L && offsetCount >= wholeMinCount;
+
         for (Instant ts : observedTimestamps) {
             if (!ts.isAfter(from) || ts.isAfter(to)) {
+                allOnWholeGrid = false;
+                allOnOffsetGrid = false;
                 continue;
             }
-            if (wholeMinCount > 0L && expectedWhole <= lastWholeMin
-                    && ts.getNano() == 0 && Math.floorMod(ts.getEpochSecond(), 60L) == 0L) {
-                long epochMin = Math.floorDiv(ts.getEpochSecond(), 60L);
-                if (epochMin == expectedWhole) {
-                    expectedWhole++;
+            if (allOnWholeGrid) {
+                if (ts.getNano() == 0 && Math.floorMod(ts.getEpochSecond(), 60L) == 0L) {
+                    long epochMin = Math.floorDiv(ts.getEpochSecond(), 60L);
+                    if (epochMin == expectedWhole) {
+                        expectedWhole++;
+                    } else {
+                        allOnWholeGrid = false;
+                    }
+                } else {
+                    allOnWholeGrid = false;
                 }
             }
-            if (offsetCount > 0L && expectedOffset <= offsetCount) {
+            if (allOnOffsetGrid) {
                 java.time.Duration delta = java.time.Duration.between(from, ts);
                 if (delta.getNano() == 0 && delta.getSeconds() > 0L && (delta.getSeconds() % 60L) == 0L) {
                     long idx = delta.getSeconds() / 60L;
                     if (idx == expectedOffset) {
                         expectedOffset++;
+                    } else {
+                        allOnOffsetGrid = false;
                     }
+                } else {
+                    allOnOffsetGrid = false;
                 }
             }
         }
-        boolean wholeComplete = wholeMinCount > 0L && expectedWhole > lastWholeMin;
-        boolean offsetComplete = offsetCount > 0L && offsetCount >= wholeMinCount && expectedOffset > offsetCount;
-        return wholeComplete || offsetComplete;
+        boolean wholePureComplete = allOnWholeGrid && expectedWhole > lastWholeMin && observedTimestamps.size() == wholeMinCount;
+        boolean offsetPureComplete = allOnOffsetGrid && expectedOffset > offsetCount && observedTimestamps.size() == offsetCount;
+        if (wholePureComplete || offsetPureComplete) {
+            return null;
+        }
+        // If every expected grid point was present yet extra off-grid points were mixed in, report INCOMPATIBLE_TIME_GRID.
+        if (observedTimestamps.size() > minRequired) {
+            return "INCOMPATIBLE_TIME_GRID";
+        }
+        return "MISSING_TIME_BUCKET";
     }
 
     /** K: Time-aligned 1m request counts summed and divided by 60 -> peak TPS & P95 (REL-001, C10). */

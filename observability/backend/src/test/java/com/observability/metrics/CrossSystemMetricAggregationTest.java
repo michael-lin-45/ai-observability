@@ -873,4 +873,64 @@ class CrossSystemMetricAggregationTest {
         assertThat(clusteredRes.valid()).isFalse();
         assertThat(clusteredRes.rejectionReason()).isEqualTo("MISSING_TIME_BUCKET");
     }
+
+    @Test void fourthReviewCompleteNinetyDaySeries() {
+        Map<Instant,Double> full=new java.util.TreeMap<>();
+        for(int i=1;i<=129600;i++) full.put(FROM.plusSeconds(i*60L),i==129600?3.0:1.0);
+        var v=CrossSystemAggregationMath.operatorGWithExpectedMinuteRange(Map.of(SYS_A,full,SYS_B,full),FROM,FROM.plusSeconds(90L*86400));
+        System.out.println("S4 complete90 valid="+v.valid()+" peak="+v.value());
+        assertThat(v.valid()).isTrue();
+        assertThat(v.value()).isEqualTo(6.0);
+    }
+
+    @Test void fourthReviewExtraOffGridSampleMustNotSetPeak() {
+        var q=catalog.governQuery("REL-001",null,FROM,TO,"5m",Map.of()).withGrantedSystemKeys(List.of(SYS_A,SYS_B));
+        var service=newService(src->{
+            if(!"REL-016".equals(src.metricId()))return MetricQueryResult.noData(src,"sql");
+            List<MetricPoint> pts=new java.util.ArrayList<>();
+            for(String sys:src.readableSystemKeys()){
+                for(long sec:new long[]{60,120,150,180,240,300}){
+                    double n=sec==150?6000.0:60.0;
+                    pts.add(new MetricPoint(FROM.plusSeconds(sec),n,n,n,null,null,null,Map.of(),sys));
+                }
+            }
+            return new MetricQueryResult(src.metricId(),src.canonicalName(),"1m",pts,MetricDataStatus.FRESH,TO,0,"sql",MetricThresholdStatus.UNKNOWN,Map.of());
+        });
+        var v=service.queryGoverned(q);
+        System.out.println("S4 offGrid coverage="+v.coverage()+" peak="+v.aggregatedValue());
+        if("FULL".equals(v.coverage())) assertThat(v.aggregatedValue()).as("out-of-grid sample must not determine minute TPS").isEqualTo(2.0);
+        else assertThat(v.aggregatedValue()).isNull();
+    }
+
+    // Round 5 Group J: mixed off-grid timestamps rejected with INCOMPATIBLE_TIME_GRID; clean grid still FULL.
+    @Test
+    void r5_round5GroupJ_mixedOffGridTimestampsRefusedAndCleanGridPreserved() {
+        Map<Instant, Double> mixed = new java.util.TreeMap<>();
+        for (long sec : new long[]{60, 120, 150, 180, 240, 300}) {
+            mixed.put(FROM.plusSeconds(sec), sec == 150 ? 100.0 : 1.0);
+        }
+        var res = CrossSystemAggregationMath.operatorGWithExpectedMinuteRange(
+                Map.of(SYS_A, mixed, SYS_B, mixed), FROM, TO);
+        assertThat(res.valid()).isFalse();
+        assertThat(res.rejectionReason()).isEqualTo("INCOMPATIBLE_TIME_GRID");
+
+        // Exact point query with extra timestamp also rejected
+        Map<Instant, Double> exactPlusExtra = new java.util.TreeMap<>();
+        exactPlusExtra.put(TO, 1.0);
+        exactPlusExtra.put(TO.minusSeconds(30), 100.0);
+        var exactRes = CrossSystemAggregationMath.operatorGWithExpectedMinuteRange(
+                Map.of(SYS_A, exactPlusExtra, SYS_B, exactPlusExtra), TO, TO);
+        assertThat(exactRes.valid()).isFalse();
+        assertThat(exactRes.rejectionReason()).isEqualTo("INCOMPATIBLE_TIME_GRID");
+
+        // Clean 5-minute grid still succeeds with FULL 2.0
+        Map<Instant, Double> clean = new java.util.TreeMap<>();
+        for (long m = 1; m <= 5; m++) {
+            clean.put(FROM.plusSeconds(m * 60L), 1.0);
+        }
+        var cleanRes = CrossSystemAggregationMath.operatorGWithExpectedMinuteRange(
+                Map.of(SYS_A, clean, SYS_B, clean), FROM, TO);
+        assertThat(cleanRes.valid()).isTrue();
+        assertThat(cleanRes.value()).isCloseTo(2.0, within(1e-6));
+    }
 }
