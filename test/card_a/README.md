@@ -54,6 +54,18 @@ LLM_STREAM_ENABLED 只在验证流式推理时打开。扩展域仅在收到对�
 
 从指标目录打开 RUN-004 详情，可以查看含 business_type 标签的时序最新值和 P95。会话中的整轮 Token 回执与图定义仍由权益域提供。其他域按 Trace 中实际模型调用检查用量，余额纯查询无需模型调用。在 Trace 的 GEN_AI 节点核对 gen_ai.client.operation.time_to_first_chunk（毫秒）。时序按窗口聚合，逐调用值以 Span 为准。
 
+### 积分商城向量召回回归
+
+启用四域和 LLM_STREAM_ENABLED=true，使用演示商品 ES 索引与真实向量接口。确认没有其他积分商城请求正在运行，以便按 JVM 对账直方图增量。复用本目录已有的 CARD_WORK、CARD_TOOLS 和 PW_CORE 配置。
+
+```powershell
+python -B verify_points_vector.py
+```
+
+脚本先用真实商品索引核对「体重计」关键词为零命中，再从手机银行点击「积分商城有体重计可以用积分换吗？」并检查商品卡片。验收需在同一条 Trace 的积分商城入口下依次找到 ES 关键词查询、Embedding 和 ES 向量查询，三个调用均返回 HTTP 200。模型节点的 TTFT 样本数与时延总和必须分别等于本轮 Prometheus 直方图增量，并在指标查询中看到积分商城 RUN-004 的新数据。冷启动时，脚本先做一轮预热以建立直方图基线。
+
+每次运行在 CARD_WORK 下新建 points-vector-* 目录，保存页面截图、会话和 Trace 标识及 verified.json 对账记录。
+
 ## 采集边界
 
 - 各 JVM 用 Java Agent 采集 HTTP，网关透传 traceparent。中控补充调度 Span，权益服务在统一模型客户端记录耗时与实际 usage。启用 CARD_USAGE_RECEIPT 后，仅在模型用量完整时发送轮次用量回执。不要对未知用量填零。

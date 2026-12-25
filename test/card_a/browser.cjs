@@ -14,7 +14,38 @@ const at='http://127.0.0.1:', w=process.env.CARD_WORK || path.resolve(__dirname,
   const t=await p.locator('body').innerText();
   fs.writeFileSync(path.join(w,n+'.txt'),t);console.log(n,t.length,t.slice(0,100).replaceAll('\n',' '));
  }
- if(process.argv[2]==='domains'){
+ if(process.argv[2]==='points-vector'){
+  const output=process.argv[3];
+  const question=process.argv[4];
+  assert.ok(output && question, 'points-vector requires an output path and a question');
+  await p.goto(at+'29615',{waitUntil:'networkidle'});
+  const reply=p.waitForResponse(r=>r.request().method()==='POST' &&
+    new URL(r.url()).pathname==='/api/bank/chat' &&
+    r.request().postDataJSON().message===question,{timeout:160000});
+  const painted=p.waitForResponse(r=>r.url().endsWith('/api/bank/track') &&
+    r.request().postDataJSON().eventType==='mbank_turn_client_timing',{timeout:165000});
+  const [response,ack]=await Promise.all([reply,painted,p.getByRole('button',{name:question,exact:true}).first().click()]);
+  const trace=response.headers()['x-trace-id'];
+  const session=new URL(response.url()).searchParams.get('sessionId');
+  const request=response.request().postDataJSON();
+  const timing=ack.request().postDataJSON();
+  assert.equal(response.status(),200);
+  assert.match(trace,/^[0-9a-f]{32}$/);
+  assert.ok(session && request.suggestionId, 'submit from the recommendation button');
+  assert.equal(ack.status(),204);
+  assert.equal(timing.sessionId,session);
+  assert.equal(timing.turnId,request.turnId);
+  assert.equal(timing.result,'completed');
+  const group=p.locator('details').filter({has:p.locator('summary').filter({hasText:/^积分商城/})});
+  const cards=group.locator('li');
+  await cards.first().waitFor({timeout:10000});
+  const names=await cards.allInnerTexts();
+  await group.first().scrollIntoViewIfNeeded();
+  await p.screenshot({path:path.join(path.dirname(output),'points-vector-cards.png')});
+  fs.writeFileSync(output,JSON.stringify({question,session,trace,names,suggestionId:request.suggestionId,
+    completedAt:new Date().toISOString()},null,2)+'\n');
+  console.log('points-vector phone',trace,names.length);
+ } else if(process.argv[2]==='domains'){
   await p.goto(at+'29615',{waitUntil:'networkidle'});
   const cases=[
    {domain:'card_rights',intent:'CARD_RIGHTS_QUERY',question:'我的信用卡有哪些权益？'},
