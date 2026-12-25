@@ -12,6 +12,7 @@ import Space from 'antd/es/space';
 import Spin from 'antd/es/spin';
 import Table from 'antd/es/table';
 import Tag from 'antd/es/tag';
+import Tooltip from 'antd/es/tooltip';
 import Typography from 'antd/es/typography';
 import {
   EditOutlined,
@@ -44,6 +45,13 @@ import { clampListPage } from '../../utils/listQuery';
 import { useAuth } from '../../security/AuthContext';
 import { useI18n } from '../../i18n/I18nProvider';
 import { getPermissionLabel } from '../../security/permissionCatalog';
+import {
+  canRevokeSource,
+  formatSourceTag,
+  getSourceDisplayLabel,
+  getSourceMeta,
+  isLegacyManagedSource,
+} from '../../security/accessSourceCatalog';
 
 const { Text } = Typography;
 
@@ -121,23 +129,18 @@ function formatDate(value, locale = 'zh-CN') {
   return date.toLocaleString(locale === 'en-US' ? 'en-US' : 'zh-CN', { hour12: false });
 }
 
+function isScopeConflictError(error) {
+  const status = responseStatus(error) ?? error?.code;
+  const body = error?.response?.data;
+  const code = body?.code || error?.code;
+  const msg = `${body?.message || ''} ${error?.message || ''}`;
+  return status === 409
+    || code === 'SCOPE_SOURCE_AMBIGUOUS'
+    || msg.includes('SCOPE_SOURCE_AMBIGUOUS');
+}
+
 function roleLabel(role) {
   return role?.name ? `${role.name}（${role.code}）` : role?.code || '';
-}
-
-function formatSourceTag(source) {
-  if (!source) return 'UNKNOWN';
-  const kind = source.sourceKind || 'UNKNOWN';
-  if (kind === 'ROLE' && source.roleCode) return `ROLE:${source.roleCode}`;
-  return kind;
-}
-
-function sourceTagColor(sourceKind) {
-  if (sourceKind === 'ROLE') return 'blue';
-  if (sourceKind === 'USER_DIRECT') return 'purple';
-  if (sourceKind === 'LEGACY_COMPAT') return 'orange';
-  if (sourceKind === 'SUPER_ADMIN') return 'gold';
-  return 'default';
 }
 
 function UserField({ id, label, children, required = false, hint }) {
@@ -204,6 +207,8 @@ function EffectiveAccessDrawer({
   onClose,
 }) {
   const isEn = locale === 'en-US';
+  const isEnRef = useRef(isEn);
+  isEnRef.current = isEn;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [data, setData] = useState(null);
@@ -213,6 +218,8 @@ function EffectiveAccessDrawer({
   const [grantApprovalRef, setGrantApprovalRef] = useState('');
   const [mutating, setMutating] = useState(false);
   const [mutationError, setMutationError] = useState('');
+  const [mutationErrorType, setMutationErrorType] = useState('error');
+  const [mutationNotice, setMutationNotice] = useState('');
   const [selectedTemplateId, setSelectedTemplateId] = useState('');
   const [templateBusy, setTemplateBusy] = useState(false);
   const [templateError, setTemplateError] = useState('');
@@ -239,15 +246,17 @@ function EffectiveAccessDrawer({
         setGrantPermission(effectiveResp.permissions[0]);
       }
     } catch (err) {
-      setError(errorMessage(err, isEn));
+      setError(errorMessage(err, isEnRef.current));
     } finally {
       setLoading(false);
     }
-  }, [user?.id, isEn]);
+  }, [user?.id]);
 
   useEffect(() => {
     if (user) {
       setMutationError('');
+      setMutationErrorType('error');
+      setMutationNotice('');
       setTemplateError('');
       setTemplateSuccess('');
       setSelectedTemplateId(userBinding?.templateId != null ? String(userBinding.templateId) : '');
@@ -301,6 +310,8 @@ function EffectiveAccessDrawer({
     if (!user?.id || !grantPermission || !grantSystem.trim()) return;
     setMutating(true);
     setMutationError('');
+    setMutationErrorType('error');
+    setMutationNotice('');
     try {
       await grantUserScopePair(user.id, {
         permissionCode: grantPermission,
@@ -310,21 +321,53 @@ function EffectiveAccessDrawer({
       setGrantApprovalRef('');
       await loadEffectiveAccess();
     } catch (err) {
+      setMutationErrorType('error');
       setMutationError(errorMessage(err, isEn));
     } finally {
       setMutating(false);
     }
   };
 
-  const handleRevokeSource = async (permissionCode, systemKey, sourceKind) => {
+  const handleRevokeSource = async (permissionCode, systemKey, src, allSourcesOnRow) => {
     if (!user?.id) return;
+    const sourceKind = typeof src === 'string' ? src : src?.sourceKind;
+    if (!sourceKind) return;
     setMutating(true);
     setMutationError('');
+    setMutationErrorType('error');
+    setMutationNotice('');
+    const sameKindCount = Array.isArray(allSourcesOnRow)
+      ? allSourcesOnRow.filter((item) => item?.sourceKind === sourceKind).length
+      : 0;
+    const payload = { permissionCode, systemKey, sourceKind };
+    if (
+      src
+      && typeof src === 'object'
+      && src.sourceId !== undefined
+      && src.sourceId !== null
+      && src.sourceId !== ''
+      && sameKindCount > 1
+    ) {
+      payload.sourceId = src.sourceId;
+    }
     try {
-      await revokeUserScopePair(user.id, { permissionCode, systemKey, sourceKind });
+      await revokeUserScopePair(user.id, payload);
+      const sourceLabel = getSourceMeta(sourceKind, locale).label;
+      setMutationNotice(isEn
+        ? `Revoked ${sourceLabel} (${sourceKind}) for ${permissionCode} × ${systemKey}.`
+        : `已撤销 ${permissionCode} × ${systemKey} 的${sourceLabel}（${sourceKind}）。`);
       await loadEffectiveAccess();
     } catch (err) {
-      setMutationError(errorMessage(err, isEn));
+      if (isScopeConflictError(err)) {
+        setMutationErrorType('warning');
+        setMutationError(isEn
+          ? 'Multiple active sources or state changed; refreshed latest sources, please retry revoking a specific source.'
+          : '该权限存在多个生效来源或状态已变更，已自动刷新最新来源，请按具体来源重试撤销。');
+        await loadEffectiveAccess();
+      } else {
+        setMutationErrorType('error');
+        setMutationError(errorMessage(err, isEn));
+      }
     } finally {
       setMutating(false);
     }
@@ -347,7 +390,7 @@ function EffectiveAccessDrawer({
   const hasLegacyDirect = useMemo(() => {
     if (Array.isArray(data?.legacyDirectSystems) && data.legacyDirectSystems.length > 0) return true;
     return effectivePairs.some((pair) => (
-      Array.isArray(pair.sources) && pair.sources.some((src) => src.sourceKind === 'LEGACY_COMPAT')
+      Array.isArray(pair.sources) && pair.sources.some((src) => isLegacyManagedSource(src))
     ));
   }, [data, effectivePairs]);
 
@@ -379,11 +422,26 @@ function EffectiveAccessDrawer({
         {mutationError && (
           <Alert
             role="alert"
-            type="error"
+            type={mutationErrorType}
             showIcon
+            data-testid={mutationErrorType === 'warning' ? 'scope-conflict-alert' : 'scope-mutation-error'}
             message={mutationError}
             closable
-            onClose={() => setMutationError('')}
+            onClose={() => {
+              setMutationError('');
+              setMutationErrorType('error');
+            }}
+          />
+        )}
+
+        {mutationNotice && (
+          <Alert
+            type="success"
+            showIcon
+            data-testid="scope-mutation-notice"
+            message={mutationNotice}
+            closable
+            onClose={() => setMutationNotice('')}
           />
         )}
 
@@ -430,8 +488,8 @@ function EffectiveAccessDrawer({
                     ? 'Legacy direct system grants detected'
                     : '存在历史兼容直授来源'}
                   description={isEn
-                    ? `Legacy systems: ${(data.legacyDirectSystems || []).join(', ') || 'see LEGACY_COMPAT sources below'}. Consider migrating to role-based grants.`
-                    : `历史直授系统：${(data.legacyDirectSystems || []).join('、') || '见下方 LEGACY_COMPAT 来源'}。建议按角色收敛授权。`}
+                    ? `Legacy systems: ${(data.legacyDirectSystems || []).join(', ') || 'see legacy source tags below'}. Consider migrating to role-based grants.`
+                    : `历史直授系统：${(data.legacyDirectSystems || []).join('、') || '见下方历史兼容来源标签'}。建议按角色收敛授权。`}
                 />
               )}
 
@@ -522,25 +580,33 @@ function EffectiveAccessDrawer({
                         dataIndex: 'sources',
                         key: 'sources',
                         render: (sources, row) => (
-                          <Space size={[4, 4]} wrap>
+                          <Space size={[6, 4]} wrap>
                             {(Array.isArray(sources) ? sources : []).map((src, idx) => {
-                              const revocable = canWrite
-                                && (src.sourceKind === 'USER_DIRECT' || src.sourceKind === 'LEGACY_COMPAT');
+                              const meta = getSourceMeta(src?.sourceKind, locale);
+                              const tagText = formatSourceTag(src, locale);
+                              const displayLabel = getSourceDisplayLabel(src, locale);
+                              const revocable = canRevokeSource(src, canWrite);
                               return (
-                                <Space key={`${src.sourceKind}-${src.roleCode || src.sourceId || idx}`} size={2}>
-                                  <Tag color={sourceTagColor(src.sourceKind)}>
-                                    {formatSourceTag(src)}
-                                  </Tag>
+                                <Space key={`${src?.sourceKind || 'UNKNOWN'}-${src?.roleCode || src?.sourceId || idx}`} size={4} align="center">
+                                  <Tooltip title={displayLabel}>
+                                    <Tag color={meta.color} title={displayLabel} data-source-kind={src?.sourceKind || 'UNKNOWN'}>
+                                      {tagText}
+                                    </Tag>
+                                  </Tooltip>
+                                  <Text type="secondary" style={{ fontSize: 11 }}>{displayLabel}</Text>
                                   {revocable && (
                                     <Button
                                       type="link"
                                       size="small"
                                       danger
                                       loading={mutating}
+                                      title={isEn
+                                        ? `Revoke ${displayLabel} (${src.sourceKind})`
+                                        : `撤销${displayLabel}（${src.sourceKind}）`}
                                       aria-label={isEn
                                         ? `Revoke ${row.permissionCode} ${row.systemKey} ${src.sourceKind}`
                                         : `撤销 ${row.permissionCode} ${row.systemKey} ${src.sourceKind}`}
-                                      onClick={() => handleRevokeSource(row.permissionCode, row.systemKey, src.sourceKind)}
+                                      onClick={() => handleRevokeSource(row.permissionCode, row.systemKey, src, sources)}
                                     >
                                       {isEn ? 'Revoke' : '撤销'}
                                     </Button>
@@ -722,6 +788,7 @@ export default function UserManagementPage() {
   const { locale } = useI18n();
   const isEn = locale === 'en-US';
   const canWrite = auth?.hasPermission?.('OBS_USER_WRITE') === true;
+  const canWriteScopePairs = auth?.hasPermission?.('OBS_ROLE_WRITE') === true;
   const canAssignTemplate = auth?.hasPermission?.('OBS_DASHBOARD_TEMPLATE_ASSIGN') === true;
 
   const [draftFilters, setDraftFilters] = useState(EMPTY_FILTERS);
@@ -1344,7 +1411,7 @@ export default function UserManagementPage() {
 
       <EffectiveAccessDrawer
         user={effectiveAccessUser}
-        canWrite={canWrite}
+        canWrite={canWriteScopePairs}
         canAssignTemplate={canAssignTemplate}
         userBinding={effectiveAccessUser ? userBindingByUserId.get(effectiveAccessUser.id) || null : null}
         publishedTemplates={publishedTemplates}

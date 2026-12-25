@@ -10,6 +10,7 @@ import Space from 'antd/es/space';
 import Spin from 'antd/es/spin';
 import Table from 'antd/es/table';
 import Tag from 'antd/es/tag';
+import Tooltip from 'antd/es/tooltip';
 import Typography from 'antd/es/typography';
 import {
   commitRoleAccess,
@@ -34,6 +35,11 @@ import {
   evaluatePermissionCatalog,
   getPermissionLabel,
 } from '../../security/permissionCatalog';
+import {
+  formatSourceTag,
+  getSourceDisplayLabel,
+  getSourceMeta,
+} from '../../security/accessSourceCatalog';
 import RoleAccessEditor from '../../components/security/RoleAccessEditor';
 
 const { Title, Paragraph, Text } = Typography;
@@ -170,13 +176,29 @@ function PreviewDiffSummary({ preview, locale }) {
         {remainingSources.length > 0 && (
           <Descriptions.Item label={isEn ? 'Remaining active sources' : '仍有效的其他来源'}>
             <Space size={[4, 4]} wrap>
-              {remainingSources.map((src, idx) => (
-                <Tag color="blue" key={`rem-src-${idx}`}>
-                  {typeof src === 'string'
-                    ? src
-                    : `${src.sourceKind || 'SOURCE'}${src.roleCode ? `:${src.roleCode}` : ''}${src.permissionCode ? ` (${src.permissionCode} × ${src.systemKey || ''})` : ''}`}
-                </Tag>
-              ))}
+              {remainingSources.map((src, idx) => {
+                if (typeof src === 'string') {
+                  const meta = getSourceMeta(src, locale);
+                  return (
+                    <Tooltip key={`rem-src-${idx}`} title={meta.label}>
+                      <Tag color={meta.color} title={meta.label}>{src}</Tag>
+                    </Tooltip>
+                  );
+                }
+                const meta = getSourceMeta(src?.sourceKind, locale);
+                const tagText = formatSourceTag(src, locale);
+                const displayLabel = getSourceDisplayLabel(src, locale);
+                const pairSuffix = src?.permissionCode
+                  ? ` (${src.permissionCode} × ${src.systemKey || ''})`
+                  : '';
+                return (
+                  <Tooltip key={`rem-src-${idx}`} title={`${displayLabel}${pairSuffix}`}>
+                    <Tag color={meta.color} title={`${displayLabel}${pairSuffix}`}>
+                      {`${tagText}${pairSuffix}`}
+                    </Tag>
+                  </Tooltip>
+                );
+              })}
             </Space>
           </Descriptions.Item>
         )}

@@ -146,6 +146,11 @@ export function grantUserScopePair(userId, payload) {
   return client.post(`/security/users/${resourceId(userId)}/scope-pairs`, payload);
 }
 
+/**
+ * Revoke a specific user scope pair grant.
+ * Supports `{ permissionCode, systemKey, sourceKind, sourceId? }`;
+ * empty/undefined fields (including optional `sourceId`) are omitted.
+ */
 export function revokeUserScopePair(userId, params) {
   return client.delete(`/security/users/${resourceId(userId)}/scope-pairs`, {
     params: compactQuery(params),
