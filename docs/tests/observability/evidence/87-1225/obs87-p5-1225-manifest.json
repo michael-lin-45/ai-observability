@@ -1,12 +1,20 @@
 {
-  "round": "obs87-r2-1225",
-  "previousRound": {
-    "round": "obs87-p5-1225",
-    "commit": "c9931383",
-    "jarSha256": "4e2ca17b0b24aa421841be071431f499a706b999db3336199979cc20dd05b208",
-    "independentReviewVerdict": "REJECTED (R1-R7; 5/5 new negative regression cases FAILED)"
-  },
-  "generatedAt": "2026-12-25T03:54:00Z",
+  "round": "obs87-r3-1225",
+  "previousRounds": [
+    {
+      "round": "obs87-p5-1225",
+      "commit": "c9931383",
+      "jarSha256": "4e2ca17b0b24aa421841be071431f499a706b999db3336199979cc20dd05b208",
+      "independentReviewVerdict": "REJECTED (R1-R7; 5/5 Round 1 negative regression cases FAILED)"
+    },
+    {
+      "round": "obs87-r2-1225",
+      "commit": "83700487",
+      "jarSha256": "acbdb8447a905d2603e2d6fa601b181c183913385c54e68b57ecb814239acd6e",
+      "independentReviewVerdict": "REJECTED (R1-R4 edge cases; 5/5 Round 1 PASS, 5/5 Round 2 negative regression cases FAILED)"
+    }
+  ],
+  "generatedAt": "2026-12-25T04:46:01Z",
   "branch": "codex/system-views-1225",
   "baseDevelopCommit": "9d763ec5",
   "designCommit": "22022d17",
@@ -17,7 +25,10 @@
     "P4": "9e2b3bd7",
     "P5_R1": "c9931383",
     "R2_R1_R3": "29d9cfae",
-    "R2_R4_R7": "5db9c9f9"
+    "R2_R4_R7": "5db9c9f9",
+    "R2_REPORT": "83700487",
+    "R3_R1_R3_AND_SIBLINGS": "ee1d54f2",
+    "R3_R4_TIME_GRID": "c33c356d"
   },
   "appRepoBaseline": {
     "repo": "service-app-demo",
@@ -27,8 +38,8 @@
   "artifacts": [
     {
       "name": "backend-jar",
-      "path": "tmp/test/releases/obs87-r2-1225/observability-backend-0.1.0-SNAPSHOT.jar",
-      "sha256": "acbdb8447a905d2603e2d6fa601b181c183913385c54e68b57ecb814239acd6e",
+      "path": "tmp/test/releases/obs87-r3-1225/observability-backend-0.1.0-SNAPSHOT.jar",
+      "sha256": "820fc3cd337d7a17ab51780b118c161bd9de090c9552bf70d280a1b1fa7b5d9e",
       "built": true
     },
     {
