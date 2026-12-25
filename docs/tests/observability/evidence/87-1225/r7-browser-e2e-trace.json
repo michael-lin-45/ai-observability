@@ -1,0 +1,80 @@
+{
+  "screenshots": {
+    "zhDualSources": "docs/tests/observability/evidence/87-1225/r7-screenshots/r7-01-zh-dual-sources.png",
+    "enDualSources": "docs/tests/observability/evidence/87-1225/r7-screenshots/r7-02-en-dual-sources.png",
+    "zhRevokeOneKeepOne": "docs/tests/observability/evidence/87-1225/r7-screenshots/r7-03-zh-revoke-one-keep-one.png",
+    "zhRevokeLast": "docs/tests/observability/evidence/87-1225/r7-screenshots/r7-04-zh-revoke-last.png",
+    "zhConflict409Refresh": "docs/tests/observability/evidence/87-1225/r7-screenshots/r7-05-zh-409-conflict-refresh.png",
+    "zhReadOnlyNoRevoke": "docs/tests/observability/evidence/87-1225/r7-screenshots/r7-06-zh-readonly-no-revoke.png"
+  },
+  "networkTraces": [
+    {
+      "method": "GET",
+      "path": "/api/v1/security/users/4/effective-access",
+      "status": 200,
+      "bodySample": "{\"code\":0,\"message\":\"ok\",\"data\":{\"userId\":4,\"username\":\"r7_p_target\",\"displayName\":\"R7 P Target\",\"enabled\":true,\"isSuperAdmin\":false,\"accessRevision\":24,\"rollupRevision\":1,\"roleCodes\":[\"R7_LIVE_B_LOG\"],\"permissions\":[\"OBS_LOG_READ\"],\"effectiveSystemsByPermission\":{\"OBS_LOG_READ\":[\"mbank-demo\",\"mobile-bank-jiuwen-java\"]},\"systemsByPermission\":{\"OBS_LOG_READ\":[\"mbank-demo\",\"mobile-bank-jiuwen-java\"]},\"pairs\":[{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mobile-bank-jiuwen-java\",\"sources\":[{\"sourceKind\":\"USER_DIRECT\",\"sourceId\":\"direct:4:OBS_LOG_READ:mobile-bank-jiuwen-java\",\"sourceRoleId\":0,\"sourceRoleCode\":null,\"approvalRef\":null,\"revocable\":true},{\"sourceKind\":\"LEGACY_API_DIRECT\",\"sourceId\":\"legacy-api:4:OBS_LOG_READ:mobile-bank-jiuwen-java\",\"sourceRoleId\":0,\"sourceRoleCode\":null,\"approvalRef\":null,\"revocable\":true}]},{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mbank-demo\",\"sources\":[{\"sourceKind\":\"ROLE\",\"sourceId\":\"7\",\"sourceRoleId\":7,\"sourceRoleCode\":\"R7_LIVE_B_LOG\",\"approvalRef\":null,\"revocable\":false}]}],\"effectivePairs\":[{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mobile-bank-jiuwen-java\",\"sources\":[{\"sourceKind\":\"USER_DIRECT\",\"sourceId\":\"direct:4:OBS_LOG_READ:mobile-bank"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/security/users/4/effective-access",
+      "status": 200,
+      "bodySample": "{\"code\":0,\"message\":\"ok\",\"data\":{\"userId\":4,\"username\":\"r7_p_target\",\"displayName\":\"R7 P Target\",\"enabled\":true,\"isSuperAdmin\":false,\"accessRevision\":24,\"rollupRevision\":1,\"roleCodes\":[\"R7_LIVE_B_LOG\"],\"permissions\":[\"OBS_LOG_READ\"],\"effectiveSystemsByPermission\":{\"OBS_LOG_READ\":[\"mbank-demo\",\"mobile-bank-jiuwen-java\"]},\"systemsByPermission\":{\"OBS_LOG_READ\":[\"mbank-demo\",\"mobile-bank-jiuwen-java\"]},\"pairs\":[{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mobile-bank-jiuwen-java\",\"sources\":[{\"sourceKind\":\"USER_DIRECT\",\"sourceId\":\"direct:4:OBS_LOG_READ:mobile-bank-jiuwen-java\",\"sourceRoleId\":0,\"sourceRoleCode\":null,\"approvalRef\":null,\"revocable\":true},{\"sourceKind\":\"LEGACY_API_DIRECT\",\"sourceId\":\"legacy-api:4:OBS_LOG_READ:mobile-bank-jiuwen-java\",\"sourceRoleId\":0,\"sourceRoleCode\":null,\"approvalRef\":null,\"revocable\":true}]},{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mbank-demo\",\"sources\":[{\"sourceKind\":\"ROLE\",\"sourceId\":\"7\",\"sourceRoleId\":7,\"sourceRoleCode\":\"R7_LIVE_B_LOG\",\"approvalRef\":null,\"revocable\":false}]}],\"effectivePairs\":[{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mobile-bank-jiuwen-java\",\"sources\":[{\"sourceKind\":\"USER_DIRECT\",\"sourceId\":\"direct:4:OBS_LOG_READ:mobile-bank"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/security/users/4/effective-access",
+      "status": 200,
+      "bodySample": "{\"code\":0,\"message\":\"ok\",\"data\":{\"userId\":4,\"username\":\"r7_p_target\",\"displayName\":\"R7 P Target\",\"enabled\":true,\"isSuperAdmin\":false,\"accessRevision\":24,\"rollupRevision\":1,\"roleCodes\":[\"R7_LIVE_B_LOG\"],\"permissions\":[\"OBS_LOG_READ\"],\"effectiveSystemsByPermission\":{\"OBS_LOG_READ\":[\"mbank-demo\",\"mobile-bank-jiuwen-java\"]},\"systemsByPermission\":{\"OBS_LOG_READ\":[\"mbank-demo\",\"mobile-bank-jiuwen-java\"]},\"pairs\":[{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mobile-bank-jiuwen-java\",\"sources\":[{\"sourceKind\":\"USER_DIRECT\",\"sourceId\":\"direct:4:OBS_LOG_READ:mobile-bank-jiuwen-java\",\"sourceRoleId\":0,\"sourceRoleCode\":null,\"approvalRef\":null,\"revocable\":true},{\"sourceKind\":\"LEGACY_API_DIRECT\",\"sourceId\":\"legacy-api:4:OBS_LOG_READ:mobile-bank-jiuwen-java\",\"sourceRoleId\":0,\"sourceRoleCode\":null,\"approvalRef\":null,\"revocable\":true}]},{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mbank-demo\",\"sources\":[{\"sourceKind\":\"ROLE\",\"sourceId\":\"7\",\"sourceRoleId\":7,\"sourceRoleCode\":\"R7_LIVE_B_LOG\",\"approvalRef\":null,\"revocable\":false}]}],\"effectivePairs\":[{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mobile-bank-jiuwen-java\",\"sources\":[{\"sourceKind\":\"USER_DIRECT\",\"sourceId\":\"direct:4:OBS_LOG_READ:mobile-bank"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/security/users/4/scope-pairs?permissionCode=OBS_LOG_READ&systemKey=mobile-bank-jiuwen-java&sourceKind=LEGACY_API_DIRECT",
+      "status": 200,
+      "bodySample": "{\"code\":0,\"message\":\"ok\",\"data\":{\"userId\":4,\"username\":\"r7_p_target\",\"displayName\":\"R7 P Target\",\"enabled\":true,\"isSuperAdmin\":false,\"accessRevision\":25,\"rollupRevision\":1,\"roleCodes\":[\"R7_LIVE_B_LOG\"],\"permissions\":[\"OBS_LOG_READ\"],\"effectiveSystemsByPermission\":{\"OBS_LOG_READ\":[\"mbank-demo\",\"mobile-bank-jiuwen-java\"]},\"systemsByPermission\":{\"OBS_LOG_READ\":[\"mbank-demo\",\"mobile-bank-jiuwen-java\"]},\"pairs\":[{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mobile-bank-jiuwen-java\",\"sources\":[{\"sourceKind\":\"USER_DIRECT\",\"sourceId\":\"direct:4:OBS_LOG_READ:mobile-bank-jiuwen-java\",\"sourceRoleId\":0,\"sourceRoleCode\":null,\"approvalRef\":null,\"revocable\":true}]},{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mbank-demo\",\"sources\":[{\"sourceKind\":\"ROLE\",\"sourceId\":\"7\",\"sourceRoleId\":7,\"sourceRoleCode\":\"R7_LIVE_B_LOG\",\"approvalRef\":null,\"revocable\":false}]}],\"effectivePairs\":[{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mobile-bank-jiuwen-java\",\"sources\":[{\"sourceKind\":\"USER_DIRECT\",\"sourceId\":\"direct:4:OBS_LOG_READ:mobile-bank-jiuwen-java\",\"sourceRoleId\":0,\"sourceRoleCode\":null,\"approvalRef\":null,\"revocable\":true}]},{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mbank-demo\",\"sources\":[{\"sourceKind"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/security/users/4/effective-access",
+      "status": 200,
+      "bodySample": "{\"code\":0,\"message\":\"ok\",\"data\":{\"userId\":4,\"username\":\"r7_p_target\",\"displayName\":\"R7 P Target\",\"enabled\":true,\"isSuperAdmin\":false,\"accessRevision\":25,\"rollupRevision\":1,\"roleCodes\":[\"R7_LIVE_B_LOG\"],\"permissions\":[\"OBS_LOG_READ\"],\"effectiveSystemsByPermission\":{\"OBS_LOG_READ\":[\"mbank-demo\",\"mobile-bank-jiuwen-java\"]},\"systemsByPermission\":{\"OBS_LOG_READ\":[\"mbank-demo\",\"mobile-bank-jiuwen-java\"]},\"pairs\":[{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mobile-bank-jiuwen-java\",\"sources\":[{\"sourceKind\":\"USER_DIRECT\",\"sourceId\":\"direct:4:OBS_LOG_READ:mobile-bank-jiuwen-java\",\"sourceRoleId\":0,\"sourceRoleCode\":null,\"approvalRef\":null,\"revocable\":true}]},{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mbank-demo\",\"sources\":[{\"sourceKind\":\"ROLE\",\"sourceId\":\"7\",\"sourceRoleId\":7,\"sourceRoleCode\":\"R7_LIVE_B_LOG\",\"approvalRef\":null,\"revocable\":false}]}],\"effectivePairs\":[{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mobile-bank-jiuwen-java\",\"sources\":[{\"sourceKind\":\"USER_DIRECT\",\"sourceId\":\"direct:4:OBS_LOG_READ:mobile-bank-jiuwen-java\",\"sourceRoleId\":0,\"sourceRoleCode\":null,\"approvalRef\":null,\"revocable\":true}]},{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mbank-demo\",\"sources\":[{\"sourceKind"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/security/users/4/scope-pairs?permissionCode=OBS_LOG_READ&systemKey=mobile-bank-jiuwen-java&sourceKind=USER_DIRECT",
+      "status": 200,
+      "bodySample": "{\"code\":0,\"message\":\"ok\",\"data\":{\"userId\":4,\"username\":\"r7_p_target\",\"displayName\":\"R7 P Target\",\"enabled\":true,\"isSuperAdmin\":false,\"accessRevision\":26,\"rollupRevision\":1,\"roleCodes\":[\"R7_LIVE_B_LOG\"],\"permissions\":[\"OBS_LOG_READ\"],\"effectiveSystemsByPermission\":{\"OBS_LOG_READ\":[\"mbank-demo\"]},\"systemsByPermission\":{\"OBS_LOG_READ\":[\"mbank-demo\"]},\"pairs\":[{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mbank-demo\",\"sources\":[{\"sourceKind\":\"ROLE\",\"sourceId\":\"7\",\"sourceRoleId\":7,\"sourceRoleCode\":\"R7_LIVE_B_LOG\",\"approvalRef\":null,\"revocable\":false}]}],\"effectivePairs\":[{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mbank-demo\",\"sources\":[{\"sourceKind\":\"ROLE\",\"sourceId\":\"7\",\"sourceRoleId\":7,\"sourceRoleCode\":\"R7_LIVE_B_LOG\",\"approvalRef\":null,\"revocable\":false}]}],\"legacyDirectSystems\":[]}}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/security/users/4/effective-access",
+      "status": 200,
+      "bodySample": "{\"code\":0,\"message\":\"ok\",\"data\":{\"userId\":4,\"username\":\"r7_p_target\",\"displayName\":\"R7 P Target\",\"enabled\":true,\"isSuperAdmin\":false,\"accessRevision\":26,\"rollupRevision\":1,\"roleCodes\":[\"R7_LIVE_B_LOG\"],\"permissions\":[\"OBS_LOG_READ\"],\"effectiveSystemsByPermission\":{\"OBS_LOG_READ\":[\"mbank-demo\"]},\"systemsByPermission\":{\"OBS_LOG_READ\":[\"mbank-demo\"]},\"pairs\":[{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mbank-demo\",\"sources\":[{\"sourceKind\":\"ROLE\",\"sourceId\":\"7\",\"sourceRoleId\":7,\"sourceRoleCode\":\"R7_LIVE_B_LOG\",\"approvalRef\":null,\"revocable\":false}]}],\"effectivePairs\":[{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mbank-demo\",\"sources\":[{\"sourceKind\":\"ROLE\",\"sourceId\":\"7\",\"sourceRoleId\":7,\"sourceRoleCode\":\"R7_LIVE_B_LOG\",\"approvalRef\":null,\"revocable\":false}]}],\"legacyDirectSystems\":[]}}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/security/users/5/effective-access",
+      "status": 200,
+      "bodySample": "{\"code\":0,\"message\":\"ok\",\"data\":{\"userId\":5,\"username\":\"r7_p_conflict\",\"displayName\":\"R7 P Conflict\",\"enabled\":true,\"isSuperAdmin\":false,\"accessRevision\":26,\"rollupRevision\":1,\"roleCodes\":[\"R7_LIVE_B_LOG\"],\"permissions\":[\"OBS_LOG_READ\"],\"effectiveSystemsByPermission\":{\"OBS_LOG_READ\":[\"mbank-demo\",\"mobile-bank-jiuwen-java\"]},\"systemsByPermission\":{\"OBS_LOG_READ\":[\"mbank-demo\",\"mobile-bank-jiuwen-java\"]},\"pairs\":[{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mobile-bank-jiuwen-java\",\"sources\":[{\"sourceKind\":\"USER_DIRECT\",\"sourceId\":\"direct:5:OBS_LOG_READ:mobile-bank-jiuwen-java\",\"sourceRoleId\":0,\"sourceRoleCode\":null,\"approvalRef\":null,\"revocable\":true},{\"sourceKind\":\"LEGACY_API_DIRECT\",\"sourceId\":\"legacy-api:5:OBS_LOG_READ:mobile-bank-jiuwen-java\",\"sourceRoleId\":0,\"sourceRoleCode\":null,\"approvalRef\":null,\"revocable\":true}]},{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mbank-demo\",\"sources\":[{\"sourceKind\":\"ROLE\",\"sourceId\":\"7\",\"sourceRoleId\":7,\"sourceRoleCode\":\"R7_LIVE_B_LOG\",\"approvalRef\":null,\"revocable\":false}]}],\"effectivePairs\":[{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mobile-bank-jiuwen-java\",\"sources\":[{\"sourceKind\":\"USER_DIRECT\",\"sourceId\":\"direct:5:OBS_LOG_READ:mobile-"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/security/users/5/scope-pairs?permissionCode=OBS_LOG_READ&systemKey=mobile-bank-jiuwen-java",
+      "status": 409,
+      "bodySample": "{\"code\":409101,\"message\":\"SCOPE_SOURCE_AMBIGUOUS\",\"data\":{\"candidateCount\":2,\"reason\":\"SCOPE_SOURCE_AMBIGUOUS\"}}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/security/users/5/effective-access",
+      "status": 200,
+      "bodySample": "{\"code\":0,\"message\":\"ok\",\"data\":{\"userId\":5,\"username\":\"r7_p_conflict\",\"displayName\":\"R7 P Conflict\",\"enabled\":true,\"isSuperAdmin\":false,\"accessRevision\":26,\"rollupRevision\":1,\"roleCodes\":[\"R7_LIVE_B_LOG\"],\"permissions\":[\"OBS_LOG_READ\"],\"effectiveSystemsByPermission\":{\"OBS_LOG_READ\":[\"mbank-demo\",\"mobile-bank-jiuwen-java\"]},\"systemsByPermission\":{\"OBS_LOG_READ\":[\"mbank-demo\",\"mobile-bank-jiuwen-java\"]},\"pairs\":[{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mobile-bank-jiuwen-java\",\"sources\":[{\"sourceKind\":\"USER_DIRECT\",\"sourceId\":\"direct:5:OBS_LOG_READ:mobile-bank-jiuwen-java\",\"sourceRoleId\":0,\"sourceRoleCode\":null,\"approvalRef\":null,\"revocable\":true},{\"sourceKind\":\"LEGACY_API_DIRECT\",\"sourceId\":\"legacy-api:5:OBS_LOG_READ:mobile-bank-jiuwen-java\",\"sourceRoleId\":0,\"sourceRoleCode\":null,\"approvalRef\":null,\"revocable\":true}]},{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mbank-demo\",\"sources\":[{\"sourceKind\":\"ROLE\",\"sourceId\":\"7\",\"sourceRoleId\":7,\"sourceRoleCode\":\"R7_LIVE_B_LOG\",\"approvalRef\":null,\"revocable\":false}]}],\"effectivePairs\":[{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mobile-bank-jiuwen-java\",\"sources\":[{\"sourceKind\":\"USER_DIRECT\",\"sourceId\":\"direct:5:OBS_LOG_READ:mobile-"
+    }
+  ],
+  "assertions": {
+    "zhDualSourcesAndNoRoleRevoke": true,
+    "enDualSourcesReadable": true,
+    "zhRevokeOneKeepOne": true,
+    "zhRevokeLastOnlyRoleRemains": true,
+    "zhReal409ConflictAlertAndAutoRefresh": true,
+    "zhReadOnlyZeroRevokeButtons": true
+  }
+}
