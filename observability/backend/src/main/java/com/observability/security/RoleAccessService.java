@@ -432,10 +432,15 @@ public class RoleAccessService {
             }
         }
 
+        Set<String> viewerSystems = delegationGuard.visibleAdminReadSystems(actor);
+        List<String> projectedSystems = nextSystems.stream()
+                .filter(k -> viewerSystems == null || viewerSystems.contains(k))
+                .toList();
+
         RoleResponse response = RoleResponse.from(
                 savedRole,
                 affectedUsers.size(),
-                List.copyOf(nextSystems),
+                projectedSystems,
                 nextAccessRevision,
                 boundTemplateId,
                 boundTemplateCode,

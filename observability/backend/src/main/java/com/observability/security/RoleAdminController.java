@@ -111,10 +111,11 @@ public class RoleAdminController {
     @GetMapping("/roles")
     @PreAuthorize("hasAuthority('OBS_ROLE_READ')")
     public ApiResponse<PageResponse<RoleResponse>> roles(
+            @AuthenticationPrincipal CurrentUserPrincipal actor,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String code) {
-        return ApiResponse.ok(service.listRoles(page, size, code));
+        return ApiResponse.ok(service.listRoles(actor, page, size, code));
     }
 
     @PostMapping("/roles")

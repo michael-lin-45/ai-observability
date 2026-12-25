@@ -1509,4 +1509,285 @@ class PairedAccessAndMigrationIntegrationTest {
                 .andExpect(status().isOk()).andReturn();
         assertThat(scopeListA.getResponse().getContentAsString()).contains("sys-a").doesNotContain("sys-b");
     }
+
+    private MockHttpSession fourthReviewScopedManager() throws Exception {
+        var r=createCustomRole("S4_MGR_"+SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_ROLE_READ,PermissionCodes.OBS_ROLE_WRITE,
+                       PermissionCodes.OBS_USER_READ,PermissionCodes.OBS_USER_WRITE,PermissionCodes.OBS_LOG_READ),
+                Set.of("sys-a"));
+        var op=createUser("s4-manager-"+SEQ.incrementAndGet(),Set.of(r));
+        assertThat(systemScopeService.visibleSystemKeys(CurrentUserPrincipal.from(op),PermissionCodes.OBS_ROLE_READ)).containsExactly("sys-a");
+        return login(op.getUsername(),TEST_PASS);
+    }
+
+    @Test void fourthReviewOldGrantReplyMatchesScopedList() throws Exception {
+        var session=fourthReviewScopedManager();
+        var role=createCustomRole("S4_LEG_"+SEQ.incrementAndGet(),Set.of(PermissionCodes.OBS_LOG_READ),Set.of());
+        var member=createUser("s4-legacy-"+SEQ.incrementAndGet(),Set.of(role));
+        legacyGrant(member.getId(),"sys-b");
+        var written=mockMvc.perform(post("/api/v1/admin/system-scope").session(session).with(csrf())
+                .contentType("application/json").content(objectMapper.writeValueAsString(Map.of("userId",member.getId(),"systemKey","sys-a"))))
+                .andExpect(status().isOk()).andReturn();
+        var listed=mockMvc.perform(get("/api/v1/admin/system-scope").param("userId",member.getId().toString()).session(session))
+                .andExpect(status().isOk()).andReturn();
+        var readKeys=objectMapper.readTree(listed.getResponse().getContentAsString()).path("data").path("systemKeys");
+        var writeKeys=objectMapper.readTree(written.getResponse().getContentAsString()).path("data").path("systemKeys");
+        assertThat(readKeys.toString()).contains("sys-a").doesNotContain("sys-b");
+        System.out.println("S4 oldGrant foreignInList="+readKeys.toString().contains("sys-b")+" foreignInWrite="+writeKeys.toString().contains("sys-b"));
+        assertThat(writeKeys.toString()).as("scope metadata must be filtered on write responses too").doesNotContain("sys-b");
+    }
+
+    @Test void fourthReviewEffectiveReadConsistentWithScopeList() throws Exception {
+        var session=fourthReviewScopedManager();
+        var role=createCustomRole("S4_READ_"+SEQ.incrementAndGet(),Set.of(PermissionCodes.OBS_LOG_READ),Set.of());
+        var member=createUser("s4-read-"+SEQ.incrementAndGet(),Set.of(role));
+        legacyGrant(member.getId(),"sys-a");
+        legacyGrant(member.getId(),"sys-b");
+        var listed=mockMvc.perform(get("/api/v1/admin/system-scope").param("userId",member.getId().toString()).session(session))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(listed.getResponse().getContentAsString()).contains("sys-a").doesNotContain("sys-b");
+        var response=mockMvc.perform(get("/api/v1/security/users/"+member.getId()+"/effective-access").session(session))
+                .andReturn().getResponse();
+        boolean foreign=response.getContentAsString().contains("sys-b");
+        System.out.println("S4 effectiveRead http="+response.getStatus()+" foreignInList=false foreignInDetail="+foreign);
+        assertThat(response.getStatus()).isIn(200,403,404);
+        assertThat(foreign).as("user effective-access must not disclose other system scopes").isFalse();
+    }
+
+    @Test void fourthReviewPairGrantReturnScoped() throws Exception {
+        var session=fourthReviewScopedManager();
+        var role=createCustomRole("S4_PAIR_"+SEQ.incrementAndGet(),Set.of(PermissionCodes.OBS_LOG_READ),Set.of("sys-b"));
+        var member=createUser("s4-pair-"+SEQ.incrementAndGet(),Set.of(role));
+        var response=mockMvc.perform(post("/api/v1/security/users/"+member.getId()+"/scope-pairs").session(session).with(csrf())
+                .contentType("application/json").content(objectMapper.writeValueAsString(Map.of("permissionCode",PermissionCodes.OBS_LOG_READ,"systemKey","sys-a"))))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        boolean foreign=response.getContentAsString().contains("sys-b");
+        System.out.println("S4 pairGrant http="+response.getStatus()+" foreignInWrite="+foreign);
+        assertThat(foreign).as("granting A must not expose the role sources of B").isFalse();
+    }
+
+    @Test void fourthReviewLegacyGrantAfterCutoverMustBeEffectiveOrRejected() throws Exception {
+        var role=createCustomRole("S4_CUT_"+SEQ.incrementAndGet(),Set.of(PermissionCodes.OBS_LOG_READ),Set.of());
+        var u=createUser("s4-cut-"+SEQ.incrementAndGet(),Set.of(role));
+        legacyGrant(u.getId(),"sys-a");
+        var p=CurrentUserPrincipal.from(u);
+        var batch=accessMigrationService.captureBaseline(superPrincipal);
+        accessMigrationService.expandLegacyPairs(superPrincipal,batch.batchId());
+        assertThat(accessMigrationService.runShadowDiff(superPrincipal,batch.batchId(),null,null).passed()).isTrue();
+        accessMigrationService.cutover(superPrincipal,batch.batchId());
+        assertThat(systemScopeService.visibleSystemKeys(p,PermissionCodes.OBS_LOG_READ)).containsExactly("sys-a");
+        var session=login(BOOTSTRAP_USER,BOOTSTRAP_PASS);
+        var response=mockMvc.perform(post("/api/v1/admin/system-scope").session(session).with(csrf())
+                .contentType("application/json").content(objectMapper.writeValueAsString(Map.of("userId",u.getId(),"systemKey","sys-b"))))
+                .andReturn().getResponse();
+        var actual=systemScopeService.visibleSystemKeys(p,PermissionCodes.OBS_LOG_READ);
+        boolean reportsB=response.getContentAsString().contains("sys-b");
+        System.out.println("S4 afterCutover http="+response.getStatus()+" reportedB="+reportsB+" effective="+actual);
+        assertThat(response.getStatus()).isIn(200,400,403,409,410,422);
+        if (response.getStatus()==200) assertThat(actual).as("successful legacy grant must be effective").containsExactlyInAnyOrder("sys-a","sys-b");
+        else assertThat(actual).containsExactly("sys-a");
+    }
+
+    @Test void fourthReviewAbsentLegacyPairMustNotDropOtherPermission() throws Exception {
+        var session=fourthReviewScopedManager();
+        var r=createCustomRole("S4_DUAL_"+SEQ.incrementAndGet(),Set.of(PermissionCodes.OBS_LOG_READ,PermissionCodes.OBS_METRICS_READ),Set.of());
+        var member=createUser("s4-dual-"+SEQ.incrementAndGet(),Set.of(r));
+        legacyGrant(member.getId(),"sys-a");
+        var principal=CurrentUserPrincipal.from(member);
+        assertThat(systemScopeService.visibleSystemKeys(principal,PermissionCodes.OBS_METRICS_READ)).containsExactly("sys-a");
+        assertThat(systemScopeService.visibleSystemKeys(principal,PermissionCodes.OBS_LOG_READ)).containsExactly("sys-a");
+        var response=mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(
+            "/api/v1/security/users/"+member.getId()+"/scope-pairs").session(session).with(csrf())
+            .param("permissionCode",PermissionCodes.OBS_LOG_READ).param("systemKey","sys-a")
+            .param("sourceKind",ObsUserScopePair.SOURCE_LEGACY_COMPAT)).andReturn().getResponse();
+        var metrics=systemScopeService.visibleSystemKeys(principal,PermissionCodes.OBS_METRICS_READ);
+        System.out.println("S4 absentCompat http="+response.getStatus()+" siblingMetrics="+metrics);
+        assertThat(metrics).as("no committed compatibility row exists; sibling permission must survive").containsExactly("sys-a");
+    }
+
+    @Test void fourthReviewRoleCatalogShouldNotExposeBSystemKey() throws Exception {
+        var session=fourthReviewScopedManager();
+        var role=createCustomRole("S4_BONLY_"+SEQ.incrementAndGet(),Set.of(PermissionCodes.OBS_LOG_READ),Set.of("sys-b"));
+        var response=mockMvc.perform(get("/api/v1/security/roles").param("code",role.getCode()).session(session)).andReturn().getResponse();
+        boolean foreign=response.getContentAsString().contains("sys-b");
+        System.out.println("S4 roleCatalog http="+response.getStatus()+" foreignKey="+foreign);
+        assertThat(response.getStatus()).isIn(200,403,404);
+        assertThat(foreign).as("system keys in role rows must obey the same scope as the system picker").isFalse();
+    }
+
+    @Test void fourthReviewOldRevokeResponseScoped() throws Exception {
+        var session=fourthReviewScopedManager();
+        var role=createCustomRole("S4_RV_"+SEQ.incrementAndGet(),Set.of(PermissionCodes.OBS_LOG_READ),Set.of());
+        var u=createUser("s4-rv-"+SEQ.incrementAndGet(),Set.of(role));
+        legacyGrant(u.getId(),"sys-a");
+        legacyGrant(u.getId(),"sys-b");
+        var response=mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(
+            "/api/v1/admin/system-scope").session(session).with(csrf()).param("userId",u.getId().toString()).param("systemKey","sys-a"))
+            .andExpect(status().isOk()).andReturn().getResponse();
+        boolean foreign=response.getContentAsString().contains("sys-b");
+        System.out.println("S4 oldRevoke http="+response.getStatus()+" foreignInWrite="+foreign);
+        assertThat(foreign).isFalse();
+    }
+
+    @Test void fourthReviewPairRevokeResponseScoped() throws Exception {
+        var session=fourthReviewScopedManager();
+        var role=createCustomRole("S4_RP_"+SEQ.incrementAndGet(),Set.of(PermissionCodes.OBS_LOG_READ),Set.of("sys-b"));
+        var u=createUser("s4-rp-"+SEQ.incrementAndGet(),Set.of(role));
+        userAccessService.grantUserScopePair(superPrincipal,u.getId(),new UserScopePairRequest(PermissionCodes.OBS_LOG_READ,"sys-a",null),null);
+        var response=mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(
+            "/api/v1/security/users/"+u.getId()+"/scope-pairs").session(session).with(csrf())
+            .param("permissionCode",PermissionCodes.OBS_LOG_READ).param("systemKey","sys-a")
+            .param("sourceKind",ObsUserScopePair.SOURCE_USER_DIRECT)).andExpect(status().isOk()).andReturn().getResponse();
+        boolean foreign=response.getContentAsString().contains("sys-b");
+        System.out.println("S4 pairRevoke http="+response.getStatus()+" foreignInWrite="+foreign);
+        assertThat(foreign).isFalse();
+    }
+
+    // Round 5 Group G & I: absent LEGACY_COMPAT revoke never deletes legacy or bumps revision across unmigrated/staged/abandoned/repeated states;
+    // post-cutover dual-permission revoke preserves sibling until last; post-cutover legacy grant -> replay -> revoke -> re-grant -> zero-perm 409.
+    @Test
+    void r5_round5GroupGI_absentRevokeStagesAndPostCutoverLegacyGrantReplayRevokeRegrant() throws Exception {
+        AuthRole dualRole = createCustomRole("R5GI_DUAL_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ, PermissionCodes.OBS_METRICS_READ), Set.of());
+        AuthUser u = createUser("r5gi-u-" + SEQ.incrementAndGet(), Set.of(dualRole));
+        legacyGrant(u.getId(), "sys-a");
+        CurrentUserPrincipal p = CurrentUserPrincipal.from(u);
+
+        // 1. Unmigrated -> revoking absent LEGACY_COMPAT throws 404, revision unchanged, both permissions intact
+        long rev0 = accessRevisionService.currentAccessRevision();
+        assertThatThrownBy(() -> userAccessService.revokeUserScopePair(
+                superPrincipal, u.getId(), PermissionCodes.OBS_LOG_READ, "sys-a", ObsUserScopePair.SOURCE_LEGACY_COMPAT, null))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("SCOPE_PAIR_NOT_FOUND");
+        assertThat(accessRevisionService.currentAccessRevision()).isEqualTo(rev0);
+        assertThat(systemScopeService.visibleSystemKeys(p, PermissionCodes.OBS_LOG_READ)).containsExactly("sys-a");
+        assertThat(systemScopeService.visibleSystemKeys(p, PermissionCodes.OBS_METRICS_READ)).containsExactly("sys-a");
+
+        // 2. Staged (expanded, not cut over) -> revoking LEGACY_COMPAT throws 404, both permissions intact
+        var b1 = accessMigrationService.captureBaseline(superPrincipal);
+        accessMigrationService.expandLegacyPairs(superPrincipal, b1.batchId());
+        assertThatThrownBy(() -> userAccessService.revokeUserScopePair(
+                superPrincipal, u.getId(), PermissionCodes.OBS_LOG_READ, "sys-a", ObsUserScopePair.SOURCE_LEGACY_COMPAT, null))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("SCOPE_PAIR_NOT_FOUND");
+        assertThat(systemScopeService.visibleSystemKeys(p, PermissionCodes.OBS_METRICS_READ)).containsExactly("sys-a");
+
+        // 3. Abandoned (discarded) -> revoking LEGACY_COMPAT throws 404, both permissions intact
+        accessMigrationService.abandonBatch(superPrincipal, b1.batchId());
+        assertThatThrownBy(() -> userAccessService.revokeUserScopePair(
+                superPrincipal, u.getId(), PermissionCodes.OBS_LOG_READ, "sys-a", ObsUserScopePair.SOURCE_LEGACY_COMPAT, null))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("SCOPE_PAIR_NOT_FOUND");
+        assertThat(systemScopeService.visibleSystemKeys(p, PermissionCodes.OBS_METRICS_READ)).containsExactly("sys-a");
+
+        // 4. Cutover -> revoke ONLY OBS_LOG_READ LEGACY_COMPAT preserves OBS_METRICS_READ; repeated revoke -> 404
+        var b2 = accessMigrationService.captureBaseline(superPrincipal);
+        accessMigrationService.expandLegacyPairs(superPrincipal, b2.batchId());
+        assertThat(accessMigrationService.runShadowDiff(superPrincipal, b2.batchId(), null, null).passed()).isTrue();
+        accessMigrationService.cutover(superPrincipal, b2.batchId());
+
+        userAccessService.revokeUserScopePair(
+                superPrincipal, u.getId(), PermissionCodes.OBS_LOG_READ, "sys-a", ObsUserScopePair.SOURCE_LEGACY_COMPAT, null);
+        assertThat(systemScopeService.visibleSystemKeys(p, PermissionCodes.OBS_LOG_READ)).isEmpty();
+        assertThat(systemScopeService.visibleSystemKeys(p, PermissionCodes.OBS_METRICS_READ)).containsExactly("sys-a");
+        assertThatThrownBy(() -> userAccessService.revokeUserScopePair(
+                superPrincipal, u.getId(), PermissionCodes.OBS_LOG_READ, "sys-a", ObsUserScopePair.SOURCE_LEGACY_COMPAT, null))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("SCOPE_PAIR_NOT_FOUND");
+
+        // 5. Group I: post-cutover legacy grant sys-b -> immediately effective -> replay idempotent -> revoke -> re-grant
+        MockHttpSession superSession = login(BOOTSTRAP_USER, BOOTSTRAP_PASS);
+        String grantBody = objectMapper.writeValueAsString(Map.of("userId", u.getId(), "systemKey", "sys-b"));
+        mockMvc.perform(post("/api/v1/admin/system-scope").session(superSession).with(csrf())
+                        .contentType("application/json").content(grantBody))
+                .andExpect(status().isOk());
+        assertThat(systemScopeService.visibleSystemKeys(p, PermissionCodes.OBS_LOG_READ)).containsExactly("sys-b");
+        assertThat(systemScopeService.visibleSystemKeys(p, PermissionCodes.OBS_METRICS_READ)).containsExactlyInAnyOrder("sys-a", "sys-b");
+
+        // Replay -> idempotent 200
+        mockMvc.perform(post("/api/v1/admin/system-scope").session(superSession).with(csrf())
+                        .contentType("application/json").content(grantBody))
+                .andExpect(status().isOk());
+        assertThat(systemScopeService.visibleSystemKeys(p, PermissionCodes.OBS_LOG_READ)).containsExactly("sys-b");
+
+        // Revoke via legacy endpoint -> immediately removes sys-b
+        mockMvc.perform(delete("/api/v1/admin/system-scope").session(superSession).with(csrf())
+                        .param("userId", u.getId().toString()).param("systemKey", "sys-b"))
+                .andExpect(status().isOk());
+        assertThat(systemScopeService.visibleSystemKeys(p, PermissionCodes.OBS_LOG_READ)).isEmpty();
+        assertThat(systemScopeService.visibleSystemKeys(p, PermissionCodes.OBS_METRICS_READ)).containsExactly("sys-a");
+
+        // Re-grant -> effective again
+        mockMvc.perform(post("/api/v1/admin/system-scope").session(superSession).with(csrf())
+                        .contentType("application/json").content(grantBody))
+                .andExpect(status().isOk());
+        assertThat(systemScopeService.visibleSystemKeys(p, PermissionCodes.OBS_LOG_READ)).containsExactly("sys-b");
+
+        // Zero-permission user post-cutover -> 409 LEGACY_SCOPE_GRANT_USE_PAIRED_API with zero writes
+        AuthUser noPermUser = createUser("r5gi-noperm-" + SEQ.incrementAndGet(), Set.of());
+        mockMvc.perform(post("/api/v1/admin/system-scope").session(superSession).with(csrf())
+                        .contentType("application/json")
+                        .content(objectMapper.writeValueAsString(Map.of("userId", noPermUser.getId(), "systemKey", "sys-b"))))
+                .andExpect(status().isConflict());
+        assertThat(systemScopeAdminService.grantedSystemKeys(noPermUser.getId())).isEmpty();
+    }
+
+    // Round 5 Group H: reversed B-only manager, write-only manager, SUPER_ADMIN unfiltered, and hidden-B save overwrite guard.
+    @Test
+    void r5_round5GroupH_unifiedAdminProjectionReversedWriteOnlySuperAdminAndHiddenOverwriteGuard() throws Exception {
+        AuthRole mgrBRole = createCustomRole("R5H_MGRB_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_ROLE_READ, PermissionCodes.OBS_ROLE_WRITE,
+                        PermissionCodes.OBS_USER_READ, PermissionCodes.OBS_USER_WRITE, PermissionCodes.OBS_LOG_READ),
+                Set.of("sys-b"));
+        AuthUser mgrB = createUser("r5h-mgrb-" + SEQ.incrementAndGet(), Set.of(mgrBRole));
+        MockHttpSession sessionB = login(mgrB.getUsername(), TEST_PASS);
+
+        AuthRole writeOnlyARole = createCustomRole("R5H_WOA_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_ROLE_WRITE, PermissionCodes.OBS_LOG_READ),
+                Set.of("sys-a"));
+        AuthUser writeOnlyA = createUser("r5h-woa-" + SEQ.incrementAndGet(), Set.of(writeOnlyARole));
+        MockHttpSession sessionWOA = login(writeOnlyA.getUsername(), TEST_PASS);
+
+        AuthRole roleAB = createCustomRole("R5H_AB_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ), Set.of("sys-a", "sys-b"));
+        AuthUser targetAB = createUser("r5h-tab-" + SEQ.incrementAndGet(), Set.of(roleAB));
+        legacyGrant(targetAB.getId(), "sys-a");
+        legacyGrant(targetAB.getId(), "sys-b");
+
+        // 1. Reversed B-only manager sees sys-b ONLY (never sys-a) in roles, effective-access, and admin/system-scope
+        MvcResult rolesB = mockMvc.perform(get("/api/v1/security/roles").param("code", roleAB.getCode()).session(sessionB))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(rolesB.getResponse().getContentAsString()).contains("sys-b").doesNotContain("sys-a");
+
+        MvcResult effB = mockMvc.perform(get("/api/v1/security/users/" + targetAB.getId() + "/effective-access").session(sessionB))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(effB.getResponse().getContentAsString()).contains("sys-b").doesNotContain("sys-a");
+
+        // 2. Write-only A manager (NO OBS_ROLE_READ / OBS_USER_READ) can grant sys-a pair, response NEVER exposes sys-b!
+        MvcResult woGrant = mockMvc.perform(post("/api/v1/security/users/" + targetAB.getId() + "/scope-pairs")
+                        .session(sessionWOA).with(csrf()).contentType("application/json")
+                        .content(objectMapper.writeValueAsString(Map.of("permissionCode", PermissionCodes.OBS_LOG_READ, "systemKey", "sys-a"))))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(woGrant.getResponse().getContentAsString()).doesNotContain("sys-b");
+
+        // 3. Hidden-B overwrite guard: A-only manager sees only ["sys-a"] on roleAB; trying to save ["sys-a"] is 403 and preserves sys-b!
+        MockHttpSession sessionA = fourthReviewScopedManager();
+        MvcResult rolesA = mockMvc.perform(get("/api/v1/security/roles").param("code", roleAB.getCode()).session(sessionA))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(rolesA.getResponse().getContentAsString()).contains("sys-a").doesNotContain("sys-b");
+        mockMvc.perform(post("/api/v1/security/roles/" + roleAB.getId() + "/access-preview")
+                        .session(sessionA).with(csrf()).contentType("application/json")
+                        .content(objectMapper.writeValueAsString(new RoleAccessPreviewRequest(
+                                List.of(PermissionCodes.OBS_LOG_READ), List.of("sys-a"), null, null, roleAB.getVersion()))))
+                .andExpect(status().isForbidden());
+        assertThat(roleSystemScopeRepository.findByRoleIdOrderBySystemKeyAsc(roleAB.getId()))
+                .extracting(ObsRoleSystemScope::getSystemKey)
+                .containsExactly("sys-a", "sys-b");
+
+        // 4. SUPER_ADMIN sees BOTH sys-a and sys-b unfiltered
+        MockHttpSession superSession = login(BOOTSTRAP_USER, BOOTSTRAP_PASS);
+        MvcResult rolesSuper = mockMvc.perform(get("/api/v1/security/roles").param("code", roleAB.getCode()).session(superSession))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(rolesSuper.getResponse().getContentAsString()).contains("sys-a").contains("sys-b");
+    }
 }

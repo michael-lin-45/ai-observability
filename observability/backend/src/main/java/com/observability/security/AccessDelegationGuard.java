@@ -77,6 +77,25 @@ public class AccessDelegationGuard {
         return actor.getRoleCodes().contains(PairedAccessService.SUPER_ADMIN_ROLE);
     }
 
+    /**
+     * Unified admin read projection (Round 5 H): returns {@code null} for null/live SUPER_ADMIN
+     * (unfiltered), or the exact systems visible under OBS_ROLE_READ / OBS_USER_READ at live DB revision.
+     * Write-only permissions NEVER expand admin read visibility.
+     */
+    public Set<String> visibleAdminReadSystems(CurrentUserPrincipal actor) {
+        if (actor == null || isSuperAdmin(actor)) {
+            return null;
+        }
+        PairedAccessService.EffectiveAccessResolution live = pairedAccessService.resolve(actor);
+        if (live.username() != null && !live.enabled()) {
+            return Set.of();
+        }
+        Set<String> allowed = new java.util.TreeSet<>();
+        allowed.addAll(live.systemsForPermission(PermissionCodes.OBS_ROLE_READ));
+        allowed.addAll(live.systemsForPermission(PermissionCodes.OBS_USER_READ));
+        return Set.copyOf(allowed);
+    }
+
     public boolean isProtectedRole(AuthRole role) {
         return role != null && (role.isSystemRole() || PROTECTED_ROLE_CODES.contains(role.getCode()));
     }

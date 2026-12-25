@@ -54,16 +54,9 @@ public class AdminSystemScopeController {
     public ApiResponse<Map<String, Object>> list(
             @RequestParam long userId,
             @AuthenticationPrincipal CurrentUserPrincipal principal) {
-        java.util.List<String> keys = scopeAdmin.grantedSystemKeys(userId);
-        if (principal != null && delegationGuard != null && !delegationGuard.isSuperAdmin(principal)
-                && systemScopeService != null) {
-            java.util.Set<String> visible = systemScopeService.visibleSystemKeys(
-                    principal, com.observability.security.PermissionCodes.OBS_ROLE_READ);
-            keys = keys.stream().filter(visible::contains).toList();
-        }
         return ApiResponse.ok(Map.of(
                 "userId", userId,
-                "systemKeys", keys,
+                "systemKeys", visibleGrantedSystemKeys(principal, userId),
                 "seeded", scopeAdmin.hasBeenSeeded(userId)));
     }
 
@@ -84,6 +77,9 @@ public class AdminSystemScopeController {
         }
         try {
             scopeAdmin.grant(body.userId(), body.systemKey(), actor(principal));
+        } catch (SecurityAdminException conflict) {
+            return ResponseEntity.status(conflict.getHttpStatus())
+                    .body(ApiResponse.error(conflict.getCode(), conflict.getMessage()));
         } catch (IllegalArgumentException invalid) {
             auditService.record(principal,"SYSTEM_SCOPE_GRANT","USER_SYSTEM_SCOPE",String.valueOf(body.userId()),
                     "DENIED",Map.of("systemKey",key),request);
@@ -92,7 +88,7 @@ public class AdminSystemScopeController {
         }
         audit(principal, request, "SYSTEM_SCOPE_GRANT", body);
         return ResponseEntity.ok(ApiResponse.ok(Map.of("userId", body.userId(),
-                "systemKeys", scopeAdmin.grantedSystemKeys(body.userId()))));
+                "systemKeys", visibleGrantedSystemKeys(principal, body.userId()))));
     }
 
     @DeleteMapping
@@ -114,7 +110,29 @@ public class AdminSystemScopeController {
         scopeAdmin.revoke(userId, systemKey, actor(principal));
         audit(principal, request, "SYSTEM_SCOPE_REVOKE", new ScopeRequest(userId, systemKey));
         return ResponseEntity.ok(ApiResponse.ok(Map.of("userId", userId,
-                "systemKeys", scopeAdmin.grantedSystemKeys(userId))));
+                "systemKeys", visibleGrantedSystemKeys(principal, userId))));
+    }
+
+    private java.util.List<String> visibleGrantedSystemKeys(CurrentUserPrincipal principal, long userId) {
+        java.util.List<String> keys = scopeAdmin.grantedSystemKeys(userId);
+        if (principal == null) {
+            return keys;
+        }
+        if (delegationGuard != null) {
+            java.util.Set<String> visible = delegationGuard.visibleAdminReadSystems(principal);
+            if (visible != null) {
+                return keys.stream().filter(visible::contains).toList();
+            }
+            return keys;
+        }
+        if (systemScopeService != null) {
+            java.util.Set<String> visible = systemScopeService.visibleSystemKeysForAnyPermission(
+                    principal, java.util.List.of(
+                            com.observability.security.PermissionCodes.OBS_ROLE_READ,
+                            com.observability.security.PermissionCodes.OBS_USER_READ));
+            return keys.stream().filter(visible::contains).toList();
+        }
+        return keys;
     }
 
     private void audit(CurrentUserPrincipal principal, HttpServletRequest request,

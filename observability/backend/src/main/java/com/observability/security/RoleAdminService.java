@@ -105,6 +105,11 @@ public class RoleAdminService {
 
     @Transactional(readOnly = true)
     public PageResponse<RoleResponse> listRoles(int page, int size, String code) {
+        return listRoles(null, page, size, code);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<RoleResponse> listRoles(CurrentUserPrincipal actor, int page, int size, String code) {
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), 200);
         PageRequest request = PageRequest.of(safePage, safeSize,
@@ -120,12 +125,14 @@ public class RoleAdminService {
                     .toList();
             int from = Math.min(safePage * safeSize, filtered.size());
             int to = Math.min(from + safeSize, filtered.size());
-            List<RoleResponse> content = filtered.subList(from, to).stream().map(this::toResponse).toList();
+            List<RoleResponse> content = filtered.subList(from, to).stream()
+                    .map(role -> toResponse(actor, role)).toList();
             int totalPages = filtered.isEmpty() ? 0 : (filtered.size() + safeSize - 1) / safeSize;
             return new PageResponse<>(content, safePage, safeSize, filtered.size(), totalPages,
                     "code:asc,id:asc");
         }
-        List<RoleResponse> content = result.getContent().stream().map(this::toResponse).toList();
+        List<RoleResponse> content = result.getContent().stream()
+                .map(role -> toResponse(actor, role)).toList();
         return new PageResponse<>(content, result.getNumber(), result.getSize(), result.getTotalElements(),
                 result.getTotalPages(), "code:asc,id:asc");
     }
@@ -191,7 +198,7 @@ public class RoleAdminService {
         }
         auditService.record(actor, "ROLE_CREATED", "AUTH_ROLE", String.valueOf(saved.getId()), "SUCCESS",
                 details("roleCode", code, "permissionCodes", permissionCodes, "systemKeys", systemKeys), httpRequest);
-        return toResponse(saved);
+        return toResponse(actor, saved);
     }
 
     @Transactional
@@ -216,7 +223,7 @@ public class RoleAdminService {
         AuthRole saved = roleRepository.saveAndFlush(role);
         auditService.record(actor, "ROLE_UPDATED", "AUTH_ROLE", String.valueOf(saved.getId()), "SUCCESS",
                 details("roleCode", saved.getCode(), "version", saved.getVersion()), httpRequest);
-        return toResponse(saved);
+        return toResponse(actor, saved);
     }
 
     @Transactional
@@ -298,7 +305,7 @@ public class RoleAdminService {
             }
         }
         if (currentPermissionCodes.equals(permissionCodes)) {
-            return toResponse(role);
+            return toResponse(actor, role);
         }
         LinkedHashSet<AuthPermission> permissions = resolvePermissions(permissionCodes);
         role.setPermissions(permissions);
@@ -331,7 +338,7 @@ public class RoleAdminService {
                 details("roleCode", saved.getCode(), "permissionCodes", permissionCodes,
                         "affectedUserCount", affectedIds.size(), "version", saved.getVersion()), httpRequest);
         sessionService.invalidateUsersAfterCommit(affectedIds);
-        return toResponse(saved);
+        return toResponse(actor, saved);
     }
 
     private AuthRole lockRole(Long id) {
@@ -403,12 +410,16 @@ public class RoleAdminService {
         return normalized;
     }
 
-    private RoleResponse toResponse(AuthRole role) {
+    private RoleResponse toResponse(CurrentUserPrincipal actor, AuthRole role) {
         long userCount = role.getId() == null ? 0 : userRepository.countByRoles_Id(role.getId());
+        Set<String> viewerSystems = (actor != null && delegationGuard != null)
+                ? delegationGuard.visibleAdminReadSystems(actor)
+                : null;
         List<String> systemKeys = (role.getId() == null || roleSystemScopeRepository == null)
                 ? List.of()
                 : roleSystemScopeRepository.findByRoleIdOrderBySystemKeyAsc(role.getId()).stream()
                 .map(ObsRoleSystemScope::getSystemKey)
+                .filter(k -> viewerSystems == null || viewerSystems.contains(k))
                 .toList();
         Long accessRev = accessRevisionService == null ? null : accessRevisionService.currentAccessRevision();
         Long templateId = null;
