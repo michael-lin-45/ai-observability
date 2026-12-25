@@ -1,5 +1,5 @@
 {
-  "round": "obs87-r3-1225",
+  "round": "obs87-r4-1225",
   "previousRounds": [
     {
       "round": "obs87-p5-1225",
@@ -12,9 +12,15 @@
       "commit": "83700487",
       "jarSha256": "acbdb8447a905d2603e2d6fa601b181c183913385c54e68b57ecb814239acd6e",
       "independentReviewVerdict": "REJECTED (R1-R4 edge cases; 5/5 Round 1 PASS, 5/5 Round 2 negative regression cases FAILED)"
+    },
+    {
+      "round": "obs87-r3-1225",
+      "commit": "a2ed2e35",
+      "jarSha256": "820fc3cd337d7a17ab51780b118c161bd9de090c9552bf70d280a1b1fa7b5d9e",
+      "independentReviewVerdict": "REJECTED (A-F edge cases; 10/10 Round 1+2 PASS, 6/6 Round 3 negative regression cases FAILED)"
     }
   ],
-  "generatedAt": "2026-12-25T04:46:01Z",
+  "generatedAt": "2026-12-25T06:14:31Z",
   "branch": "codex/system-views-1225",
   "baseDevelopCommit": "9d763ec5",
   "designCommit": "22022d17",
@@ -28,7 +34,10 @@
     "R2_R4_R7": "5db9c9f9",
     "R2_REPORT": "83700487",
     "R3_R1_R3_AND_SIBLINGS": "ee1d54f2",
-    "R3_R4_TIME_GRID": "c33c356d"
+    "R3_R4_TIME_GRID": "c33c356d",
+    "R3_REPORT": "a2ed2e35",
+    "R4_LIFECYCLE_AND_BOUNDARIES": "02a000c7",
+    "R4_REL001_LONG_WINDOW": "0eefb37f"
   },
   "appRepoBaseline": {
     "repo": "service-app-demo",
@@ -38,8 +47,8 @@
   "artifacts": [
     {
       "name": "backend-jar",
-      "path": "tmp/test/releases/obs87-r3-1225/observability-backend-0.1.0-SNAPSHOT.jar",
-      "sha256": "820fc3cd337d7a17ab51780b118c161bd9de090c9552bf70d280a1b1fa7b5d9e",
+      "path": "tmp/test/releases/obs87-r4-1225/observability-backend-0.1.0-SNAPSHOT.jar",
+      "sha256": "13e66cdb4ce7454f463fdf6dbfeddcdc77bc7de3084ad07b106d34158115eba9",
       "built": true
     },
     {
@@ -61,6 +70,21 @@
       "built": false
     }
   ],
+  "round4FrozenJarLiveVerification": {
+    "evidenceFile": "docs/tests/observability/evidence/87-1225/r4-frozen-jar-live-verification.json",
+    "jarSha256": "13e66cdb4ce7454f463fdf6dbfeddcdc77bc7de3084ad07b106d34158115eba9",
+    "isolatedDatabase": "tmp/test/p5-live/data/obs87-r4",
+    "ports": [19090, 19092],
+    "checksPassed": [
+      "groupA_abandonAfterExpand",
+      "groupB_supplementPreservesSibling",
+      "groupC_crossDomainRemovalBlocked",
+      "groupD_previewRemovedLegacyAndCommit",
+      "groupE_migrationStatusBoundary",
+      "restartPersistence"
+    ],
+    "portsReleasedAfterStop": true
+  },
   "liveVerificationEnvironment": {
     "mode": "isolated-h2-sql-no-redis-built-dist-proxy",
     "backendPort": 19090,

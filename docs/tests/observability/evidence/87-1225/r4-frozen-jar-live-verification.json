@@ -1,0 +1,121 @@
+{
+  "round": "obs87-r4-1225",
+  "jarRelativePath": "tmp/test/releases/obs87-r4-1225/observability-backend-0.1.0-SNAPSHOT.jar",
+  "jarSha256": "13e66cdb4ce7454f463fdf6dbfeddcdc77bc7de3084ad07b106d34158115eba9",
+  "isolatedDatabase": "tmp/test/p5-live/data/obs87-r4",
+  "checks": {
+    "groupA_abandonAfterExpand": {
+      "insertedStaged": 3,
+      "abandonedStatus": "ABANDONED",
+      "before": {
+        "OBS_METRICS_READ": [
+          "mobile-bank-jiuwen-java"
+        ],
+        "OBS_LOG_READ": [
+          "mobile-bank-jiuwen-java"
+        ]
+      },
+      "during": {
+        "OBS_METRICS_READ": [
+          "mobile-bank-jiuwen-java"
+        ],
+        "OBS_LOG_READ": [
+          "mobile-bank-jiuwen-java"
+        ]
+      },
+      "afterAbandon": {
+        "OBS_METRICS_READ": [
+          "mobile-bank-jiuwen-java"
+        ],
+        "OBS_LOG_READ": [
+          "mobile-bank-jiuwen-java"
+        ]
+      },
+      "pass": true
+    },
+    "groupB_supplementPreservesSibling": {
+      "afterSupplement": {
+        "OBS_METRICS_READ": [
+          "mobile-bank-jiuwen-java"
+        ],
+        "OBS_LOG_READ": [
+          "mobile-bank-jiuwen-java"
+        ]
+      },
+      "logSources": [
+        "LEGACY_UNMIGRATED",
+        "USER_DIRECT"
+      ],
+      "pass": true
+    },
+    "groupE_migrationStatusBoundary": {
+      "scopedReaderKnownHttp": 403,
+      "scopedReaderUnknownHttp": 403,
+      "foreignSystemLeaked": false,
+      "superAdminKnownHttp": 200,
+      "pass": true
+    },
+    "groupC_crossDomainRemovalBlocked": {
+      "httpStatus": 403,
+      "memberBAfter": {
+        "OBS_METRICS_READ": [
+          "mbank-demo"
+        ],
+        "OBS_LOG_READ": [
+          "mbank-demo"
+        ]
+      },
+      "pass": true
+    },
+    "groupD_previewRemovedLegacyAndCommit": {
+      "before": {
+        "OBS_LOG_READ": [
+          "mbank-demo"
+        ]
+      },
+      "previewAdded": [
+        {
+          "permissionCode": "OBS_LOG_READ",
+          "systemKey": "mobile-bank-jiuwen-java"
+        }
+      ],
+      "previewRemoved": [
+        {
+          "permissionCode": "OBS_LOG_READ",
+          "systemKey": "mbank-demo"
+        }
+      ],
+      "afterCommit": {
+        "OBS_LOG_READ": [
+          "mobile-bank-jiuwen-java"
+        ]
+      },
+      "pass": true
+    },
+    "restartPersistence": {
+      "r4_pure": {
+        "OBS_METRICS_READ": [
+          "mobile-bank-jiuwen-java"
+        ],
+        "OBS_LOG_READ": [
+          "mobile-bank-jiuwen-java"
+        ]
+      },
+      "r4_mem_b": {
+        "OBS_METRICS_READ": [
+          "mbank-demo"
+        ],
+        "OBS_LOG_READ": [
+          "mbank-demo"
+        ]
+      },
+      "r4_prev_u": {
+        "OBS_LOG_READ": [
+          "mobile-bank-jiuwen-java"
+        ]
+      },
+      "pass": true
+    }
+  },
+  "portsReleasedAfterStop": true
+}
