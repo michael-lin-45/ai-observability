@@ -769,4 +769,108 @@ class CrossSystemMetricAggregationTest {
         assertThat(observedZero.coverage()).isEqualTo("FULL");
         assertThat(observedZero.aggregatedValue()).isCloseTo(2.0, within(1e-6));
     }
+
+    @Test void thirdReviewStandardRangeOverSevenDaysStillRequiresCompleteGrid() {
+        var end=FROM.plusSeconds(8L*86400L);
+        var q=catalog.governQuery("REL-001",null,FROM,end,"5m",Map.of()).withGrantedSystemKeys(List.of(SYS_A,SYS_B));
+        var service=newService(src->{
+            if(!"REL-016".equals(src.metricId()))return MetricQueryResult.noData(src,"sql");
+            List<MetricPoint> pts=new java.util.ArrayList<>();
+            for(String sys:src.readableSystemKeys()){
+                for(Instant ts:List.of(FROM.plusSeconds(60L),end))
+                    pts.add(new MetricPoint(ts,60.0,60.0,60.0,null,null,null,Map.of(),sys));
+            }
+            return new MetricQueryResult(src.metricId(),src.canonicalName(),"1m",pts,MetricDataStatus.FRESH,end,0,"sql",MetricThresholdStatus.UNKNOWN,Map.of());
+        });
+        var v=service.queryGoverned(q);
+        System.out.println("S3 eightDays coverage="+v.coverage()+" value="+v.aggregatedValue());
+        assertThat(v.coverage()).as("a long window must not turn off missing-minute protection").isNotEqualTo("FULL");
+    }
+
+    // Round 4 Group F: consistent completeness across 7d (10080m), 7d+1m (10081m), 8d (11520m), 90d (129600m),
+    // >90d fail-closed, non-whole-minute start (first/middle/last missing + explicit 0.0 + same-minute duplicate rejection).
+    @Test
+    void r4_round4GroupF_longRangesSevenEightNinetyDaysNonWholeMinuteAndExplicitZero() {
+        // 1. Exactly 7 days (10,080 minutes): complete -> FULL 2.0; missing 1 middle minute -> SPLIT_ONLY / MISSING_TIME_BUCKET
+        Instant end7d = FROM.plusSeconds(7L * 86_400L);
+        Map<Instant, Double> full7d = new java.util.TreeMap<>();
+        for (int m = 1; m <= 10_080; m++) {
+            full7d.put(FROM.plusSeconds(m * 60L), 1.0);
+        }
+        var ok7d = CrossSystemAggregationMath.operatorGWithExpectedMinuteRange(
+                Map.of(SYS_A, full7d, SYS_B, full7d), FROM, end7d);
+        assertThat(ok7d.valid()).isTrue();
+        assertThat(ok7d.value()).isCloseTo(2.0, within(1e-6));
+
+        Map<Instant, Double> gap7d = new java.util.TreeMap<>(full7d);
+        gap7d.remove(FROM.plusSeconds(5000L * 60L));
+        var miss7d = CrossSystemAggregationMath.operatorGWithExpectedMinuteRange(
+                Map.of(SYS_A, gap7d, SYS_B, gap7d), FROM, end7d);
+        assertThat(miss7d.valid()).isFalse();
+        assertThat(miss7d.rejectionReason()).isEqualTo("MISSING_TIME_BUCKET");
+
+        // 2. 7 days + 1 minute (10,081m): complete -> FULL 2.0; missing last minute -> MISSING_TIME_BUCKET
+        Instant end7d1m = end7d.plusSeconds(60L);
+        Map<Instant, Double> full7d1m = new java.util.TreeMap<>(full7d);
+        full7d1m.put(end7d1m, 1.0);
+        assertThat(CrossSystemAggregationMath.operatorGWithExpectedMinuteRange(
+                Map.of(SYS_A, full7d1m, SYS_B, full7d1m), FROM, end7d1m).valid()).isTrue();
+        assertThat(CrossSystemAggregationMath.operatorGWithExpectedMinuteRange(
+                Map.of(SYS_A, full7d, SYS_B, full7d), FROM, end7d1m).rejectionReason()).isEqualTo("MISSING_TIME_BUCKET");
+
+        // 3. 90 days (129,600m) sparse -> instant O(1) MISSING_TIME_BUCKET; >90d (91d) -> fail closed!
+        Instant end90d = FROM.plusSeconds(90L * 86_400L);
+        MetricQuery q90d = catalog.governQuery("REL-001", null, FROM, end90d, "5m", Map.of())
+                .withGrantedSystemKeys(List.of(SYS_A, SYS_B));
+        var sparse90Svc = newService(src -> {
+            if (!"REL-016".equals(src.metricId())) return MetricQueryResult.noData(src, "sql");
+            List<MetricPoint> pts = new java.util.ArrayList<>();
+            for (String sys : src.readableSystemKeys()) {
+                for (Instant ts : List.of(FROM.plusSeconds(60L), end90d)) {
+                    pts.add(new MetricPoint(ts, 60.0, 60.0, 60.0, null, null, null, Map.of(), sys));
+                }
+            }
+            return new MetricQueryResult(src.metricId(), src.canonicalName(), "1m", pts, MetricDataStatus.FRESH, end90d, 0, "sql", MetricThresholdStatus.UNKNOWN, Map.of());
+        });
+        MetricQueryResult res90d = sparse90Svc.queryGoverned(q90d);
+        assertThat(res90d.coverage()).isEqualTo("SPLIT_ONLY");
+        assertThat(res90d.aggregatedValue()).isNull();
+        assertThat(res90d.reason()).isEqualTo("MISSING_TIME_BUCKET");
+
+        // >90 days fails closed even with non-empty data
+        assertThat(CrossSystemAggregationMath.operatorGWithExpectedMinuteRange(
+                Map.of(SYS_A, full7d, SYS_B, full7d), FROM, FROM.plusSeconds(91L * 86_400L)).valid()).isFalse();
+
+        // 4. Non-whole-minute start (10:00:30Z .. 10:05:30Z): complete whole-minute grid with explicit 0.0 -> FULL 2.0;
+        // missing first/middle/last -> MISSING_TIME_BUCKET; 5 points clustered inside minute 1 -> MISSING_TIME_BUCKET!
+        Instant halfFrom = FROM.plusSeconds(30L);
+        Instant halfTo = TO.plusSeconds(30L);
+        Map<Instant, Double> halfFull = new java.util.TreeMap<>();
+        for (int m = 1; m <= 5; m++) {
+            halfFull.put(FROM.plusSeconds(m * 60L), m == 3 ? 0.0 : 1.0);
+        }
+        var halfOk = CrossSystemAggregationMath.operatorGWithExpectedMinuteRange(
+                Map.of(SYS_A, halfFull, SYS_B, halfFull), halfFrom, halfTo);
+        assertThat(halfOk.valid()).isTrue();
+        assertThat(halfOk.value()).isCloseTo(2.0, within(1e-6));
+
+        for (int omit : new int[]{1, 3, 5}) {
+            Map<Instant, Double> halfMiss = new java.util.TreeMap<>(halfFull);
+            halfMiss.remove(FROM.plusSeconds(omit * 60L));
+            var r = CrossSystemAggregationMath.operatorGWithExpectedMinuteRange(
+                    Map.of(SYS_A, halfMiss, SYS_B, halfMiss), halfFrom, halfTo);
+            assertThat(r.valid()).as("non-whole-minute omit %d", omit).isFalse();
+            assertThat(r.rejectionReason()).isEqualTo("MISSING_TIME_BUCKET");
+        }
+
+        // 5 timestamps clustered inside minute 1 must NEVER satisfy 5-minute completeness!
+        Map<Instant, Double> clustered = new java.util.TreeMap<>();
+        for (int s = 1; s <= 5; s++) {
+            clustered.put(halfFrom.plusSeconds(s * 5L), 1.0);
+        }
+        var clusteredRes = CrossSystemAggregationMath.operatorGWithExpectedMinuteRange(
+                Map.of(SYS_A, clustered, SYS_B, clustered), halfFrom, halfTo);
+        assertThat(clusteredRes.valid()).isFalse();
+        assertThat(clusteredRes.rejectionReason()).isEqualTo("MISSING_TIME_BUCKET");
+    }
 }

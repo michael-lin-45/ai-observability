@@ -335,41 +335,16 @@ public class CrossSystemMetricAggregator {
                     }
                     aligned.put(sys, series);
                 }
-                // Build expected 1-minute bucket grid for (query.from(), query.to()] so shared missing
-                // minutes across ALL systems are detected as MISSING_TIME_BUCKET rather than FULL (R4).
-                List<Instant> expectedGrid = expectedAlignedOneMinuteBuckets(query);
-                CrossSystemAggregationMath.MathResult math = CrossSystemAggregationMath.operatorG(aligned, expectedGrid);
+                // Verify complete 1-minute bucket coverage over (query.from(), query.to()] across ALL allowed
+                // ranges (5m..90d) in O(N_observed) time / O(1) extra memory, failing closed above 90d (Round 4 F).
+                CrossSystemAggregationMath.MathResult math = CrossSystemAggregationMath
+                        .operatorGWithExpectedMinuteRange(aligned, query.from(), query.to());
                 yield math.valid()
                         ? AggregationComputation.ok(math.value())
                         : AggregationComputation.fail(math.rejectionReason());
             }
             default -> AggregationComputation.fail("OPERATOR_REQUIRES_RAW_EVIDENCE");
         };
-    }
-
-    private static List<Instant> expectedAlignedOneMinuteBuckets(MetricQuery query) {
-        if (query == null || query.from() == null || query.to() == null) {
-            return List.of();
-        }
-        Instant from = query.from();
-        Instant to = query.to();
-        if (from.equals(to)) {
-            return List.of(to);
-        }
-        if (!to.isAfter(from)) {
-            return List.of();
-        }
-        long spanSeconds = java.time.Duration.between(from, to).getSeconds();
-        if (spanSeconds < 60L || spanSeconds > 60L * 10_080L) {
-            return List.of();
-        }
-        List<Instant> grid = new ArrayList<>((int) (spanSeconds / 60L));
-        Instant cursor = from.plusSeconds(60L);
-        while (!cursor.isAfter(to)) {
-            grid.add(cursor);
-            cursor = cursor.plusSeconds(60L);
-        }
-        return grid;
     }
 
     private record SystemSummary(PerSystemMetricValue value, String incompleteReason) {

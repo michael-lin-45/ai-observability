@@ -446,6 +446,111 @@ public final class CrossSystemAggregationMath {
         return alignedSeriesPeak(seriesBySystem, expectedTimestamps, 1.0);
     }
 
+    /**
+     * G with O(N_observed) / O(1)-extra-memory expected 1-minute bucket completeness over (from, to].
+     * Works identically across ALL allowed standard ranges (5m, 7d, 7d+1m, 8d, 90d, non-whole-minute starts)
+     * without materializing huge expected-timestamp lists, and fails closed above MAX_MINUTE_GRID_RANGE_SECONDS (Round 4 F).
+     */
+    public static final long MAX_MINUTE_GRID_RANGE_SECONDS = 90L * 86_400L;
+
+    public static MathResult operatorGWithExpectedMinuteRange(Map<String, Map<Instant, Double>> seriesBySystem,
+                                                              Instant from,
+                                                              Instant to) {
+        if (seriesBySystem == null || seriesBySystem.isEmpty()) {
+            return MathResult.rejected("NO_DATA");
+        }
+        if (from == null || to == null) {
+            return MathResult.rejected("MISSING_TIME_BUCKET");
+        }
+        TreeSet<Instant> observedTimestamps = new TreeSet<>();
+        for (Map<Instant, Double> series : seriesBySystem.values()) {
+            if (series == null || series.isEmpty()) {
+                return MathResult.rejected("MISSING_OPERAND");
+            }
+            observedTimestamps.addAll(series.keySet());
+        }
+        // 1. Check cross-system alignment on observed timestamps first (single-system gap -> MISSING_OPERAND).
+        List<Double> combinedSeries = new ArrayList<>(observedTimestamps.size());
+        double max = Double.NEGATIVE_INFINITY;
+        for (Instant ts : observedTimestamps) {
+            double sum = 0.0;
+            for (Map<Instant, Double> series : seriesBySystem.values()) {
+                Double v = series.get(ts);
+                if (v == null || !Double.isFinite(v) || v < 0.0) {
+                    return MathResult.rejected("MISSING_OPERAND");
+                }
+                sum += v;
+            }
+            combinedSeries.add(sum);
+            if (sum > max) {
+                max = sum;
+            }
+        }
+        // 2. Verify complete 1-minute bucket coverage over (from, to] with O(1) fast-reject + single linear pass.
+        if (!hasCompleteOneMinuteCoverage(observedTimestamps, from, to)) {
+            return MathResult.rejected("MISSING_TIME_BUCKET");
+        }
+        List<Double> sorted = new ArrayList<>(combinedSeries);
+        Collections.sort(sorted);
+        double p95 = ceilPercentile(sorted, 0.95);
+        return MathResult.ok(max, Map.of("max", max, "p95", p95, "points", (double) combinedSeries.size()));
+    }
+
+    private static boolean hasCompleteOneMinuteCoverage(TreeSet<Instant> observedTimestamps, Instant from, Instant to) {
+        if (from.equals(to)) {
+            return observedTimestamps.contains(to);
+        }
+        if (!to.isAfter(from)) {
+            return false;
+        }
+        long spanSeconds = java.time.Duration.between(from, to).getSeconds();
+        if (spanSeconds > MAX_MINUTE_GRID_RANGE_SECONDS) {
+            // Fail closed beyond maximum governed standard range (90 days).
+            return false;
+        }
+        long firstWholeMin = Math.floorDiv(from.getEpochSecond(), 60L) + 1L;
+        long lastWholeMin = Math.floorDiv(to.getEpochSecond(), 60L);
+        long wholeMinCount = Math.max(0L, lastWholeMin - firstWholeMin + 1L);
+        long offsetCount = Math.floorDiv(spanSeconds, 60L);
+
+        if (wholeMinCount == 0L && offsetCount == 0L) {
+            return !observedTimestamps.isEmpty();
+        }
+        long minRequired = Math.max(wholeMinCount, offsetCount);
+        if (observedTimestamps.size() < minRequired) {
+            return false;
+        }
+
+        // Single linear pass over sorted observedTimestamps: check contiguous whole-minute grid [firstWholeMin..lastWholeMin]
+        // OR (when wholeMinCount <= offsetCount) contiguous from-anchored grid [1..offsetCount].
+        long expectedWhole = firstWholeMin;
+        long expectedOffset = 1L;
+        for (Instant ts : observedTimestamps) {
+            if (!ts.isAfter(from) || ts.isAfter(to)) {
+                continue;
+            }
+            if (wholeMinCount > 0L && expectedWhole <= lastWholeMin
+                    && ts.getNano() == 0 && Math.floorMod(ts.getEpochSecond(), 60L) == 0L) {
+                long epochMin = Math.floorDiv(ts.getEpochSecond(), 60L);
+                if (epochMin == expectedWhole) {
+                    expectedWhole++;
+                }
+            }
+            if (offsetCount > 0L && expectedOffset <= offsetCount) {
+                java.time.Duration delta = java.time.Duration.between(from, ts);
+                if (delta.getNano() == 0 && delta.getSeconds() > 0L && (delta.getSeconds() % 60L) == 0L) {
+                    long idx = delta.getSeconds() / 60L;
+                    if (idx == expectedOffset) {
+                        expectedOffset++;
+                    }
+                }
+            }
+        }
+        boolean wholeComplete = wholeMinCount > 0L && expectedWhole > lastWholeMin;
+        boolean offsetComplete = offsetCount > 0L && offsetCount >= wholeMinCount && expectedOffset > offsetCount;
+        return wholeComplete || offsetComplete;
+    }
+
     /** K: Time-aligned 1m request counts summed and divided by 60 -> peak TPS & P95 (REL-001, C10). */
     public static MathResult operatorK(Map<String, Map<Instant, Double>> oneMinuteCountsBySystem) {
         return alignedSeriesPeak(oneMinuteCountsBySystem, null, 60.0);
