@@ -23,12 +23,16 @@ public final class SpanBusinessCandidate {
             + ONE + "AI" + ONE + "CALL|LLM" + ONE + "CALL|BUSINESS" + ONE + "RUN)\"";
     public static final String SEMANTIC_SQL = "CASE WHEN attributes LIKE '%ai.%' THEN REGEXP_LIKE(attributes, '"
             + PATTERN + "', 'n') ELSE FALSE END";
+    public static final String UNIQUE_ROOT_SQL = "NOT EXISTS (SELECT 1 FROM spans s2 WHERE s2.trace_id = spans.trace_id "
+            + "AND s2.span_id <> spans.span_id "
+            + "AND (s2.parent_span_id IS NULL OR s2.parent_span_id = '' OR s2.parent_span_id = '0000000000000000'))";
     public static final String TRUSTED_ENTRY_ROOT_SQL = "(system_key = '" + BankInputExecutionIdentity.SYSTEM + "' "
             + "AND operation_name = '" + TRUSTED_ENTRY_OPERATION + "' "
             + "AND (parent_span_id IS NULL OR parent_span_id = '' OR parent_span_id = '0000000000000000') "
             + "AND attributes LIKE '%\"bank.input.execution.source_mode\":\"" + BankInputExecutionIdentity.MODE + "\"%' "
             + "AND attributes LIKE '%\"bank.input.execution.version\":\"1\"%' "
-            + "AND attributes LIKE '%\"bank.input.execution.id\":\"%')";
+            + "AND attributes LIKE '%\"bank.input.execution.id\":\"%' "
+            + "AND " + UNIQUE_ROOT_SQL + ")";
     public static final String LEGACY_SQL = "operation_name LIKE 'L0%' OR operation_name LIKE 'L1%' "
             + "OR operation_name LIKE 'L2%' OR operation_name LIKE 'llm:%' "
             + "OR operation_name LIKE '%-LLM:%' OR operation_name LIKE '%-llm:%' "
@@ -41,7 +45,8 @@ public final class SpanBusinessCandidate {
             + "AND system_key IN (:systemKeys) AND (" + LEGACY_SQL + ")";
     // Both indexes may have equal estimated costs in H2; the system-leading IN path scans false rows.
     public static final String PROJECTED_ROWS = "SELECT trace_id,start_time FROM spans USE INDEX (idx_spans_candidate_system_time_trace) WHERE start_time >= :from "
-            + "AND system_key IN (:systemKeys) AND business_candidate_v1=TRUE UNION ALL "
+            + "AND system_key IN (:systemKeys) AND business_candidate_v1=TRUE "
+            + "AND (operation_name IS NULL OR operation_name <> '" + TRUSTED_ENTRY_OPERATION + "' OR " + UNIQUE_ROOT_SQL + ") UNION ALL "
             + "SELECT trace_id,start_time FROM spans USE INDEX (idx_spans_candidate_system_time_trace) WHERE start_time >= :from "
             + "AND system_key IN (:systemKeys) AND business_candidate_v1 IS NULL AND (" + LEGACY_SQL + ")";
     private static final Pattern SEMANTIC = Pattern.compile(PATTERN, Pattern.DOTALL);
