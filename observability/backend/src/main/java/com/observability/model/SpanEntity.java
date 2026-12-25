@@ -73,7 +73,8 @@ public class SpanEntity {
     @PrePersist
     @PreUpdate
     void refreshBusinessCandidateProjection() {
-        businessCandidateV1 = com.observability.repository.SpanBusinessCandidate.matches(operationName, attributes);
+        businessCandidateV1 = com.observability.repository.SpanBusinessCandidate.matches(
+                systemKey, parentSpanId, operationName, attributes);
     }
 
     public Boolean getBusinessCandidateV1() { return businessCandidateV1; }

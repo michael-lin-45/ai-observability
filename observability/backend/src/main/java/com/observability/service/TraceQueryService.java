@@ -2443,7 +2443,8 @@ public class TraceQueryService {
             }
             Map<String, String> attrs = parseAttributes(candidate.getAttributes());
             if (sessionId == null) {
-                sessionId = attrs.containsKey("session_id") ? attrs.get("session_id") : attrs.get("sessionId");
+                sessionId = attrs.containsKey("session_id") ? attrs.get("session_id")
+                        : (attrs.containsKey("sessionId") ? attrs.get("sessionId") : attrs.get("session.id"));
             }
             if (userId == null) {
                 userId = attrs.containsKey("user_id") ? attrs.get("user_id") : attrs.get("userId");
@@ -2482,7 +2483,7 @@ public class TraceQueryService {
         SpanDurationNormalizer.normalize(spans);
         String traceId = spans.get(0).getTraceId();
 
-        // 必须有业务 span，否则是 OTLP 导出自 trace / 无埋点请求 → 跳过
+        // 必须有业务 span，否则仅当满足 D8 窄口径可信业务入口根时才可见，排除 OTLP 导出自 trace / 普通 HTTP 噪声
         boolean hasBusiness = false;
         SpanEntity firstBiz = null;
         for (var s : spans) {
@@ -2491,7 +2492,10 @@ public class TraceQueryService {
                 if (firstBiz == null) firstBiz = s;
             }
         }
-        if (!hasBusiness) return null;
+        if (!hasBusiness) {
+            firstBiz = resolveTrustedBusinessEntryRoot(spans);
+            if (firstBiz == null) return null;
+        }
 
         TraceListVO vo = new TraceListVO();
         vo.setTraceId(traceId);
@@ -2541,6 +2545,81 @@ public class TraceQueryService {
         vo.setTokenTotal(tokens > 0 ? tokens : null);
 
         return vo;
+    }
+
+    /**
+     * D8 窄口径：识别已受理的可信业务入口根（workflow.input + BankInputExecutionIdentity）。
+     * 校验：唯一 ACTIVE 注册 system/producer、同 Trace 唯一真实根（拒绝仅子节点与多根歧义）、
+     * 完整执行组、session/turn 归属以及已有回执一致性；无回执时仍保留技术根可见且不补造业务字段。
+     */
+    private SpanEntity resolveTrustedBusinessEntryRoot(List<SpanEntity> spans) {
+        if (spans == null || spans.isEmpty() || systemDirectory == null) return null;
+        var registered = systemDirectory.systems().stream()
+                .filter(s -> com.observability.ingest.BankInputExecutionIdentity.SYSTEM.equals(s.systemKey()))
+                .toList();
+        if (registered.size() != 1 || !"ACTIVE".equals(registered.get(0).status())
+                || !com.observability.ingest.BankInputExecutionIdentity.SYSTEM.equals(
+                        systemDirectory.systemKeyForProducer(
+                                com.observability.ingest.BankInputExecutionIdentity.PRODUCER).orElse(null))) {
+            return null;
+        }
+        var allowedServices = registered.get(0).resourceServiceNames();
+        String traceId = spans.get(0).getTraceId();
+        if (!isPresent(traceId)) return null;
+
+        SpanEntity uniqueRoot = null;
+        for (SpanEntity s : spans) {
+            if (s == null || !traceId.equals(s.getTraceId())
+                    || !com.observability.ingest.BankInputExecutionIdentity.SYSTEM.equals(s.getSystemKey())) {
+                return null;
+            }
+            if (com.observability.repository.SpanBusinessCandidate.isRootParent(s.getParentSpanId())) {
+                if (uniqueRoot != null) return null; // multi-root ambiguity
+                uniqueRoot = s;
+            }
+        }
+        if (uniqueRoot == null || !isPresent(uniqueRoot.getSpanId())) return null;
+        String svc = uniqueRoot.getServiceName();
+        if (isPresent(svc) && !com.observability.ingest.BankInputExecutionIdentity.PRODUCER.equals(svc)
+                && !allowedServices.contains(svc)) {
+            return null;
+        }
+        var meta = com.observability.repository.SpanBusinessCandidate.parseTrustedEntryRoot(
+                uniqueRoot.getSystemKey(), uniqueRoot.getParentSpanId(),
+                uniqueRoot.getOperationName(), uniqueRoot.getAttributes());
+        if (meta == null) return null;
+
+        if (sessionFactEvents != null) {
+            List<com.observability.session.SessionFactEvent> receipts =
+                    sessionFactEvents.findByTraceIdAndSystemKey(traceId, com.observability.ingest.BankInputExecutionIdentity.SYSTEM);
+            if (receipts != null) {
+                for (var receipt : receipts) {
+                    if (receipt == null) continue;
+                    if (!com.observability.ingest.BankInputExecutionIdentity.PRODUCER.equals(receipt.getProducer())) {
+                        return null;
+                    }
+                    if (!meta.sessionId().equals(receipt.getSessionId())) return null;
+                    if (isPresent(receipt.getTurnId()) && !meta.turnId().equals(receipt.getTurnId())) return null;
+                    if (isPresent(receipt.getSafeProjectionJson())) {
+                        try {
+                            JsonNode proj = objectMapper.readTree(receipt.getSafeProjectionJson());
+                            JsonNode execNode = proj.get("input_execution_id");
+                            if (execNode != null && execNode.isTextual() && !meta.executionId().equals(execNode.textValue())) {
+                                return null;
+                            }
+                            JsonNode reqNode = proj.get("request_id");
+                            if (meta.requestId() != null && reqNode != null && reqNode.isTextual()
+                                    && !meta.requestId().equals(reqNode.textValue())) {
+                                return null;
+                            }
+                        } catch (Exception ignored) {
+                            return null;
+                        }
+                    }
+                }
+            }
+        }
+        return uniqueRoot;
     }
 
     /**
