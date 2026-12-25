@@ -31,6 +31,9 @@ export function toTvdType(spanKind, attributes = {}, operationName = '') {
   const op = String(operationName || '').toLowerCase();
   if (kind === 'GRAPH_RUN') return 'graph';
   if (kind === 'GRAPH_NODE') return 'node';
+  if (kind === 'EMBEDDING') return 'embedding';
+  if (kind === 'RERANK') return 'rerank';
+  if (kind === 'RECOMMENDATION') return 'recommendation';
   if (kind === 'GEN_AI' || kind === 'SPRING_AI_CALL' || kind === 'LLM') {
     const opName = String(attributes['gen_ai.operation.name'] || op);
     return /embed/i.test(opName) ? 'embedding' : 'llm';
@@ -402,9 +405,12 @@ function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, s
     const type = toTvdType(node.spanKind, attributes, node.operationName);
     const model = type === 'llm' ? llmModelName(attributes, node.operationName, node.agentName)
       : attributes['gen_ai.request.model'] || attributes['gen_ai.response.model'] || null;
+    const resolvedParentId = parentId != null
+      ? parentId
+      : (node.parentSpanId && node.parentSpanId !== node.spanId ? node.parentSpanId : null);
     const s = Object.prototype.hasOwnProperty.call(startMap, node.spanId)
       ? startMap[node.spanId]
-      : (parentId ? null : 0); // 缺失起点：待父级回退（第二遍填充）；根缺省 0
+      : (resolvedParentId ? null : 0); // 缺失起点：待父级回退（第二遍填充）；根缺省 0
     const startOffset = s != null ? s : 0;
     // RUN-004 口径：llm.first_token_time 为首 token 绝对 epoch ms（ObsChatModel 写入），
     // 减去 span 起点即「模型首 token」时延；仅流式/存在该属性时有效
@@ -420,7 +426,7 @@ function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, s
     }
     const span = {
       id: node.spanId,
-      parentId,
+      parentId: resolvedParentId,
       depth,
       type,
       name: (type === 'llm' && model) || presentation.title,
@@ -546,7 +552,8 @@ export function buildTvdTrace(trace, opts = {}) {
   };
 
   // P1：图定义层（Agent 端 governed 属性，随 GRAPH_RUN span 上报）——非法/缺失 → null 降级
-  const graphDef = parseGraphDefinition(trace.graphDefinition);
+  const graphDefinitions = opts.graphDefinitions || null;
+  let graphDef = parseGraphDefinition(trace.graphDefinition);
 
   // ROOT 概览的业务原始输入/输出（ioInput/ioOutput 对象或纯文本，均走三层投影）
   const pickIoText = (cardObj, plainText) => {
@@ -558,10 +565,11 @@ export function buildTvdTrace(trace, opts = {}) {
     out: withMessages(projectIo(pickIoText(trace.ioOutput, trace.outputText), ioOpts)),
   };
 
-  const runCanvas = selectRunCanvas(trace);
-  const routingPath = runCanvas === 'collected' ? selectChatRoutingPath(trace) : null;
-
-  return {
+  let runCanvas = selectRunCanvas(trace);
+  const businessRuns = Array.isArray(trace.businessRuns) ? trace.businessRuns : [];
+  let graphDefinitionMeta = null;
+  let graphDefinitionStatus = null;
+  const tvd = {
     traceId: trace.traceId,
     systemKey: trace.systemKey || null,
     fieldEvidence: trace.fieldEvidence || {},
@@ -582,18 +590,54 @@ export function buildTvdTrace(trace, opts = {}) {
     traceMeta,
     rootIo,
     graphDef,
+    graphDefinitions,
+    graphDefinitionMeta,
+    graphDefinitionStatus,
     graphDefinitionUnavailableReason: trace.graphDefinitionUnavailableReason || null,
     collectedSpans: Array.isArray(trace.collectedSpans) ? trace.collectedSpans : [],
-    businessRuns: Array.isArray(trace.businessRuns) ? trace.businessRuns : [],
+    businessRuns,
     // 过程子对象只在 includeProcess=true 的详情响应里出现；缺省 null 表示未请求。
     // 组件内存持有，关闭/切换 Trace 时随 tvD 一起释放，不写入任何持久缓存。
     processEvidence: trace.processEvidence && typeof trace.processEvidence === 'object'
       ? trace.processEvidence : null,
-    runCanvas: routingPath ? 'routing' : runCanvas,
-    routingPath,
+    runCanvas,
+    routingPath: null,
     occ: executedNodeSequence({ spans }),
     visits: executedNodeVisits({ spans }),
   };
+
+  // Multi-run traces may omit global trace.graphDefinition while each run carries
+  // a versioned definitionRef. Resolve the single top-level root run strictly by
+  // (systemKey, graphId, contentHash) without guessing or altering multi-root traces.
+  if (!graphDef && runCanvas !== 'composite' && tvd.graphDefinitionUnavailableReason !== 'SENSITIVE_ID_REDACTED') {
+    const topRuns = topLevelGraphRuns(tvd);
+    if (topRuns.length === 1) {
+      const rootRun = topRuns[0];
+      const rootGraphId = strictGraphIdOf(rootRun);
+      const rootRunId = graphRunIdOf(rootRun);
+      const resolved = resolveGraphDefinitionForRun(rootRun, tvd, rootGraphId, rootRunId);
+      if (resolved.def) {
+        graphDef = resolved.def;
+        tvd.graphDef = resolved.def;
+        tvd.graphDefinitionMeta = resolved.meta;
+        tvd.graphDefinitionStatus = 'ready';
+        if (runCanvas === 'collected' || runCanvas === null) {
+          runCanvas = Array.isArray(trace.collectedSpans) ? 'definition' : runCanvas;
+          tvd.runCanvas = runCanvas;
+        }
+      } else if (resolved.status) {
+        tvd.graphDefinitionStatus = resolved.status;
+        tvd.graphDefinitionMeta = resolved.meta;
+      }
+    }
+  }
+
+  const routingPath = runCanvas === 'collected' ? selectChatRoutingPath(trace) : null;
+  if (routingPath) {
+    tvd.runCanvas = 'routing';
+    tvd.routingPath = routingPath;
+  }
+  return tvd;
 }
 
 /** 含子级耗时（selfT，规格 §4.7 拆解）：自身 = 总 - 直接子级时长之和（下限 0）。 */
@@ -754,10 +798,17 @@ export function selectRunCanvas(trace) {
   if (!trace || !Array.isArray(trace.collectedSpans)) return null;
   const spans = trace.collectedSpans.filter((s) => s && s.spanId && !String(s.spanId).startsWith('virt:'));
   const byId = new Map(spans.map((s) => [s.spanId, s]));
-  const top = spans.filter(isCollectedGraphRun).filter((s) => {
-    const parent = s.parentSpanId ? byId.get(s.parentSpanId) : null;
-    return !parent || !isCollectedGraphRun(parent);
-  });
+  const hasGraphAncestor = (s) => {
+    const seen = new Set([s.spanId]);
+    let cur = s.parentSpanId ? byId.get(s.parentSpanId) : null;
+    while (cur && !seen.has(cur.spanId)) {
+      if (isCollectedGraphRun(cur)) return true;
+      seen.add(cur.spanId);
+      cur = cur.parentSpanId ? byId.get(cur.parentSpanId) : null;
+    }
+    return false;
+  };
+  const top = spans.filter(isCollectedGraphRun).filter((s) => !hasGraphAncestor(s));
   if (top.length >= 2) return 'composite';
   const intent = String(trace.intent || '').toUpperCase();
   if (top.length === 0 && intent === 'ORCHESTRATION') return 'collected';
@@ -817,6 +868,9 @@ function selectChatRoutingPath(trace) {
 /** 已采集调用：只连原始 parentSpanId，孤儿并排，不补时间边。 */
 function collectedKind(span) {
   const kind = String(span?.spanKind || span?.attributes?.['ai.span.kind'] || '').toUpperCase();
+  if (kind === 'EMBEDDING') return 'embedding';
+  if (kind === 'RERANK') return 'rerank';
+  if (kind === 'RECOMMENDATION') return 'recommendation';
   if (kind.includes('LLM') || kind === 'GEN_AI' || kind === 'SPRING_AI_CALL') return 'llm';
   if (kind === 'SERVER' || kind === 'CLIENT' || kind === 'HTTP'
       || /^workflow\.input$/i.test(span?.operationName || '')) return 'http';
@@ -1403,8 +1457,56 @@ function isWithinSpanTree(span, rootId, tvd) {
   return false;
 }
 
-function graphDefinitionForRun(runSpan, tvd, graphId, graphRunId) {
-  const raw = runSpan?.attributes?.['graph.definition'];
+const GRAPH_HASH_RE = /^[a-f0-9]{64}$/;
+
+export function graphDefinitionCacheKey(systemKey, graphId, contentHash) {
+  if (!systemKey || !graphId || !contentHash) return null;
+  const sys = String(systemKey).trim();
+  const gid = String(graphId).trim();
+  const hash = String(contentHash).trim();
+  if (!sys || !gid || !GRAPH_HASH_RE.test(hash)) return null;
+  return `${sys}::${gid}::${hash}`;
+}
+
+function strictGraphIdOf(span) {
+  if (!span) return null;
+  if (span.graphId != null && String(span.graphId).trim() !== '') return String(span.graphId).trim();
+  const attr = span.attributes && span.attributes['graph.id'];
+  if (attr != null && String(attr).trim() !== '') return String(attr).trim();
+  const m = String(span.name || span.operationName || '').match(/^agent\.graph\.run\s+(.+)$/i);
+  return m && m[1].trim() ? m[1].trim() : null;
+}
+
+function graphRunIdOf(span) {
+  if (!span) return null;
+  const raw = span.graphRunId ?? span.attributes?.['graph.run.id'];
+  if (raw == null || String(raw).trim() === '') return null;
+  return String(raw).trim();
+}
+
+function readGraphDefEntry(graphDefinitions, key) {
+  if (!graphDefinitions || !key) return undefined;
+  if (graphDefinitions instanceof Map) return graphDefinitions.get(key);
+  if (typeof graphDefinitions === 'object' && Object.prototype.hasOwnProperty.call(graphDefinitions, key)) {
+    return graphDefinitions[key];
+  }
+  return undefined;
+}
+
+function matchedBusinessRunForSpan(runSpan, tvd, graphId, graphRunId) {
+  const ownerSystem = resolveGraphSystemKey(runSpan, tvd);
+  if (!ownerSystem || !runSpan) return null;
+  const runs = Array.isArray(tvd?.businessRuns) ? tvd.businessRuns : [];
+  const matches = runs.filter((run) =>
+    run && run.systemKey === ownerSystem
+    && (graphRunId ? run.runId === graphRunId : run.definitionRef?.spanId === runSpan.id));
+  if (matches.length !== 1) return null;
+  const matched = matches[0];
+  if (matched.graphId && graphId && String(matched.graphId) !== String(graphId)) return null;
+  return matched;
+}
+
+function parseValidatedGraphDefinition(raw, runSpan, tvd, graphId, graphRunId) {
   if (!raw) return null;
   let definitionObject = raw;
   if (typeof raw === 'string') {
@@ -1421,6 +1523,215 @@ function graphDefinitionForRun(runSpan, tvd, graphId, graphRunId) {
   const boundRunId = runIdAliases.value && runIdAliases.value.trim() ? runIdAliases.value : null;
   if (boundRunId != null && (!graphRunId || boundRunId !== String(graphRunId))) return null;
   return parsed;
+}
+
+function resolveGraphDefinitionForRun(runSpan, tvd, graphId, graphRunId, overrideDefs = null) {
+  // 1) Inline definition on the GRAPH_RUN span takes strict precedence.
+  //    If explicitly present and invalid/conflicting, NEVER fall back or guess.
+  const hasInline = runSpan?.attributes && Object.prototype.hasOwnProperty.call(runSpan.attributes, 'graph.definition')
+    && runSpan.attributes['graph.definition'] != null && runSpan.attributes['graph.definition'] !== '';
+  if (hasInline) {
+    const parsed = parseValidatedGraphDefinition(runSpan.attributes['graph.definition'], runSpan, tvd, graphId, graphRunId);
+    const matched = matchedBusinessRunForSpan(runSpan, tvd, graphId, graphRunId);
+    const meta = matched?.definitionRef?.contentHash
+      ? {
+        contentHash: matched.definitionRef.contentHash,
+        revision: matched.definitionRef.revision ?? null,
+        source: 'INLINE',
+      }
+      : { contentHash: null, revision: null, source: 'INLINE' };
+    return { def: parsed, meta, status: parsed ? 'ready' : 'invalid' };
+  }
+
+  // 2) Exact lookup by (systemKey, graphId, contentHash) from resolved definitions cache.
+  const ownerSystem = resolveGraphSystemKey(runSpan, tvd);
+  const matched = matchedBusinessRunForSpan(runSpan, tvd, graphId, graphRunId);
+  const ref = matched?.definitionRef;
+  const contentHash = ref?.contentHash ? String(ref.contentHash).trim() : null;
+  const key = graphDefinitionCacheKey(ownerSystem, graphId, contentHash);
+  const baseMeta = contentHash
+    ? { contentHash, revision: ref?.revision ?? null, source: null }
+    : null;
+  if (!key) {
+    return { def: null, meta: baseMeta, status: null };
+  }
+
+  const map = overrideDefs || tvd?.graphDefinitions;
+  const entry = readGraphDefEntry(map, key);
+  if (entry == null) {
+    return { def: null, meta: baseMeta, status: null };
+  }
+  if (typeof entry === 'object' && !Array.isArray(entry) && entry.status && entry.status !== 'ready') {
+    return { def: null, meta: baseMeta, status: entry.status, reason: entry.reason || entry.error || null };
+  }
+  if (typeof entry === 'object' && !Array.isArray(entry)) {
+    if (entry.systemKey != null && String(entry.systemKey) !== String(ownerSystem)) {
+      return { def: null, meta: baseMeta, status: 'invalid' };
+    }
+    if (entry.graphId != null && String(entry.graphId) !== String(graphId)) {
+      return { def: null, meta: baseMeta, status: 'invalid' };
+    }
+    if (entry.contentHash != null && String(entry.contentHash) !== contentHash) {
+      return { def: null, meta: baseMeta, status: 'invalid' };
+    }
+    if (entry.revision != null && ref?.revision != null && Number(entry.revision) !== Number(ref.revision)) {
+      return { def: null, meta: baseMeta, status: 'invalid' };
+    }
+  }
+  const raw = typeof entry === 'string' ? entry : entry.definitionJson;
+  const parsed = parseValidatedGraphDefinition(raw, runSpan, tvd, graphId, graphRunId);
+  if (!parsed) {
+    return { def: null, meta: baseMeta, status: 'invalid' };
+  }
+  return {
+    def: parsed,
+    meta: {
+      contentHash,
+      revision: (typeof entry === 'object' && entry.revision != null) ? entry.revision : (ref?.revision ?? null),
+      source: (typeof entry === 'object' && entry.source) ? entry.source : 'ARCHIVE',
+    },
+    status: 'ready',
+  };
+}
+
+function graphDefinitionForRun(runSpan, tvd, graphId, graphRunId) {
+  return resolveGraphDefinitionForRun(runSpan, tvd, graphId, graphRunId).def;
+}
+
+/**
+ * List deduplicated (systemKey, graphId, contentHash) definitions needed by any
+ * GRAPH_RUN (root, child, or grandchild) that lacks an inline definition.
+ */
+export function missingGraphDefinitionRequests(tvd) {
+  if (!tvd || tvd.graphDefinitionUnavailableReason === 'SENSITIVE_ID_REDACTED') return [];
+  const source = tvd.sourceTvd || tvd;
+  const seen = new Set();
+  const requests = [];
+  for (const runSpan of graphRunSpans(source)) {
+    const hasInline = runSpan?.attributes && Object.prototype.hasOwnProperty.call(runSpan.attributes, 'graph.definition')
+      && runSpan.attributes['graph.definition'] != null && runSpan.attributes['graph.definition'] !== '';
+    if (hasInline) continue;
+    // If this is the single top-level root and tvd already has a valid global graphDef
+    // matching its identity, no remote fetch is needed.
+    const isRoot = !isNestedGraphRun(runSpan, source);
+    const graphId = strictGraphIdOf(runSpan);
+    const graphRunId = graphRunIdOf(runSpan);
+    const ownerSystem = resolveGraphSystemKey(runSpan, source);
+    if (!ownerSystem || !graphId) continue;
+    if (isRoot && source.graphDef && (!source.graphDef.graphId || source.graphDef.graphId === graphId)
+        && source.graphDefinitionStatus !== 'ready' && !source.graphDefinitionMeta?.contentHash) {
+      continue;
+    }
+    const matched = matchedBusinessRunForSpan(runSpan, source, graphId, graphRunId);
+    const ref = matched?.definitionRef;
+    const contentHash = ref?.contentHash ? String(ref.contentHash).trim() : null;
+    const key = graphDefinitionCacheKey(ownerSystem, graphId, contentHash);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    requests.push({
+      key,
+      systemKey: ownerSystem,
+      graphId,
+      contentHash,
+      revision: ref?.revision ?? null,
+      runId: matched.runId,
+      spanId: runSpan.id,
+    });
+  }
+  return requests;
+}
+
+/**
+ * Summarize real executed nested GRAPH_RUN instances spawned by nodeSpan.
+ * Static childGraphId without an executed nested GRAPH_RUN returns [].
+ */
+export function nestedGraphRunsSummary(nodeSpan, tvd) {
+  if (!nodeSpan || !tvd) return [];
+  const source = tvd.sourceTvd || tvd;
+  const runs = nestedGraphRunsOf(nodeSpan, source).sort(compareObservedSpanOrder);
+  if (!runs.length) return [];
+  const counts = new Map();
+  for (const run of runs) {
+    const key = strictGraphIdOf(run) || run.name || run.id;
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  const seenIdx = new Map();
+  return runs.map((run) => {
+    const graphId = strictGraphIdOf(run);
+    const runId = graphRunIdOf(run);
+    const key = graphId || run.name || run.id;
+    const nextIdx = (seenIdx.get(key) || 0) + 1;
+    seenIdx.set(key, nextIdx);
+    const totalOfKey = counts.get(key) || 1;
+    const resolved = resolveGraphDefinitionForRun(run, source, graphId, runId);
+    const rawStatus = String(run.statusCode || run.outcome || (run.err ? 'ERROR' : 'OK')).toUpperCase();
+    const hasError = run.err === true || ['ERROR', 'FAILED', 'ERR'].includes(rawStatus);
+    const durationMs = run.rawDurationMs != null ? run.rawDurationMs : (run.d != null ? run.d : null);
+    return {
+      spanId: run.id,
+      runId,
+      graphId,
+      label: resolved.def?.name || graphId || shortGraphName(run) || run.name || run.id,
+      status: hasError ? 'ERROR' : rawStatus,
+      hasError,
+      durationMs,
+      instanceIndex: nextIdx,
+      instanceCount: totalOfKey,
+      definitionMeta: resolved.meta,
+      definitionStatus: resolved.def ? 'ready' : resolved.status,
+    };
+  });
+}
+
+/**
+ * Build ancestor-to-current breadcrumb list for a GRAPH_RUN span.
+ * Length > 1 only when viewing a nested (child/grandchild) run.
+ */
+export function graphRunBreadcrumbs(runSpanId, tvd) {
+  if (!runSpanId || !tvd) return [];
+  const source = tvd.sourceTvd || tvd;
+  const startSpan = source.byId?.get(runSpanId);
+  const startRun = startSpan ? nearestGraphRun(startSpan, source) : null;
+  if (!startRun) return [];
+  const chain = [];
+  let cur = startRun;
+  const seen = new Set();
+  while (cur && !seen.has(cur.id)) {
+    seen.add(cur.id);
+    chain.unshift(cur);
+    cur = cur.parentId ? nearestGraphRun(source.byId?.get(cur.parentId), source) : null;
+  }
+  return chain.map((run, idx) => {
+    const graphId = strictGraphIdOf(run);
+    const runId = graphRunIdOf(run);
+    const resolved = resolveGraphDefinitionForRun(run, source, graphId, runId);
+    let instanceIndex = 1;
+    let instanceCount = 1;
+    if (idx > 0) {
+      const parentNode = spawningGraphNode(run, source);
+      if (parentNode) {
+        const siblings = nestedGraphRunsSummary(parentNode, source);
+        const match = siblings.find((s) => s.spanId === run.id);
+        if (match) {
+          instanceIndex = match.instanceIndex;
+          instanceCount = match.instanceCount;
+        }
+      }
+    }
+    const label = resolved.def?.name || graphId || shortGraphName(run) || run.name || run.id;
+    return {
+      spanId: run.id,
+      runId,
+      graphId,
+      label: idx === 0 && !graphId ? '主流程' : label,
+      isRoot: idx === 0,
+      isCurrent: idx === chain.length - 1,
+      instanceIndex,
+      instanceCount,
+      contentHash: resolved.meta?.contentHash || null,
+      revision: resolved.meta?.revision ?? null,
+    };
+  });
 }
 
 function rawCollectedRunSpans(tvd, runSpan, descendants) {
@@ -1467,25 +1778,63 @@ function rawCollectedRunSpans(tvd, runSpan, descendants) {
 }
 
 /**
- * Bind the run canvas to the exact selected nested GRAPH_RUN. Its inline definition is
- * accepted only when graph identity matches the selected run; no graphId/latest lookup
- * is performed. Missing/mismatched definitions show this run's collected parent forest.
+ * Bind the run canvas to the exact selected GRAPH_RUN.
+ * - For a nested child/grandchild run: scopes spans/occ/visits/duration/businessRuns
+ *   strictly to that run, resolves its definition inline or via exact
+ *   (systemKey, graphId, contentHash), and falls back to that run's collected forest.
+ * - For a single top-level root run that has nested children: keeps the root canvas
+ *   concise by scoping occ/visits/graphSpans strictly to the root run (never mixing
+ *   child nodes or durations into root replay), while preserving sourceTvd so parent
+ *   nodes can still expose nested subflow triggers.
  */
-export function selectGraphRunCanvas(tvd, selectedId) {
-  if (!tvd || !selectedId) return tvd;
-  const selectedSpan = tvd.byId?.get(selectedId);
-  const runSpan = selectedSpan && nearestGraphRun(selectedSpan, tvd);
-  if (!runSpan || !isNestedGraphRun(runSpan, tvd)) return tvd;
+export function selectGraphRunCanvas(tvd, selectedId, overrideDefs = null) {
+  if (!tvd) return tvd;
+  const source = tvd.sourceTvd || tvd;
+  const selectedSpan = selectedId ? source.byId?.get(selectedId) : null;
+  const runSpan = selectedSpan ? nearestGraphRun(selectedSpan, source) : null;
 
-  const graphIdValue = runSpan.graphId || runSpan.attributes?.['graph.id'];
-  const graphId = graphIdValue == null || String(graphIdValue).trim() === '' ? null : String(graphIdValue);
-  const graphRunValue = runSpan.graphRunId || runSpan.attributes?.['graph.run.id'];
-  const graphRunId = graphRunValue == null || String(graphRunValue).trim() === '' ? null : String(graphRunValue);
+  // Single root run with nested children: scope root canvas to own spans only.
+  if (!runSpan || !isNestedGraphRun(runSpan, source)) {
+    const topRuns = topLevelGraphRuns(source);
+    const hasNested = graphRunSpans(source).some((r) => isNestedGraphRun(r, source));
+    if (topRuns.length !== 1 || !hasNested) {
+      return overrideDefs ? { ...source, graphDefinitions: overrideDefs } : source;
+    }
+    const rootRun = topRuns[0];
+    const rootOwnSpans = source.spans.filter((sp) => {
+      const nearest = nearestGraphRun(sp, source);
+      return nearest == null || nearest.id === rootRun.id;
+    });
+    const rootGraphId = strictGraphIdOf(rootRun);
+    const rootGraphRunId = graphRunIdOf(rootRun);
+    const effectiveDefs = overrideDefs || source.graphDefinitions;
+    const resolved = resolveGraphDefinitionForRun(rootRun, source, rootGraphId, rootGraphRunId, effectiveDefs);
+    const effectiveDef = source.graphDef || resolved.def;
+    const effectiveMeta = source.graphDefinitionMeta || resolved.meta;
+    const effectiveStatus = source.graphDef ? (source.graphDefinitionStatus || 'ready') : resolved.status;
+    return {
+      ...source,
+      sourceTvd: source,
+      rootRunSpanId: rootRun.id,
+      canvasGraphId: rootGraphId || source.graphDef?.graphId || undefined,
+      canvasGraphRunId: undefined,
+      canvasParentGraphRunId: null,
+      canvasDefinitionMeta: effectiveMeta,
+      canvasDefinitionStatus: effectiveStatus,
+      graphDef: effectiveDef,
+      runCanvas: source.runCanvas === 'collected' && effectiveDef ? 'definition' : source.runCanvas,
+      occ: executedNodeSequence({ spans: rootOwnSpans }),
+      visits: executedNodeVisits({ spans: rootOwnSpans }),
+    };
+  }
+
+  const graphId = strictGraphIdOf(runSpan);
+  const graphRunId = graphRunIdOf(runSpan);
   const parentGraphRun = runSpan.parentId
-    ? nearestGraphRun(tvd.byId?.get(runSpan.parentId), tvd)
+    ? nearestGraphRun(source.byId?.get(runSpan.parentId), source)
     : null;
-  const descendants = tvd.spans.filter((span) => isWithinSpanTree(span, runSpan.id, tvd));
-  const graphSpans = descendants.filter((span) => nearestGraphRun(span, tvd)?.id === runSpan.id);
+  const descendants = source.spans.filter((span) => isWithinSpanTree(span, runSpan.id, source));
+  const graphSpans = descendants.filter((span) => nearestGraphRun(span, source)?.id === runSpan.id);
   const clonedSpans = graphSpans.map((span) => ({ ...span, parentId: span.id === runSpan.id ? null : span.parentId, children: [] }));
   const byId = new Map(clonedSpans.map((span) => [span.id, span]));
   const childrenOf = new Map();
@@ -1496,23 +1845,30 @@ export function selectGraphRunCanvas(tvd, selectedId) {
     if (!childrenOf.has(parent.id)) childrenOf.set(parent.id, []);
     childrenOf.get(parent.id).push(span);
   }
-  const graphDef = graphDefinitionForRun(runSpan, tvd, graphId, graphRunId);
-  const ownerSystem = resolveGraphSystemKey(runSpan, tvd);
+  const effectiveDefs = overrideDefs || source.graphDefinitions;
+  const resolved = resolveGraphDefinitionForRun(runSpan, source, graphId, graphRunId, effectiveDefs);
+  const graphDef = resolved.def;
+  const ownerSystem = resolveGraphSystemKey(runSpan, source);
   const businessRuns = graphRunId && ownerSystem
-    ? (tvd.businessRuns || []).filter((run) => run?.systemKey === ownerSystem && run.runId === graphRunId)
+    ? (source.businessRuns || []).filter((run) => run?.systemKey === ownerSystem && run.runId === graphRunId)
     : [];
 
   return {
-    ...tvd,
+    ...source,
+    sourceTvd: source,
     rootId: runSpan.id,
-    totalMs: runSpan.rawDurationMs ?? runSpan.d ?? tvd.totalMs,
+    totalMs: runSpan.rawDurationMs ?? runSpan.d ?? source.totalMs,
     spans: clonedSpans,
     byId,
     order: clonedSpans.map((span) => span.id),
     childrenOf,
     graphDef,
+    graphDefinitions: effectiveDefs,
     graphDefinitionUnavailableReason: graphDef ? null : 'CHILD_GRAPH_DEFINITION_UNAVAILABLE',
-    collectedSpans: rawCollectedRunSpans(tvd, runSpan, descendants),
+    canvasDefinitionMeta: resolved.meta,
+    canvasDefinitionStatus: resolved.status,
+    canvasDefinitionReason: resolved.reason || null,
+    collectedSpans: rawCollectedRunSpans(source, runSpan, descendants),
     businessRuns,
     runCanvas: graphDef ? null : 'collected',
     occ: executedNodeSequence({ spans: clonedSpans }),
@@ -1547,8 +1903,13 @@ export function resolveGraphRunAttachment(tvd) {
     let node = anc.find((a) => a.type === 'node') || null;
     if (!node) {
       const parentGraph = anc.find((a) => a.type === 'graph') || null;
-      const childGraphId = run.graphId || run.attributes?.['graph.id'] || null;
-      const parentDef = parentGraph ? parseGraphDefinition(parentGraph.attributes?.['graph.definition']) : null;
+      const childGraphId = strictGraphIdOf(run);
+      const parentDef = parentGraph
+        ? (graphDefinitionForRun(parentGraph, tvd, strictGraphIdOf(parentGraph), graphRunIdOf(parentGraph))
+          || (!isNestedGraphRun(parentGraph, tvd) && tvd.graphDef
+            && (!tvd.graphDef.graphId || tvd.graphDef.graphId === strictGraphIdOf(parentGraph))
+            ? tvd.graphDef : null))
+        : null;
       if (parentDef && childGraphId) {
         const wanted = parentDef.nodes
           .filter((dn) => dn.childGraphId === childGraphId)

@@ -81,6 +81,9 @@ export const SPAN_KIND_META = {
   GRAPH_NODE: { label: '执行节点', color: '#722ed1', background: '#faf5ff' },
   AGENT: { label: 'Agent', color: '#2f54eb', background: '#f0f5ff' },
   GEN_AI: { label: 'LLM 调用', color: '#13a8a8', background: '#f0fffe' },
+  EMBEDDING: { label: '向量模型', color: '#08979c', background: '#e6fffb' },
+  RERANK: { label: '精排模型', color: '#531dab', background: '#f9f0ff' },
+  RECOMMENDATION: { label: '推荐模型', color: '#ad6800', background: '#fffbe6' },
   TOOL: { label: '工具调用', color: '#d46b08', background: '#fff7e6' },
   RAG: { label: 'RAG 检索', color: '#c41d7f', background: '#fff0f6' },
   MCP: { label: 'MCP 工具', color: '#0e7490', background: '#ecfeff' },
@@ -109,6 +112,8 @@ export function getSpanPresentation(span = {}) {
     title = span.nodeId || operation.replace(/^agent\.graph\.node\s*/i, '') || operation;
   } else if (kind === 'GEN_AI' || kind === 'SPRING_AI_CALL') {
     title = attributes['gen_ai.request.model'] || attributes['gen_ai.response.model'] || operation;
+  } else if (kind === 'EMBEDDING' || kind === 'RERANK' || kind === 'RECOMMENDATION') {
+    title = attributes['ai.aux.model'] || attributes['ai.aux.operation'] || operation;
   } else if (kind === 'TOOL') {
     title = attributes['gen_ai.tool.name'] || attributes['tool.name'] || operation;
   } else if (kind === 'MCP') {
@@ -156,6 +161,20 @@ const SAFE_ATTRIBUTE_KEYS = new Set([
   'skill.name',
   'rag.doc.count',
   'graph.node.outcome',
+  'ai.aux.kind',
+  'ai.aux.operation',
+  'ai.aux.model',
+  'ai.aux.version',
+  'ai.aux.outcome',
+  'ai.aux.attempt_count',
+  'ai.aux.item_count',
+  'ai.aux.candidate_count',
+  'ai.aux.result_count',
+  'ai.aux.usage_state',
+  'ai.aux.input_tokens',
+  'ai.aux.output_tokens',
+  'ai.aux.total_tokens',
+  'ai.aux.unit',
   'display.name',
   'display.locale',
 ]);

@@ -15,13 +15,13 @@ async function inspect(page, turn) {
   await el('mode-business').waitFor();
   const svg = el('gsvg');
   for (const step of turn.steps) {
-    await svg.locator('[data-nodeid="' + step + '"]').waitFor();
+    await svg.locator('.g-node[data-nodeid="' + step + '"]').waitFor();
   }
   const displayed = await svg.locator('.g-node[data-nodeid]').evaluateAll(
     nodes => nodes.map(node => node.dataset.nodeid).sort());
   assert.deepEqual(displayed, [...turn.steps].sort());
   assert.equal(await svg.locator('[data-edge-state="OBSERVED"]').count(), turn.steps.length - 1);
-  assert.equal(await svg.locator('[data-llm]').count(), turn.modelCalls);
+  assert.equal(await svg.locator('[data-llm][data-kind="llm"]').count(), turn.modelCalls);
   await el('graphview').screenshot({path:path.join(output, turn.intent + '-graph.png')});
   if (turn.intent === 'POINTS_MALL_BALANCE') {
     await el('gexecuted-only').click();

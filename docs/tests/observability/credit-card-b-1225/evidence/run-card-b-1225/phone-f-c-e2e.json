@@ -1,0 +1,766 @@
+{
+  "startedAt": "2026-12-25T16:32:55.506Z",
+  "windowFrom": "2026-12-25T16:30:00Z",
+  "turns": [
+    {
+      "question": "我的信用卡有哪些权益？",
+      "traceId": "1c78fc5926064745b5dbbc2be7452db9",
+      "sessionId": "s37363636fb99",
+      "presentedStatus": 204,
+      "at": "2026-12-25T16:33:01.784Z",
+      "key": "card_rights"
+    },
+    {
+      "question": "附近有什么咖啡优惠券？",
+      "traceId": "a582cf9c6af84986eaee3ba4ff408834",
+      "sessionId": "s37363636fb99",
+      "presentedStatus": 204,
+      "at": "2026-12-25T16:33:10.681Z",
+      "key": "local_deal"
+    },
+    {
+      "question": "最近有哪些信用卡营销活动可以参加？",
+      "traceId": "5cb37f6c19a39518cdef464df7d1c187",
+      "sessionId": "s37363636fb99",
+      "presentedStatus": 204,
+      "at": "2026-12-25T16:33:20.233Z",
+      "key": "marketing"
+    },
+    {
+      "question": "带我逛逛积分商城",
+      "traceId": "f2bf44d682f8eaf62ca8f5ad3ba76df9",
+      "sessionId": "s37363636fb99",
+      "presentedStatus": 204,
+      "at": "2026-12-25T16:33:25.303Z",
+      "key": "points_browse"
+    },
+    {
+      "question": "帮我查一下信用卡积分余额",
+      "traceId": "442a327301a0549ee0bf6e651570d290",
+      "sessionId": "s37363636fb99",
+      "presentedStatus": 204,
+      "at": "2026-12-25T16:33:32.163Z",
+      "key": "points_balance"
+    }
+  ],
+  "trackEvents": [
+    {
+      "eventType": "mbank_answer_presented",
+      "sessionId": "s37363636fb99",
+      "answerId": "1c78fc5926064745b5dbbc2be7452db9",
+      "capturedAt": "2026-12-25T16:33:00.483Z"
+    },
+    {
+      "eventId": "evt-e222e516-edc8-4e9b-b542-8fc0fb398f15",
+      "sessionId": "s37363636fb99",
+      "traceId": null,
+      "userId": "micael_128",
+      "agent": "bankAssistant",
+      "eventType": "mbank_result_card_impression",
+      "cardType": "CARD_RIGHTS",
+      "source": "mbank-ui",
+      "channel": "app",
+      "page": "chat",
+      "durationMs": null,
+      "result": null,
+      "appVersion": "0.1.0",
+      "endpoint": null,
+      "turnId": "1c78fc5926064745b5dbbc2be7452db9",
+      "answerId": null,
+      "intent": null,
+      "answerStatus": null,
+      "presentationVersion": null,
+      "suggestionId": null,
+      "exposureId": "exp-33188a0f2542f57e",
+      "searchId": "srch-78c2098fd90152be",
+      "cardId": "card-1ac1b14dc6f693da",
+      "flowId": null,
+      "businessType": null,
+      "actionType": null,
+      "outcomeReason": null,
+      "position": 2,
+      "ts": "2026-12-25T16:33:00.485Z",
+      "capturedAt": "2026-12-25T16:33:00.487Z"
+    },
+    {
+      "eventId": "evt-4dec6bfd-6b26-45e2-b504-7ef748087f5c",
+      "sessionId": "s37363636fb99",
+      "traceId": null,
+      "userId": "micael_128",
+      "agent": "bankAssistant",
+      "eventType": "mbank_result_card_impression",
+      "cardType": "CARD_RIGHTS",
+      "source": "mbank-ui",
+      "channel": "app",
+      "page": "chat",
+      "durationMs": null,
+      "result": null,
+      "appVersion": "0.1.0",
+      "endpoint": null,
+      "turnId": "1c78fc5926064745b5dbbc2be7452db9",
+      "answerId": null,
+      "intent": null,
+      "answerStatus": null,
+      "presentationVersion": null,
+      "suggestionId": null,
+      "exposureId": "exp-a7709546c34c6238",
+      "searchId": "srch-78c2098fd90152be",
+      "cardId": "card-22471763eaecf983",
+      "flowId": null,
+      "businessType": null,
+      "actionType": null,
+      "outcomeReason": null,
+      "position": 1,
+      "ts": "2026-12-25T16:33:00.485Z",
+      "capturedAt": "2026-12-25T16:33:00.487Z"
+    },
+    {
+      "eventType": "mbank_answer_presented",
+      "sessionId": "s37363636fb99",
+      "answerId": "a582cf9c6af84986eaee3ba4ff408834",
+      "capturedAt": "2026-12-25T16:33:09.296Z"
+    },
+    {
+      "eventId": "evt-4afaa0d5-091b-46dc-bf06-6adf921e3bb2",
+      "sessionId": "s37363636fb99",
+      "traceId": null,
+      "userId": "micael_128",
+      "agent": "bankAssistant",
+      "eventType": "mbank_result_card_impression",
+      "cardType": "LOCAL_DEAL",
+      "source": "mbank-ui",
+      "channel": "app",
+      "page": "chat",
+      "durationMs": null,
+      "result": null,
+      "appVersion": "0.1.0",
+      "endpoint": null,
+      "turnId": "a582cf9c6af84986eaee3ba4ff408834",
+      "answerId": null,
+      "intent": null,
+      "answerStatus": null,
+      "presentationVersion": null,
+      "suggestionId": null,
+      "exposureId": "exp-4f5c9e86099e247a",
+      "searchId": "srch-fcf705f47e07773b",
+      "cardId": "card-31809979f34faee4",
+      "flowId": null,
+      "businessType": null,
+      "actionType": null,
+      "outcomeReason": null,
+      "position": 2,
+      "ts": "2026-12-25T16:33:09.297Z",
+      "capturedAt": "2026-12-25T16:33:09.299Z"
+    },
+    {
+      "eventId": "evt-aca20a4b-58a0-451f-94f9-ebbfe3d5bba3",
+      "sessionId": "s37363636fb99",
+      "traceId": null,
+      "userId": "micael_128",
+      "agent": "bankAssistant",
+      "eventType": "mbank_result_card_impression",
+      "cardType": "LOCAL_DEAL",
+      "source": "mbank-ui",
+      "channel": "app",
+      "page": "chat",
+      "durationMs": null,
+      "result": null,
+      "appVersion": "0.1.0",
+      "endpoint": null,
+      "turnId": "a582cf9c6af84986eaee3ba4ff408834",
+      "answerId": null,
+      "intent": null,
+      "answerStatus": null,
+      "presentationVersion": null,
+      "suggestionId": null,
+      "exposureId": "exp-971dfe48bcb1566c",
+      "searchId": "srch-fcf705f47e07773b",
+      "cardId": "card-6c9cef6b3dd31c52",
+      "flowId": null,
+      "businessType": null,
+      "actionType": null,
+      "outcomeReason": null,
+      "position": 1,
+      "ts": "2026-12-25T16:33:09.298Z",
+      "capturedAt": "2026-12-25T16:33:09.299Z"
+    },
+    {
+      "eventId": "evt-2bbe7eda-1bf3-408e-a5c0-f79b823c0148",
+      "sessionId": "s37363636fb99",
+      "traceId": null,
+      "userId": "micael_128",
+      "agent": "bankAssistant",
+      "eventType": "mbank_result_card_impression",
+      "cardType": "LOCAL_DEAL",
+      "source": "mbank-ui",
+      "channel": "app",
+      "page": "chat",
+      "durationMs": null,
+      "result": null,
+      "appVersion": "0.1.0",
+      "endpoint": null,
+      "turnId": "a582cf9c6af84986eaee3ba4ff408834",
+      "answerId": null,
+      "intent": null,
+      "answerStatus": null,
+      "presentationVersion": null,
+      "suggestionId": null,
+      "exposureId": "exp-f423b7073c7faf07",
+      "searchId": "srch-fcf705f47e07773b",
+      "cardId": "card-3fcbae93ad61827b",
+      "flowId": null,
+      "businessType": null,
+      "actionType": null,
+      "outcomeReason": null,
+      "position": 0,
+      "ts": "2026-12-25T16:33:09.298Z",
+      "capturedAt": "2026-12-25T16:33:09.299Z"
+    },
+    {
+      "eventType": "mbank_answer_presented",
+      "sessionId": "s37363636fb99",
+      "answerId": "5cb37f6c19a39518cdef464df7d1c187",
+      "capturedAt": "2026-12-25T16:33:18.872Z"
+    },
+    {
+      "eventId": "evt-be7d5847-7f89-4802-a09e-821b03be387c",
+      "sessionId": "s37363636fb99",
+      "traceId": null,
+      "userId": "micael_128",
+      "agent": "bankAssistant",
+      "eventType": "mbank_result_card_impression",
+      "cardType": "MARKETING_ACTIVITY",
+      "source": "mbank-ui",
+      "channel": "app",
+      "page": "chat",
+      "durationMs": null,
+      "result": null,
+      "appVersion": "0.1.0",
+      "endpoint": null,
+      "turnId": "5cb37f6c19a39518cdef464df7d1c187",
+      "answerId": null,
+      "intent": null,
+      "answerStatus": null,
+      "presentationVersion": null,
+      "suggestionId": null,
+      "exposureId": "exp-5c43f305ea2dca32",
+      "searchId": "srch-8ba30641d20cb6ac",
+      "cardId": "card-f0d56bde052b90c7",
+      "flowId": null,
+      "businessType": null,
+      "actionType": null,
+      "outcomeReason": null,
+      "position": 1,
+      "ts": "2026-12-25T16:33:18.879Z",
+      "capturedAt": "2026-12-25T16:33:18.881Z"
+    },
+    {
+      "eventId": "evt-c9d61099-0e4a-48d9-a43e-6f5c1f46934a",
+      "sessionId": "s37363636fb99",
+      "traceId": null,
+      "userId": "micael_128",
+      "agent": "bankAssistant",
+      "eventType": "mbank_result_card_impression",
+      "cardType": "MARKETING_ACTIVITY",
+      "source": "mbank-ui",
+      "channel": "app",
+      "page": "chat",
+      "durationMs": null,
+      "result": null,
+      "appVersion": "0.1.0",
+      "endpoint": null,
+      "turnId": "5cb37f6c19a39518cdef464df7d1c187",
+      "answerId": null,
+      "intent": null,
+      "answerStatus": null,
+      "presentationVersion": null,
+      "suggestionId": null,
+      "exposureId": "exp-10d44c4a0436d028",
+      "searchId": "srch-8ba30641d20cb6ac",
+      "cardId": "card-d16ebac29dc7b246",
+      "flowId": null,
+      "businessType": null,
+      "actionType": null,
+      "outcomeReason": null,
+      "position": 0,
+      "ts": "2026-12-25T16:33:18.880Z",
+      "capturedAt": "2026-12-25T16:33:18.881Z"
+    },
+    {
+      "eventType": "mbank_answer_presented",
+      "sessionId": "s37363636fb99",
+      "answerId": "f2bf44d682f8eaf62ca8f5ad3ba76df9",
+      "capturedAt": "2026-12-25T16:33:23.972Z"
+    },
+    {
+      "eventId": "evt-2dc42026-3b2c-4b73-9f04-4bff1bf147cb",
+      "sessionId": "s37363636fb99",
+      "traceId": null,
+      "userId": "micael_128",
+      "agent": "bankAssistant",
+      "eventType": "mbank_result_card_impression",
+      "cardType": "POINTS_PRODUCT",
+      "source": "mbank-ui",
+      "channel": "app",
+      "page": "chat",
+      "durationMs": null,
+      "result": null,
+      "appVersion": "0.1.0",
+      "endpoint": null,
+      "turnId": "f2bf44d682f8eaf62ca8f5ad3ba76df9",
+      "answerId": null,
+      "intent": null,
+      "answerStatus": null,
+      "presentationVersion": null,
+      "suggestionId": null,
+      "exposureId": "exp-1c6b1c5afa65ada6",
+      "searchId": "srch-8eda8b088e445516",
+      "cardId": "card-bfe0c98463341d67",
+      "flowId": null,
+      "businessType": null,
+      "actionType": null,
+      "outcomeReason": null,
+      "position": 1,
+      "ts": "2026-12-25T16:33:23.978Z",
+      "capturedAt": "2026-12-25T16:33:23.980Z"
+    },
+    {
+      "eventId": "evt-c56a5809-ac99-4ec9-a2f7-77d79f083cd3",
+      "sessionId": "s37363636fb99",
+      "traceId": null,
+      "userId": "micael_128",
+      "agent": "bankAssistant",
+      "eventType": "mbank_result_card_impression",
+      "cardType": "POINTS_PRODUCT",
+      "source": "mbank-ui",
+      "channel": "app",
+      "page": "chat",
+      "durationMs": null,
+      "result": null,
+      "appVersion": "0.1.0",
+      "endpoint": null,
+      "turnId": "f2bf44d682f8eaf62ca8f5ad3ba76df9",
+      "answerId": null,
+      "intent": null,
+      "answerStatus": null,
+      "presentationVersion": null,
+      "suggestionId": null,
+      "exposureId": "exp-f75ec41f41042924",
+      "searchId": "srch-8eda8b088e445516",
+      "cardId": "card-129b096c4c383625",
+      "flowId": null,
+      "businessType": null,
+      "actionType": null,
+      "outcomeReason": null,
+      "position": 0,
+      "ts": "2026-12-25T16:33:23.979Z",
+      "capturedAt": "2026-12-25T16:33:23.981Z"
+    },
+    {
+      "eventId": "evt-03e00a4e-2782-43d8-a02f-3d34d55ef416",
+      "sessionId": "s37363636fb99",
+      "traceId": null,
+      "userId": "micael_128",
+      "agent": "bankAssistant",
+      "eventType": "mbank_result_card_click",
+      "cardType": "POINTS_PRODUCT",
+      "source": "mbank-ui",
+      "channel": "app",
+      "page": "chat",
+      "durationMs": null,
+      "result": null,
+      "appVersion": "0.1.0",
+      "endpoint": null,
+      "turnId": "f2bf44d682f8eaf62ca8f5ad3ba76df9",
+      "answerId": null,
+      "intent": null,
+      "answerStatus": null,
+      "presentationVersion": null,
+      "suggestionId": null,
+      "exposureId": "exp-1c6b1c5afa65ada6",
+      "searchId": "srch-8eda8b088e445516",
+      "cardId": "card-bfe0c98463341d67",
+      "flowId": null,
+      "businessType": null,
+      "actionType": "open",
+      "outcomeReason": null,
+      "position": null,
+      "ts": "2026-12-25T16:33:29.117Z",
+      "capturedAt": "2026-12-25T16:33:29.120Z"
+    },
+    {
+      "eventType": "mbank_answer_presented",
+      "sessionId": "s37363636fb99",
+      "answerId": "442a327301a0549ee0bf6e651570d290",
+      "capturedAt": "2026-12-25T16:33:30.317Z"
+    }
+  ],
+  "feedbackRequests": [
+    {
+      "status": 200,
+      "messageId": "1c78fc5926064745b5dbbc2be7452db9",
+      "rating": "satisfied",
+      "at": "2026-12-25T16:33:33.410Z"
+    },
+    {
+      "status": 200,
+      "messageId": "a582cf9c6af84986eaee3ba4ff408834",
+      "rating": "satisfied",
+      "at": "2026-12-25T16:33:33.833Z"
+    },
+    {
+      "status": 200,
+      "messageId": "5cb37f6c19a39518cdef464df7d1c187",
+      "rating": "unsatisfied",
+      "at": "2026-12-25T16:33:34.253Z"
+    },
+    {
+      "status": 200,
+      "messageId": "1c78fc5926064745b5dbbc2be7452db9",
+      "rating": "satisfied",
+      "at": "2026-12-25T16:33:36.193Z"
+    },
+    {
+      "status": 200,
+      "messageId": "a582cf9c6af84986eaee3ba4ff408834",
+      "rating": "unsatisfied",
+      "at": "2026-12-25T16:33:36.614Z"
+    }
+  ],
+  "f01": {
+    "QLT-021": {
+      "metricId": "QLT-021",
+      "status": "FRESH",
+      "source": "answer-feedback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 2,
+          "tags": {}
+        }
+      ]
+    },
+    "QLT-022": {
+      "metricId": "QLT-022",
+      "status": "FRESH",
+      "source": "answer-feedback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 1,
+          "tags": {}
+        }
+      ]
+    },
+    "QLT-023": {
+      "metricId": "QLT-023",
+      "status": "FRESH",
+      "source": "answer-feedback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 0.3,
+          "count": 10,
+          "tags": {}
+        }
+      ]
+    },
+    "QLT-031": {
+      "metricId": "QLT-031",
+      "status": "FRESH",
+      "source": "answer-feedback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 0.6666666666666666,
+          "count": 3,
+          "sum": 2,
+          "tags": {}
+        }
+      ]
+    },
+    "BUS-017": {
+      "metricId": "BUS-017",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 0.1111111111111111,
+          "count": 18,
+          "sum": 2,
+          "tags": {}
+        }
+      ]
+    }
+  },
+  "f02": {
+    "QLT-021": {
+      "metricId": "QLT-021",
+      "status": "FRESH",
+      "source": "answer-feedback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 2,
+          "tags": {}
+        }
+      ]
+    },
+    "QLT-022": {
+      "metricId": "QLT-022",
+      "status": "FRESH",
+      "source": "answer-feedback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 1,
+          "tags": {}
+        }
+      ]
+    },
+    "QLT-023": {
+      "metricId": "QLT-023",
+      "status": "FRESH",
+      "source": "answer-feedback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 0.3,
+          "count": 10,
+          "tags": {}
+        }
+      ]
+    },
+    "QLT-031": {
+      "metricId": "QLT-031",
+      "status": "FRESH",
+      "source": "answer-feedback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 0.6666666666666666,
+          "count": 3,
+          "sum": 2,
+          "tags": {}
+        }
+      ]
+    },
+    "BUS-017": {
+      "metricId": "BUS-017",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 0.1111111111111111,
+          "count": 18,
+          "sum": 2,
+          "tags": {}
+        }
+      ]
+    }
+  },
+  "f02AfterReload": {
+    "QLT-021": {
+      "metricId": "QLT-021",
+      "status": "FRESH",
+      "source": "answer-feedback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 2,
+          "tags": {}
+        }
+      ]
+    },
+    "QLT-022": {
+      "metricId": "QLT-022",
+      "status": "FRESH",
+      "source": "answer-feedback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 1,
+          "tags": {}
+        }
+      ]
+    },
+    "QLT-023": {
+      "metricId": "QLT-023",
+      "status": "FRESH",
+      "source": "answer-feedback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 0.3,
+          "count": 10,
+          "tags": {}
+        }
+      ]
+    },
+    "QLT-031": {
+      "metricId": "QLT-031",
+      "status": "FRESH",
+      "source": "answer-feedback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 0.6666666666666666,
+          "count": 3,
+          "sum": 2,
+          "tags": {}
+        }
+      ]
+    },
+    "BUS-017": {
+      "metricId": "BUS-017",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 0.1111111111111111,
+          "count": 18,
+          "sum": 2,
+          "tags": {}
+        }
+      ]
+    }
+  },
+  "ctr": {
+    "clicksBeforeToggle": 0,
+    "clicksAfterToggle": 0,
+    "detailButtonCount": 43,
+    "clickedCardLabel": "查看详情 双层隔热玻璃随行咖啡杯",
+    "impressionsBeforeClick": 9,
+    "modalReadOnlyChecked": true,
+    "modalButtons": [
+      "关闭",
+      "关闭"
+    ],
+    "modalTextLength": 45,
+    "click1Status": 204,
+    "balanceDetailButtons": 0,
+    "balanceEventsAdded": {
+      "impressions": 0,
+      "clicks": 0
+    },
+    "uniqueImpressionExposureIds": [
+      "exp-33188a0f2542f57e",
+      "exp-a7709546c34c6238",
+      "exp-4f5c9e86099e247a",
+      "exp-971dfe48bcb1566c",
+      "exp-f423b7073c7faf07",
+      "exp-5c43f305ea2dca32",
+      "exp-10d44c4a0436d028",
+      "exp-1c6b1c5afa65ada6",
+      "exp-f75ec41f41042924"
+    ],
+    "uniqueClickExposureIds": [
+      "exp-1c6b1c5afa65ada6"
+    ],
+    "rawImpressionEvents": 9,
+    "rawClickEvents": 1,
+    "clickActionTypes": [
+      "open"
+    ]
+  },
+  "feedbackButtonRows": 5,
+  "f01Actions": [
+    {
+      "sessionId": "s37363636fb99",
+      "messageId": "1c78fc5926064745b5dbbc2be7452db9",
+      "rating": "satisfied",
+      "reason": "用户点赞"
+    },
+    {
+      "sessionId": "s37363636fb99",
+      "messageId": "a582cf9c6af84986eaee3ba4ff408834",
+      "rating": "satisfied",
+      "reason": "用户点赞"
+    },
+    {
+      "sessionId": "s37363636fb99",
+      "messageId": "5cb37f6c19a39518cdef464df7d1c187",
+      "rating": "unsatisfied",
+      "reason": "用户点踩"
+    }
+  ],
+  "f02Actions": [
+    {
+      "sessionId": "s37363636fb99",
+      "messageId": "1c78fc5926064745b5dbbc2be7452db9",
+      "rating": "satisfied",
+      "reason": "用户点赞"
+    },
+    {
+      "sessionId": "s37363636fb99",
+      "messageId": "a582cf9c6af84986eaee3ba4ff408834",
+      "rating": "unsatisfied",
+      "reason": "用户点踩"
+    }
+  ],
+  "reloadChatPersistedInUi": false,
+  "finishedAt": "2026-12-25T16:33:39.526Z"
+}

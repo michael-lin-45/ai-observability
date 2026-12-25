@@ -18,6 +18,7 @@ import {
   atomicSatelliteRects, orderAtomicSatellites, atomicSatellitesOf,
   endJoinPathAvoiding, buildReplaySteps, displayDuration, graphOverviewSpan, isLayerEntrySpan,
   GRAPH_GRID_X0, adjacentVisitHit, resolveGraphSystemKey, compactBoundaryNodesInDef,
+  nestedGraphRunsSummary, graphRunBreadcrumbs,
 } from './tvdModel';
 import { foldUnexecutedBranchClusters } from './graphSmartLayout';
 
@@ -139,8 +140,8 @@ function computeGraphViewBox({ obstacles, routedEdges, end }, clusters) {
   const occupied = [...obstacles, ...clusters];
   if (end) occupied.push({ x: end.x, y: end.cy - 18, w: END_CAPSULE_W, h: 36 });
   for (const box of occupied) {
-    minX = Math.min(minX, box.x - 8);
-    minY = Math.min(minY, box.y - 8);
+    minX = Math.min(minX, box.x - 10);
+    minY = Math.min(minY, box.y - 16);
     maxX = Math.max(maxX, box.x + box.w);
     maxY = Math.max(maxY, box.y + box.h);
   }
@@ -234,6 +235,11 @@ function RunModeCanvas({
   tvd, mode, modes, missingSource,
   selectedId,
   onSelect,
+  onDrillIntoRun,
+  onNavigateRun,
+  viewportApiRef,
+  pendingRestore,
+  onRestoredViewport,
   graphColorMode,
   onHoverSpan,
   expandAtomic = true,
@@ -250,30 +256,66 @@ function RunModeCanvas({
   const graphMode = !collectedMode && !routingMode;
   const composite = graphMode && isCompositeRunPath(tvd);
   const isDefinition = graphMode && !!tvd.graphDef && !composite;
+  const sourceTvd = tvd.sourceTvd || tvd;
   const childGraphDefinitionUnavailable = tvd.graphDefinitionUnavailableReason === 'CHILD_GRAPH_DEFINITION_UNAVAILABLE';
+  const defStatus = tvd.canvasDefinitionStatus || tvd.graphDefinitionStatus || null;
+  const defMeta = tvd.canvasDefinitionMeta || tvd.graphDefinitionMeta || null;
   const collectedStatusText = tvd.graphDefinitionUnavailableReason === 'SENSITIVE_ID_REDACTED'
     ? phrase('图标识已按隐私规则脱敏，无法精确关联定义；当前仅展示已采集调用')
-    : childGraphDefinitionUnavailable
-      ? phrase('所选子图没有与本次运行身份匹配的图定义；当前仅展示已采集调用')
-      : phrase('业务动态图 WAITING_SOURCE：未提供图定义');
+    : defStatus === 'loading'
+      ? phrase('正在按版本哈希加载图定义…')
+      : defStatus === 'missing'
+        ? phrase('未找到与当前版本哈希匹配的图定义；当前仅展示已采集调用（原始 Span 已保留）')
+        : defStatus === 'error'
+          ? phrase('图定义加载失败；当前仅展示已采集调用（原始 Span 已保留）')
+          : childGraphDefinitionUnavailable
+            ? phrase('所选子图没有与本次运行身份匹配的图定义；当前仅展示已采集调用')
+            : phrase('业务动态图 WAITING_SOURCE：未提供图定义');
   const canvasGraphId = tvd.canvasGraphId || tvd.graphDef?.graphId || undefined;
   const canvasGraphRunId = tvd.canvasGraphRunId || undefined;
+  const activeRunSpanId = tvd.rootRunSpanId || tvd.rootId || null;
+  const canvasRunKey = `${tvd.traceId || ''}::${canvasGraphRunId || activeRunSpanId || 'root'}`;
+  const breadcrumbs = useMemo(
+    () => (activeRunSpanId ? graphRunBreadcrumbs(activeRunSpanId, sourceTvd) : []),
+    [activeRunSpanId, sourceTvd],
+  );
   const [saveMenuOpen, setSaveMenuOpen] = useState(false);
   const [hiddenKinds, setHiddenKinds] = useState(() => new Set());
   const [foldBranches, setFoldBranches] = useState(true);
   const [expandedClusterIds, setExpandedClusterIds] = useState(() => new Set());
   const [callWidth, setCallWidth] = useState(840);
+  const [subflowMenu, setSubflowMenu] = useState(null); // { nodeSpanId, runs, anchorX, anchorY, triggerEl }
   const playTimers = useRef([]);
   const svgRef = useRef(null);
   const scrollRef = useRef(null);
   const stepSeq = useRef(-1);
 
-  const clearTimers = () => { playTimers.current.forEach(clearTimeout); playTimers.current = []; };
-  React.useEffect(() => () => clearTimers(), []);
+  const clearTimers = React.useCallback(() => {
+    playTimers.current.forEach(clearTimeout);
+    playTimers.current = [];
+  }, []);
+  React.useEffect(() => () => clearTimers(), [clearTimers]);
   React.useLayoutEffect(() => {
     setHiddenKinds(new Set());
     setExpandedClusterIds(new Set());
+    setSubflowMenu(null);
   }, [tvd.traceId]);
+  React.useLayoutEffect(() => {
+    clearTimers();
+    setSubflowMenu(null);
+    stepSeq.current = -1;
+    if (typeof document !== 'undefined') {
+      document.querySelectorAll('#tvd-gsvg .runedge').forEach((x) => x.classList.remove('runedge'));
+      document.querySelectorAll('#tvd-gsvg .pulse').forEach((x) => x.classList.remove('pulse'));
+    }
+  }, [canvasRunKey, clearTimers]);
+  React.useImperativeHandle(viewportApiRef, () => ({
+    getSnapshot: () => ({
+      scrollLeft: scrollRef.current?.scrollLeft || 0,
+      scrollTop: scrollRef.current?.scrollTop || 0,
+      playbackStep: stepSeq.current,
+    }),
+  }), []);
 
   React.useLayoutEffect(() => {
     const el = scrollRef.current;
@@ -572,14 +614,14 @@ function RunModeCanvas({
       if (el) {
         el.classList.add('pulse');
         el.querySelectorAll('.g-edge').forEach((p) => p.classList.add('runedge'));
-        setTimeout(() => el.classList.remove('pulse'), 700);
+        playTimers.current.push(setTimeout(() => el.classList.remove('pulse'), 700));
       }
       return;
     }
     const el = document.querySelector(`#tvd-gsvg [data-node="${step.idx}"]`);
     if (el) {
       el.classList.add('pulse');
-      setTimeout(() => el.classList.remove('pulse'), 700);
+      playTimers.current.push(setTimeout(() => el.classList.remove('pulse'), 700));
     }
   };
 
@@ -599,6 +641,43 @@ function RunModeCanvas({
     stepSeq.current = (stepSeq.current + 1) % steps.length;
     applyLit(steps[stepSeq.current]);
   };
+
+  React.useLayoutEffect(() => {
+    if (!pendingRestore || pendingRestore.canvasRunSpanId !== activeRunSpanId) return;
+    const el = scrollRef.current;
+    if (el) {
+      el.scrollLeft = pendingRestore.scrollLeft || 0;
+      el.scrollTop = pendingRestore.scrollTop || 0;
+    }
+    if (typeof pendingRestore.playbackStep === 'number' && pendingRestore.playbackStep >= 0) {
+      const steps = buildSteps();
+      if (pendingRestore.playbackStep < steps.length) {
+        stepSeq.current = pendingRestore.playbackStep;
+        applyLit(steps[pendingRestore.playbackStep]);
+      }
+    } else {
+      stepSeq.current = -1;
+    }
+    if (onRestoredViewport) onRestoredViewport();
+  }, [pendingRestore, activeRunSpanId, items.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleDrill = React.useCallback((runSpanId) => {
+    clearTimers();
+    setSubflowMenu(null);
+    if (onDrillIntoRun) onDrillIntoRun(runSpanId);
+    else onSelect(runSpanId);
+  }, [clearTimers, onDrillIntoRun, onSelect]);
+
+  const handleNavigateCrumb = React.useCallback((runSpanId) => {
+    clearTimers();
+    setSubflowMenu(null);
+    if (onNavigateRun) onNavigateRun(runSpanId);
+    else onSelect(runSpanId);
+  }, [clearTimers, onNavigateRun, onSelect]);
+
+  const handleOpenSubflowMenu = React.useCallback((payload) => {
+    setSubflowMenu((prev) => (prev && prev.nodeSpanId === payload.nodeSpanId ? null : payload));
+  }, []);
 
   /* ── 保存图片（规格 `5.9） ── */
   const saveImage = (fmt) => {
@@ -621,7 +700,10 @@ function RunModeCanvas({
           ctx.fillRect(0, 0, canvas.width, canvas.height);
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
           const link = document.createElement('a');
-          link.download = `trace-${tvd.traceId}-graph.${fmt === 'jpeg' ? 'jpg' : 'png'}`;
+          const runSuffix = canvasGraphRunId
+            ? `-${String(canvasGraphRunId).replace(/[^a-zA-Z0-9._-]+/g, '_')}`
+            : '';
+          link.download = `trace-${tvd.traceId}${runSuffix}-graph.${fmt === 'jpeg' ? 'jpg' : 'png'}`;
           link.href = canvas.toDataURL(`image/${fmt}`);
           link.click();
         }
@@ -640,16 +722,44 @@ function RunModeCanvas({
   if (items.length === 0) {
     return (
       <div className="tvd-gwrap" id="tvd-graphview" data-testid="tvd-graphview"
-        data-graph-id={canvasGraphId} data-graph-run-id={canvasGraphRunId} style={{ display: 'flex' }}>
-        <div className="tvd-gtools">{modes || phrase('运行视图')}</div>
+        data-graph-id={canvasGraphId} data-graph-run-id={canvasGraphRunId}
+        data-graph-hash={defMeta?.contentHash || undefined}
+        data-graph-revision={defMeta?.revision != null ? String(defMeta.revision) : undefined}
+        style={{ display: 'flex' }}>
+        <div className="tvd-gtools">
+          {breadcrumbs.length > 1 && (
+            <nav className="tvd-gcrumbs" aria-label={phrase('子流程路径')} data-testid="tvd-gcrumbs">
+              <ol>
+                {breadcrumbs.map((crumb, idx) => (
+                  <li key={crumb.spanId}>
+                    {idx > 0 && <span className="tvd-gcrumb-sep" aria-hidden="true">/</span>}
+                    {crumb.isCurrent ? (
+                      <span className="tvd-gcrumb-current" aria-current="page" data-testid={`tvd-gcrumb-${idx}`}>
+                        {crumb.label}{crumb.instanceCount > 1 ? ` #${crumb.instanceIndex}` : ''}
+                      </span>
+                    ) : (
+                      <button type="button" className="tvd-gcrumb-btn" data-testid={`tvd-gcrumb-${idx}`}
+                        data-run-span-id={crumb.spanId} onClick={() => handleNavigateCrumb(crumb.spanId)}>
+                        {crumb.label}{crumb.instanceCount > 1 ? ` #${crumb.instanceIndex}` : ''}
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </nav>
+          )}
+          <div className="tvd-gcommands">{modes || phrase('运行视图')}</div>
+        </div>
         <div className="tvd-gbody">
           {collectedMode && missingSource && <span data-testid="tvd-business-graph-status">{collectedStatusText}</span>}
           <div className="tvd-empty" data-testid="tvd-graph-empty">
             {collectedMode && mode === 'business' && tvd.collectedSpans?.length
               ? phrase('当前仅有 HTTP 调用，请切换到精简视图或完整视图')
-              : childGraphDefinitionUnavailable
-              ? phrase('所选子图没有可展示的图定义或采集调用')
-              : missingDefinition ? phrase('无图定义') : phrase('该 Trace 无业务执行步骤（仅系统调用），请在瀑布分析查看')}
+              : defStatus === 'loading'
+                ? phrase('正在按版本哈希加载图定义…')
+                : childGraphDefinitionUnavailable
+                  ? phrase('所选子图没有可展示的图定义或采集调用')
+                  : missingDefinition ? phrase('无图定义') : phrase('该 Trace 无业务执行步骤（仅系统调用），请在瀑布分析查看')}
           </div>
         </div>
       </div>
@@ -664,14 +774,61 @@ function RunModeCanvas({
 
   return (
     <div className="tvd-gwrap" id="tvd-graphview" data-testid="tvd-graphview"
-      data-graph-id={canvasGraphId} data-graph-run-id={canvasGraphRunId} style={{ display: 'flex' }}>
+      data-graph-id={canvasGraphId} data-graph-run-id={canvasGraphRunId}
+      data-graph-hash={defMeta?.contentHash || undefined}
+      data-graph-revision={defMeta?.revision != null ? String(defMeta.revision) : undefined}
+      style={{ display: 'flex' }}>
       <div className="tvd-gtools">
+        {breadcrumbs.length > 1 && (
+          <nav className="tvd-gcrumbs" aria-label={phrase('子流程路径')} data-testid="tvd-gcrumbs">
+            <ol>
+              {breadcrumbs.map((crumb, idx) => (
+                <li key={crumb.spanId}>
+                  {idx > 0 && <span className="tvd-gcrumb-sep" aria-hidden="true">/</span>}
+                  {crumb.isCurrent ? (
+                    <span className="tvd-gcrumb-current" aria-current="page" data-testid={`tvd-gcrumb-${idx}`}>
+                      {crumb.label}{crumb.instanceCount > 1 ? ` #${crumb.instanceIndex}` : ''}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="tvd-gcrumb-btn"
+                      data-testid={`tvd-gcrumb-${idx}`}
+                      data-run-span-id={crumb.spanId}
+                      onClick={() => handleNavigateCrumb(crumb.spanId)}
+                    >
+                      {crumb.label}{crumb.instanceCount > 1 ? ` #${crumb.instanceIndex}` : ''}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ol>
+            {defMeta?.contentHash && (
+              <span
+                className="tvd-gcrumb-ver"
+                data-testid="tvd-g-def-version"
+                title={`contentHash: ${defMeta.contentHash}`}
+              >
+                {defMeta.revision != null ? `rev ${defMeta.revision}` : 'hash'} · {defMeta.contentHash.slice(0, 8)}
+              </span>
+            )}
+          </nav>
+        )}
         <div className="tvd-gcommands">
           {modes}
+          {breadcrumbs.length <= 1 && defMeta?.contentHash && (
+            <span
+              className="tvd-gcrumb-ver"
+              data-testid="tvd-g-def-version"
+              title={`contentHash: ${defMeta.contentHash}`}
+            >
+              {defMeta.revision != null ? `rev ${defMeta.revision}` : 'hash'} · {defMeta.contentHash.slice(0, 8)}
+            </span>
+          )}
           {routingMode && <span data-testid="tvd-routing-path-title">{phrase('本次路由顺序')}</span>}
           {routingMode && tvd.routingPath.handoff && <span>{phrase('人工客服指引')}</span>}
           {collectedMode && <span data-testid="tvd-collected-title">{phrase('已采集调用')}</span>}
-          {collectedMode && missingSource && <span data-testid="tvd-business-graph-status" title={phrase('原始父调用关系不是业务执行路径')}>
+          {collectedMode && missingSource && <span data-testid="tvd-business-graph-status" data-def-status={defStatus || undefined} title={phrase('原始父调用关系不是业务执行路径')}>
             {collectedStatusText}
           </span>}
           {collectedMode && edges.some(e => e.skipped) && (
@@ -800,10 +957,16 @@ function RunModeCanvas({
           items={items}
           edges={canvas.routedEdges}
           tvd={tvd}
+          sourceTvd={sourceTvd}
           total={tvd.totalMs}
           selectedId={selectedId}
           selIdx={selIdx}
           onSelect={onSelect}
+          onDrillIntoRun={handleDrill}
+          onNavigateRun={handleNavigateCrumb}
+          subflowMenu={subflowMenu}
+          onOpenSubflowMenu={handleOpenSubflowMenu}
+          onCloseSubflowMenu={() => setSubflowMenu(null)}
           onHoverSpan={onHoverSpan}
           onExpandCluster={toggleExpandCluster}
           colorMode={graphColorMode}
@@ -911,7 +1074,9 @@ function presentKinds(kinds) {
 }
 
 function GraphCanvas({
-  items, edges, tvd, total, selectedId, selIdx, onSelect, onHoverSpan, onExpandCluster, colorMode, hiddenKinds,
+  items, edges, tvd, sourceTvd, total, selectedId, selIdx, onSelect,
+  onDrillIntoRun, onNavigateRun, subflowMenu, onOpenSubflowMenu, onCloseSubflowMenu,
+  onHoverSpan, onExpandCluster, colorMode, hiddenKinds,
   expandAtomic, end, obstacles, clusters = [], svgRef, scrollRef, viewBox, zoom = 1, onZoomStep,
 }) {
   useI18n();
@@ -924,9 +1089,28 @@ function GraphCanvas({
   const minY = viewBox?.minY || 0;
   const hidden = hiddenKinds || new Set();
   const pan = useRef(null);
+  const svgBoxRef = useRef(null);
+  const menuRef = useRef(null);
   const openByDefault = !collectedMode && !end?.wrapped;
   const [minimapOpen, setMinimapOpen] = useState(openByDefault);
   React.useEffect(() => setMinimapOpen(openByDefault), [openByDefault, tvd.traceId]);
+  React.useEffect(() => {
+    if (!subflowMenu) return undefined;
+    const focusFirst = setTimeout(() => {
+      const first = menuRef.current?.querySelector('[role="menuitem"]');
+      if (first) first.focus();
+    }, 0);
+    const onDocDown = (e) => {
+      if (menuRef.current?.contains(e.target)) return;
+      if (e.target.closest?.('[data-testid="tvd-subflow-trigger"]')) return;
+      if (onCloseSubflowMenu) onCloseSubflowMenu();
+    };
+    window.addEventListener('mousedown', onDocDown);
+    return () => {
+      clearTimeout(focusFirst);
+      window.removeEventListener('mousedown', onDocDown);
+    };
+  }, [subflowMenu, onCloseSubflowMenu]);
   const nodeWidth = collectedMode ? CALL_WIDTH : NODE_W;
   const [vpRect, setVpRect] = useState({ sl: 0, st: 0, cw: 0, ch: 0 });
   const graphPaths = edges.map(({ d }) => d);
@@ -980,7 +1164,7 @@ function GraphCanvas({
 
   const onPanDown = (e) => {
     if (e.button !== 0) return;
-    if (e.target.closest('.g-node, .g-gost, button, [role="button"]')) return;
+    if (e.target.closest('.g-node, .g-gost, .g-subflow-badge, button, [role="button"]')) return;
     const el = scrollRef && scrollRef.current;
     if (!el) return;
     pan.current = { x: e.clientX, y: e.clientY, sl: el.scrollLeft, st: el.scrollTop };
@@ -1001,7 +1185,7 @@ function GraphCanvas({
   };
 
   return (
-    <div className="tvd-gsvgbox" id="tvd-gbox">
+    <div className="tvd-gsvgbox" id="tvd-gbox" ref={svgBoxRef}>
       <div
         className="tvd-gscroll"
         ref={scrollRef}
@@ -1077,8 +1261,14 @@ function GraphCanvas({
                 tabIndex={0}
                 aria-label={returnLabel}
                 data-return-span-id={returnSpanId}
-                onClick={() => onSelect(returnSpanId)}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onSelect(returnSpanId); }}
+                onClick={() => (onNavigateRun ? onNavigateRun(returnSpanId) : onSelect(returnSpanId))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    if (onNavigateRun) onNavigateRun(returnSpanId);
+                    else onSelect(returnSpanId);
+                  }
+                }}
               >
                 <title>{phrase('点击')}{returnLabel}</title>
                 <rect x={16} y={startY} width="64" height="36" rx="18" fill="none" stroke="#d9d9d9" strokeDasharray="4 3" />
@@ -1230,6 +1420,39 @@ function GraphCanvas({
                 </g>
               );
             }
+            const childRuns = !unexecuted && sp && (graphMode || collectedMode)
+              ? nestedGraphRunsSummary(sp, sourceTvd || tvd)
+              : [];
+            const hasSubflows = childRuns.length > 0 && !collectedMode;
+            const subflowLabel = childRuns.length === 1
+              ? phrase('展开子流程')
+              : phrase('子流程 ×{0}', [childRuns.length]);
+            const subflowBadgeW = childRuns.length === 1 ? 68 : Math.max(66, Math.ceil(textWidthPx(subflowLabel, 10) + 14));
+            const triggerSubflow = (e) => {
+              e.stopPropagation();
+              if (childRuns.length === 1) {
+                if (onDrillIntoRun) onDrillIntoRun(childRuns[0].spanId);
+                else onSelect(childRuns[0].spanId);
+                return;
+              }
+              const boxRect = svgBoxRef.current?.getBoundingClientRect?.();
+              const targetRect = e.currentTarget?.getBoundingClientRect?.();
+              const rawX = boxRect && targetRect ? (targetRect.left - boxRect.left) : 24;
+              const rawY = boxRect && targetRect ? (targetRect.bottom - boxRect.top + 6) : 24;
+              const maxW = boxRect?.width ? Math.max(180, boxRect.width - 340) : 480;
+              const maxH = boxRect?.height ? Math.max(100, boxRect.height - 240) : 320;
+              if (onOpenSubflowMenu) {
+                onOpenSubflowMenu({
+                  nodeSpanId: sp.id,
+                  nodeLabel: displayName,
+                  runs: childRuns,
+                  anchorX: Math.max(8, Math.min(rawX, maxW)),
+                  anchorY: Math.max(8, Math.min(rawY, maxH)),
+                  triggerEl: e.currentTarget,
+                });
+              }
+            };
+            const isMenuOpen = subflowMenu?.nodeSpanId === sp?.id;
             return (
               <g
                 key={sp ? sp.id : `def-${it.defNode ? it.defNode.id : it.idx}`}
@@ -1294,6 +1517,51 @@ function GraphCanvas({
                     <rect x={it.x + NODE_W - 56} y={it.y + NODE_H - 13} width={52} height={14} rx="7" />
                     <text x={it.x + NODE_W - 30} y={it.y + NODE_H - 3} textAnchor="middle">
                       {`↘ ${it.prunedErrorExits.length} 出口`}
+                    </text>
+                  </g>
+                )}
+                {hasSubflows && (
+                  <g
+                    className={`g-subflow-badge${isMenuOpen ? ' open' : ''}`}
+                    data-testid="tvd-subflow-trigger"
+                    data-subflow-count={childRuns.length}
+                    data-nodeid={nodeIdAttr}
+                    role="button"
+                    tabIndex={0}
+                    aria-haspopup={childRuns.length > 1 ? 'menu' : undefined}
+                    aria-expanded={childRuns.length > 1 ? isMenuOpen : undefined}
+                    aria-label={childRuns.length === 1
+                      ? phrase('展开子流程 {0}', [childRuns[0].label])
+                      : phrase('选择子流程实例（共 {0} 次）', [childRuns.length])}
+                    onClick={triggerSubflow}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        triggerSubflow(e);
+                      } else if (e.key === 'Escape' && isMenuOpen) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (onCloseSubflowMenu) onCloseSubflowMenu();
+                      }
+                    }}
+                    style={{ cursor: 'pointer' }}
+                  >
+                    <title>{childRuns.length === 1
+                      ? phrase('点击进入子流程运行：{0}', [childRuns[0].runId || childRuns[0].label])
+                      : phrase('点击选择 {0} 个子流程执行实例', [childRuns.length])}</title>
+                    <rect
+                      x={it.x + nodeWidth - subflowBadgeW - 4}
+                      y={it.y - 11}
+                      width={subflowBadgeW}
+                      height={17}
+                      rx="8.5"
+                    />
+                    <text
+                      x={it.x + nodeWidth - subflowBadgeW / 2 - 4}
+                      y={it.y + 1}
+                      textAnchor="middle"
+                    >
+                      {subflowLabel}
                     </text>
                   </g>
                 )}
@@ -1364,6 +1632,73 @@ function GraphCanvas({
           })}
         </svg>
       </div>
+      {subflowMenu && subflowMenu.runs?.length > 1 && (
+        <div
+          ref={menuRef}
+          className="tvd-subflow-menu"
+          role="menu"
+          aria-label={phrase('选择子流程实例')}
+          data-testid="tvd-subflow-menu"
+          style={{ left: subflowMenu.anchorX, top: subflowMenu.anchorY }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              const trigger = subflowMenu.triggerEl;
+              if (onCloseSubflowMenu) onCloseSubflowMenu();
+              try { trigger?.focus?.(); } catch { /* noop */ }
+              return;
+            }
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault();
+              const options = [...(menuRef.current?.querySelectorAll('[role="menuitem"]') || [])];
+              if (!options.length) return;
+              const cur = options.indexOf(document.activeElement);
+              const next = e.key === 'ArrowDown'
+                ? (cur + 1) % options.length
+                : (cur - 1 + options.length) % options.length;
+              options[next].focus();
+            }
+          }}
+        >
+          <div className="tvd-subflow-menu-head">
+            <span>{subflowMenu.nodeLabel} · {phrase('子流程实例（{0}）', [subflowMenu.runs.length])}</span>
+          </div>
+          {subflowMenu.runs.map((run) => (
+            <button
+              key={run.spanId}
+              type="button"
+              role="menuitem"
+              className={`tvd-subflow-option${run.hasError ? ' is-err' : ''}`}
+              data-testid="tvd-subflow-option"
+              data-run-span-id={run.spanId}
+              data-run-id={run.runId || undefined}
+              onClick={() => {
+                if (onDrillIntoRun) onDrillIntoRun(run.spanId);
+                else onSelect(run.spanId);
+              }}
+            >
+              <span className="tvd-subflow-opt-main">
+                <span className="tvd-subflow-opt-idx">#{run.instanceIndex}</span>
+                <span className="tvd-subflow-opt-name">{run.label}</span>
+              </span>
+              <span className="tvd-subflow-opt-meta">
+                <span className={`tvd-subflow-opt-status${run.hasError ? ' err' : ' ok'}`}>
+                  {run.hasError ? phrase('失败') : phrase('成功')}
+                </span>
+                <span className="tvd-subflow-opt-dur">
+                  {run.durationMs != null ? fmtD(run.durationMs) : '—'}
+                </span>
+                {run.runId && (
+                  <span className="tvd-subflow-opt-id" title={run.runId}>
+                    {run.runId.length > 14 ? `…${run.runId.slice(-10)}` : run.runId}
+                  </span>
+                )}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
       {items.length >= 8 && (
         <div className="tvd-gminimap" data-testid="tvd-gminimap">
           <button

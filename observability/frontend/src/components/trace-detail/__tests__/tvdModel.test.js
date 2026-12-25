@@ -84,11 +84,14 @@ const baseTrace = () => ({
 });
 
 describe('TC-TVD-001 kind 映射', () => {
-  test('spanKind 语义映射到 13 类 KIND', () => {
+  test('spanKind 语义映射到 KIND（含辅助模型类型）', () => {
     expect(toTvdType('GRAPH_RUN')).toBe('graph');
     expect(toTvdType('GRAPH_NODE')).toBe('node');
     expect(toTvdType('GEN_AI')).toBe('llm');
     expect(toTvdType('GEN_AI', { 'gen_ai.operation.name': 'embed query' })).toBe('embedding');
+    expect(toTvdType('EMBEDDING')).toBe('embedding');
+    expect(toTvdType('RERANK')).toBe('rerank');
+    expect(toTvdType('RECOMMENDATION')).toBe('recommendation');
     expect(toTvdType('RAG')).toBe('retrieval');
     expect(toTvdType('MCP')).toBe('mcp');
     expect(toTvdType('TOOL')).toBe('tool');
@@ -107,11 +110,13 @@ describe('TC-TVD-001 kind 映射', () => {
       expect(TVD_KIND.graph.label).toBe('图运行');
       expect(TVD_KIND.node.label).toBe('图节点');
       expect(TVD_KIND.llm.label).toBe('LLM 调用');
+      expect(TVD_KIND.rerank.label).toBe('精排模型');
+      expect(TVD_KIND.recommendation.label).toBe('推荐模型');
       expect(TVD_KIND.retrieval.label).toBe('RAG 检索');
       expect(TVD_KIND.mcp.label).toBe('MCP 工具');
       expect(TVD_KIND.guardrail.label).toBe('安全校验');
       expect(TVD_KIND.agent.label).toBe('Agent');
-      expect(Object.keys(TVD_KIND)).toHaveLength(13);
+      expect(Object.keys(TVD_KIND)).toHaveLength(15);
     });
   });
 });

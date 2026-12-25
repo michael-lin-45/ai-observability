@@ -1,0 +1,158 @@
+{
+  "startedAt": "2026-12-25T16:37:11.712Z",
+  "viewports": {
+    "1536x960": {
+      "subflow": {
+        "traceId": "951a306251904b005614b7c6c81d9c59",
+        "triggerCount": 3,
+        "drilled": true,
+        "returned": true,
+        "modes": {
+          "compact": true,
+          "full": true,
+          "business": true
+        },
+        "exportMenuOpened": true,
+        "triggerText": "",
+        "crumbsCountAfterDrill": 2,
+        "childDefVersion": "rev 1 · 8ad5f45c"
+      },
+      "auxTrace": {
+        "traceId": "9b166e53e4f856852886ed5a154a5d9e",
+        "auxSectionVisible": true,
+        "scopeText": "已采集调用",
+        "expandedText": "▾\n辅助模型调用\n已采集调用\n1 次逻辑调用\n用量覆盖 4/4\n类型\t模型 / 版本\t规模\t耗时\t尝试 / 重试\t结果\t用量与 Token\t定位\n向量模型\tbge-m3-fixture\t项 1 · 结果 1\t18ms\t1 / 0\nHTTP 1\n\tSUCCESS\t11 / — / 11 tokens\t\nSpan\n父节点\n辅助模型独立统计，不计入正文 LLM 的 TTFT 与总 Token。"
+      },
+      "insightsPerf": {
+        "defaultGenAttr": "1",
+        "tabs": {
+          "aux": {
+            "badge": "已采集调用",
+            "hasEmpty": false,
+            "hasTable": true
+          },
+          "embedding": {
+            "badge": "已采集调用",
+            "hasEmpty": false,
+            "hasTable": true
+          },
+          "recommendation": {
+            "badge": "已采集调用",
+            "hasEmpty": true,
+            "hasTable": false
+          },
+          "all": {
+            "badge": "已采集调用",
+            "hasEmpty": false,
+            "hasTable": true
+          }
+        }
+      },
+      "insightsToken": {
+        "panelVisible": true,
+        "scopeBadge": "已采集调用",
+        "hybridNullNote": "跨类型混合总 Token：未合并（不与正文 LLM 混算总 Token）",
+        "hasTable": true
+      },
+      "auxApiCalls": [
+        {
+          "url": "http://127.0.0.1:29605/api/v1/ai/model-calls/summary?from=2026-12-24T16:35:00Z&to=2026-12-25T16:35:00Z&modelKind=ALL",
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:29605/api/v1/ai/model-calls/summary?from=2026-12-24T16:35:00Z&to=2026-12-25T16:35:00Z&modelKind=EMBEDDING",
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:29605/api/v1/ai/model-calls/summary?from=2026-12-24T16:35:00Z&to=2026-12-25T16:35:00Z&modelKind=RECOMMENDATION",
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:29605/api/v1/ai/model-calls/summary?from=2026-12-24T16:35:00Z&to=2026-12-25T16:35:00Z&modelKind=ALL",
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:29605/api/v1/ai/model-calls/summary?from=2026-12-24T16:35:00Z&to=2026-12-25T16:35:00Z&modelKind=ALL",
+          "status": 200
+        }
+      ]
+    },
+    "1150x900": {
+      "subflow": {
+        "traceId": "951a306251904b005614b7c6c81d9c59",
+        "triggerCount": 3,
+        "drilled": true,
+        "returned": true,
+        "modes": {
+          "compact": true,
+          "full": true,
+          "business": true
+        },
+        "exportMenuOpened": true,
+        "triggerText": "",
+        "crumbsCountAfterDrill": 2,
+        "childDefVersion": "rev 1 · 8ad5f45c"
+      },
+      "auxTrace": {
+        "traceId": "9b166e53e4f856852886ed5a154a5d9e",
+        "auxSectionVisible": true,
+        "scopeText": "已采集调用",
+        "expandedText": "▾\n辅助模型调用\n已采集调用\n1 次逻辑调用\n用量覆盖 4/4\n类型\t模型 / 版本\t规模\t耗时\t尝试 / 重试\t结果\t用量与 Token\t定位\n向量模型\tbge-m3-fixture\t项 1 · 结果 1\t18ms\t1 / 0\nHTTP 1\n\tSUCCESS\t11 / — / 11 tokens\t\nSpan\n父节点\n辅助模型独立统计，不计入正文 LLM 的 TTFT 与总 Token。"
+      },
+      "insightsPerf": {
+        "defaultGenAttr": "1",
+        "tabs": {
+          "aux": {
+            "badge": "已采集调用",
+            "hasEmpty": false,
+            "hasTable": true
+          },
+          "embedding": {
+            "badge": "已采集调用",
+            "hasEmpty": false,
+            "hasTable": true
+          },
+          "recommendation": {
+            "badge": "已采集调用",
+            "hasEmpty": true,
+            "hasTable": false
+          },
+          "all": {
+            "badge": "已采集调用",
+            "hasEmpty": false,
+            "hasTable": true
+          }
+        }
+      },
+      "insightsToken": {
+        "panelVisible": true,
+        "scopeBadge": "已采集调用",
+        "hybridNullNote": "跨类型混合总 Token：未合并（不与正文 LLM 混算总 Token）",
+        "hasTable": true
+      },
+      "auxApiCalls": [
+        {
+          "url": "http://127.0.0.1:29605/api/v1/ai/model-calls/summary?from=2026-12-24T16:35:00Z&to=2026-12-25T16:35:00Z&modelKind=ALL",
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:29605/api/v1/ai/model-calls/summary?from=2026-12-24T16:35:00Z&to=2026-12-25T16:35:00Z&modelKind=EMBEDDING",
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:29605/api/v1/ai/model-calls/summary?from=2026-12-24T16:35:00Z&to=2026-12-25T16:35:00Z&modelKind=RECOMMENDATION",
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:29605/api/v1/ai/model-calls/summary?from=2026-12-24T16:35:00Z&to=2026-12-25T16:35:00Z&modelKind=ALL",
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:29605/api/v1/ai/model-calls/summary?from=2026-12-24T16:35:00Z&to=2026-12-25T16:35:00Z&modelKind=ALL",
+          "status": 200
+        }
+      ]
+    }
+  },
+  "finishedAt": "2026-12-25T16:37:54.418Z"
+}

@@ -73,6 +73,8 @@ public class TraceQueryService {
     private TraceRootFactBinding traceRootFactBinding;
     @Autowired(required = false)
     private CreditCardTraceBusinessProjection creditCardBusinessProjection;
+    @Autowired(required = false)
+    private AuxModelSummaryService auxModelSummaryService;
     private final RedisMetricsService redisMetrics;
     private final ObjectMapper objectMapper;
     private final SettingsService settingsService;
@@ -806,6 +808,12 @@ public class TraceQueryService {
         }
 
         attachBusinessRuns(vo, spans);
+        AuxModelSummaryService auxService = auxModelSummaryService != null
+                ? auxModelSummaryService
+                : new AuxModelSummaryService(spanRepository, objectMapper);
+        AuxModelSummaryService.TraceAuxProjection auxProjection = auxService.summarizeTrace(spans);
+        vo.setAuxModelCalls(auxProjection.auxCalls());
+        vo.setAuxModelSummary(auxProjection.summary());
         // Only mark fields that this authorized projection actually resolved. In
         // particular, a per-span token sample is not a complete trace token total.
         var evidence = new LinkedHashMap<>(vo.getFieldEvidence());
@@ -1319,8 +1327,10 @@ public class TraceQueryService {
         long totalDurationMs = traceTotalDurationMs(spans, rootSpan);
         Long best = null;
         for (SpanEntity span : spans) {
+            Map<String, String> spanAttrs = parseAttributes(span.getAttributes());
+            if (AuxModelSummaryService.isAuxModelSpan(spanAttrs)) continue;
             Long delta = explicitFirstResponseMs(span, rootStart);
-            if (delta == null && hasModelUsage(parseAttributes(span.getAttributes())) && span.getEndTime() != null) {
+            if (delta == null && hasModelUsage(spanAttrs) && span.getEndTime() != null) {
                 delta = span.getEndTime().toEpochMilli() - rootStart;
             }
             if (delta == null || delta <= 0) continue;
@@ -1902,11 +1912,17 @@ public class TraceQueryService {
         }
         Map<String, String> safeAttrs = com.observability.ingest.GraphIdentitySafety
                 .safeAttributeProjection(rawAttrs, objectMapper);
-        Map<String, String> attrs = overlayGovernedColumns(entity, maybeMaskAttributes(safeAttrs));
+        boolean isAuxSpan = AuxModelSummaryService.isAuxModelSpan(rawAttrs);
+        if (isAuxSpan) {
+            safeAttrs = AuxModelSummaryService.filterSafeAuxAttributes(safeAttrs);
+        }
+        Map<String, String> attrs = isAuxSpan
+                ? maybeMaskAttributes(safeAttrs)
+                : overlayGovernedColumns(entity, maybeMaskAttributes(safeAttrs));
         vo.setAttributes(attrs);
-        vo.setIoPrompt(maybeMaskIo(firstNonBlank(
+        vo.setIoPrompt(isAuxSpan ? null : maybeMaskIo(firstNonBlank(
                 attrs.get("ai.io.prompt"), attrs.get("graph.node.input"))));
-        vo.setIoResponse(maybeMaskIo(firstNonBlank(
+        vo.setIoResponse(isAuxSpan ? null : maybeMaskIo(firstNonBlank(
                 attrs.get("ai.io.response"), attrs.get("graph.node.output"))));
         vo.setSpanKind(normalizeSpanKind(entity.getOperationName(), attrs));
         vo.setGraphId(attrs.get("graph.id"));
@@ -1916,10 +1932,12 @@ public class TraceQueryService {
                 ? attrs.get("graph.node.outcome")
                 : attrs.get("graph.outcome"));
 
-        // 解析 Token 信息
-        TokenBreakdownVO token = parseTokenBreakdown(entity.getAttributes());
-        if (token != null) {
-            vo.setTokenBreakdown(token);
+        // 解析 Token 信息（辅助模型 span 严禁进入正文 TokenBreakdown）
+        if (!isAuxSpan) {
+            TokenBreakdownVO token = parseTokenBreakdown(entity.getAttributes());
+            if (token != null) {
+                vo.setTokenBreakdown(token);
+            }
         }
 
         // ── SpanTree 组件扩展字段 ──
@@ -2094,6 +2112,7 @@ public class TraceQueryService {
         if (attributesJson == null || attributesJson.isBlank()) return null;
         try {
             Map<String, String> attrs = parseAttributes(attributesJson);
+            if (AuxModelSummaryService.isAuxModelSpan(attrs)) return null;
             // Core 实际 emit 的是 ai.token.input / ai.token.output
             Integer sys = nullableToken(attrs, "ai.token.system");
             Integer ctx = nullableToken(attrs, "ai.token.context");
@@ -2149,6 +2168,7 @@ public class TraceQueryService {
         for (var s : spans) {
             String op = s.getOperationName() == null ? "" : s.getOperationName();
             Map<String, String> a = parseAttributes(s.getAttributes());
+            if (AuxModelSummaryService.isAuxModelSpan(a)) continue;
             boolean namedModelSpan = op.contains("-LLM:") || op.contains("-llm:")
                     || op.startsWith("L0:") || op.startsWith("L0-")
                     || op.startsWith("L1") || op.startsWith("L2:") || op.startsWith("L2-")
@@ -2884,9 +2904,11 @@ public class TraceQueryService {
         return waterfall;
     }
 
-    /** 瀑布图展示的语义 span 集合（v1.2 §4.4）：Graph 骨架 + AI 语义原子调用。 */
+    /** 瀑布图展示的语义 span 集合（v1.2 §4.4）：Graph 骨架 + AI 语义原子调用（含独立辅助模型）。 */
     private static final java.util.Set<String> WATERFALL_SPAN_KINDS = java.util.Set.of(
-            "GRAPH_RUN", "GRAPH_NODE", "AGENT", "GEN_AI", "RAG", "MCP", "SKILL", "TOOL");
+            "GRAPH_RUN", "GRAPH_NODE", "AGENT", "GEN_AI",
+            "EMBEDDING", "RERANK", "RECOMMENDATION",
+            "RAG", "MCP", "SKILL", "TOOL");
 
     private void flattenForWaterfall(SpanNodeVO node,
                                       Map<String, SpanEntity> spanMap,
@@ -3001,11 +3023,26 @@ public class TraceQueryService {
      * （L2 业务能力单元，语义上是 AGENT/CHAIN 的具名子类型）。
      */
     private String normalizeSpanKind(String operationName, Map<String, String> attrs) {
-        String declared = attrs.get("ai.span.kind");
+        return classifySpanKind(operationName, attrs);
+    }
+
+    /**
+     * Shared semantic span kind classifier used by both {@link TraceQueryService} and
+     * {@link AuxModelSummaryService}. Auxiliary model namespace ({@code ai.aux.*} or
+     * explicit auxiliary {@code ai.span.kind}) is evaluated strictly BEFORE generic
+     * {@code GEN_AI} inference so auxiliary spans never pollute generation LLM counts.
+     */
+    static String classifySpanKind(String operationName, Map<String, String> attrs) {
+        String auxKind = AuxModelSummaryService.resolveAuxKind(attrs);
+        if (auxKind != null) {
+            return auxKind;
+        }
+        Map<String, String> safeAttrs = attrs == null ? Map.of() : attrs;
+        String declared = safeAttrs.get("ai.span.kind");
         if (declared != null && !declared.isBlank()) {
             return normalizeLegacySpanKind(declared.trim().toUpperCase(java.util.Locale.ROOT));
         }
-        String genAiKind = genAiSemanticKind(attrs);
+        String genAiKind = genAiSemanticKind(safeAttrs);
         if (genAiKind != null) {
             return genAiKind;
         }
@@ -3015,17 +3052,17 @@ public class TraceQueryService {
         if (lower.startsWith("agent.graph.run")) return "GRAPH_RUN";
         if (lower.startsWith("agent.graph.node")) return "GRAPH_NODE";
         // RAG：上游 ObsDocumentRetriever/ObsReRanker（RAG:retrieve / RAG:rerank + rag.* 属性）
-        if (lower.startsWith("rag:") || attrs.containsKey("rag.retriever") || attrs.containsKey("rag.doc.count")) {
+        if (lower.startsWith("rag:") || safeAttrs.containsKey("rag.retriever") || safeAttrs.containsKey("rag.doc.count")) {
             return "RAG";
         }
         // MCP：上游 McpToolCallback（MCP:<tool> + mcp.tool.name 属性）
-        if (lower.startsWith("mcp:") || attrs.containsKey("mcp.tool.name")) return "MCP";
+        if (lower.startsWith("mcp:") || safeAttrs.containsKey("mcp.tool.name")) return "MCP";
         // SKILL：ReactAgent 执行 SKILL.md（skill:<name> + skill.name 属性）
-        if (lower.startsWith("skill:") || attrs.containsKey("skill.name")) return "SKILL";
+        if (lower.startsWith("skill:") || safeAttrs.containsKey("skill.name")) return "SKILL";
         // GEN_AI：ObsChatModel 的 "<layer>:<model>"（如 L0:qwen-plus）、Spring AI gen_ai.* span
-        if (attrs.containsKey("gen_ai.request.model") || attrs.containsKey("gen_ai.response.model")
-                || attrs.containsKey("model.name") || attrs.containsKey("ai.token.input")
-                || attrs.containsKey("ai.token.output")) {
+        if (safeAttrs.containsKey("gen_ai.request.model") || safeAttrs.containsKey("gen_ai.response.model")
+                || safeAttrs.containsKey("model.name") || safeAttrs.containsKey("ai.token.input")
+                || safeAttrs.containsKey("ai.token.output")) {
             return "GEN_AI";
         }
         if (lower.contains("-llm:") || lower.startsWith("llm:") || lower.contains("chatmodel") || lower.contains("genai")) return "GEN_AI";
@@ -3034,10 +3071,10 @@ public class TraceQueryService {
         if (lower.startsWith("agent.router")) return "AGENT";
         if (op.matches("(?i)^L\\d+-[A-Za-z0-9_]+$")) return "AGENT";
         // TOOL / HTTP / DB
-        if (lower.startsWith("tool") || lower.contains("tool.") || attrs.containsKey("tool.name")) return "TOOL";
-        if (attrs.containsKey("http.request.method") || attrs.containsKey("http.response.status_code")
+        if (lower.startsWith("tool") || lower.contains("tool.") || safeAttrs.containsKey("tool.name")) return "TOOL";
+        if (safeAttrs.containsKey("http.request.method") || safeAttrs.containsKey("http.response.status_code")
                 || lower.startsWith("http")) return "HTTP";
-        if (attrs.containsKey("db.system") || lower.startsWith("db")) return "DB";
+        if (safeAttrs.containsKey("db.system") || lower.startsWith("db")) return "DB";
         return "OTHER";
     }
 
@@ -3134,7 +3171,7 @@ public class TraceQueryService {
      * 显式声明优先路径原样返回旧值，会导致：Span 树徽章缺失、瀑布图语义过滤漏行。
      * 统一在出口处把旧枚举折算到 v1.2 契约值，保证 11 值口径闭合。
      */
-    private String normalizeLegacySpanKind(String kind) {
+    private static String normalizeLegacySpanKind(String kind) {
         switch (kind) {
             case "BUSINESS_NODE": return "GRAPH_NODE";
             case "SPRING_AI_CALL":

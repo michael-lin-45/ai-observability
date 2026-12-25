@@ -1,0 +1,2587 @@
+{
+  "systemKey": "credit-card-jiuwen-java",
+  "window": {
+    "from": "2026-12-25T16:20:00Z",
+    "to": "2026-12-25T16:40:00Z",
+    "step": "5m"
+  },
+  "capturedAt": "2026-12-25T16:36:16.609191+00:00",
+  "activeCatalog": null,
+  "new11": {
+    "QLT-011": {
+      "metricId": "QLT-011",
+      "status": "FRESH",
+      "source": "prometheus",
+      "unit": null,
+      "reason": null,
+      "pointCount": 3,
+      "totalRawPoints": 3,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:30:00Z",
+          "value": 0.0,
+          "tags": {
+            "exported_instance": "e903fd8c-ac86-45d1-9be9-cbcbfec0325e",
+            "business_type": "local_deal",
+            "service_instance_id": "e903fd8c-ac86-45d1-9be9-cbcbfec0325e",
+            "telemetry_sdk_name": "opentelemetry",
+            "process_runtime_name": "OpenJDK Runtime Environment",
+            "telemetry_sdk_language": "java",
+            "telemetry_distro_name": "opentelemetry-java-instrumentation",
+            "os_type": "windows",
+            "host_arch": "amd64",
+            "telemetry_sdk_version": "1.62.0",
+            "os_version": "10.0",
+            "process_runtime_version": "21.0.13.1+2-LTS",
+            "telemetry_distro_version": "2.28.1"
+          }
+        },
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 0.0,
+          "tags": {
+            "exported_instance": "e903fd8c-ac86-45d1-9be9-cbcbfec0325e",
+            "business_type": "local_deal",
+            "service_instance_id": "e903fd8c-ac86-45d1-9be9-cbcbfec0325e",
+            "telemetry_sdk_name": "opentelemetry",
+            "process_runtime_name": "OpenJDK Runtime Environment",
+            "telemetry_sdk_language": "java",
+            "telemetry_distro_name": "opentelemetry-java-instrumentation",
+            "os_type": "windows",
+            "host_arch": "amd64",
+            "telemetry_sdk_version": "1.62.0",
+            "os_version": "10.0",
+            "process_runtime_version": "21.0.13.1+2-LTS",
+            "telemetry_distro_version": "2.28.1"
+          }
+        },
+        {
+          "timestamp": "2026-12-25T16:40:00Z",
+          "value": 0.0,
+          "tags": {
+            "exported_instance": "e903fd8c-ac86-45d1-9be9-cbcbfec0325e",
+            "business_type": "local_deal",
+            "service_instance_id": "e903fd8c-ac86-45d1-9be9-cbcbfec0325e",
+            "telemetry_sdk_name": "opentelemetry",
+            "process_runtime_name": "OpenJDK Runtime Environment",
+            "telemetry_sdk_language": "java",
+            "telemetry_distro_name": "opentelemetry-java-instrumentation",
+            "os_type": "windows",
+            "host_arch": "amd64",
+            "telemetry_sdk_version": "1.62.0",
+            "os_version": "10.0",
+            "process_runtime_version": "21.0.13.1+2-LTS",
+            "telemetry_distro_version": "2.28.1"
+          }
+        }
+      ]
+    },
+    "RUN-006": {
+      "metricId": "RUN-006",
+      "status": "FRESH",
+      "source": "prometheus",
+      "unit": null,
+      "reason": null,
+      "pointCount": 3,
+      "totalRawPoints": 3,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:30:00Z",
+          "value": 9.6359,
+          "count": 1.0403407407407408,
+          "sum": 10.024619343703703,
+          "p95": 9.75,
+          "tags": {
+            "os_version": "10.0",
+            "vector_store": "elasticsearch",
+            "top_k": "10",
+            "index": "item_profiles1023_v2",
+            "host_arch": "amd64",
+            "telemetry_sdk_version": "1.62.0",
+            "telemetry_sdk_language": "java",
+            "business_type": "local_deal",
+            "telemetry_distro_version": "2.28.1",
+            "telemetry_distro_name": "opentelemetry-java-instrumentation",
+            "telemetry_sdk_name": "opentelemetry",
+            "process_runtime_version": "21.0.13.1+2-LTS",
+            "service_instance_id": "e903fd8c-ac86-45d1-9be9-cbcbfec0325e",
+            "query_type": "knn",
+            "exported_instance": "e903fd8c-ac86-45d1-9be9-cbcbfec0325e",
+            "process_runtime_name": "OpenJDK Runtime Environment",
+            "os_type": "windows"
+          }
+        },
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 14.82385,
+          "count": 2.1052631578947367,
+          "sum": 31.208105263157893,
+          "p95": 47.5,
+          "tags": {
+            "os_version": "10.0",
+            "vector_store": "elasticsearch",
+            "top_k": "10",
+            "index": "item_profiles1023_v2",
+            "host_arch": "amd64",
+            "telemetry_sdk_version": "1.62.0",
+            "telemetry_sdk_language": "java",
+            "business_type": "local_deal",
+            "telemetry_distro_version": "2.28.1",
+            "telemetry_distro_name": "opentelemetry-java-instrumentation",
+            "telemetry_sdk_name": "opentelemetry",
+            "process_runtime_version": "21.0.13.1+2-LTS",
+            "service_instance_id": "e903fd8c-ac86-45d1-9be9-cbcbfec0325e",
+            "query_type": "knn",
+            "exported_instance": "e903fd8c-ac86-45d1-9be9-cbcbfec0325e",
+            "process_runtime_name": "OpenJDK Runtime Environment",
+            "os_type": "windows"
+          }
+        },
+        {
+          "timestamp": "2026-12-25T16:40:00Z",
+          "value": 3.0138999999999996,
+          "count": 1.0526315789473684,
+          "sum": 3.172526315789473,
+          "p95": 4.941191156481455,
+          "tags": {
+            "os_version": "10.0",
+            "vector_store": "elasticsearch",
+            "top_k": "10",
+            "index": "item_profiles1023_v2",
+            "host_arch": "amd64",
+            "telemetry_sdk_version": "1.62.0",
+            "telemetry_sdk_language": "java",
+            "business_type": "local_deal",
+            "telemetry_distro_version": "2.28.1",
+            "telemetry_distro_name": "opentelemetry-java-instrumentation",
+            "telemetry_sdk_name": "opentelemetry",
+            "process_runtime_version": "21.0.13.1+2-LTS",
+            "service_instance_id": "e903fd8c-ac86-45d1-9be9-cbcbfec0325e",
+            "query_type": "knn",
+            "exported_instance": "e903fd8c-ac86-45d1-9be9-cbcbfec0325e",
+            "process_runtime_name": "OpenJDK Runtime Environment",
+            "os_type": "windows"
+          }
+        }
+      ]
+    },
+    "RUN-007": {
+      "metricId": "RUN-007",
+      "status": "NO_DATA",
+      "source": "prometheus",
+      "unit": null,
+      "reason": null,
+      "pointCount": 0,
+      "totalRawPoints": 0,
+      "points": []
+    },
+    "RUN-008": {
+      "metricId": "RUN-008",
+      "status": "FRESH",
+      "source": "prometheus",
+      "unit": null,
+      "reason": null,
+      "pointCount": 3,
+      "totalRawPoints": 3,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:30:00Z",
+          "value": 19.6451,
+          "count": 1.0403407407407408,
+          "sum": 20.437597885925925,
+          "p95": 24.640922192309944,
+          "tags": {
+            "exported_instance": "e903fd8c-ac86-45d1-9be9-cbcbfec0325e",
+            "telemetry_sdk_language": "java",
+            "telemetry_distro_version": "2.28.1",
+            "candidate_count": "3",
+            "os_version": "10.0",
+            "host_arch": "amd64",
+            "os_type": "windows",
+            "telemetry_sdk_version": "1.62.0",
+            "process_runtime_version": "21.0.13.1+2-LTS",
+            "process_runtime_name": "OpenJDK Runtime Environment",
+            "business_type": "local_deal",
+            "top_k": "10",
+            "service_instance_id": "e903fd8c-ac86-45d1-9be9-cbcbfec0325e",
+            "telemetry_sdk_name": "opentelemetry",
+            "telemetry_distro_name": "opentelemetry-java-instrumentation"
+          }
+        },
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 26.99525,
+          "count": 2.1052631578947367,
+          "sum": 56.83210526315789,
+          "p95": 47.5,
+          "tags": {
+            "exported_instance": "e903fd8c-ac86-45d1-9be9-cbcbfec0325e",
+            "telemetry_sdk_language": "java",
+            "telemetry_distro_version": "2.28.1",
+            "candidate_count": "3",
+            "os_version": "10.0",
+            "host_arch": "amd64",
+            "os_type": "windows",
+            "telemetry_sdk_version": "1.62.0",
+            "process_runtime_version": "21.0.13.1+2-LTS",
+            "process_runtime_name": "OpenJDK Runtime Environment",
+            "business_type": "local_deal",
+            "top_k": "10",
+            "service_instance_id": "e903fd8c-ac86-45d1-9be9-cbcbfec0325e",
+            "telemetry_sdk_name": "opentelemetry",
+            "telemetry_distro_name": "opentelemetry-java-instrumentation"
+          }
+        },
+        {
+          "timestamp": "2026-12-25T16:40:00Z",
+          "value": 6.999200000000002,
+          "count": 1.0526315789473684,
+          "sum": 7.367578947368423,
+          "p95": 9.941191156481455,
+          "tags": {
+            "exported_instance": "e903fd8c-ac86-45d1-9be9-cbcbfec0325e",
+            "telemetry_sdk_language": "java",
+            "telemetry_distro_version": "2.28.1",
+            "candidate_count": "3",
+            "os_version": "10.0",
+            "host_arch": "amd64",
+            "os_type": "windows",
+            "telemetry_sdk_version": "1.62.0",
+            "process_runtime_version": "21.0.13.1+2-LTS",
+            "process_runtime_name": "OpenJDK Runtime Environment",
+            "business_type": "local_deal",
+            "top_k": "10",
+            "service_instance_id": "e903fd8c-ac86-45d1-9be9-cbcbfec0325e",
+            "telemetry_sdk_name": "opentelemetry",
+            "telemetry_distro_name": "opentelemetry-java-instrumentation"
+          }
+        }
+      ]
+    },
+    "AGT-020": {
+      "metricId": "AGT-020",
+      "status": "NO_DATA",
+      "source": "prometheus",
+      "unit": null,
+      "reason": null,
+      "pointCount": 0,
+      "totalRawPoints": 0,
+      "points": []
+    },
+    "QLT-024": {
+      "metricId": "QLT-024",
+      "status": "NO_DATA",
+      "source": "prometheus",
+      "unit": null,
+      "reason": null,
+      "pointCount": 0,
+      "totalRawPoints": 0,
+      "points": []
+    },
+    "BUS-017": {
+      "metricId": "BUS-017",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 4,
+      "totalRawPoints": 4,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:25:00Z",
+          "value": 0.0,
+          "count": 2.0,
+          "sum": 0.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:30:00Z",
+          "value": 0.045454545454545456,
+          "count": 22.0,
+          "sum": 1.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 0.075,
+          "count": 40.0,
+          "sum": 3.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:40:00Z",
+          "value": 0.075,
+          "count": 40.0,
+          "sum": 3.0,
+          "tags": {}
+        }
+      ]
+    },
+    "QLT-021": {
+      "metricId": "QLT-021",
+      "status": "FRESH",
+      "source": "answer-feedback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 3,
+      "totalRawPoints": 3,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:25:00Z",
+          "value": 0.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:30:00Z",
+          "value": 0.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 1.0,
+          "tags": {}
+        }
+      ]
+    },
+    "QLT-022": {
+      "metricId": "QLT-022",
+      "status": "FRESH",
+      "source": "answer-feedback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 3,
+      "totalRawPoints": 3,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:25:00Z",
+          "value": 0.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:30:00Z",
+          "value": 0.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 2.0,
+          "tags": {}
+        }
+      ]
+    },
+    "QLT-023": {
+      "metricId": "QLT-023",
+      "status": "FRESH",
+      "source": "answer-feedback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 4,
+      "totalRawPoints": 4,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:25:00Z",
+          "value": 0.0,
+          "count": 1.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:30:00Z",
+          "value": 0.0,
+          "count": 11.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 0.14285714285714285,
+          "count": 21.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:40:00Z",
+          "value": 0.14285714285714285,
+          "count": 21.0,
+          "tags": {}
+        }
+      ]
+    },
+    "QLT-031": {
+      "metricId": "QLT-031",
+      "status": "FRESH",
+      "source": "answer-feedback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 2,
+      "totalRawPoints": 2,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 0.3333333333333333,
+          "count": 3.0,
+          "sum": 1.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:40:00Z",
+          "value": 0.3333333333333333,
+          "count": 3.0,
+          "sum": 1.0,
+          "tags": {}
+        }
+      ]
+    }
+  },
+  "first22": {
+    "USG-001": {
+      "metricId": "USG-001",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 4,
+      "totalRawPoints": 4,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:25:00Z",
+          "value": 1.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:30:00Z",
+          "value": 1.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 1.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:40:00Z",
+          "value": 1.0,
+          "tags": {}
+        }
+      ]
+    },
+    "USG-002": {
+      "metricId": "USG-002",
+      "status": "FRESH",
+      "source": "sql-fallback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 3,
+      "totalRawPoints": 3,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:25:00Z",
+          "value": 1.0,
+          "tags": {
+            "agent_id": "card-gateway",
+            "channel": "mobile",
+            "platform": "mobile-web"
+          }
+        },
+        {
+          "timestamp": "2026-12-25T16:30:00Z",
+          "value": 2.0,
+          "tags": {
+            "agent_id": "card-gateway",
+            "channel": "mobile",
+            "platform": "mobile-web"
+          }
+        },
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 3.0,
+          "tags": {
+            "agent_id": "card-gateway",
+            "channel": "mobile",
+            "platform": "mobile-web"
+          }
+        }
+      ]
+    },
+    "USG-003": {
+      "metricId": "USG-003",
+      "status": "FRESH",
+      "source": "sql",
+      "unit": null,
+      "reason": null,
+      "pointCount": 3,
+      "totalRawPoints": 3,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:25:00Z",
+          "value": 2.0,
+          "tags": {
+            "modality": "text",
+            "agent_id": "card-gateway"
+          }
+        },
+        {
+          "timestamp": "2026-12-25T16:30:00Z",
+          "value": 9.0,
+          "tags": {
+            "modality": "text",
+            "agent_id": "card-gateway"
+          }
+        },
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 10.0,
+          "tags": {
+            "modality": "text",
+            "agent_id": "card-gateway"
+          }
+        }
+      ]
+    },
+    "USG-006": {
+      "metricId": "USG-006",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 4,
+      "totalRawPoints": 4,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:25:00Z",
+          "value": 1.0,
+          "count": 1.0,
+          "sum": 1.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:30:00Z",
+          "value": 1.0,
+          "count": 1.0,
+          "sum": 1.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 1.0,
+          "count": 1.0,
+          "sum": 1.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:40:00Z",
+          "value": 1.0,
+          "count": 1.0,
+          "sum": 1.0,
+          "tags": {}
+        }
+      ]
+    },
+    "USG-011": {
+      "metricId": "USG-011",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 4,
+      "totalRawPoints": 4,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:25:00Z",
+          "value": 1.0,
+          "tags": {
+            "channel": "mobile"
+          }
+        },
+        {
+          "timestamp": "2026-12-25T16:30:00Z",
+          "value": 1.0,
+          "tags": {
+            "channel": "mobile"
+          }
+        },
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 1.0,
+          "tags": {
+            "channel": "mobile"
+          }
+        },
+        {
+          "timestamp": "2026-12-25T16:40:00Z",
+          "value": 1.0,
+          "tags": {
+            "channel": "mobile"
+          }
+        }
+      ]
+    },
+    "USG-014": {
+      "metricId": "USG-014",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 4,
+      "totalRawPoints": 4,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:25:00Z",
+          "value": 1.0,
+          "count": 1.0,
+          "sum": 1.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:30:00Z",
+          "value": 1.0,
+          "count": 3.0,
+          "sum": 3.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 1.0,
+          "count": 5.0,
+          "sum": 5.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:40:00Z",
+          "value": 1.0,
+          "count": 5.0,
+          "sum": 5.0,
+          "tags": {}
+        }
+      ]
+    },
+    "USG-015": {
+      "metricId": "USG-015",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 4,
+      "totalRawPoints": 4,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:25:00Z",
+          "value": 0.0,
+          "count": 1.0,
+          "sum": 0.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:30:00Z",
+          "value": 0.0,
+          "count": 3.0,
+          "sum": 0.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 0.0,
+          "count": 5.0,
+          "sum": 0.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:40:00Z",
+          "value": 0.0,
+          "count": 5.0,
+          "sum": 0.0,
+          "tags": {}
+        }
+      ]
+    },
+    "USG-016": {
+      "metricId": "USG-016",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 4,
+      "totalRawPoints": 4,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:25:00Z",
+          "value": 1.0,
+          "count": 1.0,
+          "sum": 1.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:30:00Z",
+          "value": 3.0,
+          "count": 1.0,
+          "sum": 3.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 6.0,
+          "count": 1.0,
+          "sum": 6.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:40:00Z",
+          "value": 6.0,
+          "count": 1.0,
+          "sum": 6.0,
+          "tags": {}
+        }
+      ]
+    },
+    "USG-017": {
+      "metricId": "USG-017",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 4,
+      "totalRawPoints": 4,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:25:00Z",
+          "value": 2.0,
+          "count": 1.0,
+          "sum": 2.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:30:00Z",
+          "value": 11.0,
+          "count": 1.0,
+          "sum": 11.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 21.0,
+          "count": 1.0,
+          "sum": 21.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:40:00Z",
+          "value": 21.0,
+          "count": 1.0,
+          "sum": 21.0,
+          "tags": {}
+        }
+      ]
+    },
+    "RUN-001": {
+      "metricId": "RUN-001",
+      "status": "FRESH",
+      "source": "sql-fallback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 3,
+      "totalRawPoints": 3,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:25:00Z",
+          "value": 9352.0,
+          "count": 1.0,
+          "sum": 9352.0,
+          "p95": 9750.0,
+          "tags": {
+            "modality": "text",
+            "agent_id": "card-gateway",
+            "endpoint": "/api/bank/chat",
+            "result": "completed"
+          }
+        },
+        {
+          "timestamp": "2026-12-25T16:30:00Z",
+          "value": 6839.8,
+          "count": 10.0,
+          "sum": 68398.0,
+          "p95": 27500.0,
+          "tags": {
+            "modality": "text",
+            "agent_id": "card-gateway",
+            "endpoint": "/api/bank/chat",
+            "result": "completed"
+          }
+        },
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 6022.8,
+          "count": 10.0,
+          "sum": 60228.0,
+          "p95": 25000.0,
+          "tags": {
+            "modality": "text",
+            "agent_id": "card-gateway",
+            "endpoint": "/api/bank/chat",
+            "result": "completed"
+          }
+        }
+      ]
+    },
+    "RUN-003": {
+      "metricId": "RUN-003",
+      "status": "FRESH",
+      "source": "sql",
+      "unit": null,
+      "reason": null,
+      "pointCount": 3,
+      "totalRawPoints": 3,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:25:00Z",
+          "value": 9290.7218,
+          "count": 1.0,
+          "sum": 9290.7218,
+          "p95": 9750.0,
+          "tags": {
+            "modality": "text",
+            "agent_id": "card-gateway"
+          }
+        },
+        {
+          "timestamp": "2026-12-25T16:30:00Z",
+          "value": 6766.454640000001,
+          "count": 10.0,
+          "sum": 67664.5464,
+          "p95": 27500.0,
+          "tags": {
+            "modality": "text",
+            "agent_id": "card-gateway"
+          }
+        },
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 5968.424010000001,
+          "count": 10.0,
+          "sum": 59684.24010000001,
+          "p95": 25000.0,
+          "tags": {
+            "modality": "text",
+            "agent_id": "card-gateway"
+          }
+        }
+      ]
+    },
+    "RUN-016": {
+      "metricId": "RUN-016",
+      "status": "FRESH",
+      "source": "settled-turn-push-v1",
+      "unit": null,
+      "reason": null,
+      "pointCount": 3,
+      "totalRawPoints": 3,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:25:00Z",
+          "value": 0.0,
+          "count": 1.0,
+          "sum": 0.0,
+          "tags": {
+            "producer_id": "card-gateway"
+          }
+        },
+        {
+          "timestamp": "2026-12-25T16:30:00Z",
+          "value": 0.0,
+          "count": 1.0,
+          "sum": 0.0,
+          "tags": {
+            "producer_id": "card-gateway"
+          }
+        },
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 0.0,
+          "count": 2.0,
+          "sum": 0.0,
+          "tags": {
+            "producer_id": "card-gateway"
+          }
+        }
+      ]
+    },
+    "RUN-017": {
+      "metricId": "RUN-017",
+      "status": "FRESH",
+      "source": "sql",
+      "unit": null,
+      "reason": null,
+      "pointCount": 3,
+      "totalRawPoints": 3,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:25:00Z",
+          "value": 1.0,
+          "tags": {
+            "agent_id": "card-gateway"
+          }
+        },
+        {
+          "timestamp": "2026-12-25T16:30:00Z",
+          "value": 0.0,
+          "tags": {
+            "agent_id": "card-gateway"
+          }
+        },
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 0.0,
+          "tags": {
+            "agent_id": "card-gateway"
+          }
+        }
+      ]
+    },
+    "RUN-025": {
+      "metricId": "RUN-025",
+      "status": "FRESH",
+      "source": "sql-fallback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 3,
+      "totalRawPoints": 3,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:25:00Z",
+          "value": 9352.0,
+          "count": 1.0,
+          "sum": 9352.0,
+          "p95": 9750.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:30:00Z",
+          "value": 6839.8,
+          "count": 10.0,
+          "sum": 68398.0,
+          "p95": 27500.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 6022.8,
+          "count": 10.0,
+          "sum": 60228.0,
+          "p95": 25000.0,
+          "tags": {}
+        }
+      ]
+    },
+    "AGT-002": {
+      "metricId": "AGT-002",
+      "status": "FRESH",
+      "source": "settled-turn-push-v1",
+      "unit": null,
+      "reason": null,
+      "pointCount": 3,
+      "totalRawPoints": 3,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:25:00Z",
+          "value": 1.0,
+          "count": 1.0,
+          "sum": 1.0,
+          "tags": {
+            "producer_id": "card-gateway"
+          }
+        },
+        {
+          "timestamp": "2026-12-25T16:30:00Z",
+          "value": 1.0,
+          "count": 1.0,
+          "sum": 1.0,
+          "tags": {
+            "producer_id": "card-gateway"
+          }
+        },
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 1.0,
+          "count": 2.0,
+          "sum": 2.0,
+          "tags": {
+            "producer_id": "card-gateway"
+          }
+        }
+      ]
+    },
+    "BUS-001": {
+      "metricId": "BUS-001",
+      "status": "NO_DATA",
+      "source": "sql",
+      "unit": null,
+      "reason": null,
+      "pointCount": 0,
+      "totalRawPoints": 0,
+      "points": []
+    },
+    "BUS-002": {
+      "metricId": "BUS-002",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 3,
+      "totalRawPoints": 3,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:25:00Z",
+          "value": 0.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:30:00Z",
+          "value": 0.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 0.0,
+          "tags": {}
+        }
+      ]
+    },
+    "BUS-003": {
+      "metricId": "BUS-003",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 4,
+      "totalRawPoints": 4,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:25:00Z",
+          "value": 0.0,
+          "count": 1.0,
+          "sum": 0.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:30:00Z",
+          "value": 0.0,
+          "count": 11.0,
+          "sum": 0.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 0.0,
+          "count": 21.0,
+          "sum": 0.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:40:00Z",
+          "value": 0.0,
+          "count": 21.0,
+          "sum": 0.0,
+          "tags": {}
+        }
+      ]
+    },
+    "BUS-007": {
+      "metricId": "BUS-007",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 3,
+      "totalRawPoints": 3,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:25:00Z",
+          "value": 1.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:30:00Z",
+          "value": 3.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 2.0,
+          "tags": {}
+        }
+      ]
+    },
+    "BUS-008": {
+      "metricId": "BUS-008",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 4,
+      "totalRawPoints": 4,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:25:00Z",
+          "value": 0.1111111111111111,
+          "count": 9.0,
+          "sum": 1.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:30:00Z",
+          "value": 0.09090909090909091,
+          "count": 44.0,
+          "sum": 4.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 0.07058823529411765,
+          "count": 85.0,
+          "sum": 6.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:40:00Z",
+          "value": 0.07058823529411765,
+          "count": 85.0,
+          "sum": 6.0,
+          "tags": {}
+        }
+      ]
+    },
+    "BUS-019": {
+      "metricId": "BUS-019",
+      "status": "FRESH",
+      "source": "prometheus",
+      "unit": null,
+      "reason": null,
+      "pointCount": 3,
+      "totalRawPoints": 3,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:30:00Z",
+          "value": 0.0,
+          "tags": {
+            "modality": "text",
+            "business_type": "card_rights",
+            "channel": "mobile",
+            "source_type": "business"
+          }
+        },
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 0.0,
+          "tags": {
+            "modality": "text",
+            "business_type": "card_rights",
+            "channel": "mobile",
+            "source_type": "business"
+          }
+        },
+        {
+          "timestamp": "2026-12-25T16:40:00Z",
+          "value": 0.0,
+          "tags": {
+            "modality": "text",
+            "business_type": "card_rights",
+            "channel": "mobile",
+            "source_type": "business"
+          }
+        }
+      ]
+    },
+    "QLT-027": {
+      "metricId": "QLT-027",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 4,
+      "totalRawPoints": 4,
+      "points": [
+        {
+          "timestamp": "2026-12-25T16:25:00Z",
+          "value": 0.0,
+          "count": 2.0,
+          "sum": 0.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:30:00Z",
+          "value": 0.0,
+          "count": 11.0,
+          "sum": 0.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:35:00Z",
+          "value": 0.0,
+          "count": 21.0,
+          "sum": 0.0,
+          "tags": {}
+        },
+        {
+          "timestamp": "2026-12-25T16:40:00Z",
+          "value": 0.0,
+          "count": 21.0,
+          "sum": 0.0,
+          "tags": {}
+        }
+      ]
+    }
+  },
+  "overview": {
+    "generatedAt": "2026-12-25T16:35:42.232357Z",
+    "window": {
+      "range": "24h",
+      "step": "5m",
+      "mode": "realtime",
+      "from": "2026-12-24T16:35:00Z",
+      "to": "2026-12-25T16:35:00Z",
+      "supportedRanges": [
+        "30m",
+        "1h",
+        "6h",
+        "24h",
+        "7d",
+        "30d",
+        "90d"
+      ],
+      "stepByRange": {
+        "30m": "5m",
+        "1h": "5m",
+        "6h": "5m",
+        "24h": "5m",
+        "7d": "1h",
+        "30d": "1d",
+        "90d": "1d"
+      },
+      "stepNote": "step 是受治理点的聚合步长；展示范围为 range，两者不要混用。"
+    },
+    "readiness": {
+      "fresh": 48,
+      "stale": 0,
+      "noData": 10,
+      "waiting": 41,
+      "unavailable": 0
+    },
+    "new11Coverage": {
+      "QLT-011": "FRESH",
+      "RUN-006": "FRESH",
+      "RUN-007": "NO_DATA",
+      "RUN-008": "FRESH",
+      "AGT-020": "NO_DATA",
+      "QLT-024": "NO_DATA",
+      "BUS-017": "FRESH",
+      "QLT-021": "FRESH",
+      "QLT-022": "FRESH",
+      "QLT-023": "FRESH",
+      "QLT-031": "FRESH"
+    },
+    "first22Coverage": {
+      "USG-001": "FRESH",
+      "USG-002": "FRESH",
+      "USG-003": "FRESH",
+      "USG-006": "FRESH",
+      "USG-011": "FRESH",
+      "USG-014": "FRESH",
+      "USG-015": "FRESH",
+      "USG-016": "FRESH",
+      "USG-017": "FRESH",
+      "RUN-001": "FRESH",
+      "RUN-003": "FRESH",
+      "RUN-016": "FRESH",
+      "RUN-017": "FRESH",
+      "RUN-025": "FRESH",
+      "AGT-002": "FRESH",
+      "BUS-001": "NO_DATA",
+      "BUS-002": "FRESH",
+      "BUS-003": "FRESH",
+      "BUS-007": "FRESH",
+      "BUS-008": "FRESH",
+      "BUS-019": "FRESH",
+      "QLT-027": "FRESH"
+    }
+  },
+  "modelCallsSummary": {
+    "ALL": {
+      "dataScope": "COLLECTED_CALLS",
+      "truncated": false,
+      "all": {
+        "logicalCalls": 49,
+        "physicalAttempts": 49,
+        "retryCount": 0,
+        "failedCalls": 0,
+        "degradedEmptyCount": 0,
+        "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+        "failureRateComparable": true,
+        "failureRate": 0.0,
+        "latencySamples": 49,
+        "latencyP50Ms": 1697,
+        "latencyP95Ms": 4070,
+        "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+        "usageCoverage": {
+          "reportedCount": 49,
+          "totalCalls": 49,
+          "ratio": 1.0,
+          "label": "49/49",
+          "measuredCount": 44,
+          "partialCount": 5,
+          "unreportedCount": 0,
+          "invalidCount": 0
+        },
+        "hybridTokenTotal": null,
+        "tokenAggregationNote": "SEPARATED_BY_MODEL_KIND_NO_HYBRID_TOTAL"
+      },
+      "groups": {
+        "GENERATION": {
+          "kind": "GENERATION",
+          "logicalCalls": 44,
+          "physicalAttempts": 44,
+          "retryCount": 0,
+          "failedCalls": 0,
+          "degradedEmptyCount": 0,
+          "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+          "failureRate": 0.0,
+          "latencySamples": 44,
+          "latencyP50Ms": 1754,
+          "latencyP95Ms": 4070,
+          "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+          "usageCoverage": {
+            "reportedCount": 44,
+            "totalCalls": 44,
+            "ratio": 1.0,
+            "label": "44/44",
+            "measuredCount": 44,
+            "partialCount": 0,
+            "unreportedCount": 0,
+            "invalidCount": 0
+          },
+          "inputTokens": 112728,
+          "outputTokens": 1282,
+          "totalTokens": 114010,
+          "partialReportedTotalTokens": null,
+          "totalTokensStatus": "COMPLETE",
+          "unit": "tokens"
+        },
+        "EMBEDDING": {
+          "kind": "EMBEDDING",
+          "logicalCalls": 5,
+          "physicalAttempts": 5,
+          "retryCount": 0,
+          "failedCalls": 0,
+          "degradedEmptyCount": 0,
+          "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+          "failureRate": 0.0,
+          "latencySamples": 5,
+          "latencyP50Ms": 18,
+          "latencyP95Ms": 52,
+          "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+          "usageCoverage": {
+            "reportedCount": 5,
+            "totalCalls": 5,
+            "ratio": 1.0,
+            "label": "5/5",
+            "measuredCount": 0,
+            "partialCount": 5,
+            "unreportedCount": 0,
+            "invalidCount": 0
+          },
+          "inputTokens": 72,
+          "outputTokens": null,
+          "totalTokens": 72,
+          "partialReportedTotalTokens": null,
+          "totalTokensStatus": "COMPLETE",
+          "unit": "tokens"
+        },
+        "RERANK": {
+          "kind": "RERANK",
+          "logicalCalls": 0,
+          "physicalAttempts": 0,
+          "retryCount": 0,
+          "failedCalls": 0,
+          "degradedEmptyCount": 0,
+          "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+          "failureRate": null,
+          "latencySamples": 0,
+          "latencyP50Ms": null,
+          "latencyP95Ms": null,
+          "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+          "usageCoverage": {
+            "reportedCount": 0,
+            "totalCalls": 0,
+            "ratio": null,
+            "label": "0/0",
+            "measuredCount": 0,
+            "partialCount": 0,
+            "unreportedCount": 0,
+            "invalidCount": 0
+          },
+          "inputTokens": null,
+          "outputTokens": null,
+          "totalTokens": null,
+          "partialReportedTotalTokens": null,
+          "totalTokensStatus": "UNREPORTED",
+          "unit": null
+        },
+        "RECOMMENDATION": {
+          "kind": "RECOMMENDATION",
+          "logicalCalls": 0,
+          "physicalAttempts": 0,
+          "retryCount": 0,
+          "failedCalls": 0,
+          "degradedEmptyCount": 0,
+          "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+          "failureRate": null,
+          "latencySamples": 0,
+          "latencyP50Ms": null,
+          "latencyP95Ms": null,
+          "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+          "usageCoverage": {
+            "reportedCount": 0,
+            "totalCalls": 0,
+            "ratio": null,
+            "label": "0/0",
+            "measuredCount": 0,
+            "partialCount": 0,
+            "unreportedCount": 0,
+            "invalidCount": 0
+          },
+          "inputTokens": null,
+          "outputTokens": null,
+          "totalTokens": null,
+          "partialReportedTotalTokens": null,
+          "totalTokensStatus": "UNREPORTED",
+          "unit": null
+        }
+      },
+      "gapCount": 1,
+      "gaps": [
+        {
+          "code": "QUALITY_LABELS_MISSING",
+          "kind": "ALL",
+          "count": null,
+          "message": "Offline relevance labels are absent in collected call telemetry; accuracy/nDCG/Recall cannot be inferred from call counts or latency."
+        }
+      ],
+      "callCount": 49,
+      "callsSample": [
+        {
+          "traceId": "f2bf44d682f8eaf62ca8f5ad3ba76df9",
+          "spanId": "b926a310d6203115",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 3370,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 614,
+          "outputTokens": 20,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "5cb37f6c19a39518cdef464df7d1c187",
+          "spanId": "0cbb96340d0a82ad",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 1173,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 423,
+          "outputTokens": 19,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "5cb37f6c19a39518cdef464df7d1c187",
+          "spanId": "b15ec28b3a8f5f63",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 1593,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 1269,
+          "outputTokens": 41,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "5cb37f6c19a39518cdef464df7d1c187",
+          "spanId": "611815efe3376888",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 2295,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 5761,
+          "outputTokens": 15,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "a582cf9c6af84986eaee3ba4ff408834",
+          "spanId": "d8774fe9227453ec",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 1382,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 4576,
+          "outputTokens": 23,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "a582cf9c6af84986eaee3ba4ff408834",
+          "spanId": "2309625441f2e61b",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 1754,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 3016,
+          "outputTokens": 13,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "a582cf9c6af84986eaee3ba4ff408834",
+          "spanId": "80a44160f213d520",
+          "kind": "EMBEDDING",
+          "model": "bge-m3-fixture",
+          "operation": "embed_batch",
+          "durationMs": 3,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "UNSET",
+          "usageState": "PARTIAL",
+          "inputTokens": 11,
+          "totalTokens": 11,
+          "unit": "tokens",
+          "itemCount": 1,
+          "resultCount": 1
+        },
+        {
+          "traceId": "a582cf9c6af84986eaee3ba4ff408834",
+          "spanId": "360ffa59b82242b4",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 4112,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 4081,
+          "outputTokens": 76,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "1c78fc5926064745b5dbbc2be7452db9",
+          "spanId": "3d14517591a2dc13",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 1164,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 1889,
+          "outputTokens": 15,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "1c78fc5926064745b5dbbc2be7452db9",
+          "spanId": "112b50ca6ac76c7a",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 2586,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 1651,
+          "outputTokens": 13,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "c008b8980372a9d93156da3899732fa2",
+          "spanId": "f32ac67722dccf44",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 1679,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 614,
+          "outputTokens": 20,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "d3b890ec1dd22b1264dec13101b1e3f3",
+          "spanId": "17d039225d1275a0",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 2378,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 507,
+          "outputTokens": 27,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "d3b890ec1dd22b1264dec13101b1e3f3",
+          "spanId": "df184bcf6ae016c3",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 1143,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 1297,
+          "outputTokens": 35,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "d3b890ec1dd22b1264dec13101b1e3f3",
+          "spanId": "98ac4aa480a51fc8",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 2986,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 5791,
+          "outputTokens": 15,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "2e81ca520831310963b08cae3f1780ab",
+          "spanId": "6be4bece5d16a65c",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 3600,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 4576,
+          "outputTokens": 21,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "2e81ca520831310963b08cae3f1780ab",
+          "spanId": "e3f6011b43eb4ba1",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 6431,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 2596,
+          "outputTokens": 18,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "2e81ca520831310963b08cae3f1780ab",
+          "spanId": "a29c279d1926ebe1",
+          "kind": "EMBEDDING",
+          "model": "bge-m3-fixture",
+          "operation": "embed_batch",
+          "durationMs": 18,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "UNSET",
+          "usageState": "PARTIAL",
+          "inputTokens": 11,
+          "totalTokens": 11,
+          "unit": "tokens",
+          "itemCount": 1,
+          "resultCount": 1
+        },
+        {
+          "traceId": "2e81ca520831310963b08cae3f1780ab",
+          "spanId": "8d23e5134d3c57e5",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 4056,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 4673,
+          "outputTokens": 120,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "c3f06f821d8cbcfa333f3d0f3bda1cb0",
+          "spanId": "8209d9bbcdece551",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 1119,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 1775,
+          "outputTokens": 37,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "c3f06f821d8cbcfa333f3d0f3bda1cb0",
+          "spanId": "19ba18f9e80c0251",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 2315,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 1651,
+          "outputTokens": 13,
+          "unit": "tokens"
+        }
+      ]
+    },
+    "GENERATION": {
+      "dataScope": "COLLECTED_CALLS",
+      "truncated": false,
+      "all": {
+        "logicalCalls": 44,
+        "physicalAttempts": 44,
+        "retryCount": 0,
+        "failedCalls": 0,
+        "degradedEmptyCount": 0,
+        "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+        "failureRateComparable": true,
+        "failureRate": 0.0,
+        "latencySamples": 44,
+        "latencyP50Ms": 1754,
+        "latencyP95Ms": 4070,
+        "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+        "usageCoverage": {
+          "reportedCount": 44,
+          "totalCalls": 44,
+          "ratio": 1.0,
+          "label": "44/44",
+          "measuredCount": 44,
+          "partialCount": 0,
+          "unreportedCount": 0,
+          "invalidCount": 0
+        },
+        "hybridTokenTotal": null,
+        "tokenAggregationNote": "SEPARATED_BY_MODEL_KIND_NO_HYBRID_TOTAL"
+      },
+      "groups": {
+        "GENERATION": {
+          "kind": "GENERATION",
+          "logicalCalls": 44,
+          "physicalAttempts": 44,
+          "retryCount": 0,
+          "failedCalls": 0,
+          "degradedEmptyCount": 0,
+          "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+          "failureRate": 0.0,
+          "latencySamples": 44,
+          "latencyP50Ms": 1754,
+          "latencyP95Ms": 4070,
+          "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+          "usageCoverage": {
+            "reportedCount": 44,
+            "totalCalls": 44,
+            "ratio": 1.0,
+            "label": "44/44",
+            "measuredCount": 44,
+            "partialCount": 0,
+            "unreportedCount": 0,
+            "invalidCount": 0
+          },
+          "inputTokens": 112728,
+          "outputTokens": 1282,
+          "totalTokens": 114010,
+          "partialReportedTotalTokens": null,
+          "totalTokensStatus": "COMPLETE",
+          "unit": "tokens"
+        }
+      },
+      "gapCount": 1,
+      "gaps": [
+        {
+          "code": "QUALITY_LABELS_MISSING",
+          "kind": "ALL",
+          "count": null,
+          "message": "Offline relevance labels are absent in collected call telemetry; accuracy/nDCG/Recall cannot be inferred from call counts or latency."
+        }
+      ],
+      "callCount": 44,
+      "callsSample": [
+        {
+          "traceId": "f2bf44d682f8eaf62ca8f5ad3ba76df9",
+          "spanId": "b926a310d6203115",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 3370,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 614,
+          "outputTokens": 20,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "5cb37f6c19a39518cdef464df7d1c187",
+          "spanId": "0cbb96340d0a82ad",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 1173,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 423,
+          "outputTokens": 19,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "5cb37f6c19a39518cdef464df7d1c187",
+          "spanId": "b15ec28b3a8f5f63",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 1593,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 1269,
+          "outputTokens": 41,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "5cb37f6c19a39518cdef464df7d1c187",
+          "spanId": "611815efe3376888",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 2295,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 5761,
+          "outputTokens": 15,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "a582cf9c6af84986eaee3ba4ff408834",
+          "spanId": "d8774fe9227453ec",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 1382,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 4576,
+          "outputTokens": 23,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "a582cf9c6af84986eaee3ba4ff408834",
+          "spanId": "2309625441f2e61b",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 1754,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 3016,
+          "outputTokens": 13,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "a582cf9c6af84986eaee3ba4ff408834",
+          "spanId": "360ffa59b82242b4",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 4112,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 4081,
+          "outputTokens": 76,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "1c78fc5926064745b5dbbc2be7452db9",
+          "spanId": "3d14517591a2dc13",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 1164,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 1889,
+          "outputTokens": 15,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "1c78fc5926064745b5dbbc2be7452db9",
+          "spanId": "112b50ca6ac76c7a",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 2586,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 1651,
+          "outputTokens": 13,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "c008b8980372a9d93156da3899732fa2",
+          "spanId": "f32ac67722dccf44",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 1679,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 614,
+          "outputTokens": 20,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "d3b890ec1dd22b1264dec13101b1e3f3",
+          "spanId": "17d039225d1275a0",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 2378,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 507,
+          "outputTokens": 27,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "d3b890ec1dd22b1264dec13101b1e3f3",
+          "spanId": "df184bcf6ae016c3",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 1143,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 1297,
+          "outputTokens": 35,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "d3b890ec1dd22b1264dec13101b1e3f3",
+          "spanId": "98ac4aa480a51fc8",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 2986,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 5791,
+          "outputTokens": 15,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "2e81ca520831310963b08cae3f1780ab",
+          "spanId": "6be4bece5d16a65c",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 3600,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 4576,
+          "outputTokens": 21,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "2e81ca520831310963b08cae3f1780ab",
+          "spanId": "e3f6011b43eb4ba1",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 6431,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 2596,
+          "outputTokens": 18,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "2e81ca520831310963b08cae3f1780ab",
+          "spanId": "8d23e5134d3c57e5",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 4056,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 4673,
+          "outputTokens": 120,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "c3f06f821d8cbcfa333f3d0f3bda1cb0",
+          "spanId": "8209d9bbcdece551",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 1119,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 1775,
+          "outputTokens": 37,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "c3f06f821d8cbcfa333f3d0f3bda1cb0",
+          "spanId": "19ba18f9e80c0251",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 2315,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 1651,
+          "outputTokens": 13,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "1ba6435d12277b6e927bdf920e819f12",
+          "spanId": "50d55d1016ca4ad2",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 1568,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 614,
+          "outputTokens": 20,
+          "unit": "tokens"
+        },
+        {
+          "traceId": "5178999e435f9a6684e5a968253478e8",
+          "spanId": "15a35e8ecb5d810c",
+          "kind": "GENERATION",
+          "model": "sensenova-6.8-flash-lite",
+          "operation": "llm:chat sensenova-6.8-flash-lite",
+          "durationMs": 1138,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "OK",
+          "usageState": "MEASURED",
+          "inputTokens": 463,
+          "outputTokens": 18,
+          "unit": "tokens"
+        }
+      ]
+    },
+    "EMBEDDING": {
+      "dataScope": "COLLECTED_CALLS",
+      "truncated": false,
+      "all": {
+        "logicalCalls": 5,
+        "physicalAttempts": 5,
+        "retryCount": 0,
+        "failedCalls": 0,
+        "degradedEmptyCount": 0,
+        "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+        "failureRateComparable": true,
+        "failureRate": 0.0,
+        "latencySamples": 5,
+        "latencyP50Ms": 18,
+        "latencyP95Ms": 52,
+        "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+        "usageCoverage": {
+          "reportedCount": 5,
+          "totalCalls": 5,
+          "ratio": 1.0,
+          "label": "5/5",
+          "measuredCount": 0,
+          "partialCount": 5,
+          "unreportedCount": 0,
+          "invalidCount": 0
+        },
+        "hybridTokenTotal": null,
+        "tokenAggregationNote": "SEPARATED_BY_MODEL_KIND_NO_HYBRID_TOTAL"
+      },
+      "groups": {
+        "EMBEDDING": {
+          "kind": "EMBEDDING",
+          "logicalCalls": 5,
+          "physicalAttempts": 5,
+          "retryCount": 0,
+          "failedCalls": 0,
+          "degradedEmptyCount": 0,
+          "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+          "failureRate": 0.0,
+          "latencySamples": 5,
+          "latencyP50Ms": 18,
+          "latencyP95Ms": 52,
+          "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+          "usageCoverage": {
+            "reportedCount": 5,
+            "totalCalls": 5,
+            "ratio": 1.0,
+            "label": "5/5",
+            "measuredCount": 0,
+            "partialCount": 5,
+            "unreportedCount": 0,
+            "invalidCount": 0
+          },
+          "inputTokens": 72,
+          "outputTokens": null,
+          "totalTokens": 72,
+          "partialReportedTotalTokens": null,
+          "totalTokensStatus": "COMPLETE",
+          "unit": "tokens"
+        }
+      },
+      "gapCount": 1,
+      "gaps": [
+        {
+          "code": "QUALITY_LABELS_MISSING",
+          "kind": "ALL",
+          "count": null,
+          "message": "Offline relevance labels are absent in collected call telemetry; accuracy/nDCG/Recall cannot be inferred from call counts or latency."
+        }
+      ],
+      "callCount": 5,
+      "callsSample": [
+        {
+          "traceId": "a582cf9c6af84986eaee3ba4ff408834",
+          "spanId": "80a44160f213d520",
+          "kind": "EMBEDDING",
+          "model": "bge-m3-fixture",
+          "operation": "embed_batch",
+          "durationMs": 3,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "UNSET",
+          "usageState": "PARTIAL",
+          "inputTokens": 11,
+          "totalTokens": 11,
+          "unit": "tokens",
+          "itemCount": 1,
+          "resultCount": 1
+        },
+        {
+          "traceId": "2e81ca520831310963b08cae3f1780ab",
+          "spanId": "a29c279d1926ebe1",
+          "kind": "EMBEDDING",
+          "model": "bge-m3-fixture",
+          "operation": "embed_batch",
+          "durationMs": 18,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "UNSET",
+          "usageState": "PARTIAL",
+          "inputTokens": 11,
+          "totalTokens": 11,
+          "unit": "tokens",
+          "itemCount": 1,
+          "resultCount": 1
+        },
+        {
+          "traceId": "0f089259337e5d22faf59c15460d0b74",
+          "spanId": "9f9af1d5d39b732e",
+          "kind": "EMBEDDING",
+          "model": "bge-m3-fixture",
+          "operation": "embed_batch",
+          "durationMs": 8,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "UNSET",
+          "usageState": "PARTIAL",
+          "inputTokens": 11,
+          "totalTokens": 11,
+          "unit": "tokens",
+          "itemCount": 1,
+          "resultCount": 1
+        },
+        {
+          "traceId": "35ae519b1ca64a338923b093d89e65ed",
+          "spanId": "c24160d9380db888",
+          "kind": "EMBEDDING",
+          "model": "bge-m3-fixture",
+          "operation": "embed_batch",
+          "durationMs": 52,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "UNSET",
+          "usageState": "PARTIAL",
+          "inputTokens": 28,
+          "totalTokens": 28,
+          "unit": "tokens",
+          "itemCount": 1,
+          "resultCount": 1
+        },
+        {
+          "traceId": "9b166e53e4f856852886ed5a154a5d9e",
+          "spanId": "29b16be1601a949c",
+          "kind": "EMBEDDING",
+          "model": "bge-m3-fixture",
+          "operation": "embed_batch",
+          "durationMs": 18,
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "degradedEmpty": false,
+          "outcome": "SUCCESS",
+          "statusCode": "UNSET",
+          "usageState": "PARTIAL",
+          "inputTokens": 11,
+          "totalTokens": 11,
+          "unit": "tokens",
+          "itemCount": 1,
+          "resultCount": 1
+        }
+      ]
+    },
+    "RERANK": {
+      "dataScope": "COLLECTED_CALLS",
+      "truncated": false,
+      "all": {
+        "logicalCalls": 0,
+        "physicalAttempts": 0,
+        "retryCount": 0,
+        "failedCalls": 0,
+        "degradedEmptyCount": 0,
+        "terminalDefinition": "INCOMPARABLE",
+        "failureRateComparable": true,
+        "failureRate": null,
+        "latencySamples": 0,
+        "latencyP50Ms": null,
+        "latencyP95Ms": null,
+        "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+        "usageCoverage": {
+          "reportedCount": 0,
+          "totalCalls": 0,
+          "ratio": null,
+          "label": "0/0",
+          "measuredCount": 0,
+          "partialCount": 0,
+          "unreportedCount": 0,
+          "invalidCount": 0
+        },
+        "hybridTokenTotal": null,
+        "tokenAggregationNote": "SEPARATED_BY_MODEL_KIND_NO_HYBRID_TOTAL"
+      },
+      "groups": {
+        "RERANK": {
+          "kind": "RERANK",
+          "logicalCalls": 0,
+          "physicalAttempts": 0,
+          "retryCount": 0,
+          "failedCalls": 0,
+          "degradedEmptyCount": 0,
+          "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+          "failureRate": null,
+          "latencySamples": 0,
+          "latencyP50Ms": null,
+          "latencyP95Ms": null,
+          "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+          "usageCoverage": {
+            "reportedCount": 0,
+            "totalCalls": 0,
+            "ratio": null,
+            "label": "0/0",
+            "measuredCount": 0,
+            "partialCount": 0,
+            "unreportedCount": 0,
+            "invalidCount": 0
+          },
+          "inputTokens": null,
+          "outputTokens": null,
+          "totalTokens": null,
+          "partialReportedTotalTokens": null,
+          "totalTokensStatus": "UNREPORTED",
+          "unit": null
+        }
+      },
+      "gapCount": 1,
+      "gaps": [
+        {
+          "code": "QUALITY_LABELS_MISSING",
+          "kind": "ALL",
+          "count": null,
+          "message": "Offline relevance labels are absent in collected call telemetry; accuracy/nDCG/Recall cannot be inferred from call counts or latency."
+        }
+      ],
+      "callCount": 0,
+      "callsSample": []
+    },
+    "RECOMMENDATION": {
+      "dataScope": "COLLECTED_CALLS",
+      "truncated": false,
+      "all": {
+        "logicalCalls": 0,
+        "physicalAttempts": 0,
+        "retryCount": 0,
+        "failedCalls": 0,
+        "degradedEmptyCount": 0,
+        "terminalDefinition": "INCOMPARABLE",
+        "failureRateComparable": true,
+        "failureRate": null,
+        "latencySamples": 0,
+        "latencyP50Ms": null,
+        "latencyP95Ms": null,
+        "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+        "usageCoverage": {
+          "reportedCount": 0,
+          "totalCalls": 0,
+          "ratio": null,
+          "label": "0/0",
+          "measuredCount": 0,
+          "partialCount": 0,
+          "unreportedCount": 0,
+          "invalidCount": 0
+        },
+        "hybridTokenTotal": null,
+        "tokenAggregationNote": "SEPARATED_BY_MODEL_KIND_NO_HYBRID_TOTAL"
+      },
+      "groups": {
+        "RECOMMENDATION": {
+          "kind": "RECOMMENDATION",
+          "logicalCalls": 0,
+          "physicalAttempts": 0,
+          "retryCount": 0,
+          "failedCalls": 0,
+          "degradedEmptyCount": 0,
+          "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+          "failureRate": null,
+          "latencySamples": 0,
+          "latencyP50Ms": null,
+          "latencyP95Ms": null,
+          "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+          "usageCoverage": {
+            "reportedCount": 0,
+            "totalCalls": 0,
+            "ratio": null,
+            "label": "0/0",
+            "measuredCount": 0,
+            "partialCount": 0,
+            "unreportedCount": 0,
+            "invalidCount": 0
+          },
+          "inputTokens": null,
+          "outputTokens": null,
+          "totalTokens": null,
+          "partialReportedTotalTokens": null,
+          "totalTokensStatus": "UNREPORTED",
+          "unit": null
+        }
+      },
+      "gapCount": 1,
+      "gaps": [
+        {
+          "code": "QUALITY_LABELS_MISSING",
+          "kind": "ALL",
+          "count": null,
+          "message": "Offline relevance labels are absent in collected call telemetry; accuracy/nDCG/Recall cannot be inferred from call counts or latency."
+        }
+      ],
+      "callCount": 0,
+      "callsSample": []
+    }
+  }
+}

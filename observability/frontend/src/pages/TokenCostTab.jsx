@@ -15,6 +15,7 @@ import useGlobalRefresh from '../hooks/useGlobalRefresh';
 import { InsightSliceKpiCard, InsightWaitingCard } from '../components/InsightSliceCard';
 import InsightSliceReadiness from '../components/InsightSliceReadiness';
 import InsightReferenceSection from '../components/InsightReferenceSection';
+import AuxModelSummarySection from '../components/AuxModelSummarySection';
 import InsightSliceTable, { sliceColumns } from '../components/InsightSliceTable';
 import { Panel } from '../components/insightPresentation';
 import { Mono, PointAgeCell } from '../components/insightSliceAtoms';
@@ -413,6 +414,15 @@ function TokenCostTab({ active = true } = {}) {
               guidance="本 Tab 只呈现 Token 用量与效率；金额待合同接入后另立分区，不用估算值代替。"
             />
           </div>
+
+          {/* ── ⑤ 辅助模型用量（分类型独立计量，不与正文 LLM 混算总 Token） ── */}
+          <AuxModelSummarySection
+            mode="tokens"
+            modelView="AUX"
+            windowRange={tokenWindow}
+            enabled={active && Boolean(slice) && !error && (!tokenWindow?.range || tokenWindow.range === snapshot.range)}
+            refreshVersion={snapshot.readVersion || 0}
+          />
 
           {/* ── 越阈但已过期的项：只作历史参考（token 全为观察项时本分区必为空） ── */}
           <InsightReferenceSection
