@@ -501,6 +501,13 @@ public class PairedAccessService {
                         0L,
                         null,
                         pair.getApprovalRef()));
+            } else if (ObsUserScopePair.SOURCE_LEGACY_API_DIRECT.equals(pair.getSourceKind())) {
+                addSource(pairSources, new AccessPair(perm, sys), new AccessSource(
+                        ObsUserScopePair.SOURCE_LEGACY_API_DIRECT,
+                        pair.getSourceId(),
+                        0L,
+                        null,
+                        pair.getApprovalRef()));
             }
         }
 

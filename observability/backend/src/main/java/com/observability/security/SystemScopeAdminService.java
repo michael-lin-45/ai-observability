@@ -30,8 +30,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SystemScopeAdminService {
 
-    public static final String LEGACY_COMPAT_APPROVAL_REF = "legacy-compat-api";
-
     private final UserSystemScopeRepository scopeRepository;
     private final SystemDirectory systemDirectory;
     private UserScopePairRepository userScopePairRepository;
@@ -98,9 +96,10 @@ public class SystemScopeAdminService {
             throw new IllegalArgumentException("systemKey is not a registered system: " + systemKey);
         }
 
-        // Round 5 I: When migration is COMPLETED or the user already holds role-scoped grants (where Step 3
-        // legacy fallback is inactive), map the legacy grant atomically into explicit USER_DIRECT (p, s) pairs
-        // so HTTP 200 ALWAYS produces real effective access (or reject cleanly with zero writes if unmappable).
+        // Round 5 I & Round 6 K: When migration is COMPLETED or the user already holds role-scoped grants
+        // (where Step 3 legacy fallback is inactive), materialize legacy grants under their OWN dedicated
+        // server-controlled sourceKind (LEGACY_API_DIRECT, sourceId = "legacy-api:...") so they NEVER collide
+        // with or depend on paired USER_DIRECT grants or optional approvalRef audit text.
         boolean migrationCompleted = accessMigrationRepository != null
                 && accessMigrationRepository.existsByStatus(ObsAccessMigration.STATUS_COMPLETED);
         AuthUser targetUser = userRepository == null ? null : userRepository.findByIdForUpdate(userId).orElse(null);
@@ -127,30 +126,27 @@ public class SystemScopeAdminService {
             Instant now = Instant.now();
             String actorName = (grantedBy == null || grantedBy.isBlank()) ? "system" : grantedBy.trim();
             for (String perm : targetPerms) {
-                String sourceId = "direct:" + userId + ":" + perm + ":" + key;
+                String sourceId = "legacy-api:" + userId + ":" + perm + ":" + key;
                 ObsUserScopePair pair = userScopePairRepository
                         .findByUserIdAndSystemKeyAndPermissionCodeAndSourceKindAndSourceIdAndSourceRoleId(
-                                userId, key, perm, ObsUserScopePair.SOURCE_USER_DIRECT, sourceId, 0L)
+                                userId, key, perm, ObsUserScopePair.SOURCE_LEGACY_API_DIRECT, sourceId, 0L)
                         .orElse(null);
                 if (pair == null) {
                     pair = ObsUserScopePair.builder()
                             .userId(userId)
                             .systemKey(key)
                             .permissionCode(perm)
-                            .sourceKind(ObsUserScopePair.SOURCE_USER_DIRECT)
+                            .sourceKind(ObsUserScopePair.SOURCE_LEGACY_API_DIRECT)
                             .sourceId(sourceId)
                             .sourceRoleId(0L)
                             .status(ObsUserScopePair.STATUS_ACTIVE)
                             .grantedBy(actorName)
-                            .approvalRef(LEGACY_COMPAT_APPROVAL_REF)
+                            .approvalRef(null)
                             .createdAt(now)
                             .build();
                 } else {
                     pair.setStatus(ObsUserScopePair.STATUS_ACTIVE);
                     pair.setGrantedBy(actorName);
-                    if (pair.getApprovalRef() == null || pair.getApprovalRef().isBlank()) {
-                        pair.setApprovalRef(LEGACY_COMPAT_APPROVAL_REF);
-                    }
                     pair.setRevokedAt(null);
                     pair.setRevokedRevision(null);
                 }
@@ -181,10 +177,11 @@ public class SystemScopeAdminService {
             List<ObsUserScopePair> activePairs = userScopePairRepository
                     .findByUserIdAndSystemKeyAndStatus(userId, key, ObsUserScopePair.STATUS_ACTIVE);
             for (ObsUserScopePair pair : activePairs) {
-                boolean isLegacyCompat = ObsUserScopePair.SOURCE_LEGACY_COMPAT.equals(pair.getSourceKind());
-                boolean isLegacyMappedDirect = ObsUserScopePair.SOURCE_USER_DIRECT.equals(pair.getSourceKind())
-                        && LEGACY_COMPAT_APPROVAL_REF.equals(pair.getApprovalRef());
-                if (isLegacyCompat || isLegacyMappedDirect) {
+                // Round 6 K: Revoke ONLY legacy-owned sources (LEGACY_COMPAT & LEGACY_API_DIRECT).
+                // Independent paired USER_DIRECT grants are NEVER touched, regardless of approvalRef.
+                boolean isLegacyOwned = ObsUserScopePair.SOURCE_LEGACY_COMPAT.equals(pair.getSourceKind())
+                        || ObsUserScopePair.SOURCE_LEGACY_API_DIRECT.equals(pair.getSourceKind());
+                if (isLegacyOwned) {
                     pair.setStatus(ObsUserScopePair.STATUS_REVOKED);
                     pair.setRevokedAt(now);
                     pair.setRevokedRevision(nextRev);

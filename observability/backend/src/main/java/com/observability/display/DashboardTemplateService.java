@@ -570,7 +570,8 @@ public class DashboardTemplateService {
                 throw DashboardTemplateException.forbidden("IDEMPOTENCY_ACTOR_MISMATCH",
                         "requestId belongs to another actor");
             }
-            if (!Objects.equals(idem.getPayloadHash(), publishPayloadHash)
+            if (!OP_TEMPLATE_PUBLISH.equals(idem.getOperation())
+                    || !Objects.equals(idem.getPayloadHash(), publishPayloadHash)
                     || !Objects.equals(idem.getTargetId(), String.valueOf(id))) {
                 throw DashboardTemplateException.conflict("IDEMPOTENCY_CONFLICT",
                         "requestId already used with different publish payload");

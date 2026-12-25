@@ -170,7 +170,8 @@ public class UserAccessService {
         if (sourceKind != null) {
             sourceKind = sourceKind.toUpperCase(Locale.ROOT);
             if (!ObsUserScopePair.SOURCE_USER_DIRECT.equals(sourceKind)
-                    && !ObsUserScopePair.SOURCE_LEGACY_COMPAT.equals(sourceKind)) {
+                    && !ObsUserScopePair.SOURCE_LEGACY_COMPAT.equals(sourceKind)
+                    && !ObsUserScopePair.SOURCE_LEGACY_API_DIRECT.equals(sourceKind)) {
                 throw SecurityAdminException.badRequest("SOURCE_KIND_INVALID");
             }
         }
@@ -198,6 +199,7 @@ public class UserAccessService {
         long nextRevision = accessRevisionService.bumpAccessRevision(actorName);
 
         boolean revokedLegacy = false;
+        boolean revokedLegacyApi = false;
         String effectiveSourceKind = sourceKind != null ? sourceKind : ObsUserScopePair.SOURCE_USER_DIRECT;
         for (ObsUserScopePair pair : matched) {
             pair.setStatus(ObsUserScopePair.STATUS_REVOKED);
@@ -207,20 +209,29 @@ public class UserAccessService {
             effectiveSourceKind = pair.getSourceKind();
             if (ObsUserScopePair.SOURCE_LEGACY_COMPAT.equals(pair.getSourceKind())) {
                 revokedLegacy = true;
+            } else if (ObsUserScopePair.SOURCE_LEGACY_API_DIRECT.equals(pair.getSourceKind())) {
+                revokedLegacyApi = true;
             }
         }
         userScopePairRepository.flush();
 
-        // Only clean up obs_user_system_scope when a real ACTIVE LEGACY_COMPAT row was actually revoked,
-        // migration is COMPLETED (so no unmigrated sibling fallback exists), and no other ACTIVE LEGACY_COMPAT remains.
+        // Only clean up obs_user_system_scope when a real ACTIVE LEGACY_COMPAT / LEGACY_API_DIRECT row was revoked,
+        // no unmigrated legacy fallback can be harmed (migrationCompleted or user already holds role scope),
+        // and no other ACTIVE legacy-owned row remains on (userId, systemKey).
         boolean migrationCompleted = accessMigrationRepository != null
                 && accessMigrationRepository.existsByStatus(ObsAccessMigration.STATUS_COMPLETED);
-        if (revokedLegacy && migrationCompleted) {
-            boolean anyRemainingLegacy = userScopePairRepository
+        boolean hasAnyRoleScope = user.getRoles() != null && !user.getRoles().isEmpty()
+                && !roleSystemScopeRepository.findByRoleIdIn(user.getRoles().stream()
+                        .filter(r -> r != null && r.getId() != null)
+                        .map(AuthRole::getId)
+                        .collect(Collectors.toSet())).isEmpty();
+        if ((revokedLegacy && migrationCompleted) || (revokedLegacyApi && (migrationCompleted || hasAnyRoleScope))) {
+            boolean anyRemainingLegacyOwned = userScopePairRepository
                     .findByUserIdAndSystemKeyAndStatus(userId, systemKey, ObsUserScopePair.STATUS_ACTIVE)
                     .stream()
-                    .anyMatch(p -> ObsUserScopePair.SOURCE_LEGACY_COMPAT.equals(p.getSourceKind()));
-            if (!anyRemainingLegacy) {
+                    .anyMatch(p -> ObsUserScopePair.SOURCE_LEGACY_COMPAT.equals(p.getSourceKind())
+                            || ObsUserScopePair.SOURCE_LEGACY_API_DIRECT.equals(p.getSourceKind()));
+            if (!anyRemainingLegacyOwned) {
                 userSystemScopeRepository.findByUserIdOrderBySystemKeyAsc(userId).stream()
                         .filter(row -> systemKey.equals(row.getSystemKey()))
                         .forEach(userSystemScopeRepository::delete);

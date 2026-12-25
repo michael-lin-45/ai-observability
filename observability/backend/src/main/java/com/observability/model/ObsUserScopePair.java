@@ -36,6 +36,7 @@ import java.time.Instant;
 public class ObsUserScopePair {
 
     public static final String SOURCE_LEGACY_COMPAT = "LEGACY_COMPAT";
+    public static final String SOURCE_LEGACY_API_DIRECT = "LEGACY_API_DIRECT";
     public static final String SOURCE_USER_DIRECT = "USER_DIRECT";
     public static final String STATUS_STAGED = "STAGED";
     public static final String STATUS_DISCARDED = "DISCARDED";

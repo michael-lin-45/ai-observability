@@ -176,14 +176,22 @@ public class RoleAccessService {
         delegationGuard.assertCanDelegatePairSet(actor, effectiveAddedRaw, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
         delegationGuard.assertCanDelegatePairSet(actor, effectiveRemovedRaw, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
 
+        // Round 6 M: Keep internal complete diff & delegation checks intact above, but project the external
+        // preview response strictly through the actor's live admin read scope (visibleAdminReadSystems).
+        // Write-only actors (empty read scope) receive previewId + counts without member IDs, sources, or approvalRef.
+        Set<String> viewerReadSystems = delegationGuard.visibleAdminReadSystems(actor);
+
         List<RoleAccessPreviewResponse.AccessPairDto> addedPairs = effectiveAddedRaw.stream()
+                .filter(p -> viewerReadSystems == null || viewerReadSystems.contains(p.systemKey()))
                 .map(p -> new RoleAccessPreviewResponse.AccessPairDto(p.permissionCode(), p.systemKey()))
                 .toList();
         List<RoleAccessPreviewResponse.AccessPairDto> removedPairs = effectiveRemovedRaw.stream()
+                .filter(p -> viewerReadSystems == null || viewerReadSystems.contains(p.systemKey()))
                 .map(p -> new RoleAccessPreviewResponse.AccessPairDto(p.permissionCode(), p.systemKey()))
                 .toList();
 
         List<RoleAccessPreviewResponse.RemainingSourceImpact> remainingSources = impact.remainingSourceImpacts().stream()
+                .filter(loss -> viewerReadSystems == null || viewerReadSystems.contains(loss.pair().systemKey()))
                 .map(loss -> new RoleAccessPreviewResponse.RemainingSourceImpact(
                         loss.userId(),
                         loss.pair().permissionCode(),
@@ -251,18 +259,24 @@ public class RoleAccessService {
         String payloadHash = sha256(payloadJson);
         Long actorId = actor == null ? 0L : actor.getUserId();
 
-        // 1. Idempotency check (A12): same actor+payload -> replay; different actor -> 403; different payload -> 409.
+        // 1. Idempotency check (A12, Round 6 L): same actor+operation+target+payload -> zero-write replay
+        // RE-PROJECTED against actor's live DB read scope (so revoked read systems never leak on replay,
+        // and later-granted systems never inflate the historical receipt).
         Optional<ObsAccessIdempotency> existingIdem = idempotencyRepository.findById(requestId);
         if (existingIdem.isPresent()) {
             ObsAccessIdempotency idem = existingIdem.get();
             if (!Objects.equals(idem.getActorUserId(), actorId)) {
                 throw SecurityAdminException.forbidden("IDEMPOTENCY_ACTOR_MISMATCH");
             }
-            if (!Objects.equals(idem.getPayloadHash(), payloadHash)
+            if (!OP_ROLE_ACCESS_COMMIT.equals(idem.getOperation())
+                    || !Objects.equals(idem.getPayloadHash(), payloadHash)
                     || !Objects.equals(idem.getTargetId(), String.valueOf(roleId))) {
                 throw SecurityAdminException.conflict("IDEMPOTENCY_CONFLICT");
             }
-            return deserializeRoleResponse(idem.getResponseJson());
+            if (actor != null && !delegationGuard.actorHoldsLivePermission(actor, PermissionCodes.OBS_ROLE_WRITE)) {
+                throw SecurityAdminException.forbidden("DELEGATION_SCOPE_EXCEEDED");
+            }
+            return projectRoleResponseForActor(actor, deserializeRoleResponse(idem.getResponseJson()));
         }
 
         // 2. Preview validation (A13): actor, target, expiry, payload hash, version, and member digest.
@@ -432,19 +446,15 @@ public class RoleAccessService {
             }
         }
 
-        Set<String> viewerSystems = delegationGuard.visibleAdminReadSystems(actor);
-        List<String> projectedSystems = nextSystems.stream()
-                .filter(k -> viewerSystems == null || viewerSystems.contains(k))
-                .toList();
-
-        RoleResponse response = RoleResponse.from(
+        RoleResponse rawResponse = RoleResponse.from(
                 savedRole,
                 affectedUsers.size(),
-                projectedSystems,
+                new ArrayList<>(nextSystems),
                 nextAccessRevision,
                 boundTemplateId,
                 boundTemplateCode,
                 boundPriority);
+        RoleResponse projectedResponse = projectRoleResponseForActor(actor, rawResponse);
 
         idempotencyRepository.saveAndFlush(ObsAccessIdempotency.builder()
                 .requestId(requestId)
@@ -452,12 +462,43 @@ public class RoleAccessService {
                 .operation(OP_ROLE_ACCESS_COMMIT)
                 .targetId(String.valueOf(savedRole.getId()))
                 .payloadHash(payloadHash)
-                .responseJson(serializeRoleResponse(response))
+                .responseJson(serializeRoleResponse(projectedResponse))
                 .createdAt(now)
                 .build());
 
         sessionService.invalidateUsersAfterCommit(affectedIds);
-        return response;
+        return projectedResponse;
+    }
+
+    private RoleResponse projectRoleResponseForActor(CurrentUserPrincipal actor, RoleResponse raw) {
+        if (raw == null) {
+            return null;
+        }
+        Set<String> viewerSystems = delegationGuard.visibleAdminReadSystems(actor);
+        if (viewerSystems == null) {
+            return raw;
+        }
+        List<String> projectedSystems = raw.systemKeys() == null ? List.of()
+                : raw.systemKeys().stream()
+                .filter(viewerSystems::contains)
+                .sorted()
+                .distinct()
+                .toList();
+        return new RoleResponse(
+                raw.id(),
+                raw.code(),
+                raw.name(),
+                raw.description(),
+                raw.systemRole(),
+                raw.version(),
+                raw.permissions(),
+                raw.userCount(),
+                raw.permissionCount(),
+                projectedSystems,
+                raw.accessRevision(),
+                raw.dashboardTemplateId(),
+                raw.dashboardTemplateCode(),
+                raw.dashboardTemplatePriority());
     }
 
     private void checkTemplateAssignPermission(CurrentUserPrincipal actor,

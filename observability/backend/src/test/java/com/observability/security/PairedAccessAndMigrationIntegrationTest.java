@@ -1790,4 +1790,329 @@ class PairedAccessAndMigrationIntegrationTest {
                 .andExpect(status().isOk()).andReturn();
         assertThat(rolesSuper.getResponse().getContentAsString()).contains("sys-a").contains("sys-b");
     }
+
+    @Test void fifthReviewIndependentDirectWithoutApproval() throws Exception { checkFifthOverlap(null); }
+    @Test void fifthReviewIndependentDirectWithApproval() throws Exception { checkFifthOverlap("S5-APPROVED"); }
+    private void checkFifthOverlap(String approval) throws Exception {
+        var role=createCustomRole("S5_D_"+SEQ.incrementAndGet(),Set.of(PermissionCodes.OBS_LOG_READ),Set.of("sys-b"));
+        var user=createUser("s5-d-"+SEQ.incrementAndGet(),Set.of(role));
+        var principal=CurrentUserPrincipal.from(user);
+        userAccessService.grantUserScopePair(superPrincipal,user.getId(),
+            new UserScopePairRequest(PermissionCodes.OBS_LOG_READ,"sys-a",approval),null);
+        var before=systemScopeService.visibleSystemKeys(principal,PermissionCodes.OBS_LOG_READ);
+        assertThat(before).containsExactlyInAnyOrder("sys-a","sys-b");
+        var sup=login(BOOTSTRAP_USER,BOOTSTRAP_PASS);
+        var grant=mockMvc.perform(post("/api/v1/admin/system-scope").session(sup).with(csrf())
+                .contentType("application/json").content(objectMapper.writeValueAsString(Map.of("userId",user.getId(),"systemKey","sys-a"))))
+            .andReturn().getResponse();
+        assertThat(grant.getStatus()).isIn(200,409);
+        if(grant.getStatus()==200) {
+            mockMvc.perform(delete("/api/v1/admin/system-scope").session(sup).with(csrf())
+                .param("userId",user.getId().toString()).param("systemKey","sys-a")).andExpect(status().isOk());
+        }
+        var after=systemScopeService.visibleSystemKeys(principal,PermissionCodes.OBS_LOG_READ);
+        System.out.println("S5 overlap approvalPresent="+(approval!=null)+" legacyGrant="+grant.getStatus()+" before="+before+" after="+after);
+        assertThat(after).as("pre-existing independent direct authorization should survive legacy grant/revoke").isEqualTo(before);
+    }
+
+    @Test void fifthReviewWriteOnlyPreviewMustNotReturnPrivateApproval() throws Exception {
+        var w=createCustomRole("S5_W_"+SEQ.incrementAndGet(),Set.of(PermissionCodes.OBS_ROLE_WRITE,PermissionCodes.OBS_LOG_READ),Set.of("sys-a"));
+        var op=createUser("s5-w-"+SEQ.incrementAndGet(),Set.of(w));
+        var role=createCustomRole("S5_P_"+SEQ.incrementAndGet(),Set.of(PermissionCodes.OBS_LOG_READ),Set.of("sys-a"));
+        var user=createUser("s5-p-"+SEQ.incrementAndGet(),Set.of(role));
+        userAccessService.grantUserScopePair(superPrincipal,user.getId(),
+            new UserScopePairRequest(PermissionCodes.OBS_LOG_READ,"sys-a","S5-PRIVATE-REF"),null);
+        var session=login(op.getUsername(),TEST_PASS);
+        var res=mockMvc.perform(post("/api/v1/security/roles/"+role.getId()+"/access-preview")
+            .session(session).with(csrf()).contentType("application/json")
+            .content(objectMapper.writeValueAsString(new RoleAccessPreviewRequest(
+                List.of(PermissionCodes.OBS_LOG_READ),List.of(),null,null,role.getVersion())))).andReturn().getResponse();
+        boolean privateRef=res.getContentAsString().contains("S5-PRIVATE-REF");
+        System.out.println("S5 writeOnlyPreview http="+res.getStatus()+" privateRef="+privateRef);
+        assertThat(res.getStatus()).isIn(200,403);
+        assertThat(privateRef).as("a write-only preview must not expose approval metadata").isFalse();
+    }
+
+    @Test void fifthReviewIdempotentReplayMustReapplyReadScope() throws Exception {
+        var a=createCustomRole("S5_A_"+SEQ.incrementAndGet(),Set.of(PermissionCodes.OBS_ROLE_WRITE,PermissionCodes.OBS_LOG_READ,PermissionCodes.OBS_ROLE_READ),Set.of("sys-a"));
+        var b=createCustomRole("S5_B_"+SEQ.incrementAndGet(),Set.of(PermissionCodes.OBS_LOG_READ,PermissionCodes.OBS_ROLE_READ),Set.of("sys-b"));
+        var op=createUser("s5-op-"+SEQ.incrementAndGet(),Set.of(a,b));
+        var role=createCustomRole("S5_R_"+SEQ.incrementAndGet(),Set.of(PermissionCodes.OBS_LOG_READ),Set.of("sys-a"));
+        var perms=List.of(PermissionCodes.OBS_LOG_READ);var systems=List.of("sys-a","sys-b");
+        var preview=roleAccessService.previewAccess(CurrentUserPrincipal.from(op),role.getId(),
+            new RoleAccessPreviewRequest(perms,systems,null,null,role.getVersion()),null);
+        var req=new RoleAccessCommitRequest(perms,systems,null,null,preview.previewId(),role.getVersion(),"s5-"+UUID.randomUUID());
+        var body=objectMapper.writeValueAsString(req);
+        String path="/api/v1/security/roles/"+role.getId()+"/access";
+        var resp=mockMvc.perform(put(path).session(login(op.getUsername(),TEST_PASS)).with(csrf())
+            .contentType("application/json").content(body)).andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(resp.getContentAsString()).contains("sys-b");
+        var fresh=userRepository.findById(op.getId()).orElseThrow();
+        userAdminService.replaceRoles(superPrincipal,op.getId(),List.of(a.getCode()),fresh.getVersion(),null);
+        var session=login(op.getUsername(),TEST_PASS);
+        var current=mockMvc.perform(get("/api/v1/security/roles").param("code",role.getCode()).session(session))
+            .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(current.getContentAsString()).contains("sys-a").doesNotContain("sys-b");
+        var revision=accessRevisionService.currentAccessRevision();
+        var replay=mockMvc.perform(put(path).session(session).with(csrf()).contentType("application/json")
+            .content(body)).andReturn().getResponse();
+        boolean foreign=replay.getContentAsString().contains("sys-b");
+        System.out.println("S5 replay http="+replay.getStatus()+" currentListB=false replayB="+foreign+" unchangedRevision="+(revision==accessRevisionService.currentAccessRevision()));
+        assertThat(replay.getStatus()).isIn(200,403,409);
+        assertThat(accessRevisionService.currentAccessRevision()).isEqualTo(revision);
+        assertThat(foreign).as("idempotency must not restore read visibility after role revocation").isFalse();
+    }
+
+    // Round 6 Group K: new-first & old-first overlap with null & non-null approvalRef, repeated legacy grant,
+    // separate revoke of each source (effective only disappears when last source removed), sibling permissions
+    // untouched, verified both before and after formal migration cutover.
+    @Test
+    void r6_round6GroupK_independentLegacyAndDirectSourcesBothOrdersPreAndPostCutover() throws Exception {
+        MockHttpSession sup = login(BOOTSTRAP_USER, BOOTSTRAP_PASS);
+
+        // 1. Pre-cutover unmigrated user (!hasAnyRoleScope): USER_DIRECT(null approval) survives legacy grant+revoke
+        AuthRole unscoped = createCustomRole("R6K_UNSC_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ, PermissionCodes.OBS_METRICS_READ), Set.of());
+        AuthUser unmig = createUser("r6k-unmig-" + SEQ.incrementAndGet(), Set.of(unscoped));
+        userAccessService.grantUserScopePair(superPrincipal, unmig.getId(),
+                new UserScopePairRequest(PermissionCodes.OBS_LOG_READ, "sys-a", null), null);
+        mockMvc.perform(post("/api/v1/admin/system-scope").session(sup).with(csrf())
+                        .contentType("application/json")
+                        .content(objectMapper.writeValueAsString(Map.of("userId", unmig.getId(), "systemKey", "sys-a"))))
+                .andExpect(status().isOk());
+        mockMvc.perform(delete("/api/v1/admin/system-scope").session(sup).with(csrf())
+                        .param("userId", unmig.getId().toString()).param("systemKey", "sys-a"))
+                .andExpect(status().isOk());
+        assertThat(systemScopeService.visibleSystemKeys(CurrentUserPrincipal.from(unmig), PermissionCodes.OBS_LOG_READ))
+                .containsExactly("sys-a");
+        assertThat(systemScopeService.visibleSystemKeys(CurrentUserPrincipal.from(unmig), PermissionCodes.OBS_METRICS_READ))
+                .isEmpty();
+
+        // 2. Old-first then new-second (with scoped role -> LEGACY_API_DIRECT + USER_DIRECT coexist independently)
+        AuthRole roleB = createCustomRole("R6K_RB_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ, PermissionCodes.OBS_METRICS_READ), Set.of("sys-b"));
+        AuthUser uOldFirst = createUser("r6k-oldfirst-" + SEQ.incrementAndGet(), Set.of(roleB));
+        CurrentUserPrincipal pOldFirst = CurrentUserPrincipal.from(uOldFirst);
+        // Legacy grant twice (idempotent replay)
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(post("/api/v1/admin/system-scope").session(sup).with(csrf())
+                            .contentType("application/json")
+                            .content(objectMapper.writeValueAsString(Map.of("userId", uOldFirst.getId(), "systemKey", "sys-a"))))
+                    .andExpect(status().isOk());
+        }
+        // Paired direct grant with null approval
+        userAccessService.grantUserScopePair(superPrincipal, uOldFirst.getId(),
+                new UserScopePairRequest(PermissionCodes.OBS_LOG_READ, "sys-a", null), null);
+        var effBoth = userAccessService.getEffectiveAccess(superPrincipal, uOldFirst.getId());
+        assertThat(effBoth.effectivePairs().stream()
+                .filter(e -> PermissionCodes.OBS_LOG_READ.equals(e.permissionCode()) && "sys-a".equals(e.systemKey()))
+                .flatMap(e -> e.sources().stream())
+                .map(s -> s.sourceKind()))
+                .containsExactlyInAnyOrder(ObsUserScopePair.SOURCE_LEGACY_API_DIRECT, ObsUserScopePair.SOURCE_USER_DIRECT);
+
+        // Revoke USER_DIRECT -> LEGACY_API_DIRECT still grants sys-a for LOG and METRICS
+        userAccessService.revokeUserScopePair(superPrincipal, uOldFirst.getId(),
+                PermissionCodes.OBS_LOG_READ, "sys-a", ObsUserScopePair.SOURCE_USER_DIRECT, null);
+        assertThat(systemScopeService.visibleSystemKeys(pOldFirst, PermissionCodes.OBS_LOG_READ))
+                .containsExactlyInAnyOrder("sys-a", "sys-b");
+        assertThat(systemScopeService.visibleSystemKeys(pOldFirst, PermissionCodes.OBS_METRICS_READ))
+                .containsExactlyInAnyOrder("sys-a", "sys-b");
+
+        // Now revoke legacy -> last source disappears, sys-b remains
+        mockMvc.perform(delete("/api/v1/admin/system-scope").session(sup).with(csrf())
+                        .param("userId", uOldFirst.getId().toString()).param("systemKey", "sys-a"))
+                .andExpect(status().isOk());
+        assertThat(systemScopeService.visibleSystemKeys(pOldFirst, PermissionCodes.OBS_LOG_READ)).containsExactly("sys-b");
+        assertThat(systemScopeService.visibleSystemKeys(pOldFirst, PermissionCodes.OBS_METRICS_READ)).containsExactly("sys-b");
+
+        // 3. Formal migration cutover -> repeat both orders (new-first null & non-null approval + old-first)
+        var batch = accessMigrationService.captureBaseline(superPrincipal);
+        accessMigrationService.expandLegacyPairs(superPrincipal, batch.batchId());
+        var diff = accessMigrationService.runShadowDiff(superPrincipal, batch.batchId(), List.of(), List.of());
+        assertThat(diff.passed()).isTrue();
+        accessMigrationService.cutover(superPrincipal, batch.batchId());
+
+        for (String approval : new String[] {null, "R6K-CHG-100"}) {
+            AuthUser postU = createUser("r6k-post-" + SEQ.incrementAndGet(), Set.of(roleB));
+            CurrentUserPrincipal postP = CurrentUserPrincipal.from(postU);
+            userAccessService.grantUserScopePair(superPrincipal, postU.getId(),
+                    new UserScopePairRequest(PermissionCodes.OBS_LOG_READ, "sys-a", approval), null);
+            mockMvc.perform(post("/api/v1/admin/system-scope").session(sup).with(csrf())
+                            .contentType("application/json")
+                            .content(objectMapper.writeValueAsString(Map.of("userId", postU.getId(), "systemKey", "sys-a"))))
+                    .andExpect(status().isOk());
+            assertThat(systemScopeService.visibleSystemKeys(postP, PermissionCodes.OBS_METRICS_READ))
+                    .containsExactlyInAnyOrder("sys-a", "sys-b");
+            // Revoke legacy -> USER_DIRECT on LOG survives, METRICS returns to [sys-b]
+            mockMvc.perform(delete("/api/v1/admin/system-scope").session(sup).with(csrf())
+                            .param("userId", postU.getId().toString()).param("systemKey", "sys-a"))
+                    .andExpect(status().isOk());
+            assertThat(systemScopeService.visibleSystemKeys(postP, PermissionCodes.OBS_LOG_READ))
+                    .containsExactlyInAnyOrder("sys-a", "sys-b");
+            assertThat(systemScopeService.visibleSystemKeys(postP, PermissionCodes.OBS_METRICS_READ))
+                    .containsExactly("sys-b");
+            // Finally revoke USER_DIRECT -> LOG returns to [sys-b]
+            userAccessService.revokeUserScopePair(superPrincipal, postU.getId(),
+                    PermissionCodes.OBS_LOG_READ, "sys-a", ObsUserScopePair.SOURCE_USER_DIRECT, null);
+            assertThat(systemScopeService.visibleSystemKeys(postP, PermissionCodes.OBS_LOG_READ))
+                    .containsExactly("sys-b");
+        }
+    }
+
+    // Round 6 Group L: idempotent replay covers zero-write repeat, downgrade to A-only, downgrade to write-only,
+    // later expansion to C (must not inflate receipt), deleted target role, same-id different-payload 409, and
+    // revoked OBS_ROLE_WRITE 403.
+    @Test
+    void r6_round6GroupL_idempotentReplayProjectionAcrossDowngradeWriteOnlyExpansionDeletionAndConflict() throws Exception {
+        AuthRole rA = createCustomRole("R6L_A_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_ROLE_WRITE, PermissionCodes.OBS_ROLE_READ, PermissionCodes.OBS_LOG_READ), Set.of("sys-a"));
+        AuthRole rB = createCustomRole("R6L_B_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_ROLE_READ, PermissionCodes.OBS_LOG_READ), Set.of("sys-b"));
+        AuthRole rC = createCustomRole("R6L_C_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_ROLE_READ, PermissionCodes.OBS_LOG_READ), Set.of("sys-c"));
+        AuthRole rWriteOnly = createCustomRole("R6L_WO_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_ROLE_WRITE, PermissionCodes.OBS_LOG_READ), Set.of("sys-a"));
+        AuthUser op = createUser("r6l-op-" + SEQ.incrementAndGet(), Set.of(rA, rB));
+        AuthRole target = createCustomRole("R6L_TGT_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ), Set.of("sys-a"));
+
+        List<String> perms = List.of(PermissionCodes.OBS_LOG_READ);
+        List<String> systems = List.of("sys-a", "sys-b");
+        var preview = roleAccessService.previewAccess(CurrentUserPrincipal.from(op), target.getId(),
+                new RoleAccessPreviewRequest(perms, systems, null, null, target.getVersion()), null);
+        String reqId = "r6l-req-" + UUID.randomUUID();
+        var commitReq = new RoleAccessCommitRequest(perms, systems, null, null, preview.previewId(), target.getVersion(), reqId);
+        String body = objectMapper.writeValueAsString(commitReq);
+        String path = "/api/v1/security/roles/" + target.getId() + "/access";
+
+        // Initial commit sees [sys-a, sys-b]
+        var initial = mockMvc.perform(put(path).session(login(op.getUsername(), TEST_PASS)).with(csrf())
+                        .contentType("application/json").content(body))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(initial.getContentAsString()).contains("sys-a").contains("sys-b");
+        long revAfterCommit = accessRevisionService.currentAccessRevision();
+
+        // 1. Same requestId with different payload -> 409 IDEMPOTENCY_CONFLICT
+        var diffReq = new RoleAccessCommitRequest(perms, List.of("sys-a"), null, null, preview.previewId(), target.getVersion(), reqId);
+        mockMvc.perform(put(path).session(login(op.getUsername(), TEST_PASS)).with(csrf())
+                        .contentType("application/json").content(objectMapper.writeValueAsString(diffReq)))
+                .andExpect(status().isConflict());
+        assertThat(accessRevisionService.currentAccessRevision()).isEqualTo(revAfterCommit);
+
+        // 2. Expand operator to include sys-c -> replay MUST NOT inflate original receipt with sys-c
+        AuthUser opFresh = userRepository.findById(op.getId()).orElseThrow();
+        userAdminService.replaceRoles(superPrincipal, opFresh.getId(),
+                List.of(rA.getCode(), rB.getCode(), rC.getCode()), opFresh.getVersion(), null);
+        long revAfterExpand = accessRevisionService.currentAccessRevision();
+        var expandedReplay = mockMvc.perform(put(path).session(login(op.getUsername(), TEST_PASS)).with(csrf())
+                        .contentType("application/json").content(body))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(expandedReplay.getContentAsString()).contains("sys-a").contains("sys-b").doesNotContain("sys-c");
+        assertThat(accessRevisionService.currentAccessRevision()).isEqualTo(revAfterExpand);
+
+        // 3. Downgrade to write-only (no OBS_ROLE_READ / OBS_USER_READ) -> replay returns empty systemKeys
+        opFresh = userRepository.findById(op.getId()).orElseThrow();
+        userAdminService.replaceRoles(superPrincipal, opFresh.getId(),
+                List.of(rWriteOnly.getCode()), opFresh.getVersion(), null);
+        long revAfterWriteOnly = accessRevisionService.currentAccessRevision();
+        var writeOnlyReplay = mockMvc.perform(put(path).session(login(op.getUsername(), TEST_PASS)).with(csrf())
+                        .contentType("application/json").content(body))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(writeOnlyReplay.getContentAsString()).doesNotContain("sys-a").doesNotContain("sys-b");
+        assertThat(accessRevisionService.currentAccessRevision()).isEqualTo(revAfterWriteOnly);
+
+        // 4. Delete target role + set op to A-only reader -> replay STILL succeeds without 500 and hides sys-b
+        opFresh = userRepository.findById(op.getId()).orElseThrow();
+        userAdminService.replaceRoles(superPrincipal, opFresh.getId(),
+                List.of(rA.getCode()), opFresh.getVersion(), null);
+        AuthRole targetFresh = roleRepository.findById(target.getId()).orElseThrow();
+        roleAdminService.deleteRole(superPrincipal, targetFresh.getId(), targetFresh.getVersion(), null);
+        long revAfterDelete = accessRevisionService.currentAccessRevision();
+        var deletedRoleReplay = mockMvc.perform(put(path).session(login(op.getUsername(), TEST_PASS)).with(csrf())
+                        .contentType("application/json").content(body))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(deletedRoleReplay.getContentAsString()).contains("sys-a").doesNotContain("sys-b");
+        assertThat(accessRevisionService.currentAccessRevision()).isEqualTo(revAfterDelete);
+
+        // 5. Strip OBS_ROLE_WRITE -> direct service replay rejected with 403
+        AuthUser opStripped = userRepository.findById(op.getId()).orElseThrow();
+        userAdminService.replaceRoles(superPrincipal, opStripped.getId(),
+                List.of(rB.getCode()), opStripped.getVersion(), null);
+        assertThatThrownBy(() -> roleAccessService.commitAccess(CurrentUserPrincipal.from(opStripped), target.getId(), commitReq, null))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("DELEGATION_SCOPE_EXCEEDED");
+    }
+
+    // Round 6 Group M: preview projection separates internal complete diff from external read scope across
+    // write-only, same-domain readable, cross-domain read, SUPER_ADMIN, and post-preview revoke before commit.
+    @Test
+    void r6_round6GroupM_previewProjectionWriteOnlySameDomainCrossDomainSuperAdminAndPostRevokeCommit() throws Exception {
+        AuthRole targetRole = createCustomRole("R6M_TGT_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ), Set.of("sys-a"));
+        AuthUser member = createUser("r6m-mem-" + SEQ.incrementAndGet(), Set.of(targetRole));
+        userAccessService.grantUserScopePair(superPrincipal, member.getId(),
+                new UserScopePairRequest(PermissionCodes.OBS_LOG_READ, "sys-a", "R6M-SECRET-REF"), null);
+
+        // 1. Write-only operator (no OBS_ROLE_READ / OBS_USER_READ): HTTP 200, previewId present, ZERO private metadata
+        AuthRole woRole = createCustomRole("R6M_WO_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_ROLE_WRITE, PermissionCodes.OBS_LOG_READ), Set.of("sys-a"));
+        AuthUser woUser = createUser("r6m-wo-" + SEQ.incrementAndGet(), Set.of(woRole));
+        var woResp = mockMvc.perform(post("/api/v1/security/roles/" + targetRole.getId() + "/access-preview")
+                        .session(login(woUser.getUsername(), TEST_PASS)).with(csrf())
+                        .contentType("application/json")
+                        .content(objectMapper.writeValueAsString(new RoleAccessPreviewRequest(
+                                List.of(PermissionCodes.OBS_LOG_READ), List.of(), null, null, targetRole.getVersion()))))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        String woJson = woResp.getContentAsString();
+        assertThat(woJson).contains("prv-").doesNotContain("R6M-SECRET-REF").doesNotContain("\"userId\":" + member.getId());
+        String woPreviewId = objectMapper.readTree(woJson).path("data").path("previewId").asText();
+
+        // Revoke woUser's OBS_LOG_READ on sys-a AFTER preview -> commit MUST still enforce complete internal diff and reject 403!
+        AuthRole woOnlyWrite = createCustomRole("R6M_WONLY_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_ROLE_WRITE), Set.of("sys-a"));
+        AuthUser woFresh = userRepository.findById(woUser.getId()).orElseThrow();
+        userAdminService.replaceRoles(superPrincipal, woFresh.getId(), List.of(woOnlyWrite.getCode()), woFresh.getVersion(), null);
+        mockMvc.perform(put("/api/v1/security/roles/" + targetRole.getId() + "/access")
+                        .session(login(woUser.getUsername(), TEST_PASS)).with(csrf())
+                        .contentType("application/json")
+                        .content(objectMapper.writeValueAsString(new RoleAccessCommitRequest(
+                                List.of(PermissionCodes.OBS_LOG_READ), List.of(), null, null,
+                                woPreviewId, targetRole.getVersion(), "r6m-revoked-" + UUID.randomUUID()))))
+                .andExpect(status().isForbidden());
+
+        // 2. Cross-domain reader (OBS_ROLE_WRITE+OBS_LOG_READ on sys-a, OBS_ROLE_READ on sys-b ONLY): hides sys-a approvalRef
+        AuthRole cdWriteA = createCustomRole("R6M_CD_WA_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_ROLE_WRITE, PermissionCodes.OBS_LOG_READ), Set.of("sys-a"));
+        AuthRole cdReadB = createCustomRole("R6M_CD_RB_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_ROLE_READ), Set.of("sys-b"));
+        AuthUser cdUser = createUser("r6m-cd-" + SEQ.incrementAndGet(), Set.of(cdWriteA, cdReadB));
+        var cdResp = mockMvc.perform(post("/api/v1/security/roles/" + targetRole.getId() + "/access-preview")
+                        .session(login(cdUser.getUsername(), TEST_PASS)).with(csrf())
+                        .contentType("application/json")
+                        .content(objectMapper.writeValueAsString(new RoleAccessPreviewRequest(
+                                List.of(PermissionCodes.OBS_LOG_READ), List.of(), null, null, targetRole.getVersion()))))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(cdResp.getContentAsString()).doesNotContain("R6M-SECRET-REF");
+
+        // 3. Legitimate same-domain reader (OBS_ROLE_WRITE + OBS_ROLE_READ + OBS_LOG_READ on sys-a): sees sys-a diff & source
+        AuthRole sameReadA = createCustomRole("R6M_RA_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_ROLE_WRITE, PermissionCodes.OBS_ROLE_READ, PermissionCodes.OBS_LOG_READ), Set.of("sys-a"));
+        AuthUser sameUser = createUser("r6m-same-" + SEQ.incrementAndGet(), Set.of(sameReadA));
+        var sameResp = mockMvc.perform(post("/api/v1/security/roles/" + targetRole.getId() + "/access-preview")
+                        .session(login(sameUser.getUsername(), TEST_PASS)).with(csrf())
+                        .contentType("application/json")
+                        .content(objectMapper.writeValueAsString(new RoleAccessPreviewRequest(
+                                List.of(PermissionCodes.OBS_LOG_READ), List.of(), null, null, targetRole.getVersion()))))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(sameResp.getContentAsString()).contains("sys-a").contains("R6M-SECRET-REF");
+
+        // 4. SUPER_ADMIN sees full preview including approvalRef
+        var superResp = mockMvc.perform(post("/api/v1/security/roles/" + targetRole.getId() + "/access-preview")
+                        .session(login(BOOTSTRAP_USER, BOOTSTRAP_PASS)).with(csrf())
+                        .contentType("application/json")
+                        .content(objectMapper.writeValueAsString(new RoleAccessPreviewRequest(
+                                List.of(PermissionCodes.OBS_LOG_READ), List.of(), null, null, targetRole.getVersion()))))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(superResp.getContentAsString()).contains("sys-a").contains("R6M-SECRET-REF");
+    }
 }
