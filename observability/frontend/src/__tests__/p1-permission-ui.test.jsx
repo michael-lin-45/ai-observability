@@ -11,6 +11,14 @@ import {
   getPermissionDescription,
   getPermissionLabel,
 } from '../security/permissionCatalog';
+import {
+  REVOCABLE_SOURCE_KINDS,
+  canRevokeSource,
+  formatSourceTag,
+  getSourceDisplayLabel,
+  getSourceMeta,
+  isLegacyManagedSource,
+} from '../security/accessSourceCatalog';
 import RoleAccessEditor from '../components/security/RoleAccessEditor';
 import RoleManagementPage from '../pages/security/RoleManagementPage';
 import UserManagementPage from '../pages/security/UserManagementPage';
@@ -517,6 +525,25 @@ describe('Topic 87 P1 · UserManagementPage Effective Access Drawer', () => {
     api.revokeUserScopePair.mockResolvedValue({});
   });
 
+
+  test('sixthReview LEGACY_API_DIRECT can be revoked independently', async () => {
+    api.fetchUserEffectiveAccess.mockResolvedValue({
+      userId: 7, permissionCodes: ['OBS_METRICS_READ'],
+      effectivePairs: [{ permissionCode: 'OBS_METRICS_READ', systemKey: 'credit-b',
+        sources: ['USER_DIRECT','LEGACY_API_DIRECT'].map(sourceKind => ({ sourceKind, status: 'ACTIVE' })) }],
+      legacyDirectSystems: [], directPairs: [],
+    });
+    render(<LocaleSwitchWrapper initialLocale="zh-CN"><UserManagementPage /></LocaleSwitchWrapper>);
+    await screen.findByText('ABC User');
+    fireEvent.click(screen.getByRole('button', { name: '实际生效权限 ABC User' }));
+    const drawer = within(await screen.findByTestId('effective-access-drawer'));
+    await drawer.findByText('LEGACY_API_DIRECT');
+    expect(drawer.getByRole('button', {name: '撤销 OBS_METRICS_READ credit-b USER_DIRECT'})).toBeInTheDocument();
+    fireEvent.click(drawer.getByRole('button', { name: '撤销 OBS_METRICS_READ credit-b LEGACY_API_DIRECT' }));
+    await waitFor(() => expect(api.revokeUserScopePair).toHaveBeenCalledWith(7, {
+      permissionCode: 'OBS_METRICS_READ', systemKey: 'credit-b', sourceKind: 'LEGACY_API_DIRECT',
+    }));
+  });
   test('displays paired (p, s) matrix, provenance sources, legacy indicator, supplemental grant, and revoke (A03/A07)', async () => {
     render(
       <LocaleSwitchWrapper initialLocale="zh-CN">
@@ -610,5 +637,326 @@ describe('Topic 87 P1 · AuthContext per-operation effective systems', () => {
     expect(screen.getByTestId('rollup-metric-sys')).toHaveTextContent('');
     expect(screen.getByTestId('access-rev')).toHaveTextContent('18');
     expect(screen.getByTestId('rollup-rev')).toHaveTextContent('3');
+  });
+});
+
+describe('Topic 87 Round 7 · Pillar P Access Source Catalog & Capability UI', () => {
+  const baseUser = {
+    id: 7,
+    username: 'abc',
+    displayName: 'ABC User',
+    enabled: true,
+    locked: false,
+    version: 2,
+    roles: ['OPS_ANALYST'],
+  };
+
+  beforeEach(() => {
+    api.fetchUserEffectiveAccess.mockReset();
+    api.revokeUserScopePair.mockReset();
+    api.fetchUsers.mockResolvedValue({
+      content: [baseUser],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+    });
+    api.revokeUserScopePair.mockResolvedValue({});
+  });
+
+  test('accessSourceCatalog exposes unified metadata, revocability priority, and legacy detection', () => {
+    expect(Array.from(REVOCABLE_SOURCE_KINDS)).toEqual(
+      expect.arrayContaining(['USER_DIRECT', 'LEGACY_COMPAT', 'LEGACY_API_DIRECT']),
+    );
+    expect(REVOCABLE_SOURCE_KINDS.size).toBe(3);
+
+    expect(getSourceMeta('ROLE', 'zh-CN')).toMatchObject({ color: 'blue', label: '角色授权', revocableByKind: false });
+    expect(getSourceMeta('ROLE', 'en-US')).toMatchObject({ color: 'blue', label: 'Role grant', revocableByKind: false });
+    expect(getSourceMeta('USER_DIRECT', 'zh-CN')).toMatchObject({ color: 'purple', label: '用户直授', revocableByKind: true });
+    expect(getSourceMeta('USER_DIRECT', 'en-US')).toMatchObject({ color: 'purple', label: 'User direct grant', revocableByKind: true });
+    expect(getSourceMeta('LEGACY_COMPAT', 'zh-CN')).toMatchObject({ color: 'orange', label: '历史迁移兼容', revocableByKind: true });
+    expect(getSourceMeta('LEGACY_COMPAT', 'en-US')).toMatchObject({ color: 'orange', label: 'Migrated legacy grant', revocableByKind: true });
+    expect(getSourceMeta('LEGACY_API_DIRECT', 'zh-CN')).toMatchObject({ color: 'volcano', label: '旧接口兼容直授', revocableByKind: true });
+    expect(getSourceMeta('LEGACY_API_DIRECT', 'en-US')).toMatchObject({ color: 'volcano', label: 'Legacy API direct grant', revocableByKind: true });
+    expect(getSourceMeta('LEGACY_UNMIGRATED', 'zh-CN')).toMatchObject({ color: 'gold', label: '未迁移历史授权', revocableByKind: false });
+    expect(getSourceMeta('LEGACY_UNMIGRATED', 'en-US')).toMatchObject({ color: 'gold', label: 'Unmigrated legacy grant', revocableByKind: false });
+    expect(getSourceMeta('SUPER_ADMIN', 'zh-CN')).toMatchObject({ color: 'gold', label: '超级管理员', revocableByKind: false });
+    expect(getSourceMeta('UNKNOWN_KIND', 'zh-CN')).toMatchObject({ color: 'default', label: '未知来源', revocableByKind: false });
+    expect(getSourceMeta(undefined, 'en-US')).toMatchObject({ kind: 'UNKNOWN', color: 'default', label: 'Unknown source', revocableByKind: false });
+
+    expect(formatSourceTag({ sourceKind: 'ROLE', roleCode: 'OPS_ANALYST' })).toBe('ROLE:OPS_ANALYST');
+    expect(getSourceDisplayLabel({ sourceKind: 'ROLE', roleCode: 'OPS_ANALYST' }, 'zh-CN')).toBe('角色授权（OPS_ANALYST）');
+    expect(getSourceDisplayLabel({ sourceKind: 'ROLE', roleCode: 'OPS_ANALYST' }, 'en-US')).toBe('Role grant (OPS_ANALYST)');
+
+    expect(canRevokeSource({ sourceKind: 'LEGACY_API_DIRECT' }, true)).toBe(true);
+    expect(canRevokeSource({ sourceKind: 'LEGACY_API_DIRECT', revocable: false }, true)).toBe(false);
+    expect(canRevokeSource({ sourceKind: 'LEGACY_API_DIRECT', revocable: true }, false)).toBe(false);
+    expect(canRevokeSource({ sourceKind: 'ROLE', revocable: true }, true)).toBe(false);
+    expect(canRevokeSource({ sourceKind: 'LEGACY_UNMIGRATED', revocable: true }, true)).toBe(false);
+    expect(canRevokeSource({ sourceKind: 'SUPER_ADMIN', revocable: true }, true)).toBe(false);
+    expect(canRevokeSource({ sourceKind: 'UNKNOWN_KIND', revocable: true }, true)).toBe(false);
+
+    expect(isLegacyManagedSource({ sourceKind: 'LEGACY_COMPAT' })).toBe(true);
+    expect(isLegacyManagedSource({ sourceKind: 'LEGACY_API_DIRECT' })).toBe(true);
+    expect(isLegacyManagedSource({ sourceKind: 'LEGACY_UNMIGRATED' })).toBe(true);
+    expect(isLegacyManagedSource({ sourceKind: 'USER_DIRECT' })).toBe(false);
+    expect(isLegacyManagedSource({ sourceKind: 'ROLE' })).toBe(false);
+  });
+
+  test('bilingual labels and independent revoke of LEGACY_API_DIRECT and USER_DIRECT (revoke one keeps other, revoke last clears)', async () => {
+    api.fetchUserEffectiveAccess
+      .mockResolvedValueOnce({
+        userId: 7,
+        username: 'abc',
+        permissions: ['OBS_METRICS_READ'],
+        effectivePairs: [
+          {
+            permissionCode: 'OBS_METRICS_READ',
+            systemKey: 'credit-b',
+            sources: [
+              { sourceKind: 'USER_DIRECT', status: 'ACTIVE', revocable: true },
+              { sourceKind: 'LEGACY_API_DIRECT', status: 'ACTIVE', revocable: true },
+            ],
+          },
+        ],
+        legacyDirectSystems: [],
+      })
+      .mockResolvedValueOnce({
+        userId: 7,
+        username: 'abc',
+        permissions: ['OBS_METRICS_READ'],
+        effectivePairs: [
+          {
+            permissionCode: 'OBS_METRICS_READ',
+            systemKey: 'credit-b',
+            sources: [{ sourceKind: 'USER_DIRECT', status: 'ACTIVE', revocable: true }],
+          },
+        ],
+        legacyDirectSystems: [],
+      })
+      .mockResolvedValueOnce({
+        userId: 7,
+        username: 'abc',
+        permissions: ['OBS_METRICS_READ'],
+        effectivePairs: [],
+        legacyDirectSystems: [],
+      });
+
+    render(
+      <LocaleSwitchWrapper initialLocale="zh-CN">
+        <UserManagementPage />
+      </LocaleSwitchWrapper>,
+    );
+
+    await screen.findByText('ABC User');
+    fireEvent.click(screen.getByRole('button', { name: '实际生效权限 ABC User' }));
+    const drawer = within(await screen.findByTestId('effective-access-drawer'));
+
+    expect(await drawer.findByText('旧接口兼容直授')).toBeInTheDocument();
+    expect(drawer.getByText('用户直授')).toBeInTheDocument();
+    expect(drawer.getByTestId('legacy-direct-grants-indicator')).toBeInTheDocument();
+
+    // Switch to English and verify bilingual labels
+    fireEvent.click(screen.getByTestId('switch-en'));
+    expect(await drawer.findByText('Legacy API direct grant')).toBeInTheDocument();
+    expect(drawer.getByText('User direct grant')).toBeInTheDocument();
+
+    // Revoke LEGACY_API_DIRECT first -> USER_DIRECT remains
+    fireEvent.click(drawer.getByRole('button', { name: 'Revoke OBS_METRICS_READ credit-b LEGACY_API_DIRECT' }));
+    await waitFor(() => expect(api.revokeUserScopePair).toHaveBeenCalledWith(7, {
+      permissionCode: 'OBS_METRICS_READ',
+      systemKey: 'credit-b',
+      sourceKind: 'LEGACY_API_DIRECT',
+    }));
+    await waitFor(() => expect(drawer.queryByText('LEGACY_API_DIRECT')).not.toBeInTheDocument());
+    expect(drawer.getByText('USER_DIRECT')).toBeInTheDocument();
+    expect(drawer.getByTestId('scope-mutation-notice')).toBeInTheDocument();
+
+    // Revoke last remaining USER_DIRECT -> empty effective pairs
+    fireEvent.click(drawer.getByRole('button', { name: 'Revoke OBS_METRICS_READ credit-b USER_DIRECT' }));
+    await waitFor(() => expect(api.revokeUserScopePair).toHaveBeenCalledWith(7, {
+      permissionCode: 'OBS_METRICS_READ',
+      systemKey: 'credit-b',
+      sourceKind: 'USER_DIRECT',
+    }));
+    expect(await drawer.findByText('No effective (permission, system) pairs')).toBeInTheDocument();
+  });
+
+  test('non-revocable sources, server revocable:false, and users without OBS_ROLE_WRITE render ZERO revoke buttons', async () => {
+    api.fetchUserEffectiveAccess.mockResolvedValue({
+      userId: 7,
+      username: 'abc',
+      permissions: ['OBS_METRICS_READ'],
+      effectivePairs: [
+        {
+          permissionCode: 'OBS_METRICS_READ',
+          systemKey: 'credit-b',
+          sources: [
+            { sourceKind: 'ROLE', roleCode: 'METRIC_B', status: 'ACTIVE' },
+            { sourceKind: 'SUPER_ADMIN', status: 'ACTIVE' },
+            { sourceKind: 'LEGACY_UNMIGRATED', status: 'ACTIVE' },
+            { sourceKind: 'UNKNOWN_KIND', status: 'ACTIVE' },
+            { sourceKind: 'USER_DIRECT', status: 'ACTIVE', revocable: false },
+            { sourceKind: 'LEGACY_COMPAT', status: 'ACTIVE', revocable: false },
+          ],
+        },
+      ],
+      legacyDirectSystems: [],
+    });
+
+    const { unmount } = render(
+      <LocaleSwitchWrapper initialLocale="zh-CN">
+        <UserManagementPage />
+      </LocaleSwitchWrapper>,
+    );
+
+    await screen.findByText('ABC User');
+    fireEvent.click(screen.getByRole('button', { name: '实际生效权限 ABC User' }));
+    const drawer = within(await screen.findByTestId('effective-access-drawer'));
+    await drawer.findByText('未迁移历史授权');
+    expect(drawer.queryAllByRole('button', { name: /^撤销 / })).toHaveLength(0);
+    unmount();
+
+    // Now test user with OBS_USER_WRITE=true but OBS_ROLE_WRITE=false -> still ZERO revoke buttons even for revocable sources
+    authState.current = {
+      ...authState.current,
+      hasPermission: vi.fn((perm) => perm === 'OBS_USER_WRITE'),
+    };
+    api.fetchUserEffectiveAccess.mockResolvedValue({
+      userId: 7,
+      username: 'abc',
+      permissions: ['OBS_METRICS_READ'],
+      effectivePairs: [
+        {
+          permissionCode: 'OBS_METRICS_READ',
+          systemKey: 'credit-b',
+          sources: [
+            { sourceKind: 'USER_DIRECT', status: 'ACTIVE', revocable: true },
+            { sourceKind: 'LEGACY_API_DIRECT', status: 'ACTIVE', revocable: true },
+          ],
+        },
+      ],
+      legacyDirectSystems: [],
+    });
+
+    render(
+      <LocaleSwitchWrapper initialLocale="zh-CN">
+        <UserManagementPage />
+      </LocaleSwitchWrapper>,
+    );
+
+    await screen.findByText('ABC User');
+    fireEvent.click(screen.getByRole('button', { name: '实际生效权限 ABC User' }));
+    const roDrawer = within(await screen.findByTestId('effective-access-drawer'));
+    await roDrawer.findByText('LEGACY_API_DIRECT');
+    expect(roDrawer.queryAllByRole('button', { name: /^撤销 / })).toHaveLength(0);
+    expect(roDrawer.queryByTestId('supplemental-grant-form')).not.toBeInTheDocument();
+  });
+
+  test('HTTP 409 SCOPE_SOURCE_AMBIGUOUS conflict shows bilingual warning and auto-refreshes sources', async () => {
+    api.fetchUserEffectiveAccess.mockResolvedValue({
+      userId: 7,
+      username: 'abc',
+      permissions: ['OBS_METRICS_READ'],
+      effectivePairs: [
+        {
+          permissionCode: 'OBS_METRICS_READ',
+          systemKey: 'credit-b',
+          sources: [{ sourceKind: 'LEGACY_API_DIRECT', status: 'ACTIVE', revocable: true }],
+        },
+      ],
+      legacyDirectSystems: [],
+    });
+    api.revokeUserScopePair.mockRejectedValueOnce({
+      response: {
+        status: 409,
+        data: { code: 'SCOPE_SOURCE_AMBIGUOUS', message: 'SCOPE_SOURCE_AMBIGUOUS' },
+      },
+    });
+
+    render(
+      <LocaleSwitchWrapper initialLocale="zh-CN">
+        <UserManagementPage />
+      </LocaleSwitchWrapper>,
+    );
+
+    await screen.findByText('ABC User');
+    fireEvent.click(screen.getByRole('button', { name: '实际生效权限 ABC User' }));
+    const drawer = within(await screen.findByTestId('effective-access-drawer'));
+    await drawer.findByText('LEGACY_API_DIRECT');
+    expect(api.fetchUserEffectiveAccess).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(drawer.getByRole('button', { name: '撤销 OBS_METRICS_READ credit-b LEGACY_API_DIRECT' }));
+    const conflictAlert = await drawer.findByTestId('scope-conflict-alert');
+    expect(conflictAlert).toHaveTextContent('该权限存在多个生效来源或状态已变更，已自动刷新最新来源，请按具体来源重试撤销。');
+    await waitFor(() => expect(api.fetchUserEffectiveAccess).toHaveBeenCalledTimes(2));
+
+    // Verify English conflict warning too
+    api.revokeUserScopePair.mockRejectedValueOnce({
+      status: 409,
+      message: 'SCOPE_SOURCE_AMBIGUOUS',
+    });
+    fireEvent.click(screen.getByTestId('switch-en'));
+    fireEvent.click(await drawer.findByRole('button', { name: 'Revoke OBS_METRICS_READ credit-b LEGACY_API_DIRECT' }));
+    expect(await drawer.findByTestId('scope-conflict-alert')).toHaveTextContent(
+      'Multiple active sources or state changed; refreshed latest sources, please retry revoking a specific source.',
+    );
+    await waitFor(() => expect(api.fetchUserEffectiveAccess).toHaveBeenCalledTimes(3));
+  });
+
+  test('multi-permission on same system revokes exact (permissionCode, systemKey, sourceKind) and sends sourceId when duplicated', async () => {
+    api.fetchUserEffectiveAccess.mockResolvedValue({
+      userId: 7,
+      username: 'abc',
+      permissions: ['OBS_LOG_READ', 'OBS_METRICS_READ'],
+      effectivePairs: [
+        {
+          permissionCode: 'OBS_LOG_READ',
+          systemKey: 'sys-a',
+          sources: [
+            { sourceKind: 'LEGACY_API_DIRECT', sourceId: 101, status: 'ACTIVE', revocable: true },
+          ],
+        },
+        {
+          permissionCode: 'OBS_METRICS_READ',
+          systemKey: 'sys-a',
+          sources: [
+            { sourceKind: 'USER_DIRECT', sourceId: 201, status: 'ACTIVE', revocable: true },
+            { sourceKind: 'USER_DIRECT', sourceId: 202, status: 'ACTIVE', revocable: true },
+          ],
+        },
+      ],
+      legacyDirectSystems: [],
+    });
+
+    render(
+      <LocaleSwitchWrapper initialLocale="zh-CN">
+        <UserManagementPage />
+      </LocaleSwitchWrapper>,
+    );
+
+    await screen.findByText('ABC User');
+    fireEvent.click(screen.getByRole('button', { name: '实际生效权限 ABC User' }));
+    const drawer = within(await screen.findByTestId('effective-access-drawer'));
+    await drawer.findByText('OBS_LOG_READ');
+
+    // Unique sourceKind on OBS_LOG_READ row -> exact payload without forcing sourceId
+    fireEvent.click(drawer.getByRole('button', { name: '撤销 OBS_LOG_READ sys-a LEGACY_API_DIRECT' }));
+    await waitFor(() => expect(api.revokeUserScopePair).toHaveBeenCalledWith(7, {
+      permissionCode: 'OBS_LOG_READ',
+      systemKey: 'sys-a',
+      sourceKind: 'LEGACY_API_DIRECT',
+    }));
+
+    // Sibling OBS_METRICS_READ row has two USER_DIRECT sources -> includes sourceId
+    const metricRevokeButtons = drawer.getAllByRole('button', { name: '撤销 OBS_METRICS_READ sys-a USER_DIRECT' });
+    expect(metricRevokeButtons).toHaveLength(2);
+    fireEvent.click(metricRevokeButtons[1]);
+    await waitFor(() => expect(api.revokeUserScopePair).toHaveBeenCalledWith(7, {
+      permissionCode: 'OBS_METRICS_READ',
+      systemKey: 'sys-a',
+      sourceKind: 'USER_DIRECT',
+      sourceId: 202,
+    }));
   });
 });

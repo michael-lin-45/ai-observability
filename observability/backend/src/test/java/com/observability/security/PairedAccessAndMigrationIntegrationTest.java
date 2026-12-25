@@ -2115,4 +2115,43 @@ class PairedAccessAndMigrationIntegrationTest {
                 .andExpect(status().isOk()).andReturn().getResponse();
         assertThat(superResp.getContentAsString()).contains("sys-a").contains("R6M-SECRET-REF");
     }
+
+    @Test void sixthReviewPartialLegacyRevokeMustSurviveRoleChange() throws Exception {
+        var perms=Set.of(PermissionCodes.OBS_LOG_READ,PermissionCodes.OBS_METRICS_READ);
+        var rb=createCustomRole("S6B_"+SEQ.incrementAndGet(),perms,Set.of("sys-b"));
+        var empty=createCustomRole("S6E_"+SEQ.incrementAndGet(),perms,Set.of());
+        var user=createUser("s6-p-"+SEQ.incrementAndGet(),Set.of(rb));
+        var sup=login(BOOTSTRAP_USER,BOOTSTRAP_PASS);
+        mockMvc.perform(post("/api/v1/admin/system-scope").session(sup).with(csrf())
+            .contentType("application/json").content(objectMapper.writeValueAsString(Map.of("userId",user.getId(),"systemKey","sys-a"))))
+            .andExpect(status().isOk());
+        userAccessService.revokeUserScopePair(superPrincipal,user.getId(),PermissionCodes.OBS_LOG_READ,"sys-a","LEGACY_API_DIRECT",null);
+        var before=systemScopeService.visibleSystemKeys(CurrentUserPrincipal.from(user),PermissionCodes.OBS_LOG_READ);
+        assertThat(before).containsExactly("sys-b");
+        userAdminService.replaceRoles(superPrincipal,user.getId(),List.of(empty.getCode()),userRepository.findById(user.getId()).orElseThrow().getVersion(),null);
+        var p=CurrentUserPrincipal.from(userRepository.findById(user.getId()).orElseThrow());
+        var logs=systemScopeService.visibleSystemKeys(p,PermissionCodes.OBS_LOG_READ);
+        var metrics=systemScopeService.visibleSystemKeys(p,PermissionCodes.OBS_METRICS_READ);
+        System.out.println("S6 partial before="+before+" after="+logs+" metrics="+metrics);
+        assertThat(metrics).containsExactly("sys-a");
+        assertThat(logs).doesNotContain("sys-a");
+    }
+
+    @Test void sixthReviewAmbiguousSourceMustNotEraseBoth() throws Exception {
+        var role=createCustomRole("S6D_"+SEQ.incrementAndGet(),Set.of(PermissionCodes.OBS_LOG_READ),Set.of("sys-b"));
+        var user=createUser("s6-d-"+SEQ.incrementAndGet(),Set.of(role));
+        var sup=login(BOOTSTRAP_USER,BOOTSTRAP_PASS);
+        userAccessService.grantUserScopePair(superPrincipal,user.getId(),new UserScopePairRequest(PermissionCodes.OBS_LOG_READ,"sys-a",null),null);
+        mockMvc.perform(post("/api/v1/admin/system-scope").session(sup).with(csrf())
+            .contentType("application/json").content(objectMapper.writeValueAsString(Map.of("userId",user.getId(),"systemKey","sys-a"))))
+            .andExpect(status().isOk());
+        var sources=userAccessService.getEffectiveAccess(superPrincipal,user.getId()).effectivePairs().stream()
+            .filter(e->"sys-a".equals(e.systemKey())).flatMap(e->e.sources().stream()).map(s->s.sourceKind()).toList();
+        assertThat(sources).containsExactlyInAnyOrder("USER_DIRECT","LEGACY_API_DIRECT");
+        var response=mockMvc.perform(delete("/api/v1/security/users/{id}/scope-pairs",user.getId()).session(sup).with(csrf())
+            .param("permissionCode",PermissionCodes.OBS_LOG_READ).param("systemKey","sys-a")).andReturn().getResponse();
+        var logs=systemScopeService.visibleSystemKeys(CurrentUserPrincipal.from(user),PermissionCodes.OBS_LOG_READ);
+        System.out.println("S6 missing source before="+sources+" status="+response.getStatus()+" after="+logs);
+        assertThat(logs).contains("sys-a");
+    }
 }
