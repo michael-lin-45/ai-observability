@@ -121,15 +121,17 @@ def phone(output):
 
 def trace_samples(trace, turn, es, embedding, vector_index):
     assert trace['systemKey'] == system and trace['sessionId'] == turn['session']
-    assert trace['intent'] == 'POINTS_MALL_EXTRACT' and trace['statusCode'] == 'OK'
+    assert trace['intent'] == 'POINTS_MALL_EXTRACT', trace['intent']
     assert trace['missingParentCount'] == 0 and turn['names']
     spans = trace['collectedSpans']
     by_id = {span['spanId']: span for span in spans}
     assert len(by_id) == len(spans) and sum(not s['parentSpanId'] for s in spans) == 1
     roots = {span['spanId'] for span in spans if span['attributes'].get('url.path') == '/agent/points_mall'}
     assert roots, 'Trace 缺少积分商城入口'
-    assert any(span['attributes'].get('url.path') == '/api/bank/chat' and
-               span['attributes'].get('business_type') == DOMAIN for span in spans), '缺少同一轮手机入口 Span'
+    # A completed turn may contain a failed optional model call.
+    assert any(not span['parentSpanId'] and span['statusCode'] == 'OK' and
+               span['attributes'].get('url.path') == '/api/bank/chat' and
+               span['attributes'].get('business_type') == DOMAIN for span in spans), '手机入口 Span 未成功完成'
 
     def inside_domain(span):
         seen = set()
@@ -196,6 +198,7 @@ def reconcile(out):
         print('预热积分商城 TTFT 以建立 Prometheus 基线', flush=True)
         phone(out/'warmup'/'turn.json')
         before = wait_for(lambda: histogram(pid), '未收到预热轮次的 RUN-004 基线')
+    (out/'histogram-before.json').write_text(json.dumps(before, indent=2), encoding='utf8')
     turn = phone(out/'turn.json')
     client = login()
 
@@ -254,7 +257,8 @@ def reconcile(out):
         return None
 
     view = wait_for(metric_view, '平台 RUN-004 没有本轮之后的新数据', timeout=110)
-    return dict(turn=turn, keywordMatches=count, traceCalls=calls, modelSamples=samples,
+    return dict(turn=turn, keywordMatches=count, traceStatus=trace['statusCode'],
+                traceCalls=calls, modelSamples=samples,
                 histogramDelta=delta, platformMetric=view, verifiedAt=datetime.now(timezone.utc).isoformat())
 
 

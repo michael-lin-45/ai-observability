@@ -64,7 +64,7 @@ python -B verify_points_vector.py
 
 脚本先用真实商品索引核对「体重计」关键词为零命中，再从手机银行点击「积分商城有体重计可以用积分换吗？」并检查商品卡片。验收需在同一条 Trace 的积分商城入口下依次找到 ES 关键词查询、Embedding 和 ES 向量查询，三个调用均返回 HTTP 200。模型节点的 TTFT 样本数与时延总和必须分别等于本轮 Prometheus 直方图增量，并在指标查询中看到积分商城 RUN-004 的新数据。冷启动时，脚本先做一轮预热以建立直方图基线。
 
-每次运行在 CARD_WORK 下新建 points-vector-* 目录，保存页面截图、会话和 Trace 标识及 verified.json 对账记录。
+每次运行在 CARD_WORK 下新建 points-vector-* 目录，保存页面截图、直方图基线、会话和 Trace 标识及 verified.json 对账记录。报告同时记录 Trace 整体技术状态，验收要求手机入口成功并核对有效的 TTFT 样本。
 
 ## 采集边界
 
