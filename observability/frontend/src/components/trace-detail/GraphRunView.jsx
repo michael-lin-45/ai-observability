@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { TVD_KIND, fmtD, fmtSpanDuration, ic } from './tvdTokens';
 import { snapshotGraphSvg } from './graphImageExport';
 import {
@@ -266,6 +266,7 @@ export default function GraphRunView({
   zoom = GRAPH_ZOOM_DEFAULT,
   userZoomed = false,
   onZoomChange,
+  graphExportAccess,
 }) {
   useI18n();
   const collectedMode = tvd.runCanvas === 'collected';
@@ -282,6 +283,8 @@ export default function GraphRunView({
   const canvasGraphId = tvd.canvasGraphId || tvd.graphDef?.graphId || undefined;
   const canvasGraphRunId = tvd.canvasGraphRunId || undefined;
   const [saveMenuOpen, setSaveMenuOpen] = useState(false);
+  const activeExportRef = useRef(null);
+  useLayoutEffect(() => () => activeExportRef.current?.abort(), [tvd, graphExportAccess]);
   const [hiddenKinds, setHiddenKinds] = useState(() => new Set());
   const [foldBranches, setFoldBranches] = useState(true);
   const [expandedClusterIds, setExpandedClusterIds] = useState(() => new Set());
@@ -622,35 +625,54 @@ export default function GraphRunView({
   const saveImage = (fmt) => {
     setSaveMenuOpen(false);
     const svg = svgRef.current;
-    if (!svg || typeof document === 'undefined') return;
+    if (!svg || typeof document === 'undefined' || !graphExportAccess?.isCurrent()) return;
+    activeExportRef.current?.abort();
+    const request = new AbortController();
+    const { signal } = request;
+    activeExportRef.current = request;
     try {
       const clone = snapshotGraphSvg(svg);
       const xml = new XMLSerializer().serializeToString(clone);
       const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
       const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        canvas.width = clone.viewBox.baseVal.width || 1240;
-        canvas.height = clone.viewBox.baseVal.height || 440;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
+      const url = URL.createObjectURL(blob);
+      signal.addEventListener('abort', () => {
+        img.onload = null;
+        img.onerror = null;
+        URL.revokeObjectURL(url);
+        if (activeExportRef.current === request) activeExportRef.current = null;
+      }, { once: true });
+      img.onload = async () => {
+        try {
+          if (signal.aborted || !graphExportAccess.isCurrent()) return;
+          const canvas = document.createElement('canvas');
+          canvas.width = clone.viewBox.baseVal.width || 1240;
+          canvas.height = clone.viewBox.baseVal.height || 440;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return;
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(0, 0, canvas.width, canvas.height);
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
           const link = document.createElement('a');
           link.download = `trace-${tvd.traceId}-graph.${fmt === 'jpeg' ? 'jpg' : 'png'}`;
           link.href = canvas.toDataURL(`image/${fmt}`);
+          // Re-read the exact object after rasterizing, just before handing bytes to the browser.
+          if (!await graphExportAccess.revalidate(signal) || signal.aborted || !graphExportAccess.isCurrent()) return;
           link.click();
+        } catch {
+          if (!signal.aborted) console.warn('[TVD] graph export failed');
+        } finally {
+          request.abort();
         }
-        URL.revokeObjectURL(url);
       };
       img.onerror = () => {
-        URL.revokeObjectURL(url);
+        request.abort();
         console.warn('[TVD] graph export image decode failed');
       };
       img.src = url;
     } catch (e) {
+      request.abort();
+      if (activeExportRef.current === request) activeExportRef.current = null;
       console.warn('[TVD] graph export failed:', e);
     }
   };

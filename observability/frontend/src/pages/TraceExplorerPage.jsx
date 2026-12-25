@@ -1,6 +1,6 @@
 import { useI18n } from '../i18n/I18nProvider';
 import { phrase } from '../i18n/phrases';
-import React, { lazy, Suspense, useState, useCallback, useEffect, useRef } from 'react';
+import React, { lazy, Suspense, useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import TraceTable from '../components/TraceTable';
 import { fetchTraces, fetchTraceDetail } from '../api/client';
 import { on, sw } from '../utils/nav';
@@ -35,6 +35,21 @@ function readExternalReturnPath(params) {
 
 function sessionSourceSystem(context) {
   return context?.sessionId && context.producer ? context.systemKey ?? null : null;
+}
+
+function detailSystems(detail) {
+  if (Array.isArray(detail?.systemKeys)) return detail.systemKeys;
+  return detail?.systemKey ? [detail.systemKey] : [];
+}
+
+function isAuthorizedDetail(detail, target, expectedSystems, validateScope) {
+  if (!detail || detail.traceId !== target.traceId) return false;
+  const systems = detailSystems(detail);
+  // A source link requires one system; a session link can open a fully authorized shared Trace.
+  return (!target.sourceSystemKey || (systems.length === 1 && systems[0] === target.sourceSystemKey))
+    && (!target.sessionSystemKey || systems.includes(target.sessionSystemKey))
+    && (!validateScope || (systems.length > 0
+      && systems.every((key) => typeof key === 'string' && expectedSystems.includes(key))));
 }
 
 /**
@@ -73,18 +88,24 @@ function TraceExplorerPage() {
   const [totalElements, setTotalElements] = useState(0);
 
   // Modal state
-  const [modalVisible, setModalVisible] = useState(false);
   const [drawerRequested, setDrawerRequested] = useState(false);
+  const [detailSnapshot, setDetailSnapshot] = useState(null);
+  const detailSnapshotRef = useRef(null);
+  const selectedTrace = ready && detailSnapshot && detailSnapshot.generation === scopeGeneration ? detailSnapshot.trace : null;
+  const modalVisible = Boolean(selectedTrace);
   const modalVisibleRef = useRef(false);
   modalVisibleRef.current = modalVisible;
   const detailOpenerRef = useRef(null);
-  const [selectedTrace, setSelectedTrace] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const initialLoadStartedRef = useRef(false);
   const transientTraceRef = useRef(false);
   const returnContextRef = useRef(null);
   const detailAbortRef = useRef(null);
   const detailTargetRef = useRef(null);
+  const clearSelectedTrace = useCallback(() => {
+    detailSnapshotRef.current = null;
+    setDetailSnapshot(null);
+  }, []);
 
   const handleSearch = useCallback(async (pageNum = 0, traceIdOverride = null) => {
     if (!ready) return; // L8：范围未就绪时停业务查询（提示由挂载 effect 设置）
@@ -140,6 +161,7 @@ function TraceExplorerPage() {
     listAbortRef.current?.abort();
     detailAbortRef.current?.abort();
     detailTargetRef.current = null;
+    detailSnapshotRef.current = null;
     loadedGenerationRef.current = null;
     initialLoadStartedRef.current = false;
   }, [scopeGeneration]);
@@ -149,11 +171,12 @@ function TraceExplorerPage() {
   // 若带 #trace=<id> 深链（TVD §7.3），直接落地打开详情抽屉（新页签/分享场景）——深链只属于首查。
   const loadedGenerationRef = useRef(null);
   useEffect(() => {
+    setDetailSnapshot((opened) => opened?.generation === scopeGeneration ? opened : null);
     if (!ready) {
       setTraces([]);
       setTotalElements(0);
-      setSelectedTrace(null);
-      setModalVisible(false);
+      clearSelectedTrace();
+      setDetailLoading(false);
       setError(mode === 'none'
         ? '尚未获系统授权，链路查询已停用。'
         : mode === 'selection-required'
@@ -163,6 +186,7 @@ function TraceExplorerPage() {
     }
     if (loadedGenerationRef.current === scopeGeneration) return;
     loadedGenerationRef.current = scopeGeneration;
+    setDetailLoading(false);
     // React.StrictMode 在开发态会重放挂载 effect。本代已记录不会并发发两次；
     // 真实路由重新挂载时 ref 随页面实例重置，仍会正常重新加载。
     if (initialLoadStartedRef.current) {
@@ -216,10 +240,7 @@ function TraceExplorerPage() {
     const current = () => !controller.signal.aborted && isCurrent(scopeGeneration);
     setError(null);
     detailTargetRef.current = null;
-    if (!refreshing) {
-      setModalVisible(false);
-      setSelectedTrace(null);
-    }
+    if (!refreshing) clearSelectedTrace();
     if (validateScope && [trace.systemKey, trace.sourceSystemKey, trace.sessionSystemKey]
       .some((key) => key && !expectedSystems.includes(key))) {
       setDetailLoading(false);
@@ -229,35 +250,56 @@ function TraceExplorerPage() {
     detailTargetRef.current = trace;
     setDetailLoading(true);
 
+    const requestSystemKey = systemKey || trace.sourceSystemKey || undefined;
     try {
       // 仅用户打开选定 Trace 的详情时请求过程子对象；列表/会话预取保持 false。
       const detail = await fetchTraceDetail(trace.traceId, {
-        signal: controller.signal, includeProcess: true, systemKey: systemKey || trace.sourceSystemKey || undefined,
+        signal: controller.signal, includeProcess: true, systemKey: requestSystemKey,
       });
       if (!current()) return;
-      const actualSystems = Array.isArray(detail?.systemKeys)
-        ? detail.systemKeys : detail?.systemKey ? [detail.systemKey] : [];
-      if (!detail || detail.traceId !== trace.traceId
-        // A source-scoped link must resolve to that single system. This is
-        // not a narrowing of the server's whole-trace object ACL: ordinary
-        // list/detail navigation still permits fully authorized multi-system traces.
-        || (trace.sourceSystemKey && (actualSystems.length !== 1 || actualSystems[0] !== trace.sourceSystemKey))
-        // A session link can open a shared Trace if it includes the originating system.
-        || (trace.sessionSystemKey && !actualSystems.includes(trace.sessionSystemKey))
-        || (validateScope && (!actualSystems.length
-          || actualSystems.some((key) => typeof key !== 'string' || !expectedSystems.includes(key))))) throw new Error('链路不存在或无权访问');
-      setSelectedTrace(detail);
+      if (!isAuthorizedDetail(detail, trace, expectedSystems, validateScope)) throw new Error('链路不存在或无权访问');
+      const opened = { trace: detail, target: trace, generation: scopeGeneration, systemKey: requestSystemKey };
+      detailSnapshotRef.current = opened;
+      setDetailSnapshot(opened);
       setDrawerRequested(true);
-      setModalVisible(true);
     } catch (err) {
       if (!current()) return;
-      setModalVisible(false);
-      setSelectedTrace(null);
+      clearSelectedTrace();
       setError(err?.response?.status === 404 ? '链路不存在或无权访问' : err.message || '链路详情加载失败');
     } finally {
       if (current()) setDetailLoading(false);
     }
-  }, [ready, systemKey, validateScope, expectedSystems, scopeGeneration, isCurrent]);
+  }, [ready, systemKey, validateScope, expectedSystems, scopeGeneration, isCurrent, clearSelectedTrace]);
+
+  const graphExportAccess = useMemo(() => {
+    if (!selectedTrace) return null;
+    const current = () => detailSnapshotRef.current === detailSnapshot && isCurrent(detailSnapshot.generation);
+    const deny = () => {
+      detailAbortRef.current?.abort();
+      detailTargetRef.current = null;
+      clearSelectedTrace();
+      setDetailLoading(false);
+      setError('链路不存在或无权访问');
+    };
+    return {
+      isCurrent: current,
+      async revalidate(signal) {
+        if (signal.aborted || !current()) return false;
+        const { target, systemKey: openedSystemKey } = detailSnapshot;
+        try {
+          const fresh = await fetchTraceDetail(target.traceId, { signal, systemKey: openedSystemKey });
+          if (signal.aborted || !current()) return false;
+          const freshSystems = detailSystems(fresh);
+          if (isAuthorizedDetail(fresh, target, expectedSystems, validateScope)
+            && detailSystems(detailSnapshot.trace).every((key) => freshSystems.includes(key))) return true;
+          deny();
+        } catch (err) {
+          if (!signal.aborted && current() && [401, 403, 404].includes(err?.response?.status)) deny();
+        }
+        return false;
+      },
+    };
+  }, [selectedTrace, detailSnapshot, isCurrent, expectedSystems, validateScope, clearSelectedTrace]);
 
   useEffect(() => {
     if (!ready) return undefined;
@@ -275,8 +317,7 @@ function TraceExplorerPage() {
       } catch {
         detailAbortRef.current?.abort();
         detailTargetRef.current = null;
-        setSelectedTrace(null);
-        setModalVisible(false);
+        clearSelectedTrace();
         setDetailLoading(false);
         setError('链路深链编码无效');
         return;
@@ -296,7 +337,7 @@ function TraceExplorerPage() {
       window.removeEventListener('hashchange', restoreTrace);
       window.removeEventListener('popstate', restoreTrace);
     };
-  }, [ready, handleViewDetail]);
+  }, [ready, handleViewDetail, clearSelectedTrace]);
 
   useGlobalRefresh(() => Promise.all([
     handleSearch(page),
@@ -324,8 +365,7 @@ function TraceExplorerPage() {
   const handleCloseModal = useCallback(() => {
     detailAbortRef.current?.abort();
     detailTargetRef.current = null;
-    setModalVisible(false);
-    setSelectedTrace(null);
+    clearSelectedTrace();
     const opener = detailOpenerRef.current;
     setTimeout(() => {
       if (!modalVisibleRef.current && opener?.isConnected) opener.focus();
@@ -358,7 +398,7 @@ function TraceExplorerPage() {
       setFilters((f) => ({ ...f, traceId: '' }));
       handleSearch(0, '');
     }
-  }, [clearTraceUrl, handleSearch]);
+  }, [clearTraceUrl, handleSearch, clearSelectedTrace]);
 
   const navIdx = traces.findIndex((row) => row && row.traceId === selectedTrace?.traceId);
   const navCanPrev = navIdx > 0 || (navIdx === 0 && page > 0);
@@ -557,6 +597,7 @@ function TraceExplorerPage() {
         trace={selectedTrace}
         traces={traces}
         visible={modalVisible}
+        graphExportAccess={graphExportAccess}
         onClose={handleCloseModal}
         onNavigate={handleViewDetail}
         navCanPrev={navCanPrev}
