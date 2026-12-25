@@ -1,5 +1,5 @@
 {
-  "round": "obs87-r7-1225",
+  "round": "obs87-r8-1225",
   "previousRounds": [
     {
       "round": "obs87-p5-1225",
@@ -36,9 +36,15 @@
       "commit": "54acdb42",
       "jarSha256": "4e0366e043e40d2787b03181e921ffe512d4f39b509a7d820ed939577b4e1933",
       "independentReviewVerdict": "REJECTED (N/O/P; 30/30 Round 1-5 PASS, 99 metrics converged, 2 backend + 1 frontend Round 6 cases FAILED)"
+    },
+    {
+      "round": "obs87-r7-1225",
+      "commit": "4384a710",
+      "jarSha256": "d397c33ed8de438851f69882e92d4175860f63eee56d06f9e9e0f377f3258a73",
+      "independentReviewVerdict": "REJECTED (Q/R/S/T; 33/33 Round 1-6 PASS, 99 metrics converged, 4 Round 7 backend cases FAILED)"
     }
   ],
-  "generatedAt": "2026-12-25T21:30:00Z",
+  "generatedAt": "2026-12-25T23:10:00Z",
   "branch": "codex/system-views-1225",
   "baseDevelopCommit": "9d763ec5",
   "designCommit": "22022d17",
@@ -65,7 +71,12 @@
     "R7_DESIGN_AND_INDEX": "a3d595cd",
     "R7_BACKEND_UNIFIED_AUTH": "38269611",
     "R7_FRONTEND_SOURCE_CATALOG": "57b2aa3e",
-    "R7_REFERENCE_MODEL_TESTS": "f87caecb"
+    "R7_REFERENCE_MODEL_TESTS": "f87caecb",
+    "R7_REPORT": "4384a710",
+    "R8_DESIGN_AND_INDEX": "03e8f1bd",
+    "R8_BACKEND_SINGLE_FACT": "d3d3bea9",
+    "R8_FRONTEND_MULTI_INSTANCE": "aab680d9",
+    "R8_ARCH_CONCURRENCY_AND_37_TESTS": "ca123c7c"
   },
   "appRepoBaseline": {
     "repo": "service-app-demo",
@@ -75,32 +86,32 @@
   "artifacts": [
     {
       "name": "backend-jar",
-      "path": "tmp/test/releases/obs87-r7-1225/observability-backend-0.1.0-SNAPSHOT.jar",
-      "sha256": "d397c33ed8de438851f69882e92d4175860f63eee56d06f9e9e0f377f3258a73",
+      "path": "tmp/test/releases/obs87-r8-1225/observability-backend-0.1.0-SNAPSHOT.jar",
+      "sha256": "434067f0df2512330f6b860e601b61555e11906545a37a9e362ab93351aa758e",
       "built": true
     },
     {
       "name": "frontend-dist-index",
       "path": "observability/frontend/dist/index.html",
-      "sha256": "795014ed5770632e6d226edf6bb2e118632724a331d030ca637450d5e69aa596",
+      "sha256": "9a45d1dbcea9b677d28fa0e5348d0b8fd72e6338993990f44e6a0e341b7e7da1",
       "built": true
     },
     {
       "name": "frontend-dist-dashboard-chunk",
-      "path": "observability/frontend/dist/assets/DashboardPage-CwG-v95Y.js",
-      "sha256": "3dd18d331fb3d9d72484c5244328f8a81e93afb11cba6fb29a26bfc61858c998",
+      "path": "observability/frontend/dist/assets/DashboardPage-CbRULJRf.js",
+      "sha256": "40d2d2c241140868724025b84a6985aaea5441aedaa9dee997263209be5d8197",
       "built": true
     },
     {
       "name": "frontend-dist-user-management-chunk",
-      "path": "observability/frontend/dist/assets/UserManagementPage-GtyJF4ZR.js",
-      "sha256": "528dc7bab96811f811139a5bcc80a9b5edb54989eb05aedcdab456422562a6e5",
+      "path": "observability/frontend/dist/assets/UserManagementPage-CM-mm4jR.js",
+      "sha256": "e2a5095a078c276e62ed5cce25d28bbd59ae278d2a6a47b50193b94e2ea4f845",
       "built": true
     },
     {
       "name": "frontend-dist-access-source-catalog-chunk",
-      "path": "observability/frontend/dist/assets/accessSourceCatalog-CwhpoUYl.js",
-      "sha256": "92dbc7b7f66d7fc7b9c5cbab9f13812ea8b0c2b685b05fe5a42860b0b88cf420",
+      "path": "observability/frontend/dist/assets/accessSourceCatalog-Dgi4jAxj.js",
+      "sha256": "350deb392ae069578b74f560f3a58fa366fc8d4810814ebbc4790e9700b26f02",
       "built": true
     },
     {
@@ -110,6 +121,26 @@
       "built": false
     }
   ],
+  "round8FrozenJarLiveVerification": {
+    "evidenceFile": "docs/tests/observability/evidence/87-1225/r8-frozen-jar-live-verification.json",
+    "browserTraceFile": "docs/tests/observability/evidence/87-1225/r8-browser-e2e-trace.json",
+    "jarSha256": "434067f0df2512330f6b860e601b61555e11906545a37a9e362ab93351aa758e",
+    "frontendDistIndexSha256": "9a45d1dbcea9b677d28fa0e5348d0b8fd72e6338993990f44e6a0e341b7e7da1",
+    "isolatedDatabase": "tmp/test/p5-live/data/obs87-r8",
+    "ports": [19090, 19092, 15174],
+    "checksPassed": [
+      "groupQ_partialMigrateAToRoleAndRemovePreRestart",
+      "groupN_partialRevokeRoleChangePreRestart",
+      "groupS_sourceIdAlone409AndStale404",
+      "groupT_realMigrationAndDistinctInstanceIds",
+      "groupRP_realBrowserMultiInstanceRevokeAndReadOnly",
+      "groupLM_andSentinelC_preRestart",
+      "groupQRN_postRestartZeroResurrection",
+      "groupLM_postRestartReplayAndPreviewBothRoles"
+    ],
+    "browserScreenshotsCaptured": 5,
+    "portsReleasedAfterStop": true
+  },
   "round7FrozenJarLiveVerification": {
     "evidenceFile": "docs/tests/observability/evidence/87-1225/r7-frozen-jar-live-verification.json",
     "browserTraceFile": "docs/tests/observability/evidence/87-1225/r7-browser-e2e-trace.json",
