@@ -3,8 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 /**
- * L8 顶栏系统范围选择器（§N.10.1 单元2）组件行为测试。
- * 直接 mock useSystemScope，钉住五种 mode 的呈现与 selectSystem 接线。
+ * 顶栏多系统范围选择器组件行为测试（87 P2 §4.1，兼容 L8 §N.10.1 单元2）。
  */
 const scopeState = vi.hoisted(() => ({ value: null }));
 vi.mock('../../context/SystemScopeContext', () => ({
@@ -18,9 +17,14 @@ function setScope(over = {}) {
   scopeState.value = {
     mode: 'all',
     selectedSystemKey: null,
+    selectedSystemKeys: [],
     readableSystemKeys: ['mbank-demo', 'crm'],
+    rollupSystemKeys: null,
     generation: 1,
+    selectAll: vi.fn(),
+    resetToAll: vi.fn(),
     selectSystem: vi.fn(),
+    selectSubset: vi.fn(),
     refreshScope: vi.fn(),
     ...over,
   };
@@ -31,40 +35,47 @@ beforeEach(() => {
   scopeState.value = null;
 });
 
-test('all 模式：默认"全部授权系统"，可下拉改选具体系统', () => {
+test('all 模式：默认展示"全部授权系统 · N 个"，可下拉改选单个系统', () => {
   const scope = setScope();
   render(<SystemScopeSelector />);
 
-  expect(screen.getByText('全部授权系统')).toBeInTheDocument();
-  fireEvent.mouseDown(screen.getByRole('combobox', { name: '系统范围' }));
-  fireEvent.click(screen.getByText('crm'));
+  const trigger = screen.getByTestId('system-scope-select');
+  expect(trigger).toHaveTextContent('全部授权系统 · 2 个');
+  fireEvent.click(trigger);
+
+  // 取消 mbank-demo，仅保留 crm，点击确定
+  fireEvent.click(screen.getByTestId('scope-checkbox-mbank-demo'));
+  fireEvent.click(screen.getByTestId('scope-confirm-btn'));
   expect(scope.selectSystem).toHaveBeenCalledWith('crm');
 });
 
-test('single 模式：显示选中系统，可切回全部授权系统', () => {
-  const scope = setScope({ mode: 'single', selectedSystemKey: 'crm' });
+test('single 模式：显示选中系统，可切回全部授权系统（动态汇总）', () => {
+  const scope = setScope({ mode: 'single', selectedSystemKey: 'crm', selectedSystemKeys: ['crm'] });
   render(<SystemScopeSelector />);
 
-  expect(screen.getByText('crm')).toBeInTheDocument();
-  fireEvent.mouseDown(screen.getByRole('combobox', { name: '系统范围' }));
-  fireEvent.click(screen.getByText('全部授权系统'));
-  expect(scope.selectSystem).toHaveBeenCalledWith('ALL_AUTHORIZED');
+  const trigger = screen.getByTestId('system-scope-select');
+  expect(trigger).toHaveTextContent('crm');
+  fireEvent.click(trigger);
+  fireEvent.click(screen.getByTestId('scope-option-all'));
+  expect(scope.selectAll).toHaveBeenCalledTimes(1);
 });
 
 test('loading 模式：禁用并提示"系统范围尚未就绪"', () => {
   setScope({ mode: 'loading', readableSystemKeys: [] });
   render(<SystemScopeSelector />);
 
-  expect(screen.getByText('系统范围尚未就绪')).toBeInTheDocument();
-  expect(document.querySelector('.ant-select-disabled')).not.toBeNull();
+  const trigger = screen.getByTestId('system-scope-select');
+  expect(trigger).toHaveTextContent('系统范围尚未就绪');
+  expect(trigger).toBeDisabled();
 });
 
 test('none 模式：禁用并提示"尚未获系统授权"', () => {
   setScope({ mode: 'none', readableSystemKeys: [] });
   render(<SystemScopeSelector />);
 
-  expect(screen.getByText('尚未获系统授权')).toBeInTheDocument();
-  expect(document.querySelector('.ant-select-disabled')).not.toBeNull();
+  const trigger = screen.getByTestId('system-scope-select');
+  expect(trigger).toHaveTextContent('尚未获系统授权');
+  expect(trigger).toBeDisabled();
 });
 
 test('selection-required 模式：警示授权变化但保持可改选，不自动扩为全集', () => {
@@ -78,15 +89,17 @@ test('selection-required 模式：警示授权变化但保持可改选，不自�
 
   expect(screen.getByTestId('system-scope-warning'))
     .toHaveTextContent('系统授权已变化，请重新选择');
-  expect(document.querySelector('.ant-select-disabled')).toBeNull();
-  fireEvent.mouseDown(screen.getByRole('combobox', { name: '系统范围' }));
-  fireEvent.click(screen.getByText('crm'));
+  const trigger = screen.getByTestId('system-scope-select');
+  expect(trigger).not.toBeDisabled();
+  fireEvent.click(trigger);
+  fireEvent.click(screen.getByTestId('scope-checkbox-crm'));
+  fireEvent.click(screen.getByTestId('scope-confirm-btn'));
   expect(scope.selectSystem).toHaveBeenCalledWith('crm');
 });
 
-test('rollupSystemKeys 与 systemDisplays 变化时，下拉枚举值立即同步仅展示启用汇总的系统与最新展示名', () => {
-  setScope({
-    readableSystemKeys: ['credit-mall-lc', 'jiuwenclaw', 'mbank-demo', 'test.orders_api-87c7a6d4'],
+test('B03：非汇总系统在下拉中标注"不计入默认汇总"且仍可显式选中，展示名实时同步', () => {
+  const scope = setScope({
+    readableSystemKeys: ['credit-mall-lc', 'jiuwenclaw', 'mbank-demo'],
     rollupSystemKeys: ['jiuwenclaw', 'mbank-demo'],
     systemDisplays: {
       'credit-mall-lc': '积分商城-LangGraph',
@@ -96,24 +109,30 @@ test('rollupSystemKeys 与 systemDisplays 变化时，下拉枚举值立即同�
   });
   const view = render(<SystemScopeSelector />);
 
-  fireEvent.mouseDown(screen.getByRole('combobox', { name: '系统范围' }));
+  fireEvent.click(screen.getByTestId('system-scope-select'));
   expect(screen.getByText('WorkSwarm助手')).toBeInTheDocument();
   expect(screen.getByText('手机银行-Spring AI')).toBeInTheDocument();
-  expect(screen.queryByText('积分商城-LangGraph')).toBeNull();
-  expect(screen.queryByText('test.orders_api-87c7a6d4')).toBeNull();
+  expect(screen.getByText('积分商城-LangGraph')).toBeInTheDocument();
+  expect(screen.getByTestId('scope-non-rollup-credit-mall-lc')).toHaveTextContent('不计入默认汇总');
 
-  // 修改授权系统配置后：开启 credit-mall-lc 并重命名 mbank-demo
+  // 非汇总系统仍可勾选并提交
+  fireEvent.click(screen.getByTestId('scope-checkbox-credit-mall-lc'));
+  fireEvent.click(screen.getByTestId('scope-confirm-btn'));
+  expect(scope.selectSubset).toHaveBeenCalledWith(['jiuwenclaw', 'mbank-demo', 'credit-mall-lc']);
+
+  // 更新展示名后重新打开验证同步
   setScope({
-    readableSystemKeys: ['credit-mall-lc', 'jiuwenclaw', 'mbank-demo', 'test.orders_api-87c7a6d4'],
+    readableSystemKeys: ['credit-mall-lc', 'jiuwenclaw', 'mbank-demo'],
     rollupSystemKeys: ['credit-mall-lc', 'jiuwenclaw', 'mbank-demo'],
     systemDisplays: {
       'credit-mall-lc': '积分商城-LangGraph',
       jiuwenclaw: 'WorkSwarm助手',
       'mbank-demo': '手机银行-SpringAI新版',
     },
+    generation: 2,
   });
   view.rerender(<SystemScopeSelector />);
-
-  expect(screen.getByText('积分商城-LangGraph')).toBeInTheDocument();
+  fireEvent.click(screen.getByTestId('system-scope-select'));
   expect(screen.getByText('手机银行-SpringAI新版')).toBeInTheDocument();
+  expect(screen.queryByTestId('scope-non-rollup-credit-mall-lc')).toBeNull();
 });

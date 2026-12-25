@@ -3,9 +3,17 @@ package com.observability.security;
 import com.observability.model.AuthPermission;
 import com.observability.model.AuthRole;
 import com.observability.model.AuthUser;
+import com.observability.model.ObsDashboardTemplate;
+import com.observability.model.ObsRoleDashboardBinding;
+import com.observability.model.ObsRoleSystemScope;
+import com.observability.model.ObsUserScopePair;
 import com.observability.repository.AuthPermissionRepository;
 import com.observability.repository.AuthRoleRepository;
 import com.observability.repository.AuthUserRepository;
+import com.observability.repository.DashboardTemplateRepository;
+import com.observability.repository.RoleDashboardBindingRepository;
+import com.observability.repository.RoleSystemScopeRepository;
+import com.observability.repository.UserScopePairRepository;
 import com.observability.security.dto.PageResponse;
 import com.observability.security.dto.PermissionResponse;
 import com.observability.security.dto.RoleCreateRequest;
@@ -13,6 +21,7 @@ import com.observability.security.dto.RolePermissionsRequest;
 import com.observability.security.dto.RoleResponse;
 import com.observability.security.dto.RoleUpdateRequest;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -39,6 +48,48 @@ public class RoleAdminService {
     private final AuthUserRepository userRepository;
     private final SecurityAuditService auditService;
     private final SecuritySessionService sessionService;
+    private RoleSystemScopeRepository roleSystemScopeRepository;
+    private UserScopePairRepository userScopePairRepository;
+    private AccessRevisionService accessRevisionService;
+    private AccessDelegationGuard delegationGuard;
+    private PairedAccessService pairedAccessService;
+    private RoleDashboardBindingRepository roleDashboardBindingRepository;
+    private DashboardTemplateRepository dashboardTemplateRepository;
+
+    @Autowired(required = false)
+    void setRoleDashboardBindingRepository(RoleDashboardBindingRepository roleDashboardBindingRepository) {
+        this.roleDashboardBindingRepository = roleDashboardBindingRepository;
+    }
+
+    @Autowired(required = false)
+    void setDashboardTemplateRepository(DashboardTemplateRepository dashboardTemplateRepository) {
+        this.dashboardTemplateRepository = dashboardTemplateRepository;
+    }
+
+    @Autowired(required = false)
+    void setRoleSystemScopeRepository(RoleSystemScopeRepository roleSystemScopeRepository) {
+        this.roleSystemScopeRepository = roleSystemScopeRepository;
+    }
+
+    @Autowired(required = false)
+    void setUserScopePairRepository(UserScopePairRepository userScopePairRepository) {
+        this.userScopePairRepository = userScopePairRepository;
+    }
+
+    @Autowired(required = false)
+    void setAccessRevisionService(AccessRevisionService accessRevisionService) {
+        this.accessRevisionService = accessRevisionService;
+    }
+
+    @Autowired(required = false)
+    void setDelegationGuard(AccessDelegationGuard delegationGuard) {
+        this.delegationGuard = delegationGuard;
+    }
+
+    @Autowired(required = false)
+    void setPairedAccessService(PairedAccessService pairedAccessService) {
+        this.pairedAccessService = pairedAccessService;
+    }
 
     public RoleAdminService(AuthRoleRepository roleRepository,
                             AuthPermissionRepository permissionRepository,
@@ -54,6 +105,11 @@ public class RoleAdminService {
 
     @Transactional(readOnly = true)
     public PageResponse<RoleResponse> listRoles(int page, int size, String code) {
+        return listRoles(null, page, size, code);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<RoleResponse> listRoles(CurrentUserPrincipal actor, int page, int size, String code) {
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), 200);
         PageRequest request = PageRequest.of(safePage, safeSize,
@@ -69,12 +125,14 @@ public class RoleAdminService {
                     .toList();
             int from = Math.min(safePage * safeSize, filtered.size());
             int to = Math.min(from + safeSize, filtered.size());
-            List<RoleResponse> content = filtered.subList(from, to).stream().map(this::toResponse).toList();
+            List<RoleResponse> content = filtered.subList(from, to).stream()
+                    .map(role -> toResponse(actor, role)).toList();
             int totalPages = filtered.isEmpty() ? 0 : (filtered.size() + safeSize - 1) / safeSize;
             return new PageResponse<>(content, safePage, safeSize, filtered.size(), totalPages,
                     "code:asc,id:asc");
         }
-        List<RoleResponse> content = result.getContent().stream().map(this::toResponse).toList();
+        List<RoleResponse> content = result.getContent().stream()
+                .map(role -> toResponse(actor, role)).toList();
         return new PageResponse<>(content, result.getNumber(), result.getSize(), result.getTotalElements(),
                 result.getTotalPages(), "code:asc,id:asc");
     }
@@ -107,6 +165,10 @@ public class RoleAdminService {
             throw SecurityAdminException.conflict("ROLE_CODE_ALREADY_EXISTS");
         }
         Set<String> permissionCodes = normalizePermissionCodes(request.permissionCodes(), true);
+        Set<String> systemKeys = normalizeSystemKeys(request.systemKeys());
+        if (delegationGuard != null) {
+            delegationGuard.assertCanDelegatePairs(actor, permissionCodes, systemKeys, "AUTH_ROLE", code, httpRequest);
+        }
         LinkedHashSet<AuthPermission> permissions = resolvePermissions(permissionCodes);
         Instant now = Instant.now();
         AuthRole role = AuthRole.builder()
@@ -119,9 +181,24 @@ public class RoleAdminService {
                 .permissions(permissions)
                 .build();
         AuthRole saved = roleRepository.saveAndFlush(role);
+        if (roleSystemScopeRepository != null && !systemKeys.isEmpty()) {
+            String actorName = actor == null ? "system" : actor.getUsername();
+            for (String systemKey : systemKeys) {
+                roleSystemScopeRepository.save(ObsRoleSystemScope.builder()
+                        .roleId(saved.getId())
+                        .systemKey(systemKey)
+                        .grantedBy(actorName)
+                        .createdAt(now)
+                        .build());
+            }
+            roleSystemScopeRepository.flush();
+        }
+        if (accessRevisionService != null) {
+            accessRevisionService.bumpAccessRevision(actor == null ? "system" : actor.getUsername());
+        }
         auditService.record(actor, "ROLE_CREATED", "AUTH_ROLE", String.valueOf(saved.getId()), "SUCCESS",
-                details("roleCode", code, "permissionCodes", permissionCodes), httpRequest);
-        return toResponse(saved);
+                details("roleCode", code, "permissionCodes", permissionCodes, "systemKeys", systemKeys), httpRequest);
+        return toResponse(actor, saved);
     }
 
     @Transactional
@@ -131,6 +208,9 @@ public class RoleAdminService {
             throw SecurityAdminException.badRequest("ROLE_REQUEST_REQUIRED");
         }
         AuthRole role = lockRole(id);
+        if (delegationGuard != null) {
+            delegationGuard.assertCanManageRoleMetadata(actor, role, httpRequest);
+        }
         checkVersion(role.getVersion(), request.version());
         if (role.isSystemRole()) {
             throw SecurityAdminException.conflict("SYSTEM_ROLE_IMMUTABLE");
@@ -143,12 +223,15 @@ public class RoleAdminService {
         AuthRole saved = roleRepository.saveAndFlush(role);
         auditService.record(actor, "ROLE_UPDATED", "AUTH_ROLE", String.valueOf(saved.getId()), "SUCCESS",
                 details("roleCode", saved.getCode(), "version", saved.getVersion()), httpRequest);
-        return toResponse(saved);
+        return toResponse(actor, saved);
     }
 
     @Transactional
     public void deleteRole(CurrentUserPrincipal actor, Long id, Long version, HttpServletRequest httpRequest) {
         AuthRole role = lockRole(id);
+        if (delegationGuard != null) {
+            delegationGuard.assertCanDeleteRole(actor, role, httpRequest);
+        }
         checkVersion(role.getVersion(), version);
         if (role.isSystemRole()) {
             throw SecurityAdminException.conflict("SYSTEM_ROLE_IMMUTABLE");
@@ -158,8 +241,15 @@ public class RoleAdminService {
             throw SecurityAdminException.conflict("ROLE_REFERENCED",
                     Map.of("referenceCount", referenceCount));
         }
+        if (roleSystemScopeRepository != null) {
+            roleSystemScopeRepository.deleteByRoleId(role.getId());
+            roleSystemScopeRepository.flush();
+        }
         roleRepository.delete(role);
         roleRepository.flush();
+        if (accessRevisionService != null) {
+            accessRevisionService.bumpAccessRevision(actor == null ? "system" : actor.getUsername());
+        }
         auditService.record(actor, "ROLE_DELETED", "AUTH_ROLE", String.valueOf(id), "SUCCESS",
                 details("roleCode", role.getCode(), "version", version), httpRequest);
     }
@@ -171,6 +261,9 @@ public class RoleAdminService {
             throw SecurityAdminException.badRequest("ROLE_PERMISSION_REQUEST_REQUIRED");
         }
         AuthRole role = lockRole(id);
+        if (delegationGuard != null) {
+            delegationGuard.assertCanModifyRole(actor, role, httpRequest);
+        }
         if (role.isSystemRole()) {
             throw SecurityAdminException.conflict("SYSTEM_ROLE_IMMUTABLE");
         }
@@ -179,13 +272,61 @@ public class RoleAdminService {
         Set<String> currentPermissionCodes = role.getPermissions() == null ? Set.of() : role.getPermissions().stream()
                 .map(AuthPermission::getCode)
                 .collect(java.util.stream.Collectors.toSet());
+        List<AuthUser> affectedUsers = userRepository.findUsersByRoleIdForUpdate(role.getId());
+        if (delegationGuard != null) {
+            Set<String> addedPermissions = new LinkedHashSet<>(permissionCodes);
+            addedPermissions.removeAll(currentPermissionCodes);
+            Set<String> removedPermissions = new LinkedHashSet<>(currentPermissionCodes);
+            removedPermissions.removeAll(permissionCodes);
+            Set<String> currentSystems = roleSystemScopeRepository == null
+                    ? Set.of()
+                    : roleSystemScopeRepository.findByRoleIdOrderBySystemKeyAsc(role.getId()).stream()
+                    .map(ObsRoleSystemScope::getSystemKey)
+                    .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+            if (!addedPermissions.isEmpty()) {
+                delegationGuard.assertCanDelegatePairs(actor, addedPermissions, currentSystems,
+                        "AUTH_ROLE", String.valueOf(id), httpRequest);
+            }
+            if (!removedPermissions.isEmpty()) {
+                delegationGuard.assertCanDelegatePairs(actor, removedPermissions, currentSystems,
+                        "AUTH_ROLE", String.valueOf(id), httpRequest);
+            }
+            if (pairedAccessService != null && !affectedUsers.isEmpty()) {
+                PairedAccessService.MutationImpact impact = pairedAccessService.simulateRoleMutationImpact(
+                        role, permissionCodes, currentSystems, affectedUsers, Set.of());
+                if (!impact.effectiveAddedPairs().isEmpty()) {
+                    delegationGuard.assertCanDelegatePairSet(actor, impact.effectiveAddedPairs(),
+                            "AUTH_ROLE", String.valueOf(id), httpRequest);
+                }
+                if (!impact.effectiveRemovedPairs().isEmpty()) {
+                    delegationGuard.assertCanDelegatePairSet(actor, impact.effectiveRemovedPairs(),
+                            "AUTH_ROLE", String.valueOf(id), httpRequest);
+                }
+            }
+        }
         if (currentPermissionCodes.equals(permissionCodes)) {
-            return toResponse(role);
+            return toResponse(actor, role);
         }
         LinkedHashSet<AuthPermission> permissions = resolvePermissions(permissionCodes);
-        List<AuthUser> affectedUsers = userRepository.findUsersByRoleIdForUpdate(role.getId());
         role.setPermissions(permissions);
         AuthRole saved = roleRepository.saveAndFlush(role);
+        long nextAccessRevision = accessRevisionService == null ? 0L
+                : accessRevisionService.bumpAccessRevision(actor == null ? "system" : actor.getUsername());
+        if (userScopePairRepository != null) {
+            Instant now = Instant.now();
+            List<ObsUserScopePair> activeLegacy = userScopePairRepository
+                    .findBySourceRoleIdAndStatus(saved.getId(), ObsUserScopePair.STATUS_ACTIVE);
+            for (ObsUserScopePair pair : activeLegacy) {
+                if (ObsUserScopePair.SOURCE_LEGACY_COMPAT.equals(pair.getSourceKind())
+                        && !permissionCodes.contains(pair.getPermissionCode())) {
+                    pair.setStatus(ObsUserScopePair.STATUS_REVOKED);
+                    pair.setRevokedAt(now);
+                    pair.setRevokedRevision(nextAccessRevision);
+                    userScopePairRepository.save(pair);
+                }
+            }
+            userScopePairRepository.flush();
+        }
         LinkedHashSet<Long> affectedIds = new LinkedHashSet<>();
         for (AuthUser user : affectedUsers) {
             user.setAuthVersion(user.getAuthVersion() + 1);
@@ -197,7 +338,7 @@ public class RoleAdminService {
                 details("roleCode", saved.getCode(), "permissionCodes", permissionCodes,
                         "affectedUserCount", affectedIds.size(), "version", saved.getVersion()), httpRequest);
         sessionService.invalidateUsersAfterCommit(affectedIds);
-        return toResponse(saved);
+        return toResponse(actor, saved);
     }
 
     private AuthRole lockRole(Long id) {
@@ -249,8 +390,53 @@ public class RoleAdminService {
         return normalized;
     }
 
-    private RoleResponse toResponse(AuthRole role) {
-        return RoleResponse.from(role, role.getId() == null ? 0 : userRepository.countByRoles_Id(role.getId()));
+    private Set<String> normalizeSystemKeys(Collection<String> rawKeys) {
+        if (rawKeys == null || rawKeys.isEmpty()) {
+            return Set.of();
+        }
+        LinkedHashSet<String> normalized = new LinkedHashSet<>();
+        for (String raw : rawKeys) {
+            if (raw == null || raw.isBlank()) {
+                throw SecurityAdminException.badRequest("SYSTEM_KEY_INVALID");
+            }
+            String key = raw.trim();
+            if (pairedAccessService != null && !pairedAccessService.isActiveRegisteredSystem(key)) {
+                throw SecurityAdminException.badRequest("UNKNOWN_SYSTEM_KEY");
+            }
+            if (!normalized.add(key)) {
+                throw SecurityAdminException.badRequest("SYSTEM_KEYS_DUPLICATE");
+            }
+        }
+        return normalized;
+    }
+
+    private RoleResponse toResponse(CurrentUserPrincipal actor, AuthRole role) {
+        long userCount = role.getId() == null ? 0 : userRepository.countByRoles_Id(role.getId());
+        Set<String> viewerSystems = (actor != null && delegationGuard != null)
+                ? delegationGuard.visibleAdminReadSystems(actor)
+                : null;
+        List<String> systemKeys = (role.getId() == null || roleSystemScopeRepository == null)
+                ? List.of()
+                : roleSystemScopeRepository.findByRoleIdOrderBySystemKeyAsc(role.getId()).stream()
+                .map(ObsRoleSystemScope::getSystemKey)
+                .filter(k -> viewerSystems == null || viewerSystems.contains(k))
+                .toList();
+        Long accessRev = accessRevisionService == null ? null : accessRevisionService.currentAccessRevision();
+        Long templateId = null;
+        String templateCode = null;
+        Integer templatePriority = null;
+        if (role.getId() != null && roleDashboardBindingRepository != null) {
+            var bindingOpt = roleDashboardBindingRepository.findByRoleId(role.getId());
+            if (bindingOpt.isPresent()) {
+                templateId = bindingOpt.get().getTemplateId();
+                templatePriority = bindingOpt.get().getPriority();
+                if (dashboardTemplateRepository != null) {
+                    templateCode = dashboardTemplateRepository.findById(templateId)
+                            .map(ObsDashboardTemplate::getCode).orElse(null);
+                }
+            }
+        }
+        return RoleResponse.from(role, userCount, systemKeys, accessRev, templateId, templateCode, templatePriority);
     }
 
     private void checkVersion(long current, Long requested) {

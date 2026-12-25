@@ -1,0 +1,61 @@
+{
+  "capturedAt": "2026-12-25T03:52:52.269Z",
+  "checks": [
+    {
+      "name": "abc_08_no_sentinel_c_in_dom",
+      "passed": true
+    },
+    {
+      "name": "abc_08_lab_excluded_from_default_rollup",
+      "passed": true
+    },
+    {
+      "name": "abc_08_partial_compatible_banner_visible",
+      "passed": true
+    },
+    {
+      "name": "abc_08_partial_total_disabled",
+      "passed": true
+    },
+    {
+      "name": "abc_08_partial_badge_shows_1_of_2",
+      "passed": true,
+      "detail": "部分系统适用 · 已禁用完整合计 (1/2)"
+    },
+    {
+      "name": "abc_08_compatible_breakdown_only_credit_card_80",
+      "passed": true,
+      "detail": "适用系统分列（非全量合计）：信用卡智能助手80"
+    },
+    {
+      "name": "abc_09_single_mbank_card_incompatible",
+      "passed": true
+    },
+    {
+      "name": "no_scope_alert_rendered",
+      "passed": true
+    },
+    {
+      "name": "no_scope_zero_metric_queries",
+      "passed": true,
+      "detail": "0"
+    }
+  ],
+  "screenshots": [
+    "01-role-create-edit-bilingual-zh.png",
+    "01b-role-edit-modal-zh.png",
+    "02-role-bilingual-en.png",
+    "03-user-effective-access.png",
+    "04-topbar-multi-system-selector.png",
+    "05-dashboard-multi-system-summary.png",
+    "06-metrics-monitor-breakdown.png",
+    "07-template-manage-preview-publish.png",
+    "08-ordinary-user-default-template.png",
+    "09-template-inapplicable-partial-coverage.png",
+    "10-no-permission-scope-denied.png"
+  ],
+  "apiSnapshots": [
+    "08-abc-multisys-api-snapshot.json",
+    "09-abc-singlesys-api-snapshot.json"
+  ]
+}

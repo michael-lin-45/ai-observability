@@ -36,7 +36,8 @@ public class ConversionFunnelController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(required=false) String systemKey,
             @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
-        var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
+        var scope = com.observability.security.ScopedReadResponse.scope(
+                systemScopeService, systemKey, com.observability.security.PermissionCodes.OBS_INSIGHT_READ, principal);
         try {
             Map<String, Object> result = conversionFunnelService.getFunnel(from, to,scope);
             return com.observability.security.ScopedReadResponse.withScope(ApiResponse.ok(result),scope);

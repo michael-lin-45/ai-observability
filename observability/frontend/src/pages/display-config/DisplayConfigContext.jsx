@@ -1,21 +1,25 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { fetchDisplayConfig, saveDisplayConfig } from '../../api/client';
+import { fetchEffectiveDashboard } from '../../api/dashboardTemplates';
 import { useAuth } from '../../security/AuthContext';
 
 const DisplayConfigContext = createContext(null);
 
 /**
- * 展示配置读取需要 OBS_DISPLAY_CONFIG_READ。它是监控页的渲染输入，VIEWER 也已默认授予；
- * 但自定义角色可能没有该权限，所以这里按权限决定是否发起请求，而不是发出去吃 403 再回落默认。
+ * 展示配置读取需要 OBS_DISPLAY_CONFIG_READ；驾驶舱有效布局读取仅需要 OBS_DASHBOARD_READ（D12）。
+ * 按权限决定是否发起 /display-config 请求，避免无配置编辑/查看权限的普通用户在驾驶舱页吃 403。
  */
 function useDisplayConfigState() {
   const auth = useAuth();
   const [config, setConfig] = useState(null);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const canRead = auth.hasPermission ? auth.hasPermission('OBS_DISPLAY_CONFIG_READ') : true;
+  const canRead = auth?.hasPermission ? auth.hasPermission('OBS_DISPLAY_CONFIG_READ') : true;
+  const canReadDashboard = auth?.hasPermission ? auth.hasPermission('OBS_DASHBOARD_READ') : true;
 
   const reload = useCallback(async () => {
     if (!canRead) return null;
+    setLoading(true);
     try {
       const data = await fetchDisplayConfig();
       setConfig(data);
@@ -24,6 +28,8 @@ function useDisplayConfigState() {
     } catch (err) {
       setError(err.message);
       throw err;
+    } finally {
+      setLoading(false);
     }
   }, [canRead]);
 
@@ -38,7 +44,21 @@ function useDisplayConfigState() {
     return saved;
   }, []);
 
-  return { config, error, reload, save };
+  const fetchEffectiveDashboardForScope = useCallback(async (scopeParams = {}, options = {}) => {
+    if (!canReadDashboard) return null;
+    return fetchEffectiveDashboard({ ...scopeParams, signal: options.signal });
+  }, [canReadDashboard]);
+
+  return {
+    config,
+    monitor: config?.monitor || null,
+    loading,
+    error,
+    reload,
+    refresh: reload,
+    save,
+    fetchEffectiveDashboardForScope,
+  };
 }
 
 export function DisplayConfigProvider({ children }) {
@@ -49,8 +69,12 @@ export function DisplayConfigProvider({ children }) {
 export function useDisplayConfig() {
   return useContext(DisplayConfigContext) || {
     config: null,
+    monitor: null,
+    loading: false,
     error: null,
     reload: async () => null,
+    refresh: async () => null,
     save: async (next) => next,
+    fetchEffectiveDashboardForScope: async () => null,
   };
 }

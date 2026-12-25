@@ -48,7 +48,7 @@ final class RawReasoningSessionAccess {
             var live = CurrentUserPrincipal.from(user).getPermissionCodes();
             var result = new RawReasoningWindow.Grants(live.contains(RAW_READ),
                     live.contains(PermissionCodes.OBS_TRACE_READ)
-                            && scopes.visibleSystemKeys(user).contains(binding.system()));
+                            && scopes.visibleSystemKeys(user, PermissionCodes.OBS_TRACE_READ).contains(binding.system()));
             return sessionIsLive(session, sessionId, userId, authVersion) ? result : DENIED;
         };
     }
@@ -73,7 +73,7 @@ final class RawReasoningSessionAccess {
                 boolean allowed = permissions.contains(RAW_READ)
                         && permissions.contains("OBS_TRACE_RAW_TEST_MANAGE")
                         && permissions.contains(PermissionCodes.OBS_TRACE_READ)
-                        && scopes.visibleSystemKeys(user).contains(approvedSystem);
+                        && scopes.visibleSystemKeys(user, PermissionCodes.OBS_TRACE_READ).contains(approvedSystem);
                 return allowed && sessionIsLive(session, approvedSessionId, userId, approvedAuthVersion);
             } catch (RuntimeException staleOrUnavailable) { return false; }
         };

@@ -6,7 +6,53 @@ import java.util.function.Function;
 
 /** Derivation stays per system. An empty system must not hide systems that reported. */
 public final class ScopedMetricQueryResults {
+    public static final String CONTAMINATED_SYSTEM_SCOPE_SOURCE = "CONTAMINATED_SYSTEM_SCOPE";
+
     private ScopedMetricQueryResults() { }
+
+    public static String extractSystemKey(MetricPoint point) {
+        if (point == null) {
+            return null;
+        }
+        if (point.systemKey() != null && !point.systemKey().isBlank()) {
+            return point.systemKey().trim();
+        }
+        if (point.tags() != null) {
+            String tagged = point.tags().get("system_key");
+            if (tagged != null && !tagged.isBlank()) {
+                return tagged.trim();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Defense against polluted or unscoped sub-query results (Topic 87 §4.2, B14):
+     * every point returned for a scoped human query must carry a non-blank {@code systemKey}
+     * strictly inside {@code query.readableSystemKeys()}. Any unscoped or foreign-system point
+     * causes the entire result to fail closed as {@code UNAVAILABLE} with
+     * {@code CONTAMINATED_SYSTEM_SCOPE} rather than returning a polluted aggregate.
+     */
+    public static MetricQueryResult verifyPointsWithinScope(MetricQuery query, MetricQueryResult result) {
+        if (query == null || !query.hasResolvedSystemScope() || result == null
+                || result.points() == null || result.points().isEmpty()) {
+            return result;
+        }
+        List<String> readable = query.readableSystemKeys();
+        Set<String> allowed = new HashSet<>(readable);
+        for (MetricPoint point : result.points()) {
+            String pointSystem = extractSystemKey(point);
+            if (pointSystem == null || !allowed.contains(pointSystem)) {
+                Map<String, MetricDataStatus> states = new TreeMap<>();
+                for (String sys : readable) {
+                    states.put(sys, MetricDataStatus.UNAVAILABLE);
+                }
+                return MetricQueryResult.unavailable(query, CONTAMINATED_SYSTEM_SCOPE_SOURCE)
+                        .withSourceStates(states);
+            }
+        }
+        return result;
+    }
     public static MetricQueryResult queryEachSystem(MetricQuery target,Function<MetricQuery,MetricQueryResult> source) {
         List<MetricPoint> points=new ArrayList<>();
         Instant updated=null;
@@ -19,10 +65,12 @@ public final class ScopedMetricQueryResults {
         String sourceName="scoped-derived";
         String incompleteTimerSource=null;
         for(String system:target.readableSystemKeys()) {
-            MetricQueryResult result=source.apply(target.withSystemKey(system).withGrantedSystemKeys(List.of(system)));
+            MetricQuery scopedQuery = target.withSystemKey(system).withGrantedSystemKeys(List.of(system));
+            MetricQueryResult result=verifyPointsWithinScope(scopedQuery, source.apply(scopedQuery));
             states.put(system,result.status());
             sourceName=result.source();
-            if(SqlMetricQueryAdapter.INCOMPLETE_TIMER_BASELINE_SOURCE.equals(result.source()))
+            if(SqlMetricQueryAdapter.INCOMPLETE_TIMER_BASELINE_SOURCE.equals(result.source())
+                    || CONTAMINATED_SYSTEM_SCOPE_SOURCE.equals(result.source()))
                 incompleteTimerSource=result.source();
             freshness=Math.max(freshness,result.freshnessSeconds());
             if(result.sourceUpdatedAt()!=null && (updated==null || result.sourceUpdatedAt().isBefore(updated))) updated=result.sourceUpdatedAt();
@@ -35,7 +83,7 @@ public final class ScopedMetricQueryResults {
                 }
                 for(MetricPoint p:result.points()) {
                     Map<String,String> tags=new LinkedHashMap<>(p.tags()); tags.put("system_key",system);
-                    points.add(new MetricPoint(p.timestamp(),p.value(),p.count(),p.sum(),p.p50(),p.p95(),p.p99(),tags,system));
+                    points.add(new MetricPoint(p.timestamp(),p.value(),p.count(),p.sum(),p.p50(),p.p95(),p.p99(),tags,system,p.sourceContract()));
                 }
             }
         }

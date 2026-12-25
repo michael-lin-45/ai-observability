@@ -45,8 +45,12 @@ function sessionSourceSystem(context) {
  */
 function TraceExplorerPage() {
   useI18n();
-  // L8 §N.10.1 规则2/3：列表查询随共享范围（systemKey 收窄 + generation 代际 + abort）
-  const { ready, mode, systemKey, scopeGeneration, expectedSystems, validateScope, scope, isCurrent } = useScopedQuery();
+  // L8 §N.10.1 规则2/3 + 87 P2：按 OBS_TRACE_READ 解析范围，支持 all/single/subset + 跨页校验
+  const {
+    ready, mode, systemKey, scopeParams, scopeGeneration, expectedSystems,
+    expectedAccessRevision, expectedRollupRevision, selectionInvalidReason,
+    validateScope, scope, isCurrent,
+  } = useScopedQuery({ permissionCode: 'OBS_TRACE_READ' });
   const [filters, setFilters] = useState({
     userId: '',
     sessionId: '',
@@ -103,12 +107,18 @@ function TraceExplorerPage() {
         ...(from ? { from } : {}),
         page,
         size: pageSize,
-        ...(systemKey ? { systemKey } : {}),
+        ...scopeParams,
         signal: controller.signal,
         includeMeta: validateScope,
-      }), { expectedSystems, validate: validateScope, refreshScope: scope.refreshScope,
+      }), {
+        expectedSystems,
+        expectedAccessRevision,
+        expectedRollupRevision,
+        validate: validateScope,
+        refreshScope: scope.refreshScope,
         metaOf: (value) => value?.meta ?? normalizeScopeMeta(value),
-        isCurrent: () => !controller.signal.aborted && isCurrent(scopeGeneration) });
+        isCurrent: () => !controller.signal.aborted && isCurrent(scopeGeneration),
+      });
       const data = result?.data ?? result;
       if (controller.signal.aborted || !isCurrent(scopeGeneration)) return;
       if (data) {
@@ -126,15 +136,24 @@ function TraceExplorerPage() {
       setPage(page);
       return data;
     } catch (err) {
-      if (controller.signal.aborted || !isCurrent(scopeGeneration)) return;
+      if (controller.signal.aborted || !isCurrent(scopeGeneration) || err?.name === 'AbortError') return;
       setError(err.message);
       setTraces([]);
       setTotalElements(0);
       return null;
     } finally {
-      if (!controller.signal.aborted) setLoading(false);
+      if (!controller.signal.aborted && isCurrent(scopeGeneration)) setLoading(false);
     }
-  }, [filters, pageSize, ready, systemKey, scopeGeneration, beginScopedFetch, expectedSystems, validateScope, scope.refreshScope, isCurrent]);
+  }, [filters, pageSize, ready, scopeParams, scopeGeneration, beginScopedFetch, expectedSystems, expectedAccessRevision, expectedRollupRevision, validateScope, scope.refreshScope, isCurrent]);
+
+  // B11：切换范围立即清空旧列表与抽屉状态，加载期间不闪回旧数据
+  useEffect(() => {
+    setTraces([]);
+    setTotalElements(0);
+    setSelectedTrace(null);
+    setModalVisible(false);
+    setError(null);
+  }, [scopeGeneration]);
 
   useEffect(() => () => {
     listAbortRef.current?.abort();
@@ -157,7 +176,11 @@ function TraceExplorerPage() {
       setError(mode === 'none'
         ? '尚未获系统授权，链路查询已停用。'
         : mode === 'selection-required'
-          ? '当前选中的系统已不在授权范围内，请重新选择系统范围。'
+          ? (selectionInvalidReason === 'OPERATION_SCOPE_MISMATCH'
+            ? '当前选中的系统包含本页无权访问的范围，请重新选择系统范围。'
+            : selectionInvalidReason === 'EMPTY_ROLLUP'
+              ? '当前没有计入默认汇总的系统，请显式选择系统范围。'
+              : '当前选中的系统已不在授权范围内，请重新选择系统范围。')
           : '系统范围尚未就绪，链路查询暂未开始。');
       return;
     }

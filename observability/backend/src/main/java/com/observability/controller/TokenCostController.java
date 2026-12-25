@@ -42,7 +42,8 @@ public class TokenCostController {
             @RequestParam(required = false, defaultValue = "trend") String type,
             @RequestParam(required=false) String systemKey,
             @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
-        var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
+        var scope = com.observability.security.ScopedReadResponse.scope(
+                systemScopeService, systemKey, com.observability.security.PermissionCodes.OBS_INSIGHT_READ, principal);
         try {
             Map<String, Object> data;
             if ("detail".equals(type)) {

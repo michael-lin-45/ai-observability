@@ -26,7 +26,16 @@ public class SourceCapabilityController {
     @PreAuthorize("hasAnyAuthority('OBS_DASHBOARD_READ','OBS_METRICS_READ','OBS_SESSION_READ','OBS_TRACE_READ','OBS_LOG_READ','OBS_INSIGHT_READ')")
     public ApiResponse<Map<String, Object>> list(@RequestParam(required = false) String systemKey,
             @AuthenticationPrincipal CurrentUserPrincipal principal) {
-        var readable = scopes.requireReadableSystems(systemKey, principal);
+        var readable = scopes.requireReadableSystemsForAnyPermission(
+                systemKey,
+                java.util.List.of(
+                        PermissionCodes.OBS_DASHBOARD_READ,
+                        PermissionCodes.OBS_METRICS_READ,
+                        PermissionCodes.OBS_SESSION_READ,
+                        PermissionCodes.OBS_TRACE_READ,
+                        PermissionCodes.OBS_LOG_READ,
+                        PermissionCodes.OBS_INSIGHT_READ),
+                principal);
         if (readable.isEmpty()) throw new org.springframework.security.access.AccessDeniedException("NO_SYSTEM_SCOPE");
         Map<String,Object> body = new LinkedHashMap<>(registry.snapshot(readable));
         java.util.Set<String> profiles = directory.systems().stream().filter(system -> readable.contains(system.systemKey()))
@@ -39,12 +48,27 @@ public class SourceCapabilityController {
         return ApiResponse.ok(body);
     }
 
+    /** Backwards-compatible overload for direct Java test callers without HttpServletRequest. */
+    public ApiResponse<com.observability.metrics.NativeToolSourcePreview.Preview> toolCount(
+            Map<String, String> params, CurrentUserPrincipal principal) {
+        return toolCount(params, principal, null);
+    }
+
     @GetMapping("/native-tool-count")
     @PreAuthorize("hasAuthority('OBS_METRICS_READ')")
     public ApiResponse<com.observability.metrics.NativeToolSourcePreview.Preview> toolCount(
             @RequestParam Map<String,String> params,
-            @AuthenticationPrincipal CurrentUserPrincipal principal) {
-        var scope = ScopedReadResponse.scope(scopes, params.get("systemKey"), principal);
+            @AuthenticationPrincipal CurrentUserPrincipal principal,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        String requestedKey = params.get("systemKey");
+        var scope = ScopedReadResponse.scope(
+                scopes,
+                (requestedKey == null || requestedKey.isBlank())
+                        ? SystemScopeRequestParser.ParsedScopeRequest.authorizedSet()
+                        : SystemScopeRequestParser.ParsedScopeRequest.singleSystem(requestedKey.trim()),
+                PermissionCodes.OBS_METRICS_READ,
+                principal,
+                httpRequest);
         if (!com.observability.metrics.NativeToolSourcePreview.SYSTEM.equals(params.get("systemKey"))) {
             throw new org.springframework.security.access.AccessDeniedException("Explicit bank system required");
         }

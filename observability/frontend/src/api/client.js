@@ -17,12 +17,63 @@ import { SYSTEM_SCOPE_FORBIDDEN } from '../lib/systemScopeEvents';
  * baseURL: /api/v1 (Vite proxy → http://127.0.0.1:9090)
  * 自动包装 ApiResponse 格式 { code, message, data }
  */
+/**
+ * Serialize query params using URLSearchParams so array values like
+ * `systemKeys: ['A', 'B']` serialize as repeated params `systemKeys=A&systemKeys=B`
+ * (never `systemKeys[]=A` or comma-joined).
+ */
+export function serializeParams(params) {
+  const search = new URLSearchParams();
+  if (!params || typeof params !== 'object') return '';
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null) continue;
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (item !== undefined && item !== null && String(item) !== '') {
+          search.append(key, String(item));
+        }
+      }
+    } else {
+      search.append(key, String(value));
+    }
+  }
+  return search.toString();
+}
+
+/**
+ * Normalize and attach scope parameters (`systemKey` OR `systemKeys`, never both).
+ * - `subset` mode (`systemKeys` non-empty array): sets sorted unique `systemKeys`, removes `systemKey`.
+ * - `single` mode (`systemKey` non-empty string): sets `systemKey`, removes `systemKeys`.
+ * - `all` mode (neither): omits both `systemKey` and `systemKeys`.
+ */
+export function appendScopeParams(target = {}, { systemKey, systemKeys } = {}) {
+  const out = { ...target };
+  delete out.systemKey;
+  delete out.systemKeys;
+  if (Array.isArray(systemKeys) && systemKeys.length > 0) {
+    const sorted = [...new Set(
+      systemKeys
+        .filter((k) => typeof k === 'string' && k.trim() !== '')
+        .map((k) => k.trim()),
+    )].sort();
+    if (sorted.length > 0) {
+      out.systemKeys = sorted;
+      return out;
+    }
+  }
+  if (typeof systemKey === 'string' && systemKey.trim() !== '') {
+    out.systemKey = systemKey.trim();
+  }
+  return out;
+}
+
 const client = axios.create({
   baseURL: '/api/v1',
   timeout: 30000,
   withCredentials: true,
   xsrfCookieName: 'XSRF-TOKEN',
   xsrfHeaderName: 'X-XSRF-TOKEN',
+  paramsSerializer: serializeParams,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -70,12 +121,14 @@ function isBusinessQuery(config = {}) {
   const path = requestPath(config).replace(/^\/api\/v1/, '');
   if (isSafeMethod(config.method)) {
     return /^\/(sessions|traces|logs)(\/|$)/.test(path)
-      || /^\/metrics\/(query|clock-skew-rejections)(\/|$)/.test(path)
+      || /^\/metrics\/(query|history|trend|clock-skew-rejections)(\/|$)/.test(path)
       || /^\/ai\//.test(path)
       || /^\/(invocations|tool-stats|conversion-funnel)(\/|$)/.test(path)
       || /^\/(alerts\/events|business-events\/count|source-capabilities(?:\/native-tool-count)?|admin\/metric-rejections)$/.test(path);
   }
-  return path === '/metrics/query/batch' || path === '/ai/insights/v2/refresh';
+  return path === '/metrics/query/batch'
+    || path === '/metrics/export'
+    || path === '/ai/insights/v2/refresh';
 }
 
 async function ensureCsrfCookie() {
@@ -162,10 +215,9 @@ export function fetchMetricCatalog({ includeLow = false, dimension, envelope = f
  * `signal` 供切范围时中止在途请求。
  */
 export function fetchMetricBatch({
-  metricIds, from, to, step = '5m', systemKey, signal, includeMeta = false, displayWindow,
+  metricIds, from, to, step = '5m', systemKey, systemKeys, signal, includeMeta = false, displayWindow,
 } = {}) {
-  const body = { metricIds, from, to, step };
-  if (systemKey) body.systemKey = systemKey;
+  const body = appendScopeParams({ metricIds, from, to, step }, { systemKey, systemKeys });
   if (displayWindow) body.displayWindow = displayWindow;
   const config = { signal };
   if (includeMeta) config.includeMeta = true;
@@ -176,9 +228,64 @@ export function fetchMetricBatch({
   });
 }
 
+export function fetchMetricQuery({
+  metricId, from, to, step, systemKey, systemKeys, signal, includeMeta = false,
+} = {}) {
+  return client.get('/metrics/query', {
+    params: appendScopeParams(compactQuery({ metricId, from, to, step }), { systemKey, systemKeys }),
+    signal,
+    includeMeta,
+  }).then((payload) => {
+    if (!includeMeta) return payload;
+    const { data, meta } = payload || {};
+    return { data, meta: normalizeScopeMeta(meta) };
+  });
+}
+
+export function fetchMetricHistory({
+  metricId, from, to, step, systemKey, systemKeys, signal, includeMeta = false,
+} = {}) {
+  return client.get('/metrics/history', {
+    params: appendScopeParams(compactQuery({ metricId, from, to, step }), { systemKey, systemKeys }),
+    signal,
+    includeMeta,
+  }).then((payload) => {
+    if (!includeMeta) return payload;
+    const { data, meta } = payload || {};
+    return { data, meta: normalizeScopeMeta(meta) };
+  });
+}
+
+export function fetchMetricTrend({
+  metricId, from, to, step, systemKey, systemKeys, signal, includeMeta = false,
+} = {}) {
+  return client.get('/metrics/trend', {
+    params: appendScopeParams(compactQuery({ metricId, from, to, step }), { systemKey, systemKeys }),
+    signal,
+    includeMeta,
+  }).then((payload) => {
+    if (!includeMeta) return payload;
+    const { data, meta } = payload || {};
+    return { data, meta: normalizeScopeMeta(meta) };
+  });
+}
+
+export function exportMetrics({
+  metricIds, from, to, step = '5m', format, systemKey, systemKeys, signal,
+} = {}) {
+  const body = appendScopeParams(
+    { metricIds, from, to, step, ...(format ? { format } : {}) },
+    { systemKey, systemKeys },
+  );
+  return client.post('/metrics/export', body, { signal });
+}
+
 /** Read the persisted + pending clock-skew rejection count for latency-card quality badges. */
-export function fetchClockSkewRejections({ systemKey, signal } = {}) {
-  return client.get('/metrics/clock-skew-rejections', { params: compactQuery({ systemKey }), signal });
+export function fetchClockSkewRejections({ systemKey, systemKeys, signal } = {}) {
+  return client.get('/metrics/clock-skew-rejections', {
+    params: appendScopeParams({}, { systemKey, systemKeys }),
+    signal,
+  });
 }
 
 // ── Trace API ──
@@ -186,13 +293,13 @@ export function fetchClockSkewRejections({ systemKey, signal } = {}) {
 export function fetchTraces(params = {}) {
   const {
     from, intent, limit = 500, userId, sessionId, traceId, status, agent,
-    page, size = 10, systemKey, signal, includeMeta = false,
+    page, size = 10, systemKey, systemKeys, signal, includeMeta = false,
   } = params;
   return client.get('/traces', {
-    params: compactQuery({
+    params: appendScopeParams(compactQuery({
       from, intent, limit, userId, sessionId, traceId, statusCode: status, agent,
-      page: resolveListPage(page), size, systemKey,
-    }),
+      page: resolveListPage(page), size,
+    }), { systemKey, systemKeys }),
     signal,
     includeMeta,
   }).then((payload) => normalizeScopedPage(payload, includeMeta));
@@ -203,18 +310,26 @@ export function fetchTraceHealth() {
   return client.get('/traces/health');
 }
 
-export function fetchSourceCapabilities({ systemKey, signal } = {}) {
-  return client.get('/source-capabilities', { params: compactQuery({ systemKey }), signal });
-}
-
-export function fetchNativeToolSource({ systemKey, toolName, from, to, signal }) {
-  return client.get('/source-capabilities/native-tool-count', {
-    params: compactQuery({ systemKey, toolName, from, to }), signal, includeMeta: true,
+export function fetchSourceCapabilities({ systemKey, systemKeys, signal } = {}) {
+  return client.get('/source-capabilities', {
+    params: appendScopeParams({}, { systemKey, systemKeys }),
+    signal,
   });
 }
 
-export function fetchMetricRejections({ systemKey, signal } = {}) {
-  return client.get('/admin/metric-rejections', { params: compactQuery({ systemKey }), signal });
+export function fetchNativeToolSource({ systemKey, systemKeys, toolName, from, to, signal }) {
+  return client.get('/source-capabilities/native-tool-count', {
+    params: appendScopeParams(compactQuery({ toolName, from, to }), { systemKey, systemKeys }),
+    signal,
+    includeMeta: true,
+  });
+}
+
+export function fetchMetricRejections({ systemKey, systemKeys, signal } = {}) {
+  return client.get('/admin/metric-rejections', {
+    params: appendScopeParams({}, { systemKey, systemKeys }),
+    signal,
+  });
 }
 
 /** Admin-only unattributed aggregates: deliberately not a business scope query. */
@@ -253,12 +368,15 @@ export function fetchTraceDetail(traceId, { signal, includeProcess = false, syst
 // ── Session API ──
 
 export function fetchSessions(params = {}) {
-  const { from, to, userId, sessionId, channel, intent, agent, status, page, size = 10, systemKey, signal, includeMeta = false } = params;
+  const {
+    from, to, userId, sessionId, channel, intent, agent, status,
+    page, size = 10, systemKey, systemKeys, signal, includeMeta = false,
+  } = params;
   return client.get('/sessions', {
-    params: compactQuery({
+    params: appendScopeParams(compactQuery({
       from, to, userId, sessionId, channel, intent, agentLevel: agent, status,
-      page: resolveListPage(page), size, systemKey,
-    }),
+      page: resolveListPage(page), size,
+    }), { systemKey, systemKeys }),
     signal,
     includeMeta,
   }).then((payload) => normalizeScopedPage(payload, includeMeta));
@@ -283,9 +401,15 @@ export function fetchSessionDetail(sessionIdOrRef, options = {}) {
 
 // ── Logs API ──
 
-export function fetchLogs({ from, to, level, traceId, q, userId, sessionId, turnId, page, size, systemKey, signal, includeMeta = false } = {}) {
+export function fetchLogs({
+  from, to, level, traceId, q, userId, sessionId, turnId, page, size,
+  systemKey, systemKeys, signal, includeMeta = false,
+} = {}) {
   return client.get('/logs', {
-    params: { from, to, level, traceId, q, userId, sessionId, turnId, page, size, systemKey },
+    params: appendScopeParams(
+      { from, to, level, traceId, q, userId, sessionId, turnId, page, size },
+      { systemKey, systemKeys },
+    ),
     signal,
     includeMeta,
   }).then((payload) => normalizeScopedPage(payload, includeMeta));
@@ -305,8 +429,12 @@ export function fetchAIAccuracyReport(params = {}) {
 }
 
 /** Agent/LLM 性能 — GET /ai/agent-performance?dimension=agent|llm */
-export function fetchAgentPerformance({ includeMeta, signal, ...params } = {}) {
-  return client.get('/ai/agent-performance', { params, includeMeta, signal });
+export function fetchAgentPerformance({ includeMeta, signal, systemKey, systemKeys, ...params } = {}) {
+  return client.get('/ai/agent-performance', {
+    params: appendScopeParams(params, { systemKey, systemKeys }),
+    includeMeta,
+    signal,
+  });
 }
 
 /** Token 成本分析 — GET /ai/token-cost?type=trend|breakdown|detail */
@@ -337,46 +465,59 @@ export function submitAnswerFeedback(data) {
 // ── Insights Engine API（诊断驾驶舱 / 智能洞察 T-H 数据源）──
 
 /** 聚合洞察报告（带缓存）— GET /ai/insights-report */
-export function fetchInsightsReport({ systemKey, signal } = {}) {
-  return client.get('/ai/insights-report', { params: compactQuery({ systemKey }), signal })
-    .then(normalizeInsightPayload);
+export function fetchInsightsReport({ systemKey, systemKeys, signal } = {}) {
+  return client.get('/ai/insights-report', {
+    params: appendScopeParams({}, { systemKey, systemKeys }),
+    signal,
+  }).then(normalizeInsightPayload);
 }
 
 /** 性能 / 准确率 / 转化瓶颈（L1）— GET /ai/insights/bottlenecks */
-export function fetchBottlenecks({ systemKey, signal } = {}) {
-  return client.get('/ai/insights/bottlenecks', { params: compactQuery({ systemKey }), signal })
-    .then(normalizeInsightPayload);
+export function fetchBottlenecks({ systemKey, systemKeys, signal } = {}) {
+  return client.get('/ai/insights/bottlenecks', {
+    params: appendScopeParams({}, { systemKey, systemKeys }),
+    signal,
+  }).then(normalizeInsightPayload);
 }
 
 /** 慢会话根因（L2）— GET /ai/insights/root-cause/{sessionId} */
-export function fetchRootCause(sessionId, { systemKey, signal } = {}) {
+export function fetchRootCause(sessionId, { systemKey, systemKeys, signal } = {}) {
   return client.get(`/ai/insights/root-cause/${encodeURIComponent(sessionId)}`, {
-    params: compactQuery({ systemKey }),
+    params: appendScopeParams({}, { systemKey, systemKeys }),
     signal,
   }).then(normalizeInsightPayload);
 }
 
 /** 不满意会话共性聚类（L2）— GET /ai/insights/unsatisfied */
-export function fetchUnsatisfied({ systemKey, signal } = {}) {
-  return client.get('/ai/insights/unsatisfied', { params: compactQuery({ systemKey }), signal })
-    .then(normalizeInsightPayload);
+export function fetchUnsatisfied({ systemKey, systemKeys, signal } = {}) {
+  return client.get('/ai/insights/unsatisfied', {
+    params: appendScopeParams({}, { systemKey, systemKeys }),
+    signal,
+  }).then(normalizeInsightPayload);
 }
 
 /** 转化漏斗（L1）— GET /ai/insights/conversion */
-export function fetchInsightsConversion({ systemKey, signal } = {}) {
-  return client.get('/ai/insights/conversion', { params: compactQuery({ systemKey }), signal })
-    .then(normalizeInsightPayload);
+export function fetchInsightsConversion({ systemKey, systemKeys, signal } = {}) {
+  return client.get('/ai/insights/conversion', {
+    params: appendScopeParams({}, { systemKey, systemKeys }),
+    signal,
+  }).then(normalizeInsightPayload);
 }
 
 /** 优化建议 Top10（L2）— GET /ai/insights/actions */
-export function fetchInsightsActions({ systemKey, signal } = {}) {
-  return client.get('/ai/insights/actions', { params: compactQuery({ systemKey }), signal })
-    .then(normalizeInsightPayload);
+export function fetchInsightsActions({ systemKey, systemKeys, signal } = {}) {
+  return client.get('/ai/insights/actions', {
+    params: appendScopeParams({}, { systemKey, systemKeys }),
+    signal,
+  }).then(normalizeInsightPayload);
 }
 
 /** 清缓存重算 — POST /ai/insights/refresh */
-export function refreshInsights({ systemKey, signal } = {}) {
-  return client.post('/ai/insights/refresh', null, { params: compactQuery({ systemKey }), signal });
+export function refreshInsights({ systemKey, systemKeys, signal } = {}) {
+  return client.post('/ai/insights/refresh', null, {
+    params: appendScopeParams({}, { systemKey, systemKeys }),
+    signal,
+  });
 }
 
 // ── AI Insights v2：统一证据快照（只读，设计 39 §4.1）──
@@ -391,8 +532,11 @@ export function refreshInsights({ systemKey, signal } = {}) {
  * 返回 `snapshotId/window/catalogVersion/sourceSha256/ruleVersion/coverage/dataReadiness/topInsights/tabSummaries`。
  * `coverage` 是**发布目录逐项清点**（含 WAITING_* 与无点项），不是「查询成功数」。
  */
-export function fetchInsightSnapshot({ range = '24h', systemKey, signal } = {}) {
-  return client.get('/ai/insights/v2/overview', { params: compactQuery({ range, systemKey }), signal });
+export function fetchInsightSnapshot({ range = '24h', systemKey, systemKeys, signal } = {}) {
+  return client.get('/ai/insights/v2/overview', {
+    params: appendScopeParams(compactQuery({ range }), { systemKey, systemKeys }),
+    signal,
+  });
 }
 
 /**
@@ -407,25 +551,29 @@ export function fetchInsightSnapshot({ range = '24h', systemKey, signal } = {}) 
  * 响应额外带 `requestedSnapshotId` / `snapshotIdMatched` / `snapshotIdNote`：
  * 调用方据此判断自己拿到的是不是想要的那一份，**不必靠猜**。
  */
-export function fetchInsightTab(tabKey, { range = '24h', snapshotId = null, systemKey, signal } = {}) {
-  const params = { range };
-  if (snapshotId) {
-    params.snapshotId = snapshotId;
-  }
-  if (systemKey) {
-    params.systemKey = systemKey;
-  }
+export function fetchInsightTab(tabKey, { range = '24h', snapshotId = null, systemKey, systemKeys, signal } = {}) {
+  const params = appendScopeParams(
+    { range, ...(snapshotId ? { snapshotId } : {}) },
+    { systemKey, systemKeys },
+  );
   return client.get(`/ai/insights/v2/tabs/${encodeURIComponent(tabKey)}`, { params, signal });
 }
 
 /** 快照缓存诊断（只读）— GET /ai/insights/v2/cache（扫描次数/命中/合并） */
-export function fetchInsightCacheStats({ systemKey, signal } = {}) {
-  return client.get('/ai/insights/v2/cache', { params: compactQuery({ systemKey }), signal });
+export function fetchInsightCacheStats({ systemKey, systemKeys, signal } = {}) {
+  return client.get('/ai/insights/v2/cache', {
+    params: appendScopeParams({}, { systemKey, systemKeys }),
+    signal,
+  });
 }
 
 /** 只重算只读快照 — POST /ai/insights/v2/refresh?range=...（不写任何业务数据） */
-export function refreshInsightSnapshot({ range = '24h', systemKey, signal } = {}) {
-  return client.post('/ai/insights/v2/refresh', null, { params: compactQuery({ range, systemKey }), signal });
+export function refreshInsightSnapshot({ range = '24h', systemKey, systemKeys, signal } = {}) {
+  const params = appendScopeParams(compactQuery({ range }), { systemKey, systemKeys });
+  const body = Array.isArray(systemKeys) && systemKeys.length > 0
+    ? appendScopeParams({}, { systemKeys })
+    : null;
+  return client.post('/ai/insights/v2/refresh', body, { params, signal });
 }
 
 /** 规则表自述（规则版本 / 支持窗口 / Tab 键）— GET /ai/insights/v2/rules */
@@ -462,9 +610,9 @@ export function ingestBusinessEvent(data) {
 }
 
 /** 业务事件计数 — GET /business-events/count?event=&from=&to= */
-export function fetchBusinessEventCount(event, from, to, { systemKey, signal } = {}) {
+export function fetchBusinessEventCount(event, from, to, { systemKey, systemKeys, signal } = {}) {
   return client.get('/business-events/count', {
-    params: compactQuery({ event, from, to, systemKey }),
+    params: appendScopeParams(compactQuery({ event, from, to }), { systemKey, systemKeys }),
     signal,
   });
 }
@@ -480,9 +628,9 @@ export function fetchBusinessEventCount(event, from, to, { systemKey, signal } =
  * 路径在 baseURL 下已等价于 '/api/v1/ai/*'，保持不变。
  * 真实 404 由各 TAB 的 mock 兜底（isEmpty → getXMock）覆盖。
  */
-export function fetchInvocations(category = 'all', provider, range, { systemKey, signal } = {}) {
+export function fetchInvocations(category = 'all', provider, range, { systemKey, systemKeys, signal } = {}) {
   return client.get('/invocations', {
-    params: compactQuery({ category, provider, range, systemKey }),
+    params: appendScopeParams(compactQuery({ category, provider, range }), { systemKey, systemKeys }),
     signal,
   });
 }
@@ -496,8 +644,9 @@ export function fetchHealth() {
 // ── Alert Rules API ──
 
 /** 获取告警规则列表 — GET /alerts/rules */
-export function fetchAlertRules({ systemKey } = {}) {
-  return client.get('/alerts/rules', { params: systemKey ? { systemKey } : undefined })
+export function fetchAlertRules({ systemKey, systemKeys } = {}) {
+  const params = appendScopeParams({}, { systemKey, systemKeys });
+  return client.get('/alerts/rules', { params: Object.keys(params).length ? params : undefined })
     .then((rules) => (Array.isArray(rules) ? rules.map(normalizeAlertRule) : []));
 }
 
@@ -551,9 +700,10 @@ export function deleteAlertRule(id) {
 }
 
 /** 获取告警事件 — GET /alerts/events */
-export function fetchAlertEvents(params = {}) {
-  return client.get('/alerts/events', { params })
-    .then((payload) => normalizePageEnvelope(payload, normalizeAlertEvent));
+export function fetchAlertEvents({ systemKey, systemKeys, ...params } = {}) {
+  return client.get('/alerts/events', {
+    params: appendScopeParams(params, { systemKey, systemKeys }),
+  }).then((payload) => normalizePageEnvelope(payload, normalizeAlertEvent));
 }
 
 /** 确认告警事件 — POST /alerts/events/{id}/ack */

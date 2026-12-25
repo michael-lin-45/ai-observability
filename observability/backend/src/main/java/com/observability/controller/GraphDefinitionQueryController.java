@@ -37,7 +37,8 @@ public class GraphDefinitionQueryController {
         if(systemKey.isBlank()||systemKey.length()>64||graphId.isBlank()||graphId.length()>128
                 ||!contentHash.matches("[a-f0-9]{64}"))
             return ResponseEntity.badRequest().body(ApiResponse.error(400,"INVALID_GRAPH_DEFINITION_QUERY"));
-        if(!scopes.visibleSystemKeys(principal).contains(systemKey)||GraphIdentitySafety.isUnsafeIdentifier(graphId))return missing();
+        if(!scopes.visibleSystemKeys(principal, com.observability.security.PermissionCodes.OBS_TRACE_READ).contains(systemKey)
+                || GraphIdentitySafety.isUnsafeIdentifier(graphId))return missing();
         var row=repository.findBySystemKeyAndGraphIdAndContentHash(systemKey,graphId,contentHash).orElse(null);
         if(row==null)return missing();
         try {

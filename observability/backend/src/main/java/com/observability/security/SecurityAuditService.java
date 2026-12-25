@@ -44,12 +44,22 @@ public class SecurityAuditService {
             "version", "authVersion", "referenceCount", "roleCode", "outcome", "changed",
             "status", "affectedUserCount", "deniedSystemKey", "systemKey", "reason",
             "days", "cutoff", "deletedSpans", "deletedMetricsAgg", "deletedSnapshots",
-            "deletedLogs", "purged");
+            "deletedLogs", "purged",
+            "systemKeys", "addedCount", "lostCount", "previewId", "accessRevision",
+            "rollupRevision", "sourceKind", "sourceId", "permissionCode", "targetUserId",
+            "batchId", "approvalRef",
+            "templateId", "templateCode", "publishedVersion", "targetVersion",
+            "bindingKind", "priority", "capabilityCode", "impactCount", "operation",
+            "decision", "pairId", "adjudicationStatus");
     private static final Set<String> SAFE_SOURCES = Set.of("form-login", "self-service", "bootstrap");
     private static final Set<String> SAFE_STATUSES = Set.of("enabled", "disabled", "locked", "unlocked");
+    private static final Set<String> SAFE_SOURCE_KINDS = Set.of(
+            "ROLE", "LEGACY_COMPAT", "LEGACY_API_DIRECT", "USER_DIRECT", "SUPER_ADMIN", "LEGACY_UNMIGRATED");
     private static final Pattern SAFE_ROLE_CODE = Pattern.compile("[A-Z][A-Z0-9_]{2,63}");
     /** Directory keys are lowercase identifiers; anything else (free text, secrets) fails this shape. */
-    private static final Pattern SAFE_SYSTEM_KEY = Pattern.compile("[a-z0-9][a-z0-9_-]{0,63}");
+    private static final Pattern SAFE_SYSTEM_KEY = Pattern.compile("[a-z0-9][a-z0-9_.-]{0,63}");
+    /** Safe machine identifiers (previewId, batchId, approvalRef). */
+    private static final Pattern SAFE_IDENTIFIER = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}");
     /** Denial reasons are machine codes, never echoed request text. */
     private static final Pattern SAFE_DENIAL_REASON = Pattern.compile("[A-Z][A-Z0-9_]{2,63}");
     /** Purge cutoff is an ISO instant (UTC), never free text. */
@@ -179,7 +189,9 @@ public class SecurityAuditService {
         }
         if (value instanceof Number number && Set.of("version", "authVersion", "referenceCount",
                 "affectedUserCount", "days", "deletedSpans", "deletedMetricsAgg", "deletedSnapshots",
-                "deletedLogs").contains(key)) {
+                "deletedLogs", "addedCount", "lostCount", "accessRevision", "rollupRevision",
+                "targetUserId", "templateId", "publishedVersion", "targetVersion",
+                "priority", "impactCount", "pairId").contains(key)) {
             long numeric = number.longValue();
             return numeric >= 0 ? numeric : null;
         }
@@ -192,16 +204,34 @@ public class SecurityAuditService {
                         ? stringValue : null;
                 case "deniedSystemKey", "systemKey" -> SAFE_SYSTEM_KEY.matcher(stringValue).matches()
                         ? stringValue : null;
-                case "reason" -> SAFE_DENIAL_REASON.matcher(stringValue).matches()
+                case "reason", "operation" -> SAFE_DENIAL_REASON.matcher(stringValue).matches()
                         ? stringValue : null;
                 case "cutoff" -> SAFE_CUTOFF.matcher(stringValue).matches() ? stringValue : null;
+                case "sourceKind" -> SAFE_SOURCE_KINDS.contains(stringValue) ? stringValue : null;
+                case "permissionCode" -> PermissionCodes.isKnown(stringValue) ? stringValue : null;
+                case "previewId", "batchId", "approvalRef", "sourceId", "templateCode", "capabilityCode" ->
+                        SAFE_IDENTIFIER.matcher(stringValue).matches() ? stringValue : null;
+                case "bindingKind" -> Set.of("ROLE", "USER").contains(stringValue) ? stringValue : null;
+                case "decision" -> Set.of(
+                        "CONFIRM_NATIVE_DIRECT",
+                        "RECLASSIFY_TO_LEGACY_API_DIRECT",
+                        "RETIRE_PAIR").contains(stringValue) ? stringValue : null;
+                case "adjudicationStatus" -> Set.of(
+                        "OPEN",
+                        "RESOLVED_NATIVE_DIRECT",
+                        "RESOLVED_RECLASSIFIED_LEGACY_API",
+                        "RESOLVED_RETIRED").contains(stringValue) ? stringValue : null;
                 default -> null;
             };
         }
         if (value instanceof Collection<?> collection
-                && Set.of("roleCodes", "permissionCodes").contains(key)) {
+                && Set.of("roleCodes", "permissionCodes", "systemKeys").contains(key)) {
             // 上限跟着权限目录走：写死 24 时，加第 25 个权限码会让整个 permissionCodes 键静默消失。
-            if (collection.isEmpty() || collection.size() > MAX_COLLECTION_ITEMS.getAsInt()) {
+            if ("systemKeys".equals(key) && collection.isEmpty()) {
+                return List.of();
+            }
+            int limit = "systemKeys".equals(key) ? 64 : MAX_COLLECTION_ITEMS.getAsInt();
+            if (collection.isEmpty() || collection.size() > limit) {
                 return null;
             }
             List<String> safeValues = new ArrayList<>();
@@ -214,6 +244,10 @@ public class SecurityAuditService {
                 }
                 if ("permissionCodes".equals(key)) {
                     if (!PermissionCodes.isKnown(stringValue)) {
+                        return null;
+                    }
+                } else if ("systemKeys".equals(key)) {
+                    if (!SAFE_SYSTEM_KEY.matcher(stringValue).matches()) {
                         return null;
                     }
                 } else if (!SAFE_ROLE_CODE.matcher(stringValue).matches()) {

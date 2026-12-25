@@ -296,7 +296,13 @@ public class InsightSnapshotCache {
      * （`fingerprint@authorizationVersion`）使范围级失效成为结构性精确匹配。</p>
      */
     public void invalidateForScope(String scopeFingerprint, String authorizationVersion) {
-        String suffix = "|" + scopeFingerprint + "|" + (authorizationVersion == null ? "" : authorizationVersion);
+        invalidateForScopeSuffix("|" + scopeFingerprint + "|" + (authorizationVersion == null ? "" : authorizationVersion));
+    }
+
+    public void invalidateForScopeSuffix(String suffix) {
+        if (suffix == null || suffix.isEmpty()) {
+            return;
+        }
         List<String> doomed = new ArrayList<>();
         entries.forEach((key, entry) -> {
             if (key.endsWith(suffix)) {
@@ -421,9 +427,12 @@ public class InsightSnapshotCache {
      * 一律先按范围段过滤再返回。</p>
      */
     public Map<String, Object> statsForScope(String scopeFingerprint, String authorizationVersion) {
-        String suffix = "|" + scopeFingerprint + "|" + (authorizationVersion == null ? "" : authorizationVersion);
+        return statsForScopeSuffix("|" + scopeFingerprint + "|" + (authorizationVersion == null ? "" : authorizationVersion));
+    }
+
+    public Map<String, Object> statsForScopeSuffix(String suffix) {
         List<String> ownKeys = entries.keySet().stream()
-                .filter(key -> key.endsWith(suffix))
+                .filter(key -> suffix != null && key.endsWith(suffix))
                 .sorted()
                 .toList();
         LinkedHashMap<String, Object> stats = new LinkedHashMap<>();

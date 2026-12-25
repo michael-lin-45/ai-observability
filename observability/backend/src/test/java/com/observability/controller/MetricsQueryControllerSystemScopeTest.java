@@ -86,7 +86,7 @@ class MetricsQueryControllerSystemScopeTest {
 
         assertThatThrownBy(() -> query(Map.of("systemKey", UNGRANTED)))
                 .isInstanceOf(AccessDeniedException.class)
-                .hasMessageContaining("not granted");
+                .hasMessage("SYSTEM_SCOPE_FORBIDDEN");
 
         verifyNoInteractions(service);
     }

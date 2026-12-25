@@ -1,0 +1,248 @@
+{
+  "round": "obs87-r8-1225",
+  "previousRounds": [
+    {
+      "round": "obs87-p5-1225",
+      "commit": "c9931383",
+      "jarSha256": "4e2ca17b0b24aa421841be071431f499a706b999db3336199979cc20dd05b208",
+      "independentReviewVerdict": "REJECTED (R1-R7; 5/5 Round 1 negative regression cases FAILED)"
+    },
+    {
+      "round": "obs87-r2-1225",
+      "commit": "83700487",
+      "jarSha256": "acbdb8447a905d2603e2d6fa601b181c183913385c54e68b57ecb814239acd6e",
+      "independentReviewVerdict": "REJECTED (R1-R4 edge cases; 5/5 Round 1 PASS, 5/5 Round 2 negative regression cases FAILED)"
+    },
+    {
+      "round": "obs87-r3-1225",
+      "commit": "a2ed2e35",
+      "jarSha256": "820fc3cd337d7a17ab51780b118c161bd9de090c9552bf70d280a1b1fa7b5d9e",
+      "independentReviewVerdict": "REJECTED (A-F edge cases; 10/10 Round 1+2 PASS, 6/6 Round 3 negative regression cases FAILED)"
+    },
+    {
+      "round": "obs87-r4-1225",
+      "commit": "7a44fe17",
+      "jarSha256": "13e66cdb4ce7454f463fdf6dbfeddcdc77bc7de3084ad07b106d34158115eba9",
+      "independentReviewVerdict": "REJECTED (G/H/I/J; 16/16 Round 1-3 PASS, 1/10 Round 4 PASS and 9/10 FAIL)"
+    },
+    {
+      "round": "obs87-r5-1225",
+      "commit": "6b4fc18a",
+      "jarSha256": "8c0b60b73d1ebddc5ba28610893da5a1aa8e7039ec8d619b19b733d2209f3414",
+      "independentReviewVerdict": "REJECTED (K/L/M; 26/26 Round 1-4 PASS, 99 metrics converged, 1/4 Round 5 PASS and 3/4 FAIL)"
+    },
+    {
+      "round": "obs87-r6-1225",
+      "commit": "54acdb42",
+      "jarSha256": "4e0366e043e40d2787b03181e921ffe512d4f39b509a7d820ed939577b4e1933",
+      "independentReviewVerdict": "REJECTED (N/O/P; 30/30 Round 1-5 PASS, 99 metrics converged, 2 backend + 1 frontend Round 6 cases FAILED)"
+    },
+    {
+      "round": "obs87-r7-1225",
+      "commit": "4384a710",
+      "jarSha256": "d397c33ed8de438851f69882e92d4175860f63eee56d06f9e9e0f377f3258a73",
+      "independentReviewVerdict": "REJECTED (Q/R/S/T; 33/33 Round 1-6 PASS, 99 metrics converged, 4 Round 7 backend cases FAILED)"
+    }
+  ],
+  "generatedAt": "2026-12-25T23:10:00Z",
+  "branch": "codex/system-views-1225",
+  "baseDevelopCommit": "9d763ec5",
+  "designCommit": "22022d17",
+  "phaseCommits": {
+    "P1": "5242b7dc",
+    "P2": "86eb84ef",
+    "P3": "6277140c",
+    "P4": "9e2b3bd7",
+    "P5_R1": "c9931383",
+    "R2_R1_R3": "29d9cfae",
+    "R2_R4_R7": "5db9c9f9",
+    "R2_REPORT": "83700487",
+    "R3_R1_R3_AND_SIBLINGS": "ee1d54f2",
+    "R3_R4_TIME_GRID": "c33c356d",
+    "R3_REPORT": "a2ed2e35",
+    "R4_LIFECYCLE_AND_BOUNDARIES": "02a000c7",
+    "R4_REL001_LONG_WINDOW": "0eefb37f",
+    "R4_REPORT": "7a44fe17",
+    "R5_GHI_UNIFIED_CONTRACT_AND_PROJECTION": "37775eee",
+    "R5_J_SINGLE_MINUTE_GRID": "1b1c554e",
+    "R5_REPORT": "6b4fc18a",
+    "R6_KLM_INDEPENDENT_SOURCE_AND_LIVE_PROJECTION": "ed034cd9",
+    "R6_REPORT": "54acdb42",
+    "R7_DESIGN_AND_INDEX": "a3d595cd",
+    "R7_BACKEND_UNIFIED_AUTH": "38269611",
+    "R7_FRONTEND_SOURCE_CATALOG": "57b2aa3e",
+    "R7_REFERENCE_MODEL_TESTS": "f87caecb",
+    "R7_REPORT": "4384a710",
+    "R8_DESIGN_AND_INDEX": "03e8f1bd",
+    "R8_BACKEND_SINGLE_FACT": "d3d3bea9",
+    "R8_FRONTEND_MULTI_INSTANCE": "aab680d9",
+    "R8_ARCH_CONCURRENCY_AND_37_TESTS": "ca123c7c"
+  },
+  "appRepoBaseline": {
+    "repo": "service-app-demo",
+    "branch": "develop",
+    "commit": "544180c"
+  },
+  "artifacts": [
+    {
+      "name": "backend-jar",
+      "path": "tmp/test/releases/obs87-r8-1225/observability-backend-0.1.0-SNAPSHOT.jar",
+      "sha256": "434067f0df2512330f6b860e601b61555e11906545a37a9e362ab93351aa758e",
+      "built": true
+    },
+    {
+      "name": "frontend-dist-index",
+      "path": "observability/frontend/dist/index.html",
+      "sha256": "9a45d1dbcea9b677d28fa0e5348d0b8fd72e6338993990f44e6a0e341b7e7da1",
+      "built": true
+    },
+    {
+      "name": "frontend-dist-dashboard-chunk",
+      "path": "observability/frontend/dist/assets/DashboardPage-CbRULJRf.js",
+      "sha256": "40d2d2c241140868724025b84a6985aaea5441aedaa9dee997263209be5d8197",
+      "built": true
+    },
+    {
+      "name": "frontend-dist-user-management-chunk",
+      "path": "observability/frontend/dist/assets/UserManagementPage-CM-mm4jR.js",
+      "sha256": "e2a5095a078c276e62ed5cce25d28bbd59ae278d2a6a47b50193b94e2ea4f845",
+      "built": true
+    },
+    {
+      "name": "frontend-dist-access-source-catalog-chunk",
+      "path": "observability/frontend/dist/assets/accessSourceCatalog-Dgi4jAxj.js",
+      "sha256": "350deb392ae069578b74f560f3a58fa366fc8d4810814ebbc4790e9700b26f02",
+      "built": true
+    },
+    {
+      "name": "metric-catalog",
+      "path": "observability/backend/src/main/resources/observability/metric-catalog-v1.yaml",
+      "sha256": "b11c02588533f99155be9f1748f73e2c1389a98fb153a3e84f200c4a84b11e79",
+      "built": false
+    }
+  ],
+  "round8FrozenJarLiveVerification": {
+    "evidenceFile": "docs/tests/observability/evidence/87-1225/r8-frozen-jar-live-verification.json",
+    "browserTraceFile": "docs/tests/observability/evidence/87-1225/r8-browser-e2e-trace.json",
+    "jarSha256": "434067f0df2512330f6b860e601b61555e11906545a37a9e362ab93351aa758e",
+    "frontendDistIndexSha256": "9a45d1dbcea9b677d28fa0e5348d0b8fd72e6338993990f44e6a0e341b7e7da1",
+    "isolatedDatabase": "tmp/test/p5-live/data/obs87-r8",
+    "ports": [19090, 19092, 15174],
+    "checksPassed": [
+      "groupQ_partialMigrateAToRoleAndRemovePreRestart",
+      "groupN_partialRevokeRoleChangePreRestart",
+      "groupS_sourceIdAlone409AndStale404",
+      "groupT_realMigrationAndDistinctInstanceIds",
+      "groupRP_realBrowserMultiInstanceRevokeAndReadOnly",
+      "groupLM_andSentinelC_preRestart",
+      "groupQRN_postRestartZeroResurrection",
+      "groupLM_postRestartReplayAndPreviewBothRoles"
+    ],
+    "browserScreenshotsCaptured": 5,
+    "portsReleasedAfterStop": true
+  },
+  "round7FrozenJarLiveVerification": {
+    "evidenceFile": "docs/tests/observability/evidence/87-1225/r7-frozen-jar-live-verification.json",
+    "browserTraceFile": "docs/tests/observability/evidence/87-1225/r7-browser-e2e-trace.json",
+    "jarSha256": "d397c33ed8de438851f69882e92d4175860f63eee56d06f9e9e0f377f3258a73",
+    "frontendDistIndexSha256": "795014ed5770632e6d226edf6bb2e118632724a331d030ca637450d5e69aa596",
+    "isolatedDatabase": "tmp/test/p5-live/data/obs87-r7",
+    "ports": [19090, 19092, 15174],
+    "checksPassed": [
+      "groupN_partialRevokeRoleChangePreRestart",
+      "groupO_ambiguous409AndSeparateRevoke",
+      "groupLM_replayAndPreviewPreRestart",
+      "groupSentinelC_unauthorizedBlocked",
+      "groupP_realBrowserDualSourcesZhEnRevokeReadOnlyAnd409",
+      "groupN_migrationCutoverZeroDiff",
+      "groupN_postRestartZeroResurrection",
+      "groupLM_postRestartReplayAndPreviewBothRoles"
+    ],
+    "browserScreenshotsCaptured": 6,
+    "portsReleasedAfterStop": true
+  },
+  "round6FrozenJarLiveVerification": {
+    "evidenceFile": "docs/tests/observability/evidence/87-1225/r6-frozen-jar-live-verification.json",
+    "jarSha256": "4e0366e043e40d2787b03181e921ffe512d4f39b509a7d820ed939577b4e1933",
+    "isolatedDatabase": "tmp/test/p5-live/data/obs87-r6",
+    "ports": [19090, 19092],
+    "checksPassed": [
+      "groupK_newFirstNullApprovalPreRestart",
+      "groupK_oldFirstRevokeDirectPreRestart",
+      "groupL_idempotentReplayPreRestart",
+      "groupM_previewProjectionPreRestart",
+      "groupK_postRestartPersistenceAndFinalRevoke",
+      "groupL_idempotentReplayAfterRestart",
+      "groupM_writeOnlyPreviewAfterRestart"
+    ],
+    "portsReleasedAfterStop": true
+  },
+  "round5FrozenJarLiveVerification": {
+    "evidenceFile": "docs/tests/observability/evidence/87-1225/r5-frozen-jar-live-verification.json",
+    "jarSha256": "8c0b60b73d1ebddc5ba28610893da5a1aa8e7039ec8d619b19b733d2209f3414",
+    "isolatedDatabase": "tmp/test/p5-live/data/obs87-r5",
+    "ports": [19090, 19092],
+    "checksPassed": [
+      "groupG_absentCompatRevoke",
+      "groupH_unifiedAdminFiltering",
+      "groupI_postCutoverLegacyGrantEffective",
+      "groupE_preRestart",
+      "restartPersistence",
+      "groupE_afterRestart"
+    ],
+    "portsReleasedAfterStop": true
+  },
+  "round4FrozenJarLiveVerification": {
+    "evidenceFile": "docs/tests/observability/evidence/87-1225/r4-frozen-jar-live-verification.json",
+    "jarSha256": "13e66cdb4ce7454f463fdf6dbfeddcdc77bc7de3084ad07b106d34158115eba9",
+    "isolatedDatabase": "tmp/test/p5-live/data/obs87-r4",
+    "ports": [19090, 19092],
+    "checksPassed": [
+      "groupA_abandonAfterExpand",
+      "groupB_supplementPreservesSibling",
+      "groupC_crossDomainRemovalBlocked",
+      "groupD_previewRemovedLegacyAndCommit",
+      "groupE_migrationStatusBoundary",
+      "restartPersistence"
+    ],
+    "portsReleasedAfterStop": true
+  },
+  "liveVerificationEnvironment": {
+    "mode": "isolated-h2-sql-no-redis-built-dist-proxy",
+    "backendPort": 19090,
+    "actuatorPort": 19092,
+    "frontendDistProxyPort": 15173,
+    "databaseDir": "tmp/test/p5-live/data/obs87-r2",
+    "querySource": "sql",
+    "metricCacheEnabled": false,
+    "alertSchedulerEnabled": false,
+    "systems": [
+      "mobile-bank-jiuwen-java",
+      "credit-card",
+      "sentinel-c",
+      "lab-excluded"
+    ],
+    "rollupPolicyVerified": {
+      "mobile-bank-jiuwen-java": true,
+      "credit-card": true,
+      "sentinel-c": true,
+      "lab-excluded": false
+    },
+    "screenshotsCaptured": 11,
+    "sameWindowApiSnapshots": [
+      "08-abc-multisys-api-snapshot.json",
+      "09-abc-singlesys-api-snapshot.json"
+    ],
+    "liveDomChecks": {
+      "abc_08_no_sentinel_c_in_dom": true,
+      "abc_08_lab_excluded_from_default_rollup": true,
+      "abc_08_partial_compatible_banner_visible": true,
+      "abc_08_partial_total_disabled": true,
+      "abc_08_partial_badge_shows_1_of_2": true,
+      "abc_08_compatible_breakdown_only_credit_card_80": true,
+      "abc_09_single_mbank_card_incompatible": true,
+      "no_scope_alert_rendered": true,
+      "no_scope_zero_metric_queries": true
+    }
+  }
+}

@@ -25,7 +25,8 @@ public class FeedbackWriteService {
 
     @Transactional
     public Result submit(ConsoleSatisfactionRequest request, CurrentUserPrincipal principal) {
-        Set<String> allowed = scopes.visibleSystemKeys(principal);
+        Set<String> allowed = scopes.visibleSystemKeys(
+                principal, com.observability.security.PermissionCodes.OBS_INSIGHT_ACTION);
         String sid = request.getSessionId().trim();
         String system = trim(request.getSystemKey()), producer = trim(request.getProducer());
         Session row;

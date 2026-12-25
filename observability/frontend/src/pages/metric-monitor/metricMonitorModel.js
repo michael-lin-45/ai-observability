@@ -1,4 +1,5 @@
 import { phrase } from '../../i18n/phrases';
+import { getActiveLocale } from '../../i18n/locale';
 import { metricUnitLabel } from '../../i18n/metricPresentation';
 
 export { metricEvidenceWindow, rangeToQuery } from '../../lib/metricDisplayWindow';
@@ -9,8 +10,155 @@ const WAITING_STATES = new Set([
   'WAITING_EVALUATION',
   'WAITING_EXTERNAL',
 ]);
-// Each answer-feedback ratio point already covers the range up to its timestamp.
-const CUMULATIVE_FEEDBACK_RATIOS = new Set(['QLT-023', 'QLT-031']);
+// Each selected-period cumulative ratio point already covers the selected range up to its timestamp.
+// Never double-weight 5m cumulative snapshots across buckets on legacy fallback paths.
+export const CUMULATIVE_SELECTED_PERIOD_RATIOS = new Set([
+  'USG-006',
+  'USG-014',
+  'USG-015',
+  'USG-016',
+  'USG-017',
+  'BUS-003',
+  'BUS-008',
+  'BUS-012',
+  'BUS-015',
+  'BUS-017',
+  'BUS-021',
+  'QLT-023',
+  'QLT-027',
+  'QLT-031',
+]);
+
+/**
+ * Detect server-governed Topic 87 cross-system metric responses.
+ * When present, the backend has already executed the authoritative cross-system
+ * aggregation contract; the frontend must NEVER re-aggregate points across systems.
+ */
+export function isServerGovernedMultiSystem(result) {
+  return Boolean(result && result.ruleVersion && result.coverage);
+}
+
+const AGGREGATION_REASON_LABELS = Object.freeze({
+  MISSING_SAMPLES: { zh: '缺样本', en: 'Missing samples' },
+  NOT_APPLICABLE: { zh: '不适用', en: 'Not applicable' },
+  DECISION_REQUIRED: { zh: '口径待确认 · 仅分列', en: 'Definition pending · Split only' },
+  INCOMPATIBLE_DEFINITION: { zh: '口径冲突 · 仅分列', en: 'Incompatible definitions · Split only' },
+  MISSING_UNIFIED_IDENTITY: { zh: '缺统一身份 · 仅分列', en: 'No unified identity · Split only' },
+  MISSING_OPERAND: { zh: '缺可合并证据 · 仅分列', en: 'Missing merge evidence · Split only' },
+  INCOMPATIBLE_BUCKETS: { zh: '缺可合并证据 · 仅分列', en: 'Missing merge evidence · Split only' },
+  UNREGISTERED_AGGREGATION_RULE: { zh: '未登记跨系统规则 · 仅分列', en: 'Unregistered rule · Split only' },
+  ZERO_DENOMINATOR: { zh: '分母为零', en: 'Zero denominator' },
+  SOURCE_UNAVAILABLE: { zh: '来源不可用', en: 'Source unavailable' },
+  CONTAMINATED_SYSTEM_SCOPE: { zh: '系统范围污染', en: 'Contaminated system scope' },
+  WAITING_SOURCE: { zh: '等待来源', en: 'Waiting source' },
+  WAITING_EXTERNAL: { zh: '需外部输入', en: 'Waiting external input' },
+  UNKNOWN_CAPABILITY: { zh: '能力未登记', en: 'Unknown capability' },
+});
+
+export function formatAggregationReason(reason, locale = getActiveLocale()) {
+  if (!reason) return '';
+  const key = String(reason).trim().toUpperCase();
+  const entry = AGGREGATION_REASON_LABELS[key];
+  if (!entry) return String(reason);
+  return locale === 'en-US' ? entry.en : entry.zh;
+}
+
+export function formatCoverageBadge(reduction, totalSystems, systemDisplays = {}, locale = getActiveLocale()) {
+  if (!reduction || !reduction.coverage) return null;
+  const isEn = locale === 'en-US';
+  const coverage = String(reduction.coverage).toUpperCase();
+  const contributing = Array.isArray(reduction.contributingSystems) ? reduction.contributingSystems : [];
+  const missing = reduction.missingSystems && typeof reduction.missingSystems === 'object'
+    ? reduction.missingSystems
+    : {};
+  const perSystemCount = reduction.perSystemValues && typeof reduction.perSystemValues === 'object'
+    ? Object.keys(reduction.perSystemValues).length
+    : 0;
+  const inferredTotal = contributing.length + Object.keys(missing).length || perSystemCount;
+  const total = Number.isFinite(Number(totalSystems)) && Number(totalSystems) > 0
+    ? Number(totalSystems)
+    : inferredTotal;
+  const nameOf = (key) => systemDisplays?.[key] || key;
+
+  if (coverage === 'PARTIAL') {
+    const contributingNames = contributing.map(nameOf);
+    const countPart = total > 0 ? `${contributing.length}/${total}` : `${contributing.length}`;
+    const namesText = contributingNames.join(isEn ? ', ' : '、');
+    const label = isEn
+      ? `Partial · ${countPart}${namesText ? ` · ${namesText}` : ''}`
+      : `部分样本 · ${countPart}${namesText ? ` · ${namesText}` : ''}`;
+    const missingDetails = Object.entries(missing).map(([systemKey, reason]) => ({
+      systemKey,
+      displayName: nameOf(systemKey),
+      reason,
+      reasonLabel: formatAggregationReason(reason, locale),
+    }));
+    const detail = missingDetails
+      .map((item) => (isEn
+        ? `${item.displayName}: ${item.reasonLabel}`
+        : `${item.displayName}（${item.reasonLabel}）`))
+      .join(isEn ? '; ' : '；');
+    return {
+      coverage: 'PARTIAL',
+      tone: 'warning',
+      label,
+      detail,
+      contributingNames,
+      missingDetails,
+    };
+  }
+
+  if (coverage === 'SPLIT_ONLY') {
+    const reasonLabel = formatAggregationReason(reduction.reason, locale)
+      || (isEn ? 'Split only' : '仅分列');
+    return {
+      coverage: 'SPLIT_ONLY',
+      tone: 'info',
+      label: reasonLabel,
+      reason: reduction.reason || null,
+    };
+  }
+
+  if (coverage === 'UNAVAILABLE') {
+    return {
+      coverage: 'UNAVAILABLE',
+      tone: 'error',
+      label: isEn ? 'Source unavailable' : '来源不可用',
+      reason: reduction.reason || 'SOURCE_UNAVAILABLE',
+    };
+  }
+
+  if (coverage === 'WAITING') {
+    return {
+      coverage: 'WAITING',
+      tone: 'warning',
+      label: isEn ? 'Waiting source' : '等待来源',
+      reason: reduction.reason || 'WAITING_SOURCE',
+    };
+  }
+
+  if (coverage === 'NO_DATA') {
+    return {
+      coverage: 'NO_DATA',
+      tone: 'neutral',
+      label: isEn ? 'No data' : '暂无数据',
+      reason: reduction.reason || null,
+    };
+  }
+
+  if (coverage === 'FULL') {
+    const count = contributing.length || perSystemCount;
+    return {
+      coverage: 'FULL',
+      tone: 'success',
+      label: count > 1
+        ? (isEn ? `Full · ${count}/${total || count}` : `完整覆盖 · ${count}/${total || count}`)
+        : null,
+    };
+  }
+
+  return null;
+}
 
 export function normalizeCatalogPayload(payload) {
   if (Array.isArray(payload)) {
@@ -190,6 +338,26 @@ function catalogDataState(entry) {
 }
 
 export function classifyMetric(entry, result) {
+  if (isServerGovernedMultiSystem(result)) {
+    const dataState = result.status || catalogDataState(entry);
+    const coverage = String(result.coverage).toUpperCase();
+    const hasFullValue = coverage === 'FULL'
+      && isValidMetricValue(result.aggregatedValue, entry)
+      && !WAITING_STATES.has(dataState)
+      && dataState !== 'UNAVAILABLE'
+      && dataState !== 'NO_DATA'
+      && dataState !== 'NOT_IMPLEMENTED';
+    const backendThreshold = result?.thresholdStatus;
+    const includeInHealth = dataState === 'FRESH'
+      && hasFullValue
+      && THRESHOLD_STATES.has(backendThreshold);
+    return {
+      dataState,
+      thresholdState: includeInHealth ? backendThreshold : 'UNKNOWN',
+      includeInHealth,
+    };
+  }
+
   let dataState = result?.status || catalogDataState(entry);
   const hasFinitePoint = Array.isArray(result?.points)
     && result.points.some((point) => {
@@ -441,6 +609,63 @@ function isSplitSystemRatio() {
  * dimension and presents it as an overall value.
  */
 export function reduceMetricResult(entry, result) {
+  if (isServerGovernedMultiSystem(result)) {
+    const coverage = String(result.coverage).toUpperCase();
+    const status = result.status || 'UNAVAILABLE';
+    const isBlockedStatus = WAITING_STATES.has(status)
+      || status === 'UNAVAILABLE'
+      || status === 'NO_DATA'
+      || status === 'NOT_IMPLEMENTED';
+    const value = !isBlockedStatus
+      && coverage === 'FULL'
+      && isValidMetricValue(result.aggregatedValue, entry)
+      ? Number(result.aggregatedValue)
+      : null;
+    const partialValue = !isBlockedStatus
+      && coverage === 'PARTIAL'
+      && isValidMetricValue(result.partialValue, entry)
+      ? Number(result.partialValue)
+      : null;
+    const contributingSystems = Array.isArray(result.contributingSystems)
+      ? [...result.contributingSystems]
+      : [];
+    const missingSystems = result.missingSystems && typeof result.missingSystems === 'object'
+      ? { ...result.missingSystems }
+      : {};
+    const perSystemValues = result.perSystemValues && typeof result.perSystemValues === 'object'
+      ? { ...result.perSystemValues }
+      : {};
+    const singleSysStats = coverage === 'FULL' && contributingSystems.length === 1
+      ? perSystemValues[contributingSystems[0]]
+      : null;
+    const p50 = coverage === 'FULL' && !isBlockedStatus
+      ? (finiteMetricNumber(result.p50) ?? finiteMetricNumber(singleSysStats?.p50))
+      : null;
+    const p95 = coverage === 'FULL' && !isBlockedStatus
+      ? (finiteMetricNumber(result.p95) ?? finiteMetricNumber(singleSysStats?.p95))
+      : null;
+    const p99 = coverage === 'FULL' && !isBlockedStatus
+      ? (finiteMetricNumber(result.p99) ?? finiteMetricNumber(singleSysStats?.p99))
+      : null;
+    return {
+      value,
+      partialValue,
+      p50,
+      p95,
+      p99,
+      status,
+      coverage,
+      contributingSystems,
+      missingSystems,
+      perSystemValues,
+      reason: result.reason || null,
+      ruleVersion: result.ruleVersion,
+      aggregationMethod: result.aggregationMethod || null,
+      perSystemSumHint: result.perSystemSumHint ?? null,
+      serverGoverned: true,
+    };
+  }
+
   if (isSplitSystemRatio(entry, result)) {
     return { value: null, status: result.status === 'FRESH' ? 'MULTI_DIMENSION' : result.status };
   }
@@ -503,11 +728,11 @@ export function reduceMetricResult(entry, result) {
   } else {
     // 不相交桶比率（每桶自带分母，count 即分母）取「区间加权」（2026-12-03 定，2026-12-14 重申）：
     // 窗口内 Σ(值×分母)/Σ分母，单系统与多系统同一公式，不随系统数改成末桶。
-    // 来源没给分母时才退回末点。累计型反馈比率每个点已代表「截至该时刻」，仍取末点。
-    const bucketRatio = isRatioMetric(entry) && !CUMULATIVE_FEEDBACK_RATIOS.has(entry.metricId);
+    // 来源没给分母时才退回末点。累计型周期比率每个点已代表「截至该时刻」，仍取末点。
+    const bucketRatio = isRatioMetric(entry) && !CUMULATIVE_SELECTED_PERIOD_RATIOS.has(entry.metricId);
     value = bucketRatio
       ? (weightedRatio(rawPoints) ?? pointValue(latest))
-      : pointValue(latest);
+      : (isRatioMetric(entry) ? (weightedRatio(latestGroup) ?? pointValue(latest)) : pointValue(latest));
     p50 = finiteMetricNumber(latest.p50);
     p95 = finiteMetricNumber(latest.p95);
     p99 = finiteMetricNumber(latest.p99);
@@ -550,17 +775,21 @@ export function toMetricView(entry, result) {
     .filter((point) => point.value !== null)
     .sort((left, right) => new Date(left.timestamp).getTime() - new Date(right.timestamp).getTime());
   const rangeSample = reduceMetricResult(entry, result);
-  const noDataByScope = viewResult?.status === 'NO_DATA' && !isAllSystemsResult(viewResult);
-  const classifiedResult = rangeSample?.status === 'FRESH' && viewResult?.status === 'NO_DATA'
+  const serverGoverned = Boolean(rangeSample?.serverGoverned);
+  const governedNonFull = serverGoverned && rangeSample.coverage !== 'FULL';
+  const noDataByScope = !serverGoverned && viewResult?.status === 'NO_DATA' && !isAllSystemsResult(viewResult);
+  const classifiedResult = !serverGoverned && rangeSample?.status === 'FRESH' && viewResult?.status === 'NO_DATA'
     ? { ...viewResult, status: 'FRESH' }
     : viewResult;
-  const requiresDimensionSelection = !requiresSystemSelection && (
+  const requiresDimensionSelection = !serverGoverned && !requiresSystemSelection && (
     rangeSample?.status === 'MULTI_DIMENSION' || (bucketPoints.length === 0 && seriesCount > 1)
   );
-  // A single system with no valid value has nothing to chart either.
-  const points = requiresDimensionSelection || noDataByScope ? [] : bucketPoints;
+  // A single system with no valid value or a non-FULL server-governed result has no merged trend curve.
+  const points = requiresDimensionSelection || noDataByScope || governedNonFull ? [] : bucketPoints;
   const latestBucketValue = points.at(-1)?.value ?? null;
-  const current = roundChartNumber(toDisplayValue(rangeSample?.value, entry), digits) ?? latestBucketValue;
+  const current = serverGoverned
+    ? roundChartNumber(toDisplayValue(rangeSample?.value, entry), digits)
+    : (roundChartNumber(toDisplayValue(rangeSample?.value, entry), digits) ?? latestBucketValue);
   // A trend needs an earlier bucket; the last point cannot be its own baseline.
   const first = points.slice(0, -1).find((point) => point.value !== 0);
   // ★ 0919 全景审核 PANO-1：旧实现拿「窗口聚合值」（COUNTER 是 24h 总量）对比「首个 5m 桶」，
@@ -591,11 +820,12 @@ export function toMetricView(entry, result) {
   const valueLabel = entry?.semanticType === 'RATIO' && kind === 'DISTINCT_COUNT'
     ? '当前值'
     : kind === 'RATIO'
-      ? (CUMULATIVE_FEEDBACK_RATIOS.has(entry?.metricId) ? '当前值' : ratioLabel)
+      ? (CUMULATIVE_SELECTED_PERIOD_RATIOS.has(entry?.metricId) ? '当前值' : ratioLabel)
       : valueLabelMap[kind] || '当前值';
   return {
     entry,
     result,
+    reduction: rangeSample,
     points,
     current,
     // ★ 0919 全景审核 PANO-2：`current` 是**窗口聚合值**（COUNTER=区间求和、AVG=区间均值…），

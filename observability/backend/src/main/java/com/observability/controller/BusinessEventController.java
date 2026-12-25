@@ -334,6 +334,13 @@ public class BusinessEventController {
         return value != null && value.length() <= maxLength && value.matches("[A-Za-z0-9_-]+");
     }
 
+    /** Backwards-compatible overload for direct Java test callers without HttpServletRequest. */
+    public ApiResponse<List<BusinessEventAggRow>> agg(
+            String event, String groupBy, String from, String to, String systemKey,
+            com.observability.security.CurrentUserPrincipal principal) {
+        return agg(event, groupBy, from, to, systemKey, principal, null);
+    }
+
     /** 聚合（按维度 groupBy） */
     @GetMapping("/agg")
     @PreAuthorize("hasAuthority('OBS_METRICS_READ')")
@@ -343,9 +350,22 @@ public class BusinessEventController {
             @RequestParam(required = false) String from,
             @RequestParam(required = false) String to,
             @RequestParam(required=false) String systemKey,
-            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
-        var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        var parsed = httpRequest != null
+                ? com.observability.security.SystemScopeRequestParser.parseGetRequest(httpRequest)
+                : com.observability.security.SystemScopeRequestParser.parseLegacySingleKey(systemKey);
+        var scope = com.observability.security.ScopedReadResponse.scope(
+                systemScopeService, parsed, com.observability.security.PermissionCodes.OBS_METRICS_READ,
+                principal, httpRequest);
         return com.observability.security.ScopedReadResponse.unavailable(scope,"LEGACY_EVENT_ATTRIBUTION_UNVERIFIED","governed event MetricQueryPort");
+    }
+
+    /** Backwards-compatible overload for direct Java test callers without HttpServletRequest. */
+    public ApiResponse<Long> count(
+            String event, String from, String to, String systemKey,
+            com.observability.security.CurrentUserPrincipal principal) {
+        return count(event, from, to, systemKey, principal, null);
     }
 
     /** 事件计数（M1④ BusinessEventQueryService.getEventCount 直接透出） */
@@ -356,8 +376,14 @@ public class BusinessEventController {
             @RequestParam(required = false) String from,
             @RequestParam(required = false) String to,
             @RequestParam(required=false) String systemKey,
-            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
-        var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        var parsed = httpRequest != null
+                ? com.observability.security.SystemScopeRequestParser.parseGetRequest(httpRequest)
+                : com.observability.security.SystemScopeRequestParser.parseLegacySingleKey(systemKey);
+        var scope = com.observability.security.ScopedReadResponse.scope(
+                systemScopeService, parsed, com.observability.security.PermissionCodes.OBS_METRICS_READ,
+                principal, httpRequest);
         return com.observability.security.ScopedReadResponse.unavailable(scope,"LEGACY_EVENT_ATTRIBUTION_UNVERIFIED","governed event MetricQueryPort");
     }
 

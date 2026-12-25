@@ -1,0 +1,102 @@
+{
+  "round": "obs87-r7-1225",
+  "jarRelativePath": "tmp/test/releases/obs87-r7-1225/observability-backend-0.1.0-SNAPSHOT.jar",
+  "jarSha256": "d397c33ed8de438851f69882e92d4175860f63eee56d06f9e9e0f377f3258a73",
+  "frontendDistIndexSha256": "795014ed5770632e6d226edf6bb2e118632724a331d030ca637450d5e69aa596",
+  "isolatedDatabase": "tmp/test/p5-live/data/obs87-r7",
+  "checks": {
+    "groupN_partialRevokeRoleChangePreRestart": {
+      "effectiveLogs": [],
+      "effectiveMetrics": [
+        "mobile-bank-jiuwen-java"
+      ],
+      "httpLogsSystemA": 403,
+      "httpMetricsSystemA": 200,
+      "httpMetricsSystemB": 403,
+      "pass": true
+    },
+    "groupO_ambiguous409AndSeparateRevoke": {
+      "ambiguousHttp": 409,
+      "errorCodePresent": true,
+      "revisionBefore409": 15,
+      "revisionAfter409": 15,
+      "sourcesAfter409": [
+        "LEGACY_API_DIRECT",
+        "USER_DIRECT"
+      ],
+      "sourcesAfterFirstRevoke": [
+        "USER_DIRECT"
+      ],
+      "effectiveAfterSecondRevoke": [
+        "mbank-demo"
+      ],
+      "pass": true
+    },
+    "groupLM_replayAndPreviewPreRestart": {
+      "replayHttp": 200,
+      "replayContainsB": false,
+      "revisionBefore": 19,
+      "revisionAfter": 19,
+      "writeOnlyPreviewPrivateRefLeaked": false,
+      "sameDomainReaderPreviewSeesRef": true,
+      "pass": true
+    },
+    "groupSentinelC_unauthorizedBlocked": {
+      "logsHttp": 403,
+      "sessionsHttp": 403,
+      "metricsHttp": 403,
+      "pass": true
+    },
+    "groupP_realBrowserDualSourcesZhEnRevokeReadOnlyAnd409": {
+      "screenshotsCount": 6,
+      "screenshots": {
+        "zhDualSources": "docs/tests/observability/evidence/87-1225/r7-screenshots/r7-01-zh-dual-sources.png",
+        "enDualSources": "docs/tests/observability/evidence/87-1225/r7-screenshots/r7-02-en-dual-sources.png",
+        "zhRevokeOneKeepOne": "docs/tests/observability/evidence/87-1225/r7-screenshots/r7-03-zh-revoke-one-keep-one.png",
+        "zhRevokeLast": "docs/tests/observability/evidence/87-1225/r7-screenshots/r7-04-zh-revoke-last.png",
+        "zhConflict409Refresh": "docs/tests/observability/evidence/87-1225/r7-screenshots/r7-05-zh-409-conflict-refresh.png",
+        "zhReadOnlyNoRevoke": "docs/tests/observability/evidence/87-1225/r7-screenshots/r7-06-zh-readonly-no-revoke.png"
+      },
+      "assertions": {
+        "zhDualSourcesAndNoRoleRevoke": true,
+        "enDualSourcesReadable": true,
+        "zhRevokeOneKeepOne": true,
+        "zhRevokeLastOnlyRoleRemains": true,
+        "zhReal409ConflictAlertAndAutoRefresh": true,
+        "zhReadOnlyZeroRevokeButtons": true
+      },
+      "traceFile": "docs/tests/observability/evidence/87-1225/r7-browser-e2e-trace.json",
+      "pass": true
+    },
+    "groupN_migrationCutoverZeroDiff": {
+      "historicalCutoverBlocked": false,
+      "shadowAdded": 0,
+      "shadowLost": 0,
+      "cutoverStatus": "COMPLETED",
+      "nLogsAfterCutover": [],
+      "nMetricsAfterCutover": [
+        "mobile-bank-jiuwen-java"
+      ],
+      "pass": true
+    },
+    "groupN_postRestartZeroResurrection": {
+      "effectiveLogs": [],
+      "effectiveMetrics": [
+        "mobile-bank-jiuwen-java"
+      ],
+      "httpLogsSystemA": 403,
+      "httpMetricsSystemA": 200,
+      "pass": true
+    },
+    "groupLM_postRestartReplayAndPreviewBothRoles": {
+      "replayHttp": 200,
+      "replayContainsB": false,
+      "revisionBefore": 27,
+      "revisionAfter": 27,
+      "writeOnlyPreviewPrivateRefLeaked": false,
+      "sameDomainReaderPreviewSeesRef": true,
+      "pass": true
+    }
+  },
+  "portsReleasedAfterStop": true
+}

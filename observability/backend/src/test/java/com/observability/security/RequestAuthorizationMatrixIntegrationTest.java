@@ -529,16 +529,45 @@ class RequestAuthorizationMatrixIntegrationTest {
         ordinaryEndpointProbeCatalogExcludesOnlyDashboardAndRawDiagnostics();
     }
 
-    /** Catalog-only RAW permissions use separate gated diagnostics, not this ordinary endpoint matrix. */
+    /** Catalog-only RAW & explicit dashboard template permissions use separate gated paths, not this ordinary matrix. */
     @Test
     void ordinaryEndpointProbeCatalogExcludesOnlyDashboardAndRawDiagnostics() {
         Set<String> separate = Set.of(PermissionCodes.OBS_DASHBOARD_READ,
-                PermissionCodes.OBS_TRACE_RAW_TEST_READ, PermissionCodes.OBS_TRACE_RAW_TEST_MANAGE);
+                PermissionCodes.OBS_TRACE_RAW_TEST_READ, PermissionCodes.OBS_TRACE_RAW_TEST_MANAGE,
+                PermissionCodes.OBS_DASHBOARD_TEMPLATE_PUBLISH, PermissionCodes.OBS_DASHBOARD_TEMPLATE_ASSIGN);
         assertThat(PermissionCodes.ALL).containsAll(separate);
         Set<String> expected = new LinkedHashSet<>(PermissionCodes.ALL);
         expected.removeAll(separate);
         assertThat(CODE_PROBES).hasSize(23).extracting(CodeProbe::code)
                 .doesNotHaveDuplicates().containsExactlyInAnyOrderElementsOf(expected);
+    }
+
+    @Test
+    @DisplayName("dashboard template publish and assign permissions enforce dedicated HTTP boundaries")
+    void dashboardTemplatePublishAndAssignHaveDedicatedBoundaries() throws Exception {
+        AuthUser publisher = createUser(customRole(PermissionCodes.OBS_DASHBOARD_TEMPLATE_PUBLISH));
+        MockHttpSession pubSession = login(publisher, password);
+        CsrfContext pubCsrf = csrf(pubSession);
+        // Publisher can reach publish endpoint (fails with 400/404 business check, NOT 401/403)
+        MvcResult pubGranted = execute(ProbeRequest.write("POST", "/api/v1/dashboard-templates/999999/publish"),
+                pubSession, pubCsrf);
+        assertThat(isUnauthorizedOrDenied(pubGranted)).isFalse();
+        // Publisher cannot assign bindings
+        MvcResult pubDenied = execute(ProbeRequest.write("PUT", "/api/v1/dashboard-bindings/role/999999"),
+                pubSession, pubCsrf);
+        assertThat(isAccessDenied(pubDenied)).isTrue();
+
+        AuthUser assigner = createUser(customRole(PermissionCodes.OBS_DASHBOARD_TEMPLATE_ASSIGN));
+        MockHttpSession assignSession = login(assigner, password);
+        CsrfContext assignCsrf = csrf(assignSession);
+        // Assigner can reach binding endpoint (fails with 400/404 business check, NOT 401/403)
+        MvcResult assignGranted = execute(ProbeRequest.write("PUT", "/api/v1/dashboard-bindings/role/999999"),
+                assignSession, assignCsrf);
+        assertThat(isUnauthorizedOrDenied(assignGranted)).isFalse();
+        // Assigner cannot publish templates
+        MvcResult assignDenied = execute(ProbeRequest.write("POST", "/api/v1/dashboard-templates/999999/publish"),
+                assignSession, assignCsrf);
+        assertThat(isAccessDenied(assignDenied)).isTrue();
     }
 
     private record CodeProbe(String code, ProbeRequest grant, ProbeRequest neighbour) {

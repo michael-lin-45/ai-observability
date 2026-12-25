@@ -119,6 +119,48 @@ export function updateRolePermissions(id, payload) {
   return client.put(`/security/roles/${resourceId(id)}/permissions`, payload);
 }
 
+export async function fetchSecuritySystems() {
+  try {
+    return await client.get('/security/systems');
+  } catch (error) {
+    if (error?.response?.status === 404 || error?.status === 404) {
+      return client.get('/settings/systems');
+    }
+    throw error;
+  }
+}
+
+export function previewRoleAccess(roleId, payload) {
+  return client.post(`/security/roles/${resourceId(roleId)}/access-preview`, payload);
+}
+
+export function commitRoleAccess(roleId, payload) {
+  return client.put(`/security/roles/${resourceId(roleId)}/access`, payload);
+}
+
+export function fetchUserEffectiveAccess(userId) {
+  return client.get(`/security/users/${resourceId(userId)}/effective-access`);
+}
+
+export function grantUserScopePair(userId, payload) {
+  return client.post(`/security/users/${resourceId(userId)}/scope-pairs`, payload);
+}
+
+/**
+ * Revoke a specific user scope pair grant.
+ * Supports `{ permissionCode, systemKey, sourceKind, sourceId? }`;
+ * empty/undefined fields (including optional `sourceId`) are omitted.
+ */
+export function revokeUserScopePair(userId, params) {
+  return client.delete(`/security/users/${resourceId(userId)}/scope-pairs`, {
+    params: compactQuery(params),
+  });
+}
+
+export function migrateUserLegacyToRole(userId, payload) {
+  return client.post(`/security/users/${resourceId(userId)}/migrate-legacy-to-role`, payload);
+}
+
 export function fetchSecurityAuditEvents({
   page = 0,
   size = 50,
@@ -142,5 +184,8 @@ export default {
   getCsrf, login, me, changePassword, logout,
   fetchUsers, createUser, updateUser, updateUserRoles, assignUserRoles,
   resetUserPassword, unlockUser, fetchPermissions, fetchRoles, createRole,
-  updateRole, deleteRole, updateRolePermissions, fetchSecurityAuditEvents, fetchAuditEvents,
+  updateRole, deleteRole, updateRolePermissions,
+  fetchSecuritySystems, previewRoleAccess, commitRoleAccess,
+  fetchUserEffectiveAccess, grantUserScopePair, revokeUserScopePair, migrateUserLegacyToRole,
+  fetchSecurityAuditEvents, fetchAuditEvents,
 };

@@ -32,8 +32,10 @@ function completeResults(metricIds, payload, query, systemKey) {
 
 export default function useMetricMonitorData(rangeKey, fixedWindow = null) {
   const {
-    ready, mode, systemKey, scopeGeneration, validateScope, expectedSystems, scope, isCurrent,
-  } = useScopedQuery();
+    ready, mode, systemKey, scopeParams, scopeGeneration, validateScope,
+    expectedSystems, expectedAccessRevision, expectedRollupRevision,
+    selectionInvalidReason, scope, isCurrent,
+  } = useScopedQuery({ permissionCode: 'OBS_METRICS_READ' });
   const [catalogState, setCatalogState] = useState({
     catalogVersion: null,
     sourceSha256: null,
@@ -74,14 +76,18 @@ export default function useMetricMonitorData(rangeKey, fixedWindow = null) {
       if (catalogLoaded) setLoading(false);
       return undefined;
     }
-    // L8 §N.10.1 规则1/4：目录是全局字典照常加载；批量查询受共享范围门控。
+    // L8 §N.10.1 规则1/4 + B03/B16：目录是全局字典照常加载；批量查询受共享范围门控。
     if (!ready) {
       batchAbortRef.current?.abort();
       setBatch(null);
       setError(mode === 'none'
         ? '尚未获系统授权，指标批量查询已停用。'
         : mode === 'selection-required'
-          ? '当前选中的系统已不在授权范围内，请重新选择系统范围。'
+          ? (selectionInvalidReason === 'OPERATION_SCOPE_MISMATCH'
+            ? '当前选中的系统包含本页无权访问的范围，请重新选择系统范围。'
+            : selectionInvalidReason === 'EMPTY_ROLLUP'
+              ? '当前没有计入默认汇总的系统，请显式选择系统范围。'
+              : '当前选中的系统已不在授权范围内，请重新选择系统范围。')
           : '系统范围尚未就绪，指标批量查询暂未开始。');
       setLoading(false);
       return undefined;
@@ -93,24 +99,26 @@ export default function useMetricMonitorData(rangeKey, fixedWindow = null) {
     setBatch(previous => previous?.queryKey === queryKey ? previous : null);
     setLoading(true);
     setError(null);
-    // L8 §N.10.1 规则2/5：single/all 从共享范围取数 + applied_systems 校验（legacy 不校验）。
+    // L8 §N.10.1 规则2/5 + B11/B12：all/single/subset 从共享范围取数 + applied_systems/修订号校验。
     fetchWithScopeValidation(
       () => fetchMetricBatch({
         metricIds,
         ...query,
-        ...(systemKey ? { systemKey } : {}),
+        ...scopeParams,
         ...(validateScope ? { includeMeta: true } : {}),
         signal: controller.signal,
       }),
       {
         expectedSystems,
+        expectedAccessRevision,
+        expectedRollupRevision,
         refreshScope: scope.refreshScope,
         validate: validateScope,
         isCurrent: () => !controller.signal.aborted && isCurrent(scopeGeneration),
       },
     )
       .then((payload) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || !isCurrent(scopeGeneration)) return;
         setBatch({
           queryKey,
           results: completeResults(metricIds, validateScope ? payload.data : payload, query, systemKey),
@@ -118,7 +126,7 @@ export default function useMetricMonitorData(rangeKey, fixedWindow = null) {
         });
       })
       .catch((err) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || !isCurrent(scopeGeneration) || err?.name === 'AbortError') return;
         setBatch(previous => ({
           queryKey,
           results: unavailableResults(metricIds),
@@ -127,11 +135,11 @@ export default function useMetricMonitorData(rangeKey, fixedWindow = null) {
         setError(err?.message || '指标批量查询失败，当前卡片均标记为不可用。');
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted && isCurrent(scopeGeneration)) setLoading(false);
       });
     return () => { controller.abort(); };
     // scopeGeneration 进依赖：generation 变化强制重取；scope 只取 refreshScope（稳定）。
-  }, [catalogLoaded, catalogState.metrics, rangeKey, fixedWindow, queryKey, refreshToken, ready, mode, systemKey, scopeGeneration, validateScope, expectedSystems, scope.refreshScope, isCurrent]);
+  }, [catalogLoaded, catalogState.metrics, rangeKey, fixedWindow, queryKey, refreshToken, ready, mode, systemKey, scopeParams, scopeGeneration, validateScope, expectedSystems, expectedAccessRevision, expectedRollupRevision, selectionInvalidReason, scope.refreshScope, isCurrent]);
 
   useGlobalRefresh(refresh);
 

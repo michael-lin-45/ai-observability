@@ -41,6 +41,14 @@ public class LogQueryController {
      * @param page      页码（0-based，默认 0）
      * @param size      每页大小（默认 50，最大 200）
      */
+    /** Backwards-compatible overload for direct Java test callers without HttpServletRequest. */
+    public ApiResponse<Map<String, Object>> queryLogs(
+            Instant from, Instant to, String level, String traceId, String userId,
+            String sessionId, String turnId, String q, int page, int size,
+            String systemKey, com.observability.security.CurrentUserPrincipal principal) {
+        return queryLogs(from, to, level, traceId, userId, sessionId, turnId, q, page, size, systemKey, principal, null);
+    }
+
     @GetMapping
     @PreAuthorize("hasAuthority('OBS_LOG_READ')")
     public ApiResponse<Map<String, Object>> queryLogs(
@@ -56,18 +64,23 @@ public class LogQueryController {
             @RequestParam(required = false, defaultValue = "50") int size,
             @RequestParam(required = false) String systemKey,
             @org.springframework.security.core.annotation.AuthenticationPrincipal
-                    com.observability.security.CurrentUserPrincipal principal) {
+                    com.observability.security.CurrentUserPrincipal principal,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        var parsed = httpRequest != null
+                ? com.observability.security.SystemScopeRequestParser.parseGetRequest(httpRequest)
+                : com.observability.security.SystemScopeRequestParser.parseLegacySingleKey(systemKey);
+        var scope = com.observability.security.ScopedReadResponse.scope(
+                systemScopeService, parsed, com.observability.security.PermissionCodes.OBS_LOG_READ,
+                principal, httpRequest);
         try {
-            var scope = com.observability.security.ScopedReadResponse.scope(
-                    systemScopeService, systemKey, principal);
             Map<String, Object> result = logQueryService.queryLogs(
                     from, to, level, traceId, userId, sessionId, turnId, q, page, size,
                     scope);
-            return ApiResponse.ok(result);
-        } catch (org.springframework.security.access.AccessDeniedException denied) {
-            // Keep the 403 mapping and the ACCESS_DENIED audit trail; the generic handler below would
+            return com.observability.security.ScopedReadResponse.withScope(ApiResponse.ok(result), scope);
+        } catch (com.observability.security.ScopeRequestException | org.springframework.security.access.AccessDeniedException propagated) {
+            // Keep the 400/403 mapping and the ACCESS_DENIED audit trail; the generic handler below would
             // otherwise turn an authorization failure into a 200 response body.
-            throw denied;
+            throw propagated;
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to query logs: " + e.getMessage());
         }

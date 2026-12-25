@@ -24,7 +24,8 @@ public class SessionEventQuarantineController {
     @PreAuthorize("hasAuthority('" + PermissionCodes.OBS_ADMIN_DIAGNOSTICS + "')")
     public ApiResponse<Map<String, Object>> list(@RequestParam(required = false) String systemKey,
             @AuthenticationPrincipal CurrentUserPrincipal principal) {
-        var systems = scopes.requireReadableSystems(systemKey, principal);
+        var systems = scopes.requireReadableSystems(
+                systemKey, PermissionCodes.OBS_ADMIN_DIAGNOSTICS, principal);
         if (systems.isEmpty()) throw new org.springframework.security.access.AccessDeniedException("NO_SYSTEM_SCOPE");
         List<Map<String, Object>> rows = repository.findBySystemKeyInOrderByReceivedAtDesc(systems,
                 org.springframework.data.domain.PageRequest.of(0, 100)).stream().map(row -> {

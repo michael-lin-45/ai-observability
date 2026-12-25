@@ -149,7 +149,11 @@ public class SessionService {
             if (query != null
                     && query.getResultType() != Long.class
                     && query.getResultType() != long.class) {
-                query.orderBy(cb.desc(lastActivity), cb.desc(root.get("startTime")));
+                query.orderBy(
+                        cb.desc(lastActivity),
+                        cb.asc(root.get("systemKey")),
+                        cb.asc(root.get("producer")),
+                        cb.asc(root.get("sessionId")));
             }
             return cb.and(preds.toArray(new jakarta.persistence.criteria.Predicate[0]));
         };

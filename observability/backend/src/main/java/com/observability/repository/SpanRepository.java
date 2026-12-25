@@ -149,9 +149,11 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
      *
      * <p>列表读路径 ⇒ 必须落在授权集合内，否则前缀命中会把越权系统的 traceId 枚举出来。
      */
-    @Query(value = "SELECT trace_id FROM spans WHERE trace_id LIKE CONCAT(:prefix, '%') "
-            + "AND system_key IN (:systemKeys) "
-            + "GROUP BY trace_id ORDER BY MAX(start_time) DESC LIMIT :cap",
+    @Query(value = "SELECT s.trace_id FROM spans s WHERE s.trace_id LIKE CONCAT(:prefix, '%') "
+            + "AND s.system_key IN (:systemKeys) "
+            + "AND NOT EXISTS (SELECT 1 FROM spans foreign_s WHERE foreign_s.trace_id = s.trace_id "
+            + "AND (foreign_s.system_key IS NULL OR foreign_s.system_key NOT IN (:systemKeys))) "
+            + "GROUP BY s.trace_id ORDER BY MAX(s.start_time) DESC, s.trace_id ASC LIMIT :cap",
             nativeQuery = true)
     List<String> findTraceIdsByPrefix(@Param("prefix") String prefix, @Param("cap") int cap,
                                       @Param("systemKeys") Collection<String> systemKeys);
@@ -176,7 +178,9 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
      * <p>列表读路径 ⇒ 追加 {@code system_key IN (:systemKeys)}，只枚举授权系统内的业务 trace。
      */
     @Query(value = "SELECT trace_id FROM (" + SpanBusinessCandidate.PROJECTED_ROWS + ") candidates "
-            + "GROUP BY trace_id ORDER BY MAX(start_time) DESC LIMIT :cap",
+            + "WHERE NOT EXISTS (SELECT 1 FROM spans foreign_s WHERE foreign_s.trace_id = candidates.trace_id "
+            + "AND (foreign_s.system_key IS NULL OR foreign_s.system_key NOT IN (:systemKeys))) "
+            + "GROUP BY trace_id ORDER BY MAX(start_time) DESC, trace_id ASC LIMIT :cap",
             nativeQuery = true)
     List<String> findBusinessTraceIdsSince(@Param("from") Instant from, @Param("cap") int cap,
                                            @Param("systemKeys") Collection<String> systemKeys);
@@ -200,7 +204,9 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
      * @return 每行 [trace_id(String), total_cnt(Long)]
      */
     @Query(value = "SELECT trace_id, COUNT(*) OVER() AS total_cnt FROM (" + SpanBusinessCandidate.PROJECTED_ROWS + ") candidates "
-            + "GROUP BY trace_id ORDER BY MIN(start_time) DESC LIMIT :limit OFFSET :offset",
+            + "WHERE NOT EXISTS (SELECT 1 FROM spans foreign_s WHERE foreign_s.trace_id = candidates.trace_id "
+            + "AND (foreign_s.system_key IS NULL OR foreign_s.system_key NOT IN (:systemKeys))) "
+            + "GROUP BY trace_id ORDER BY MIN(start_time) DESC, trace_id ASC LIMIT :limit OFFSET :offset",
             nativeQuery = true)
     List<Object[]> findBusinessTracePageSince(@Param("from") Instant from,
                                               @Param("limit") int limit,
@@ -209,12 +215,16 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
 
     /** Explicit rollback ignores the projection, while retaining the same ACL and source facts. */
     @Query(value = "SELECT trace_id FROM (" + SpanBusinessCandidate.SCOPED_LEGACY_ROWS + ") candidates "
-            + "GROUP BY trace_id ORDER BY MAX(start_time) DESC LIMIT :cap", nativeQuery = true)
+            + "WHERE NOT EXISTS (SELECT 1 FROM spans foreign_s WHERE foreign_s.trace_id = candidates.trace_id "
+            + "AND (foreign_s.system_key IS NULL OR foreign_s.system_key NOT IN (:systemKeys))) "
+            + "GROUP BY trace_id ORDER BY MAX(start_time) DESC, trace_id ASC LIMIT :cap", nativeQuery = true)
     List<String> findBusinessTraceIdsSinceLegacy(@Param("from") Instant from, @Param("cap") int cap,
                                                 @Param("systemKeys") Collection<String> systemKeys);
 
     @Query(value = "SELECT trace_id, COUNT(*) OVER() AS total_cnt FROM (" + SpanBusinessCandidate.SCOPED_LEGACY_ROWS + ") candidates "
-            + "GROUP BY trace_id ORDER BY MIN(start_time) DESC LIMIT :limit OFFSET :offset", nativeQuery = true)
+            + "WHERE NOT EXISTS (SELECT 1 FROM spans foreign_s WHERE foreign_s.trace_id = candidates.trace_id "
+            + "AND (foreign_s.system_key IS NULL OR foreign_s.system_key NOT IN (:systemKeys))) "
+            + "GROUP BY trace_id ORDER BY MIN(start_time) DESC, trace_id ASC LIMIT :limit OFFSET :offset", nativeQuery = true)
     List<Object[]> findBusinessTracePageSinceLegacy(@Param("from") Instant from, @Param("limit") int limit,
                                                    @Param("offset") int offset, @Param("systemKeys") Collection<String> systemKeys);
 

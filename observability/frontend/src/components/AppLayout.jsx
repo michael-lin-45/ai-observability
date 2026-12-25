@@ -215,7 +215,7 @@ function AppLayout() {
     registerNavigate(navigate);
   }, [navigate]);
 
-  const scopeQueryable = scope.mode === 'all' || scope.mode === 'single';
+  const scopeQueryable = scope.mode === 'all' || scope.mode === 'single' || scope.mode === 'subset';
   useRouteAutoRefresh(scopeQueryable ? location.pathname : '');
 
   const renderTimeRangeLabel = ({ value, label }) => {

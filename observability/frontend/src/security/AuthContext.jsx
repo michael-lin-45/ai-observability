@@ -21,6 +21,13 @@ const LEGACY_AUTH = {
   // like a real zero-permission user.
   permissions: null,
   isLegacy: true,
+  isSuperAdmin: true,
+  effectiveSystemsByPermission: undefined,
+  rollupSystemsByPermission: undefined,
+  accessRevision: undefined,
+  rollupRevision: undefined,
+  systemsForPermission: () => [],
+  rollupSystemsForPermission: () => [],
   featureFlags: { aiInsights: true, redactUserData: false },
   hasPermission: () => true,
   login: async () => undefined,
@@ -31,6 +38,23 @@ const LEGACY_AUTH = {
 
 function isUnauthorized(error) {
   return error?.response?.status === 401 || error?.status === 401;
+}
+
+function normalizeSystemKeyList(value) {
+  if (!Array.isArray(value)) return undefined;
+  return value
+    .filter((key) => typeof key === 'string' && key.trim() !== '')
+    .map((key) => key.trim());
+}
+
+function normalizeSystemsByPermission(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const result = {};
+  for (const [permissionCode, keys] of Object.entries(value)) {
+    if (typeof permissionCode !== 'string' || !permissionCode.trim()) continue;
+    result[permissionCode.trim()] = normalizeSystemKeyList(keys) || [];
+  }
+  return result;
 }
 
 function normalizeUser(user) {
@@ -48,19 +72,15 @@ function normalizeUser(user) {
     },
     // L8（§N.10.1）：/auth/me 的授权范围投影。畸形数据 fail closed 为 undefined
     // （SystemScopeContext 按"系统范围尚未就绪"停业务查询），绝不伪装成有效范围。
-    readableSystemKeys: Array.isArray(user.readableSystemKeys)
-      ? user.readableSystemKeys
-        .filter((key) => typeof key === 'string' && key.trim() !== '')
-        .map((key) => key.trim())
-      : undefined,
-    rollupSystemKeys: Array.isArray(user.rollupSystemKeys)
-      ? user.rollupSystemKeys
-        .filter((key) => typeof key === 'string' && key.trim() !== '')
-        .map((key) => key.trim())
-      : undefined,
+    readableSystemKeys: normalizeSystemKeyList(user.readableSystemKeys),
+    rollupSystemKeys: normalizeSystemKeyList(user.rollupSystemKeys),
     systemScopeRevision: typeof user.systemScopeRevision === 'string' && user.systemScopeRevision
       ? user.systemScopeRevision
       : undefined,
+    effectiveSystemsByPermission: normalizeSystemsByPermission(user.effectiveSystemsByPermission),
+    rollupSystemsByPermission: normalizeSystemsByPermission(user.rollupSystemsByPermission),
+    accessRevision: Number.isFinite(user.accessRevision) ? user.accessRevision : undefined,
+    rollupRevision: Number.isFinite(user.rollupRevision) ? user.rollupRevision : undefined,
   };
 }
 
@@ -249,18 +269,44 @@ export function AuthProvider({ children }) {
     return result;
   }, [navigate, clearAuthoritativeFlags]);
 
-  const value = useMemo(() => ({
-    ...state,
-    permissions: state.user?.permissions || [],
-    featureFlags: state.user?.featureFlags || { aiInsights: false, redactUserData: false },
-    isLegacy: false,
-    hasPermission: (permission) => hasPermissions(state.user, permission),
-    login,
-    logout,
-    changePassword,
-    invalidate,
-    refreshMe: refreshAuthenticatedUser,
-  }), [state, login, logout, changePassword, invalidate, refreshAuthenticatedUser]);
+  const value = useMemo(() => {
+    const user = state.user;
+    const effectiveMap = user?.effectiveSystemsByPermission;
+    const rollupMap = user?.rollupSystemsByPermission;
+    const isSuperAdmin = Boolean(
+      user?.isSuperAdmin === true
+      || (Array.isArray(user?.roles) && user.roles.includes('SUPER_ADMIN')),
+    );
+    return {
+      ...state,
+      permissions: user?.permissions || [],
+      featureFlags: user?.featureFlags || { aiInsights: false, redactUserData: false },
+      isLegacy: false,
+      isSuperAdmin,
+      effectiveSystemsByPermission: effectiveMap,
+      rollupSystemsByPermission: rollupMap,
+      accessRevision: user?.accessRevision,
+      rollupRevision: user?.rollupRevision,
+      systemsForPermission: (permissionCode) => {
+        if (effectiveMap) {
+          return permissionCode ? (effectiveMap[permissionCode] || []) : [];
+        }
+        return user?.readableSystemKeys || [];
+      },
+      rollupSystemsForPermission: (permissionCode) => {
+        if (rollupMap) {
+          return permissionCode ? (rollupMap[permissionCode] || []) : [];
+        }
+        return user?.rollupSystemKeys || [];
+      },
+      hasPermission: (permission) => hasPermissions(user, permission),
+      login,
+      logout,
+      changePassword,
+      invalidate,
+      refreshMe: refreshAuthenticatedUser,
+    };
+  }, [state, login, logout, changePassword, invalidate, refreshAuthenticatedUser]);
 
   if (state.status === 'loading') {
     return <div role="status" data-testid="auth-initializing" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>正在验证登录状态…</div>;
@@ -279,6 +325,13 @@ const DENY_ALL_AUTH = {
   user: null,
   permissions: [],
   isLegacy: false,
+  isSuperAdmin: false,
+  effectiveSystemsByPermission: undefined,
+  rollupSystemsByPermission: undefined,
+  accessRevision: undefined,
+  rollupRevision: undefined,
+  systemsForPermission: () => [],
+  rollupSystemsForPermission: () => [],
   featureFlags: {},
   hasPermission: () => false,
   login: async () => undefined,

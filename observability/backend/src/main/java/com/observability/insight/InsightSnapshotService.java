@@ -143,7 +143,7 @@ public class InsightSnapshotService {
      * 再同步重算一份并发布。其它范围的快照不受影响。
      */
     public InsightSnapshot buildFresh(String range, InsightScopeContext scope) {
-        cache.invalidateForScope(scope.scopeFingerprint(), scope.authorizationVersion());
+        cache.invalidateForScopeSuffix(scope.cacheScopeSuffix());
         if (agentPerformanceService != null) {
             agentPerformanceService.invalidateCache();
         }
@@ -164,23 +164,10 @@ public class InsightSnapshotService {
                 window.range(),
                 catalog.catalogVersion(),
                 catalog.sourceSha256(),
-                rules.version(),
-                scope.scopeFingerprint(),
-                scope.authorizationVersion());
+                rules.version())
+                + scope.cacheScopeSuffix();
     }
 
-    /**
-     * 缓存键（设计 §4.1 明文要求「包含目录版本、规则版本、对齐时间窗及权限范围」）。
-     *
-     * ★ 七段缺一不可：
-     *   - `range/from/to` —— 对齐时间窗。`to` 每 5 分钟前进一格 ⇒ 旧窗口**自动**不再是同一个键，
-     *     这就是「过期」，不需要任何定时任务；
-     *   - `catalogVersion` + `sourceSha256` —— 目录版本与来源字节；发布新目录后旧键不再被命中，
-     *     ⇒「目录版本变化时旧快照失效，不混合新旧定义」是**结构性**保证；
-     *   - `ruleVersion` —— 规则一改，同一份目录也必须重算；
-     *   - `scopeFingerprint` + `authorizationVersion` —— B1-R03：排序授权集合指纹与授权版本。
-     *     A/B 同窗不同授权**结构性**不共用快照；撤销/扩授改变授权版本，旧缓存即刻不可命中。
-     */
     String cacheKey(InsightWindow window, InsightScopeContext scope) {
         return String.join("|",
                 window.range(),
@@ -188,14 +175,13 @@ public class InsightSnapshotService {
                 window.to().toString(),
                 catalog.catalogVersion(),
                 catalog.sourceSha256(),
-                rules.version(),
-                scope.scopeFingerprint(),
-                scope.authorizationVersion());
+                rules.version())
+                + scope.cacheScopeSuffix();
     }
 
     /** 缓存诊断视图，供 `GET /v2/cache` 读取；只暴露当前范围的条目（B1-R03）。 */
     public java.util.Map<String, Object> cacheStats(InsightScopeContext scope) {
-        return cache.statsForScope(scope.scopeFingerprint(), scope.authorizationVersion());
+        return cache.statsForScopeSuffix(scope.cacheScopeSuffix());
     }
 
     /**
@@ -231,7 +217,7 @@ public class InsightSnapshotService {
         if (requestedSnapshotId != null && !requestedSnapshotId.isBlank()) {
             Optional<InsightSnapshot> cached = cache.find(requestedSnapshotId);
             if (cached.isPresent()) {
-                if (!scope.matches(cached.get().scopeFingerprint(), cached.get().authorizationVersion())) {
+                if (!scope.matches(cached.get())) {
                     // 已命中其他权限域或旧授权版本，拒绝读取，不回退到当前快照。
                     throw new InsightObjectNotFoundException("snapshot not found");
                 }
@@ -348,7 +334,11 @@ public class InsightSnapshotService {
                 scope.authorizationVersion(),
                 facts.refs(),
                 facts.status(),
-                sliceBreakdowns, observations);
+                sliceBreakdowns, observations,
+                scope.scopeRevision(),
+                scope.accessRevision(),
+                scope.rollupRevision(),
+                scope.queryRevision());
     }
 
     // ------------------------------------------------------------- 查询阶段
@@ -379,11 +369,21 @@ public class InsightSnapshotService {
             List<String> chunk = ids.subList(start, Math.min(start + BATCH_CHUNK, ids.size()));
             LinkedHashMap<String, MetricQuery> queries = new LinkedHashMap<>();
             for (String id : chunk) {
-                queries.put(id, catalog.governQuery(
+                MetricQuery q = catalog.governQuery(
                         id, null, window.from(), window.to(), window.step(), Map.of())
                         // Human snapshot evidence carries the caller's authorized range explicitly;
                         // the range can only be the server-resolved scope, never "every system".
-                        .withGrantedSystemKeys(scope.appliedSystems()));
+                        .withGrantedSystemKeys(scope.appliedSystems())
+                        .withScopeMetadata(
+                                scope.operation(),
+                                scope.scopeKind(),
+                                scope.accessRevision(),
+                                scope.rollupRevision(),
+                                rules.version());
+                if (scope.singleSystemKey() != null) {
+                    q = q.withSystemKey(scope.singleSystemKey());
+                }
+                queries.put(id, q);
             }
             try {
                 Map<String, MetricQueryResult> results = metricsQueryService.queryGovernedBatch(queries);
@@ -441,6 +441,18 @@ public class InsightSnapshotService {
         InsightEvidenceService.Statistic statistic = rule
                 .map(InsightRule::statistic)
                 .orElseGet(() -> statisticFor(descriptor));
+        // R7: multi-system non-FULL governed results (PARTIAL, SPLIT_ONLY, WAITING, UNAVAILABLE, NO_DATA)
+        // MUST NOT compute a global worstValue or trigger a DEFINED rule verdict from raw points.
+        if (result.coverage() != null && !"FULL".equals(result.coverage())) {
+            Double warning = InsightRuleRegistry.resolveThreshold(descriptor.warningThreshold(), descriptor.unit());
+            Double risk = InsightRuleRegistry.resolveThreshold(descriptor.riskThreshold(), descriptor.unit());
+            return row(entry, descriptor, result.status(), result, rule, window, now,
+                    InsightRuleStatus.SCANNED_UNDEFINED, statistic.name(), null,
+                    0L, slices.size(), Map.of(), null,
+                    MetricThresholdStatus.UNKNOWN,
+                    thresholdNote(descriptor, warning, risk),
+                    thresholdPhrase(descriptor, warning, risk));
+        }
         return evaluate(entry, descriptor, result, slices, statistic, rule, window, now);
     }
 
@@ -560,6 +572,10 @@ public class InsightSnapshotService {
         }
         MetricQueryResult result = queried.get(entry.metricId());
         if (result == null) {
+            return List.of(fallbackCoverage);
+        }
+        // R7: never elevate multi-system non-FULL raw points into DEFINED global insight findings.
+        if (result.coverage() != null && !"FULL".equals(result.coverage())) {
             return List.of(fallbackCoverage);
         }
         List<MetricPoint> slices = MetricPointStatistics.latestPerSlice(result.points());

@@ -55,6 +55,14 @@ public class SessionController {
         this.securityAuditService = securityAuditService;
     }
 
+    /** Backwards-compatible overload for direct Java test callers without HttpServletRequest. */
+    public ApiResponse<Map<String, Object>> listSessions(
+            String from, String to, String intent, String agentLevel, String status,
+            String sessionId, String userId, String channel, String page, String size,
+            String systemKey, com.observability.security.CurrentUserPrincipal principal) {
+        return listSessions(from, to, intent, agentLevel, status, sessionId, userId, channel, page, size, systemKey, principal, null);
+    }
+
     /**
      * 会话列表
      */
@@ -73,7 +81,14 @@ public class SessionController {
             @RequestParam(required = false, defaultValue = "10") String size,
             @RequestParam(required = false) String systemKey,
             @org.springframework.security.core.annotation.AuthenticationPrincipal
-                    com.observability.security.CurrentUserPrincipal principal) {
+                    com.observability.security.CurrentUserPrincipal principal,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        var parsed = httpRequest != null
+                ? com.observability.security.SystemScopeRequestParser.parseGetRequest(httpRequest)
+                : com.observability.security.SystemScopeRequestParser.parseLegacySingleKey(systemKey);
+        var scope = com.observability.security.ScopedReadResponse.scope(
+                systemScopeService, parsed, com.observability.security.PermissionCodes.OBS_SESSION_READ,
+                principal, httpRequest);
         try {
             Instant fromInstant = parseInstantOrNull(from);
             Instant toInstant = parseInstantOrNull(to);
@@ -81,11 +96,11 @@ public class SessionController {
                     fromInstant, toInstant, intent, agentLevel, status,
                     sessionId, userId, channel,
                     parseNonNegativeInt(page, 0), parseNonNegativeInt(size, 10),
-                    com.observability.security.ScopedReadResponse.scope(systemScopeService, systemKey, principal));
-            return ApiResponse.ok(result);
-        } catch (org.springframework.security.access.AccessDeniedException denied) {
+                    scope);
+            return com.observability.security.ScopedReadResponse.withScope(ApiResponse.ok(result), scope);
+        } catch (com.observability.security.ScopeRequestException | org.springframework.security.access.AccessDeniedException propagated) {
             // 原样上抛：下面的 catch (Exception) 会把越权压成 200 错误体，既丢 403 也丢审计。
-            throw denied;
+            throw propagated;
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to list sessions: " + e.getMessage());
         }
@@ -183,11 +198,15 @@ public class SessionController {
             String sessionId, String systemKey, String producer,
             com.observability.security.CurrentUserPrincipal principal,
             String page, String size) {
+        // Fail closed if access revision service is unavailable (E03).
+        systemScopeService.currentAccessRevision();
         return sessionService.resolveSessionForRead(
                 sessionId == null ? null : sessionId.trim(),
                 trimToNull(systemKey), trimToNull(producer),
                 new com.observability.security.SystemQueryScope(
-                        null, systemScopeService.visibleSystemKeys(principal)),
+                        null,
+                        systemScopeService.visibleSystemKeys(
+                                principal, com.observability.security.PermissionCodes.OBS_SESSION_READ)),
                 parseNonNegativeInt(page, 0),
                 parseNonNegativeInt(size, SessionService.CANDIDATE_PAGE_SIZE));
     }

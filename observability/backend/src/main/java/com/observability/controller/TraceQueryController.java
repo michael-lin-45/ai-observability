@@ -93,6 +93,15 @@ public class TraceQueryController {
      * @param page       页码（0 基，**默认 0**；传 1 会跳过整页 ⇒ 得空 content 但 totalElements 非 0）
      * @param systemKey  可选收窄键；只能把服务端授权集合往窄里收，越权请求直接 403（不查库）
      */
+    /** Backwards-compatible overload for direct Java test callers without HttpServletRequest. */
+    public ApiResponse<Map<String, Object>> listTraces(
+            String from, String intent, String sessionId, String userId, String statusCode,
+            String traceId, String agent, int limit, String page, String size,
+            String systemKey, CurrentUserPrincipal principal) {
+        return listTraces(from, intent, sessionId, userId, statusCode, traceId, agent,
+                limit, page, size, systemKey, principal, null);
+    }
+
     @GetMapping
     @PreAuthorize("hasAuthority('OBS_TRACE_READ')")
     public ApiResponse<Map<String, Object>> listTraces(
@@ -107,23 +116,31 @@ public class TraceQueryController {
             @RequestParam(required = false, defaultValue = "0") String page,
             @RequestParam(required = false, defaultValue = "10") String size,
             @RequestParam(required = false) String systemKey,
-            @AuthenticationPrincipal CurrentUserPrincipal principal) {
+            @AuthenticationPrincipal CurrentUserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        var parsed = httpRequest != null
+                ? com.observability.security.SystemScopeRequestParser.parseGetRequest(httpRequest)
+                : com.observability.security.SystemScopeRequestParser.parseLegacySingleKey(systemKey);
+        SystemQueryScope scope = com.observability.security.ScopedReadResponse.scope(
+                systemScopeService, parsed, com.observability.security.PermissionCodes.OBS_TRACE_READ,
+                principal, httpRequest);
         try {
-            SystemQueryScope scope = com.observability.security.ScopedReadResponse.scope(
-                    systemScopeService, systemKey, principal);
             Instant fromInstant = parseInstantOrNull(from);
             Map<String, Object> result = traceQueryService.listTracesPaginated(
                     fromInstant, intent, sessionId, userId, statusCode, traceId, agent,
                     limit, parseNonNegativeInt(page, 0), parseNonNegativeInt(size, 10),
                     scope);
-            return ApiResponse.ok(result);
-        } catch (AccessDeniedException denied) {
-            // 必须原样上抛：下面的 catch (Exception) 会把「显式 systemKey 越权」压成 200 错误体，
-            // 既丢 403 也丢 ACCESS_DENIED 审计（日志纵切面踩过同一个坑）。
-            throw denied;
+            return com.observability.security.ScopedReadResponse.withScope(ApiResponse.ok(result), scope);
+        } catch (com.observability.security.ScopeRequestException | AccessDeniedException propagated) {
+            throw propagated;
         } catch (Exception e) {
             return ApiResponse.error(500, "Failed to list traces: " + e.getMessage());
         }
+    }
+
+    /** Backwards-compatible overload for direct Java test callers. */
+    public ApiResponse<Map<String, Object>> traceHealth() {
+        return traceHealth(null, null);
     }
 
     /**
@@ -132,10 +149,20 @@ public class TraceQueryController {
      */
     @GetMapping("/health")
     @PreAuthorize("hasAuthority('OBS_TRACE_READ')")
-    public ApiResponse<Map<String, Object>> traceHealth() {
+    public ApiResponse<Map<String, Object>> traceHealth(
+            @AuthenticationPrincipal CurrentUserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        SystemQueryScope scope = null;
+        if (principal != null) {
+            var parsed = com.observability.security.SystemScopeRequestParser.parseGetRequest(httpRequest);
+            scope = com.observability.security.ScopedReadResponse.scope(
+                    systemScopeService, parsed, com.observability.security.PermissionCodes.OBS_TRACE_READ,
+                    principal, httpRequest);
+        }
         try {
             spanRepository.findAnySpanSince(Instant.now().minusSeconds(3600));
-            return ApiResponse.ok(Map.of("status", "UP"));
+            ApiResponse<Map<String, Object>> response = ApiResponse.ok(Map.of("status", "UP"));
+            return scope != null ? com.observability.security.ScopedReadResponse.withScope(response, scope) : response;
         } catch (Exception e) {
             return ApiResponse.error(503, "Trace storage unavailable: " + e.getMessage());
         }
@@ -162,16 +189,34 @@ public class TraceQueryController {
             @AuthenticationPrincipal CurrentUserPrincipal principal,
             HttpServletRequest request) {
         TraceQueryService.TraceDetailAccess access;
-        Set<String> visibleSystemKeys = systemScopeService.visibleSystemKeys(principal);
+        // Validate malformed systemKey / systemKeys parameters as HTTP 400 before object lookup (B06).
+        var parsed = com.observability.security.SystemScopeRequestParser.parseGetRequest(request);
+        // Fail closed if access revision service is unavailable (E03).
+        long accessRev = systemScopeService.currentAccessRevision();
+        long rollupRev = systemScopeService.currentRollupRevision();
+        Set<String> visibleSystemKeys = systemScopeService.visibleSystemKeys(
+                principal, com.observability.security.PermissionCodes.OBS_TRACE_READ);
         try {
             // Match list scope before projecting spans or reading process evidence.
-            // A mixed trace can only be opened in an authorized multi-system view.
-            var scope = new SystemQueryScope(request.getParameter("systemKey"), visibleSystemKeys);
+            // A mixed trace can only be opened in an authorized multi-system view (B09).
+            var scope = new SystemQueryScope(
+                    parsed.legacySingleKey(),
+                    parsed.requestedKeys(),
+                    visibleSystemKeys,
+                    parsed.kind().name(),
+                    com.observability.security.PermissionCodes.OBS_TRACE_READ,
+                    accessRev,
+                    rollupRev,
+                    null,
+                    "a" + accessRev + ":r" + rollupRev);
             visibleSystemKeys = Set.copyOf(scope.readableSystemKeys());
             access = traceQueryService.findTraceDetailForRead(traceId, scope);
         } catch (AccessDeniedException denied) {
             // An explicitly disallowed system must not change the object denial response.
-            auditObjectScopeDenial(principal, request, traceId, request.getParameter("systemKey"));
+            String deniedKey = !parsed.requestedKeys().isEmpty()
+                    ? parsed.requestedKeys().get(0)
+                    : request.getParameter("systemKey");
+            auditObjectScopeDenial(principal, request, traceId, deniedKey);
             return traceNotFound();
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)

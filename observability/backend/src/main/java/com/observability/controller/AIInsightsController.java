@@ -50,8 +50,11 @@ public class AIInsightsController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(required = false) String systemKey,
-            @AuthenticationPrincipal CurrentUserPrincipal principal) {
-        InsightScopeContext scope = InsightScopeContext.resolve(systemScopeService, systemKey, principal);
+            @AuthenticationPrincipal CurrentUserPrincipal principal,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        InsightScopeContext scope = InsightScopeContext.resolve(
+                systemScopeService, systemKey, com.observability.security.PermissionCodes.OBS_INSIGHT_READ,
+                principal, httpRequest);
         try {
             AIInsightVO vo = aiInsightsService.getInsights(from, to, scope.appliedSystems());
             return ApiResponse.ok(vo);
@@ -70,8 +73,11 @@ public class AIInsightsController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(required = false) String systemKey,
-            @AuthenticationPrincipal CurrentUserPrincipal principal) {
-        InsightScopeContext scope = InsightScopeContext.resolve(systemScopeService, systemKey, principal);
+            @AuthenticationPrincipal CurrentUserPrincipal principal,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        InsightScopeContext scope = InsightScopeContext.resolve(
+                systemScopeService, systemKey, com.observability.security.PermissionCodes.OBS_INSIGHT_READ,
+                principal, httpRequest);
         try {
             return ApiResponse.ok(aiInsightsService.getAccuracyReport(from, to, scope.appliedSystems()));
         } catch (Exception e) {
@@ -88,8 +94,11 @@ public class AIInsightsController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(required = false) String systemKey,
-            @AuthenticationPrincipal CurrentUserPrincipal principal) {
-        InsightScopeContext scope = InsightScopeContext.resolve(systemScopeService, systemKey, principal);
+            @AuthenticationPrincipal CurrentUserPrincipal principal,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        InsightScopeContext scope = InsightScopeContext.resolve(
+                systemScopeService, systemKey, com.observability.security.PermissionCodes.OBS_INSIGHT_READ,
+                principal, httpRequest);
         try {
             Map<String, Object> result = aiInsightsService.getConfusionMatrix(from, to, scope.appliedSystems());
             return ApiResponse.ok(result);
@@ -105,8 +114,11 @@ public class AIInsightsController {
     @PreAuthorize("hasAuthority('OBS_ADMIN_DIAGNOSTICS')")
     public Map<String, Object> debugMetricNames(
             @RequestParam(required = false) String systemKey,
-            @AuthenticationPrincipal CurrentUserPrincipal principal) {
-        InsightScopeContext scope = InsightScopeContext.resolve(systemScopeService, systemKey, principal);
+            @AuthenticationPrincipal CurrentUserPrincipal principal,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        InsightScopeContext scope = InsightScopeContext.resolve(
+                systemScopeService, systemKey, com.observability.security.PermissionCodes.OBS_ADMIN_DIAGNOSTICS,
+                principal, httpRequest);
         return aiInsightsService.debugMetricNames(scope.appliedSystems());
     }
 
@@ -116,8 +128,11 @@ public class AIInsightsController {
             @RequestParam(defaultValue = "agent.rewrite.accuracy") String metricName,
             @RequestParam(defaultValue = "5") int limit,
             @RequestParam(required = false) String systemKey,
-            @AuthenticationPrincipal CurrentUserPrincipal principal) {
-        InsightScopeContext scope = InsightScopeContext.resolve(systemScopeService, systemKey, principal);
+            @AuthenticationPrincipal CurrentUserPrincipal principal,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        InsightScopeContext scope = InsightScopeContext.resolve(
+                systemScopeService, systemKey, com.observability.security.PermissionCodes.OBS_ADMIN_DIAGNOSTICS,
+                principal, httpRequest);
         return aiInsightsService.debugMetricSamples(metricName, limit, scope.appliedSystems());
     }
 }

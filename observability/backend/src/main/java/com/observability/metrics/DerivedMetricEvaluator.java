@@ -109,7 +109,7 @@ public class DerivedMetricEvaluator {
                 : latest.get(0).count();
         MetricPoint point = new MetricPoint(
                 pointTime, derived.getAsDouble(), count, null,
-                null, null, null, java.util.Map.of());
+                null, null, null, java.util.Map.of(), target.systemKey());
         return new MetricQueryResult(
                 target.metricId(), target.canonicalName(), target.window(), List.of(point),
                 MetricDataStatus.FRESH, updatedAt, freshness, sourceName);

@@ -1,0 +1,60 @@
+{
+  "screenshots": {
+    "zhMultiLegacyCompat": "docs/tests/observability/evidence/87-1225/r8-screenshots/r8-01-zh-multi-legacy-compat.png",
+    "enMultiLegacyCompat": "docs/tests/observability/evidence/87-1225/r8-screenshots/r8-02-en-multi-legacy-compat.png",
+    "zhRevokeFirstKeepSecond": "docs/tests/observability/evidence/87-1225/r8-screenshots/r8-03-zh-revoke-first-instance-keep-second.png",
+    "zhRevokeSecondCleared": "docs/tests/observability/evidence/87-1225/r8-screenshots/r8-04-zh-revoke-second-instance-cleared.png",
+    "zhReadOnlyZeroButtons": "docs/tests/observability/evidence/87-1225/r8-screenshots/r8-05-zh-readonly-zero-buttons.png"
+  },
+  "networkTraces": [
+    {
+      "method": "GET",
+      "path": "/api/v1/security/users/3/effective-access",
+      "status": 200,
+      "bodySample": "{\"code\":0,\"message\":\"ok\",\"data\":{\"userId\":3,\"username\":\"r8_r_user\",\"displayName\":\"R8 R Multi-Instance\",\"enabled\":true,\"isSuperAdmin\":false,\"accessRevision\":22,\"rollupRevision\":1,\"roleCodes\":[\"R8_LIVE_R1\",\"R8_LIVE_R2\"],\"permissions\":[\"OBS_LOG_READ\"],\"effectiveSystemsByPermission\":{\"OBS_LOG_READ\":[\"mobile-bank-jiuwen-java\"]},\"systemsByPermission\":{\"OBS_LOG_READ\":[\"mobile-bank-jiuwen-java\"]},\"pairs\":[{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mobile-bank-jiuwen-java\",\"sources\":[{\"sourceKind\":\"LEGACY_COMPAT\",\"sourceId\":\"mig:mig-74446f42-2da1-40d9-a6b6-3f92d39a6321:legacy:3:r7:OBS_LOG_READ\",\"sourceRoleId\":7,\"sourceRoleCode\":\"R8_LIVE_R1\",\"approvalRef\":null,\"revocable\":true},{\"sourceKind\":\"LEGACY_COMPAT\",\"sourceId\":\"mig:mig-74446f42-2da1-40d9-a6b6-3f92d39a6321:legacy:3:r8:OBS_LOG_READ\",\"sourceRoleId\":8,\"sourceRoleCode\":\"R8_LIVE_R2\",\"approvalRef\":null,\"revocable\":true}]}],\"effectivePairs\":[{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mobile-bank-jiuwen-java\",\"sources\":[{\"sourceKind\":\"LEGACY_COMPAT\",\"sourceId\":\"mig:mig-74446f42-2da1-40d9-a6b6-3f92d39a6321:legacy:3:r7:OBS_LOG_READ\",\"sourceRoleId\":7,\"sourceRoleCode\":\"R8_LIVE_R1\",\"approvalRef\":null,\"revocable\":true},{\"sourceKind\":\"LEGACY_C"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/security/users/3/effective-access",
+      "status": 200,
+      "bodySample": "{\"code\":0,\"message\":\"ok\",\"data\":{\"userId\":3,\"username\":\"r8_r_user\",\"displayName\":\"R8 R Multi-Instance\",\"enabled\":true,\"isSuperAdmin\":false,\"accessRevision\":22,\"rollupRevision\":1,\"roleCodes\":[\"R8_LIVE_R1\",\"R8_LIVE_R2\"],\"permissions\":[\"OBS_LOG_READ\"],\"effectiveSystemsByPermission\":{\"OBS_LOG_READ\":[\"mobile-bank-jiuwen-java\"]},\"systemsByPermission\":{\"OBS_LOG_READ\":[\"mobile-bank-jiuwen-java\"]},\"pairs\":[{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mobile-bank-jiuwen-java\",\"sources\":[{\"sourceKind\":\"LEGACY_COMPAT\",\"sourceId\":\"mig:mig-74446f42-2da1-40d9-a6b6-3f92d39a6321:legacy:3:r7:OBS_LOG_READ\",\"sourceRoleId\":7,\"sourceRoleCode\":\"R8_LIVE_R1\",\"approvalRef\":null,\"revocable\":true},{\"sourceKind\":\"LEGACY_COMPAT\",\"sourceId\":\"mig:mig-74446f42-2da1-40d9-a6b6-3f92d39a6321:legacy:3:r8:OBS_LOG_READ\",\"sourceRoleId\":8,\"sourceRoleCode\":\"R8_LIVE_R2\",\"approvalRef\":null,\"revocable\":true}]}],\"effectivePairs\":[{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mobile-bank-jiuwen-java\",\"sources\":[{\"sourceKind\":\"LEGACY_COMPAT\",\"sourceId\":\"mig:mig-74446f42-2da1-40d9-a6b6-3f92d39a6321:legacy:3:r7:OBS_LOG_READ\",\"sourceRoleId\":7,\"sourceRoleCode\":\"R8_LIVE_R1\",\"approvalRef\":null,\"revocable\":true},{\"sourceKind\":\"LEGACY_C"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/security/users/3/effective-access",
+      "status": 200,
+      "bodySample": "{\"code\":0,\"message\":\"ok\",\"data\":{\"userId\":3,\"username\":\"r8_r_user\",\"displayName\":\"R8 R Multi-Instance\",\"enabled\":true,\"isSuperAdmin\":false,\"accessRevision\":22,\"rollupRevision\":1,\"roleCodes\":[\"R8_LIVE_R1\",\"R8_LIVE_R2\"],\"permissions\":[\"OBS_LOG_READ\"],\"effectiveSystemsByPermission\":{\"OBS_LOG_READ\":[\"mobile-bank-jiuwen-java\"]},\"systemsByPermission\":{\"OBS_LOG_READ\":[\"mobile-bank-jiuwen-java\"]},\"pairs\":[{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mobile-bank-jiuwen-java\",\"sources\":[{\"sourceKind\":\"LEGACY_COMPAT\",\"sourceId\":\"mig:mig-74446f42-2da1-40d9-a6b6-3f92d39a6321:legacy:3:r7:OBS_LOG_READ\",\"sourceRoleId\":7,\"sourceRoleCode\":\"R8_LIVE_R1\",\"approvalRef\":null,\"revocable\":true},{\"sourceKind\":\"LEGACY_COMPAT\",\"sourceId\":\"mig:mig-74446f42-2da1-40d9-a6b6-3f92d39a6321:legacy:3:r8:OBS_LOG_READ\",\"sourceRoleId\":8,\"sourceRoleCode\":\"R8_LIVE_R2\",\"approvalRef\":null,\"revocable\":true}]}],\"effectivePairs\":[{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mobile-bank-jiuwen-java\",\"sources\":[{\"sourceKind\":\"LEGACY_COMPAT\",\"sourceId\":\"mig:mig-74446f42-2da1-40d9-a6b6-3f92d39a6321:legacy:3:r7:OBS_LOG_READ\",\"sourceRoleId\":7,\"sourceRoleCode\":\"R8_LIVE_R1\",\"approvalRef\":null,\"revocable\":true},{\"sourceKind\":\"LEGACY_C"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/security/users/3/scope-pairs?permissionCode=OBS_LOG_READ&systemKey=mobile-bank-jiuwen-java&sourceKind=LEGACY_COMPAT&sourceId=mig%3Amig-74446f42-2da1-40d9-a6b6-3f92d39a6321%3Alegacy%3A3%3Ar7%3AOBS_LOG_READ",
+      "status": 200,
+      "bodySample": "{\"code\":0,\"message\":\"ok\",\"data\":{\"userId\":3,\"username\":\"r8_r_user\",\"displayName\":\"R8 R Multi-Instance\",\"enabled\":true,\"isSuperAdmin\":false,\"accessRevision\":23,\"rollupRevision\":1,\"roleCodes\":[\"R8_LIVE_R1\",\"R8_LIVE_R2\"],\"permissions\":[\"OBS_LOG_READ\"],\"effectiveSystemsByPermission\":{\"OBS_LOG_READ\":[\"mobile-bank-jiuwen-java\"]},\"systemsByPermission\":{\"OBS_LOG_READ\":[\"mobile-bank-jiuwen-java\"]},\"pairs\":[{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mobile-bank-jiuwen-java\",\"sources\":[{\"sourceKind\":\"LEGACY_COMPAT\",\"sourceId\":\"mig:mig-74446f42-2da1-40d9-a6b6-3f92d39a6321:legacy:3:r8:OBS_LOG_READ\",\"sourceRoleId\":8,\"sourceRoleCode\":\"R8_LIVE_R2\",\"approvalRef\":null,\"revocable\":true}]}],\"effectivePairs\":[{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mobile-bank-jiuwen-java\",\"sources\":[{\"sourceKind\":\"LEGACY_COMPAT\",\"sourceId\":\"mig:mig-74446f42-2da1-40d9-a6b6-3f92d39a6321:legacy:3:r8:OBS_LOG_READ\",\"sourceRoleId\":8,\"sourceRoleCode\":\"R8_LIVE_R2\",\"approvalRef\":null,\"revocable\":true}]}],\"legacyDirectSystems\":[\"mobile-bank-jiuwen-java\"]}}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/security/users/3/effective-access",
+      "status": 200,
+      "bodySample": "{\"code\":0,\"message\":\"ok\",\"data\":{\"userId\":3,\"username\":\"r8_r_user\",\"displayName\":\"R8 R Multi-Instance\",\"enabled\":true,\"isSuperAdmin\":false,\"accessRevision\":23,\"rollupRevision\":1,\"roleCodes\":[\"R8_LIVE_R1\",\"R8_LIVE_R2\"],\"permissions\":[\"OBS_LOG_READ\"],\"effectiveSystemsByPermission\":{\"OBS_LOG_READ\":[\"mobile-bank-jiuwen-java\"]},\"systemsByPermission\":{\"OBS_LOG_READ\":[\"mobile-bank-jiuwen-java\"]},\"pairs\":[{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mobile-bank-jiuwen-java\",\"sources\":[{\"sourceKind\":\"LEGACY_COMPAT\",\"sourceId\":\"mig:mig-74446f42-2da1-40d9-a6b6-3f92d39a6321:legacy:3:r8:OBS_LOG_READ\",\"sourceRoleId\":8,\"sourceRoleCode\":\"R8_LIVE_R2\",\"approvalRef\":null,\"revocable\":true}]}],\"effectivePairs\":[{\"permissionCode\":\"OBS_LOG_READ\",\"systemKey\":\"mobile-bank-jiuwen-java\",\"sources\":[{\"sourceKind\":\"LEGACY_COMPAT\",\"sourceId\":\"mig:mig-74446f42-2da1-40d9-a6b6-3f92d39a6321:legacy:3:r8:OBS_LOG_READ\",\"sourceRoleId\":8,\"sourceRoleCode\":\"R8_LIVE_R2\",\"approvalRef\":null,\"revocable\":true}]}],\"legacyDirectSystems\":[\"mobile-bank-jiuwen-java\"]}}"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/security/users/3/scope-pairs?permissionCode=OBS_LOG_READ&systemKey=mobile-bank-jiuwen-java&sourceKind=LEGACY_COMPAT&sourceId=mig%3Amig-74446f42-2da1-40d9-a6b6-3f92d39a6321%3Alegacy%3A3%3Ar8%3AOBS_LOG_READ",
+      "status": 200,
+      "bodySample": "{\"code\":0,\"message\":\"ok\",\"data\":{\"userId\":3,\"username\":\"r8_r_user\",\"displayName\":\"R8 R Multi-Instance\",\"enabled\":true,\"isSuperAdmin\":false,\"accessRevision\":24,\"rollupRevision\":1,\"roleCodes\":[\"R8_LIVE_R1\",\"R8_LIVE_R2\"],\"permissions\":[\"OBS_LOG_READ\"],\"effectiveSystemsByPermission\":{},\"systemsByPermission\":{},\"pairs\":[],\"effectivePairs\":[],\"legacyDirectSystems\":[]}}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/security/users/3/effective-access",
+      "status": 200,
+      "bodySample": "{\"code\":0,\"message\":\"ok\",\"data\":{\"userId\":3,\"username\":\"r8_r_user\",\"displayName\":\"R8 R Multi-Instance\",\"enabled\":true,\"isSuperAdmin\":false,\"accessRevision\":24,\"rollupRevision\":1,\"roleCodes\":[\"R8_LIVE_R1\",\"R8_LIVE_R2\"],\"permissions\":[\"OBS_LOG_READ\"],\"effectiveSystemsByPermission\":{},\"systemsByPermission\":{},\"pairs\":[],\"effectivePairs\":[],\"legacyDirectSystems\":[]}}"
+    }
+  ],
+  "assertions": {
+    "zhMultiLegacyCompatDistinguished": true,
+    "enMultiLegacyCompatDistinguished": true,
+    "zhMultiInstanceRevokeFirstKeepsSecond": true,
+    "zhMultiInstanceRevokeSecondClearsPair": true,
+    "zhReadOnlyZeroRevokeButtons": true
+  }
+}

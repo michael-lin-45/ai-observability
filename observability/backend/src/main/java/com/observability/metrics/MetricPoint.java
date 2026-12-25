@@ -15,7 +15,8 @@ public record MetricPoint(
         Double p95,
         Double p99,
         Map<String, String> tags,
-        @JsonInclude(JsonInclude.Include.NON_NULL) String systemKey) {
+        @JsonInclude(JsonInclude.Include.NON_NULL) String systemKey,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String sourceContract) {
 
     public MetricPoint(
             Instant timestamp,
@@ -26,11 +27,43 @@ public record MetricPoint(
             Double p95,
             Double p99,
             Map<String, String> tags) {
-        this(timestamp, value, count, sum, p50, p95, p99, tags, null);
+        this(timestamp, value, count, sum, p50, p95, p99, tags, null, null);
+    }
+
+    public MetricPoint(
+            Instant timestamp,
+            Double value,
+            Double count,
+            Double sum,
+            Double p50,
+            Double p95,
+            Double p99,
+            Map<String, String> tags,
+            String systemKey) {
+        this(timestamp, value, count, sum, p50, p95, p99, tags, systemKey, null);
     }
 
     public MetricPoint {
         tags = tags == null ? Map.of() : Map.copyOf(tags);
+        if (sourceContract != null && sourceContract.isBlank()) {
+            sourceContract = null;
+        }
+    }
+
+    public MetricPoint withSourceContract(String contract) {
+        return new MetricPoint(timestamp, value, count, sum, p50, p95, p99, tags, systemKey, contract);
+    }
+
+    /**
+     * Authoritative backend source contract for cross-system compatibility checks (C14).
+     * Never trusts user-supplied or telemetry-forged synonym tags.
+     */
+    public String resolvedSourceContract() {
+        if (sourceContract != null && !sourceContract.isBlank()) {
+            return sourceContract;
+        }
+        String internal = tags.get("_source_contract");
+        return (internal != null && !internal.isBlank()) ? internal : null;
     }
 
     /** Wire-contract alias; preserve the existing camel-case field for older consumers. */

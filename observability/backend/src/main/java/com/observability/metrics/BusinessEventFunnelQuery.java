@@ -166,7 +166,16 @@ public final class BusinessEventFunnelQuery {
         if (readable == null || readable.size() != 1) {
             return result;
         }
-        return result.withSourceStates(Map.of(readable.get(0), result.status()));
+        String single = readable.get(0);
+        List<MetricPoint> taggedPoints = result.points().stream()
+                .map(p -> p.systemKey() != null ? p
+                        : new MetricPoint(p.timestamp(), p.value(), p.count(), p.sum(),
+                                p.p50(), p.p95(), p.p99(), p.tags(), single, p.sourceContract()))
+                .toList();
+        return new MetricQueryResult(
+                result.metricId(), result.canonicalName(), result.window(), taggedPoints,
+                result.status(), result.sourceUpdatedAt(), result.freshnessSeconds(), result.source(),
+                result.thresholdStatus(), Map.of(single, result.status()), result.rangeSummary());
     }
 
     static boolean countableUser(String userId) {

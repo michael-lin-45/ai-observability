@@ -1,0 +1,644 @@
+{
+  "scenario": "08-ordinary-user-default-template",
+  "username": "abc",
+  "capturedAt": "2026-12-25T03:53:30.881Z",
+  "exchanges": [
+    {
+      "capturedAt": "2026-12-25T03:53:25.333Z",
+      "method": "GET",
+      "path": "/api/v1/auth/me",
+      "status": 200,
+      "requestBody": null,
+      "responseBody": {
+        "code": 0,
+        "message": "ok",
+        "data": {
+          "id": 2,
+          "username": "abc",
+          "displayName": "多系统业务用户",
+          "roles": [
+            "MULTI_SYS_ANALYST"
+          ],
+          "permissions": [
+            "OBS_DASHBOARD_READ",
+            "OBS_INSIGHT_READ",
+            "OBS_LOG_READ",
+            "OBS_METRICS_READ",
+            "OBS_SESSION_READ",
+            "OBS_TRACE_READ"
+          ],
+          "featureFlags": {
+            "showDiagnostics": false,
+            "demoMetricWindow7d": false,
+            "showInsightDiagnostics": false,
+            "aiInsights": true,
+            "showSessionBusinessResult": false,
+            "redactUserData": false,
+            "showQueryScope": false,
+            "showReasoningDiagnostics": false
+          },
+          "readableSystemKeys": [
+            "credit-card",
+            "lab-excluded",
+            "mobile-bank-jiuwen-java"
+          ],
+          "systemScopeRevision": "60e3bc024882291f6f075aca203938657adbe535207ed3f56f6bd132e2be6b7d",
+          "systemDisplays": {
+            "lab-excluded": "实验系统(不计入默认汇总)",
+            "mobile-bank-jiuwen-java": "手机银行-openJiuwen",
+            "credit-card": "信用卡智能助手"
+          },
+          "rollupSystemKeys": [
+            "credit-card",
+            "mobile-bank-jiuwen-java"
+          ],
+          "effectiveSystemsByPermission": {
+            "OBS_METRICS_READ": [
+              "credit-card",
+              "lab-excluded",
+              "mobile-bank-jiuwen-java"
+            ],
+            "OBS_SESSION_READ": [
+              "credit-card",
+              "lab-excluded",
+              "mobile-bank-jiuwen-java"
+            ],
+            "OBS_INSIGHT_READ": [
+              "credit-card",
+              "lab-excluded",
+              "mobile-bank-jiuwen-java"
+            ],
+            "OBS_LOG_READ": [
+              "credit-card",
+              "lab-excluded",
+              "mobile-bank-jiuwen-java"
+            ],
+            "OBS_TRACE_READ": [
+              "credit-card",
+              "lab-excluded",
+              "mobile-bank-jiuwen-java"
+            ],
+            "OBS_DASHBOARD_READ": [
+              "credit-card",
+              "lab-excluded",
+              "mobile-bank-jiuwen-java"
+            ]
+          },
+          "rollupSystemsByPermission": {
+            "OBS_METRICS_READ": [
+              "credit-card",
+              "mobile-bank-jiuwen-java"
+            ],
+            "OBS_SESSION_READ": [
+              "credit-card",
+              "mobile-bank-jiuwen-java"
+            ],
+            "OBS_INSIGHT_READ": [
+              "credit-card",
+              "mobile-bank-jiuwen-java"
+            ],
+            "OBS_LOG_READ": [
+              "credit-card",
+              "mobile-bank-jiuwen-java"
+            ],
+            "OBS_TRACE_READ": [
+              "credit-card",
+              "mobile-bank-jiuwen-java"
+            ],
+            "OBS_DASHBOARD_READ": [
+              "credit-card",
+              "mobile-bank-jiuwen-java"
+            ]
+          },
+          "accessRevision": 5,
+          "rollupRevision": 2
+        }
+      }
+    },
+    {
+      "capturedAt": "2026-12-25T03:53:25.440Z",
+      "method": "GET",
+      "path": "/api/v1/dashboard/effective",
+      "status": 200,
+      "requestBody": null,
+      "responseBody": {
+        "code": 0,
+        "message": "ok",
+        "data": {
+          "templateId": 2,
+          "templateCode": "credit-card-ops",
+          "templateNameZh": "信用卡业务专题驾驶舱",
+          "templateNameEn": "Credit Card Operations Cockpit",
+          "publishedVersion": 1,
+          "bindingSourceKind": "ROLE_BINDING",
+          "appliedSystems": [
+            "credit-card",
+            "mobile-bank-jiuwen-java"
+          ],
+          "scopeKind": "AUTHORIZED_SET",
+          "scopeRevision": "0adfd4502352f4ed988910145bfc943303da8fedf08e398aaf0a21b1d531aedb",
+          "accessRevision": 5,
+          "metricsReadable": true,
+          "insightReadable": true,
+          "pageCompatible": true,
+          "layout": {
+            "zones": [
+              {
+                "id": "Z-CORE",
+                "kind": "kpi",
+                "name": "核心运行与权益概览",
+                "color": "#1677ff",
+                "cards": [
+                  {
+                    "id": "card-total-req",
+                    "title": "接口总请求量",
+                    "primary": {
+                      "expr": "REL-016"
+                    },
+                    "secondary": []
+                  },
+                  {
+                    "id": "card-credit-benefits",
+                    "title": "权益查询请求量",
+                    "primary": {
+                      "expr": "REL-016"
+                    },
+                    "secondary": [],
+                    "requiredCapabilities": [
+                      "credit.benefits.query"
+                    ]
+                  },
+                  {
+                    "id": "card-turn-latency",
+                    "title": "单轮平均耗时",
+                    "primary": {
+                      "expr": "RUN-002"
+                    },
+                    "secondary": []
+                  },
+                  {
+                    "id": "card-ttft",
+                    "title": "首字延迟 TTFT",
+                    "primary": {
+                      "expr": "RUN-004"
+                    },
+                    "secondary": []
+                  }
+                ],
+                "hidden": false,
+                "nameI18n": {
+                  "en-US": "Core & Credit Benefits Overview",
+                  "zh-CN": "核心运行与权益概览"
+                }
+              }
+            ]
+          },
+          "cardEvaluations": [
+            {
+              "zoneId": "Z-CORE",
+              "cardId": "card-total-req",
+              "required": false,
+              "requiredCapabilities": [],
+              "originalMetricIds": [
+                "REL-016"
+              ],
+              "originalMetricNames": {
+                "REL-016": "接口总请求量"
+              },
+              "showScope": true,
+              "showOriginalMetricName": true,
+              "compatibilityStatus": "COMPATIBLE",
+              "totalEnabled": true,
+              "suppressed": false,
+              "compatibleSystems": [
+                "credit-card",
+                "mobile-bank-jiuwen-java"
+              ],
+              "incompatibleSystems": [],
+              "unknownSystems": [],
+              "warnings": []
+            },
+            {
+              "zoneId": "Z-CORE",
+              "cardId": "card-credit-benefits",
+              "required": false,
+              "requiredCapabilities": [
+                "credit.benefits.query"
+              ],
+              "originalMetricIds": [
+                "REL-016"
+              ],
+              "originalMetricNames": {
+                "REL-016": "接口总请求量"
+              },
+              "showScope": true,
+              "showOriginalMetricName": true,
+              "compatibilityStatus": "PARTIAL_COMPATIBLE",
+              "compatibilityReason": "NOT_APPLICABLE",
+              "totalEnabled": false,
+              "suppressed": false,
+              "compatibleSystems": [
+                "credit-card"
+              ],
+              "incompatibleSystems": [
+                "mobile-bank-jiuwen-java"
+              ],
+              "unknownSystems": [],
+              "warnings": []
+            },
+            {
+              "zoneId": "Z-CORE",
+              "cardId": "card-turn-latency",
+              "required": false,
+              "requiredCapabilities": [],
+              "originalMetricIds": [
+                "RUN-002"
+              ],
+              "originalMetricNames": {
+                "RUN-002": "单轮交互全链路平均耗时"
+              },
+              "showScope": true,
+              "showOriginalMetricName": true,
+              "compatibilityStatus": "COMPATIBLE",
+              "totalEnabled": true,
+              "suppressed": false,
+              "compatibleSystems": [
+                "credit-card",
+                "mobile-bank-jiuwen-java"
+              ],
+              "incompatibleSystems": [],
+              "unknownSystems": [],
+              "warnings": []
+            },
+            {
+              "zoneId": "Z-CORE",
+              "cardId": "card-ttft",
+              "required": false,
+              "requiredCapabilities": [],
+              "originalMetricIds": [
+                "RUN-004"
+              ],
+              "originalMetricNames": {
+                "RUN-004": "模型首 Token 延迟 TTFT"
+              },
+              "showScope": true,
+              "showOriginalMetricName": true,
+              "compatibilityStatus": "COMPATIBLE",
+              "totalEnabled": true,
+              "suppressed": false,
+              "compatibleSystems": [
+                "credit-card",
+                "mobile-bank-jiuwen-java"
+              ],
+              "incompatibleSystems": [],
+              "unknownSystems": [],
+              "warnings": []
+            }
+          ],
+          "cardApplicability": {
+            "card-total-req": {
+              "status": "COMPATIBLE",
+              "reason": null,
+              "requiredCapabilities": [],
+              "compatibleSystems": [
+                "credit-card",
+                "mobile-bank-jiuwen-java"
+              ],
+              "incompatibleSystems": [],
+              "unknownSystems": [],
+              "totalEnabled": true,
+              "suppressed": false
+            },
+            "card-credit-benefits": {
+              "status": "PARTIAL_COMPATIBLE",
+              "reason": "NOT_APPLICABLE",
+              "requiredCapabilities": [
+                "credit.benefits.query"
+              ],
+              "compatibleSystems": [
+                "credit-card"
+              ],
+              "incompatibleSystems": [
+                "mobile-bank-jiuwen-java"
+              ],
+              "unknownSystems": [],
+              "totalEnabled": false,
+              "suppressed": false
+            },
+            "card-turn-latency": {
+              "status": "COMPATIBLE",
+              "reason": null,
+              "requiredCapabilities": [],
+              "compatibleSystems": [
+                "credit-card",
+                "mobile-bank-jiuwen-java"
+              ],
+              "incompatibleSystems": [],
+              "unknownSystems": [],
+              "totalEnabled": true,
+              "suppressed": false
+            },
+            "card-ttft": {
+              "status": "COMPATIBLE",
+              "reason": null,
+              "requiredCapabilities": [],
+              "compatibleSystems": [
+                "credit-card",
+                "mobile-bank-jiuwen-java"
+              ],
+              "incompatibleSystems": [],
+              "unknownSystems": [],
+              "totalEnabled": true,
+              "suppressed": false
+            }
+          },
+          "nameZh": "信用卡业务专题驾驶舱",
+          "dashboard": {
+            "zones": [
+              {
+                "id": "Z-CORE",
+                "kind": "kpi",
+                "name": "核心运行与权益概览",
+                "color": "#1677ff",
+                "cards": [
+                  {
+                    "id": "card-total-req",
+                    "title": "接口总请求量",
+                    "primary": {
+                      "expr": "REL-016"
+                    },
+                    "secondary": []
+                  },
+                  {
+                    "id": "card-credit-benefits",
+                    "title": "权益查询请求量",
+                    "primary": {
+                      "expr": "REL-016"
+                    },
+                    "secondary": [],
+                    "requiredCapabilities": [
+                      "credit.benefits.query"
+                    ]
+                  },
+                  {
+                    "id": "card-turn-latency",
+                    "title": "单轮平均耗时",
+                    "primary": {
+                      "expr": "RUN-002"
+                    },
+                    "secondary": []
+                  },
+                  {
+                    "id": "card-ttft",
+                    "title": "首字延迟 TTFT",
+                    "primary": {
+                      "expr": "RUN-004"
+                    },
+                    "secondary": []
+                  }
+                ],
+                "hidden": false,
+                "nameI18n": {
+                  "en-US": "Core & Credit Benefits Overview",
+                  "zh-CN": "核心运行与权益概览"
+                }
+              }
+            ]
+          },
+          "nameEn": "Credit Card Operations Cockpit"
+        }
+      }
+    },
+    {
+      "capturedAt": "2026-12-25T03:53:25.502Z",
+      "method": "POST",
+      "path": "/api/v1/metrics/query/batch",
+      "status": 200,
+      "requestBody": {
+        "metricIds": [
+          "REL-016",
+          "RUN-002",
+          "RUN-004"
+        ],
+        "from": "2026-12-24T03:55:00.000Z",
+        "to": "2026-12-25T03:55:00.000Z",
+        "step": "5m"
+      },
+      "responseBody": {
+        "code": 0,
+        "message": "ok",
+        "data": {
+          "REL-016": {
+            "metricId": "REL-016",
+            "canonicalName": "ai.agent.http.request.count",
+            "window": "5m",
+            "points": [
+              {
+                "timestamp": "2026-12-25T03:55:00Z",
+                "value": 80,
+                "count": null,
+                "sum": null,
+                "p50": null,
+                "p95": null,
+                "p99": null,
+                "tags": {
+                  "system_key": "credit-card"
+                },
+                "systemKey": "credit-card",
+                "system_key": "credit-card"
+              },
+              {
+                "timestamp": "2026-12-25T03:55:00Z",
+                "value": 120,
+                "count": null,
+                "sum": null,
+                "p50": null,
+                "p95": null,
+                "p99": null,
+                "tags": {
+                  "system_key": "mobile-bank-jiuwen-java"
+                },
+                "systemKey": "mobile-bank-jiuwen-java",
+                "system_key": "mobile-bank-jiuwen-java"
+              }
+            ],
+            "status": "FRESH",
+            "sourceUpdatedAt": "2026-12-25T03:51:36.011187Z",
+            "freshnessSeconds": 109,
+            "source": "sql",
+            "thresholdStatus": "UNKNOWN",
+            "source_states": {
+              "credit-card": "FRESH",
+              "mobile-bank-jiuwen-java": "FRESH"
+            },
+            "coverage": "FULL",
+            "aggregatedValue": 200,
+            "contributingSystems": [
+              "credit-card",
+              "mobile-bank-jiuwen-java"
+            ],
+            "missingSystems": {},
+            "perSystemValues": {
+              "credit-card": {
+                "value": 80,
+                "status": "FRESH",
+                "count": 80,
+                "sum": 80
+              },
+              "mobile-bank-jiuwen-java": {
+                "value": 120,
+                "status": "FRESH",
+                "count": 120,
+                "sum": 120
+              }
+            },
+            "ruleVersion": "87.1",
+            "aggregationMethod": "FACT_S"
+          },
+          "RUN-002": {
+            "metricId": "RUN-002",
+            "canonicalName": "ai.agent.turn.server.duration",
+            "window": "5m",
+            "points": [
+              {
+                "timestamp": "2026-12-25T03:55:00Z",
+                "value": 500,
+                "count": 50,
+                "sum": 25000,
+                "p50": 480,
+                "p95": 620,
+                "p99": 750,
+                "tags": {
+                  "system_key": "credit-card"
+                },
+                "systemKey": "credit-card",
+                "system_key": "credit-card"
+              },
+              {
+                "timestamp": "2026-12-25T03:55:00Z",
+                "value": 200,
+                "count": 100,
+                "sum": 20000,
+                "p50": 180,
+                "p95": 260,
+                "p99": 310,
+                "tags": {
+                  "system_key": "mobile-bank-jiuwen-java"
+                },
+                "systemKey": "mobile-bank-jiuwen-java",
+                "system_key": "mobile-bank-jiuwen-java"
+              }
+            ],
+            "status": "FRESH",
+            "sourceUpdatedAt": "2026-12-25T03:51:36.011187Z",
+            "freshnessSeconds": 109,
+            "source": "sql",
+            "thresholdStatus": "UNKNOWN",
+            "source_states": {
+              "credit-card": "FRESH",
+              "mobile-bank-jiuwen-java": "FRESH"
+            },
+            "coverage": "FULL",
+            "aggregatedValue": 300,
+            "contributingSystems": [
+              "credit-card",
+              "mobile-bank-jiuwen-java"
+            ],
+            "missingSystems": {},
+            "perSystemValues": {
+              "credit-card": {
+                "value": 500,
+                "status": "FRESH",
+                "count": 50,
+                "sum": 25000,
+                "p50": 480,
+                "p95": 620,
+                "p99": 750
+              },
+              "mobile-bank-jiuwen-java": {
+                "value": 200,
+                "status": "FRESH",
+                "count": 100,
+                "sum": 20000,
+                "p50": 180,
+                "p95": 260,
+                "p99": 310
+              }
+            },
+            "ruleVersion": "87.1",
+            "aggregationMethod": "SAMPLE_H"
+          },
+          "RUN-004": {
+            "metricId": "RUN-004",
+            "canonicalName": "gen_ai.client.operation.time_to_first_chunk",
+            "window": "5m",
+            "points": [
+              {
+                "timestamp": "2026-12-25T03:55:00Z",
+                "value": 180,
+                "count": 10,
+                "sum": 1800,
+                "p50": 160,
+                "p95": 210,
+                "p99": 230,
+                "tags": {
+                  "system_key": "mobile-bank-jiuwen-java"
+                },
+                "systemKey": "mobile-bank-jiuwen-java",
+                "system_key": "mobile-bank-jiuwen-java"
+              }
+            ],
+            "status": "FRESH",
+            "sourceUpdatedAt": "2026-12-25T03:51:36.011187Z",
+            "freshnessSeconds": 109,
+            "source": "sql",
+            "thresholdStatus": "UNKNOWN",
+            "source_states": {
+              "credit-card": "NO_DATA",
+              "mobile-bank-jiuwen-java": "FRESH"
+            },
+            "coverage": "PARTIAL",
+            "partialValue": 180,
+            "contributingSystems": [
+              "mobile-bank-jiuwen-java"
+            ],
+            "missingSystems": {
+              "credit-card": "MISSING_SAMPLES"
+            },
+            "perSystemValues": {
+              "credit-card": {
+                "value": null,
+                "status": "NO_DATA"
+              },
+              "mobile-bank-jiuwen-java": {
+                "value": 180,
+                "status": "FRESH",
+                "count": 10,
+                "sum": 1800,
+                "p50": 160,
+                "p95": 210,
+                "p99": 230
+              }
+            },
+            "reason": "MISSING_SAMPLES",
+            "ruleVersion": "87.1",
+            "aggregationMethod": "SAMPLE_H"
+          }
+        },
+        "meta": {
+          "applied_systems": [
+            "credit-card",
+            "mobile-bank-jiuwen-java"
+          ],
+          "scope_kind": "AUTHORIZED_SET",
+          "scope_revision": "d20f45b4a79ed9dc8394a9bcdb3aa20191e5b65b1e67f3fa487c1bdacb47c305",
+          "access_revision": 5,
+          "rollup_revision": 2,
+          "query_revision": "a5:r2",
+          "catalog_version": "2026-12-12.1",
+          "semantic_mapping_version": "2026-10-15.1"
+        }
+      }
+    }
+  ]
+}

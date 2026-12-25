@@ -55,13 +55,24 @@ public class AlertController {
 
     // ==================== 规则 CRUD ====================
 
+    /** Backwards-compatible overload for direct Java test callers without HttpServletRequest. */
+    public ApiResponse<List<AlertRuleListEntry>> listRules(String systemKey, CurrentUserPrincipal principal) {
+        return listRules(systemKey, principal, null);
+    }
+
     /** 全局规则定义和当前账号在授权系统内的已评估状态。 */
     @GetMapping("/rules")
     @PreAuthorize("hasAuthority('OBS_ALERT_READ')")
     public ApiResponse<List<AlertRuleListEntry>> listRules(
             @RequestParam(required = false) String systemKey,
-            @AuthenticationPrincipal CurrentUserPrincipal principal) {
-        var scope = ScopedReadResponse.scope(systemScopeService, systemKey, principal);
+            @AuthenticationPrincipal CurrentUserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        var parsed = httpRequest != null
+                ? com.observability.security.SystemScopeRequestParser.parseGetRequest(httpRequest)
+                : com.observability.security.SystemScopeRequestParser.parseLegacySingleKey(systemKey);
+        var scope = ScopedReadResponse.scope(
+                systemScopeService, parsed, com.observability.security.PermissionCodes.OBS_ALERT_READ,
+                principal, httpRequest);
         try {
             List<AlertRule> rules = alertService.listRules();
             var states = alertService.listSystemStates(rules.stream().map(AlertRule::getId).toList(),
@@ -179,7 +190,8 @@ public class AlertController {
     @PreAuthorize("hasAuthority('OBS_ALERT_WRITE')")
     public ApiResponse<AlertEngineService.EvaluationSummary> evaluateNow(
             @AuthenticationPrincipal CurrentUserPrincipal principal) {
-        Set<String> authorizedSystems = systemScopeService.visibleSystemKeys(principal);
+        Set<String> authorizedSystems = systemScopeService.visibleSystemKeys(
+                principal, com.observability.security.PermissionCodes.OBS_ALERT_WRITE);
         if (authorizedSystems.isEmpty()) {
             throw new AccessDeniedException("NO_SYSTEM_SCOPE");
         }
@@ -210,6 +222,13 @@ public class AlertController {
 
     // ==================== 事件 ====================
 
+    /** Backwards-compatible overload for direct Java test callers without HttpServletRequest. */
+    public ApiResponse<Map<String, Object>> listEvents(
+            Long ruleId, String status, Instant from, Instant to, int page, int size,
+            String systemKey, CurrentUserPrincipal principal) {
+        return listEvents(ruleId, status, from, to, page, size, systemKey, principal, null);
+    }
+
     /** 告警事件列表 */
     @GetMapping("/events")
     @PreAuthorize("hasAuthority('OBS_ALERT_READ')")
@@ -221,11 +240,17 @@ public class AlertController {
             @RequestParam(required = false, defaultValue = "0") int page,
             @RequestParam(required = false, defaultValue = "20") int size,
             @RequestParam(required=false) String systemKey,
-            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
-        var scope = com.observability.security.ScopedReadResponse.scope(systemScopeService, systemKey, principal);
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal,
+            HttpServletRequest httpRequest) {
+        var parsed = httpRequest != null
+                ? com.observability.security.SystemScopeRequestParser.parseGetRequest(httpRequest)
+                : com.observability.security.SystemScopeRequestParser.parseLegacySingleKey(systemKey);
+        var scope = ScopedReadResponse.scope(
+                systemScopeService, parsed, com.observability.security.PermissionCodes.OBS_ALERT_READ,
+                principal, httpRequest);
         Map<String, Object> events = alertService.listEvents(
                 scope.readableSystemKeys(), ruleId, status, from, to, page, size);
-        return com.observability.security.ScopedReadResponse.withScope(ApiResponse.ok(events), scope);
+        return ScopedReadResponse.withScope(ApiResponse.ok(events), scope);
     }
 
     /** 告警事件详情 */
@@ -235,7 +260,12 @@ public class AlertController {
             @RequestParam(required=false) String systemKey,
             @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal,
             HttpServletRequest request) {
-        var scope = com.observability.security.ScopedReadResponse.scope(systemScopeService, systemKey, principal);
+        var parsed = request != null
+                ? com.observability.security.SystemScopeRequestParser.parseGetRequest(request)
+                : com.observability.security.SystemScopeRequestParser.parseLegacySingleKey(systemKey);
+        var scope = ScopedReadResponse.scope(
+                systemScopeService, parsed, com.observability.security.PermissionCodes.OBS_ALERT_READ,
+                principal, request);
         AlertEvent event = alertService.getEvent(id);
         if (event == null || event.getSystemKey() == null
                 || !scope.readableSystemKeys().contains(event.getSystemKey())) {
@@ -245,7 +275,7 @@ public class AlertController {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(ApiResponse.error(404, "Alert event not found: " + id));
         }
-        return ResponseEntity.ok(com.observability.security.ScopedReadResponse.withScope(
+        return ResponseEntity.ok(ScopedReadResponse.withScope(
                 ApiResponse.ok(alertService.toEventVO(event)), scope));
     }
 
@@ -261,7 +291,8 @@ public class AlertController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(ApiResponse.error(401, "Authentication required"));
         }
-        var scope = com.observability.security.ScopedReadResponse.scope(systemScopeService, systemKey, principal);
+        var scope = ScopedReadResponse.scope(
+                systemScopeService, systemKey, com.observability.security.PermissionCodes.OBS_ALERT_WRITE, principal);
         AlertEvent existing = alertService.getEvent(id);
         if (existing == null || existing.getSystemKey() == null
                 || !scope.readableSystemKeys().contains(existing.getSystemKey())) {
@@ -300,7 +331,8 @@ public class AlertController {
             @RequestParam(required=false) String systemKey,
             @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal,
             HttpServletRequest request) {
-        var scope = com.observability.security.ScopedReadResponse.scope(systemScopeService, systemKey, principal);
+        var scope = ScopedReadResponse.scope(
+                systemScopeService, systemKey, com.observability.security.PermissionCodes.OBS_ALERT_WRITE, principal);
         AlertEvent existing = alertService.getEvent(id);
         if (existing == null || existing.getSystemKey() == null
                 || !scope.readableSystemKeys().contains(existing.getSystemKey())) {

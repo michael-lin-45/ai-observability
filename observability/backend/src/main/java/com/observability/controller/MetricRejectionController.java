@@ -53,7 +53,8 @@ public class MetricRejectionController {
             @RequestParam(required = false) String systemKey,
             @RequestParam(required = false) Instant since,
             @AuthenticationPrincipal CurrentUserPrincipal principal) {
-        List<String> readable = systemScopeService.requireReadableSystems(systemKey, principal);
+        List<String> readable = systemScopeService.requireReadableSystems(
+                systemKey, PermissionCodes.OBS_ADMIN_DIAGNOSTICS, principal);
         Instant cutoff = since == null ? Instant.EPOCH : since;
         Map<String, Object> payload = new LinkedHashMap<>();
         if (readable.isEmpty()) {

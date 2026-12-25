@@ -78,7 +78,8 @@ public class LegacySessionBridgeService {
                     "SYSTEM_ATTRIBUTION_CONFLICT: producer '" + producer + "' is registered under '"
                             + resolution.systemKey() + "' but the body claims '" + claimedSystem + "'");
         }
-        Set<String> visibleKeys = systemScopeService.visibleSystemKeys(principal);
+        Set<String> visibleKeys = systemScopeService.visibleSystemKeys(
+                principal, com.observability.security.PermissionCodes.OBS_ADMIN_DIAGNOSTICS);
         if (visibleKeys == null || !visibleKeys.contains(claimedSystem)) {
             throw new AccessDeniedException(
                     "LEGACY_BRIDGE_SYSTEM_SCOPE_NOT_GRANTED: system '" + claimedSystem

@@ -24,6 +24,7 @@ import { ClockCircleOutlined } from '@ant-design/icons';
 import { ALL_AUTHORIZED, useSystemScope } from '../context/SystemScopeContext';
 import ApiErrorAlert from '../components/ApiErrorAlert';
 import MetricSourceUpdate from '../components/MetricSourceUpdate';
+import CrossSystemCoverageBadge from '../components/metrics/CrossSystemCoverageBadge';
 import MiniSpark, { sparkSymbol, sparkSymbolSize } from '../components/charts/MiniSpark';
 import useECharts from '../hooks/useECharts';
 import {
@@ -169,9 +170,9 @@ function Spark({ points, color }) {
     : <div style={{ height: 36, display: 'grid', placeItems: 'center', color: 'rgba(0,0,0,.25)', fontSize: 11 }}>—</div>;
 }
 
-function MetricTile({ entry, view, onOpen, showSourceUpdate }) {
+function MetricTile({ entry, view, onOpen, showSourceUpdate, systemDisplays, totalSystems }) {
   useI18n();
-  const { current, deltaPct, points, presentation, direction, digits, unit } = view;
+  const { current, deltaPct, points, presentation, direction, digits, unit, reduction } = view;
   const delta = deltaSemantic(deltaPct, direction);
   const hasValue = current !== null && current !== undefined && !Number.isNaN(current);
   const lowPriority = entry.implementationPriority === 'LOW';
@@ -227,6 +228,17 @@ function MetricTile({ entry, view, onOpen, showSourceUpdate }) {
       <div style={{ height: 32, marginBottom: 6 }}>
         <Spark points={points} color={presentation.bar} />
       </div>
+      {reduction?.serverGoverned && (
+        <div style={{ marginBottom: 6 }}>
+          <CrossSystemCoverageBadge
+            reduction={reduction}
+            entry={entry}
+            totalSystems={totalSystems}
+            systemDisplays={systemDisplays}
+            compact
+          />
+        </div>
+      )}
       {showSourceUpdate && hasValue && <MetricSourceUpdate timestamp={view.result?.sourceUpdatedAt} />}
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, fontSize: 10, color: 'rgba(0,0,0,.45)' }}>
         <span title={metricTarget(entry) || ''} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{phrase('目标 ')}{metricTarget(entry) || phrase('待定')}</span>
@@ -338,9 +350,9 @@ function DetailModalScopeControl() {
   );
 }
 
-export function DetailModalBody({ entry, view, range, onRetry }) {
+export function DetailModalBody({ entry, view, range, onRetry, systemDisplays = {}, totalSystems = null }) {
   const { locale } = useI18n();
-  const { result, current, valueLabel, deltaPct, points, presentation, direction, digits, unit, classification,
+  const { result, reduction, current, valueLabel, deltaPct, points, presentation, direction, digits, unit, classification,
     requiresSystemSelection, requiresDimensionSelection, seriesCount } = view;
   const isRun005 = entry.metricId === 'RUN-005';
   const latestBucket = points.length > 0 ? points[points.length - 1] : null;
@@ -377,6 +389,18 @@ export function DetailModalBody({ entry, view, range, onRetry }) {
           <div style={{ fontSize: 10, color: 'rgba(0,0,0,.45)' }}>{thresholdLabel}</div>
         </div>
       </div>
+
+      {reduction?.serverGoverned && (
+        <div style={{ marginBottom: 10 }}>
+          <CrossSystemCoverageBadge
+            reduction={reduction}
+            entry={entry}
+            totalSystems={totalSystems}
+            systemDisplays={systemDisplays}
+            defaultExpanded={reduction.coverage === 'SPLIT_ONLY' || reduction.coverage === 'PARTIAL'}
+          />
+        </div>
+      )}
 
       <div style={{ border: '1px solid #f0f0f0', borderRadius: 8, padding: '0 12px 8px', marginBottom: 10 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #f5f5f5', marginBottom: 6, fontSize: 13 }}>
@@ -477,6 +501,15 @@ export default function MetricsMonitorPage() {
   const handledDeepLinkRef = useRef(null);
 
   const demoWindow = !fixedWindow && ['7d', '30d', '90d'].includes(rangeKey);
+  const scope = useSystemScope();
+  const systemDisplays = scope?.systemDisplays || {};
+  const totalSystems = scope?.mode === 'single'
+    ? 1
+    : scope?.mode === 'subset' && Array.isArray(scope?.selectedSystemKeys)
+      ? scope.selectedSystemKeys.length
+      : Array.isArray(scope?.rollupSystemKeys) && scope.rollupSystemKeys.length > 0
+        ? scope.rollupSystemKeys.length
+        : null;
 
   const {
     catalogVersion,
@@ -755,7 +788,7 @@ export default function MetricsMonitorPage() {
                         <span style={{ fontSize: 11, color: 'rgba(0,0,0,.45)' }}>{entries.length}{phrase(' 个')}</span>
                       </div>
                       <div style={cardGrid}>
-                        {entries.map((entry) => <MetricTile key={entry.metricId} entry={entry} view={views[entry.metricId]} onOpen={openDetail} showSourceUpdate={demoWindow} />)}
+                        {entries.map((entry) => <MetricTile key={entry.metricId} entry={entry} view={views[entry.metricId]} onOpen={openDetail} showSourceUpdate={demoWindow} systemDisplays={systemDisplays} totalSystems={totalSystems} />)}
                       </div>
                     </div>
                   ))}
@@ -765,7 +798,7 @@ export default function MetricsMonitorPage() {
           </div>
         ) : (
           <div style={cardGrid}>
-            {filtered.map((entry) => <MetricTile key={entry.metricId} entry={entry} view={views[entry.metricId]} onOpen={openDetail} showSourceUpdate={demoWindow} />)}
+            {filtered.map((entry) => <MetricTile key={entry.metricId} entry={entry} view={views[entry.metricId]} onOpen={openDetail} showSourceUpdate={demoWindow} systemDisplays={systemDisplays} totalSystems={totalSystems} />)}
           </div>
         )}
 
@@ -788,7 +821,7 @@ export default function MetricsMonitorPage() {
             </button>
             {governanceOpen && (
               <div style={{ ...cardGrid, marginTop: 12 }}>
-                {governanceFiltered.map((entry) => <MetricTile key={entry.metricId} entry={entry} view={views[entry.metricId]} onOpen={openDetail} showSourceUpdate={demoWindow} />)}
+                {governanceFiltered.map((entry) => <MetricTile key={entry.metricId} entry={entry} view={views[entry.metricId]} onOpen={openDetail} showSourceUpdate={demoWindow} systemDisplays={systemDisplays} totalSystems={totalSystems} />)}
               </div>
             )}
           </section>
@@ -811,7 +844,7 @@ export default function MetricsMonitorPage() {
         ) : ''}
       >
         <Spin spinning={loading}>
-          {detailEntry && detailView && <DetailModalBody entry={detailEntry} view={detailView} range={range} onRetry={refresh} />}
+          {detailEntry && detailView && <DetailModalBody entry={detailEntry} view={detailView} range={range} onRetry={refresh} systemDisplays={systemDisplays} totalSystems={totalSystems} />}
         </Spin>
       </Modal>
 

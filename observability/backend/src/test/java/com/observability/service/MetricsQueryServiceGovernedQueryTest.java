@@ -862,19 +862,25 @@ class MetricsQueryServiceGovernedQueryTest {
 
     private MetricQueryResult fresh(MetricQuery query, String source, double value) {
         Instant time = Instant.parse("2026-08-25T10:04:00Z");
+        String sys = query.systemKey() != null ? query.systemKey()
+                : (query.hasResolvedSystemScope() && query.readableSystemKeys().size() == 1
+                        ? query.readableSystemKeys().get(0) : null);
         return new MetricQueryResult(
                 query.metricId(), query.canonicalName(), query.window(),
                 List.of(new MetricPoint(time, value, 40.0, 16_800.0,
-                250.0, 780.0, 1_100.0, Map.of())),
+                250.0, 780.0, 1_100.0, Map.of(), sys)),
                 MetricDataStatus.FRESH, time, 0, source);
     }
 
     private static MetricQueryResult pointResult(
             MetricQuery query, Instant time, double value, double count, String source) {
+        String sys = query.systemKey() != null ? query.systemKey()
+                : (query.hasResolvedSystemScope() && query.readableSystemKeys().size() == 1
+                        ? query.readableSystemKeys().get(0) : null);
         return new MetricQueryResult(
                 query.metricId(), query.canonicalName(), query.window(),
                 List.of(new MetricPoint(time, value, count, null,
-                        null, null, null, Map.of())),
+                        null, null, null, Map.of(), sys)),
                 MetricDataStatus.FRESH, time, 0, source);
     }
 }

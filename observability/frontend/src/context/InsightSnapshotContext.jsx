@@ -45,9 +45,12 @@ export function InsightSnapshotProvider({ children, range: rangeProp }) {
   const requested = rangeProp ?? app?.state?.timeRange;
   const range = pickRange(requested);
   const rangeFellBack = requested != null && requested !== range;
-  // L8 §N.10.1 规则2/4：快照随共享范围取数（single 显式 key、generation 变化重取、
-  // 范围未就绪停查询并给受控提示）。
-  const { ready, mode, systemKey, scopeGeneration, expectedSystems, validateScope, scope, isCurrent } = useScopedQuery();
+  // L8 §N.10.1 规则2/4 + 87 P2：按 OBS_INSIGHT_READ 解析范围，支持 all/single/subset + 跨页校验
+  const {
+    ready, mode, scopeParams, scopeGeneration, expectedSystems,
+    expectedAccessRevision, expectedRollupRevision, selectionInvalidReason,
+    validateScope, scope, isCurrent,
+  } = useScopedQuery({ permissionCode: 'OBS_INSIGHT_READ' });
 
   const [state, setState] = useState({ status: 'loading', snapshot: null, notices: [], error: null });
   const requestSeq = useRef(0);
@@ -66,7 +69,11 @@ export function InsightSnapshotProvider({ children, range: rangeProp }) {
           error: mode === 'none'
             ? '尚未获系统授权，洞察数据查询已停用。'
             : mode === 'selection-required'
-              ? '当前选中的系统已不在授权范围内，请重新选择系统范围。'
+              ? (selectionInvalidReason === 'OPERATION_SCOPE_MISMATCH'
+                ? '当前选中的系统包含本页无权访问的范围，请重新选择系统范围。'
+                : selectionInvalidReason === 'EMPTY_ROLLUP'
+                  ? '当前没有计入默认汇总的系统，请显式选择系统范围。'
+                  : '当前选中的系统已不在授权范围内，请重新选择系统范围。')
               : '系统范围尚未就绪，洞察数据暂无法查询。',
         });
         return;
@@ -82,13 +89,18 @@ export function InsightSnapshotProvider({ children, range: rangeProp }) {
         errorKind: null,
       }));
       try {
-        const scopeParams = { range, ...(systemKey ? { systemKey } : {}), signal: controller.signal };
+        const queryArgs = { range, ...scopeParams, signal: controller.signal };
         if (refresh) {
           // 设计 §4.1：refresh 只重算只读快照，不返回数据本体 ⇒ 重算后再取一次
-          await refreshInsightSnapshot(scopeParams);
+          await refreshInsightSnapshot(queryArgs);
         }
-        const payload = await fetchWithScopeValidation(() => fetchInsightSnapshot(scopeParams), {
-          expectedSystems, validate: validateScope, refreshScope: scope.refreshScope, metaOf: (value) => value,
+        const payload = await fetchWithScopeValidation(() => fetchInsightSnapshot(queryArgs), {
+          expectedSystems,
+          expectedAccessRevision,
+          expectedRollupRevision,
+          validate: validateScope,
+          refreshScope: scope.refreshScope,
+          metaOf: (value) => value,
           isCurrent: () => seq === requestSeq.current && !controller.signal.aborted && isCurrent(scopeGeneration),
         });
         if (seq !== requestSeq.current || controller.signal.aborted || !isCurrent(scopeGeneration)) {
@@ -103,7 +115,7 @@ export function InsightSnapshotProvider({ children, range: rangeProp }) {
           error: snapshot.ok ? null : snapshot.notices?.[0] || '统一快照数据不完整',
         });
       } catch (err) {
-        if (seq !== requestSeq.current || controller.signal.aborted || !isCurrent(scopeGeneration)) {
+        if (seq !== requestSeq.current || controller.signal.aborted || !isCurrent(scopeGeneration) || err?.name === 'AbortError') {
           return; // abort 产生的取消不是业务失败
         }
         const status = err?.response?.status;
@@ -121,7 +133,7 @@ export function InsightSnapshotProvider({ children, range: rangeProp }) {
         });
       }
     },
-    [range, ready, mode, systemKey, scopeGeneration, expectedSystems, validateScope, scope.refreshScope, isCurrent]
+    [range, ready, mode, scopeParams, scopeGeneration, expectedSystems, expectedAccessRevision, expectedRollupRevision, selectionInvalidReason, validateScope, scope.refreshScope, isCurrent]
   );
 
   useEffect(() => {

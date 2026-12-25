@@ -63,9 +63,12 @@ public class InsightSnapshotController {
         this.systemScopeService = systemScopeService;
     }
 
-    /** 服务端真值范围：收窄集合 + 授权全集修订号（撤权/扩授后旧快照结构性失效）。 */
-    private InsightScopeContext scopeContext(String systemKey, CurrentUserPrincipal principal) {
-        return InsightScopeContext.resolve(systemScopeService, systemKey, principal);
+    /** 服务端真值范围：多系统 + 操作码 + 授权全集修订号（撤权/扩授后旧快照结构性失效）。 */
+    private InsightScopeContext scopeContext(String systemKey,
+                                             String permissionCode,
+                                             CurrentUserPrincipal principal,
+                                             jakarta.servlet.http.HttpServletRequest httpRequest) {
+        return InsightScopeContext.resolve(systemScopeService, systemKey, permissionCode, principal, httpRequest);
     }
 
     @GetMapping("/overview")
@@ -73,8 +76,10 @@ public class InsightSnapshotController {
     public ApiResponse<Map<String, Object>> overview(
             @RequestParam(name = "range", defaultValue = InsightWindow.RANGE_24H) String range,
             @RequestParam(name = "systemKey", required = false) String systemKey,
-            @AuthenticationPrincipal CurrentUserPrincipal principal) {
-        InsightScopeContext scope = scopeContext(systemKey, principal);
+            @AuthenticationPrincipal CurrentUserPrincipal principal,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        InsightScopeContext scope = scopeContext(
+                systemKey, com.observability.security.PermissionCodes.OBS_INSIGHT_READ, principal, httpRequest);
         try {
             return ApiResponse.ok(snapshots.build(range, scope).toMap());
         } catch (IllegalArgumentException exception) {
@@ -92,12 +97,15 @@ public class InsightSnapshotController {
             @RequestParam(name = "range", defaultValue = InsightWindow.RANGE_24H) String range,
             @RequestParam(name = "snapshotId", required = false) String snapshotId,
             @RequestParam(name = "systemKey", required = false) String systemKey,
-            @AuthenticationPrincipal CurrentUserPrincipal principal) {
-        InsightScopeContext scope = scopeContext(systemKey, principal);
+            @AuthenticationPrincipal CurrentUserPrincipal principal,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        InsightScopeContext scope = scopeContext(
+                systemKey, com.observability.security.PermissionCodes.OBS_INSIGHT_READ, principal, httpRequest);
         try {
             Map<String, Object> slice = snapshots.tab(range, tabKey, snapshotId, scope);
-            boolean canReadTrace = principal != null && principal.getAuthorities().stream()
-                    .anyMatch(authority -> "OBS_TRACE_READ".equals(authority.getAuthority()));
+            boolean canReadTrace = principal != null
+                    && systemScopeService.visibleSystemKeys(principal, com.observability.security.PermissionCodes.OBS_TRACE_READ)
+                            .containsAll(scope.appliedSystems());
             if (!canReadTrace && slice.get("observations") instanceof Map<?, ?> observations
                     && observations.containsKey("failureTraces")) {
                 // Snapshot contents are cached by system scope. Filter only this response.
@@ -125,12 +133,11 @@ public class InsightSnapshotController {
     public ApiResponse<Map<String, Object>> refresh(
             @RequestParam(name = "range", defaultValue = InsightWindow.RANGE_24H) String range,
             @RequestParam(name = "systemKey", required = false) String systemKey,
-            @AuthenticationPrincipal CurrentUserPrincipal principal) {
-        InsightScopeContext scope = scopeContext(systemKey, principal);
+            @AuthenticationPrincipal CurrentUserPrincipal principal,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        InsightScopeContext scope = scopeContext(
+                systemKey, com.observability.security.PermissionCodes.OBS_INSIGHT_ACTION, principal, httpRequest);
         try {
-            // ★ 必须走 buildFresh：refresh 的语义是「现在就重扫目录」，
-            //   走普通 build 会在缓存未过期时直接回上次的结果 —— 页面上按了「刷新洞察」却什么都没变。
-            //   失效只作用于**当前范围**的缓存条目，其它范围的快照不受影响（B1-R03）。
             InsightSnapshot snapshot = snapshots.buildFresh(range, scope);
             LinkedHashMap<String, Object> body = new LinkedHashMap<>(snapshot.toMap());
             body.put("refreshed", true);
@@ -143,22 +150,14 @@ public class InsightSnapshotController {
         }
     }
 
-    /**
-     * 快照缓存诊断（只读）。
-     *
-     * ★ 存在的理由：`scanCount` 是「overview + 七个 Tab 是否真的共用一份快照」的
-     *   **运行时**可观测量。单测里的 mock 调用计数只在被测代码路径上有效；
-     *   一旦有人新写一个 Tab 绕过 `build()` 直接扫目录，单测照样绿、线上扫描次数翻倍。
-     *
-     * ★ B1-R03：诊断只暴露**当前范围**的缓存条目（keys/keyCount 按范围过滤），
-     *   不得借缓存键清单窥见他域用户正在看什么。
-     */
     @GetMapping("/cache")
     @PreAuthorize("hasAuthority('OBS_INSIGHT_READ')")
     public ApiResponse<Map<String, Object>> cache(
             @RequestParam(name = "systemKey", required = false) String systemKey,
-            @AuthenticationPrincipal CurrentUserPrincipal principal) {
-        InsightScopeContext scope = scopeContext(systemKey, principal);
+            @AuthenticationPrincipal CurrentUserPrincipal principal,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        InsightScopeContext scope = scopeContext(
+                systemKey, com.observability.security.PermissionCodes.OBS_INSIGHT_READ, principal, httpRequest);
         try {
             return ApiResponse.ok(snapshots.cacheStats(scope));
         } catch (Exception exception) {

@@ -62,12 +62,24 @@ public class AuthController {
         java.util.List<String> rollup = systemScopeService == null || principal == null
                 ? java.util.List.of()
                 : systemScopeService.rollupSystemKeys(principal);
+        java.util.Map<String, java.util.List<String>> effectiveByPerm = systemScopeService == null || principal == null
+                ? java.util.Map.of()
+                : systemScopeService.effectiveSystemsByPermission(principal);
+        java.util.Map<String, java.util.List<String>> rollupByPerm = systemScopeService == null || principal == null
+                ? java.util.Map.of()
+                : systemScopeService.rollupSystemsByPermission(principal);
+        Long accessRev = systemScopeService == null ? null : systemScopeService.currentAccessRevision();
+        Long rollupRev = systemScopeService == null ? null : systemScopeService.currentRollupRevision();
         return ApiResponse.ok(AuthUserResponse.from(principal,
                 settingsService.getFeatureFlags(),
-                systemScopeService == null ? new SystemScopeView(java.util.List.of(),null)
+                systemScopeService == null ? new SystemScopeView(java.util.List.of(), null)
                         : systemScopeService.snapshot(principal),
                 names,
-                rollup));
+                rollup,
+                effectiveByPerm,
+                rollupByPerm,
+                accessRev,
+                rollupRev));
     }
 
     @PostMapping("/change-password")

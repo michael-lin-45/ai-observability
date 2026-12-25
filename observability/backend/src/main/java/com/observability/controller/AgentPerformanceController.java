@@ -38,7 +38,8 @@ public class AgentPerformanceController {
             @RequestParam(required = false, defaultValue = "agent") String dimension,
             @RequestParam(required=false) String systemKey,
             @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
-        var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
+        var scope = com.observability.security.ScopedReadResponse.scope(
+                systemScopeService, systemKey, com.observability.security.PermissionCodes.OBS_INSIGHT_READ, principal);
         try {
             Map<String, Object> result = agentPerformanceService.getPerformance(from, to, dimension,scope);
             return com.observability.security.ScopedReadResponse.withScope(ApiResponse.ok(result),scope);
@@ -57,7 +58,8 @@ public class AgentPerformanceController {
             @RequestParam(required = false, defaultValue = "agent") String dimension,
             @RequestParam(required=false) String systemKey,
             @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
-        var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
+        var scope = com.observability.security.ScopedReadResponse.scope(
+                systemScopeService, systemKey, com.observability.security.PermissionCodes.OBS_INSIGHT_READ, principal);
         try {
             Map<String, Object> result = agentPerformanceService.getBoxplotData(from, to, dimension,scope);
             return com.observability.security.ScopedReadResponse.withScope(ApiResponse.ok(result),scope);
@@ -76,7 +78,8 @@ public class AgentPerformanceController {
             @RequestParam(required = false, defaultValue = "agent") String dimension,
             @RequestParam(required=false) String systemKey,
             @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
-        var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
+        var scope = com.observability.security.ScopedReadResponse.scope(
+                systemScopeService, systemKey, com.observability.security.PermissionCodes.OBS_INSIGHT_READ, principal);
         try {
             Map<String, Object> result = agentPerformanceService.getScatterData(from, to, dimension,scope);
             return com.observability.security.ScopedReadResponse.withScope(ApiResponse.ok(result),scope);

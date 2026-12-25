@@ -41,6 +41,8 @@ public final class PermissionCodes {
 
     public static final String OBS_TRACE_RAW_TEST_READ = "OBS_TRACE_RAW_TEST_READ";
     public static final String OBS_TRACE_RAW_TEST_MANAGE = "OBS_TRACE_RAW_TEST_MANAGE";
+    public static final String OBS_DASHBOARD_TEMPLATE_PUBLISH = "OBS_DASHBOARD_TEMPLATE_PUBLISH";
+    public static final String OBS_DASHBOARD_TEMPLATE_ASSIGN = "OBS_DASHBOARD_TEMPLATE_ASSIGN";
 
     /** The complete catalog in the persisted/UI display order. */
     public static final List<String> ORDERED = List.of(
@@ -53,7 +55,8 @@ public final class PermissionCodes {
             OBS_PROMPT_READ, OBS_PROMPT_WRITE,
             OBS_USER_READ, OBS_USER_WRITE, OBS_ROLE_READ, OBS_ROLE_WRITE,
             OBS_SECURITY_AUDIT_READ, OBS_ADMIN_DIAGNOSTICS,
-            OBS_TRACE_RAW_TEST_READ, OBS_TRACE_RAW_TEST_MANAGE);
+            OBS_TRACE_RAW_TEST_READ, OBS_TRACE_RAW_TEST_MANAGE,
+            OBS_DASHBOARD_TEMPLATE_PUBLISH, OBS_DASHBOARD_TEMPLATE_ASSIGN);
 
     /** Immutable membership view retained for efficient authorization checks. */
     public static final Set<String> ALL = Collections.unmodifiableSet(new LinkedHashSet<>(ORDERED));
@@ -64,6 +67,8 @@ public final class PermissionCodes {
         LinkedHashSet<String> defaults = new LinkedHashSet<>(ALL);
         defaults.remove(OBS_TRACE_RAW_TEST_READ);
         defaults.remove(OBS_TRACE_RAW_TEST_MANAGE);
+        defaults.remove(OBS_DASHBOARD_TEMPLATE_PUBLISH);
+        defaults.remove(OBS_DASHBOARD_TEMPLATE_ASSIGN);
         DEFAULT_BOOTSTRAP_PERMISSIONS = Collections.unmodifiableSet(defaults);
     }
 

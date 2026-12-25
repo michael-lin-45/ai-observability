@@ -1080,3 +1080,217 @@ CREATE TABLE IF NOT EXISTS metric_daily_rollup (
 );
 CREATE INDEX IF NOT EXISTS idx_metric_daily_rollup_query
     ON metric_daily_rollup(metric_id, system_key, day_end);
+
+-- ============================================================
+-- Topic 87 P1: Paired multi-system authorization & migration tables
+-- ============================================================
+CREATE TABLE IF NOT EXISTS obs_role_system_scope (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    role_id BIGINT NOT NULL,
+    system_key VARCHAR(64) NOT NULL,
+    granted_by VARCHAR(64),
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_obs_role_system_scope UNIQUE (role_id, system_key),
+    CONSTRAINT fk_obs_role_system_scope_role FOREIGN KEY (role_id)
+        REFERENCES auth_role(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_obs_role_system_scope_role
+    ON obs_role_system_scope(role_id);
+
+CREATE TABLE IF NOT EXISTS obs_user_scope_pair (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    system_key VARCHAR(64) NOT NULL,
+    permission_code VARCHAR(64) NOT NULL,
+    source_kind VARCHAR(32) NOT NULL,
+    source_id VARCHAR(128) NOT NULL,
+    source_role_id BIGINT NOT NULL DEFAULT 0,
+    status VARCHAR(16) NOT NULL DEFAULT 'ACTIVE',
+    granted_by VARCHAR(64),
+    approval_ref VARCHAR(128),
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    revoked_at TIMESTAMP NULL,
+    revoked_revision BIGINT NULL,
+    CONSTRAINT uk_obs_user_scope_pair UNIQUE (user_id, system_key, permission_code, source_kind, source_id, source_role_id),
+    CONSTRAINT fk_obs_user_scope_pair_user FOREIGN KEY (user_id)
+        REFERENCES auth_user(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_obs_user_scope_pair_user_status
+    ON obs_user_scope_pair(user_id, status);
+CREATE INDEX IF NOT EXISTS idx_obs_user_scope_pair_source
+    ON obs_user_scope_pair(source_kind, source_id);
+
+CREATE TABLE IF NOT EXISTS obs_access_revision (
+    scope_key VARCHAR(64) PRIMARY KEY,
+    revision BIGINT NOT NULL DEFAULT 1,
+    catalog_version VARCHAR(64),
+    rollup_revision BIGINT NOT NULL DEFAULT 1,
+    updated_by VARCHAR(64),
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS obs_access_migration (
+    batch_id VARCHAR(64) PRIMARY KEY,
+    status VARCHAR(32) NOT NULL,
+    source_watermark BIGINT NOT NULL DEFAULT 0,
+    baseline_digest VARCHAR(128),
+    added_count INT NOT NULL DEFAULT 0,
+    lost_count INT NOT NULL DEFAULT 0,
+    detail_json CLOB,
+    started_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    completed_at TIMESTAMP NULL
+);
+
+CREATE TABLE IF NOT EXISTS obs_access_preview (
+    preview_id VARCHAR(64) PRIMARY KEY,
+    actor_user_id BIGINT NOT NULL,
+    target_type VARCHAR(32) NOT NULL,
+    target_id VARCHAR(64) NOT NULL,
+    expected_revision BIGINT NOT NULL,
+    member_digest VARCHAR(128) NOT NULL,
+    payload_hash VARCHAR(128) NOT NULL,
+    payload_json CLOB NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS obs_access_idempotency (
+    request_id VARCHAR(128) PRIMARY KEY,
+    actor_user_id BIGINT NOT NULL,
+    operation VARCHAR(64) NOT NULL,
+    target_id VARCHAR(64) NOT NULL,
+    payload_hash VARCHAR(128) NOT NULL,
+    response_json CLOB NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS obs_access_historical_adjudication (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    pair_id BIGINT NOT NULL,
+    user_id BIGINT NOT NULL,
+    permission_code VARCHAR(64) NOT NULL,
+    system_key VARCHAR(64) NOT NULL,
+    source_id VARCHAR(128) NOT NULL,
+    detected_classification VARCHAR(64) NOT NULL,
+    detected_reason VARCHAR(128) NOT NULL,
+    evidence_json TEXT,
+    status VARCHAR(32) NOT NULL,
+    resolution_note VARCHAR(256),
+    resolved_by VARCHAR(64),
+    resolved_at TIMESTAMP,
+    version BIGINT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL,
+    CONSTRAINT uk_obs_hist_adj_pair UNIQUE (pair_id)
+);
+CREATE INDEX IF NOT EXISTS idx_obs_hist_adj_status
+    ON obs_access_historical_adjudication(status);
+
+-- ============================================================
+-- Topic 87 P4: Dashboard multi-template lifecycle, bindings & system capabilities
+-- ============================================================
+CREATE TABLE IF NOT EXISTS obs_dashboard_template (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    code VARCHAR(64) NOT NULL,
+    name_zh VARCHAR(128) NOT NULL,
+    name_en VARCHAR(128) NOT NULL,
+    description_zh VARCHAR(512),
+    description_en VARCHAR(512),
+    status VARCHAR(16) NOT NULL DEFAULT 'DRAFT',
+    system_default BOOLEAN NOT NULL DEFAULT FALSE,
+    required_capabilities_json CLOB,
+    draft_payload_json CLOB NOT NULL,
+    draft_revision BIGINT NOT NULL DEFAULT 1,
+    published_version INT NOT NULL DEFAULT 0,
+    version BIGINT NOT NULL DEFAULT 0,
+    created_by VARCHAR(64),
+    updated_by VARCHAR(64),
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_obs_dashboard_template_code UNIQUE (code)
+);
+CREATE INDEX IF NOT EXISTS idx_obs_dashboard_template_status
+    ON obs_dashboard_template(status);
+
+CREATE TABLE IF NOT EXISTS obs_dashboard_template_version (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    template_id BIGINT NOT NULL,
+    version_no INT NOT NULL,
+    payload_json CLOB NOT NULL,
+    catalog_version VARCHAR(64),
+    capability_signature VARCHAR(128),
+    preview_summary_json CLOB,
+    published_by VARCHAR(64),
+    published_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_obs_dashboard_template_version UNIQUE (template_id, version_no),
+    CONSTRAINT fk_obs_dashboard_template_version_tpl FOREIGN KEY (template_id)
+        REFERENCES obs_dashboard_template(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_obs_dashboard_template_ver_tpl
+    ON obs_dashboard_template_version(template_id, version_no);
+
+CREATE TABLE IF NOT EXISTS obs_role_dashboard_binding (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    role_id BIGINT NOT NULL,
+    template_id BIGINT NOT NULL,
+    priority INT NOT NULL DEFAULT 0,
+    version BIGINT NOT NULL DEFAULT 0,
+    updated_by VARCHAR(64),
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_obs_role_dashboard_binding_role UNIQUE (role_id),
+    CONSTRAINT fk_obs_role_dashboard_binding_role FOREIGN KEY (role_id)
+        REFERENCES auth_role(id) ON DELETE CASCADE,
+    CONSTRAINT fk_obs_role_dashboard_binding_tpl FOREIGN KEY (template_id)
+        REFERENCES obs_dashboard_template(id)
+);
+CREATE INDEX IF NOT EXISTS idx_obs_role_dashboard_binding_tpl
+    ON obs_role_dashboard_binding(template_id);
+
+CREATE TABLE IF NOT EXISTS obs_user_dashboard_binding (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    template_id BIGINT NOT NULL,
+    version BIGINT NOT NULL DEFAULT 0,
+    updated_by VARCHAR(64),
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_obs_user_dashboard_binding_user UNIQUE (user_id),
+    CONSTRAINT fk_obs_user_dashboard_binding_user FOREIGN KEY (user_id)
+        REFERENCES auth_user(id) ON DELETE CASCADE,
+    CONSTRAINT fk_obs_user_dashboard_binding_tpl FOREIGN KEY (template_id)
+        REFERENCES obs_dashboard_template(id)
+);
+CREATE INDEX IF NOT EXISTS idx_obs_user_dashboard_binding_tpl
+    ON obs_user_dashboard_binding(template_id);
+
+CREATE TABLE IF NOT EXISTS obs_system_capability (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    system_key VARCHAR(64) NOT NULL,
+    capability_code VARCHAR(128) NOT NULL,
+    capability_version VARCHAR(32) NOT NULL DEFAULT '1.0',
+    support_status VARCHAR(24) NOT NULL DEFAULT 'SUPPORTED',
+    evidence_ref VARCHAR(256),
+    effective_from TIMESTAMP NULL,
+    effective_to TIMESTAMP NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_obs_system_capability UNIQUE (system_key, capability_code, capability_version)
+);
+CREATE INDEX IF NOT EXISTS idx_obs_system_capability_sys
+    ON obs_system_capability(system_key);
+CREATE INDEX IF NOT EXISTS idx_obs_system_capability_code
+    ON obs_system_capability(capability_code);
+
+CREATE TABLE IF NOT EXISTS obs_dashboard_template_preview (
+    preview_id VARCHAR(64) PRIMARY KEY,
+    actor_user_id BIGINT NOT NULL,
+    template_id BIGINT NOT NULL,
+    draft_revision BIGINT NOT NULL,
+    catalog_version VARCHAR(64),
+    capability_signature VARCHAR(128),
+    access_revision BIGINT NOT NULL,
+    payload_hash VARCHAR(128) NOT NULL,
+    summary_json CLOB NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_obs_dashboard_template_preview_tpl
+    ON obs_dashboard_template_preview(template_id);

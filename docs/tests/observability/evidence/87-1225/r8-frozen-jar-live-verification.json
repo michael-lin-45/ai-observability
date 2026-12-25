@@ -1,0 +1,95 @@
+{
+  "round": "obs87-r8-1225",
+  "jarRelativePath": "tmp/test/releases/obs87-r8-1225/observability-backend-0.1.0-SNAPSHOT.jar",
+  "jarSha256": "434067f0df2512330f6b860e601b61555e11906545a37a9e362ab93351aa758e",
+  "frontendDistIndexSha256": "9a45d1dbcea9b677d28fa0e5348d0b8fd72e6338993990f44e6a0e341b7e7da1",
+  "isolatedDatabase": "tmp/test/p5-live/data/obs87-r8",
+  "checks": {
+    "groupQ_partialMigrateAToRoleAndRemovePreRestart": {
+      "logsAfterMigrateA": [
+        "mbank-demo",
+        "mobile-bank-jiuwen-java"
+      ],
+      "logsAfterRemoveRoleA": [
+        "mbank-demo"
+      ],
+      "httpLogsA": 403,
+      "httpLogsB": 200,
+      "pass": true
+    },
+    "groupN_partialRevokeRoleChangePreRestart": {
+      "effectiveLogs": [],
+      "effectiveMetrics": [
+        "mobile-bank-jiuwen-java"
+      ],
+      "httpLogsA": 403,
+      "httpMetricsA": 200,
+      "pass": true
+    },
+    "groupS_sourceIdAlone409AndStale404": {
+      "onlySourceIdHttp": 409,
+      "errorCodePresent": true,
+      "revisionBefore": 21,
+      "revisionAfter": 21,
+      "staleSourceIdHttp": 404,
+      "pass": true
+    },
+    "groupT_realMigrationAndDistinctInstanceIds": {
+      "nonSuperAuditHttp": 403,
+      "shadowAdded": 0,
+      "shadowLost": 0,
+      "cutoverStatus": "COMPLETED",
+      "rMultiInstanceCount": 2,
+      "rInstanceIdsDistinct": true,
+      "pass": true
+    },
+    "groupRP_realBrowserMultiInstanceRevokeAndReadOnly": {
+      "screenshotsCount": 5,
+      "screenshots": {
+        "zhMultiLegacyCompat": "docs/tests/observability/evidence/87-1225/r8-screenshots/r8-01-zh-multi-legacy-compat.png",
+        "enMultiLegacyCompat": "docs/tests/observability/evidence/87-1225/r8-screenshots/r8-02-en-multi-legacy-compat.png",
+        "zhRevokeFirstKeepSecond": "docs/tests/observability/evidence/87-1225/r8-screenshots/r8-03-zh-revoke-first-instance-keep-second.png",
+        "zhRevokeSecondCleared": "docs/tests/observability/evidence/87-1225/r8-screenshots/r8-04-zh-revoke-second-instance-cleared.png",
+        "zhReadOnlyZeroButtons": "docs/tests/observability/evidence/87-1225/r8-screenshots/r8-05-zh-readonly-zero-buttons.png"
+      },
+      "assertions": {
+        "zhMultiLegacyCompatDistinguished": true,
+        "enMultiLegacyCompatDistinguished": true,
+        "zhMultiInstanceRevokeFirstKeepsSecond": true,
+        "zhMultiInstanceRevokeSecondClearsPair": true,
+        "zhReadOnlyZeroRevokeButtons": true
+      },
+      "traceFile": "docs/tests/observability/evidence/87-1225/r8-browser-e2e-trace.json",
+      "pass": true
+    },
+    "groupLM_andSentinelC_preRestart": {
+      "replayHttp": 200,
+      "replayContainsB": false,
+      "revisionBefore": 26,
+      "revisionAfter": 26,
+      "writeOnlyPrivateRefLeaked": false,
+      "sameDomainReaderSeesRef": true,
+      "sentinelCLogsHttp": 403,
+      "sentinelCMetricsHttp": 403,
+      "pass": true
+    },
+    "groupQRN_postRestartZeroResurrection": {
+      "qHttpLogsA": 403,
+      "qHttpLogsB": 200,
+      "rSysAClearedAfterRestart": true,
+      "nHttpLogsA": 403,
+      "nHttpMetricsA": 200,
+      "pass": true
+    },
+    "groupLM_postRestartReplayAndPreviewBothRoles": {
+      "replayHttp": 200,
+      "replayContainsB": false,
+      "revisionBefore": 27,
+      "revisionAfter": 27,
+      "writeOnlyPrivateRefLeaked": false,
+      "sameDomainReaderSeesRef": true,
+      "pass": true
+    }
+  },
+  "portsReleasedAfterStop": true
+}
