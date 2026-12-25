@@ -10,6 +10,41 @@ collector='http://127.0.0.1:29608'
 auth={'Authorization':'Bearer '+(private/'ingest').read_text().strip()}
 http=urllib.request.build_opener(urllib.request.ProxyHandler({}))
 producer='card-gateway'
+
+RECOMMENDATIONS = {
+    'local_coupon': ('local_deal', '本地优惠', 'coupons', ('coupon_name', 'shop_name', 'name')),
+    'activity': ('marketing', '营销活动', 'activities', ('act_name', 'name')),
+    'point_product': ('points_mall', '积分商城', 'point_products', ('name', 'spu_name')),
+}
+
+
+def result_domain(intent):
+    if intent == 'LOCAL_DEAL':
+        return 'local_deal'
+    if intent.startswith('MARKETING_'):
+        return 'marketing'
+    if intent.startswith('POINTS_MALL_'):
+        return 'points_mall'
+    return None
+
+
+def collect_recommendations(frame, tables):
+    contract = RECOMMENDATIONS.get(frame.get('recommend_type'))
+    if contract is None:
+        return
+    domain, title, field, fields = contract
+    rows = frame.get(field, [])
+    if not isinstance(rows, list):
+        return
+    items = tables.setdefault(domain, dict(title=title, items=[]))['items']
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        name = next((row[k].strip() for k in fields
+                     if isinstance(row.get(k), str) and row[k].strip()), '')
+        if name:
+            items.append(dict(name=name[:120]))
+
 def post(url,payload,headers=None):
     req=urllib.request.Request(url,json.dumps(payload,ensure_ascii=False).encode(),
             headers={'Content-Type':'application/json',**(headers or {})})
@@ -118,7 +153,7 @@ def extra_metrics(start,end,visible,receipt):
 def summarize(text):
     return re.sub(r'https?://\S+|(?:sk|ak)-[\w-]+|[\w.%-]+@[\w.-]+|\d{5,}', '[已隐藏]',text,flags=re.I)[:480]
 
-def observe(session,trace,span,start,end,question,answer,intent,ok,count,usage,visible,receipt,cancelled):
+def observe(session,trace,span,start,end,question,answer,intent,ok,count,usage,visible,receipt,cancelled,domain=None):
     duration=(end-start)//1_000_000
     status='CANCELLED' if cancelled else 'COMPLETED' if ok else 'FAILED'
     if cancelled:
@@ -127,7 +162,8 @@ def observe(session,trace,span,start,end,question,answer,intent,ok,count,usage,v
     projection=dict(input_summary=summarize(question),output_summary=summary,intent=intent,
                     duration_ms=duration,channel='mobile',user_id_token=events.USER)
     if ok and not cancelled:
-        projection['agent_path']='L2:card_rights'
+        if domain or intent == 'CARD_RIGHTS_QUERY':
+            projection['agent_path']='L2:'+(domain or 'card_rights')
         if len(usage)==1: projection['tokens']=usage[0]
     event=dict(schema_version='1.0',producer=producer,event_id=trace,event_type='SESSION_CANCELLED' if cancelled else 'TURN_'+status,status=status,
                occurred_at=datetime.fromtimestamp(end/1e9,timezone.utc).isoformat(),session_id=session,
@@ -135,7 +171,7 @@ def observe(session,trace,span,start,end,question,answer,intent,ok,count,usage,v
     meta={'http.request.method':'POST','url.path':'/api/bank/chat','ai.span.kind':'HTTP',
           'session.id':session,'session_id':session,'turn.id':trace,'turn_id':trace,
           'intent':intent,'ai.intent':intent,'user_id':events.USER,'ai.agent.name':'card-gateway',
-          'card.result':status,'card.benefit.count':count}
+          'card.result':status,'card.benefit.count':count,'business_type':domain}
     root=dict(traceId=trace,spanId=span,name='POST /api/bank/chat',kind=2,startTimeUnixNano=str(start),
               endTimeUnixNano=str(end),status={'code':1 if ok else 2},attributes=attrs(meta))
     log=dict(timeUnixNano=str(end),traceId=trace,spanId=span,severityText='INFO' if ok else 'ERROR',
@@ -234,6 +270,7 @@ class Handler(BaseHTTPRequestHandler):
         intent='UNKNOWN'
         answer=''
         benefits=[]
+        recommendations={}
         usage=[]
         try:
             req=urllib.request.Request('http://127.0.0.1:29611/api/bank/chat/stream',
@@ -258,6 +295,7 @@ class Handler(BaseHTTPRequestHandler):
                     elif kind=='info' and event.get('card_inference') in events.INFERENCE:
                         receipt={key:event.get(key) for key in ('card_result','card_inference','card_retrieval')}
                     elif kind=='query_result':benefits.extend(groups(event))
+                    elif kind=='recommend':collect_recommendations(event,recommendations)
                     elif kind in ('STEP_RESULT','COMPLETE'):
                         intent=event.get('intent') or intent
                         answer=answer or event.get('content') or ''
@@ -269,10 +307,15 @@ class Handler(BaseHTTPRequestHandler):
             failed=True
         count=sum(len(g['items']) for g in benefits)
         result,reason=events.classify(done,failed,intent,receipt,answer,count)
+        domain=result_domain(intent)
+        recommendation=recommendations.get(domain)
+        if done and not failed and recommendation and recommendation['items']:
+            result,reason='completed',None
+            benefits=[recommendation]
         ok=result in ('completed','chitchat')
         if not ok:
-            answer=answer if done and answer and not failed else '本次未能查到信用卡权益，请稍后重试。'
-        answer=answer or '已查询到以下权益。'
+            answer=answer if done and answer and not failed else ('本次查询未能完成，请稍后重试。' if domain else '本次未能查到信用卡权益，请稍后重试。')
+        answer=answer or ('已查询到以下结果。' if domain else '已查询到以下权益。')
         visible=None
         disconnected=False
         try:
@@ -288,7 +331,7 @@ class Handler(BaseHTTPRequestHandler):
         if graph is not None:
             with connect() as db:
                 events.insert(db,trace,'graph',graph)
-        try:observe(session,trace,span,start,end,question,answer,intent,ok,count,usage,visible,receipt,cancelled)
+        try:observe(session,trace,span,start,end,question,answer,intent,ok,count,usage,visible,receipt,cancelled,domain)
         except Exception as exc:print(trace,'recording failed',type(exc).__name__,flush=True)
 
 if __name__=='__main__':

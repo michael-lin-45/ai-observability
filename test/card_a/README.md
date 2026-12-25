@@ -36,6 +36,20 @@ python -B verify.py
 python -B stack.py stop phone gateway intent rights mock platform-ui prometheus collector backend redis
 ```
 
+### 三个扩展业务域与流式模型验证
+
+将 CARD_BANK_LIFE_BUILD 指向已构建四个业务域的 bank-life 工作树。CARD_BANK_LIFE_ENV 可覆盖默认的 bank-life/deployment/env.local。启动扩展业务域后，以 CARD_ENABLE_EXTRA_DOMAINS=true 启动中控。三个 JVM 的端口依次为 29626、29627、29628，独立周边 Mock 为 29629。它们复用同一手机银行入口和观测系统。
+
+```powershell
+$env:LLM_STREAM_ENABLED='true'
+$env:CARD_ENABLE_EXTRA_DOMAINS='true'
+python -B services.py domain-mock local-deal marketing-activities points-mall intent
+```
+
+LLM_STREAM_ENABLED 只在验证流式推理时打开。扩展域仅在收到对应的真实推荐帧时展示推荐列表。可用 CARD_DOMAIN_ES_URL 和 CARD_DOMAIN_FIXTURE_EMBEDDING_URL 指向本地联调桩，后者启用时使用合成向量并关闭本地优惠的专用推荐模型。SenseNova 正文模型仍使用原有接入。切换已有进程前停止本演示的对应进程。
+
+从指标目录打开 RUN-004 详情，可以查看含 business_type 标签的时序最新值和 P95。在 Trace 的 GEN_AI 节点核对 gen_ai.client.operation.time_to_first_chunk（毫秒）。时序按窗口聚合，逐调用值以 Span 为准。
+
 ## 采集边界
 
 - 三个 JVM 用 Java Agent 采集 HTTP，网关透传 traceparent。中控补充调度 Span，权益服务在统一模型客户端记录耗时与实际 usage。启用 CARD_USAGE_RECEIPT 后，仅在模型用量完整时发送轮次用量回执。不要对未知用量填零。
