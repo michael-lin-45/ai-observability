@@ -72,10 +72,18 @@ def session_log_links(cfg):
         raise ValueError("Collector log pipeline changed")
     statement = ('          - set(attributes["obs.producer"], "card-gateway") where '
                  'resource.attributes["system_key"] == "credit-card-jiuwen-java" and '
-                 'IsMatch(resource.attributes["service.name"], "^card-(intent|rights|mock)$") and '
+                 'IsMatch(resource.attributes["service.name"], "^card-(intent|rights|mock|domain-mock|local-deal|marketing-activities|points-mall)$") and '
                  'attributes["session.id"] != nil and attributes["turn.id"] != nil and '
                  'attributes["obs.producer"] == nil and attributes["producer"] == nil')
     return cfg.replace(marker, statement + "\n" + marker)
+
+
+def collector():
+    cfg=(root/'observability'/'otel-collector/config-demo.yaml').read_text(encoding='utf8')
+    for k,v in [('0.0.0.0:4317',addr+':29607'),('0.0.0.0:4318',addr+':29608'),(':9090',':29600'),(':9464',':29604'),(':13133',':29603'),('port: 8887','port: 29609')]:
+        cfg=cfg.replace(k,v)
+    (w/'collector.yaml').write_text(session_log_links(cfg),encoding='utf8')
+    start('collector',29608,[tools/'otelcol-contrib.exe','--config=collector.yaml'],OBS_INGEST_TOKEN=secret('ingest'))
 
 
 def platform():
@@ -95,11 +103,7 @@ def platform():
         if r.stdout.count(b'Update count: 1')!=2: raise RuntimeError(r.stdout[-300:])
         (w/'registered').touch()
     api()
-    cfg=(obs/'otel-collector/config-demo.yaml').read_text(encoding='utf8')
-    for k,v in [('0.0.0.0:4317',addr+':29607'),('0.0.0.0:4318',addr+':29608'),(':9090',':29600'),(':9464',':29604'),(':13133',':29603'),('port: 8887','port: 29609')]:
-        cfg=cfg.replace(k,v)
-    (w/'collector.yaml').write_text(session_log_links(cfg),encoding='utf8')
-    start('collector',29608,[tools/'otelcol-contrib.exe','--config=collector.yaml'],OBS_INGEST_TOKEN=secret('ingest'))
+    collector()
     for file in ['prometheus.yml','recording-rules.yml','alert-rules.yml']:
         (w/file).write_text((obs/'prometheus'/file).read_text(encoding='utf8').replace('127.0.0.1:9464','127.0.0.1:29604'),encoding='utf8')
     start('prometheus',29610,[next(tools.glob('prometheus-*/prometheus.exe')),'--config.file=prometheus.yml','--web.listen-address=127.0.0.1:29610','--storage.tsdb.path=./promdata'])
@@ -127,3 +131,4 @@ if __name__=='__main__':
     elif sys.argv[1]=='stop':
         for name in sys.argv[2:]:stop(name)
     elif sys.argv[1]=='api':api()
+    elif sys.argv[1]=='collector':collector()

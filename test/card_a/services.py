@@ -1,4 +1,4 @@
-"""Business launchers. Only local synthetic data and approved SenseNova endpoint."""
+"""Loopback launcher for synthetic bank users and configured demo catalogs and model services."""
 import re
 from pathlib import Path
 from stack import (addr,app,env,flags,git,jar,jdk,json,os,private,root,secret,shutil,start,sys,system,tools,w,yaml)
@@ -28,7 +28,7 @@ def service(name,port,path,args,resource_attributes="",**extra):
           OTEL_INSTRUMENTATION_OPENTELEMETRY_API_ENABLED='true',OTEL_PROPAGATORS='tracecontext',**extra)
 
 def mock():
-    service('mock',29613,git/'credit-card-internal-system-mock/target/life-mock.jar',['--host',addr,'--port','29613'],
+    service('mock',29613,mock_jar(),['--host',addr,'--port','29613'],
             MOCK_DEMO_CARDS='true',ES_ADDRESS='http://127.0.0.1:1',PARAMS_LOG_DIR=str(w/'mock/params'))
 
 DOMAINS = {
@@ -36,7 +36,7 @@ DOMAINS = {
     'marketing-activities': (29627, 'marketing'),
     'points-mall': (29628, 'points_mall'),
 }
-DOMAINS_ENABLED = os.getenv('CARD_ENABLE_EXTRA_DOMAINS') == 'true'
+DOMAINS_ENABLED = os.getenv('CARD_ENABLE_EXTRA_DOMAINS', 'true') == 'true'
 
 
 def bank_life_jar(module):
@@ -44,18 +44,11 @@ def bank_life_jar(module):
     return checkout/module/'target'/(module+'.jar')
 
 
-def domain_mock():
-    work = w/'domain-mock'
-    work.mkdir(exist_ok=True)
-    es = os.getenv('CARD_DOMAIN_ES_URL')
-    start('domain-mock',29629,[jdk,*flags,'-jar',w/'mock.jar','--host',addr,'--port','29629'],work,
-          MOCK_DEMO_CARDS='false',PARAMS_LOG_DIR=str(work/'params'),
-          **({'ES_ADDRESS':es} if es else {}))
+def mock_jar():
+    return git/'credit-card-internal-system-mock/target/life-mock.jar'
 
 
-def run_domain(name):
-    port, domain = DOMAINS[name]
-    cfg = model()
+def bank_life_settings():
     env_path = Path(os.getenv('CARD_BANK_LIFE_ENV', git/'bank-life/deployment/env.local'))
     settings = {}
     for line in env_path.read_text(encoding='utf-8-sig').splitlines():
@@ -63,16 +56,37 @@ def run_domain(name):
         if line and not line.startswith('#') and '=' in line:
             key, value = line.split('=', 1)
             settings[key.strip()] = value.strip().strip(chr(34)+chr(39))
+    return settings
+
+
+def domain_mock():
+    settings = bank_life_settings()
+    options = {k: settings[k] for k in (
+        'ES_ADDRESS','ES_USERNAME','ES_PASSWORD','ES_MARKETING_INDEX',
+        'ES_TRADITIONAL_PRODUCT_INDEX') if settings.get(k)}
+    if es := os.getenv('CARD_DOMAIN_ES_URL'):
+        options['ES_ADDRESS'] = es
+    service('domain-mock',29629,mock_jar(),['--host',addr,'--port','29629'],
+            MOCK_DEMO_CARDS='true',PARAMS_LOG_DIR=str(w/'domain-mock/params'),**options)
+
+
+def run_domain(name):
+    port, domain = DOMAINS[name]
+    cfg = model()
+    settings = bank_life_settings()
     mock = 'http://127.0.0.1:29629'
+    fixture = os.getenv('CARD_DOMAIN_FIXTURE_EMBEDDING_URL')
+    if not fixture and not settings.get('EMBEDDING_API_KEY'):
+        raise ValueError('Configure EMBEDDING_API_KEY in bank-life deployment/env.local')
     options = {k: settings[k] for k in (
         'ES_ADDRESS', 'ES_USERNAME', 'ES_PASSWORD', 'ES_PRODUCT_INDEX', 'ES_ITEM_INDEX',
         'ES_MARKETING_INDEX', 'ES_USER_PROFILE_INDEX', 'ES_USER_BEHAVIOR_INDEX',
         'EMBEDDING_MODEL', 'EMBEDDING_URL') if settings.get(k)}
     options.update(
-        EMBEDDING_API_KEY=settings.get('EMBEDDING_API_KEY') or settings['REC_API_KEY'],
+        EMBEDDING_API_KEY=settings.get('EMBEDDING_API_KEY',''), CARD_MOCK_ORIGIN=mock,
         LLM_API_BASE=cfg['base_url'], LLM_MODEL=cfg['name'], LLM_API_KEY=cfg['api_key'],
         LLM_STREAM_ENABLED=os.getenv('LLM_STREAM_ENABLED','false'),
-        LLM_TIMEOUT_MS='48000', DEFAULT_USER_ID='demo_user_001', SAFETY_FENCE_URL=mock+'/text/v4')
+        LLM_TIMEOUT_MS='48000', DEFAULT_USER_ID='card_demo', SAFETY_FENCE_URL=mock+'/text/v4')
     if domain == 'local_deal':
         options.update({k:settings[k] for k in ('REC_URL','REC_MODEL','REC_API_KEY')})
         options.update(URL_QUERY_USER_INFO=mock+'/accountApi/queryUserInfoNew',
@@ -80,8 +94,10 @@ def run_domain(name):
     elif domain == 'marketing':
         options['URL_ACT_QUALIFICATION'] = mock+'/eaip/cib/xlife/mkt/aiAgent/judgeActQualification.json'
     else:
-        options.update(ES_VECTOR_INDEX=settings['ES_PRODUCT_INDEX'],
-                       ES_TRADITIONAL_PRODUCT_INDEX=settings['ES_PRODUCT_INDEX'],
+        product_index = settings.get('ES_PRODUCT_INDEX') or 'point_products_embed_new'
+        options.update(ES_PRODUCT_INDEX=product_index,
+                       ES_VECTOR_INDEX=settings.get('ES_VECTOR_INDEX') or product_index,
+                       ES_TRADITIONAL_PRODUCT_INDEX=settings.get('ES_TRADITIONAL_PRODUCT_INDEX') or product_index,
                        URL_FIND_BIND_CARD=mock+'/paycard/findBindCard.json',
                        URL_POINT_BALANCE=mock+'/bonus/httpservice.do',
                        URL_QUERY_USER_INFO=mock+'/accountApi/queryUserInfoNew',
@@ -90,7 +106,6 @@ def run_domain(name):
     es = os.getenv('CARD_DOMAIN_ES_URL')
     if es:
         options['ES_ADDRESS'] = es
-    fixture = os.getenv('CARD_DOMAIN_FIXTURE_EMBEDDING_URL')
     if fixture:
         options.update(EMBEDDING_URL=fixture, EMBEDDING_API_KEY='')
         if domain == 'local_deal':
@@ -103,7 +118,8 @@ def rights():
     cfg=model()
     mock='http://127.0.0.1:29613'
     service('rights',29612,bank_life_jar('life-card-rights'),
-            ['--server.address='+addr,'--server.port=29612'],LLM_API_BASE=cfg['base_url'],
+            ['--server.address='+addr,'--server.port=29612'],resource_attributes=',business_type=card_rights',
+            LLM_API_BASE=cfg['base_url'],
             LLM_MODEL=cfg['name'],LLM_API_KEY=cfg['api_key'],HTTP_SSL_VERIFY='true',
             LLM_STREAM_ENABLED=os.getenv('LLM_STREAM_ENABLED','false'),
             URL_FIND_BIND_CARD=mock+'/paycard/findBindCard.json',URL_MY_RIGHTS=mock+'/ciblive/api/myrights/myallright',
@@ -131,10 +147,22 @@ def phone():
           VITE_CARD_MODE='true',VITE_BACKEND_HOST=addr,VITE_BACKEND_PORT='29614',VITE_OBS_TARGET='http://127.0.0.1:29600')
 def gateway():
     start('gateway',29614,[sys.executable,'-B',root/'test/card_a/gateway.py'],CARD_TOOLS=str(tools),CARD_WORK=str(w))
+def all_domains():
+    mock()
+    rights()
+    if DOMAINS_ENABLED:
+        domain_mock()
+        for name in DOMAINS:
+            run_domain(name)
+    intent()
+    gateway()
+    phone()
+
+
 if __name__=='__main__':
     for item in sys.argv[1:]:
         if item in DOMAINS:
             run_domain(item)
         else:
             dict(mock=mock,rights=rights,intent=intent,phone=phone,gateway=gateway,
-                 **{'domain-mock':domain_mock})[item]()
+                 **{'domain-mock':domain_mock, 'all':all_domains})[item]()

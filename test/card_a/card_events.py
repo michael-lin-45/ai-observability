@@ -29,7 +29,7 @@ def insert(db, key, kind, payload):
 
 def business(db, system, session, name, event_id, trace=None, **fields):
     body = dict(system_key=system, producer=PRODUCER, session_id=session, user_id=USER,
-                channel='mobile', agent='card_rights_query', event_type='mbank_' + name,
+                channel='mobile', agent=PRODUCER, event_type='mbank_' + name,
                 event_id=event_id, **fields)
     if trace:
         body.update(turn_id=trace, trace_id=trace)

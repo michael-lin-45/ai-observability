@@ -14,7 +14,52 @@ const at='http://127.0.0.1:', w=process.env.CARD_WORK || path.resolve(__dirname,
   const t=await p.locator('body').innerText();
   fs.writeFileSync(path.join(w,n+'.txt'),t);console.log(n,t.length,t.slice(0,100).replaceAll('\n',' '));
  }
- if(process.argv[2]==='phone'){
+ if(process.argv[2]==='domains'){
+  await p.goto(at+'29615',{waitUntil:'networkidle'});
+  const cases=[
+   {domain:'card_rights',intent:'CARD_RIGHTS_QUERY',question:'我的信用卡有哪些权益？'},
+   {domain:'local_deal',intent:'LOCAL_DEAL',question:'附近有什么咖啡优惠券？',title:'本地优惠'},
+   {domain:'marketing',intent:'MARKETING_RECOMMEND',question:'最近有哪些信用卡营销活动可以参加？',title:'营销活动'},
+   {domain:'points_mall',intent:'POINTS_MALL_BROWSE',question:'带我逛逛积分商城',title:'积分商城'},
+   {domain:'points_mall',intent:'POINTS_MALL_EXTRACT',question:'我想用积分兑换咖啡杯，有什么商品推荐？',title:'积分商城',typed:true},
+   {domain:'points_mall',intent:'POINTS_MALL_BALANCE',question:'帮我查一下信用卡积分余额',title:'积分余额'},
+  ];
+  const turns=[];
+  for(const [index,item] of cases.entries()){
+   const prior=await p.locator('details li').count();
+   const response=p.waitForResponse(r=>r.url().includes('/api/bank/chat?'),{timeout:160000});
+   const painted=p.waitForResponse(r=>r.url().endsWith('/api/bank/track') &&
+     r.request().postDataJSON().eventType==='mbank_turn_client_timing',{timeout:165000});
+   const submit=async()=>{
+    if(item.typed){
+     await p.locator('textarea').fill(item.question);
+     await p.locator('textarea').press('Enter');
+    }else{
+     await p.getByText(item.question,{exact:true}).last().click({timeout:10000});
+    }
+   }
+   const [reply,ack]=await Promise.all([response,painted,submit()]);
+   const trace=reply.headers()['x-trace-id'];
+   const session=new URL(reply.url()).searchParams.get('sessionId');
+   assert.match(trace,/^[0-9a-f]{32}$/);
+   assert.equal(ack.status(),204);
+   assert.equal(ack.request().postDataJSON().result,'completed',item.question);
+   await p.waitForFunction(total=>document.querySelectorAll('details li').length>total,prior);
+   const count=await p.locator('details li').count()-prior;
+   const lastGroup=p.locator('details').last();
+   if(item.title) assert.match(await lastGroup.locator('summary').innerText(),new RegExp(item.title));
+   if(item.intent==='POINTS_MALL_BALANCE'){
+    assert.equal(count,1);
+    assert.match(await lastGroup.innerText(),/12000(?:\.0)? 积分/);
+   }
+   await p.screenshot({path:path.join(w,'four-domains-'+(index+1)+'.png')});
+   turns.push({session,trace,count,domain:item.domain,intent:item.intent,question:item.question});
+   console.log('phone',item.intent,trace,count);
+   fs.writeFileSync(path.join(w,'four-domains-turns.json'),JSON.stringify(turns,null,2)+'\n');
+  }
+  assert.equal(new Set(turns.map(turn=>turn.session)).size,1);
+  assert.equal(new Set(turns.map(turn=>turn.trace)).size,cases.length);
+ } else if(process.argv[2]==='phone'){
   await p.goto(at+'29615',{waitUntil:'networkidle'}); await save('phone-home');
   const turns=[];
   for(const [n,s] of [['phone-all','我的信用卡有哪些权益？'],['phone-airport','我能用机场贵宾厅吗？']]){
@@ -46,6 +91,55 @@ const at='http://127.0.0.1:', w=process.env.CARD_WORK || path.resolve(__dirname,
   await p.goto(at+'29605/login',{waitUntil:'networkidle'});
   await p.locator('#login-username').fill('cardadmin');await p.locator('#login-password').fill(fs.readFileSync(path.join(w,'private','admin'),'utf8').trim());
   await p.locator('#login-password').press('Enter');await p.waitForURL(u=>u.pathname!='/login',{timeout:15000});
+  if (process.argv[2] === 'domains-obs') {
+   const report=JSON.parse(fs.readFileSync(path.join(w,'four-domains-verified.json'),'utf8'));
+   const api=report.system, session=report.session;
+   const points=report.turns.find(turn=>turn.intent==='POINTS_MALL_BALANCE');
+   await p.goto(at+'29605/logs?systemKey='+api+'&sessionId='+session);
+   const serviceLog=p.locator('span').filter({hasText:'[card-points-mall]'}).filter({
+    has:p.getByRole('button',{name:'查看Trace '+points.trace,exact:true}),
+   }).first();
+   await serviceLog.getByRole('button',{name:'查看会话 '+session,exact:true}).waitFor({timeout:20000});
+   await save('four-domains-obs-logs');
+   await serviceLog.getByRole('button',{name:'查看Trace '+points.trace,exact:true}).click();
+   await p.waitForURL(u=>u.pathname==='/trace' && u.hash.includes(points.trace));
+   await p.getByTestId('tvd-rows').waitFor({timeout:15000});
+   await save('four-domains-obs-trace');
+   await p.goto(at+'29605/logs?systemKey='+api+'&sessionId='+session);
+   await serviceLog.getByRole('button',{name:'查看会话 '+session,exact:true}).click();
+   await p.waitForURL(u=>u.pathname==='/session' && u.searchParams.get('sessionId')===session);
+   for(const turn of report.turns) await p.getByText(turn.question,{exact:true}).first().waitFor({timeout:15000});
+   await save('four-domains-obs-session');
+   await p.goto(at+'29605/catalog');
+   const scope=p.getByTestId('system-scope-selector').locator('.ant-select').first();
+   await scope.click({timeout:15000});
+   await p.locator('.ant-select-item-option').filter({hasText:'信用卡服务'}).first().click({timeout:10000});
+   await p.getByText('RUN-004',{exact:true}).first().click({timeout:15000});
+   const domainTable=p.getByTestId('metric-business-domain-series');
+   await domainTable.getByRole('row').nth(1).waitFor({timeout:25000});
+   const domains=new Set();
+   for(let page=0;page<12;page++){
+    for(const row of await domainTable.locator('tbody tr').all()){
+     const domain=await row.getByRole('cell').first().innerText();
+     domains.add(domain);
+    }
+    await save(page===0?'four-domains-obs-metrics':'four-domains-obs-metrics-'+(page+1));
+    const next=p.getByRole('dialog').locator('.ant-pagination-next:not(.ant-pagination-disabled):not([aria-disabled=true])');
+    if(!await next.count()) break;
+    const current=p.getByRole('dialog').locator('.ant-pagination-item-active');
+    const before=await current.innerText();
+    await next.click();
+    await current.getByText(before,{exact:true}).waitFor({state:'hidden',timeout:5000});
+   }
+   for(const domain of ['card_rights','local_deal','marketing','points_mall']) assert.ok(domains.has(domain),domain);
+   await p.goto(at+'29605/insight');
+   await p.getByText('Agent 性能',{exact:true}).first().click({timeout:10000});
+   for(const agent of ['card_rights_query','local_deal','marketing_recommend','points_mall_extract']){
+    await p.getByRole('row',{name:new RegExp(agent)}).first().waitFor({timeout:20000});
+   }
+   await save('four-domains-obs-insight');
+   return;
+  }
   if (process.argv[2] === 'first22') {
    const report=JSON.parse(fs.readFileSync(path.join(w,'first22.json'),'utf8'));
    const ids=Object.keys(report.metrics);

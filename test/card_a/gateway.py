@@ -43,7 +43,43 @@ def collect_recommendations(frame, tables):
         name = next((row[k].strip() for k in fields
                      if isinstance(row.get(k), str) and row[k].strip()), '')
         if name:
-            items.append(dict(name=name[:120]))
+            item = dict(name=name[:120])
+            if domain == 'points_mall':
+                price = point_value(row.get('point_price'))
+                if price is not None:
+                    item['points'] = price
+            elif domain == 'local_deal' and row.get('shop_name') != name:
+                shop = row.get('shop_name')
+                if isinstance(shop, str) and shop.strip():
+                    item['detail'] = shop.strip()[:100]
+            items.append(item)
+
+
+def point_value(value):
+    if type(value) in (int, float, str):
+        text = str(value).strip()
+        if re.fullmatch(r'[0-9]{1,12}(?:\.[0-9]{1,2})?', text):
+            return text
+    return None
+
+
+def balance_group(frame):
+    items = []
+    rows = frame.get('points')
+    if not isinstance(rows, list):
+        return None
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        points = point_value(row.get('point_balance'))
+        if points is None:
+            continue
+        name = row.get('name')
+        masked = row.get('masked_no')
+        suffix = f' · 尾号 {masked}' if isinstance(masked, str) and re.fullmatch(r'[0-9]{4}', masked) else ''
+        items.append(dict(name=(name[:80] if isinstance(name, str) and name else '信用卡') + suffix,
+                          points=points))
+    return dict(title='积分余额', items=items) if items else None
 
 def post(url,payload,headers=None):
     req=urllib.request.Request(url,json.dumps(payload,ensure_ascii=False).encode(),
@@ -171,17 +207,22 @@ def observe(session,trace,span,start,end,question,answer,intent,ok,count,usage,v
     meta={'http.request.method':'POST','url.path':'/api/bank/chat','ai.span.kind':'HTTP',
           'session.id':session,'session_id':session,'turn.id':trace,'turn_id':trace,
           'intent':intent,'ai.intent':intent,'user_id':events.USER,'ai.agent.name':'card-gateway',
-          'card.result':status,'card.benefit.count':count,'business_type':domain}
+          'card.result':status,'business.result.count':count,'business_type':domain}
+    if domain == 'card_rights':
+        meta['card.benefit.count']=count
     root=dict(traceId=trace,spanId=span,name='POST /api/bank/chat',kind=2,startTimeUnixNano=str(start),
               endTimeUnixNano=str(end),status={'code':1 if ok else 2},attributes=attrs(meta))
     log=dict(timeUnixNano=str(end),traceId=trace,spanId=span,severityText='INFO' if ok else 'ERROR',
              severityNumber=9 if ok else 17,attributes=attrs(meta),
-             body={'stringValue':f'{intent} {status} | benefits={count} | elapsed_ms={duration}'})
+             body={'stringValue':f'{intent} {status} | '+
+                   (f'benefits={count}' if domain == 'card_rights' else f'results={count}')+
+                   f' | elapsed_ms={duration}'})
     point=dict(asInt='1',startTimeUnixNano=str(start),timeUnixNano=str(end),
-               attributes=attrs({'endpoint':'/api/bank/chat','agent_id':producer,'ai.metric.id':'REL-016'}))
+               attributes=attrs({'endpoint':'/api/bank/chat','agent_id':producer,'ai.metric.id':'REL-016',
+                                 'business_type':domain}))
     metric=dict(name='ai.agent.http.request.count',unit='1',sum=dict(dataPoints=[point],aggregationTemporality=1,isMonotonic=True))
     outcome_attrs = attrs({'endpoint':'/api/bank/chat', 'agent_id':producer,
-                           'outcome':'success' if ok else 'error', 'modality':'text'})
+                           'outcome':'success' if ok else 'error', 'modality':'text', 'business_type':domain})
     outcome = dict(name='ai.request.outcome.total', unit='1',
                    sum=dict(dataPoints=[dict(point, attributes=outcome_attrs)], aggregationTemporality=1,
                             isMonotonic=True))
@@ -192,7 +233,7 @@ def observe(session,trace,span,start,end,question,answer,intent,ok,count,usage,v
                   explicitBounds=bounds, bucketCounts=buckets, min=duration, max=duration,
                   attributes=attrs({'ai.metric.id':'RUN-002', 'ai.metric.kind':'timer',
                                     'endpoint':'/api/bank/chat', 'agent_id':producer,
-                                    'result':'completed' if ok else 'error', 'modality':'text'}))
+                                    'result':'completed' if ok else 'error', 'modality':'text', 'business_type':domain}))
     elapsed = dict(name='ai.agent.turn.server.duration', unit='ms',
                    histogram=dict(dataPoints=[timing], aggregationTemporality=1))
     queue(trace,session,event,{'traces':resource('Spans',[root]),'logs':resource('Logs',[log]),
@@ -271,6 +312,7 @@ class Handler(BaseHTTPRequestHandler):
         answer=''
         benefits=[]
         recommendations={}
+        balance=None
         usage=[]
         try:
             req=urllib.request.Request('http://127.0.0.1:29611/api/bank/chat/stream',
@@ -294,7 +336,11 @@ class Handler(BaseHTTPRequestHandler):
                             print(trace,'invalid graph receipt',flush=True)
                     elif kind=='info' and event.get('card_inference') in events.INFERENCE:
                         receipt={key:event.get(key) for key in ('card_result','card_inference','card_retrieval')}
-                    elif kind=='query_result':benefits.extend(groups(event))
+                    elif kind=='query_result':
+                        if event.get('query_type') == 'point_balance':
+                            balance=balance_group(event)
+                        elif event.get('query_type') in ('card_benefit', 'bfz_card_benefit'):
+                            benefits.extend(groups(event))
                     elif kind=='recommend':collect_recommendations(event,recommendations)
                     elif kind in ('STEP_RESULT','COMPLETE'):
                         intent=event.get('intent') or intent
@@ -305,17 +351,22 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:
             print(trace,type(exc).__name__,flush=True)
             failed=True
+        domain='card_rights' if intent == 'CARD_RIGHTS_QUERY' else result_domain(intent)
+        if domain and domain != 'card_rights':
+            group=balance if intent == 'POINTS_MALL_BALANCE' else recommendations.get(domain)
+            benefits=[group] if group and group['items'] and done and not failed else []
         count=sum(len(g['items']) for g in benefits)
         result,reason=events.classify(done,failed,intent,receipt,answer,count)
-        domain=result_domain(intent)
-        recommendation=recommendations.get(domain)
-        if done and not failed and recommendation and recommendation['items']:
-            result,reason='completed',None
-            benefits=[recommendation]
+        if done and not failed and domain and domain != 'card_rights':
+            if count or (domain == 'marketing' and answer and intent in (
+                    'MARKETING_RULE_GENERAL','MARKETING_RULE_SPECIFIC','MARKETING_PROGRESS')):
+                result,reason='completed',None
+            else:
+                result,reason='fallback','UNABLE_TO_ANSWER'
         ok=result in ('completed','chitchat')
         if not ok:
-            answer=answer if done and answer and not failed else ('本次查询未能完成，请稍后重试。' if domain else '本次未能查到信用卡权益，请稍后重试。')
-        answer=answer or ('已查询到以下结果。' if domain else '已查询到以下权益。')
+            answer=answer if done and answer and not failed else ('本次查询未能完成，请稍后重试。' if domain != 'card_rights' else '本次未能查到信用卡权益，请稍后重试。')
+        answer=answer or ('已查询到以下结果。' if domain != 'card_rights' else '已查询到以下权益。')
         visible=None
         disconnected=False
         try:
