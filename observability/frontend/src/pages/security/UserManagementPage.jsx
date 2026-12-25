@@ -47,6 +47,7 @@ import { useI18n } from '../../i18n/I18nProvider';
 import { getPermissionLabel } from '../../security/permissionCatalog';
 import {
   canRevokeSource,
+  formatSourceInstanceBadge,
   formatSourceTag,
   getSourceDisplayLabel,
   getSourceMeta,
@@ -137,6 +138,32 @@ function isScopeConflictError(error) {
   return status === 409
     || code === 'SCOPE_SOURCE_AMBIGUOUS'
     || msg.includes('SCOPE_SOURCE_AMBIGUOUS');
+}
+
+function getSourceInstanceKey(src, sameKindSources, idx) {
+  const roleCode = typeof src?.sourceRoleCode === 'string' ? src.sourceRoleCode.trim() : '';
+  const roleId = src?.sourceRoleId !== undefined && src?.sourceRoleId !== null && src?.sourceRoleId !== ''
+    ? String(src.sourceRoleId).trim()
+    : '';
+  const rawSourceId = src?.sourceId !== undefined && src?.sourceId !== null && src?.sourceId !== ''
+    ? String(src.sourceId).trim()
+    : '';
+
+  if (roleCode) {
+    const duplicateRoleCodeCount = sameKindSources.filter(
+      (item) => (typeof item?.sourceRoleCode === 'string' ? item.sourceRoleCode.trim() : '') === roleCode,
+    ).length;
+    if (duplicateRoleCodeCount === 1) return roleCode;
+    return rawSourceId || `${roleCode}:${idx}`;
+  }
+  if (roleId) {
+    const duplicateRoleIdCount = sameKindSources.filter(
+      (item) => item?.sourceRoleId !== undefined && item?.sourceRoleId !== null && String(item.sourceRoleId).trim() === roleId,
+    ).length;
+    if (duplicateRoleIdCount === 1) return roleId;
+    return rawSourceId || `${roleId}:${idx}`;
+  }
+  return rawSourceId || String(idx);
 }
 
 function roleLabel(role) {
@@ -340,22 +367,25 @@ function EffectiveAccessDrawer({
       ? allSourcesOnRow.filter((item) => item?.sourceKind === sourceKind).length
       : 0;
     const payload = { permissionCode, systemKey, sourceKind };
-    if (
-      src
+    const hasStringSourceId = typeof src?.sourceId === 'string' && src.sourceId.trim().length > 0;
+    const hasAnySourceId = src
       && typeof src === 'object'
       && src.sourceId !== undefined
       && src.sourceId !== null
-      && src.sourceId !== ''
-      && sameKindCount > 1
-    ) {
-      payload.sourceId = src.sourceId;
+      && src.sourceId !== '';
+    if (hasAnySourceId && (sameKindCount > 1 || hasStringSourceId)) {
+      payload.sourceId = hasStringSourceId ? src.sourceId.trim() : src.sourceId;
     }
     try {
       await revokeUserScopePair(user.id, payload);
       const sourceLabel = getSourceMeta(sourceKind, locale).label;
+      const instanceNote = sameKindCount > 1
+        ? formatSourceInstanceBadge(src, sameKindCount, locale)
+        : '';
+      const suffix = instanceNote ? ` [${instanceNote}]` : '';
       setMutationNotice(isEn
-        ? `Revoked ${sourceLabel} (${sourceKind}) for ${permissionCode} × ${systemKey}.`
-        : `已撤销 ${permissionCode} × ${systemKey} 的${sourceLabel}（${sourceKind}）。`);
+        ? `Revoked ${sourceLabel} (${sourceKind})${suffix} for ${permissionCode} × ${systemKey}.`
+        : `已撤销 ${permissionCode} × ${systemKey} 的${sourceLabel}（${sourceKind}）${suffix}。`);
       await loadEffectiveAccess();
     } catch (err) {
       if (isScopeConflictError(err)) {
@@ -579,43 +609,89 @@ function EffectiveAccessDrawer({
                         title: isEn ? 'Sources' : '授权来源',
                         dataIndex: 'sources',
                         key: 'sources',
-                        render: (sources, row) => (
-                          <Space size={[6, 4]} wrap>
-                            {(Array.isArray(sources) ? sources : []).map((src, idx) => {
-                              const meta = getSourceMeta(src?.sourceKind, locale);
-                              const tagText = formatSourceTag(src, locale);
-                              const displayLabel = getSourceDisplayLabel(src, locale);
-                              const revocable = canRevokeSource(src, canWrite);
-                              return (
-                                <Space key={`${src?.sourceKind || 'UNKNOWN'}-${src?.roleCode || src?.sourceId || idx}`} size={4} align="center">
-                                  <Tooltip title={displayLabel}>
-                                    <Tag color={meta.color} title={displayLabel} data-source-kind={src?.sourceKind || 'UNKNOWN'}>
-                                      {tagText}
-                                    </Tag>
-                                  </Tooltip>
-                                  <Text type="secondary" style={{ fontSize: 11 }}>{displayLabel}</Text>
-                                  {revocable && (
-                                    <Button
-                                      type="link"
-                                      size="small"
-                                      danger
-                                      loading={mutating}
-                                      title={isEn
-                                        ? `Revoke ${displayLabel} (${src.sourceKind})`
-                                        : `撤销${displayLabel}（${src.sourceKind}）`}
-                                      aria-label={isEn
-                                        ? `Revoke ${row.permissionCode} ${row.systemKey} ${src.sourceKind}`
-                                        : `撤销 ${row.permissionCode} ${row.systemKey} ${src.sourceKind}`}
-                                      onClick={() => handleRevokeSource(row.permissionCode, row.systemKey, src, sources)}
-                                    >
-                                      {isEn ? 'Revoke' : '撤销'}
-                                    </Button>
-                                  )}
-                                </Space>
-                              );
-                            })}
-                          </Space>
-                        ),
+                        render: (sources, row) => {
+                          const list = Array.isArray(sources) ? sources : [];
+                          const sourcesByKind = new Map();
+                          for (const item of list) {
+                            const kindKey = typeof item?.sourceKind === 'string' && item.sourceKind.trim()
+                              ? item.sourceKind.trim()
+                              : 'UNKNOWN';
+                            if (!sourcesByKind.has(kindKey)) sourcesByKind.set(kindKey, []);
+                            sourcesByKind.get(kindKey).push(item);
+                          }
+                          return (
+                            <Space size={[6, 4]} wrap>
+                              {list.map((src, idx) => {
+                                const kindKey = typeof src?.sourceKind === 'string' && src.sourceKind.trim()
+                                  ? src.sourceKind.trim()
+                                  : 'UNKNOWN';
+                                const sameKindSources = sourcesByKind.get(kindKey) || [];
+                                const sameKindCount = sameKindSources.length;
+                                const meta = getSourceMeta(src?.sourceKind, locale);
+                                const tagText = formatSourceTag(src, locale);
+                                const displayLabel = getSourceDisplayLabel(src, locale);
+                                const instanceBadge = formatSourceInstanceBadge(src, sameKindCount, locale);
+                                const revocable = canRevokeSource(src, canWrite);
+                                const hasOnlyNumericMockId = typeof src?.sourceId === 'number'
+                                  && !src?.sourceRoleCode
+                                  && src?.sourceRoleId == null;
+                                const needsUniqueAriaSuffix = sameKindCount > 1 && !hasOnlyNumericMockId;
+                                const ariaSuffix = needsUniqueAriaSuffix
+                                  ? ` ${getSourceInstanceKey(src, sameKindSources, idx)}`
+                                  : '';
+                                const revokeBaseTitle = isEn
+                                  ? `Revoke ${displayLabel} (${src?.sourceKind})`
+                                  : `撤销${displayLabel}（${src?.sourceKind}）`;
+                                const revokeTitle = instanceBadge
+                                  ? `${revokeBaseTitle} · ${instanceBadge}`
+                                  : revokeBaseTitle;
+                                const badgeTooltip = src?.sourceId != null && src.sourceId !== ''
+                                  ? `${displayLabel} · ${src.sourceId}`
+                                  : displayLabel;
+                                return (
+                                  <Space
+                                    key={`${src?.sourceKind || 'UNKNOWN'}-${src?.sourceRoleCode || src?.roleCode || src?.sourceId || idx}-${idx}`}
+                                    size={4}
+                                    align="center"
+                                    data-testid={`source-item-${row.permissionCode}-${row.systemKey}-${kindKey}-${idx}`}
+                                  >
+                                    <Tooltip title={badgeTooltip}>
+                                      <Tag color={meta.color} title={badgeTooltip} data-source-kind={src?.sourceKind || 'UNKNOWN'}>
+                                        {tagText}
+                                      </Tag>
+                                    </Tooltip>
+                                    {instanceBadge && (
+                                      <Tag
+                                        color="default"
+                                        data-testid="source-instance-badge"
+                                        title={src?.sourceId != null ? String(src.sourceId) : instanceBadge}
+                                        style={{ marginInlineEnd: 0, fontSize: 11 }}
+                                      >
+                                        {instanceBadge}
+                                      </Tag>
+                                    )}
+                                    <Text type="secondary" style={{ fontSize: 11 }}>{displayLabel}</Text>
+                                    {revocable && (
+                                      <Button
+                                        type="link"
+                                        size="small"
+                                        danger
+                                        loading={mutating}
+                                        title={revokeTitle}
+                                        aria-label={isEn
+                                          ? `Revoke ${row.permissionCode} ${row.systemKey} ${src.sourceKind}${ariaSuffix}`
+                                          : `撤销 ${row.permissionCode} ${row.systemKey} ${src.sourceKind}${ariaSuffix}`}
+                                        onClick={() => handleRevokeSource(row.permissionCode, row.systemKey, src, list)}
+                                      >
+                                        {isEn ? 'Revoke' : '撤销'}
+                                      </Button>
+                                    )}
+                                  </Space>
+                                );
+                              })}
+                            </Space>
+                          );
+                        },
                       },
                     ]}
                   />

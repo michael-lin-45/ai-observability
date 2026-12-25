@@ -106,6 +106,49 @@ export function formatSourceTag(source, _locale = 'zh-CN') {
 }
 
 /**
+ * Compact human-friendly tail of a sourceId string (e.g. `mig:b1:legacy:42` -> `legacy:42`).
+ */
+export function formatShortSourceId(sourceId) {
+  if (sourceId === undefined || sourceId === null || sourceId === '') return '';
+  const raw = String(sourceId).trim();
+  if (!raw) return '';
+  if (raw.startsWith('mig:') || raw.startsWith('mig-local:') || raw.startsWith('hist-legacy:')) {
+    const parts = raw.split(':').filter(Boolean);
+    if (parts.length >= 2) {
+      return parts.slice(-2).join(':');
+    }
+  }
+  return raw.length > 18 ? `…${raw.slice(-16)}` : raw;
+}
+
+/**
+ * Distinguishing provenance badge for multiple revocable instances of the same `sourceKind`.
+ * Returns an empty string when `sameKindCount <= 1` so single-instance display stays unchanged.
+ */
+export function formatSourceInstanceBadge(source, sameKindCount = 1, locale = 'zh-CN') {
+  if (!source || typeof source !== 'object' || !(sameKindCount > 1)) return '';
+  const isEn = locale === 'en-US';
+  const roleCode = typeof source.sourceRoleCode === 'string' && source.sourceRoleCode.trim()
+    ? source.sourceRoleCode.trim()
+    : (typeof source.roleCode === 'string' && source.roleCode.trim() ? source.roleCode.trim() : '');
+  const roleId = source.sourceRoleId !== undefined && source.sourceRoleId !== null && source.sourceRoleId !== ''
+    ? String(source.sourceRoleId).trim()
+    : '';
+  const shortId = formatShortSourceId(source.sourceId);
+
+  const parts = [];
+  if (roleCode) {
+    parts.push(roleCode);
+  } else if (roleId) {
+    parts.push(isEn ? `Role #${roleId}` : `角色 #${roleId}`);
+  }
+  if (shortId) {
+    parts.push(shortId);
+  }
+  return parts.join(' · ');
+}
+
+/**
  * Bilingual human-readable source name for operators, tooltips, and notices.
  */
 export function getSourceDisplayLabel(source, locale = 'zh-CN') {
