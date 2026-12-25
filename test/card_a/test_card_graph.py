@@ -30,6 +30,15 @@ class GraphReceiptTest(unittest.TestCase):
         self.assertEqual(sent[1][1]['executions'],self.frame['executions'])
         self.assertEqual(sent[1][1]['totalSteps'],2)
 
+    def test_accepts_each_domain_and_rejects_mismatched_names(self):
+        for graph_id, name in card_graph.GRAPH_NAMES.items():
+            frame = copy.deepcopy(self.frame)
+            frame['definition'].update(graphId=graph_id, name=name)
+            self.assertEqual(frame, card_graph.validate(frame))
+            frame['definition']['name'] = '其他定义'
+            with self.assertRaises(ValueError):
+                card_graph.validate(frame)
+
     def test_no_binding_without_topology_ack(self):
         calls=[]
         def submit(path,msg):

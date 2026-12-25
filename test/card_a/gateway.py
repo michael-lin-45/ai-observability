@@ -200,7 +200,8 @@ def observe(session,trace,span,start,end,question,answer,intent,ok,count,usage,v
     if ok and not cancelled:
         if domain or intent == 'CARD_RIGHTS_QUERY':
             projection['agent_path']='L2:'+(domain or 'card_rights')
-        if len(usage)==1: projection['tokens']=usage[0]
+        if len(usage) == 1 and usage[0][0] == domain:
+            projection['tokens'] = usage[0][1]
     event=dict(schema_version='1.0',producer=producer,event_id=trace,event_type='SESSION_CANCELLED' if cancelled else 'TURN_'+status,status=status,
                occurred_at=datetime.fromtimestamp(end/1e9,timezone.utc).isoformat(),session_id=session,
                turn_id=trace,trace_id=trace,safe_projection=projection)
@@ -306,7 +307,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(('data: '+(json.dumps(event,ensure_ascii=False) if event!='[DONE]' else event)+'\n\n').encode())
             self.wfile.flush()
         receipt={}
-        graph=None
+        graphs=[]
         done=failed=False
         intent='UNKNOWN'
         answer=''
@@ -328,11 +329,13 @@ class Handler(BaseHTTPRequestHandler):
                     if kind=='DONE':done=True;break
                     if kind=='message':answer+=str(event.get('content') or '')
                     elif kind=='info' and type(event.get('card_llm_tokens')) is int and 0<=event['card_llm_tokens']<=2147483647:
-                        usage.append(event['card_llm_tokens'])
+                        # Legacy receipts without an explicit domain were emitted only by card rights.
+                        usage.append((event.get('card_llm_domain', 'card_rights'), event['card_llm_tokens']))
                     elif kind=='info' and 'card_graph' in event:
                         try:
-                            graph=card_graph.validate(event['card_graph'])
+                            graphs.append(card_graph.validate(event['card_graph']))
                         except (ValueError,TypeError,KeyError,AttributeError):
+                            graphs.append(None)
                             print(trace,'invalid graph receipt',flush=True)
                     elif kind=='info' and event.get('card_inference') in events.INFERENCE:
                         receipt={key:event.get(key) for key in ('card_result','card_inference','card_retrieval')}
@@ -379,9 +382,9 @@ class Handler(BaseHTTPRequestHandler):
         end=time.time_ns()
         with connect() as db:
             cancelled=events.settle(db,system,session,trace,start,result,reason,receipt,disconnected)
-        if graph is not None:
+        if done and len(graphs) == 1 and graphs[0] and graphs[0]['definition']['graphId'] == domain:
             with connect() as db:
-                events.insert(db,trace,'graph',graph)
+                events.insert(db,trace,'graph',graphs[0])
         try:observe(session,trace,span,start,end,question,answer,intent,ok,count,usage,visible,receipt,cancelled,domain)
         except Exception as exc:print(trace,'recording failed',type(exc).__name__,flush=True)
 

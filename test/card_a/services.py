@@ -84,6 +84,7 @@ def run_domain(name):
         'EMBEDDING_MODEL', 'EMBEDDING_URL') if settings.get(k)}
     options.update(
         EMBEDDING_API_KEY=settings.get('EMBEDDING_API_KEY',''), CARD_MOCK_ORIGIN=mock,
+        CARD_USAGE_RECEIPT='true', CARD_GRAPH_RECEIPT='true',
         LLM_API_BASE=cfg['base_url'], LLM_MODEL=cfg['name'], LLM_API_KEY=cfg['api_key'],
         LLM_STREAM_ENABLED=os.getenv('LLM_STREAM_ENABLED','false'),
         LLM_TIMEOUT_MS='48000', DEFAULT_USER_ID='card_demo', SAFETY_FENCE_URL=mock+'/text/v4')

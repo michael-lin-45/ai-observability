@@ -52,7 +52,7 @@ node browser.cjs domains-obs
 
 LLM_STREAM_ENABLED 只在验证流式推理时打开。扩展域仅在收到对应的真实推荐帧时展示推荐列表。可用 CARD_DOMAIN_ES_URL 和 CARD_DOMAIN_FIXTURE_EMBEDDING_URL 指向本地联调桩，后者启用时使用合成向量并关闭本地优惠的专用推荐模型。SenseNova 正文模型仍使用原有接入。切换已有进程前停止本演示的对应进程。
 
-从指标目录打开 RUN-004 详情，可以查看含 business_type 标签的时序最新值和 P95。会话中的整轮 Token 回执与图定义仍由权益域提供。其他域按 Trace 中实际模型调用检查用量，余额纯查询无需模型调用。在 Trace 的 GEN_AI 节点核对 gen_ai.client.operation.time_to_first_chunk（毫秒）。时序按窗口聚合，逐调用值以 Span 为准。
+从指标目录打开 RUN-004 详情，可以查看含 business_type 标签的时序最新值和 P95。四域都提供整轮 LLM Token 回执、业务图定义和执行证据。积分余额纯查询完整执行且没有模型调用时记录 0。在 Trace 的 GEN_AI 节点核对 gen_ai.client.operation.time_to_first_chunk（毫秒）。时序按窗口聚合，逐调用值以 Span 为准。
 
 ### 积分商城向量召回回归
 
@@ -68,7 +68,7 @@ python -B verify_points_vector.py
 
 ## 采集边界
 
-- 各 JVM 用 Java Agent 采集 HTTP，网关透传 traceparent。中控补充调度 Span，权益服务在统一模型客户端记录耗时与实际 usage。启用 CARD_USAGE_RECEIPT 后，仅在模型用量完整时发送轮次用量回执。不要对未知用量填零。
+- 各 JVM 用 Java Agent 采集 HTTP，网关透传 traceparent。中控补充调度 Span，四域在统一模型客户端记录耗时与实际 usage。启用 CARD_USAGE_RECEIPT 后，仅在模型用量完整时发送轮次用量回执。不要对未知用量填零。
 - 网关汇聚中控 SSE，向手机返回含分组的完成帧和结束标记。会话摘要经 sessions/events 写入。根 Span、轮次结果日志与请求计数走 OTLP。中控、四个业务域和桩进程使用显式 OTel 应用日志，只导出 SSE 调度、请求审计、接口路径和耗时等字段，不转储标准输出。CARD_APP_LOGS 启用本机请求追踪，CARD_MOCK_ORIGIN 限制会话头只送至指定本机桩。专用 Collector 只为本系统带会话及轮次的演示服务指定唯一的会话生产者 card-gateway，保留日志来源。多生产者环境不能照搬。手机端上报页面访问、实际可见提示问、按轮渲染和主动取消。网关返回整包答案时记录首次可见内容耗时。模型首次输出时延单独由流式模型客户端采集。
 - 在合成模式启用 CARD_DEMO_MODEL_IO 后，仅在权益会话上下文中采集最后一条用户消息和公开模型回答的脱敏截断预览。排除系统提示、请求头、推理字段。该开关不得在真实客户数据上使用。图节点在分支通过条件后才开始计时，覆盖外层权益工作流，不含静态全图和每个子工作流内部步骤。
 - 额外计量服务端轮次耗时、请求结果、实际权益工作流启动、周边 HTTP 耗时和模型生命周期。平台根据原始操作数计算比率，不能用 Span 或历史会话填充缺失的计数。先等完整采集窗，再复查洞察和指标。
@@ -87,7 +87,7 @@ python -B verify_points_vector.py
 
 ## 运行视图复查
 
-本机 rights 启用 CARD_GRAPH_RECEIPT，通过内部事件投递业务定义和阶段前驱。网关按精确版本绑定运行，回执不传给手机。更新前产生的旧 Trace 保持原状。用 node browser.cjs phone 生成两轮正常权益查询，等两次 graph accepted 和 Span 到达后执行以下命令。浏览器复查第三个参数为可选的历史无定义样本，仅适用于同一结构的本机历史请求。
+本机四域启用 CARD_GRAPH_RECEIPT，通过内部事件投递外层业务定义和阶段前驱。网关按精确版本绑定运行，回执不传给手机。更新前产生的旧 Trace 保持原状。用 node browser.cjs phone 生成两轮正常权益查询，等两次 graph accepted 和 Span 到达后执行以下命令。浏览器复查第三个参数为可选的历史无定义样本，仅适用于同一结构的本机历史请求。
 
 ```powershell
 python -B -m unittest test_card_graph test_card_events
@@ -97,3 +97,6 @@ node graph_views.cjs $turns[1].trace
 ```
 
 verify_graph.py 可另传 ui-turns.json 文件路径，核对平台返回的图版本、执行、模型输入输出及父子关系。graph_views.cjs 在 CARD_WORK 写出按 Trace 命名的截图及全图 PNG。执行验证无需修改或补录历史。
+
+
+于同一手机银行会话验收四域时，可为浏览器设置单独的 CARD_WORK 输出目录，再执行 node browser.cjs domains。恢复原运行区的 CARD_WORK 后，把输出目录传给 verify_domain_runs.py 和 domain_run_views.cjs。脚本逐轮对账两个用量字段的和、检查实际节点与前驱，并截图会话和运行视图。验证模型调用缺少用量的样本时，可给 verify_domain_runs.py 传 --allow-incomplete，要求对应的轮次和会话用量保留缺数。

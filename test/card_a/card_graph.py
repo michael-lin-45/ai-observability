@@ -3,6 +3,14 @@ import re
 import uuid
 
 
+GRAPH_NAMES = {
+    'card_rights': '信用卡权益查询',
+    'local_deal': '本地优惠',
+    'marketing': '营销活动',
+    'points_mall': '积分商城',
+}
+
+
 def validate(frame):
     # Only the internal SSE stream can supply this frame. Never retain arbitrary message fields.
     if not isinstance(frame, dict) or set(frame) != {'runId', 'definition', 'executions'}:
@@ -13,7 +21,7 @@ def validate(frame):
     definition = frame['definition']
     if not isinstance(definition, dict) or set(definition) != {'graphId', 'name', 'nodes', 'edges'}:
         raise ValueError('bad definition')
-    if definition['graphId'] != 'card_rights' or definition['name'] != '信用卡权益查询':
+    if not isinstance(definition['graphId'], str) or GRAPH_NAMES.get(definition['graphId']) != definition['name']:
         raise ValueError('unexpected graph')
     nodes, edges = definition['nodes'], definition['edges']
     if not isinstance(nodes, list) or not 0 < len(nodes) <= 100 or not isinstance(edges, list) or len(edges) > 200:
