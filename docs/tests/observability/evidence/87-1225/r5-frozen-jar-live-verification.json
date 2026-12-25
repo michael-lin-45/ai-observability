@@ -1,0 +1,67 @@
+{
+  "round": "obs87-r5-1225",
+  "jarRelativePath": "tmp/test/releases/obs87-r5-1225/observability-backend-0.1.0-SNAPSHOT.jar",
+  "jarSha256": "8c0b60b73d1ebddc5ba28610893da5a1aa8e7039ec8d619b19b733d2209f3414",
+  "isolatedDatabase": "tmp/test/p5-live/data/obs87-r5",
+  "checks": {
+    "groupG_absentCompatRevoke": {
+      "httpStatus": 404,
+      "afterEffective": {
+        "OBS_METRICS_READ": [
+          "mobile-bank-jiuwen-java"
+        ],
+        "OBS_LOG_READ": [
+          "mobile-bank-jiuwen-java"
+        ]
+      },
+      "pass": true
+    },
+    "groupH_unifiedAdminFiltering": {
+      "endpointsChecked": 7,
+      "allHttp200": true,
+      "anyForeignSystemLeaked": false,
+      "pass": true
+    },
+    "groupI_postCutoverLegacyGrantEffective": {
+      "httpStatus": 200,
+      "effectiveAfterGrant": {
+        "OBS_METRICS_READ": [
+          "mbank-demo",
+          "mobile-bank-jiuwen-java"
+        ],
+        "OBS_LOG_READ": [
+          "mbank-demo",
+          "mobile-bank-jiuwen-java"
+        ]
+      },
+      "pass": true
+    },
+    "groupE_preRestart": {
+      "scopedReaderKnownHttp": 403,
+      "scopedReaderUnknownHttp": 403,
+      "superAdminKnownHttp": 200,
+      "pass": true
+    },
+    "restartPersistence": {
+      "r5_dual_effective": {
+        "OBS_METRICS_READ": [
+          "mbank-demo",
+          "mobile-bank-jiuwen-java"
+        ],
+        "OBS_LOG_READ": [
+          "mbank-demo",
+          "mobile-bank-jiuwen-java"
+        ]
+      },
+      "groupH_rolesForeignAfterRestart": false,
+      "groupH_detailForeignAfterRestart": false,
+      "groupE_afterRestart": {
+        "scopedReaderKnownHttp": 403,
+        "scopedReaderUnknownHttp": 403,
+        "superAdminKnownHttp": 200
+      },
+      "pass": true
+    }
+  },
+  "portsReleasedAfterStop": true
+}
