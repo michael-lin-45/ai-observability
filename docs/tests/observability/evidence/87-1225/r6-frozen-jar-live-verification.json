@@ -1,0 +1,84 @@
+{
+  "round": "obs87-r6-1225",
+  "jarRelativePath": "tmp/test/releases/obs87-r6-1225/observability-backend-0.1.0-SNAPSHOT.jar",
+  "jarSha256": "4e0366e043e40d2787b03181e921ffe512d4f39b509a7d820ed939577b4e1933",
+  "isolatedDatabase": "tmp/test/p5-live/data/obs87-r6",
+  "checks": {
+    "groupK_newFirstNullApprovalPreRestart": {
+      "sourcesWhenOverlapped": [
+        "LEGACY_API_DIRECT",
+        "USER_DIRECT"
+      ],
+      "sourcesAfterLegacyRevoke": [
+        "USER_DIRECT"
+      ],
+      "effectiveLogAfterLegacyRevoke": [
+        "mbank-demo",
+        "mobile-bank-jiuwen-java"
+      ],
+      "pass": true
+    },
+    "groupK_oldFirstRevokeDirectPreRestart": {
+      "sourcesWhenOverlapped": [
+        "LEGACY_API_DIRECT",
+        "USER_DIRECT"
+      ],
+      "sourcesAfterDirectRevoke": [
+        "LEGACY_API_DIRECT"
+      ],
+      "effectiveLogAfterDirectRevoke": [
+        "mbank-demo",
+        "mobile-bank-jiuwen-java"
+      ],
+      "pass": true
+    },
+    "groupL_idempotentReplayPreRestart": {
+      "listHttp": 200,
+      "listContainsB": false,
+      "replayHttp": 200,
+      "replayContainsA": true,
+      "replayContainsB": false,
+      "revisionBefore": 15,
+      "revisionAfter": 15,
+      "pass": true
+    },
+    "groupM_previewProjectionPreRestart": {
+      "writeOnlyHttp": 200,
+      "writeOnlyPrivateRefLeaked": false,
+      "sameDomainReaderHttp": 200,
+      "sameDomainReaderSeesOwnApprovalRef": true,
+      "pass": true
+    },
+    "groupK_postRestartPersistenceAndFinalRevoke": {
+      "newFirstEffectiveLog": [
+        "mbank-demo",
+        "mobile-bank-jiuwen-java"
+      ],
+      "newFirstSourcesOnA": [
+        "USER_DIRECT"
+      ],
+      "oldFirstEffectiveLogBeforeFinalRevoke": [
+        "mbank-demo",
+        "mobile-bank-jiuwen-java"
+      ],
+      "oldFirstEffectiveLogAfterFinalLegacyRevoke": [
+        "mbank-demo"
+      ],
+      "pass": true
+    },
+    "groupL_idempotentReplayAfterRestart": {
+      "replayHttp": 200,
+      "replayContainsA": true,
+      "replayContainsB": false,
+      "revisionBefore": 17,
+      "revisionAfter": 17,
+      "pass": true
+    },
+    "groupM_writeOnlyPreviewAfterRestart": {
+      "writeOnlyHttp": 200,
+      "writeOnlyPrivateRefLeaked": false,
+      "pass": true
+    }
+  },
+  "portsReleasedAfterStop": true
+}
