@@ -1,6 +1,12 @@
 {
-  "round": "obs87-p5-1225",
-  "generatedAt": "2026-12-25T01:36:00Z",
+  "round": "obs87-r2-1225",
+  "previousRound": {
+    "round": "obs87-p5-1225",
+    "commit": "c9931383",
+    "jarSha256": "4e2ca17b0b24aa421841be071431f499a706b999db3336199979cc20dd05b208",
+    "independentReviewVerdict": "REJECTED (R1-R7; 5/5 new negative regression cases FAILED)"
+  },
+  "generatedAt": "2026-12-25T03:54:00Z",
   "branch": "codex/system-views-1225",
   "baseDevelopCommit": "9d763ec5",
   "designCommit": "22022d17",
@@ -8,7 +14,10 @@
     "P1": "5242b7dc",
     "P2": "86eb84ef",
     "P3": "6277140c",
-    "P4": "9e2b3bd7"
+    "P4": "9e2b3bd7",
+    "P5_R1": "c9931383",
+    "R2_R1_R3": "29d9cfae",
+    "R2_R4_R7": "5db9c9f9"
   },
   "appRepoBaseline": {
     "repo": "service-app-demo",
@@ -17,19 +26,36 @@
   },
   "artifacts": [
     {
-      "path": "tmp/test/releases/obs87-p5-1225/observability-backend-0.1.0-SNAPSHOT.jar",
-      "sha256": "4e2ca17b0b24aa421841be071431f499a706b999db3336199979cc20dd05b208",
+      "name": "backend-jar",
+      "path": "tmp/test/releases/obs87-r2-1225/observability-backend-0.1.0-SNAPSHOT.jar",
+      "sha256": "acbdb8447a905d2603e2d6fa601b181c183913385c54e68b57ecb814239acd6e",
       "built": true
     },
     {
+      "name": "frontend-dist-index",
+      "path": "observability/frontend/dist/index.html",
+      "sha256": "e6f4161dbe54adcd594d6e5dddcd7780d84507bd6d09079ac4b777f66a0e1e2e",
+      "built": true
+    },
+    {
+      "name": "frontend-dist-dashboard-chunk",
+      "path": "observability/frontend/dist/assets/DashboardPage-Cll1WJ-9.js",
+      "sha256": "037b39896aaaaa145dea7dccca81c9b0e6baf51e2486414c536baedc41a9f956",
+      "built": true
+    },
+    {
+      "name": "metric-catalog",
       "path": "observability/backend/src/main/resources/observability/metric-catalog-v1.yaml",
       "sha256": "b11c02588533f99155be9f1748f73e2c1389a98fb153a3e84f200c4a84b11e79",
       "built": false
     }
   ],
   "liveVerificationEnvironment": {
-    "mode": "isolated-h2-sql-no-redis",
-    "databaseDir": "tmp/test/p5-live/data/obs87",
+    "mode": "isolated-h2-sql-no-redis-built-dist-proxy",
+    "backendPort": 19090,
+    "actuatorPort": 19092,
+    "frontendDistProxyPort": 15173,
+    "databaseDir": "tmp/test/p5-live/data/obs87-r2",
     "querySource": "sql",
     "metricCacheEnabled": false,
     "alertSchedulerEnabled": false,
@@ -39,11 +65,27 @@
       "sentinel-c",
       "lab-excluded"
     ],
+    "rollupPolicyVerified": {
+      "mobile-bank-jiuwen-java": true,
+      "credit-card": true,
+      "sentinel-c": true,
+      "lab-excluded": false
+    },
     "screenshotsCaptured": 11,
+    "sameWindowApiSnapshots": [
+      "08-abc-multisys-api-snapshot.json",
+      "09-abc-singlesys-api-snapshot.json"
+    ],
     "liveDomChecks": {
-      "abc_no_sentinel_c_in_dom": true,
-      "abc_live_metrics_rendered": true,
-      "no_scope_alert_rendered": true
+      "abc_08_no_sentinel_c_in_dom": true,
+      "abc_08_lab_excluded_from_default_rollup": true,
+      "abc_08_partial_compatible_banner_visible": true,
+      "abc_08_partial_total_disabled": true,
+      "abc_08_partial_badge_shows_1_of_2": true,
+      "abc_08_compatible_breakdown_only_credit_card_80": true,
+      "abc_09_single_mbank_card_incompatible": true,
+      "no_scope_alert_rendered": true,
+      "no_scope_zero_metric_queries": true
     }
   }
 }

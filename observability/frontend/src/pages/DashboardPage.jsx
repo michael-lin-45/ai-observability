@@ -66,8 +66,8 @@ const GENERIC_FALLBACK_DASHBOARD = Object.freeze({
 
 function bindingSourceLabel(sourceKind, isEn) {
   const key = String(sourceKind || '').toUpperCase();
-  if (key === 'USER_OVERRIDE' || key === 'USER') return isEn ? 'User override' : '用户指定';
-  if (key === 'ROLE_DEFAULT' || key === 'ROLE') return isEn ? 'Role default' : '角色默认';
+  if (key === 'USER_OVERRIDE' || key === 'USER' || key === 'USER_BINDING') return isEn ? 'User override' : '用户指定';
+  if (key === 'ROLE_DEFAULT' || key === 'ROLE' || key === 'ROLE_BINDING') return isEn ? 'Role default' : '角色默认';
   if (key === 'CONFLICT_FALLBACK' || key === 'ROLE_PRIORITY_CONFLICT') return isEn ? 'Conflict fallback' : '冲突回退';
   if (key === 'DISABLED_FALLBACK' || key === 'DEACTIVATED_FALLBACK') return isEn ? 'Disabled fallback' : '停用回退';
   if (key === 'SAFE_EMPTY_FALLBACK') return isEn ? 'Safe empty fallback' : '安全空布局';
@@ -76,8 +76,8 @@ function bindingSourceLabel(sourceKind, isEn) {
 
 function bindingSourceColor(sourceKind) {
   const key = String(sourceKind || '').toUpperCase();
-  if (key === 'USER_OVERRIDE' || key === 'USER') return 'purple';
-  if (key === 'ROLE_DEFAULT' || key === 'ROLE') return 'blue';
+  if (key === 'USER_OVERRIDE' || key === 'USER' || key === 'USER_BINDING') return 'purple';
+  if (key === 'ROLE_DEFAULT' || key === 'ROLE' || key === 'ROLE_BINDING') return 'blue';
   if (key === 'CONFLICT_FALLBACK' || key === 'ROLE_PRIORITY_CONFLICT' || key === 'DISABLED_FALLBACK' || key === 'DEACTIVATED_FALLBACK') return 'orange';
   if (key === 'SAFE_EMPTY_FALLBACK') return 'red';
   return 'default';
