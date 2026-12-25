@@ -14,6 +14,8 @@ import {
 import {
   REVOCABLE_SOURCE_KINDS,
   canRevokeSource,
+  formatShortSourceId,
+  formatSourceInstanceBadge,
   formatSourceTag,
   getSourceDisplayLabel,
   getSourceMeta,
@@ -958,5 +960,149 @@ describe('Topic 87 Round 7 · Pillar P Access Source Catalog & Capability UI', (
       sourceKind: 'USER_DIRECT',
       sourceId: 202,
     }));
+  });
+});
+
+describe('Topic 87 Round 8 · Multi-Instance Source Provenance & Independent Revoke', () => {
+  const baseUser = {
+    id: 7,
+    username: 'abc',
+    displayName: 'ABC User',
+    enabled: true,
+    locked: false,
+    version: 2,
+    roles: ['ROLE_A', 'ROLE_B'],
+  };
+
+  beforeEach(() => {
+    api.fetchUserEffectiveAccess.mockReset();
+    api.revokeUserScopePair.mockReset();
+    api.fetchUsers.mockResolvedValue({
+      content: [baseUser],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+    });
+    api.revokeUserScopePair.mockResolvedValue({});
+  });
+
+  test('formatSourceInstanceBadge surfaces provenance only when sameKindCount > 1', () => {
+    expect(formatShortSourceId('mig:batch-1:legacy:41')).toBe('legacy:41');
+    expect(formatShortSourceId('hist-legacy:7:sys-a:99')).toBe('sys-a:99');
+    expect(formatShortSourceId('mig-local:batch-2:legacy:12')).toBe('legacy:12');
+
+    const srcA = {
+      sourceKind: 'LEGACY_COMPAT',
+      sourceId: 'mig:batch-1:legacy:41',
+      sourceRoleId: 10,
+      sourceRoleCode: 'ROLE_A',
+      revocable: true,
+    };
+    expect(formatSourceTag(srcA)).toBe('LEGACY_COMPAT');
+    expect(formatSourceInstanceBadge(srcA, 1, 'zh-CN')).toBe('');
+    expect(formatSourceInstanceBadge(srcA, 2, 'zh-CN')).toBe('ROLE_A · legacy:41');
+    expect(formatSourceInstanceBadge({ sourceKind: 'LEGACY_COMPAT', sourceRoleId: 12, sourceId: 'mig:b1:legacy:5' }, 2, 'zh-CN')).toBe('角色 #12 · legacy:5');
+    expect(formatSourceInstanceBadge({ sourceKind: 'LEGACY_COMPAT', sourceRoleId: 12, sourceId: 'mig:b1:legacy:5' }, 2, 'en-US')).toBe('Role #12 · legacy:5');
+  });
+
+  test('distinguishes two migrated LEGACY_COMPAT instances (ROLE_A & ROLE_B) in zh-CN/en-US and revokes each by exact sourceId', async () => {
+    const srcA = {
+      sourceKind: 'LEGACY_COMPAT',
+      sourceId: 'mig:batch-r8:legacy:101',
+      sourceRoleId: 10,
+      sourceRoleCode: 'ROLE_A',
+      status: 'ACTIVE',
+      revocable: true,
+    };
+    const srcB = {
+      sourceKind: 'LEGACY_COMPAT',
+      sourceId: 'mig:batch-r8:legacy:202',
+      sourceRoleId: 20,
+      sourceRoleCode: 'ROLE_B',
+      status: 'ACTIVE',
+      revocable: true,
+    };
+
+    api.fetchUserEffectiveAccess
+      .mockResolvedValueOnce({
+        userId: 7,
+        username: 'abc',
+        permissions: ['OBS_METRICS_READ'],
+        effectivePairs: [
+          {
+            permissionCode: 'OBS_METRICS_READ',
+            systemKey: 'credit-b',
+            sources: [srcA, srcB],
+          },
+        ],
+        legacyDirectSystems: [],
+      })
+      .mockResolvedValueOnce({
+        userId: 7,
+        username: 'abc',
+        permissions: ['OBS_METRICS_READ'],
+        effectivePairs: [
+          {
+            permissionCode: 'OBS_METRICS_READ',
+            systemKey: 'credit-b',
+            sources: [srcB],
+          },
+        ],
+        legacyDirectSystems: [],
+      })
+      .mockResolvedValueOnce({
+        userId: 7,
+        username: 'abc',
+        permissions: ['OBS_METRICS_READ'],
+        effectivePairs: [],
+        legacyDirectSystems: [],
+      });
+
+    render(
+      <LocaleSwitchWrapper initialLocale="zh-CN">
+        <UserManagementPage />
+      </LocaleSwitchWrapper>,
+    );
+
+    await screen.findByText('ABC User');
+    fireEvent.click(screen.getByRole('button', { name: '实际生效权限 ABC User' }));
+    const drawer = within(await screen.findByTestId('effective-access-drawer'));
+
+    // Both instances visibly distinguished in zh-CN
+    const badgesZh = await drawer.findAllByTestId('source-instance-badge');
+    expect(badgesZh.map((el) => el.textContent)).toEqual([
+      'ROLE_A · legacy:101',
+      'ROLE_B · legacy:202',
+    ]);
+    expect(drawer.getByRole('button', { name: '撤销 OBS_METRICS_READ credit-b LEGACY_COMPAT ROLE_A' })).toBeInTheDocument();
+    expect(drawer.getByRole('button', { name: '撤销 OBS_METRICS_READ credit-b LEGACY_COMPAT ROLE_B' })).toBeInTheDocument();
+
+    // Switch to en-US and verify both instances remain distinguished
+    fireEvent.click(screen.getByTestId('switch-en'));
+    expect(await drawer.findByRole('button', { name: 'Revoke OBS_METRICS_READ credit-b LEGACY_COMPAT ROLE_A' })).toBeInTheDocument();
+    expect(drawer.getByRole('button', { name: 'Revoke OBS_METRICS_READ credit-b LEGACY_COMPAT ROLE_B' })).toBeInTheDocument();
+
+    // Revoke Instance 1 (ROLE_A) -> forwards exact sourceId and keeps Instance 2 (ROLE_B) alive
+    fireEvent.click(drawer.getByRole('button', { name: 'Revoke OBS_METRICS_READ credit-b LEGACY_COMPAT ROLE_A' }));
+    await waitFor(() => expect(api.revokeUserScopePair).toHaveBeenCalledWith(7, {
+      permissionCode: 'OBS_METRICS_READ',
+      systemKey: 'credit-b',
+      sourceKind: 'LEGACY_COMPAT',
+      sourceId: 'mig:batch-r8:legacy:101',
+    }));
+    await waitFor(() => expect(drawer.queryAllByTestId('source-instance-badge')).toHaveLength(0));
+    expect(drawer.getByText('LEGACY_COMPAT')).toBeInTheDocument();
+
+    // Switch back to zh-CN and revoke Instance 2 (ROLE_B) -> single-instance aria-label preserved AND real string sourceId still forwarded
+    fireEvent.click(screen.getByTestId('switch-zh'));
+    fireEvent.click(await drawer.findByRole('button', { name: '撤销 OBS_METRICS_READ credit-b LEGACY_COMPAT' }));
+    await waitFor(() => expect(api.revokeUserScopePair).toHaveBeenCalledWith(7, {
+      permissionCode: 'OBS_METRICS_READ',
+      systemKey: 'credit-b',
+      sourceKind: 'LEGACY_COMPAT',
+      sourceId: 'mig:batch-r8:legacy:202',
+    }));
+    expect(await drawer.findByText('暂无生效授权对')).toBeInTheDocument();
   });
 });

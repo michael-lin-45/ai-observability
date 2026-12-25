@@ -8,10 +8,12 @@ import com.observability.ingest.ObsSystemRepository;
 import com.observability.model.AlertEvent;
 import com.observability.model.AuthRole;
 import com.observability.model.AuthUser;
+import com.observability.model.ObsAccessHistoricalAdjudication;
 import com.observability.model.ObsAccessMigration;
 import com.observability.model.ObsUserScopePair;
 import com.observability.model.ObsUserSystemScope;
 import com.observability.model.SecurityAuditEvent;
+import com.observability.repository.AccessHistoricalAdjudicationRepository;
 import com.observability.repository.AccessMigrationRepository;
 import com.observability.repository.AlertEventRepository;
 import com.observability.repository.AuthRoleRepository;
@@ -20,6 +22,7 @@ import com.observability.repository.SecurityAuditEventRepository;
 import com.observability.repository.UserScopePairRepository;
 import com.observability.repository.UserSystemScopeRepository;
 import com.observability.security.dto.AccessSourceDto;
+import com.observability.security.dto.HistoricalAdjudicationResolveRequest;
 import com.observability.security.dto.RoleAccessCommitRequest;
 import com.observability.security.dto.RoleAccessPreviewRequest;
 import com.observability.security.dto.RoleCreateRequest;
@@ -116,9 +119,11 @@ class Topic87Round7UnifiedLifecycleAndReferenceModelTest {
     @Autowired private UserScopePairRepository userScopePairRepository;
     @Autowired private UserSystemScopeRepository userSystemScopeRepository;
     @Autowired private AccessMigrationRepository accessMigrationRepository;
+    @Autowired private AccessHistoricalAdjudicationRepository adjudicationRepository;
     @Autowired private SecurityAuditEventRepository auditRepository;
     @Autowired private AlertEventRepository alertEventRepository;
     @Autowired private SystemScopeService systemScopeService;
+    @Autowired private SystemScopeAdminService systemScopeAdminService;
     @Autowired private AccessRevisionService accessRevisionService;
     @Autowired private RoleAdminService roleAdminService;
     @Autowired private RoleAccessService roleAccessService;
@@ -146,6 +151,7 @@ class Topic87Round7UnifiedLifecycleAndReferenceModelTest {
     @AfterEach
     void cleanup() {
         accessRevisionService.setUnavailableForTest(false);
+        jdbcTemplate.update("DELETE FROM obs_access_historical_adjudication");
         jdbcTemplate.update("DELETE FROM alert_events");
         jdbcTemplate.update("DELETE FROM security_audit_event");
         jdbcTemplate.update("DELETE FROM obs_user_scope_pair");
@@ -198,13 +204,14 @@ class Topic87Round7UnifiedLifecycleAndReferenceModelTest {
                         .contentType("application/json")
                         .content(objectMapper.writeValueAsString(Map.of("userId", u1.getId(), "systemKey", "sys-a"))))
                 .andExpect(status().isOk());
-        model.grantLegacyApi(u1.getId(), "sys-a");
+        model.grantLegacyApi(u1.getId(), "sys-a", captureActiveSourceIds(u1.getId(), "sys-a", ObsUserScopePair.SOURCE_LEGACY_API_DIRECT));
         assertAllUsersMatchModel(model, allUsers, "step-02-legacy-api-grant-A");
 
         // Step 3: Paired direct grant (OBS_LOG_READ, sys-a) with null approvalRef
         userAccessService.grantUserScopePair(superPrincipal, u1.getId(),
                 new UserScopePairRequest(PermissionCodes.OBS_LOG_READ, "sys-a", null), null);
-        model.grantUserDirect(u1.getId(), PermissionCodes.OBS_LOG_READ, "sys-a", null);
+        String step3DirectId = captureActiveSourceId(u1.getId(), PermissionCodes.OBS_LOG_READ, "sys-a", ObsUserScopePair.SOURCE_USER_DIRECT);
+        model.grantUserDirect(u1.getId(), PermissionCodes.OBS_LOG_READ, "sys-a", step3DirectId, null);
         assertAllUsersMatchModel(model, allUsers, "step-03-paired-direct-grant-A");
 
         // Step 4: Partial revoke (OBS_LOG_READ, sys-a, LEGACY_API_DIRECT)
@@ -244,7 +251,9 @@ class Topic87Round7UnifiedLifecycleAndReferenceModelTest {
         // Step 8: Explicit re-grant (OBS_LOG_READ, sys-a) via paired USER_DIRECT
         userAccessService.grantUserScopePair(superPrincipal, u1.getId(),
                 new UserScopePairRequest(PermissionCodes.OBS_LOG_READ, "sys-a", "CHG-REGRANT"), null);
-        model.grantUserDirect(u1.getId(), PermissionCodes.OBS_LOG_READ, "sys-a", "CHG-REGRANT");
+        String step8DirectId = captureActiveSourceId(u1.getId(), PermissionCodes.OBS_LOG_READ, "sys-a", ObsUserScopePair.SOURCE_USER_DIRECT);
+        assertThat(step8DirectId).isNotEqualTo(step3DirectId).matches(".*:i[0-9a-f]{8}$");
+        model.grantUserDirect(u1.getId(), PermissionCodes.OBS_LOG_READ, "sys-a", step8DirectId, "CHG-REGRANT");
         assertAllUsersMatchModel(model, allUsers, "step-08-explicit-regrant-user-direct");
 
         // Step 9: Migration baseline -> expand -> shadowDiff -> abandonBatch (live unchanged)
@@ -276,7 +285,7 @@ class Topic87Round7UnifiedLifecycleAndReferenceModelTest {
                         .contentType("application/json")
                         .content(objectMapper.writeValueAsString(Map.of("userId", u1.getId(), "systemKey", "sys-b"))))
                 .andExpect(status().isOk());
-        model.grantLegacyApi(u1.getId(), "sys-b");
+        model.grantLegacyApi(u1.getId(), "sys-b", captureActiveSourceIds(u1.getId(), "sys-b", ObsUserScopePair.SOURCE_LEGACY_API_DIRECT));
         assertAllUsersMatchModel(model, allUsers, "step-11-post-cutover-legacy-api-grant-B");
 
         // Step 12: Post-cutover revoke (OBS_METRICS_READ, sys-b, LEGACY_API_DIRECT) -> LOG keeps B, METRICS loses B
@@ -297,7 +306,7 @@ class Topic87Round7UnifiedLifecycleAndReferenceModelTest {
                         .param("sourceKind", ObsUserScopePair.SOURCE_LEGACY_API_DIRECT))
                 .andExpect(status().isOk());
         model.revokePair(u1.getId(), PermissionCodes.OBS_METRICS_READ, "sys-a", ObsUserScopePair.SOURCE_LEGACY_API_DIRECT, null);
-        assertThat(legacySystemsOf(u1.getId())).containsExactly("sys-b");
+        assertThat(systemScopeAdminService.grantedSystemKeys(u1.getId())).containsExactly("sys-b");
         assertAllUsersMatchModel(model, allUsers, "step-13-revoke-remaining-legacy-A-cleaned");
 
         // Step 14: Final full verification across all users (pairs, sources, revocable, legacy table, HTTP logs)
@@ -375,7 +384,7 @@ class Topic87Round7UnifiedLifecycleAndReferenceModelTest {
                 .containsExactlyInAnyOrder(ObsUserScopePair.SOURCE_LEGACY_COMPAT, ObsUserScopePair.SOURCE_LEGACY_API_DIRECT);
         assertThat(logSourcesE).filteredOn(s -> ObsUserScopePair.SOURCE_LEGACY_COMPAT.equals(s.sourceKind()))
                 .extracting(AccessSourceDto::sourceId)
-                .containsExactly("hist-legacy:" + pre87.getId());
+                .containsExactly("hist-legacy:" + pre87.getId() + ":r" + roleUnscoped.getId() + ":" + PermissionCodes.OBS_LOG_READ);
 
         // Revoking LEGACY_API_DIRECT keeps LEGACY_COMPAT alive
         userAccessService.revokeUserScopePair(superPrincipal, uE.getId(),
@@ -565,12 +574,14 @@ class Topic87Round7UnifiedLifecycleAndReferenceModelTest {
                 .containsExactly(srcId2);
 
         // Revoking LEGACY_API_DIRECT writes USER_SCOPE_PAIR_REVOKED audit with sourceKind + sourceId preserved!
+        String expectedLegacySourceId = captureActiveSourceId(
+                u.getId(), PermissionCodes.OBS_LOG_READ, "sys-a", ObsUserScopePair.SOURCE_LEGACY_API_DIRECT);
+        assertThat(expectedLegacySourceId).matches("legacy-api:" + u.getId() + ":" + PermissionCodes.OBS_LOG_READ + ":sys-a:i[0-9a-f]{8}");
         mockMvc.perform(delete("/api/v1/security/users/{id}/scope-pairs", u.getId()).session(sup).with(csrf())
                         .param("permissionCode", PermissionCodes.OBS_LOG_READ)
                         .param("systemKey", "sys-a")
                         .param("sourceKind", ObsUserScopePair.SOURCE_LEGACY_API_DIRECT))
                 .andExpect(status().isOk());
-        String expectedLegacySourceId = "legacy-api:" + u.getId() + ":" + PermissionCodes.OBS_LOG_READ + ":sys-a";
         SecurityAuditEvent revokedEv = auditRepository.findAll().stream()
                 .filter(e -> "USER_SCOPE_PAIR_REVOKED".equals(e.getAction())
                         && String.valueOf(u.getId()).equals(e.getTargetId()))
@@ -679,10 +690,23 @@ class Topic87Round7UnifiedLifecycleAndReferenceModelTest {
         assertThat(userScopePairRepository.findById(pLegacyOrigin.getId())).isPresent();
         assertThat(userScopePairRepository.findById(pAmbig.getId())).isPresent();
 
-        // Simulate manual resolution: remove the 2 Round 5 mixed USER_DIRECT rows (and clean stale batch)
-        userScopePairRepository.deleteById(pLegacyOrigin.getId());
-        userScopePairRepository.deleteById(pAmbig.getId());
-        userScopePairRepository.flush();
+        // Controlled Round 8 manual adjudication via SUPER_ADMIN endpoint resolves the 2 mixed USER_DIRECT rows
+        ObsAccessHistoricalAdjudication adjLeg = adjudicationRepository.findByPairId(pLegacyOrigin.getId()).orElseThrow();
+        mockMvc.perform(post("/api/v1/security/access-migration/historical-direct-audit/{pairId}/resolve", pLegacyOrigin.getId())
+                        .session(sup).with(csrf())
+                        .contentType("application/json")
+                        .content(objectMapper.writeValueAsString(new HistoricalAdjudicationResolveRequest(
+                                ObsAccessHistoricalAdjudication.DECISION_RETIRE_PAIR,
+                                "R7 test retired legacy-origin pair", adjLeg.getVersion()))))
+                .andExpect(status().isOk());
+        ObsAccessHistoricalAdjudication adjAmb = adjudicationRepository.findByPairId(pAmbig.getId()).orElseThrow();
+        mockMvc.perform(post("/api/v1/security/access-migration/historical-direct-audit/{pairId}/resolve", pAmbig.getId())
+                        .session(sup).with(csrf())
+                        .contentType("application/json")
+                        .content(objectMapper.writeValueAsString(new HistoricalAdjudicationResolveRequest(
+                                ObsAccessHistoricalAdjudication.DECISION_RETIRE_PAIR,
+                                "R7 test retired ambiguous pair", adjAmb.getVersion()))))
+                .andExpect(status().isOk());
 
         var afterCleanup = accessMigrationService.auditHistoricalMixedDirectRecords(superPrincipal);
         assertThat(afterCleanup.cutoverBlocked()).isFalse();
@@ -690,9 +714,11 @@ class Topic87Round7UnifiedLifecycleAndReferenceModelTest {
         assertThat(afterCleanup.legacyApiOriginCount()).isZero();
         assertThat(afterCleanup.ambiguousCount()).isZero();
 
-        var cleanDiff = accessMigrationService.runShadowDiff(superPrincipal, baseline.batchId(), null, null);
+        var freshBaseline = accessMigrationService.captureBaseline(superPrincipal);
+        accessMigrationService.expandLegacyPairs(superPrincipal, freshBaseline.batchId());
+        var cleanDiff = accessMigrationService.runShadowDiff(superPrincipal, freshBaseline.batchId(), null, null);
         assertThat(cleanDiff.passed()).isTrue();
-        var cutover = accessMigrationService.cutover(superPrincipal, baseline.batchId());
+        var cutover = accessMigrationService.cutover(superPrincipal, freshBaseline.batchId());
         assertThat(cutover.status()).isEqualTo(ObsAccessMigration.STATUS_COMPLETED);
     }
 
@@ -897,6 +923,27 @@ class Topic87Round7UnifiedLifecycleAndReferenceModelTest {
                         .contentType("application/json")
                         .content(objectMapper.writeValueAsString(Map.of("userId", userId, "systemKey", systemKey))))
                 .andExpect(status().isOk());
+    }
+
+    private String captureActiveSourceId(Long userId, String perm, String systemKey, String sourceKind) {
+        return userScopePairRepository
+                .findByUserIdAndSystemKeyAndPermissionCodeAndSourceKindAndStatus(
+                        userId, systemKey, perm, sourceKind, ObsUserScopePair.STATUS_ACTIVE)
+                .stream()
+                .map(ObsUserScopePair::getSourceId)
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private Map<String, String> captureActiveSourceIds(Long userId, String systemKey, String sourceKind) {
+        Map<String, String> ids = new LinkedHashMap<>();
+        for (ObsUserScopePair pair : userScopePairRepository.findByUserIdAndSystemKeyAndStatus(
+                userId, systemKey, ObsUserScopePair.STATUS_ACTIVE)) {
+            if (sourceKind.equals(pair.getSourceKind())) {
+                ids.put(pair.getPermissionCode(), pair.getSourceId());
+            }
+        }
+        return ids;
     }
 
     private List<AccessSourceDto> sourcesForPair(Long userId, String permissionCode, String systemKey) {
@@ -1108,7 +1155,7 @@ class Topic87Round7UnifiedLifecycleAndReferenceModelTest {
             }
         }
 
-        void grantLegacyApi(long userId, String systemKey) {
+        void grantLegacyApi(long userId, String systemKey, Map<String, String> instanceSourceIdsByPerm) {
             UserDef u = users.get(userId);
             Set<String> userPerms = permissionsOf(u);
             boolean hasRoleScope = u.roleIds.stream().anyMatch(rid -> !roles.get(rid).systems().isEmpty());
@@ -1121,10 +1168,10 @@ class Topic87Round7UnifiedLifecycleAndReferenceModelTest {
                             p.userId == userId && p.systemKey.equals(systemKey)
                                     && (SRC_LEGACY_COMPAT.equals(p.sourceKind) || SRC_LEGACY_API_DIRECT.equals(p.sourceKind)));
                     if (!hasManagedLegacy) {
-                        String histSrc = "hist-legacy:" + existing.rowId;
                         for (long rid : u.roleIds) {
                             RoleDef r = roles.get(rid);
                             for (String perm : r.perms()) {
+                                String histSrc = "hist-legacy:" + existing.rowId + ":r" + rid + ":" + perm;
                                 upsertPair(userId, perm, systemKey, SRC_LEGACY_COMPAT, histSrc, rid, null);
                             }
                         }
@@ -1132,17 +1179,19 @@ class Topic87Round7UnifiedLifecycleAndReferenceModelTest {
                 }
             }
             for (String perm : userPerms) {
-                String srcId = "legacy-api:" + userId + ":" + perm + ":" + systemKey;
+                String srcId = instanceSourceIdsByPerm.get(perm);
+                if (srcId == null) {
+                    throw new IllegalStateException("Missing instance sourceId for " + perm + " on " + systemKey);
+                }
                 upsertPair(userId, perm, systemKey, SRC_LEGACY_API_DIRECT, srcId, 0L, null);
             }
-            if (legacyRows.stream().noneMatch(r -> r.userId == userId && r.systemKey.equals(systemKey))) {
+            if (!migrationCompleted && legacyRows.stream().noneMatch(r -> r.userId == userId && r.systemKey.equals(systemKey))) {
                 legacyRows.add(new LegacyRow(userId, systemKey, -1L));
             }
         }
 
-        void grantUserDirect(long userId, String perm, String systemKey, String approvalRef) {
-            String srcId = "direct:" + userId + ":" + perm + ":" + systemKey;
-            upsertPair(userId, perm, systemKey, SRC_USER_DIRECT, srcId, 0L, approvalRef);
+        void grantUserDirect(long userId, String perm, String systemKey, String instanceSourceId, String approvalRef) {
+            upsertPair(userId, perm, systemKey, SRC_USER_DIRECT, instanceSourceId, 0L, approvalRef);
         }
 
         void revokePair(long userId, String perm, String systemKey, String sourceKind, String sourceId) {
@@ -1157,7 +1206,7 @@ class Topic87Round7UnifiedLifecycleAndReferenceModelTest {
             }
             PairRow target = matched.get(0);
             target.status = STATUS_REVOKED;
-            if (SRC_LEGACY_COMPAT.equals(sourceKind) || SRC_LEGACY_API_DIRECT.equals(sourceKind)) {
+            if (!migrationCompleted && (SRC_LEGACY_COMPAT.equals(sourceKind) || SRC_LEGACY_API_DIRECT.equals(sourceKind))) {
                 boolean anyRemainingLegacyOwned = pairRows.stream().anyMatch(p ->
                         p.userId == userId && p.systemKey.equals(systemKey) && STATUS_ACTIVE.equals(p.status)
                                 && (SRC_LEGACY_COMPAT.equals(p.sourceKind) || SRC_LEGACY_API_DIRECT.equals(p.sourceKind)));
@@ -1178,13 +1227,13 @@ class Topic87Round7UnifiedLifecycleAndReferenceModelTest {
                     if (leg.userId != u.id) {
                         continue;
                     }
-                    String srcId = prefix + "legacy:" + leg.rowId;
                     for (long rid : u.roleIds) {
                         RoleDef r = roles.get(rid);
                         for (String perm : r.perms()) {
                             List<ExpectedSource> srcs = before.getOrDefault(new PairKey(perm, leg.systemKey), List.of());
                             boolean fromUnmigrated = srcs.stream().anyMatch(s -> SRC_LEGACY_UNMIGRATED.equals(s.sourceKind()));
                             if (fromUnmigrated) {
+                                String srcId = prefix + "legacy:" + leg.rowId + ":r" + rid + ":" + perm;
                                 upsertPair(u.id, perm, leg.systemKey, SRC_LEGACY_COMPAT, srcId, rid, null);
                             }
                         }
@@ -1310,5 +1359,20 @@ class Topic87Round7UnifiedLifecycleAndReferenceModelTest {
                 existing.approvalRef = approvalRef;
             }
         }
+    }
+
+    @Test void seventhReviewUnresolvedMixedRecordCannotBeClearedByFreshGrant() throws Exception {
+        var role=createCustomRole("S7H_"+SEQ.incrementAndGet(),Set.of(PermissionCodes.OBS_LOG_READ),Set.of("sys-b"));
+        var user=createUser("s7-h-"+SEQ.incrementAndGet(),Set.of(role));
+        userAccessService.grantUserScopePair(superPrincipal,user.getId(),
+            new UserScopePairRequest(PermissionCodes.OBS_LOG_READ,"sys-a","CHG-HIST"),null);
+        legacyGrantRow(user.getId(),"sys-a");
+        auditService.record(superPrincipal,"SYSTEM_SCOPE_GRANT","USER_SYSTEM_SCOPE",String.valueOf(user.getId()),"SUCCESS",Map.of("systemKey","sys-a"),null);
+        var before=accessMigrationService.auditHistoricalMixedDirectRecords(superPrincipal);
+        assertThat(before.cutoverBlocked()).isTrue();
+        grantLegacyApiHttp(login(BOOTSTRAP_USER,BOOTSTRAP_PASS),user.getId(),"sys-a");
+        var after=accessMigrationService.auditHistoricalMixedDirectRecords(superPrincipal);
+        System.out.println("S7 unresolved before="+before.cutoverBlocked()+" after="+after.cutoverBlocked()+" classification="+after.entries().get(0).classification());
+        assertThat(after.cutoverBlocked()).as("fresh API grant is not manual adjudication of the previous mixed record").isTrue();
     }
 }

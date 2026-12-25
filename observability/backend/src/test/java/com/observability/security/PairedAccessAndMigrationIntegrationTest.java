@@ -2154,4 +2154,65 @@ class PairedAccessAndMigrationIntegrationTest {
         System.out.println("S6 missing source before="+sources+" status="+response.getStatus()+" after="+logs);
         assertThat(logs).contains("sys-a");
     }
+
+    @Test void seventhReviewRealMigrationSourceMustBeSelectable() throws Exception {
+        var perms=Set.of(PermissionCodes.OBS_LOG_READ);
+        var r1=createCustomRole("S7X_"+SEQ.incrementAndGet(),perms,Set.of());
+        var r2=createCustomRole("S7Y_"+SEQ.incrementAndGet(),perms,Set.of());
+        var u=createUser("s7-x-"+SEQ.incrementAndGet(),Set.of(r1,r2));
+        legacyGrant(u.getId(),"sys-a");
+        var batch=accessMigrationService.captureBaseline(superPrincipal);
+        accessMigrationService.expandLegacyPairs(superPrincipal,batch.batchId());
+        assertThat(accessMigrationService.runShadowDiff(superPrincipal,batch.batchId(),List.of(),List.of()).passed()).isTrue();
+        accessMigrationService.cutover(superPrincipal,batch.batchId());
+        var sources=userAccessService.getEffectiveAccess(superPrincipal,u.getId()).effectivePairs().stream()
+            .filter(p->"sys-a".equals(p.systemKey())).flatMap(p->p.sources().stream()).toList();
+        assertThat(sources).hasSize(2);
+        var response=mockMvc.perform(delete("/api/v1/security/users/{id}/scope-pairs",u.getId()).session(login(BOOTSTRAP_USER,BOOTSTRAP_PASS)).with(csrf())
+            .param("permissionCode",PermissionCodes.OBS_LOG_READ).param("systemKey","sys-a")
+            .param("sourceKind","LEGACY_COMPAT").param("sourceId",sources.get(0).sourceId())).andReturn().getResponse();
+        var remaining=userAccessService.getEffectiveAccess(superPrincipal,u.getId()).effectivePairs().stream()
+            .filter(p->"sys-a".equals(p.systemKey())).flatMap(p->p.sources().stream()).toList();
+        System.out.println("S7 migrated count="+sources.size()+" sameId="+sources.get(0).sourceId().equals(sources.get(1).sourceId())+" http="+response.getStatus()+" remain="+remaining.size());
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(remaining).containsExactly(sources.get(1));
+    }
+
+    @Test void seventhReviewLegacyToRoleMustNotLoseUnrelatedScope() throws Exception {
+        var r=createCustomRole("S7U_"+SEQ.incrementAndGet(),Set.of(PermissionCodes.OBS_LOG_READ),Set.of());
+        var ra=createCustomRole("S7A_"+SEQ.incrementAndGet(),Set.of(PermissionCodes.OBS_LOG_READ),Set.of("sys-a"));
+        var u=createUser("s7-u-"+SEQ.incrementAndGet(),Set.of(r));
+        legacyGrant(u.getId(),"sys-a");
+        legacyGrant(u.getId(),"sys-b");
+        var p=CurrentUserPrincipal.from(u);
+        var before=systemScopeService.visibleSystemKeys(p,PermissionCodes.OBS_LOG_READ);
+        assertThat(before).containsExactlyInAnyOrder("sys-a","sys-b");
+        var response=mockMvc.perform(post("/api/v1/security/users/{id}/migrate-legacy-to-role",u.getId())
+            .session(login(BOOTSTRAP_USER,BOOTSTRAP_PASS)).with(csrf()).contentType("application/json")
+            .content(objectMapper.writeValueAsString(Map.of("roleCode",ra.getCode(),"systemKeys",List.of("sys-a"))))).andReturn().getResponse();
+        var after=systemScopeService.visibleSystemKeys(p,PermissionCodes.OBS_LOG_READ);
+        System.out.println("S7 migrate A only before="+before+" http="+response.getStatus()+" after="+after);
+        assertThat(response.getStatus()).isIn(200,409);
+        assertThat(after).containsExactlyInAnyOrder("sys-a","sys-b");
+    }
+
+    @Test void seventhReviewSourceIdAloneCannotReplaceRequiredKind() throws Exception {
+        var role=createCustomRole("S7D_"+SEQ.incrementAndGet(),Set.of(PermissionCodes.OBS_LOG_READ),Set.of("sys-b"));
+        var u=createUser("s7-d-"+SEQ.incrementAndGet(),Set.of(role));
+        var sup=login(BOOTSTRAP_USER,BOOTSTRAP_PASS);
+        userAccessService.grantUserScopePair(superPrincipal,u.getId(),new UserScopePairRequest(PermissionCodes.OBS_LOG_READ,"sys-a",null),null);
+        mockMvc.perform(post("/api/v1/admin/system-scope").session(sup).with(csrf()).contentType("application/json")
+            .content(objectMapper.writeValueAsString(Map.of("userId",u.getId(),"systemKey","sys-a")))).andExpect(status().isOk());
+        var pre=userAccessService.getEffectiveAccess(superPrincipal,u.getId());
+        var sources=pre.effectivePairs().stream().filter(p->"sys-a".equals(p.systemKey())).flatMap(p->p.sources().stream()).toList();
+        assertThat(sources).hasSize(2);
+        var response=mockMvc.perform(delete("/api/v1/security/users/{id}/scope-pairs",u.getId()).session(sup).with(csrf())
+            .param("permissionCode",PermissionCodes.OBS_LOG_READ).param("systemKey","sys-a").param("sourceId",sources.get(0).sourceId())).andReturn().getResponse();
+        var postState=userAccessService.getEffectiveAccess(superPrincipal,u.getId());
+        System.out.println("S7 onlyId http="+response.getStatus()+" revision="+pre.accessRevision()+"->"+postState.accessRevision());
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getContentAsString()).contains("SCOPE_SOURCE_AMBIGUOUS");
+        assertThat(postState.accessRevision()).isEqualTo(pre.accessRevision());
+        assertThat(postState.effectivePairs()).isEqualTo(pre.effectivePairs());
+    }
 }
