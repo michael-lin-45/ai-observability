@@ -1,0 +1,113 @@
+{
+  "mode": "observe",
+  "uiUrl": "http://127.0.0.1:29649",
+  "modeBadge": "完整模式 · 含观测上报",
+  "localKeys": [
+    "cc_demo_locale",
+    "cc_demo_session_id"
+  ],
+  "turns": [
+    {
+      "q": "附近有什么咖啡优惠券？",
+      "traceId": "7e3a57abc809ba72f54fc38302f2ad44",
+      "sessionId": "sfe7960c7bb84"
+    }
+  ],
+  "forbiddenHits": [],
+  "trackEventTypes": [
+    "mbank_page_view",
+    "mbank_answer_presented",
+    "mbank_turn_client_timing",
+    "mbank_result_card_impression",
+    "mbank_result_card_impression",
+    "mbank_result_card_impression",
+    "mbank_result_card_click"
+  ],
+  "feedbackResponses": [
+    200
+  ],
+  "platformCheck": {
+    "sessionId": "sfe7960c7bb84",
+    "traceId": "7e3a57abc809ba72f54fc38302f2ad44",
+    "dbAnswer": {
+      "serverStatus": "COMPLETED",
+      "evaluable": 1,
+      "presentedAck": 1,
+      "presentedEmitted": 1,
+      "intent": "LOCAL_DEAL"
+    },
+    "dbCards": {
+      "total": 3,
+      "impressed": 3,
+      "clicked": 1
+    },
+    "pendingRemaining": 0,
+    "pendingFailedGte4": 0,
+    "platformSessionKeys": [
+      "agentChain",
+      "canonicalUrl",
+      "channel",
+      "contextChain",
+      "domainSwitches",
+      "duration",
+      "durationText",
+      "fieldEvidence",
+      "producer",
+      "rerouteTriggered",
+      "satisfactionRating",
+      "satisfactionReason",
+      "sessionId",
+      "status",
+      "summary",
+      "systemKey",
+      "system_key",
+      "timeRange",
+      "tokenSource",
+      "tokens",
+      "totalDurationMs",
+      "totalTokenInput",
+      "totalTokenOutput",
+      "turnCount",
+      "turns",
+      "userId"
+    ],
+    "platformSessionTurns": 1,
+    "platformSessionStatus": "completed",
+    "metricsWindowUtc": {
+      "from": "2026-12-25T18:23:28Z",
+      "to": "2026-12-25T18:43:28Z"
+    },
+    "metrics": {
+      "QLT-021": {
+        "status": "FRESH",
+        "value": 2.0,
+        "numerator": null,
+        "denominator": null
+      },
+      "QLT-022": {
+        "status": "FRESH",
+        "value": 0.0,
+        "numerator": null,
+        "denominator": null
+      },
+      "QLT-023": {
+        "status": "FRESH",
+        "value": 1.0,
+        "numerator": null,
+        "denominator": null
+      },
+      "QLT-031": {
+        "status": "FRESH",
+        "value": 1.0,
+        "numerator": null,
+        "denominator": null
+      },
+      "BUS-017": {
+        "status": "FRESH",
+        "value": 0.25,
+        "numerator": null,
+        "denominator": null
+      }
+    }
+  }
+}

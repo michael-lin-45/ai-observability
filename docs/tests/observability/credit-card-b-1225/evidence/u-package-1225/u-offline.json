@@ -1,0 +1,52 @@
+{
+  "mode": "offline",
+  "uiUrl": "http://127.0.0.1:29645",
+  "modeBadge": "离线演示 · 合成数据",
+  "localKeys": [
+    "cc_demo_locale",
+    "cc_demo_session_id"
+  ],
+  "turns": [
+    {
+      "q": "我的信用卡有哪些权益？",
+      "traceId": "2045586e9d65ee768310bfb2e6ff9446",
+      "sessionId": "s360b85327612"
+    },
+    {
+      "q": "附近有什么咖啡优惠券？",
+      "traceId": "76230e13708534a7f2a7dc8b5427b20f",
+      "sessionId": "s360b85327612"
+    },
+    {
+      "q": "最近有哪些信用卡营销活动可以参加？",
+      "traceId": "0648cadc49364bfd6e759b5ce0dc730c",
+      "sessionId": "s360b85327612"
+    },
+    {
+      "q": "带我逛逛积分商城",
+      "traceId": "74ead4cfa355729ad0c4a95cc123e809",
+      "sessionId": "s360b85327612"
+    },
+    {
+      "q": "帮我查一下信用卡积分余额",
+      "traceId": "e33225063f4822eed744e26fed2bdb47",
+      "sessionId": "s360b85327612"
+    },
+    {
+      "q": "模拟空结果",
+      "traceId": "d013431c91216d1e5fdc03e9c32f52ba",
+      "sessionId": "s360b85327612"
+    },
+    {
+      "q": "模拟异常",
+      "traceId": "9b3b71a3972829530c69d6f67db21430",
+      "sessionId": "s360b85327612"
+    },
+    {
+      "q": "模拟取消",
+      "traceId": "30d7d6111eadf72a6555c1b514827136",
+      "sessionId": "s360b85327612"
+    }
+  ],
+  "forbiddenHits": []
+}
