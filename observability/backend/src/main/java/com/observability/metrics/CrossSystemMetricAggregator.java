@@ -214,7 +214,7 @@ public class CrossSystemMetricAggregator {
                     && missingSystems.values().stream().allMatch(PARTIAL_ALLOWED_MISSING_REASONS::contains);
             if (rule.allowPartialSample() && missingReasonsPermitted) {
                 AggregationComputation partial = computeAcrossSystems(
-                        rule, contributingSystems, perSystemValues, pointsBySystem);
+                        query, rule, contributingSystems, perSystemValues, pointsBySystem);
                 if (partial.valid()) {
                     return rawResult.withAggregation(
                             "PARTIAL", null, partial.value(), contributingSystems, missingSystems, perSystemValues,
@@ -231,7 +231,7 @@ public class CrossSystemMetricAggregator {
 
         // Priority 9: Full coverage -> exact operator aggregation
         AggregationComputation full = computeAcrossSystems(
-                rule, contributingSystems, perSystemValues, pointsBySystem);
+                query, rule, contributingSystems, perSystemValues, pointsBySystem);
         if (!full.valid()) {
             String coverage = "ZERO_DENOMINATOR".equals(full.reason()) ? "NO_DATA" : "SPLIT_ONLY";
             return rawResult.withAggregation(
@@ -254,6 +254,7 @@ public class CrossSystemMetricAggregator {
     }
 
     private AggregationComputation computeAcrossSystems(
+            MetricQuery query,
             MetricAggregationCatalog.AggregationRule rule,
             List<String> contributingSystems,
             Map<String, PerSystemMetricValue> perSystemValues,
@@ -307,7 +308,7 @@ public class CrossSystemMetricAggregator {
                 }
                 yield AggregationComputation.ok(totalSum / totalCount);
             }
-            case G, K -> {
+            case G -> {
                 Map<String, Map<Instant, Double>> aligned = new LinkedHashMap<>();
                 for (String sys : contributingSystems) {
                     Map<Instant, Double> series = new TreeMap<>();
@@ -323,8 +324,52 @@ public class CrossSystemMetricAggregator {
                         ? AggregationComputation.ok(math.value())
                         : AggregationComputation.fail(math.rejectionReason());
             }
+            case K -> {
+                Map<String, Map<Instant, Double>> aligned = new LinkedHashMap<>();
+                for (String sys : contributingSystems) {
+                    Map<Instant, Double> series = new TreeMap<>();
+                    for (MetricPoint p : pointsBySystem.getOrDefault(sys, List.of())) {
+                        if (p.timestamp() != null && isFinite(p.value())) {
+                            series.merge(p.timestamp(), p.value(), Double::sum);
+                        }
+                    }
+                    aligned.put(sys, series);
+                }
+                // Build expected 1-minute bucket grid for (query.from(), query.to()] so shared missing
+                // minutes across ALL systems are detected as MISSING_TIME_BUCKET rather than FULL (R4).
+                List<Instant> expectedGrid = expectedAlignedOneMinuteBuckets(query);
+                CrossSystemAggregationMath.MathResult math = CrossSystemAggregationMath.operatorG(aligned, expectedGrid);
+                yield math.valid()
+                        ? AggregationComputation.ok(math.value())
+                        : AggregationComputation.fail(math.rejectionReason());
+            }
             default -> AggregationComputation.fail("OPERATOR_REQUIRES_RAW_EVIDENCE");
         };
+    }
+
+    private static List<Instant> expectedAlignedOneMinuteBuckets(MetricQuery query) {
+        if (query == null || query.from() == null || query.to() == null) {
+            return List.of();
+        }
+        Instant from = query.from();
+        Instant to = query.to();
+        if (from.equals(to)) {
+            return List.of(to);
+        }
+        if (!to.isAfter(from)) {
+            return List.of();
+        }
+        long spanSeconds = java.time.Duration.between(from, to).getSeconds();
+        if (spanSeconds < 60L || spanSeconds > 60L * 10_080L) {
+            return List.of();
+        }
+        List<Instant> grid = new ArrayList<>((int) (spanSeconds / 60L));
+        Instant cursor = from.plusSeconds(60L);
+        while (!cursor.isAfter(to)) {
+            grid.add(cursor);
+            cursor = cursor.plusSeconds(60L);
+        }
+        return grid;
     }
 
     private record SystemSummary(PerSystemMetricValue value, String incompleteReason) {

@@ -437,36 +437,63 @@ public final class CrossSystemAggregationMath {
 
     /** G: Time-aligned active concurrency sum -> max & P95 (RUN-017, C10). Missing timestamp != 0. */
     public static MathResult operatorG(Map<String, Map<Instant, Double>> seriesBySystem) {
-        return alignedSeriesPeak(seriesBySystem, 1.0);
+        return alignedSeriesPeak(seriesBySystem, null, 1.0);
+    }
+
+    /** G with explicit expected timestamp grid: detects shared missing buckets across all systems (R4). */
+    public static MathResult operatorG(Map<String, Map<Instant, Double>> seriesBySystem,
+                                       java.util.Collection<Instant> expectedTimestamps) {
+        return alignedSeriesPeak(seriesBySystem, expectedTimestamps, 1.0);
     }
 
     /** K: Time-aligned 1m request counts summed and divided by 60 -> peak TPS & P95 (REL-001, C10). */
     public static MathResult operatorK(Map<String, Map<Instant, Double>> oneMinuteCountsBySystem) {
-        return alignedSeriesPeak(oneMinuteCountsBySystem, 60.0);
+        return alignedSeriesPeak(oneMinuteCountsBySystem, null, 60.0);
     }
 
-    private static MathResult alignedSeriesPeak(Map<String, Map<Instant, Double>> seriesBySystem, double divisor) {
+    /** K with explicit expected 1m timestamp grid: distinguishes observed zero from shared missing minutes (R4). */
+    public static MathResult operatorK(Map<String, Map<Instant, Double>> oneMinuteCountsBySystem,
+                                       java.util.Collection<Instant> expectedTimestamps) {
+        return alignedSeriesPeak(oneMinuteCountsBySystem, expectedTimestamps, 60.0);
+    }
+
+    private static MathResult alignedSeriesPeak(Map<String, Map<Instant, Double>> seriesBySystem,
+                                                java.util.Collection<Instant> expectedTimestamps,
+                                                double divisor) {
         if (seriesBySystem == null || seriesBySystem.isEmpty()) {
             return MathResult.rejected("NO_DATA");
         }
-        TreeSet<Instant> allTimestamps = new TreeSet<>();
+        TreeSet<Instant> observedTimestamps = new TreeSet<>();
         for (Map<Instant, Double> series : seriesBySystem.values()) {
             if (series == null || series.isEmpty()) {
                 return MathResult.rejected("MISSING_OPERAND");
             }
-            allTimestamps.addAll(series.keySet());
+            observedTimestamps.addAll(series.keySet());
+        }
+        TreeSet<Instant> allTimestamps = new TreeSet<>(observedTimestamps);
+        if (expectedTimestamps != null && !expectedTimestamps.isEmpty()) {
+            allTimestamps.addAll(expectedTimestamps);
         }
         List<Double> combinedSeries = new ArrayList<>(allTimestamps.size());
         double max = Double.NEGATIVE_INFINITY;
         for (Instant ts : allTimestamps) {
             double sum = 0.0;
+            int missingOnThisTs = 0;
             for (Map<Instant, Double> series : seriesBySystem.values()) {
                 Double v = series.get(ts);
                 if (v == null || !Double.isFinite(v) || v < 0.0) {
-                    // Missing point on a system must NOT be padded as 0 (C10).
-                    return MathResult.rejected("MISSING_OPERAND");
+                    missingOnThisTs++;
+                } else {
+                    sum += v;
                 }
-                sum += v;
+            }
+            if (missingOnThisTs > 0) {
+                // Distinguish a shared time-grid gap (absent in ALL systems) from a single-system missing operand;
+                // neither may ever be padded as 0 (C10, R4).
+                if (missingOnThisTs == seriesBySystem.size()) {
+                    return MathResult.rejected("MISSING_TIME_BUCKET");
+                }
+                return MathResult.rejected("MISSING_OPERAND");
             }
             double combined = sum / divisor;
             combinedSeries.add(combined);

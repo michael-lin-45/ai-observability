@@ -704,4 +704,69 @@ class CrossSystemMetricAggregationTest {
         assertThat(approved.aggregatedValue()).isCloseTo(0.25, within(1e-6));
     }
 
+
+    @Test void secondReviewBothMissingSameMinute() {
+        var q=catalog.governQuery("REL-001",null,FROM,TO,"5m",Map.of()).withGrantedSystemKeys(List.of(SYS_A,SYS_B));
+        var service=newService(src->{
+            if(!"REL-016".equals(src.metricId())) return MetricQueryResult.noData(src,"sql");
+            List<MetricPoint> pts=new java.util.ArrayList<>();
+            for(String sys:src.readableSystemKeys()){
+                for(int n : new int[]{1,2,4,5}) pts.add(new MetricPoint(FROM.plusSeconds(n*60L),60.0,60.0,60.0,null,null,null,Map.of(),sys));
+            }
+            return new MetricQueryResult(src.metricId(),src.canonicalName(),"1m",pts,MetricDataStatus.FRESH,TO,0,"sql",MetricThresholdStatus.UNKNOWN,Map.of());
+        });
+        var v=service.queryGoverned(q);
+        System.out.println("S2 sharedGap="+v.coverage()+" value="+v.aggregatedValue());
+        assertThat(v.coverage()).as("absence of minute 3 in all streams is not an observed zero").isNotEqualTo("FULL");
+    }
+
+    // R4 Round 3 expanded: shared missing FIRST/MIDDLE/LAST minute -> SPLIT_ONLY/MISSING_TIME_BUCKET;
+    // all missing -> NO_DATA; explicit observed 0.0 at min 3 -> FULL 2.0.
+    @Test
+    void r4_round3ExpectedMinuteGridFirstMiddleLastAllMissingAndObservedZero() {
+        MetricQuery q = catalog.governQuery("REL-001", null, FROM, TO, "5m", Map.of())
+                .withGrantedSystemKeys(List.of(SYS_A, SYS_B));
+
+        // 1. Shared missing first (1), middle (3), and last (5) minutes -> all SPLIT_ONLY / MISSING_TIME_BUCKET
+        for (int omittedMinute : new int[]{1, 3, 5}) {
+            var svc = newService(src -> {
+                if (!"REL-016".equals(src.metricId())) return MetricQueryResult.noData(src, "sql");
+                List<MetricPoint> pts = new java.util.ArrayList<>();
+                for (String sys : src.readableSystemKeys()) {
+                    for (int n = 1; n <= 5; n++) {
+                        if (n == omittedMinute) continue;
+                        pts.add(new MetricPoint(FROM.plusSeconds(n * 60L), 60.0, 60.0, 60.0, null, null, null, Map.of(), sys));
+                    }
+                }
+                return new MetricQueryResult(src.metricId(), src.canonicalName(), "1m", pts, MetricDataStatus.FRESH, TO, 0, "sql", MetricThresholdStatus.UNKNOWN, Map.of());
+            });
+            MetricQueryResult res = svc.queryGoverned(q);
+            assertThat(res.coverage()).as("shared missing minute %d", omittedMinute).isEqualTo("SPLIT_ONLY");
+            assertThat(res.aggregatedValue()).as("shared missing minute %d", omittedMinute).isNull();
+            assertThat(res.partialValue()).as("shared missing minute %d", omittedMinute).isNull();
+            assertThat(res.reason()).as("shared missing minute %d", omittedMinute).isEqualTo("MISSING_TIME_BUCKET");
+        }
+
+        // 2. All 5 minutes missing on both systems -> NO_DATA
+        var emptySvc = newService(src -> MetricQueryResult.noData(src, "sql"));
+        MetricQueryResult allMissing = emptySvc.queryGoverned(q);
+        assertThat(allMissing.coverage()).isEqualTo("NO_DATA");
+        assertThat(allMissing.aggregatedValue()).isNull();
+
+        // 3. Explicit observed 0.0 at minute 3 on BOTH systems (others = 60 req/min) -> FULL 2.0!
+        var observedZeroSvc = newService(src -> {
+            if (!"REL-016".equals(src.metricId())) return MetricQueryResult.noData(src, "sql");
+            List<MetricPoint> pts = new java.util.ArrayList<>();
+            for (String sys : src.readableSystemKeys()) {
+                for (int n = 1; n <= 5; n++) {
+                    double count = (n == 3) ? 0.0 : 60.0;
+                    pts.add(new MetricPoint(FROM.plusSeconds(n * 60L), count, count, count, null, null, null, Map.of(), sys));
+                }
+            }
+            return new MetricQueryResult(src.metricId(), src.canonicalName(), "1m", pts, MetricDataStatus.FRESH, TO, 0, "sql", MetricThresholdStatus.UNKNOWN, Map.of());
+        });
+        MetricQueryResult observedZero = observedZeroSvc.queryGoverned(q);
+        assertThat(observedZero.coverage()).isEqualTo("FULL");
+        assertThat(observedZero.aggregatedValue()).isCloseTo(2.0, within(1e-6));
+    }
 }
