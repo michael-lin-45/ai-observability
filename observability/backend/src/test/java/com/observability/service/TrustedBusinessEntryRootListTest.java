@@ -210,7 +210,7 @@ class TrustedBusinessEntryRootListTest {
         try (Connection db = DriverManager.getConnection("jdbc:h2:mem:d8-upgrade-" + UUID.randomUUID() + ";MODE=MySQL", "sa", "")) {
             try (var s = db.createStatement()) {
                 s.execute("CREATE TABLE spans(id BIGINT PRIMARY KEY, system_key VARCHAR, trace_id VARCHAR, "
-                        + "parent_span_id VARCHAR, operation_name VARCHAR, start_time TIMESTAMP, "
+                        + "span_id VARCHAR, parent_span_id VARCHAR, operation_name VARCHAR, start_time TIMESTAMP, "
                         + "attributes CLOB, business_candidate_v1 BOOLEAN)");
             }
             insertSql(db, 1, BankInputExecutionIdentity.SYSTEM, "legacy-null-root", null, "workflow.input", validAttrs(), null);
