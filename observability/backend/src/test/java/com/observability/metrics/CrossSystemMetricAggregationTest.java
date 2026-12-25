@@ -550,4 +550,158 @@ class CrossSystemMetricAggregationTest {
                     .isTrue();
         }
     }
+    @Test void reviewPeaksInDifferentMinutes() {
+        var q=catalog.governQuery("REL-001",null,FROM,TO,"5m",Map.of()).withGrantedSystemKeys(List.of(SYS_A,SYS_B));
+        var service=newService(src->{
+            if(!"REL-016".equals(src.metricId()))return MetricQueryResult.noData(src,"sql");
+            List<MetricPoint> pts=new java.util.ArrayList<>();
+            for(String sys:src.readableSystemKeys()){
+                double[] vs=sys.equals(SYS_A)?new double[]{600,60,0,0,0}:new double[]{60,480,0,0,0};
+                for(int n=0;n<5;n++)pts.add(new MetricPoint(FROM.plusSeconds((n+1)*60),vs[n],vs[n],vs[n],null,null,null,Map.of(),sys));
+            }
+            return new MetricQueryResult(src.metricId(),src.canonicalName(),"1m",pts,MetricDataStatus.FRESH,TO,0,"sql",MetricThresholdStatus.UNKNOWN,Map.of());
+        });
+        var v=service.queryGoverned(q);
+        System.out.println("REVIEW tps="+v.aggregatedValue()+" coverage="+v.coverage()+" pts="+v.points());
+        assertThat(v.aggregatedValue()).isEqualTo(11.0);
+    }
+    @Test void reviewMissingFirstBucketWeight() {
+        var q=catalog.governQuery("RUN-002",null,FROM,TO.plusSeconds(300),"5m",Map.of()).withGrantedSystemKeys(List.of(SYS_A,SYS_B));
+        var r=new MetricQueryResult("RUN-002",q.canonicalName(),"5m",List.of(
+          new MetricPoint(TO,9000.0,null,null,null,null,null,Map.of(),SYS_A),
+          new MetricPoint(TO.plusSeconds(300),10.0,1.0,10.0,null,null,null,Map.of(),SYS_A),
+          new MetricPoint(TO,20.0,1.0,20.0,null,null,null,Map.of(),SYS_B),
+          new MetricPoint(TO.plusSeconds(300),20.0,1.0,20.0,null,null,null,Map.of(),SYS_B)),
+          MetricDataStatus.FRESH,TO.plusSeconds(300),0,"sql",MetricThresholdStatus.UNKNOWN,Map.of());
+        var v=aggregator.aggregate(q,catalog.describe("RUN-002"),r);
+        System.out.println("REVIEW missingWeight="+v.aggregatedValue()+" coverage="+v.coverage());
+        assertThat(v.aggregatedValue()).isNull();
+    }
+
+    // R4 expanded: REL-001 same-minute peaks, missing minute (no zero-fill!), real zero, and cross-window boundary
+    @Test
+    void r4_rel001AlignedMinuteSamePeakMissingMinuteRealZeroAndCrossWindowBoundary() {
+        MetricQuery q = catalog.governQuery("REL-001", null, FROM, TO, "5m", Map.of())
+                .withGrantedSystemKeys(List.of(SYS_A, SYS_B));
+
+        // 1. Same-minute peaks: A=600, B=480 both at min 1 -> (600+480)/60 = 18.0
+        var samePeakSvc = newService(src -> {
+            if (!"REL-016".equals(src.metricId())) return MetricQueryResult.noData(src, "sql");
+            List<MetricPoint> pts = new java.util.ArrayList<>();
+            for (String sys : src.readableSystemKeys()) {
+                double[] vs = sys.equals(SYS_A) ? new double[]{600, 60, 0, 0, 0} : new double[]{480, 60, 0, 0, 0};
+                for (int n = 0; n < 5; n++) {
+                    pts.add(new MetricPoint(FROM.plusSeconds((n + 1) * 60), vs[n], vs[n], vs[n], null, null, null, Map.of(), sys));
+                }
+            }
+            return new MetricQueryResult(src.metricId(), src.canonicalName(), "1m", pts, MetricDataStatus.FRESH, TO, 0, "sql", MetricThresholdStatus.UNKNOWN, Map.of());
+        });
+        MetricQueryResult samePeak = samePeakSvc.queryGoverned(q);
+        assertThat(samePeak.coverage()).isEqualTo("FULL");
+        assertThat(samePeak.aggregatedValue()).isCloseTo(18.0, within(1e-6));
+
+        // 2. Missing minute on B (no point at min 2) -> MUST NOT zero-fill -> SPLIT_ONLY / MISSING_OPERAND
+        var missingMinSvc = newService(src -> {
+            if (!"REL-016".equals(src.metricId())) return MetricQueryResult.noData(src, "sql");
+            List<MetricPoint> pts = new java.util.ArrayList<>();
+            for (String sys : src.readableSystemKeys()) {
+                double[] vs = sys.equals(SYS_A) ? new double[]{600, 60, 0, 0, 0} : new double[]{60, 480, 0, 0, 0};
+                for (int n = 0; n < 5; n++) {
+                    if (sys.equals(SYS_B) && n == 1) continue; // missing min 2 on B
+                    pts.add(new MetricPoint(FROM.plusSeconds((n + 1) * 60), vs[n], vs[n], vs[n], null, null, null, Map.of(), sys));
+                }
+            }
+            return new MetricQueryResult(src.metricId(), src.canonicalName(), "1m", pts, MetricDataStatus.FRESH, TO, 0, "sql", MetricThresholdStatus.UNKNOWN, Map.of());
+        });
+        MetricQueryResult missingMin = missingMinSvc.queryGoverned(q);
+        assertThat(missingMin.coverage()).isEqualTo("SPLIT_ONLY");
+        assertThat(missingMin.aggregatedValue()).isNull();
+        assertThat(missingMin.reason()).isEqualTo("MISSING_OPERAND");
+
+        // 3. Real zero across all 5 minutes -> FULL 0.0
+        var realZeroSvc = newService(src -> {
+            if (!"REL-016".equals(src.metricId())) return MetricQueryResult.noData(src, "sql");
+            List<MetricPoint> pts = new java.util.ArrayList<>();
+            for (String sys : src.readableSystemKeys()) {
+                for (int n = 0; n < 5; n++) {
+                    pts.add(new MetricPoint(FROM.plusSeconds((n + 1) * 60), 0.0, 0.0, 0.0, null, null, null, Map.of(), sys));
+                }
+            }
+            return new MetricQueryResult(src.metricId(), src.canonicalName(), "1m", pts, MetricDataStatus.FRESH, TO, 0, "sql", MetricThresholdStatus.UNKNOWN, Map.of());
+        });
+        MetricQueryResult realZero = realZeroSvc.queryGoverned(q);
+        assertThat(realZero.coverage()).isEqualTo("FULL");
+        assertThat(realZero.aggregatedValue()).isEqualTo(0.0);
+
+        // 4. Cross-window boundary: huge spike at FROM-60s (outside (FROM, TO]) MUST NOT contaminate peak 11.0
+        var boundarySvc = newService(src -> {
+            if (!"REL-016".equals(src.metricId())) return MetricQueryResult.noData(src, "sql");
+            List<MetricPoint> pts = new java.util.ArrayList<>();
+            for (String sys : src.readableSystemKeys()) {
+                // Prior-window point that must be ignored
+                pts.add(new MetricPoint(FROM.minusSeconds(60), 6000.0, 6000.0, 6000.0, null, null, null, Map.of(), sys));
+                double[] vs = sys.equals(SYS_A) ? new double[]{600, 60, 0, 0, 0} : new double[]{60, 480, 0, 0, 0};
+                for (int n = 0; n < 5; n++) {
+                    pts.add(new MetricPoint(FROM.plusSeconds((n + 1) * 60), vs[n], vs[n], vs[n], null, null, null, Map.of(), sys));
+                }
+            }
+            return new MetricQueryResult(src.metricId(), src.canonicalName(), "1m", pts, MetricDataStatus.FRESH, TO, 0, "sql", MetricThresholdStatus.UNKNOWN, Map.of());
+        });
+        MetricQueryResult boundary = boundarySvc.queryGoverned(q);
+        assertThat(boundary.coverage()).isEqualTo("FULL");
+        assertThat(boundary.aggregatedValue()).isCloseTo(11.0, within(1e-6));
+    }
+
+    // R5 expanded: ALL 11 AVAILABLE H-class metrics reject missing first bucket weight + blank vs non-blank sourceContract fails closed + QLT-011 locked
+    @Test
+    void r5_allElevenHClassMetricsRejectMissingWeightAndMixedBlankContractFailsClosed() {
+        List<String> all11HMetrics = List.of(
+                "RUN-001", "RUN-002", "RUN-003", "RUN-004", "RUN-005",
+                "RUN-006", "RUN-007", "RUN-008", "RUN-025", "AGT-017", "REL-015");
+        for (String metricId : all11HMetrics) {
+            MetricQuery q = catalog.governQuery(metricId, null, FROM, TO.plusSeconds(300), "5m", Map.of())
+                    .withGrantedSystemKeys(List.of(SYS_A, SYS_B));
+            MetricQueryResult raw = new MetricQueryResult(metricId, q.canonicalName(), "5m", List.of(
+                    new MetricPoint(TO, 9000.0, null, null, null, null, null, Map.of(), SYS_A),
+                    new MetricPoint(TO.plusSeconds(300), 10.0, 1.0, 10.0, null, null, null, Map.of(), SYS_A),
+                    new MetricPoint(TO, 20.0, 1.0, 20.0, null, null, null, Map.of(), SYS_B),
+                    new MetricPoint(TO.plusSeconds(300), 20.0, 1.0, 20.0, null, null, null, Map.of(), SYS_B)),
+                    MetricDataStatus.FRESH, TO.plusSeconds(300), 0, "sql", MetricThresholdStatus.UNKNOWN, Map.of());
+            MetricQueryResult agg = aggregator.aggregate(q, catalog.describe(metricId), raw);
+            assertThat(agg.coverage()).as(metricId).isEqualTo("SPLIT_ONLY");
+            assertThat(agg.aggregatedValue()).as(metricId).isNull();
+            assertThat(agg.partialValue()).as(metricId).isNull();
+            assertThat(agg.reason()).as(metricId).isEqualTo("MISSING_SAMPLE_WEIGHT");
+            // SYS_B's valid single-system value remains available in perSystemValues
+            assertThat(agg.perSystemValues().get(SYS_B).value()).as(metricId).isCloseTo(20.0, within(1e-6));
+            // Multi-bucket mean alone must NEVER fabricate p95/p99
+            assertThat(agg.perSystemValues().get(SYS_B).p95()).as(metricId).isNull();
+        }
+
+        // Mixed blank vs non-blank sourceContract fails closed as INCOMPATIBLE_DEFINITION
+        MetricQuery qltQ = catalog.governQuery("QLT-011", null, FROM, TO, "5m", Map.of())
+                .withGrantedSystemKeys(List.of(SYS_A, SYS_B));
+        MetricQueryResult mixedContract = new MetricQueryResult("QLT-011", qltQ.canonicalName(), "5m", List.of(
+                new MetricPoint(TO, 0.2, 10.0, 2.0, null, null, null, Map.of(), SYS_A, "rag-hit-v1"),
+                new MetricPoint(TO, 0.5, 2.0, 1.0, null, null, null, Map.of(), SYS_B, null)),
+                MetricDataStatus.FRESH, TO, 0, "sql", MetricThresholdStatus.UNKNOWN,
+                Map.of(SYS_A, MetricDataStatus.FRESH, SYS_B, MetricDataStatus.FRESH));
+        MetricQueryResult mixedAgg = aggregator.aggregate(qltQ, catalog.describe("QLT-011"), mixedContract, Set.of("QLT-011"), Map.of());
+        assertThat(mixedAgg.coverage()).isEqualTo("SPLIT_ONLY");
+        assertThat(mixedAgg.reason()).isEqualTo("INCOMPATIBLE_DEFINITION");
+
+        // QLT-011 locked by default (DECISION_REQUIRED) until signed off; explicit approval computes 3/12 = 0.25
+        MetricQueryResult alignedContract = new MetricQueryResult("QLT-011", qltQ.canonicalName(), "5m", List.of(
+                new MetricPoint(TO, 0.2, 10.0, 2.0, null, null, null, Map.of(), SYS_A, "rag-hit-v1"),
+                new MetricPoint(TO, 0.5, 2.0, 1.0, null, null, null, Map.of(), SYS_B, "rag-hit-v1")),
+                MetricDataStatus.FRESH, TO, 0, "sql", MetricThresholdStatus.UNKNOWN,
+                Map.of(SYS_A, MetricDataStatus.FRESH, SYS_B, MetricDataStatus.FRESH));
+        MetricQueryResult locked = aggregator.aggregate(qltQ, catalog.describe("QLT-011"), alignedContract);
+        assertThat(locked.coverage()).isEqualTo("SPLIT_ONLY");
+        assertThat(locked.reason()).isEqualTo("DECISION_REQUIRED");
+        MetricQueryResult approved = aggregator.aggregate(qltQ, catalog.describe("QLT-011"), alignedContract, Set.of("QLT-011"), Map.of());
+        assertThat(approved.coverage()).isEqualTo("FULL");
+        assertThat(approved.aggregatedValue()).isCloseTo(0.25, within(1e-6));
+    }
+
 }

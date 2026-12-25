@@ -113,10 +113,12 @@ public class CrossSystemMetricAggregator {
             List<MetricPoint> sysPoints = pointsBySystem.getOrDefault(system, List.of());
             if (!sysPoints.isEmpty() && sysStatus != MetricDataStatus.UNAVAILABLE
                     && sysStatus != MetricDataStatus.NOT_IMPLEMENTED) {
-                PerSystemMetricValue summary = summarizeSystem(
+                SystemSummary summary = summarizeSystem(
                         metricId, ruleOpt.orElse(null), sysPoints, sysStatus);
-                perSystemValues.put(system, summary);
-                if (isFinite(summary.value())) {
+                perSystemValues.put(system, summary.value());
+                if (summary.incompleteReason() != null) {
+                    missingSystems.put(system, summary.incompleteReason());
+                } else if (isFinite(summary.value().value())) {
                     contributingSystems.add(system);
                 } else {
                     missingSystems.put(system, resolveMissingReason(system, sysStatus, systemInapplicabilityReasons));
@@ -145,11 +147,14 @@ public class CrossSystemMetricAggregator {
         }
         MetricAggregationCatalog.AggregationRule rule = ruleOpt.get();
 
-        // No contributing systems anywhere -> NO_DATA
+        // No contributing systems anywhere -> SPLIT_ONLY if incomplete weight/operand, else NO_DATA
         if (contributingSystems.isEmpty()) {
             String reason = primaryMissingReason(missingSystems);
+            String coverage = ("MISSING_SAMPLE_WEIGHT".equals(reason) || "MISSING_OPERAND".equals(reason))
+                    ? "SPLIT_ONLY"
+                    : "NO_DATA";
             return rawResult.withAggregation(
-                    "NO_DATA", null, null, List.of(), missingSystems, perSystemValues,
+                    coverage, null, null, List.of(), missingSystems, perSystemValues,
                     reason, MetricAggregationCatalog.RULE_VERSION, method, null);
         }
 
@@ -195,6 +200,16 @@ public class CrossSystemMetricAggregator {
 
         // Priority 8: Partial coverage (0 < contributing < target)
         if (contributingSystems.size() < targetSystems.size()) {
+            if (missingSystems.containsValue("MISSING_SAMPLE_WEIGHT")) {
+                return rawResult.withAggregation(
+                        "SPLIT_ONLY", null, null, contributingSystems, missingSystems, perSystemValues,
+                        "MISSING_SAMPLE_WEIGHT", MetricAggregationCatalog.RULE_VERSION, method, null);
+            }
+            if (missingSystems.containsValue("MISSING_OPERAND")) {
+                return rawResult.withAggregation(
+                        "SPLIT_ONLY", null, null, contributingSystems, missingSystems, perSystemValues,
+                        "MISSING_OPERAND", MetricAggregationCatalog.RULE_VERSION, method, null);
+            }
             boolean missingReasonsPermitted = !missingSystems.isEmpty()
                     && missingSystems.values().stream().allMatch(PARTIAL_ALLOWED_MISSING_REASONS::contains);
             if (rule.allowPartialSample() && missingReasonsPermitted) {
@@ -277,11 +292,11 @@ public class CrossSystemMetricAggregator {
                 for (String sys : contributingSystems) {
                     PerSystemMetricValue pv = perSystemValues.get(sys);
                     if (!isFinite(pv.count()) || pv.count() <= 0.0) {
-                        // Single-system partial value (e.g. RUN-004 A=180ms, B missing) can still use value
+                        // Single-system partial value (e.g. RUN-004 A=180ms single bucket, B missing) can still use value
                         if (contributingSystems.size() == 1 && isFinite(pv.value())) {
                             yield AggregationComputation.ok(pv.value());
                         }
-                        yield AggregationComputation.fail("MISSING_OPERAND");
+                        yield AggregationComputation.fail("MISSING_SAMPLE_WEIGHT");
                     }
                     double sysSum = isFinite(pv.sum()) ? pv.sum() : pv.value() * pv.count();
                     totalSum += sysSum;
@@ -312,7 +327,17 @@ public class CrossSystemMetricAggregator {
         };
     }
 
-    private PerSystemMetricValue summarizeSystem(
+    private record SystemSummary(PerSystemMetricValue value, String incompleteReason) {
+        static SystemSummary ok(PerSystemMetricValue value) {
+            return new SystemSummary(value, null);
+        }
+
+        static SystemSummary incomplete(PerSystemMetricValue value, String reason) {
+            return new SystemSummary(value, reason);
+        }
+    }
+
+    private SystemSummary summarizeSystem(
             String metricId,
             MetricAggregationCatalog.AggregationRule rule,
             List<MetricPoint> sysPoints,
@@ -332,14 +357,14 @@ public class CrossSystemMetricAggregator {
         return summarizePoints(rule, sysPoints, sysStatus, contract, true);
     }
 
-    private PerSystemMetricValue summarizePoints(
+    private SystemSummary summarizePoints(
             MetricAggregationCatalog.AggregationRule rule,
             List<MetricPoint> points,
             MetricDataStatus status,
             String contract,
             boolean aggregateAcrossBuckets) {
         if (points.isEmpty()) {
-            return new PerSystemMetricValue(null, status, null, null, contract, null, null, null, null);
+            return SystemSummary.ok(new PerSystemMetricValue(null, status, null, null, contract, null, null, null, null));
         }
         MetricAggregationCatalog.AggregationOperator op = rule == null ? null : rule.operator();
         if (op == MetricAggregationCatalog.AggregationOperator.S
@@ -354,9 +379,9 @@ public class CrossSystemMetricAggregator {
                     hasValue = true;
                 }
             }
-            return new PerSystemMetricValue(
+            return SystemSummary.ok(new PerSystemMetricValue(
                     hasValue ? total : null, status, hasValue ? total : null, hasValue ? total : null,
-                    contract, null, null, null, null);
+                    contract, null, null, null, null));
         }
         if (op == MetricAggregationCatalog.AggregationOperator.R
                 || op == MetricAggregationCatalog.AggregationOperator.J
@@ -364,12 +389,14 @@ public class CrossSystemMetricAggregator {
             double weightedNum = 0.0;
             double totalDen = 0.0;
             boolean allHaveCount = true;
-            double lastVal = Double.NaN;
+            int finiteBuckets = 0;
+            MetricPoint singlePoint = null;
             for (MetricPoint p : points) {
                 if (!isFinite(p.value())) {
                     continue;
                 }
-                lastVal = p.value();
+                finiteBuckets++;
+                singlePoint = p;
                 if (isFinite(p.count()) && p.count() > 0.0) {
                     weightedNum += p.value() * p.count();
                     totalDen += p.count();
@@ -377,23 +404,35 @@ public class CrossSystemMetricAggregator {
                     allHaveCount = false;
                 }
             }
-            if (allHaveCount && totalDen > 0.0) {
-                return new PerSystemMetricValue(
-                        weightedNum / totalDen, status, totalDen, weightedNum,
-                        contract, null, null, null, null);
+            if (finiteBuckets == 0) {
+                return SystemSummary.ok(new PerSystemMetricValue(null, status, null, null, contract, null, null, null, null));
             }
-            Double fallbackVal = Double.isFinite(lastVal) ? lastVal : null;
-            return new PerSystemMetricValue(fallbackVal, status, null, null, contract, null, null, null, null);
+            if (allHaveCount && totalDen > 0.0) {
+                return SystemSummary.ok(new PerSystemMetricValue(
+                        weightedNum / totalDen, status, totalDen, weightedNum,
+                        contract, null, null, null, null));
+            }
+            if (finiteBuckets == 1) {
+                return SystemSummary.ok(new PerSystemMetricValue(
+                        singlePoint.value(), status, null, null, contract, null, null, null, null));
+            }
+            // Multi-bucket ratio with missing denominator: NEVER drop earlier buckets or fall back to latest (R5).
+            return SystemSummary.incomplete(
+                    new PerSystemMetricValue(null, status, null, null, contract, null, null, null, null),
+                    "MISSING_OPERAND");
         }
         if (op == MetricAggregationCatalog.AggregationOperator.H) {
             double totalSum = 0.0;
             double totalCount = 0.0;
             boolean hasWeighted = true;
-            MetricPoint latest = points.get(points.size() - 1);
+            int finiteBuckets = 0;
+            MetricPoint singlePoint = null;
             for (MetricPoint p : points) {
                 if (!isFinite(p.value())) {
                     continue;
                 }
+                finiteBuckets++;
+                singlePoint = p;
                 if (isFinite(p.count()) && p.count() > 0.0) {
                     double s = isFinite(p.sum()) ? p.sum() : p.value() * p.count();
                     totalSum += s;
@@ -402,13 +441,28 @@ public class CrossSystemMetricAggregator {
                     hasWeighted = false;
                 }
             }
-            Double val = (hasWeighted && totalCount > 0.0) ? totalSum / totalCount : latest.value();
-            Double cnt = (hasWeighted && totalCount > 0.0) ? totalCount : latest.count();
-            Double sum = (hasWeighted && totalCount > 0.0) ? totalSum : latest.sum();
-            Double p50 = points.size() == 1 ? latest.p50() : null;
-            Double p95 = points.size() == 1 ? latest.p95() : null;
-            Double p99 = points.size() == 1 ? latest.p99() : null;
-            return new PerSystemMetricValue(val, status, cnt, sum, contract, p50, null, p95, p99);
+            if (finiteBuckets == 0) {
+                return SystemSummary.ok(new PerSystemMetricValue(null, status, null, null, contract, null, null, null, null));
+            }
+            if (hasWeighted && totalCount > 0.0) {
+                double val = totalSum / totalCount;
+                Double p50 = finiteBuckets == 1 ? singlePoint.p50() : null;
+                Double p95 = finiteBuckets == 1 ? singlePoint.p95() : null;
+                Double p99 = finiteBuckets == 1 ? singlePoint.p99() : null;
+                return SystemSummary.ok(new PerSystemMetricValue(
+                        val, status, totalCount, totalSum, contract, p50, null, p95, p99));
+            }
+            if (finiteBuckets == 1) {
+                // Single unweighted bucket: keep per-system value visible, count=null so multi-system rejects weight!
+                return SystemSummary.ok(new PerSystemMetricValue(
+                        singlePoint.value(), status, null, null, contract,
+                        singlePoint.p50(), null, singlePoint.p95(), singlePoint.p99()));
+            }
+            // Multi-bucket H-class metric with any bucket missing sample weight (R5):
+            // NEVER silently drop unweighted buckets or fall back to the latest bucket!
+            return SystemSummary.incomplete(
+                    new PerSystemMetricValue(null, status, null, null, contract, null, null, null, null),
+                    "MISSING_SAMPLE_WEIGHT");
         }
         if (op == MetricAggregationCatalog.AggregationOperator.G
                 || op == MetricAggregationCatalog.AggregationOperator.K) {
@@ -418,25 +472,33 @@ public class CrossSystemMetricAggregator {
                     max = max == null ? p.value() : Math.max(max, p.value());
                 }
             }
-            return new PerSystemMetricValue(max, status, null, null, contract, null, null, null, null);
+            return SystemSummary.ok(new PerSystemMetricValue(max, status, null, null, contract, null, null, null, null));
         }
         // Default (U, F, P, or unregistered): take latest finite point
         MetricPoint latest = points.stream()
                 .filter(p -> isFinite(p.value()))
                 .max(Comparator.comparing(MetricPoint::timestamp, Comparator.nullsFirst(Comparator.naturalOrder())))
                 .orElse(points.get(points.size() - 1));
-        return new PerSystemMetricValue(
+        return SystemSummary.ok(new PerSystemMetricValue(
                 latest.value(), status, latest.count(), latest.sum(),
-                contract, latest.p50(), null, latest.p95(), latest.p99());
+                contract, latest.p50(), null, latest.p95(), latest.p99()));
     }
 
+    /**
+     * Fail-closed contract verification (C14, Round 2 audit):
+     * - If ALL contributing systems have blank/null contracts, no contract tag is used -> compatible.
+     * - If ALL contributing systems share the exact same non-blank contract -> compatible.
+     * - If ANY system specifies a non-blank contract while another specifies a different OR blank/null contract -> CONFLICT!
+     */
     private static boolean hasConflictingSourceContracts(
             List<String> contributingSystems,
             Map<String, PerSystemMetricValue> perSystemValues) {
         String baseline = null;
+        boolean sawBlank = false;
         for (String sys : contributingSystems) {
             String contract = perSystemValues.get(sys).sourceContract();
             if (contract == null || contract.isBlank()) {
+                sawBlank = true;
                 continue;
             }
             if (baseline == null) {
@@ -445,7 +507,7 @@ public class CrossSystemMetricAggregator {
                 return true;
             }
         }
-        return false;
+        return baseline != null && sawBlank;
     }
 
     private static String extractSystemContract(List<MetricPoint> points) {
@@ -541,6 +603,12 @@ public class CrossSystemMetricAggregator {
         }
         if (missingSystems.containsValue("SOURCE_UNAVAILABLE")) {
             return "SOURCE_UNAVAILABLE";
+        }
+        if (missingSystems.containsValue("MISSING_SAMPLE_WEIGHT")) {
+            return "MISSING_SAMPLE_WEIGHT";
+        }
+        if (missingSystems.containsValue("MISSING_OPERAND")) {
+            return "MISSING_OPERAND";
         }
         if (missingSystems.containsValue("UNKNOWN_CAPABILITY")) {
             return "UNKNOWN_CAPABILITY";

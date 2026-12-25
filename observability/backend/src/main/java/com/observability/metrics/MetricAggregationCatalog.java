@@ -191,7 +191,7 @@ public final class MetricAggregationCatalog {
         put(m, "QLT-007", AggregationGate.SAMPLE, AggregationOperator.E, false, DecisionStatus.NOT_APPLICABLE, "WAITING_EXTERNAL", "QLT");
         put(m, "QLT-008", AggregationGate.SAMPLE, AggregationOperator.E, false, DecisionStatus.NOT_APPLICABLE, "WAITING_EXTERNAL", "QLT");
         put(m, "QLT-010", AggregationGate.SAMPLE, AggregationOperator.E, false, DecisionStatus.NOT_APPLICABLE, "WAITING_EXTERNAL", "QLT");
-        put(m, "QLT-011", AggregationGate.DECISION, AggregationOperator.R, false, DecisionStatus.EVIDENCE_CONFIRMED, "AVAILABLE", "QLT");
+        put(m, "QLT-011", AggregationGate.DECISION, AggregationOperator.R, false, DecisionStatus.DECISION_REQUIRED, "AVAILABLE", "QLT");
         put(m, "QLT-013", AggregationGate.SAMPLE, AggregationOperator.V, false, DecisionStatus.NOT_APPLICABLE, "WAITING_EXTERNAL", "QLT");
         put(m, "QLT-014", AggregationGate.FACT, AggregationOperator.X, false, DecisionStatus.NOT_APPLICABLE, "WAITING_EXTERNAL", "QLT");
         put(m, "QLT-016", AggregationGate.FACT, AggregationOperator.R, false, DecisionStatus.NOT_APPLICABLE, "WAITING_EXTERNAL", "QLT");

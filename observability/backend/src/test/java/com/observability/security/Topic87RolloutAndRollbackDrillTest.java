@@ -286,7 +286,7 @@ class Topic87RolloutAndRollbackDrillTest {
         assertThat(cutover.status()).isEqualTo("COMPLETED");
         assertThatThrownBy(() -> accessMigrationService.cutover(superPrincipal, baseline.batchId()))
                 .isInstanceOf(SecurityAdminException.class)
-                .hasMessage("MIGRATION_SHADOW_DIFF_NOT_PASSED");
+                .hasMessage("MIGRATION_ALREADY_COMPLETED");
 
         long elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L;
         System.out.printf("[P5-DRILL] E01 PASS elapsedMs=%d pairs=%d added=%d lost=%d%n",
@@ -799,9 +799,13 @@ class Topic87RolloutAndRollbackDrillTest {
                     || multi.at("/data/RUN-004/aggregatedValue").isNull()).isTrue();
             assertThat(multi.at("/data/RUN-004/partialValue").asDouble()).isCloseTo(180.0, within(1e-6));
             assertThat(toStringList(multi.at("/data/RUN-004/contributingSystems"))).containsExactly(SYS_A);
-            // QLT-011: (2+1)/(10+2) = 3/12 = 0.25 (never 0.35 unweighted mean)
-            assertThat(multi.at("/data/QLT-011/coverage").asText()).isEqualTo("FULL");
-            assertThat(multi.at("/data/QLT-011/aggregatedValue").asDouble()).isCloseTo(0.25, within(1e-6));
+            // QLT-011: locked back to DECISION_REQUIRED until formal business/data sign-off (Round 2 R5/99-metric audit)
+            assertThat(multi.at("/data/QLT-011/coverage").asText()).isEqualTo("SPLIT_ONLY");
+            assertThat(multi.at("/data/QLT-011/reason").asText()).isEqualTo("DECISION_REQUIRED");
+            assertThat(multi.at("/data/QLT-011/aggregatedValue").isMissingNode()
+                    || multi.at("/data/QLT-011/aggregatedValue").isNull()).isTrue();
+            assertThat(multi.at("/data/QLT-011/perSystemValues/" + SYS_A + "/value").asDouble()).isCloseTo(0.2, within(1e-6));
+            assertThat(multi.at("/data/QLT-011/perSystemValues/" + SYS_B + "/value").asDouble()).isCloseTo(0.5, within(1e-6));
         }
 
         // 2. Sessions
@@ -837,7 +841,15 @@ class Topic87RolloutAndRollbackDrillTest {
         assertNoSentinelLeak(exportJsonRaw, exportCsvRaw);
         JsonNode exportJson = objectMapper.readTree(exportJsonRaw);
         assertThat(exportJson.at("/data/REL-016/aggregatedValue").asDouble()).isCloseTo(200.0, within(1e-6));
-        assertThat(exportJson.at("/data/QLT-011/aggregatedValue").asDouble()).isCloseTo(0.25, within(1e-6));
+        assertThat(exportJson.at("/data/QLT-011/coverage").asText()).isEqualTo("SPLIT_ONLY");
+        assertThat(exportJson.at("/data/QLT-011/aggregatedValue").isMissingNode()
+                || exportJson.at("/data/QLT-011/aggregatedValue").isNull()).isTrue();
+        // R7: CSV export carries governed SUMMARY + SYSTEM_BREAKDOWN rows and leaves aggregated_value blank for non-FULL
+        assertThat(exportCsvRaw).contains("row_type,system_key,timestamp,coverage,aggregated_value,partial_value");
+        assertThat(exportCsvRaw).contains("REL-016,");
+        assertThat(exportCsvRaw).contains(",SUMMARY,,,FULL,200.0,");
+        assertThat(exportCsvRaw).contains(",SUMMARY,,,PARTIAL,,180.0,");
+        assertThat(exportCsvRaw).contains(",SUMMARY,,,SPLIT_ONLY,,,,");
     }
 
     private static void assertNoSentinelLeak(String... payloads) {

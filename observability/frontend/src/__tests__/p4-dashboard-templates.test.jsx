@@ -619,3 +619,156 @@ describe('D07 & Binding Governance: Role & User template bindings gated on OBS_D
     await waitFor(() => expect(templateApi.deleteDashboardBinding).toHaveBeenCalledWith('user', 10));
   });
 });
+
+describe('R6: DashboardPage PARTIAL_COMPATIBLE / totalEnabled=false guard & diagnosis exclusion', () => {
+  test('R6: PARTIAL_COMPATIBLE with totalEnabled=false suppresses full total & FULL coverage badge, keeps user scope, and shows compatible-only breakdown', async () => {
+    scopeMock.current.expectedSystems = ['A', 'B', 'LAB'];
+    scopeMock.current.allowedSystemsForPage = ['A', 'B', 'LAB'];
+    scopeMock.current.scope.readableSystemKeys = ['A', 'B', 'LAB'];
+    scopeMock.current.scope.systemDisplays = { A: '手机银行 A', B: '信用卡 B', LAB: '实验系统' };
+    scopeMock.current.scopeParams = { systemKeys: ['A', 'B', 'LAB'] };
+
+    // Both cards point to REL-016 (total=205 across 3 systems), mimicking Screenshot 08 where benefit card was mis-rendered as 205 (FULL 3/3)
+    const dashboardWithPartialCard = {
+      zones: [
+        {
+          id: 'Z1',
+          kind: 'kpi',
+          name: '核心指标',
+          color: '#1677ff',
+          hidden: false,
+          cards: [
+            { id: 'card-req', title: '接口总请求量', primary: { expr: 'REL-016' }, secondary: [] },
+            {
+              id: 'card-benefit',
+              title: '权益查询请求量',
+              primary: { expr: 'REL-016' },
+              secondary: [],
+              requiredCapabilities: ['CREDIT_CARD_BENEFITS'],
+            },
+          ],
+        },
+      ],
+    };
+
+    templateApi.fetchEffectiveDashboard.mockResolvedValue({
+      templateId: 2,
+      templateCode: 'credit-card-ops',
+      nameZh: '信用卡专项驾驶舱',
+      nameEn: 'Credit Card Ops',
+      publishedVersion: 1,
+      bindingSourceKind: 'ROLE_DEFAULT',
+      dashboard: dashboardWithPartialCard,
+      pageCompatible: true,
+      cardApplicability: {
+        'card-req': {
+          status: 'COMPATIBLE',
+          totalEnabled: true,
+          compatibleSystems: ['A', 'B', 'LAB'],
+          incompatibleSystems: [],
+          unknownSystems: [],
+        },
+        'card-benefit': {
+          status: 'PARTIAL_COMPATIBLE',
+          reason: 'NOT_APPLICABLE',
+          totalEnabled: false,
+          compatibleSystems: ['B'],
+          incompatibleSystems: ['A', 'LAB'],
+          unknownSystems: [],
+        },
+      },
+      appliedSystems: ['A', 'B', 'LAB'],
+      accessRevision: 7,
+    });
+
+    clientApi.fetchMetricBatch.mockResolvedValue({
+      'REL-016': {
+        status: 'FRESH',
+        coverage: 'FULL',
+        aggregatedValue: 205,
+        contributingSystems: ['A', 'B', 'LAB'],
+        perSystemValues: {
+          A: { value: 120, status: 'FRESH' },
+          B: { value: 80, status: 'FRESH' },
+          LAB: { value: 5, status: 'FRESH' },
+        },
+        points: [
+          { timestamp: '2026-12-24T10:00:00Z', value: 120, systemKey: 'A' },
+          { timestamp: '2026-12-24T10:00:00Z', value: 80, systemKey: 'B' },
+          { timestamp: '2026-12-24T10:00:00Z', value: 5, systemKey: 'LAB' },
+        ],
+      },
+    });
+
+    renderWithI18n(<DashboardPage />);
+
+    // 1. card-req still renders full total 205
+    expect(await screen.findByText('205', {}, { timeout: 4000 })).toBeInTheDocument();
+    // Only ONE card shows 205 — card-benefit MUST NOT render 205!
+    expect(screen.getAllByText('205')).toHaveLength(1);
+
+    // 2. card-benefit shows PARTIAL_COMPATIBLE banner with totalEnabled=false & n/N (1/3)
+    const banner = await screen.findByTestId('card-applicability-card-benefit');
+    expect(banner).toHaveAttribute('data-applicability-status', 'PARTIAL_COMPATIBLE');
+    expect(banner).toHaveAttribute('data-total-enabled', 'false');
+    expect(screen.getByTestId('card-applicability-badge-card-benefit')).toHaveTextContent('部分系统适用 · 已禁用完整合计 (1/3)');
+
+    // 3. Compatible-only breakdown lists ONLY B (80), NEVER A (120) or LAB (5) as benefit requests!
+    const breakdown = screen.getByTestId('card-compatible-breakdown-card-benefit');
+    expect(breakdown).toHaveTextContent('适用系统分列（非全量合计）');
+    expect(breakdown).toHaveTextContent('信用卡 B');
+    expect(breakdown).toHaveTextContent('80');
+    expect(breakdown).not.toHaveTextContent('120');
+    expect(breakdown).not.toHaveTextContent('205');
+
+    // 4. User's selected scope is NOT altered automatically
+    expect(scopeMock.current.scope.selectSystem).not.toHaveBeenCalled();
+    expect(scopeMock.current.scope.selectSystems).not.toHaveBeenCalled();
+
+    // 5. Clicking explicit "仅看适用系统" narrows scope ONLY on user action
+    fireEvent.click(screen.getByTestId('card-narrow-scope-card-benefit'));
+    expect(scopeMock.current.scope.selectSystem).toHaveBeenCalledWith('B');
+  });
+
+  test('R6: buildDiagnosisInsight excludes PARTIAL_COMPATIBLE / totalEnabled=false cards from full-scope alarms', async () => {
+    const { buildDiagnosisInsight } = await import('../pages/display-config/diagnosisInsight');
+    const insight = buildDiagnosisInsight({
+      config: {
+        dashboard: {
+          zones: [
+            {
+              id: 'Z1',
+              kind: 'kpi',
+              name: '核心指标',
+              hidden: false,
+              cards: [
+                { id: 'card-err', title: '错误率', primary: { expr: 'REL-005' }, secondary: [] },
+              ],
+            },
+          ],
+        },
+      },
+      samples: {
+        'REL-005': { value: 0.5, status: 'FRESH', coverage: 'FULL', serverGoverned: true },
+      },
+      catalogEntries: [
+        {
+          metricId: 'REL-005',
+          displayName: '错误率',
+          direction: 'HIGH_BAD',
+          targetStatus: 'ACTIVE',
+          warningThreshold: '1%',
+          riskThreshold: '5%',
+          displayUnit: '%',
+        },
+      ],
+      cardApplicabilityMap: {
+        'card-err': { status: 'PARTIAL_COMPATIBLE', totalEnabled: false },
+      },
+    });
+    expect(insight.state).toBe('unjudgable');
+    expect(insight.severity).toBe('UNKNOWN');
+    expect(insight.rows).toHaveLength(0);
+    expect(insight.reasons.TEMPLATE_INCOMPATIBLE).toBe(1);
+  });
+});

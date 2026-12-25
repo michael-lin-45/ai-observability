@@ -441,6 +441,18 @@ public class InsightSnapshotService {
         InsightEvidenceService.Statistic statistic = rule
                 .map(InsightRule::statistic)
                 .orElseGet(() -> statisticFor(descriptor));
+        // R7: multi-system non-FULL governed results (PARTIAL, SPLIT_ONLY, WAITING, UNAVAILABLE, NO_DATA)
+        // MUST NOT compute a global worstValue or trigger a DEFINED rule verdict from raw points.
+        if (result.coverage() != null && !"FULL".equals(result.coverage())) {
+            Double warning = InsightRuleRegistry.resolveThreshold(descriptor.warningThreshold(), descriptor.unit());
+            Double risk = InsightRuleRegistry.resolveThreshold(descriptor.riskThreshold(), descriptor.unit());
+            return row(entry, descriptor, result.status(), result, rule, window, now,
+                    InsightRuleStatus.SCANNED_UNDEFINED, statistic.name(), null,
+                    0L, slices.size(), Map.of(), null,
+                    MetricThresholdStatus.UNKNOWN,
+                    thresholdNote(descriptor, warning, risk),
+                    thresholdPhrase(descriptor, warning, risk));
+        }
         return evaluate(entry, descriptor, result, slices, statistic, rule, window, now);
     }
 
@@ -560,6 +572,10 @@ public class InsightSnapshotService {
         }
         MetricQueryResult result = queried.get(entry.metricId());
         if (result == null) {
+            return List.of(fallbackCoverage);
+        }
+        // R7: never elevate multi-system non-FULL raw points into DEFINED global insight findings.
+        if (result.coverage() != null && !"FULL".equals(result.coverage())) {
             return List.of(fallbackCoverage);
         }
         List<MetricPoint> slices = MetricPointStatistics.latestPerSlice(result.points());

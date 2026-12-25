@@ -352,12 +352,16 @@ function DashboardPage() {
 
   const samples = useMemo(() => buildSamples(batch, null, catalog), [batch, catalog]);
   const showDiagnostics = useObsDisplayOption('showDiagnostics');
+  const cardApplicabilityMap = (!temporaryGenericView && effectiveDashboard?.cardApplicability)
+    ? effectiveDashboard.cardApplicability
+    : {};
   const diagnosis = useMemo(() => buildDiagnosisInsight({
     config: activeConfig,
     samples,
     catalogEntries: catalog,
     windowLabel: WINDOW_LABEL[dashboardRange],
-  }), [activeConfig, samples, catalog, dashboardRange, locale]);
+    cardApplicabilityMap,
+  }), [activeConfig, samples, catalog, dashboardRange, locale, cardApplicabilityMap]);
 
   const appliedSystems = useMemo(() => {
     if (Array.isArray(effectiveDashboard?.appliedSystems) && effectiveDashboard.appliedSystems.length > 0) {
@@ -446,9 +450,6 @@ function DashboardPage() {
   const fallbackAlert = effectiveDashboard
     ? fallbackAlertCopy(effectiveDashboard.fallbackReason, effectiveDashboard.adminWarning, isEn)
     : null;
-  const cardApplicabilityMap = (!temporaryGenericView && effectiveDashboard?.cardApplicability)
-    ? effectiveDashboard.cardApplicability
-    : {};
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -646,36 +647,38 @@ function DashboardPage() {
               {(zone.cards || []).map((card) => {
                 const applicability = cardApplicabilityMap[card.id] || null;
                 const appStatus = String(applicability?.status || '').toUpperCase();
+                const isTotalDisabled = applicability?.totalEnabled === false;
+                const isPartialCompatible = appStatus === 'PARTIAL_COMPATIBLE';
                 const isCardIncompatible = appStatus === 'INCOMPATIBLE'
                   || appStatus === 'NOT_APPLICABLE'
                   || appStatus === 'UNKNOWN_CAPABILITY';
+                const suppressFullTotal = isCardIncompatible || isPartialCompatible || isTotalDisabled;
 
-                const evaluated = isCardIncompatible
-                  ? { value: null, status: appStatus, secondary: [] }
+                const evaluated = suppressFullTotal
+                  ? { value: null, status: appStatus || 'PARTIAL_COMPATIBLE', secondary: [] }
                   : evaluateCard(card, samples, windowSeconds, { loading });
                 const presented = presentDashboardCard(card, evaluated, catalog);
                 const primaryId = resolveDashboardMetricId(card.primary?.expr);
                 const entry = catalogById.get(primaryId) || catalogById.get(card.primary?.expr);
                 const primarySample = primaryId ? samples[primaryId] : null;
                 const nonFullGoverned = Boolean(primarySample?.serverGoverned && primarySample.coverage !== 'FULL');
-                const sparkData = (isCardIncompatible || nonFullGoverned)
+                const sparkData = (suppressFullTotal || nonFullGoverned)
                   ? []
                   : sparkDisplaySeries(card.primary?.expr, batch[primaryId], entry);
-                // 与主数值同源：presented.empty 为真时不给 delta（否则会用 toMetricView 的
-                // 混算口径标出一个主数值根本没给出的变化率，见 dashboardSpark.presentDashboardDelta）
-                const change = presentDashboardDelta(sparkData, entry, { empty: isCardIncompatible || presented.empty });
-                const sourceStatus = isCardIncompatible
+                // 与主数值同源：presented.empty 为真或模板禁用完整合计时不给 delta
+                const change = presentDashboardDelta(sparkData, entry, { empty: suppressFullTotal || presented.empty });
+                const sourceStatus = suppressFullTotal
                   ? undefined
                   : (evaluated.status || (evaluated.value == null ? 'NO_DATA' : 'FRESH'));
                 const sourceStatusLabel = demoWindow && sourceStatus ? DEMO_SOURCE_LABEL[sourceStatus] : null;
-                const isLatencySampleCard = !demoWindow && !isCardIncompatible && ['RUN-004', 'RUN-005'].includes(primaryId);
-                const sourceUpdatedAt = demoWindow && !presented.empty && !isCardIncompatible && batch[primaryId]?.sourceUpdatedAt;
-                const coverageEmptyText = isCardIncompatible
+                const isLatencySampleCard = !demoWindow && !suppressFullTotal && ['RUN-004', 'RUN-005'].includes(primaryId);
+                const sourceUpdatedAt = demoWindow && !presented.empty && !suppressFullTotal && batch[primaryId]?.sourceUpdatedAt;
+                const coverageEmptyText = suppressFullTotal
                   ? '—'
                   : (primarySample?.coverage === 'PARTIAL' || primarySample?.coverage === 'SPLIT_ONLY'
                     ? '—'
                     : emptyTextForStatus(evaluated.status, evaluated.error));
-                const coverageFooter = (!isCardIncompatible && primarySample?.serverGoverned) ? (
+                const coverageFooter = (!suppressFullTotal && primarySample?.serverGoverned) ? (
                   <CrossSystemCoverageBadge
                     reduction={primarySample}
                     entry={entry}
@@ -690,10 +693,31 @@ function DashboardPage() {
                     authorizedSystemSet.size === 0 || authorizedSystemSet.has(key)
                   ))
                   : [];
+                const incompatibleSystems = Array.isArray(applicability?.incompatibleSystems)
+                  ? applicability.incompatibleSystems
+                  : [];
+                const unknownSystems = Array.isArray(applicability?.unknownSystems)
+                  ? applicability.unknownSystems
+                  : [];
                 const displays = scope?.systemDisplays || {};
-                const applicabilityBanner = isCardIncompatible ? (
+                const totalSelectedCount = appliedSystems.length || expectedSystems.length || 0;
+                const compatiblePerSystemRows = (isPartialCompatible || (isTotalDisabled && !isCardIncompatible))
+                  ? compatibleAuthorized
+                    .map((key) => {
+                      const stats = primarySample?.perSystemValues?.[key] || batch[primaryId]?.perSystemValues?.[key];
+                      const val = stats?.value;
+                      return (val != null && Number.isFinite(Number(val)))
+                        ? { key, name: displays[key] || key, value: Number(val) }
+                        : null;
+                    })
+                    .filter(Boolean)
+                  : [];
+
+                const applicabilityBanner = suppressFullTotal ? (
                   <div
                     data-testid={`card-applicability-${card.id}`}
+                    data-applicability-status={appStatus || 'TOTAL_DISABLED'}
+                    data-total-enabled={String(!suppressFullTotal)}
                     style={{
                       marginTop: 4,
                       padding: '6px 8px',
@@ -709,9 +733,50 @@ function DashboardPage() {
                     <strong data-testid={`card-applicability-badge-${card.id}`}>
                       {appStatus === 'UNKNOWN_CAPABILITY'
                         ? (isEn ? 'Unknown capability' : '能力未登记')
-                        : (isEn ? 'Incompatible with selected systems' : '当前选择包含不适用系统')}
+                        : (isPartialCompatible || (isTotalDisabled && compatibleAuthorized.length > 0))
+                          ? (isEn
+                            ? `Partially compatible · Full total disabled (${compatibleAuthorized.length}/${totalSelectedCount})`
+                            : `部分系统适用 · 已禁用完整合计 (${compatibleAuthorized.length}/${totalSelectedCount})`)
+                          : (isEn ? 'Incompatible with selected systems' : '当前选择包含不适用系统')}
                     </strong>
                     {applicability?.reason && <span>{applicability.reason}</span>}
+                    {incompatibleSystems.length > 0 && (
+                      <span>
+                        {isEn ? 'Not applicable: ' : '不适用系统：'}
+                        {incompatibleSystems.map((key) => displays[key] || key).join(' / ')}
+                      </span>
+                    )}
+                    {unknownSystems.length > 0 && (
+                      <span>
+                        {isEn ? 'Unknown capability: ' : '能力未登记系统：'}
+                        {unknownSystems.map((key) => displays[key] || key).join(' / ')}
+                      </span>
+                    )}
+                    {compatiblePerSystemRows.length > 0 && (
+                      <div
+                        data-testid={`card-compatible-breakdown-${card.id}`}
+                        style={{
+                          padding: '4px 6px',
+                          borderRadius: 4,
+                          background: 'rgba(255,255,255,0.8)',
+                          border: '1px solid #ffe7ba',
+                          display: 'grid',
+                          gap: 2,
+                        }}
+                      >
+                        <span style={{ fontWeight: 600 }}>
+                          {isEn ? 'Compatible systems only (not full total):' : '适用系统分列（非全量合计）：'}
+                        </span>
+                        {compatiblePerSystemRows.map((row) => (
+                          <div key={row.key} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                            <span>{row.name}</span>
+                            <span style={{ fontFamily: "'JetBrains Mono', monospace", fontWeight: 600 }}>
+                              {row.value}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                     {compatibleAuthorized.length > 0 && (
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
                         <span>
@@ -742,9 +807,9 @@ function DashboardPage() {
                     titleReviewWarning={applicability?.titleReviewWarning}
                     applicabilityBanner={applicabilityBanner}
                     title={presented.hint}
-                    value={isCardIncompatible ? '-' : presented.value}
-                    unit={isCardIncompatible ? '' : presented.unit}
-                    subLines={isCardIncompatible ? [] : presented.subLines}
+                    value={suppressFullTotal ? '-' : presented.value}
+                    unit={suppressFullTotal ? '' : presented.unit}
+                    subLines={suppressFullTotal ? [] : presented.subLines}
                     sourceUpdate={sourceUpdatedAt ? <MetricSourceUpdate timestamp={sourceUpdatedAt} /> : null}
                     coverageFooter={coverageFooter}
                     sparkData={sparkData}
@@ -755,9 +820,9 @@ function DashboardPage() {
                     clockSkewRejectionCount={isLatencySampleCard ? clockSkewRejectionCount : null}
                     sourceStatus={sourceStatus}
                     sourceStatusLabel={sourceStatusLabel ? phrase(sourceStatusLabel) : undefined}
-                    empty={isCardIncompatible || presented.empty}
+                    empty={suppressFullTotal || presented.empty}
                     // 只有该卡自身被判 LOADING 时才进骨架态；全局刷新期间已显示的值不动
-                    loading={!isCardIncompatible && evaluated.status === 'LOADING'}
+                    loading={!suppressFullTotal && evaluated.status === 'LOADING'}
                     emptyText={coverageEmptyText}
                   />
                 );

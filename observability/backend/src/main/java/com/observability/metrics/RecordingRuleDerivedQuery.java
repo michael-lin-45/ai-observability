@@ -64,6 +64,10 @@ public final class RecordingRuleDerivedQuery {
             return MetricQueryResult.noData(query, "sql-derived");
         }
         if (query.hasResolvedSystemScope() && query.systemKey() == null && query.readableSystemKeys().size() > 1) {
+            // REL-001 peak TPS MUST align 1-minute rates across systems BEFORE taking max (R4).
+            if ("REL-001".equals(query.metricId())) {
+                return rel001PerSystemAlignedRates(query, sources);
+            }
             return ScopedMetricQueryResults.queryEachSystem(query, scoped -> evaluate(scoped, sources));
         }
         return evaluate(query, sources);
@@ -100,6 +104,102 @@ public final class RecordingRuleDerivedQuery {
             case "RUN-024" -> run024(query, sources);
             default -> MetricQueryResult.noData(query, "sql-derived");
         };
+    }
+
+    /**
+     * Multi-system REL-001 evaluation (R4): fetches 1-minute REL-016 counts per authorized system
+     * and emits each system's 1-minute TPS points (count / 60.0) aligned to exact minute timestamps
+     * inside the queried range, without collapsing per-system peaks and without zero-filling missing minutes.
+     */
+    private MetricQueryResult rel001PerSystemAlignedRates(
+            MetricQuery target,
+            Function<MetricQuery, MetricQueryResult> sources) {
+        List<MetricPoint> allRatePoints = new ArrayList<>();
+        Map<String, MetricDataStatus> sourceStates = new LinkedHashMap<>();
+        Instant latestUpdated = null;
+        long maxFreshness = -1L;
+        boolean anyUnavailable = false;
+        boolean anyStale = false;
+        boolean exactPointQuery = target.from() != null && target.from().equals(target.to());
+
+        for (String systemKey : target.readableSystemKeys()) {
+            MetricQuery scopedTarget = target.withSystemKey(systemKey).withGrantedSystemKeys(List.of(systemKey));
+            MetricQuery sourceQuery = sourceQuery(
+                    scopedTarget, "REL-016", scopedTarget.tags(), "1m", scopedTarget.from());
+            MetricQueryResult requests = sources.apply(sourceQuery);
+            MetricDataStatus sysStatus = requests == null ? MetricDataStatus.NO_DATA : requests.status();
+            sourceStates.put(systemKey, sysStatus);
+            if (sysStatus == MetricDataStatus.UNAVAILABLE || sysStatus == MetricDataStatus.NOT_IMPLEMENTED) {
+                anyUnavailable = true;
+                continue;
+            }
+            if (sysStatus == MetricDataStatus.STALE) {
+                anyStale = true;
+            }
+            if (!isUsable(requests)) {
+                continue;
+            }
+            if (requests.sourceUpdatedAt() != null
+                    && (latestUpdated == null || requests.sourceUpdatedAt().isAfter(latestUpdated))) {
+                latestUpdated = requests.sourceUpdatedAt();
+            }
+            if (requests.freshnessSeconds() > maxFreshness) {
+                maxFreshness = requests.freshnessSeconds();
+            }
+
+            java.util.NavigableMap<Instant, Double> minuteCounts = new java.util.TreeMap<>();
+            for (MetricPoint point : requests.points()) {
+                Instant ts = point.timestamp();
+                if (ts == null) {
+                    continue;
+                }
+                // Respect cross-window boundaries: only include 1m points within (from, to] (or == to if from==to).
+                if (exactPointQuery) {
+                    if (!ts.equals(target.to())) {
+                        continue;
+                    }
+                } else {
+                    if (target.from() != null && !ts.isAfter(target.from())) {
+                        continue;
+                    }
+                    if (target.to() != null && ts.isAfter(target.to())) {
+                        continue;
+                    }
+                }
+                String pointSys = ScopedMetricQueryResults.extractSystemKey(point);
+                if (pointSys != null && !systemKey.equals(pointSys)) {
+                    continue;
+                }
+                Double value = finite(point.value())
+                        ? point.value()
+                        : (finite(point.count()) ? point.count() : null);
+                if (finite(value)) {
+                    minuteCounts.merge(ts, value, Double::sum);
+                }
+            }
+            if (minuteCounts.isEmpty()) {
+                sourceStates.put(systemKey, MetricDataStatus.NO_DATA);
+                continue;
+            }
+            for (Map.Entry<Instant, Double> entry : minuteCounts.entrySet()) {
+                double count = entry.getValue();
+                allRatePoints.add(new MetricPoint(
+                        entry.getKey(), count / 60.0, count, count,
+                        null, null, null, Map.of(), systemKey));
+            }
+        }
+
+        allRatePoints.sort(Comparator.comparing(MetricPoint::timestamp)
+                .thenComparing(p -> p.systemKey() == null ? "" : p.systemKey()));
+        MetricDataStatus status = anyUnavailable
+                ? MetricDataStatus.UNAVAILABLE
+                : (allRatePoints.isEmpty()
+                        ? MetricDataStatus.NO_DATA
+                        : (anyStale ? MetricDataStatus.STALE : MetricDataStatus.FRESH));
+        return new MetricQueryResult(
+                target.metricId(), target.canonicalName(), target.window(),
+                allRatePoints, status, latestUpdated, maxFreshness, "sql-derived:REL-016",
+                MetricThresholdStatus.UNKNOWN, sourceStates);
     }
 
     /**

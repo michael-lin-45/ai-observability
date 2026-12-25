@@ -10,6 +10,7 @@ const WAITING = new Set(['WAITING_SOURCE', 'WAITING_EVALUATION', 'WAITING_EXTERN
 const EXCLUDED_COVERAGES = new Set(['PARTIAL', 'SPLIT_ONLY', 'UNAVAILABLE', 'WAITING', 'NO_DATA']);
 
 const REASON_ORDER = [
+  'TEMPLATE_INCOMPATIBLE',
   'PARTIAL_COVERAGE',
   'SPLIT_ONLY_COVERAGE',
   'STALE_REFERENCE_ONLY',
@@ -24,6 +25,7 @@ const REASON_ORDER = [
 ];
 
 const REASON_LABEL = {
+  TEMPLATE_INCOMPATIBLE: '模板能力部分或不适用，已禁用全量判定',
   PARTIAL_COVERAGE: '部分样本覆盖，不参与全量判定',
   SPLIT_ONLY_COVERAGE: '仅分列展示，不参与全量判定',
   STALE_REFERENCE_ONLY: '仅历史参考，不参与当前判定',
@@ -37,14 +39,22 @@ const REASON_LABEL = {
   BAND: '需双边区间阈值，暂不支持判定',
 };
 
+const INCOMPATIBLE_CARD_STATUSES = new Set([
+  'PARTIAL_COMPATIBLE',
+  'INCOMPATIBLE',
+  'NOT_APPLICABLE',
+  'UNKNOWN_CAPABILITY',
+]);
+
 export function buildDiagnosisInsight({
   config,
   samples,
   catalogEntries = [],
   windowLabel = '近 6h',
+  cardApplicabilityMap = {},
 } = {}) {
   const catalog = catalogMap(catalogEntries);
-  const scanned = collectCockpitScanItems(config, samples, catalog);
+  const scanned = collectCockpitScanItems(config, samples, catalog, cardApplicabilityMap);
   const reasons = countReasons(scanned);
   const judged = scanned.filter((item) => item.judgeable);
   if (judged.length === 0) {
@@ -108,12 +118,15 @@ export function buildDiagnosisInsight({
   };
 }
 
-export function collectCockpitScanItems(config, samples, catalog) {
+export function collectCockpitScanItems(config, samples, catalog, cardApplicabilityMap = {}) {
   const items = [];
   (config?.dashboard?.zones || []).forEach((zone) => {
     if (!isDashboardZoneVisible(zone) || zone.kind === 'diagnosis') return;
     (zone.cards || []).forEach((card) => {
-      const evaluated = evaluateCard(card, samples, 0);
+      const applicability = cardApplicabilityMap?.[card.id] || null;
+      const appStatus = String(applicability?.status || '').toUpperCase();
+      const cardDisabled = applicability?.totalEnabled === false || INCOMPATIBLE_CARD_STATUSES.has(appStatus);
+      const evaluated = cardDisabled ? null : evaluateCard(card, samples, 0);
       pushScanItem(items, {
         zone,
         card,
@@ -122,6 +135,7 @@ export function collectCockpitScanItems(config, samples, catalog) {
         value: evaluated?.value,
         statusHint: evaluated?.status,
         coverage: evaluated?.coverage,
+        cardDisabled,
         samples,
         catalog,
       });
@@ -134,6 +148,7 @@ export function collectCockpitScanItems(config, samples, catalog) {
           value: evaluated?.secondary?.[index]?.value,
           statusHint: evaluated?.secondary?.[index]?.status,
           coverage: evaluated?.secondary?.[index]?.coverage,
+          cardDisabled,
           samples,
           catalog,
         });
@@ -143,9 +158,23 @@ export function collectCockpitScanItems(config, samples, catalog) {
   return items;
 }
 
-function pushScanItem(items, { zone, card, expr, label, value, statusHint, coverage, samples, catalog }) {
+function pushScanItem(items, { zone, card, expr, label, value, statusHint, coverage, cardDisabled = false, samples, catalog }) {
   const metricId = resolveCatalogIds(expr)[0];
   if (!metricId) return;
+  if (cardDisabled) {
+    items.push({
+      metricId,
+      expr,
+      label,
+      zoneId: zone.id,
+      zoneName: dashboardZoneName(zone),
+      cardId: card.id,
+      judgeable: false,
+      status: 'UNKNOWN',
+      unjudgedReason: 'TEMPLATE_INCOMPATIBLE',
+    });
+    return;
+  }
   const entry = catalog.get(metricId);
   const sampleCoverage = coverage || samples?.[metricId]?.coverage || null;
   const normalizedCoverage = sampleCoverage ? String(sampleCoverage).toUpperCase() : null;
@@ -329,9 +358,10 @@ function countReasons(scanned) {
 }
 
 function unjudgableDetail(reasons) {
-  const nonPendingReasons = new Set(['OBSERVE_ONLY', 'BAND', 'PARTIAL_COVERAGE', 'SPLIT_ONLY_COVERAGE']);
+  const nonPendingReasons = new Set(['OBSERVE_ONLY', 'BAND', 'PARTIAL_COVERAGE', 'SPLIT_ONLY_COVERAGE', 'TEMPLATE_INCOMPATIBLE']);
   if (getActiveLocale() === 'en-US') {
     const labels = {
+      TEMPLATE_INCOMPATIBLE: 'Template capability incompatible/partial (excluded from full-scope assessment)',
       PARTIAL_COVERAGE: 'Partial system coverage (excluded from full-scope assessment)',
       SPLIT_ONLY_COVERAGE: 'Split-only metric (excluded from full-scope assessment)',
       STALE_REFERENCE_ONLY: 'Historical reference only (excluded from current assessment)',

@@ -48,10 +48,30 @@ class NinetyNineMetricVerificationTest {
     private static final String SYS_B = "sys-b";
     private static final String SYS_C = "sys-c";
 
-    private static final Path CSV_SOURCE = Path.of(
-            "D:/obs87/docs/tests/observability/多系统授权与驾驶舱视图模板-逐指标验算-1225.csv");
-    private static final Path REPORT_OUTPUT = Path.of(
-            "D:/obs87/tmp/test/p3-99metrics/99-metric-verification-results.csv");
+    private static final Path CSV_SOURCE = resolveRepoPath(
+            "docs/tests/observability/多系统授权与驾驶舱视图模板-逐指标验算-1225.csv");
+    private static final Path REPORT_OUTPUT = resolveOutputPath();
+
+    private static Path resolveRepoPath(String relative) {
+        Path p1 = Path.of("..", "..", relative).toAbsolutePath().normalize();
+        if (Files.exists(p1)) {
+            return p1;
+        }
+        Path p2 = Path.of(relative).toAbsolutePath().normalize();
+        if (Files.exists(p2)) {
+            return p2;
+        }
+        return p1;
+    }
+
+    private static Path resolveOutputPath() {
+        String prop = System.getProperty("obs87.verify.csv.out");
+        if (prop != null && !prop.isBlank()) {
+            return Path.of(prop).toAbsolutePath().normalize();
+        }
+        return Path.of("..", "..", "tmp", "test", "p3-99metrics", "99-metric-verification-results.csv")
+                .toAbsolutePath().normalize();
+    }
 
     private final BackendMetricCatalog catalog = new BackendMetricCatalog();
     private final CrossSystemMetricAggregator aggregator = new CrossSystemMetricAggregator();
@@ -83,7 +103,7 @@ class NinetyNineMetricVerificationTest {
         assertThat(waitSrcCount).isEqualTo(6);
 
         StringBuilder report = new StringBuilder(16_384);
-        report.append("case_id,metric_id,catalog_status,gate,operator,decision_status,independent_expected,backend_actual,coverage,reason,negative_case_rejected,unauthorized_c_blocked,execution_status,elapsed_ms\n");
+        report.append("case_id,metric_id,catalog_status,gate,operator,decision_status,independent_expected,backend_actual,coverage,reason,negative_case_rejected,scope_guard_rejected,http_403_verified,execution_status,elapsed_ms\n");
 
         int verifiedAvailable = 0;
         int verifiedDecision = 0;
@@ -200,8 +220,43 @@ class NinetyNineMetricVerificationTest {
                 assertThat(resA.coverage()).isEqualTo("FULL");
                 assertThat(resB.coverage()).isEqualTo("FULL");
 
-                // Multi-system A+B check
-                MetricQueryResult combined = aggregator.aggregate(dedupQ, descriptor, raw);
+                // Multi-system A+B check: route REL-001 through live MetricsQueryService + RecordingRuleDerivedQuery (R4)
+                MetricQueryResult combined;
+                if ("REL-001".equals(metricId)) {
+                    MetricsQueryService rel001Service = newService(src -> {
+                        if (!"REL-016".equals(src.metricId())) {
+                            return MetricQueryResult.noData(src, "sql");
+                        }
+                        List<MetricPoint> pts = new ArrayList<>();
+                        for (String sys : src.readableSystemKeys()) {
+                            double[] vs = SYS_A.equals(sys)
+                                    ? new double[]{600, 60, 0, 0, 0}
+                                    : new double[]{60, 480, 0, 0, 0};
+                            for (int n = 0; n < 5; n++) {
+                                pts.add(new MetricPoint(FROM.plusSeconds((n + 1) * 60L), vs[n], vs[n], vs[n],
+                                        null, null, null, Map.of(), sys));
+                            }
+                        }
+                        return new MetricQueryResult(src.metricId(), src.canonicalName(), "1m", pts,
+                                MetricDataStatus.FRESH, TO, 0, "sql", MetricThresholdStatus.UNKNOWN, Map.of());
+                    });
+                    combined = rel001Service.queryGoverned(dedupQ);
+                } else {
+                    combined = aggregator.aggregate(dedupQ, descriptor, raw);
+                }
+                if (rule.operator() == AggregationOperator.H) {
+                    // R5: verify every AVAILABLE H-class metric rejects missing first bucket weight
+                    MetricQueryResult missingWeightRaw = new MetricQueryResult(metricId, dedupQ.canonicalName(), "5m", List.of(
+                            new MetricPoint(TO, 9000.0, null, null, null, null, null, Map.of(), SYS_A),
+                            new MetricPoint(TO.plusSeconds(300), 10.0, 1.0, 10.0, null, null, null, Map.of(), SYS_A),
+                            new MetricPoint(TO, 20.0, 1.0, 20.0, null, null, null, Map.of(), SYS_B),
+                            new MetricPoint(TO.plusSeconds(300), 20.0, 1.0, 20.0, null, null, null, Map.of(), SYS_B)),
+                            MetricDataStatus.FRESH, TO.plusSeconds(300), 0, "sql", MetricThresholdStatus.UNKNOWN, Map.of());
+                    MetricQueryResult missingWeightAgg = aggregator.aggregate(dedupQ, descriptor, missingWeightRaw);
+                    assertThat(missingWeightAgg.coverage()).as("R5 missing weight %s", metricId).isEqualTo("SPLIT_ONLY");
+                    assertThat(missingWeightAgg.aggregatedValue()).as("R5 missing weight %s", metricId).isNull();
+                    assertThat(missingWeightAgg.reason()).as("R5 missing weight %s", metricId).isEqualTo("MISSING_SAMPLE_WEIGHT");
+                }
                 if (rule.gate() == AggregationGate.IDENTITY) {
                     assertThat(combined.coverage()).isEqualTo("SPLIT_ONLY");
                     assertThat(combined.aggregatedValue()).isNull();
@@ -240,7 +295,8 @@ class NinetyNineMetricVerificationTest {
                     coverage,
                     csvEscape(reason == null ? "" : reason),
                     "true",
-                    "403",
+                    "true",
+                    "NOT_RUN",
                     execStatus,
                     String.valueOf(elapsedMs))).append('\n');
         }

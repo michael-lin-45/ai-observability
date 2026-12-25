@@ -391,33 +391,82 @@ public class MetricsQueryController {
     }
 
     private static String renderCsvExport(Map<String, MetricQueryResult> results, SystemQueryScope scope) {
-        StringBuilder sb = new StringBuilder(512);
+        StringBuilder sb = new StringBuilder(1024);
         sb.append("# applied_systems=").append(String.join(",", scope.readableSystemKeys()))
                 .append(" scope_kind=").append(scope.scopeKind())
                 .append(" query_revision=").append(scope.queryRevision())
                 .append('\n');
-        sb.append("metric_id,canonical_name,system_key,timestamp,value,status\n");
+        sb.append("metric_id,canonical_name,row_type,system_key,timestamp,coverage,aggregated_value,partial_value,value,contributing_systems,reason,rule_version,status\n");
         for (Map.Entry<String, MetricQueryResult> entry : results.entrySet()) {
             MetricQueryResult r = entry.getValue();
             if (r == null) continue;
-            if (r.points() == null || r.points().isEmpty()) {
-                sb.append(csvEscape(r.metricId())).append(',')
-                        .append(csvEscape(r.canonicalName())).append(',')
-                        .append(',')
-                        .append(',')
-                        .append(',')
-                        .append(csvEscape(r.status() == null ? "" : r.status().name()))
-                        .append('\n');
-                continue;
-            }
-            for (MetricPoint p : r.points()) {
-                sb.append(csvEscape(r.metricId())).append(',')
-                        .append(csvEscape(r.canonicalName())).append(',')
-                        .append(csvEscape(p.systemKey() == null ? "" : p.systemKey())).append(',')
-                        .append(csvEscape(p.timestamp() == null ? "" : p.timestamp().toString())).append(',')
-                        .append(p.value() == null ? "" : p.value()).append(',')
-                        .append(csvEscape(r.status() == null ? "" : r.status().name()))
-                        .append('\n');
+            String coverage = r.coverage() == null ? "" : r.coverage();
+            String aggVal = ("FULL".equals(coverage) && r.aggregatedValue() != null)
+                    ? String.valueOf(r.aggregatedValue()) : "";
+            String partialVal = ("PARTIAL".equals(coverage) && r.partialValue() != null)
+                    ? String.valueOf(r.partialValue()) : "";
+            String contrib = r.contributingSystems() == null ? "" : String.join(";", r.contributingSystems());
+            String reason = r.reason() == null ? "" : r.reason();
+            String ruleVer = r.ruleVersion() == null ? "" : r.ruleVersion();
+            String statusName = r.status() == null ? "" : r.status().name();
+
+            // Governed SUMMARY row (aggregated_value is ALWAYS blank for non-FULL results — R7)
+            sb.append(csvEscape(r.metricId())).append(',')
+                    .append(csvEscape(r.canonicalName())).append(',')
+                    .append("SUMMARY,")
+                    .append(',')
+                    .append(',')
+                    .append(csvEscape(coverage)).append(',')
+                    .append(csvEscape(aggVal)).append(',')
+                    .append(csvEscape(partialVal)).append(',')
+                    .append(csvEscape(aggVal)).append(',')
+                    .append(csvEscape(contrib)).append(',')
+                    .append(csvEscape(reason)).append(',')
+                    .append(csvEscape(ruleVer)).append(',')
+                    .append(csvEscape(statusName))
+                    .append('\n');
+
+            // Per-system breakdown rows (clearly labeled SYSTEM_BREAKDOWN; never populate aggregated_value)
+            if (r.perSystemValues() != null && !r.perSystemValues().isEmpty()) {
+                for (Map.Entry<String, com.observability.metrics.PerSystemMetricValue> sysEntry : r.perSystemValues().entrySet()) {
+                    com.observability.metrics.PerSystemMetricValue pv = sysEntry.getValue();
+                    String sysStatus = (pv != null && pv.status() != null) ? pv.status().name() : statusName;
+                    String sysVal = (pv != null && pv.value() != null) ? String.valueOf(pv.value()) : "";
+                    String sysReason = r.missingSystems() != null
+                            ? r.missingSystems().getOrDefault(sysEntry.getKey(), "")
+                            : "";
+                    sb.append(csvEscape(r.metricId())).append(',')
+                            .append(csvEscape(r.canonicalName())).append(',')
+                            .append("SYSTEM_BREAKDOWN,")
+                            .append(csvEscape(sysEntry.getKey())).append(',')
+                            .append(',')
+                            .append(csvEscape(coverage)).append(',')
+                            .append(',')
+                            .append(',')
+                            .append(csvEscape(sysVal)).append(',')
+                            .append(csvEscape(contrib)).append(',')
+                            .append(csvEscape(sysReason)).append(',')
+                            .append(csvEscape(ruleVer)).append(',')
+                            .append(csvEscape(sysStatus))
+                            .append('\n');
+                }
+            } else if (r.points() != null && !r.points().isEmpty()) {
+                for (MetricPoint p : r.points()) {
+                    sb.append(csvEscape(r.metricId())).append(',')
+                            .append(csvEscape(r.canonicalName())).append(',')
+                            .append("POINT,")
+                            .append(csvEscape(p.systemKey() == null ? "" : p.systemKey())).append(',')
+                            .append(csvEscape(p.timestamp() == null ? "" : p.timestamp().toString())).append(',')
+                            .append(csvEscape(coverage)).append(',')
+                            .append(',')
+                            .append(',')
+                            .append(p.value() == null ? "" : p.value()).append(',')
+                            .append(csvEscape(contrib)).append(',')
+                            .append(csvEscape(reason)).append(',')
+                            .append(csvEscape(ruleVer)).append(',')
+                            .append(csvEscape(statusName))
+                            .append('\n');
+                }
             }
         }
         return sb.toString();

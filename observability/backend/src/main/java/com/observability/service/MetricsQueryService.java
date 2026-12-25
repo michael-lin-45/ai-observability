@@ -808,8 +808,9 @@ public class MetricsQueryService {
                 || result.status() != MetricDataStatus.FRESH) {
             return result.withThresholdStatus(MetricThresholdStatus.UNKNOWN);
         }
-        // Partial results must NOT trigger full cross-system alert thresholds (Topic 87 §6).
-        if ("PARTIAL".equals(result.coverage())) {
+        // Any non-FULL cross-system result (PARTIAL, SPLIT_ONLY, WAITING, UNAVAILABLE, NO_DATA)
+        // must NOT trigger global alert thresholds by falling back to raw points (Topic 87 §6, R7).
+        if (result.coverage() != null && !"FULL".equals(result.coverage())) {
             return result.withThresholdStatus(MetricThresholdStatus.UNKNOWN);
         }
         Double value = "FULL".equals(result.coverage()) && result.aggregatedValue() != null
