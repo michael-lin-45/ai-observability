@@ -1048,7 +1048,7 @@ public class DashboardTemplateService {
      * Operation-scoped system capability query (R3):
      * - Restricts strictly to systems visible under OBS_DISPLAY_CONFIG_READ or OBS_DASHBOARD_READ.
      * - Rejects unauthorized explicit systemKey with 403 (never leaking existence).
-     * - Redacts admin evidenceRef for ordinary dashboard readers lacking OBS_DISPLAY_CONFIG_READ.
+     * - Redacts admin evidenceRef PER ROW based on whether actor holds OBS_DISPLAY_CONFIG_READ on THAT row's system.
      */
     @Transactional(readOnly = true)
     public List<SystemCapabilityResponse> listSystemCapabilities(CurrentUserPrincipal actor, String systemKey) {
@@ -1057,8 +1057,10 @@ public class DashboardTemplateService {
         }
         Set<String> allowedSystems = systemScopeService.visibleSystemKeysForAnyPermission(
                 actor, List.of(PermissionCodes.OBS_DISPLAY_CONFIG_READ, PermissionCodes.OBS_DASHBOARD_READ));
-        boolean canReadAdminEvidence = actor.getRoleCodes().contains(SystemScopeService.ADMIN_ROLE)
-                || !systemScopeService.visibleSystemKeys(actor, PermissionCodes.OBS_DISPLAY_CONFIG_READ).isEmpty();
+        boolean isSuperAdmin = isLiveSuperAdmin(actor);
+        Set<String> configReadSystems = isSuperAdmin
+                ? Set.of()
+                : systemScopeService.visibleSystemKeys(actor, PermissionCodes.OBS_DISPLAY_CONFIG_READ);
 
         List<ObsSystemCapability> rows;
         if (systemKey != null && !systemKey.isBlank()) {
@@ -1076,7 +1078,9 @@ public class DashboardTemplateService {
                     .toList();
         }
         return rows.stream()
-                .map(row -> canReadAdminEvidence ? toCapabilityResponse(row) : toRedactedCapabilityResponse(row))
+                .map(row -> (isSuperAdmin || configReadSystems.contains(row.getSystemKey()))
+                        ? toCapabilityResponse(row)
+                        : toRedactedCapabilityResponse(row))
                 .toList();
     }
 
@@ -1099,10 +1103,18 @@ public class DashboardTemplateService {
             String systemKey,
             UpsertSystemCapabilitiesRequest request,
             HttpServletRequest httpRequest) {
+        if (actor == null) {
+            throw new AccessDeniedException("NO_SYSTEM_SCOPE");
+        }
         if (systemKey == null || systemKey.isBlank()) {
             throw DashboardTemplateException.badRequest("SYSTEM_KEY_REQUIRED", "systemKey is required");
         }
         String key = systemKey.trim();
+        Set<String> writableSystems = systemScopeService.visibleSystemKeysForAnyPermission(
+                actor, List.of(PermissionCodes.OBS_SETTINGS_WRITE, PermissionCodes.OBS_DISPLAY_CONFIG_WRITE));
+        if (!writableSystems.contains(key)) {
+            throw new AccessDeniedException("SYSTEM_SCOPE_DENIED");
+        }
         boolean registered = systemDirectory.systems().stream()
                 .anyMatch(s -> key.equals(s.systemKey()));
         if (!registered) {
@@ -1166,15 +1178,16 @@ public class DashboardTemplateService {
             throw new AccessDeniedException("AUTH_REQUIRED");
         }
 
-        boolean metricsReadable = principal.getPermissionCodes().contains(PermissionCodes.OBS_METRICS_READ);
-        boolean insightReadable = principal.getPermissionCodes().contains(PermissionCodes.OBS_INSIGHT_READ);
+        Set<String> metricsVisibleSystems = systemScopeService.visibleSystemKeys(
+                principal, PermissionCodes.OBS_METRICS_READ);
+        boolean hasMetricsScope = !metricsVisibleSystems.isEmpty();
         long accessRevision = accessRevisionService.currentAccessRevision();
 
         List<String> appliedSystems = List.of();
         String scopeKind = "NONE";
         String scopeRevision = "";
 
-        if (metricsReadable) {
+        if (hasMetricsScope) {
             try {
                 SystemQueryScope resolvedScope = systemScopeService.resolveScopeForOperations(
                         scopeRequest,
@@ -1194,6 +1207,10 @@ public class DashboardTemplateService {
                 scopeKind = "AUTHORIZED_SET";
             }
         }
+        boolean metricsReadable = !appliedSystems.isEmpty() && metricsVisibleSystems.containsAll(appliedSystems);
+        Set<String> insightVisibleSystems = systemScopeService.visibleSystemKeys(
+                principal, PermissionCodes.OBS_INSIGHT_READ);
+        boolean insightReadable = !appliedSystems.isEmpty() && insightVisibleSystems.containsAll(appliedSystems);
 
         ResolvedTemplateChoice choice = resolveTemplateForUser(principal.getUserId());
         RuntimeEvaluationResult runtimeEval = validator.evaluateRuntime(
@@ -1379,11 +1396,22 @@ public class DashboardTemplateService {
                 .orElseGet(DashboardTemplatePayload::empty);
     }
 
+    private boolean isLiveSuperAdmin(CurrentUserPrincipal actor) {
+        if (actor == null) {
+            return false;
+        }
+        PairedAccessService.EffectiveAccessResolution live = pairedAccessService.resolve(actor);
+        if (live.username() != null) {
+            return live.enabled() && live.roleCodes().contains(PairedAccessService.SUPER_ADMIN_ROLE);
+        }
+        return actor.getRoleCodes().contains(SystemScopeService.ADMIN_ROLE);
+    }
+
     private Set<String> actorReadableSystems(CurrentUserPrincipal actor) {
         if (actor == null) {
             return Set.of();
         }
-        if (actor.getRoleCodes().contains(SystemScopeService.ADMIN_ROLE)) {
+        if (isLiveSuperAdmin(actor)) {
             return systemDirectory.systems().stream()
                     .filter(s -> s.status() == null || "ACTIVE".equalsIgnoreCase(s.status()))
                     .map(com.observability.ingest.RegisteredSystem::systemKey)

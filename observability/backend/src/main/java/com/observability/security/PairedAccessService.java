@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -40,6 +41,10 @@ public class PairedAccessService {
     public static final String SOURCE_SUPER_ADMIN = "SUPER_ADMIN";
     public static final String SOURCE_ROLE = "ROLE";
     public static final String SOURCE_LEGACY_UNMIGRATED = "LEGACY_UNMIGRATED";
+
+    public static String migrationSourcePrefix(String batchId) {
+        return "mig:" + (batchId == null ? "" : batchId.trim()) + ":";
+    }
 
     private final AuthUserRepository userRepository;
     private final RoleSystemScopeRepository roleSystemScopeRepository;
@@ -146,6 +151,12 @@ public class PairedAccessService {
         return resolveEntity(user);
     }
 
+    public record MemberPairDiff(
+            Long userId,
+            Set<AccessPair> addedPairs,
+            Set<AccessPair> removedPairs) {
+    }
+
     @Transactional(readOnly = true)
     public EffectiveAccessResolution resolveEntity(AuthUser user) {
         return resolveEntity(user, true);
@@ -153,15 +164,98 @@ public class PairedAccessService {
 
     /**
      * Evaluates effective access strictly as if migration cutover is COMPLETED
-     * (disabling Step 3 LEGACY_UNMIGRATED pre-migration fallback). Used by shadow-diff & cutover gates (R2).
+     * (disabling Step 3 LEGACY_UNMIGRATED pre-migration fallback). Live STAGED rows are excluded.
      */
     @Transactional(readOnly = true)
     public EffectiveAccessResolution resolveEntityStrictPostCutover(AuthUser user) {
-        return resolveEntity(user, false);
+        return resolveEntityInternal(user, false, null, null, null, null, null);
+    }
+
+    /**
+     * Evaluates effective access strictly post-cutover for a specific migration batch:
+     * Step 3 LEGACY_UNMIGRATED fallback is disabled, ACTIVE pairs are included, and ONLY
+     * STAGED pairs belonging to {@code batchId} are included (R2 staging isolation).
+     */
+    @Transactional(readOnly = true)
+    public EffectiveAccessResolution resolveEntityForMigrationBatch(AuthUser user, String batchId) {
+        String prefix = (batchId == null || batchId.isBlank()) ? null : migrationSourcePrefix(batchId);
+        return resolveEntityInternal(user, false, prefix, null, null, null, null);
     }
 
     @Transactional(readOnly = true)
     public EffectiveAccessResolution resolveEntity(AuthUser user, boolean allowPreMigrationFallback) {
+        return resolveEntityInternal(user, allowPreMigrationFallback, null, null, null, null, null);
+    }
+
+    /**
+     * Simulates exact per-member effective (permission, systemKey) diffs caused by updating
+     * a role's permissions and/or system scopes (R1 member-impact diff engine).
+     */
+    @Transactional(readOnly = true)
+    public List<MemberPairDiff> simulateRoleMutationDiff(AuthRole targetRole,
+                                                         Set<String> nextPerms,
+                                                         Set<String> nextRoleSystems,
+                                                         Collection<AuthUser> affectedUsers) {
+        if (targetRole == null || targetRole.getId() == null || affectedUsers == null || affectedUsers.isEmpty()) {
+            return List.of();
+        }
+        Set<String> normalizedPerms = nextPerms == null ? Set.of() : Set.copyOf(nextPerms);
+        Set<String> normalizedSystems = nextRoleSystems == null ? Set.of() : Set.copyOf(nextRoleSystems);
+        List<MemberPairDiff> diffs = new ArrayList<>();
+        for (AuthUser member : affectedUsers) {
+            if (member == null || member.getId() == null) {
+                continue;
+            }
+            Set<AccessPair> before = resolveEntityInternal(member, true, null, null, null, null, null)
+                    .pairSources().keySet();
+            Set<AccessPair> after = resolveEntityInternal(member, true, null,
+                    targetRole.getId(), normalizedPerms, normalizedSystems, null)
+                    .pairSources().keySet();
+            TreeSet<AccessPair> added = new TreeSet<>(after);
+            added.removeAll(before);
+            TreeSet<AccessPair> removed = new TreeSet<>(before);
+            removed.removeAll(after);
+            diffs.add(new MemberPairDiff(member.getId(), Set.copyOf(added), Set.copyOf(removed)));
+        }
+        return diffs;
+    }
+
+    /**
+     * Simulates exact effective (permission, systemKey) diff caused by replacing a user's roles
+     * (catches both direct role additions and implicit Step 3 fallback activation when removing scoped roles).
+     */
+    @Transactional(readOnly = true)
+    public MemberPairDiff simulateUserRolesMutationDiff(AuthUser targetUser, Collection<AuthRole> nextRoles) {
+        Set<AuthRole> replacement = nextRoles == null ? Set.of() : new LinkedHashSet<>(nextRoles);
+        if (targetUser == null || targetUser.getId() == null) {
+            AuthUser synthetic = AuthUser.builder()
+                    .id(-1L)
+                    .username("__new_user__")
+                    .enabled(true)
+                    .roles(replacement)
+                    .build();
+            Set<AccessPair> after = resolveEntityInternal(synthetic, false, null, null, null, null, replacement)
+                    .pairSources().keySet();
+            return new MemberPairDiff(null, Set.copyOf(after), Set.of());
+        }
+        Set<AccessPair> before = resolveEntityInternal(targetUser, true, null, null, null, null, null)
+                .pairSources().keySet();
+        Set<AccessPair> after = resolveEntityInternal(targetUser, true, null, null, null, null, replacement)
+                .pairSources().keySet();
+        TreeSet<AccessPair> added = new TreeSet<>(after);
+        added.removeAll(before);
+        TreeSet<AccessPair> removed = new TreeSet<>(before);
+        removed.removeAll(after);
+        return new MemberPairDiff(targetUser.getId(), Set.copyOf(added), Set.copyOf(removed));
+    }
+
+    private EffectiveAccessResolution resolveEntityInternal(AuthUser user,
+                                                            boolean allowPreMigrationFallback,
+                                                            String stagedBatchPrefix,
+                                                            Long overrideRoleId,
+                                                            Set<String> overrideRolePerms,
+                                                            Set<String> overrideRoleSystems,
+                                                            Collection<AuthRole> overrideUserRoles) {
         if (user == null || user.getId() == null) {
             return empty(null, null, false);
         }
@@ -169,7 +263,9 @@ public class PairedAccessService {
             return empty(user.getId(), user.getUsername(), false);
         }
         Set<String> activeSystems = activeRegisteredSystems();
-        Set<AuthRole> roles = user.getRoles() == null ? Set.of() : user.getRoles();
+        Collection<AuthRole> roles = overrideUserRoles != null
+                ? overrideUserRoles
+                : (user.getRoles() == null ? Set.of() : user.getRoles());
         Map<Long, AuthRole> roleById = new LinkedHashMap<>();
         Map<Long, Set<String>> permsByRoleId = new LinkedHashMap<>();
         Set<String> roleCodes = new TreeSet<>();
@@ -183,7 +279,10 @@ public class PairedAccessService {
                 roleCodes.add(role.getCode());
             }
             Set<String> rolePerms = new TreeSet<>();
-            if (role.getPermissions() != null) {
+            if (overrideRoleId != null && Objects.equals(overrideRoleId, role.getId()) && overrideRolePerms != null) {
+                rolePerms.addAll(overrideRolePerms);
+                userPermissions.addAll(overrideRolePerms);
+            } else if (role.getPermissions() != null) {
                 for (AuthPermission perm : role.getPermissions()) {
                     if (perm != null && perm.getCode() != null) {
                         rolePerms.add(perm.getCode());
@@ -213,46 +312,88 @@ public class PairedAccessService {
         // 1. Role-scoped grants: obs_role_system_scope(r) ∩ D for each permission held by role r.
         boolean hasAnyRoleScope = false;
         if (!roleById.isEmpty()) {
-            List<ObsRoleSystemScope> roleScopes = roleSystemScopeRepository.findByRoleIdIn(roleById.keySet());
-            hasAnyRoleScope = !roleScopes.isEmpty();
-            for (ObsRoleSystemScope scope : roleScopes) {
-                String sys = scope.getSystemKey();
-                if (sys == null || !activeSystems.contains(sys)) {
-                    continue;
+            Set<Long> queryRoleIds = new LinkedHashSet<>(roleById.keySet());
+            boolean hasOverrideSystems = overrideRoleId != null && overrideRoleSystems != null && roleById.containsKey(overrideRoleId);
+            if (hasOverrideSystems) {
+                queryRoleIds.remove(overrideRoleId);
+            }
+            if (!queryRoleIds.isEmpty()) {
+                List<ObsRoleSystemScope> roleScopes = roleSystemScopeRepository.findByRoleIdIn(queryRoleIds);
+                if (!roleScopes.isEmpty()) {
+                    hasAnyRoleScope = true;
                 }
-                AuthRole role = roleById.get(scope.getRoleId());
-                Set<String> rolePerms = permsByRoleId.getOrDefault(scope.getRoleId(), Set.of());
-                if (role == null || rolePerms.isEmpty()) {
-                    continue;
+                for (ObsRoleSystemScope scope : roleScopes) {
+                    String sys = scope.getSystemKey();
+                    if (sys == null || !activeSystems.contains(sys)) {
+                        continue;
+                    }
+                    AuthRole role = roleById.get(scope.getRoleId());
+                    Set<String> rolePerms = permsByRoleId.getOrDefault(scope.getRoleId(), Set.of());
+                    if (role == null || rolePerms.isEmpty()) {
+                        continue;
+                    }
+                    AccessSource source = new AccessSource(
+                            SOURCE_ROLE,
+                            String.valueOf(role.getId()),
+                            role.getId(),
+                            role.getCode(),
+                            null);
+                    for (String perm : rolePerms) {
+                        addSource(pairSources, new AccessPair(perm, sys), source);
+                    }
                 }
-                AccessSource source = new AccessSource(
-                        SOURCE_ROLE,
-                        String.valueOf(role.getId()),
-                        role.getId(),
-                        role.getCode(),
-                        null);
-                for (String perm : rolePerms) {
-                    addSource(pairSources, new AccessPair(perm, sys), source);
+            }
+            if (hasOverrideSystems) {
+                if (!overrideRoleSystems.isEmpty()) {
+                    hasAnyRoleScope = true;
+                }
+                AuthRole role = roleById.get(overrideRoleId);
+                Set<String> rolePerms = permsByRoleId.getOrDefault(overrideRoleId, Set.of());
+                if (role != null && !rolePerms.isEmpty()) {
+                    AccessSource source = new AccessSource(
+                            SOURCE_ROLE,
+                            String.valueOf(role.getId()),
+                            role.getId(),
+                            role.getCode(),
+                            null);
+                    for (String sys : overrideRoleSystems) {
+                        if (sys == null || !activeSystems.contains(sys)) {
+                            continue;
+                        }
+                        for (String perm : rolePerms) {
+                            addSource(pairSources, new AccessPair(perm, sys), source);
+                        }
+                    }
                 }
             }
         }
 
         // 2. User scope pairs (LEGACY_COMPAT & USER_DIRECT).
-        List<ObsUserScopePair> allUserPairs = userScopePairRepository.findByUserId(user.getId());
-        Set<String> systemsWithAnyPairRow = allUserPairs.stream()
+        // Live resolution strictly ignores STAGED rows (both for granting AND for Step 3 suppression).
+        List<ObsUserScopePair> allUserPairs = user.getId() > 0
+                ? userScopePairRepository.findByUserId(user.getId())
+                : List.of();
+        Set<String> systemsWithAnyCommittedPairRow = allUserPairs.stream()
+                .filter(pair -> !ObsUserScopePair.STATUS_STAGED.equalsIgnoreCase(pair.getStatus()))
                 .map(ObsUserScopePair::getSystemKey)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Set<String> currentLegacySystems = userSystemScopeRepository
-                .findByUserIdOrderBySystemKeyAsc(user.getId()).stream()
-                .map(ObsUserSystemScope::getSystemKey)
-                .filter(Objects::nonNull)
-                .filter(k -> !SystemScopeBootstrap.SEEDED_MARKER.equals(k))
-                .collect(Collectors.toCollection(LinkedHashSet::new));
+        Set<String> currentLegacySystems = user.getId() > 0
+                ? userSystemScopeRepository.findByUserIdOrderBySystemKeyAsc(user.getId()).stream()
+                        .map(ObsUserSystemScope::getSystemKey)
+                        .filter(Objects::nonNull)
+                        .filter(k -> !SystemScopeBootstrap.SEEDED_MARKER.equals(k))
+                        .collect(Collectors.toCollection(LinkedHashSet::new))
+                : Set.of();
 
         for (ObsUserScopePair pair : allUserPairs) {
-            if (!ObsUserScopePair.STATUS_ACTIVE.equalsIgnoreCase(pair.getStatus())) {
+            boolean isActive = ObsUserScopePair.STATUS_ACTIVE.equalsIgnoreCase(pair.getStatus());
+            boolean isMatchingStaged = stagedBatchPrefix != null
+                    && ObsUserScopePair.STATUS_STAGED.equalsIgnoreCase(pair.getStatus())
+                    && pair.getSourceId() != null
+                    && pair.getSourceId().startsWith(stagedBatchPrefix);
+            if (!isActive && !isMatchingStaged) {
                 continue;
             }
             String sys = pair.getSystemKey();
@@ -289,11 +430,11 @@ public class PairedAccessService {
         }
 
         // 3. Pre-migration legacy fallback: ONLY if caller allows pre-migration fallback, migration is not COMPLETED,
-        // user has no role-scope rows, and NO row (ACTIVE or REVOKED) exists in obs_user_scope_pair for (userId, sys).
+        // user has no role-scope rows, and NO committed row (ACTIVE or REVOKED) exists for (userId, sys).
         boolean migrationCompleted = accessMigrationRepository.existsByStatus(ObsAccessMigration.STATUS_COMPLETED);
         if (allowPreMigrationFallback && !migrationCompleted && !hasAnyRoleScope) {
             for (String sys : currentLegacySystems) {
-                if (!activeSystems.contains(sys) || systemsWithAnyPairRow.contains(sys)) {
+                if (!activeSystems.contains(sys) || systemsWithAnyCommittedPairRow.contains(sys)) {
                     continue;
                 }
                 AccessSource legacySource = new AccessSource(
@@ -323,7 +464,8 @@ public class PairedAccessService {
             return Set.of();
         }
         Set<String> activeSystems = activeRegisteredSystems();
-        Set<String> systemsWithAnyPairRow = userScopePairRepository.findByUserId(user.getId()).stream()
+        Set<String> systemsWithAnyCommittedPairRow = userScopePairRepository.findByUserId(user.getId()).stream()
+                .filter(pair -> !ObsUserScopePair.STATUS_STAGED.equalsIgnoreCase(pair.getStatus()))
                 .map(ObsUserScopePair::getSystemKey)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
@@ -332,7 +474,7 @@ public class PairedAccessService {
                 .filter(Objects::nonNull)
                 .filter(k -> !SystemScopeBootstrap.SEEDED_MARKER.equals(k))
                 .filter(activeSystems::contains)
-                .filter(k -> !systemsWithAnyPairRow.contains(k))
+                .filter(k -> !systemsWithAnyCommittedPairRow.contains(k))
                 .collect(Collectors.toCollection(TreeSet::new));
     }
 

@@ -161,6 +161,7 @@ public class UserAccessService {
         if (sourceKind != null) {
             sourceKind = sourceKind.toUpperCase(Locale.ROOT);
         }
+        delegationGuard.assertCanRevokeUserPair(actor, userId, permissionCode, systemKey, httpRequest);
 
         Instant now = Instant.now();
         String actorName = actor == null ? "system" : actor.getUsername();

@@ -30,12 +30,24 @@ public class ClockSkewRejectionSummaryController {
     public ApiResponse<Map<String,Object>> getSummary() {
         throw new org.springframework.security.access.AccessDeniedException("NO_SYSTEM_SCOPE");
     }
+    public ApiResponse<Map<String, Object>> getSummary(
+            String systemKey,
+            com.observability.security.CurrentUserPrincipal principal) {
+        return getSummary(systemKey, principal, null);
+    }
+
     @GetMapping("/clock-skew-rejections")
     @org.springframework.security.access.prepost.PreAuthorize("hasAuthority('OBS_METRICS_READ')")
     public ApiResponse<Map<String, Object>> getSummary(
             @org.springframework.web.bind.annotation.RequestParam(required=false) String systemKey,
-            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal) {
-        var scope=com.observability.security.ScopedReadResponse.scope(systemScopeService,systemKey,principal);
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.observability.security.CurrentUserPrincipal principal,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        var parsed = httpRequest != null
+                ? com.observability.security.SystemScopeRequestParser.parseGetRequest(httpRequest)
+                : com.observability.security.SystemScopeRequestParser.parseLegacySingleKey(systemKey);
+        var scope = com.observability.security.ScopedReadResponse.scope(
+                systemScopeService, parsed, com.observability.security.PermissionCodes.OBS_METRICS_READ,
+                principal, httpRequest);
         ledger.flush();
         long persisted = repository.sumClockSkewCountsScoped(scope.readableSystemKeys());
         long pending = ledger.pendingClockSkewCount(scope.readableSystemKeys());

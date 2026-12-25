@@ -26,6 +26,7 @@ public class ObsAccessMigration {
     public static final String STATUS_SHADOW_PASSED = "SHADOW_PASSED";
     public static final String STATUS_SHADOW_FAILED = "SHADOW_FAILED";
     public static final String STATUS_COMPLETED = "COMPLETED";
+    public static final String STATUS_ABANDONED = "ABANDONED";
 
     @Id
     @Column(name = "batch_id", nullable = false, length = 64)

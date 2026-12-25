@@ -52,6 +52,14 @@ public class AccessMigrationController {
         return ApiResponse.ok(migrationService.cutover(actor, batchId));
     }
 
+    @PostMapping("/{batchId}/abandon")
+    @PreAuthorize("hasAuthority('OBS_ROLE_WRITE')")
+    public ApiResponse<AccessMigrationService.AbandonReport> abandon(
+            @AuthenticationPrincipal CurrentUserPrincipal actor,
+            @PathVariable String batchId) {
+        return ApiResponse.ok(migrationService.abandonBatch(actor, batchId));
+    }
+
     @GetMapping("/{batchId}")
     @PreAuthorize("hasAuthority('OBS_ROLE_READ')")
     public ApiResponse<ObsAccessMigration> status(@PathVariable String batchId) {

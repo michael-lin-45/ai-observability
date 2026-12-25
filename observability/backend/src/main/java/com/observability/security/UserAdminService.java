@@ -166,6 +166,9 @@ public class UserAdminService {
             lockEnabledSuperAdmins();
         }
         AuthUser user = lockUser(id);
+        if (delegationGuard != null) {
+            delegationGuard.assertCanManageTargetUser(actor, user, httpRequest);
+        }
         checkVersion(user.getVersion(), version);
         boolean enabledChanged = enabled != null && enabled != user.isEnabled();
         if (enabled != null && !enabled && sameActor(actor, user)) {
@@ -209,6 +212,9 @@ public class UserAdminService {
                                           Long version, HttpServletRequest httpRequest) {
         lockEnabledSuperAdmins();
         AuthUser user = lockUser(id);
+        if (delegationGuard != null) {
+            delegationGuard.assertCanManageTargetUser(actor, user, httpRequest);
+        }
         checkVersion(user.getVersion(), version);
         Set<String> roleCodes = normalizeCodes(rawRoleCodes, "ROLE_CODES", true);
         LinkedHashSet<AuthRole> roles = resolveRoles(roleCodes);
@@ -274,6 +280,9 @@ public class UserAdminService {
             throw SecurityAdminException.badRequest("PASSWORD_RESET_REQUEST_REQUIRED");
         }
         AuthUser user = lockUser(id);
+        if (delegationGuard != null) {
+            delegationGuard.assertCanManageTargetUser(actor, user, httpRequest);
+        }
         checkVersion(user.getVersion(), request.version());
         if (sameActor(actor, user)) {
             throw SecurityAdminException.conflict("SELF_PASSWORD_RESET_FORBIDDEN");
@@ -298,6 +307,9 @@ public class UserAdminService {
             throw SecurityAdminException.badRequest("UNLOCK_REQUEST_REQUIRED");
         }
         AuthUser user = lockUser(id);
+        if (delegationGuard != null) {
+            delegationGuard.assertCanManageTargetUser(actor, user, httpRequest);
+        }
         checkVersion(user.getVersion(), request.version());
         boolean changed = user.getFailedAttempts() != 0 || user.getLockedUntil() != null;
         user.setFailedAttempts(0);

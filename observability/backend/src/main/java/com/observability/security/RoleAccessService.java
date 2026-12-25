@@ -149,15 +149,25 @@ public class RoleAccessService {
         addedPerms.removeAll(currentPerms);
         Set<String> addedSystems = new TreeSet<>(nextSystems);
         addedSystems.removeAll(currentSystems);
-        List<PairedAccessService.AccessPair> addedRaw = nextPairs.stream()
-                .filter(p -> !currentPairs.contains(p))
-                .toList();
+
+        List<AuthUser> affectedUsers = userRepository.findUsersByRoleIdForUpdate(role.getId());
+        TreeSet<PairedAccessService.AccessPair> effectiveAddedRaw = new TreeSet<>();
+        for (PairedAccessService.AccessPair p : nextPairs) {
+            if (!currentPairs.contains(p)) {
+                effectiveAddedRaw.add(p);
+            }
+        }
+        List<PairedAccessService.MemberPairDiff> memberDiffs = pairedAccessService.simulateRoleMutationDiff(
+                role, nextPerms, nextSystems, affectedUsers);
+        for (PairedAccessService.MemberPairDiff diff : memberDiffs) {
+            effectiveAddedRaw.addAll(diff.addedPairs());
+        }
 
         delegationGuard.assertCanDelegatePermissions(actor, addedPerms, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
         delegationGuard.assertCanDelegateSystems(actor, addedSystems, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
-        delegationGuard.assertCanDelegatePairSet(actor, addedRaw, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
+        delegationGuard.assertCanDelegatePairSet(actor, effectiveAddedRaw, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
 
-        List<RoleAccessPreviewResponse.AccessPairDto> addedPairs = addedRaw.stream()
+        List<RoleAccessPreviewResponse.AccessPairDto> addedPairs = effectiveAddedRaw.stream()
                 .map(p -> new RoleAccessPreviewResponse.AccessPairDto(p.permissionCode(), p.systemKey()))
                 .toList();
         List<PairedAccessService.AccessPair> removedRaw = currentPairs.stream()
@@ -167,7 +177,6 @@ public class RoleAccessService {
                 .map(p -> new RoleAccessPreviewResponse.AccessPairDto(p.permissionCode(), p.systemKey()))
                 .toList();
 
-        List<AuthUser> affectedUsers = userRepository.findUsersByRoleIdForUpdate(role.getId());
         List<RoleAccessPreviewResponse.RemainingSourceImpact> remainingSources = new ArrayList<>();
         for (AuthUser user : affectedUsers) {
             PairedAccessService.EffectiveAccessResolution resolution = pairedAccessService.resolveEntity(user);
@@ -307,13 +316,20 @@ public class RoleAccessService {
         Set<String> addedSystems = new TreeSet<>(nextSystems);
         addedSystems.removeAll(currentSystems);
         Set<PairedAccessService.AccessPair> currentPairs = cartesian(currentPerms, currentSystems);
-        List<PairedAccessService.AccessPair> addedPairs = cartesian(nextPerms, nextSystems).stream()
-                .filter(p -> !currentPairs.contains(p))
-                .toList();
+        TreeSet<PairedAccessService.AccessPair> effectiveAddedPairs = new TreeSet<>();
+        for (PairedAccessService.AccessPair p : cartesian(nextPerms, nextSystems)) {
+            if (!currentPairs.contains(p)) {
+                effectiveAddedPairs.add(p);
+            }
+        }
+        for (PairedAccessService.MemberPairDiff diff : pairedAccessService.simulateRoleMutationDiff(
+                role, nextPerms, nextSystems, affectedUsers)) {
+            effectiveAddedPairs.addAll(diff.addedPairs());
+        }
 
         delegationGuard.assertCanDelegatePermissions(actor, addedPerms, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
         delegationGuard.assertCanDelegateSystems(actor, addedSystems, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
-        delegationGuard.assertCanDelegatePairSet(actor, addedPairs, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
+        delegationGuard.assertCanDelegatePairSet(actor, effectiveAddedPairs, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
 
         // 3. Atomic update: role permissions + role system scope + revoke invalidated LEGACY_COMPAT pairs.
         LinkedHashSet<AuthPermission> resolvedPerms = new LinkedHashSet<>();
@@ -513,10 +529,11 @@ public class RoleAccessService {
         return pairs;
     }
 
-    private static String computeMemberDigest(List<AuthUser> members) {
+    private String computeMemberDigest(List<AuthUser> members) {
         List<String> tokens = members.stream()
                 .sorted(Comparator.comparing(AuthUser::getId))
-                .map(u -> u.getId() + ":" + u.getAuthVersion() + ":" + u.isEnabled())
+                .map(u -> u.getId() + ":" + u.getAuthVersion() + ":" + u.isEnabled()
+                        + ":" + String.join("|", pairedAccessService.unmigratedLegacySystems(u)))
                 .toList();
         return sha256(String.join(",", tokens));
     }

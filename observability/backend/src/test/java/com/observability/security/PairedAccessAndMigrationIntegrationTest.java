@@ -287,6 +287,8 @@ class PairedAccessAndMigrationIntegrationTest {
 
         var batch = accessMigrationService.captureBaseline(superPrincipal);
         accessMigrationService.expandLegacyPairs(superPrincipal, batch.batchId());
+        assertThat(accessMigrationService.runShadowDiff(superPrincipal, batch.batchId(), null, null).passed()).isTrue();
+        accessMigrationService.cutover(superPrincipal, batch.batchId());
 
         // Attach 3rd permission role (with empty system scope)
         userAdminService.replaceRoles(superPrincipal, u.getId(),
@@ -313,6 +315,8 @@ class PairedAccessAndMigrationIntegrationTest {
 
         var batch = accessMigrationService.captureBaseline(superPrincipal);
         accessMigrationService.expandLegacyPairs(superPrincipal, batch.batchId());
+        assertThat(accessMigrationService.runShadowDiff(superPrincipal, batch.batchId(), null, null).passed()).isTrue();
+        accessMigrationService.cutover(superPrincipal, batch.batchId());
 
         // Remove r1 -> still readable via r2
         userAdminService.replaceRoles(superPrincipal, u.getId(), List.of(r2.getCode()), u.getVersion(), null);
@@ -939,5 +943,263 @@ class PairedAccessAndMigrationIntegrationTest {
         assertThat(done.status()).isEqualTo("COMPLETED");
         assertThat(systemScopeService.visibleSystemKeys(p, PermissionCodes.OBS_LOG_READ)).containsExactly("sys-a");
         assertThat(systemScopeService.visibleSystemKeys(p, PermissionCodes.OBS_METRICS_READ)).containsExactly("sys-a");
+    }
+
+    @Test void secondReviewLegacyMemberRoleAdmin() {
+        secondReviewLegacyMember(false);
+    }
+    @Test void secondReviewLegacyMemberRoleCommit() {
+        secondReviewLegacyMember(true);
+    }
+    private void secondReviewLegacyMember(boolean usePreview) {
+        AuthRole operatorRole = createCustomRole("S2_OPERATOR_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ, PermissionCodes.OBS_ROLE_READ, PermissionCodes.OBS_ROLE_WRITE),
+                Set.of("sys-a"));
+        var operator = CurrentUserPrincipal.from(createUser("s2-op-" + SEQ.incrementAndGet(), Set.of(operatorRole)));
+        AuthRole memberRole = createCustomRole("S2_LEGACY_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_METRICS_READ), Set.of());
+        var member = createUser("s2-legacy-" + SEQ.incrementAndGet(), Set.of(memberRole));
+        legacyGrant(member.getId(), "sys-b");
+        assertThat(systemScopeService.visibleSystemKeys(operator, PermissionCodes.OBS_LOG_READ)).containsExactly("sys-a");
+        assertThat(systemScopeService.visibleSystemKeys(CurrentUserPrincipal.from(member), PermissionCodes.OBS_METRICS_READ)).containsExactly("sys-b");
+        assertThat(systemScopeService.visibleSystemKeys(CurrentUserPrincipal.from(member), PermissionCodes.OBS_LOG_READ)).isEmpty();
+        var perms=List.of(PermissionCodes.OBS_METRICS_READ, PermissionCodes.OBS_LOG_READ);
+        try {
+            if (usePreview) {
+                var preview=roleAccessService.previewAccess(operator, memberRole.getId(),
+                    new RoleAccessPreviewRequest(perms,List.of(),null,null,memberRole.getVersion()),null);
+                System.out.println("S2 preview additions="+preview.addedPairs());
+                roleAccessService.commitAccess(operator,memberRole.getId(),
+                    new RoleAccessCommitRequest(perms,List.of(),null,null,preview.previewId(),memberRole.getVersion(),
+                        "s2-review-"+UUID.randomUUID()),null);
+            } else {
+                roleAdminService.updatePermissions(operator,memberRole.getId(),
+                    new com.observability.security.dto.RolePermissionsRequest(perms,memberRole.getVersion()),null);
+            }
+        } catch (SecurityAdminException denied) {
+            System.out.println("S2 legacy rejection="+denied.getMessage());
+        }
+        var reloaded=CurrentUserPrincipal.from(userRepository.findById(member.getId()).orElseThrow());
+        var after=systemScopeService.visibleSystemKeys(reloaded, PermissionCodes.OBS_LOG_READ);
+        System.out.println("S2 role previewPath="+usePreview+" memberLog="+after);
+        assertThat(after).as("do not implicitly grant B log through an unscoped legacy role").isEmpty();
+    }
+
+    @Test void secondReviewExpansionMustNotChangeLiveScope() {
+        AuthRole r = createCustomRole("S2_MIXED_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ), Set.of("sys-a"));
+        var user = createUser("s2-mix-user-" + SEQ.incrementAndGet(), Set.of(r));
+        legacyGrant(user.getId(), "sys-b");
+        var principal = CurrentUserPrincipal.from(user);
+        var before = systemScopeService.visibleSystemKeys(principal, PermissionCodes.OBS_LOG_READ);
+        assertThat(before).containsExactly("sys-a");
+        var batch = accessMigrationService.captureBaseline(superPrincipal);
+        try {
+            accessMigrationService.expandLegacyPairs(superPrincipal,batch.batchId());
+        } catch (SecurityAdminException refused) {
+            assertThat(systemScopeService.visibleSystemKeys(principal,PermissionCodes.OBS_LOG_READ)).isEqualTo(before);
+            return;
+        }
+        var during = systemScopeService.visibleSystemKeys(principal, PermissionCodes.OBS_LOG_READ);
+        var diff = accessMigrationService.runShadowDiff(superPrincipal,batch.batchId(),null,null);
+        var after = systemScopeService.visibleSystemKeys(principal, PermissionCodes.OBS_LOG_READ);
+        System.out.println("S2 expansion before="+before+" during="+during+" shadow="+diff.passed()+" added="+diff.addedCount()+" after="+after);
+        assertThat(after).as("no new live grants after shadow review").isEqualTo(before);
+        assertThat(during).as("no new live grants while expanding").isEqualTo(before);
+    }
+
+    // R2 Round 3 expanded: staging isolation with mixed grants, rogue STAGED row invisible to live & blocked by shadowDiff,
+    // two interleaved batches, abandonBatch cleanup, and SUPER_ADMIN-only migration guard.
+    @Test
+    void r2_round3StagingIsolationMixedGrantsInterleavedBatchesAbandonAndSuperAdminOnly() {
+        AuthRole scopedA = createCustomRole("R2R3_SCOPED_A_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ), Set.of("sys-a"));
+        AuthRole unscopedLog = createCustomRole("R2R3_UNSCOPED_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ), Set.of());
+        AuthUser mixedUser = createUser("r2r3-mixed-" + SEQ.incrementAndGet(), Set.of(scopedA));
+        legacyGrant(mixedUser.getId(), "sys-b");
+        AuthUser pureLegacy = createUser("r2r3-legacy-" + SEQ.incrementAndGet(), Set.of(unscopedLog));
+        legacyGrant(pureLegacy.getId(), "sys-a");
+
+        // 1. Scoped non-SUPER_ADMIN with OBS_ROLE_WRITE cannot trigger cluster-wide migration
+        AuthRole scopedAdminRole = createCustomRole("R2R3_ADMIN_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_ROLE_READ, PermissionCodes.OBS_ROLE_WRITE), Set.of("sys-a"));
+        CurrentUserPrincipal scopedAdmin = CurrentUserPrincipal.from(
+                createUser("r2r3-scoped-admin-" + SEQ.incrementAndGet(), Set.of(scopedAdminRole)));
+        assertThatThrownBy(() -> accessMigrationService.captureBaseline(scopedAdmin))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("SUPER_ADMIN_REQUIRED");
+
+        // 2. Batch 1 expands pureLegacy into STAGED (not ACTIVE!), mixedUser stays [sys-a]
+        var batch1 = accessMigrationService.captureBaseline(superPrincipal);
+        var exp1 = accessMigrationService.expandLegacyPairs(superPrincipal, batch1.batchId());
+        assertThat(exp1.insertedCount()).isEqualTo(1);
+        assertThat(userScopePairRepository.findByStatus(ObsUserScopePair.STATUS_STAGED)).hasSize(1);
+        assertThat(userScopePairRepository.findByStatus(ObsUserScopePair.STATUS_ACTIVE)).isEmpty();
+        // Live access of BOTH users is completely unchanged during staging
+        assertThat(systemScopeService.visibleSystemKeys(CurrentUserPrincipal.from(mixedUser), PermissionCodes.OBS_LOG_READ))
+                .containsExactly("sys-a");
+        assertThat(systemScopeService.visibleSystemKeys(CurrentUserPrincipal.from(pureLegacy), PermissionCodes.OBS_LOG_READ))
+                .containsExactly("sys-a");
+
+        // 3. Inject a rogue STAGED row for mixedUser on sys-b in batch 1:
+        // live access MUST still ignore it, shadowDiff MUST catch addedCount=1, cutover MUST refuse!
+        userScopePairRepository.saveAndFlush(ObsUserScopePair.builder()
+                .userId(mixedUser.getId())
+                .systemKey("sys-b")
+                .permissionCode(PermissionCodes.OBS_LOG_READ)
+                .sourceKind(ObsUserScopePair.SOURCE_LEGACY_COMPAT)
+                .sourceId(PairedAccessService.migrationSourcePrefix(batch1.batchId()) + "legacy:rogue")
+                .sourceRoleId(scopedA.getId())
+                .status(ObsUserScopePair.STATUS_STAGED)
+                .grantedBy("rogue-test")
+                .createdAt(Instant.now())
+                .build());
+        assertThat(systemScopeService.visibleSystemKeys(CurrentUserPrincipal.from(mixedUser), PermissionCodes.OBS_LOG_READ))
+                .containsExactly("sys-a");
+        var badDiff = accessMigrationService.runShadowDiff(superPrincipal, batch1.batchId(), null, null);
+        assertThat(badDiff.passed()).isFalse();
+        assertThat(badDiff.addedCount()).isGreaterThanOrEqualTo(1);
+        assertThat(badDiff.addedDetails()).anySatisfy(entry -> {
+            assertThat(entry.userId()).isEqualTo(mixedUser.getId());
+            assertThat(entry.permissionCode()).isEqualTo(PermissionCodes.OBS_LOG_READ);
+            assertThat(entry.systemKey()).isEqualTo("sys-b");
+        });
+        assertThatThrownBy(() -> accessMigrationService.cutover(superPrincipal, batch1.batchId()))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("MIGRATION_SHADOW_DIFF_NOT_PASSED");
+
+        // 4. Interleaved Batch 2 runs cleanly WITHOUT seeing batch 1's rogue STAGED row;
+        // batch 2 cutover promotes ONLY batch 2 and revokes batch 1's leftover STAGED rows!
+        var batch2 = accessMigrationService.captureBaseline(superPrincipal);
+        accessMigrationService.expandLegacyPairs(superPrincipal, batch2.batchId());
+        var cleanDiff = accessMigrationService.runShadowDiff(superPrincipal, batch2.batchId(), null, null);
+        assertThat(cleanDiff.passed()).isTrue();
+        var done = accessMigrationService.cutover(superPrincipal, batch2.batchId());
+        assertThat(done.status()).isEqualTo("COMPLETED");
+        assertThat(userScopePairRepository.findByStatus(ObsUserScopePair.STATUS_STAGED)).isEmpty();
+        assertThat(systemScopeService.visibleSystemKeys(CurrentUserPrincipal.from(mixedUser), PermissionCodes.OBS_LOG_READ))
+                .containsExactly("sys-a");
+        assertThat(systemScopeService.visibleSystemKeys(CurrentUserPrincipal.from(pureLegacy), PermissionCodes.OBS_LOG_READ))
+                .containsExactly("sys-a");
+
+        // 5. Abandoning a failed batch revokes its staged rows and blocks further actions
+        var batch3 = accessMigrationService.captureBaseline(superPrincipal);
+        var abandoned = accessMigrationService.abandonBatch(superPrincipal, batch3.batchId());
+        assertThat(abandoned.status()).isEqualTo("ABANDONED");
+        assertThatThrownBy(() -> accessMigrationService.expandLegacyPairs(superPrincipal, batch3.batchId()))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("MIGRATION_BATCH_ABANDONED");
+    }
+
+    // R1 Round 3 expanded: positive same-domain unscoped edit, multi-member cross-domain block,
+    // removing last role system scope waking dormant legacy sys-b, removing last scoped role waking dormant legacy sys-b,
+    // out-of-scope revokeUserScopePair, SUPER_ADMIN account protection on updateUser/resetPassword/unlockUser, and deleteRole guard.
+    @Test
+    void r1_round3MemberImpactDiffAndSiblingMutationGuards() {
+        AuthRole opRole = createCustomRole("R1R3_OP_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ, PermissionCodes.OBS_METRICS_READ,
+                        PermissionCodes.OBS_ROLE_READ, PermissionCodes.OBS_ROLE_WRITE,
+                        PermissionCodes.OBS_USER_READ, PermissionCodes.OBS_USER_WRITE),
+                Set.of("sys-a"));
+        AuthUser opUser = createUser("r1r3-op-" + SEQ.incrementAndGet(), Set.of(opRole));
+        CurrentUserPrincipal op = CurrentUserPrincipal.from(opUser);
+
+        // 1. Positive same-domain edit on unscoped legacy role (member has legacy sys-a -> preview surfaces (OBS_LOG_READ, sys-a) and succeeds)
+        AuthRole unscopedA = createCustomRole("R1R3_UNSCOPED_A_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_METRICS_READ), Set.of());
+        AuthUser memberA = createUser("r1r3-mem-a-" + SEQ.incrementAndGet(), Set.of(unscopedA));
+        legacyGrant(memberA.getId(), "sys-a");
+        RoleAccessPreviewResponse sameDomainPrev = roleAccessService.previewAccess(op, unscopedA.getId(),
+                new RoleAccessPreviewRequest(List.of(PermissionCodes.OBS_METRICS_READ, PermissionCodes.OBS_LOG_READ),
+                        List.of(), null, null, unscopedA.getVersion()), null);
+        assertThat(sameDomainPrev.addedPairs())
+                .anySatisfy(pair -> {
+                    assertThat(pair.permissionCode()).isEqualTo(PermissionCodes.OBS_LOG_READ);
+                    assertThat(pair.systemKey()).isEqualTo("sys-a");
+                });
+        roleAccessService.commitAccess(op, unscopedA.getId(),
+                new RoleAccessCommitRequest(List.of(PermissionCodes.OBS_METRICS_READ, PermissionCodes.OBS_LOG_READ),
+                        List.of(), null, null, sameDomainPrev.previewId(), unscopedA.getVersion(),
+                        "req-r1r3-ok-" + UUID.randomUUID()), null);
+        assertThat(systemScopeService.visibleSystemKeys(
+                CurrentUserPrincipal.from(userRepository.findById(memberA.getId()).orElseThrow()),
+                PermissionCodes.OBS_LOG_READ)).containsExactly("sys-a");
+
+        // 2. Multi-member cross-domain role: member1 has sys-a, member2 has sys-b -> blocked on BOTH paths, zero state change
+        AuthRole sharedUnscoped = createCustomRole("R1R3_MULTI_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_METRICS_READ), Set.of());
+        AuthUser m1 = createUser("r1r3-m1-" + SEQ.incrementAndGet(), Set.of(sharedUnscoped));
+        AuthUser m2 = createUser("r1r3-m2-" + SEQ.incrementAndGet(), Set.of(sharedUnscoped));
+        legacyGrant(m1.getId(), "sys-a");
+        legacyGrant(m2.getId(), "sys-b");
+        assertThatThrownBy(() -> roleAccessService.previewAccess(op, sharedUnscoped.getId(),
+                new RoleAccessPreviewRequest(List.of(PermissionCodes.OBS_METRICS_READ, PermissionCodes.OBS_LOG_READ),
+                        List.of(), null, null, sharedUnscoped.getVersion()), null))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("DELEGATION_SCOPE_EXCEEDED");
+        assertThatThrownBy(() -> roleAdminService.updatePermissions(op, sharedUnscoped.getId(),
+                new com.observability.security.dto.RolePermissionsRequest(
+                        List.of(PermissionCodes.OBS_METRICS_READ, PermissionCodes.OBS_LOG_READ), sharedUnscoped.getVersion()), null))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("DELEGATION_SCOPE_EXCEEDED");
+        assertThat(systemScopeService.visibleSystemKeys(CurrentUserPrincipal.from(m2), PermissionCodes.OBS_LOG_READ)).isEmpty();
+
+        // 3. Sibling 1A (role side): removing last system scope on role would wake dormant legacy sys-b -> BLOCKED!
+        AuthRole scopedOnlyA = createCustomRole("R1R3_DROP_SCOPE_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ), Set.of("sys-a"));
+        AuthUser dormantB = createUser("r1r3-dormant-" + SEQ.incrementAndGet(), Set.of(scopedOnlyA));
+        legacyGrant(dormantB.getId(), "sys-b");
+        assertThat(systemScopeService.visibleSystemKeys(CurrentUserPrincipal.from(dormantB), PermissionCodes.OBS_LOG_READ))
+                .containsExactly("sys-a");
+        assertThatThrownBy(() -> roleAccessService.previewAccess(op, scopedOnlyA.getId(),
+                new RoleAccessPreviewRequest(List.of(PermissionCodes.OBS_LOG_READ), List.of(), null, null, scopedOnlyA.getVersion()), null))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("DELEGATION_SCOPE_EXCEEDED");
+
+        // 4. Sibling 1A (user side): removing last scoped role from user with unscoped role + dormant legacy sys-b -> BLOCKED!
+        AuthRole unscopedLog2 = createCustomRole("R1R3_UNSCOPED_LOG2_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ), Set.of());
+        AuthUser mixedRemove = createUser("r1r3-rem-role-" + SEQ.incrementAndGet(), Set.of(scopedOnlyA, unscopedLog2));
+        legacyGrant(mixedRemove.getId(), "sys-b");
+        assertThatThrownBy(() -> userAdminService.replaceRoles(op, mixedRemove.getId(),
+                List.of(unscopedLog2.getCode()), mixedRemove.getVersion(), null))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("DELEGATION_SCOPE_EXCEEDED");
+
+        // 5. Sibling 1B: out-of-scope revokeUserScopePair on sys-b -> BLOCKED, pair survives!
+        AuthRole targetRole = createCustomRole("R1R3_REV_T_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ), Set.of());
+        AuthUser targetUser = createUser("r1r3-rev-u-" + SEQ.incrementAndGet(), Set.of(targetRole));
+        userAccessService.grantUserScopePair(superPrincipal, targetUser.getId(),
+                new UserScopePairRequest(PermissionCodes.OBS_LOG_READ, "sys-b", "CHG-B"), null);
+        assertThatThrownBy(() -> userAccessService.revokeUserScopePair(
+                op, targetUser.getId(), PermissionCodes.OBS_LOG_READ, "sys-b", ObsUserScopePair.SOURCE_USER_DIRECT, null))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("DELEGATION_SCOPE_EXCEEDED");
+        assertThat(systemScopeService.visibleSystemKeys(
+                CurrentUserPrincipal.from(userRepository.findById(targetUser.getId()).orElseThrow()),
+                PermissionCodes.OBS_LOG_READ)).containsExactly("sys-b");
+
+        // 6. Sibling 1C: non-SUPER_ADMIN with OBS_USER_WRITE cannot disable, reset password, or unlock SUPER_ADMIN!
+        AuthUser freshSuper = userRepository.findById(superAdmin.getId()).orElseThrow();
+        assertThatThrownBy(() -> userAdminService.updateUser(op, freshSuper.getId(), null, false, freshSuper.getVersion(), null))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("PROTECTED_USER_FORBIDDEN");
+        assertThatThrownBy(() -> userAdminService.resetPassword(op, freshSuper.getId(),
+                new com.observability.security.dto.PasswordResetRequest("TempPass!123456", freshSuper.getVersion()), null))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("PROTECTED_USER_FORBIDDEN");
+        assertThatThrownBy(() -> userAdminService.unlockUser(op, freshSuper.getId(),
+                new com.observability.security.dto.UserUnlockRequest(freshSuper.getVersion()), null))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("PROTECTED_USER_FORBIDDEN");
+
+        // 7. Sibling 1D: non-SUPER_ADMIN cannot delete a custom role scoped to sys-b
+        AuthRole roleOnB = createCustomRole("R1R3_DEL_B_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ), Set.of("sys-b"));
+        assertThatThrownBy(() -> roleAdminService.deleteRole(op, roleOnB.getId(), roleOnB.getVersion(), null))
+                .isInstanceOf(SecurityAdminException.class)
+                .hasMessage("DELEGATION_SCOPE_EXCEEDED");
     }
 }

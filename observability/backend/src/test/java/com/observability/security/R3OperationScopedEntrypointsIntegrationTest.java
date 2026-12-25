@@ -368,4 +368,132 @@ class R3OperationScopedEntrypointsIntegrationTest {
                 .andReturn();
         return (MockHttpSession) result.getRequest().getSession(false);
     }
+
+    @Test void secondReviewEvidenceRedactionPerSystem() throws Exception {
+        var reader = createCustomRole("S2_DISP_B_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_DISPLAY_CONFIG_READ), Set.of("sys-b"));
+        var mixed = createUser("s2-mixed-" + SEQ.incrementAndGet(), Set.of(roleA, reader));
+        var session = login(mixed.getUsername(), TEST_PASS);
+        var result = mockMvc.perform(get("/api/v1/system-capabilities?systemKey=sys-a").session(session))
+                .andExpect(status().isOk()).andReturn();
+        var items=objectMapper.readTree(result.getResponse().getContentAsString()).path("data");
+        assertThat(items.size()).isEqualTo(1);
+        assertThat(items.get(0).path("systemKey").asText()).isEqualTo("sys-a");
+        boolean redacted=items.get(0).path("evidenceRef").isNull();
+        System.out.println("S2 mixedDashboardAConfigB redactedA="+redacted);
+        assertThat(redacted).as("admin evidence on A requires display-config read on A").isTrue();
+    }
+
+    // R3 Round 3 expanded: per-row redaction in omitted list + reversed roles + post-revocation + sibling
+    // PUT /system-capabilities scope check + dashboard/effective per-system insightReadable + clock-skew-rejections op-scope.
+    @Test
+    void r3_round3PerSystemRedactionAndSiblingWriteAndMetricsScopeGuards() throws Exception {
+        // 1. Mixed user: OBS_DASHBOARD_READ on sys-a (via roleA) + OBS_DISPLAY_CONFIG_READ on sys-b
+        AuthRole configReadB = createCustomRole("R3R3_DISP_B_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_DISPLAY_CONFIG_READ), Set.of("sys-b"));
+        AuthUser mixedAB = createUser("r3r3-mixed-ab-" + SEQ.incrementAndGet(), Set.of(roleA, configReadB));
+        MockHttpSession mixedSession = login(mixedAB.getUsername(), TEST_PASS);
+
+        // Single sys-a -> redacted; single sys-b -> full evidenceRef; sys-c -> 403
+        MvcResult singleA = mockMvc.perform(get("/api/v1/system-capabilities?systemKey=sys-a").session(mixedSession))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(objectMapper.readTree(singleA.getResponse().getContentAsString()).path("data").get(0).path("evidenceRef").isNull()).isTrue();
+
+        MvcResult singleB = mockMvc.perform(get("/api/v1/system-capabilities?systemKey=sys-b").session(mixedSession))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(objectMapper.readTree(singleB.getResponse().getContentAsString()).path("data").get(0).path("evidenceRef").asText())
+                .isEqualTo("internal-secret-ref-sys-b");
+
+        mockMvc.perform(get("/api/v1/system-capabilities?systemKey=sys-c").session(mixedSession))
+                .andExpect(status().isForbidden());
+
+        // Omitted list returns BOTH sys-a (redacted) and sys-b (full evidenceRef) in the SAME response, never sys-c
+        MvcResult bothList = mockMvc.perform(get("/api/v1/system-capabilities").session(mixedSession))
+                .andExpect(status().isOk()).andReturn();
+        JsonNode bothItems = objectMapper.readTree(bothList.getResponse().getContentAsString()).path("data");
+        assertThat(bothItems.size()).isEqualTo(2);
+        for (JsonNode item : bothItems) {
+            String key = item.path("systemKey").asText();
+            assertThat(key).isNotEqualTo("sys-c");
+            if ("sys-a".equals(key)) {
+                assertThat(item.path("evidenceRef").isNull()).isTrue();
+            } else if ("sys-b".equals(key)) {
+                assertThat(item.path("evidenceRef").asText()).isEqualTo("internal-secret-ref-sys-b");
+            }
+        }
+
+        // 2. Reversed roles: OBS_DISPLAY_CONFIG_READ on sys-a + OBS_DASHBOARD_READ on sys-b -> A unredacted, B redacted
+        AuthRole configReadA = createCustomRole("R3R3_DISP_A_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_DISPLAY_CONFIG_READ), Set.of("sys-a"));
+        AuthRole dashReadB = createCustomRole("R3R3_DASH_B_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_DASHBOARD_READ), Set.of("sys-b"));
+        AuthUser reversed = createUser("r3r3-rev-" + SEQ.incrementAndGet(), Set.of(configReadA, dashReadB));
+        MockHttpSession revSession = login(reversed.getUsername(), TEST_PASS);
+        MvcResult revList = mockMvc.perform(get("/api/v1/system-capabilities").session(revSession))
+                .andExpect(status().isOk()).andReturn();
+        JsonNode revItems = objectMapper.readTree(revList.getResponse().getContentAsString()).path("data");
+        assertThat(revItems.size()).isEqualTo(2);
+        for (JsonNode item : revItems) {
+            if ("sys-a".equals(item.path("systemKey").asText())) {
+                assertThat(item.path("evidenceRef").asText()).isEqualTo("internal-secret-ref-sys-a");
+            } else if ("sys-b".equals(item.path("systemKey").asText())) {
+                assertThat(item.path("evidenceRef").isNull()).isTrue();
+            }
+        }
+
+        // 3. Post-revocation: remove configReadA from reversed (keep dashReadB, add dashReadA) -> sys-a becomes redacted immediately
+        AuthRole dashReadA = createCustomRole("R3R3_DASH_A_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_DASHBOARD_READ), Set.of("sys-a"));
+        reversed.setRoles(new LinkedHashSet<>(Set.of(dashReadA, dashReadB)));
+        userRepository.saveAndFlush(reversed);
+        MockHttpSession postRevSession = login(reversed.getUsername(), TEST_PASS);
+        MvcResult postRev = mockMvc.perform(get("/api/v1/system-capabilities?systemKey=sys-a").session(postRevSession))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(objectMapper.readTree(postRev.getResponse().getContentAsString()).path("data").get(0).path("evidenceRef").isNull()).isTrue();
+
+        // 4. Sibling 3A: PUT /api/v1/system-capabilities/{systemKey} enforces per-system write scope
+        AuthRole capWriteA = createCustomRole("R3R3_CAPW_A_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_DISPLAY_CONFIG_WRITE, PermissionCodes.OBS_DISPLAY_CONFIG_READ), Set.of("sys-a"));
+        AuthUser capWriter = createUser("r3r3-capw-" + SEQ.incrementAndGet(), Set.of(capWriteA));
+        MockHttpSession capWriteSession = login(capWriter.getUsername(), TEST_PASS);
+        String capPayload = "{\"capabilities\":[{\"capabilityCode\":\"credit.benefits.query\",\"capabilityVersion\":\"1.0\",\"supportStatus\":\"SUPPORTED\",\"evidenceRef\":\"ev-new\"}]}";
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .put("/api/v1/system-capabilities/sys-a")
+                        .session(capWriteSession).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(capPayload))
+                .andExpect(status().isOk());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .put("/api/v1/system-capabilities/sys-b")
+                        .session(capWriteSession).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(capPayload))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .put("/api/v1/system-capabilities/nonexistent-probe")
+                        .session(capWriteSession).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(capPayload))
+                .andExpect(status().isForbidden());
+
+        // 5. Sibling 3B: /api/v1/dashboard/effective insightReadable is evaluated per appliedSystems
+        AuthRole dashMetricsA = createCustomRole("R3R3_DM_A_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_DASHBOARD_READ, PermissionCodes.OBS_METRICS_READ), Set.of("sys-a"));
+        AuthRole insightOnlyB = createCustomRole("R3R3_INS_B_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_INSIGHT_READ), Set.of("sys-b"));
+        AuthUser splitDashIns = createUser("r3r3-di-" + SEQ.incrementAndGet(), Set.of(dashMetricsA, insightOnlyB));
+        MockHttpSession diSession = login(splitDashIns.getUsername(), TEST_PASS);
+        MvcResult effRes = mockMvc.perform(get("/api/v1/dashboard/effective?systemKey=sys-a").session(diSession))
+                .andExpect(status().isOk()).andReturn();
+        JsonNode effData = objectMapper.readTree(effRes.getResponse().getContentAsString()).path("data");
+        assertThat(effData.path("metricsReadable").asBoolean()).isTrue();
+        assertThat(effData.path("insightReadable").asBoolean()).isFalse();
+
+        // 6. Sibling 3D: /api/v1/metrics/clock-skew-rejections enforces OBS_METRICS_READ per system (blocks log-only sys-b)
+        AuthRole logOnlyB = createCustomRole("R3R3_LOG_B_" + SEQ.incrementAndGet(),
+                Set.of(PermissionCodes.OBS_LOG_READ), Set.of("sys-b"));
+        AuthUser metricsALogB = createUser("r3r3-ml-" + SEQ.incrementAndGet(), Set.of(dashMetricsA, logOnlyB));
+        MockHttpSession mlSession = login(metricsALogB.getUsername(), TEST_PASS);
+        mockMvc.perform(get("/api/v1/metrics/clock-skew-rejections?systemKey=sys-a").session(mlSession))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/metrics/clock-skew-rejections?systemKey=sys-b").session(mlSession))
+                .andExpect(status().isForbidden());
+    }
 }

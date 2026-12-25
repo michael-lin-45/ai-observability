@@ -54,6 +54,7 @@ public class AccessMigrationService {
     private final SecurityAuditService auditService;
     private final ObjectMapper objectMapper;
     private SettingsService settingsService;
+    private AccessDelegationGuard delegationGuard;
 
     public AccessMigrationService(AuthUserRepository userRepository,
                                   UserSystemScopeRepository userSystemScopeRepository,
@@ -76,6 +77,11 @@ public class AccessMigrationService {
     @Autowired(required = false)
     void setSettingsService(SettingsService settingsService) {
         this.settingsService = settingsService;
+    }
+
+    @Autowired(required = false)
+    void setDelegationGuard(AccessDelegationGuard delegationGuard) {
+        this.delegationGuard = delegationGuard;
     }
 
     public record UserPairKey(Long userId, String permissionCode, String systemKey) implements Comparable<UserPairKey> {
@@ -132,12 +138,19 @@ public class AccessMigrationService {
             Instant completedAt) {
     }
 
+    public record AbandonReport(
+            String batchId,
+            int discardedStagedCount,
+            String status) {
+    }
+
     private record FrozenBaseline(
             long sourceWatermark,
             long rollupRevision,
             boolean expanded,
             Map<Long, Boolean> userStates,
             TreeSet<UserPairKey> pairs,
+            TreeSet<UserPairKey> legacyUnmigratedPairs,
             Map<Long, List<String>> rollupByUser) {
     }
 
@@ -151,6 +164,7 @@ public class AccessMigrationService {
 
     @Transactional
     public BaselineReport captureBaseline(CurrentUserPrincipal actor) {
+        requireMigrationOperator(actor, null);
         long watermark = accessRevisionService.currentAccessRevision();
         long rollupRevision = accessRevisionService.currentRollupRevision();
         List<AuthUser> allUsers = userRepository.findAll().stream()
@@ -159,14 +173,23 @@ public class AccessMigrationService {
 
         Map<Long, Boolean> userStates = new TreeMap<>();
         TreeSet<UserPairKey> baselinePairs = new TreeSet<>();
+        TreeSet<UserPairKey> legacyUnmigratedPairs = new TreeSet<>();
         Map<Long, List<String>> rollupByUser = new TreeMap<>();
         for (AuthUser user : allUsers) {
             userStates.put(user.getId(), user.isEnabled());
             PairedAccessService.EffectiveAccessResolution preCutover = pairedAccessService.resolveEntity(user, true);
             TreeSet<String> userSystems = new TreeSet<>();
-            for (PairedAccessService.AccessPair pair : preCutover.pairSources().keySet()) {
-                baselinePairs.add(new UserPairKey(user.getId(), pair.permissionCode(), pair.systemKey()));
+            for (Map.Entry<PairedAccessService.AccessPair, List<PairedAccessService.AccessSource>> entry
+                    : preCutover.pairSources().entrySet()) {
+                PairedAccessService.AccessPair pair = entry.getKey();
+                UserPairKey key = new UserPairKey(user.getId(), pair.permissionCode(), pair.systemKey());
+                baselinePairs.add(key);
                 userSystems.add(pair.systemKey());
+                boolean fromLegacyUnmigrated = entry.getValue().stream()
+                        .anyMatch(s -> PairedAccessService.SOURCE_LEGACY_UNMIGRATED.equals(s.sourceKind()));
+                if (fromLegacyUnmigrated) {
+                    legacyUnmigratedPairs.add(key);
+                }
             }
             List<String> rollup = userSystems.stream()
                     .filter(s -> settingsService == null || settingsService.isIncludedInAll(s))
@@ -179,7 +202,7 @@ public class AccessMigrationService {
         Instant now = Instant.now();
 
         FrozenBaseline frozen = new FrozenBaseline(
-                watermark, rollupRevision, false, userStates, baselinePairs, rollupByUser);
+                watermark, rollupRevision, false, userStates, baselinePairs, legacyUnmigratedPairs, rollupByUser);
 
         migrationRepository.saveAndFlush(ObsAccessMigration.builder()
                 .batchId(batchId)
@@ -199,12 +222,16 @@ public class AccessMigrationService {
                 baselinePairs.size(), ObsAccessMigration.STATUS_BASELINE_CAPTURED);
     }
 
+    /**
+     * Stages LEGACY_COMPAT candidate rows strictly as {@code STATUS_STAGED} scoped to {@code batchId}.
+     * Live authorization never reads STAGED rows; expansion only covers pairs that were genuinely
+     * effective via {@code LEGACY_UNMIGRATED} in the frozen baseline (R2 staging isolation).
+     */
     @Transactional
     public ExpandReport expandLegacyPairs(CurrentUserPrincipal actor, String batchId) {
-        ObsAccessMigration batch = requireBatch(batchId);
-        if (ObsAccessMigration.STATUS_COMPLETED.equals(batch.getStatus())) {
-            throw SecurityAdminException.conflict("MIGRATION_ALREADY_COMPLETED");
-        }
+        requireMigrationOperator(actor, batchId);
+        ObsAccessMigration batch = lockBatch(batchId);
+        assertBatchMutable(batch);
         FrozenBaseline frozen = deserializeBaseline(batch);
         verifyWatermarks(batch, frozen);
 
@@ -213,11 +240,12 @@ public class AccessMigrationService {
                 .toList();
         Instant now = Instant.now();
         String actorName = actor == null ? "system" : actor.getUsername();
+        String sourcePrefix = PairedAccessService.migrationSourcePrefix(batchId);
 
         int inserted = 0;
         int skipped = 0;
         for (AuthUser user : allUsers) {
-            if (user.getId() == null) {
+            if (user.getId() == null || !user.isEnabled()) {
                 continue;
             }
             List<ObsUserSystemScope> legacyRows = userSystemScopeRepository.findByUserIdOrderBySystemKeyAsc(user.getId());
@@ -230,7 +258,7 @@ public class AccessMigrationService {
                         || SystemScopeBootstrap.SEEDED_MARKER.equals(systemKey.trim())) {
                     continue;
                 }
-                String sourceId = "legacy:" + legacy.getId();
+                String sourceId = sourcePrefix + "legacy:" + legacy.getId();
                 for (AuthRole role : user.getRoles()) {
                     if (role == null || role.getId() == null || role.getPermissions() == null) {
                         continue;
@@ -239,13 +267,28 @@ public class AccessMigrationService {
                         if (perm == null || perm.getCode() == null) {
                             continue;
                         }
-                        boolean exists = userScopePairRepository
+                        // Never expand dormant legacy rows that were NOT effective via LEGACY_UNMIGRATED in baseline.
+                        UserPairKey candidateKey = new UserPairKey(user.getId(), perm.getCode(), systemKey);
+                        if (!frozen.legacyUnmigratedPairs().contains(candidateKey)) {
+                            continue;
+                        }
+                        var existingOpt = userScopePairRepository
                                 .findByUserIdAndSystemKeyAndPermissionCodeAndSourceKindAndSourceIdAndSourceRoleId(
                                         user.getId(), systemKey, perm.getCode(),
-                                        ObsUserScopePair.SOURCE_LEGACY_COMPAT, sourceId, role.getId())
-                                .isPresent();
-                        if (exists) {
-                            skipped++;
+                                        ObsUserScopePair.SOURCE_LEGACY_COMPAT, sourceId, role.getId());
+                        if (existingOpt.isPresent()) {
+                            ObsUserScopePair existing = existingOpt.get();
+                            if (ObsUserScopePair.STATUS_STAGED.equals(existing.getStatus())
+                                    || ObsUserScopePair.STATUS_ACTIVE.equals(existing.getStatus())) {
+                                skipped++;
+                                continue;
+                            }
+                            existing.setStatus(ObsUserScopePair.STATUS_STAGED);
+                            existing.setGrantedBy(actorName);
+                            existing.setRevokedAt(null);
+                            existing.setRevokedRevision(null);
+                            userScopePairRepository.save(existing);
+                            inserted++;
                             continue;
                         }
                         userScopePairRepository.save(ObsUserScopePair.builder()
@@ -255,7 +298,7 @@ public class AccessMigrationService {
                                 .sourceKind(ObsUserScopePair.SOURCE_LEGACY_COMPAT)
                                 .sourceId(sourceId)
                                 .sourceRoleId(role.getId())
-                                .status(ObsUserScopePair.STATUS_ACTIVE)
+                                .status(ObsUserScopePair.STATUS_STAGED)
                                 .grantedBy(actorName)
                                 .createdAt(now)
                                 .build());
@@ -268,7 +311,7 @@ public class AccessMigrationService {
 
         FrozenBaseline expandedBaseline = new FrozenBaseline(
                 frozen.sourceWatermark(), frozen.rollupRevision(), true,
-                frozen.userStates(), frozen.pairs(), frozen.rollupByUser());
+                frozen.userStates(), frozen.pairs(), frozen.legacyUnmigratedPairs(), frozen.rollupByUser());
         batch.setStatus(ObsAccessMigration.STATUS_EXPANDED);
         batch.setDetailJson(serializeBatchState(expandedBaseline, List.of(), List.of()));
         migrationRepository.saveAndFlush(batch);
@@ -284,10 +327,9 @@ public class AccessMigrationService {
                                           String batchId,
                                           List<ShadowDiffEntry> injectedAdded,
                                           List<ShadowDiffEntry> injectedLost) {
-        ObsAccessMigration batch = requireBatch(batchId);
-        if (ObsAccessMigration.STATUS_COMPLETED.equals(batch.getStatus())) {
-            throw SecurityAdminException.conflict("MIGRATION_ALREADY_COMPLETED");
-        }
+        requireMigrationOperator(actor, batchId);
+        ObsAccessMigration batch = lockBatch(batchId);
+        assertBatchMutable(batch);
         FrozenBaseline frozen = deserializeBaseline(batch);
         if (!frozen.expanded() || ObsAccessMigration.STATUS_BASELINE_CAPTURED.equals(batch.getStatus())) {
             throw SecurityAdminException.conflict("MIGRATION_EXPANSION_REQUIRED",
@@ -295,7 +337,7 @@ public class AccessMigrationService {
         }
         long currentWatermark = verifyWatermarks(batch, frozen);
 
-        ComputedDiff diff = computeStrictPostCutoverDiff(frozen, injectedAdded, injectedLost);
+        ComputedDiff diff = computeStrictPostCutoverDiff(batchId, frozen, injectedAdded, injectedLost);
         boolean passed = diff.passed();
         batch.setAddedCount(diff.addedDetails().size());
         batch.setLostCount(diff.lostDetails().size());
@@ -323,10 +365,9 @@ public class AccessMigrationService {
 
     @Transactional
     public CutoverReport cutover(CurrentUserPrincipal actor, String batchId) {
-        ObsAccessMigration batch = requireBatch(batchId);
-        if (ObsAccessMigration.STATUS_COMPLETED.equals(batch.getStatus())) {
-            throw SecurityAdminException.conflict("MIGRATION_ALREADY_COMPLETED");
-        }
+        requireMigrationOperator(actor, batchId);
+        ObsAccessMigration batch = lockBatch(batchId);
+        assertBatchMutable(batch);
         FrozenBaseline frozen = deserializeBaseline(batch);
         if (!frozen.expanded()) {
             throw SecurityAdminException.conflict("MIGRATION_EXPANSION_REQUIRED",
@@ -341,7 +382,7 @@ public class AccessMigrationService {
         verifyWatermarks(batch, frozen);
 
         // Re-verify strict post-cutover zero-diff atomically inside the cutover transaction (R2).
-        ComputedDiff liveDiff = computeStrictPostCutoverDiff(frozen, null, null);
+        ComputedDiff liveDiff = computeStrictPostCutoverDiff(batchId, frozen, null, null);
         if (!liveDiff.passed()) {
             throw SecurityAdminException.conflict("MIGRATION_SHADOW_DIFF_NOT_PASSED",
                     Map.of("addedCount", liveDiff.addedDetails().size(),
@@ -349,9 +390,31 @@ public class AccessMigrationService {
                             "status", ObsAccessMigration.STATUS_SHADOW_FAILED));
         }
 
-        String actorName = actor == null ? "system" : actor.getUsername();
-        long nextRevision = accessRevisionService.bumpAccessRevision(actorName);
         Instant now = Instant.now();
+        String actorName = actor == null ? "system" : actor.getUsername();
+        String sourcePrefix = PairedAccessService.migrationSourcePrefix(batchId);
+
+        // Atomically promote ONLY this batch's STAGED rows to ACTIVE.
+        List<ObsUserScopePair> batchStaged = userScopePairRepository
+                .findByStatusAndSourceIdStartingWith(ObsUserScopePair.STATUS_STAGED, sourcePrefix);
+        for (ObsUserScopePair pair : batchStaged) {
+            pair.setStatus(ObsUserScopePair.STATUS_ACTIVE);
+            userScopePairRepository.save(pair);
+        }
+        userScopePairRepository.flush();
+
+        long nextRevision = accessRevisionService.bumpAccessRevision(actorName);
+
+        // Discard any leftover STAGED rows from abandoned/interleaved batches so they can never activate.
+        List<ObsUserScopePair> otherStaged = userScopePairRepository.findByStatus(ObsUserScopePair.STATUS_STAGED);
+        for (ObsUserScopePair stale : otherStaged) {
+            stale.setStatus(ObsUserScopePair.STATUS_REVOKED);
+            stale.setRevokedAt(now);
+            stale.setRevokedRevision(nextRevision);
+            userScopePairRepository.save(stale);
+        }
+        userScopePairRepository.flush();
+
         batch.setStatus(ObsAccessMigration.STATUS_COMPLETED);
         batch.setCompletedAt(now);
         migrationRepository.saveAndFlush(batch);
@@ -362,9 +425,60 @@ public class AccessMigrationService {
         return new CutoverReport(batchId, batch.getStatus(), nextRevision, now);
     }
 
+    /**
+     * Cleanly discards a non-completed batch and its STAGED rows without mutating live effective access.
+     */
+    @Transactional
+    public AbandonReport abandonBatch(CurrentUserPrincipal actor, String batchId) {
+        requireMigrationOperator(actor, batchId);
+        ObsAccessMigration batch = lockBatch(batchId);
+        if (ObsAccessMigration.STATUS_COMPLETED.equals(batch.getStatus())) {
+            throw SecurityAdminException.conflict("MIGRATION_ALREADY_COMPLETED");
+        }
+        Instant now = Instant.now();
+        String sourcePrefix = PairedAccessService.migrationSourcePrefix(batchId);
+        List<ObsUserScopePair> staged = userScopePairRepository
+                .findByStatusAndSourceIdStartingWith(ObsUserScopePair.STATUS_STAGED, sourcePrefix);
+        for (ObsUserScopePair row : staged) {
+            row.setStatus(ObsUserScopePair.STATUS_REVOKED);
+            row.setRevokedAt(now);
+            userScopePairRepository.save(row);
+        }
+        userScopePairRepository.flush();
+        batch.setStatus(ObsAccessMigration.STATUS_ABANDONED);
+        migrationRepository.saveAndFlush(batch);
+
+        auditService.record(actor, "ACCESS_MIGRATION_ABANDONED", "ACCESS_MIGRATION",
+                batchId, "SUCCESS", Map.of("batchId", batchId), null);
+        return new AbandonReport(batchId, staged.size(), batch.getStatus());
+    }
+
     @Transactional(readOnly = true)
     public ObsAccessMigration getBatch(String batchId) {
         return requireBatch(batchId);
+    }
+
+    private void requireMigrationOperator(CurrentUserPrincipal actor, String batchId) {
+        if (actor != null && delegationGuard != null) {
+            delegationGuard.assertSuperAdmin(actor, "ACCESS_MIGRATION", batchId, null);
+        }
+    }
+
+    private void assertBatchMutable(ObsAccessMigration batch) {
+        if (ObsAccessMigration.STATUS_COMPLETED.equals(batch.getStatus())) {
+            throw SecurityAdminException.conflict("MIGRATION_ALREADY_COMPLETED");
+        }
+        if (ObsAccessMigration.STATUS_ABANDONED.equals(batch.getStatus())) {
+            throw SecurityAdminException.conflict("MIGRATION_BATCH_ABANDONED");
+        }
+    }
+
+    private ObsAccessMigration lockBatch(String batchId) {
+        if (batchId == null || batchId.isBlank()) {
+            throw SecurityAdminException.badRequest("BATCH_ID_REQUIRED");
+        }
+        return migrationRepository.findByIdForUpdate(batchId.trim())
+                .orElseThrow(() -> SecurityAdminException.notFound("MIGRATION_BATCH_NOT_FOUND"));
     }
 
     private long verifyWatermarks(ObsAccessMigration batch, FrozenBaseline frozen) {
@@ -388,7 +502,8 @@ public class AccessMigrationService {
         return currentWatermark;
     }
 
-    private ComputedDiff computeStrictPostCutoverDiff(FrozenBaseline frozen,
+    private ComputedDiff computeStrictPostCutoverDiff(String batchId,
+                                                      FrozenBaseline frozen,
                                                       List<ShadowDiffEntry> injectedAdded,
                                                       List<ShadowDiffEntry> injectedLost) {
         List<AuthUser> allUsers = userRepository.findAll().stream()
@@ -402,9 +517,9 @@ public class AccessMigrationService {
 
         for (AuthUser user : allUsers) {
             currentUserStates.put(user.getId(), user.isEnabled());
-            // Strictly disable LEGACY_UNMIGRATED pre-migration fallback to simulate actual post-cutover behavior.
+            // Evaluate strict post-cutover candidate: Step 3 disabled, ACTIVE + ONLY this batch's STAGED rows.
             PairedAccessService.EffectiveAccessResolution resolution =
-                    pairedAccessService.resolveEntityStrictPostCutover(user);
+                    pairedAccessService.resolveEntityForMigrationBatch(user, batchId);
             TreeSet<String> userSystems = new TreeSet<>();
             for (Map.Entry<PairedAccessService.AccessPair, List<PairedAccessService.AccessSource>> entry
                     : resolution.pairSources().entrySet()) {
@@ -513,6 +628,16 @@ public class AccessMigrationService {
         }
         root.put("baselinePairs", pairRows);
 
+        List<Map<String, Object>> legacyPairRows = new ArrayList<>(baseline.legacyUnmigratedPairs().size());
+        for (UserPairKey p : baseline.legacyUnmigratedPairs()) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("userId", p.userId());
+            row.put("permissionCode", p.permissionCode());
+            row.put("systemKey", p.systemKey());
+            legacyPairRows.add(row);
+        }
+        root.put("legacyUnmigratedPairs", legacyPairRows);
+
         Map<String, List<String>> rollupStr = new LinkedHashMap<>();
         baseline.rollupByUser().forEach((k, v) -> rollupStr.put(String.valueOf(k), v));
         root.put("rollupByUser", rollupStr);
@@ -553,6 +678,17 @@ public class AccessMigrationService {
                 }
             }
 
+            TreeSet<UserPairKey> legacyPairs = new TreeSet<>();
+            JsonNode legacyNode = root.path("legacyUnmigratedPairs");
+            if (legacyNode.isArray()) {
+                for (JsonNode row : legacyNode) {
+                    legacyPairs.add(new UserPairKey(
+                            row.path("userId").asLong(),
+                            row.path("permissionCode").asText(),
+                            row.path("systemKey").asText()));
+                }
+            }
+
             Map<Long, List<String>> rollupByUser = new TreeMap<>();
             JsonNode rollupNode = root.path("rollupByUser");
             if (rollupNode.isObject()) {
@@ -568,7 +704,7 @@ public class AccessMigrationService {
                     rollupByUser.put(Long.parseLong(entry.getKey()), List.copyOf(keys));
                 }
             }
-            return new FrozenBaseline(watermark, rollupRevision, expanded, userStates, pairs, rollupByUser);
+            return new FrozenBaseline(watermark, rollupRevision, expanded, userStates, pairs, legacyPairs, rollupByUser);
         } catch (Exception ex) {
             throw SecurityAdminException.conflict("MIGRATION_BASELINE_CORRUPTED");
         }

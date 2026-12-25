@@ -223,7 +223,7 @@ public class RoleAdminService {
     public void deleteRole(CurrentUserPrincipal actor, Long id, Long version, HttpServletRequest httpRequest) {
         AuthRole role = lockRole(id);
         if (delegationGuard != null) {
-            delegationGuard.assertCanModifyRole(actor, role, httpRequest);
+            delegationGuard.assertCanDeleteRole(actor, role, httpRequest);
         }
         checkVersion(role.getVersion(), version);
         if (role.isSystemRole()) {
@@ -265,6 +265,7 @@ public class RoleAdminService {
         Set<String> currentPermissionCodes = role.getPermissions() == null ? Set.of() : role.getPermissions().stream()
                 .map(AuthPermission::getCode)
                 .collect(java.util.stream.Collectors.toSet());
+        List<AuthUser> affectedUsers = userRepository.findUsersByRoleIdForUpdate(role.getId());
         if (delegationGuard != null) {
             Set<String> addedPermissions = new LinkedHashSet<>(permissionCodes);
             addedPermissions.removeAll(currentPermissionCodes);
@@ -277,12 +278,22 @@ public class RoleAdminService {
                 delegationGuard.assertCanDelegatePairs(actor, addedPermissions, currentSystems,
                         "AUTH_ROLE", String.valueOf(id), httpRequest);
             }
+            if (pairedAccessService != null && !affectedUsers.isEmpty()) {
+                Set<PairedAccessService.AccessPair> memberAddedPairs = new LinkedHashSet<>();
+                for (PairedAccessService.MemberPairDiff diff : pairedAccessService.simulateRoleMutationDiff(
+                        role, permissionCodes, currentSystems, affectedUsers)) {
+                    memberAddedPairs.addAll(diff.addedPairs());
+                }
+                if (!memberAddedPairs.isEmpty()) {
+                    delegationGuard.assertCanDelegatePairSet(actor, memberAddedPairs,
+                            "AUTH_ROLE", String.valueOf(id), httpRequest);
+                }
+            }
         }
         if (currentPermissionCodes.equals(permissionCodes)) {
             return toResponse(role);
         }
         LinkedHashSet<AuthPermission> permissions = resolvePermissions(permissionCodes);
-        List<AuthUser> affectedUsers = userRepository.findUsersByRoleIdForUpdate(role.getId());
         role.setPermissions(permissions);
         AuthRole saved = roleRepository.saveAndFlush(role);
         long nextAccessRevision = accessRevisionService == null ? 0L

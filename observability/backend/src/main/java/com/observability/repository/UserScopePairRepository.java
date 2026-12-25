@@ -20,6 +20,12 @@ public interface UserScopePairRepository extends JpaRepository<ObsUserScopePair,
 
     List<ObsUserScopePair> findBySourceKindAndSourceId(String sourceKind, String sourceId);
 
+    List<ObsUserScopePair> findByStatus(String status);
+
+    List<ObsUserScopePair> findByStatusAndSourceIdStartingWith(String status, String sourceIdPrefix);
+
+    List<ObsUserScopePair> findByUserIdAndStatusAndSourceIdStartingWith(Long userId, String status, String sourceIdPrefix);
+
     Optional<ObsUserScopePair> findByUserIdAndSystemKeyAndPermissionCodeAndSourceKindAndSourceIdAndSourceRoleId(
             Long userId, String systemKey, String permissionCode,
             String sourceKind, String sourceId, Long sourceRoleId);
