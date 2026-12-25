@@ -1164,6 +1164,28 @@ CREATE TABLE IF NOT EXISTS obs_access_idempotency (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS obs_access_historical_adjudication (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    pair_id BIGINT NOT NULL,
+    user_id BIGINT NOT NULL,
+    permission_code VARCHAR(64) NOT NULL,
+    system_key VARCHAR(64) NOT NULL,
+    source_id VARCHAR(128) NOT NULL,
+    detected_classification VARCHAR(64) NOT NULL,
+    detected_reason VARCHAR(128) NOT NULL,
+    evidence_json TEXT,
+    status VARCHAR(32) NOT NULL,
+    resolution_note VARCHAR(256),
+    resolved_by VARCHAR(64),
+    resolved_at TIMESTAMP,
+    version BIGINT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL,
+    CONSTRAINT uk_obs_hist_adj_pair UNIQUE (pair_id)
+);
+CREATE INDEX IF NOT EXISTS idx_obs_hist_adj_status
+    ON obs_access_historical_adjudication(status);
+
 -- ============================================================
 -- Topic 87 P4: Dashboard multi-template lifecycle, bindings & system capabilities
 -- ============================================================

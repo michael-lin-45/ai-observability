@@ -447,6 +447,10 @@ public class PairedAccessService {
             }
         }
 
+        // Compute migration cutover status FIRST: post-cutover online authorization reads ONLY
+        // obs_user_scope_pair / obs_role_system_scope and NEVER touches obs_user_system_scope (Topic 87 Round 8, Pillar A).
+        boolean migrationCompleted = accessMigrationRepository.existsByStatus(ObsAccessMigration.STATUS_COMPLETED);
+
         // 2. User scope pairs (LEGACY_COMPAT, LEGACY_API_DIRECT & USER_DIRECT).
         // Live resolution strictly ignores STAGED and DISCARDED candidate rows; Step 3 legacy fallback
         // is ONLY suppressed by paired-managed legacy rows (LEGACY_COMPAT or LEGACY_API_DIRECT, ACTIVE or REVOKED),
@@ -460,13 +464,15 @@ public class PairedAccessService {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Set<String> currentLegacySystems = user.getId() > 0
-                ? userSystemScopeRepository.findByUserIdOrderBySystemKeyAsc(user.getId()).stream()
-                        .map(ObsUserSystemScope::getSystemKey)
-                        .filter(Objects::nonNull)
-                        .filter(k -> !SystemScopeBootstrap.SEEDED_MARKER.equals(k))
-                        .collect(Collectors.toCollection(LinkedHashSet::new))
-                : Set.of();
+        // Pre-cutover ONLY: read legacy obs_user_system_scope for Step 3 fallback and pre-cutover LEGACY_COMPAT.
+        Set<String> currentLegacySystems = Set.of();
+        if (!migrationCompleted && user.getId() > 0) {
+            currentLegacySystems = userSystemScopeRepository.findByUserIdOrderBySystemKeyAsc(user.getId()).stream()
+                    .map(ObsUserSystemScope::getSystemKey)
+                    .filter(Objects::nonNull)
+                    .filter(k -> !SystemScopeBootstrap.SEEDED_MARKER.equals(k))
+                    .collect(Collectors.toCollection(LinkedHashSet::new));
+        }
 
         for (ObsUserScopePair pair : allUserPairs) {
             boolean isActive = ObsUserScopePair.STATUS_ACTIVE.equalsIgnoreCase(pair.getStatus());
@@ -483,7 +489,7 @@ public class PairedAccessService {
                 continue;
             }
             if (ObsUserScopePair.SOURCE_LEGACY_COMPAT.equals(pair.getSourceKind())) {
-                if (!currentLegacySystems.contains(sys)) {
+                if (!migrationCompleted && !currentLegacySystems.contains(sys)) {
                     continue;
                 }
                 Long sourceRoleId = pair.getSourceRoleId();
@@ -519,7 +525,6 @@ public class PairedAccessService {
 
         // 3. Pre-migration legacy fallback: ONLY if caller allows pre-migration fallback, migration is not COMPLETED,
         // user has no role-scope rows, and NO paired-managed legacy row (ACTIVE or REVOKED) exists for (userId, sys).
-        boolean migrationCompleted = accessMigrationRepository.existsByStatus(ObsAccessMigration.STATUS_COMPLETED);
         if (allowPreMigrationFallback && !migrationCompleted && !hasAnyRoleScope) {
             for (String sys : currentLegacySystems) {
                 if (!activeSystems.contains(sys) || pairedManagedLegacySystems.contains(sys)) {

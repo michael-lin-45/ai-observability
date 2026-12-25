@@ -2,11 +2,14 @@ package com.observability.security;
 
 import com.observability.dto.ApiResponse;
 import com.observability.model.ObsAccessMigration;
+import com.observability.security.dto.HistoricalAdjudicationResolveRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -65,6 +68,16 @@ public class AccessMigrationController {
     public ApiResponse<AccessMigrationService.HistoricalDirectAuditReport> historicalDirectAudit(
             @AuthenticationPrincipal CurrentUserPrincipal actor) {
         return ApiResponse.ok(migrationService.auditHistoricalMixedDirectRecords(actor));
+    }
+
+    @PostMapping("/historical-direct-audit/{pairId}/resolve")
+    @PreAuthorize("hasAuthority('OBS_ROLE_WRITE')")
+    public ApiResponse<AccessMigrationService.HistoricalAdjudicationResolveReport> resolveHistoricalAdjudication(
+            @AuthenticationPrincipal CurrentUserPrincipal actor,
+            @PathVariable Long pairId,
+            @RequestBody HistoricalAdjudicationResolveRequest request,
+            HttpServletRequest httpRequest) {
+        return ApiResponse.ok(migrationService.resolveHistoricalAdjudication(actor, pairId, request, httpRequest));
     }
 
     @GetMapping("/{batchId}")

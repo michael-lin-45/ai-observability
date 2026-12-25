@@ -76,6 +76,17 @@ public class SystemScopeAdminService {
 
     public List<String> grantedSystemKeys(Long userId) {
         requireUser(userId);
+        // Post-cutover: project strictly from authoritative obs_user_scope_pair (ZERO read of obs_user_system_scope).
+        if (isMigrationCompleted() && userScopePairRepository != null) {
+            return userScopePairRepository.findByUserIdAndStatus(userId, ObsUserScopePair.STATUS_ACTIVE).stream()
+                    .filter(pair -> ObsUserScopePair.SOURCE_LEGACY_COMPAT.equals(pair.getSourceKind())
+                            || ObsUserScopePair.SOURCE_LEGACY_API_DIRECT.equals(pair.getSourceKind()))
+                    .map(ObsUserScopePair::getSystemKey)
+                    .filter(key -> key != null && !key.isBlank() && !SystemScopeBootstrap.SEEDED_MARKER.equals(key))
+                    .distinct()
+                    .sorted()
+                    .toList();
+        }
         return scopeRepository.findByUserIdOrderBySystemKeyAsc(userId).stream()
                 .map(ObsUserSystemScope::getSystemKey)
                 .filter(key -> !SystemScopeBootstrap.SEEDED_MARKER.equals(key))
@@ -85,6 +96,10 @@ public class SystemScopeAdminService {
     /** Whether seeding already visited this account; revoking every grant must not undo this fact. */
     public boolean hasBeenSeeded(Long userId) {
         requireUser(userId);
+        // Post-cutover: never touch obs_user_system_scope.
+        if (isMigrationCompleted()) {
+            return true;
+        }
         return scopeRepository.existsByUserIdAndSystemKey(userId, SystemScopeBootstrap.SEEDED_MARKER);
     }
 
@@ -96,13 +111,13 @@ public class SystemScopeAdminService {
             throw new IllegalArgumentException("systemKey is not a registered system: " + systemKey);
         }
 
-        // Round 7 Pillar 1 (Fix N): Always materialize legacy API grants as LEGACY_API_DIRECT whenever
-        // userRepository & userScopePairRepository are wired (preserving @DataJpaTest compatibility when absent).
-        // Never branch on hasAnyRoleScope to guess whether to materialize!
+        boolean migrationCompleted = isMigrationCompleted();
+        // Round 7 Pillar 1 (Fix N) & Round 8 Pillar A/B:
+        // Always materialize legacy API grants as LEGACY_API_DIRECT whenever userRepository & userScopePairRepository
+        // are wired (preserving @DataJpaTest compatibility when absent).
+        // Post-cutover: obs_user_scope_pair is the SOLE authoritative fact — ZERO read/write on obs_user_system_scope!
         boolean materialized = false;
         if (userRepository != null && userScopePairRepository != null) {
-            boolean migrationCompleted = accessMigrationRepository != null
-                    && accessMigrationRepository.existsByStatus(ObsAccessMigration.STATUS_COMPLETED);
             AuthUser targetUser = userRepository.findByIdForUpdate(userId).orElse(null);
             boolean isSuperAdmin = targetUser != null && targetUser.getRoles() != null && targetUser.getRoles().stream()
                     .anyMatch(r -> r != null && SystemScopeService.ADMIN_ROLE.equals(r.getCode()));
@@ -115,58 +130,60 @@ public class SystemScopeAdminService {
                 Instant now = Instant.now();
                 String actorName = (grantedBy == null || grantedBy.isBlank()) ? "system" : grantedBy.trim();
 
-                // Genuine historical coexistence protection: if (userId, key) is currently an active genuine
-                // historical LEGACY_UNMIGRATED row with no paired-managed legacy row yet, crystallize it into
-                // committed SOURCE_LEGACY_COMPAT BEFORE inserting LEGACY_API_DIRECT so removing LEGACY_API_DIRECT
-                // never wipes out the historical role-bound grant nor resurrect it via Step 3 fallback.
-                boolean hasAnyRoleScope = false;
-                if (roleSystemScopeRepository != null && targetUser.getRoles() != null) {
-                    Set<Long> roleIds = targetUser.getRoles().stream()
-                            .filter(r -> r != null && r.getId() != null)
-                            .map(AuthRole::getId)
-                            .collect(Collectors.toSet());
-                    hasAnyRoleScope = !roleIds.isEmpty() && !roleSystemScopeRepository.findByRoleIdIn(roleIds).isEmpty();
-                }
-                if (!migrationCompleted && !hasAnyRoleScope) {
-                    ObsUserSystemScope existingLegacyRow = scopeRepository
-                            .findByUserIdOrderBySystemKeyAsc(userId).stream()
-                            .filter(row -> key.equals(row.getSystemKey()))
-                            .findFirst()
-                            .orElse(null);
-                    if (existingLegacyRow != null) {
-                        boolean hasPairedManagedLegacy = userScopePairRepository.findByUserId(userId).stream()
-                                .filter(p -> key.equals(p.getSystemKey()))
-                                .anyMatch(PairedAccessService::isPairedManagedLegacyRow);
-                        if (!hasPairedManagedLegacy && targetUser.getRoles() != null) {
-                            String histSourceId = "hist-legacy:" + existingLegacyRow.getId();
-                            for (AuthRole role : targetUser.getRoles()) {
-                                if (role == null || role.getId() == null || role.getPermissions() == null) {
-                                    continue;
-                                }
-                                for (AuthPermission perm : role.getPermissions()) {
-                                    if (perm == null || perm.getCode() == null) {
+                // Pre-cutover genuine historical coexistence protection: if (userId, key) is currently an active
+                // genuine historical LEGACY_UNMIGRATED row with no paired-managed legacy row yet, crystallize it into
+                // committed SOURCE_LEGACY_COMPAT with a globally unique sourceId BEFORE inserting LEGACY_API_DIRECT.
+                if (!migrationCompleted) {
+                    boolean hasAnyRoleScope = false;
+                    if (roleSystemScopeRepository != null && targetUser.getRoles() != null) {
+                        Set<Long> roleIds = targetUser.getRoles().stream()
+                                .filter(r -> r != null && r.getId() != null)
+                                .map(AuthRole::getId)
+                                .collect(Collectors.toSet());
+                        hasAnyRoleScope = !roleIds.isEmpty() && !roleSystemScopeRepository.findByRoleIdIn(roleIds).isEmpty();
+                    }
+                    if (!hasAnyRoleScope) {
+                        ObsUserSystemScope existingLegacyRow = scopeRepository
+                                .findByUserIdOrderBySystemKeyAsc(userId).stream()
+                                .filter(row -> key.equals(row.getSystemKey()))
+                                .findFirst()
+                                .orElse(null);
+                        if (existingLegacyRow != null) {
+                            boolean hasPairedManagedLegacy = userScopePairRepository.findByUserId(userId).stream()
+                                    .filter(p -> key.equals(p.getSystemKey()))
+                                    .anyMatch(PairedAccessService::isPairedManagedLegacyRow);
+                            if (!hasPairedManagedLegacy && targetUser.getRoles() != null) {
+                                for (AuthRole role : targetUser.getRoles()) {
+                                    if (role == null || role.getId() == null || role.getPermissions() == null) {
                                         continue;
                                     }
-                                    ObsUserScopePair histPair = userScopePairRepository
-                                            .findByUserIdAndSystemKeyAndPermissionCodeAndSourceKindAndSourceIdAndSourceRoleId(
-                                                    userId, key, perm.getCode(),
-                                                    ObsUserScopePair.SOURCE_LEGACY_COMPAT, histSourceId, role.getId())
-                                            .orElse(null);
-                                    if (histPair == null) {
-                                        histPair = ObsUserScopePair.builder()
-                                                .userId(userId)
-                                                .systemKey(key)
-                                                .permissionCode(perm.getCode())
-                                                .sourceKind(ObsUserScopePair.SOURCE_LEGACY_COMPAT)
-                                                .sourceId(histSourceId)
-                                                .sourceRoleId(role.getId())
-                                                .status(ObsUserScopePair.STATUS_ACTIVE)
-                                                .grantedBy(existingLegacyRow.getGrantedBy() != null
-                                                        ? existingLegacyRow.getGrantedBy() : actorName)
-                                                .createdAt(existingLegacyRow.getCreatedAt() != null
-                                                        ? existingLegacyRow.getCreatedAt() : now)
-                                                .build();
-                                        userScopePairRepository.save(histPair);
+                                    for (AuthPermission perm : role.getPermissions()) {
+                                        if (perm == null || perm.getCode() == null) {
+                                            continue;
+                                        }
+                                        String histSourceId = ObsUserScopePair.boundSourceId(
+                                                "hist-legacy:" + existingLegacyRow.getId() + ":r" + role.getId() + ":" + perm.getCode());
+                                        ObsUserScopePair histPair = userScopePairRepository
+                                                .findByUserIdAndSystemKeyAndPermissionCodeAndSourceKindAndSourceIdAndSourceRoleId(
+                                                        userId, key, perm.getCode(),
+                                                        ObsUserScopePair.SOURCE_LEGACY_COMPAT, histSourceId, role.getId())
+                                                .orElse(null);
+                                        if (histPair == null) {
+                                            histPair = ObsUserScopePair.builder()
+                                                    .userId(userId)
+                                                    .systemKey(key)
+                                                    .permissionCode(perm.getCode())
+                                                    .sourceKind(ObsUserScopePair.SOURCE_LEGACY_COMPAT)
+                                                    .sourceId(histSourceId)
+                                                    .sourceRoleId(role.getId())
+                                                    .status(ObsUserScopePair.STATUS_ACTIVE)
+                                                    .grantedBy(existingLegacyRow.getGrantedBy() != null
+                                                            ? existingLegacyRow.getGrantedBy() : actorName)
+                                                    .createdAt(existingLegacyRow.getCreatedAt() != null
+                                                            ? existingLegacyRow.getCreatedAt() : now)
+                                                    .build();
+                                            userScopePairRepository.save(histPair);
+                                        }
                                     }
                                 }
                             }
@@ -174,14 +191,23 @@ public class SystemScopeAdminService {
                     }
                 }
 
+                // Instance-versioned LEGACY_API_DIRECT (Round 8 Pillar B):
+                // Repeat grant while ACTIVE updates in place (idempotent, same sourceId).
+                // Brand-new grant or re-grant after REVOKED creates a fresh unique instance sourceId.
                 for (String perm : targetPerms) {
-                    String sourceId = "legacy-api:" + userId + ":" + perm + ":" + key;
-                    ObsUserScopePair pair = userScopePairRepository
-                            .findByUserIdAndSystemKeyAndPermissionCodeAndSourceKindAndSourceIdAndSourceRoleId(
-                                    userId, key, perm, ObsUserScopePair.SOURCE_LEGACY_API_DIRECT, sourceId, 0L)
-                            .orElse(null);
-                    if (pair == null) {
-                        pair = ObsUserScopePair.builder()
+                    List<ObsUserScopePair> existingActive = userScopePairRepository
+                            .findByUserIdAndSystemKeyAndPermissionCodeAndSourceKindAndStatus(
+                                    userId, key, perm, ObsUserScopePair.SOURCE_LEGACY_API_DIRECT,
+                                    ObsUserScopePair.STATUS_ACTIVE);
+                    if (!existingActive.isEmpty()) {
+                        ObsUserScopePair pair = existingActive.get(0);
+                        pair.setGrantedBy(actorName);
+                        pair.setRevokedAt(null);
+                        pair.setRevokedRevision(null);
+                        userScopePairRepository.save(pair);
+                    } else {
+                        String sourceId = ObsUserScopePair.buildInstanceSourceId("legacy-api", userId, perm, key);
+                        ObsUserScopePair pair = ObsUserScopePair.builder()
                                 .userId(userId)
                                 .systemKey(key)
                                 .permissionCode(perm)
@@ -193,22 +219,20 @@ public class SystemScopeAdminService {
                                 .approvalRef(null)
                                 .createdAt(now)
                                 .build();
-                    } else {
-                        pair.setStatus(ObsUserScopePair.STATUS_ACTIVE);
-                        pair.setGrantedBy(actorName);
-                        pair.setRevokedAt(null);
-                        pair.setRevokedRevision(null);
+                        userScopePairRepository.save(pair);
                     }
-                    userScopePairRepository.save(pair);
                 }
                 userScopePairRepository.flush();
                 materialized = true;
             }
         }
 
-        markSeeded(userId);
-        if (!scopeRepository.existsByUserIdAndSystemKey(userId, key)) {
-            scopeRepository.saveAndFlush(row(userId, key, grantedBy));
+        // Pre-cutover only: maintain legacy mirror table obs_user_system_scope.
+        if (!migrationCompleted || userScopePairRepository == null) {
+            markSeeded(userId);
+            if (!scopeRepository.existsByUserIdAndSystemKey(userId, key)) {
+                scopeRepository.saveAndFlush(row(userId, key, grantedBy));
+            }
         }
         bumpAccessAndUser(userId, grantedBy, materialized);
     }
@@ -217,19 +241,23 @@ public class SystemScopeAdminService {
     public void revoke(Long userId, String systemKey, String grantedBy) {
         requireUser(userId);
         String key = systemKey == null ? "" : systemKey.trim();
+        boolean migrationCompleted = isMigrationCompleted();
         AuthUser targetUser = userRepository == null ? null : userRepository.findByIdForUpdate(userId).orElse(null);
         boolean isSuperAdmin = targetUser != null && targetUser.getRoles() != null && targetUser.getRoles().stream()
                 .anyMatch(r -> r != null && SystemScopeService.ADMIN_ROLE.equals(r.getCode()));
-        markSeeded(userId);
 
         boolean changed = false;
-        List<ObsUserSystemScope> matchingScopeRows = scopeRepository.findByUserIdOrderBySystemKeyAsc(userId).stream()
-                .filter(row -> row.getSystemKey().equals(key))
-                .toList();
-        if (!matchingScopeRows.isEmpty()) {
-            matchingScopeRows.forEach(scopeRepository::delete);
-            scopeRepository.flush();
-            changed = true;
+        // Pre-cutover only: touch obs_user_system_scope. Post-cutover: ZERO read/write on obs_user_system_scope!
+        if (!migrationCompleted || userScopePairRepository == null) {
+            markSeeded(userId);
+            List<ObsUserSystemScope> matchingScopeRows = scopeRepository.findByUserIdOrderBySystemKeyAsc(userId).stream()
+                    .filter(row -> row.getSystemKey().equals(key))
+                    .toList();
+            if (!matchingScopeRows.isEmpty()) {
+                matchingScopeRows.forEach(scopeRepository::delete);
+                scopeRepository.flush();
+                changed = true;
+            }
         }
 
         List<ObsUserScopePair> legacyOwnedToRevoke = List.of();
@@ -261,6 +289,11 @@ public class SystemScopeAdminService {
             }
             userScopePairRepository.flush();
         }
+    }
+
+    private boolean isMigrationCompleted() {
+        return accessMigrationRepository != null
+                && accessMigrationRepository.existsByStatus(ObsAccessMigration.STATUS_COMPLETED);
     }
 
     private static Set<String> extractPermissions(AuthUser user) {

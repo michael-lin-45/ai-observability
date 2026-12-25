@@ -6,20 +6,30 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observability.model.AuthPermission;
 import com.observability.model.AuthRole;
 import com.observability.model.AuthUser;
+import com.observability.model.ObsAccessHistoricalAdjudication;
 import com.observability.model.ObsAccessMigration;
 import com.observability.model.ObsUserScopePair;
 import com.observability.model.ObsUserSystemScope;
 import com.observability.model.SecurityAuditEvent;
+import com.observability.repository.AccessHistoricalAdjudicationRepository;
 import com.observability.repository.AccessMigrationRepository;
 import com.observability.repository.AuthUserRepository;
 import com.observability.repository.SecurityAuditEventRepository;
 import com.observability.repository.UserScopePairRepository;
 import com.observability.repository.UserSystemScopeRepository;
+import com.observability.security.dto.HistoricalAdjudicationResolveRequest;
 import com.observability.service.SettingsService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -27,9 +37,11 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -59,6 +71,9 @@ public class AccessMigrationService {
     private SettingsService settingsService;
     private AccessDelegationGuard delegationGuard;
     private SecurityAuditEventRepository auditEventRepository;
+    private AccessHistoricalAdjudicationRepository adjudicationRepository;
+    private SecuritySessionService sessionService;
+    private TransactionTemplate requiresNewTx;
 
     public static final String CLASS_PROVABLY_NATIVE_USER_DIRECT = "PROVABLY_NATIVE_USER_DIRECT";
     public static final String CLASS_PROVABLY_LEGACY_API_ORIGIN = "PROVABLY_LEGACY_API_ORIGIN";
@@ -95,6 +110,87 @@ public class AccessMigrationService {
     @Autowired(required = false)
     void setAuditEventRepository(SecurityAuditEventRepository auditEventRepository) {
         this.auditEventRepository = auditEventRepository;
+    }
+
+    @Autowired(required = false)
+    void setAdjudicationRepository(AccessHistoricalAdjudicationRepository adjudicationRepository) {
+        this.adjudicationRepository = adjudicationRepository;
+    }
+
+    @Autowired(required = false)
+    void setSessionService(SecuritySessionService sessionService) {
+        this.sessionService = sessionService;
+    }
+
+    @Autowired(required = false)
+    void setTransactionManager(PlatformTransactionManager transactionManager) {
+        if (transactionManager != null) {
+            TransactionTemplate template = new TransactionTemplate(transactionManager);
+            template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            this.requiresNewTx = template;
+        }
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    @Transactional
+    public void onApplicationReady() {
+        upgradeDuplicateSourceIds();
+    }
+
+    /**
+     * Idempotent upgrade routine (Topic 87 Round 8, Pillar B):
+     * Detects any groups in obs_user_scope_pair sharing (userId, systemKey, permissionCode, sourceKind, sourceId)
+     * with count > 1 (e.g. legacy pre-Round-8 multi-role expansions) and deterministically assigns unique
+     * bounded sourceIds without altering effective permissions.
+     */
+    @Transactional
+    public int upgradeDuplicateSourceIds() {
+        if (userScopePairRepository == null) {
+            return 0;
+        }
+        List<ObsUserScopePair> allRows = userScopePairRepository.findAll().stream()
+                .sorted(Comparator.comparing(ObsUserScopePair::getId, Comparator.nullsLast(Long::compareTo)))
+                .toList();
+        if (allRows.size() < 2) {
+            return 0;
+        }
+        Map<String, List<ObsUserScopePair>> groups = new LinkedHashMap<>();
+        Set<String> occupied = new HashSet<>();
+        for (ObsUserScopePair row : allRows) {
+            String ns = row.getUserId() + "\0" + row.getSystemKey() + "\0"
+                    + row.getPermissionCode() + "\0" + row.getSourceKind();
+            String key = ns + "\0" + row.getSourceId();
+            groups.computeIfAbsent(key, ignored -> new ArrayList<>()).add(row);
+            occupied.add(key);
+        }
+        int upgraded = 0;
+        for (List<ObsUserScopePair> group : groups.values()) {
+            if (group.size() <= 1) {
+                continue;
+            }
+            for (ObsUserScopePair row : group) {
+                String ns = row.getUserId() + "\0" + row.getSystemKey() + "\0"
+                        + row.getPermissionCode() + "\0" + row.getSourceKind();
+                String original = row.getSourceId();
+                String candidate = ObsUserScopePair.boundSourceId(original + ":r" + row.getSourceRoleId());
+                if (occupied.contains(ns + "\0" + candidate)) {
+                    candidate = ObsUserScopePair.boundSourceId(
+                            original + ":r" + row.getSourceRoleId() + ":p" + row.getId());
+                }
+                while (occupied.contains(ns + "\0" + candidate)) {
+                    candidate = ObsUserScopePair.boundSourceId(
+                            original + ":p" + row.getId() + ":" + UUID.randomUUID().toString().replace("-", "").substring(0, 6));
+                }
+                row.setSourceId(candidate);
+                userScopePairRepository.save(row);
+                occupied.add(ns + "\0" + candidate);
+                upgraded++;
+            }
+        }
+        if (upgraded > 0) {
+            userScopePairRepository.flush();
+        }
+        return upgraded;
     }
 
     public record UserPairKey(Long userId, String permissionCode, String systemKey) implements Comparable<UserPairKey> {
@@ -168,7 +264,9 @@ public class AccessMigrationService {
             String reason,
             boolean hasLegacyScopeRow,
             int legacyApiGrantAuditCount,
-            int pairedDirectGrantAuditCount) {
+            int pairedDirectGrantAuditCount,
+            String adjudicationStatus,
+            Long adjudicationVersion) {
     }
 
     public record HistoricalDirectAuditReport(
@@ -178,6 +276,16 @@ public class AccessMigrationService {
             int ambiguousCount,
             boolean cutoverBlocked,
             List<HistoricalDirectClassification> entries) {
+    }
+
+    public record HistoricalAdjudicationResolveReport(
+            Long pairId,
+            String decision,
+            String adjudicationStatus,
+            String resolvedBy,
+            Instant resolvedAt,
+            long version,
+            long accessRevision) {
     }
 
     private record FrozenBaseline(
@@ -201,6 +309,7 @@ public class AccessMigrationService {
     @Transactional
     public BaselineReport captureBaseline(CurrentUserPrincipal actor) {
         requireMigrationOperator(actor, null);
+        upgradeDuplicateSourceIds();
         long watermark = accessRevisionService.currentAccessRevision();
         long rollupRevision = accessRevisionService.currentRollupRevision();
         List<AuthUser> allUsers = userRepository.findAll().stream()
@@ -266,6 +375,7 @@ public class AccessMigrationService {
     @Transactional
     public ExpandReport expandLegacyPairs(CurrentUserPrincipal actor, String batchId) {
         requireMigrationOperator(actor, batchId);
+        upgradeDuplicateSourceIds();
         ObsAccessMigration batch = lockBatch(batchId);
         assertBatchMutable(batch);
         FrozenBaseline frozen = deserializeBaseline(batch);
@@ -294,7 +404,6 @@ public class AccessMigrationService {
                         || SystemScopeBootstrap.SEEDED_MARKER.equals(systemKey.trim())) {
                     continue;
                 }
-                String sourceId = sourcePrefix + "legacy:" + legacy.getId();
                 for (AuthRole role : user.getRoles()) {
                     if (role == null || role.getId() == null || role.getPermissions() == null) {
                         continue;
@@ -308,6 +417,9 @@ public class AccessMigrationService {
                         if (!frozen.legacyUnmigratedPairs().contains(candidateKey)) {
                             continue;
                         }
+                        // Globally unique, bounded sourceId per (legacyRow, role, permission) (Round 8 Pillar B).
+                        String sourceId = ObsUserScopePair.boundSourceId(
+                                sourcePrefix + "legacy:" + legacy.getId() + ":r" + role.getId() + ":" + perm.getCode());
                         var existingOpt = userScopePairRepository
                                 .findByUserIdAndSystemKeyAndPermissionCodeAndSourceKindAndSourceIdAndSourceRoleId(
                                         user.getId(), systemKey, perm.getCode(),
@@ -365,6 +477,7 @@ public class AccessMigrationService {
                                           List<ShadowDiffEntry> injectedAdded,
                                           List<ShadowDiffEntry> injectedLost) {
         requireMigrationOperator(actor, batchId);
+        upgradeDuplicateSourceIds();
         ObsAccessMigration batch = lockBatch(batchId);
         assertBatchMutable(batch);
         FrozenBaseline frozen = deserializeBaseline(batch);
@@ -404,6 +517,7 @@ public class AccessMigrationService {
     @Transactional
     public CutoverReport cutover(CurrentUserPrincipal actor, String batchId) {
         requireMigrationOperator(actor, batchId);
+        upgradeDuplicateSourceIds();
         ObsAccessMigration batch = lockBatch(batchId);
         assertBatchMutable(batch);
         FrozenBaseline frozen = deserializeBaseline(batch);
@@ -514,16 +628,157 @@ public class AccessMigrationService {
     }
 
     /**
-     * Read-only classification of Round 5 historical mixed USER_DIRECT records (Round 7 Pillar 3).
-     * Strictly requires live DB SUPER_ADMIN and never mutates or deletes any record.
+     * Persistent classification of historical mixed USER_DIRECT records (Round 7 Pillar 3, Round 8 Pillar D).
+     * Strictly requires live DB SUPER_ADMIN. Newly discovered mixed/ambiguous records are durably persisted
+     * as OPEN adjudications; existing OPEN adjudications are NEVER auto-cleared across re-scans, grants,
+     * revokes, approvalRef edits, or restarts.
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public HistoricalDirectAuditReport auditHistoricalMixedDirectRecords(CurrentUserPrincipal actor) {
         if (actor == null) {
             throw SecurityAdminException.forbidden("SUPER_ADMIN_REQUIRED");
         }
         requireMigrationOperator(actor, null);
         return classifyHistoricalMixedDirectRecords();
+    }
+
+    /**
+     * Controlled SUPER_ADMIN resolution of a persisted historical mixed-direct adjudication (Round 8 Pillar D).
+     */
+    @Transactional
+    public HistoricalAdjudicationResolveReport resolveHistoricalAdjudication(
+            CurrentUserPrincipal actor,
+            Long pairId,
+            HistoricalAdjudicationResolveRequest request,
+            HttpServletRequest httpRequest) {
+        if (actor == null) {
+            throw SecurityAdminException.forbidden("SUPER_ADMIN_REQUIRED");
+        }
+        requireMigrationOperator(actor, null);
+        if (adjudicationRepository == null) {
+            throw SecurityAdminException.conflict("ADJUDICATION_REPOSITORY_UNAVAILABLE");
+        }
+        if (pairId == null || request == null) {
+            throw SecurityAdminException.badRequest("ADJUDICATION_REQUEST_REQUIRED");
+        }
+        String decision = request.decision() == null ? "" : request.decision().trim().toUpperCase(Locale.ROOT);
+        if (!ObsAccessHistoricalAdjudication.DECISION_CONFIRM_NATIVE_DIRECT.equals(decision)
+                && !ObsAccessHistoricalAdjudication.DECISION_RECLASSIFY_TO_LEGACY_API_DIRECT.equals(decision)
+                && !ObsAccessHistoricalAdjudication.DECISION_RETIRE_PAIR.equals(decision)) {
+            throw SecurityAdminException.badRequest("ADJUDICATION_DECISION_INVALID");
+        }
+        if (request.reason() == null || request.reason().isBlank()) {
+            throw SecurityAdminException.badRequest("ADJUDICATION_REASON_REQUIRED");
+        }
+        String reason = request.reason().trim();
+        if (reason.length() > 256) {
+            reason = reason.substring(0, 256);
+        }
+        if (request.expectedVersion() == null) {
+            throw SecurityAdminException.badRequest("EXPECTED_VERSION_REQUIRED");
+        }
+
+        ObsAccessHistoricalAdjudication adj = adjudicationRepository.findByPairIdForUpdate(pairId)
+                .orElseThrow(() -> SecurityAdminException.notFound("HISTORICAL_ADJUDICATION_NOT_FOUND"));
+        if (adj.getVersion() != request.expectedVersion()) {
+            throw SecurityAdminException.conflict("SECURITY_VERSION_CONFLICT",
+                    Map.of("expectedVersion", adj.getVersion(), "providedVersion", request.expectedVersion()));
+        }
+        if (!ObsAccessHistoricalAdjudication.STATUS_OPEN.equals(adj.getStatus())) {
+            throw SecurityAdminException.conflict("HISTORICAL_ADJUDICATION_ALREADY_RESOLVED",
+                    Map.of("status", adj.getStatus()));
+        }
+
+        Instant now = Instant.now();
+        String actorName = actor.getUsername() == null || actor.getUsername().isBlank()
+                ? "system" : actor.getUsername().trim();
+        long nextRevision = accessRevisionService.bumpAccessRevision(actorName);
+
+        boolean invalidateUser = false;
+        switch (decision) {
+            case ObsAccessHistoricalAdjudication.DECISION_CONFIRM_NATIVE_DIRECT ->
+                    adj.setStatus(ObsAccessHistoricalAdjudication.STATUS_RESOLVED_NATIVE_DIRECT);
+            case ObsAccessHistoricalAdjudication.DECISION_RECLASSIFY_TO_LEGACY_API_DIRECT -> {
+                ObsUserScopePair oldPair = userScopePairRepository.findById(pairId).orElse(null);
+                if (oldPair != null && ObsUserScopePair.STATUS_ACTIVE.equals(oldPair.getStatus())) {
+                    oldPair.setStatus(ObsUserScopePair.STATUS_REVOKED);
+                    oldPair.setRevokedAt(now);
+                    oldPair.setRevokedRevision(nextRevision);
+                    userScopePairRepository.save(oldPair);
+                }
+                List<ObsUserScopePair> existingLegacyApi = userScopePairRepository
+                        .findByUserIdAndSystemKeyAndPermissionCodeAndSourceKindAndStatus(
+                                adj.getUserId(), adj.getSystemKey(), adj.getPermissionCode(),
+                                ObsUserScopePair.SOURCE_LEGACY_API_DIRECT, ObsUserScopePair.STATUS_ACTIVE);
+                if (existingLegacyApi.isEmpty()) {
+                    String newSourceId = ObsUserScopePair.buildInstanceSourceId(
+                            "legacy-api", adj.getUserId(), adj.getPermissionCode(), adj.getSystemKey());
+                    userScopePairRepository.save(ObsUserScopePair.builder()
+                            .userId(adj.getUserId())
+                            .systemKey(adj.getSystemKey())
+                            .permissionCode(adj.getPermissionCode())
+                            .sourceKind(ObsUserScopePair.SOURCE_LEGACY_API_DIRECT)
+                            .sourceId(newSourceId)
+                            .sourceRoleId(0L)
+                            .status(ObsUserScopePair.STATUS_ACTIVE)
+                            .grantedBy(actorName)
+                            .approvalRef(null)
+                            .createdAt(now)
+                            .build());
+                }
+                userScopePairRepository.flush();
+                adj.setStatus(ObsAccessHistoricalAdjudication.STATUS_RESOLVED_RECLASSIFIED_LEGACY_API);
+                invalidateUser = true;
+            }
+            case ObsAccessHistoricalAdjudication.DECISION_RETIRE_PAIR -> {
+                ObsUserScopePair oldPair = userScopePairRepository.findById(pairId).orElse(null);
+                if (oldPair != null && ObsUserScopePair.STATUS_ACTIVE.equals(oldPair.getStatus())) {
+                    oldPair.setStatus(ObsUserScopePair.STATUS_REVOKED);
+                    oldPair.setRevokedAt(now);
+                    oldPair.setRevokedRevision(nextRevision);
+                    userScopePairRepository.saveAndFlush(oldPair);
+                }
+                adj.setStatus(ObsAccessHistoricalAdjudication.STATUS_RESOLVED_RETIRED);
+                invalidateUser = true;
+            }
+            default -> throw SecurityAdminException.badRequest("ADJUDICATION_DECISION_INVALID");
+        }
+
+        if (invalidateUser) {
+            userRepository.findByIdForUpdate(adj.getUserId()).ifPresent(target -> {
+                target.setAuthVersion(target.getAuthVersion() + 1);
+                userRepository.saveAndFlush(target);
+            });
+            if (sessionService != null) {
+                sessionService.invalidateUserAfterCommit(adj.getUserId());
+            }
+        }
+
+        adj.setResolutionNote(reason);
+        adj.setResolvedBy(actorName);
+        adj.setResolvedAt(now);
+        adj.setUpdatedAt(now);
+        ObsAccessHistoricalAdjudication saved = adjudicationRepository.saveAndFlush(adj);
+
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("pairId", pairId);
+        details.put("targetUserId", saved.getUserId());
+        details.put("permissionCode", saved.getPermissionCode());
+        details.put("systemKey", saved.getSystemKey());
+        details.put("decision", decision);
+        details.put("adjudicationStatus", saved.getStatus());
+        details.put("accessRevision", nextRevision);
+        auditService.record(actor, "HISTORICAL_DIRECT_ADJUDICATED", "AUTH_USER",
+                String.valueOf(saved.getUserId()), "SUCCESS", details, httpRequest);
+
+        return new HistoricalAdjudicationResolveReport(
+                saved.getPairId(),
+                decision,
+                saved.getStatus(),
+                saved.getResolvedBy(),
+                saved.getResolvedAt(),
+                saved.getVersion(),
+                nextRevision);
     }
 
     private void enforceHistoricalDirectCutoverGate() {
@@ -539,6 +794,12 @@ public class AccessMigrationService {
                         m.put("systemKey", e.systemKey());
                         m.put("classification", e.classification());
                         m.put("reason", e.reason());
+                        if (e.adjudicationStatus() != null) {
+                            m.put("adjudicationStatus", e.adjudicationStatus());
+                        }
+                        if (e.adjudicationVersion() != null) {
+                            m.put("adjudicationVersion", e.adjudicationVersion());
+                        }
                         return m;
                     })
                     .toList();
@@ -552,6 +813,13 @@ public class AccessMigrationService {
     }
 
     private HistoricalDirectAuditReport classifyHistoricalMixedDirectRecords() {
+        Map<Long, ObsAccessHistoricalAdjudication> existingAdjByPairId = new LinkedHashMap<>();
+        if (adjudicationRepository != null) {
+            for (ObsAccessHistoricalAdjudication adj : adjudicationRepository.findAll()) {
+                existingAdjByPairId.put(adj.getPairId(), adj);
+            }
+        }
+
         List<ObsUserScopePair> allActive = userScopePairRepository.findByStatus(ObsUserScopePair.STATUS_ACTIVE);
         List<ObsUserScopePair> activeUserDirect = allActive.stream()
                 .filter(p -> ObsUserScopePair.SOURCE_USER_DIRECT.equals(p.getSourceKind()))
@@ -560,14 +828,17 @@ public class AccessMigrationService {
                         .thenComparing(ObsUserScopePair::getPermissionCode, Comparator.nullsLast(String::compareTo))
                         .thenComparing(ObsUserScopePair::getId, Comparator.nullsLast(Long::compareTo)))
                 .toList();
-        if (activeUserDirect.isEmpty()) {
-            return new HistoricalDirectAuditReport(0, 0, 0, 0, false, List.of());
-        }
 
         Set<String> anyLegacyApiDirectKeys = new TreeSet<>();
+        Map<String, Instant> earliestLegacyApiDirectAtByTriple = new LinkedHashMap<>();
         for (ObsUserScopePair p : userScopePairRepository.findAll()) {
             if (ObsUserScopePair.SOURCE_LEGACY_API_DIRECT.equals(p.getSourceKind())) {
-                anyLegacyApiDirectKeys.add(p.getUserId() + "|" + p.getPermissionCode() + "|" + p.getSystemKey());
+                String tripleKey = p.getUserId() + "|" + p.getPermissionCode() + "|" + p.getSystemKey();
+                anyLegacyApiDirectKeys.add(tripleKey);
+                if (p.getCreatedAt() != null) {
+                    earliestLegacyApiDirectAtByTriple.merge(tripleKey, p.getCreatedAt(),
+                            (a, b) -> a.isBefore(b) ? a : b);
+                }
             }
         }
 
@@ -581,6 +852,7 @@ public class AccessMigrationService {
         }
 
         Map<String, Integer> systemGrantAuditCounts = new LinkedHashMap<>();
+        Map<String, Instant> earliestSystemGrantAt = new LinkedHashMap<>();
         Map<String, Integer> pairedGrantAuditCounts = new LinkedHashMap<>();
         if (auditEventRepository != null) {
             Specification<SecurityAuditEvent> spec = (root, query, cb) -> cb.and(
@@ -616,6 +888,10 @@ public class AccessMigrationService {
                 String userSysKey = uid + "|" + sysKey.trim();
                 if ("SYSTEM_SCOPE_GRANT".equals(ev.getAction())) {
                     systemGrantAuditCounts.merge(userSysKey, 1, Integer::sum);
+                    if (ev.getOccurredAt() != null) {
+                        earliestSystemGrantAt.merge(userSysKey, ev.getOccurredAt(),
+                                (a, b) -> a.isBefore(b) ? a : b);
+                    }
                 } else if ("USER_SCOPE_PAIR_GRANTED".equals(ev.getAction())) {
                     pairedGrantAuditCounts.merge(userSysKey, 1, Integer::sum);
                 }
@@ -623,18 +899,65 @@ public class AccessMigrationService {
         }
 
         List<HistoricalDirectClassification> entries = new ArrayList<>(activeUserDirect.size());
+        Set<Long> seenPairIds = new HashSet<>();
+        List<ObsAccessHistoricalAdjudication> toPersist = new ArrayList<>();
         int nativeCount = 0;
         int legacyApiOriginCount = 0;
         int ambiguousCount = 0;
+        Instant now = Instant.now();
 
         for (ObsUserScopePair row : activeUserDirect) {
+            seenPairIds.add(row.getId());
             String userSysKey = row.getUserId() + "|" + row.getSystemKey();
             String tripleKey = row.getUserId() + "|" + row.getPermissionCode() + "|" + row.getSystemKey();
-            boolean isLegacyCompatRef = "legacy-compat-api".equals(row.getApprovalRef());
             boolean hasLegacyScopeRow = legacyScopeKeys.contains(userSysKey);
             int sysGrantCount = systemGrantAuditCounts.getOrDefault(userSysKey, 0);
             int pairedGrantCount = pairedGrantAuditCounts.getOrDefault(userSysKey, 0);
-            boolean hasIndependentLegacyApiDirect = anyLegacyApiDirectKeys.contains(tripleKey);
+
+            ObsAccessHistoricalAdjudication existingAdj = existingAdjByPairId.get(row.getId());
+            if (existingAdj != null) {
+                if (ObsAccessHistoricalAdjudication.STATUS_OPEN.equals(existingAdj.getStatus())) {
+                    // NEVER auto-clear an existing OPEN adjudication!
+                    if (CLASS_PROVABLY_LEGACY_API_ORIGIN.equals(existingAdj.getDetectedClassification())) {
+                        legacyApiOriginCount++;
+                    } else {
+                        ambiguousCount++;
+                    }
+                    entries.add(new HistoricalDirectClassification(
+                            row.getId(), row.getUserId(), row.getPermissionCode(), row.getSystemKey(),
+                            row.getSourceId(), row.getApprovalRef(),
+                            existingAdj.getDetectedClassification(), existingAdj.getDetectedReason(),
+                            hasLegacyScopeRow, sysGrantCount, pairedGrantCount,
+                            existingAdj.getStatus(), existingAdj.getVersion()));
+                } else if (ObsAccessHistoricalAdjudication.STATUS_RESOLVED_NATIVE_DIRECT.equals(existingAdj.getStatus())) {
+                    nativeCount++;
+                    entries.add(new HistoricalDirectClassification(
+                            row.getId(), row.getUserId(), row.getPermissionCode(), row.getSystemKey(),
+                            row.getSourceId(), row.getApprovalRef(),
+                            CLASS_PROVABLY_NATIVE_USER_DIRECT, existingAdj.getDetectedReason(),
+                            hasLegacyScopeRow, sysGrantCount, pairedGrantCount,
+                            existingAdj.getStatus(), existingAdj.getVersion()));
+                } else {
+                    // Explicitly resolved as RECLASSIFIED / RETIRED (pair normally revoked; show resolved status).
+                    entries.add(new HistoricalDirectClassification(
+                            row.getId(), row.getUserId(), row.getPermissionCode(), row.getSystemKey(),
+                            row.getSourceId(), row.getApprovalRef(),
+                            existingAdj.getDetectedClassification(), existingAdj.getDetectedReason(),
+                            hasLegacyScopeRow, sysGrantCount, pairedGrantCount,
+                            existingAdj.getStatus(), existingAdj.getVersion()));
+                }
+                continue;
+            }
+
+            boolean isLegacyCompatRef = "legacy-compat-api".equals(row.getApprovalRef());
+            boolean hasAnyLegacyApiDirectForTriple = anyLegacyApiDirectKeys.contains(tripleKey);
+            Instant earliestSysGrant = earliestSystemGrantAt.get(userSysKey);
+            Instant earliestLegacyApiDirect = earliestLegacyApiDirectAtByTriple.get(tripleKey);
+            // A SYSTEM_SCOPE_GRANT occurring before any LEGACY_API_DIRECT existed (or when none exists)
+            // is NEVER excused by a later LEGACY_API_DIRECT grant!
+            boolean unexplainedSystemGrant = sysGrantCount > 0
+                    && (earliestLegacyApiDirect == null
+                        || (earliestSysGrant != null && earliestSysGrant.isBefore(earliestLegacyApiDirect)));
 
             String classification;
             String reason;
@@ -650,9 +973,13 @@ public class AccessMigrationService {
                             : "LEGACY_COMPAT_API_REF_MISSING_EVIDENCE";
                     ambiguousCount++;
                 }
-            } else if (hasLegacyScopeRow && sysGrantCount > 0 && pairedGrantCount > 0 && !hasIndependentLegacyApiDirect) {
+            } else if (hasLegacyScopeRow && unexplainedSystemGrant && pairedGrantCount > 0) {
                 classification = CLASS_AMBIGUOUS_MANUAL_REVIEW_REQUIRED;
-                reason = "MIXED_SYSTEM_AND_PAIRED_GRANT_AUDIT_WITHOUT_LEGACY_API_DIRECT";
+                reason = "MIXED_SYSTEM_AND_PAIRED_GRANT_AUDIT_WITHOUT_CONTEMPORANEOUS_LEGACY_API_DIRECT";
+                ambiguousCount++;
+            } else if (hasLegacyScopeRow && pairedGrantCount == 0 && !hasAnyLegacyApiDirectForTriple) {
+                classification = CLASS_AMBIGUOUS_MANUAL_REVIEW_REQUIRED;
+                reason = "UNPROVEN_DIRECT_WITH_LEGACY_ROW_NO_PAIRED_AUDIT";
                 ambiguousCount++;
             } else {
                 classification = CLASS_PROVABLY_NATIVE_USER_DIRECT;
@@ -661,6 +988,42 @@ public class AccessMigrationService {
                         : "NO_LEGACY_API_ORIGIN_EVIDENCE";
                 nativeCount++;
             }
+
+            String adjStatus = null;
+            Long adjVersion = null;
+            if (!CLASS_PROVABLY_NATIVE_USER_DIRECT.equals(classification)) {
+                Map<String, Object> evidence = new LinkedHashMap<>();
+                evidence.put("hasLegacyScopeRow", hasLegacyScopeRow);
+                evidence.put("sysGrantCount", sysGrantCount);
+                evidence.put("pairedGrantCount", pairedGrantCount);
+                evidence.put("unexplainedSystemGrant", unexplainedSystemGrant);
+                if (earliestSysGrant != null) {
+                    evidence.put("earliestSystemGrantAt", earliestSysGrant.toString());
+                }
+                if (earliestLegacyApiDirect != null) {
+                    evidence.put("earliestLegacyApiDirectAt", earliestLegacyApiDirect.toString());
+                }
+                if (row.getApprovalRef() != null) {
+                    evidence.put("approvalRef", row.getApprovalRef());
+                }
+                ObsAccessHistoricalAdjudication newAdj = ObsAccessHistoricalAdjudication.builder()
+                        .pairId(row.getId())
+                        .userId(row.getUserId())
+                        .permissionCode(row.getPermissionCode())
+                        .systemKey(row.getSystemKey())
+                        .sourceId(row.getSourceId())
+                        .detectedClassification(classification)
+                        .detectedReason(reason)
+                        .evidenceJson(toJson(evidence))
+                        .status(ObsAccessHistoricalAdjudication.STATUS_OPEN)
+                        .createdAt(now)
+                        .updatedAt(now)
+                        .build();
+                toPersist.add(newAdj);
+                adjStatus = ObsAccessHistoricalAdjudication.STATUS_OPEN;
+                adjVersion = 0L;
+            }
+
             entries.add(new HistoricalDirectClassification(
                     row.getId(),
                     row.getUserId(),
@@ -672,10 +1035,49 @@ public class AccessMigrationService {
                     reason,
                     hasLegacyScopeRow,
                     sysGrantCount,
-                    pairedGrantCount));
+                    pairedGrantCount,
+                    adjStatus,
+                    adjVersion));
         }
 
-        boolean cutoverBlocked = ambiguousCount > 0 || legacyApiOriginCount > 0;
+        // Persist newly detected OPEN adjudications durably in REQUIRES_NEW so throwing 409 in
+        // shadow-diff / cutover does NOT roll them back!
+        if (!toPersist.isEmpty() && adjudicationRepository != null) {
+            persistOpenAdjudicationsDurably(toPersist);
+        }
+
+        // Include any pre-existing OPEN adjudications whose underlying pair is no longer active USER_DIRECT
+        // (e.g. edited, revoked, or removed outside the controlled resolution flow) — NEVER auto-clear!
+        for (ObsAccessHistoricalAdjudication adj : existingAdjByPairId.values()) {
+            if (!ObsAccessHistoricalAdjudication.STATUS_OPEN.equals(adj.getStatus())
+                    || seenPairIds.contains(adj.getPairId())) {
+                continue;
+            }
+            if (CLASS_PROVABLY_LEGACY_API_ORIGIN.equals(adj.getDetectedClassification())) {
+                legacyApiOriginCount++;
+            } else {
+                ambiguousCount++;
+            }
+            String userSysKey = adj.getUserId() + "|" + adj.getSystemKey();
+            entries.add(new HistoricalDirectClassification(
+                    adj.getPairId(),
+                    adj.getUserId(),
+                    adj.getPermissionCode(),
+                    adj.getSystemKey(),
+                    adj.getSourceId(),
+                    null,
+                    adj.getDetectedClassification(),
+                    adj.getDetectedReason(),
+                    legacyScopeKeys.contains(userSysKey),
+                    systemGrantAuditCounts.getOrDefault(userSysKey, 0),
+                    pairedGrantAuditCounts.getOrDefault(userSysKey, 0),
+                    adj.getStatus(),
+                    adj.getVersion()));
+        }
+
+        boolean cutoverBlocked = ambiguousCount > 0 || legacyApiOriginCount > 0
+                || (adjudicationRepository != null
+                    && adjudicationRepository.existsByStatus(ObsAccessHistoricalAdjudication.STATUS_OPEN));
         return new HistoricalDirectAuditReport(
                 activeUserDirect.size(),
                 nativeCount,
@@ -683,6 +1085,26 @@ public class AccessMigrationService {
                 ambiguousCount,
                 cutoverBlocked,
                 List.copyOf(entries));
+    }
+
+    private void persistOpenAdjudicationsDurably(List<ObsAccessHistoricalAdjudication> candidates) {
+        Runnable writer = () -> {
+            for (ObsAccessHistoricalAdjudication adj : candidates) {
+                if (adjudicationRepository.findByPairId(adj.getPairId()).isPresent()) {
+                    continue;
+                }
+                try {
+                    adjudicationRepository.saveAndFlush(adj);
+                } catch (DataIntegrityViolationException ignored) {
+                    // Concurrent scan already persisted the OPEN adjudication for this pairId.
+                }
+            }
+        };
+        if (requiresNewTx != null) {
+            requiresNewTx.executeWithoutResult(status -> writer.run());
+        } else {
+            writer.run();
+        }
     }
 
     private static String extractBatchIdFromSourceId(String sourceId) {

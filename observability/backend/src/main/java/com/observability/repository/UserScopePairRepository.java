@@ -14,6 +14,9 @@ public interface UserScopePairRepository extends JpaRepository<ObsUserScopePair,
 
     List<ObsUserScopePair> findByUserIdAndSystemKeyAndStatus(Long userId, String systemKey, String status);
 
+    List<ObsUserScopePair> findByUserIdAndSystemKeyAndPermissionCodeAndSourceKindAndStatus(
+            Long userId, String systemKey, String permissionCode, String sourceKind, String status);
+
     List<ObsUserScopePair> findByUserIdAndSourceRoleIdAndStatus(Long userId, Long sourceRoleId, String status);
 
     List<ObsUserScopePair> findBySourceRoleIdAndStatus(Long sourceRoleId, String status);

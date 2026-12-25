@@ -119,14 +119,25 @@ public class UserAccessService {
         }
         delegationGuard.assertCanDelegateUserPair(actor, userId, permissionCode, systemKey, httpRequest);
 
+        // Instance-versioned USER_DIRECT (Round 8 Pillar B):
+        // Active repeat grant updates in place (idempotent, same sourceId).
+        // Brand-new grant or re-grant after revoke inserts a new unique instance sourceId,
+        // keeping prior REVOKED rows immutable so stale revokes never hit the new grant.
         Instant now = Instant.now();
         String actorName = actor == null ? "system" : actor.getUsername();
-        String sourceId = "direct:" + userId + ":" + permissionCode + ":" + systemKey;
-        ObsUserScopePair pair = userScopePairRepository
-                .findByUserIdAndSystemKeyAndPermissionCodeAndSourceKindAndSourceIdAndSourceRoleId(
-                        userId, systemKey, permissionCode, ObsUserScopePair.SOURCE_USER_DIRECT, sourceId, 0L)
-                .orElse(null);
-        if (pair == null) {
+        List<ObsUserScopePair> existingActive = userScopePairRepository
+                .findByUserIdAndSystemKeyAndPermissionCodeAndSourceKindAndStatus(
+                        userId, systemKey, permissionCode, ObsUserScopePair.SOURCE_USER_DIRECT,
+                        ObsUserScopePair.STATUS_ACTIVE);
+        ObsUserScopePair pair;
+        if (!existingActive.isEmpty()) {
+            pair = existingActive.get(0);
+            pair.setGrantedBy(actorName);
+            pair.setApprovalRef(trimToNull(request.approvalRef(), 128));
+            pair.setRevokedAt(null);
+            pair.setRevokedRevision(null);
+        } else {
+            String sourceId = ObsUserScopePair.buildInstanceSourceId("direct", userId, permissionCode, systemKey);
             pair = ObsUserScopePair.builder()
                     .userId(userId)
                     .systemKey(systemKey)
@@ -139,12 +150,6 @@ public class UserAccessService {
                     .approvalRef(trimToNull(request.approvalRef(), 128))
                     .createdAt(now)
                     .build();
-        } else {
-            pair.setStatus(ObsUserScopePair.STATUS_ACTIVE);
-            pair.setGrantedBy(actorName);
-            pair.setApprovalRef(trimToNull(request.approvalRef(), 128));
-            pair.setRevokedAt(null);
-            pair.setRevokedRevision(null);
         }
         userScopePairRepository.saveAndFlush(pair);
 
@@ -157,6 +162,7 @@ public class UserAccessService {
         details.put("permissionCode", permissionCode);
         details.put("systemKey", systemKey);
         details.put("sourceKind", ObsUserScopePair.SOURCE_USER_DIRECT);
+        details.put("sourceId", pair.getSourceId());
         details.put("accessRevision", nextRevision);
         if (pair.getApprovalRef() != null) {
             details.put("approvalRef", pair.getApprovalRef());
@@ -185,12 +191,25 @@ public class UserAccessService {
                                                            String rawSourceKind,
                                                            String rawSourceId,
                                                            HttpServletRequest httpRequest) {
-        // 1. Validate inputs before auth/matching; treat blank sourceKind/sourceId as unspecified.
+        // 1. Validate required userId, permissionCode & systemKey (HTTP 400).
+        if (userId == null) {
+            throw SecurityAdminException.badRequest("USER_ID_REQUIRED");
+        }
         String permissionCode = normalizePermission(rawPermissionCode);
         String systemKey = rawSystemKey == null ? "" : rawSystemKey.trim();
         if (systemKey.isEmpty()) {
             throw SecurityAdminException.badRequest("SYSTEM_KEY_INVALID");
         }
+
+        // Acquire pessimistic lock BEFORE delegationGuard reads AuthUser so concurrent revokes serialize
+        // cleanly on the row lock instead of triggering Hibernate L1 StaleObjectStateException (Round 8).
+        // Defer 404 USER_NOT_FOUND until after 403/400 checks so unauthorized actors cannot probe existence.
+        AuthUser user = userRepository.findByIdForUpdate(userId).orElse(null);
+
+        // 2. Authorization check FIRST (HTTP 403 BEFORE 400-sourceKind / 404 / 409!).
+        delegationGuard.assertCanRevokeUserPair(actor, userId, permissionCode, systemKey, httpRequest);
+
+        // 3. Normalize optional sourceKind & sourceId (blank treated as unspecified).
         String sourceKind = trimToNull(rawSourceKind, 32);
         if (sourceKind != null) {
             sourceKind = sourceKind.toUpperCase(Locale.ROOT);
@@ -201,58 +220,71 @@ public class UserAccessService {
             }
         }
         String sourceId = trimToNull(rawSourceId, 128);
-
-        // 2. Authorization check FIRST (403 before 409/404!).
-        delegationGuard.assertCanRevokeUserPair(actor, userId, permissionCode, systemKey, httpRequest);
-
-        AuthUser user = lockUser(userId);
-
-        // 3. Match ONLY STATUS_ACTIVE revocable user pairs (USER_DIRECT, LEGACY_COMPAT, LEGACY_API_DIRECT).
-        List<ObsUserScopePair> activePairs = userScopePairRepository.findByUserIdAndStatus(userId, ObsUserScopePair.STATUS_ACTIVE);
-        List<ObsUserScopePair> matched = new ArrayList<>();
-        for (ObsUserScopePair pair : activePairs) {
-            String kind = pair.getSourceKind();
-            boolean isRevocableUserPair = ObsUserScopePair.SOURCE_USER_DIRECT.equals(kind)
-                    || ObsUserScopePair.SOURCE_LEGACY_COMPAT.equals(kind)
-                    || ObsUserScopePair.SOURCE_LEGACY_API_DIRECT.equals(kind);
-            if (!isRevocableUserPair) {
-                continue;
-            }
-            if (!permissionCode.equals(pair.getPermissionCode()) || !systemKey.equals(pair.getSystemKey())) {
-                continue;
-            }
-            if (sourceKind != null && !sourceKind.equals(kind)) {
-                continue;
-            }
-            if (sourceId != null && !sourceId.equals(pair.getSourceId())) {
-                continue;
-            }
-            matched.add(pair);
+        if (user == null) {
+            throw SecurityAdminException.notFound("USER_NOT_FOUND");
         }
 
-        // 4. Not found -> 404 with zero mutation or revision bump.
-        if (matched.isEmpty()) {
+        // 4. Load FULL active revocable set for (userId, permissionCode, systemKey) (NEVER ROLE!).
+        List<ObsUserScopePair> allRevocable = userScopePairRepository
+                .findByUserIdAndStatus(userId, ObsUserScopePair.STATUS_ACTIVE).stream()
+                .filter(pair -> ObsUserScopePair.SOURCE_USER_DIRECT.equals(pair.getSourceKind())
+                        || ObsUserScopePair.SOURCE_LEGACY_COMPAT.equals(pair.getSourceKind())
+                        || ObsUserScopePair.SOURCE_LEGACY_API_DIRECT.equals(pair.getSourceKind()))
+                .filter(pair -> permissionCode.equals(pair.getPermissionCode())
+                        && systemKey.equals(pair.getSystemKey()))
+                .toList();
+
+        // 5. Not found -> 404 with zero mutation or revision bump.
+        if (allRevocable.isEmpty()) {
             throw SecurityAdminException.notFound("SCOPE_PAIR_NOT_FOUND");
         }
 
-        // 5. Ambiguous match -> persist denied audit in REQUIRES_NEW and throw HTTP 409 with zero mutation.
-        if (matched.size() > 1) {
-            Map<String, Object> deniedDetails = new LinkedHashMap<>();
-            deniedDetails.put("targetUserId", userId);
-            deniedDetails.put("permissionCode", permissionCode);
-            deniedDetails.put("systemKey", systemKey);
-            if (sourceKind != null) {
-                deniedDetails.put("sourceKind", sourceKind);
+        // 6. Strict O/S contract: evaluate sourceKind requirement on FULL allRevocable BEFORE sourceId!
+        ObsUserScopePair targetPair;
+        if (sourceKind == null) {
+            if (allRevocable.size() > 1) {
+                throwAmbiguousRevoke(actor, userId, permissionCode, systemKey, null,
+                        allRevocable.size(), httpRequest);
             }
-            deniedDetails.put("reason", "SCOPE_SOURCE_AMBIGUOUS");
-            recordAuditInNewTx(actor, "USER_SCOPE_PAIR_REVOKE_DENIED", "AUTH_USER",
-                    String.valueOf(userId), "DENIED", deniedDetails, httpRequest);
-            throw SecurityAdminException.conflict("SCOPE_SOURCE_AMBIGUOUS",
-                    Map.of("reason", "SCOPE_SOURCE_AMBIGUOUS", "candidateCount", matched.size()));
+            ObsUserScopePair only = allRevocable.get(0);
+            if (sourceId != null && !sourceId.equals(only.getSourceId())) {
+                throw SecurityAdminException.notFound("SCOPE_PAIR_NOT_FOUND");
+            }
+            targetPair = only;
+        } else {
+            final String targetSourceKind = sourceKind;
+            List<ObsUserScopePair> byKind = allRevocable.stream()
+                    .filter(pair -> targetSourceKind.equals(pair.getSourceKind()))
+                    .toList();
+            if (byKind.isEmpty()) {
+                throw SecurityAdminException.notFound("SCOPE_PAIR_NOT_FOUND");
+            }
+            if (byKind.size() > 1) {
+                if (sourceId == null) {
+                    throwAmbiguousRevoke(actor, userId, permissionCode, systemKey, sourceKind,
+                            byKind.size(), httpRequest);
+                }
+                List<ObsUserScopePair> byId = byKind.stream()
+                        .filter(pair -> sourceId.equals(pair.getSourceId()))
+                        .toList();
+                if (byId.isEmpty()) {
+                    throw SecurityAdminException.notFound("SCOPE_PAIR_NOT_FOUND");
+                }
+                if (byId.size() > 1) {
+                    throwAmbiguousRevoke(actor, userId, permissionCode, systemKey, sourceKind,
+                            byId.size(), httpRequest);
+                }
+                targetPair = byId.get(0);
+            } else {
+                ObsUserScopePair only = byKind.get(0);
+                if (sourceId != null && !sourceId.equals(only.getSourceId())) {
+                    throw SecurityAdminException.notFound("SCOPE_PAIR_NOT_FOUND");
+                }
+                targetPair = only;
+            }
         }
 
-        // 6. Single exact match -> revoke that exact row.
-        ObsUserScopePair targetPair = matched.get(0);
+        // 7. Single exact match -> revoke that exact row.
         Instant now = Instant.now();
         String actorName = actor == null ? "system" : actor.getUsername();
         long nextRevision = accessRevisionService.bumpAccessRevision(actorName);
@@ -267,10 +299,8 @@ public class UserAccessService {
         boolean revokedLegacyOwned = ObsUserScopePair.SOURCE_LEGACY_COMPAT.equals(effectiveSourceKind)
                 || ObsUserScopePair.SOURCE_LEGACY_API_DIRECT.equals(effectiveSourceKind);
 
-        // Round 7 Pillar 1: After revoking a LEGACY_COMPAT or LEGACY_API_DIRECT row, if NO other
-        // STATUS_ACTIVE legacy-owned row remains on (userId, systemKey), delete obs_user_system_scope cleanly
-        // regardless of hasAnyRoleScope/migrationCompleted (the STATUS_REVOKED row marks it paired-managed).
-        if (revokedLegacyOwned) {
+        // Pre-cutover only: delete obs_user_system_scope mirror when zero active legacy-owned pairs remain.
+        if (revokedLegacyOwned && !isMigrationCompleted()) {
             boolean anyRemainingLegacyOwned = userScopePairRepository
                     .findByUserIdAndSystemKeyAndStatus(userId, systemKey, ObsUserScopePair.STATUS_ACTIVE)
                     .stream()
@@ -300,6 +330,23 @@ public class UserAccessService {
                 String.valueOf(userId), "SUCCESS", details, httpRequest);
         sessionService.invalidateUserAfterCommit(userId);
         return buildEffectiveResponse(actor, user);
+    }
+
+    private void throwAmbiguousRevoke(CurrentUserPrincipal actor, Long userId, String permissionCode,
+                                      String systemKey, String sourceKind, int candidateCount,
+                                      HttpServletRequest httpRequest) {
+        Map<String, Object> deniedDetails = new LinkedHashMap<>();
+        deniedDetails.put("targetUserId", userId);
+        deniedDetails.put("permissionCode", permissionCode);
+        deniedDetails.put("systemKey", systemKey);
+        if (sourceKind != null) {
+            deniedDetails.put("sourceKind", sourceKind);
+        }
+        deniedDetails.put("reason", "SCOPE_SOURCE_AMBIGUOUS");
+        recordAuditInNewTx(actor, "USER_SCOPE_PAIR_REVOKE_DENIED", "AUTH_USER",
+                String.valueOf(userId), "DENIED", deniedDetails, httpRequest);
+        throw SecurityAdminException.conflict("SCOPE_SOURCE_AMBIGUOUS",
+                Map.of("reason", "SCOPE_SOURCE_AMBIGUOUS", "candidateCount", candidateCount));
     }
 
     private void recordAuditInNewTx(CurrentUserPrincipal actor, String action, String targetType,
@@ -333,35 +380,114 @@ public class UserAccessService {
         AuthRole targetRole = roleRepository.findByCode(roleCode)
                 .orElseThrow(() -> SecurityAdminException.badRequest("UNKNOWN_ROLE_CODE"));
 
-        Set<AuthRole> nextRoles = new LinkedHashSet<>(user.getRoles() == null ? Set.of() : user.getRoles());
-        nextRoles.add(targetRole);
-        delegationGuard.assertCanAssignRoles(actor, user, nextRoles, httpRequest);
-
-        Set<String> rolePerms = targetRole.getPermissions() == null ? Set.of() : targetRole.getPermissions().stream()
-                .map(AuthPermission::getCode)
-                .collect(Collectors.toSet());
         Set<String> roleSystems = roleSystemScopeRepository.findByRoleIdOrderBySystemKeyAsc(targetRole.getId()).stream()
                 .map(ObsRoleSystemScope::getSystemKey)
-                .collect(Collectors.toSet());
+                .collect(Collectors.toCollection(TreeSet::new));
+        if (roleSystems.isEmpty()) {
+            throw SecurityAdminException.conflict("ROLE_SYSTEM_SCOPE_EMPTY");
+        }
+
+        Set<String> rolePerms = targetRole.getPermissions() == null ? Set.of() : targetRole.getPermissions().stream()
+                .filter(p -> p != null && p.getCode() != null)
+                .map(AuthPermission::getCode)
+                .collect(Collectors.toCollection(TreeSet::new));
         Set<String> filterSystems = request.systemKeys() == null || request.systemKeys().isEmpty()
                 ? roleSystems
-                : request.systemKeys().stream().map(String::trim).collect(Collectors.toSet());
+                : request.systemKeys().stream()
+                        .filter(s -> s != null && !s.isBlank())
+                        .map(String::trim)
+                        .collect(Collectors.toCollection(TreeSet::new));
+        Set<String> targetSystemsToMigrate = new TreeSet<>(filterSystems);
+        targetSystemsToMigrate.retainAll(roleSystems);
+
+        // Snapshot genuine active effective pairs BEFORE any mutation (Round 8 Pillar A, Fix Q).
+        PairedAccessService.EffectiveAccessResolution beforeRes = pairedAccessService.resolveEntity(user, true);
+
+        // Delegation check against target role's exact (p, s) pairs without penalizing unselected legacy pairs.
+        if (actor != null && !delegationGuard.isSuperAdmin(actor)) {
+            delegationGuard.assertCanManageTargetUser(actor, user, httpRequest);
+            if (PairedAccessService.SUPER_ADMIN_ROLE.equals(targetRole.getCode())) {
+                Map<String, Object> denied = new LinkedHashMap<>();
+                denied.put("reason", "PROTECTED_ROLE_FORBIDDEN");
+                recordAuditInNewTx(actor, "ACCESS_DELEGATION_DENIED", "AUTH_USER",
+                        String.valueOf(userId), "DENIED", denied, httpRequest);
+                throw SecurityAdminException.forbidden("PROTECTED_ROLE_FORBIDDEN");
+            }
+            delegationGuard.assertCanDelegatePairs(actor, rolePerms, roleSystems,
+                    "AUTH_USER", String.valueOf(userId), httpRequest);
+        }
 
         Instant now = Instant.now();
         String actorName = actor == null ? "system" : actor.getUsername();
         long nextRevision = accessRevisionService.bumpAccessRevision(actorName);
-
-        // Attach role & retire superseded LEGACY_COMPAT and LEGACY_API_DIRECT pairs atomically (87 §3.2, Round 7 Pillar 1).
-        user.setRoles(nextRoles);
+        Set<AuthRole> existingRoles = user.getRoles() == null ? Set.of() : new LinkedHashSet<>(user.getRoles());
         Set<String> retiredSystems = new TreeSet<>();
+
+        // 1. For every genuine active SOURCE_LEGACY_UNMIGRATED pair in beforeRes (NEVER dormant rows!):
+        //    - If replaced by targetRole (rolePerms & targetSystemsToMigrate): write STATUS_REVOKED tombstone
+        //      so removing targetRole later NEVER resurrects the migrated pair.
+        //    - If unselected / sibling not covered by targetRole: crystallize into STATUS_ACTIVE LEGACY_COMPAT
+        //      so attaching targetRole (which enables hasAnyRoleScope) NEVER silently drops unselected systems!
+        for (Map.Entry<PairedAccessService.AccessPair, List<PairedAccessService.AccessSource>> entry
+                : beforeRes.pairSources().entrySet()) {
+            boolean isUnmigrated = entry.getValue().stream()
+                    .anyMatch(src -> PairedAccessService.SOURCE_LEGACY_UNMIGRATED.equals(src.sourceKind()));
+            if (!isUnmigrated) {
+                continue;
+            }
+            String perm = entry.getKey().permissionCode();
+            String sys = entry.getKey().systemKey();
+            boolean replaced = rolePerms.contains(perm) && targetSystemsToMigrate.contains(sys);
+            for (AuthRole existingRole : existingRoles) {
+                if (existingRole == null || existingRole.getId() == null || existingRole.getPermissions() == null) {
+                    continue;
+                }
+                boolean roleHoldsPerm = existingRole.getPermissions().stream()
+                        .anyMatch(p -> p != null && perm.equals(p.getCode()));
+                if (!roleHoldsPerm) {
+                    continue;
+                }
+                String sourceId = ObsUserScopePair.boundSourceId(
+                        "mig-local:" + userId + ":" + sys + ":r" + existingRole.getId() + ":" + perm);
+                ObsUserScopePair row = userScopePairRepository
+                        .findByUserIdAndSystemKeyAndPermissionCodeAndSourceKindAndSourceIdAndSourceRoleId(
+                                userId, sys, perm, ObsUserScopePair.SOURCE_LEGACY_COMPAT, sourceId, existingRole.getId())
+                        .orElse(null);
+                if (row == null) {
+                    row = ObsUserScopePair.builder()
+                            .userId(userId)
+                            .systemKey(sys)
+                            .permissionCode(perm)
+                            .sourceKind(ObsUserScopePair.SOURCE_LEGACY_COMPAT)
+                            .sourceId(sourceId)
+                            .sourceRoleId(existingRole.getId())
+                            .status(replaced ? ObsUserScopePair.STATUS_REVOKED : ObsUserScopePair.STATUS_ACTIVE)
+                            .grantedBy(actorName)
+                            .createdAt(now)
+                            .revokedAt(replaced ? now : null)
+                            .revokedRevision(replaced ? nextRevision : null)
+                            .build();
+                    userScopePairRepository.save(row);
+                } else if (replaced && !ObsUserScopePair.STATUS_REVOKED.equals(row.getStatus())) {
+                    row.setStatus(ObsUserScopePair.STATUS_REVOKED);
+                    row.setRevokedAt(now);
+                    row.setRevokedRevision(nextRevision);
+                    userScopePairRepository.save(row);
+                }
+                if (replaced) {
+                    retiredSystems.add(sys);
+                }
+            }
+        }
+
+        // 2. Retire any already-existing STATUS_ACTIVE LEGACY_COMPAT or LEGACY_API_DIRECT pairs covered by targetRole.
         List<ObsUserScopePair> activePairs = userScopePairRepository.findByUserIdAndStatus(userId, ObsUserScopePair.STATUS_ACTIVE);
         for (ObsUserScopePair pair : activePairs) {
             boolean isLegacyOwned = ObsUserScopePair.SOURCE_LEGACY_COMPAT.equals(pair.getSourceKind())
                     || ObsUserScopePair.SOURCE_LEGACY_API_DIRECT.equals(pair.getSourceKind());
             if (isLegacyOwned
                     && rolePerms.contains(pair.getPermissionCode())
-                    && roleSystems.contains(pair.getSystemKey())
-                    && filterSystems.contains(pair.getSystemKey())) {
+                    && targetSystemsToMigrate.contains(pair.getSystemKey())) {
                 pair.setStatus(ObsUserScopePair.STATUS_REVOKED);
                 pair.setRevokedAt(now);
                 pair.setRevokedRevision(nextRevision);
@@ -371,18 +497,25 @@ public class UserAccessService {
         }
         userScopePairRepository.flush();
 
-        // Clean up obs_user_system_scope for any retired system with zero remaining active legacy-owned pairs.
-        if (!retiredSystems.isEmpty()) {
+        // 3. Attach targetRole to user & flush.
+        Set<AuthRole> nextRoles = new LinkedHashSet<>(existingRoles);
+        nextRoles.add(targetRole);
+        user.setRoles(nextRoles);
+        user.setAuthVersion(user.getAuthVersion() + 1);
+        userRepository.saveAndFlush(user);
+
+        // 4. Pre-cutover only: clean up obs_user_system_scope for targetSystemsToMigrate with zero remaining active legacy-owned pairs.
+        if (!isMigrationCompleted() && !targetSystemsToMigrate.isEmpty()) {
             boolean deletedAnyScope = false;
-            for (String retiredSys : retiredSystems) {
+            for (String sys : targetSystemsToMigrate) {
                 boolean anyRemainingLegacyOwned = userScopePairRepository
-                        .findByUserIdAndSystemKeyAndStatus(userId, retiredSys, ObsUserScopePair.STATUS_ACTIVE)
+                        .findByUserIdAndSystemKeyAndStatus(userId, sys, ObsUserScopePair.STATUS_ACTIVE)
                         .stream()
                         .anyMatch(p -> ObsUserScopePair.SOURCE_LEGACY_COMPAT.equals(p.getSourceKind())
                                 || ObsUserScopePair.SOURCE_LEGACY_API_DIRECT.equals(p.getSourceKind()));
                 if (!anyRemainingLegacyOwned) {
                     userSystemScopeRepository.findByUserIdOrderBySystemKeyAsc(userId).stream()
-                            .filter(row -> retiredSys.equals(row.getSystemKey()))
+                            .filter(row -> sys.equals(row.getSystemKey()))
                             .forEach(userSystemScopeRepository::delete);
                     deletedAnyScope = true;
                 }
@@ -392,8 +525,14 @@ public class UserAccessService {
             }
         }
 
-        user.setAuthVersion(user.getAuthVersion() + 1);
-        userRepository.saveAndFlush(user);
+        // 5. In-transaction loss-prevention post-check: EVERY pair effective before MUST still be effective after!
+        PairedAccessService.EffectiveAccessResolution afterRes = pairedAccessService.resolveEntity(user, true);
+        Set<PairedAccessService.AccessPair> lostPairs = new TreeSet<>(beforeRes.pairSources().keySet());
+        lostPairs.removeAll(afterRes.pairSources().keySet());
+        if (!lostPairs.isEmpty()) {
+            throw SecurityAdminException.conflict("LEGACY_MIGRATION_LOSS_DETECTED",
+                    Map.of("lostCount", lostPairs.size()));
+        }
 
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("targetUserId", userId);
@@ -449,11 +588,25 @@ public class UserAccessService {
             scopedByPermission = Map.copyOf(filtered);
         }
 
-        List<String> legacyDirect = userSystemScopeRepository.findByUserIdOrderBySystemKeyAsc(user.getId()).stream()
-                .map(com.observability.model.ObsUserSystemScope::getSystemKey)
-                .filter(k -> k != null && !SystemScopeBootstrap.SEEDED_MARKER.equals(k))
-                .filter(k -> viewerVisibleSystems == null || viewerVisibleSystems.contains(k))
-                .toList();
+        List<String> legacyDirect;
+        if (isMigrationCompleted()) {
+            legacyDirect = resolution.pairSources().entrySet().stream()
+                    .filter(entry -> entry.getValue().stream().anyMatch(src ->
+                            ObsUserScopePair.SOURCE_LEGACY_COMPAT.equals(src.sourceKind())
+                                    || ObsUserScopePair.SOURCE_LEGACY_API_DIRECT.equals(src.sourceKind())))
+                    .map(entry -> entry.getKey().systemKey())
+                    .filter(k -> k != null && !SystemScopeBootstrap.SEEDED_MARKER.equals(k))
+                    .filter(k -> viewerVisibleSystems == null || viewerVisibleSystems.contains(k))
+                    .distinct()
+                    .sorted()
+                    .toList();
+        } else {
+            legacyDirect = userSystemScopeRepository.findByUserIdOrderBySystemKeyAsc(user.getId()).stream()
+                    .map(com.observability.model.ObsUserSystemScope::getSystemKey)
+                    .filter(k -> k != null && !SystemScopeBootstrap.SEEDED_MARKER.equals(k))
+                    .filter(k -> viewerVisibleSystems == null || viewerVisibleSystems.contains(k))
+                    .toList();
+        }
         List<String> sortedRoleCodes = resolution.roleCodes().stream().sorted().toList();
         List<String> sortedPerms = userPermissions(user).stream().sorted().toList();
         return new UserEffectiveAccessResponse(
@@ -471,6 +624,11 @@ public class UserAccessService {
                 pairEntries,
                 pairEntries,
                 legacyDirect);
+    }
+
+    private boolean isMigrationCompleted() {
+        return accessMigrationRepository != null
+                && accessMigrationRepository.existsByStatus(ObsAccessMigration.STATUS_COMPLETED);
     }
 
     private AuthUser lockUser(Long id) {

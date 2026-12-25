@@ -13,7 +13,12 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.HexFormat;
+import java.util.UUID;
 
 /**
  * Explicit user-level (permission, systemKey) grant with provenance.
@@ -42,6 +47,56 @@ public class ObsUserScopePair {
     public static final String STATUS_DISCARDED = "DISCARDED";
     public static final String STATUS_ACTIVE = "ACTIVE";
     public static final String STATUS_REVOKED = "REVOKED";
+    public static final int MAX_SOURCE_ID_LENGTH = 128;
+
+    /**
+     * Bounds a sourceId to {@link #MAX_SOURCE_ID_LENGTH} characters while preserving uniqueness
+     * via a deterministic SHA-256 tail when truncation is necessary.
+     */
+    public static String boundSourceId(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "unknown";
+        }
+        String trimmed = raw.trim();
+        if (trimmed.length() <= MAX_SOURCE_ID_LENGTH) {
+            return trimmed;
+        }
+        String hash = shortSha256Hex(trimmed, 16);
+        int prefixLen = MAX_SOURCE_ID_LENGTH - 1 - hash.length();
+        return trimmed.substring(0, prefixLen) + ":" + hash;
+    }
+
+    /**
+     * Generates a fresh unique server-side instance sourceId (<= 128 chars) for USER_DIRECT or
+     * LEGACY_API_DIRECT grants so re-grants after revoke never reuse a revoked instance's ID.
+     */
+    public static String buildInstanceSourceId(String prefix, Long userId, String permissionCode, String systemKey) {
+        String safePrefix = (prefix == null || prefix.isBlank()) ? "direct" : prefix.trim();
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        String tail = ":i" + suffix;
+        String base = safePrefix + ":" + userId + ":" + permissionCode + ":" + systemKey;
+        String candidate = base + tail;
+        if (candidate.length() <= MAX_SOURCE_ID_LENGTH) {
+            return candidate;
+        }
+        String hash = shortSha256Hex(base, 16);
+        int maxBase = MAX_SOURCE_ID_LENGTH - tail.length() - 1 - hash.length();
+        String shortened = base.length() > maxBase
+                ? base.substring(0, Math.max(Math.min(safePrefix.length() + 1, base.length()), maxBase))
+                : base;
+        return shortened + ":" + hash + tail;
+    }
+
+    private static String shortSha256Hex(String input, int hexChars) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(input.getBytes(StandardCharsets.UTF_8));
+            String full = HexFormat.of().formatHex(digest);
+            return hexChars >= full.length() ? full : full.substring(0, hexChars);
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

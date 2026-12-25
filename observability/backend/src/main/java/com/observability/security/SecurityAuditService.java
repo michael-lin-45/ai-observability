@@ -49,7 +49,8 @@ public class SecurityAuditService {
             "rollupRevision", "sourceKind", "sourceId", "permissionCode", "targetUserId",
             "batchId", "approvalRef",
             "templateId", "templateCode", "publishedVersion", "targetVersion",
-            "bindingKind", "priority", "capabilityCode", "impactCount", "operation");
+            "bindingKind", "priority", "capabilityCode", "impactCount", "operation",
+            "decision", "pairId", "adjudicationStatus");
     private static final Set<String> SAFE_SOURCES = Set.of("form-login", "self-service", "bootstrap");
     private static final Set<String> SAFE_STATUSES = Set.of("enabled", "disabled", "locked", "unlocked");
     private static final Set<String> SAFE_SOURCE_KINDS = Set.of(
@@ -190,7 +191,7 @@ public class SecurityAuditService {
                 "affectedUserCount", "days", "deletedSpans", "deletedMetricsAgg", "deletedSnapshots",
                 "deletedLogs", "addedCount", "lostCount", "accessRevision", "rollupRevision",
                 "targetUserId", "templateId", "publishedVersion", "targetVersion",
-                "priority", "impactCount").contains(key)) {
+                "priority", "impactCount", "pairId").contains(key)) {
             long numeric = number.longValue();
             return numeric >= 0 ? numeric : null;
         }
@@ -211,6 +212,15 @@ public class SecurityAuditService {
                 case "previewId", "batchId", "approvalRef", "sourceId", "templateCode", "capabilityCode" ->
                         SAFE_IDENTIFIER.matcher(stringValue).matches() ? stringValue : null;
                 case "bindingKind" -> Set.of("ROLE", "USER").contains(stringValue) ? stringValue : null;
+                case "decision" -> Set.of(
+                        "CONFIRM_NATIVE_DIRECT",
+                        "RECLASSIFY_TO_LEGACY_API_DIRECT",
+                        "RETIRE_PAIR").contains(stringValue) ? stringValue : null;
+                case "adjudicationStatus" -> Set.of(
+                        "OPEN",
+                        "RESOLVED_NATIVE_DIRECT",
+                        "RESOLVED_RECLASSIFIED_LEGACY_API",
+                        "RESOLVED_RETIRED").contains(stringValue) ? stringValue : null;
                 default -> null;
             };
         }
