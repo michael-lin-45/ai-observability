@@ -157,6 +157,31 @@ public class PairedAccessService {
             Set<AccessPair> removedPairs) {
     }
 
+    public record MemberSourceLoss(
+            Long userId,
+            AccessPair pair,
+            List<AccessSource> remainingSources) {
+    }
+
+    public record MutationImpact(
+            Set<AccessPair> effectiveAddedPairs,
+            Set<AccessPair> effectiveRemovedPairs,
+            List<MemberPairDiff> memberDiffs,
+            List<MemberSourceLoss> remainingSourceImpacts) {
+    }
+
+    /**
+     * True iff the row represents a committed LEGACY_COMPAT grant (ACTIVE or formally REVOKED after cutover).
+     * Never matches uncommitted migration candidates (STAGED / DISCARDED) or supplemental USER_DIRECT grants (A, B).
+     */
+    private static boolean isCommittedLegacyCompatRow(ObsUserScopePair pair) {
+        if (pair == null || !ObsUserScopePair.SOURCE_LEGACY_COMPAT.equals(pair.getSourceKind())) {
+            return false;
+        }
+        return ObsUserScopePair.STATUS_ACTIVE.equalsIgnoreCase(pair.getStatus())
+                || ObsUserScopePair.STATUS_REVOKED.equalsIgnoreCase(pair.getStatus());
+    }
+
     @Transactional(readOnly = true)
     public EffectiveAccessResolution resolveEntity(AuthUser user) {
         return resolveEntity(user, true);
@@ -196,28 +221,76 @@ public class PairedAccessService {
                                                          Set<String> nextPerms,
                                                          Set<String> nextRoleSystems,
                                                          Collection<AuthUser> affectedUsers) {
+        return simulateRoleMutationImpact(targetRole, nextPerms, nextRoleSystems, affectedUsers, Set.of()).memberDiffs();
+    }
+
+    /**
+     * Unified mutation impact calculator for role edits (R1, C, D): computes exact per-member
+     * effective additions, effective removals (including lost legacy fallback), and post-change
+     * remaining provenance sources for every removed or source-impacted pair.
+     */
+    @Transactional(readOnly = true)
+    public MutationImpact simulateRoleMutationImpact(AuthRole targetRole,
+                                                     Set<String> nextPerms,
+                                                     Set<String> nextRoleSystems,
+                                                     Collection<AuthUser> affectedUsers,
+                                                     Set<AccessPair> roleDeclaredRemovedPairs) {
         if (targetRole == null || targetRole.getId() == null || affectedUsers == null || affectedUsers.isEmpty()) {
-            return List.of();
+            return new MutationImpact(Set.of(), Set.of(), List.of(), List.of());
         }
         Set<String> normalizedPerms = nextPerms == null ? Set.of() : Set.copyOf(nextPerms);
         Set<String> normalizedSystems = nextRoleSystems == null ? Set.of() : Set.copyOf(nextRoleSystems);
+        Set<AccessPair> declaredRemoved = roleDeclaredRemovedPairs == null ? Set.of() : roleDeclaredRemovedPairs;
+
+        TreeSet<AccessPair> unionAdded = new TreeSet<>();
+        TreeSet<AccessPair> unionRemoved = new TreeSet<>();
         List<MemberPairDiff> diffs = new ArrayList<>();
+        List<MemberSourceLoss> sourceLosses = new ArrayList<>();
+
         for (AuthUser member : affectedUsers) {
             if (member == null || member.getId() == null) {
                 continue;
             }
-            Set<AccessPair> before = resolveEntityInternal(member, true, null, null, null, null, null)
-                    .pairSources().keySet();
-            Set<AccessPair> after = resolveEntityInternal(member, true, null,
-                    targetRole.getId(), normalizedPerms, normalizedSystems, null)
-                    .pairSources().keySet();
-            TreeSet<AccessPair> added = new TreeSet<>(after);
-            added.removeAll(before);
-            TreeSet<AccessPair> removed = new TreeSet<>(before);
-            removed.removeAll(after);
+            EffectiveAccessResolution beforeRes = resolveEntityInternal(member, true, null, null, null, null, null);
+            EffectiveAccessResolution afterRes = resolveEntityInternal(member, true, null,
+                    targetRole.getId(), normalizedPerms, normalizedSystems, null);
+            Set<AccessPair> beforePairs = beforeRes.pairSources().keySet();
+            Set<AccessPair> afterPairs = afterRes.pairSources().keySet();
+
+            TreeSet<AccessPair> added = new TreeSet<>(afterPairs);
+            added.removeAll(beforePairs);
+            TreeSet<AccessPair> removed = new TreeSet<>(beforePairs);
+            removed.removeAll(afterPairs);
+
+            unionAdded.addAll(added);
+            unionRemoved.addAll(removed);
             diffs.add(new MemberPairDiff(member.getId(), Set.copyOf(added), Set.copyOf(removed)));
+
+            // Collect remaining sources for every pair that was declared removed from the role,
+            // truly lost by this member, OR lost at least one provenance source while kept by another (Round 4 D).
+            TreeSet<AccessPair> impactedRemovedPairs = new TreeSet<>(declaredRemoved);
+            impactedRemovedPairs.addAll(removed);
+            for (Map.Entry<AccessPair, List<AccessSource>> beforeEntry : beforeRes.pairSources().entrySet()) {
+                AccessPair pair = beforeEntry.getKey();
+                List<AccessSource> afterSources = afterRes.pairSources().getOrDefault(pair, List.of());
+                if (afterSources.size() < beforeEntry.getValue().size()
+                        || !afterSources.containsAll(beforeEntry.getValue())) {
+                    impactedRemovedPairs.add(pair);
+                }
+            }
+            for (AccessPair pair : impactedRemovedPairs) {
+                if (!beforePairs.contains(pair) && !declaredRemoved.contains(pair)) {
+                    continue;
+                }
+                List<AccessSource> remaining = afterRes.pairSources().getOrDefault(pair, List.of());
+                sourceLosses.add(new MemberSourceLoss(member.getId(), pair, remaining));
+            }
         }
-        return diffs;
+        return new MutationImpact(
+                Set.copyOf(unionAdded),
+                Set.copyOf(unionRemoved),
+                List.copyOf(diffs),
+                List.copyOf(sourceLosses));
     }
 
     /**
@@ -369,12 +442,14 @@ public class PairedAccessService {
         }
 
         // 2. User scope pairs (LEGACY_COMPAT & USER_DIRECT).
-        // Live resolution strictly ignores STAGED rows (both for granting AND for Step 3 suppression).
+        // Live resolution strictly ignores STAGED and DISCARDED candidate rows; Step 3 legacy fallback
+        // is ONLY suppressed by committed LEGACY_COMPAT rows (ACTIVE or REVOKED), never by STAGED,
+        // DISCARDED, or supplemental USER_DIRECT grants (Round 4 A & B).
         List<ObsUserScopePair> allUserPairs = user.getId() > 0
                 ? userScopePairRepository.findByUserId(user.getId())
                 : List.of();
-        Set<String> systemsWithAnyCommittedPairRow = allUserPairs.stream()
-                .filter(pair -> !ObsUserScopePair.STATUS_STAGED.equalsIgnoreCase(pair.getStatus()))
+        Set<String> committedLegacyCompatSystems = allUserPairs.stream()
+                .filter(PairedAccessService::isCommittedLegacyCompatRow)
                 .map(ObsUserScopePair::getSystemKey)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
@@ -430,11 +505,11 @@ public class PairedAccessService {
         }
 
         // 3. Pre-migration legacy fallback: ONLY if caller allows pre-migration fallback, migration is not COMPLETED,
-        // user has no role-scope rows, and NO committed row (ACTIVE or REVOKED) exists for (userId, sys).
+        // user has no role-scope rows, and NO committed LEGACY_COMPAT row (ACTIVE or REVOKED) exists for (userId, sys).
         boolean migrationCompleted = accessMigrationRepository.existsByStatus(ObsAccessMigration.STATUS_COMPLETED);
         if (allowPreMigrationFallback && !migrationCompleted && !hasAnyRoleScope) {
             for (String sys : currentLegacySystems) {
-                if (!activeSystems.contains(sys) || systemsWithAnyCommittedPairRow.contains(sys)) {
+                if (!activeSystems.contains(sys) || committedLegacyCompatSystems.contains(sys)) {
                     continue;
                 }
                 AccessSource legacySource = new AccessSource(
@@ -464,8 +539,8 @@ public class PairedAccessService {
             return Set.of();
         }
         Set<String> activeSystems = activeRegisteredSystems();
-        Set<String> systemsWithAnyCommittedPairRow = userScopePairRepository.findByUserId(user.getId()).stream()
-                .filter(pair -> !ObsUserScopePair.STATUS_STAGED.equalsIgnoreCase(pair.getStatus()))
+        Set<String> committedLegacyCompatSystems = userScopePairRepository.findByUserId(user.getId()).stream()
+                .filter(PairedAccessService::isCommittedLegacyCompatRow)
                 .map(ObsUserScopePair::getSystemKey)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
@@ -474,7 +549,7 @@ public class PairedAccessService {
                 .filter(Objects::nonNull)
                 .filter(k -> !SystemScopeBootstrap.SEEDED_MARKER.equals(k))
                 .filter(activeSystems::contains)
-                .filter(k -> !systemsWithAnyCommittedPairRow.contains(k))
+                .filter(k -> !committedLegacyCompatSystems.contains(k))
                 .collect(Collectors.toCollection(TreeSet::new));
     }
 

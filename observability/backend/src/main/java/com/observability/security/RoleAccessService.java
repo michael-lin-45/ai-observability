@@ -147,56 +147,52 @@ public class RoleAccessService {
 
         Set<String> addedPerms = new TreeSet<>(nextPerms);
         addedPerms.removeAll(currentPerms);
+        Set<String> removedPerms = new TreeSet<>(currentPerms);
+        removedPerms.removeAll(nextPerms);
         Set<String> addedSystems = new TreeSet<>(nextSystems);
         addedSystems.removeAll(currentSystems);
+        Set<String> removedSystems = new TreeSet<>(currentSystems);
+        removedSystems.removeAll(nextSystems);
+
+        Set<PairedAccessService.AccessPair> declaredAddedPairs = new TreeSet<>(nextPairs);
+        declaredAddedPairs.removeAll(currentPairs);
+        Set<PairedAccessService.AccessPair> declaredRemovedPairs = new TreeSet<>(currentPairs);
+        declaredRemovedPairs.removeAll(nextPairs);
 
         List<AuthUser> affectedUsers = userRepository.findUsersByRoleIdForUpdate(role.getId());
-        TreeSet<PairedAccessService.AccessPair> effectiveAddedRaw = new TreeSet<>();
-        for (PairedAccessService.AccessPair p : nextPairs) {
-            if (!currentPairs.contains(p)) {
-                effectiveAddedRaw.add(p);
-            }
-        }
-        List<PairedAccessService.MemberPairDiff> memberDiffs = pairedAccessService.simulateRoleMutationDiff(
-                role, nextPerms, nextSystems, affectedUsers);
-        for (PairedAccessService.MemberPairDiff diff : memberDiffs) {
-            effectiveAddedRaw.addAll(diff.addedPairs());
-        }
+        PairedAccessService.MutationImpact impact = pairedAccessService.simulateRoleMutationImpact(
+                role, nextPerms, nextSystems, affectedUsers, declaredRemovedPairs);
 
+        TreeSet<PairedAccessService.AccessPair> effectiveAddedRaw = new TreeSet<>(declaredAddedPairs);
+        effectiveAddedRaw.addAll(impact.effectiveAddedPairs());
+        TreeSet<PairedAccessService.AccessPair> effectiveRemovedRaw = new TreeSet<>(declaredRemovedPairs);
+        effectiveRemovedRaw.addAll(impact.effectiveRemovedPairs());
+
+        // Enforce management boundary symmetrically for BOTH additions AND removals (Round 4 C & D).
         delegationGuard.assertCanDelegatePermissions(actor, addedPerms, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
+        delegationGuard.assertCanDelegatePermissions(actor, removedPerms, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
         delegationGuard.assertCanDelegateSystems(actor, addedSystems, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
+        delegationGuard.assertCanDelegateSystems(actor, removedSystems, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
         delegationGuard.assertCanDelegatePairSet(actor, effectiveAddedRaw, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
+        delegationGuard.assertCanDelegatePairSet(actor, effectiveRemovedRaw, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
 
         List<RoleAccessPreviewResponse.AccessPairDto> addedPairs = effectiveAddedRaw.stream()
                 .map(p -> new RoleAccessPreviewResponse.AccessPairDto(p.permissionCode(), p.systemKey()))
                 .toList();
-        List<PairedAccessService.AccessPair> removedRaw = currentPairs.stream()
-                .filter(p -> !nextPairs.contains(p))
-                .toList();
-        List<RoleAccessPreviewResponse.AccessPairDto> removedPairs = removedRaw.stream()
+        List<RoleAccessPreviewResponse.AccessPairDto> removedPairs = effectiveRemovedRaw.stream()
                 .map(p -> new RoleAccessPreviewResponse.AccessPairDto(p.permissionCode(), p.systemKey()))
                 .toList();
 
-        List<RoleAccessPreviewResponse.RemainingSourceImpact> remainingSources = new ArrayList<>();
-        for (AuthUser user : affectedUsers) {
-            PairedAccessService.EffectiveAccessResolution resolution = pairedAccessService.resolveEntity(user);
-            for (PairedAccessService.AccessPair removed : removedRaw) {
-                List<PairedAccessService.AccessSource> existing = resolution.pairSources()
-                        .getOrDefault(removed, List.of());
-                boolean permRemovedFromRole = !nextPerms.contains(removed.permissionCode());
-                List<AccessSourceDto> remaining = existing.stream()
-                        .filter(src -> !(PairedAccessService.SOURCE_ROLE.equals(src.sourceKind())
-                                && Objects.equals(src.sourceRoleId(), role.getId())))
-                        .filter(src -> !(permRemovedFromRole
-                                && ObsUserScopePair.SOURCE_LEGACY_COMPAT.equals(src.sourceKind())
-                                && Objects.equals(src.sourceRoleId(), role.getId())))
-                        .map(src -> new AccessSourceDto(src.sourceKind(), src.sourceId(),
-                                src.sourceRoleId(), src.sourceRoleCode(), src.approvalRef()))
-                        .toList();
-                remainingSources.add(new RoleAccessPreviewResponse.RemainingSourceImpact(
-                        user.getId(), removed.permissionCode(), removed.systemKey(), remaining));
-            }
-        }
+        List<RoleAccessPreviewResponse.RemainingSourceImpact> remainingSources = impact.remainingSourceImpacts().stream()
+                .map(loss -> new RoleAccessPreviewResponse.RemainingSourceImpact(
+                        loss.userId(),
+                        loss.pair().permissionCode(),
+                        loss.pair().systemKey(),
+                        loss.remainingSources().stream()
+                                .map(src -> new AccessSourceDto(src.sourceKind(), src.sourceId(),
+                                        src.sourceRoleId(), src.sourceRoleCode(), src.approvalRef()))
+                                .toList()))
+                .toList();
 
         long currentAccessRevision = accessRevisionService.currentAccessRevision();
         String memberDigest = computeMemberDigest(affectedUsers);
@@ -304,7 +300,7 @@ public class RoleAccessService {
             throw SecurityAdminException.conflict("PREVIEW_STALE_MEMBERS");
         }
 
-        // Re-verify delegation against actor's live DB revision and current role state on commit (R1).
+        // Re-verify delegation symmetrically (additions AND removals) against actor's live DB revision on commit (R1, C, D).
         Set<String> currentPerms = role.getPermissions() == null ? Set.of() : role.getPermissions().stream()
                 .map(AuthPermission::getCode)
                 .collect(Collectors.toCollection(TreeSet::new));
@@ -313,23 +309,33 @@ public class RoleAccessService {
                 .collect(Collectors.toCollection(TreeSet::new));
         Set<String> addedPerms = new TreeSet<>(nextPerms);
         addedPerms.removeAll(currentPerms);
+        Set<String> removedPerms = new TreeSet<>(currentPerms);
+        removedPerms.removeAll(nextPerms);
         Set<String> addedSystems = new TreeSet<>(nextSystems);
         addedSystems.removeAll(currentSystems);
+        Set<String> removedSystems = new TreeSet<>(currentSystems);
+        removedSystems.removeAll(nextSystems);
+
         Set<PairedAccessService.AccessPair> currentPairs = cartesian(currentPerms, currentSystems);
-        TreeSet<PairedAccessService.AccessPair> effectiveAddedPairs = new TreeSet<>();
-        for (PairedAccessService.AccessPair p : cartesian(nextPerms, nextSystems)) {
-            if (!currentPairs.contains(p)) {
-                effectiveAddedPairs.add(p);
-            }
-        }
-        for (PairedAccessService.MemberPairDiff diff : pairedAccessService.simulateRoleMutationDiff(
-                role, nextPerms, nextSystems, affectedUsers)) {
-            effectiveAddedPairs.addAll(diff.addedPairs());
-        }
+        Set<PairedAccessService.AccessPair> nextPairs = cartesian(nextPerms, nextSystems);
+        Set<PairedAccessService.AccessPair> declaredAddedPairs = new TreeSet<>(nextPairs);
+        declaredAddedPairs.removeAll(currentPairs);
+        Set<PairedAccessService.AccessPair> declaredRemovedPairs = new TreeSet<>(currentPairs);
+        declaredRemovedPairs.removeAll(nextPairs);
+
+        PairedAccessService.MutationImpact commitImpact = pairedAccessService.simulateRoleMutationImpact(
+                role, nextPerms, nextSystems, affectedUsers, declaredRemovedPairs);
+        TreeSet<PairedAccessService.AccessPair> effectiveAddedPairs = new TreeSet<>(declaredAddedPairs);
+        effectiveAddedPairs.addAll(commitImpact.effectiveAddedPairs());
+        TreeSet<PairedAccessService.AccessPair> effectiveRemovedPairs = new TreeSet<>(declaredRemovedPairs);
+        effectiveRemovedPairs.addAll(commitImpact.effectiveRemovedPairs());
 
         delegationGuard.assertCanDelegatePermissions(actor, addedPerms, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
+        delegationGuard.assertCanDelegatePermissions(actor, removedPerms, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
         delegationGuard.assertCanDelegateSystems(actor, addedSystems, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
+        delegationGuard.assertCanDelegateSystems(actor, removedSystems, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
         delegationGuard.assertCanDelegatePairSet(actor, effectiveAddedPairs, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
+        delegationGuard.assertCanDelegatePairSet(actor, effectiveRemovedPairs, TARGET_TYPE_ROLE, String.valueOf(roleId), httpRequest);
 
         // 3. Atomic update: role permissions + role system scope + revoke invalidated LEGACY_COMPAT pairs.
         LinkedHashSet<AuthPermission> resolvedPerms = new LinkedHashSet<>();
@@ -386,6 +392,8 @@ public class RoleAccessService {
         auditDetails.put("previewId", preview.getPreviewId());
         auditDetails.put("accessRevision", nextAccessRevision);
         auditDetails.put("affectedUserCount", affectedIds.size());
+        auditDetails.put("addedCount", effectiveAddedPairs.size());
+        auditDetails.put("lostCount", effectiveRemovedPairs.size());
         auditDetails.put("version", savedRole.getVersion());
         // Failure here rolls back the entire transaction (A12).
         auditService.record(actor, "ROLE_ACCESS_REPLACED", TARGET_TYPE_ROLE,

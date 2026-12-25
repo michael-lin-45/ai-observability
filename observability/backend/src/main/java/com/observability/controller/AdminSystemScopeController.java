@@ -32,10 +32,16 @@ public class AdminSystemScopeController {
     private final SystemScopeAdminService scopeAdmin;
     private final SecurityAuditService auditService;
     private AccessDelegationGuard delegationGuard;
+    private com.observability.security.SystemScopeService systemScopeService;
 
     @Autowired(required = false)
     void setDelegationGuard(AccessDelegationGuard delegationGuard) {
         this.delegationGuard = delegationGuard;
+    }
+
+    @Autowired(required = false)
+    void setSystemScopeService(com.observability.security.SystemScopeService systemScopeService) {
+        this.systemScopeService = systemScopeService;
     }
 
     public AdminSystemScopeController(SystemScopeAdminService scopeAdmin, SecurityAuditService auditService) {
@@ -45,10 +51,19 @@ public class AdminSystemScopeController {
 
     @GetMapping
     @PreAuthorize("hasAuthority('OBS_ROLE_READ')")
-    public ApiResponse<Map<String, Object>> list(@RequestParam long userId) {
+    public ApiResponse<Map<String, Object>> list(
+            @RequestParam long userId,
+            @AuthenticationPrincipal CurrentUserPrincipal principal) {
+        java.util.List<String> keys = scopeAdmin.grantedSystemKeys(userId);
+        if (principal != null && delegationGuard != null && !delegationGuard.isSuperAdmin(principal)
+                && systemScopeService != null) {
+            java.util.Set<String> visible = systemScopeService.visibleSystemKeys(
+                    principal, com.observability.security.PermissionCodes.OBS_ROLE_READ);
+            keys = keys.stream().filter(visible::contains).toList();
+        }
         return ApiResponse.ok(Map.of(
                 "userId", userId,
-                "systemKeys", scopeAdmin.grantedSystemKeys(userId),
+                "systemKeys", keys,
                 "seeded", scopeAdmin.hasBeenSeeded(userId)));
     }
 
@@ -90,8 +105,7 @@ public class AdminSystemScopeController {
         String key = systemKey == null ? "" : systemKey.trim();
         if (delegationGuard != null && !key.isEmpty()) {
             try {
-                delegationGuard.assertCanDelegateSystems(principal, java.util.Set.of(key),
-                        "USER_SYSTEM_SCOPE", String.valueOf(userId), request);
+                delegationGuard.assertCanDelegateLegacySystemGrant(principal, userId, key, request);
             } catch (SecurityAdminException forbidden) {
                 return ResponseEntity.status(forbidden.getHttpStatus())
                         .body(ApiResponse.error(forbidden.getCode(), forbidden.getMessage()));

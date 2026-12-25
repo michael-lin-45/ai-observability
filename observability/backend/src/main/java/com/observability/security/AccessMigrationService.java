@@ -405,10 +405,11 @@ public class AccessMigrationService {
 
         long nextRevision = accessRevisionService.bumpAccessRevision(actorName);
 
-        // Discard any leftover STAGED rows from abandoned/interleaved batches so they can never activate.
+        // Discard any leftover STAGED rows from abandoned/interleaved batches as DISCARDED (never REVOKED),
+        // keeping uncommitted candidates distinct from formally revoked live grants (Round 4 A).
         List<ObsUserScopePair> otherStaged = userScopePairRepository.findByStatus(ObsUserScopePair.STATUS_STAGED);
         for (ObsUserScopePair stale : otherStaged) {
-            stale.setStatus(ObsUserScopePair.STATUS_REVOKED);
+            stale.setStatus(ObsUserScopePair.STATUS_DISCARDED);
             stale.setRevokedAt(now);
             stale.setRevokedRevision(nextRevision);
             userScopePairRepository.save(stale);
@@ -426,7 +427,8 @@ public class AccessMigrationService {
     }
 
     /**
-     * Cleanly discards a non-completed batch and its STAGED rows without mutating live effective access.
+     * Cleanly discards a non-completed batch and its STAGED candidate rows as {@code STATUS_DISCARDED}
+     * (never {@code STATUS_REVOKED}) so live legacy authorization is completely unaffected (Round 4 A).
      */
     @Transactional
     public AbandonReport abandonBatch(CurrentUserPrincipal actor, String batchId) {
@@ -440,7 +442,7 @@ public class AccessMigrationService {
         List<ObsUserScopePair> staged = userScopePairRepository
                 .findByStatusAndSourceIdStartingWith(ObsUserScopePair.STATUS_STAGED, sourcePrefix);
         for (ObsUserScopePair row : staged) {
-            row.setStatus(ObsUserScopePair.STATUS_REVOKED);
+            row.setStatus(ObsUserScopePair.STATUS_DISCARDED);
             row.setRevokedAt(now);
             userScopePairRepository.save(row);
         }
@@ -453,6 +455,20 @@ public class AccessMigrationService {
         return new AbandonReport(batchId, staged.size(), batch.getStatus());
     }
 
+    /**
+     * Operator-scoped migration status query (Round 4 E): strictly requires live DB SUPER_ADMIN
+     * BEFORE looking up batchId so scoped role readers can neither inspect global baselines nor probe batch IDs.
+     */
+    @Transactional(readOnly = true)
+    public ObsAccessMigration getBatch(CurrentUserPrincipal actor, String batchId) {
+        if (actor == null) {
+            throw SecurityAdminException.forbidden("SUPER_ADMIN_REQUIRED");
+        }
+        requireMigrationOperator(actor, null);
+        return requireBatch(batchId);
+    }
+
+    /** Internal unscoped lookup (never bound to HTTP endpoints). */
     @Transactional(readOnly = true)
     public ObsAccessMigration getBatch(String batchId) {
         return requireBatch(batchId);

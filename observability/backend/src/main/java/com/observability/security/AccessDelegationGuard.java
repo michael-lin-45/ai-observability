@@ -135,6 +135,10 @@ public class AccessDelegationGuard {
                 "AUTH_ROLE", role.getId() == null ? null : String.valueOf(role.getId()), httpRequest);
     }
 
+    public void assertCanManageRoleMetadata(CurrentUserPrincipal actor, AuthRole role, HttpServletRequest httpRequest) {
+        assertCanDeleteRole(actor, role, httpRequest);
+    }
+
     public void assertCanDelegatePermissions(CurrentUserPrincipal actor,
                                              Collection<String> permissionCodes,
                                              String targetType,
@@ -339,9 +343,12 @@ public class AccessDelegationGuard {
             throw SecurityAdminException.forbidden("PROTECTED_ROLE_FORBIDDEN");
         }
 
-        // Non-SUPER_ADMIN cannot assign newly added roles whose permissions, systems, or (p, s) pairs exceed their own.
+        // Non-SUPER_ADMIN cannot assign newly added roles OR remove existing roles whose permissions,
+        // systems, or (p, s) pairs exceed their own live scope (Round 4 C).
         Set<String> addedRoleCodes = new LinkedHashSet<>(nextCodes);
         addedRoleCodes.removeAll(currentCodes);
+        Set<String> removedRoleCodes = new LinkedHashSet<>(currentCodes);
+        removedRoleCodes.removeAll(nextCodes);
         Set<String> addedPermsAcrossRoles = new LinkedHashSet<>();
         boolean nextRolesHaveAnySystemScope = false;
         if (nextRoles != null) {
@@ -370,6 +377,25 @@ public class AccessDelegationGuard {
                 assertCanDelegatePairs(actor, rolePerms, roleSystems, "AUTH_USER", targetId, httpRequest);
             }
         }
+        if (targetUser != null && targetUser.getRoles() != null && !removedRoleCodes.isEmpty()) {
+            for (AuthRole role : targetUser.getRoles()) {
+                if (role == null || !removedRoleCodes.contains(role.getCode())) {
+                    continue;
+                }
+                Set<String> roleSystems = role.getId() == null
+                        ? Set.of()
+                        : roleSystemScopeRepository.findByRoleIdOrderBySystemKeyAsc(role.getId()).stream()
+                        .map(ObsRoleSystemScope::getSystemKey)
+                        .collect(Collectors.toCollection(LinkedHashSet::new));
+                Set<String> rolePerms = role.getPermissions() == null
+                        ? Set.of()
+                        : role.getPermissions().stream()
+                        .filter(p -> p != null && p.getCode() != null)
+                        .map(AuthPermission::getCode)
+                        .collect(Collectors.toCollection(LinkedHashSet::new));
+                assertCanDelegatePairs(actor, rolePerms, roleSystems, "AUTH_USER", targetId, httpRequest);
+            }
+        }
 
         // Guard pre-migration fallback for newly added permissions on unscoped roles.
         if (targetUser != null && !addedPermsAcrossRoles.isEmpty() && !nextRolesHaveAnySystemScope) {
@@ -380,12 +406,15 @@ public class AccessDelegationGuard {
             }
         }
 
-        // Exact effective-pair simulation: catches ANY implicit pair addition (including removing the last
-        // scoped role on a user who also holds an unscoped role + dormant legacy system grant).
+        // Exact effective-pair simulation: checks BOTH effective additions AND effective removals
+        // against actor's live (p, s) boundary (Round 4 C).
         PairedAccessService.MemberPairDiff effectiveDiff =
                 pairedAccessService.simulateUserRolesMutationDiff(targetUser, nextRoles);
         if (!effectiveDiff.addedPairs().isEmpty()) {
             assertCanDelegatePairSet(actor, effectiveDiff.addedPairs(), "AUTH_USER", targetId, httpRequest);
+        }
+        if (!effectiveDiff.removedPairs().isEmpty()) {
+            assertCanDelegatePairSet(actor, effectiveDiff.removedPairs(), "AUTH_USER", targetId, httpRequest);
         }
     }
 

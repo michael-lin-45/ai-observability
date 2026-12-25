@@ -62,7 +62,9 @@ public class AccessMigrationController {
 
     @GetMapping("/{batchId}")
     @PreAuthorize("hasAuthority('OBS_ROLE_READ')")
-    public ApiResponse<ObsAccessMigration> status(@PathVariable String batchId) {
-        return ApiResponse.ok(migrationService.getBatch(batchId));
+    public ApiResponse<ObsAccessMigration> status(
+            @AuthenticationPrincipal CurrentUserPrincipal actor,
+            @PathVariable String batchId) {
+        return ApiResponse.ok(migrationService.getBatch(actor, batchId));
     }
 }

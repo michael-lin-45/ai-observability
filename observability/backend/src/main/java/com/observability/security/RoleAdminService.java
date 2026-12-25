@@ -202,7 +202,7 @@ public class RoleAdminService {
         }
         AuthRole role = lockRole(id);
         if (delegationGuard != null) {
-            delegationGuard.assertCanModifyRole(actor, role, httpRequest);
+            delegationGuard.assertCanManageRoleMetadata(actor, role, httpRequest);
         }
         checkVersion(role.getVersion(), request.version());
         if (role.isSystemRole()) {
@@ -269,6 +269,8 @@ public class RoleAdminService {
         if (delegationGuard != null) {
             Set<String> addedPermissions = new LinkedHashSet<>(permissionCodes);
             addedPermissions.removeAll(currentPermissionCodes);
+            Set<String> removedPermissions = new LinkedHashSet<>(currentPermissionCodes);
+            removedPermissions.removeAll(permissionCodes);
             Set<String> currentSystems = roleSystemScopeRepository == null
                     ? Set.of()
                     : roleSystemScopeRepository.findByRoleIdOrderBySystemKeyAsc(role.getId()).stream()
@@ -278,14 +280,19 @@ public class RoleAdminService {
                 delegationGuard.assertCanDelegatePairs(actor, addedPermissions, currentSystems,
                         "AUTH_ROLE", String.valueOf(id), httpRequest);
             }
+            if (!removedPermissions.isEmpty()) {
+                delegationGuard.assertCanDelegatePairs(actor, removedPermissions, currentSystems,
+                        "AUTH_ROLE", String.valueOf(id), httpRequest);
+            }
             if (pairedAccessService != null && !affectedUsers.isEmpty()) {
-                Set<PairedAccessService.AccessPair> memberAddedPairs = new LinkedHashSet<>();
-                for (PairedAccessService.MemberPairDiff diff : pairedAccessService.simulateRoleMutationDiff(
-                        role, permissionCodes, currentSystems, affectedUsers)) {
-                    memberAddedPairs.addAll(diff.addedPairs());
+                PairedAccessService.MutationImpact impact = pairedAccessService.simulateRoleMutationImpact(
+                        role, permissionCodes, currentSystems, affectedUsers, Set.of());
+                if (!impact.effectiveAddedPairs().isEmpty()) {
+                    delegationGuard.assertCanDelegatePairSet(actor, impact.effectiveAddedPairs(),
+                            "AUTH_ROLE", String.valueOf(id), httpRequest);
                 }
-                if (!memberAddedPairs.isEmpty()) {
-                    delegationGuard.assertCanDelegatePairSet(actor, memberAddedPairs,
+                if (!impact.effectiveRemovedPairs().isEmpty()) {
+                    delegationGuard.assertCanDelegatePairSet(actor, impact.effectiveRemovedPairs(),
                             "AUTH_ROLE", String.valueOf(id), httpRequest);
                 }
             }
