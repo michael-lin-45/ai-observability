@@ -135,6 +135,11 @@ class PgGateway:
     def __init__(self, conn) -> None:
         self._conn = conn
 
+    def read_page(self, scope, table, clock, lower, upper, after, limit):
+        """APP-WP-007 scoped keyset reader. The legacy projection stays offline."""
+        from .source import read_page
+        return read_page(self._conn, scope, table, clock, lower, upper, after, limit)
+
     def column_map(self, tables) -> dict[str, set[str]]:
         with self._conn.cursor() as cur:
             cur.execute(

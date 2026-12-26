@@ -1,0 +1,51 @@
+# Dify 本地指标导出器
+
+APP-WP-007 的本地入口为 `Delivery` 与 `Loopback`。本轮只接收经服务端受理绑定的主答输入、输出 Token，分别对应 RUN-011、RUN-012。会话、反馈和辅助源不写平台。旧 `MessagePuller` 与 `RecordingPushGateway` 只作离线诊断。不要将旧 `DifySessionSink` 接入此流程。无身份的 `otlp_push.connect` 拒绝发送。
+
+## 使用
+
+在本仓保留 `adapters/dify-db-exporter` 和同级 `adapters/external-python/if15_wire.py` 的目录关系。导出器从固定路径核验 IF15 文件摘要后加载，不通过环境路径搜索该文件。离线核心使用 Python 3.11 及以上标准库，读 PG 时由宿主提供锁定驱动及只读连接。
+
+下例中的注册信息、授权及凭证函数均由可信宿主注入。每个应用独占平台系统、生产者、写入凭证、只读会话及私有绝对目录。授权函数须核实当前租户、应用、发布定义、写者、目标端口及主体权限，失权时返回 False。应用受理查询必须按相同域和消息原生键精确匹配。禁止从请求正文、用户自报的标识或时间邻近关系推断归属。
+
+```python
+from dify_obs_exporter import Binding, Delivery, Loopback, PgGateway, Scope
+
+scope = Scope(tenant_id, system_key, app_id, producer, partition, 1,
+              workflow_id, definition_version)
+delivery = Delivery(private_directory, scope, lease=lease_epoch,
+                    models=("model-a",), capacity=20, create=first_start,
+                    authorized=check_current_grant)
+source = PgGateway(read_only_connection)
+
+def lookup(scope, message_id):
+    row = read_authorized_message_and_run(scope, message_id)
+    accepted = acceptance_ledger.reconcile(row)
+    return Binding(scope, **accepted, model=approved_model_alias(row))
+
+page = delivery.scan(source, "messages", utc_start, utc_end, page_size=3,
+                     lane="live", lookup=lookup, trust_updated=verified_update_clock)
+
+# 在受控宿主显式启用本地回环写入。credentials 每次返回 (bearer, OBSSESSION)。
+route = Loopback(scope, send_port, read_port, credentials=credentials, enabled=send_enabled)
+outcome = delivery.tick(route)
+state = delivery.snapshot()
+```
+
+- 默认不创建网关。仅显式传入 `enabled=True` 才能建立回环路由。分别向本机受控端口提交 OTLP JSON 和查询 M1 收据。凭证、源正文、节点输入输出及原始响应不进本地库。
+- `create=True` 只用于新写者首次建库。重启须用原目录、原域和 `create=False`。交接先调用 `delivery.handover(更高代次)`，再用新租约重开。仅支持初始源代次 1。M1 序号按写者唯一，禁止同写者新建库重置序号、增加分区或更换源代次。没有已获批的跨库序号交接流程。
+- `scan` 一次一页，重复调用至空页 `done=True`。分页窗口是带时区的 UTC 起止时刻，续页固定首次上界，按时间和 UUID 排序。按表和 live/history 分开保存游标。队列容量按点计，双向默认占两点。每条流首次扫描后固定方向，续页或重开时改变方向将拒绝推进。仅在来源明确允许单方向时选择 `directions=("input",)` 或 `("output",)`。容量不足的 `full=True` 必须先排空可交付项。缺值隔离，缺少明确测得零证据的哨兵零同样隔离。
+- 仅在来源可证明更新时间语义时开启 `trust_updated`。否则按创建时间回扫，调用方须重叠窗口并用 `lane="history"` 全量复扫可保留区间，比对空页返回的 16 组 `shards`。已归档、未保留、未复扫的区间均未核实。四表准入以 D1 实测字段为基线，实际 PG 版本、权限、UTC 墙钟和发布定义另核。
+- `tick` 单次最多发一个点。宿主按 `resume_at` 调度，不要另加发送重试。仅匹配的提交或有原提交支持的同文重复可推进 `confirmed`。未知、暂存或失确认先用 `reconcile(route)` 查原键。拒绝、冲突、耗尽和缺值保留原位待核，禁止跳过。401/403 停用租约。生产调度使用真实时钟，`now` 只供故障测试。
+- `feedback_snapshot(source, utc_start, utc_end, presented=..., expected_versions=..., trust_updated=True)` 通过 `delivery` 调用，每次从头只读完整窗口。可信呈现清单按消息 UUID 映射会话 UUID，独立审核过的反馈清单按反馈 UUID 映射带时区的更新时间。SQL 只比较非空相同用户，用户标识不出库。缺清单、缺版本或版本不齐只返明细，不计算覆盖率。此结果只供本地核对，无远程反馈发布。
+
+## 开发自测
+
+在本目录执行以下任一命令。测试使用私有临时目录、SQLite 四表副本及可控传输故障，不依赖外部网络。真实 PG、平台冷读、授权页面和云端业务需独立复核。
+
+```powershell
+python -B -m unittest discover -s tests -v
+py -3.14 -B -m pytest --import-mode=importlib -p no:cacheprovider -q tests
+```
+
+分页、字段准入、隔离、旧反馈改评见 `tests/test_reliable_source.py`。停机、失确认、换租约、重试和混合状态见 `tests/test_dispatch.py`。

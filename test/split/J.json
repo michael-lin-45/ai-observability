@@ -32,6 +32,8 @@
     ],
     "fixtures": [
       "A:demo/credit-mall-dify/chatflow.yml",
+      "A:demo/credit-mall-dify/acceptance.py",
+      "A:demo/credit-mall-dify/gateway_stub.py",
       "A:demo/credit-mall-dify/docker-compose.dify.yml",
       "P:adapters/dify-db-exporter/requirements.lock"
     ],

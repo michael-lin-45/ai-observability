@@ -179,13 +179,12 @@ class OtlpPushContractTest(unittest.TestCase):
         missing = emitted - set(INSTRUMENTS)
         self.assertEqual(missing, set(), f"这些名字会被拒推：{sorted(missing)}")
 
-    def test_live_transport_is_explicitly_not_wired_yet(self):
-        """真传输留 B-4；现在调用必须显式失败而不是假装成功。"""
+    def test_unscoped_live_transport_stays_closed(self):
         from dify_obs_exporter.otlp_push import connect
+        from dify_obs_exporter.reliable import Closed
 
-        gateway = connect("http://127.0.0.1:4318")
-        with self.assertRaises((NotImplementedError, ImportError)):
-            gateway.push([], service_name="x", resource={})
+        with self.assertRaisesRegex(Closed, "SCOPED_DELIVERY_REQUIRED"):
+            connect("http://127.0.0.1:4318")
 
 
 if __name__ == "__main__":

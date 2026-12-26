@@ -75,3 +75,86 @@ def project_feedback(
             }
         )
     return proj
+
+
+def latest_feedback(rows, *, presented=None, expected_versions=None):
+    """Local immutable-snapshot comparison only. Never sends feedback or invents a version.
+
+    Both manifests must be independently obtained inside the authorized application.
+    A rating without an exact trusted presentation contributes nothing.
+    """
+    from .reliable import require, uid
+    from .source import _bound
+
+    visible = {uid(message): uid(conversation) for message, conversation in (presented or {}).items()}
+    seen, latest, owners = {}, {}, {}
+    missing = False
+    details = []
+    for row in rows:
+        key = uid(row["id"])
+        message, conversation = uid(row["message_id"]), uid(row["conversation_id"])
+        rating = row["rating"]
+        require(rating in ("like", "dislike"), "FEEDBACK_RATING")
+        version = _bound(row["version"]) if row.get("version") is not None else None
+        identity = (message, conversation)
+        require(owners.setdefault(key, identity) == identity, "FEEDBACK_PARENT_CONFLICT")
+        record = (message, conversation, rating, row.get("subject_match") is True)
+        if version is not None:
+            if (key, version) in seen:
+                require(seen[key, version] == record, "FEEDBACK_VERSION_CONFLICT")
+                continue
+            seen[key, version] = record
+            latest[key] = max(latest.get(key, ""), version)
+        else:
+            missing = True
+        details.append(dict(id=key, message_id=message, conversation_id=conversation,
+                            rating=rating, version=version))
+    result = dict(status="WAITING_SOURCE", details=details)
+    if missing or not visible or expected_versions is None:
+        return result
+    expected = {uid(key): _bound(version) for key, version in expected_versions.items()}
+    if expected != latest:
+        return result
+    votes = {}
+    for key, version in latest.items():
+        message, conversation, rating, matched = seen[key, version]
+        if not matched or visible.get(message) != conversation:
+            continue
+        prior = votes.get(message)
+        if prior and prior[0] == version:
+            require(prior[1] == rating, "FEEDBACK_ORDER_CONFLICT")
+        if not prior or prior[0] < version:
+            votes[message] = (version, rating)
+    up = sum(rating == "like" for _, rating in votes.values())
+    return dict(result, status="OK", up=up, down=len(votes)-up, rated=len(votes),
+                presented=len(visible), coverage=len(votes)/len(visible))
+
+
+def feedback_snapshot(delivery, gateway, start, end, *, presented=None, expected_versions=None,
+                      trust_updated=False, page_size=500):
+    """Read the full authorized snapshot from the beginning, independent of live cursors."""
+    from .puller import _sort_key
+    from .reliable import number, require
+    from .source import FEEDBACK, FIELDS, _bound, _identity, schema
+
+    lower, upper = _bound(start), _bound(end)
+    require(lower <= upper and number(page_size, 1, 10000), "SNAPSHOT_WINDOW")
+    with delivery._transaction():
+        clock, _ = schema(gateway.column_map(FIELDS), FEEDBACK, trust_updated)
+        after, rows = None, []
+        while True:
+            delivery._grant()
+            page = gateway.read_page(delivery.scope, FEEDBACK, clock, lower, upper, after, page_size)
+            require(len(page) <= page_size, "PAGE_OVERFLOW")
+            if not page:
+                break
+            for row in page:
+                after = _identity(delivery.scope, FEEDBACK, row, lower, upper, after)
+                if row.get("subject_match") != 1:
+                    continue
+                version = _sort_key(row.get("source_version")) if clock == "updated_at" else None
+                require(not version or _bound(version) == after[0], "FEEDBACK_CLOCK")
+                rows.append(dict(id=after[1], message_id=row.get("message_id"),
+                                 conversation_id=row.get("conversation_id"),
+                                 rating=row.get("rating"), version=version, subject_match=True))
+        return latest_feedback(rows, presented=presented, expected_versions=expected_versions)
