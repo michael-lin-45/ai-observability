@@ -12,6 +12,7 @@ import com.observability.model.Session;
 import com.observability.repository.SessionRepository;
 import com.observability.repository.SessionTurnRepository;
 import com.observability.security.CurrentUserPrincipal;
+import com.observability.security.PermissionCodes;
 import com.observability.security.SystemScopeService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -63,8 +64,8 @@ class LegacySessionBridgeServiceTest {
         SystemScopeService systemScopeService() {
             SystemScopeService scope = Mockito.mock(SystemScopeService.class);
             // 账号只被授予 system-a；system-b 存在且登记，但对当前主体不可写
-            Mockito.when(scope.visibleSystemKeys(Mockito.any(CurrentUserPrincipal.class)))
-                    .thenReturn(Set.of("system-a"));
+            Mockito.when(scope.visibleSystemKeys(Mockito.any(CurrentUserPrincipal.class),
+                    Mockito.eq(PermissionCodes.OBS_ADMIN_DIAGNOSTICS))).thenReturn(Set.of("system-a"));
             return scope;
         }
     }

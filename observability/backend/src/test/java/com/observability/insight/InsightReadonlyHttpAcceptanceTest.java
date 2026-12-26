@@ -201,7 +201,8 @@ class InsightReadonlyHttpAcceptanceTest {
         assertThat(overview.toString()).doesNotContain("do-not-disclose-fixture999","outside-system","safe_projection_json");
         String snapshot=overview.path("snapshotId").asText();
         for(String tab:List.of("diagnosis","accuracy","perf","token","external","funnel","satisfaction")) {
-            JsonNode data=send("GET","/api/v1/ai/insights/v2/tabs/"+tab+"?range=6h&systemKey="+SYSTEM+"&snapshotId="+snapshot).path("data");
+            JsonNode data=send("GET","/api/v1/ai/insights/v2/tabs/"+tab+"?range=6h&systemKey="+SYSTEM
+                    +"&snapshotId="+URLEncoder.encode(snapshot,StandardCharsets.UTF_8)).path("data");
             assertThat(data.path("fact_evidence_refs")).isEqualTo(refs);
             assertThat(data.path("factEvidenceStatus")).isEqualTo(overview.path("factEvidenceStatus"));
         }

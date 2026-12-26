@@ -117,12 +117,19 @@ class InsightSnapshotControllerTest {
                 .andExpect(jsonPath("$.data.observations.calls").isArray())
                 .andExpect(jsonPath("$.data.observations.failureTraces").doesNotExist());
 
-        var permission = AuthPermission.builder().code("OBS_TRACE_READ").build();
-        var role = AuthRole.builder().code("TRACE_VIEWER").permissions(java.util.Set.of(permission)).build();
+        var tracePermission = AuthPermission.builder().code("OBS_TRACE_READ").build();
+        var insightPermission = AuthPermission.builder().code("OBS_INSIGHT_READ").build();
+        var role = AuthRole.builder().code("TRACE_VIEWER")
+                .permissions(java.util.Set.of(tracePermission, insightPermission)).build();
         var principal = CurrentUserPrincipal.from(AuthUser.builder().id(8L).username("trace-reader")
                 .roles(java.util.Set.of(role)).build());
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
+        when(scopeService.visibleSystemKeys(principal, "OBS_TRACE_READ")).thenReturn(java.util.Set.of("L2-Dispatcher"));
+        mvc.perform(get(path)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.observations.failureTraces").doesNotExist());
+
+        when(scopeService.visibleSystemKeys(principal, "OBS_TRACE_READ")).thenReturn(java.util.Set.of("L1-Manager"));
         mvc.perform(get(path)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.observations.failureTraces[0].traceIds[0]").value(traceId));
     }

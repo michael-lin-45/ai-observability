@@ -53,14 +53,14 @@ class MetricsQueryServiceScopedThresholdTest {
     }
 
     @Test
-    void allSystemsScopedDerivedEvaluatesWeightedRatioThresholdWhileHealthySingleSystemIsOk() {
+    void allSystemsDoNotEvaluateDecisionLockedRatioWhileEachSystemKeepsItsThreshold() {
         Instant bucket1 = to.minusSeconds(600);
         Instant bucket2 = to.minusSeconds(120);
         List<SettledTurnCohortQuery.ClosedTurn> turns = new ArrayList<>();
         // sys-a: 100% healthy (20/20)
         turns.addAll(makeTurns("sys-a", "prod-a", bucket1, 10, 0));
         turns.addAll(makeTurns("sys-a", "prod-a", bucket2, 10, 0));
-        // sys-b: degraded (16/20 = 80%), merged across both systems = 36/40 = 90% (< 95% RISK)
+        // sys-b: degraded (16/20 = 80%). Topic 87 requires AGT-002 to stay split across systems.
         turns.addAll(makeTurns("sys-b", "prod-b", bucket1, 8, 2));
         turns.addAll(makeTurns("sys-b", "prod-b", bucket2, 8, 2));
 
@@ -71,7 +71,13 @@ class MetricsQueryServiceScopedThresholdTest {
         MetricQueryResult allResult = service.queryGoverned(allSystems);
         assertThat(allResult.source()).isEqualTo("scoped-derived");
         assertThat(allResult.status()).isEqualTo(MetricDataStatus.FRESH);
-        assertThat(allResult.thresholdStatus()).isEqualTo(MetricThresholdStatus.RISK);
+        assertThat(allResult.coverage()).isEqualTo("SPLIT_ONLY");
+        assertThat(allResult.reason()).isEqualTo("DECISION_REQUIRED");
+        assertThat(allResult.aggregatedValue()).isNull();
+        assertThat(allResult.partialValue()).isNull();
+        assertThat(allResult.thresholdStatus()).isEqualTo(MetricThresholdStatus.UNKNOWN);
+        assertThat(allResult.perSystemValues().get("sys-a").value()).isEqualTo(1.0);
+        assertThat(allResult.perSystemValues().get("sys-b").value()).isEqualTo(0.8);
 
         MetricQuery onlyA = catalog.governQuery("AGT-002", null, from, to, "5m", Map.of())
                 .withSystemKey("sys-a")

@@ -57,10 +57,14 @@ class Task1ReviewPercentStateSqlTest {
         });
         assertThat(result.sourceStates()).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "a",MetricDataStatus.NO_DATA,"b",MetricDataStatus.FRESH));
-        // B's valid value decides the merged state; A keeps NO_DATA in its own state (2026-12-13 decision).
+        // Preserve per-system data, but Topic 87 disallows a global AGT-002 value or threshold.
         assertThat(result.status()).isEqualTo(MetricDataStatus.FRESH);
-        // A FRESH merged result is judged on B's valid value instead of being left unevaluated.
-        assertThat(result.thresholdStatus()).isNotEqualTo(MetricThresholdStatus.UNKNOWN);
+        assertThat(result.coverage()).isEqualTo("SPLIT_ONLY");
+        assertThat(result.reason()).isEqualTo("DECISION_REQUIRED");
+        assertThat(result.aggregatedValue()).isNull();
+        assertThat(result.partialValue()).isNull();
+        assertThat(result.perSystemValues().get("b").value()).isEqualTo(0.6);
+        assertThat(result.thresholdStatus()).isEqualTo(MetricThresholdStatus.UNKNOWN);
         assertThat(result.points()).extracting(MetricPoint::systemKey).containsOnly("b");
         assertThat(response.getMeta().get("applied_systems")).isEqualTo(List.of("a","b"));
     }

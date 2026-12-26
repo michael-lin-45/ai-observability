@@ -6,6 +6,7 @@ import com.observability.model.AuthUser;
 import com.observability.model.InsightFindingAudit;
 import com.observability.repository.InsightFindingAuditRepository;
 import com.observability.security.CurrentUserPrincipal;
+import com.observability.security.PermissionCodes;
 import com.observability.security.SystemScopeService;
 import com.observability.security.SystemScopeView;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -70,7 +72,11 @@ class InsightAuditScopeTest {
     }
 
     private void grant(List<String> authorized) {
-        when(systemScopeService.requireReadableSystems(isNull(), any(CurrentUserPrincipal.class)))
+        when(systemScopeService.requireReadableSystems(isNull(), eq(PermissionCodes.OBS_INSIGHT_ACTION),
+                any(CurrentUserPrincipal.class)))
+                .thenReturn(authorized);
+        when(systemScopeService.requireReadableSystems(isNull(), eq(PermissionCodes.OBS_INSIGHT_READ),
+                any(CurrentUserPrincipal.class)))
                 .thenReturn(authorized);
         when(systemScopeService.snapshot(any(CurrentUserPrincipal.class)))
                 .thenReturn(new SystemScopeView(authorized, AUTH_VERSION));
@@ -100,7 +106,8 @@ class InsightAuditScopeTest {
 
     @Test
     void zeroScopeIsRefusedWithZeroWrites() {
-        when(systemScopeService.requireReadableSystems(isNull(), any(CurrentUserPrincipal.class)))
+        when(systemScopeService.requireReadableSystems(isNull(), eq(PermissionCodes.OBS_INSIGHT_ACTION),
+                any(CurrentUserPrincipal.class)))
                 .thenThrow(new AccessDeniedException("NO_SYSTEM_SCOPE"));
 
         assertThatThrownBy(() -> service.record(request("evt-zero", null), opsUser))
