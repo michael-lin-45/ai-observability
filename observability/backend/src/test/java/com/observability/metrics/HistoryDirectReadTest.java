@@ -6,6 +6,7 @@ import com.observability.metrics.history.HistoryRangeQuery;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.mock.env.MockEnvironment;
@@ -43,13 +44,18 @@ class HistoryDirectReadTest {
             super(source);
         }
 
-        @Override public List<Map<String, Object>> queryForList(String sql, Object... args) {
-            var rows = super.queryForList(sql, args);
-            if (sql.contains("from m1_entry a left join metric_fact")) {
-                statement = sql;
-                fetched.set(fetched.get() + rows.size());
+        @Override public void query(String sql, RowCallbackHandler handler, Object... args) {
+            if (!sql.contains("from m1_entry a left join metric_fact")) {
+                super.query(sql, handler, args);
+                return;
             }
-            return rows;
+            statement = sql;
+            int[] count = {0};
+            super.query(sql, rs -> {
+                count[0]++;
+                handler.processRow(rs);
+            }, args);
+            fetched.set(fetched.get() + count[0]);
         }
     }
 

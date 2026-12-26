@@ -10,6 +10,7 @@ import org.springframework.dao.QueryTimeoutException;
 import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 import java.nio.file.Path;
@@ -25,6 +26,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
 /**
@@ -91,6 +93,35 @@ class OnlineSnapshotAvailabilityTest {
     }
 
     @Test
+    void streamingReadHonorsChangesInTagsAndFailsClosedOnInvalidOrMissingFacts() {
+        var filtered = catalog.governQuery("RUN-011", null, T0, T1, "5m", Map.of("model", "alpha"))
+                .withGrantedSystemKeys(List.of(SYSTEM));
+        String alpha = "{\"gen_ai.token.type\":\"input\",\"model\":\"alpha\"}";
+        db.update("update metric_fact set tags_json=? where fingerprint in ('fp-ev-1-0','fp-ev-3-0')", alpha);
+        var result = snapshot.read(List.of(filtered), catalog).get("RUN-011");
+        assertThat(result.rangeSummary().value()).isEqualTo(6.0);
+        for (String invalid : List.of("{", "null")) {
+            db.update("update metric_fact set tags_json=? where fingerprint='fp-ev-2-0'", invalid);
+            assertThat(snapshot.read(List.of(filtered), catalog).get("RUN-011").status())
+                    .isEqualTo(MetricDataStatus.WAITING_SOURCE);
+        }
+        db.update("update metric_fact set tags_json=? where fingerprint='fp-ev-2-0'", alpha);
+        assertThat(snapshot.read(List.of(filtered), catalog).get("RUN-011").rangeSummary().value()).isEqualTo(9.0);
+        db.update("update m1_entry set fact_key='missing' where fact_key='fp-ev-3-1'");
+        assertThat(snapshot.read(List.of(filtered), catalog).get("RUN-011").status())
+                .isEqualTo(MetricDataStatus.WAITING_SOURCE);
+    }
+
+    @Test
+    void equalDirectionCountsDoNotProveRequestMembership() {
+        db.update("update m1_entry set request_id='orphan' where fact_key='fp-ev-3-1'");
+        var results = snapshot.read(List.of(query("REL-016"), query("RUN-011"), query("RUN-024")), catalog);
+        assertThat(results.get("REL-016").rangeSummary().value()).isEqualTo(3.0);
+        assertThat(results.get("RUN-011").status()).isEqualTo(MetricDataStatus.WAITING_SOURCE);
+        assertThat(results.get("RUN-024").status()).isEqualTo(MetricDataStatus.WAITING_SOURCE);
+    }
+
+    @Test
     void metricFactUnavailableDegradesSingleAndBatchToUnavailableAndRecovers() {
         // 1. Healthy baseline: single and batch both return FRESH 9.0
         var beforeSingle = snapshot.read(List.of(query("RUN-011")), catalog).get("RUN-011");
@@ -136,7 +167,7 @@ class OnlineSnapshotAvailabilityTest {
         // SQLState 42S22 = Column not found (programming bug, NOT fact-table unavailability)
         var columnBug = new BadSqlGrammarException("select", "select bad_col from metric_fact",
                 new SQLException("Column \"BAD_COL\" not found", "42S22", 42122));
-        when(mockDb.queryForList(anyString(), eq(SYSTEM), any(), any())).thenThrow(columnBug);
+        doThrow(columnBug).when(mockDb).query(anyString(), any(RowCallbackHandler.class), eq(SYSTEM), any(), any());
 
         var snap = new OnlineSnapshot(SYSTEM, mockDb, mapper, true);
         assertThatThrownBy(() -> snap.read(List.of(query("RUN-011")), catalog))
@@ -208,7 +239,7 @@ class OnlineSnapshotAvailabilityTest {
             when(mockDb.queryForObject(anyString(), eq(Long.class), eq(SYSTEM))).thenReturn(4L);
             when(mockDb.queryForMap(anyString(), eq(SYSTEM), eq(SYSTEM))).thenReturn(
                     Map.of("revision", 9L, "test_time", T1.plusSeconds(130).toEpochMilli(), "watermark", T1.toEpochMilli()));
-            when(mockDb.queryForList(anyString(), eq(SYSTEM), any(), any())).thenThrow(ex);
+            doThrow(ex).when(mockDb).query(anyString(), any(RowCallbackHandler.class), eq(SYSTEM), any(), any());
 
             var snap = new OnlineSnapshot(SYSTEM, mockDb, mapper, true);
             var res = snap.read(List.of(query("RUN-011"), query("REL-016")), catalog);
