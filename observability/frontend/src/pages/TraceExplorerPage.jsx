@@ -171,10 +171,9 @@ function TraceExplorerPage() {
   useEffect(() => {
     setTraces([]);
     setTotalElements(0);
-    setSelectedTrace(null);
-    setModalVisible(false);
+    clearSelectedTrace();
     setError(null);
-  }, [scopeGeneration]);
+  }, [scopeGeneration, clearSelectedTrace]);
 
   useEffect(() => () => {
     listAbortRef.current?.abort();
