@@ -194,6 +194,7 @@ final class InsightActivity {
                 if (span.getStartTime() == null || !span.getStartTime().isBefore(window.to())) continue;
                 JsonNode attrs = attributes(span.getAttributes());
                 if (attrs == null || attrs.isEmpty()) continue;
+                if (com.observability.service.AuxModelSummaryService.isAuxModelSpan(attrs)) continue;
                 double inTok = positiveToken(attrs, "gen_ai.usage.input_tokens", "ai.token.input");
                 double outTok = positiveToken(attrs, "gen_ai.usage.output_tokens", "ai.token.output");
                 if (inTok <= 0 && outTok <= 0) continue;
@@ -357,6 +358,7 @@ final class InsightActivity {
     }
 
     private static String kind(String spanKind, String name, JsonNode attrs) {
+        if (com.observability.service.AuxModelSummaryService.isAuxModelSpan(attrs)) return null;
         String declared = attrs.path("ai.span.kind").asText("").toUpperCase(Locale.ROOT);
         if (KINDS.contains(declared)) return declared;
         if (!declared.isEmpty()) return null;

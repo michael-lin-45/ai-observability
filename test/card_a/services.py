@@ -133,7 +133,7 @@ def intent():
     try:
         service('intent',29611,next((git/'openJiuwen-mobile-bank-intent-core/openJiuwen-mobile-bank-server/target').glob('*.jar')),
             ['--server.address='+addr,'--server.port=29611','--model.config.path='+str(path)],
-            WORKFLOW_EXECUTE_TIMEOUT='150',CARD_RIGHTS_TIMEOUT_SECONDS='125',
+            CARD_DEMO_MODEL_IO='true',WORKFLOW_EXECUTE_TIMEOUT='150',CARD_RIGHTS_TIMEOUT_SECONDS='125',
             CARD_RIGHTS_URL='http://127.0.0.1:29612',CONTENT_SECURITY_ENABLED='false',
             LOCAL_DEAL_URL='http://127.0.0.1:'+('29626' if DOMAINS_ENABLED else '1'),
             MARKETING_URL='http://127.0.0.1:'+('29627' if DOMAINS_ENABLED else '1'),

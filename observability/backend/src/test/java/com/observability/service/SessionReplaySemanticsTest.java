@@ -316,6 +316,31 @@ class SessionReplaySemanticsTest {
         facts.saveAndFlush(fact);
     }
     private void materialize() { materializer.rebuild(new SessionIdentity(SYSTEM, PRODUCER, SID)); }
+    @Test void listProjectionReadsOnlySelectedIdentitiesAndKeepsTurnOrder() {
+        var ids = new java.util.ArrayList<Long>();
+        for (String producer : List.of("one", "two", "outside")) {
+            var session = Session.builder().systemKey(SYSTEM).producer(producer).sessionId(SID)
+                    .userId("demo").startTime(START).turnCount(2).status("completed").build();
+            sessions.saveAndFlush(session);
+            if (!producer.equals("outside")) ids.add(session.getId());
+            for (int n : List.of(2, 1)) {
+                turns.save(SessionTurn.builder().systemKey(SYSTEM).producer(producer).sessionId(SID)
+                        .turnId(producer + n).turnNumber(n).timestamp(START).status("completed")
+                        .tokens(n).durationMs(10L).agentPath("root/agent").intent("pay")
+                        .traceId(producer + n).userMessage("private").aiResponse("answer").build());
+            }
+        }
+        turns.flush();
+        var rows = turns.findListFieldsForSessionRows(ids);
+        assertThat(rows).extracting(row -> row.traceId()).containsExactly("one1", "two1", "one2", "two2");
+        var turn = rows.get(0).asTurn();
+        assertThat(turn.getAgentPath()).isEqualTo("root/agent");
+        assertThat(turn.getTokens()).isEqualTo(1);
+        assertThat(turn.getDurationMs()).isEqualTo(10L);
+        assertThat(turn.getUserMessage()).isNull();
+        assertThat(turn.getAiResponse()).isNull();
+    }
+
     private Session session() { return sessions.findBySystemKeyAndProducerAndSessionId(SYSTEM, PRODUCER, SID).orElseThrow(); }
     private List<SessionTurn> turns() { return turns.findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(SYSTEM, PRODUCER, SID); }
     private Map<String, Object> detail() { return service.getSessionDetail(session()); }

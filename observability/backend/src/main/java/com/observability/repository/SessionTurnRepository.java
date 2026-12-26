@@ -16,6 +16,18 @@ import java.util.List;
 @Repository
 public interface SessionTurnRepository extends JpaRepository<SessionTurn, Long> {
 
+    /** Restrict the join to the actual page, including legacy rows with no producer. */
+    @Query("""
+            SELECT new com.observability.repository.SessionListTurn(
+                t.systemKey, t.producer, t.sessionId, t.intent, t.durationMs, t.tokens, t.traceId, t.agentPath)
+            FROM Session s JOIN SessionTurn t
+              ON t.systemKey = s.systemKey AND t.sessionId = s.sessionId
+             AND (t.producer = s.producer OR (t.producer IS NULL AND s.producer IS NULL))
+            WHERE s.id IN :sessionRowIds
+            ORDER BY t.turnNumber, t.id
+            """)
+    List<SessionListTurn> findListFieldsForSessionRows(@Param("sessionRowIds") List<Long> sessionRowIds);
+
     /**
      * 按 sessionId 查询所有轮次，按 turnNumber 升序
      */

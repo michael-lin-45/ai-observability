@@ -168,11 +168,37 @@ public class SessionService {
         // 系统/跨 producer 合法碰撞，按裸 id 汇总会把别的身份的 token 并进行这一行。
         // 性能优化：多条分页时批量拉取本页全部 turns 再按三元组精确分组，消除每页 N+1 查询。
         Map<String, List<SessionTurn>> turnsByIdentity = loadTurnsByIdentityForPage(pageSlice);
+        // Batch this page only. Keep the system key in the index even when trace IDs collide.
+        Set<String> unavailableTraces = new HashSet<>();
+        var pageSpans = new java.util.HashMap<String,Map<String,List<SpanEntity>>>();
+        var traceIds = turnsByIdentity.values().stream().flatMap(List::stream)
+                .map(SessionTurn::getTraceId).filter(id -> id != null && !id.isBlank()).distinct().toList();
+        var systems = pageSlice.stream().map(Session::getSystemKey).filter(Objects::nonNull).distinct().toList();
+        if (!systems.isEmpty()) {
+            for (int offset = 0; offset < traceIds.size(); offset += 256) {
+                try {
+                    var batch = traceIds.subList(offset, Math.min(offset + 256, traceIds.size()));
+                    for (var span : spanRepository.findByTraceIdInAndSystemKeyIn(batch, systems)) {
+                        pageSpans.computeIfAbsent(span.getSystemKey(), ignored -> new java.util.HashMap<>())
+                                .computeIfAbsent(span.getTraceId(), ignored -> new ArrayList<>()).add(span);
+                    }
+                } catch (Exception unavailable) {
+                    unavailableTraces.addAll(traceIds.subList(offset, Math.min(offset + 256, traceIds.size())));
+                    log.debug("[Session] Page span batch unavailable");
+                }
+            }
+        }
         List<Map<String, Object>> content = new ArrayList<>(pageSlice.size());
         for (Session s : pageSlice) {
             List<SessionTurn> turns = turnsByIdentity.getOrDefault(
                     sessionIdentityKey(s.getSystemKey(), s.getProducer(), s.getSessionId()), List.of());
-            content.add(toSessionListVO(s, tokensForRead(s, turns), turns));
+            var byId = pageSpans.get(s.getSystemKey());
+            List<SpanEntity> selected = byId == null ? List.of() : turns.stream().map(SessionTurn::getTraceId)
+                    .distinct().flatMap(id -> byId.getOrDefault(id, List.of()).stream()).toList();
+            // Never report a partial token sum if any span batch for this session failed.
+            TokenRead tokens = tokensForRead(s, turns, () -> turns.stream()
+                    .anyMatch(t -> unavailableTraces.contains(t.getTraceId())) ? List.of() : selected);
+            content.add(toSessionListVO(s, tokens, turns, selected));
         }
 
         return Map.of(
@@ -186,26 +212,11 @@ public class SessionService {
 
     private Map<String, List<SessionTurn>> loadTurnsByIdentityForPage(List<Session> pageSlice) {
         if (pageSlice.isEmpty()) return Map.of();
-        if (pageSlice.size() == 1) {
-            Session s = pageSlice.get(0);
-            List<SessionTurn> turns = sessionTurnRepository
-                    .findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(
-                            s.getSystemKey(), s.getProducer(), s.getSessionId());
-            return Map.of(sessionIdentityKey(s.getSystemKey(), s.getProducer(), s.getSessionId()),
-                    turns == null ? List.of() : turns);
-        }
-        Set<String> systemKeys = new LinkedHashSet<>();
-        Set<String> sessionIds = new LinkedHashSet<>();
-        for (Session s : pageSlice) {
-            if (s.getSystemKey() != null) systemKeys.add(s.getSystemKey());
-            if (s.getSessionId() != null) sessionIds.add(s.getSessionId());
-        }
-        if (systemKeys.isEmpty() || sessionIds.isEmpty()) return Map.of();
-        List<SessionTurn> batch = sessionTurnRepository
-                .findBySystemKeyInAndSessionIdInOrderByTurnNumberAsc(systemKeys, sessionIds);
-        if (batch == null || batch.isEmpty()) return Map.of();
+        List<Long> rowIds = pageSlice.stream().map(Session::getId).filter(Objects::nonNull).distinct().toList();
+        if (rowIds.isEmpty()) return Map.of();
         Map<String, List<SessionTurn>> grouped = new HashMap<>();
-        for (SessionTurn t : batch) {
+        for (var row : sessionTurnRepository.findListFieldsForSessionRows(rowIds)) {
+            SessionTurn t = row.asTurn();
             grouped.computeIfAbsent(
                     sessionIdentityKey(t.getSystemKey(), t.getProducer(), t.getSessionId()),
                     k -> new ArrayList<>()).add(t);
@@ -431,9 +442,36 @@ public class SessionService {
             }
         }
 
+        // Use the accepted composite session identity and batch only its referenced traces.
+        Map<String,List<SpanEntity>> byTrace = new java.util.HashMap<>();
+        for (SpanEntity span : spansFor(session, turns)) {
+            if (session.getSystemKey().equals(span.getSystemKey())) {
+                byTrace.computeIfAbsent(span.getTraceId(), ignored -> new ArrayList<>()).add(span);
+            }
+        }
+        byTrace.values().forEach(values -> values.sort(java.util.Comparator.comparing(
+                SpanEntity::getStartTime, java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()))));
+        var aux = new AuxModelSummaryService(spanRepository, attributeMapper);
         List<Map<String, Object>> turnVOs = new ArrayList<>();
         for (SessionTurn turn : turns) {
-            Map<String, Object> view = toTurnVO(turn);
+            var trace = byTrace.getOrDefault(turn.getTraceId(), List.of());
+            Map<String, Object> view = toTurnVO(turn, trace);
+            if (hasMatchingRoot(turn, trace)) {
+                var split = ModelTokenSplit.read(trace, attributeMapper);
+                if (split != null && turn.getTokens() != null && split.get("total").equals(turn.getTokens().longValue())) {
+                    view.put("modelTokenSplit", split);
+                }
+                var projection = aux.summarizeTrace(trace);
+                if (!projection.auxCalls().isEmpty() && projection.summary() != null) {
+                    var groups = new LinkedHashMap<String,Object>();
+                    projection.summary().groups().forEach((kind, group) -> {
+                        if (AuxModelSummaryService.AUX_KINDS.contains(kind) && group.logicalCalls() > 0) {
+                            groups.put(kind, group);
+                        }
+                    });
+                    if (!groups.isEmpty()) view.put("auxModelGroups", groups);
+                }
+            }
             var recordedAttempts = attemptsByTurn.get(turn.getTurnId());
             if (recordedAttempts != null) {
                 var attempts = List.copyOf(recordedAttempts.values());
@@ -606,7 +644,7 @@ public class SessionService {
 
     private record TokenRead(Long value, String source) { }
 
-    private Map<String, Object> toSessionListVO(Session s, TokenRead totalTokens, List<SessionTurn> turns) {
+    private Map<String, Object> toSessionListVO(Session s, TokenRead totalTokens, List<SessionTurn> turns, List<SpanEntity> spans) {
         Map<String, Object> vo = new LinkedHashMap<>();
         String intentFlow = s.getIntentFlow();
         Long durationMs = measuredDuration(s, turns);
@@ -646,7 +684,6 @@ public class SessionService {
             vo.put("domainSwitches", 0);
         }
         // 执行智能体：优先用已记录的 L2 业务名，没有则回看本轮链路，和 Spring 的领域名同一口径。
-        List<SpanEntity> spans = spansFor(s, turns);
         vo.put("agents", buildExecutingAgents(turns, spans));
         if (isUnknownUser(s.getUserId())) {
             String recovered = userIdFromSpans(spans);
@@ -805,7 +842,7 @@ public class SessionService {
         Map<String, Object> vo = new LinkedHashMap<>();
         String intentFlow = s.getIntentFlow();
         Long durationMs = measuredDuration(s, turns);
-        TokenRead tokenRead = tokensForRead(s, turns);
+        TokenRead tokenRead = tokensForRead(s, turns, () -> spansFor(s, turns));
         Long tokenVal = tokenRead.value();
 
         vo.put("sessionId", s.getSessionId());
@@ -892,7 +929,26 @@ public class SessionService {
         return evidence;
     }
 
-    private Map<String, Object> toTurnVO(SessionTurn t) {
+    private boolean hasMatchingRoot(SessionTurn t, List<SpanEntity> trace) {
+        if (t.getProducer() == null || t.getSessionId() == null || t.getTurnId() == null) return false;
+        SpanEntity root = null;
+        for (var span : trace) {
+            if (span.getParentSpanId() != null && !span.getParentSpanId().isBlank()) continue;
+            if (root != null && !Objects.equals(root.getSpanId(), span.getSpanId())) return false;
+            root = span;
+        }
+        if (root == null) return false;
+        try {
+            var attrs = attributeMapper.readTree(root.getAttributes());
+            return t.getProducer().equals(attrs.path("obs.producer").asText(root.getServiceName()))
+                    && t.getSessionId().equals(attrs.path("session.id").asText())
+                    && t.getTurnId().equals(attrs.path("turn.id").asText());
+        } catch (Exception invalid) {
+            return false;
+        }
+    }
+
+    private Map<String, Object> toTurnVO(SessionTurn t, List<SpanEntity> spans) {
         Map<String, Object> vo = new LinkedHashMap<>();
         // P0-2 整改：从 trace spans 解析真实 model 与 TTFT（替换原硬编码 0L / "qwen-plus"）
         String resolvedModel = null;
@@ -902,7 +958,7 @@ public class SessionService {
         ProviderFirstOutputTiming.Verified firstOutput = null;
         try {
             if (t.getTraceId() != null && !t.getTraceId().isBlank() && t.getSystemKey() != null) {
-                List<SpanEntity> spans = spanRepository.findByTraceIdAndSystemKeyOrderByStartTimeAsc(t.getTraceId(), t.getSystemKey());
+
                 if (spans != null && !spans.isEmpty()) {
                     firstOutput = ProviderFirstOutputTiming.resolve(spans, new ProviderFirstOutputTiming.Identity(
                             t.getSystemKey(),t.getProducer(),t.getSessionId(),t.getTurnId(),t.getTraceId())).orElse(null);
@@ -911,6 +967,7 @@ public class SessionService {
                         if (t.getSystemKey() != null && !t.getSystemKey().equals(s.getSystemKey())) continue;
                         try {
                             JsonNode attrs = attributeMapper.readTree(s.getAttributes() == null ? "{}" : s.getAttributes());
+                            if (AuxModelSummaryService.isAuxModelSpan(attrs)) continue;
                             for (String key : List.of("gen_ai.response.model", "gen_ai.request.model", "model.name", "llm.model")) {
                                 JsonNode model = attrs.get(key);
                                 if (model != null && model.isTextual() && !model.asText().isBlank()) {
@@ -1077,30 +1134,6 @@ public class SessionService {
      * ai.token.system/context/output from all spans matching those traceIds. B1-R05: never by
      * bare sessionId — a colliding identity's traces must not contribute tokens here.
      */
-    private Long sumTokensFromSpans(Session session) {
-        try {
-            var turns = sessionTurnRepository
-                    .findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc(
-                            session.getSystemKey(), session.getProducer(), session.getSessionId());
-            if (turns == null || turns.isEmpty()) return null;
-
-            List<String> traceIds = new ArrayList<>();
-            for (var turn : turns) {
-                if (turn.getTraceId() != null && !turn.getTraceId().isBlank() && !traceIds.contains(turn.getTraceId())) {
-                    traceIds.add(turn.getTraceId());
-                }
-            }
-            if (traceIds.isEmpty()) return null;
-
-            List<SpanEntity> spans = spanRepository.findByTraceIdInAndSystemKeyIn(traceIds, List.of(session.getSystemKey()));
-            return sumTokensFromSpanList(spans, session.getSystemKey());
-        } catch (Exception e) {
-            log.debug("[SessionService] Failed to sum tokens from spans for session {}: {}",
-                    session.getSessionId(), e.getMessage());
-            return null;
-        }
-    }
-
     private Long sumTokensFromSpanList(List<SpanEntity> spans, String systemKey) {
         if (spans == null || spans.isEmpty()) return null;
         boolean found = false;
@@ -1138,7 +1171,8 @@ public class SessionService {
      * missing. Only mbank-demo keeps legacy sampled telemetry fallback, labelled as such;
      * an independent session projection is used only when there are no turns.
      */
-    private TokenRead tokensForRead(Session session, List<SessionTurn> turns) {
+    private TokenRead tokensForRead(Session session, List<SessionTurn> turns,
+                                    java.util.function.Supplier<List<SpanEntity>> spans) {
         boolean any = false;
         long known = 0;
         for (SessionTurn turn : turns) {
@@ -1159,7 +1193,7 @@ public class SessionService {
         }
         if ("mbank-demo".equals(session.getSystemKey())
                 || "mobile-bank-jiuwen-java".equals(session.getSystemKey())) {
-            Long fromSpans = sumTokensFromSpans(session);
+            Long fromSpans = sumTokensFromSpanList(spans.get(), session.getSystemKey());
             if (fromSpans != null) return new TokenRead(fromSpans, "TRACE_TELEMETRY");
         }
         Long stored = session.getTotalTokens();

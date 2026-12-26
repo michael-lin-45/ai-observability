@@ -19,7 +19,7 @@ class SessionServiceDurationAvailabilityTest {
     private final SessionService service=new SessionService(sessions,turns,mock(SpanRepository.class));
     private Session session;
     @BeforeEach void setup() {
-        session=Session.builder().systemKey("bank").producer("owner").sessionId("same-session")
+        session=Session.builder().id(7L).systemKey("bank").producer("owner").sessionId("same-session")
                 .startTime(Instant.parse("2026-11-07T22:04:45Z")).endTime(Instant.parse("2026-11-07T22:04:50.893Z"))
                 .durationMs(5893L).durationSeconds(5L).turnCount(2).status("completed").build();
     }
@@ -29,6 +29,9 @@ class SessionServiceDurationAvailabilityTest {
     }
     @SuppressWarnings("unchecked") private void assertDuration(Long expected,List<SessionTurn> rows) {
         when(turns.findBySystemKeyAndProducerAndSessionIdOrderByTurnNumberAsc("bank","owner","same-session")).thenReturn(rows);
+        when(turns.findListFieldsForSessionRows(List.of(7L))).thenReturn(rows.stream()
+                .map(t -> new SessionListTurn(t.getSystemKey(), t.getProducer(), t.getSessionId(), t.getIntent(),
+                        t.getDurationMs(), t.getTokens(), t.getTraceId(), t.getAgentPath())).toList());
         when(sessions.findAll(any(Specification.class),any(Pageable.class))).thenReturn(new PageImpl<>(List.of(session)));
         var detail=service.getSessionDetail(session);
         var result=service.listSessions(session.getStartTime(),session.getEndTime(),null,null,null,null,null,null,0,10,new SystemQueryScope("bank",Set.of("bank")));

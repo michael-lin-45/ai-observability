@@ -2,15 +2,27 @@ import { useI18n } from '../../i18n/I18nProvider';
 import { phrase } from '../../i18n/phrases';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './drawer.css';
-import { buildTvdTrace, parseTvdHash, buildTvdHash, errorClosure, shouldCompactTree, collectedSpanRecord, selectGraphRunCanvas } from './tvdModel';
+import {
+  buildTvdTrace, parseTvdHash, buildTvdHash, errorClosure, shouldCompactTree,
+  collectedSpanRecord, selectGraphRunCanvas, missingGraphDefinitionRequests,
+} from './tvdModel';
+import { fetchGraphDefinition } from '../../api/client';
 import { getObsRedactUserData } from '../../lib/obsSettings';
 import { openTraceLogs } from '../../utils/nav';
 import { useOptionalAuth } from '../../security/AuthContext';
 import { hasPermissions } from '../../security/permissionModel';
+import ModelTokenSplit from '../ModelTokenSplit';
 import { TVD_KIND, TVD_KIND_GROUPS, ic, fmtD } from './tvdTokens';
 import WaterfallView, { computeKindHidden, computeDimSets, computeSlowMarks, hoverCardModel } from './WaterfallView';
 import GraphRunView, { GRAPH_ZOOM_DEFAULT } from './GraphRunView';
 import InspectorPanel from './InspectorPanel';
+import {
+  MODEL_KIND_META as AUX_MODEL_KIND_META,
+  formatCoverage as formatAuxCoverage,
+  formatDurationMs as formatAuxDurationMs,
+  formatModelScale as formatAuxModelScale,
+  formatUsageCount as formatAuxUsageCount,
+} from '../AuxModelSummarySection';
 
 /**
  * TraceDetailDrawer — Trace 详情全屏抽屉（TVD / TraceDetailV4，规格 v2.0）
@@ -58,9 +70,12 @@ export default function TraceDetailDrawer({
     window.addEventListener('obs-redact-changed', onRedact);
     return () => window.removeEventListener('obs-redact-changed', onRedact);
   }, []);
+  const [fetchedGraphDefs, setFetchedGraphDefs] = useState({});
+  const inFlightDefKeysRef = useRef(new Set());
+  const activeDefTraceIdRef = useRef(null);
   const tvd = useMemo(
-    () => (trace ? buildTvdTrace(trace, { redactUserData }) : null),
-    [trace, redactUserData],
+    () => (trace ? buildTvdTrace(trace, { redactUserData, graphDefinitions: fetchedGraphDefs }) : null),
+    [trace, redactUserData, fetchedGraphDefs],
   );
 
   const [view, setView] = useState('wf');
@@ -94,6 +109,7 @@ export default function TraceDetailDrawer({
   const [businessFilterOn, setBusinessFilterOn] = useState(true);
   // C-2 循环组默认折叠（保存展开的 grp key）
   const [loopExpanded, setLoopExpanded] = useState(new Set());
+  const [auxPanelOpen, setAuxPanelOpen] = useState(false);
   const [compact, setCompact] = useState(false);
   const [readerText, setReaderText] = useState(null);
   const [readerTurns, setReaderTurns] = useState(null);
@@ -143,6 +159,12 @@ export default function TraceDetailDrawer({
   const closeBtnRef = useRef(null);
   const restoreFocusRef = useRef(null);
   const dragState = useRef(null);
+  const graphViewportRef = useRef(null);
+  const navStackRef = useRef([]);
+  const [pendingRestore, setPendingRestore] = useState(null);
+  const updateNavStack = useCallback((next) => {
+    navStackRef.current = next;
+  }, []);
   // 打开后的首次 hash 同步标记（replaceState，避免污染浏览历史）
   const firstHashSync = useRef(false);
   const openedTraceRef = useRef(null);
@@ -158,11 +180,23 @@ export default function TraceDetailDrawer({
   useEffect(() => {
     if (!visible || !tvd) {
       openedTraceRef.current = null;
+      activeDefTraceIdRef.current = null;
+      inFlightDefKeysRef.current.clear();
+      setFetchedGraphDefs((prev) => (Object.keys(prev).length === 0 ? prev : {}));
+      updateNavStack([]);
+      setPendingRestore(null);
       return;
     }
     const previous = openedTraceRef.current;
     if (previous?.traceId === tvd.traceId && previous.redactUserData === redactUserData) return;
     openedTraceRef.current = { traceId: tvd.traceId, redactUserData };
+    if (previous?.traceId !== tvd.traceId) {
+      activeDefTraceIdRef.current = tvd.traceId;
+      inFlightDefKeysRef.current.clear();
+      setFetchedGraphDefs((prev) => (Object.keys(prev).length === 0 ? prev : {}));
+      updateNavStack([]);
+      setPendingRestore(null);
+    }
     restoreFocusRef.current = document.activeElement;
     const st = parseTvdHash(window.location.hash);
     const nextView = st.view === 'graph' ? 'graph' : 'wf';
@@ -186,6 +220,7 @@ export default function TraceDetailDrawer({
     setReaderText(null);
     setReaderTurns(null);
     setLoopExpanded(new Set());
+    setAuxPanelOpen(false);
     // 运行视图设置恢复默认（会话边界：换 trace / 重开抽屉；切 TAB 不在此列）
     setGraphExpandAtomic(true);
     setCallMode('business');
@@ -201,6 +236,105 @@ export default function TraceDetailDrawer({
       firstHashSync.current = true;
     }
   }, [visible, tvd, redactUserData]);
+
+  const missingDefRequests = useMemo(
+    () => (visible && tvd ? missingGraphDefinitionRequests(tvd) : []),
+    [visible, tvd],
+  );
+  const missingDefSignature = missingDefRequests.map((r) => r.key).sort().join('|');
+  useEffect(() => {
+    if (!visible || !tvd?.traceId) return undefined;
+    const currentTraceId = tvd.traceId;
+    activeDefTraceIdRef.current = currentTraceId;
+    const pending = missingDefRequests.filter((req) => (
+      !Object.prototype.hasOwnProperty.call(fetchedGraphDefs, req.key)
+      && !inFlightDefKeysRef.current.has(req.key)
+    ));
+    if (!pending.length) return undefined;
+    pending.forEach((req) => inFlightDefKeysRef.current.add(req.key));
+    setFetchedGraphDefs((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      for (const req of pending) {
+        if (!Object.prototype.hasOwnProperty.call(next, req.key)) {
+          next[req.key] = {
+            status: 'loading',
+            systemKey: req.systemKey,
+            graphId: req.graphId,
+            contentHash: req.contentHash,
+          };
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+    pending.forEach((req) => {
+      fetchGraphDefinition({
+        systemKey: req.systemKey,
+        graphId: req.graphId,
+        contentHash: req.contentHash,
+      })
+        .then((data) => {
+          inFlightDefKeysRef.current.delete(req.key);
+          if (activeDefTraceIdRef.current !== currentTraceId) return;
+          if (!data || typeof data.definitionJson !== 'string') {
+            setFetchedGraphDefs((prev) => ({
+              ...prev,
+              [req.key]: {
+                status: 'missing',
+                systemKey: req.systemKey,
+                graphId: req.graphId,
+                contentHash: req.contentHash,
+                reason: 'GRAPH_DEFINITION_NOT_FOUND',
+              },
+            }));
+            return;
+          }
+          if (data.systemKey !== req.systemKey || data.graphId !== req.graphId || data.contentHash !== req.contentHash) {
+            setFetchedGraphDefs((prev) => ({
+              ...prev,
+              [req.key]: {
+                status: 'error',
+                systemKey: req.systemKey,
+                graphId: req.graphId,
+                contentHash: req.contentHash,
+                error: 'DEFINITION_IDENTITY_MISMATCH',
+              },
+            }));
+            return;
+          }
+          setFetchedGraphDefs((prev) => ({
+            ...prev,
+            [req.key]: { ...data, status: 'ready' },
+          }));
+        })
+        .catch((err) => {
+          inFlightDefKeysRef.current.delete(req.key);
+          if (activeDefTraceIdRef.current !== currentTraceId) return;
+          if (err?.name === 'CanceledError' || err?.name === 'AbortError') return;
+          const status = err?.response?.status;
+          setFetchedGraphDefs((prev) => ({
+            ...prev,
+            [req.key]: status === 404
+              ? {
+                status: 'missing',
+                systemKey: req.systemKey,
+                graphId: req.graphId,
+                contentHash: req.contentHash,
+                reason: 'GRAPH_DEFINITION_NOT_FOUND',
+              }
+              : {
+                status: 'error',
+                systemKey: req.systemKey,
+                graphId: req.graphId,
+                contentHash: req.contentHash,
+                error: err?.message || 'FETCH_ERROR',
+              },
+          }));
+        });
+    });
+    return undefined;
+  }, [visible, tvd?.traceId, missingDefSignature]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const collectedIndex = useMemo(() => {
     const map = new Map();
@@ -354,6 +488,55 @@ export default function TraceDetailDrawer({
     }
   }, [tvd, collectedIndex]);
 
+  const handleDrillIntoRun = useCallback((targetRunSpanId) => {
+    if (!tvd || !targetRunSpanId || !tvd.byId.has(targetRunSpanId)) return;
+    const currentRunSpanId = graphCanvasTvd?.rootRunSpanId || graphCanvasTvd?.rootId || tvd.rootId || null;
+    if (currentRunSpanId && currentRunSpanId !== targetRunSpanId) {
+      const vp = graphViewportRef.current?.getSnapshot?.() || { scrollLeft: 0, scrollTop: 0, playbackStep: -1 };
+      const snapshot = {
+        canvasRunSpanId: currentRunSpanId,
+        selectedId,
+        zoom: graphZoom,
+        userZoomed: graphUserZoomed,
+        scrollLeft: vp.scrollLeft || 0,
+        scrollTop: vp.scrollTop || 0,
+        playbackStep: typeof vp.playbackStep === 'number' ? vp.playbackStep : -1,
+      };
+      updateNavStack([...navStackRef.current, snapshot]);
+    }
+    setPendingRestore(null);
+    setGraphUserZoomed(false);
+    setGraphZoom(GRAPH_ZOOM_DEFAULT);
+    select(targetRunSpanId);
+  }, [tvd, graphCanvasTvd, selectedId, graphZoom, graphUserZoomed, updateNavStack, select]);
+
+  const handleNavigateRun = useCallback((targetRunSpanId) => {
+    if (!tvd || !targetRunSpanId) return;
+    const stack = navStackRef.current;
+    const idx = stack.findIndex((entry) => entry.canvasRunSpanId === targetRunSpanId);
+    if (idx >= 0) {
+      const snapshot = stack[idx];
+      updateNavStack(stack.slice(0, idx));
+      setGraphZoom(snapshot.zoom);
+      setGraphUserZoomed(snapshot.userZoomed);
+      setPendingRestore({
+        canvasRunSpanId: snapshot.canvasRunSpanId,
+        scrollLeft: snapshot.scrollLeft || 0,
+        scrollTop: snapshot.scrollTop || 0,
+        playbackStep: typeof snapshot.playbackStep === 'number' ? snapshot.playbackStep : -1,
+      });
+      select(snapshot.selectedId || targetRunSpanId);
+      return;
+    }
+    if (stack.length > 0) updateNavStack([]);
+    setPendingRestore(null);
+    select(targetRunSpanId);
+  }, [tvd, updateNavStack, select]);
+
+  const handleRestoredViewport = useCallback(() => {
+    setPendingRestore(null);
+  }, []);
+
   const locateInWaterfall = useCallback(() => {
     if (!selectedId) return;
     if (!tvd?.byId.has(selectedId)) {
@@ -370,6 +553,22 @@ export default function TraceDetailDrawer({
       return next;
     });
   }, [tvd, selectedId]);
+
+  const jumpToAuxSpan = useCallback((targetId) => {
+    if (!targetId || !tvd) return;
+    if (tvd.byId.has(targetId)) {
+      select(targetId);
+      setView('wf');
+      setExpanded((prev) => {
+        const next = new Set(prev || []);
+        let cur = tvd.byId.get(targetId);
+        while (cur && cur.parentId) { next.add(cur.parentId); cur = tvd.byId.get(cur.parentId); }
+        return next;
+      });
+    } else if (collectedIndex.has(targetId)) {
+      select(targetId);
+    }
+  }, [tvd, collectedIndex, select]);
 
   /* ── 行键盘导航（§7.5）：↑/↓ 移动选中，← 折叠，→ 展开 ── */
   const onRowKeyDown = (e) => {
@@ -430,7 +629,7 @@ export default function TraceDetailDrawer({
   useEffect(() => {
     if (!visible) return undefined;
     const onKey = (e) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
       if (objMenuOpen) { setObjMenuOpen(false); return; }
       if (dispMenuOpen) { setDispMenuOpen(false); return; }
       if (hover) { setHover(null); return; }
@@ -569,6 +768,13 @@ export default function TraceDetailDrawer({
   const enabledCount = [...enabledKinds].length;
 
   const hoverModel = hover ? hoverCardModel(hover.span, tvd) : null;
+  const calls = Array.isArray(trace.auxModelCalls) ? trace.auxModelCalls : [];
+  const auxCalls = [...new Map(calls.map((call, i) => [call.spanId || i, call])).values()];
+  const auxSummary = trace.auxModelSummary;
+  const count = (state) => auxCalls.filter(c => c.usageState === state).length;
+  const auxCoverageLabel = formatAuxCoverage({
+    reportedCount: count('MEASURED') + count('PARTIAL'), totalCalls: auxCalls.length,
+  });
 
   return (
     <div
@@ -622,6 +828,7 @@ export default function TraceDetailDrawer({
           </span>
         )}
         {trace.telemetryCompleteness === 'PARTIAL' && <span className="tvd-chip warn" data-testid="tvd-completeness">{phrase('部分链路：缺少 {0} 个父Span', [trace.missingParentCount || 0])}</span>}
+        <ModelTokenSplit scope="trace" value={trace.modelTokenSplit} />
         <div className="tvd-stats" id="tvd-stats" aria-label={phrase('Trace 核心指标')}>
           <span className="tvd-primary-fact" data-testid="tvd-stat-total">
             <span dangerouslySetInnerHTML={ic('clock')} />
@@ -806,6 +1013,142 @@ export default function TraceDetailDrawer({
         </div>
       </div>
 
+      {/* ── 辅助模型调用（独立于正文 LLM，仅在有记录时渲染） ── */}
+      {auxCalls.length > 0 && (
+        <section className="tvd-aux-section" data-testid="tvd-aux-section" aria-label={phrase('辅助模型调用')}>
+          <div className="tvd-aux-head">
+            <button
+              type="button"
+              className="tvd-aux-toggle"
+              data-testid="tvd-aux-toggle"
+              aria-expanded={auxPanelOpen}
+              onClick={() => setAuxPanelOpen((v) => !v)}
+            >
+              <span className="tvd-aux-caret">{auxPanelOpen ? '▾' : '▸'}</span>
+              <strong>{phrase('辅助模型调用')}</strong>
+              <span className="tvd-aux-scope" data-testid="tvd-aux-scope">{phrase('已采集调用')}</span>
+              <span className="tvd-aux-meta">{phrase('{0} 次逻辑调用', [auxCalls.length])}</span>
+              <span className="tvd-aux-meta" data-testid="tvd-aux-coverage">
+                {phrase('辅助用量覆盖 {0}', [auxCoverageLabel])}
+              </span>
+              <span className="tvd-aux-meta">
+                {phrase('完整 {0} · 部分 {1} · 未报 {2} · 无效 {3}', [count('MEASURED'),count('PARTIAL'),count('UNREPORTED'),count('INVALID')])}
+              </span>
+              <span className="tvd-aux-meta">
+                {phrase('正文 {0} · 全部 {1}', [formatAuxCoverage(auxSummary?.groups?.GENERATION?.usageCoverage),formatAuxCoverage(auxSummary?.all?.usageCoverage)])}
+                {auxSummary?.truncated && phrase('（已截断）')}
+              </span>
+            </button>
+          </div>
+          {auxPanelOpen && (
+            <div className="tvd-aux-body" data-testid="tvd-aux-body">
+              <div className="tvd-aux-scroll">
+                <table className="tvd-aux-table">
+                  <thead>
+                    <tr>
+                      <th>{phrase('类型')}</th>
+                      <th>{phrase('模型 / 版本')}</th>
+                      <th>{phrase('规模')}</th>
+                      <th className="num">{phrase('耗时')}</th>
+                      <th className="num">{phrase('尝试 / 重试')}</th>
+                      <th>{phrase('结果')}</th>
+                      <th>{phrase('用量与 Token')}</th>
+                      <th>{phrase('定位')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {auxCalls.map((call, idx) => {
+                      const kindKey = String(call?.kind || '').toUpperCase();
+                      const kindMeta = AUX_MODEL_KIND_META[kindKey] || { label: kindKey || 'UNKNOWN', color: '#595959', background: '#fafafa', border: '#d9d9d9' };
+                      const usageState = String(call?.usageState || '').toUpperCase();
+                      const usageInvalid = usageState === 'INVALID';
+                      const usageUnreported = usageState === 'UNREPORTED';
+                      const hasSpan = Boolean(call?.spanId && (tvd.byId.has(call.spanId) || collectedIndex.has(call.spanId)));
+                      const hasNode = Boolean(call?.nodeSpanId && call.nodeSpanId !== call.spanId && (tvd.byId.has(call.nodeSpanId) || collectedIndex.has(call.nodeSpanId)));
+                      return (
+                        <tr key={`${call?.spanId || 'aux'}-${idx}`} data-testid={`tvd-aux-row-${idx}`}>
+                          <td>
+                            <span
+                              className="tvd-aux-kind"
+                              style={{ color: kindMeta.color, background: kindMeta.background, borderColor: kindMeta.border }}
+                            >
+                              {phrase(kindMeta.label)}
+                            </span>
+                          </td>
+                          <td className="mono">
+                            {call?.model || call?.operation || '—'}
+                            {call?.version ? <span className="muted"> ({call.version})</span> : null}
+                          </td>
+                          <td>{formatAuxModelScale(call)}</td>
+                          <td className="num mono">{formatAuxDurationMs(call?.durationMs)}</td>
+                          <td className="num mono">
+                            {call?.attemptCount ?? 1} / {call?.retryCount ?? 0}
+                            {call?.childHttpAttemptCount > 0 ? (
+                              <span className="muted block">
+                                HTTP {call.childHttpAttemptCount}{call.failedHttpAttemptCount > 0 ? ` (${phrase('失败')} ${call.failedHttpAttemptCount})` : ''}
+                              </span>
+                            ) : null}
+                          </td>
+                          <td>
+                            <span className={call?.failed ? 'err' : call?.degradedEmpty ? 'warn' : 'ok'}>
+                              {call?.outcome || call?.statusCode || '—'}
+                            </span>
+                            {call?.degradedEmpty ? <span className="warn tag">{phrase('降级空')}</span> : null}
+                            {call?.errorCode ? <span className="err tag">{call.errorCode}</span> : null}
+                          </td>
+                          <td className="mono">
+                            {usageInvalid ? (
+                              <span className="warn" data-testid={`tvd-aux-usage-${idx}`}>{phrase('无效')}</span>
+                            ) : usageUnreported ? (
+                              <span className="muted" data-testid={`tvd-aux-usage-${idx}`}>{phrase('未上报')}</span>
+                            ) : (
+                              <span data-testid={`tvd-aux-usage-${idx}`}>
+                                {formatAuxUsageCount(call?.inputTokens, usageState)}
+                                {' / '}
+                                {formatAuxUsageCount(call?.outputTokens, usageState)}
+                                {' / '}
+                                {formatAuxUsageCount(call?.totalTokens, usageState)}
+                                {call?.unit ? ` ${call.unit}` : ''}
+                              </span>
+                            )}
+                          </td>
+                          <td className="links">
+                            {hasSpan && (
+                              <button
+                                type="button"
+                                className="tvd-aux-link"
+                                data-testid={`tvd-aux-jump-span-${idx}`}
+                                onClick={() => jumpToAuxSpan(call.spanId)}
+                              >
+                                {phrase('Span')}
+                              </button>
+                            )}
+                            {hasNode && (
+                              <button
+                                type="button"
+                                className="tvd-aux-link"
+                                data-testid={`tvd-aux-jump-node-${idx}`}
+                                onClick={() => jumpToAuxSpan(call.nodeSpanId)}
+                              >
+                                {phrase('父节点')}
+                              </button>
+                            )}
+                            {!hasSpan && !hasNode && <span className="muted">—</span>}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <div className="tvd-aux-note">
+                {phrase('辅助模型独立统计，不计入正文 LLM 的 TTFT 与总 Token。')}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
       {/* ── 主区（§3.4）：左视图 + 中缝 + Inspector ── */}
       <div className="tvd-main">
         <div className="tvd-left" id="tvd-left">
@@ -837,6 +1180,11 @@ export default function TraceDetailDrawer({
               onCallModeChange={setCallMode}
               selectedId={selectedId}
               onSelect={select}
+              onDrillIntoRun={handleDrillIntoRun}
+              onNavigateRun={handleNavigateRun}
+              viewportApiRef={graphViewportRef}
+              pendingRestore={pendingRestore}
+              onRestoredViewport={handleRestoredViewport}
               onHoverSpan={onHoverSpan}
               graphColorMode={graphColorMode}
               expandAtomic={graphExpandAtomic}

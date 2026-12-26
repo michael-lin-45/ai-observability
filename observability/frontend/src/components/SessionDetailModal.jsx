@@ -4,6 +4,7 @@ import ExecutionStatusBadge from './ExecutionStatusBadge';
 import SessionContextChain from './SessionContextChain';
 import SessionBusinessResult from './SessionBusinessResult';
 import SessionPresentation from './SessionPresentation';
+import ModelTokenSplit, { sessionSplit } from './ModelTokenSplit';
 import EvidenceValue from './EvidenceValue';
 import { maskSensitiveText } from '../utils/observabilityView';
 import { useI18n } from '../i18n/I18nProvider';
@@ -175,6 +176,7 @@ function SessionDetailModal({
                 <MetaItem icon="🪙" label={<EvidenceValue field="session.tokens" value={session.tokens}
                   evidence={session.fieldEvidence?.tokens} missingLabel={phrase('Token 缺数')}
                   format={v => `${Number(v).toLocaleString()} tokens${session.tokensSource === 'span' ? phrase('（链路合计）') : ''}`} />} />
+                <ModelTokenSplit scope="session" value={sessionSplit(turns, session.tokens)} />
               </div>
             </div>
 
@@ -267,6 +269,23 @@ function SessionDetailModal({
                 <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
                   <SessionBusinessResult turn={turn} />
                   <SessionPresentation turn={turn} />
+                  <ModelTokenSplit scope="turn" value={turn.modelTokenSplit} />
+                  {turn.auxModelGroups && (
+                    <div data-testid="turn-aux" style={{ color:'#355979', fontSize:13, margin:'6px 0' }}>
+                      <strong>{phrase('辅助模型 · 已采集调用')}</strong>
+                      {Object.entries(turn.auxModelGroups).map(([kind, g]) => (
+                        <div key={kind}>
+                          {phrase(({EMBEDDING:'向量模型',RECOMMENDATION:'推荐模型',RERANK:'精排模型'})[kind] || kind)}
+                          {' · '}{phrase('{0} 次逻辑调用',[g.logicalCalls])}
+                          {' · '}{phrase('用量覆盖 {0}',[g.usageCoverage?.label || '—'])}
+                          {' · '}{g.totalTokens != null ? g.totalTokens + ' Token' :
+                            g.partialReportedTotalTokens != null ? phrase('部分 {0} Token',[g.partialReportedTotalTokens]) :
+                            phrase(g.usageCoverage?.invalidCount ? '无效' : '未上报')}
+                          {g.latencyP50Ms != null && ' · P50 ' + g.latencyP50Ms + ' ms'}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   {turn.traceId && (
                     <div
                       style={{

@@ -94,6 +94,15 @@ public class TraceDetailVO {
     /** 重路由分层路径，如 "L0 → L1 → L2 ↻ L0 → L1 → L2" */
     private String reRoutePath;
 
+    // ── 辅助模型观测（独立于正文 GEN_AI，零污染） ──
+    /** Deduplicated logical auxiliary model calls (EMBEDDING / RERANK / RECOMMENDATION). */
+    private List<AuxModelCallVO> auxModelCalls = List.of();
+    /** Optional separated summary across model kinds (null when trace has zero aux calls). */
+    private java.util.Map<String, Long> modelTokenSplit;
+    public java.util.Map<String, Long> getModelTokenSplit() { return modelTokenSplit; }
+    public void setModelTokenSplit(java.util.Map<String, Long> value) { modelTokenSplit = value; }
+    private AuxModelSummaryVO auxModelSummary;
+
     public TraceDetailVO() {}
 
     public TraceDetailVO(String traceId, List<SpanNodeVO> spanTree,
@@ -198,4 +207,11 @@ public class TraceDetailVO {
     public void setRerouted(boolean reRouted) { this.reRouted = reRouted; }
     public String getReRoutePath() { return reRoutePath; }
     public void setReRoutePath(String reRoutePath) { this.reRoutePath = reRoutePath; }
+
+    public List<AuxModelCallVO> getAuxModelCalls() { return auxModelCalls; }
+    public void setAuxModelCalls(List<AuxModelCallVO> auxModelCalls) {
+        this.auxModelCalls = auxModelCalls == null ? List.of() : auxModelCalls;
+    }
+    public AuxModelSummaryVO getAuxModelSummary() { return auxModelSummary; }
+    public void setAuxModelSummary(AuxModelSummaryVO auxModelSummary) { this.auxModelSummary = auxModelSummary; }
 }

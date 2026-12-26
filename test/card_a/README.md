@@ -110,3 +110,10 @@ verify_graph.py 可另传 ui-turns.json 文件路径，核对平台返回的图�
 
 
 于同一手机银行会话验收四域时，可为浏览器设置单独的 CARD_WORK 输出目录，再执行 node browser.cjs domains。恢复原运行区的 CARD_WORK 后，把输出目录传给 verify_domain_runs.py 和 domain_run_views.cjs。脚本逐轮对账两个用量字段的和、检查实际节点与前驱，并截图会话和运行视图。验证模型调用缺少用量的样本时，可给 verify_domain_runs.py 传 --allow-incomplete，要求对应的轮次和会话用量保留缺数。
+
+### 模型分账与子图复查
+
+- 在 AI 洞察选择两个系统，核对模型调用请求只发出所选的 `systemKeys`，返回的 `applied_systems` 与选择一致。混用单选、多选参数应拒绝。生成、向量、重排、推荐按调用类型分组，摘要的 `COLLECTED_CALLS` 只表示已采集调用，不能代替正式指标或费用。
+- 轮次的中控与业务模型 Token 取自唯一入口的完整回执。核对两项之和与总量，并与会话轮次记录交叉核对。缺失或矛盾时保留缺数，不能把辅助调用重复计入生成用量。
+- 进入动态子图再返回父图，检查选中节点、缩放与播放进度。导出时复核权限，只能下载当前子图。权限撤销或校验失败均不能下载。
+- 联调脚本 `verify_card_b_e2e.cjs` 必须显式指定独立的 `CARD_WORK`。组件回归见 `CardAuxModelContractTest`、`ModelTokenSplitTest`、`AuxModelUi.test.jsx`、`TraceDetailDrawer.subgraphCanvas.test.jsx` 和 `GraphRunView.exportAccess.test.jsx`。联调还需配套应用仓的手机端及业务依赖。

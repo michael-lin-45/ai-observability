@@ -365,6 +365,17 @@ export function fetchTraceDetail(traceId, { signal, includeProcess = false, syst
   });
 }
 
+/**
+ * 精确按 (systemKey, graphId, contentHash) 查询已归档的图定义。
+ * 后端对缺失/无权限/不安全定义统一返回 404（GRAPH_DEFINITION_NOT_FOUND）。
+ */
+export function fetchGraphDefinition({ systemKey, graphId, contentHash, signal } = {}) {
+  return client.get('/graph-definitions', {
+    params: { systemKey, graphId, contentHash },
+    signal,
+  });
+}
+
 // ── Session API ──
 
 export function fetchSessions(params = {}) {
@@ -434,6 +445,19 @@ export function fetchAgentPerformance({ includeMeta, signal, systemKey, systemKe
     params: appendScopeParams(params, { systemKey, systemKeys }),
     includeMeta,
     signal,
+  });
+}
+
+/** 辅助模型与已采集模型调用汇总 — GET /ai/model-calls/summary */
+export function fetchModelCallsSummary({ from, to, systemKey, systemKeys, modelKind = 'ALL', signal, includeMeta = false } = {}) {
+  return client.get('/ai/model-calls/summary', {
+    params: appendScopeParams(compactQuery({ from, to, modelKind }), { systemKey, systemKeys }),
+    signal,
+    includeMeta,
+  }).then((payload) => {
+    if (!includeMeta) return payload;
+    const { data, meta } = payload || {};
+    return { data, meta: normalizeScopeMeta(meta) };
   });
 }
 

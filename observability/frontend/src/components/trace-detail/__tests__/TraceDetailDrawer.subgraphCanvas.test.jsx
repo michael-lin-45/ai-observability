@@ -1,8 +1,22 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import TraceDetailDrawer from '../TraceDetailDrawer';
 import { selectRunCanvas } from '../tvdModel';
+
+const fetchGraphDefinitionMock = vi.fn();
+vi.mock('../../../api/client', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    fetchGraphDefinition: (...args) => fetchGraphDefinitionMock(...args),
+  };
+});
+
+beforeEach(() => {
+  fetchGraphDefinitionMock.mockReset();
+  window.history.replaceState(null, '', window.location.pathname + window.location.search);
+});
 
 const SYSTEM_KEY = 'mobile-bank-jiuwen-java';
 const TRACE_ID = '69e0941eda812f35ba405eca4928b2d1';
@@ -217,5 +231,450 @@ describe('Trace detail selected nested graph canvas', () => {
     const collectedEdges = [...screen.getByTestId('tvd-gsvg').querySelectorAll('path.g-edge[data-from][data-to]')];
     expect(collectedEdges).toHaveLength(CHILD_NODE_IDS.length);
     collectedEdges.forEach((edge) => expect(edge).toHaveAttribute('data-edge-state', 'COLLECTED_PARENT'));
+  });
+});
+
+// ── Package G: G05 / G07 / G09 / G10 component & drawer coverage ──
+
+const G_SYS = 'order-platform-java';
+const G_HASH_ROOT = 'a'.repeat(64);
+const G_HASH_CHILD = 'b'.repeat(64);
+const G_HASH_GC = 'c'.repeat(64);
+
+const gRootDef = {
+  graphId: 'order.flow.v1',
+  nodes: [
+    { id: 'intake' },
+    { id: 'dispatch', childGraphId: 'task.sub.v1' },
+    { id: 'optional_unused', childGraphId: 'never.ran.v1' },
+    { id: 'finish' },
+  ],
+  edges: [
+    { from: 'intake', to: 'dispatch' },
+    { from: 'dispatch', to: 'optional_unused' },
+    { from: 'optional_unused', to: 'finish' },
+  ],
+};
+
+const gChildDef = {
+  graphId: 'task.sub.v1',
+  nodes: [
+    { id: 'sub_begin' },
+    { id: 'sub_work', childGraphId: 'leaf.step.v1' },
+    { id: 'sub_alt' },
+  ],
+  edges: [
+    { from: 'sub_begin', cond: { GO: 'sub_work', SKIP: 'sub_alt' } },
+  ],
+};
+
+const gGrandchildDef = {
+  graphId: 'leaf.step.v1',
+  nodes: [
+    { id: 'leaf_a' },
+    { id: 'leaf_b' },
+  ],
+  edges: [
+    { from: 'leaf_a', to: 'leaf_b' },
+  ],
+};
+
+function buildMultiRunDynamicTrace(traceId = 'trace-dynamic-g') {
+  const gcNode = {
+    spanId: 'g-gc-n1', parentSpanId: 'g-gc-run', operationName: 'agent.graph.node leaf_a',
+    spanKind: 'GRAPH_NODE', nodeId: 'leaf_a', graphId: 'leaf.step.v1', graphRunId: 'run-gc-01',
+    durationMs: 14, attributes: { 'graph.id': 'leaf.step.v1', 'graph.run.id': 'run-gc-01' }, children: [],
+  };
+  const gcRun = {
+    spanId: 'g-gc-run', parentSpanId: 'g-c2-work', operationName: 'agent.graph.run leaf.step.v1',
+    spanKind: 'GRAPH_RUN', graphId: 'leaf.step.v1', graphRunId: 'run-gc-01',
+    durationMs: 22, statusCode: 'OK',
+    attributes: { 'graph.id': 'leaf.step.v1', 'graph.run.id': 'run-gc-01' }, children: [gcNode],
+  };
+  const c2Work = {
+    spanId: 'g-c2-work', parentSpanId: 'g-c2-run', operationName: 'agent.graph.node sub_work',
+    spanKind: 'GRAPH_NODE', nodeId: 'sub_work', graphId: 'task.sub.v1', graphRunId: 'run-sub-02',
+    durationMs: 42, attributes: { 'graph.id': 'task.sub.v1', 'graph.run.id': 'run-sub-02' }, children: [gcRun],
+  };
+  const c2Begin = {
+    spanId: 'g-c2-begin', parentSpanId: 'g-c2-run', operationName: 'agent.graph.node sub_begin',
+    spanKind: 'GRAPH_NODE', nodeId: 'sub_begin', graphId: 'task.sub.v1', graphRunId: 'run-sub-02',
+    durationMs: 6, attributes: { 'graph.id': 'task.sub.v1', 'graph.run.id': 'run-sub-02' }, children: [],
+  };
+  const c2Run = {
+    spanId: 'g-c2-run', parentSpanId: 'g-r-dispatch', operationName: 'agent.graph.run task.sub.v1',
+    spanKind: 'GRAPH_RUN', graphId: 'task.sub.v1', graphRunId: 'run-sub-02',
+    durationMs: 55, statusCode: 'ERROR',
+    attributes: { 'graph.id': 'task.sub.v1', 'graph.run.id': 'run-sub-02' }, children: [c2Begin, c2Work],
+  };
+  const c1Begin = {
+    spanId: 'g-c1-begin', parentSpanId: 'g-c1-run', operationName: 'agent.graph.node sub_begin',
+    spanKind: 'GRAPH_NODE', nodeId: 'sub_begin', graphId: 'task.sub.v1', graphRunId: 'run-sub-01',
+    durationMs: 5, attributes: { 'graph.id': 'task.sub.v1', 'graph.run.id': 'run-sub-01' }, children: [],
+  };
+  const c1Run = {
+    spanId: 'g-c1-run', parentSpanId: 'g-r-dispatch', operationName: 'agent.graph.run task.sub.v1',
+    spanKind: 'GRAPH_RUN', graphId: 'task.sub.v1', graphRunId: 'run-sub-01',
+    durationMs: 30, statusCode: 'OK',
+    attributes: { 'graph.id': 'task.sub.v1', 'graph.run.id': 'run-sub-01' }, children: [c1Begin],
+  };
+  const rIntake = {
+    spanId: 'g-r-intake', parentSpanId: 'g-r-run', operationName: 'agent.graph.node intake',
+    spanKind: 'GRAPH_NODE', nodeId: 'intake', graphId: 'order.flow.v1', graphRunId: 'run-root-01',
+    durationMs: 11, attributes: { 'graph.id': 'order.flow.v1', 'graph.run.id': 'run-root-01' }, children: [],
+  };
+  const rDispatch = {
+    spanId: 'g-r-dispatch', parentSpanId: 'g-r-run', operationName: 'agent.graph.node dispatch',
+    spanKind: 'GRAPH_NODE', nodeId: 'dispatch', graphId: 'order.flow.v1', graphRunId: 'run-root-01',
+    durationMs: 95, attributes: { 'graph.id': 'order.flow.v1', 'graph.run.id': 'run-root-01' }, children: [c1Run, c2Run],
+  };
+  const rFinish = {
+    spanId: 'g-r-finish', parentSpanId: 'g-r-run', operationName: 'agent.graph.node finish',
+    spanKind: 'GRAPH_NODE', nodeId: 'finish', graphId: 'order.flow.v1', graphRunId: 'run-root-01',
+    durationMs: 9, attributes: { 'graph.id': 'order.flow.v1', 'graph.run.id': 'run-root-01' }, children: [],
+  };
+  const rRun = {
+    spanId: 'g-r-run', operationName: 'agent.graph.run order.flow.v1',
+    spanKind: 'GRAPH_RUN', graphId: 'order.flow.v1', graphRunId: 'run-root-01',
+    durationMs: 135, statusCode: 'OK',
+    attributes: { 'graph.id': 'order.flow.v1', 'graph.run.id': 'run-root-01' }, children: [rIntake, rDispatch, rFinish],
+  };
+  const all = [rRun, rIntake, rDispatch, rFinish, c1Run, c1Begin, c2Run, c2Begin, c2Work, gcRun, gcNode];
+  const starts = {
+    'g-r-run': 0, 'g-r-intake': 5, 'g-r-dispatch': 20, 'g-c1-run': 24, 'g-c1-begin': 26,
+    'g-c2-run': 58, 'g-c2-begin': 60, 'g-c2-work': 68, 'g-gc-run': 72, 'g-gc-n1': 76, 'g-r-finish': 122,
+  };
+  return {
+    traceId,
+    systemKey: G_SYS,
+    durationMs: 135,
+    graphDefinition: null, // multi-run backend sets global definition to null
+    spanTree: [rRun],
+    waterfallSpans: all.map((sp) => ({ spanId: sp.spanId, startOffsetMs: starts[sp.spanId], durationMs: sp.durationMs })),
+    collectedSpans: all.map((sp) => ({
+      spanId: sp.spanId,
+      parentSpanId: sp.parentSpanId || null,
+      operationName: sp.operationName,
+      spanKind: sp.spanKind,
+      durationMs: sp.durationMs,
+      nodeId: sp.nodeId,
+      graphId: sp.graphId,
+      graphRunId: sp.graphRunId,
+      statusCode: sp.statusCode || 'OK',
+      attributes: sp.attributes,
+    })),
+    businessRuns: [
+      {
+        systemKey: G_SYS, runId: 'run-root-01', executionListComplete: true,
+        definitionRef: { spanId: 'g-r-run', revision: 1, contentHash: G_HASH_ROOT },
+        nodes: [{ nodeId: 'intake', state: 'OBSERVED' }, { nodeId: 'dispatch', state: 'OBSERVED' }, { nodeId: 'finish', state: 'OBSERVED' }],
+        executions: [{ executionId: 're-1', nodeId: 'intake', stepIndex: 0 }, { executionId: 're-2', nodeId: 'dispatch', stepIndex: 1 }],
+        edges: [{ from: 'intake', to: 'dispatch', state: 'OBSERVED', evidenceIds: ['ev-r1'] }],
+      },
+      {
+        systemKey: G_SYS, runId: 'run-sub-01', executionListComplete: true,
+        definitionRef: { spanId: 'g-c1-run', revision: 2, contentHash: G_HASH_CHILD },
+        nodes: [{ nodeId: 'sub_begin', state: 'OBSERVED' }],
+        executions: [{ executionId: 'c1e-1', nodeId: 'sub_begin', stepIndex: 0 }],
+        edges: [],
+      },
+      {
+        systemKey: G_SYS, runId: 'run-sub-02', executionListComplete: true,
+        definitionRef: { spanId: 'g-c2-run', revision: 2, contentHash: G_HASH_CHILD },
+        nodes: [{ nodeId: 'sub_begin', state: 'OBSERVED' }, { nodeId: 'sub_work', state: 'OBSERVED' }],
+        executions: [{ executionId: 'c2e-1', nodeId: 'sub_begin', stepIndex: 0 }, { executionId: 'c2e-2', nodeId: 'sub_work', stepIndex: 1 }],
+        edges: [{ from: 'sub_begin', to: 'sub_work', state: 'OBSERVED', evidenceIds: ['ev-c2'] }],
+      },
+      {
+        systemKey: G_SYS, runId: 'run-gc-01', executionListComplete: true,
+        definitionRef: { spanId: 'g-gc-run', revision: 3, contentHash: G_HASH_GC },
+        nodes: [{ nodeId: 'leaf_a', state: 'OBSERVED' }],
+        executions: [{ executionId: 'gce-1', nodeId: 'leaf_a', stepIndex: 0 }],
+        edges: [],
+      },
+    ],
+  };
+}
+
+function mockAllDefinitions() {
+  fetchGraphDefinitionMock.mockImplementation(async ({ systemKey, graphId, contentHash }) => {
+    if (systemKey !== G_SYS) {
+      const err = new Error('not found');
+      err.response = { status: 404 };
+      throw err;
+    }
+    if (graphId === 'order.flow.v1' && contentHash === G_HASH_ROOT) {
+      return { systemKey, graphId, contentHash, revision: 1, source: 'ARCHIVE', definitionJson: JSON.stringify(gRootDef) };
+    }
+    if (graphId === 'task.sub.v1' && contentHash === G_HASH_CHILD) {
+      return { systemKey, graphId, contentHash, revision: 2, source: 'ARCHIVE', definitionJson: JSON.stringify(gChildDef) };
+    }
+    if (graphId === 'leaf.step.v1' && contentHash === G_HASH_GC) {
+      return { systemKey, graphId, contentHash, revision: 3, source: 'ARCHIVE', definitionJson: JSON.stringify(gGrandchildDef) };
+    }
+    const err = new Error('not found');
+    err.response = { status: 404 };
+    throw err;
+  });
+}
+
+describe('Package G — Dynamic on-demand subgraph UI (G05/G07/G09/G10)', () => {
+  test('G05: fetches deduplicated per-run definitions, renders 子流程 ×2 selector with keyboard nav, and drills through grandchild breadcrumbs', async () => {
+    mockAllDefinitions();
+    render(<TraceDetailDrawer visible trace={buildMultiRunDynamicTrace()} onClose={() => {}} />);
+    fireEvent.click(await screen.findByTestId('tvd-tabgraph'));
+
+    // Default root view resolves dynamically to order.flow.v1 and shows version badge
+    await waitFor(() => expect(canvas()).toHaveAttribute('data-graph-id', 'order.flow.v1'));
+    expect(canvas()).toHaveAttribute('data-graph-hash', G_HASH_ROOT);
+    expect(screen.getByTestId('tvd-g-def-version')).toHaveTextContent(`rev 1 · ${G_HASH_ROOT.slice(0, 8)}`);
+
+    // Two sibling instances of same child hash share a single fetch request (3 total: root, child, grandchild)
+    expect(fetchGraphDefinitionMock).toHaveBeenCalledTimes(3);
+
+    // Only root nodes visible by default; NO false badge on unused/unexecuted node
+    const rootSvg = screen.getByTestId('tvd-gsvg');
+    expect(rootSvg.querySelector('[data-nodeid="intake"]')).not.toBeNull();
+    expect(rootSvg.querySelector('[data-nodeid="dispatch"]')).not.toBeNull();
+    expect(rootSvg.querySelector('[data-nodeid="sub_work"]')).toBeNull();
+    expect(rootSvg.querySelector('[data-nodeid="leaf_a"]')).toBeNull();
+    const triggers = screen.getAllByTestId('tvd-subflow-trigger');
+    expect(triggers).toHaveLength(1);
+    expect(triggers[0]).toHaveAttribute('data-nodeid', 'dispatch');
+    expect(triggers[0]).toHaveAttribute('data-subflow-count', '2');
+    expect(triggers[0]).toHaveTextContent('子流程 ×2');
+
+    // Open popover via keyboard Enter; ArrowDown moves focus; Escape closes menu WITHOUT closing drawer
+    fireEvent.keyDown(triggers[0], { key: 'Enter' });
+    const menu = await screen.findByTestId('tvd-subflow-menu');
+    const options = screen.getAllByTestId('tvd-subflow-option');
+    expect(options).toHaveLength(2);
+    expect(options[0]).toHaveTextContent('#1');
+    expect(options[0]).toHaveTextContent('成功');
+    expect(options[0]).toHaveTextContent('30ms');
+    expect(options[1]).toHaveTextContent('#2');
+    expect(options[1]).toHaveTextContent('失败');
+    expect(options[1]).toHaveTextContent('55ms');
+
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    expect(screen.queryByTestId('tvd-subflow-menu')).toBeNull();
+    expect(screen.getByTestId('trace-drawer')).toBeInTheDocument();
+
+    // Re-open and pick instance #2 -> drills into child run #2 with rev 2 & breadcrumb
+    fireEvent.click(triggers[0]);
+    fireEvent.click(screen.getAllByTestId('tvd-subflow-option')[1]);
+    await waitFor(() => expect(canvas()).toHaveAttribute('data-graph-run-id', 'run-sub-02'));
+    expect(canvas()).toHaveAttribute('data-graph-id', 'task.sub.v1');
+    expect(canvas()).toHaveAttribute('data-graph-revision', '2');
+    expect(screen.getByTestId('tvd-gcrumbs')).toHaveTextContent('order.flow.v1');
+    expect(screen.getByTestId('tvd-gcrumbs')).toHaveTextContent('task.sub.v1 #2');
+
+    // Single grandchild badge on sub_work -> click drills straight into grandchild
+    const gcTrigger = screen.getByTestId('tvd-subflow-trigger');
+    expect(gcTrigger).toHaveAttribute('data-subflow-count', '1');
+    expect(gcTrigger).toHaveTextContent('展开子流程');
+    fireEvent.click(gcTrigger);
+    await waitFor(() => expect(canvas()).toHaveAttribute('data-graph-run-id', 'run-gc-01'));
+    expect(canvas()).toHaveAttribute('data-graph-id', 'leaf.step.v1');
+    expect(canvas()).toHaveAttribute('data-graph-revision', '3');
+    expect(screen.getByTestId('tvd-gcrumb-0')).toHaveTextContent('order.flow.v1');
+    expect(screen.getByTestId('tvd-gcrumb-1')).toHaveTextContent('task.sub.v1 #2');
+    expect(screen.getByTestId('tvd-gcrumb-2')).toHaveTextContent('leaf.step.v1');
+  });
+
+  test('G07: shows loading before late definition arrives, preserves selection, and keeps non-fabricated fallback on 404', async () => {
+    let resolveRoot;
+    const rootPromise = new Promise((resolve) => { resolveRoot = resolve; });
+    fetchGraphDefinitionMock.mockImplementation(({ systemKey, graphId, contentHash }) => {
+      if (graphId === 'order.flow.v1') return rootPromise;
+      const err = new Error('not found');
+      err.response = { status: 404 };
+      return Promise.reject(err);
+    });
+
+    render(<TraceDetailDrawer visible trace={buildMultiRunDynamicTrace('trace-g07-late')} onClose={() => {}} />);
+    fireEvent.click(await screen.findByTestId('tvd-tabgraph'));
+
+    // Before root definition resolves: loading status shown
+    await waitFor(() => expect(screen.getByTestId('tvd-business-graph-status')).toHaveTextContent('正在按版本哈希加载图定义'));
+
+    // Keep user selection across late arrival
+    selectSpan('g-r-dispatch');
+    await act(async () => {
+      resolveRoot({
+        systemKey: G_SYS, graphId: 'order.flow.v1', contentHash: G_HASH_ROOT,
+        revision: 1, source: 'ARCHIVE', definitionJson: JSON.stringify(gRootDef),
+      });
+    });
+
+    await waitFor(() => expect(canvas()).toHaveAttribute('data-graph-id', 'order.flow.v1'));
+    expect(screen.getByTestId('tvd-gsvg').querySelector('[data-nodeid="dispatch"]')).toHaveClass('selg');
+
+    // Drill into child run whose definition returned 404 -> non-fabricated missing status, raw spans kept
+    fireEvent.click(screen.getByTestId('tvd-subflow-trigger'));
+    fireEvent.click(screen.getAllByTestId('tvd-subflow-option')[0]);
+    await waitFor(() => expect(canvas()).toHaveAttribute('data-graph-run-id', 'run-sub-01'));
+    expect(screen.getByTestId('tvd-business-graph-status')).toHaveTextContent('未找到与当前版本哈希匹配的图定义');
+    expect(screen.getByTestId('tvd-gsvg').querySelector('[data-nodeid="g-c1-begin"]')).not.toBeNull();
+  });
+
+  test('G09: restores parent zoom/scroll/selection/playback on breadcrumb return, switches modes, clears stack on trace change, and exports active canvas filename', async () => {
+    mockAllDefinitions();
+    const exportAccess = { isCurrent: () => true, revalidate: vi.fn().mockResolvedValue(true) };
+    const { rerender } = render(<TraceDetailDrawer visible graphExportAccess={exportAccess}
+      trace={buildMultiRunDynamicTrace('trace-g09-a')} onClose={() => {}} />);
+    fireEvent.click(await screen.findByTestId('tvd-tabgraph'));
+    await waitFor(() => expect(canvas()).toHaveAttribute('data-graph-id', 'order.flow.v1'));
+
+    // View modes & only-executed toggle
+    fireEvent.click(screen.getByTestId('tvd-gexecuted-only'));
+    await waitFor(() => expect(screen.getByTestId('tvd-gsvg').querySelector('[data-nodeid="optional_unused"]')).not.toBeNull());
+    fireEvent.click(screen.getByTestId('tvd-gexecuted-only'));
+    await waitFor(() => expect(screen.getByTestId('tvd-gsvg').querySelector('[data-nodeid="optional_unused"]')).toBeNull());
+
+    fireEvent.click(screen.getByTestId('tvd-mode-full'));
+    expect(screen.getByTestId('tvd-collected-title')).toHaveTextContent('已采集调用');
+    fireEvent.click(screen.getByTestId('tvd-mode-compact'));
+    expect(screen.getByTestId('tvd-collected-title')).toHaveTextContent('已采集调用');
+    fireEvent.click(screen.getByTestId('tvd-mode-business'));
+    await waitFor(() => expect(canvas()).toHaveAttribute('data-graph-id', 'order.flow.v1'));
+
+    // Customize parent zoom, scroll, selection, and playback step
+    fireEvent.click(screen.getByTestId('tvd-gzoom-in'));
+    const zoomBeforeDrill = screen.getByTestId('tvd-gzoom-pct').textContent;
+    const scroller = screen.getByTestId('tvd-gscroll');
+    scroller.scrollLeft = 120;
+    scroller.scrollTop = 36;
+    selectSpan('g-r-intake');
+    fireEvent.click(screen.getByTestId('tvd-gstep')); // lights root step 0 (intake)
+    expect(screen.getByTestId('tvd-gsvg').querySelector('[data-nodeid="intake"]')).toHaveClass('pulse');
+
+    // Drill into child #2
+    fireEvent.click(screen.getByTestId('tvd-subflow-trigger'));
+    fireEvent.click(screen.getAllByTestId('tvd-subflow-option')[1]);
+    await waitFor(() => expect(canvas()).toHaveAttribute('data-graph-run-id', 'run-sub-02'));
+
+    // Child step playback ONLY steps through child nodes (never parent intake)
+    fireEvent.click(screen.getByTestId('tvd-gstep'));
+    expect(screen.getByTestId('tvd-gsvg').querySelector('[data-nodeid="sub_begin"]')).toHaveClass('pulse');
+    expect(screen.getByTestId('tvd-gsvg').querySelector('[data-nodeid="intake"]')).toBeNull();
+
+    // PNG export targets active child run filename
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+    const origImage = globalThis.Image;
+    let downloadName = '';
+    const origCreateElement = document.createElement.bind(document);
+    const createSpy = vi.spyOn(document, 'createElement').mockImplementation((tag) => {
+      const el = origCreateElement(tag);
+      if (tag === 'a') {
+        vi.spyOn(el, 'click').mockImplementation(() => { downloadName = el.download; });
+      }
+      if (tag === 'canvas') {
+        el.getContext = () => ({ fillStyle: '', fillRect: () => {}, drawImage: () => {} });
+        el.toDataURL = () => 'data:image/png;base64,AA==';
+      }
+      return el;
+    });
+    URL.createObjectURL = vi.fn(() => 'blob:mock');
+    URL.revokeObjectURL = vi.fn();
+    globalThis.Image = class {
+      set src(_v) { setTimeout(() => this.onload && this.onload(), 0); }
+    };
+    try {
+      fireEvent.click(screen.getByTestId('tvd-gsave'));
+      fireEvent.click(document.querySelector('[data-save-fmt="png"]'));
+      await waitFor(() => expect(downloadName).toBe('trace-trace-g09-a-run-sub-02-graph.png'));
+      expect(exportAccess.revalidate).toHaveBeenCalledOnce();
+    } finally {
+      createSpy.mockRestore();
+      URL.createObjectURL = origCreateObjectURL;
+      URL.revokeObjectURL = origRevokeObjectURL;
+      globalThis.Image = origImage;
+    }
+
+    // Return via breadcrumb -> restores parent zoom, scroll, selection, and playback step
+    fireEvent.click(screen.getByTestId('tvd-gcrumb-0'));
+    await waitFor(() => expect(canvas()).toHaveAttribute('data-graph-id', 'order.flow.v1'));
+    expect(canvas()).not.toHaveAttribute('data-graph-run-id');
+    expect(screen.getByTestId('tvd-gzoom-pct').textContent).toBe(zoomBeforeDrill);
+    expect(screen.getByTestId('tvd-gscroll').scrollLeft).toBe(120);
+    expect(screen.getByTestId('tvd-gscroll').scrollTop).toBe(36);
+    expect(screen.getByTestId('tvd-gsvg').querySelector('[data-nodeid="intake"]')).toHaveClass('selg');
+    expect(screen.getByTestId('tvd-gsvg').querySelector('[data-nodeid="intake"]')).toHaveClass('pulse');
+
+    // Drill in again, then switch traceId -> breadcrumb stack & selection cleared
+    fireEvent.click(screen.getByTestId('tvd-subflow-trigger'));
+    fireEvent.click(screen.getAllByTestId('tvd-subflow-option')[0]);
+    await waitFor(() => expect(canvas()).toHaveAttribute('data-graph-run-id', 'run-sub-01'));
+    expect(screen.getByTestId('tvd-gcrumbs')).toBeInTheDocument();
+
+    rerender(<TraceDetailDrawer visible trace={{
+      traceId: 'trace-g09-b',
+      systemKey: 'other-service',
+      durationMs: 25,
+      graphDefinition: null,
+      spanTree: [{ spanId: 'only-http', operationName: 'GET /api/check', spanKind: 'SERVER', durationMs: 25, attributes: {}, children: [] }],
+      waterfallSpans: [{ spanId: 'only-http', startOffsetMs: 0, durationMs: 25 }],
+      collectedSpans: [{ spanId: 'only-http', parentSpanId: null, operationName: 'GET /api/check', spanKind: 'SERVER', durationMs: 25, attributes: {} }],
+      businessRuns: [],
+    }} onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByTestId('tvd-trace-id')).toHaveTextContent('trace-g09-b'));
+    expect(screen.queryByTestId('tvd-gcrumbs')).toBeNull();
+    expect(canvas()).not.toHaveAttribute('data-graph-run-id');
+  }, 30000);
+
+  test('G10: legacy v1 single-run and no-graph fallback do not call fetchGraphDefinition, and parallel/loop branches never fabricate serial edges', async () => {
+    const v1Trace = {
+      traceId: 'trace-v1-legacy',
+      systemKey: 'legacy-app',
+      durationMs: 40,
+      graphDefinition: JSON.stringify({
+        graphId: 'legacy.parallel.v1',
+        nodes: [{ id: 'fork' }, { id: 'branch_a' }, { id: 'branch_b' }],
+        edges: [{ from: 'fork', cond: { A: 'branch_a', B: 'branch_b' } }],
+      }),
+      spanTree: [{
+        spanId: 'v1-run', operationName: 'agent.graph.run legacy.parallel.v1', spanKind: 'GRAPH_RUN',
+        graphId: 'legacy.parallel.v1', durationMs: 40, attributes: { 'graph.id': 'legacy.parallel.v1' },
+        children: [
+          { spanId: 'v1-fork', parentSpanId: 'v1-run', operationName: 'node fork', spanKind: 'GRAPH_NODE', nodeId: 'fork', durationMs: 5, attributes: {}, children: [] },
+          { spanId: 'v1-a', parentSpanId: 'v1-run', operationName: 'node branch_a', spanKind: 'GRAPH_NODE', nodeId: 'branch_a', durationMs: 12, attributes: {}, children: [] },
+          { spanId: 'v1-b', parentSpanId: 'v1-run', operationName: 'node branch_b', spanKind: 'GRAPH_NODE', nodeId: 'branch_b', durationMs: 15, attributes: {}, children: [] },
+        ],
+      }],
+      waterfallSpans: [
+        { spanId: 'v1-run', startOffsetMs: 0, durationMs: 40 },
+        { spanId: 'v1-fork', startOffsetMs: 2, durationMs: 5 },
+        { spanId: 'v1-a', startOffsetMs: 10, durationMs: 12 },
+        { spanId: 'v1-b', startOffsetMs: 10, durationMs: 15 },
+      ],
+      collectedSpans: [],
+      businessRuns: [],
+    };
+    const { rerender } = render(<TraceDetailDrawer visible trace={v1Trace} onClose={() => {}} />);
+    fireEvent.click(await screen.findByTestId('tvd-tabgraph'));
+    await waitFor(() => expect(canvas()).toHaveAttribute('data-graph-id', 'legacy.parallel.v1'));
+    expect(fetchGraphDefinitionMock).not.toHaveBeenCalled();
+
+    // No fabricated serial edge between parallel siblings branch_a -> branch_b
+    const svg = screen.getByTestId('tvd-gsvg');
+    expect(svg.querySelector('path.g-edge[data-from="branch_a"][data-to="branch_b"]')).toBeNull();
+    expect(svg.querySelector('path.g-edge[data-from="branch_b"][data-to="branch_a"]')).toBeNull();
+
+    // No-graph fallback trace stays clean without fetching
+    rerender(<TraceDetailDrawer visible trace={{
+      traceId: 'trace-no-graph',
+      systemKey: 'plain-service',
+      durationMs: 20,
+      graphDefinition: null,
+      spanTree: [{ spanId: 's1', operationName: 'GET /ping', spanKind: 'SERVER', durationMs: 20, attributes: {}, children: [] }],
+      waterfallSpans: [{ spanId: 's1', startOffsetMs: 0, durationMs: 20 }],
+      collectedSpans: [{ spanId: 's1', parentSpanId: null, operationName: 'GET /ping', spanKind: 'SERVER', durationMs: 20, attributes: {} }],
+      businessRuns: [],
+    }} onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByTestId('tvd-trace-id')).toHaveTextContent('trace-no-graph'));
+    expect(fetchGraphDefinitionMock).not.toHaveBeenCalled();
+    expect(screen.getByTestId('tvd-graph-empty')).toBeInTheDocument();
   });
 });

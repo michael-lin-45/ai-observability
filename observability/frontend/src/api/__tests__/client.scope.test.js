@@ -14,6 +14,7 @@ import client, {
   fetchInvocations,
   fetchLogs,
   fetchMetricBatch,
+  fetchModelCallsSummary,
   fetchRootCause,
   fetchSatisfaction,
   fetchSessionDetail,
@@ -38,6 +39,11 @@ function envelope(data, meta) {
 describe('scoped API surface (L8 shared system scope)', () => {
   let adapter;
   let controller;
+
+  test('model calls use only the selected system subset', async () => {
+    await fetchModelCallsSummary({ systemKeys: ['sys-b', 'sys-a', 'sys-b'], modelKind: 'RERANK' });
+    expect(adapter.mock.calls[0][0].params).toEqual({ systemKeys: ['sys-a', 'sys-b'], modelKind: 'RERANK' });
+  });
 
   beforeEach(() => {
     adapter = vi.fn();
