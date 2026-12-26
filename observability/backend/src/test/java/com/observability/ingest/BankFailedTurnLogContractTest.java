@@ -16,12 +16,13 @@ import static org.assertj.core.api.Assertions.*;
 /** Content-free application logs: failure compatibility must not widen identity or raw shape. */
 class BankFailedTurnLogContractTest {
     final ObjectMapper mapper=new ObjectMapper();
-    final BankInputExecutionIdentity identity=new BankInputExecutionIdentity(new SystemDirectory(){
+    final SystemDirectory directory=new SystemDirectory(){
         public List<RegisteredSystem> systems(){return List.of(new RegisteredSystem(BankInputExecutionIdentity.SYSTEM,
                 "openjiuwen-v1",Set.of(BankInputExecutionIdentity.PRODUCER),"demo","ACTIVE"));}
         public Optional<String> systemKeyForProducer(String p){return BankInputExecutionIdentity.PRODUCER.equals(p)
                 ?Optional.of(BankInputExecutionIdentity.SYSTEM):Optional.empty();}
-    });
+    };
+    final BankInputExecutionIdentity identity=new BankInputExecutionIdentity(directory);
     @BeforeEach void authorize(){
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
                 new IngestServicePrincipal("failed-log-contract",Set.of(BankInputExecutionIdentity.SYSTEM)),null,
@@ -59,6 +60,60 @@ class BankFailedTurnLogContractTest {
         var p=fixture(failed);var before=p.deepCopy();var result=identity.preflight("logs",p);
         assertThat(result.rejected()).isZero();assertThat(result.hasOwnedLogs()).isTrue();assertThat(p).isEqualTo(before);
         typed(p);
+    }
+    @ParameterizedTest @ValueSource(booleans={false,true})
+    void scopedWriterAcceptsMatchingProducerIdInCurrentSdkResource(boolean failed)throws Exception{
+        writer(BankInputExecutionIdentity.PRODUCER);
+        var payload=fixture(failed);
+        var resource=resourceAttrs(payload);
+        resource.remove(2);
+        resource.remove(1);
+        resource.add(attr("producer.id",BankInputExecutionIdentity.PRODUCER));
+        resource.add(attr("service.version","workflow-fixture"));
+        new TelemetryIngestScope(null,new SystemResolver(directory)).check("logs",payload);
+        var before=payload.deepCopy();
+        var raw=identity.preflight("logs",payload);
+        assertThat(raw.rejected()).isZero();
+        assertThat(raw.hasOwnedLogs()).isTrue();
+        assertThat(payload).isEqualTo(before);
+        typed(payload);
+    }
+    @ParameterizedTest @ValueSource(strings={"foreign","blank","foreignCase","nonString","mixedValue","duplicate","unknown"})
+    void producerIdValidationKeepsTheProtectedResourceClosed(String mutation){
+        var payload=fixture(true);
+        var resource=resourceAttrs(payload);
+        var value=attr("producer.id",BankInputExecutionIdentity.PRODUCER);
+        switch(mutation){
+            case "foreign"->value.set("value",mapper.createObjectNode().put("stringValue","other-producer"));
+            case "blank"->value.set("value",mapper.createObjectNode().put("stringValue"," "));
+            case "foreignCase"->value.set("value",mapper.createObjectNode().put("stringValue",BankInputExecutionIdentity.PRODUCER.toUpperCase(Locale.ROOT)));
+            case "nonString"->value.set("value",mapper.createObjectNode().put("intValue",1));
+            case "mixedValue"->((ObjectNode)value.get("value")).put("intValue",1);
+            case "duplicate"->resource.add(value.deepCopy());
+            case "unknown"->resource.add(attr("unrelated.resource.field","closed"));
+            default->throw new IllegalArgumentException(mutation);
+        }
+        resource.add(value);
+        assertThat(identity.preflight("logs",payload).rejected()).as(mutation).isEqualTo(1);
+        var typedFailure=assertThatThrownBy(()->typed(payload))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        if("duplicate".equals(mutation))typedFailure.hasMessageContaining("INPUT_EXECUTION_DUPLICATE_FIELD");
+    }
+    @Test void producerIdCannotGrantAnotherWriterAccess(){
+        writer("other-producer");
+        var payload=fixture(true);
+        resourceAttrs(payload).add(attr("producer.id",BankInputExecutionIdentity.PRODUCER));
+        assertThatThrownBy(()->new TelemetryIngestScope(null,new SystemResolver(directory)).check("logs",payload))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                .hasMessageContaining("403");
+    }
+    private ArrayNode resourceAttrs(ObjectNode payload){
+        return (ArrayNode)payload.at("/resourceLogs/0/resource/attributes");
+    }
+    private void writer(String producer){
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                new IngestServicePrincipal("protected-log-writer",Set.of(BankInputExecutionIdentity.SYSTEM),producer),null,
+                List.of(new SimpleGrantedAuthority(IngestTokenFilter.INGEST_AUTHORITY))));
     }
     @Test void observedRetainsItsOptionalMetadataCompatibility()throws Exception{
         var p=fixture(false);record(p).remove(List.of("eventName","severityText","severityNumber"));

@@ -149,7 +149,7 @@ public final class BankInputExecutionIdentity {
  }
 
  private static final Set<String> APPLOG_FIVE=Set.of("producer","request.id","session.id","system.key","turn.id");
- private static final Set<String> APPLOG_RESOURCE=Set.of("service.name","service.version","deployment.environment.name","system_key","producer");
+ private static final Set<String> APPLOG_RESOURCE=Set.of("service.name","service.version","deployment.environment.name","system_key","producer","producer.id");
  private static final Set<String> APPLOG_LOG_FIELDS=Set.of("timeUnixNano","observedTimeUnixNano","severityNumber","severityText","body","attributes","droppedAttributesCount","flags","traceId","spanId","eventName");
  private static void closed(JsonNode object,Set<String> allowed){
   if(!object.isObject())throw invalid();
@@ -191,9 +191,7 @@ public final class BankInputExecutionIdentity {
   var attrs=strings(item.path("attributes"),allowed);
   if(attrs.size()!=8)throw invalid();originalAppIds(attrs);
   var ra=strings(resource.path("resource").path("attributes"),APPLOG_RESOURCE);
-  if(!PRODUCER.equals(ra.get("service.name"))||
-     (ra.containsKey("producer")&&!attrs.get("producer").equals(ra.get("producer")))||
-     (ra.containsKey("system_key")&&!attrs.get("system.key").equals(ra.get("system_key"))))throw invalid();
+  appLogResourceIds(ra);
   JsonNode sc=scope.path("scope");
   if(!"bank-workflow.turn".equals(sc.path("name").asText())||
      (sc.has("attributes")&&(!sc.path("attributes").isArray()||!sc.path("attributes").isEmpty())))throw invalid();
@@ -229,13 +227,17 @@ public final class BankInputExecutionIdentity {
    if(a==null||!APPLOG_RESOURCE.contains(a.getKey())||a.getValue()==null||!a.getValue().hasExactStringValue())throw invalid();
    if(ra.putIfAbsent(a.getKey(),a.getValue().getStringValue())!=null)throw error("INPUT_EXECUTION_DUPLICATE_FIELD");
   }
-  if(!PRODUCER.equals(ra.get("service.name"))||
-     (ra.containsKey("producer")&&!PRODUCER.equals(ra.get("producer")))||
-     (ra.containsKey("system_key")&&!SYSTEM.equals(ra.get("system_key"))))throw invalid();
+  appLogResourceIds(ra);
   if(scope==null||!"bank-workflow.turn".equals(scope.getName())||(scope.getAttributes()!=null&&!scope.getAttributes().isEmpty())||
      !appLogEvent(record.getMessage(),record.getSeverityText(),record.getSeverityNumber()))throw invalid();
   logClockAndIds(record.getTimeUnixNano(),record.getTraceId(),record.getSpanId());
   authorize(attrs.get("producer"));
+ }
+ private static void appLogResourceIds(Map<String,String> attrs){
+  if(!PRODUCER.equals(attrs.get("service.name"))||
+     (attrs.containsKey("producer")&&!PRODUCER.equals(attrs.get("producer")))||
+     (attrs.containsKey("producer.id")&&!PRODUCER.equals(attrs.get("producer.id")))||
+     (attrs.containsKey("system_key")&&!SYSTEM.equals(attrs.get("system_key"))))throw invalid();
  }
  private static boolean appLogEvent(String event,String severityText,String severityNumber){
   if("workflow.turn.failed".equals(event))return "ERROR".equals(severityText)&&"17".equals(severityNumber);
