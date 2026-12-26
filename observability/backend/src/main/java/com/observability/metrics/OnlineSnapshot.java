@@ -67,7 +67,9 @@ final class OnlineSnapshot {
             Instant asOf = test && state.get("test_time") instanceof Long ms ? Instant.ofEpochMilli(ms) : Instant.now();
             Instant through = Instant.ofEpochMilli((long)state.get("watermark"));
             String label = "online-r" + state.get("revision") + "-g" + stamp;
-            Map<List<Instant>,Window> windows = new HashMap<>();
+            // Local to this generation attempt and this one authorized system. The SQL
+            // uses only the bounds; tags are applied later to each metric independently.
+            Map<List<Instant>,Optional<FixedBatchFormula.Prepared>> windows = new HashMap<>();
             Set<List<Instant>> unavailableWindows = new HashSet<>();
             for (var q : queries) {
                 var value = MetricQueryResult.waitingEvaluation(q, "fixed-batch/incomplete");
@@ -77,10 +79,19 @@ final class OnlineSnapshot {
                         value = MetricQueryResult.unavailable(q, "fixed-batch/unavailable");
                     } else {
                         try {
-                            Window w = windows.computeIfAbsent(winKey, key -> load(q));
-                            var batch = new Batch(system,label,catalog.catalogVersion(),catalog.contentSha256(),
-                                    q.from(),q.to(),asOf,through,Map.of(),List.of(),w.coverage);
-                            value = FixedBatchFormula.evaluate(q,batch,w.rows);
+                            var prepared = windows.computeIfAbsent(winKey, key -> {
+                                Window w = load(q);
+                                var batch = new Batch(system,label,catalog.catalogVersion(),catalog.contentSha256(),
+                                        q.from(),q.to(),asOf,through,Map.of(),List.of(),w.coverage);
+                                try {
+                                    return Optional.of(FixedBatchFormula.prepare(batch,w.rows));
+                                } catch (Incomplete invalidCoverage) {
+                                    // Retain this loaded window's failure without a second SQL read.
+                                    return Optional.empty();
+                                }
+                            });
+                            value = prepared.isPresent() ? FixedBatchFormula.evaluate(q,prepared.get())
+                                    : MetricQueryResult.waitingSource(q, "fixed-batch/unverified");
                         } catch (Incomplete missing) {
                             value = MetricQueryResult.waitingSource(q, "fixed-batch/unverified");
                         } catch (DataAccessException ex) {

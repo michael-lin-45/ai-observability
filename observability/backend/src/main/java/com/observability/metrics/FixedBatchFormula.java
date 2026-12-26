@@ -65,11 +65,10 @@ final class FixedBatchFormula {
         return new Reading(tokens, c.effective().size());
     }
 
-    static MetricQueryResult evaluate(MetricQuery q, Batch b, List<Delta> rows) {
-        String source = "fixed-batch/" + b.revision();
-        String id = q.metricId();
-        boolean average = "RUN-024".equals(id);
-        boolean peak = "REL-001".equals(id);
+    // Only unfiltered evidence belongs here. A metric's tags, closure and formula stay per query.
+    record Prepared(Batch batch, Map<Instant,List<Delta>> groups, Map<Instant,Coverage> coverage) {}
+
+    static Prepared prepare(Batch b, List<Delta> rows) {
         var groups = rows.stream().collect(Collectors.groupingBy(d -> end(d.end())));
         var coverage = new HashMap<Instant,Coverage>();
         var unique = new HashSet<String>();
@@ -84,6 +83,21 @@ final class FixedBatchFormula {
                 require(count != null && count == c.accepted().size());
             }
         }
+        return new Prepared(b,groups,coverage);
+    }
+
+    static MetricQueryResult evaluate(MetricQuery q, Batch b, List<Delta> rows) {
+        return evaluate(q,prepare(b,rows));
+    }
+
+    static MetricQueryResult evaluate(MetricQuery q, Prepared prepared) {
+        Batch b = prepared.batch();
+        var groups = prepared.groups();
+        var coverage = prepared.coverage();
+        String source = "fixed-batch/" + b.revision();
+        String id = q.metricId();
+        boolean average = "RUN-024".equals(id);
+        boolean peak = "REL-001".equals(id);
         List<MetricPoint> points = new ArrayList<>();
         long sum = 0, denominator = 0;
         Instant closed = q.from();
