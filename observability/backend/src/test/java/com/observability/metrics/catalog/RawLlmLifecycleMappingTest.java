@@ -30,6 +30,15 @@ class RawLlmLifecycleMappingTest {
     }
 
     @Test
+    void jiuwenUsesExactLifecycleCountersBeforeGenericMetricLabels() {
+        var profile = new SemanticMappingRepository(new BackendMetricCatalog()).require("openjiuwen-v1");
+        for (String name : java.util.List.of("llm.call.started", "llm.call.failed")) {
+            assertThat(profile.resolve(name, Map.of("ai.metric.id", "REL-016")).metricId())
+                    .isEqualTo(LlmLifecycleProjection.metricIdFor(name));
+        }
+    }
+
+    @Test
     void privateOperandTagProjectionDropsUnboundedAndUnrecognizedDimensions() {
         assertThat(LlmLifecycleProjection.isInternalMetricId(null)).isFalse();
         assertThat(LlmLifecycleProjection.projectTags(LlmLifecycleProjection.RAW_CALL_FAILED_NAME,

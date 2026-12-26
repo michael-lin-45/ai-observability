@@ -20,6 +20,7 @@ import Modal from 'antd/es/modal';
 import Segmented from 'antd/es/segmented';
 import Select from 'antd/es/select';
 import Spin from 'antd/es/spin';
+import Table from 'antd/es/table';
 import { ClockCircleOutlined } from '@ant-design/icons';
 import { ALL_AUTHORIZED, useSystemScope } from '../context/SystemScopeContext';
 import ApiErrorAlert from '../components/ApiErrorAlert';
@@ -351,6 +352,38 @@ function DetailModalScopeControl() {
   );
 }
 
+function BusinessDomainSeries({ points, digits, unit, locale }) {
+  const latest = new Map();
+  for (const point of points || []) {
+    const domain = point.tags?.business_type;
+    const time = Date.parse(point.timestamp);
+    if (!domain || !Number.isFinite(time) || !Number.isFinite(point.value)) continue;
+    const tags = Object.entries(point.tags).sort(([a], [b]) => a.localeCompare(b));
+    const key = JSON.stringify(tags);
+    if (!latest.has(key) || time > latest.get(key).time) latest.set(key, { ...point, key, time, domain, tags });
+  }
+  if (!latest.size) return null;
+  const rows = [...latest.values()].sort((a, b) => a.domain.localeCompare(b.domain));
+  return (
+    <Table
+      style={{ marginBottom: 10 }}
+      data-testid="metric-business-domain-series"
+      size="small"
+      pagination={rows.length > 8 ? { pageSize: 8, hideOnSinglePage: true } : false}
+      dataSource={rows}
+      columns={[
+        { title: phrase('业务域'), dataIndex: 'domain', render: (domain, row) => (
+          <span title={row.tags.map(([tag, value]) => tag + '=' + value).join(' · ')}>{domain}</span>
+        ) },
+        { title: phrase('最近数据点'), dataIndex: 'time', render: (time) => new Date(time).toLocaleString(locale, { hour12: false }) },
+        { title: phrase('值'), dataIndex: 'value', align: 'right', render: (value) => [formatValue(value, digits), unit].filter(Boolean).join(' ') },
+        { title: 'P95', dataIndex: 'p95', align: 'right', render: (value) => Number.isFinite(value)
+          ? [formatValue(value, digits), unit].filter(Boolean).join(' ') : '—' },
+      ]}
+    />
+  );
+}
+
 export function DetailModalBody({ entry, view, range, onRetry, systemDisplays = {}, totalSystems = null }) {
   const { locale } = useI18n();
   const { result, reduction, current, valueLabel, deltaPct, points, presentation, direction, digits, unit, classification,
@@ -415,6 +448,10 @@ export function DetailModalBody({ entry, view, range, onRetry, systemDisplays = 
           <Alert type="info" showIcon message={phrase('存在 {0} 个业务维度序列', [seriesCount])} description={phrase('这些序列缺少可安全合并的分子/分母或聚合权重，因此页面不会任选一个值冒充总体值。请按目录允许标签查询后再比较。')} />
         ) : points.length > 0 ? <TrendChart points={points} color={presentation.bar} digits={digits} /> : <StatusAlert entry={entry} view={view} onRetry={onRetry} />}
       </div>
+
+      {!requiresSystemSelection && ['FRESH', 'STALE'].includes(classification.dataState) && (
+        <BusinessDomainSeries points={result?.points} digits={digits} unit={unit} locale={locale} />
+      )}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: '0 20px', fontSize: 11.5 }}>
         <SetRow label={phrase('一级维度')} value={dimLabel} />

@@ -81,6 +81,7 @@ export default function TraceDetailDrawer({
   const [pane, setPane] = useState(STD_PANE);
   const graphColorMode = 'status';
   // 运行视图设置（11-开发设计 §13）：GraphRunView 随 TAB 切换卸载，状态由抽屉持有 → 单次详情会话内切 TAB 不丢
+  const [callMode, setCallMode] = useState('business');
   const [graphExpandAtomic, setGraphExpandAtomic] = useState(true); // P2-1，默认开
   const [graphExecutedOnly, setGraphExecutedOnly] = useState(true); // 默认仅看已执行节点，与结构树对齐
   const [graphZoom, setGraphZoom] = useState(GRAPH_ZOOM_DEFAULT);
@@ -187,6 +188,7 @@ export default function TraceDetailDrawer({
     setLoopExpanded(new Set());
     // 运行视图设置恢复默认（会话边界：换 trace / 重开抽屉；切 TAB 不在此列）
     setGraphExpandAtomic(true);
+    setCallMode('business');
     setGraphExecutedOnly(true);
     setGraphZoom(GRAPH_ZOOM_DEFAULT);
     setGraphUserZoomed(false);
@@ -831,6 +833,8 @@ export default function TraceDetailDrawer({
             <GraphRunView
               tvd={graphCanvasTvd || tvd}
               graphExportAccess={graphExportAccess}
+              callMode={callMode}
+              onCallModeChange={setCallMode}
               selectedId={selectedId}
               onSelect={select}
               onHoverSpan={onHoverSpan}

@@ -1,0 +1,21 @@
+{
+  "agent": [
+    {
+      "name": "credit-card-jiuwen-java/card_rights_query",
+      "calls": 34,
+      "errorRate": 8.82
+    }
+  ],
+  "llm": [
+    {
+      "name": "credit-card-jiuwen-java/sensenova-6.8-flash-lite",
+      "calls": 27,
+      "errorRate": 11.11
+    },
+    {
+      "name": "credit-card-jiuwen-java/SubGraphRouter card_rights_query",
+      "calls": 9,
+      "errorRate": 0.0
+    }
+  ]
+}

@@ -141,6 +141,9 @@
 #traceDrawerV2 .g-elabel.hit{fill:#d48806;font-weight:700}
 #traceDrawerV2 .g-elabel.loopl{fill:#d48806;font-family:var(--tvd-font-mono);font-weight:700}
 #traceDrawerV2 .g-stub-frame{fill:#fffbeb;stroke:#d4b106;stroke-dasharray:5 4;stroke-width:1.2}
+#traceDrawerV2 #tvd-gsvg[data-collected] .g-edge{stroke:#91a3b7;stroke-width:1.25}
+#traceDrawerV2 #tvd-gsvg[data-collected] .g-nsub{fill:#4c6079}
+#traceDrawerV2 #tvd-gsvg[data-collected] .g-node:not(.selg) .g-box{stroke-width:1.2}
 #traceDrawerV2 .g-nlabel{fill:rgba(0,0,0,.85);font-size:12px;font-weight:600;user-select:none}
 #traceDrawerV2 .g-nsub{fill:rgba(0,0,0,.45);font-size:11px;font-family:var(--tvd-font-mono)}
 #traceDrawerV2 .g-node box,#traceDrawerV2 .g-box{fill:rgba(255,255,255,.96);stroke-width:1.5;transition:filter .18s}
@@ -651,3 +654,9 @@
 #traceDrawerV2 .tvd-reasoning-text.capture{border-left-color:#d3adf7}
 @media (prefers-reduced-motion:reduce){#traceDrawerV2 *{animation:none!important;transition:none!important}
 }
+#traceDrawerV2 .tvd-call-modes{display:inline-flex;gap:2px;padding:3px;border-radius:8px;background:#eff3f8;border:1px solid #dce4ef}
+#traceDrawerV2 .tvd-call-modes button{border:0;background:transparent;color:#506482;padding:5px 10px;font:inherit;font-weight:600;cursor:pointer;border-radius:5px;white-space:nowrap}
+#traceDrawerV2 .tvd-call-modes button:hover{background:#dfe8f4}
+#traceDrawerV2 .tvd-call-modes button[aria-pressed=true]{color:white;background:#1c3d6e}
+#traceDrawerV2 .tvd-call-bridge{display:inline-flex;gap:6px;align-items:center}
+#traceDrawerV2 .tvd-call-bridge:before{content:'';width:20px;border-top:2px dashed #718cac}

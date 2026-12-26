@@ -1,0 +1,72 @@
+{
+  "session": "scfd351b09407",
+  "system": "credit-card-jiuwen-java",
+  "turns": [
+    {
+      "trace": "88d5b4eed4884de0e5d168cc87716709",
+      "benefits": 36,
+      "spans": 15,
+      "missingParents": 0,
+      "calls": 2,
+      "input": 3204,
+      "output": 35,
+      "tokens": 3239,
+      "ms": 4093
+    },
+    {
+      "trace": "3dcdbd78c0fae332dd1d5a36ec8cfc93",
+      "benefits": 4,
+      "spans": 15,
+      "missingParents": 0,
+      "calls": 2,
+      "input": 3363,
+      "output": 63,
+      "tokens": 3426,
+      "ms": 3081
+    }
+  ],
+  "sessionTokens": 6665,
+  "metrics": {
+    "REL-016": {
+      "status": "FRESH",
+      "source": "sql-fallback",
+      "points": 3
+    },
+    "RUN-005": {
+      "status": "FRESH",
+      "source": "prometheus",
+      "points": 3
+    },
+    "RUN-011": {
+      "status": "FRESH",
+      "source": "sql-fallback",
+      "points": 4
+    },
+    "RUN-012": {
+      "status": "FRESH",
+      "source": "sql-fallback",
+      "points": 4
+    },
+    "RUN-014": {
+      "status": "FRESH",
+      "source": "sql-derived:RUN-011,RUN-012",
+      "points": 4
+    }
+  },
+  "insight": {
+    "generatedAt": "2026-12-24T12:35:52.887442500Z",
+    "fresh": [
+      "BUS-021",
+      "REL-001",
+      "REL-016",
+      "RUN-005",
+      "RUN-011",
+      "RUN-012",
+      "RUN-014",
+      "RUN-024"
+    ],
+    "noData": 50,
+    "waiting": 41,
+    "evidence": "WAITING_SOURCE"
+  }
+}

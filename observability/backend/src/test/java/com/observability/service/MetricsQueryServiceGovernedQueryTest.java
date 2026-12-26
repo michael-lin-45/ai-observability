@@ -130,6 +130,37 @@ class MetricsQueryServiceGovernedQueryTest {
     }
 
     @Test
+    void scopedAdmissionLatencyAndGaugePreferPersistedSamplesWithoutDroppingHotOnlySystems() {
+        BackendMetricCatalog catalog = new BackendMetricCatalog();
+        MetricsQueryService service = service(catalog);
+        MetricQueryPort hot = mock(MetricQueryPort.class);
+        MetricQueryPort sql = mock(MetricQueryPort.class);
+        service.configureGovernedMetricPorts(hot, sql, "prometheus");
+        Instant end = Instant.parse("2026-12-02T05:05:00Z");
+        for (String id : List.of("USG-003", "RUN-017", "RUN-003")) {
+            MetricQuery query = catalog.governQuery(id, null, end.minusSeconds(300), end, "5m", Map.of())
+                    .withGrantedSystemKeys(List.of("demo-a", "demo-b"));
+            MetricQuery a = query.withSystemKey("demo-a");
+            MetricQuery b = query.withSystemKey("demo-b");
+            MetricQuery implicit = query.withGrantedSystemKeys(List.of("demo-a"));
+            when(sql.query(implicit)).thenReturn(fresh(implicit, "sql", 1.0));
+            assertThat(service.queryGoverned(implicit).source()).isEqualTo("sql");
+            when(sql.query(implicit)).thenReturn(new MetricQueryResult(id, implicit.canonicalName(), "5m",
+                    fresh(implicit, "sql", 1.0).points(), MetricDataStatus.STALE, end, 3600, "sql"));
+            MetricQueryResult aged = service.queryGoverned(implicit);
+            assertThat(aged.status()).isEqualTo(MetricDataStatus.STALE);
+            assertThat(aged.points()).singleElement().extracting(MetricPoint::value).isEqualTo(1.0);
+            when(sql.query(a)).thenReturn(fresh(a, "sql", 1.0));
+            when(sql.query(b)).thenReturn(MetricQueryResult.noData(b, "sql"));
+            when(hot.query(b)).thenReturn(fresh(b, "prometheus", 2.0));
+            assertThat(service.queryGoverned(a).points()).singleElement()
+                    .extracting(MetricPoint::value).isEqualTo(1.0);
+            assertThat(service.queryGoverned(b).points()).singleElement()
+                    .extracting(MetricPoint::value).isEqualTo(2.0);
+        }
+    }
+
+    @Test
     void handoffReadsExactScopedFactsInsteadOfTheHotFirstScrapeOrItsCachedZero() {
         BackendMetricCatalog catalog = new BackendMetricCatalog();
         MetricsQueryService service = service(catalog);

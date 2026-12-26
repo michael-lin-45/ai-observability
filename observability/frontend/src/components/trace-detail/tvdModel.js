@@ -721,7 +721,9 @@ export function parseGraphDefinition(raw) {
       }
     }
     const graphId = graphIdAliases.value;
-    return { graphId: graphId && graphId.trim() ? graphId : null, nodes, edges };
+    const presentation = def.layoutHint === 'wrap-observed'
+      ? { wrapObserved: true, name: typeof def.name === 'string' ? maskSensitiveText(def.name) : undefined } : {};
+    return { graphId: graphId && graphId.trim() ? graphId : null, nodes, edges, ...presentation };
   } catch (e) {
     return null;
   }
@@ -851,34 +853,30 @@ export function layoutCollectedForest(spans) {
   const placed = [];
   const edges = [];
   const seen = new Set();
-  let row = 0;
-  const place = (span, depth) => {
-    if (seen.has(span.spanId)) return false;
-    seen.add(span.spanId);
-    placed.push({
-      defNode: { id: span.spanId, label: span.operationName || span.spanId },
-      span: collectedSpanRecord(span),
-      executed: true,
-      isRouter: false,
-      folded: [],
-      loopCount: 1,
-      llmBranches: [],
-      nested: [],
-      unresolvedParent: Boolean(span.parentSpanId) && span.parentSpanId !== span.spanId && !ids.has(span.parentSpanId),
-      x: 80 + depth * 220,
-      y: 40 + row * 90,
-      row,
-      idx: placed.length,
-    });
-    row += 1;
-    for (const child of children.get(span.spanId) || []) {
-      if (place(child, depth + 1)) edges.push({ from: span.spanId, to: child.spanId });
+  // Preorder keeps child subtrees contiguous. A stack also handles deep call chains.
+  for (const root of [...roots, ...nodes]) {
+    if (seen.has(root.spanId)) continue;
+    const stack = [{ span: root }];
+    while (stack.length) {
+      const { span, parent } = stack.pop();
+      if (seen.has(span.spanId)) continue;
+      seen.add(span.spanId);
+      if (parent) edges.push({ from: parent, to: span.spanId });
+      const record = collectedSpanRecord(span);
+      const attrs = record.attributes;
+      if (span.spanKind === 'GRAPH_RUN') record.type = 'graph';
+      record.err = record.status === 'ERROR';
+      const label = (record.type === 'node' && attrs['graph.node.name'])
+        || (record.type === 'graph' && attrs['graph.name']) || record.nodeId || record.name;
+      placed.push({
+        defNode: { id: span.spanId, label: maskSensitiveText(String(label)) }, span: record,
+        executed: true, isRouter: false, folded: [], loopCount: 1, llmBranches: [], nested: [],
+        unresolvedParent: Boolean(span.parentSpanId) && span.parentSpanId !== span.spanId && !ids.has(span.parentSpanId),
+        idx: placed.length,
+      });
+      const kids = children.get(span.spanId) || [];
+      for (let i = kids.length - 1; i >= 0; i--) stack.push({ span: kids[i], parent: span.spanId });
     }
-    return true;
-  };
-  for (const root of roots) place(root, 0);
-  for (const span of nodes) {
-    if (!seen.has(span.spanId)) place(span, 0);
   }
   return { nodes: placed, edges, conflicts };
 }
@@ -2012,6 +2010,7 @@ function sideBlocked(item, side, items = [], edges = []) {
  * 3. 侧挂选边：嵌套子图在右 → 左；右边已被主路径/END 占用或会撞节点 → 左；否则右。
  */
 export function pickSatelliteAttach(item, items = [], edges = []) {
+  if (item.wrappedStep) return { mode: 'below', side: 'bottom' };
   if ((item?.nested || []).length) {
     if (!sideBlocked(item, 'left', items, edges)) return { mode: 'side', side: 'left' };
     if (!belowBlocked(item, items, edges)) return { mode: 'below', side: 'bottom' };

@@ -275,6 +275,7 @@ const EN = {
   '较慢的会话 · 显示 {0} 条': 'Slower sessions · Showing {0}',
   '所选时段暂无慢会话明细': 'No slow session details in the selected period',
   '全部模型汇总': 'Summary for all models',
+  '明细错误率按当前维度的模型调用 Span 计算，ERROR 次数除以调用次数。概览 REL-018 按模型失败和开始计数计算，两者的数据覆盖范围可能不同。': 'The breakdown divides model spans marked ERROR by all model calls in this dimension. Overview metric REL-018 uses failure and start counters. Coverage may differ.',
   '{0} 个时延样本': '{0} latency samples',
   '查看 {0} 条链路': 'View {0} traces',
   'Token 采样指标已过期，仅作历史参考': 'Token metric samples are stale and available as historical reference',

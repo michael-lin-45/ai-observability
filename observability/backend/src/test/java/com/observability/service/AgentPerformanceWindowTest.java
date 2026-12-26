@@ -249,6 +249,27 @@ class AgentPerformanceWindowTest {
         return span;
     }
 
+    @Test void dispatchIsNotALegacyLayerModelButItsChildStillCountsForBothViews() {
+        var dispatch = modelSpan("dispatch", """
+                {"gen_ai.operation.name":"invoke_agent","agent.name":"rights"}
+                """);
+        dispatch.setOperationName("L2:SubGraphRouter rights");
+        dispatch.setKind("INTERNAL");
+        dispatch.setStatusCode("OK");
+        var call = modelSpan("call", """
+                {"gen_ai.operation.name":"chat","gen_ai.request.model":"m"}
+                """);
+        call.setParentSpanId("dispatch");
+        call.setStatusCode("ERROR");
+        when(spans.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(any(), any(), any()))
+                .thenReturn(List.of(dispatch, call));
+        for (String dimension : List.of("agent", "llm")) {
+            var kpis = (Map<?, ?>) service().getPerformance(null, end, dimension, scope).get("kpis");
+            assertThat(kpis.get("totalCalls")).isEqualTo(1L);
+            assertThat(kpis.get("errorRate")).isEqualTo(100.0);
+        }
+    }
+
     private SpanEntity modelSpan(String id, String attrs) {
         var span = new SpanEntity();
         span.setSystemKey("mbank-demo");
