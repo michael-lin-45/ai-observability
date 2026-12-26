@@ -1,0 +1,2464 @@
+{
+  "task": "04-05-B-G1-2",
+  "branch": "codex/m1-fixed-batch",
+  "owner": "05",
+  "base": "cc5532171c0fecade44da9b57f1f6aaf7566f508",
+  "testCommit": "a0e407e3602b9129168b9af1532da3c805d811d1",
+  "candidate": "m14-20261224-r2",
+  "manifestSha256": "42740c5f981c4b16d791d2cfd9a01063634b6757f9f2226c1acefa8da7876978",
+  "authority": [
+    {
+      "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/24-M1.4-R3工作包G1缓存与公式独立复核及续作裁定.md",
+      "sha256": "7851827d586f06065e36efd550f993aac5e008c1fac7da3d279c4fa33239feed"
+    },
+    {
+      "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/24附件-M1.4-R3工作包G1缓存与公式独立复算.json",
+      "sha256": "a8cea4e52a99e3f1b2ba0c8c1da6efef310a01d3dedef403f71b3b15870ad498"
+    },
+    {
+      "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/01-可观测平台历史问题/03-测试用例.md",
+      "sha256": "f2af6b25fd78402f964ed548266edf2202a2d59c751182e6934c452c4c7fba88"
+    },
+    {
+      "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/02-现有业务与采集适配/03-测试用例.md",
+      "sha256": "419381f834d8d0fd643602475b61c1bc14215c839f772d77d8160d447a9bba7c"
+    },
+    {
+      "path": "docs/tests/observability/evidence/m14-r3-20261224/m14_r3_bg11.json",
+      "sha256": "750f44b4ca2220653f8c4e867bb6f4310f624bc49da638de681f0a7f27cb8249"
+    }
+  ],
+  "root": "D:/m14obs/m14-r3-05-20261224-bg12/B",
+  "index": "D:/m14obs/m14-r3-05-20261224-bg12/B-index.json",
+  "runs": {
+    "secondsa": {
+      "runId": "04-05-B-G1-2-secondsa",
+      "group": "seconds",
+      "head": "e9aa3114e8d17233bd5a0e8f85a6bb550ade270e",
+      "command": [
+        "C:\\Python312\\python.exe",
+        "-B",
+        "-u",
+        "-X",
+        "utf8",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m14_g1_delta.py",
+        "--release-id",
+        "m14-20261224-r2",
+        "--root-dir",
+        "D:\\m14obs\\m14-r3-05-20261224-bg12-secondsa",
+        "--out-dir",
+        "D:\\m14obs\\m14-r3-05-20261224-bg12-secondsa\\B\\04-05-B-G1-2-secondsa",
+        "--port-base",
+        "20850",
+        "--group",
+        "seconds",
+        "--input-sha",
+        "b43ce8f84ce27b73bee2c443d8c719d11136e025a439a87eca1b1b7295e1c3fe"
+      ],
+      "scripts": {
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m14_g1_fixed_pages.py": "c9126683024817892ea8769c7c9810f3dbea1baeaff05d4b77ad786ef91c90a3",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m13_runtime.py": "655929ade31868e6596ef59a8afae57e1b559e9efd372e0a45cceb26a9f4eb80",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m13_checkers.py": "9d24a795a5bd29afe783d94f71de2cf7967711f25088ca1eb70592a479808ded",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m14_g1_groups.py": "6e677c677962cbb9036e950a6879258603fa7cf57d8d54b27ed58227321467db",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m14_g1_cache.py": "c193b766e37eb7a8b1ed56075149ae23b459e8c370d67ac107be093cd31397e5",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_c_g1_fixed_pages.py": "51954c929bdcde5994c2ef4e761958294e02b759df18ae5ad1fc5e87f91f95e7",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m13_b3.py": "1100c96f93f5ae905a6796faa8649c1448b19b8863216b8873490047885e80e8",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m14_g2_contract.py": "2a95bee74bc780e16aebf186948e764b0fb32c1bba7bd48b906dc884278fa4c9",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m14_g2_006_and_clock.py": "610473ec16fe841643ea4c37e95948db8db3854b8eea7301cb113d4c08769684",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m14_g2_delta.py": "683904918cce2b87e391bc0f3798b54985ae6e6d7004d7db4d6f4c2878bb22b0",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m13_b2_online.py": "9c17a2033a7303678df4f1adcd9ee4ec92b7a9727e323bc3e01f64456eb4e76b",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\G1ColdRead.java": "719baf9fd5209bb60541cc4d0b1a44c101b4e023c9519e9601c22dfa6247c484",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\ui_b3_fixed.cjs": "52b26a88a8fbfaec35af9fc5d68d802b0c31e727b0d485dff01551866e8f914d",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m14_g1_delta.py": "734d5e6cee768feffc5d03bddb2b9c54169698cec261dd8f2ad372c35044559d",
+        "D:\\m14obs\\m14-r3-05-20261224-bg12\\B\\launch.py": "65711ae388678db94a9921239fe30279d07954d29b01878eec5d5233a2a356d9"
+      },
+      "ports": [
+        20850,
+        20851,
+        20852,
+        20853,
+        20854,
+        20855,
+        20856,
+        20857
+      ],
+      "start": "2026-12-24T21:53:39.454178+09:00",
+      "end": "2026-12-24T21:54:58.603519+09:00",
+      "elapsedSeconds": 79.149,
+      "inputSha": "b43ce8f84ce27b73bee2c443d8c719d11136e025a439a87eca1b1b7295e1c3fe",
+      "manifestSha": null,
+      "profile": {
+        "SPRING_PROFILES_ACTIVE": "m1-committed,m1-online,m1-isolated-test",
+        "OBS_TREND_PORT": "20857",
+        "OBS_INGEST_SYSTEMS": "m1-a",
+        "OBS_CORS_ALLOWED_ORIGINS": "http://127.0.0.1:20853",
+        "OBS_METRIC_QUERY_SOURCE": "sql",
+        "observability.metrics.fixed-batch.enabled": "true",
+        "observability.metrics.fixed-batch.manifest": "D:/m11obs/input/full.json",
+        "observability.m1.system": "m1-a",
+        "observability.m1.producers": "m1a,m1b"
+      },
+      "files": [
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/secondsa/registration.json",
+          "sha256": "bd91f3a458d2a9caa2d992827c60e6c053ff821889ff1f1baf27b4cd53d72dd8"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/secondsa/pre.json",
+          "sha256": "041a17527452cdb1fdcf03401ea4cbec99bd9804809f57a7646b75f437eda7d3"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/secondsa/post.json",
+          "sha256": "041a17527452cdb1fdcf03401ea4cbec99bd9804809f57a7646b75f437eda7d3"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/secondsa/post-resource.json",
+          "sha256": "ddaaf2cb372ba74fb27b7c44ce93362a8a32016a1c847f8676ed8137128023f6"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/secondsa/driver.exit",
+          "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/secondsa/negative.json",
+          "sha256": "1736105eb224705da37cefd335d9ffbf513a9cd8b5fb9195762e136907f6c933"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/secondsa/binding.exit",
+          "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/secondsa/stdout.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/secondsa/stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-secondsa/B/04-05-B-G1-2-secondsa/confirmed.json",
+          "sha256": "b9e3f39616968473bbf23edc4589f31964d78378efc3adb36182b23abfe74edc"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-secondsa/B/04-05-B-G1-2-secondsa/expected.json",
+          "sha256": "1ddaa4720591d123bff4561c6d03d3974037c934af021b8418905135d304e1ce"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-secondsa/B/04-05-B-G1-2-secondsa/g1.dom.json",
+          "sha256": "024affa9469f9dfa303f8c53410483da8467f1dc5e144817375b0f3d40f0562f"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-secondsa/B/04-05-B-G1-2-secondsa/g1.exit",
+          "sha256": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-secondsa/B/04-05-B-G1-2-secondsa/g1_summary.json",
+          "sha256": "0b3406daf27d22e2177541adf72670b34db82215c493437b1b063b44b81d3165"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-secondsa/B/04-05-B-G1-2-secondsa/g2-init.classes",
+          "sha256": "5caa381a30f8736656670afdfe1682aff99e9da73ba2cdd11923b6141b07d695"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-secondsa/B/04-05-B-G1-2-secondsa/g2-init.log",
+          "sha256": "04848bcae5f259db2c4c1ec3238c0b0354cab0a349236c42fad8d58b85dda1a2"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-secondsa/B/04-05-B-G1-2-secondsa/g2-init.meta.json",
+          "sha256": "292b913226ab4c48f6f5796f4d9fe7f7d4d005d24a05c261850eebbde0481522"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-secondsa/B/04-05-B-G1-2-secondsa/g2-live.classes",
+          "sha256": "b4da441b288c9751ad043aaaf7ca46cb3ef9f72065873fb5e2c9d4776529380b"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-secondsa/B/04-05-B-G1-2-secondsa/g2-live.log",
+          "sha256": "32f15058e4d7fd8819a5d8400e193d4e01f3279ad0fa5a4be4d7e5dcdc9cc15d"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-secondsa/B/04-05-B-G1-2-secondsa/g2-live.meta.json",
+          "sha256": "fe4360696cb99252de44e825be4d580430aa25e2add28fd8fa76ad8054e537c3"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-secondsa/B/04-05-B-G1-2-secondsa/g2-prometheus.yml",
+          "sha256": "c4b6847662531275f42a116b7738343d4a532807767a9ba22f775bd8c210c868"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-secondsa/B/04-05-B-G1-2-secondsa/g2.exit",
+          "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-secondsa/B/04-05-B-G1-2-secondsa/g2_summary.json",
+          "sha256": "edffd67a279ff1fe29b2b509e5d7bcffabc40a7fa73d5d5591e9fcff2f476271"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-secondsa/B/04-05-B-G1-2-secondsa/input.json",
+          "sha256": "b43ce8f84ce27b73bee2c443d8c719d11136e025a439a87eca1b1b7295e1c3fe"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-secondsa/B/04-05-B-G1-2-secondsa/browser-tmp/node.log",
+          "sha256": "109b2652bec47f0f8f71488a75249c2933fe71bbc3c0b95628fd4163273a7727"
+        }
+      ],
+      "pages": [
+        {
+          "key": "seconds",
+          "locale": "zh-CN",
+          "route": "/catalog?metricId=RUN-014",
+          "values": [
+            "72",
+            "18",
+            "90",
+            "10",
+            "9",
+            "0.1"
+          ],
+          "path": "g1.dom.json"
+        },
+        {
+          "key": "seconds",
+          "locale": "en-US",
+          "route": "/insight?tab=token",
+          "values": [
+            "72",
+            "18",
+            "90",
+            "10",
+            "9",
+            "0.1"
+          ],
+          "path": "g1.dom.json"
+        }
+      ],
+      "counters": {
+        "negative": 8,
+        "facts": 27,
+        "views": 2,
+        "responses": 1
+      },
+      "exit": 0,
+      "failure": null,
+      "coldSha": "6dd5b661cd1635d761e6f1e79a4f907abcc2201e4eb5a3e5bf245066b07b27de",
+      "cold": [
+        0,
+        0,
+        0
+      ],
+      "roles": "VIEWER, one system per reader",
+      "pidSamples": 16,
+      "portsRemaining": [],
+      "alive": [],
+      "status": "PASS"
+    },
+    "weighteda": {
+      "runId": "04-05-B-G1-2-weighteda",
+      "group": "weighted",
+      "head": "7d377415ec21a96636a0761f135ed3ebe0867624",
+      "command": [
+        "C:\\Python312\\python.exe",
+        "-B",
+        "-u",
+        "-X",
+        "utf8",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m14_g1_delta.py",
+        "--release-id",
+        "m14-20261224-r2",
+        "--root-dir",
+        "D:\\m14obs\\m14-r3-05-20261224-bg12-weighteda",
+        "--out-dir",
+        "D:\\m14obs\\m14-r3-05-20261224-bg12-weighteda\\B\\04-05-B-G1-2-weighteda",
+        "--port-base",
+        "20860",
+        "--group",
+        "weighted",
+        "--input-sha",
+        "93db83f39b892b9e115f2663ffc362b920412722245a30bd4a61d4b3f1b87a7e"
+      ],
+      "scripts": {
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m14_g1_fixed_pages.py": "bc330f42a869b42089886917dc34eb1dff31cdb06cce2dcb10bd836ee6498aaf",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m13_runtime.py": "655929ade31868e6596ef59a8afae57e1b559e9efd372e0a45cceb26a9f4eb80",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m13_checkers.py": "9d24a795a5bd29afe783d94f71de2cf7967711f25088ca1eb70592a479808ded",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m14_g1_groups.py": "6e677c677962cbb9036e950a6879258603fa7cf57d8d54b27ed58227321467db",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m14_g1_cache.py": "c193b766e37eb7a8b1ed56075149ae23b459e8c370d67ac107be093cd31397e5",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_c_g1_fixed_pages.py": "51954c929bdcde5994c2ef4e761958294e02b759df18ae5ad1fc5e87f91f95e7",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m13_b3.py": "1100c96f93f5ae905a6796faa8649c1448b19b8863216b8873490047885e80e8",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m14_g2_contract.py": "2a95bee74bc780e16aebf186948e764b0fb32c1bba7bd48b906dc884278fa4c9",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m14_g2_006_and_clock.py": "610473ec16fe841643ea4c37e95948db8db3854b8eea7301cb113d4c08769684",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m14_g2_delta.py": "683904918cce2b87e391bc0f3798b54985ae6e6d7004d7db4d6f4c2878bb22b0",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m13_b2_online.py": "9c17a2033a7303678df4f1adcd9ee4ec92b7a9727e323bc3e01f64456eb4e76b",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\G1ColdRead.java": "719baf9fd5209bb60541cc4d0b1a44c101b4e023c9519e9601c22dfa6247c484",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\ui_b3_fixed.cjs": "e0f8692070fd1d3199d1d463e7b148b96ec20c6b9d733db9a3b303aa9595432f",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m14_g1_delta.py": "165a9be9cca9cdff7b47c4c9a9822b6e8dd1091d352771ad8bc52d953e05f55d",
+        "D:\\m14obs\\m14-r3-05-20261224-bg12\\B\\launch.py": "65711ae388678db94a9921239fe30279d07954d29b01878eec5d5233a2a356d9"
+      },
+      "ports": [
+        20860,
+        20861,
+        20862,
+        20863,
+        20864,
+        20865,
+        20866,
+        20867
+      ],
+      "start": "2026-12-24T21:57:43.177757+09:00",
+      "end": "2026-12-24T21:58:31.214353+09:00",
+      "elapsedSeconds": 48.037,
+      "inputSha": "93db83f39b892b9e115f2663ffc362b920412722245a30bd4a61d4b3f1b87a7e",
+      "manifestSha": "5110b9106f65b5323188addcb9b97145fddc4f15e98206e7b49acfb62a4e07fa",
+      "profile": {
+        "OBS_CORS_ALLOWED_ORIGINS": "http://127.0.0.1:20863",
+        "OBS_METRIC_QUERY_SOURCE": "sql",
+        "observability.metrics.fixed-batch.enabled": "true",
+        "observability.metrics.fixed-batch.manifest": "D:/m14obs/m14-r3-05-20261224-bg12-weighteda/B/04-05-B-G1-2-weighteda/manifest.json"
+      },
+      "files": [
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/weighteda/registration.json",
+          "sha256": "3f388783bd1c9d7cbce36e99b24cccbc2ac927fc8d09a1722f480bd5621b3753"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/weighteda/pre.json",
+          "sha256": "041a17527452cdb1fdcf03401ea4cbec99bd9804809f57a7646b75f437eda7d3"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/weighteda/post.json",
+          "sha256": "041a17527452cdb1fdcf03401ea4cbec99bd9804809f57a7646b75f437eda7d3"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/weighteda/post-resource.json",
+          "sha256": "45be07c6caa14c427cabf2b5cdabf3ee307ebf8a9b66b7c610762bc44b365714"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/weighteda/driver.exit",
+          "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/weighteda/negative.json",
+          "sha256": "62c8820c5d0c6327117d4b4780d0e599be0819a096c8c4f15b26a0150b35dad8"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/weighteda/binding.exit",
+          "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/weighteda/stdout.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/weighteda/stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-weighteda/B/04-05-B-G1-2-weighteda/g1-init.classes",
+          "sha256": "09b4a7480c5aaad391d332a4c53f45710356f9e06736668b6cf625c2b08455a3"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-weighteda/B/04-05-B-G1-2-weighteda/g1-init.log",
+          "sha256": "d51294c3d263a82778363cdd056c8d967fda2863b75fb8d33c6ee33cdd4df655"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-weighteda/B/04-05-B-G1-2-weighteda/g1-init.meta.json",
+          "sha256": "f890a1deefe66c7705b84430c8383a69e5bb878c03199d9c0d254aba7d678ef7"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-weighteda/B/04-05-B-G1-2-weighteda/g1-live.classes",
+          "sha256": "95a1e44aecebe245b83c2bd09fc39bc7b19d62649811439275342926365c3c9f"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-weighteda/B/04-05-B-G1-2-weighteda/g1-live.log",
+          "sha256": "b7d46cf6c019235faa01333f648b25f3522376d9c7e945cbe3deb0351ab6e88d"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-weighteda/B/04-05-B-G1-2-weighteda/g1-live.meta.json",
+          "sha256": "aa0ce39db47c9d2718654c402cc219b8c28039d04357609cd1cb0cee8ee5b1bd"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-weighteda/B/04-05-B-G1-2-weighteda/g1.dom.json",
+          "sha256": "7536d0c30ab678884ff1094f46bd6ac03fd491bd3e6643ce0f063a150bdf3a66"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-weighteda/B/04-05-B-G1-2-weighteda/g1.exit",
+          "sha256": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-weighteda/B/04-05-B-G1-2-weighteda/g1_summary.json",
+          "sha256": "a0fbe745e1e18544fbb63dd511ad9ce8c8d75de348a77840f154d13be5276b4e"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-weighteda/B/04-05-B-G1-2-weighteda/input.json",
+          "sha256": "93db83f39b892b9e115f2663ffc362b920412722245a30bd4a61d4b3f1b87a7e"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-weighteda/B/04-05-B-G1-2-weighteda/manifest.json",
+          "sha256": "5110b9106f65b5323188addcb9b97145fddc4f15e98206e7b49acfb62a4e07fa"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-weighteda/B/04-05-B-G1-2-weighteda/browser-tmp/node.log",
+          "sha256": "3fb80ca7f5e942c5d5a608a7cfff6f756b774106cbd3b3f8a93852bf6e70f7a0"
+        }
+      ],
+      "pages": [
+        {
+          "key": "c-zero-denom",
+          "locale": "zh-CN",
+          "route": "/catalog?metricId=RUN-014",
+          "values": [
+            "缺少证据",
+            "缺少证据",
+            "缺少证据",
+            "缺少证据",
+            "1",
+            "缺少证据"
+          ],
+          "path": "g1.dom.json"
+        },
+        {
+          "key": "c-zero-denom",
+          "locale": "en-US",
+          "route": "/insight?tab=token",
+          "values": [
+            "No evidence",
+            "No evidence",
+            "No evidence",
+            "No evidence",
+            "1",
+            "No evidence"
+          ],
+          "path": "g1.dom.json"
+        },
+        {
+          "key": "b3-weighted",
+          "locale": "zh-CN",
+          "route": "/catalog?metricId=RUN-014",
+          "values": [
+            "67",
+            "33",
+            "100",
+            "25",
+            "4",
+            "缺少证据"
+          ],
+          "path": "g1.dom.json"
+        },
+        {
+          "key": "b3-weighted",
+          "locale": "en-US",
+          "route": "/insight?tab=token",
+          "values": [
+            "67",
+            "33",
+            "100",
+            "25",
+            "4",
+            "No evidence"
+          ],
+          "path": "g1.dom.json"
+        }
+      ],
+      "counters": {
+        "negative": 5,
+        "facts": 1,
+        "views": 4,
+        "responses": 1
+      },
+      "exit": 0,
+      "failure": null,
+      "coldSha": "66292164e85180256f1a070a4965116805f8f4e4df5b3aab9e223ce7c53c81b0",
+      "cold": [
+        0,
+        0,
+        0
+      ],
+      "roles": "VIEWER, one system per reader",
+      "pidSamples": 17,
+      "portsRemaining": [],
+      "alive": [],
+      "status": "PASS"
+    },
+    "trenda": {
+      "runId": "04-05-B-G1-2-trenda",
+      "group": "trend",
+      "head": "a53fc80b11dc7bb8c526b8ba4bea95fc3303485a",
+      "command": [
+        "C:\\Python312\\python.exe",
+        "-B",
+        "-u",
+        "-X",
+        "utf8",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m14_g1_delta.py",
+        "--release-id",
+        "m14-20261224-r2",
+        "--root-dir",
+        "D:\\m14obs\\m14-r3-05-20261224-bg12-trenda",
+        "--out-dir",
+        "D:\\m14obs\\m14-r3-05-20261224-bg12-trenda\\B\\04-05-B-G1-2-trenda",
+        "--port-base",
+        "20870",
+        "--group",
+        "trend",
+        "--input-sha",
+        "3ff698d31aeb501fa0ebb39ed692a4c22faf136c27deb97ed5db6e90b06b8816"
+      ],
+      "scripts": {
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m14_g1_fixed_pages.py": "438f5ae39daf5ea6c34d4121dc41b6b21633e37189c438fdd6e311afba1dabaf",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m13_runtime.py": "655929ade31868e6596ef59a8afae57e1b559e9efd372e0a45cceb26a9f4eb80",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m13_checkers.py": "9d24a795a5bd29afe783d94f71de2cf7967711f25088ca1eb70592a479808ded",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m14_g1_groups.py": "6e677c677962cbb9036e950a6879258603fa7cf57d8d54b27ed58227321467db",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m14_g1_cache.py": "c193b766e37eb7a8b1ed56075149ae23b459e8c370d67ac107be093cd31397e5",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_c_g1_fixed_pages.py": "51954c929bdcde5994c2ef4e761958294e02b759df18ae5ad1fc5e87f91f95e7",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m13_b3.py": "1100c96f93f5ae905a6796faa8649c1448b19b8863216b8873490047885e80e8",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m14_g2_contract.py": "2a95bee74bc780e16aebf186948e764b0fb32c1bba7bd48b906dc884278fa4c9",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m14_g2_006_and_clock.py": "610473ec16fe841643ea4c37e95948db8db3854b8eea7301cb113d4c08769684",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m14_g2_delta.py": "683904918cce2b87e391bc0f3798b54985ae6e6d7004d7db4d6f4c2878bb22b0",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m13_b2_online.py": "9c17a2033a7303678df4f1adcd9ee4ec92b7a9727e323bc3e01f64456eb4e76b",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\G1ColdRead.java": "719baf9fd5209bb60541cc4d0b1a44c101b4e023c9519e9601c22dfa6247c484",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\ui_b3_fixed.cjs": "e0f8692070fd1d3199d1d463e7b148b96ec20c6b9d733db9a3b303aa9595432f",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m14_g1_delta.py": "400b1fe9728310fb162e8e030c0cbe200fc8848524b0e386e9e593f71b0bd94e",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m14_g1_sources.py": "c174e4f46818d6b22d5fa4aa971fec91540cc2e0f1583dddac61c507a48e99bf",
+        "D:\\m14obs\\m14-r3-05-20261224-bg12\\B\\launch.py": "65711ae388678db94a9921239fe30279d07954d29b01878eec5d5233a2a356d9"
+      },
+      "ports": [
+        20870,
+        20871,
+        20872,
+        20873,
+        20874,
+        20875,
+        20876,
+        20877
+      ],
+      "start": "2026-12-24T21:59:37.405844+09:00",
+      "end": "2026-12-24T22:00:22.981618+09:00",
+      "elapsedSeconds": 45.576,
+      "inputSha": "3ff698d31aeb501fa0ebb39ed692a4c22faf136c27deb97ed5db6e90b06b8816",
+      "manifestSha": "24f13fc636d02bd2e0224982f12be1f0aff74549b8af273501702eecb73b6794",
+      "profile": {
+        "OBS_CORS_ALLOWED_ORIGINS": "http://127.0.0.1:20873",
+        "OBS_METRIC_QUERY_SOURCE": "prometheus",
+        "observability.metrics.fixed-batch.enabled": "true",
+        "observability.metrics.fixed-batch.manifest": "D:/m14obs/m14-r3-05-20261224-bg12-trenda/B/04-05-B-G1-2-trenda/manifest.json"
+      },
+      "files": [
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/trenda/registration.json",
+          "sha256": "bb5b7c4206f80a0efa38b6b2110f0ca3ee30ec5f18a177a5aa4a40631c80eee1"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/trenda/pre.json",
+          "sha256": "041a17527452cdb1fdcf03401ea4cbec99bd9804809f57a7646b75f437eda7d3"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/trenda/post.json",
+          "sha256": "041a17527452cdb1fdcf03401ea4cbec99bd9804809f57a7646b75f437eda7d3"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/trenda/post-resource.json",
+          "sha256": "23d20213600c8d36fa67d21c9b2edf4cf02222061f490bc4f153f25da093052c"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/trenda/driver.exit",
+          "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/trenda/negative.json",
+          "sha256": "b5bc3c9b02504ee55d69e0b941268ab9b6664c1c26c29c7ee44c2e7fb7ae9afd"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/trenda/binding.exit",
+          "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/trenda/stdout.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/trenda/stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-trenda/B/04-05-B-G1-2-trenda/g1-init.classes",
+          "sha256": "114850b46c26da531fe7d8ed0147a35528e5ba47f8bd3c7ed8d54e253b15bf38"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-trenda/B/04-05-B-G1-2-trenda/g1-init.log",
+          "sha256": "ae3f01dda597785ba9a2f0c49d4fece20064ec4228c2157ed732165b1107601f"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-trenda/B/04-05-B-G1-2-trenda/g1-init.meta.json",
+          "sha256": "718f724b83b23326b4bd1756b8165a9588a921c074399e4718d5865abf47bba9"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-trenda/B/04-05-B-G1-2-trenda/g1-live.classes",
+          "sha256": "4277ea9c211e1c166d5f7e07b649398fedb1ae78e15ec5bff8476e08aa657ebe"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-trenda/B/04-05-B-G1-2-trenda/g1-live.log",
+          "sha256": "7b6b49533bc63d7cecc425a6e991cbe3080822b55fe817c0088b89c3b8e4eb0b"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-trenda/B/04-05-B-G1-2-trenda/g1-live.meta.json",
+          "sha256": "e322e7ef8c736805871c75b27b0a14812ac3ef9aaf578de3a205a644b560469c"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-trenda/B/04-05-B-G1-2-trenda/g1.dom.json",
+          "sha256": "cf94d00b19c75a1d2f8bde93230aa84b7c474b63aed464635f8c87a4a8aad25c"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-trenda/B/04-05-B-G1-2-trenda/g1.exit",
+          "sha256": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-trenda/B/04-05-B-G1-2-trenda/g1_summary.json",
+          "sha256": "af0d6b7a8edc6234489fa7be28a8d32b3e904b5ffaf852f5ef6e504469507419"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-trenda/B/04-05-B-G1-2-trenda/input.json",
+          "sha256": "3ff698d31aeb501fa0ebb39ed692a4c22faf136c27deb97ed5db6e90b06b8816"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-trenda/B/04-05-B-G1-2-trenda/local.yml",
+          "sha256": "bf03e356ecacd6bf616dafa3c4767fd02fa5393778f1f8de0329feb8ce5e40b7"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-trenda/B/04-05-B-G1-2-trenda/manifest.json",
+          "sha256": "24f13fc636d02bd2e0224982f12be1f0aff74549b8af273501702eecb73b6794"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-trenda/B/04-05-B-G1-2-trenda/prom.log",
+          "sha256": "7a909341d027bed2f462a2d8e597ee771ec49be48e7333e2a65c4adbefa4c6ff"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-trenda/B/04-05-B-G1-2-trenda/write.snappy",
+          "sha256": "9ab7518f3aaf0cd77e527d608d75b05bfbb1353e30e15cdcf6958ef0e23090f7"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-trenda/B/04-05-B-G1-2-trenda/browser-tmp/node.log",
+          "sha256": "bf9a57577be6b0ffdb53e1e38d036e765a997379d9330303e1b0f5a5f4e7dcd6"
+        }
+      ],
+      "pages": [
+        {
+          "key": "g1-trend-only",
+          "locale": "zh-CN",
+          "route": "/catalog?metricId=RUN-014",
+          "values": null,
+          "path": "g1.dom.json"
+        },
+        {
+          "key": "g1-trend-only",
+          "locale": "en-US",
+          "route": "/insight?tab=token",
+          "values": null,
+          "path": "g1.dom.json"
+        }
+      ],
+      "counters": {
+        "negative": 6,
+        "facts": 0,
+        "views": 2,
+        "responses": 1
+      },
+      "exit": 0,
+      "failure": null,
+      "coldSha": "5cad3143c621e5d74b08f391732fbd92b42b14fe06b8d2da3f1d28c4137b8844",
+      "cold": [
+        0,
+        0,
+        0
+      ],
+      "roles": "VIEWER, one system per reader",
+      "pidSamples": 14,
+      "portsRemaining": [],
+      "alive": [],
+      "status": "PASS"
+    },
+    "bankAb": {
+      "runId": "04-05-B-G1-2-bankAb",
+      "group": "bankA",
+      "head": "a0e407e3602b9129168b9af1532da3c805d811d1",
+      "command": [
+        "C:\\Python312\\python.exe",
+        "-B",
+        "-u",
+        "-X",
+        "utf8",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m14_g1_delta.py",
+        "--release-id",
+        "m14-20261224-r2",
+        "--root-dir",
+        "D:\\m14obs\\m14-r3-05-20261224-bg12-bankab",
+        "--out-dir",
+        "D:\\m14obs\\m14-r3-05-20261224-bg12-bankab\\B\\04-05-B-G1-2-bankAb",
+        "--port-base",
+        "20880",
+        "--group",
+        "bankA",
+        "--input-sha",
+        "8f6434503c54ed6c2c777ab82496cc1a6930f702e52baa23e2007463f06269d9"
+      ],
+      "scripts": {
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m14_g1_fixed_pages.py": "c96db72fbfc3924a58aade1bd4d4f5fbcb465d59891dd3c798d0086ebcd2b6a9",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m13_runtime.py": "655929ade31868e6596ef59a8afae57e1b559e9efd372e0a45cceb26a9f4eb80",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m13_checkers.py": "9d24a795a5bd29afe783d94f71de2cf7967711f25088ca1eb70592a479808ded",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m14_g1_groups.py": "6e677c677962cbb9036e950a6879258603fa7cf57d8d54b27ed58227321467db",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m14_g1_cache.py": "c193b766e37eb7a8b1ed56075149ae23b459e8c370d67ac107be093cd31397e5",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_c_g1_fixed_pages.py": "51954c929bdcde5994c2ef4e761958294e02b759df18ae5ad1fc5e87f91f95e7",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m13_b3.py": "1100c96f93f5ae905a6796faa8649c1448b19b8863216b8873490047885e80e8",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m14_g2_contract.py": "2a95bee74bc780e16aebf186948e764b0fb32c1bba7bd48b906dc884278fa4c9",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m14_g2_006_and_clock.py": "610473ec16fe841643ea4c37e95948db8db3854b8eea7301cb113d4c08769684",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m14_g2_delta.py": "683904918cce2b87e391bc0f3798b54985ae6e6d7004d7db4d6f4c2878bb22b0",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m13_b2_online.py": "9c17a2033a7303678df4f1adcd9ee4ec92b7a9727e323bc3e01f64456eb4e76b",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\G1ColdRead.java": "719baf9fd5209bb60541cc4d0b1a44c101b4e023c9519e9601c22dfa6247c484",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\ui_b3_fixed.cjs": "e0f8692070fd1d3199d1d463e7b148b96ec20c6b9d733db9a3b303aa9595432f",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m14_g1_delta.py": "ea616ff27fe22d5c0cb43c64b918f930fbdf04d09307fba06b107b40aa750bd5",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m14_g1_sources.py": "f2e54d3a1a0c91558a21d1c330b5358d1d5917a90a2862b24d30af37867f80e9",
+        "D:\\m14obs\\m14-r3-05-20261224-bg12\\B\\bank-launch.py": "c8f3f90afc175e946e10d2b81c836cd3b2a36862ecb0fe4b24bdd258613197b1"
+      },
+      "ports": [
+        20880,
+        20881,
+        20882,
+        20883,
+        20884,
+        20885,
+        20886,
+        20887
+      ],
+      "start": "2026-12-24T22:01:41.451601+09:00",
+      "end": "2026-12-24T22:02:32.065825+09:00",
+      "elapsedSeconds": 50.614,
+      "inputSha": "8f6434503c54ed6c2c777ab82496cc1a6930f702e52baa23e2007463f06269d9",
+      "manifestSha": "b1026e27e57fd1eea03d0de81e4f85644a0c55e60972a8a3aa59cff1da0bda3f",
+      "profile": {
+        "OBS_CORS_ALLOWED_ORIGINS": "http://127.0.0.1:20883",
+        "OBS_METRIC_QUERY_SOURCE": "prometheus",
+        "observability.metrics.fixed-batch.enabled": "true",
+        "observability.metrics.fixed-batch.manifest": "D:/m14obs/m14-r3-05-20261224-bg12-bankab/B/04-05-B-G1-2-bankAb/manifest.json"
+      },
+      "files": [
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/bankAb/registration.json",
+          "sha256": "f90e6ec378f1e1a1a770b44ea03c1c60a32ebaced4d996a5893d9bf70023f603"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/bankAb/pre.json",
+          "sha256": "041a17527452cdb1fdcf03401ea4cbec99bd9804809f57a7646b75f437eda7d3"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/bankAb/post.json",
+          "sha256": "041a17527452cdb1fdcf03401ea4cbec99bd9804809f57a7646b75f437eda7d3"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/bankAb/post-resource.json",
+          "sha256": "a6cc33940c106dfb323543557a18898d0d4a4fb6f9c970a5bf1980f80ace49d9"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/bankAb/driver.exit",
+          "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/bankAb/negative.json",
+          "sha256": "66359cb1b4248b4380ceb539969d6b724e24e9b6cfbae7dd4dd9e861a227a337"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/bankAb/binding.exit",
+          "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/bankAb/stdout.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/bankAb/stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankab/B/04-05-B-G1-2-bankAb/g1-init.classes",
+          "sha256": "342f5a3f96967ad2589dabb43c662f948fcc22e71e501e93572bce643095e063"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankab/B/04-05-B-G1-2-bankAb/g1-init.log",
+          "sha256": "d45ab536d4fe24145d71265599eb783fcc83c9439991ae5de5ece1c84615ef5f"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankab/B/04-05-B-G1-2-bankAb/g1-init.meta.json",
+          "sha256": "22aa8e16cf93ecbac9d609930f5622a62ad381fe76a23d3a22472474a06d008e"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankab/B/04-05-B-G1-2-bankAb/g1-live.classes",
+          "sha256": "ecfcf569711722d3c2b529195f5ab148908011e04c99d39dc48cf16c64ac53c5"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankab/B/04-05-B-G1-2-bankAb/g1-live.log",
+          "sha256": "0d2fe5d309a5eaf8baa7e9641211895ecf5a8c56e3093713fe6c8be417b176e9"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankab/B/04-05-B-G1-2-bankAb/g1-live.meta.json",
+          "sha256": "14d05f17a550a228833bc08b19decf6d187d4adc8a0d8ae5eabf43c0d0e9cccc"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankab/B/04-05-B-G1-2-bankAb/g1.dom.json",
+          "sha256": "591722a057da67dd659c9bf429d63a215c8d00ae1a940721b9aff1ce38ed7697"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankab/B/04-05-B-G1-2-bankAb/g1.exit",
+          "sha256": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankab/B/04-05-B-G1-2-bankAb/g1_summary.json",
+          "sha256": "2b521f3da1c0020cdcdb8fb3efd5acd0fd80e85c04d2ec614d48657ec52e49f3"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankab/B/04-05-B-G1-2-bankAb/input.json",
+          "sha256": "8f6434503c54ed6c2c777ab82496cc1a6930f702e52baa23e2007463f06269d9"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankab/B/04-05-B-G1-2-bankAb/local.yml",
+          "sha256": "bf03e356ecacd6bf616dafa3c4767fd02fa5393778f1f8de0329feb8ce5e40b7"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankab/B/04-05-B-G1-2-bankAb/manifest.json",
+          "sha256": "b1026e27e57fd1eea03d0de81e4f85644a0c55e60972a8a3aa59cff1da0bda3f"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankab/B/04-05-B-G1-2-bankAb/prom.log",
+          "sha256": "8bb6838fad1ca643550ab88c2662657a49d812b34e217b4775f46d4cdea72ce6"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankab/B/04-05-B-G1-2-bankAb/write.snappy",
+          "sha256": "d502ec3be63833b448d65b4bb55be01dcbf23003536c4a0676a6f2d030158a18"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankab/B/04-05-B-G1-2-bankAb/browser-tmp/node.log",
+          "sha256": "7e47be926c844b98743bacd4de401250bdae3e0e1658c552511975145dc1c8e8"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankab/B/04-05-B-G1-2-bankAb/isolated/g1.dom.json",
+          "sha256": "40d2bbb6dc4b4fb585118183d48e5dbac924e3526a1d936c8da7f41c8d9c377c"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankab/B/04-05-B-G1-2-bankAb/isolated/browser-tmp/node.log",
+          "sha256": "7e47be926c844b98743bacd4de401250bdae3e0e1658c552511975145dc1c8e8"
+        }
+      ],
+      "pages": [
+        {
+          "key": "mbank-demo",
+          "locale": "zh-CN",
+          "route": "/catalog?metricId=RUN-014",
+          "values": [
+            "8777",
+            "1283",
+            "10060",
+            "2515",
+            "4",
+            "缺少证据"
+          ],
+          "path": "g1.dom.json"
+        },
+        {
+          "key": "mbank-demo",
+          "locale": "en-US",
+          "route": "/insight?tab=token",
+          "values": [
+            "8777",
+            "1283",
+            "10060",
+            "2515",
+            "4",
+            "No evidence"
+          ],
+          "path": "g1.dom.json"
+        },
+        {
+          "key": "mbank-demo",
+          "locale": "zh-CN",
+          "route": "/catalog?metricId=RUN-014",
+          "values": [
+            "8777",
+            "1283",
+            "10060",
+            "2515",
+            "4",
+            "缺少证据"
+          ],
+          "path": "isolated/g1.dom.json"
+        },
+        {
+          "key": "mbank-demo",
+          "locale": "en-US",
+          "route": "/insight?tab=token",
+          "values": [
+            "8777",
+            "1283",
+            "10060",
+            "2515",
+            "4",
+            "No evidence"
+          ],
+          "path": "isolated/g1.dom.json"
+        }
+      ],
+      "counters": {
+        "negative": 6,
+        "facts": 16,
+        "views": 4,
+        "responses": 4
+      },
+      "exit": 0,
+      "failure": null,
+      "coldSha": "8e09634fbdc87526408d0867991aa697514e6c58ca58d3691563800d6484630c",
+      "cold": [
+        0,
+        0,
+        0
+      ],
+      "roles": "VIEWER, one system per reader",
+      "pidSamples": 19,
+      "portsRemaining": [],
+      "alive": [],
+      "status": "PASS"
+    },
+    "bankBa": {
+      "runId": "04-05-B-G1-2-bankBa",
+      "group": "bankB",
+      "head": "a0e407e3602b9129168b9af1532da3c805d811d1",
+      "command": [
+        "C:\\Python312\\python.exe",
+        "-B",
+        "-u",
+        "-X",
+        "utf8",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m14_g1_delta.py",
+        "--release-id",
+        "m14-20261224-r2",
+        "--root-dir",
+        "D:\\m14obs\\m14-r3-05-20261224-bg12-bankba",
+        "--out-dir",
+        "D:\\m14obs\\m14-r3-05-20261224-bg12-bankba\\B\\04-05-B-G1-2-bankBa",
+        "--port-base",
+        "20890",
+        "--group",
+        "bankB",
+        "--input-sha",
+        "4140510230f9a58738242353befbfe7033f5ffc55f1689d6b878769556781f62"
+      ],
+      "scripts": {
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m14_g1_fixed_pages.py": "c96db72fbfc3924a58aade1bd4d4f5fbcb465d59891dd3c798d0086ebcd2b6a9",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m13_runtime.py": "655929ade31868e6596ef59a8afae57e1b559e9efd372e0a45cceb26a9f4eb80",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m13_checkers.py": "9d24a795a5bd29afe783d94f71de2cf7967711f25088ca1eb70592a479808ded",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m14_g1_groups.py": "6e677c677962cbb9036e950a6879258603fa7cf57d8d54b27ed58227321467db",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m14_g1_cache.py": "c193b766e37eb7a8b1ed56075149ae23b459e8c370d67ac107be093cd31397e5",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_c_g1_fixed_pages.py": "51954c929bdcde5994c2ef4e761958294e02b759df18ae5ad1fc5e87f91f95e7",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m13_b3.py": "1100c96f93f5ae905a6796faa8649c1448b19b8863216b8873490047885e80e8",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m14_g2_contract.py": "2a95bee74bc780e16aebf186948e764b0fb32c1bba7bd48b906dc884278fa4c9",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m14_g2_006_and_clock.py": "610473ec16fe841643ea4c37e95948db8db3854b8eea7301cb113d4c08769684",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m14_g2_delta.py": "683904918cce2b87e391bc0f3798b54985ae6e6d7004d7db4d6f4c2878bb22b0",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m13_b2_online.py": "9c17a2033a7303678df4f1adcd9ee4ec92b7a9727e323bc3e01f64456eb4e76b",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\G1ColdRead.java": "719baf9fd5209bb60541cc4d0b1a44c101b4e023c9519e9601c22dfa6247c484",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\ui_b3_fixed.cjs": "e0f8692070fd1d3199d1d463e7b148b96ec20c6b9d733db9a3b303aa9595432f",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\run_m14_g1_delta.py": "ea616ff27fe22d5c0cb43c64b918f930fbdf04d09307fba06b107b40aa750bd5",
+        "D:\\GitHub\\ai-observability\\test\\fixed_batch\\m13\\m14_g1_sources.py": "f2e54d3a1a0c91558a21d1c330b5358d1d5917a90a2862b24d30af37867f80e9",
+        "D:\\m14obs\\m14-r3-05-20261224-bg12\\B\\bank-launch.py": "c8f3f90afc175e946e10d2b81c836cd3b2a36862ecb0fe4b24bdd258613197b1"
+      },
+      "ports": [
+        20890,
+        20891,
+        20892,
+        20893,
+        20894,
+        20895,
+        20896,
+        20897
+      ],
+      "start": "2026-12-24T22:02:49.635360+09:00",
+      "end": "2026-12-24T22:03:39.515169+09:00",
+      "elapsedSeconds": 49.88,
+      "inputSha": "4140510230f9a58738242353befbfe7033f5ffc55f1689d6b878769556781f62",
+      "manifestSha": "cfb7035dcb8b1a31ba5ca0e9dc26697e5b8ee5b06695afab7b447ecb78c27cf6",
+      "profile": {
+        "OBS_CORS_ALLOWED_ORIGINS": "http://127.0.0.1:20893",
+        "OBS_METRIC_QUERY_SOURCE": "sql",
+        "observability.metrics.fixed-batch.enabled": "true",
+        "observability.metrics.fixed-batch.manifest": "D:/m14obs/m14-r3-05-20261224-bg12-bankba/B/04-05-B-G1-2-bankBa/manifest.json"
+      },
+      "files": [
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/bankBa/registration.json",
+          "sha256": "bcc69532c51cb97c1312f270d04145df9bb68cf82d3a1c1b06fdd8f1335f18b7"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/bankBa/pre.json",
+          "sha256": "041a17527452cdb1fdcf03401ea4cbec99bd9804809f57a7646b75f437eda7d3"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/bankBa/post.json",
+          "sha256": "041a17527452cdb1fdcf03401ea4cbec99bd9804809f57a7646b75f437eda7d3"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/bankBa/post-resource.json",
+          "sha256": "ff46fa15d39d669168294f8bb58ed73b0083fb9e17d3a36d1c175b7a2d3ef6df"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/bankBa/driver.exit",
+          "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/bankBa/negative.json",
+          "sha256": "98b9fc1d5863c866d21b88a39cad628e5358fdc60becff80cc3778608ebc2c69"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/bankBa/binding.exit",
+          "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/bankBa/stdout.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/bankBa/stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankba/B/04-05-B-G1-2-bankBa/g1-init.classes",
+          "sha256": "dde2b711446ccce0dc014750bc0add475266d618318c8c001c1f1a16b90e6480"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankba/B/04-05-B-G1-2-bankBa/g1-init.log",
+          "sha256": "df284e9a20b364a18a619f0dc65ddb6f8f3f36a914300f9e7366d39facc7f6b5"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankba/B/04-05-B-G1-2-bankBa/g1-init.meta.json",
+          "sha256": "183fe6555cb1ad83612d9d55fe1ba7d7c0c317cc313261a2caac74ad1495ca74"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankba/B/04-05-B-G1-2-bankBa/g1-live.classes",
+          "sha256": "1994b6037b75a26535562bb406fa877701d5ef00b96c9cdade2d66f9847749ff"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankba/B/04-05-B-G1-2-bankBa/g1-live.log",
+          "sha256": "91c96bc2e11c1723dafedb0789e8f688525481ec9e7d8476556c72191da974ed"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankba/B/04-05-B-G1-2-bankBa/g1-live.meta.json",
+          "sha256": "f59fd5403c21695eb42b631401dc3dd932c796883a47b4380cf860ce45b3428a"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankba/B/04-05-B-G1-2-bankBa/g1.dom.json",
+          "sha256": "774bb792b18e1f596e4d5331a098ffa182a7eaccd91758e358d3ed9d60621860"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankba/B/04-05-B-G1-2-bankBa/g1.exit",
+          "sha256": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankba/B/04-05-B-G1-2-bankBa/g1_summary.json",
+          "sha256": "c877eabd7f1434778663a6d6ea564197f92a489a9f213593a64c504f7eed680f"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankba/B/04-05-B-G1-2-bankBa/input.json",
+          "sha256": "4140510230f9a58738242353befbfe7033f5ffc55f1689d6b878769556781f62"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankba/B/04-05-B-G1-2-bankBa/manifest.json",
+          "sha256": "cfb7035dcb8b1a31ba5ca0e9dc26697e5b8ee5b06695afab7b447ecb78c27cf6"
+        },
+        {
+          "path": "D:/m14obs/m14-r3-05-20261224-bg12-bankba/B/04-05-B-G1-2-bankBa/browser-tmp/node.log",
+          "sha256": "ab062fbef44198c60088dae1598469a55b0ad3214a264d2cf0fe8e3007ca0ab5"
+        }
+      ],
+      "pages": [
+        {
+          "key": "mobile-bank-jiuwen-java",
+          "locale": "zh-CN",
+          "route": "/catalog?metricId=RUN-014",
+          "values": [
+            "8990",
+            "957",
+            "9947",
+            "2486.75",
+            "4",
+            "缺少证据"
+          ],
+          "path": "g1.dom.json"
+        },
+        {
+          "key": "mobile-bank-jiuwen-java",
+          "locale": "en-US",
+          "route": "/insight?tab=token",
+          "values": [
+            "8990",
+            "957",
+            "9947",
+            "2486.75",
+            "4",
+            "No evidence"
+          ],
+          "path": "g1.dom.json"
+        }
+      ],
+      "counters": {
+        "negative": 8,
+        "facts": 15,
+        "views": 2,
+        "responses": 3
+      },
+      "exit": 0,
+      "failure": null,
+      "coldSha": "afdd77b82ebc3c8919b462d2bb2500c0a642664b6feb5ccb043ca1a0d1767a5d",
+      "cold": [
+        0,
+        0,
+        0
+      ],
+      "roles": "VIEWER, one system per reader",
+      "pidSamples": 13,
+      "portsRemaining": [],
+      "alive": [],
+      "status": "PASS"
+    }
+  },
+  "firstFailure": {
+    "path": "D:/m14obs/m14-r3-05-20261224-bg12/B/bankAa/pre-registration.json",
+    "sha256": "ebae236107b70a0ce22198447555cfb6dde7dc2dc623e6f5a65e5f3f22f35449"
+  },
+  "retest": "bankAb first live, root suffix lowercase",
+  "recheck": [
+    "checks/recheck1.log",
+    "checks/recheck2.log"
+  ],
+  "dispatchOffsetMs": [
+    0,
+    2001,
+    4001,
+    8001,
+    10001,
+    12001,
+    14001,
+    16000,
+    18002
+  ],
+  "inputs": "B/<tag>/registration.json and approved.json, <output>/input.json, g1_summary.json, g1.dom.json",
+  "review": "PENDING_04_REVIEW",
+  "counts": {
+    "PASS": 13,
+    "BLOCKED": 36,
+    "FAIL": 0,
+    "WAITING_SOURCE": 1
+  },
+  "formalDelta": 0,
+  "matrix": [
+    {
+      "id": "PLT-TC-001",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "PASS",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS"
+    },
+    {
+      "id": "PLT-TC-002",
+      "package": "EXEMPT",
+      "group": "P",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS"
+    },
+    {
+      "id": "PLT-TC-003",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "ag11": {
+        "owner": "05",
+        "group": "bank",
+        "locator": "bank.A.grid,rawTimes,factContributions",
+        "offline": "A 16 键与原始时间配对。15:05 热 9810.186933333334、冷 10060，r2 重放窗右端 16:05。",
+        "unlock": "同一 UTC 窗趋势启用及隔离，正式 10060、4、2515 不漂移。",
+        "inputs": [
+          "bank.json"
+        ],
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "reuse": "ag11",
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "run": "bankAb",
+        "expected": "原 A 5+5+6 点，开启、隔离趋势不漂移。",
+        "actual": "热估 9810.186933333334。六项前后一致，8777+1283=10060，4，2515，分钟等待。",
+        "locator": "trend.reads, responses[0:4], paired, isolation, isolated/g1.dom.json, input.conversion",
+        "reuse": "bank.json A, prom-snapshot[1:3]",
+        "firstDifference": "pre-registration uppercase root refused",
+        "approvedScope": "PASS",
+        "advice": "REVIEW",
+        "remaining": "04 独立复核限定范围",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-004",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "ag11": {
+        "owner": "05",
+        "group": "bank",
+        "locator": "bank.B.grid,rawTimes,factContributions",
+        "offline": "B 15 键原始点均归 15:05。热 11579.3079、冷 9947。15:10 热 10338.5386 缺同网格冷点。",
+        "unlock": "补独立第二格冷依据及双格同窗差集，正式 9947、4、2486.75。",
+        "inputs": [
+          "bank.json"
+        ],
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "reuse": "ag11",
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "run": "bankBa",
+        "expected": "原 B 6+6+3 点，两热格不相加，末格排除。",
+        "actual": "首热 11579.3079，冷 8990+957=9947，4，2486.75。次热 10338.5386，无冷点。末窗等待，跨窗 PARTIAL。",
+        "locator": "responses[0:3], paired, input.grid, input.snapshot014, input.conversion",
+        "reuse": "bank.json B, hot/cold-query, 同场基准对照 L70",
+        "firstDifference": null,
+        "approvedScope": "PASS",
+        "advice": "REVIEW",
+        "remaining": "04 独立复核限定范围",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-005",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "ag11": {
+        "owner": "05",
+        "group": "cache+formula",
+        "locator": "datasets,java.json.targets",
+        "offline": "47 键已锁。两个冻结 Java 对象命中，Python 键相符。复用改单键隐藏、恢复及等待。",
+        "unlock": "实测两 SET 与四 GET 逐字节相同，正式 20/2050。另核显式零、空集、缺量、仅趋势零。",
+        "inputs": [
+          "cache.json",
+          "formula.json"
+        ],
+        "advice": "REQUEST_CACHE_AND_FORMULA_ONLY",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "owner": "05",
+        "runs": [
+          "cachea",
+          "formulaa",
+          "formulab"
+        ],
+        "expect": "同权同窗 Redis 777/0 原字节不变，正式 20、2050。确证零与无点、缺量、外部等待、仅趋势零须区分。",
+        "actual": "双写四读、两项及六项与双页刷新一致；47 键。确证 0/0 且受理 1，空窗 NO_DATA，缺方向 WAITING_SOURCE。旧等待、错键和恢复复用。",
+        "advice": "BLOCKED",
+        "remaining": "trend.json 所查零有真零依据。缺同窗仅趋势零且不得标精确的对照，未启趋势。",
+        "keys": [
+          "c-tc005",
+          "b3-verified-zero",
+          "b3-empty-window",
+          "b3-input-only"
+        ],
+        "locator": "recheck-v2.json.summary[sk], g1_summary.json.responses[index], g1.dom.json.results[key], cold.facts",
+        "firstDifference": "formulaa empty-window and left-only 4 panel timeouts. Same locked input in formulab.",
+        "approvedScope": "PASS",
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "run": "trenda",
+        "expected": "同域同窗 RUN-011 只有趋势零，无正式零证。",
+        "actual": "20 个正计数持平，两次 increase=0，正式冷账 0 行，六项 NO_DATA，双页无数值面板。",
+        "locator": "trend.reads[0:2], responses[0], cold.facts, DOM statusText*",
+        "reuse": "24 §1 显零、缺源、外部等待及双键",
+        "firstDifference": null,
+        "approvedScope": "PASS",
+        "advice": "REVIEW",
+        "remaining": "04 独立复核限定范围",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-006",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "evidence22": "p006a first2+zero; p006b offset0/7/14; Review14 §2",
+      "scope22": "M1 fixed batch",
+      "review23": "PASS",
+      "review24": "PASS"
+    },
+    {
+      "id": "PLT-TC-007",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "ag11": {
+        "owner": "05",
+        "group": "df",
+        "locator": "historicalFacts,expectedChain",
+        "offline": "33→49 历史键，16 调用方向吻合，标题 8 对新增。",
+        "unlock": "同批真实逐键确认、主答 3846→全量 9493，逆序同键重放两次净增 0。",
+        "inputs": [
+          "df.json"
+        ],
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "reuse": "ag11",
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "locator": "report §18.3",
+        "remaining": "真实调用到请求见证、双向更正与撤量边界待 04 裁定，mixed 分群",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-008",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "ag11": {
+        "owner": "05",
+        "group": "df",
+        "locator": "mixed,combinedMean,expectedChain",
+        "offline": "两窗 8 和 6，mixed 为 5 成 1 败。无同群六轮独立证零。",
+        "unlock": "同群受理和 13 成 1 败、排除未受理、撤回一条失效。证零前不得除 14。",
+        "inputs": [
+          "df.json"
+        ],
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "reuse": "ag11",
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "locator": "report §18.3",
+        "remaining": "真实调用到请求见证、双向更正与撤量边界待 04 裁定，mixed 分群",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-009",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "ag11": {
+        "owner": "05",
+        "group": "formula",
+        "locator": "datasets[b3-weighted,b3-weighted-reverse,b3-empty-window,b3-input-only]",
+        "offline": "两种插入顺序的分桶、全窗及分子分母，缺输出与空窗已接入。",
+        "unlock": "正式逐桶 10、30，全窗 100/4=25。空分母无点，缺输出 014 和 024 不完整。",
+        "inputs": [
+          "formula.json"
+        ],
+        "advice": "REQUEST_FORMULA_ONLY",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "owner": "05",
+        "runs": [
+          "formulaa",
+          "formulab"
+        ],
+        "expect": "两桶 10、30，合窗 100/4=25；空分母无点，缺输出时 014、024 不完整。",
+        "actual": "两种相反插入顺序实测分桶及合计均吻合。API 均按时间返回，另以原始点逆序离线复算 25。空集、缺方向与双页刷新通过。",
+        "advice": "REVIEW",
+        "remaining": "请 04 复核返回顺序口径。未重排真实网络响应。",
+        "keys": [
+          "b3-weighted",
+          "b3-weighted-reverse",
+          "b3-empty-window",
+          "b3-input-only"
+        ],
+        "locator": "recheck-v2.json.summary[sk], g1_summary.json.responses[index], g1.dom.json.results[key], cold.facts",
+        "firstDifference": "formulaa empty-window and left-only 4 panel timeouts. Same locked input in formulab.",
+        "approvedScope": "PASS",
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "run": "weighteda",
+        "expected": "原桶逆序仍 100/4，已受理且有效分母为零不报均值。",
+        "actual": "逐份接收 90/3、10/1，双页刷新 25。另有受理 1 有效 0，024 无点无摘要。",
+        "locator": "input.replay, DOM network*.delivered, responses[0], input.datasets[0].manifest.coverage",
+        "reuse": "formulab 正序与缺输出",
+        "firstDifference": null,
+        "approvedScope": "PASS",
+        "advice": "REVIEW",
+        "remaining": "04 独立复核限定范围",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-010",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "PASS",
+      "ag11": {
+        "owner": "05",
+        "group": "formula",
+        "locator": "datasets[b3-left-bound,b3-left-only,b3-5m-only]",
+        "offline": "真实插入路径含左界 120、两序列同分钟 2+4、末分钟 3。",
+        "unlock": "闭分钟 0/6/0/0/3，峰 0.1。左界独点 NO_DATA，仅 5m 无峰。",
+        "inputs": [
+          "formula.json"
+        ],
+        "advice": "REQUEST_FORMULA_ONLY",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "owner": "05",
+        "runs": [
+          "formulaa",
+          "formulab"
+        ],
+        "expect": "左界排除，分钟 0、6、0、0、3。两序列 2+4，峰 6/60。仅左界不造点，5m 无峰。",
+        "actual": "按独立成员、完整水位与逐键冷读复核 9 人次，API/DOM 0.1。仅左界 NO_DATA，仅 5m WAITING_SOURCE。",
+        "advice": "REVIEW",
+        "remaining": "提交 04 独立复算，未声明瞬时峰。",
+        "keys": [
+          "b3-left-bound",
+          "b3-left-only",
+          "b3-5m-only"
+        ],
+        "locator": "recheck-v2.json.summary[sk], g1_summary.json.responses[index], g1.dom.json.results[key], cold.facts",
+        "firstDifference": "formulaa empty-window and left-only 4 panel timeouts. Same locked input in formulab.",
+        "approvedScope": "PASS",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-011",
+      "package": "EXEMPT",
+      "group": "G2",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS"
+    },
+    {
+      "id": "PLT-TC-012",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "evidence22": "p012a",
+      "scope22": "M1 fixed batch",
+      "review23": "PASS",
+      "review24": "PASS"
+    },
+    {
+      "id": "PLT-TC-016",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-017",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-018",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-019",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-020",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-021",
+      "package": "C",
+      "group": "G4",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-022",
+      "package": "C",
+      "group": "G4",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-023",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-024",
+      "package": "EXEMPT",
+      "group": "G4",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS"
+    },
+    {
+      "id": "PLT-TC-025",
+      "package": "EXEMPT",
+      "group": "G4",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS"
+    },
+    {
+      "id": "PLT-TC-026",
+      "package": "C",
+      "group": "G5",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-027",
+      "package": "C",
+      "group": "G5",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-028",
+      "package": "C",
+      "group": "G5",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-031",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-032",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-033",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-034",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED"
+    },
+    {
+      "id": "APP-TC-001",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED"
+    },
+    {
+      "id": "APP-TC-002",
+      "package": "D",
+      "group": "S",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED"
+    },
+    {
+      "id": "APP-TC-003",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED"
+    },
+    {
+      "id": "APP-TC-004",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "evidence22": "a004a",
+      "scope22": "platform fixed batch only",
+      "review23": "PASS",
+      "review24": "PASS"
+    },
+    {
+      "id": "APP-TC-005",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "ag11": {
+        "owner": "05",
+        "group": "formula",
+        "locator": "datasets[b3-nine,b3-nine-withdrawn,b3-verified-zero,b3-empty-window]",
+        "offline": "原逐轮账 3+6，t8 失败实际 8+2，t9 无模型双向证零。",
+        "unlock": "同批 90/9=10、峰 0.1，撤量不完整，空窗无均值。",
+        "inputs": [
+          "formula.json"
+        ],
+        "advice": "REQUEST_FORMULA_ONLY",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "owner": "05",
+        "runs": [
+          "formulaa",
+          "formulab"
+        ],
+        "expect": "3+6 含失败 1、确证无模型 1，90/9=10，峰 0.1，撤量失效、空窗无均值。",
+        "actual": "同群 t1–t9，t8 有调用失败 8+2，t9 无模型双向零。六项 72/18/90/10/9/0.1。撤量后四项等待，空窗无值。",
+        "advice": "REVIEW",
+        "remaining": "按批准版本复用原逐轮账和分钟汇总，未逐秒打散真实应用投递。请 04 区分平台公式与应用原案。",
+        "keys": [
+          "b3-nine",
+          "b3-nine-withdrawn",
+          "b3-empty-window"
+        ],
+        "locator": "recheck-v2.json.summary[sk], g1_summary.json.responses[index], g1.dom.json.results[key], cold.facts",
+        "firstDifference": "formulaa empty-window and left-only 4 panel timeouts. Same locked input in formulab.",
+        "approvedScope": "PASS",
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "run": "secondsa",
+        "expected": "九键逐秒打散，3+6，含失败及已证无模型。",
+        "actual": "27 次逐点 COMMITTED，冷账九键 72+18，均值 10，峰 0.1。仅平台入口，终态取原账。",
+        "locator": "audit.delta.writes, cold.effectiveFacts, responses[0].results, input.turns",
+        "reuse": "formulab 撤量、空窗与原九键",
+        "firstDifference": null,
+        "approvedScope": "PASS",
+        "advice": "REVIEW",
+        "remaining": "04 独立复核限定范围",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "APP-TC-019",
+      "package": "EXEMPT",
+      "group": "G1",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS"
+    },
+    {
+      "id": "APP-TC-040",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "ag11": {
+        "owner": "05",
+        "group": "df",
+        "locator": "calls,expectedTransitions",
+        "offline": "逐轮 1292/975/1315/1216/1164/1284/1049/1198，拒绝错向等合计。",
+        "unlock": "引用 P007 同批标题逆序双重放与方向对账。",
+        "inputs": [
+          "df.json"
+        ],
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "reuse": "ag11",
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "locator": "report §18.3",
+        "remaining": "真实调用到请求见证、双向更正与撤量边界待 04 裁定，mixed 分群",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "APP-TC-045",
+      "package": "EXEMPT",
+      "group": "P",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS"
+    },
+    {
+      "id": "APP-TC-047",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "ag11": {
+        "owner": "05",
+        "group": "df",
+        "locator": "historicalFacts.requests,expectedChain",
+        "offline": "主窗与另窗分开，旧缓存失效尚无实测。",
+        "unlock": "同源逐版冷热值、旧缓存命中 0，主窗 9493 与另窗 6 不合除。",
+        "inputs": [
+          "df.json"
+        ],
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "reuse": "ag11",
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "locator": "report §18.3",
+        "remaining": "真实调用到请求见证、双向更正与撤量边界待 04 裁定，mixed 分群",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "APP-TC-049",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED"
+    },
+    {
+      "id": "APP-TC-050",
+      "package": "D",
+      "group": "S",
+      "joint": [],
+      "review14": "WAITING_SOURCE",
+      "review20": "WAITING_SOURCE",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "WAITING_SOURCE",
+      "review23": "WAITING_SOURCE",
+      "review24": "WAITING_SOURCE"
+    },
+    {
+      "id": "INT-TC-001",
+      "package": "B",
+      "group": "G2",
+      "joint": [
+        "PLT-TC-001",
+        "PLT-TC-005",
+        "PLT-TC-006",
+        "APP-TC-004"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "ag11": {
+        "owner": "05",
+        "group": "ref",
+        "locator": "joint",
+        "offline": "P001、P006、A004 平台已收。",
+        "unlock": "仅引用 P005 补齐后的裁定。",
+        "inputs": [],
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "owner": "05",
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "depends": [
+          "PLT-TC-001",
+          "PLT-TC-005",
+          "PLT-TC-006",
+          "APP-TC-004"
+        ],
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "depends": [
+          "PLT-TC-001",
+          "PLT-TC-005",
+          "PLT-TC-006",
+          "APP-TC-004"
+        ],
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "INT-TC-002",
+      "package": "B",
+      "group": "G1",
+      "joint": [
+        "PLT-TC-003",
+        "PLT-TC-004"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "ag11": {
+        "owner": "05",
+        "group": "ref",
+        "locator": "joint",
+        "offline": "两银行历史原件已核，第二格缺冷点。",
+        "unlock": "仅引用 P003/P004，两格与开关均齐。",
+        "inputs": [],
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "owner": "05",
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "depends": [
+          "PLT-TC-003",
+          "PLT-TC-004"
+        ],
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "depends": [
+          "PLT-TC-003",
+          "PLT-TC-004"
+        ],
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "INT-TC-003",
+      "package": "EXEMPT",
+      "group": "G1",
+      "joint": [
+        "PLT-TC-002",
+        "APP-TC-019"
+      ],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS"
+    },
+    {
+      "id": "INT-TC-004",
+      "package": "D",
+      "group": "S",
+      "joint": [
+        "PLT-TC-007",
+        "APP-TC-002",
+        "APP-TC-040",
+        "APP-TC-047"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "bg12": {
+        "owner": "05",
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "depends": [
+          "PLT-TC-007",
+          "APP-TC-002",
+          "APP-TC-040",
+          "APP-TC-047"
+        ],
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "INT-TC-005",
+      "package": "B",
+      "group": "G1",
+      "joint": [
+        "PLT-TC-008",
+        "PLT-TC-009",
+        "PLT-TC-010",
+        "APP-TC-004",
+        "APP-TC-005"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "ag11": {
+        "owner": "05",
+        "group": "ref",
+        "locator": "joint,formula.versions",
+        "offline": "15 版 30 历史视图归档，未保留独立刷新网络。",
+        "unlock": "仅引用 P008–010 和 A004/005，适用视图独立期望差 0。",
+        "inputs": [],
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "owner": "05",
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "depends": [
+          "PLT-TC-008",
+          "PLT-TC-009",
+          "PLT-TC-010",
+          "APP-TC-004",
+          "APP-TC-005"
+        ],
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "depends": [
+          "PLT-TC-008",
+          "PLT-TC-009",
+          "PLT-TC-010",
+          "APP-TC-004",
+          "APP-TC-005"
+        ],
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "INT-TC-006",
+      "package": "C",
+      "group": "G3",
+      "joint": [
+        "PLT-TC-016",
+        "PLT-TC-017",
+        "PLT-TC-018",
+        "PLT-TC-019",
+        "PLT-TC-020",
+        "PLT-TC-023",
+        "APP-TC-003"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED"
+    },
+    {
+      "id": "INT-TC-007",
+      "package": "D",
+      "group": "S",
+      "joint": [
+        "PLT-TC-021",
+        "PLT-TC-022",
+        "PLT-TC-024",
+        "APP-TC-002"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED"
+    },
+    {
+      "id": "INT-TC-008",
+      "package": "EXEMPT",
+      "group": "G4",
+      "joint": [
+        "PLT-TC-025"
+      ],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS"
+    },
+    {
+      "id": "INT-TC-013",
+      "package": "C",
+      "group": "G6",
+      "joint": [
+        "PLT-TC-031",
+        "PLT-TC-032",
+        "PLT-TC-034",
+        "APP-TC-049"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED"
+    },
+    {
+      "id": "INT-TC-014",
+      "package": "D",
+      "group": "S",
+      "joint": [
+        "PLT-TC-033",
+        "APP-TC-050"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED"
+    }
+  ],
+  "budgetRows": [
+    [
+      "PLT-WP-005 身份与更正",
+      "01",
+      "三行共6–9",
+      "G4 P021/022",
+      "保7改9、终态复用，补19项重复分类、修订及会话冲突",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-005 逐键确认",
+      "01",
+      "共用不加",
+      "G4 P024",
+      "已证段重复开发0，I007只引用",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-005 协议与修订",
+      "01",
+      "共用不加",
+      "G4 P025/I008",
+      "同25键只计一次，已证恢复切片重复开发0",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-002 同版封账",
+      "01",
+      "5–8",
+      "G2 P011/012",
+      "三代复用，补竞态与A004",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-001 精确读",
+      "01",
+      "4–6",
+      "ccd425d1、G1/G2",
+      "同一006修复链不重复计，补趋势、零值键和分窗",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-004 准入",
+      "01",
+      "4–7",
+      "G3",
+      "合法回执复用，补同源矩阵及累计边界",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-006 终态",
+      "01",
+      "2–4",
+      "G5、G6 W8",
+      "徽标复用，补成员、因果、详情和回退对应",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-008 隔离",
+      "01",
+      "4–7",
+      "G6",
+      "诊断及授权部分复用，补撤权介质、同号和事件预算",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "APP-WP-001 受理源账",
+      "02",
+      "3–5",
+      "A001/002、引用G3/G4",
+      "缺独立双源及父键处理，不能抵平台005",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "APP-WP-009 发前清理",
+      "02",
+      "3–6",
+      "A050、引用G6",
+      "缺同消息及实际介质原件，不能用接收侧代替",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "APP-WP-005 旧回调",
+      "02",
+      "3–5",
+      "历史反例、引用G1",
+      "A019固定轨通过，业务回调未修，不抵扣",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ]
+  ],
+  "labor": "WAITING_SOURCE",
+  "budgetDelta": {
+    "PLT-WP-001": "P003 P004 P005",
+    "PLT-WP-002": "P009 A005, DF offline only",
+    "joint": "reference only"
+  },
+  "acceptance": "NOT_RUN",
+  "B6": "BLOCKED",
+  "productionChanges": 0
+}

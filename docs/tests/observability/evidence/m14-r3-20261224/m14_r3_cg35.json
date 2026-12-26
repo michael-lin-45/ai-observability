@@ -1,0 +1,1824 @@
+{
+  "task": "04-05-C-G3-5",
+  "base": "c2c295b3",
+  "testCommit": "aae0fb7bbed20bfd180ed389260a534bf6f93758",
+  "authority": [
+    {
+      "path": "docs/tests/observability/evidence/m14-r3-20261224/m14_r3_cg34.json",
+      "sha256": "92dd4f306366222abe77a931ad0596326a491fa52c54716beff3261c6509dc65"
+    },
+    {
+      "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/34-M1.4-R3授权隔离与故障清理复核裁定.md",
+      "sha256": "119b48e5db3aadca148a7195fe883774d183c3cb4777f3432cdb2c4ae0dca798"
+    },
+    {
+      "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/34附件-M1.4-R3隔离复核与50案调度索引.json",
+      "sha256": "18a6d734a02e8dbca9ba1f23ad52b1a0852a7482b76f7b5d4fa59a00b88266f8"
+    },
+    {
+      "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/35-M1.4-R3单库清权复核与G3差集准入裁定.md",
+      "sha256": "1031bfc5308d0f2f418e0d858b7f308b1f0c420333793db4f6cd0ccbef9fb69e"
+    },
+    {
+      "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/35附件-M1.4-R3单库清权与调度索引.json",
+      "sha256": "f61011cb1278a7ca633ed09a593b6a51ba66b4c72e7f681090fb86a8a0b7a465"
+    },
+    {
+      "path": "D:/m14obs/04-cg33-jn-20261225-35/verified.json",
+      "sha256": "84945271da2c0b18e781c163e112ecfafc3edc08a445c66bb9749f35036cdccb"
+    }
+  ],
+  "candidate": "m14-20261224-r2",
+  "manifestSha256": "42740c5f981c4b16d791d2cfd9a01063634b6757f9f2226c1acefa8da7876978",
+  "root": "D:/m14obs/m14-r3-05-20261225-cg35",
+  "index": "D:/m14obs/m14-r3-05-20261225-cg35/C-index.json",
+  "runs": {
+    "ja": {
+      "passed": true,
+      "group": "json-nan",
+      "tag": "ja",
+      "status": 0,
+      "safe": true,
+      "post": true,
+      "summary": "12451d5f4af50779ae66f3b8c926ea7e08b185c71852af20ba4c351d440a81cf",
+      "end": "2026-12-25T00:33:35+09:00",
+      "observed": {
+        "facts": 2,
+        "receipts": 3,
+        "spans": 0,
+        "legacy": 0
+      },
+      "error": null,
+      "cleanup": [],
+      "before": {
+        "path": "D:/m14obs/m14-r3-05-20261225-cg35-ja/C/ja/db-g2/data/observability.mv.db",
+        "sha256": "dacf9a669a8146771dd7ddfc01390f34ee9f58487bf7120b0a9b751642a2dbc4",
+        "rows": [
+          "M|0|2|3|2|3",
+          "R|m1-a|gen_ai.client.operation.duration|INVALID_HISTOGRAM_VALUE|1",
+          "P|1|m1a|json-nan-ok|0|1|1|COMMITTED||1|29d1402ad6cdcf214220ca36c5b929d710ee5e8d21d884f2ac68f680a5e93892",
+          "P|2|m1a|json-nan-bad|0|1|90014|REJECTED|INVALID_HISTOGRAM_VALUE|1|null",
+          "P|3|m1a|json-nan-fixed|0|1|2|COMMITTED||2|2f33e6f86672be513803b5d6801c3f2d9cc497c69b860bed81bd99616bbc0507",
+          "F|m1-a|RUN-005|1798126144498|1000.0|1.0|1000.0|[1,0]|[1000.0]|{\"model\":\"demo\",\"__obs_range_source_v1\":\"{\\\"sourceStartVerified\\\":true,\\\"schemaVersion\\\":1,\\\"unit\\\":\\\"ms\\\"}\"}|29d1402ad6cdcf214220ca36c5b929d710ee5e8d21d884f2ac68f680a5e93892|DELTA|m1a|json-nan-ok|json-nan-ok|0",
+          "F|m1-a|RUN-005|1798126144898|1000.0|1.0|1000.0|[1,0]|[1000.0]|{\"model\":\"demo\",\"__obs_range_source_v1\":\"{\\\"sourceStartVerified\\\":true,\\\"schemaVersion\\\":1,\\\"unit\\\":\\\"ms\\\"}\"}|2f33e6f86672be513803b5d6801c3f2d9cc497c69b860bed81bd99616bbc0507|DELTA|m1a|json-nan-fixed|json-nan-fixed|0"
+        ]
+      },
+      "stable": true,
+      "profiles": [
+        {
+          "observability.metrics.prometheus.base-url": "http://127.0.0.1:20714",
+          "observability.metrics.query-source": "sql",
+          "OBS_METRIC_QUERY_SOURCE": "sql",
+          "OBS_REDIS_HOST": "127.0.0.1",
+          "OBS_REDIS_PORT": "20712",
+          "spring.data.redis.host": "127.0.0.1",
+          "spring.data.redis.port": "20712"
+        },
+        {
+          "observability.metrics.prometheus.base-url": "http://127.0.0.1:20714",
+          "observability.metrics.query-source": "sql",
+          "OBS_METRIC_QUERY_SOURCE": "sql",
+          "OBS_REDIS_HOST": "127.0.0.1",
+          "OBS_REDIS_PORT": "20712",
+          "spring.data.redis.host": "127.0.0.1",
+          "spring.data.redis.port": "20712"
+        }
+      ],
+      "prom": 1,
+      "online": [
+        1,
+        2,
+        3
+      ],
+      "after": [
+        "M|0|2|0|0|0",
+        "R|m1-a|gen_ai.client.operation.duration|INVALID_HISTOGRAM_VALUE|1",
+        "P|1|m1a|json-nan-ok|0|1|1|COMMITTED||1|29d1402ad6cdcf214220ca36c5b929d710ee5e8d21d884f2ac68f680a5e93892",
+        "P|2|m1a|json-nan-bad|0|1|90014|REJECTED|INVALID_HISTOGRAM_VALUE|1|null",
+        "P|3|m1a|json-nan-fixed|0|1|2|COMMITTED||2|2f33e6f86672be513803b5d6801c3f2d9cc497c69b860bed81bd99616bbc0507",
+        "F|m1-a|RUN-005|1798126144498|1000.0|1.0|1000.0|[1,0]|[1000.0]|{\"model\":\"demo\",\"__obs_range_source_v1\":\"{\\\"sourceStartVerified\\\":true,\\\"schemaVersion\\\":1,\\\"unit\\\":\\\"ms\\\"}\"}|29d1402ad6cdcf214220ca36c5b929d710ee5e8d21d884f2ac68f680a5e93892|DELTA|m1a|json-nan-ok|json-nan-ok|0",
+        "F|m1-a|RUN-005|1798126144898|1000.0|1.0|1000.0|[1,0]|[1000.0]|{\"model\":\"demo\",\"__obs_range_source_v1\":\"{\\\"sourceStartVerified\\\":true,\\\"schemaVersion\\\":1,\\\"unit\\\":\\\"ms\\\"}\"}|2f33e6f86672be513803b5d6801c3f2d9cc497c69b860bed81bd99616bbc0507|DELTA|m1a|json-nan-fixed|json-nan-fixed|0"
+      ],
+      "branch": {
+        "batchRejected": false,
+        "correction": "json-nan-correct",
+        "originalKeys": [
+          "json-nan-ok",
+          "json-nan-bad"
+        ],
+        "brother": "committed_once"
+      },
+      "phases": [
+        {
+          "start": 1798126290965,
+          "window": {
+            "from": "2026-12-24T15:25:00Z",
+            "to": "2026-12-24T15:30:00Z"
+          },
+          "count": 1,
+          "phase": "before",
+          "page": "VERIFIED",
+          "pending": [
+            "KeyError",
+            "KeyError",
+            "scrape interval",
+            "scrape interval",
+            "scrape interval",
+            "scrape interval"
+          ],
+          "rule": "VERIFIED",
+          "sample": {
+            "scrape": 1798126310909,
+            "evaluation": 1798126324982
+          },
+          "file": "before.prom-6.json",
+          "end": 1798126326368
+        },
+        {
+          "start": 1798126326880,
+          "window": {
+            "from": "2026-12-24T15:25:00Z",
+            "to": "2026-12-24T15:30:00Z"
+          },
+          "count": 2,
+          "phase": "after",
+          "page": "VERIFIED",
+          "pending": [
+            "KeyError",
+            "KeyError",
+            "scrape interval",
+            "scrape interval",
+            "scrape interval",
+            "scrape interval",
+            "scrape interval"
+          ],
+          "rule": "VERIFIED",
+          "sample": {
+            "scrape": 1798126340909,
+            "evaluation": 1798126354982
+          },
+          "file": "after.prom-7.json",
+          "end": 1798126357225
+        }
+      ],
+      "joint": 0,
+      "head": "aae0fb7bbed20bfd180ed389260a534bf6f93758",
+      "first": "collector",
+      "out": "D:/m14obs/m14-r3-05-20261225-cg35-ja/C/ja",
+      "processes": [
+        [
+          15604,
+          0
+        ],
+        [
+          25724,
+          0
+        ],
+        [
+          7560,
+          1
+        ]
+      ],
+      "book": "f691aee0c26f58c60af3347f0b4bf326c6a5e1f9dfc207b31836f9cb56c0eefc",
+      "facts": 2,
+      "spans": 0,
+      "receipts": {
+        "COMMITTED": 2,
+        "REJECTED": 1
+      },
+      "protocol": {
+        "unkeyed": 2
+      },
+      "reject": [
+        [
+          "m1-a",
+          "gen_ai.client.operation.duration",
+          "INVALID_HISTOGRAM_VALUE",
+          "1"
+        ]
+      ],
+      "cold": "68eb2466ed97107725eb14bf04898e674c9919bfbf670864583ff352373f730b",
+      "header": [
+        "0",
+        "2",
+        "0",
+        "0",
+        "0"
+      ],
+      "queries": 2,
+      "start": "2026-12-25T00:29:13+09:00"
+    },
+    "jn": {
+      "passed": true,
+      "group": "json-negative",
+      "tag": "jn",
+      "status": 0,
+      "safe": true,
+      "post": true,
+      "summary": "a818629ab41d2c6d79c7b126b543f749ffb0430d2994da9319d196064692612f",
+      "end": "2026-12-25T00:28:53+09:00",
+      "observed": {
+        "facts": 1,
+        "receipts": 1,
+        "spans": 0,
+        "legacy": 0
+      },
+      "error": null,
+      "cleanup": [],
+      "before": {
+        "path": "D:/m14obs/m14-r3-05-20261225-cg35-jn/C/jn/db-g2/data/observability.mv.db",
+        "sha256": "5c2d0930011d9a2d9fc540c2016db71799c7189929c78513d4e534dc529c830a",
+        "rows": [
+          "M|0|1|3|2|3",
+          "P|1|m1a|json-negative-fixed|0|1|1|COMMITTED||1|b9af3c6d6305c97f4b5973ed265b9355e6c55c48720133eaf5ed16593446ffdd",
+          "F|m1-a|RUN-005|1798125875418|1000.0|1.0|1000.0|[1,0]|[1000.0]|{\"model\":\"demo\",\"__obs_range_source_v1\":\"{\\\"schemaVersion\\\":1,\\\"sourceStartVerified\\\":true,\\\"unit\\\":\\\"ms\\\"}\"}|b9af3c6d6305c97f4b5973ed265b9355e6c55c48720133eaf5ed16593446ffdd|DELTA|m1a|json-negative-fixed|json-negative-fixed|0"
+        ]
+      },
+      "stable": true,
+      "profiles": [
+        {
+          "observability.metrics.prometheus.base-url": "http://127.0.0.1:20704",
+          "observability.metrics.query-source": "sql",
+          "OBS_METRIC_QUERY_SOURCE": "sql",
+          "OBS_REDIS_HOST": "127.0.0.1",
+          "OBS_REDIS_PORT": "20702",
+          "spring.data.redis.host": "127.0.0.1",
+          "spring.data.redis.port": "20702"
+        },
+        {
+          "observability.metrics.prometheus.base-url": "http://127.0.0.1:20704",
+          "observability.metrics.query-source": "sql",
+          "OBS_METRIC_QUERY_SOURCE": "sql",
+          "OBS_REDIS_HOST": "127.0.0.1",
+          "OBS_REDIS_PORT": "20702",
+          "spring.data.redis.host": "127.0.0.1",
+          "spring.data.redis.port": "20702"
+        }
+      ],
+      "prom": 1,
+      "online": [
+        1
+      ],
+      "after": [
+        "M|0|1|0|0|0",
+        "P|1|m1a|json-negative-fixed|0|1|1|COMMITTED||1|b9af3c6d6305c97f4b5973ed265b9355e6c55c48720133eaf5ed16593446ffdd",
+        "F|m1-a|RUN-005|1798125875418|1000.0|1.0|1000.0|[1,0]|[1000.0]|{\"model\":\"demo\",\"__obs_range_source_v1\":\"{\\\"schemaVersion\\\":1,\\\"sourceStartVerified\\\":true,\\\"unit\\\":\\\"ms\\\"}\"}|b9af3c6d6305c97f4b5973ed265b9355e6c55c48720133eaf5ed16593446ffdd|DELTA|m1a|json-negative-fixed|json-negative-fixed|0"
+      ],
+      "branch": {
+        "batchRejected": true,
+        "correction": "json-negative-correct-after-decode",
+        "originalKeys": [
+          "json-negative-ok",
+          "json-negative-bad"
+        ],
+        "brother": "absent_after_batch_decode"
+      },
+      "phases": [
+        {
+          "start": 1798126065568,
+          "window": {
+            "from": "2026-12-24T15:20:00Z",
+            "to": "2026-12-24T15:25:00Z"
+          },
+          "count": 0,
+          "phase": "before",
+          "page": "VERIFIED",
+          "pending": [
+            "KeyError",
+            "scrape interval",
+            "scrape interval",
+            "scrape interval"
+          ],
+          "rule": "VERIFIED",
+          "sample": {
+            "scrape": 1798126075980,
+            "evaluation": 1798126084984
+          },
+          "file": "before.prom-4.json",
+          "end": 1798126085898
+        },
+        {
+          "start": 1798126086640,
+          "window": {
+            "from": "2026-12-24T15:20:00Z",
+            "to": "2026-12-24T15:25:00Z"
+          },
+          "count": 1,
+          "phase": "after",
+          "page": "VERIFIED",
+          "pending": [
+            "scrape interval",
+            "scrape interval",
+            "scrape interval"
+          ],
+          "rule": "VERIFIED",
+          "sample": {
+            "scrape": 1798126090980,
+            "evaluation": 1798126099982
+          },
+          "file": "after.prom-3.json",
+          "end": 1798126101452
+        }
+      ],
+      "joint": 0,
+      "head": "aae0fb7bbed20bfd180ed389260a534bf6f93758",
+      "first": "collector",
+      "out": "D:/m14obs/m14-r3-05-20261225-cg35-jn/C/jn",
+      "processes": [
+        [
+          22940,
+          0
+        ],
+        [
+          8648,
+          0
+        ],
+        [
+          19952,
+          1
+        ]
+      ],
+      "book": "5f2227ac52f08931b7770719cc332cf9e97455ddf63f0c47d4f9dc04812e6593",
+      "facts": 1,
+      "spans": 0,
+      "receipts": {
+        "COMMITTED": 1
+      },
+      "protocol": {
+        "batch_decode_rejected": 1,
+        "unkeyed": 1
+      },
+      "reject": [],
+      "cold": "2a73d9c7014f21ffb43ebb99d795bd7e5189d6a6a0c056362b423c350ae1ad9f",
+      "header": [
+        "0",
+        "1",
+        "0",
+        "0",
+        "0"
+      ],
+      "queries": 2,
+      "start": "2026-12-25T00:24:46+09:00"
+    },
+    "pa": {
+      "passed": true,
+      "group": "proto-nan",
+      "tag": "pa",
+      "status": 0,
+      "safe": true,
+      "post": true,
+      "summary": "48467a8568e6afa49225716342a51a8eb98efde37b34cb0bce79ebb5d5df4276",
+      "end": "2026-12-25T00:37:41+09:00",
+      "observed": {
+        "facts": 2,
+        "receipts": 3,
+        "spans": 0,
+        "legacy": 0
+      },
+      "error": null,
+      "cleanup": [],
+      "before": {
+        "path": "D:/m14obs/m14-r3-05-20261225-cg35-pa/C/pa/db-g2/data/observability.mv.db",
+        "sha256": "6e9dc6562f05259a25a07d0313a9fe3fc8a93e1c0366389b4d1fc609671dbc6d",
+        "rows": [
+          "M|0|2|3|2|3",
+          "R|m1-a|gen_ai.client.operation.duration|INVALID_HISTOGRAM_VALUE|1",
+          "P|1|m1a|proto-nan-ok|0|1|1|COMMITTED||1|f16e054be84310ca1107c8b0f3a92d98314c8b0a44ac0030b19d8cab1cd9a9b9",
+          "P|2|m1a|proto-nan-bad|0|1|90055|REJECTED|INVALID_HISTOGRAM_VALUE|1|null",
+          "P|3|m1a|proto-nan-fixed|0|1|2|COMMITTED||2|8c449c56a984f9456e566a23f63d4283447a7aab29cfb1a4d008c78da77a3e3e",
+          "F|m1-a|RUN-005|1798126425898|1000.0|1.0|1000.0|[1,0]|[1000.0]|{\"model\":\"demo\",\"__obs_range_source_v1\":\"{\\\"sourceStartVerified\\\":true,\\\"schemaVersion\\\":1,\\\"unit\\\":\\\"ms\\\"}\"}|f16e054be84310ca1107c8b0f3a92d98314c8b0a44ac0030b19d8cab1cd9a9b9|DELTA|m1a|proto-nan-ok|proto-nan-ok|0",
+          "F|m1-a|RUN-005|1798126426298|1000.0|1.0|1000.0|[1,0]|[1000.0]|{\"model\":\"demo\",\"__obs_range_source_v1\":\"{\\\"sourceStartVerified\\\":true,\\\"schemaVersion\\\":1,\\\"unit\\\":\\\"ms\\\"}\"}|8c449c56a984f9456e566a23f63d4283447a7aab29cfb1a4d008c78da77a3e3e|DELTA|m1a|proto-nan-fixed|proto-nan-fixed|0"
+        ]
+      },
+      "stable": true,
+      "profiles": [
+        {
+          "observability.metrics.prometheus.base-url": "http://127.0.0.1:20724",
+          "observability.metrics.query-source": "sql",
+          "OBS_METRIC_QUERY_SOURCE": "sql",
+          "OBS_REDIS_HOST": "127.0.0.1",
+          "OBS_REDIS_PORT": "20722",
+          "spring.data.redis.host": "127.0.0.1",
+          "spring.data.redis.port": "20722"
+        },
+        {
+          "observability.metrics.prometheus.base-url": "http://127.0.0.1:20724",
+          "observability.metrics.query-source": "sql",
+          "OBS_METRIC_QUERY_SOURCE": "sql",
+          "OBS_REDIS_HOST": "127.0.0.1",
+          "OBS_REDIS_PORT": "20722",
+          "spring.data.redis.host": "127.0.0.1",
+          "spring.data.redis.port": "20722"
+        }
+      ],
+      "prom": 1,
+      "online": [
+        1,
+        2,
+        3
+      ],
+      "after": [
+        "M|0|2|0|0|0",
+        "R|m1-a|gen_ai.client.operation.duration|INVALID_HISTOGRAM_VALUE|1",
+        "P|1|m1a|proto-nan-ok|0|1|1|COMMITTED||1|f16e054be84310ca1107c8b0f3a92d98314c8b0a44ac0030b19d8cab1cd9a9b9",
+        "P|2|m1a|proto-nan-bad|0|1|90055|REJECTED|INVALID_HISTOGRAM_VALUE|1|null",
+        "P|3|m1a|proto-nan-fixed|0|1|2|COMMITTED||2|8c449c56a984f9456e566a23f63d4283447a7aab29cfb1a4d008c78da77a3e3e",
+        "F|m1-a|RUN-005|1798126425898|1000.0|1.0|1000.0|[1,0]|[1000.0]|{\"model\":\"demo\",\"__obs_range_source_v1\":\"{\\\"sourceStartVerified\\\":true,\\\"schemaVersion\\\":1,\\\"unit\\\":\\\"ms\\\"}\"}|f16e054be84310ca1107c8b0f3a92d98314c8b0a44ac0030b19d8cab1cd9a9b9|DELTA|m1a|proto-nan-ok|proto-nan-ok|0",
+        "F|m1-a|RUN-005|1798126426298|1000.0|1.0|1000.0|[1,0]|[1000.0]|{\"model\":\"demo\",\"__obs_range_source_v1\":\"{\\\"sourceStartVerified\\\":true,\\\"schemaVersion\\\":1,\\\"unit\\\":\\\"ms\\\"}\"}|8c449c56a984f9456e566a23f63d4283447a7aab29cfb1a4d008c78da77a3e3e|DELTA|m1a|proto-nan-fixed|proto-nan-fixed|0"
+      ],
+      "branch": {
+        "batchRejected": false,
+        "correction": "proto-nan-correct",
+        "originalKeys": [
+          "proto-nan-ok",
+          "proto-nan-bad"
+        ],
+        "brother": "committed_once"
+      },
+      "phases": [
+        {
+          "start": 1798126570504,
+          "window": {
+            "from": "2026-12-24T15:30:00Z",
+            "to": "2026-12-24T15:35:00Z"
+          },
+          "count": 1,
+          "phase": "before",
+          "page": "VERIFIED",
+          "pending": [
+            "rule health",
+            "KeyError",
+            "scrape interval",
+            "scrape interval",
+            "scrape interval",
+            "scrape interval"
+          ],
+          "rule": "VERIFIED",
+          "sample": {
+            "scrape": 1798126582288,
+            "evaluation": 1798126594982
+          },
+          "file": "before.prom-6.json",
+          "end": 1798126596794
+        },
+        {
+          "start": 1798126597209,
+          "window": {
+            "from": "2026-12-24T15:30:00Z",
+            "to": "2026-12-24T15:35:00Z"
+          },
+          "count": 2,
+          "phase": "after",
+          "page": "VERIFIED",
+          "pending": [
+            "scrape interval",
+            "scrape interval"
+          ],
+          "rule": "VERIFIED",
+          "sample": {
+            "scrape": 1798126597288,
+            "evaluation": 1798126609982
+          },
+          "file": "after.prom-2.json",
+          "end": 1798126610156
+        }
+      ],
+      "joint": 0,
+      "head": "aae0fb7bbed20bfd180ed389260a534bf6f93758",
+      "first": "collector",
+      "out": "D:/m14obs/m14-r3-05-20261225-cg35-pa/C/pa",
+      "processes": [
+        [
+          16804,
+          0
+        ],
+        [
+          16888,
+          0
+        ],
+        [
+          6760,
+          1
+        ]
+      ],
+      "book": "299b7d401b0a2baebf2ad6dff72c6d7a8ce1e506248b0ac8e60a9787c0d942d1",
+      "facts": 2,
+      "spans": 0,
+      "receipts": {
+        "COMMITTED": 2,
+        "REJECTED": 1
+      },
+      "protocol": {
+        "unkeyed": 2
+      },
+      "reject": [
+        [
+          "m1-a",
+          "gen_ai.client.operation.duration",
+          "INVALID_HISTOGRAM_VALUE",
+          "1"
+        ]
+      ],
+      "cold": "a5c0543d1660a640b1de0eb2fe1f0d5cb57019eb97c4b2cb109d149fe820fe23",
+      "header": [
+        "0",
+        "2",
+        "0",
+        "0",
+        "0"
+      ],
+      "queries": 2,
+      "start": "2026-12-25T00:33:52+09:00"
+    }
+  },
+  "offline": {
+    "lifecycle": [
+      {
+        "case": "normal",
+        "calls": [
+          "read",
+          "sql",
+          "read"
+        ],
+        "stages": [],
+        "sealed": true
+      },
+      {
+        "case": "joint",
+        "calls": [
+          "read",
+          "sql",
+          "read"
+        ],
+        "stages": [],
+        "sealed": true
+      },
+      {
+        "case": "old",
+        "calls": [
+          "read",
+          "read"
+        ],
+        "stages": [
+          "revoke",
+          "cold"
+        ],
+        "sealed": true
+      },
+      {
+        "case": "double",
+        "calls": [
+          "read",
+          "sql",
+          "read"
+        ],
+        "stages": [
+          "revoke",
+          "cold"
+        ],
+        "sealed": true
+      },
+      {
+        "case": "appears",
+        "calls": [
+          "read",
+          "sql",
+          "read"
+        ],
+        "stages": [
+          "cold-business-drift"
+        ],
+        "sealed": true
+      },
+      {
+        "case": "replace",
+        "calls": [
+          "read",
+          "sql",
+          "read"
+        ],
+        "stages": [
+          "cold-business-drift"
+        ],
+        "sealed": true
+      },
+      {
+        "case": "pre-error",
+        "calls": [
+          "read",
+          "sql",
+          "read"
+        ],
+        "stages": [
+          "pre-cold"
+        ],
+        "sealed": true
+      },
+      {
+        "case": "pre-mismatch",
+        "calls": [
+          "read",
+          "sql",
+          "read"
+        ],
+        "stages": [
+          "pre-reconcile"
+        ],
+        "sealed": true
+      }
+    ],
+    "profiles": [
+      {
+        "case": "valid",
+        "processBoundary": 1
+      },
+      {
+        "case": "foreign",
+        "processBoundary": 0
+      },
+      {
+        "case": "default",
+        "processBoundary": 0
+      },
+      {
+        "case": "wrong-port",
+        "processBoundary": 0
+      },
+      {
+        "case": "wrong-source",
+        "processBoundary": 0
+      },
+      {
+        "case": "alias",
+        "processBoundary": 0
+      },
+      {
+        "case": "indirect",
+        "processBoundary": 0
+      },
+      {
+        "case": "legacy",
+        "processBoundary": 0
+      },
+      {
+        "case": "missing",
+        "processBoundary": 0
+      },
+      {
+        "case": "redis-host",
+        "processBoundary": 0
+      },
+      {
+        "case": "redis-default",
+        "processBoundary": 0
+      },
+      {
+        "case": "redis-url",
+        "processBoundary": 0
+      },
+      {
+        "case": "redis-alias",
+        "processBoundary": 0
+      }
+    ]
+  },
+  "cases": {
+    "json-negative": "OBSERVED",
+    "json-nan": "OBSERVED",
+    "proto-nan": "OBSERVED"
+  },
+  "firstFailure": [],
+  "retest": [],
+  "inputs": "C/<tag>/registration.json, book.json, g3_summary.json#delivery,observations,beforeRevoke,cold,cleanupErrors",
+  "budgetRows": [
+    [
+      "PLT-WP-005 身份与更正",
+      "01",
+      "三行共6–9",
+      "G4 P021/022",
+      "保7改9、终态复用，补19项重复分类、修订及会话冲突",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-005 逐键确认",
+      "01",
+      "共用不加",
+      "G4 P024",
+      "已证段重复开发0，I007只引用",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-005 协议与修订",
+      "01",
+      "共用不加",
+      "G4 P025/I008",
+      "同25键只计一次，已证恢复切片重复开发0",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-002 同版封账",
+      "01",
+      "5–8",
+      "G2 P011/012",
+      "三代复用，补竞态与A004",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-001 精确读",
+      "01",
+      "4–6",
+      "ccd425d1、G1/G2",
+      "同一006修复链不重复计，补趋势、零值键和分窗",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-004 准入",
+      "01",
+      "4–7",
+      "G3",
+      "合法回执复用，补同源矩阵及累计边界",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-006 终态",
+      "01",
+      "2–4",
+      "G5、G6 W8",
+      "徽标复用，补成员、因果、详情和回退对应",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-008 隔离",
+      "01",
+      "4–7",
+      "G6",
+      "诊断及授权部分复用，补撤权介质、同号和事件预算",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "APP-WP-001 受理源账",
+      "02",
+      "3–5",
+      "A001/002、引用G3/G4",
+      "缺独立双源及父键处理，不能抵平台005",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "APP-WP-009 发前清理",
+      "02",
+      "3–6",
+      "A050、引用G6",
+      "缺同消息及实际介质原件，不能用接收侧代替",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "APP-WP-005 旧回调",
+      "02",
+      "3–5",
+      "历史反例、引用G1",
+      "A019固定轨通过，业务回调未修，不抵扣",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ]
+  ],
+  "labor": "WAITING_SOURCE",
+  "budgetDelta": "PLT-WP-004/005 incremental evidence, I006 reference, no additional estimate",
+  "matrix": [
+    {
+      "id": "PLT-TC-001",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "PASS",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "PLT-TC-002",
+      "package": "EXEMPT",
+      "group": "P",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "PLT-TC-003",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "PLT-TC-004",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "PLT-TC-005",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "PLT-TC-006",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "evidence22": "p006a first2+zero; p006b offset0/7/14; Review14 §2",
+      "scope22": "M1 fixed batch",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "PLT-TC-007",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "PLT-TC-008",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "PLT-TC-009",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "PLT-TC-010",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "PLT-TC-011",
+      "package": "EXEMPT",
+      "group": "G2",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "PLT-TC-012",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "evidence22": "p012a",
+      "scope22": "M1 fixed batch",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "PLT-TC-016",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "PLT-TC-017",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-018",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "PLT-TC-019",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "PLT-TC-020",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "PLT-TC-021",
+      "package": "C",
+      "group": "G4",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "FAIL",
+      "review32": "FAIL",
+      "review34": "FAIL"
+    },
+    {
+      "id": "PLT-TC-022",
+      "package": "C",
+      "group": "G4",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "PLT-TC-023",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "PLT-TC-024",
+      "package": "EXEMPT",
+      "group": "G4",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "PLT-TC-025",
+      "package": "EXEMPT",
+      "group": "G4",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "PLT-TC-026",
+      "package": "C",
+      "group": "G5",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-027",
+      "package": "C",
+      "group": "G5",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-028",
+      "package": "C",
+      "group": "G5",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-031",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "PASS"
+    },
+    {
+      "id": "PLT-TC-032",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-033",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-034",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "PASS"
+    },
+    {
+      "id": "APP-TC-001",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "APP-TC-002",
+      "package": "D",
+      "group": "S",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED"
+    },
+    {
+      "id": "APP-TC-003",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "APP-TC-004",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "evidence22": "a004a",
+      "scope22": "platform fixed batch only",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "APP-TC-005",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "APP-TC-019",
+      "package": "EXEMPT",
+      "group": "G1",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "APP-TC-040",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "APP-TC-045",
+      "package": "EXEMPT",
+      "group": "P",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "APP-TC-047",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "APP-TC-049",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED"
+    },
+    {
+      "id": "APP-TC-050",
+      "package": "D",
+      "group": "S",
+      "joint": [],
+      "review14": "WAITING_SOURCE",
+      "review20": "WAITING_SOURCE",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "WAITING_SOURCE",
+      "review23": "WAITING_SOURCE",
+      "review24": "WAITING_SOURCE",
+      "review25": "WAITING_SOURCE",
+      "review26": "WAITING_SOURCE",
+      "review29": "WAITING_SOURCE",
+      "review31": "WAITING_SOURCE",
+      "review32": "WAITING_SOURCE",
+      "review34": "WAITING_SOURCE"
+    },
+    {
+      "id": "INT-TC-001",
+      "package": "B",
+      "group": "G2",
+      "joint": [
+        "PLT-TC-001",
+        "PLT-TC-005",
+        "PLT-TC-006",
+        "APP-TC-004"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED"
+    },
+    {
+      "id": "INT-TC-002",
+      "package": "B",
+      "group": "G1",
+      "joint": [
+        "PLT-TC-003",
+        "PLT-TC-004"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "INT-TC-003",
+      "package": "EXEMPT",
+      "group": "G1",
+      "joint": [
+        "PLT-TC-002",
+        "APP-TC-019"
+      ],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "INT-TC-004",
+      "package": "D",
+      "group": "S",
+      "joint": [
+        "PLT-TC-007",
+        "APP-TC-002",
+        "APP-TC-040",
+        "APP-TC-047"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED"
+    },
+    {
+      "id": "INT-TC-005",
+      "package": "B",
+      "group": "G1",
+      "joint": [
+        "PLT-TC-008",
+        "PLT-TC-009",
+        "PLT-TC-010",
+        "APP-TC-004",
+        "APP-TC-005"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "INT-TC-006",
+      "package": "C",
+      "group": "G3",
+      "joint": [
+        "PLT-TC-016",
+        "PLT-TC-017",
+        "PLT-TC-018",
+        "PLT-TC-019",
+        "PLT-TC-020",
+        "PLT-TC-023",
+        "APP-TC-003"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED"
+    },
+    {
+      "id": "INT-TC-007",
+      "package": "D",
+      "group": "S",
+      "joint": [
+        "PLT-TC-021",
+        "PLT-TC-022",
+        "PLT-TC-024",
+        "APP-TC-002"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED"
+    },
+    {
+      "id": "INT-TC-008",
+      "package": "EXEMPT",
+      "group": "G4",
+      "joint": [
+        "PLT-TC-025"
+      ],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS"
+    },
+    {
+      "id": "INT-TC-013",
+      "package": "C",
+      "group": "G6",
+      "joint": [
+        "PLT-TC-031",
+        "PLT-TC-032",
+        "PLT-TC-034",
+        "APP-TC-049"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED"
+    },
+    {
+      "id": "INT-TC-014",
+      "package": "D",
+      "group": "S",
+      "joint": [
+        "PLT-TC-033",
+        "APP-TC-050"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED"
+    }
+  ],
+  "counts": {
+    "PASS": 34,
+    "BLOCKED": 14,
+    "FAIL": 1,
+    "WAITING_SOURCE": 1
+  },
+  "formalDelta": 0,
+  "review": "34 unchanged, 35 scope, 04 pending",
+  "execution": {
+    "PLT-TC-017": "BLOCKED",
+    "INT-TC-006": "BLOCKED"
+  },
+  "acceptance": "NOT_RUN",
+  "productionChanges": 0
+}

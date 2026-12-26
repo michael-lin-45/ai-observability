@@ -1,0 +1,1746 @@
+{
+  "schemaVersion": "m1.4-r3-cases-50.v2",
+  "batchId": "m14-r3-20261224",
+  "package": "A",
+  "releaseId": "m14-20261224-r2",
+  "freezeManifestSha256": "42740c5f981c4b16d791d2cfd9a01063634b6757f9f2226c1acefa8da7876978",
+  "initializedFrom": {
+    "rev14Json": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/14附件-M1.4-R2修订版A独立复核数据.json",
+    "rev14Sha256": "4d03fa320b92117a90cfeb1f1521db61106044bf9de601f1303ba7ed31631dc6",
+    "rev15Md": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/15-M1.4-R3工作包D独立复核与复用裁定.md",
+    "rev15MdSha256": "aaa7eaaaf2cf6bc12a1dff2aa54c6908d2bb77ff6c0274baea7a62573cb74bc9",
+    "rev15Json": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/15附件-M1.4-R3工作包D复核与复用索引.json",
+    "rev15JsonSha256": "2134ce9b237ea0c1140fd2b3a075a5656a16969eff33278c054288db12ce549e",
+    "dManifestSha256": "b09182fda17f58d973f883ab95344d5d1d6645bf56281f446a72dce67a4dbf20",
+    "dInputIndexSha256": "a3b2d9c7347a7cf9cdac605ffe84b2090969b97f43dc2737590c50a3a7565689",
+    "dSourceLedgerSha256": "775703a2ccc712fe2c6e9dd06afb9f1a37dbc4851bf2ebe50c8af9c8b02d3b57",
+    "handoverR3Md": "D:/CodexScratch/agent-insight-poc/整改规划/成果/09-M1.4补充整改/M1.4-R3补充整改交接单.md",
+    "handoverR3Sha256": "3fc926ba8db65bec75c6a49529193bb9844d86cf557e077a3cfbedb1faf2a6f9"
+  },
+  "dPackageReuseSummary": {
+    "batch": "m14-r3-02-20261224-161224-7e14d9",
+    "status": "D材料接收，原案未解除。仅限已核输入与局部证据引用，不放行B/C。",
+    "decision5Cases": {
+      "APP-TC-002": "BLOCKED",
+      "APP-TC-050": "WAITING_SOURCE",
+      "INT-TC-004": "BLOCKED",
+      "INT-TC-007": "BLOCKED",
+      "INT-TC-014": "BLOCKED"
+    },
+    "caseInputsCount": 13,
+    "dFilesCount": 98,
+    "dRecordsCount": 31,
+    "dMainCount": 5,
+    "reuse05": [
+      {
+        "group": "A",
+        "refs": [
+          "C04",
+          "C05",
+          "TS",
+          "G65log",
+          "G66S"
+        ],
+        "accept": "第5次失败现场，第6次HTTP边界及六组字段观察",
+        "exclude": "不能倒填前次脚本，缺accepted不得视为0，不能借夹具证明发前拦截"
+      },
+      {
+        "group": "B",
+        "refs": [
+          "B01",
+          "B02",
+          "DF",
+          "DFcap",
+          "DFwindow",
+          "L11–L18",
+          "L40–L45"
+        ],
+        "accept": "历史输入与两组原始时窗，合计为重算参考",
+        "exclude": "chat前六不能代mixed，不能用补零代实证，不能将W2当新增六轮实际受理窗"
+      },
+      {
+        "group": "C",
+        "refs": [
+          "H05",
+          "C01",
+          "C02",
+          "C03",
+          "C04",
+          "C05"
+        ],
+        "accept": "历史聚合、平台局部观察、错误基线、字段六组",
+        "exclude": "同源键、双源决策、源端首盘和跨介质均缺，512字符和8192事件字节不同"
+      },
+      {
+        "group": "D",
+        "refs": [
+          "S01",
+          "S02",
+          "S03",
+          "S04",
+          "S05",
+          "H01",
+          "H02",
+          "H03",
+          "H04"
+        ],
+        "accept": "静态控制点、旧合成输入和缺口",
+        "exclude": "不能证明r2应用实发，合法父暂挂与同一消息发前首盘仍缺"
+      }
+    ],
+    "separateCaseRefs": {
+      "APP-TC-002": [
+        "S01",
+        "S02",
+        "S04",
+        "H01",
+        "H03",
+        "C03"
+      ],
+      "APP-TC-050": [
+        "S03",
+        "S04",
+        "S05",
+        "H01",
+        "H02",
+        "H04",
+        "C02",
+        "C04",
+        "C05"
+      ],
+      "INT-TC-004": [
+        "S01",
+        "H01",
+        "H03",
+        "L11",
+        "L12",
+        "L13",
+        "L14",
+        "L15",
+        "L16",
+        "L17",
+        "L18",
+        "L40",
+        "L41",
+        "L42",
+        "L43",
+        "L44",
+        "L45",
+        "B01"
+      ],
+      "INT-TC-007": [
+        "S01",
+        "S02",
+        "S04",
+        "H01",
+        "H03",
+        "C03"
+      ],
+      "INT-TC-014": [
+        "S03",
+        "S04",
+        "S05",
+        "H01",
+        "H02",
+        "H04",
+        "C04",
+        "C05"
+      ]
+    },
+    "verifiedG6BoundaryBytes": [
+      [
+        127,
+        127
+      ],
+      [
+        128,
+        128
+      ],
+      [
+        129,
+        126
+      ],
+      [
+        255,
+        255
+      ],
+      [
+        256,
+        256
+      ],
+      [
+        257,
+        256
+      ]
+    ],
+    "realEvent8192ControlPoint": "OtlpParserService.java:L1526-1555 (otel.events / EVENT_BYTE_LIMIT)",
+    "firstDiskCandidateNote": "SessionBridge L136-159 / PayloadConfiguration / EncryptedPayloadStore / TransactionalSessionEventPublisher 为首盘候选，实际最早耐久提交未证，23行介质矩阵接收为覆盖清单。"
+  },
+  "denominator": {
+    "total": 50,
+    "PLT": 29,
+    "APP": 11,
+    "INT": 10
+  },
+  "packageSplit": {
+    "EXEMPT": 8,
+    "B": 17,
+    "C": 20,
+    "D": 5
+  },
+  "actionClassCounts": {
+    "必须实跑": 32,
+    "直接引用": 12,
+    "待来源": 5,
+    "离线重判+必须实跑": 1
+  },
+  "statusCounts": {
+    "stage13_04": {
+      "BLOCKED": 42,
+      "PASS": 6,
+      "FAIL": 1,
+      "WAITING_SOURCE": 1
+    },
+    "deliveryR2a_05": {
+      "PASS": 25,
+      "BLOCKED": 24,
+      "WAITING_SOURCE": 1
+    },
+    "review14_04": {
+      "BLOCKED": 41,
+      "PASS": 8,
+      "WAITING_SOURCE": 1
+    },
+    "r3PkgA_05Suggestion": {
+      "BLOCKED": 41,
+      "PASS": 8,
+      "WAITING_SOURCE": 1
+    },
+    "netFormalCaseChange": 0
+  },
+  "rows": [
+    {
+      "id": "PLT-TC-001",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "PASS",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G2",
+      "owner": "01/05",
+      "r3Package": "B",
+      "actionClass": "必须实跑",
+      "sharedRun": "B-G2-run1",
+      "developerReferenceR2a": "g2-006-clock-token-5",
+      "review14Assessment": "单批20、10条Trace、冷读和双页20保留。首抓原始与规则实际均3。将20键独占首抓窗，取连续20、20和规则对应值后再投006。",
+      "existingEvidence": "g2-006-clock-token-5单批20受理、10 Trace、冷读与双页20（tc1_before_scrape.dom.json）",
+      "firstDiff": "首抓Prom实际raw/rule为[3.0]（WAL #6/#14均为3）而非20；因05:50-05:55另批3请求在Prom启动前混入且驱动未强制20",
+      "minimalAction": "B-G2独立独占首抓窗先封20键/10 Trace，启动Prom待连续两次raw=20、20及rule=20样本齐后再投其他场景",
+      "expectedRejectReason": "ValueMismatchError / PromStaleSampleError（raw或rule!=20或连续样本<2）",
+      "unblockCondition": "独占窗连续两抓raw=20,20与rule=20实测WAL/区间样本齐备且正式单查/批查/冷热/页面均为20",
+      "requiredEvidenceKeys": [
+        "PLT-TC-001:pre_scrape_20_10trace_ui_cold",
+        "PLT-TC-001:first_scrape_raw_20_20",
+        "PLT-TC-001:first_scrape_rule_20"
+      ],
+      "requiredSubassertions": [
+        "pre_scrape_20_10trace_ui_cold",
+        "first_scrape_raw_20_20",
+        "first_scrape_rule_20"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "PLT-TC-002",
+      "stage13": "PASS",
+      "deliveryR2a05": "PASS",
+      "review14_04": "PASS",
+      "r3PkgA_05Suggestion": "PASS",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "P",
+      "owner": "01/05",
+      "r3Package": "EXEMPT",
+      "actionClass": "直接引用",
+      "sharedRun": "exempt-hist-145",
+      "developerReferenceR2a": "hist-145-12series",
+      "review14Assessment": "沿用10–13号复核的145行12序列独立复算，误差小于10⁻⁷，缺规则不填零。",
+      "existingEvidence": "10-13号复核通过的145行12序列独立复算（误差<1e-7，缺规则不填零）",
+      "firstDiff": "无（免重复）",
+      "minimalAction": "保留引用，仅当公式/目录变化时重算",
+      "expectedRejectReason": "ValueMismatchError / 缺规则填零",
+      "unblockCondition": "已由14号裁定PASS",
+      "requiredEvidenceKeys": [
+        "PLT-TC-002:hist_145_12series_independent_recalc"
+      ],
+      "requiredSubassertions": [
+        "hist_145_12series_independent_recalc"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "EXEMPT_REUSED"
+    },
+    {
+      "id": "PLT-TC-003",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "BLOCKED",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G1",
+      "owner": "01/05",
+      "r3Package": "B",
+      "actionClass": "必须实跑",
+      "sharedRun": "B-G1-bank",
+      "developerReferenceR2a": "g1-fixed-pages-2",
+      "review14Assessment": "银行A已见8777+1283、4、2515。同窗开趋势再隔离，绑定9810.18693旁账，正式10060不漂移。",
+      "existingEvidence": "g1-fixed-pages-2银行A 8777+1283=10060、4请求、2515均耗与精确源双页刷新",
+      "firstDiff": "缺同窗开启Prometheus趋势并隔离验证，未绑定9810.18693旁账对照并证正式10060不漂移",
+      "minimalAction": "B-G1复用脱敏银行A输入在同窗开趋势隔离实跑，绑定9810.18693旁账并验正式10060零漂移（不请求银行）",
+      "expectedRejectReason": "ValueMismatchError（正式10060漂移或旁账未绑定）",
+      "unblockCondition": "银行A同窗开趋势隔离、9810.18693旁账绑定与正式10060零漂移实证",
+      "requiredEvidenceKeys": [
+        "PLT-TC-003:bankA_10060_pages",
+        "PLT-TC-003:bankA_trend_9810_isolation_no_drift"
+      ],
+      "requiredSubassertions": [
+        "bankA_10060_pages",
+        "bankA_trend_9810_isolation_no_drift"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "PLT-TC-004",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "PASS",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G1",
+      "owner": "01/05",
+      "r3Package": "B",
+      "actionClass": "必须实跑",
+      "sharedRun": "B-G1-bank",
+      "developerReferenceR2a": "g1-fixed-pages-2",
+      "review14Assessment": "银行B两版页面8990+957、4、2486.75。补两热网格11579.3079及10338.5386与同窗冷读的明确对应和逐点差集，勿把两版页面当两热网格。",
+      "existingEvidence": "g1-fixed-pages-2银行B两版页面8990+957=9947、4请求、2486.75与g1-full-cold冷读",
+      "firstDiff": "将main/full两版页面误作两热网格，缺两热网格11579.3079及10338.5386与同窗冷读的明确配对和逐点差集",
+      "minimalAction": "B-G1复用脱敏银行B输入，显式配对两热网格(11579.3079与10338.5386)及同窗冷读逐点差集",
+      "expectedRejectReason": "ValueMismatchError（热网格未区分或冷热配对缺失）",
+      "unblockCondition": "银行B两热网格11579.3079/10338.5386与同窗冷读明确配对与逐点差集实证",
+      "requiredEvidenceKeys": [
+        "PLT-TC-004:bankB_9947_pages",
+        "PLT-TC-004:bankB_two_hot_grids_11579_10338_vs_cold"
+      ],
+      "requiredSubassertions": [
+        "bankB_9947_pages",
+        "bankB_two_hot_grids_11579_10338_vs_cold"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "PLT-TC-005",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "PASS",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G1",
+      "owner": "01/05",
+      "r3Package": "B",
+      "actionClass": "必须实跑",
+      "sharedRun": "B-G1-cache",
+      "developerReferenceR2a": "g1-fixed-pages-partb-3",
+      "review14Assessment": "保留47改1隐藏及恢复20、外部等待。按§2修正零值污染键，补可解码双值前后见证、显式零、空集、缺量和仅趋势零。",
+      "existingEvidence": "g1-fixed-pages-partb-3 47改1隐藏恢复20、QLT-003 WAITING_EXTERNAL、RUN-001真实Java redis-cache命中正控",
+      "firstDiff": "RUN-014使用错名ai.agent.token.total.count（实写尾码308614c8…非目录正名ai.agent.token.usage.total对应的f8293d6c…）、键自比、未解码回读0、缺显式零/空集/缺量/仅趋势零分支",
+      "minimalAction": "B-G1从目录取RUN-014正名与REL-016正名，同参Java键复算，前后分别写入/解码回读777和0并验正式20/2050不污染，补显式零/空集/缺量/仅趋势零",
+      "expectedRejectReason": "CacheKeyMismatchError（308614c8错名/缺0解码/自比）/ ValueMismatchError",
+      "unblockCondition": "REL-016(777)与RUN-014(正名0)真实键前后解码见证、正式20/2050零污染及空/零/缺量/仅趋势零分支齐备",
+      "requiredEvidenceKeys": [
+        "PLT-TC-005:tamper_47_to_1_hide_restore",
+        "PLT-TC-005:real_key_777_and_0_decodable_bypass",
+        "PLT-TC-005:explicit_zero_empty_missing_trend_only"
+      ],
+      "requiredSubassertions": [
+        "tamper_47_to_1_hide_restore",
+        "real_key_777_and_0_decodable_bypass",
+        "explicit_zero_empty_missing_trend_only"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "PLT-TC-006",
+      "stage13": "FAIL",
+      "deliveryR2a05": "PASS",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G2",
+      "owner": "01/05",
+      "r3Package": "B",
+      "actionClass": "必须实跑",
+      "sharedRun": "B-G2-run1",
+      "developerReferenceR2a": "ccd425d1+g2-006-clock-token-5",
+      "review14Assessment": "已修异常分类，混批、权限和暂停恢复可认。按§2补首抓2、可信零起点、三投点相位、两次缺抓及真实双样本恢复。",
+      "existingEvidence": "ccd425d1生产修复、g2-006-clock-token-5 M13PAUSED/M13BACK、BUS-015(session-csat=0.5)对照、跨域403、断趋势9",
+      "firstDiff": "2/3/4在Prom启动前已投；仅查启动后0.5/7/14s查询偏移；WAL第二段仅见规则#12无新原始#4（停抓前raw停在1798091516086）；驱动有缺pts填1兜底",
+      "minimalAction": "B-G2另窗做首抓非零2与可信零基线，相对真实抓取边界做0/7/14s投点（2/3/4），停抓两槽后等WAL/区间实存新raw>重启界且新rule>=新raw（均为9）",
+      "expectedRejectReason": "PromStaleSampleError（旧raw+新rule、即时查询时间冒充、缺点填1、预投点冒充相位）",
+      "unblockCondition": "首抓2、可信零基线、三相位投点、两缺抓槽及真实双样本WAL恢复全部验通（复用已证LocalPause/BUS-015）",
+      "requiredEvidenceKeys": [
+        "PLT-TC-006:local_pause_and_bus015_control",
+        "PLT-TC-006:first_scrape_2_and_zero_baseline",
+        "PLT-TC-006:phase_0_7_14_injections",
+        "PLT-TC-006:dual_raw_rule_wal_recovery"
+      ],
+      "requiredSubassertions": [
+        "local_pause_and_bus015_control",
+        "first_scrape_2_and_zero_baseline",
+        "phase_0_7_14_injections",
+        "dual_raw_rule_wal_recovery"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "PLT-TC-007",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "BLOCKED",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G1",
+      "owner": "01/05",
+      "r3Package": "B",
+      "actionClass": "必须实跑",
+      "sharedRun": "B-G1-df",
+      "developerReferenceR2a": "g1-fixed-pages-2+partb-3",
+      "review14Assessment": "主答3188+658、全量5860+3633及方向账可用。补16调用逐版对应、逆序同键重放两次净增0，联用A040。",
+      "existingEvidence": "g1-fixed-pages-2+partb-3 DF主答3188+658=3846、全量5860+3633=9493与8轮16回执方向账",
+      "firstDiff": "缺16调用逐版对应与逆序同键重放两次净增0实证",
+      "minimalAction": "B-G1构建有版本链的DF固定账，补16调用逐版对应与逆序同键重放两次净增0（与APP-TC-040共享同批）",
+      "expectedRejectReason": "ValueMismatchError / DfDirectionMismatchError / 重放净增!=0",
+      "unblockCondition": "16调用逐版对应与逆序同键重放两次净增0实证",
+      "requiredEvidenceKeys": [
+        "PLT-TC-007:df_main_3846_full_9493_dir",
+        "PLT-TC-007:df_16calls_version_chain_reverse_replay_zero_delta"
+      ],
+      "requiredSubassertions": [
+        "df_main_3846_full_9493_dir",
+        "df_16calls_version_chain_reverse_replay_zero_delta"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "PLT-TC-008",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "BLOCKED",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G1",
+      "owner": "01/05",
+      "r3Package": "B",
+      "actionClass": "必须实跑",
+      "sharedRun": "B-G1-df",
+      "developerReferenceR2a": "g1-fixed-pages-partb-3",
+      "review14Assessment": "8与6分窗有值。另取13成1败、未受理排除、撤一回执失效，独立同群六轮证零才可算9493/14。",
+      "existingEvidence": "g1-fixed-pages-partb-3 DF 8/6/14分窗页面有值",
+      "firstDiff": "缺混合群13成1败、未受理排除、撤一回执失效及独立同群6轮证零（不得跨群硬除14）",
+      "minimalAction": "B-G1同群DF版本链补13成1败、未受理排除、撤回一回执失效及同群6轮证零后计算9493/14",
+      "expectedRejectReason": "ValueMismatchError / 跨群误除或撤回未失效",
+      "unblockCondition": "13成1败、未受理排除、撤回失效与同群6轮证零均实证",
+      "requiredEvidenceKeys": [
+        "PLT-TC-008:df_split_8_6_14",
+        "PLT-TC-008:cohort_13ok_1fail_unaccepted_excluded_revoke_zero6"
+      ],
+      "requiredSubassertions": [
+        "df_split_8_6_14",
+        "cohort_13ok_1fail_unaccepted_excluded_revoke_zero6"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "PLT-TC-009",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "BLOCKED",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G1",
+      "owner": "01/05",
+      "r3Package": "B",
+      "actionClass": "必须实跑",
+      "sharedRun": "B-G1-df",
+      "developerReferenceR2a": "g1-fixed-pages-partb-3",
+      "review14Assessment": "逆序总100/4=25可认。逐桶正反序10、30，全窗25，零分母无点，缺输出时014及024均不完整。",
+      "existingEvidence": "g1-fixed-pages-partb-3逆序总100/4=25与双页刷新",
+      "firstDiff": "缺逐桶正反序10与30对照、零分母无点及缺输出时RUN-014/RUN-024均不完整",
+      "minimalAction": "B-G1补逐桶正反序10/30、全窗25、零分母无点及缺输出时014/024不完整实证",
+      "expectedRejectReason": "StatusValueInconsistencyError（零分母造值或缺输出仍FRESH）",
+      "unblockCondition": "逐桶正反序10/30、全窗25、零分母无点与缺输出不完整全验通",
+      "requiredEvidenceKeys": [
+        "PLT-TC-009:reverse_weighted_25",
+        "PLT-TC-009:per_bucket_10_30_zero_denom_missing_output_incomplete"
+      ],
+      "requiredSubassertions": [
+        "reverse_weighted_25",
+        "per_bucket_10_30_zero_denom_missing_output_incomplete"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "PLT-TC-010",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "BLOCKED",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G1",
+      "owner": "01/05",
+      "r3Package": "B",
+      "actionClass": "必须实跑",
+      "sharedRun": "B-G1-df",
+      "developerReferenceR2a": "g1-fixed-pages-partb-3",
+      "review14Assessment": "已见峰0.1及左界排除。补原分钟2+4、末3、余三分钟证零，仅左界NO_DATA及仅5m不造峰。",
+      "existingEvidence": "g1-fixed-pages-partb-3 9轮群体峰6/60=0.1与左界120排除",
+      "firstDiff": "缺原分钟2+4、末3、余三分钟证零，以及仅左界NO_DATA与仅5m不造峰子项",
+      "minimalAction": "B-G1补分钟分布2+4/末3/余三分钟证零、仅左界NO_DATA与仅5m不造峰实证",
+      "expectedRejectReason": "ValueMismatchError（左界入账或仅5m造峰）",
+      "unblockCondition": "分钟2+4/末3/余三分钟零、仅左界NO_DATA、仅5m不造峰全验通",
+      "requiredEvidenceKeys": [
+        "PLT-TC-010:cohort9_peak_01_left_excluded",
+        "PLT-TC-010:minute_2_4_3_zeros_left_only_nodata_5m_no_peak"
+      ],
+      "requiredSubassertions": [
+        "cohort9_peak_01_left_excluded",
+        "minute_2_4_3_zeros_left_only_nodata_5m_no_peak"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "PLT-TC-011",
+      "stage13": "PASS",
+      "deliveryR2a05": "PASS",
+      "review14_04": "PASS",
+      "r3PkgA_05Suggestion": "PASS",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G2",
+      "owner": "01/05",
+      "r3Package": "EXEMPT",
+      "actionClass": "直接引用",
+      "sharedRun": "exempt-r2-g2-5",
+      "developerReferenceR2a": "g2-006-clock-token-5",
+      "review14Assessment": "三代12个视图及独立刷新，两个时区两页同版六项13→13→16。引用原始网络，脚本重复发批查不作主证。",
+      "existingEvidence": "g2-006-clock-token-5三代12视图原始网络与刷新（r38-g50/r41-g53/r41-g56，两时区两页13->13->16）",
+      "firstDiff": "无（仅引用原始6项批量网络，不采脚本循环6次批查）",
+      "minimalAction": "A3离线回放确认12视图无差，B不重跑",
+      "expectedRejectReason": "SourceMismatchError / ReloadStaleError",
+      "unblockCondition": "已由14号裁定PASS",
+      "requiredEvidenceKeys": [
+        "PLT-TC-011:three_gen_12_views_raw_network_reload"
+      ],
+      "requiredSubassertions": [
+        "three_gen_12_views_raw_network_reload"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "EXEMPT_REUSED"
+    },
+    {
+      "id": "PLT-TC-012",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "PASS",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G2",
+      "owner": "01/05",
+      "r3Package": "B",
+      "actionClass": "必须实跑",
+      "sharedRun": "B-G2-run1",
+      "developerReferenceR2a": "g2-006-clock-token-5",
+      "review14Assessment": "119/120未封和顺次6→7→8可认。补同一查询内两次变版拒混版，连续水位、宽限起点与提交后60秒内可见。",
+      "existingEvidence": "g2-006-clock-token-5双写者缺乙2于119/120s不封及顺次6->7->8（r47-g67->r48-g69->r49-g71）",
+      "firstDiff": "原驱动仅顺序查6->7->8，缺同一查询内连续两次变版屏障拒交混版、连续水位推进、宽限起点与提交后60s内可见实证",
+      "minimalAction": "B-G2同批独立窗补同一查询并发/同步两次变版屏障与拒混版断言、连续水位记录、宽限起点及<=60s可见计时",
+      "expectedRejectReason": "SourceMismatchError（混版响应）/ Watermark或60s SLA超时",
+      "unblockCondition": "双变版屏障拒混版、连续水位、宽限起点及60s内可见全部实证",
+      "requiredEvidenceKeys": [
+        "PLT-TC-012:unsealed_119_120_and_seq_6_7_8",
+        "PLT-TC-012:in_query_double_rev_barrier_no_mix",
+        "PLT-TC-012:continuous_watermark_grace_60s"
+      ],
+      "requiredSubassertions": [
+        "unsealed_119_120_and_seq_6_7_8",
+        "in_query_double_rev_barrier_no_mix",
+        "continuous_watermark_grace_60s"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "PLT-TC-016",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "BLOCKED",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G3",
+      "owner": "01/05",
+      "r3Package": "C",
+      "actionClass": "必须实跑",
+      "sharedRun": "C-G3-admission",
+      "developerReferenceR2a": "g3-admission-2",
+      "review14Assessment": "四路各3正2负及12个合法回执保留。补原四点先1后4、18逻辑点36路径逐键受理、隔离和零贡献。",
+      "existingEvidence": "g3-admission-2四路各3正2负及12合法回执",
+      "firstDiff": "缺原四点先1后4及18逻辑点36路径（JSON/Proto x 直连/Collector）逐键受理、隔离与零贡献",
+      "minimalAction": "C-G3先锁18逻辑点与36路径映射表，逐键验受理/隔离/落库/查询/规则输入/旧投影",
+      "expectedRejectReason": "ValueMismatchError（错键同总或坏点贡献>0）",
+      "unblockCondition": "原四点先1后4与18逻辑点36路径逐键全矩阵验通",
+      "requiredEvidenceKeys": [
+        "PLT-TC-016:four_path_3pos_2neg_12receipts",
+        "PLT-TC-016:18_logical_36_path_full_matrix"
+      ],
+      "requiredSubassertions": [
+        "four_path_3pos_2neg_12receipts",
+        "18_logical_36_path_full_matrix"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "PLT-TC-017",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "BLOCKED",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G3",
+      "owner": "01/05",
+      "r3Package": "C",
+      "actionClass": "必须实跑",
+      "sharedRun": "C-G3-admission",
+      "developerReferenceR2a": "g3-admission-2",
+      "review14Assessment": "少桶、乱界等局部拒收。补负桶、重复界、非有限和等逐类混合法、合法修正新键、坏点事实和规则输入0。",
+      "existingEvidence": "g3-admission-2少桶/乱界/坏和0受理",
+      "firstDiff": "缺负桶、重复界、非有限(NaN/Inf)和逐类混合法、合法修正新键及坏点事实/规则输入0",
+      "minimalAction": "C-G3补全畸形直方图逐类混合法、合法修正新键与坏点事实/规则输入0",
+      "expectedRejectReason": "ValueMismatchError（坏直方图受理>0或污染规则输入）",
+      "unblockCondition": "全畸形类混合法、修正新键与坏点零贡献验通",
+      "requiredEvidenceKeys": [
+        "PLT-TC-017:malformed_hist_basic_zero",
+        "PLT-TC-017:neg_dup_nonfinite_mixed_valid_fix_zero_contrib"
+      ],
+      "requiredSubassertions": [
+        "malformed_hist_basic_zero",
+        "neg_dup_nonfinite_mixed_valid_fix_zero_contrib"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "PLT-TC-018",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "BLOCKED",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G3",
+      "owner": "01/05",
+      "r3Package": "C",
+      "actionClass": "必须实跑",
+      "sharedRun": "C-G3-admission",
+      "developerReferenceR2a": "g3-admission-2",
+      "review14Assessment": "已送合法与空直方图。回查规范总2500ms/3、1000归含上界、桶和3、心跳不增、空分布无延时。",
+      "existingEvidence": "g3-admission-2已送2500ms/3合法与空直方图HTTP 200",
+      "firstDiff": "未回查规范总2500ms/3、1000归含上界、桶和3、心跳不增及空分布无延时",
+      "minimalAction": "C-G3对已投合法/空直方图与心跳补规范查询回读断言",
+      "expectedRejectReason": "ValueMismatchError（回读缺值/上界归桶错/空分布造延时）",
+      "unblockCondition": "2500ms/3、1000含上界、桶和3、心跳不增、空分布无延时全部回读验通",
+      "requiredEvidenceKeys": [
+        "PLT-TC-018:hist_ingest_200",
+        "PLT-TC-018:hist_query_2500_3_1000_le_heartbeat_empty_no_latency"
+      ],
+      "requiredSubassertions": [
+        "hist_ingest_200",
+        "hist_query_2500_3_1000_le_heartbeat_empty_no_latency"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "PLT-TC-019",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "PASS",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G3",
+      "owner": "01/05",
+      "r3Package": "C",
+      "actionClass": "必须实跑",
+      "sharedRun": "C-G3-admission",
+      "developerReferenceR2a": "g3-admission-2+MetricQueryAdapterContractTest",
+      "review14Assessment": "5→8及2→4净12可认。未知100→100及组件不能代无起点首5、同代下降、重排、跨桶缺采与恢复差额一条链。",
+      "existingEvidence": "g3-admission-2 CUMULATIVE 5->8及2->4净12与未知100->100",
+      "firstDiff": "未知100->100及组件单测不能替代在线无起点首5、同代下降、重排、跨桶缺采与恢复差额一条链",
+      "minimalAction": "C-G3在同一CUMULATIVE链补无起点首5、同代下降、重排、跨桶缺采与恢复差额实证",
+      "expectedRejectReason": "ValueMismatchError / CUMULATIVE_DECREASE未隔离",
+      "unblockCondition": "无起点首5至恢复差额完整在线一条链实证",
+      "requiredEvidenceKeys": [
+        "PLT-TC-019:cum_5_8_2_4_net12",
+        "PLT-TC-019:cum_full_chain_first5_decrease_reorder_gap_recover"
+      ],
+      "requiredSubassertions": [
+        "cum_5_8_2_4_net12",
+        "cum_full_chain_first5_decrease_reorder_gap_recover"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "PLT-TC-020",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "BLOCKED",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G3",
+      "owner": "01/05",
+      "r3Package": "C",
+      "actionClass": "必须实跑",
+      "sharedRun": "C-G3-admission",
+      "developerReferenceR2a": "g3-admission-2",
+      "review14Assessment": "小数及缺方向拒收可用。补负1、超精度和逐因拒收、显式零逐键事实及查询，HTTP 200不作数值证据。",
+      "existingEvidence": "g3-admission-2小数1.5与缺方向0受理、显式0 HTTP 200",
+      "firstDiff": "缺负1、超精度与逐因拒收，以及显式零逐键事实与查询回读（HTTP 200不作数值证据）",
+      "minimalAction": "C-G3补负1/超精度逐因拒收及显式零逐键落库与查询回读",
+      "expectedRejectReason": "ValueMismatchError（拒因缺或显式零无事实回读）",
+      "unblockCondition": "负1/超精度逐因拒收与显式零逐键事实查询全验通",
+      "requiredEvidenceKeys": [
+        "PLT-TC-020:dec_nodir_zero_accepted",
+        "PLT-TC-020:neg1_overflow_reasons_and_explicit_zero_readback"
+      ],
+      "requiredSubassertions": [
+        "dec_nodir_zero_accepted",
+        "neg1_overflow_reasons_and_explicit_zero_readback"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "PLT-TC-021",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "PASS",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G4",
+      "owner": "01/05",
+      "r3Package": "C",
+      "actionClass": "必须实跑",
+      "sharedRun": "C-G4-conflict",
+      "developerReferenceR2a": "g4-tx-recovery",
+      "review14Assessment": "20次HTTP成功、1个COMMITTED、7→9与重放稳定可认。另核19个DUPLICATE、仅改值及仅改版各冲突1、更正相对初版修订只加1。",
+      "existingEvidence": "g4-tx-recovery 20次HTTP 200、1 COMMITTED、7->9及重放版本稳定",
+      "firstDiff": "未显式分类统计19个DUPLICATE；仅用accepted=0代值/版单变量冲突分类；未核更正相对初版修订仅+1",
+      "minimalAction": "C-G4仅补20并发1 COMMITTED+19 DUPLICATE显式分类、值/版单变量冲突显式原因与更正修订+1（禁重跑024/025/I008）",
+      "expectedRejectReason": "ConcurrencyOutcomeError（未分类19重复、accepted=0冒充冲突、修订差!=1）",
+      "unblockCondition": "1+19分类、值/版单变量冲突分类及更正修订+1全部验通",
+      "requiredEvidenceKeys": [
+        "PLT-TC-021:concurrent_1_committed_19_duplicate",
+        "PLT-TC-021:single_var_value_version_conflicts_and_rev_plus1"
+      ],
+      "requiredSubassertions": [
+        "concurrent_1_committed_19_duplicate",
+        "single_var_value_version_conflicts_and_rev_plus1"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "PLT-TC-022",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "PASS",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G4",
+      "owner": "01/05",
+      "r3Package": "C",
+      "actionClass": "必须实跑",
+      "sharedRun": "C-G4-conflict",
+      "developerReferenceR2a": "g4-tx-recovery",
+      "review14Assessment": "会话同文、异文及终态、Span冷读可认。换序和换事件测试用了指标行，改用会话事件自身，补先终后始、冲突按域可查和冷读不增。",
+      "existingEvidence": "g4-tx-recovery会话同文200 DUPLICATE、异文409 CONFLICT、Span ERROR冷读不可变",
+      "firstDiff": "换序与换事件测试误用了OTLP指标行而非会话事件自身；缺先终后始、冲突按域可查与冷读不增",
+      "minimalAction": "C-G4改用/api/v1/sessions/events自身测换序/换事件/先终后始、按域查冲突及冷读计数不增",
+      "expectedRejectReason": "ConcurrencyOutcomeError（指标行冒充会话事件）",
+      "unblockCondition": "会话事件自身换序/先终后始/按域查冲突与冷读不增全部验通",
+      "requiredEvidenceKeys": [
+        "PLT-TC-022:session_dup200_conflict409_span_error_cold",
+        "PLT-TC-022:session_own_reorder_terminal_first_scoped_conflict"
+      ],
+      "requiredSubassertions": [
+        "session_dup200_conflict409_span_error_cold",
+        "session_own_reorder_terminal_first_scoped_conflict"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "PLT-TC-023",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "PASS",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G3",
+      "owner": "01/05",
+      "r3Package": "C",
+      "actionClass": "必须实跑",
+      "sharedRun": "C-G3-admission",
+      "developerReferenceR2a": "g3-admission-2",
+      "review14Assessment": "JSON仅parsed=3及accepted=2，Proto已有逐键2+1。补JSON业务码和三键接纳隔离，引用G4两种警告及部分拒收不重试。",
+      "existingEvidence": "g3-admission-2 Proto逐键2 COMMITTED+1 REJECTED与JSON parsed=3/accepted=2",
+      "firstDiff": "JSON缺业务码与三键逐键接纳隔离回执；未显式串联引用G4两种警告及部分拒收不重试",
+      "minimalAction": "C-G3补JSON逐键业务码与三键接纳隔离回执，并显式关联G4已证warning/partial不重试证据",
+      "expectedRejectReason": "ValueMismatchError / CheckLogicalKeyMapping失败",
+      "unblockCondition": "JSON与Proto双编码逐键2+1隔离且引用G4部分拒收不重试闭合",
+      "requiredEvidenceKeys": [
+        "PLT-TC-023:proto_2plus1_receipts",
+        "PLT-TC-023:json_2plus1_business_code_per_key_and_g4_ref"
+      ],
+      "requiredSubassertions": [
+        "proto_2plus1_receipts",
+        "json_2plus1_business_code_per_key_and_g4_ref"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "PLT-TC-024",
+      "stage13": "PASS",
+      "deliveryR2a05": "PASS",
+      "review14_04": "PASS",
+      "r3PkgA_05Suggestion": "PASS",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G4",
+      "owner": "01/05",
+      "r3Package": "EXEMPT",
+      "actionClass": "直接引用",
+      "sharedRun": "exempt-r2-g4",
+      "developerReferenceR2a": "g4-tx-recovery",
+      "review14Assessment": "提交前503全结果收据0，提交后服务200客户端断连，停机至少30秒，同库重启查9重放10净10。保留。",
+      "existingEvidence": "g4-tx-recovery提交前503零回执、真实TCP断连代理、停机>=30s、同库重启逐键查9补10净10",
+      "firstDiff": "无（免重复）",
+      "minimalAction": "C禁止重复运行PLT-TC-024",
+      "expectedRejectReason": "ValueMismatchError（precommit收据!=0或净值!=10）",
+      "unblockCondition": "已由14号裁定PASS",
+      "requiredEvidenceKeys": [
+        "PLT-TC-024:precommit_503_zero",
+        "PLT-TC-024:real_tcp_drop_proxy",
+        "PLT-TC-024:restart_30s_lookup9_replay10"
+      ],
+      "requiredSubassertions": [
+        "precommit_503_zero",
+        "real_tcp_drop_proxy",
+        "restart_30s_lookup9_replay10"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "EXEMPT_REUSED"
+    },
+    {
+      "id": "PLT-TC-025",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "PASS",
+      "review14_04": "PASS",
+      "r3PkgA_05Suggestion": "PASS",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G4",
+      "owner": "01/05",
+      "r3Package": "EXEMPT",
+      "actionClass": "直接引用",
+      "sharedRun": "exempt-r2-g4-rb",
+      "developerReferenceR2a": "g4-tx-recovery/response_boundaries.json",
+      "review14Assessment": "双端18条逐序一致，429等75秒、503后恢复，耗尽初次外6次，永久错、冲突、业务错、部分与零拒警告分列，仅恢复转发一次。",
+      "existingEvidence": "g4-tx-recovery/response_boundaries.json双端18条逐序一致、429>=75s、503恢复、耗尽1+6次、10类分类与唯一转发",
+      "firstDiff": "无（免重复）",
+      "minimalAction": "C禁止重复运行PLT-TC-025",
+      "expectedRejectReason": "ProtocolFixtureError",
+      "unblockCondition": "已由14号裁定PASS",
+      "requiredEvidenceKeys": [
+        "PLT-TC-025:rb_18_events_10_cases_429_75s"
+      ],
+      "requiredSubassertions": [
+        "rb_18_events_10_cases_429_75s"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "EXEMPT_REUSED"
+    },
+    {
+      "id": "PLT-TC-026",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "BLOCKED",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G5",
+      "owner": "01/05",
+      "r3Package": "C",
+      "actionClass": "必须实跑",
+      "sharedRun": "C-G5-status",
+      "developerReferenceR2a": "g5-status-ui",
+      "review14Assessment": "保留等待→完成。补四未知和等待初始成功0，排除分母及逐对象库、列表详情、检查器和导出。",
+      "existingEvidence": "g5-status-ui #5等待->完成迁移与四消费方清单",
+      "firstDiff": "缺四未知与等待初始成功0、排除分母及逐对象库/列表/详情/检查器/导出核对",
+      "minimalAction": "C-G5补四未知+等待初始成功0、分母排除与四消费方实际入选/排除成员核对",
+      "expectedRejectReason": "StatusValueInconsistencyError（未知/等待计入成功）",
+      "unblockCondition": "四未知/等待成功0、分母排除与全链路消费方成员一致",
+      "requiredEvidenceKeys": [
+        "PLT-TC-026:trace5_waiting_to_completed",
+        "PLT-TC-026:four_unknown_waiting_zero_success_4consumers_members"
+      ],
+      "requiredSubassertions": [
+        "trace5_waiting_to_completed",
+        "four_unknown_waiting_zero_success_4consumers_members"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "PLT-TC-027",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "PASS",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G5",
+      "owner": "01/05",
+      "r3Package": "C",
+      "actionClass": "必须实跑",
+      "sharedRun": "C-G5-status",
+      "developerReferenceR2a": "g5-status-ui",
+      "review14Assessment": "双序徽标、正控和根OK子错API保留。补独立根ERROR、真实503固定记录来源和双语详情并列证据，不能只给同一手工错误根附503属性。",
+      "existingEvidence": "g5-status-ui双序双语徽标、#8 OK正控、#12根OK子错API",
+      "firstDiff": "#11将同一手工错误根附503属性，缺独立根ERROR、真实503固定来源及双语详情并列UI证据",
+      "minimalAction": "C-G5补独立根ERROR、本地固定503记录来源及双语详情页根OK子错并列证据",
+      "expectedRejectReason": "StatusValueInconsistencyError / 缺真实503固定来源",
+      "unblockCondition": "独立根ERROR、真实503来源与双语详情并列证据齐备",
+      "requiredEvidenceKeys": [
+        "PLT-TC-027:bilingual_list_badges_and_root_ok_child_err_api",
+        "PLT-TC-027:independent_root_err_real_503_source_bilingual_detail"
+      ],
+      "requiredSubassertions": [
+        "bilingual_list_badges_and_root_ok_child_err_api",
+        "independent_root_err_real_503_source_bilingual_detail"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "PLT-TC-028",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "BLOCKED",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G5",
+      "owner": "01/05",
+      "r3Package": "C",
+      "actionClass": "必须实跑",
+      "sharedRun": "C-G5-status",
+      "developerReferenceR2a": "g5-status-ui",
+      "review14Assessment": "环回截断及另送UNSET均可认。补同一流对象截断到现有处理的因果、200业务失败、明确取消、迟帧不覆盖等待及未完成成功0。",
+      "existingEvidence": "g5-status-ui回环SSE截断及UNSET状态非OK",
+      "firstDiff": "驱动在回环后手设disconnected并另送UNSET，缺同一流对象截断到实际处理的因果、200业务失败、明确取消、迟帧不覆盖等待及未完成成功0",
+      "minimalAction": "C-G5追溯同一回环流对象截断至实际处理（禁手填状态），补200业务失败、明确取消、迟帧不覆盖等待及未完成成功0",
+      "expectedRejectReason": "StreamCausalityError（手填状态或跨对象伪造）",
+      "unblockCondition": "同对象截断因果、200业务失败、取消、迟帧与未完成成功0全验通",
+      "requiredEvidenceKeys": [
+        "PLT-TC-028:same_stream_truncation_causality",
+        "PLT-TC-028:http200_biz_fail_cancel_late_frame_zero_success"
+      ],
+      "requiredSubassertions": [
+        "same_stream_truncation_causality",
+        "http200_biz_fail_cancel_late_frame_zero_success"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "PLT-TC-031",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "PASS",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G6",
+      "owner": "01/05",
+      "r3Package": "C",
+      "actionClass": "必须实跑",
+      "sharedRun": "C-G6-security",
+      "developerReferenceR2a": "g6-security-rollback-6",
+      "review14Assessment": "保留同前缀各4、跨域403/404。枚举A仅见的4个目标键，B有权正控，两个伪造键用有权读者及落库差集证零。",
+      "existingEvidence": "g6-security-rollback-6同前缀双域、跨域403/404",
+      "firstDiff": "未枚举A仅见的4个目标键、B有权正控及两个伪造键经有权读者与落库差集证零",
+      "minimalAction": "C-G6同批双应用双主体枚举A仅见4键、B有权正控及两伪造键落库差集证零",
+      "expectedRejectReason": "ValueMismatchError（键枚举缺失或伪造键落库!=0）",
+      "unblockCondition": "A仅见4键、B正控与两伪造键零落库差集验通",
+      "requiredEvidenceKeys": [
+        "PLT-TC-031:cross_domain_403_404",
+        "PLT-TC-031:enum_4_keys_b_control_2_forged_zero_db_diff"
+      ],
+      "requiredSubassertions": [
+        "cross_domain_403_404",
+        "enum_4_keys_b_control_2_forged_zero_db_diff"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "PLT-TC-032",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "PASS",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G6",
+      "owner": "01/05",
+      "r3Package": "C",
+      "actionClass": "必须实跑",
+      "sharedRun": "C-G6-security",
+      "developerReferenceR2a": "g6-security-rollback-6",
+      "review14Assessment": "18→7→18、空权限和诊断拒绝账200→403有效。补公式、会话、导出、旧页令牌、缓存预热及换A、复授与清空，B内容计数泄漏0。",
+      "existingEvidence": "g6-security-rollback-6同会话18->7->18->403与真实/api/v1/admin/metric-rejections(200->403)",
+      "firstDiff": "缺公式、会话、导出、旧页令牌、缓存预热及换A/复授/清空全入口B内容计数泄漏0",
+      "minimalAction": "C-G6补齐公式/会话/导出/旧令牌/缓存预热及换A/复授/清空全入口撤授零泄漏",
+      "expectedRejectReason": "RejectionEndpointError / 任一入口B泄漏>0",
+      "unblockCondition": "全入口撤授、旧令牌/缓存/导出零泄漏及复授清空全验通",
+      "requiredEvidenceKeys": [
+        "PLT-TC-032:session_18_7_18_403_and_rejection_acl",
+        "PLT-TC-032:formula_session_export_oldtoken_cache_regrant_clear"
+      ],
+      "requiredSubassertions": [
+        "session_18_7_18_403_and_rejection_acl",
+        "formula_session_export_oldtoken_cache_regrant_clear"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "PLT-TC-033",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "PASS",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G6",
+      "owner": "01/05",
+      "r3Package": "C",
+      "actionClass": "必须实跑",
+      "sharedRun": "C-G6-security+D",
+      "developerReferenceR2a": "g6-security-rollback-6",
+      "review14Assessment": "操作名128、展示256、摘要512及诊断拒绝有效。另补事件8192字节三界、关键键超限、允许值与成功拒绝死信重放各介质，判明首败哨兵差异。",
+      "existingEvidence": "15号§3已确认复用G6-6六组UTF-8码点观察(operation_name 127/128/129B->127/128/126B, display.name 255/256/257B->255/256/256B, C05)及C04第五次合取失败基线；真实8192B控制点已定位为OtlpParserService.java L1526-1555(otel.events / EVENT_BYTE_LIMIT)",
+      "firstDiff": "output_summary 511/512/513仅HTTP 202/202/400且驱动L357/364存在输入回填/写死持久数；G66S L378缺accepted默认0已修；缺清理后单个SpanEvent对象(otel.events)8191/8192/8193B三界+多字节UTF-8及EVENT_BYTE_LIMIT拒因、关键身份超限与同消息全介质关联(发前/首盘待D)",
+      "minimalAction": "C-G6沿OtlpParserService L1526-1555核清理后otel.events 8191/8192/8193B与EVENT_BYTE_LIMIT(禁以512/8192字符会话摘要或整批上限替代)、关键身份超限、真实落库回读及平台介质；按同消息摘要关联D",
+      "expectedRejectReason": "TargetFieldBudgetError(缺accepted默认0/input_echo/旁字段代otel.events 8192B/缺EVENT_BYTE_LIMIT/哨兵泄露)",
+      "unblockCondition": "otel.events 8191/8192/8193B+EVENT_BYTE_LIMIT、关键身份超限、真实回读、允许值与各平台介质核通并按同消息关联D",
+      "requiredEvidenceKeys": [
+        "PLT-TC-033:op128_disp256_6utf8_reused_c05",
+        "PLT-TC-033:otel_events_8192_sanitized_event_byte_limit_and_media"
+      ],
+      "requiredSubassertions": [
+        "op128_disp256_6utf8_reused_c05",
+        "otel_events_8192_sanitized_event_byte_limit_and_media"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "PLT-TC-034",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "PASS",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G6",
+      "owner": "01/05",
+      "r3Package": "C",
+      "actionClass": "必须实跑",
+      "sharedRun": "C-G6-security",
+      "developerReferenceR2a": "g6-security-rollback-6",
+      "review14Assessment": "同系统双写者在本配置启动被拒可认。分域数据用了sa与sb不同会话，改用同会话短号、交换应用键，核仅A可见及两伪造写均不落库。",
+      "existingEvidence": "g6-security-rollback-6同系统双写者混放启动阻断(INVALID_INGEST_WRITER_BINDING)",
+      "firstDiff": "分域数据使用了sa与sb不同会话号；需改用同会话短号并交换应用键，核仅A可见及两伪造写不落库（且限定非在线已证配置边界）",
+      "minimalAction": "C-G6分流后用同会话短号+交换应用键，核仅A可见及两伪造写零落库",
+      "expectedRejectReason": "ValueMismatchError（跨应用泄漏或伪造写落库>0）",
+      "unblockCondition": "同会话短号交换键仅A可见与两伪造写零落库实证",
+      "requiredEvidenceKeys": [
+        "PLT-TC-034:mixed_startup_deny_non_online",
+        "PLT-TC-034:same_short_session_swap_app_key_zero_forged"
+      ],
+      "requiredSubassertions": [
+        "mixed_startup_deny_non_online",
+        "same_short_session_swap_app_key_zero_forged"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "APP-TC-001",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "PASS",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G3",
+      "owner": "02/05",
+      "r3Package": "C",
+      "actionClass": "必须实跑",
+      "sharedRun": "C-G3-admission",
+      "developerReferenceR2a": "g3-admission-2",
+      "review14Assessment": "200/20/0采样、总Trace 220与组总200保留。按同一逻辑200键清单映射各组实际键，联两节点、两次鉴权拒绝及重放逐键净增0。",
+      "existingEvidence": "g3-admission-2 200/20/0采样、总Trace 220、组总200、两节点与严格401",
+      "firstDiff": "三组键使用了含不同组号的新键，未按同一逻辑200键清单映射各组实际键并做逐键重放净增0",
+      "minimalAction": "C-G3先封存统一逻辑200键清单，映射各组实际键并验两节点/两次鉴权拒绝/重放逐键净增0",
+      "expectedRejectReason": "ValueMismatchError（check_logical_key_mapping错键同总）",
+      "unblockCondition": "同一逻辑200键映射、两节点、两次鉴权拒收与重放逐键净增0全验通",
+      "requiredEvidenceKeys": [
+        "APP-TC-001:sample_200_20_0_220traces",
+        "APP-TC-001:unified_200_logical_keys_mapping_replay_zero_delta"
+      ],
+      "requiredSubassertions": [
+        "sample_200_20_0_220traces",
+        "unified_200_logical_keys_mapping_replay_zero_delta"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "APP-TC-002",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "BLOCKED",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "S",
+      "owner": "02/05",
+      "r3Package": "D",
+      "actionClass": "待来源",
+      "sharedRun": "D-02-source",
+      "developerReferenceR2a": "02-readonly",
+      "review14Assessment": "02提供主辅顺逆、重复、仅改版和更正的独立发送决定，父未到暂挂、下游缺席及补到去重。平台接收摘要不能代替。",
+      "existingEvidence": "02仓只读；R1门禁source02Audit.locatedControlPoints已定位7个应用入口",
+      "firstDiff": "缺02独立发送决定（主辅顺逆、重复、仅改版、更正）、合法父未到暂挂、下游缺席及补到去重原件",
+      "minimalAction": "由02在工作包D提交脱敏独立源账索引，经04确认后由05仅引用关联（禁止平台接收摘要替代）",
+      "expectedRejectReason": "PromotionGateError（缺独立源端证据）",
+      "unblockCondition": "02交付并经04接收独立双源/父暂挂/补到去重原件",
+      "requiredEvidenceKeys": [
+        "APP-TC-002:d1_02_independent_send_decisions_parent_hold"
+      ],
+      "requiredSubassertions": [
+        "d1_02_independent_send_decisions_parent_hold"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "APP-TC-003",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "BLOCKED",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G3",
+      "owner": "02/05",
+      "r3Package": "C",
+      "actionClass": "必须实跑",
+      "sharedRun": "C-G3-admission",
+      "developerReferenceR2a": "g3-admission-2",
+      "review14Assessment": "按原两批2合法及合法/负耗时/冲突各1，双编码双路同键逐序对照。现四路各自生成新键，不能代同源。",
+      "existingEvidence": "g3-admission-2四路3+2基础回执",
+      "firstDiff": "现四路各自生成新键不能代同源；缺原两批（2合法及合法/负耗时/冲突各1）双编码双路同键逐序对照",
+      "minimalAction": "C-G3按原两批同源逻辑键在双编码双路逐序对照受理与隔离",
+      "expectedRejectReason": "ValueMismatchError（非同源键或冲突未隔离）",
+      "unblockCondition": "原两批双编码双路同键逐序对照全部验通",
+      "requiredEvidenceKeys": [
+        "APP-TC-003:two_batches_same_source_dual_encoding_dual_path"
+      ],
+      "requiredSubassertions": [
+        "two_batches_same_source_dual_encoding_dual_path"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "APP-TC-004",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "PASS",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G2",
+      "owner": "02/05",
+      "r3Package": "B",
+      "actionClass": "必须实跑",
+      "sharedRun": "B-G2-run1",
+      "developerReferenceR2a": "g2-006-clock-token-5",
+      "review14Assessment": "纳秒边界2/2/1及另组1/1/1保留。另组时间是窗内+10秒，未查补前未封。原午夜、00:05、右端+1ms三键按1、3、2取证。",
+      "existingEvidence": "g2-006-clock-token-5纳秒边界[2,2,1]及窗内+10s另组[1,1,1]",
+      "firstDiff": "另组[1,1,1]时间为窗内+10s且未查补齐序2前未封状态；原案要求UTC 00:00、00:05、00:05+1ms三键按1、3、2乱序投递并验补前未封与补后各窗1",
+      "minimalAction": "B-G2独立UTC午夜三相邻窗按1(00:00)、3(00:05+1ms)、2(00:05)投递，先验缺2未封，补2后验三窗各1及生效时限",
+      "expectedRejectReason": "ValueMismatchError（提前封账或三窗!=1,1,1）",
+      "unblockCondition": "原UTC午夜三键1/3/2补前未封、补后三窗各1及生效时限实证",
+      "requiredEvidenceKeys": [
+        "APP-TC-004:ns_boundary_2_2_1",
+        "APP-TC-004:utc_midnight_3key_1_3_2_unsealed_then_1_1_1"
+      ],
+      "requiredSubassertions": [
+        "ns_boundary_2_2_1",
+        "utc_midnight_3key_1_3_2_unsealed_then_1_1_1"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "APP-TC-005",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "BLOCKED",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G1",
+      "owner": "02/05",
+      "r3Package": "B",
+      "actionClass": "必须实跑",
+      "sharedRun": "B-G1-df",
+      "developerReferenceR2a": "g1-fixed-pages-partb-3",
+      "review14Assessment": "已有90/9=10与峰0.1。补同群失败1、确证无模型1、空窗无均值和缺量不完整。",
+      "existingEvidence": "g1-fixed-pages-partb-3 9轮90/9=10与峰0.1",
+      "firstDiff": "缺同群失败1、确证无模型1、空窗无均值与缺量不完整",
+      "minimalAction": "B-G1在9轮群体同批补失败1、无模型1、空窗无均值及缺量不完整实证",
+      "expectedRejectReason": "StatusValueInconsistencyError（空窗造均值或缺量伪完整）",
+      "unblockCondition": "失败1、无模型1、空窗无均值及缺量不完整全验通",
+      "requiredEvidenceKeys": [
+        "APP-TC-005:cohort9_90_div_9_peak_01",
+        "APP-TC-005:fail1_nomodel1_empty_window_missing_incomplete"
+      ],
+      "requiredSubassertions": [
+        "cohort9_90_div_9_peak_01",
+        "fail1_nomodel1_empty_window_missing_incomplete"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "APP-TC-019",
+      "stage13": "PASS",
+      "deliveryR2a05": "PASS",
+      "review14_04": "PASS",
+      "r3PkgA_05Suggestion": "PASS",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G1",
+      "owner": "02/05",
+      "r3Package": "EXEMPT",
+      "actionClass": "直接引用",
+      "sharedRun": "exempt-r2-g1-2",
+      "developerReferenceR2a": "g1-fixed-pages-2",
+      "review14Assessment": "两版LC两页14入6出、016和024无点。原始6/2、8/4及别名、末帧负控沿用，旧业务回调FAIL不变。",
+      "existingEvidence": "g1-fixed-pages-2两版LC两页14入6出、016/024无点，原始6/2、8/4及别名末帧负控（旧业务回调FAIL留账）",
+      "firstDiff": "无（免重复，旧业务回调FAIL保留）",
+      "minimalAction": "A3离线回放LC视图，B不重跑",
+      "expectedRejectReason": "ValueMismatchError / SourceMismatchError",
+      "unblockCondition": "已由14号裁定PASS",
+      "requiredEvidenceKeys": [
+        "APP-TC-019:lc_two_versions_14in_6out_ui_reload"
+      ],
+      "requiredSubassertions": [
+        "lc_two_versions_14in_6out_ui_reload"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "EXEMPT_REUSED"
+    },
+    {
+      "id": "APP-TC-040",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "BLOCKED",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G1",
+      "owner": "02/05",
+      "r3Package": "B",
+      "actionClass": "必须实跑",
+      "sharedRun": "B-G1-df",
+      "developerReferenceR2a": "g1-fixed-pages-partb-3",
+      "review14Assessment": "八轮方向账保留。引用P007同批逐轮1292、975、1315、1216、1164、1284、1049、1198及标题逆序重放。",
+      "existingEvidence": "g1-fixed-pages-partb-3八轮16回执方向账",
+      "firstDiff": "缺逐轮1292/975/1315/1216/1164/1284/1049/1198线上版本对应与标题逆序重放净增0",
+      "minimalAction": "引用B-G1 PLT-TC-007同批DF版本链验逐轮8数值及标题逆序重放",
+      "expectedRejectReason": "DfDirectionMismatchError / ValueMismatchError",
+      "unblockCondition": "逐轮8值与标题逆序重放与PLT-TC-007同批验通",
+      "requiredEvidenceKeys": [
+        "APP-TC-040:df_8turn_direction_ledger",
+        "APP-TC-040:df_8turn_exact_values_title_reverse_replay"
+      ],
+      "requiredSubassertions": [
+        "df_8turn_direction_ledger",
+        "df_8turn_exact_values_title_reverse_replay"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "APP-TC-045",
+      "stage13": "PASS",
+      "deliveryR2a05": "PASS",
+      "review14_04": "PASS",
+      "r3PkgA_05Suggestion": "PASS",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "P",
+      "owner": "02/05",
+      "r3Package": "EXEMPT",
+      "actionClass": "直接引用",
+      "sharedRun": "exempt-hist-mixed6",
+      "developerReferenceR2a": "hist-mixed-6turn",
+      "review14Assessment": "沿用历史mixed六轮五成一败、模型尝试0固定轨，不新增真实请求。",
+      "existingEvidence": "历史mixed六轮五成一败、模型尝试0固定轨",
+      "firstDiff": "无（免重复）",
+      "minimalAction": "保留引用，不新增真实模型调用",
+      "expectedRejectReason": "真实模型尝试>0或比例偏差",
+      "unblockCondition": "已由14号裁定PASS",
+      "requiredEvidenceKeys": [
+        "APP-TC-045:hist_mixed_6turn_zero_model_attempt"
+      ],
+      "requiredSubassertions": [
+        "hist_mixed_6turn_zero_model_attempt"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "EXEMPT_REUSED"
+    },
+    {
+      "id": "APP-TC-047",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "BLOCKED",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G1",
+      "owner": "02/05",
+      "r3Package": "B",
+      "actionClass": "必须实跑",
+      "sharedRun": "B-G1-df",
+      "developerReferenceR2a": "g1-fixed-pages-2+partb-3",
+      "review14Assessment": "补同一DF群体主窗9493与另窗6、逐版热冷失效后旧缓存命中0。独立分窗不能跨群除14。",
+      "existingEvidence": "g1-fixed-pages-2+partb-3 9493与分窗及RUN-001真Redis键正控",
+      "firstDiff": "缺同一DF群体主窗9493与另窗6逐版热冷切换及失效后旧缓存命中0实证",
+      "minimalAction": "B-G1同群DF版本链补主窗9493/另窗6逐版热冷切换与失效后旧缓存命中0",
+      "expectedRejectReason": "CacheKeyMismatchError / 旧缓存失效后仍命中",
+      "unblockCondition": "同群DF主窗9493与另窗6逐版失效及旧缓存命中0实证",
+      "requiredEvidenceKeys": [
+        "APP-TC-047:df_same_cohort_9493_and_6_cache_invalidation_zero_stale_hit"
+      ],
+      "requiredSubassertions": [
+        "df_same_cohort_9493_and_6_cache_invalidation_zero_stale_hit"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "APP-TC-049",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "BLOCKED",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G6",
+      "owner": "02/05",
+      "r3Package": "C",
+      "actionClass": "必须实跑",
+      "sharedRun": "C-G6-security",
+      "developerReferenceR2a": "g6-security-rollback-6",
+      "review14Assessment": "两应用各两用户同短号各两轮，Viewer各限4轮。合并P031/032/034查换身份、猜键、详情、导出及缓存，外部控制台单列。",
+      "existingEvidence": "g6-security-rollback-6基础双域隔离",
+      "firstDiff": "缺两应用各两用户同短号各两轮（Viewer各限4轮），合并换身份/猜键/详情/导出/缓存全验（外部控制台单列）",
+      "minimalAction": "C-G6与P031/032/034同批建两应用双主体同短号各两轮，核换身份/猜键/详情/导出/缓存（外部控制台单列）",
+      "expectedRejectReason": "RejectionEndpointError / 越权读取或导出>0",
+      "unblockCondition": "两应用双主体同短号换身份/猜键/详情/导出/缓存全验通（外部控制台单列）",
+      "requiredEvidenceKeys": [
+        "APP-TC-049:dual_app_dual_user_same_short_id_export_cache"
+      ],
+      "requiredSubassertions": [
+        "dual_app_dual_user_same_short_id_export_cache"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "APP-TC-050",
+      "stage13": "WAITING_SOURCE",
+      "deliveryR2a05": "WAITING_SOURCE",
+      "review14_04": "WAITING_SOURCE",
+      "r3PkgA_05Suggestion": "WAITING_SOURCE",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "S",
+      "owner": "02",
+      "r3Package": "D",
+      "actionClass": "待来源",
+      "sharedRun": "D-02-media",
+      "developerReferenceR2a": "waiting_02_source",
+      "review14Assessment": "02缺同一合成消息发前、出口、首盘到队列、解压、工具、日志、异常、死信和重放独立链。先列生效配置和介质，再查受限值0与合法保留。",
+      "existingEvidence": "02仓只读；平台侧已有PLT-TC-033部分接收与诊断拒绝验证",
+      "firstDiff": "缺02同一合成消息发前白名单、出口字节摘要、首盘至本地队列/压缩解压/工具/日志/异常/死信/重放独立链（WAITING_SOURCE）",
+      "minimalAction": "由02在工作包D先列生效配置与实际介质清单，按同消息摘要关联发前至首盘/下游介质脱敏与合法保留",
+      "expectedRejectReason": "PromotionGateError（WAITING_SOURCE）",
+      "unblockCondition": "02交付并经04接收同消息发前至首盘/下游介质独立链原件",
+      "requiredEvidenceKeys": [
+        "APP-TC-050:d2_02_presend_egress_firstdisk_media_chain"
+      ],
+      "requiredSubassertions": [
+        "d2_02_presend_egress_firstdisk_media_chain"
+      ],
+      "jointDependencies": [],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "INT-TC-001",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "PASS",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G2",
+      "owner": "04/05",
+      "r3Package": "B",
+      "actionClass": "直接引用",
+      "sharedRun": "B-G2-G1-ref",
+      "developerReferenceR2a": "PLT-001+005+006+APP-004",
+      "review14Assessment": "引用P001/005/006和A004，闭桶、故障、窗口未齐，不单跑。",
+      "existingEvidence": "联合引用PLT-TC-001/005/006与APP-TC-004",
+      "firstDiff": "四项依赖均仍BLOCKED（P001首抓3、P005零值键错名、P006 WAL旧raw、A004未验补前未封）",
+      "minimalAction": "不单跑；待B完成P001/005/006与A004全部PASS后由04联合复核",
+      "expectedRejectReason": "PromotionGateError（联合依赖未闭）",
+      "unblockCondition": "PLT-TC-001、PLT-TC-005、PLT-TC-006、APP-TC-004全部由04裁定PASS",
+      "requiredEvidenceKeys": [
+        "INT-TC-001:joint_ref_p001_p005_p006_a004"
+      ],
+      "requiredSubassertions": [
+        "joint_ref_p001_p005_p006_a004"
+      ],
+      "jointDependencies": [
+        "PLT-TC-001",
+        "PLT-TC-005",
+        "PLT-TC-006",
+        "APP-TC-004"
+      ],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "INT-TC-002",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "BLOCKED",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G1",
+      "owner": "04/05",
+      "r3Package": "B",
+      "actionClass": "直接引用",
+      "sharedRun": "B-G1-bank-ref",
+      "developerReferenceR2a": "PLT-003(BLOCKED)+PLT-004(PASS)",
+      "review14Assessment": "引用P003/004，两银行热冷未齐，不重发银行请求。",
+      "existingEvidence": "联合引用PLT-TC-003与PLT-TC-004（不重发银行请求）",
+      "firstDiff": "依赖PLT-TC-003与PLT-TC-004两银行热冷差集均未齐",
+      "minimalAction": "不单跑；待B-G1完成P003与P004后联合复核",
+      "expectedRejectReason": "PromotionGateError",
+      "unblockCondition": "PLT-TC-003与PLT-TC-004均由04裁定PASS",
+      "requiredEvidenceKeys": [
+        "INT-TC-002:joint_ref_p003_p004"
+      ],
+      "requiredSubassertions": [
+        "joint_ref_p003_p004"
+      ],
+      "jointDependencies": [
+        "PLT-TC-003",
+        "PLT-TC-004"
+      ],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "INT-TC-003",
+      "stage13": "PASS",
+      "deliveryR2a05": "PASS",
+      "review14_04": "PASS",
+      "r3PkgA_05Suggestion": "PASS",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G1",
+      "owner": "04/05",
+      "r3Package": "EXEMPT",
+      "actionClass": "直接引用",
+      "sharedRun": "exempt-r2-g1-2+hist",
+      "developerReferenceR2a": "g1-fixed-pages-2+PLT-002",
+      "review14Assessment": "引用P002与A019同一LC固定轨，不扩至新请求。",
+      "existingEvidence": "联合引用PLT-TC-002与APP-TC-019同一LC固定轨",
+      "firstDiff": "无（免重复）",
+      "minimalAction": "保持引用，不扩至新请求",
+      "expectedRejectReason": "PromotionGateError（任一依赖未PASS）",
+      "unblockCondition": "已由14号裁定PASS",
+      "requiredEvidenceKeys": [
+        "INT-TC-003:joint_ref_p002_a019"
+      ],
+      "requiredSubassertions": [
+        "joint_ref_p002_a019"
+      ],
+      "jointDependencies": [
+        "PLT-TC-002",
+        "APP-TC-019"
+      ],
+      "pkgALiveExecution": "EXEMPT_REUSED"
+    },
+    {
+      "id": "INT-TC-004",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "BLOCKED",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "S",
+      "owner": "04/05",
+      "r3Package": "D",
+      "actionClass": "待来源",
+      "sharedRun": "D+B-ref",
+      "developerReferenceR2a": "APP-002(BLOCKED)",
+      "review14Assessment": "引用P007及A002/040/047，需源端父子关系和逐版失效证据。",
+      "existingEvidence": "联合引用PLT-TC-007与APP-TC-002/040/047",
+      "firstDiff": "缺D源端父子关系证据且B侧P007/A040/A047未齐",
+      "minimalAction": "等D源端父子证据与B侧P007/A040/A047齐备后由04联合复核",
+      "expectedRejectReason": "PromotionGateError",
+      "unblockCondition": "PLT-TC-007与APP-TC-002/040/047均由04裁定PASS",
+      "requiredEvidenceKeys": [
+        "INT-TC-004:joint_ref_p007_a002_a040_a047"
+      ],
+      "requiredSubassertions": [
+        "joint_ref_p007_a002_a040_a047"
+      ],
+      "jointDependencies": [
+        "PLT-TC-007",
+        "APP-TC-002",
+        "APP-TC-040",
+        "APP-TC-047"
+      ],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "INT-TC-005",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "BLOCKED",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G1",
+      "owner": "04/05",
+      "r3Package": "B",
+      "actionClass": "离线重判+必须实跑",
+      "sharedRun": "B-G1-df-ref",
+      "developerReferenceR2a": "PLT-008..010(BLOCKED)",
+      "review14Assessment": "引用P008–010及A004/005，列原15版适用性与缺失视图，逐窗独立期望差0。",
+      "existingEvidence": "联合引用PLT-TC-008/009/010与APP-TC-004/005，既有56视图离线回放",
+      "firstDiff": "缺原15版适用性与缺失视图清册、逐窗独立期望差0且依赖案未全过",
+      "minimalAction": "B阶段列全原15版适用性与缺失视图，仅补缺失版并核逐窗独立期望差0",
+      "expectedRejectReason": "PromotionGateError / 视图期望差!=0",
+      "unblockCondition": "P008-010与A004/005全部PASS且原15版逐窗期望差0",
+      "requiredEvidenceKeys": [
+        "INT-TC-005:orig_15_versions_applicability_and_missing_views",
+        "INT-TC-005:joint_ref_p008_010_a004_005"
+      ],
+      "requiredSubassertions": [
+        "orig_15_versions_applicability_and_missing_views",
+        "joint_ref_p008_010_a004_005"
+      ],
+      "jointDependencies": [
+        "PLT-TC-008",
+        "PLT-TC-009",
+        "PLT-TC-010",
+        "APP-TC-004",
+        "APP-TC-005"
+      ],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "INT-TC-006",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "BLOCKED",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G3",
+      "owner": "04/05",
+      "r3Package": "C",
+      "actionClass": "直接引用",
+      "sharedRun": "C-G3-ref",
+      "developerReferenceR2a": "PLT-016..018/020(BLOCKED)",
+      "review14Assessment": "引用P016–020、023和A003，合法集合及非法零贡献需同键串联。",
+      "existingEvidence": "联合引用PLT-TC-016..020/023与APP-TC-003",
+      "firstDiff": "依赖C-G3各项同键矩阵与合法/非法零贡献串联未齐",
+      "minimalAction": "不单跑；待C-G3完成P016-020/023与A003后同键串联复核",
+      "expectedRejectReason": "PromotionGateError",
+      "unblockCondition": "PLT-TC-016..020/023与APP-TC-003全部由04裁定PASS",
+      "requiredEvidenceKeys": [
+        "INT-TC-006:joint_ref_p016_020_023_a003"
+      ],
+      "requiredSubassertions": [
+        "joint_ref_p016_020_023_a003"
+      ],
+      "jointDependencies": [
+        "PLT-TC-016",
+        "PLT-TC-017",
+        "PLT-TC-018",
+        "PLT-TC-019",
+        "PLT-TC-020",
+        "PLT-TC-023",
+        "APP-TC-003"
+      ],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "INT-TC-007",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "BLOCKED",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "S",
+      "owner": "04/05",
+      "r3Package": "D",
+      "actionClass": "待来源",
+      "sharedRun": "D+C-ref",
+      "developerReferenceR2a": "APP-002(BLOCKED)",
+      "review14Assessment": "引用P021/022/024与A002。024已收，仅补冲突与双源环节。",
+      "existingEvidence": "联合引用PLT-TC-021/022/024与APP-TC-002（024已PASS）",
+      "firstDiff": "缺D侧APP-TC-002双源发送决定且C侧P021/P022未齐",
+      "minimalAction": "等D侧A002与C侧P021/P022齐备后由04联合复核（不重跑024）",
+      "expectedRejectReason": "PromotionGateError",
+      "unblockCondition": "PLT-TC-021/022/024与APP-TC-002均由04裁定PASS",
+      "requiredEvidenceKeys": [
+        "INT-TC-007:joint_ref_p021_p022_p024_a002"
+      ],
+      "requiredSubassertions": [
+        "joint_ref_p021_p022_p024_a002"
+      ],
+      "jointDependencies": [
+        "PLT-TC-021",
+        "PLT-TC-022",
+        "PLT-TC-024",
+        "APP-TC-002"
+      ],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "INT-TC-008",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "PASS",
+      "review14_04": "PASS",
+      "r3PkgA_05Suggestion": "PASS",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G4",
+      "owner": "04/05",
+      "r3Package": "EXEMPT",
+      "actionClass": "直接引用",
+      "sharedRun": "exempt-r2-g4-rb",
+      "developerReferenceR2a": "g4-tx-recovery",
+      "review14Assessment": "限M1转发恢复切片。恢复唯一转发与原25键摘要一致，循环查25个COMMITTED，重放净25。完整背压及业务模型重试未签。",
+      "existingEvidence": "g4-tx-recovery同一25键摘要唯一转发、逐键25 COMMITTED、重放净25（限M1恢复切片）",
+      "firstDiff": "无（免重复；M2完整背压及业务模型重试未签）",
+      "minimalAction": "C禁止重复运行INT-TC-008",
+      "expectedRejectReason": "ProtocolFixtureError / batchSha256不匹配",
+      "unblockCondition": "已由14号裁定PASS",
+      "requiredEvidenceKeys": [
+        "INT-TC-008:rb_25_keys_forward_committed_replay25"
+      ],
+      "requiredSubassertions": [
+        "rb_25_keys_forward_committed_replay25"
+      ],
+      "jointDependencies": [
+        "PLT-TC-025"
+      ],
+      "pkgALiveExecution": "EXEMPT_REUSED"
+    },
+    {
+      "id": "INT-TC-013",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "BLOCKED",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "G6",
+      "owner": "04/05",
+      "r3Package": "C",
+      "actionClass": "直接引用",
+      "sharedRun": "C-G6-ref",
+      "developerReferenceR2a": "APP-049(BLOCKED)",
+      "review14Assessment": "引用P031/032/034及A049，受信写入、跨域、撤授与恢复同链。",
+      "existingEvidence": "联合引用PLT-TC-031/032/034与APP-TC-049",
+      "firstDiff": "依赖C-G6四项均未全部闭环",
+      "minimalAction": "不单跑；待C-G6完成P031/032/034与A049后同链复核",
+      "expectedRejectReason": "PromotionGateError",
+      "unblockCondition": "PLT-TC-031/032/034与APP-TC-049全部由04裁定PASS",
+      "requiredEvidenceKeys": [
+        "INT-TC-013:joint_ref_p031_032_034_a049"
+      ],
+      "requiredSubassertions": [
+        "joint_ref_p031_032_034_a049"
+      ],
+      "jointDependencies": [
+        "PLT-TC-031",
+        "PLT-TC-032",
+        "PLT-TC-034",
+        "APP-TC-049"
+      ],
+      "pkgALiveExecution": "NOT_RUN"
+    },
+    {
+      "id": "INT-TC-014",
+      "stage13": "BLOCKED",
+      "deliveryR2a05": "BLOCKED",
+      "review14_04": "BLOCKED",
+      "r3PkgA_05Suggestion": "BLOCKED",
+      "r3PkgA_04Ruling": "PENDING_04_REVIEW",
+      "group": "S",
+      "owner": "04/05",
+      "r3Package": "D",
+      "actionClass": "待来源",
+      "sharedRun": "D+C-ref",
+      "developerReferenceR2a": "APP-050(WAITING_SOURCE)",
+      "review14Assessment": "引用P033及A050，同消息发前到介质脱敏和允许字段保留待证。",
+      "existingEvidence": "联合引用PLT-TC-033与APP-TC-050",
+      "firstDiff": "缺D侧APP-TC-050发前至实际介质源证且C侧P033 8192B/介质差集未齐",
+      "minimalAction": "等D侧A050与C侧P033按同一合成消息摘要关联齐备后由04联合复核",
+      "expectedRejectReason": "PromotionGateError",
+      "unblockCondition": "PLT-TC-033与APP-TC-050均由04裁定PASS且同消息摘要闭合",
+      "requiredEvidenceKeys": [
+        "INT-TC-014:joint_ref_p033_a050"
+      ],
+      "requiredSubassertions": [
+        "joint_ref_p033_a050"
+      ],
+      "jointDependencies": [
+        "PLT-TC-033",
+        "APP-TC-050"
+      ],
+      "pkgALiveExecution": "NOT_RUN"
+    }
+  ],
+  "promotionGateVerification": {
+    "checkedRows": 50,
+    "evaluatedPromotions": {}
+  }
+}

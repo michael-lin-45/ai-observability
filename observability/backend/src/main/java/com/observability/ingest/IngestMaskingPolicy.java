@@ -72,6 +72,20 @@ public class IngestMaskingPolicy {
         return raw != null && !raw.isEmpty() && ORDER.stream().anyMatch(pattern -> pattern.matcher(raw).find());
     }
 
+    /** Mask the entire value before shortening so a split secret cannot survive as a prefix. */
+    public String boundedText(String value, int bytes) {
+        String safe = maskText(value);
+        if (safe == null) return null;
+        int end = 0;
+        while (end < safe.length()) {
+            int cp = safe.codePointAt(end);
+            bytes -= cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4;
+            if (bytes < 0) break;
+            end += Character.charCount(cp);
+        }
+        return safe.substring(0, end);
+    }
+
     public String maskValue(String key, String rawValue) {
         if (isTechnicalNanosecondValue(key, rawValue)) {
             return rawValue;

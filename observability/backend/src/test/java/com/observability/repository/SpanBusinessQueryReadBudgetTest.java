@@ -42,7 +42,7 @@ public class SpanBusinessQueryReadBudgetTest {
         try (var s = db.createStatement()) {
             s.execute("CREATE ALIAS READ_ATTRIBUTE FOR '" + getClass().getName() + ".readAttribute'");
             s.execute("CREATE ALIAS EVALUATE_PATTERN FOR '" + getClass().getName() + ".evaluatePattern'");
-            s.execute("CREATE TABLE spans(trace_id VARCHAR, system_key VARCHAR, start_time TIMESTAMP, "
+            s.execute("CREATE TABLE spans(trace_id VARCHAR, span_id VARCHAR, system_key VARCHAR, parent_span_id VARCHAR, start_time TIMESTAMP, "
                     + "operation_name VARCHAR, attributes CLOB, business_candidate_v1 BOOLEAN)");
             s.execute("CREATE INDEX idx_spans_candidate_system_time_trace ON spans(business_candidate_v1,system_key,start_time,trace_id)");
         }

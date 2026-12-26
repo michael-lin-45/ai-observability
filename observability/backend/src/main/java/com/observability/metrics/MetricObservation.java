@@ -178,6 +178,20 @@ public record MetricObservation(
                 instrument,temporality,source,status,observedAt,systemKey,sourceSeriesKey,unit,verifiedStart);
     }
 
+    public static final class CumulativeDecrease extends IllegalArgumentException {
+        public CumulativeDecrease() { super("CUMULATIVE_DECREASE"); }
+    }
+
+    public static final class Conflict extends IllegalArgumentException {
+        public Conflict() { super("POINT_CONFLICT"); }
+    }
+
+    /** Isolated writer only. The unique constraint arbitrates concurrent claims for the same point. */
+    String pointFingerprint() {
+        return sha256(String.join("|", "fixed-point-v1", systemKey, metricId, sourceSeriesKey,
+                windowStart.toString(), windowEnd.toString(), temporality.name(), instrument.name()));
+    }
+
     private static String canonicalTags(Map<String, String> tags) {
         TreeMap<String, String> sorted = new TreeMap<>(Comparator.naturalOrder());
         sorted.putAll(tags);

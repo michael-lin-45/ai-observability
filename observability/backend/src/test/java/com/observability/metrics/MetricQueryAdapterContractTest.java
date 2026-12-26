@@ -5,6 +5,10 @@ import com.observability.repository.MetricFactRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -34,6 +38,86 @@ class MetricQueryAdapterContractTest {
 
     @Autowired
     private MetricFactRepository repository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Test
+    void strictCumulativeRejectsDecreaseWithoutChangingTheNextPredecessor() {
+        var adapter = strictCounters();
+        var start = POINT_TIME.minusSeconds(110);
+        var first = counterObservation(start, POINT_TIME.minusSeconds(90), 8).withSourceSeriesKey("a".repeat(64));
+        adapter.ingest(first);
+        assertThatThrownBy(() -> adapter.ingest(counterObservation(start, POINT_TIME.minusSeconds(85), 3)
+                .withSourceSeriesKey("a".repeat(64)))).hasMessage("CUMULATIVE_DECREASE");
+        adapter.ingest(counterObservation(start, POINT_TIME.minusSeconds(70), 12).withSourceSeriesKey("a".repeat(64)));
+        assertThatThrownBy(() -> adapter.ingest(counterObservation(start, POINT_TIME.minusSeconds(80), 15)
+                .withSourceSeriesKey("a".repeat(64)))).hasMessage("CUMULATIVE_DECREASE");
+        assertThat(adapter.query(counterWindow()).points()).singleElement().extracting(MetricPoint::value).isEqualTo(12d);
+    }
+
+    @Test
+    void strictCumulativeSkipsUnattributableGapAndResumesFromNewBaseline() {
+        var adapter = strictCounters();
+        var start = POINT_TIME.minusSeconds(900);
+        adapter.ingest(counterObservation(start, POINT_TIME.minusSeconds(470), 20).withSourceSeriesKey("b".repeat(64)));
+        adapter.ingest(counterObservation(start, POINT_TIME.minusSeconds(80), 90).withSourceSeriesKey("b".repeat(64)));
+        assertThat(adapter.query(counterWindow()).points()).isEmpty();
+        adapter.ingest(counterObservation(start, POINT_TIME.minusSeconds(50), 94).withSourceSeriesKey("b".repeat(64)));
+        assertThat(adapter.query(counterWindow()).points()).singleElement().extracting(MetricPoint::value).isEqualTo(4d);
+    }
+
+    @Test
+    void strictCumulativeAdmitsIndependentEpochsEvenWithSameSourceKey() {
+        var adapter = strictCounters();
+        adapter.ingest(counterObservation(POINT_TIME.minusSeconds(130), POINT_TIME.minusSeconds(110), 8)
+                .withSourceSeriesKey("c".repeat(64)));
+        adapter.ingest(counterObservation(POINT_TIME.minusSeconds(100), POINT_TIME.minusSeconds(90), 4)
+                .withSourceSeriesKey("c".repeat(64)));
+        assertThat(adapter.query(counterWindow()).points()).singleElement().extracting(MetricPoint::value).isEqualTo(12d);
+    }
+
+    @Test
+    void cumulativeTimerChecksBucketsInsteadOfTheMean() {
+        var adapter = strictCounters();
+        var start = POINT_TIME.minusSeconds(100);
+        var source = "d".repeat(64);
+        adapter.ingest(histogramObservation(start, POINT_TIME.minusSeconds(70), 1, 400,
+                List.of(0L, 1L, 0L)).withSourceSeriesKey(source));
+        adapter.ingest(histogramObservation(start, POINT_TIME.minusSeconds(60), 2, 450,
+                List.of(1L, 1L, 0L)).withSourceSeriesKey(source));
+        assertThatThrownBy(() -> adapter.ingest(histogramObservation(start, POINT_TIME.minusSeconds(50),
+                3, 1050, List.of(0L, 2L, 1L)).withSourceSeriesKey(source)))
+                .hasMessage("CUMULATIVE_DECREASE");
+        adapter.ingest(histogramObservation(start, POINT_TIME.minusSeconds(40), 3, 1050,
+                List.of(1L, 1L, 1L)).withSourceSeriesKey(source));
+    }
+
+    @Test
+    void strictCumulativeStillBlocksMixedLegacyAndKeyedSources() {
+        var adapter = strictCounters();
+        var start = POINT_TIME.minusSeconds(900);
+        adapter.ingest(counterObservation(start, POINT_TIME.minusSeconds(80), 90).withSourceSeriesKey("b".repeat(64)));
+        adapter.ingest(counterObservation(start, POINT_TIME.minusSeconds(50), 94).withSourceSeriesKey("b".repeat(64)));
+        adapter.ingest(counterObservation(Instant.parse("2026-08-25T09:00:00Z"), POINT_TIME, 170.0));
+        var result = adapter.query(counterWindow());
+        assertThat(result.points()).isEmpty();
+        assertThat(result.source()).isEqualTo("sql-source-series-cutover");
+    }
+
+    private SqlMetricQueryAdapter strictCounters() {
+        var adapter = new SqlMetricQueryAdapter(repository, new ObjectMapper(), CLOCK, Duration.ofMinutes(10));
+        org.springframework.test.util.ReflectionTestUtils.setField(adapter, "fixedAdmission", true);
+        return adapter;
+    }
+
+    private MetricQuery counterWindow() {
+        return new MetricQuery("RUN-011", "gen_ai.client.token.usage", POINT_TIME, POINT_TIME, "5m",
+                Map.of("model", "bank-model-v1")).withGrantedSystemKeys(List.of("mbank-demo"));
+    }
 
     @Test
     void firstLongLivedCumulativeSampleWithoutBaselineIsNoDataNotAnException() {
@@ -290,7 +374,10 @@ class MetricQueryAdapterContractTest {
         SqlMetricQueryAdapter sql = new SqlMetricQueryAdapter(
                 repository, new ObjectMapper(), CLOCK, Duration.ofMinutes(10));
         MetricObservation observation = counterObservation(
-                Instant.parse("2026-08-25T09:00:00Z"), POINT_TIME, 170.0);
+                Instant.parse("2026-08-25T09:00:00Z"), POINT_TIME, 170.0)
+                // These workers commit outside the test transaction. Their legacy fact must not
+                // trigger the generation cutover guard in unrelated keyed-series fixtures.
+                .withSystemKey("mbank-concurrent");
         int workers = 4;
         CountDownLatch ready = new CountDownLatch(workers);
         CountDownLatch start = new CountDownLatch(1);
@@ -314,10 +401,17 @@ class MetricQueryAdapterContractTest {
             }).collect(Collectors.toSet());
             assertThat(results).containsExactlyInAnyOrder(
                     MetricIngestResult.INSERTED, MetricIngestResult.DUPLICATE);
+            assertThat(repository.countByFingerprint(observation.fingerprint())).isEqualTo(1);
         } finally {
             executor.shutdownNow();
+            // Worker threads committed this single row outside @DataJpaTest's rollback transaction;
+            // delete ONLY this test's committed fingerprint in a new transaction so shared-context tests stay clean.
+            TransactionTemplate cleanupTx = new TransactionTemplate(transactionManager);
+            cleanupTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            cleanupTx.executeWithoutResult(status ->
+                    jdbc.update("DELETE FROM metric_fact WHERE fingerprint = ?", observation.fingerprint()));
         }
-        assertThat(repository.countByFingerprint(observation.fingerprint())).isEqualTo(1);
+        assertThat(repository.countByFingerprint(observation.fingerprint())).isZero();
     }
 
     @Test

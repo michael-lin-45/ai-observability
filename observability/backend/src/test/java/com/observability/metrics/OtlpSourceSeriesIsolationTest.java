@@ -40,6 +40,20 @@ class OtlpSourceSeriesIsolationTest {
                 com.observability.metrics.MetricRejectionLedger.memoryOnly(), new com.observability.ingest.IngestMaskingPolicy(), false);
     }
 
+    @Test void isolatedPointDistinguishesRealVersionsButNotProtoDefaults() throws Exception {
+        org.springframework.test.util.ReflectionTestUtils.setField(parser,"fixedAdmission",true);
+        org.springframework.test.util.ReflectionTestUtils.setField(sql,"fixedAdmission",true);
+        for (String version : new String[]{null,"","1","2"}) {
+            var body = counterPayload("a","instance","scope",NOW.minusSeconds(100),NOW.minusSeconds(30),1);
+            body.getResourceMetrics().get(0).getScopeMetrics().get(0).getScope().setVersion(version);
+            parser.parseMetrics(body);
+        }
+        assertThat(repository.count()).isEqualTo(3);
+        counter("a","instance","scope",NOW.minusSeconds(100),NOW.minusSeconds(30),19);
+        assertThat(repository.count()).isEqualTo(3);
+        assertThat(repository.findAll()).allMatch(f -> f.getValue() == 1d);
+    }
+
     @Test void sameTimeSameValueDifferentRawAttributesAreDistinctButRetryIsNot() throws Exception {
         counter("a", "instance", "scope", NOW.minusSeconds(100), NOW.minusSeconds(30), 1);
         counter("b", "instance", "scope", NOW.minusSeconds(100), NOW.minusSeconds(30), 1);

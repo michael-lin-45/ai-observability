@@ -1,0 +1,3018 @@
+{
+  "task": "04-05-C-G3-1",
+  "base": "8ce67fb785eabb571e798c82c7b1de265dbd7844",
+  "testCommit": "28399997babd02bde57fec2e2741021d3a26a431",
+  "authority": [
+    {
+      "path": "docs/tests/observability/evidence/m14-r3-20261224/m14_r3_ag31.json",
+      "sha256": "89579cf1cdb99614095e580d5c9a6123c4030e1a4648c0873da7487b64da80ea"
+    },
+    {
+      "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/31-M1.4-R3并发与会话冲突裁定及分组准入.md",
+      "sha256": "69edb259a71a00ae2a118fc93bb4eac04554334ecfa2ee88fb3b38c0cc0e417f"
+    },
+    {
+      "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/31附件-M1.4-R3原证复算与50案调度索引.json",
+      "sha256": "6a8faff38085ae5eab292124c4c7249090c186e7c3c11891511fc78d69b4c929"
+    },
+    {
+      "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/29-M1.4-R3固定批回执与跨窗公式裁定及G3准入.md",
+      "sha256": "598567cb3703b15778e37db0f39bdce75733d8c318e2585be267b9a34b62e3c4"
+    },
+    {
+      "path": "D:/m14obs/m14-r3-05-20261224-cg31/C/route-comparison.json",
+      "sha256": "05a5d39b51f898f2f2e36c4bf3a8ea47b96d2e0002833d9c8f75ecd96e34da5e"
+    },
+    {
+      "path": "D:/m14obs/m14-r3-05-20261224-cg31/C/recheck.py",
+      "sha256": "68c163bf91ba5be61bb993ce909742a53bb2f4c0f5ba1ee7e7f0cdcdc590ab88"
+    },
+    {
+      "path": "D:/m14obs/m14-r3-05-20261224-cg31/C/run.py",
+      "sha256": "24971c2b67cb6427e330215a2f4d276dfa77f0ffaa1f7e75a2c1b6c3dbb4f145"
+    }
+  ],
+  "candidate": "m14-20261224-r2",
+  "manifestSha256": "42740c5f981c4b16d791d2cfd9a01063634b6757f9f2226c1acefa8da7876978",
+  "root": "D:/m14obs/m14-r3-05-20261224-cg31/C",
+  "index": "D:/m14obs/m14-r3-05-20261224-cg31/C-index.json",
+  "runs": {
+    "a1": {
+      "group": "app",
+      "tag": "a1",
+      "status": 0,
+      "safe": true,
+      "post": true,
+      "summary": "73a924ea1e85d2005620c6b139d0af6cbffe0b0e53ddffed0d8cf7b84e82b36f",
+      "end": "2026-12-24T23:17:28+09:00",
+      "observed": {
+        "facts": 3,
+        "receipts": 20,
+        "spans": 0,
+        "legacy": 0
+      },
+      "error": null,
+      "cleanup": [],
+      "head": "28399997babd02bde57fec2e2741021d3a26a431",
+      "first": "direct",
+      "out": "D:/m14obs/m14-r3-05-20261224-cg31-a1/C/a1",
+      "processes": [
+        [
+          22952,
+          0
+        ],
+        [
+          1440,
+          0
+        ],
+        [
+          20972,
+          1
+        ]
+      ],
+      "book": "c308f734401a8faf6cd96a6508d41408dd805741c7ce1999387e70a4b235b4ed",
+      "facts": 3,
+      "spans": 0,
+      "receipts": {
+        "COMMITTED": 3,
+        "DUPLICATE": 9,
+        "REJECTED": 4,
+        "CONFLICT": 4
+      },
+      "protocol": {
+        "unkeyed": 6,
+        "partial": 2
+      },
+      "reject": [
+        [
+          "m1-a",
+          "gen_ai.client.token.usage",
+          "POINT_CONFLICT",
+          "4"
+        ],
+        [
+          "m1-a",
+          "gen_ai.client.operation.duration",
+          "CLOCK_SKEW_NEGATIVE_DURATION",
+          "4"
+        ]
+      ],
+      "cold": "9314cb72da76ae68841d96a9a3221f5e468e66d03fefa2019c6c1f4285c705d7",
+      "header": [
+        "0",
+        "3",
+        "0",
+        "0",
+        "0"
+      ],
+      "queries": 1,
+      "start": "2026-12-24T23:15:42+09:00"
+    },
+    "ac": {
+      "group": "app",
+      "tag": "ac",
+      "status": 0,
+      "safe": true,
+      "post": true,
+      "summary": "012cce3e1e4362e390fe871bb16b54a35a1dea8592cf84a3a46c5b3acaca7ff3",
+      "end": "2026-12-24T23:34:10+09:00",
+      "observed": {
+        "facts": 3,
+        "receipts": 20,
+        "spans": 0,
+        "legacy": 0
+      },
+      "error": null,
+      "cleanup": [],
+      "head": "28399997babd02bde57fec2e2741021d3a26a431",
+      "first": "collector",
+      "out": "D:/m14obs/m14-r3-05-20261224-cg31-ac/C/ac",
+      "processes": [
+        [
+          21292,
+          0
+        ],
+        [
+          26264,
+          0
+        ],
+        [
+          16344,
+          1
+        ]
+      ],
+      "book": "74ff0b9ec44225e082ca9534253fe8b67593e71af8fccdf89a44af11939368d8",
+      "facts": 3,
+      "spans": 0,
+      "receipts": {
+        "COMMITTED": 3,
+        "DUPLICATE": 9,
+        "REJECTED": 4,
+        "CONFLICT": 4
+      },
+      "protocol": {
+        "unkeyed": 6,
+        "partial": 2
+      },
+      "reject": [
+        [
+          "m1-a",
+          "gen_ai.client.token.usage",
+          "POINT_CONFLICT",
+          "4"
+        ],
+        [
+          "m1-a",
+          "gen_ai.client.operation.duration",
+          "CLOCK_SKEW_NEGATIVE_DURATION",
+          "4"
+        ]
+      ],
+      "cold": "0a7f461368af979242f4fd884de9af09e1daf24c9cdf2463d2cb9a686a1d2462",
+      "header": [
+        "0",
+        "3",
+        "0",
+        "0",
+        "0"
+      ],
+      "queries": 1,
+      "start": "2026-12-24T23:31:35+09:00"
+    },
+    "acp": {
+      "group": "app",
+      "tag": "acp",
+      "status": 0,
+      "safe": true,
+      "post": true,
+      "summary": "aa4c45d473be34f368d02fa1e1b4d209a0b28f3fb089426d1d3953f58eb2a049",
+      "end": "2026-12-24T23:38:29+09:00",
+      "observed": {
+        "facts": 3,
+        "receipts": 20,
+        "spans": 0,
+        "legacy": 0
+      },
+      "error": null,
+      "cleanup": [],
+      "head": "28399997babd02bde57fec2e2741021d3a26a431",
+      "first": "collector-proto",
+      "out": "D:/m14obs/m14-r3-05-20261224-cg31-acp/C/acp",
+      "processes": [
+        [
+          26880,
+          0
+        ],
+        [
+          15592,
+          0
+        ],
+        [
+          8572,
+          1
+        ]
+      ],
+      "book": "d5c921008f72e843291073e39daa086f1ba4b7fcb8cd84ba93553a50d1a9168e",
+      "facts": 3,
+      "spans": 0,
+      "receipts": {
+        "COMMITTED": 3,
+        "DUPLICATE": 9,
+        "REJECTED": 4,
+        "CONFLICT": 4
+      },
+      "protocol": {
+        "unkeyed": 6,
+        "partial": 2
+      },
+      "reject": [
+        [
+          "m1-a",
+          "gen_ai.client.token.usage",
+          "POINT_CONFLICT",
+          "4"
+        ],
+        [
+          "m1-a",
+          "gen_ai.client.operation.duration",
+          "CLOCK_SKEW_NEGATIVE_DURATION",
+          "4"
+        ]
+      ],
+      "cold": "622e8e85f6cc27ce47b44dc83b7e8654bee10b063ec88749e694d1f1bc0c68a4",
+      "header": [
+        "0",
+        "3",
+        "0",
+        "0",
+        "0"
+      ],
+      "queries": 1,
+      "start": "2026-12-24T23:36:33+09:00"
+    },
+    "adp": {
+      "group": "app",
+      "tag": "adp",
+      "status": 0,
+      "safe": true,
+      "post": true,
+      "summary": "3616b6a4171d7ac6bb12532fb95affb76a5d1e2e603b3ef71b4ea9bb23f9413d",
+      "end": "2026-12-24T23:36:29+09:00",
+      "observed": {
+        "facts": 3,
+        "receipts": 20,
+        "spans": 0,
+        "legacy": 0
+      },
+      "error": null,
+      "cleanup": [],
+      "head": "28399997babd02bde57fec2e2741021d3a26a431",
+      "first": "direct-proto",
+      "out": "D:/m14obs/m14-r3-05-20261224-cg31-adp/C/adp",
+      "processes": [
+        [
+          22588,
+          0
+        ],
+        [
+          3024,
+          0
+        ],
+        [
+          28532,
+          1
+        ]
+      ],
+      "book": "0ccad05e40e90acd7b2c355d72d3c2d1d6ca57172feeb5ccc8b3d0c89f6396ba",
+      "facts": 3,
+      "spans": 0,
+      "receipts": {
+        "COMMITTED": 3,
+        "DUPLICATE": 9,
+        "REJECTED": 4,
+        "CONFLICT": 4
+      },
+      "protocol": {
+        "unkeyed": 6,
+        "partial": 2
+      },
+      "reject": [
+        [
+          "m1-a",
+          "gen_ai.client.token.usage",
+          "POINT_CONFLICT",
+          "4"
+        ],
+        [
+          "m1-a",
+          "gen_ai.client.operation.duration",
+          "CLOCK_SKEW_NEGATIVE_DURATION",
+          "4"
+        ]
+      ],
+      "cold": "b46fd4633e7e79725e5bcc406cc8576866f92d724d365df0c630bff115bb18a8",
+      "header": [
+        "0",
+        "3",
+        "0",
+        "0",
+        "0"
+      ],
+      "queries": 1,
+      "start": "2026-12-24T23:34:14+09:00"
+    },
+    "b1": {
+      "group": "buckets",
+      "tag": "b1",
+      "status": 0,
+      "safe": true,
+      "post": true,
+      "summary": "0711f7ec04556689b0232083f7ea3b676acfe56e89a4243ec6741451069f6571",
+      "end": "2026-12-24T23:27:26+09:00",
+      "observed": {
+        "facts": 20,
+        "receipts": 54,
+        "spans": 0,
+        "legacy": 0
+      },
+      "error": null,
+      "cleanup": [],
+      "head": "28399997babd02bde57fec2e2741021d3a26a431",
+      "first": "direct",
+      "out": "D:/m14obs/m14-r3-05-20261224-cg31-b1/C/b1",
+      "processes": [
+        [
+          24168,
+          0
+        ],
+        [
+          16096,
+          0
+        ],
+        [
+          1580,
+          1
+        ]
+      ],
+      "book": "b891be5a3c891f1748d85af328203622b6519004b17aaf8a84b8a07877caf9e2",
+      "facts": 20,
+      "spans": 0,
+      "receipts": {
+        "COMMITTED": 20,
+        "REJECTED": 17,
+        "DUPLICATE": 17
+      },
+      "protocol": {
+        "partial": 10,
+        "unkeyed": 27
+      },
+      "reject": [
+        [
+          "m1-a",
+          "gen_ai.client.operation.duration",
+          "INVALID_BUCKET_BOUND",
+          "4"
+        ],
+        [
+          "m1-a",
+          "gen_ai.client.operation.duration",
+          "INVALID_BUCKET_COUNT",
+          "7"
+        ],
+        [
+          "m1-a",
+          "gen_ai.client.operation.duration",
+          "INVALID_HISTOGRAM_VALUE",
+          "2"
+        ],
+        [
+          "m1-a",
+          "gen_ai.client.operation.duration",
+          "INVALID_BUCKET_SHAPE",
+          "4"
+        ]
+      ],
+      "cold": "8289b2b1570b15ccb9f12544dbf29e09bf5ab32a6bcb247512f6a12ceb265d4f",
+      "header": [
+        "0",
+        "20",
+        "0",
+        "0",
+        "0"
+      ],
+      "queries": 1,
+      "start": "2026-12-24T23:24:12+09:00"
+    },
+    "c1": {
+      "group": "cumulative",
+      "tag": "c1",
+      "status": 0,
+      "safe": true,
+      "post": true,
+      "summary": "ede75cab317c0343e0f7ed2d47c88d119e9d33a3a990e3c851792ec64cc4ae04",
+      "end": "2026-12-24T23:24:07+09:00",
+      "observed": {
+        "facts": 12,
+        "receipts": 0,
+        "spans": 0,
+        "legacy": 0
+      },
+      "error": null,
+      "cleanup": [],
+      "head": "28399997babd02bde57fec2e2741021d3a26a431",
+      "first": "direct",
+      "out": "D:/m14obs/m14-r3-05-20261224-cg31-c1/C/c1",
+      "processes": [
+        [
+          25536,
+          0
+        ],
+        [
+          3412,
+          0
+        ]
+      ],
+      "book": "70c06423290be606a95cddfe028e7c4431533a99a581bb3a2b70e825b51233ff",
+      "facts": 12,
+      "spans": 0,
+      "receipts": {},
+      "protocol": {
+        "unkeyed": 12,
+        "partial": 1
+      },
+      "reject": [
+        [
+          "m1-a",
+          "gen_ai.client.token.usage",
+          "CUMULATIVE_DECREASE",
+          "1"
+        ]
+      ],
+      "cold": "9f33c4c843a8005831423aa27a6998c35f66286217aae8f779291329091d89db",
+      "header": [
+        "0",
+        "12",
+        "0",
+        "0",
+        "0"
+      ],
+      "queries": 6,
+      "start": "2026-12-24T23:21:20+09:00"
+    },
+    "d1": {
+      "group": "duration",
+      "tag": "d1",
+      "status": 0,
+      "safe": true,
+      "post": true,
+      "summary": "c7b16a199de945b637616ac99d21e5868d99cf277f4abe4febf5a0945608a421",
+      "end": "2026-12-24T23:21:16+09:00",
+      "observed": {
+        "facts": 7,
+        "receipts": 0,
+        "spans": 0,
+        "legacy": 0
+      },
+      "error": null,
+      "cleanup": [],
+      "head": "28399997babd02bde57fec2e2741021d3a26a431",
+      "first": "direct",
+      "out": "D:/m14obs/m14-r3-05-20261224-cg31-d1/C/d1",
+      "processes": [
+        [
+          796,
+          0
+        ],
+        [
+          28440,
+          0
+        ]
+      ],
+      "book": "60a1c7b0ab5fb44791fcf05881a0aca8c874fa8283c6e7296059db85f7e2888f",
+      "facts": 7,
+      "spans": 0,
+      "receipts": {},
+      "protocol": {
+        "unkeyed": 8
+      },
+      "reject": [],
+      "cold": "4fb530230735d3aa4081fa1d87267850cc8c285697bef74c4ff6ad32f2b32e15",
+      "header": [
+        "0",
+        "7",
+        "0",
+        "0",
+        "0"
+      ],
+      "queries": 3,
+      "start": "2026-12-24T23:19:56+09:00"
+    },
+    "f1": {
+      "group": "four",
+      "tag": "f1",
+      "status": 1,
+      "safe": true,
+      "post": true,
+      "summary": "13ba5fb6c547ed911553db61a51337f4e60d737815181f37fec8111a305b68eb",
+      "end": "2026-12-24T23:09:32+09:00",
+      "observed": null,
+      "error": {
+        "kind": "SourceMismatchError",
+        "reason": "SQL series",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            370
+          ],
+          [
+            "run_m14_g3.py",
+            "readback",
+            232
+          ],
+          [
+            "run_m14_g3.py",
+            "sql_points",
+            177
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": [],
+      "head": "9b6f47e3974297c606a43ba71633e1a577baa0a5",
+      "first": "direct",
+      "out": "D:/m14obs/m14-r3-05-20261224-cg31-f1/C/f1",
+      "processes": [
+        [
+          9284,
+          0
+        ],
+        [
+          6608,
+          0
+        ],
+        [
+          23604,
+          1
+        ]
+      ],
+      "book": "f5c4367a36bc1794f1963fbdb292fbe9c345ff268c3ffe61dfd085dca6974a21",
+      "facts": 10,
+      "spans": 0,
+      "receipts": {
+        "COMMITTED": 10,
+        "REJECTED": 12,
+        "DUPLICATE": 10
+      },
+      "protocol": {
+        "partial": 2,
+        "warning": 4,
+        "unkeyed": 2
+      },
+      "reject": [],
+      "cold": "670b40eeb83765a7375223dd6feb1e0d94457c5c77537385b7112d97dff8f11d",
+      "header": [
+        "0",
+        "10",
+        "0",
+        "0",
+        "0"
+      ],
+      "queries": 2,
+      "start": "2026-12-24T23:07:43+09:00"
+    },
+    "f2": {
+      "group": "four",
+      "tag": "f2",
+      "status": 0,
+      "safe": true,
+      "post": true,
+      "summary": "620fb717500c063963ea06e70356dd77658bcf096c407bd50c2177a93bf5882f",
+      "end": "2026-12-24T23:11:55+09:00",
+      "observed": {
+        "facts": 10,
+        "receipts": 32,
+        "spans": 0,
+        "legacy": 0
+      },
+      "error": null,
+      "cleanup": [],
+      "head": "28399997babd02bde57fec2e2741021d3a26a431",
+      "first": "direct",
+      "out": "D:/m14obs/m14-r3-05-20261224-cg31-f2/C/f2",
+      "processes": [
+        [
+          9996,
+          0
+        ],
+        [
+          23236,
+          0
+        ],
+        [
+          15760,
+          1
+        ]
+      ],
+      "book": "dc4e8aee27b39bcbd949f1b932df4a80cefe13b4aa48b183db94bdbe1a8bb45a",
+      "facts": 10,
+      "spans": 0,
+      "receipts": {
+        "COMMITTED": 10,
+        "REJECTED": 12,
+        "DUPLICATE": 10
+      },
+      "protocol": {
+        "partial": 2,
+        "unkeyed": 6
+      },
+      "reject": [
+        [
+          "m1-a",
+          "dify.request.count",
+          "UNMAPPED",
+          "4"
+        ],
+        [
+          "m1-a",
+          "gen_ai.client.token.usage",
+          "UNIT_MISMATCH",
+          "8"
+        ]
+      ],
+      "cold": "fd95c1e589ed9f895a9487bb1d5200a296c9f6c7a447f03da32fc90d8bb04168",
+      "header": [
+        "0",
+        "10",
+        "0",
+        "0",
+        "0"
+      ],
+      "queries": 2,
+      "start": "2026-12-24T23:10:17+09:00"
+    },
+    "fc": {
+      "group": "four",
+      "tag": "fc",
+      "status": 0,
+      "safe": true,
+      "post": true,
+      "summary": "05fd514e5317e2a981a777cf28fc9c7744c54c7fc7cd74f0d9ef690e5c0a4fe7",
+      "end": "2026-12-24T23:30:02+09:00",
+      "observed": {
+        "facts": 10,
+        "receipts": 32,
+        "spans": 0,
+        "legacy": 0
+      },
+      "error": null,
+      "cleanup": [],
+      "head": "28399997babd02bde57fec2e2741021d3a26a431",
+      "first": "collector",
+      "out": "D:/m14obs/m14-r3-05-20261224-cg31-fc/C/fc",
+      "processes": [
+        [
+          21172,
+          0
+        ],
+        [
+          19156,
+          0
+        ],
+        [
+          17364,
+          1
+        ]
+      ],
+      "book": "ca901eef2e774f7b79014590e80d84019079da90ee500cb1d2f7fc72e2594f3f",
+      "facts": 10,
+      "spans": 0,
+      "receipts": {
+        "COMMITTED": 10,
+        "REJECTED": 12,
+        "DUPLICATE": 10
+      },
+      "protocol": {
+        "unkeyed": 6,
+        "partial": 2
+      },
+      "reject": [
+        [
+          "m1-a",
+          "dify.request.count",
+          "UNMAPPED",
+          "4"
+        ],
+        [
+          "m1-a",
+          "gen_ai.client.token.usage",
+          "UNIT_MISMATCH",
+          "8"
+        ]
+      ],
+      "cold": "a82df85b553d5cea60122fb6628c6a9ff75fe3c397ef4d9e5becb077339af4c8",
+      "header": [
+        "0",
+        "10",
+        "0",
+        "0",
+        "0"
+      ],
+      "queries": 2,
+      "start": "2026-12-24T23:27:35+09:00"
+    },
+    "i1": {
+      "group": "integer",
+      "tag": "i1",
+      "status": 0,
+      "safe": true,
+      "post": true,
+      "summary": "b4eda165ae476bf373febed30881a56c78b0a3b29688874dd5523c5070d6ae52",
+      "end": "2026-12-24T23:15:38+09:00",
+      "observed": {
+        "facts": 2,
+        "receipts": 20,
+        "spans": 0,
+        "legacy": 0
+      },
+      "error": null,
+      "cleanup": [],
+      "head": "28399997babd02bde57fec2e2741021d3a26a431",
+      "first": "direct",
+      "out": "D:/m14obs/m14-r3-05-20261224-cg31-i1/C/i1",
+      "processes": [
+        [
+          22224,
+          0
+        ],
+        [
+          20504,
+          0
+        ],
+        [
+          28140,
+          1
+        ]
+      ],
+      "book": "55148be2fab3a67f513b4dbecc8984d1fcc87a4341b5853191457694b300e23a",
+      "facts": 2,
+      "spans": 0,
+      "receipts": {
+        "REJECTED": 16,
+        "COMMITTED": 2,
+        "DUPLICATE": 2
+      },
+      "protocol": {
+        "partial": 2,
+        "unkeyed": 2
+      },
+      "reject": [
+        [
+          "m1-a",
+          "gen_ai.client.token.usage",
+          "COUNT_SAFE_INTEGER_REQUIRED",
+          "4"
+        ],
+        [
+          "m1-a",
+          "gen_ai.client.token.usage",
+          "METRIC_NUMBER_STORAGE_PRECISION_UNSUPPORTED",
+          "4"
+        ],
+        [
+          "m1-a",
+          "gen_ai.client.token.usage",
+          "UNMAPPED",
+          "4"
+        ],
+        [
+          "m1-a",
+          "gen_ai.client.token.usage",
+          "MONOTONIC_COUNTER_NEGATIVE",
+          "4"
+        ]
+      ],
+      "cold": "fa1f39455ce00af41e1302fd2bde779f804406a3b90eb01a678338237aacfff0",
+      "header": [
+        "0",
+        "2",
+        "0",
+        "0",
+        "0"
+      ],
+      "queries": 1,
+      "start": "2026-12-24T23:13:48+09:00"
+    },
+    "l1": {
+      "group": "paths",
+      "tag": "l1",
+      "status": 0,
+      "safe": true,
+      "post": true,
+      "summary": "f5ad91b3657bd6e371beab23e2254d19051a647521dd77eaa712b1f84b1925d1",
+      "end": "2026-12-24T23:13:45+09:00",
+      "observed": {
+        "facts": 18,
+        "receipts": 36,
+        "spans": 0,
+        "legacy": 0
+      },
+      "error": null,
+      "cleanup": [],
+      "head": "28399997babd02bde57fec2e2741021d3a26a431",
+      "first": "direct",
+      "out": "D:/m14obs/m14-r3-05-20261224-cg31-l1/C/l1",
+      "processes": [
+        [
+          2624,
+          0
+        ],
+        [
+          3888,
+          0
+        ],
+        [
+          8424,
+          1
+        ]
+      ],
+      "book": "6efe2830f821d168935508d97e559b704ee9de443136dcdaea75a846a46cb039",
+      "facts": 18,
+      "spans": 0,
+      "receipts": {
+        "COMMITTED": 18,
+        "DUPLICATE": 18
+      },
+      "protocol": {
+        "unkeyed": 4
+      },
+      "reject": [],
+      "cold": "226c702102cef0fe33e2e8877f6cafcab61a0e7f5aa346ab45804c941942cb75",
+      "header": [
+        "0",
+        "18",
+        "0",
+        "0",
+        "0"
+      ],
+      "queries": 2,
+      "start": "2026-12-24T23:11:59+09:00"
+    },
+    "lc": {
+      "group": "paths",
+      "tag": "lc",
+      "status": 0,
+      "safe": true,
+      "post": true,
+      "summary": "f163c8588a03e19afb79a1c0c0570bee8d3ce5d79de706d04ee29d6840fef24d",
+      "end": "2026-12-24T23:31:29+09:00",
+      "observed": {
+        "facts": 18,
+        "receipts": 36,
+        "spans": 0,
+        "legacy": 0
+      },
+      "error": null,
+      "cleanup": [],
+      "head": "28399997babd02bde57fec2e2741021d3a26a431",
+      "first": "collector",
+      "out": "D:/m14obs/m14-r3-05-20261224-cg31-lc/C/lc",
+      "processes": [
+        [
+          24192,
+          0
+        ],
+        [
+          10908,
+          0
+        ],
+        [
+          6408,
+          1
+        ]
+      ],
+      "book": "a3b4cecbfab87efc2f4ee07c1edf6eeaee18bf82a472f659c4f026ae0219bcb2",
+      "facts": 18,
+      "spans": 0,
+      "receipts": {
+        "COMMITTED": 18,
+        "DUPLICATE": 18
+      },
+      "protocol": {
+        "unkeyed": 4
+      },
+      "reject": [],
+      "cold": "87412ed7b3cd805ed762047aa16f03245439c3d209eb64061e97d45297b6c4d7",
+      "header": [
+        "0",
+        "18",
+        "0",
+        "0",
+        "0"
+      ],
+      "queries": 2,
+      "start": "2026-12-24T23:30:06+09:00"
+    },
+    "p1": {
+      "group": "partial",
+      "tag": "p1",
+      "status": 1,
+      "safe": true,
+      "post": true,
+      "summary": "84852648644652b550f83639d3caab122822ac905464dd26cae5f8c52da1e171",
+      "end": "2026-12-24T23:04:10+09:00",
+      "observed": null,
+      "error": {
+        "kind": "SourceMismatchError",
+        "reason": "rejection ledger",
+        "trace": [
+          [
+            "run_m14_g3.py",
+            "main",
+            379
+          ],
+          [
+            "run_m14_g3.py",
+            "cold_check",
+            287
+          ],
+          [
+            "m14_g2_contract.py",
+            "require",
+            22
+          ]
+        ]
+      },
+      "cleanup": [],
+      "head": "8ce67fb785eabb571e798c82c7b1de265dbd7844",
+      "first": "direct",
+      "out": "D:/m14obs/m14-r3-05-20261224-cg31-p1/C/p1",
+      "processes": [
+        [
+          9884,
+          0
+        ],
+        [
+          12980,
+          0
+        ]
+      ],
+      "book": "c82a3d2e728faab6ac706f7cf3ca53711e6d1f756c188b5d1773aaedee8f2857",
+      "facts": 4,
+      "spans": 0,
+      "receipts": {
+        "COMMITTED": 4,
+        "REJECTED": 2
+      },
+      "protocol": {
+        "partial": 2
+      },
+      "reject": [],
+      "cold": "d8d1a8671eafab73769a793a42546dc5a3911041e9ee3c7ced3efb692e4290b0",
+      "header": [
+        "0",
+        "4",
+        "0",
+        "0",
+        "0"
+      ],
+      "queries": 1,
+      "start": "2026-12-24T23:01:41+09:00"
+    },
+    "p2": {
+      "group": "partial",
+      "tag": "p2",
+      "status": 0,
+      "safe": true,
+      "post": true,
+      "summary": "a409d88c7416e9fd3715f4e440b141b1a53ea69a8b844e43613c020b739051b8",
+      "end": "2026-12-24T23:07:37+09:00",
+      "observed": {
+        "facts": 4,
+        "receipts": 6,
+        "spans": 0,
+        "legacy": 0
+      },
+      "error": null,
+      "cleanup": [],
+      "head": "9b6f47e3974297c606a43ba71633e1a577baa0a5",
+      "first": "direct",
+      "out": "D:/m14obs/m14-r3-05-20261224-cg31-p2/C/p2",
+      "processes": [
+        [
+          17396,
+          0
+        ],
+        [
+          17220,
+          0
+        ]
+      ],
+      "book": "a5deadf6c82a57889d539423d3a5d6ad335e7bd8c755663b80dd8f6d87067ca5",
+      "facts": 4,
+      "spans": 0,
+      "receipts": {
+        "COMMITTED": 4,
+        "REJECTED": 2
+      },
+      "protocol": {
+        "partial": 2
+      },
+      "reject": [
+        [
+          "m1-a",
+          "ai.agent.http.request.count",
+          "MONOTONIC_COUNTER_NEGATIVE",
+          "2"
+        ]
+      ],
+      "cold": "c226d84e73df9b673f4963581aa81aa2f1d90e92b3f1a8c64b37f319481e4d93",
+      "header": [
+        "0",
+        "4",
+        "0",
+        "0",
+        "0"
+      ],
+      "queries": 1,
+      "start": "2026-12-24T23:05:26+09:00"
+    },
+    "s1": {
+      "group": "sampling",
+      "tag": "s1",
+      "status": 0,
+      "safe": true,
+      "post": true,
+      "summary": "59cd628b9690647924b7e5321aa3527367c85df345dcb637dcb579d25582d16f",
+      "end": "2026-12-24T23:19:52+09:00",
+      "observed": {
+        "facts": 600,
+        "receipts": 1200,
+        "spans": 440,
+        "legacy": 0
+      },
+      "error": null,
+      "cleanup": [],
+      "head": "28399997babd02bde57fec2e2741021d3a26a431",
+      "first": "direct",
+      "out": "D:/m14obs/m14-r3-05-20261224-cg31-s1/C/s1",
+      "processes": [
+        [
+          3256,
+          0
+        ],
+        [
+          7244,
+          0
+        ]
+      ],
+      "book": "d6c7cac2d0a9f2b2e5eb7af8ceb18799897e127c9e708323ff82d7a7bc3403e5",
+      "facts": 600,
+      "spans": 440,
+      "receipts": {
+        "COMMITTED": 600,
+        "DUPLICATE": 600
+      },
+      "protocol": {
+        "unkeyed": 12,
+        "unauthorized": 2
+      },
+      "reject": [],
+      "cold": "e737e5f5e258c4b208d57e6b34d245db85a521c531a2bd5be0b66de1ee73a559",
+      "header": [
+        "0",
+        "600",
+        "0",
+        "0",
+        "0"
+      ],
+      "queries": 3,
+      "start": "2026-12-24T23:17:34+09:00"
+    }
+  },
+  "firstFailure": "p1 before scheduled rejection flush, f1 instant precision representation",
+  "retest": {
+    "p1": "p2",
+    "f1": "f2"
+  },
+  "inputs": "C/<tag>/registration.json {head,argv,scripts,pre,out}; out/book.json batches[].points,mapping; *.wire,*.reply,*.witness.json; g3_summary.json delivery,queries,trend,cold,closed,revoked; g2-*.meta.json",
+  "budgetRows": [
+    [
+      "PLT-WP-005 身份与更正",
+      "01",
+      "三行共6–9",
+      "G4 P021/022",
+      "保7改9、终态复用，补19项重复分类、修订及会话冲突",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-005 逐键确认",
+      "01",
+      "共用不加",
+      "G4 P024",
+      "已证段重复开发0，I007只引用",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-005 协议与修订",
+      "01",
+      "共用不加",
+      "G4 P025/I008",
+      "同25键只计一次，已证恢复切片重复开发0",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-002 同版封账",
+      "01",
+      "5–8",
+      "G2 P011/012",
+      "三代复用，补竞态与A004",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-001 精确读",
+      "01",
+      "4–6",
+      "ccd425d1、G1/G2",
+      "同一006修复链不重复计，补趋势、零值键和分窗",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-004 准入",
+      "01",
+      "4–7",
+      "G3",
+      "合法回执复用，补同源矩阵及累计边界",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-006 终态",
+      "01",
+      "2–4",
+      "G5、G6 W8",
+      "徽标复用，补成员、因果、详情和回退对应",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-008 隔离",
+      "01",
+      "4–7",
+      "G6",
+      "诊断及授权部分复用，补撤权介质、同号和事件预算",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "APP-WP-001 受理源账",
+      "02",
+      "3–5",
+      "A001/002、引用G3/G4",
+      "缺独立双源及父键处理，不能抵平台005",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "APP-WP-009 发前清理",
+      "02",
+      "3–6",
+      "A050、引用G6",
+      "缺同消息及实际介质原件，不能用接收侧代替",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "APP-WP-005 旧回调",
+      "02",
+      "3–5",
+      "历史反例、引用G1",
+      "A019固定轨通过，业务回调未修，不抵扣",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ]
+  ],
+  "labor": "WAITING_SOURCE",
+  "budgetDelta": "PLT-WP-004 and PLT-WP-005 G3 delta only; no repeated estimate",
+  "matrix": [
+    {
+      "id": "PLT-TC-001",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "PASS",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS"
+    },
+    {
+      "id": "PLT-TC-002",
+      "package": "EXEMPT",
+      "group": "P",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS"
+    },
+    {
+      "id": "PLT-TC-003",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "ag11": {
+        "owner": "05",
+        "group": "bank",
+        "locator": "bank.A.grid,rawTimes,factContributions",
+        "offline": "A 16 键与原始时间配对。15:05 热 9810.186933333334、冷 10060，r2 重放窗右端 16:05。",
+        "unlock": "同一 UTC 窗趋势启用及隔离，正式 10060、4、2515 不漂移。",
+        "inputs": [
+          "bank.json"
+        ],
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "reuse": "ag11",
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "run": "bankAb",
+        "expected": "原 A 5+5+6 点，开启、隔离趋势不漂移。",
+        "actual": "热估 9810.186933333334。六项前后一致，8777+1283=10060，4，2515，分钟等待。",
+        "locator": "trend.reads, responses[0:4], paired, isolation, isolated/g1.dom.json, input.conversion",
+        "reuse": "bank.json A, prom-snapshot[1:3]",
+        "firstDifference": "pre-registration uppercase root refused",
+        "approvedScope": "PASS",
+        "advice": "REVIEW",
+        "remaining": "04 独立复核限定范围",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-004",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "ag11": {
+        "owner": "05",
+        "group": "bank",
+        "locator": "bank.B.grid,rawTimes,factContributions",
+        "offline": "B 15 键原始点均归 15:05。热 11579.3079、冷 9947。15:10 热 10338.5386 缺同网格冷点。",
+        "unlock": "补独立第二格冷依据及双格同窗差集，正式 9947、4、2486.75。",
+        "inputs": [
+          "bank.json"
+        ],
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "reuse": "ag11",
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "run": "bankBa",
+        "expected": "原 B 6+6+3 点，两热格不相加，末格排除。",
+        "actual": "首热 11579.3079，冷 8990+957=9947，4，2486.75。次热 10338.5386，无冷点。末窗等待，跨窗 PARTIAL。",
+        "locator": "responses[0:3], paired, input.grid, input.snapshot014, input.conversion",
+        "reuse": "bank.json B, hot/cold-query, 同场基准对照 L70",
+        "firstDifference": null,
+        "approvedScope": "PASS",
+        "advice": "REVIEW",
+        "remaining": "04 独立复核限定范围",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-005",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "ag11": {
+        "owner": "05",
+        "group": "cache+formula",
+        "locator": "datasets,java.json.targets",
+        "offline": "47 键已锁。两个冻结 Java 对象命中，Python 键相符。复用改单键隐藏、恢复及等待。",
+        "unlock": "实测两 SET 与四 GET 逐字节相同，正式 20/2050。另核显式零、空集、缺量、仅趋势零。",
+        "inputs": [
+          "cache.json",
+          "formula.json"
+        ],
+        "advice": "REQUEST_CACHE_AND_FORMULA_ONLY",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "owner": "05",
+        "runs": [
+          "cachea",
+          "formulaa",
+          "formulab"
+        ],
+        "expect": "同权同窗 Redis 777/0 原字节不变，正式 20、2050。确证零与无点、缺量、外部等待、仅趋势零须区分。",
+        "actual": "双写四读、两项及六项与双页刷新一致；47 键。确证 0/0 且受理 1，空窗 NO_DATA，缺方向 WAITING_SOURCE。旧等待、错键和恢复复用。",
+        "advice": "BLOCKED",
+        "remaining": "trend.json 所查零有真零依据。缺同窗仅趋势零且不得标精确的对照，未启趋势。",
+        "keys": [
+          "c-tc005",
+          "b3-verified-zero",
+          "b3-empty-window",
+          "b3-input-only"
+        ],
+        "locator": "recheck-v2.json.summary[sk], g1_summary.json.responses[index], g1.dom.json.results[key], cold.facts",
+        "firstDifference": "formulaa empty-window and left-only 4 panel timeouts. Same locked input in formulab.",
+        "approvedScope": "PASS",
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "run": "trenda",
+        "expected": "同域同窗 RUN-011 只有趋势零，无正式零证。",
+        "actual": "20 个正计数持平，两次 increase=0，正式冷账 0 行，六项 NO_DATA，双页无数值面板。",
+        "locator": "trend.reads[0:2], responses[0], cold.facts, DOM statusText*",
+        "reuse": "24 §1 显零、缺源、外部等待及双键",
+        "firstDifference": null,
+        "approvedScope": "PASS",
+        "advice": "REVIEW",
+        "remaining": "04 独立复核限定范围",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-006",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "evidence22": "p006a first2+zero; p006b offset0/7/14; Review14 §2",
+      "scope22": "M1 fixed batch",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS"
+    },
+    {
+      "id": "PLT-TC-007",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "ag11": {
+        "owner": "05",
+        "group": "df",
+        "locator": "historicalFacts,expectedChain",
+        "offline": "33→49 历史键，16 调用方向吻合，标题 8 对新增。",
+        "unlock": "同批真实逐键确认、主答 3846→全量 9493，逆序同键重放两次净增 0。",
+        "inputs": [
+          "df.json"
+        ],
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "reuse": "ag11",
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "locator": "report §18.3",
+        "remaining": "真实调用到请求见证、双向更正与撤量边界待 04 裁定，mixed 分群",
+        "formalDelta": 0
+      },
+      "bg13": {
+        "owner": "05",
+        "runs": [
+          "chaina"
+        ],
+        "expected": "3846→9493，受理 8。标题 16 方向乱序重放两次净增零。",
+        "actual": "16 调用分别据 L11–18，两版 30→46。双向更正替换旧贡献，32 DUPLICATE、同向新增冲突及同键异文隔离。",
+        "advice": "REVIEW",
+        "remaining": "仅请求级投影，不代表原生 16 调用独立入账。",
+        "locator": "input.{calls,main,second,first,update}, g1_summary.{audit.delta,versions,cold}, <label>/g1.dom.json",
+        "firstDifference": null,
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-008",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "PASS",
+      "review31": "PASS",
+      "ag11": {
+        "owner": "05",
+        "group": "df",
+        "locator": "mixed,combinedMean,expectedChain",
+        "offline": "两窗 8 和 6，mixed 为 5 成 1 败。无同群六轮独立证零。",
+        "unlock": "同群受理和 13 成 1 败、排除未受理、撤回一条失效。证零前不得除 14。",
+        "inputs": [
+          "df.json"
+        ],
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "reuse": "ag11",
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "locator": "report §18.3",
+        "remaining": "真实调用到请求见证、双向更正与撤量边界待 04 裁定，mixed 分群",
+        "formalDelta": 0
+      },
+      "bg13": {
+        "owner": "05",
+        "runs": [
+          "chaina",
+          "cohorta"
+        ],
+        "expected": "8+6，13 成 1 败，未受理排除。仅同群证零 9493/14。撤一回执失效。",
+        "actual": "历史受理计数合14，合窗四项等待。合成同群缺向等待，补齐后分母14。两次未受理测试点均拒绝。",
+        "advice": "BLOCKED",
+        "remaining": "未见同链撤销入口。缺向→补齐不能替代完整→撤销。需明确受支持的撤销合同及回执。",
+        "locator": "input.{calls,main,second,first,update}, g1_summary.{audit.delta,versions,cold}, <label>/g1.dom.json",
+        "firstDifference": null,
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-009",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "ag11": {
+        "owner": "05",
+        "group": "formula",
+        "locator": "datasets[b3-weighted,b3-weighted-reverse,b3-empty-window,b3-input-only]",
+        "offline": "两种插入顺序的分桶、全窗及分子分母，缺输出与空窗已接入。",
+        "unlock": "正式逐桶 10、30，全窗 100/4=25。空分母无点，缺输出 014 和 024 不完整。",
+        "inputs": [
+          "formula.json"
+        ],
+        "advice": "REQUEST_FORMULA_ONLY",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "owner": "05",
+        "runs": [
+          "formulaa",
+          "formulab"
+        ],
+        "expect": "两桶 10、30，合窗 100/4=25；空分母无点，缺输出时 014、024 不完整。",
+        "actual": "两种相反插入顺序实测分桶及合计均吻合。API 均按时间返回，另以原始点逆序离线复算 25。空集、缺方向与双页刷新通过。",
+        "advice": "REVIEW",
+        "remaining": "请 04 复核返回顺序口径。未重排真实网络响应。",
+        "keys": [
+          "b3-weighted",
+          "b3-weighted-reverse",
+          "b3-empty-window",
+          "b3-input-only"
+        ],
+        "locator": "recheck-v2.json.summary[sk], g1_summary.json.responses[index], g1.dom.json.results[key], cold.facts",
+        "firstDifference": "formulaa empty-window and left-only 4 panel timeouts. Same locked input in formulab.",
+        "approvedScope": "PASS",
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "run": "weighteda",
+        "expected": "原桶逆序仍 100/4，已受理且有效分母为零不报均值。",
+        "actual": "逐份接收 90/3、10/1，双页刷新 25。另有受理 1 有效 0，024 无点无摘要。",
+        "locator": "input.replay, DOM network*.delivered, responses[0], input.datasets[0].manifest.coverage",
+        "reuse": "formulab 正序与缺输出",
+        "firstDifference": null,
+        "approvedScope": "PASS",
+        "advice": "REVIEW",
+        "remaining": "04 独立复核限定范围",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-010",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "ag11": {
+        "owner": "05",
+        "group": "formula",
+        "locator": "datasets[b3-left-bound,b3-left-only,b3-5m-only]",
+        "offline": "真实插入路径含左界 120、两序列同分钟 2+4、末分钟 3。",
+        "unlock": "闭分钟 0/6/0/0/3，峰 0.1。左界独点 NO_DATA，仅 5m 无峰。",
+        "inputs": [
+          "formula.json"
+        ],
+        "advice": "REQUEST_FORMULA_ONLY",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "owner": "05",
+        "runs": [
+          "formulaa",
+          "formulab"
+        ],
+        "expect": "左界排除，分钟 0、6、0、0、3。两序列 2+4，峰 6/60。仅左界不造点，5m 无峰。",
+        "actual": "按独立成员、完整水位与逐键冷读复核 9 人次，API/DOM 0.1。仅左界 NO_DATA，仅 5m WAITING_SOURCE。",
+        "advice": "REVIEW",
+        "remaining": "提交 04 独立复算，未声明瞬时峰。",
+        "keys": [
+          "b3-left-bound",
+          "b3-left-only",
+          "b3-5m-only"
+        ],
+        "locator": "recheck-v2.json.summary[sk], g1_summary.json.responses[index], g1.dom.json.results[key], cold.facts",
+        "firstDifference": "formulaa empty-window and left-only 4 panel timeouts. Same locked input in formulab.",
+        "approvedScope": "PASS",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-011",
+      "package": "EXEMPT",
+      "group": "G2",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS"
+    },
+    {
+      "id": "PLT-TC-012",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "evidence22": "p012a",
+      "scope22": "M1 fixed batch",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS"
+    },
+    {
+      "id": "PLT-TC-016",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "ag31": {
+        "owner": "05",
+        "groups": [
+          "four",
+          "paths"
+        ],
+        "expected": "先 1/4 后 4/4，18 逻辑点和 36 路径。历史 4×(3+2) 分列。",
+        "offlineObserved": "两种首路独库，按两批、两编码回查 10 提交/10 重复/12 拒绝，另 18 提交/18 重复。",
+        "remaining": "四路各 3+2 和原 12 合法只复用。新鲜库对照及同键双投待实取。",
+        "advice": "REQUEST_04_REVIEW",
+        "live": "NOT_RUN",
+        "firstDifference": "see runs[].failure and firstFailure",
+        "formalDelta": 0
+      },
+      "cg31": {
+        "owner": "05",
+        "runs": [
+          "f1",
+          "f2",
+          "fc",
+          "l1",
+          "lc"
+        ],
+        "expected": "先 1/4 后 4/4，18 逻辑点和 36 路径。历史 4×(3+2) 分列。",
+        "observed": "四点先1后4，旧四路3+2只引用。18键36路径同键互换首路。",
+        "firstDifference": [
+          {
+            "kind": "SourceMismatchError",
+            "reason": "SQL series",
+            "trace": [
+              [
+                "run_m14_g3.py",
+                "main",
+                370
+              ],
+              [
+                "run_m14_g3.py",
+                "readback",
+                232
+              ],
+              [
+                "run_m14_g3.py",
+                "sql_points",
+                177
+              ],
+              [
+                "m14_g2_contract.py",
+                "require",
+                22
+              ]
+            ]
+          }
+        ],
+        "status": "SUBMITTED_FOR_REVIEW",
+        "remaining": "待04复核，应用原生与平台合成分列，未过的解码边界不晋升。",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-017",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "ag31": {
+        "owner": "05",
+        "groups": [
+          "buckets"
+        ],
+        "expected": "桶和、负桶、少桶、重复界、非有限各混一正再新键修正。",
+        "offlineObserved": "20 提交，逐点及拒绝账、旧投影、SQL 与规则输入检查。",
+        "remaining": "部分就绪。Proto uint64 上溢与有符号负桶分列。负桶 JSON、非有限不以双路齐全计，待解码级证据。",
+        "advice": "PARTIAL",
+        "live": "NOT_RUN",
+        "firstDifference": "see runs[].failure and firstFailure",
+        "formalDelta": 0
+      },
+      "cg31": {
+        "owner": "05",
+        "runs": [
+          "b1"
+        ],
+        "expected": "桶和、负桶、少桶、重复界、非有限各混一正再新键修正。",
+        "observed": "可编码子集。负桶仅 JSON 直连，Proto uint64 越界另计，非有限两编码直连，三项未走 Collector。",
+        "firstDifference": [],
+        "status": "PARTIAL",
+        "remaining": "待04复核，应用原生与平台合成分列，未过的解码边界不晋升。",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-018",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "ag31": {
+        "owner": "05",
+        "groups": [
+          "duration",
+          "paths"
+        ],
+        "expected": "两制 2500ms/3，1000 含上界，心跳不增、空分布不出时延。",
+        "offlineObserved": "13 界 14 桶，三个 SQL 截面、7 事实、两份 2500/3，历史合法及空样本引用。",
+        "remaining": "原生累计无在线逐事件收据，须按系列、起止时间核全量桶。",
+        "advice": "REQUEST_04_REVIEW",
+        "live": "NOT_RUN",
+        "firstDifference": "see runs[].failure and firstFailure",
+        "formalDelta": 0
+      },
+      "cg31": {
+        "owner": "05",
+        "runs": [
+          "d1",
+          "l1",
+          "lc"
+        ],
+        "expected": "两制 2500ms/3，1000 含上界，心跳不增、空分布不出时延。",
+        "observed": "累计和增量各2500/3，13界，心跳无增，空无点。",
+        "firstDifference": [],
+        "status": "SUBMITTED_FOR_REVIEW",
+        "remaining": "待04复核，应用原生与平台合成分列，未过的解码边界不晋升。",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-019",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "ag31": {
+        "owner": "05",
+        "groups": [
+          "cumulative"
+        ],
+        "expected": "已证两代 8+4 作同链对照，未知首 5 不推，下降隔离，重排与跨窗恢复。",
+        "offlineObserved": "6 个 SQL 截面，未知后差 3、重排净 10、缺采和新基线空、恢复差 3，12 事实。",
+        "remaining": "原生累计按来源序列与时间定位，拒绝按单点应答和拒绝账核，需实库。",
+        "advice": "REQUEST_04_REVIEW",
+        "live": "NOT_RUN",
+        "firstDifference": "see runs[].failure and firstFailure",
+        "formalDelta": 0
+      },
+      "cg31": {
+        "owner": "05",
+        "runs": [
+          "c1"
+        ],
+        "expected": "已证两代 8+4 作同链对照，未知首 5 不推，下降隔离，重排与跨窗恢复。",
+        "observed": "六个 SQL 截面，未知首点不推，下降拒绝，重排及缺采恢复差3。",
+        "firstDifference": [],
+        "status": "SUBMITTED_FOR_REVIEW",
+        "remaining": "待04复核，应用原生与平台合成分列，未过的解码边界不晋升。",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-020",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "ag31": {
+        "owner": "05",
+        "groups": [
+          "integer"
+        ],
+        "expected": "负 1、1.5、超精度、缺方向分因，显零有事实与实际点。",
+        "offlineObserved": "双编码 2 个零提交，2 重复，16 拒绝，缺零则失败。",
+        "remaining": "只测有单位和方向的 Token 零，不能用请求量零替代。",
+        "advice": "REQUEST_04_REVIEW",
+        "live": "NOT_RUN",
+        "firstDifference": "see runs[].failure and firstFailure",
+        "formalDelta": 0
+      },
+      "cg31": {
+        "owner": "05",
+        "runs": [
+          "i1"
+        ],
+        "expected": "负 1、1.5、超精度、缺方向分因，显零有事实与实际点。",
+        "observed": "四类原因各4，两个显零事实与查询点。",
+        "firstDifference": [],
+        "status": "SUBMITTED_FOR_REVIEW",
+        "remaining": "待04复核，应用原生与平台合成分列，未过的解码边界不晋升。",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-021",
+      "package": "C",
+      "group": "G4",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "FAIL"
+    },
+    {
+      "id": "PLT-TC-022",
+      "package": "C",
+      "group": "G4",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "PASS"
+    },
+    {
+      "id": "PLT-TC-023",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "ag31": {
+        "owner": "05",
+        "groups": [
+          "partial",
+          "paths"
+        ],
+        "expected": "JSON/Proto 独立 2+1，警告和部分成功不重试，无键不推进。",
+        "offlineObserved": "4 提交、2 拒绝，缺业务码、漏键及错误拒绝数均拒绝。旧 G4 三例只读引用。",
+        "remaining": "优先单组 partial。需新 JSON 包络及逐键实证。",
+        "advice": "REQUEST_04_REVIEW",
+        "live": "NOT_RUN",
+        "firstDifference": "see runs[].failure and firstFailure",
+        "formalDelta": 0
+      },
+      "cg31": {
+        "owner": "05",
+        "runs": [
+          "p1",
+          "p2"
+        ],
+        "expected": "JSON/Proto 独立 2+1，警告和部分成功不重试，无键不推进。",
+        "observed": "两编码各2+1，警告及不重试引用既有 G4。",
+        "firstDifference": [
+          {
+            "kind": "SourceMismatchError",
+            "reason": "rejection ledger",
+            "trace": [
+              [
+                "run_m14_g3.py",
+                "main",
+                379
+              ],
+              [
+                "run_m14_g3.py",
+                "cold_check",
+                287
+              ],
+              [
+                "m14_g2_contract.py",
+                "require",
+                22
+              ]
+            ]
+          }
+        ],
+        "status": "SUBMITTED_FOR_REVIEW",
+        "remaining": "待04复核，应用原生与平台合成分列，未过的解码边界不晋升。",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "PLT-TC-024",
+      "package": "EXEMPT",
+      "group": "G4",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS"
+    },
+    {
+      "id": "PLT-TC-025",
+      "package": "EXEMPT",
+      "group": "G4",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS"
+    },
+    {
+      "id": "PLT-TC-026",
+      "package": "C",
+      "group": "G5",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-027",
+      "package": "C",
+      "group": "G5",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-028",
+      "package": "C",
+      "group": "G5",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-031",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-032",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-033",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-034",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED"
+    },
+    {
+      "id": "APP-TC-001",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "ag31": {
+        "owner": "05",
+        "groups": [
+          "sampling"
+        ],
+        "expected": "同一 200 键三档、双节点、两次拒绝、重放净增 0。",
+        "offlineObserved": "600 提交和 600 重复，模拟 401 两次，220 条 Trace、440 个 Span，逐父键核对。",
+        "remaining": "仅测试输入。无应用原生发端签名，不能代 02。",
+        "advice": "REQUEST_04_REVIEW",
+        "live": "NOT_RUN",
+        "firstDifference": "see runs[].failure and firstFailure",
+        "formalDelta": 0
+      },
+      "cg31": {
+        "owner": "05",
+        "runs": [
+          "s1"
+        ],
+        "expected": "同一 200 键三档、双节点、两次拒绝、重放净增 0。",
+        "observed": "合成双节点三档受理各200，600重复，401两次，220 Trace，440 Span。",
+        "firstDifference": [],
+        "status": "PARTIAL",
+        "remaining": "待04复核，应用原生与平台合成分列，未过的解码边界不晋升。",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "APP-TC-002",
+      "package": "D",
+      "group": "S",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED"
+    },
+    {
+      "id": "APP-TC-003",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "ag31": {
+        "owner": "05",
+        "groups": [
+          "app"
+        ],
+        "expected": "原两批 2 正，再 1 正、负耗时、同键冲突各 1；四路同键。",
+        "offlineObserved": "四种首投独库，逐库 3 提交、9 重复、4 冲突、4 拒绝。",
+        "remaining": "对照独立数据库，非跨租户授权实证。原生发端需 02。",
+        "advice": "REQUEST_04_REVIEW",
+        "live": "NOT_RUN",
+        "firstDifference": "see runs[].failure and firstFailure",
+        "formalDelta": 0
+      },
+      "cg31": {
+        "owner": "05",
+        "runs": [
+          "a1",
+          "ac",
+          "adp",
+          "acp"
+        ],
+        "expected": "原两批 2 正，再 1 正、负耗时、同键冲突各 1；四路同键。",
+        "observed": "合成两批，四种首路各3提交9重复4冲突4拒绝。",
+        "firstDifference": [],
+        "status": "PARTIAL",
+        "remaining": "待04复核，应用原生与平台合成分列，未过的解码边界不晋升。",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "APP-TC-004",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "evidence22": "a004a",
+      "scope22": "platform fixed batch only",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS"
+    },
+    {
+      "id": "APP-TC-005",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "ag11": {
+        "owner": "05",
+        "group": "formula",
+        "locator": "datasets[b3-nine,b3-nine-withdrawn,b3-verified-zero,b3-empty-window]",
+        "offline": "原逐轮账 3+6，t8 失败实际 8+2，t9 无模型双向证零。",
+        "unlock": "同批 90/9=10、峰 0.1，撤量不完整，空窗无均值。",
+        "inputs": [
+          "formula.json"
+        ],
+        "advice": "REQUEST_FORMULA_ONLY",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "owner": "05",
+        "runs": [
+          "formulaa",
+          "formulab"
+        ],
+        "expect": "3+6 含失败 1、确证无模型 1，90/9=10，峰 0.1，撤量失效、空窗无均值。",
+        "actual": "同群 t1–t9，t8 有调用失败 8+2，t9 无模型双向零。六项 72/18/90/10/9/0.1。撤量后四项等待，空窗无值。",
+        "advice": "REVIEW",
+        "remaining": "按批准版本复用原逐轮账和分钟汇总，未逐秒打散真实应用投递。请 04 区分平台公式与应用原案。",
+        "keys": [
+          "b3-nine",
+          "b3-nine-withdrawn",
+          "b3-empty-window"
+        ],
+        "locator": "recheck-v2.json.summary[sk], g1_summary.json.responses[index], g1.dom.json.results[key], cold.facts",
+        "firstDifference": "formulaa empty-window and left-only 4 panel timeouts. Same locked input in formulab.",
+        "approvedScope": "PASS",
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "run": "secondsa",
+        "expected": "九键逐秒打散，3+6，含失败及已证无模型。",
+        "actual": "27 次逐点 COMMITTED，冷账九键 72+18，均值 10，峰 0.1。仅平台入口，终态取原账。",
+        "locator": "audit.delta.writes, cold.effectiveFacts, responses[0].results, input.turns",
+        "reuse": "formulab 撤量、空窗与原九键",
+        "firstDifference": null,
+        "approvedScope": "PASS",
+        "advice": "REVIEW",
+        "remaining": "04 独立复核限定范围",
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "APP-TC-019",
+      "package": "EXEMPT",
+      "group": "G1",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS"
+    },
+    {
+      "id": "APP-TC-040",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "ag11": {
+        "owner": "05",
+        "group": "df",
+        "locator": "calls,expectedTransitions",
+        "offline": "逐轮 1292/975/1315/1216/1164/1284/1049/1198，拒绝错向等合计。",
+        "unlock": "引用 P007 同批标题逆序双重放与方向对账。",
+        "inputs": [
+          "df.json"
+        ],
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "reuse": "ag11",
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "locator": "report §18.3",
+        "remaining": "真实调用到请求见证、双向更正与撤量边界待 04 裁定，mixed 分群",
+        "formalDelta": 0
+      },
+      "bg13": {
+        "owner": "05",
+        "runs": [
+          "chaina"
+        ],
+        "expected": "逐轮 1292/975/1315/1216/1164/1284/1049/1198。",
+        "actual": "冷读按请求两方向相加与八行逐一相符。补后 5860+3633=9493、均值 1186.625。",
+        "advice": "REVIEW",
+        "remaining": "平台固定数据。独立调用取历史源，复用 P007。",
+        "locator": "input.{calls,main,second,first,update}, g1_summary.{audit.delta,versions,cold}, <label>/g1.dom.json",
+        "firstDifference": null,
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "APP-TC-045",
+      "package": "EXEMPT",
+      "group": "P",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS"
+    },
+    {
+      "id": "APP-TC-047",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "ag11": {
+        "owner": "05",
+        "group": "df",
+        "locator": "historicalFacts.requests,expectedChain",
+        "offline": "主窗与另窗分开，旧缓存失效尚无实测。",
+        "unlock": "同源逐版冷热值、旧缓存命中 0，主窗 9493 与另窗 6 不合除。",
+        "inputs": [
+          "df.json"
+        ],
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "reuse": "ag11",
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "advice": "BLOCKED",
+        "live": "NOT_RUN",
+        "locator": "report §18.3",
+        "remaining": "真实调用到请求见证、双向更正与撤量边界待 04 裁定，mixed 分群",
+        "formalDelta": 0
+      },
+      "bg13": {
+        "owner": "05",
+        "runs": [
+          "chaina",
+          "cohorta"
+        ],
+        "expected": "主窗 9493、另窗 6，跨版热冷和页面不漂移，旧缓存命中 0。",
+        "actual": "三窗四版热读和恢复相同，未取旧版，历史不跨群合除。Redis 无读取，固定批提前分流。",
+        "advice": "BLOCKED",
+        "remaining": "只证绕过与无陈旧结果。实际旧缓存命中后失效缺可达路径，待04裁定适用性。",
+        "locator": "input.{calls,main,second,first,update}, g1_summary.{audit.delta,versions,cold}, <label>/g1.dom.json",
+        "firstDifference": null,
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "APP-TC-049",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED"
+    },
+    {
+      "id": "APP-TC-050",
+      "package": "D",
+      "group": "S",
+      "joint": [],
+      "review14": "WAITING_SOURCE",
+      "review20": "WAITING_SOURCE",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "WAITING_SOURCE",
+      "review23": "WAITING_SOURCE",
+      "review24": "WAITING_SOURCE",
+      "review25": "WAITING_SOURCE",
+      "review26": "WAITING_SOURCE",
+      "review29": "WAITING_SOURCE",
+      "review31": "WAITING_SOURCE"
+    },
+    {
+      "id": "INT-TC-001",
+      "package": "B",
+      "group": "G2",
+      "joint": [
+        "PLT-TC-001",
+        "PLT-TC-005",
+        "PLT-TC-006",
+        "APP-TC-004"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "ag11": {
+        "owner": "05",
+        "group": "ref",
+        "locator": "joint",
+        "offline": "P001、P006、A004 平台已收。",
+        "unlock": "仅引用 P005 补齐后的裁定。",
+        "inputs": [],
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "owner": "05",
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "depends": [
+          "PLT-TC-001",
+          "PLT-TC-005",
+          "PLT-TC-006",
+          "APP-TC-004"
+        ],
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "depends": [
+          "PLT-TC-001",
+          "PLT-TC-005",
+          "PLT-TC-006",
+          "APP-TC-004"
+        ],
+        "formalDelta": 0
+      },
+      "ag31": {
+        "owner": "05",
+        "advice": "REFERENCE_ONLY",
+        "depends": [
+          "PLT-TC-001",
+          "PLT-TC-005",
+          "PLT-TC-006",
+          "APP-TC-004"
+        ],
+        "live": "NOT_RUN",
+        "formalDelta": 0
+      },
+      "cg31": {
+        "owner": "05",
+        "status": "REFERENCE_ONLY",
+        "depends": [
+          "PLT-TC-001",
+          "PLT-TC-005",
+          "PLT-TC-006",
+          "APP-TC-004"
+        ],
+        "formalDelta": 0,
+        "remaining": "I001 交04合并引用，I006 缺完整双出口、日志与授权页。"
+      }
+    },
+    {
+      "id": "INT-TC-002",
+      "package": "B",
+      "group": "G1",
+      "joint": [
+        "PLT-TC-003",
+        "PLT-TC-004"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "ag11": {
+        "owner": "05",
+        "group": "ref",
+        "locator": "joint",
+        "offline": "两银行历史原件已核，第二格缺冷点。",
+        "unlock": "仅引用 P003/P004，两格与开关均齐。",
+        "inputs": [],
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "owner": "05",
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "depends": [
+          "PLT-TC-003",
+          "PLT-TC-004"
+        ],
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "depends": [
+          "PLT-TC-003",
+          "PLT-TC-004"
+        ],
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "INT-TC-003",
+      "package": "EXEMPT",
+      "group": "G1",
+      "joint": [
+        "PLT-TC-002",
+        "APP-TC-019"
+      ],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS"
+    },
+    {
+      "id": "INT-TC-004",
+      "package": "D",
+      "group": "S",
+      "joint": [
+        "PLT-TC-007",
+        "APP-TC-002",
+        "APP-TC-040",
+        "APP-TC-047"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "bg12": {
+        "owner": "05",
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "depends": [
+          "PLT-TC-007",
+          "APP-TC-002",
+          "APP-TC-040",
+          "APP-TC-047"
+        ],
+        "formalDelta": 0
+      },
+      "bg13": {
+        "owner": "05",
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "depends": [
+          "PLT-TC-007",
+          "APP-TC-002",
+          "APP-TC-040",
+          "APP-TC-047"
+        ],
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "INT-TC-005",
+      "package": "B",
+      "group": "G1",
+      "joint": [
+        "PLT-TC-008",
+        "PLT-TC-009",
+        "PLT-TC-010",
+        "APP-TC-004",
+        "APP-TC-005"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "PASS",
+      "review31": "PASS",
+      "ag11": {
+        "owner": "05",
+        "group": "ref",
+        "locator": "joint,formula.versions",
+        "offline": "15 版 30 历史视图归档，未保留独立刷新网络。",
+        "unlock": "仅引用 P008–010 和 A004/005，适用视图独立期望差 0。",
+        "inputs": [],
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "run": "delta03",
+        "authority": "22 §3 + R3 §4",
+        "formalDelta": 0
+      },
+      "bg11": {
+        "owner": "05",
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "depends": [
+          "PLT-TC-008",
+          "PLT-TC-009",
+          "PLT-TC-010",
+          "APP-TC-004",
+          "APP-TC-005"
+        ],
+        "formalDelta": 0
+      },
+      "bg12": {
+        "owner": "05",
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "depends": [
+          "PLT-TC-008",
+          "PLT-TC-009",
+          "PLT-TC-010",
+          "APP-TC-004",
+          "APP-TC-005"
+        ],
+        "formalDelta": 0
+      },
+      "bg13": {
+        "owner": "05",
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "depends": [
+          "PLT-TC-008",
+          "PLT-TC-009",
+          "PLT-TC-010",
+          "APP-TC-004",
+          "APP-TC-005"
+        ],
+        "formalDelta": 0
+      }
+    },
+    {
+      "id": "INT-TC-006",
+      "package": "C",
+      "group": "G3",
+      "joint": [
+        "PLT-TC-016",
+        "PLT-TC-017",
+        "PLT-TC-018",
+        "PLT-TC-019",
+        "PLT-TC-020",
+        "PLT-TC-023",
+        "APP-TC-003"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "ag31": {
+        "owner": "05",
+        "groups": [
+          "paths",
+          "four",
+          "buckets",
+          "duration",
+          "cumulative",
+          "integer",
+          "partial",
+          "app"
+        ],
+        "expected": "引用七案，合法按同键、非法零贡献，拒绝日志、授权页。",
+        "offlineObserved": "跨组对照及反例仅覆盖驱动。",
+        "remaining": "引用核验，缺实际双出口、无原值日志和授权页，禁止独立晋升。",
+        "advice": "REFERENCE_ONLY",
+        "live": "NOT_RUN",
+        "firstDifference": "see runs[].failure and firstFailure",
+        "formalDelta": 0
+      },
+      "cg31": {
+        "owner": "05",
+        "status": "REFERENCE_ONLY",
+        "depends": [
+          "PLT-TC-016",
+          "PLT-TC-017",
+          "PLT-TC-018",
+          "PLT-TC-019",
+          "PLT-TC-020",
+          "PLT-TC-023",
+          "APP-TC-003"
+        ],
+        "formalDelta": 0,
+        "remaining": "I001 交04合并引用，I006 缺完整双出口、日志与授权页。"
+      }
+    },
+    {
+      "id": "INT-TC-007",
+      "package": "D",
+      "group": "S",
+      "joint": [
+        "PLT-TC-021",
+        "PLT-TC-022",
+        "PLT-TC-024",
+        "APP-TC-002"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED"
+    },
+    {
+      "id": "INT-TC-008",
+      "package": "EXEMPT",
+      "group": "G4",
+      "joint": [
+        "PLT-TC-025"
+      ],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS"
+    },
+    {
+      "id": "INT-TC-013",
+      "package": "C",
+      "group": "G6",
+      "joint": [
+        "PLT-TC-031",
+        "PLT-TC-032",
+        "PLT-TC-034",
+        "APP-TC-049"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED"
+    },
+    {
+      "id": "INT-TC-014",
+      "package": "D",
+      "group": "S",
+      "joint": [
+        "PLT-TC-033",
+        "APP-TC-050"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED"
+    }
+  ],
+  "counts": {
+    "PASS": 25,
+    "BLOCKED": 23,
+    "FAIL": 1,
+    "WAITING_SOURCE": 1
+  },
+  "formalDelta": 0,
+  "review": "PENDING_04_REVIEW",
+  "acceptance": "NOT_RUN",
+  "productionChanges": 0
+}

@@ -8,11 +8,14 @@ import com.observability.repository.SessionRepository;
 import com.observability.repository.SessionTurnRepository;
 import com.observability.repository.SpanRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.lang.reflect.Method;
 import java.time.Instant;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -27,9 +30,7 @@ class TraceQueryServiceListProjectionTest {
 
     private void assertDurationPair(List<SpanEntity> spans, Long expected, String reason) throws Exception {
         TraceListVO list = listVo(spans);
-        Method assembler = TraceQueryService.class.getDeclaredMethod("assembleTraceDetail", String.class, List.class);
-        assembler.setAccessible(true);
-        TraceDetailVO detail = (TraceDetailVO) assembler.invoke(svc, "t-list", spans);
+        TraceDetailVO detail = detailVo(spans);
         assertEquals(expected, list.getDurationMs(), "list has hand-derived duration");
         assertEquals(expected, detail.getTotalDurationMs(), "detail has hand-derived duration");
         assertEquals(reason, list.getDurationReason());
@@ -103,6 +104,12 @@ class TraceQueryServiceListProjectionTest {
         Method m = TraceQueryService.class.getDeclaredMethod("buildTraceListVOFromSpans", List.class);
         m.setAccessible(true);
         return (TraceListVO) m.invoke(svc, spans);
+    }
+
+    private TraceDetailVO detailVo(List<SpanEntity> spans) throws Exception {
+        Method assembler = TraceQueryService.class.getDeclaredMethod("assembleTraceDetail", String.class, List.class);
+        assembler.setAccessible(true);
+        return (TraceDetailVO) assembler.invoke(svc, "t-list", spans);
     }
 
     private boolean retryRecovered(TraceListVO vo) {
@@ -340,6 +347,41 @@ class TraceQueryServiceListProjectionTest {
 
         assertEquals("OK", vo.getStatusCode());
         assertTrue(retryRecovered(vo));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "INTERNAL, false, ERROR, false",
+            "INTERNAL, true, ERROR, false",
+            "CLIENT, false, OK, true",
+            "CLIENT, true, OK, true"
+    })
+    void onlyLaterSuccessfulClientSpanRecoversSameOperation(String candidateKind, boolean useHttpStatus,
+                                                             String expectedStatus, boolean expectedRecovery) {
+        SpanEntity root = span("root", null, "SERVER", "http.request", 1000, 500);
+        SpanEntity parent = span("parent", "root", "INTERNAL", "L0-DomainRouter", 1050, 400);
+        SpanEntity failed = span("failed", "parent", "CLIENT", "POST", 1100, 100);
+        failed.setStatusCode("ERROR");
+        SpanEntity candidate = span("later", "parent", candidateKind, "POST", 1250, 100);
+        if (useHttpStatus) {
+            candidate.setStatusCode("UNSET");
+            candidate.setAttributes("{\"http.response.status_code\":\"200\"}");
+        }
+
+        assertAll(
+                () -> assertRetryProjection(List.of(root, parent, failed, candidate), expectedStatus, expectedRecovery),
+                () -> assertRetryProjection(List.of(root, parent, candidate, failed), expectedStatus, expectedRecovery),
+                () -> assertEquals("ERROR", failed.getStatusCode()));
+    }
+
+    private void assertRetryProjection(List<SpanEntity> spans, String expectedStatus, boolean expectedRecovery)
+            throws Exception {
+        TraceListVO list = listVo(spans);
+        TraceDetailVO detail = detailVo(spans);
+        assertAll(
+                () -> assertEquals(expectedStatus, list.getStatusCode(), "list status"),
+                () -> assertEquals(expectedRecovery, list.isRetryRecovered(), "list recovery flag"),
+                () -> assertEquals(expectedStatus, detail.getStatusCode(), "detail status"));
     }
 
     @Test

@@ -652,7 +652,7 @@ class Topic87RolloutAndRollbackDrillTest {
         benchmarkReport.put("overBudget51ErrorCode", "SYSTEM_KEYS_LIMIT_EXCEEDED");
         benchmarkReport.put("elapsedMs", elapsedMs);
 
-        Path outPath = Path.of("D:/obs87/tmp/test/p5-e05-benchmark.json");
+        Path outPath = Path.of(System.getProperty("observability.build.dir", "target"), "p5-e05-benchmark.json");
         Files.createDirectories(outPath.getParent());
         Files.writeString(outPath, objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(benchmarkReport));
 

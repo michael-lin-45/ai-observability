@@ -39,6 +39,7 @@ import {
   normalizeDisplayUnit,
   toMetricView,
 } from './metric-monitor/metricMonitorModel';
+import { FixedBatchPanel } from '../components/FixedBatchPanel';
 import useMetricMonitorData from './metric-monitor/useMetricMonitorData';
 import { readRangeSummary } from './metric-monitor/rangeSummary';
 import { useDisplayConfig } from './display-config/DisplayConfigContext';
@@ -667,6 +668,7 @@ export default function MetricsMonitorPage() {
       {/* ★ 深链结果必须显式交代（P3）：`/catalog?metricId=X` 的目标若不在当前目录，
           静默什么都不做，会与「链接本来就是死链」表现出完全一样的结果 ——
           那正是 `/metrics?metricId=…` 那条死链长期没被发现的原因（I-56）。 */}
+      <FixedBatchPanel results={results} />
       {deepLinkMissing && (
         <Alert
           type="warning"

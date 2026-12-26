@@ -121,19 +121,39 @@ class IdentityIngestHttpAcceptanceTest {
     }
 
     @Test void code01And05ExplicitResourceCodeWinsAcrossAllThreeSignals() throws Exception {
-        sendThree(SERVICE, "ICBC-MBANK");
+        // 1. Positive group: unregistered service with explicit registered resource system_code routes all 3 signals to code-demo.
+        sendThree("unregistered-code-agent", "ICBC-MBANK");
         assertThree("code-demo");
         assertThat(rejected("UNREGISTERED_SYSTEM")).isZero();
+
+        // 2. Conflicting identity group (c506cde3 / TelemetryIngestScope L64-71):
+        // registered service (probe-demo) combined with explicit resource code for another system (code-demo) must be rejected 403 with zero new business rows.
+        post("/v1/traces", trace(SERVICE, "ICBC-MBANK"), 403);
+        post("/v1/logs", log(SERVICE, "ICBC-MBANK"), 403);
+        post("/v1/metrics", metric(SERVICE, "ICBC-MBANK"), 403);
+        assertThree("code-demo");
+        assertThat(quarantineCount(SystemResolution.CONFLICTING_IDENTITY)).isEqualTo(3);
     }
 
     @Test void code02AndOjIdent02UnknownCodeNeverFallsBackToKnownService() throws Exception {
+        // 1. Known service + unknown explicit code -> conflicting identity (403, 0 business rows, quarantined as CONFLICTING_SYSTEM_IDENTITY).
         post("/v1/traces", trace(SERVICE, "NOT-REGISTERED"), 403);
         post("/v1/logs", log(SERVICE, "NOT-REGISTERED"), 403);
         post("/v1/metrics", metric(SERVICE, "NOT-REGISTERED"), 403);
         for (String table : List.of("spans", "logs", "metric_fact")) {
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Long.class)).isZero();
         }
-        assertThat(quarantineCount("UNREGISTERED")).isEqualTo(3);
+        assertThat(quarantineCount(SystemResolution.CONFLICTING_IDENTITY)).isEqualTo(3);
+        assertThat(rejected("UNMAPPED")).isZero();
+
+        // 2. Truly unregistered service + unknown explicit code -> unregistered (403, 0 business rows, quarantined as UNREGISTERED).
+        post("/v1/traces", trace("unregistered-unknown-agent", "NOT-REGISTERED"), 403);
+        post("/v1/logs", log("unregistered-unknown-agent", "NOT-REGISTERED"), 403);
+        post("/v1/metrics", metric("unregistered-unknown-agent", "NOT-REGISTERED"), 403);
+        for (String table : List.of("spans", "logs", "metric_fact")) {
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Long.class)).isZero();
+        }
+        assertThat(quarantineCount(SystemResolution.UNREGISTERED)).isEqualTo(3);
         assertThat(rejected("UNMAPPED")).isZero();
     }
 

@@ -35,6 +35,9 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
     private static final TypeReference<List<Long>> LONG_LIST_TYPE = new TypeReference<>() { };
     private static final TypeReference<List<Double>> DOUBLE_LIST_TYPE = new TypeReference<>() { };
 
+    @Value("${observability.ingest.fixed-batch-admission:false}")
+    private boolean fixedAdmission;
+
     private final MetricFactRepository repository;
     private final ObjectMapper objectMapper;
     private final Clock clock;
@@ -93,13 +96,68 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         if (systemKey == null || systemKey.isBlank() || "UNKNOWN".equalsIgnoreCase(systemKey)) {
             throw new IllegalArgumentException("Registered metric system_key required");
         }
-        if (repository.existsBySystemKeyAndFingerprint(systemKey, observation.fingerprint())) {
+        boolean strict = fixedAdmission && "otlp".equals(observation.source()) && observation.sourceSeriesKey() != null
+                && Set.of("RUN-011","RUN-012","REL-016","RUN-005").contains(observation.metricId());
+        String fingerprint = strict ? observation.pointFingerprint() : observation.fingerprint();
+        if (!strict && repository.existsBySystemKeyAndFingerprint(systemKey, fingerprint))
             return MetricIngestResult.DUPLICATE;
-        }
         MetricFact fact = new MetricFact();
-        fact.setSystemKey(systemKey);
+        fill(fact, observation, fingerprint);
+        if (strict && replay(fact)) return MetricIngestResult.DUPLICATE;
+        if (strict && fact.getTemporality() == MetricAggregationTemporality.CUMULATIVE) {
+            validateNeighbours(fact);
+        }
+        try {
+            repository.saveAndFlush(fact);
+            return MetricIngestResult.INSERTED;
+        } catch (DataIntegrityViolationException duplicateRace) {
+            if (strict ? replay(fact) : repository.existsBySystemKeyAndFingerprint(systemKey, fingerprint)) {
+                return MetricIngestResult.DUPLICATE;
+            }
+            throw duplicateRace;
+        }
+    }
+
+    private void validateNeighbours(MetricFact row) {
+        repository.findFirstBySystemKeyAndMetricIdAndSourceSeriesKeyAndTemporalityAndWindowStartAndWindowEndBeforeOrderByWindowEndDesc(
+                row.getSystemKey(), row.getMetricId(), row.getSourceSeriesKey(), row.getTemporality(),
+                row.getWindowStart(), row.getWindowEnd()).ifPresent(prior -> requireMonotone(prior, row));
+        repository.findFirstBySystemKeyAndMetricIdAndSourceSeriesKeyAndTemporalityAndWindowStartAndWindowEndAfterOrderByWindowEndAsc(
+                row.getSystemKey(), row.getMetricId(), row.getSourceSeriesKey(), row.getTemporality(),
+                row.getWindowStart(), row.getWindowEnd()).ifPresent(next -> requireMonotone(row, next));
+    }
+
+    private void requireMonotone(MetricFact prior, MetricFact next) {
+        if (next.getInstrument() == MetricInstrument.COUNTER) {
+            if (next.getValue() < prior.getValue()) throw new MetricObservation.CumulativeDecrease();
+            return;
+        }
+        // Timer means may decrease. Only the population, duration sum and each bucket are cumulative.
+        if (next.getSampleCount() < prior.getSampleCount() || next.getSampleSum() < prior.getSampleSum()
+                || !java.util.Objects.equals(prior.getExplicitBoundsJson(), next.getExplicitBoundsJson())) {
+            throw new MetricObservation.CumulativeDecrease();
+        }
+        var before = readLongList(prior.getBucketCountsJson());
+        var after = readLongList(next.getBucketCountsJson());
+        if (before.size() != after.size()) throw new MetricObservation.CumulativeDecrease();
+        for (int i = 0; i < before.size(); i++) {
+            if (after.get(i) < before.get(i)) throw new MetricObservation.CumulativeDecrease();
+        }
+    }
+
+    // Caller owns the domain transaction and has already checked the predecessor.
+    void writeVersion(MetricObservation observation, String fingerprint, boolean replaces) {
+        MetricFact fact = replaces
+                ? repository.findBySystemKeyAndFingerprint(observation.systemKey(), fingerprint).orElseThrow()
+                : new MetricFact();
+        fill(fact, observation, fingerprint);
+        repository.saveAndFlush(fact);
+    }
+
+    private void fill(MetricFact fact, MetricObservation observation, String fingerprint) {
+        fact.setSystemKey(observation.systemKey());
         fact.setSourceSeriesKey(observation.sourceSeriesKey());
-        fact.setFingerprint(observation.fingerprint());
+        fact.setFingerprint(fingerprint);
         fact.setMetricId(observation.metricId());
         fact.setCanonicalName(observation.canonicalName());
         fact.setWindowStart(observation.windowStart());
@@ -121,15 +179,19 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         fact.setStatus(observation.status());
         fact.setObservedAt(observation.observedAt());
         fact.setIngestedAt(clock.instant());
-        try {
-            repository.saveAndFlush(fact);
-            return MetricIngestResult.INSERTED;
-        } catch (DataIntegrityViolationException duplicateRace) {
-            if (repository.existsBySystemKeyAndFingerprint(systemKey, observation.fingerprint())) {
-                return MetricIngestResult.DUPLICATE;
-            }
-            throw duplicateRace;
-        }
+    }
+
+    private boolean replay(MetricFact point) {
+        var found = repository.findBySystemKeyAndFingerprint(point.getSystemKey(), point.getFingerprint());
+        if (found.isEmpty()) return false;
+        var prior = found.get();
+        if (!java.util.Objects.equals(prior.getValue(), point.getValue())
+                || !java.util.Objects.equals(prior.getSampleCount(), point.getSampleCount())
+                || !java.util.Objects.equals(prior.getSampleSum(), point.getSampleSum())
+                || !java.util.Objects.equals(prior.getBucketCountsJson(), point.getBucketCountsJson())
+                || !java.util.Objects.equals(prior.getExplicitBoundsJson(), point.getExplicitBoundsJson()))
+            throw new MetricObservation.Conflict();
+        return true;
     }
 
     @Override
@@ -537,6 +599,14 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
             if (current.getTemporality() == MetricAggregationTemporality.DELTA) {
                 aggregate.addRaw(current, decoded.buckets(current));
             } else if (current.getTemporality() == MetricAggregationTemporality.CUMULATIVE) {
+                if (fixedAdmission && "otlp".equals(current.getSource()) && current.getSourceSeriesKey() != null
+                        && Set.of("RUN-011","RUN-012","REL-016","RUN-005").contains(current.getMetricId())) {
+                    // Do not charge a new window for activity that may predate its left edge.
+                    // The first sample after a gap is still a baseline for the next difference.
+                    if (previous != null && (previous.getWindowEnd().isBefore(windowStart)
+                            || previous.getTemporality() != current.getTemporality()
+                            || !previous.getWindowStart().equals(current.getWindowStart()))) previous = null;
+                }
                 if (previous == null && current.getWindowStart().isBefore(windowStart)) {
                     if (key.instrument() == MetricInstrument.TIMER
                             && ((current.getSampleCount() != null && current.getSampleCount() > 0)

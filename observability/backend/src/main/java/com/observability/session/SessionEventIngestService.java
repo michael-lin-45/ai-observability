@@ -311,7 +311,7 @@ public class SessionEventIngestService {
         }
         var machineAuthentication = SecurityContextHolder.getContext().getAuthentication();
         if (machineAuthentication != null && machineAuthentication.getPrincipal() instanceof IngestServicePrincipal machine
-                && !machine.allowsSystem(systemKey)) {
+                && (!machine.allowsSystem(systemKey) || !machine.allowsWriter(request.producer()))) {
             recordUnregistered(request.producer(), resolution);
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "INGEST_SYSTEM_DENIED");
         }
@@ -321,6 +321,19 @@ public class SessionEventIngestService {
             return SessionEventIngestResult.invalid(request.eventId(), "REGISTERED_OWNER_REQUIRED");
         }
 
+        if (online != null && online.applies(systemKey)) {
+            var result = persistAuthorized(request, replayAccess, resolution, systemKey);
+            online.session(request.producer(), request.eventId(), result);
+            return result;
+        }
+        return persistAuthorized(request, replayAccess, resolution, systemKey);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.observability.metrics.OnlineSignalLedger online;
+
+    private SessionEventIngestResult persistAuthorized(SessionEventIngestRequest request, ReplayAccess replayAccess,
+                                                        SystemResolution resolution, String systemKey) {
         // Only an authorized attempt may inspect stored events, including after a rolled-back write.
         replayAccess.allowed = true;
         if (inboxRepository.existsByProducerAndEventId(request.producer(), request.eventId())) {
@@ -561,7 +574,8 @@ public class SessionEventIngestService {
         if (existing.isEmpty()) {
             throw new IllegalStateException("Session inbox has no corresponding fact");
         }
-        if (CURRENT_SCHEMA_VERSION.equals(request.schemaVersion())
+        if ((online == null || !online.applies(existing.get().getSystemKey()))
+                && CURRENT_SCHEMA_VERSION.equals(request.schemaVersion())
                 && CURRENT_SCHEMA_VERSION.equals(existing.get().getSchemaVersion())) {
             return SessionEventIngestResult.duplicate(request.eventId());
         }

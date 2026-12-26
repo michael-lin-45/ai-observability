@@ -47,7 +47,7 @@ function loadLayout() {
 
 export default function TraceDetailDrawer({
   trace, traces, visible, onClose, onNavigate,
-  navCanPrev, navCanNext, onNavigateAdjacent,
+  navCanPrev, navCanNext, onNavigateAdjacent, graphExportAccess,
 }) {
   useI18n();
   const auth = useOptionalAuth();
@@ -830,6 +830,7 @@ export default function TraceDetailDrawer({
           ) : (
             <GraphRunView
               tvd={graphCanvasTvd || tvd}
+              graphExportAccess={graphExportAccess}
               selectedId={selectedId}
               onSelect={select}
               onHoverSpan={onHoverSpan}

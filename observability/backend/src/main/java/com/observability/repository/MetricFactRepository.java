@@ -10,6 +10,18 @@ import java.util.List;
 
 @Repository
 public interface MetricFactRepository extends JpaRepository<MetricFact, Long> {
+    List<MetricFact> findBySystemKeyAndMetricIdInAndWindowEndGreaterThanAndWindowEndLessThanEqualOrderByWindowEndAsc(
+            String systemKey, Collection<String> metricIds, Instant from, Instant to);
+
+    java.util.Optional<MetricFact> findBySystemKeyAndFingerprint(String systemKey, String fingerprint);
+    // A late sample must fit both neighbours in the same registered source and OTLP epoch.
+    java.util.Optional<MetricFact> findFirstBySystemKeyAndMetricIdAndSourceSeriesKeyAndTemporalityAndWindowStartAndWindowEndBeforeOrderByWindowEndDesc(
+            String system, String id, String source, com.observability.metrics.MetricAggregationTemporality temporality,
+            Instant start, Instant end);
+    java.util.Optional<MetricFact> findFirstBySystemKeyAndMetricIdAndSourceSeriesKeyAndTemporalityAndWindowStartAndWindowEndAfterOrderByWindowEndAsc(
+            String system, String id, String source, com.observability.metrics.MetricAggregationTemporality temporality,
+            Instant start, Instant end);
+
     boolean existsByFingerprint(String fingerprint);
     boolean existsBySystemKeyAndFingerprint(String systemKey, String fingerprint);
     long countByFingerprint(String fingerprint);

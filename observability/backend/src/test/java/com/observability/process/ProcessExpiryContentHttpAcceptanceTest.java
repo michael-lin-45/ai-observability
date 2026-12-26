@@ -327,6 +327,9 @@ class ProcessExpiryContentHttpAcceptanceTest {
         assertJiuwenSource(ROOT_SERVICE, LEAF_PRODUCER, "fixture-root-scope", "1", ROOT_PRODUCER, false);
         assertJiuwenSource(ROOT_SERVICE, ROOT_PRODUCER, "fixture-leaf-scope", "2", ROOT_PRODUCER, false);
         assertJiuwenSource(LEAF_SERVICE, LEAF_PRODUCER, "fixture-leaf-scope", "1", LEAF_PRODUCER, false);
+        // Same-system vendor service + producer: lands in VENDOR_SYSTEM, invisible (404) in MULTI_SYSTEM, 0 process records for unregistered scope.
+        assertJiuwenSource(VENDOR_PRODUCER, VENDOR_PRODUCER, "fixture-root-scope", "1", VENDOR_PRODUCER, false);
+        // Crossed resource identity: ROOT_SERVICE (MULTI_SYSTEM) + VENDOR_PRODUCER (VENDOR_SYSTEM) must be rejected 403 with 0 spans persisted.
         assertJiuwenSource(ROOT_SERVICE, VENDOR_PRODUCER, "fixture-root-scope", "1", VENDOR_PRODUCER, false);
         assertJiuwenSource(ROOT_SERVICE, "", "fixture-root-scope", "1", ROOT_PRODUCER, false);
         assertJiuwenSource(ROOT_SERVICE, null, "fixture-root-scope", "1", ROOT_PRODUCER, false);
@@ -356,13 +359,13 @@ class ProcessExpiryContentHttpAcceptanceTest {
         var response = client.send(HttpRequest.newBuilder(uri("/v1/traces"))
                 .header("Authorization", "Bearer " + INGEST).header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(wire.toString())).build(), HttpResponse.BodyHandlers.discarding());
-        if ("".equals(producer)) {
+        boolean crossedSystems = ROOT_SERVICE.equals(service) && VENDOR_PRODUCER.equals(producer);
+        if ("".equals(producer) || crossedSystems) {
             assertThat(response.statusCode()).isEqualTo(403);
             assertThat(jdbc.queryForObject("select count(*) from spans where trace_id=?", Long.class, trace)).isZero();
             return trace;
         }
         assertThat(response.statusCode()).isEqualTo(200);
-        // The registered producer owns the span even when the service alias points elsewhere.
         boolean vendor = VENDOR_PRODUCER.equals(producer);
         JsonNode detail = authenticatedDetail(trace, vendor ? VENDOR_SYSTEM : MULTI_SYSTEM);
         if (vendor) {

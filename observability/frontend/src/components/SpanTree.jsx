@@ -35,7 +35,7 @@ function SpanTreeNode({ node, depth }) {
   useI18n();
   const presentation = getSpanPresentation(node);
   const children = Array.isArray(node.children) ? node.children : [];
-  const status = node.outcome || (node.statusCode === 'UNSET' ? 'OK' : node.statusCode) || 'OK';
+  const status = node.outcome || node.statusCode || 'UNSET';
   const attributes = safeAttributeEntries(node.attributes);
   const [ioOpen, setIoOpen] = useState(false);
   const hasIo = (node.ioPrompt && node.ioPrompt.trim()) || (node.ioResponse && node.ioResponse.trim());

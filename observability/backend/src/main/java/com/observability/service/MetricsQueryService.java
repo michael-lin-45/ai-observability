@@ -15,6 +15,7 @@ import com.observability.metrics.MetricDataStatus;
 import com.observability.metrics.CachedMetricQueryService;
 import com.observability.metrics.MetricInstrument;
 import com.observability.metrics.MetricPoint;
+import com.observability.metrics.FixedBatchQuery;
 import com.observability.metrics.MetricQuery;
 import com.observability.metrics.MetricQueryPort;
 import com.observability.metrics.SdkRootCohortQuery;
@@ -100,6 +101,8 @@ public class MetricsQueryService {
     private MetricQueryPort businessEventFunnelQueryPort;
     private MetricQueryPort satisfactionFunnelQueryPort;
     private CachedMetricQueryService governedMetricCache;
+    @Autowired(required = false)
+    private FixedBatchQuery fixedBatch;
     /** Request-local memo within a single queryGovernedBatch call; avoids re-scanning identical physical operands. */
     private final ThreadLocal<java.util.concurrent.ConcurrentHashMap<MetricQuery, MetricQueryResult>> batchPhysicalMemo = new ThreadLocal<>();
     private String governedQuerySource = "prometheus";
@@ -246,6 +249,9 @@ public class MetricsQueryService {
         MetricQueryResult catalogState = catalogState(query, descriptor);
         if (catalogState != null) {
             return crossSystemMetricAggregator.aggregate(query, descriptor, catalogState);
+        }
+        if (fixedBatch != null && fixedBatch.supports(query) && derivationStack.isEmpty()) {
+            return applyThreshold(descriptor, fixedBatch.query(query));
         }
         if ((usesSettledTurnCohort(query) || usesSdkRootCohort(query) || usesNativeRunCohort(query))
                 && query.systemKey() == null && query.readableSystemKeys().size() > 1) {
@@ -556,9 +562,12 @@ public class MetricsQueryService {
             }
             queries.putIfAbsent(metricId, query);
         });
+        Map<String, MetricQueryResult> exact = fixedBatch == null ? Map.of()
+                : metricCatalog.withStablePublication(() -> fixedResults(queries));
         var batchMemo = new java.util.concurrent.ConcurrentHashMap<MetricQuery, MetricQueryResult>();
         LinkedHashMap<String, CompletableFuture<MetricQueryResult>> futures = new LinkedHashMap<>();
-        queries.forEach((metricId, query) -> futures.put(metricId, CompletableFuture.supplyAsync(() -> {
+        queries.forEach((metricId, query) -> futures.put(metricId, exact.containsKey(metricId)
+                ? CompletableFuture.completedFuture(exact.get(metricId)) : CompletableFuture.supplyAsync(() -> {
             batchPhysicalMemo.set(batchMemo);
             try {
                 return queryWindow == QueryWindow.STANDARD
@@ -592,6 +601,20 @@ public class MetricsQueryService {
             }
         });
         return Collections.unmodifiableMap(results);
+    }
+
+    private Map<String,MetricQueryResult> fixedResults(Map<String,MetricQuery> queries) {
+        var results = new LinkedHashMap<String,MetricQueryResult>();
+        var eligible = new java.util.ArrayList<MetricQuery>();
+        for (var q : queries.values()) {
+            if (!fixedBatch.supports(q)) continue;
+            var state = catalogState(q, metricCatalog.describe(q.metricId()));
+            if (state == null) eligible.add(q);
+            else results.put(q.metricId(), state);
+        }
+        if (!eligible.isEmpty()) fixedBatch.queryAll(eligible).forEach((id, result) ->
+                results.put(id, applyThreshold(metricCatalog.describe(id), result)));
+        return results;
     }
 
     private MetricQueryResult catalogState(

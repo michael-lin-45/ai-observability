@@ -26,6 +26,7 @@ import com.observability.metrics.MetricAggregationTemporality;
 import com.observability.metrics.MetricCompatibilityGuard;
 import com.observability.metrics.MetricIngestPort;
 import com.observability.metrics.MetricIngestException;
+import com.observability.metrics.OnlineMetricLedger;
 import com.observability.metrics.MetricInstrument;
 import com.observability.metrics.LlmLifecycleProjection;
 import com.observability.metrics.MetricObservation;
@@ -97,6 +98,9 @@ public class OtlpParserService {
     private final SemanticMappingRepository mappingRepository;
     private final MetricRejectionLedger rejectionLedger;
     private final IngestMaskingPolicy maskingPolicy;
+
+    @Value("${observability.ingest.fixed-batch-admission:false}")
+    private boolean fixedAdmission;
     private final boolean partialFailureTolerant;
 
     /** 过程校验与首写元数据；测试/裁剪上下文未装配时保持旧行为。 */
@@ -251,8 +255,10 @@ public class OtlpParserService {
                     if (metric.getHistogram() != null && metric.getHistogram().getDataPoints() != null) {
                         for (var dp : metric.getHistogram().getDataPoints()) {
                             try {
+                                requireSafeMetricFields(metric, dp.getAttributes());
                                 requireSupportedSourceIdentity(resourceMetric, scopeMetric, dp.getAttributes());
                                 double count = parseCount(dp.getCount());
+                                if (fixedAdmission) validateDistribution(dp, count);
                                 if (count == 0d) {
                                     // Micrometer emits an empty DELTA histogram every export step when
                                     // no new Timer sample was recorded. It carries no observation and
@@ -294,13 +300,14 @@ public class OtlpParserService {
                                 throw e;
                             } catch (RuntimeException rejectedPoint) {
                                 protocolRejected++;
-                                rejectGovernedPoint(rejected, dp, systemKey, metricName, rejectedPoint);
+                                rejectGovernedPoint(rejected, dp, dp.getAttributes(), systemKey, metricName, rejectedPoint);
                             }
                         }
                     }
                     if (metric.getSum() != null && metric.getSum().getDataPoints() != null) {
                         for (var dp : metric.getSum().getDataPoints()) {
                             try {
+                                requireSafeMetricFields(metric, dp.getAttributes());
                                 requireSupportedSourceIdentity(resourceMetric, scopeMetric, dp.getAttributes());
                                 ingestGovernedMetric(
                                         metricName, metric.getUnit(), dp.getAttributes(),
@@ -316,13 +323,14 @@ public class OtlpParserService {
                                 throw e;
                             } catch (RuntimeException rejectedPoint) {
                                 protocolRejected++;
-                                rejectGovernedPoint(rejected, dp, systemKey, metricName, rejectedPoint);
+                                rejectGovernedPoint(rejected, dp, dp.getAttributes(), systemKey, metricName, rejectedPoint);
                             }
                         }
                     }
                     if (metric.getGauge() != null && metric.getGauge().getDataPoints() != null) {
                         for (var dp : metric.getGauge().getDataPoints()) {
                             try {
+                                requireSafeMetricFields(metric, dp.getAttributes());
                                 requireSupportedSourceIdentity(resourceMetric, scopeMetric, dp.getAttributes());
                                 ingestGovernedMetric(
                                         metricName, metric.getUnit(), dp.getAttributes(),
@@ -335,7 +343,7 @@ public class OtlpParserService {
                                 throw e;
                             } catch (RuntimeException rejectedPoint) {
                                 protocolRejected++;
-                                rejectGovernedPoint(rejected, dp, systemKey, metricName, rejectedPoint);
+                                rejectGovernedPoint(rejected, dp, dp.getAttributes(), systemKey, metricName, rejectedPoint);
                             }
                         }
                     }
@@ -489,21 +497,52 @@ public class OtlpParserService {
         }
     }
 
+    @Autowired(required = false)
+    private OnlineMetricLedger online;
+    @Autowired(required = false)
+    private com.observability.metrics.OnlineSignalLedger signals;
+
     private void rejectGovernedPoint(
-            Set<Object> rejected, Object dataPoint, String systemKey, String metricName, RuntimeException cause) {
+            Set<Object> rejected, Object dataPoint, List<OtlpMetricPayload.Attribute> attributes, String systemKey, String metricName, RuntimeException cause) {
         rejected.add(dataPoint);
-        rejectionLedger.record(systemKey, metricName, reasonOf(cause), cause);
-        // 排除故障必须看得见「哪一条校验」：reasonType 只是异常类名（IllegalArgumentException），
-        // 而 reasonOf 对未分类异常统一兜底成 NAME_MISMATCH，两者都无法定位具体分支。
-        // message 由本服务或目录校验书写的固定文案，不含业务数据；截断只为防止超长日志行。
-        String message = cause.getMessage();
-        log.warn("[OtlpParser] Dropped governed metric point metric={}, reason={}, reasonType={}, message={}",
-                metricName, reasonOf(cause), cause.getClass().getSimpleName(),
-                message == null ? "" : message.substring(0, Math.min(message.length(), 300)));
+        String safeName = IngestMaskingPolicy.wouldMaskText(metricName) ? "(restricted)" : metricName;
+        String reason = reasonOf(cause);
+        if (online != null && online.system().equals(systemKey) && !(cause instanceof OnlineMetricLedger.Refusal)
+                && !(cause instanceof RestrictedMetricField)) {
+            online.reject(attributeMap(attributes), reason);
+        }
+        rejectionLedger.record(systemKey, safeName, reason, null);
+        // The exception text can embed an untrusted unit or attribute, even for a known metric.
+        log.warn("[OtlpParser] Dropped governed metric point metric={}, reason={}, reasonType={}",
+                safeName, reason, cause.getClass().getSimpleName());
     }
 
+    private static void requireSafeMetricFields(OtlpMetricPayload.Metric metric,
+                                                List<OtlpMetricPayload.Attribute> attributes) {
+        if (IngestMaskingPolicy.wouldMaskText(metric.getName()) || IngestMaskingPolicy.wouldMaskText(metric.getUnit())) {
+            throw new RestrictedMetricField();
+        }
+        if (attributes == null) return;
+        for (var attribute : attributes) {
+            if (attribute != null && (IngestMaskingPolicy.wouldMaskText(attribute.getKey())
+                    || (attribute.getValue() != null && !attribute.getValue().hasUnsupportedIdentity()
+                    && IngestMaskingPolicy.wouldMaskText(attribute.getValue().getStringValue())))) {
+                throw new RestrictedMetricField();
+            }
+        }
+    }
+
+    private static final class RestrictedMetricField extends IllegalArgumentException {}
+
     static String reasonOf(RuntimeException cause) {
+        if (cause instanceof OnlineMetricLedger.Refusal refusal) return refusal.getMessage();
+        if (cause instanceof RestrictedMetricField) return "RESTRICTED_METRIC_FIELD";
         if (cause instanceof OtlpMetricPayload.InvalidNumber invalid) return invalid.reason();
+        if (cause instanceof MetricObservation.CumulativeDecrease) return "CUMULATIVE_DECREASE";
+        if (cause instanceof MetricObservation.Conflict) return "POINT_CONFLICT";
+        if (Set.of("UNMAPPED","INVALID_HISTOGRAM_VALUE","INVALID_BUCKET_SHAPE","INVALID_BUCKET_COUNT",
+                "INVALID_BUCKET_BOUND","COUNT_SAFE_INTEGER_REQUIRED").contains(String.valueOf(cause.getMessage())))
+            return cause.getMessage();
         if (cause instanceof NegativeLatencyObservation) return "CLOCK_SKEW_NEGATIVE_DURATION";
         if (cause instanceof ObservationOnlySource) return "OBSERVATION_ONLY_SOURCE";
         if (cause instanceof UnsupportedSourceIdentity) return "UNSUPPORTED_SOURCE_IDENTITY";
@@ -605,17 +644,30 @@ public class OtlpParserService {
                                    OtlpMetricPayload.Metric metric,
                                    List<OtlpMetricPayload.Attribute> attributes) {
         try {
+            var identity = sortedSourceAttributes(resource.getResource() == null ? null : resource.getResource().getAttributes());
+            if (fixedAdmission) {
+                // Only for the isolated demo route. Match resource/environment insert semantics on direct OTLP.
+                Map.of("deployment.environment.name", "demo", "service.version", "1.0.0").forEach((key, text) -> {
+                    var value = new OtlpMetricPayload.Value();
+                    value.setStringValue(text);
+                    identity.putIfAbsent(key, value);
+                });
+            }
             var material = java.util.Arrays.asList(
-                    "otlp-source-series-v1",
-                    sortedSourceAttributes(resource.getResource() == null ? null : resource.getResource().getAttributes()),
-                    scope.getScope() == null ? null : scope.getScope().getName(),
-                    scope.getScope() == null ? null : scope.getScope().getVersion(),
+                    "otlp-source-series-v1", identity,
+                    scope.getScope() == null ? null : scopeIdentity(scope.getScope().getName()),
+                    scope.getScope() == null ? null : scopeIdentity(scope.getScope().getVersion()),
                     metric.getName(), metric.getUnit(), sortedSourceAttributes(attributes));
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(objectMapper.writeValueAsBytes(material)));
         } catch (JsonProcessingException | NoSuchAlgorithmException e) {
             throw new MetricIngestException("Metric source series identity failed", e);
         }
+    }
+
+    private String scopeIdentity(String field) {
+        // Proto3 scalar defaults become empty strings. The Collector JSON writer omits them.
+        return fixedAdmission && "".equals(field) ? null : field;
     }
 
     private static void requireSupportedSourceIdentity(OtlpMetricPayload.ResourceMetric resource,
@@ -747,7 +799,8 @@ public class OtlpParserService {
                     systems.add(e.getSystemKey());
                 }
                 try {
-                    if (spanAlreadyStored(e)) {
+                    boolean governed = signals != null && signals.applies(e.getSystemKey());
+                    if (!governed && spanAlreadyStored(e)) {
                         continue;
                     }
                     if(diagnostics!=null&&!diagnostics.live()){
@@ -755,7 +808,11 @@ public class OtlpParserService {
                         for(String key:com.observability.ingest.NativeDiagnosticShapeValidator.KEYS)if(attributes.remove(key)!=null)rejectionLedger.record(e.getSystemKey(),key,"NATIVE_DIAGNOSTIC_CONTEXT_EXPIRED",null);
                         e.setAttributes(objectMapper.writeValueAsString(attributes));
                     }
-                    spanRepository.save(e);
+                    if (governed) {
+                        if (!signals.span(e)) continue;
+                    } else {
+                        spanRepository.save(e);
+                    }
                     parsed++;
                     pushRecentTrace(e.getTraceId(), svcOf.get(e), e.getOperationName());
                 } catch (Exception ex) {
@@ -928,7 +985,7 @@ public class OtlpParserService {
         entity.setParentSpanId(span.getParentSpanId());
         entity.setServiceName(serviceName);
         entity.setSystemKey(systemKey);
-        entity.setOperationName(span.getName());
+        entity.setOperationName(maskingPolicy.boundedText(span.getName(), 128));
         entity.setKind(OtlpTracePayload.Span.kindName(span.getKind()));
 
         long startMs = OtlpTracePayload.Span.nanoToMillis(span.getStartTimeUnixNano());
@@ -1186,7 +1243,7 @@ public class OtlpParserService {
                         }
                     } else {
                         // 未知过程事件名整条丢弃，不保留内容。
-                        rejectionLedger.record(entity.getSystemKey(), event.getName(), "RESERVED_PROCESS_EVENT", null);
+                        rejectionLedger.record(entity.getSystemKey(), maskingPolicy.boundedText(event.getName(), 128), "RESERVED_PROCESS_EVENT", null);
                     }
                 } else {
                     regularEvents.add(event);
@@ -1446,6 +1503,7 @@ public class OtlpParserService {
                     v = "";
                 }
                 v = maskingPolicy.maskValue(a.getKey(), v);
+                if ("display.name".equals(a.getKey())) v = maskingPolicy.boundedText(v, 256);
                 if (governedTarget != null && isGovernedIoKey(a.getKey())) {
                     assignGovernedColumn(governedTarget, a.getKey(), v);
                     continue;
@@ -1485,7 +1543,12 @@ public class OtlpParserService {
                         throw new IllegalArgumentException("INVALID_OTLP_EVENT_ATTRIBUTES");
                     }
                 }
-                serialized.add(one);
+                try {
+                    if (objectMapper.writeValueAsBytes(one).length <= 8192) serialized.add(one);
+                    else rejectionLedger.record(governedTarget.getSystemKey(), "otel.events", "EVENT_BYTE_LIMIT", null);
+                } catch (com.fasterxml.jackson.core.JsonProcessingException malformed) {
+                    throw new IllegalArgumentException("INVALID_OTLP_EVENT_ATTRIBUTES");
+                }
             }
             if (!serialized.isEmpty()) {
                 map.put("otel.events", serialized);
@@ -1562,6 +1625,33 @@ public class OtlpParserService {
     /** Extract tags JSON from a dataPoint's attribute list */
     private String extractDataPointTags(List<OtlpMetricPayload.Attribute> attrs) {
         return buildAttributesJson(attrs);
+    }
+
+    static void validateDistribution(OtlpMetricPayload.HistogramDataPoint point, double count) {
+        var bounds = point.getExplicitBounds();
+        var buckets = point.getBucketCounts();
+        if (point.getCount() == null || !point.getCount().matches("[0-9]+") || count > 9007199254740991L
+                || !Double.isFinite(point.getSum()) || (count == 0 && point.getSum() != 0))
+            throw new IllegalArgumentException("INVALID_HISTOGRAM_VALUE");
+        if (buckets == null || buckets.isEmpty()) {
+            if (bounds != null && !bounds.isEmpty()) throw new IllegalArgumentException("INVALID_BUCKET_SHAPE");
+            return;
+        }
+        if (buckets.size() != 1 + (bounds == null ? 0 : bounds.size()))
+            throw new IllegalArgumentException("INVALID_BUCKET_SHAPE");
+        long remaining = (long) count;
+        double previous = Double.NEGATIVE_INFINITY;
+        for (int i = 0; i < buckets.size(); i++) {
+            Long n = buckets.get(i);
+            if (n == null || n < 0 || n > remaining) throw new IllegalArgumentException("INVALID_BUCKET_COUNT");
+            remaining -= n;
+            if (i == buckets.size()-1) break;
+            Double bound = bounds.get(i);
+            if (bound == null || !Double.isFinite(bound) || bound <= previous)
+                throw new IllegalArgumentException("INVALID_BUCKET_BOUND");
+            previous = bound;
+        }
+        if (remaining != 0) throw new IllegalArgumentException("INVALID_BUCKET_COUNT");
     }
 
     private double nativeCounterValue(String metricName, OtlpMetricPayload.SumDataPoint point, String systemKey) {
@@ -1718,6 +1808,7 @@ public class OtlpParserService {
             attributeMap.putAll(mapped.fixedTags());
         }
         if (metricId == null && !metricCatalog.governsCanonicalName(metricName)) {
+            if (fixedAdmission) throw new IllegalArgumentException("UNMAPPED");
             rejectionLedger.record(systemKey, metricName, "UNMAPPED", null);
             return;
         }
@@ -1727,6 +1818,9 @@ public class OtlpParserService {
                 : instrument;
         BackendMetricCatalog.ResolvedMetric resolved = metricCatalog.resolveForIngest(
                 metricName, metricId, effectiveInstrument, sourceUnit, attributeMap);
+        if (fixedAdmission && Set.of("RUN-011","RUN-012","REL-016").contains(resolved.metricId())
+                && (value == null || value < 0 || value > 9007199254740991L || value != Math.rint(value)))
+            throw new IllegalArgumentException("COUNT_SAFE_INTEGER_REQUIRED");
         if ("REL-015".equals(resolved.metricId())) {
             String dependency = resolved.tags().get("dependency");
             if (dependency != null && !Wave5RawLifecycleProjection.ALLOWED_DEPENDENCIES.contains(dependency)) {
@@ -1783,8 +1877,14 @@ public class OtlpParserService {
             } catch (NumberFormatException invalidStart) { verifiedStart = false; }
             observation = observation.withNormalizedUnit(metricCatalog.describe(resolved.metricId()).unit(), verifiedStart);
         }
+        if (online != null && online.governs(systemKey, resolved.metricId())) {
+            online.submit(observation, attributeMap(attributes), startTimeUnixNano, timeUnixNano);
+            return;
+        }
         try {
             metricIngestPort.ingest(observation);
+        } catch (MetricObservation.Conflict | MetricObservation.CumulativeDecrease conflict) {
+            throw conflict;
         } catch (MetricIngestException e) {
             rejectionLedger.record(systemKey, metricName, "PERSIST_FAILED", e);
             throw e;

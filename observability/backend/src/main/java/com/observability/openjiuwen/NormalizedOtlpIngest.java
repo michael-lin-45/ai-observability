@@ -23,6 +23,8 @@ public class NormalizedOtlpIngest {
     private com.observability.ingest.BankInputExecutionIdentity executionIdentity;
     @org.springframework.beans.factory.annotation.Autowired(required=false)
     private com.observability.ingest.TelemetryIngestScope telemetryScope;
+    @org.springframework.beans.factory.annotation.Value("${observability.ingest.fixed-batch-admission:false}")
+    private boolean fixedAdmission;
     private final OpenJiuwenEnvelopeNormalizer normalizer;
     private final ObjectMapper mapper;
     private final OtlpParserService parser;
@@ -34,6 +36,38 @@ public class NormalizedOtlpIngest {
     public NormalizedOtlpIngest(OpenJiuwenEnvelopeNormalizer normalizer, ObjectMapper mapper, OtlpParserService parser,
                                 com.observability.metrics.MetricRejectionLedger ledger) {
         this.normalizer = normalizer; this.mapper = mapper; this.parser = parser; this.ledger = ledger;
+    }
+
+    /**
+     * OTLP buckets are uint64. A value outside the supported count range must reach
+     * validateDistribution as an invalid point, not abort DTO binding for its peers.
+     * Do this before both shape checks, after JSON/protobuf have converged.
+     */
+    static void isolateInvalidBucketCounts(JsonNode payload) {
+        for (var resource : payload.path("resourceMetrics")) {
+            for (var scope : resource.path("scopeMetrics")) {
+                for (var metric : scope.path("metrics")) {
+                    for (var point : metric.path("histogram").path("dataPoints")) {
+                        if (!(point.path("bucketCounts") instanceof com.fasterxml.jackson.databind.node.ArrayNode buckets)) {
+                            continue;
+                        }
+                        for (int i = 0; i < buckets.size(); i++) {
+                            JsonNode bucket = buckets.get(i);
+                            if (bucket.isIntegralNumber() && bucket.canConvertToLong()) continue;
+                            if (bucket.isTextual()) {
+                                try {
+                                    Long.parseLong(bucket.textValue());
+                                    continue;
+                                } catch (NumberFormatException invalid) {
+                                    // Includes the unsigned representation of a negative wire bucket.
+                                }
+                            }
+                            buckets.set(i, com.fasterxml.jackson.databind.node.LongNode.valueOf(-1L));
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /** Keep number lexemes until point validation, including signed zero and huge exponents. */
@@ -64,6 +98,32 @@ public class NormalizedOtlpIngest {
             ledger.record(null, "otlp.traces", "OTLP_SPAN_LIMIT", null);
             throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "OTLP_SPAN_LIMIT");
         }
+        if (fixedAdmission && "metrics".equals(signal)) isolateInvalidBucketCounts(payload);
+        int deniedPoints = 0;
+        boolean partition = fixedAdmission && telemetryScope != null && "metrics".equals(signal)
+                && payload.path("resourceMetrics").isArray() && payload.path("resourceMetrics").size() > 1;
+        if (partition) {
+            decode(payload, OtlpMetricPayload.class);
+            var admitted = mapper.createArrayNode();
+            for (var resource : payload.path("resourceMetrics")) {
+                var single = mapper.createObjectNode();
+                single.putArray("resourceMetrics").add(resource);
+                try {
+                    telemetryScope.check(signal, single);
+                    admitted.add(resource);
+                } catch (ResponseStatusException denied) {
+                    if (denied.getStatusCode().value() != 403 || !"INGEST_SYSTEM_DENIED".equals(denied.getReason())) {
+                        throw denied;
+                    }
+                    deniedPoints = Math.addExact(deniedPoints, Math.toIntExact(OtlpProtobufDecoder.recordCount(signal, single)));
+                }
+            }
+            if (admitted.isEmpty()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "INGEST_SYSTEM_DENIED");
+            var filtered = mapper.createObjectNode();
+            filtered.setAll((com.fasterxml.jackson.databind.node.ObjectNode) payload);
+            filtered.set("resourceMetrics", admitted);
+            payload = filtered;
+        }
         var executionValidator = executionIdentity == null ? new com.observability.ingest.BankInputExecutionIdentity(null) : executionIdentity;
         var executionPreflight = executionValidator.preflight(signal,payload);
         payload=executionPreflight.payload();
@@ -75,7 +135,7 @@ public class NormalizedOtlpIngest {
         };
         // Shape preflight only. Never replace the authoritative raw tree with this lossy temporary DTO.
         decode(payload, type);
-        if (telemetryScope != null) telemetryScope.check(signal, payload);
+        if (!partition && telemetryScope != null) telemetryScope.check(signal, payload);
         if("logs".equals(signal)&&executionPreflight.hasOwnedLogs()){
             if(!executionValidator.normalizerMatches(normalizer,mapper))throw com.observability.ingest.BankInputExecutionIdentity.error("INPUT_EXECUTION_NORMALIZER_UNAVAILABLE");
             var normalized=executionValidator.normalizeOwnedLogs(executionPreflight);
@@ -89,8 +149,8 @@ public class NormalizedOtlpIngest {
         return switch (signal) {
             case "metrics" -> {
                 var outcome = parser.parseMetricsOutcome(decode(result.payload(), OtlpMetricPayload.class));
-                yield Map.of("parsed", outcome.traversed() + result.metricTraversalQuarantined(),
-                        "accepted", outcome.accepted(), "quarantined", result.quarantined()+executionPreflight.rejected());
+                yield Map.of("parsed", deniedPoints + outcome.traversed() + result.metricTraversalQuarantined(),
+                        "accepted", outcome.accepted(), "quarantined", deniedPoints + result.quarantined() + executionPreflight.rejected());
             }
             case "logs" -> {
                 long parsed = parser.parseLogs(decode(result.payload(), OtlpLogPayload.class));

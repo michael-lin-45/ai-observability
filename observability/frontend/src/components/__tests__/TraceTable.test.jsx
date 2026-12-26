@@ -15,6 +15,13 @@ const trace = {
   statusCode: 'OK',
 };
 
+test.each([['UNSET','未知'],['WAITING_USER','等待用户补充'],['CANCELLED','已取消']])(
+  'does not render %s as success', (statusCode, label) => {
+    render(<TraceTable traces={[{ ...trace, statusCode }]} onViewDetail={() => {}} />);
+    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.queryByText('正常')).toBeNull();
+  });
+
 test('shows the observed intent sequence while the broad intent remains available', () => {
   render(<TraceTable traces={[{ ...trace, intentSequence: 'ORCHESTRATION->BILL_ACCOUNT_QUERY' }]} onViewDetail={() => {}} />);
   expect(screen.getByTitle('ORCHESTRATION->BILL_ACCOUNT_QUERY')).toBeInTheDocument();

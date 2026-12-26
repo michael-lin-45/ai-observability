@@ -1,0 +1,831 @@
+{
+  "schemaVersion": "m1.4-r3-d-reuse-index.v1",
+  "releaseId": "m14-20261224-r2",
+  "dBatch": "m14-r3-02-20261224-161224-7e14d9",
+  "provenance": {
+    "review15Md": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/15-M1.4-R3工作包D独立复核与复用裁定.md",
+    "review15MdSha256": "aaa7eaaaf2cf6bc12a1dff2aa54c6908d2bb77ff6c0274baea7a62573cb74bc9",
+    "review15Json": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/15附件-M1.4-R3工作包D复核与复用索引.json",
+    "review15JsonSha256": "2134ce9b237ea0c1140fd2b3a075a5656a16969eff33278c054288db12ce549e",
+    "dManifest": "D:/m14obs/m14-r3-02-20261224-161224-7e14d9/D/D-manifest.json",
+    "dManifestSha256": "b09182fda17f58d973f883ab95344d5d1d6645bf56281f446a72dce67a4dbf20",
+    "dInputIndex": "D:/m14obs/m14-r3-02-20261224-161224-7e14d9/D/D-input-index.json",
+    "dInputIndexSha256": "a3b2d9c7347a7cf9cdac605ffe84b2090969b97f43dc2737590c50a3a7565689",
+    "dSourceLedger": "D:/m14obs/m14-r3-02-20261224-161224-7e14d9/D/D-source-ledger.json",
+    "dSourceLedgerSha256": "775703a2ccc712fe2c6e9dd06afb9f1a37dbc4851bf2ebe50c8af9c8b02d3b57"
+  },
+  "review15Decision": {
+    "APP-TC-002": "BLOCKED",
+    "APP-TC-050": "WAITING_SOURCE",
+    "INT-TC-004": "BLOCKED",
+    "INT-TC-007": "BLOCKED",
+    "INT-TC-014": "BLOCKED"
+  },
+  "reuse05Rules": [
+    {
+      "group": "A",
+      "refs": [
+        "C04",
+        "C05",
+        "TS",
+        "G65log",
+        "G66S"
+      ],
+      "accept": "第5次失败现场，第6次HTTP边界及六组字段观察",
+      "exclude": "不能倒填前次脚本，缺accepted不得视为0，不能借夹具证明发前拦截"
+    },
+    {
+      "group": "B",
+      "refs": [
+        "B01",
+        "B02",
+        "DF",
+        "DFcap",
+        "DFwindow",
+        "L11–L18",
+        "L40–L45"
+      ],
+      "accept": "历史输入与两组原始时窗，合计为重算参考",
+      "exclude": "chat前六不能代mixed，不能用补零代实证，不能将W2当新增六轮实际受理窗"
+    },
+    {
+      "group": "C",
+      "refs": [
+        "H05",
+        "C01",
+        "C02",
+        "C03",
+        "C04",
+        "C05"
+      ],
+      "accept": "历史聚合、平台局部观察、错误基线、字段六组",
+      "exclude": "同源键、双源决策、源端首盘和跨介质均缺，512字符和8192事件字节不同"
+    },
+    {
+      "group": "D",
+      "refs": [
+        "S01",
+        "S02",
+        "S03",
+        "S04",
+        "S05",
+        "H01",
+        "H02",
+        "H03",
+        "H04"
+      ],
+      "accept": "静态控制点、旧合成输入和缺口",
+      "exclude": "不能证明r2应用实发，合法父暂挂与同一消息发前首盘仍缺"
+    }
+  ],
+  "separateCaseRefs": {
+    "APP-TC-002": [
+      "S01",
+      "S02",
+      "S04",
+      "H01",
+      "H03",
+      "C03"
+    ],
+    "APP-TC-050": [
+      "S03",
+      "S04",
+      "S05",
+      "H01",
+      "H02",
+      "H04",
+      "C02",
+      "C04",
+      "C05"
+    ],
+    "INT-TC-004": [
+      "S01",
+      "H01",
+      "H03",
+      "L11",
+      "L12",
+      "L13",
+      "L14",
+      "L15",
+      "L16",
+      "L17",
+      "L18",
+      "L40",
+      "L41",
+      "L42",
+      "L43",
+      "L44",
+      "L45",
+      "B01"
+    ],
+    "INT-TC-007": [
+      "S01",
+      "S02",
+      "S04",
+      "H01",
+      "H03",
+      "C03"
+    ],
+    "INT-TC-014": [
+      "S03",
+      "S04",
+      "S05",
+      "H01",
+      "H02",
+      "H04",
+      "C04",
+      "C05"
+    ]
+  },
+  "taggedSourceRefs": {
+    "S01": [
+      "BankController",
+      "MobileAiDemoApplication",
+      "Roster",
+      "TurnLifecycleMetrics",
+      "InferenceTurnChatModel",
+      "ObsChatModel",
+      "AnswerPresentedPublisher"
+    ],
+    "S02": [
+      "MeterConfig",
+      "Meter",
+      "WorkflowAgentMetrics",
+      "OwnedSdkNativeMeterSource",
+      "WorkflowSettledTurnPush",
+      "WorkflowModelObservation"
+    ],
+    "S03": [
+      "BankController",
+      "SessionBridge",
+      "PayloadConfiguration",
+      "EncryptedPayloadStore",
+      "SafeSessionProjection"
+    ],
+    "S04": [
+      "SessionOutboxConfiguration",
+      "ObservabilityProperties",
+      "TransactionalSessionEventPublisher",
+      "JdbcOutboxEventRepository",
+      "SessionOutboxDispatcher",
+      "HttpSessionEventTransport"
+    ],
+    "S05": [
+      "DataClassificationPolicy",
+      "RedactionService",
+      "RedactingObservationHandler",
+      "McpToolCallback",
+      "RedactingLogFilter",
+      "Log"
+    ],
+    "H01": [
+      "Vectors"
+    ],
+    "H02": [
+      "T",
+      "TS",
+      "R20"
+    ],
+    "H03": [
+      "T",
+      "TS",
+      "R20"
+    ],
+    "H04": [
+      "U",
+      "US"
+    ],
+    "H05": [
+      "DFset",
+      "DFcap"
+    ],
+    "L11": [
+      "DF",
+      "DFcap",
+      "DFwindow"
+    ],
+    "L12": [
+      "DF",
+      "DFcap",
+      "DFwindow"
+    ],
+    "L13": [
+      "DF",
+      "DFcap",
+      "DFwindow"
+    ],
+    "L14": [
+      "DF",
+      "DFcap",
+      "DFwindow"
+    ],
+    "L15": [
+      "DF",
+      "DFcap",
+      "DFwindow"
+    ],
+    "L16": [
+      "DF",
+      "DFcap",
+      "DFwindow"
+    ],
+    "L17": [
+      "DF",
+      "DFcap",
+      "DFwindow"
+    ],
+    "L18": [
+      "DF",
+      "DFcap",
+      "DFwindow"
+    ],
+    "L40": [
+      "DF",
+      "DFcap",
+      "DFwindow"
+    ],
+    "L41": [
+      "DF",
+      "DFcap",
+      "DFwindow"
+    ],
+    "L42": [
+      "DF",
+      "DFcap",
+      "DFwindow"
+    ],
+    "L43": [
+      "DF",
+      "DFcap",
+      "DFwindow"
+    ],
+    "L44": [
+      "DF",
+      "DFcap",
+      "DFwindow"
+    ],
+    "L45": [
+      "DF",
+      "DFcap",
+      "DFwindow"
+    ],
+    "B01": [
+      "G1",
+      "G1M",
+      "G1X",
+      "G1S",
+      "DF",
+      "DFwindow"
+    ],
+    "B02": [
+      "G2",
+      "G2M",
+      "G2X",
+      "G2S"
+    ],
+    "C01": [
+      "G3",
+      "G3M",
+      "G3X",
+      "G3S"
+    ],
+    "C02": [
+      "G3",
+      "G3M",
+      "G3X",
+      "G3S"
+    ],
+    "C03": [
+      "G4",
+      "G4M",
+      "G4X",
+      "G4S",
+      "TS"
+    ],
+    "C04": [
+      "G65",
+      "G65M",
+      "G65X",
+      "G65S",
+      "G65log",
+      "F5"
+    ],
+    "C05": [
+      "G66",
+      "G66M",
+      "G66X",
+      "G66S",
+      "F6",
+      "OtlpParserService",
+      "IngestMaskingPolicy",
+      "SessionEventIngestService"
+    ]
+  },
+  "runChecks": {
+    "B01": {
+      "group": "G1",
+      "run": "g1-fixed-pages-partb-3",
+      "exit": 0,
+      "process": "g1-tc005-live",
+      "matchesScriptAtDelivery": true,
+      "runScript": "fcf1b8718f46d2f191dc2cab86894adaeb14d64031c5501e233b5dfa9f8827f2"
+    },
+    "B02": {
+      "group": "G2",
+      "run": "g2-006-clock-token-5",
+      "exit": 0,
+      "process": "g2-live",
+      "matchesScriptAtDelivery": true,
+      "runScript": "84814a096e9c94a63d044e0b9920ba43b84aa2fd665feb96b496f50168358ca7"
+    },
+    "C01": {
+      "group": "G3",
+      "run": "g3-admission-2",
+      "exit": 0,
+      "process": "g3-live",
+      "matchesScriptAtDelivery": true,
+      "runScript": "3f680376ccc522417befdb0f6170bd8f7dd21494437945e5b1b8d00ae3622562"
+    },
+    "C02": {
+      "group": "G3",
+      "run": "g3-admission-2",
+      "exit": 0,
+      "process": "g3-live",
+      "matchesScriptAtDelivery": true,
+      "runScript": "3f680376ccc522417befdb0f6170bd8f7dd21494437945e5b1b8d00ae3622562"
+    },
+    "C03": {
+      "group": "G4",
+      "run": "g4-tx-recovery",
+      "exit": 0,
+      "process": "g4-phase1",
+      "matchesScriptAtDelivery": true,
+      "runScript": "a9b739825ba81b193b5d6db604761b480675c7e8b84d2298e70140d8e30f69c4"
+    },
+    "C04": {
+      "group": "G65",
+      "run": "g6-security-rollback-5",
+      "exit": 1,
+      "process": "g6-sec-live",
+      "matchesScriptAtDelivery": false,
+      "runScript": "b63513f3cebd4a3a305b838cc6c1251c906001887535f6a4d6de9b6cbf15427c"
+    },
+    "C05": {
+      "group": "G66",
+      "run": "g6-security-rollback-6",
+      "exit": 0,
+      "process": "g6-sec-live",
+      "matchesScriptAtDelivery": true,
+      "runScript": "4794761ed03df0d6954d46d0d39c08ff57d95b206e168d311d3adb25126871b2"
+    }
+  },
+  "caseInputs": [
+    {
+      "id": "PLT-TC-033",
+      "stage13": "BLOCKED",
+      "delivery": "PASS",
+      "review": "BLOCKED",
+      "work": "G6",
+      "owner": "01/05",
+      "developerReference": "g6-security-rollback-6",
+      "assessment": "操作名128、展示256、摘要512及诊断拒绝有效。另补事件8192字节三界、关键键超限、允许值与成功拒绝死信重放各介质，判明首败哨兵差异。"
+    },
+    {
+      "id": "APP-TC-001",
+      "stage13": "BLOCKED",
+      "delivery": "PASS",
+      "review": "BLOCKED",
+      "work": "G3",
+      "owner": "02/05",
+      "developerReference": "g3-admission-2",
+      "assessment": "200/20/0采样、总Trace 220与组总200保留。按同一逻辑200键清单映射各组实际键，联两节点、两次鉴权拒绝及重放逐键净增0。"
+    },
+    {
+      "id": "APP-TC-002",
+      "stage13": "BLOCKED",
+      "delivery": "BLOCKED",
+      "review": "BLOCKED",
+      "work": "S",
+      "owner": "02/05",
+      "developerReference": "02-readonly",
+      "assessment": "02提供主辅顺逆、重复、仅改版和更正的独立发送决定，父未到暂挂、下游缺席及补到去重。平台接收摘要不能代替。"
+    },
+    {
+      "id": "APP-TC-003",
+      "stage13": "BLOCKED",
+      "delivery": "BLOCKED",
+      "review": "BLOCKED",
+      "work": "G3",
+      "owner": "02/05",
+      "developerReference": "g3-admission-2",
+      "assessment": "按原两批2合法及合法/负耗时/冲突各1，双编码双路同键逐序对照。现四路各自生成新键，不能代同源。"
+    },
+    {
+      "id": "APP-TC-004",
+      "stage13": "BLOCKED",
+      "delivery": "PASS",
+      "review": "BLOCKED",
+      "work": "G2",
+      "owner": "02/05",
+      "developerReference": "g2-006-clock-token-5",
+      "assessment": "纳秒边界2/2/1及另组1/1/1保留。另组时间是窗内+10秒，未查补前未封。原午夜、00:05、右端+1ms三键按1、3、2取证。"
+    },
+    {
+      "id": "APP-TC-005",
+      "stage13": "BLOCKED",
+      "delivery": "BLOCKED",
+      "review": "BLOCKED",
+      "work": "G1",
+      "owner": "02/05",
+      "developerReference": "g1-fixed-pages-partb-3",
+      "assessment": "已有90/9=10与峰0.1。补同群失败1、确证无模型1、空窗无均值和缺量不完整。"
+    },
+    {
+      "id": "APP-TC-040",
+      "stage13": "BLOCKED",
+      "delivery": "BLOCKED",
+      "review": "BLOCKED",
+      "work": "G1",
+      "owner": "02/05",
+      "developerReference": "g1-fixed-pages-partb-3",
+      "assessment": "八轮方向账保留。引用P007同批逐轮1292、975、1315、1216、1164、1284、1049、1198及标题逆序重放。"
+    },
+    {
+      "id": "APP-TC-047",
+      "stage13": "BLOCKED",
+      "delivery": "BLOCKED",
+      "review": "BLOCKED",
+      "work": "G1",
+      "owner": "02/05",
+      "developerReference": "g1-fixed-pages-2+partb-3",
+      "assessment": "补同一DF群体主窗9493与另窗6、逐版热冷失效后旧缓存命中0。独立分窗不能跨群除14。"
+    },
+    {
+      "id": "APP-TC-049",
+      "stage13": "BLOCKED",
+      "delivery": "BLOCKED",
+      "review": "BLOCKED",
+      "work": "G6",
+      "owner": "02/05",
+      "developerReference": "g6-security-rollback-6",
+      "assessment": "两应用各两用户同短号各两轮，Viewer各限4轮。合并P031/032/034查换身份、猜键、详情、导出及缓存，外部控制台单列。"
+    },
+    {
+      "id": "APP-TC-050",
+      "stage13": "WAITING_SOURCE",
+      "delivery": "WAITING_SOURCE",
+      "review": "WAITING_SOURCE",
+      "work": "S",
+      "owner": "02",
+      "developerReference": "waiting_02_source",
+      "assessment": "02缺同一合成消息发前、出口、首盘到队列、解压、工具、日志、异常、死信和重放独立链。先列生效配置和介质，再查受限值0与合法保留。"
+    },
+    {
+      "id": "INT-TC-004",
+      "stage13": "BLOCKED",
+      "delivery": "BLOCKED",
+      "review": "BLOCKED",
+      "work": "S",
+      "owner": "04/05",
+      "developerReference": "APP-002(BLOCKED)",
+      "assessment": "引用P007及A002/040/047，需源端父子关系和逐版失效证据。"
+    },
+    {
+      "id": "INT-TC-007",
+      "stage13": "BLOCKED",
+      "delivery": "BLOCKED",
+      "review": "BLOCKED",
+      "work": "S",
+      "owner": "04/05",
+      "developerReference": "APP-002(BLOCKED)",
+      "assessment": "引用P021/022/024与A002。024已收，仅补冲突与双源环节。"
+    },
+    {
+      "id": "INT-TC-014",
+      "stage13": "BLOCKED",
+      "delivery": "BLOCKED",
+      "review": "BLOCKED",
+      "work": "S",
+      "owner": "04/05",
+      "developerReference": "APP-050(WAITING_SOURCE)",
+      "assessment": "引用P033及A050，同消息发前到介质脱敏和允许字段保留待证。"
+    }
+  ],
+  "historicalDF": {
+    "cases": [
+      "APP-TC-040",
+      "APP-TC-047",
+      "INT-TC-004",
+      "PLT-TC-007"
+    ],
+    "version": "09a69a51d2f7ed251de8e12c8bd30c58e020c84c",
+    "sources": [
+      {
+        "path": "D:/CodexScratch/agent-insight-poc/df/docs/tests/observability/agent-insight-poc-1222/phase3/逐次对账.md",
+        "sha256": "7c6cfa1f6d6f47a008cad45fce39ae3c1239228c6ad3d57415d33c1aa97fe9a9",
+        "locator": "L5–18,40–45"
+      },
+      {
+        "path": "D:/CodexScratch/agent-insight-poc/df/docs/tests/observability/agent-insight-poc-1222/phase3/补测报告.md",
+        "sha256": "70fbb9e9f856d8884da7ef1870ed76aa31ab46802380f6af0a8e43ef1db335ea",
+        "locator": "L24,45,76–79"
+      },
+      {
+        "path": "D:/CodexScratch/agent-insight-poc/df/docs/tests/observability/agent-insight-poc-1222/phase3/DF-99.md",
+        "sha256": "1b0df2f32ad96e2091e796c0ae20d5edc96de0875ff48a805cf348f8e67e237c",
+        "locator": "L5"
+      },
+      {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/07-M1.3-R2独立复核与工时核销意见.md",
+        "sha256": "13174171329e9657e4d2fcb3a5bb30c0b8522402465d0891d58f2695c4367b8b",
+        "locator": "§2.2"
+      },
+      {
+        "path": "D:/GitHub/ai-observability/test/fixed_batch/m13/run_m14_g1_fixed_pages.py",
+        "sha256": "fcf1b8718f46d2f191dc2cab86894adaeb14d64031c5501e233b5dfa9f8827f2",
+        "locator": "L255–259,326–328"
+      }
+    ],
+    "unit": "Token，方向数组按入、出。历史旁路回执脱敏表，非私有逐帧原件。",
+    "turns": [
+      {
+        "evidenceId": "DF-01",
+        "line": 11,
+        "key": "chat-1",
+        "answer": [
+          357,
+          98
+        ],
+        "title": [
+          337,
+          500
+        ],
+        "combined": [
+          694,
+          598
+        ],
+        "total": 1292,
+        "responseDigestPrefixes": [
+          "baf25b98a95c",
+          "f2646db94187"
+        ]
+      },
+      {
+        "evidenceId": "DF-02",
+        "line": 12,
+        "key": "chat-2",
+        "answer": [
+          413,
+          86
+        ],
+        "title": [
+          312,
+          164
+        ],
+        "combined": [
+          725,
+          250
+        ],
+        "total": 975,
+        "responseDigestPrefixes": [
+          "2cf9f80c6ed7",
+          "b9ae025b65e3"
+        ]
+      },
+      {
+        "evidenceId": "DF-03",
+        "line": 13,
+        "key": "chat-3",
+        "answer": [
+          413,
+          64
+        ],
+        "title": [
+          338,
+          500
+        ],
+        "combined": [
+          751,
+          564
+        ],
+        "total": 1315,
+        "responseDigestPrefixes": [
+          "06279959c803",
+          "bd639eabf10f"
+        ]
+      },
+      {
+        "evidenceId": "DF-04",
+        "line": 14,
+        "key": "chat-4",
+        "answer": [
+          411,
+          85
+        ],
+        "title": [
+          337,
+          383
+        ],
+        "combined": [
+          748,
+          468
+        ],
+        "total": 1216,
+        "responseDigestPrefixes": [
+          "413e0c7ff876",
+          "0a83198b41dc"
+        ]
+      },
+      {
+        "evidenceId": "DF-05",
+        "line": 15,
+        "key": "chat-5",
+        "answer": [
+          413,
+          86
+        ],
+        "title": [
+          338,
+          327
+        ],
+        "combined": [
+          751,
+          413
+        ],
+        "total": 1164,
+        "responseDigestPrefixes": [
+          "3f51dbd75297",
+          "c7f535101ef5"
+        ]
+      },
+      {
+        "evidenceId": "DF-06",
+        "line": 16,
+        "key": "chat-6",
+        "answer": [
+          359,
+          89
+        ],
+        "title": [
+          336,
+          500
+        ],
+        "combined": [
+          695,
+          589
+        ],
+        "total": 1284,
+        "responseDigestPrefixes": [
+          "d0c00456a3d5",
+          "d1851efb6a4a"
+        ]
+      },
+      {
+        "evidenceId": "DF-07",
+        "line": 17,
+        "key": "chat-7",
+        "answer": [
+          411,
+          82
+        ],
+        "title": [
+          337,
+          219
+        ],
+        "combined": [
+          748,
+          301
+        ],
+        "total": 1049,
+        "responseDigestPrefixes": [
+          "dd88722ae592",
+          "d69200609ee3"
+        ]
+      },
+      {
+        "evidenceId": "DF-08",
+        "line": 18,
+        "key": "chat-8",
+        "answer": [
+          411,
+          68
+        ],
+        "title": [
+          337,
+          382
+        ],
+        "combined": [
+          748,
+          450
+        ],
+        "total": 1198,
+        "responseDigestPrefixes": [
+          "d16ba845e172",
+          "5a17483ec78e"
+        ]
+      }
+    ],
+    "mixed": [
+      {
+        "evidenceId": "MX-01",
+        "line": 40,
+        "key": "mixed 1",
+        "success": 1,
+        "failure": 0
+      },
+      {
+        "evidenceId": "MX-02",
+        "line": 41,
+        "key": "mixed 2",
+        "success": 1,
+        "failure": 0
+      },
+      {
+        "evidenceId": "MX-03",
+        "line": 42,
+        "key": "mixed 3",
+        "success": 1,
+        "failure": 0
+      },
+      {
+        "evidenceId": "MX-04",
+        "line": 43,
+        "key": "mixed 4",
+        "success": 1,
+        "failure": 0
+      },
+      {
+        "evidenceId": "MX-05",
+        "line": 44,
+        "key": "mixed 5",
+        "success": 0,
+        "failure": 1
+      },
+      {
+        "evidenceId": "MX-06",
+        "line": 45,
+        "key": "mixed 6",
+        "success": 1,
+        "failure": 0
+      }
+    ],
+    "totals": {
+      "answer": 3846,
+      "title": 5647,
+      "combined": 9493,
+      "turns": 8,
+      "mean": 1186.625
+    },
+    "windows": "历史查询UTC 2026-12-22 W1 18:25至18:35:08.412745，W2同起延至18:40:13.249692。新增mixed六轮无模型，分群对照。非逐键受理时间。禁止把前六条chat当mixed，禁止合除14。07旧B3方向不复用。",
+    "gap": "缺r2同键派发版链、逆序重放和冷热逐版证据。"
+  },
+  "limits": {
+    "APP-TC-001": "缺同源200签名与两拒绝",
+    "APP-TC-002": "缺顺逆主辅决定、父合法暂挂、迟到释放及更正旁账",
+    "APP-TC-003": "缺同键双路两批三合法两异常预封存",
+    "APP-TC-004": "缺UTC三原键1、3、2顺序和补前封账见证",
+    "APP-TC-005": "缺九轮同群失败及确认无模型的逐键凭据",
+    "APP-TC-049": "缺同短号双域主体预授权与访问见证",
+    "APP-TC-050": "缺同合成消息发前策略决定、出口字节与首盘映射，不能拿G6替代"
+  },
+  "dSourceLedgerCounts": {
+    "files": 98,
+    "records": 31,
+    "main": 5
+  },
+  "verifiedG6BoundaryBytes": {
+    "operation_name": {
+      "127": 127,
+      "128": 128,
+      "129": 126
+    },
+    "display.name": {
+      "255": 255,
+      "256": 256,
+      "257": 256
+    },
+    "scope": "同输入同合同免重复，不外推至首盘及全介质；output_summary 511/512/513 仅有 HTTP 202/202/400 且原驱动 L357/364 存在输入回填/写死持久数。"
+  },
+  "realEvent8192ControlPoint": {
+    "file": "observability/backend/src/main/java/com/observability/service/OtlpParserService.java",
+    "lines": "L1526-1555",
+    "targetField": "otel.events",
+    "byteBasis": "sanitized single SpanEvent JSON object via objectMapper.writeValueAsBytes(one).length <= 8192",
+    "rejectionReason": "EVENT_BYTE_LIMIT",
+    "forbiddenSubstitutes": [
+      "safe_projection.output_summary 512 chars",
+      "8192 char session summary",
+      "whole-batch request limit",
+      "HTTP response limit"
+    ]
+  },
+  "firstDiskAndMediaRuling": {
+    "candidates": [
+      "SessionBridge L136-159",
+      "PayloadConfiguration L23-47",
+      "EncryptedPayloadStore L54-76",
+      "TransactionalSessionEventPublisher L33-41"
+    ],
+    "status": "首盘候选，实际最早耐久提交未证；23行介质矩阵接收为覆盖清单，未认定任何路径不适用。"
+  }
+}

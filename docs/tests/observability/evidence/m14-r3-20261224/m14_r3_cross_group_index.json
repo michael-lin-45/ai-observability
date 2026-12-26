@@ -1,0 +1,5535 @@
+{
+  "task": "04-05-C-INDEX-1",
+  "owner": "05",
+  "reviewer": "04",
+  "base": "adba0530b5336ea3ef73fb8140d7c08d56f3dac8",
+  "release": "m14-20261224-r2",
+  "manifestSha256": "42740c5f981c4b16d791d2cfd9a01063634b6757f9f2226c1acefa8da7876978",
+  "handoff": {
+    "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/09-M1.4补充整改/M1.4-R3补充整改交接单.md",
+    "sha256": "3fc926ba8db65bec75c6a49529193bb9844d86cf557e077a3cfbedb1faf2a6f9"
+  },
+  "priorLedger": {
+    "path": "docs/tests/observability/evidence/m14-r3-20261224/m14_r3_i006_live.json",
+    "sha256": "4bc64fd85bbef56d7063f53976408e877c105561ca9ab6710886a3e1885681f8"
+  },
+  "scope": "仅引用封存材料。38原表，39准备，40回退及预热，41仅§1、2。06截止40。34首败只经04报告引用。无业务复跑、无新裁定。",
+  "productionChanges": 0,
+  "formalDelta": 0,
+  "acceptance": "NOT_RUN",
+  "labor": "WAITING_SOURCE",
+  "counts": {
+    "PASS": 36,
+    "FAIL": 1,
+    "BLOCKED": 12,
+    "WAITING_SOURCE": 1
+  },
+  "matrix": [
+    {
+      "id": "PLT-TC-001",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "PASS",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-002",
+      "package": "EXEMPT",
+      "group": "P",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-003",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-004",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-005",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-006",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "evidence22": "p006a first2+zero; p006b offset0/7/14; Review14 §2",
+      "scope22": "M1 fixed batch",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-007",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-008",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-009",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-010",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-011",
+      "package": "EXEMPT",
+      "group": "G2",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-012",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "evidence22": "p012a",
+      "scope22": "M1 fixed batch",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-016",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-017",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED",
+      "review35": "BLOCKED",
+      "review36": "BLOCKED",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-018",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-019",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-020",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-021",
+      "package": "C",
+      "group": "G4",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "FAIL",
+      "review32": "FAIL",
+      "review34": "FAIL",
+      "review35": "FAIL",
+      "review36": "FAIL",
+      "review37": "FAIL",
+      "review38": "FAIL"
+    },
+    {
+      "id": "PLT-TC-022",
+      "package": "C",
+      "group": "G4",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-023",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-024",
+      "package": "EXEMPT",
+      "group": "G4",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-025",
+      "package": "EXEMPT",
+      "group": "G4",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-026",
+      "package": "C",
+      "group": "G5",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED",
+      "review35": "BLOCKED",
+      "review36": "BLOCKED",
+      "review37": "BLOCKED",
+      "review38": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-027",
+      "package": "C",
+      "group": "G5",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED",
+      "review35": "BLOCKED",
+      "review36": "BLOCKED",
+      "review37": "BLOCKED",
+      "review38": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-028",
+      "package": "C",
+      "group": "G5",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED",
+      "review35": "BLOCKED",
+      "review36": "BLOCKED",
+      "review37": "BLOCKED",
+      "review38": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-031",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "PLT-TC-032",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED",
+      "review35": "BLOCKED",
+      "review36": "BLOCKED",
+      "review37": "BLOCKED",
+      "review38": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-033",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED",
+      "review35": "BLOCKED",
+      "review36": "BLOCKED",
+      "review37": "BLOCKED",
+      "review38": "BLOCKED"
+    },
+    {
+      "id": "PLT-TC-034",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "APP-TC-001",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "APP-TC-002",
+      "package": "D",
+      "group": "S",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED",
+      "review35": "BLOCKED",
+      "review36": "BLOCKED",
+      "review37": "BLOCKED",
+      "review38": "BLOCKED"
+    },
+    {
+      "id": "APP-TC-003",
+      "package": "C",
+      "group": "G3",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "APP-TC-004",
+      "package": "B",
+      "group": "G2",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "evidence22": "a004a",
+      "scope22": "platform fixed batch only",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "APP-TC-005",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "APP-TC-019",
+      "package": "EXEMPT",
+      "group": "G1",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "APP-TC-040",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "APP-TC-045",
+      "package": "EXEMPT",
+      "group": "P",
+      "joint": [],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "APP-TC-047",
+      "package": "B",
+      "group": "G1",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "APP-TC-049",
+      "package": "C",
+      "group": "G6",
+      "joint": [],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED",
+      "review35": "BLOCKED",
+      "review36": "BLOCKED",
+      "review37": "BLOCKED",
+      "review38": "BLOCKED"
+    },
+    {
+      "id": "APP-TC-050",
+      "package": "D",
+      "group": "S",
+      "joint": [],
+      "review14": "WAITING_SOURCE",
+      "review20": "WAITING_SOURCE",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "WAITING_SOURCE",
+      "review23": "WAITING_SOURCE",
+      "review24": "WAITING_SOURCE",
+      "review25": "WAITING_SOURCE",
+      "review26": "WAITING_SOURCE",
+      "review29": "WAITING_SOURCE",
+      "review31": "WAITING_SOURCE",
+      "review32": "WAITING_SOURCE",
+      "review34": "WAITING_SOURCE",
+      "review35": "WAITING_SOURCE",
+      "review36": "WAITING_SOURCE",
+      "review37": "WAITING_SOURCE",
+      "review38": "WAITING_SOURCE"
+    },
+    {
+      "id": "INT-TC-001",
+      "package": "B",
+      "group": "G2",
+      "joint": [
+        "PLT-TC-001",
+        "PLT-TC-005",
+        "PLT-TC-006",
+        "APP-TC-004"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED",
+      "review35": "BLOCKED",
+      "review36": "BLOCKED",
+      "review37": "BLOCKED",
+      "review38": "PASS"
+    },
+    {
+      "id": "INT-TC-002",
+      "package": "B",
+      "group": "G1",
+      "joint": [
+        "PLT-TC-003",
+        "PLT-TC-004"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "INT-TC-003",
+      "package": "EXEMPT",
+      "group": "G1",
+      "joint": [
+        "PLT-TC-002",
+        "APP-TC-019"
+      ],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "INT-TC-004",
+      "package": "D",
+      "group": "S",
+      "joint": [
+        "PLT-TC-007",
+        "APP-TC-002",
+        "APP-TC-040",
+        "APP-TC-047"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED",
+      "review35": "BLOCKED",
+      "review36": "BLOCKED",
+      "review37": "BLOCKED",
+      "review38": "BLOCKED"
+    },
+    {
+      "id": "INT-TC-005",
+      "package": "B",
+      "group": "G1",
+      "joint": [
+        "PLT-TC-008",
+        "PLT-TC-009",
+        "PLT-TC-010",
+        "APP-TC-004",
+        "APP-TC-005"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "INT-TC-006",
+      "package": "C",
+      "group": "G3",
+      "joint": [
+        "PLT-TC-016",
+        "PLT-TC-017",
+        "PLT-TC-018",
+        "PLT-TC-019",
+        "PLT-TC-020",
+        "PLT-TC-023",
+        "APP-TC-003"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED",
+      "review35": "BLOCKED",
+      "review36": "BLOCKED",
+      "review37": "BLOCKED",
+      "review38": "BLOCKED"
+    },
+    {
+      "id": "INT-TC-007",
+      "package": "D",
+      "group": "S",
+      "joint": [
+        "PLT-TC-021",
+        "PLT-TC-022",
+        "PLT-TC-024",
+        "APP-TC-002"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED",
+      "review35": "BLOCKED",
+      "review36": "BLOCKED",
+      "review37": "BLOCKED",
+      "review38": "BLOCKED"
+    },
+    {
+      "id": "INT-TC-008",
+      "package": "EXEMPT",
+      "group": "G4",
+      "joint": [
+        "PLT-TC-025"
+      ],
+      "review14": "PASS",
+      "review20": "PASS",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "PASS",
+      "review23": "PASS",
+      "review24": "PASS",
+      "review25": "PASS",
+      "review26": "PASS",
+      "review29": "PASS",
+      "review31": "PASS",
+      "review32": "PASS",
+      "review34": "PASS",
+      "review35": "PASS",
+      "review36": "PASS",
+      "review37": "PASS",
+      "review38": "PASS"
+    },
+    {
+      "id": "INT-TC-013",
+      "package": "C",
+      "group": "G6",
+      "joint": [
+        "PLT-TC-031",
+        "PLT-TC-032",
+        "PLT-TC-034",
+        "APP-TC-049"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED",
+      "review35": "BLOCKED",
+      "review36": "BLOCKED",
+      "review37": "BLOCKED",
+      "review38": "BLOCKED"
+    },
+    {
+      "id": "INT-TC-014",
+      "package": "D",
+      "group": "S",
+      "joint": [
+        "PLT-TC-033",
+        "APP-TC-050"
+      ],
+      "review14": "BLOCKED",
+      "review20": "BLOCKED",
+      "aLive": "NOT_RUN",
+      "B001Execution": "NOT_RUN",
+      "review22": "BLOCKED",
+      "review23": "BLOCKED",
+      "review24": "BLOCKED",
+      "review25": "BLOCKED",
+      "review26": "BLOCKED",
+      "review29": "BLOCKED",
+      "review31": "BLOCKED",
+      "review32": "BLOCKED",
+      "review34": "BLOCKED",
+      "review35": "BLOCKED",
+      "review36": "BLOCKED",
+      "review37": "BLOCKED",
+      "review38": "BLOCKED"
+    }
+  ],
+  "budgetRows": [
+    [
+      "PLT-WP-005 身份与更正",
+      "01",
+      "三行共6–9",
+      "G4 P021/022",
+      "保7改9、终态复用，补19项重复分类、修订及会话冲突",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-005 逐键确认",
+      "01",
+      "共用不加",
+      "G4 P024",
+      "已证段重复开发0，I007只引用",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-005 协议与修订",
+      "01",
+      "共用不加",
+      "G4 P025/I008",
+      "同25键只计一次，已证恢复切片重复开发0",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-002 同版封账",
+      "01",
+      "5–8",
+      "G2 P011/012",
+      "三代复用，补竞态与A004",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-001 精确读",
+      "01",
+      "4–6",
+      "ccd425d1、G1/G2",
+      "同一006修复链不重复计，补趋势、零值键和分窗",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-004 准入",
+      "01",
+      "4–7",
+      "G3",
+      "合法回执复用，补同源矩阵及累计边界",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-006 终态",
+      "01",
+      "2–4",
+      "G5、G6 W8",
+      "徽标复用，补成员、因果、详情和回退对应",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "PLT-WP-008 隔离",
+      "01",
+      "4–7",
+      "G6",
+      "诊断及授权部分复用，补撤权介质、同号和事件预算",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "APP-WP-001 受理源账",
+      "02",
+      "3–5",
+      "A001/002、引用G3/G4",
+      "缺独立双源及父键处理，不能抵平台005",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "APP-WP-009 发前清理",
+      "02",
+      "3–6",
+      "A050、引用G6",
+      "缺同消息及实际介质原件，不能用接收侧代替",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ],
+    [
+      "APP-WP-005 旧回调",
+      "02",
+      "3–5",
+      "历史反例、引用G1",
+      "A019固定轨通过，业务回调未修，不抵扣",
+      "WAITING_SOURCE",
+      "待估",
+      "待估"
+    ]
+  ],
+  "budgetUse": "行号从1起。B归4/5，C归1–3及6–8，D归9/10。11只引A019旧回调反例。A随细项，联合和回退不重计。机器耗时不折人时，05不核销。",
+  "guide": "caseLinks→topics→sources→reviews。主证仅限原行。其余按topic范围引用，非组内全覆盖。pointer指04附件，keys指原索引顶层键，原批配置、身份、版本、窗口、逐键输入输出、退出、清权按该键与reviewLines定位。sources反向列主案和组内关联。追加只增来源和链接，冻结主表不推断裁定。",
+  "caseLinks": {
+    "PLT-TC-001": {
+      "authority": "38#/matrix/0/review38",
+      "firstSameStatus": "20",
+      "prior": "14#/matrix/0",
+      "handoffLines": [
+        73
+      ],
+      "mainReference": "20-05",
+      "topics": [
+        "G2"
+      ],
+      "relatedCases": [],
+      "budgetRow": 5,
+      "releaseCondition": "仅原裁定范围",
+      "role": "主案定位，未闭合时仅为现有子证"
+    },
+    "PLT-TC-002": {
+      "authority": "38#/matrix/1/review38",
+      "firstSameStatus": "14",
+      "prior": "14#/matrix/1",
+      "handoffLines": [
+        42
+      ],
+      "mainReference": "14#/matrix/1",
+      "topics": [],
+      "relatedCases": [],
+      "budgetRow": 5,
+      "releaseCondition": "仅原裁定范围",
+      "role": "历史复用"
+    },
+    "PLT-TC-003": {
+      "authority": "38#/matrix/2/review38",
+      "firstSameStatus": "25",
+      "prior": "14#/matrix/2",
+      "handoffLines": [
+        78
+      ],
+      "mainReference": "25-05",
+      "topics": [
+        "G1公式"
+      ],
+      "relatedCases": [],
+      "budgetRow": 5,
+      "releaseCondition": "仅原裁定范围",
+      "role": "主案定位，未闭合时仅为现有子证"
+    },
+    "PLT-TC-004": {
+      "authority": "38#/matrix/3/review38",
+      "firstSameStatus": "25",
+      "prior": "14#/matrix/3",
+      "handoffLines": [
+        79
+      ],
+      "mainReference": "25-05",
+      "topics": [
+        "G1公式"
+      ],
+      "relatedCases": [],
+      "budgetRow": 5,
+      "releaseCondition": "仅原裁定范围",
+      "role": "主案定位，未闭合时仅为现有子证"
+    },
+    "PLT-TC-005": {
+      "authority": "38#/matrix/4/review38",
+      "firstSameStatus": "25",
+      "prior": "14#/matrix/4",
+      "handoffLines": [
+        80
+      ],
+      "mainReference": "25-05",
+      "topics": [
+        "G1公式"
+      ],
+      "relatedCases": [],
+      "budgetRow": 5,
+      "releaseCondition": "仅原裁定范围",
+      "role": "主案定位，未闭合时仅为现有子证"
+    },
+    "PLT-TC-006": {
+      "authority": "38#/matrix/5/review38",
+      "firstSameStatus": "22",
+      "prior": "14#/matrix/5",
+      "handoffLines": [
+        74
+      ],
+      "mainReference": "22-05",
+      "topics": [
+        "G2"
+      ],
+      "relatedCases": [],
+      "budgetRow": 5,
+      "releaseCondition": "仅原裁定范围",
+      "role": "主案定位，未闭合时仅为现有子证"
+    },
+    "PLT-TC-007": {
+      "authority": "38#/matrix/6/review38",
+      "firstSameStatus": "26",
+      "prior": "14#/matrix/6",
+      "handoffLines": [
+        81
+      ],
+      "mainReference": "26-05",
+      "topics": [
+        "G1方向"
+      ],
+      "relatedCases": [],
+      "budgetRow": 5,
+      "releaseCondition": "仅原裁定范围",
+      "role": "主案定位，未闭合时仅为现有子证"
+    },
+    "PLT-TC-008": {
+      "authority": "38#/matrix/7/review38",
+      "firstSameStatus": "29",
+      "prior": "14#/matrix/7",
+      "handoffLines": [
+        82
+      ],
+      "mainReference": "29-01",
+      "topics": [
+        "G1成员"
+      ],
+      "relatedCases": [],
+      "budgetRow": 5,
+      "releaseCondition": "仅原裁定范围",
+      "role": "主案定位，未闭合时仅为现有子证"
+    },
+    "PLT-TC-009": {
+      "authority": "38#/matrix/8/review38",
+      "firstSameStatus": "25",
+      "prior": "14#/matrix/8",
+      "handoffLines": [
+        83
+      ],
+      "mainReference": "25-05",
+      "topics": [
+        "G1公式"
+      ],
+      "relatedCases": [],
+      "budgetRow": 5,
+      "releaseCondition": "仅原裁定范围",
+      "role": "主案定位，未闭合时仅为现有子证"
+    },
+    "PLT-TC-010": {
+      "authority": "38#/matrix/9/review38",
+      "firstSameStatus": "24",
+      "prior": "14#/matrix/9",
+      "handoffLines": [
+        84
+      ],
+      "mainReference": "24-05",
+      "topics": [
+        "G1公式"
+      ],
+      "relatedCases": [],
+      "budgetRow": 5,
+      "releaseCondition": "仅原裁定范围",
+      "role": "主案定位，未闭合时仅为现有子证"
+    },
+    "PLT-TC-011": {
+      "authority": "38#/matrix/10/review38",
+      "firstSameStatus": "14",
+      "prior": "14#/matrix/10",
+      "handoffLines": [
+        36
+      ],
+      "mainReference": "14#/matrix/10",
+      "topics": [],
+      "relatedCases": [],
+      "budgetRow": 4,
+      "releaseCondition": "仅原裁定范围",
+      "role": "历史复用"
+    },
+    "PLT-TC-012": {
+      "authority": "38#/matrix/11/review38",
+      "firstSameStatus": "22",
+      "prior": "14#/matrix/11",
+      "handoffLines": [
+        75
+      ],
+      "mainReference": "22-05",
+      "topics": [
+        "G2"
+      ],
+      "relatedCases": [],
+      "budgetRow": 4,
+      "releaseCondition": "仅原裁定范围",
+      "role": "主案定位，未闭合时仅为现有子证"
+    },
+    "PLT-TC-016": {
+      "authority": "38#/matrix/12/review38",
+      "firstSameStatus": "32",
+      "prior": "14#/matrix/12",
+      "handoffLines": [
+        104
+      ],
+      "mainReference": "32-05",
+      "topics": [
+        "G3"
+      ],
+      "relatedCases": [],
+      "budgetRow": 6,
+      "releaseCondition": "仅原裁定范围",
+      "role": "主案定位，未闭合时仅为现有子证",
+      "cg31Line": 17
+    },
+    "PLT-TC-017": {
+      "authority": "38#/matrix/13/review38",
+      "firstSameStatus": "37",
+      "prior": "14#/matrix/13",
+      "handoffLines": [
+        105
+      ],
+      "mainReference": "37-05",
+      "topics": [
+        "G3",
+        "G3畸形桶"
+      ],
+      "relatedCases": [],
+      "budgetRow": 6,
+      "releaseCondition": "仅原裁定范围",
+      "role": "主案定位，未闭合时仅为现有子证",
+      "cg31Line": 18
+    },
+    "PLT-TC-018": {
+      "authority": "38#/matrix/14/review38",
+      "firstSameStatus": "32",
+      "prior": "14#/matrix/14",
+      "handoffLines": [
+        106
+      ],
+      "mainReference": "32-05",
+      "topics": [
+        "G3"
+      ],
+      "relatedCases": [],
+      "budgetRow": 6,
+      "releaseCondition": "仅原裁定范围",
+      "role": "主案定位，未闭合时仅为现有子证",
+      "cg31Line": 19
+    },
+    "PLT-TC-019": {
+      "authority": "38#/matrix/15/review38",
+      "firstSameStatus": "32",
+      "prior": "14#/matrix/15",
+      "handoffLines": [
+        107
+      ],
+      "mainReference": "32-05",
+      "topics": [
+        "G3"
+      ],
+      "relatedCases": [],
+      "budgetRow": 6,
+      "releaseCondition": "仅原裁定范围",
+      "role": "主案定位，未闭合时仅为现有子证",
+      "cg31Line": 20
+    },
+    "PLT-TC-020": {
+      "authority": "38#/matrix/16/review38",
+      "firstSameStatus": "32",
+      "prior": "14#/matrix/16",
+      "handoffLines": [
+        108
+      ],
+      "mainReference": "32-05",
+      "topics": [
+        "G3"
+      ],
+      "relatedCases": [],
+      "budgetRow": 6,
+      "releaseCondition": "仅原裁定范围",
+      "role": "主案定位，未闭合时仅为现有子证",
+      "cg31Line": 21
+    },
+    "PLT-TC-021": {
+      "authority": "38#/matrix/17/review38",
+      "firstSameStatus": "31",
+      "prior": "14#/matrix/17",
+      "handoffLines": [
+        113
+      ],
+      "mainReference": "31-03",
+      "topics": [
+        "G4"
+      ],
+      "relatedCases": [],
+      "budgetRow": 1,
+      "releaseCondition": "31 L9–17 需用户决定首投保护与验收路径。不得补试或将拒收计重复。",
+      "role": "主案定位，未闭合时仅为现有子证"
+    },
+    "PLT-TC-022": {
+      "authority": "38#/matrix/18/review38",
+      "firstSameStatus": "31",
+      "prior": "14#/matrix/18",
+      "handoffLines": [
+        114
+      ],
+      "mainReference": "31-03",
+      "topics": [
+        "G4"
+      ],
+      "relatedCases": [],
+      "budgetRow": 1,
+      "releaseCondition": "仅原裁定范围",
+      "role": "主案定位，未闭合时仅为现有子证"
+    },
+    "PLT-TC-023": {
+      "authority": "38#/matrix/19/review38",
+      "firstSameStatus": "32",
+      "prior": "14#/matrix/19",
+      "handoffLines": [
+        109
+      ],
+      "mainReference": "32-05",
+      "topics": [
+        "G3"
+      ],
+      "relatedCases": [],
+      "budgetRow": 6,
+      "releaseCondition": "仅原裁定范围",
+      "role": "主案定位，未闭合时仅为现有子证",
+      "cg31Line": 22
+    },
+    "PLT-TC-024": {
+      "authority": "38#/matrix/20/review38",
+      "firstSameStatus": "14",
+      "prior": "14#/matrix/20",
+      "handoffLines": [
+        39
+      ],
+      "mainReference": "14#/matrix/20",
+      "topics": [],
+      "relatedCases": [],
+      "budgetRow": 2,
+      "releaseCondition": "仅原裁定范围",
+      "role": "历史复用"
+    },
+    "PLT-TC-025": {
+      "authority": "38#/matrix/21/review38",
+      "firstSameStatus": "14",
+      "prior": "14#/matrix/21",
+      "handoffLines": [
+        40
+      ],
+      "mainReference": "14#/matrix/21",
+      "topics": [],
+      "relatedCases": [],
+      "budgetRow": 3,
+      "releaseCondition": "仅原裁定范围",
+      "role": "历史复用"
+    },
+    "PLT-TC-026": {
+      "authority": "38#/matrix/22/review38",
+      "firstSameStatus": "14",
+      "prior": "14#/matrix/22",
+      "handoffLines": [
+        115
+      ],
+      "mainReference": "32-07",
+      "topics": [
+        "G5根"
+      ],
+      "relatedCases": [],
+      "budgetRow": 7,
+      "releaseCondition": "32 L34 独立业务checkpoint、成功分母与导出。",
+      "role": "主案定位，未闭合时仅为现有子证"
+    },
+    "PLT-TC-027": {
+      "authority": "38#/matrix/23/review38",
+      "firstSameStatus": "14",
+      "prior": "14#/matrix/23",
+      "handoffLines": [
+        116
+      ],
+      "mainReference": "32-07",
+      "topics": [
+        "G5根"
+      ],
+      "relatedCases": [],
+      "budgetRow": 7,
+      "releaseCondition": "32 L35 补独立错误根、真实503固定来源及双语详情。",
+      "role": "主案定位，未闭合时仅为现有子证"
+    },
+    "PLT-TC-028": {
+      "authority": "38#/matrix/24/review38",
+      "firstSameStatus": "14",
+      "prior": "14#/matrix/24",
+      "handoffLines": [
+        117
+      ],
+      "mainReference": "34-07",
+      "topics": [
+        "G5会话"
+      ],
+      "relatedCases": [],
+      "budgetRow": 7,
+      "releaseCondition": "34 L27 同流截断因果、200业务失败、取消与迟帧全链。",
+      "role": "主案定位，未闭合时仅为现有子证"
+    },
+    "PLT-TC-031": {
+      "authority": "38#/matrix/25/review38",
+      "firstSameStatus": "34",
+      "prior": "14#/matrix/25",
+      "handoffLines": [
+        118
+      ],
+      "mainReference": "34-06",
+      "topics": [
+        "G6域",
+        "隔离限制",
+        "G6空权旁证"
+      ],
+      "relatedCases": [],
+      "budgetRow": 8,
+      "releaseCondition": "仅原裁定范围",
+      "role": "主案定位，未闭合时仅为现有子证",
+      "emptyScopeOnly": "34-08"
+    },
+    "PLT-TC-032": {
+      "authority": "38#/matrix/26/review38",
+      "firstSameStatus": "14",
+      "prior": "14#/matrix/26",
+      "handoffLines": [
+        119
+      ],
+      "mainReference": "40-06",
+      "topics": [
+        "G6域",
+        "G6撤授",
+        "隔离限制"
+      ],
+      "relatedCases": [],
+      "budgetRow": 8,
+      "releaseCondition": "40 L17–21 双域真实预热后核撤授、旧页、缓存、导出及复授。",
+      "role": "主案定位，未闭合时仅为现有子证"
+    },
+    "PLT-TC-033": {
+      "authority": "38#/matrix/27/review38",
+      "firstSameStatus": "14",
+      "prior": "14#/matrix/27",
+      "handoffLines": [
+        120
+      ],
+      "mainReference": "34-01",
+      "topics": [
+        "G6字段",
+        "隔离限制"
+      ],
+      "relatedCases": [],
+      "budgetRow": 8,
+      "releaseCondition": "34 L26 补逐消息审计、首盘、介质及超限中间对象与未读表。",
+      "role": "主案定位，未闭合时仅为现有子证",
+      "sourceSide": "15#/caseInputs + 15-02i#/caseInputs，输入或缺口，不转为平台通过"
+    },
+    "PLT-TC-034": {
+      "authority": "38#/matrix/28/review38",
+      "firstSameStatus": "34",
+      "prior": "14#/matrix/28",
+      "handoffLines": [
+        121
+      ],
+      "mainReference": "34-06",
+      "topics": [
+        "G6域",
+        "隔离限制"
+      ],
+      "relatedCases": [],
+      "budgetRow": 8,
+      "releaseCondition": "仅原裁定范围",
+      "role": "主案定位，未闭合时仅为现有子证"
+    },
+    "APP-TC-001": {
+      "authority": "38#/matrix/29/review38",
+      "firstSameStatus": "32",
+      "prior": "14#/matrix/29",
+      "handoffLines": [
+        110
+      ],
+      "mainReference": "32-05",
+      "topics": [
+        "G3"
+      ],
+      "relatedCases": [],
+      "budgetRow": 6,
+      "releaseCondition": "仅原裁定范围",
+      "role": "主案定位，未闭合时仅为现有子证",
+      "cg31Line": 23,
+      "sourceSide": "15#/caseInputs + 15-02i#/caseInputs，输入或缺口，不转为平台通过"
+    },
+    "APP-TC-002": {
+      "authority": "38#/matrix/30/review38",
+      "firstSameStatus": "14",
+      "prior": "14#/matrix/30",
+      "handoffLines": [
+        145
+      ],
+      "mainReference": "15-02i",
+      "topics": [
+        "D"
+      ],
+      "relatedCases": [],
+      "budgetRow": 9,
+      "releaseCondition": "15 L13 仅按本行解除条件及原同消息关联。",
+      "role": "主案定位，未闭合时仅为现有子证",
+      "sourceSide": "15#/caseInputs + 15-02i#/caseInputs，输入或缺口，不转为平台通过"
+    },
+    "APP-TC-003": {
+      "authority": "38#/matrix/31/review38",
+      "firstSameStatus": "32",
+      "prior": "14#/matrix/31",
+      "handoffLines": [
+        111
+      ],
+      "mainReference": "32-05",
+      "topics": [
+        "G3"
+      ],
+      "relatedCases": [],
+      "budgetRow": 6,
+      "releaseCondition": "仅原裁定范围",
+      "role": "主案定位，未闭合时仅为现有子证",
+      "cg31Line": 24,
+      "sourceSide": "15#/caseInputs + 15-02i#/caseInputs，输入或缺口，不转为平台通过"
+    },
+    "APP-TC-004": {
+      "authority": "38#/matrix/32/review38",
+      "firstSameStatus": "22",
+      "prior": "14#/matrix/32",
+      "handoffLines": [
+        76
+      ],
+      "mainReference": "22-05",
+      "topics": [
+        "G2"
+      ],
+      "relatedCases": [],
+      "budgetRow": 5,
+      "releaseCondition": "仅原裁定范围",
+      "role": "主案定位，未闭合时仅为现有子证",
+      "sourceSide": "15#/caseInputs + 15-02i#/caseInputs，输入或缺口，不转为平台通过"
+    },
+    "APP-TC-005": {
+      "authority": "38#/matrix/33/review38",
+      "firstSameStatus": "25",
+      "prior": "14#/matrix/33",
+      "handoffLines": [
+        85
+      ],
+      "mainReference": "25-05",
+      "topics": [
+        "G1公式"
+      ],
+      "relatedCases": [],
+      "budgetRow": 5,
+      "releaseCondition": "仅原裁定范围",
+      "role": "主案定位，未闭合时仅为现有子证",
+      "sourceSide": "15#/caseInputs + 15-02i#/caseInputs，输入或缺口，不转为平台通过"
+    },
+    "APP-TC-019": {
+      "authority": "38#/matrix/34/review38",
+      "firstSameStatus": "14",
+      "prior": "14#/matrix/34",
+      "handoffLines": [
+        37
+      ],
+      "mainReference": "14#/matrix/34",
+      "topics": [],
+      "relatedCases": [],
+      "budgetRow": 5,
+      "releaseCondition": "仅原裁定范围",
+      "role": "历史复用",
+      "legacyOnlyBudgetRow": 11
+    },
+    "APP-TC-040": {
+      "authority": "38#/matrix/35/review38",
+      "firstSameStatus": "26",
+      "prior": "14#/matrix/35",
+      "handoffLines": [
+        86
+      ],
+      "mainReference": "26-05",
+      "topics": [
+        "G1方向"
+      ],
+      "relatedCases": [],
+      "budgetRow": 5,
+      "releaseCondition": "仅原裁定范围",
+      "role": "主案定位，未闭合时仅为现有子证",
+      "sourceSide": "15#/caseInputs + 15-02i#/caseInputs，输入或缺口，不转为平台通过"
+    },
+    "APP-TC-045": {
+      "authority": "38#/matrix/36/review38",
+      "firstSameStatus": "14",
+      "prior": "14#/matrix/36",
+      "handoffLines": [
+        43
+      ],
+      "mainReference": "14#/matrix/36",
+      "topics": [],
+      "relatedCases": [],
+      "budgetRow": 5,
+      "releaseCondition": "仅原裁定范围",
+      "role": "历史复用"
+    },
+    "APP-TC-047": {
+      "authority": "38#/matrix/37/review38",
+      "firstSameStatus": "26",
+      "prior": "14#/matrix/37",
+      "handoffLines": [
+        87
+      ],
+      "mainReference": "26-05",
+      "topics": [
+        "G1方向"
+      ],
+      "relatedCases": [],
+      "budgetRow": 5,
+      "releaseCondition": "仅原裁定范围",
+      "role": "主案定位，未闭合时仅为现有子证",
+      "sourceSide": "15#/caseInputs + 15-02i#/caseInputs，输入或缺口，不转为平台通过"
+    },
+    "APP-TC-049": {
+      "authority": "38#/matrix/38/review38",
+      "firstSameStatus": "14",
+      "prior": "14#/matrix/38",
+      "handoffLines": [
+        122
+      ],
+      "mainReference": "40-06",
+      "topics": [
+        "G6域",
+        "G6撤授",
+        "隔离限制"
+      ],
+      "relatedCases": [],
+      "budgetRow": 8,
+      "releaseCondition": "40 L21 预热后换身份、猜键、旧页、授权导出和缓存。外部控制台单列。",
+      "role": "主案定位，未闭合时仅为现有子证",
+      "sourceSide": "15#/caseInputs + 15-02i#/caseInputs，输入或缺口，不转为平台通过"
+    },
+    "APP-TC-050": {
+      "authority": "38#/matrix/39/review38",
+      "firstSameStatus": "14",
+      "prior": "14#/matrix/39",
+      "handoffLines": [
+        146
+      ],
+      "mainReference": "15-02i",
+      "topics": [
+        "D"
+      ],
+      "relatedCases": [],
+      "budgetRow": 10,
+      "releaseCondition": "15 L14 仅按本行解除条件及原同消息关联。",
+      "role": "主案定位，未闭合时仅为现有子证",
+      "sourceSide": "15#/caseInputs + 15-02i#/caseInputs，输入或缺口，不转为平台通过"
+    },
+    "INT-TC-001": {
+      "authority": "38#/matrix/40/review38",
+      "firstSameStatus": "38",
+      "prior": "14#/matrix/40",
+      "handoffLines": [
+        77
+      ],
+      "mainReference": "38-03",
+      "topics": [
+        "G2",
+        "G2联合",
+        "G3"
+      ],
+      "relatedCases": [
+        "PLT-TC-001",
+        "PLT-TC-005",
+        "PLT-TC-006",
+        "APP-TC-004"
+      ],
+      "budgetRow": 5,
+      "releaseCondition": "仅原裁定范围",
+      "role": "联合引用不另计",
+      "sameClockOnly": "38-03"
+    },
+    "INT-TC-002": {
+      "authority": "38#/matrix/41/review38",
+      "firstSameStatus": "25",
+      "prior": "14#/matrix/41",
+      "handoffLines": [
+        88
+      ],
+      "mainReference": "25-05",
+      "topics": [
+        "G1公式"
+      ],
+      "relatedCases": [
+        "PLT-TC-003",
+        "PLT-TC-004"
+      ],
+      "budgetRow": 5,
+      "releaseCondition": "仅原裁定范围",
+      "role": "联合引用不另计"
+    },
+    "INT-TC-003": {
+      "authority": "38#/matrix/42/review38",
+      "firstSameStatus": "14",
+      "prior": "14#/matrix/42",
+      "handoffLines": [
+        38
+      ],
+      "mainReference": "14#/matrix/42",
+      "topics": [],
+      "relatedCases": [
+        "PLT-TC-002",
+        "APP-TC-019"
+      ],
+      "budgetRow": 5,
+      "releaseCondition": "仅原裁定范围",
+      "role": "联合引用不另计"
+    },
+    "INT-TC-004": {
+      "authority": "38#/matrix/43/review38",
+      "firstSameStatus": "14",
+      "prior": "14#/matrix/43",
+      "handoffLines": [
+        147
+      ],
+      "mainReference": "15-02i",
+      "topics": [
+        "D",
+        "G1方向"
+      ],
+      "relatedCases": [
+        "PLT-TC-007",
+        "APP-TC-002",
+        "APP-TC-040",
+        "APP-TC-047"
+      ],
+      "budgetRow": 9,
+      "releaseCondition": "15 L15 仅按本行解除条件及原同消息关联。",
+      "role": "联合引用不另计",
+      "sourceSide": "15#/caseInputs + 15-02i#/caseInputs，输入或缺口，不转为平台通过"
+    },
+    "INT-TC-005": {
+      "authority": "38#/matrix/44/review38",
+      "firstSameStatus": "29",
+      "prior": "14#/matrix/44",
+      "handoffLines": [
+        89
+      ],
+      "mainReference": "29-01",
+      "topics": [
+        "G1公式",
+        "G1方向",
+        "G1成员"
+      ],
+      "relatedCases": [
+        "PLT-TC-008",
+        "PLT-TC-009",
+        "PLT-TC-010",
+        "APP-TC-004",
+        "APP-TC-005"
+      ],
+      "budgetRow": 5,
+      "releaseCondition": "仅原裁定范围",
+      "role": "联合引用不另计"
+    },
+    "INT-TC-006": {
+      "authority": "38#/matrix/45/review38",
+      "firstSameStatus": "14",
+      "prior": "14#/matrix/45",
+      "handoffLines": [
+        112
+      ],
+      "mainReference": "41-05",
+      "topics": [
+        "G3",
+        "G3畸形桶",
+        "G3双编码"
+      ],
+      "relatedCases": [
+        "PLT-TC-016",
+        "PLT-TC-017",
+        "PLT-TC-018",
+        "PLT-TC-019",
+        "PLT-TC-020",
+        "PLT-TC-023",
+        "APP-TC-003"
+      ],
+      "budgetRow": 6,
+      "releaseCondition": "41 L20–26 两编码同分区同键发送前、摘要后回查前、终态后三份持久记录。待核不越洞，不整批重发，重启一致。受检来源未找到，客户端未授权。",
+      "role": "联合引用不另计",
+      "sourceGap": "41-03"
+    },
+    "INT-TC-007": {
+      "authority": "38#/matrix/46/review38",
+      "firstSameStatus": "14",
+      "prior": "14#/matrix/46",
+      "handoffLines": [
+        148
+      ],
+      "mainReference": "15-02i",
+      "topics": [
+        "D",
+        "G4"
+      ],
+      "relatedCases": [
+        "PLT-TC-021",
+        "PLT-TC-022",
+        "PLT-TC-024",
+        "APP-TC-002"
+      ],
+      "budgetRow": 9,
+      "releaseCondition": "15 L16 仅按本行解除条件及原同消息关联。",
+      "role": "联合引用不另计",
+      "sourceSide": "15#/caseInputs + 15-02i#/caseInputs，输入或缺口，不转为平台通过"
+    },
+    "INT-TC-008": {
+      "authority": "38#/matrix/47/review38",
+      "firstSameStatus": "14",
+      "prior": "14#/matrix/47",
+      "handoffLines": [
+        41
+      ],
+      "mainReference": "14#/matrix/47",
+      "topics": [],
+      "relatedCases": [
+        "PLT-TC-025"
+      ],
+      "budgetRow": 3,
+      "releaseCondition": "仅原裁定范围",
+      "role": "联合引用不另计"
+    },
+    "INT-TC-013": {
+      "authority": "38#/matrix/48/review38",
+      "firstSameStatus": "14",
+      "prior": "14#/matrix/48",
+      "handoffLines": [
+        123
+      ],
+      "mainReference": "40-06",
+      "topics": [
+        "G6域",
+        "G6撤授",
+        "隔离限制",
+        "G6空权旁证"
+      ],
+      "relatedCases": [
+        "PLT-TC-031",
+        "PLT-TC-032",
+        "PLT-TC-034",
+        "APP-TC-049"
+      ],
+      "budgetRow": 8,
+      "releaseCondition": "40 L21 关联P032/A049同链，不能由031/034推导。",
+      "role": "联合引用不另计"
+    },
+    "INT-TC-014": {
+      "authority": "38#/matrix/49/review38",
+      "firstSameStatus": "14",
+      "prior": "14#/matrix/49",
+      "handoffLines": [
+        149
+      ],
+      "mainReference": "15-02i",
+      "topics": [
+        "D",
+        "G6字段"
+      ],
+      "relatedCases": [
+        "PLT-TC-033",
+        "APP-TC-050"
+      ],
+      "budgetRow": 10,
+      "releaseCondition": "15 L17 仅按本行解除条件及原同消息关联。",
+      "role": "联合引用不另计",
+      "sourceSide": "15#/caseInputs + 15-02i#/caseInputs，输入或缺口，不转为平台通过"
+    }
+  },
+  "topics": {
+    "D": {
+      "cases": [
+        "APP-TC-002",
+        "APP-TC-050",
+        "INT-TC-004",
+        "INT-TC-007",
+        "INT-TC-014"
+      ],
+      "sources": [
+        "15-02",
+        "15-02i"
+      ],
+      "reviewLines": "15 L9–19,31–54 #/decision #/caseCounts #/verifiedControls",
+      "scope": "材料接收。首盘和实际介质按消息判断。历史输入、单源更正不证明双源。其他案只引 #/reuse05。",
+      "budgetRows": [
+        9,
+        10
+      ]
+    },
+    "G2": {
+      "cases": [
+        "PLT-TC-001",
+        "PLT-TC-006",
+        "PLT-TC-012",
+        "APP-TC-004",
+        "INT-TC-001"
+      ],
+      "sources": [
+        "20-05",
+        "22-05"
+      ],
+      "reviewLines": "20 L7–12,22 L7–23",
+      "scope": "001 首抓旧3保留。006 offset0 间隔首败，后批仅定向补。1+8库冷核三零。A004 仅平台窗。",
+      "budgetRows": [
+        4,
+        5
+      ]
+    },
+    "G1公式": {
+      "cases": [
+        "PLT-TC-003",
+        "PLT-TC-004",
+        "PLT-TC-005",
+        "PLT-TC-009",
+        "PLT-TC-010",
+        "APP-TC-005",
+        "INT-TC-002",
+        "INT-TC-005"
+      ],
+      "sources": [
+        "23-05",
+        "24-05",
+        "25-05"
+      ],
+      "reviewLines": "23 §1,24 L7–16,25 L7–24",
+      "scope": "锁源及缓存、公式后补银行固定批、同窗趋势零、交换、打散。三库及五库冷核三零。不外推秒峰、历史未闭热网格或真实银行。",
+      "budgetRows": [
+        5
+      ]
+    },
+    "G1方向": {
+      "cases": [
+        "PLT-TC-007",
+        "APP-TC-040",
+        "APP-TC-047",
+        "INT-TC-004",
+        "INT-TC-005"
+      ],
+      "sources": [
+        "23-05",
+        "26-05"
+      ],
+      "reviewLines": "26 §1–2 #/directions #/cache",
+      "scope": "16 调用映射八请求，两库清权三零。缺向与在线撤销、绕过与缓存失效分列。",
+      "budgetRows": [
+        5
+      ]
+    },
+    "G1成员": {
+      "cases": [
+        "PLT-TC-008",
+        "INT-TC-005"
+      ],
+      "sources": [
+        "29-01"
+      ],
+      "reviewLines": "29 L7–23 #/cold #/versions",
+      "scope": "b1 全局 GET 16→17 缺键，退出1。b2 独立同群三版，不跨群合除。两库清权三零。",
+      "budgetRows": [
+        5
+      ]
+    },
+    "G2联合": {
+      "cases": [
+        "INT-TC-001"
+      ],
+      "sources": [
+        "33-03",
+        "34-03",
+        "37-03",
+        "38-03"
+      ],
+      "reviewLines": "33 L10,34 L29,37 L23–27,38 L7–21",
+      "scope": "累计首批未投、后批20→23净3。单槽前三轮不拼接，slot04 同钟末两抓。五库及末库冷核三零。",
+      "budgetRows": [
+        4,
+        5
+      ]
+    },
+    "G3": {
+      "cases": [
+        "PLT-TC-016",
+        "PLT-TC-017",
+        "PLT-TC-018",
+        "PLT-TC-019",
+        "PLT-TC-020",
+        "PLT-TC-023",
+        "APP-TC-001",
+        "APP-TC-003",
+        "INT-TC-001",
+        "INT-TC-006"
+      ],
+      "sources": [
+        "29-05",
+        "32-05"
+      ],
+      "reviewLines": "29 L25–29,32 L7–28",
+      "scope": "16批冷核三零。逐案见32表，p1拒绝账未刷新、f1等价时间串误拒均退出1，后14组有效，应用仅合成。Collector受控1分列。",
+      "budgetRows": [
+        6
+      ]
+    },
+    "G3畸形桶": {
+      "cases": [
+        "PLT-TC-017",
+        "INT-TC-006"
+      ],
+      "sources": [
+        "33-05",
+        "35-05",
+        "37-05"
+      ],
+      "reviewLines": "33 L9,34 §1,35 L7–20,37 L7–21",
+      "scope": "34首败热1冷0、清权失败只引04。35处置三零未追认。37新三批分别冷核，仅可编码路径。",
+      "budgetRows": [
+        6
+      ]
+    },
+    "G3双编码": {
+      "cases": [
+        "INT-TC-006"
+      ],
+      "sources": [
+        "38-05",
+        "39-05",
+        "41-05",
+        "41-03"
+      ],
+      "reviewLines": "38 L24,39 L7,41 L5–26",
+      "scope": "JSON/Proto各3点2500ms，5拒绝，5事实10收据。网络计数和总量、DOM均值833.3分列。各3/2/3→0/0/0。来源端未证待核及游标。",
+      "budgetRows": [
+        6
+      ]
+    },
+    "G4": {
+      "cases": [
+        "PLT-TC-021",
+        "PLT-TC-022",
+        "INT-TC-007"
+      ],
+      "sources": [
+        "28-03",
+        "30-03",
+        "31-03"
+      ],
+      "reviewLines": "28 L13,30 L13,31 L7–22",
+      "scope": "021 首投1提交15重复4忙拒，后段NOT_RUN。022独立会话冲突通过。两库冷核三零，不准补试。",
+      "budgetRows": [
+        1
+      ]
+    },
+    "G5根": {
+      "cases": [
+        "PLT-TC-026",
+        "PLT-TC-027"
+      ],
+      "sources": [
+        "28-07",
+        "30-07",
+        "31-07",
+        "32-07"
+      ],
+      "reviewLines": "28 L14,30 L14,31 L30,32 L32–35",
+      "scope": "初相成功误放已退回。026-01 NOT_READY 空库，后两批双相与原第12项，三库冷核三零。UNSET 初相成功零。",
+      "budgetRows": [
+        7
+      ]
+    },
+    "G5会话": {
+      "cases": [
+        "PLT-TC-028"
+      ],
+      "sources": [
+        "33-07",
+        "34-07"
+      ],
+      "reviewLines": "33 L11,34 L27",
+      "scope": "失败、取消、等待及迟序仅 Session，冷查三零。",
+      "budgetRows": [
+        7
+      ]
+    },
+    "G6域": {
+      "cases": [
+        "PLT-TC-031",
+        "PLT-TC-032",
+        "PLT-TC-034",
+        "APP-TC-049",
+        "INT-TC-013"
+      ],
+      "sources": [
+        "28-06",
+        "30-06",
+        "31-06",
+        "32-06",
+        "34-06"
+      ],
+      "reviewLines": "28 L15,30 L16,31 L31,32 L36,34 L17–22",
+      "scope": "先拒收正文后详情身份适配失败，第三批仅031/034。三库三零。-1表示表不可用，清单以原摘要为准。",
+      "budgetRows": [
+        8
+      ]
+    },
+    "G6撤授": {
+      "cases": [
+        "PLT-TC-032",
+        "APP-TC-049",
+        "INT-TC-013"
+      ],
+      "sources": [
+        "36-06",
+        "38-06",
+        "39-06",
+        "40-06"
+      ],
+      "reviewLines": "36 L15–20,38 L25,39 L8,40 L15–21 #/revocation",
+      "scope": "首批 SQL 失败，次批未见预热，两库三零。诊断三正控，首读SQL STALE 7/11，GET零，预热FAIL，撤权后业务NOT_RUN。冷查6/8/6→0/0/0，8 Trace、4事实不变，post/release 0，见40-06#/resourceRelease，不推定泄漏。",
+      "budgetRows": [
+        8
+      ]
+    },
+    "G6字段": {
+      "cases": [
+        "PLT-TC-033",
+        "INT-TC-014"
+      ],
+      "sources": [
+        "28-02",
+        "30-02",
+        "31-02",
+        "31-01",
+        "34-01"
+      ],
+      "reviewLines": "28 L16,30 L15,31 L29,34 L26",
+      "scope": "02离线，01组件与实采。8191/8192保留，8193仅外层，驱动2，冷查三零。旧第五次首败未归因。",
+      "budgetRows": [
+        8
+      ]
+    },
+    "隔离限制": {
+      "cases": [
+        "PLT-TC-031",
+        "PLT-TC-032",
+        "PLT-TC-033",
+        "PLT-TC-034",
+        "APP-TC-049",
+        "INT-TC-013"
+      ],
+      "sources": [
+        "35-01"
+      ],
+      "reviewLines": "35 L21",
+      "scope": "历史默认地址风险，实际对端缺证。无权从适配失败推断误连或证明完全隔离。",
+      "budgetRows": [
+        8
+      ]
+    },
+    "回退准备": {
+      "cases": [],
+      "sources": [
+        "28-08",
+        "30-08",
+        "31-08",
+        "32-08"
+      ],
+      "reviewLines": "28 L17,30 L17,31 L32,32 L37",
+      "scope": "离线反例和五项差异。W8历史状态及403不替代r2撤授与恢复。",
+      "budgetRows": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    "回退三态": {
+      "cases": [],
+      "sources": [
+        "33-08",
+        "34-08",
+        "36-08",
+        "37-08"
+      ],
+      "reviewLines": "33 L12,34 L28,36 L7–13,37 L31",
+      "scope": "客户端冲突、查询源不符、新投影适配、存储断连逐次保留。五库清权三零。roll-05原账不变，停写401，恢复新键1、旧键重复3。按各索引#/coverage及#/blockers核，不代撤权全链。",
+      "budgetRows": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    "B5趋势": {
+      "cases": [],
+      "sources": [
+        "38-08",
+        "39-08",
+        "40-08"
+      ],
+      "reviewLines": "38 L26,39 L9,40 L7–13",
+      "scope": "独立空库单点恢复值与计数1，匿名401，冷查三零。历史窗实发 WAITING_SOURCE，不外推下游抓取。",
+      "budgetRows": [
+        6,
+        1,
+        2,
+        3
+      ]
+    },
+    "G6空权旁证": {
+      "cases": [
+        "PLT-TC-031",
+        "INT-TC-013"
+      ],
+      "sources": [
+        "34-08"
+      ],
+      "reviewLines": "34 L21",
+      "scope": "仅引用08启用态同会话 A→空→A。列表200→403→200，不证明其他撤授子项。",
+      "budgetRows": [
+        8
+      ]
+    }
+  },
+  "reviews": {
+    "14": {
+      "report": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/14-M1.4-R2修订版A独立复核与工时核销意见.md",
+        "sha256": "49504199a5875d6b83f2e031c30418d9a18cb1fb1ca8dd702d3b3f7ae7cc8fce"
+      },
+      "attachment": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/14附件-M1.4-R2修订版A独立复核数据.json",
+        "sha256": "4d03fa320b92117a90cfeb1f1521db61106044bf9de601f1303ba7ed31631dc6"
+      },
+      "sources": []
+    },
+    "15": {
+      "report": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/15-M1.4-R3工作包D独立复核与复用裁定.md",
+        "sha256": "aaa7eaaaf2cf6bc12a1dff2aa54c6908d2bb77ff6c0274baea7a62573cb74bc9"
+      },
+      "attachment": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/15附件-M1.4-R3工作包D复核与复用索引.json",
+        "sha256": "2134ce9b237ea0c1140fd2b3a075a5656a16969eff33278c054288db12ce549e"
+      },
+      "sources": [
+        "15-02",
+        "15-02i"
+      ]
+    },
+    "20": {
+      "report": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/20-M1.4-R3工作包B-001独立验收与续作裁定.md",
+        "sha256": "222011d093d82e34817ca51330866ec39f977c10b4d96552dca61ed691d0d4f5"
+      },
+      "attachment": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/20附件-M1.4-R3工作包B-001复算与50案状态.json",
+        "sha256": "8a4a9483cddad550012b00131234a3341bddc944a83cc2e1993ddd3856ca151a"
+      },
+      "sources": [
+        "20-05"
+      ]
+    },
+    "22": {
+      "report": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/22-M1.4-R3工作包B-G2独立验收与G1续作裁定.md",
+        "sha256": "1cca4853843033cbddbf48ef1346d1f555124cc4dd23840f7e64d3089cf80bcb"
+      },
+      "attachment": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/22附件-M1.4-R3工作包B-G2复算与50案状态.json",
+        "sha256": "af2b2edaa626f38f52e396a44a5e7315a81fc20675a665915454f2c51474a4ba"
+      },
+      "sources": [
+        "22-05"
+      ]
+    },
+    "23": {
+      "report": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/23-M1.4-R3工作包G1离线复核与分组放行.md",
+        "sha256": "c8ff3cccc944651f81e710e383ffb4b8402612da71dbd96b79522db484f0c22e"
+      },
+      "attachment": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/23附件-M1.4-R3工作包G1离线复核与准入.json",
+        "sha256": "a4a25a0650f2de9416ffae4be4d57dd4f39ef831d975f8307c91d9d77f8f8ab1"
+      },
+      "sources": [
+        "23-05"
+      ]
+    },
+    "24": {
+      "report": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/24-M1.4-R3工作包G1缓存与公式独立复核及续作裁定.md",
+        "sha256": "7851827d586f06065e36efd550f993aac5e008c1fac7da3d279c4fa33239feed"
+      },
+      "attachment": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/24附件-M1.4-R3工作包G1缓存与公式独立复算.json",
+        "sha256": "a8cea4e52a99e3f1b2ba0c8c1da6efef310a01d3dedef403f71b3b15870ad498"
+      },
+      "sources": [
+        "24-05"
+      ]
+    },
+    "25": {
+      "report": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/25-M1.4-R3工作包G1第二批独立验收与DF差集放行.md",
+        "sha256": "40d94ba0b685f375574737e2e302eaebb0129bef290e2dc3a55fcbbfc32f6977"
+      },
+      "attachment": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/25附件-M1.4-R3工作包G1第二批独立复算.json",
+        "sha256": "954745441590ef4be22f12a961735fe0ab086ece496ec02c1b1d6c746e6a7ff7"
+      },
+      "sources": [
+        "25-05"
+      ]
+    },
+    "26": {
+      "report": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/26-M1.4-R3工作包B独立复核与C入口裁定.md",
+        "sha256": "9d8b8c698c07179f848a5a316cb8a58a67ead095eb4d7c2463eaf9a0e17fec1a"
+      },
+      "attachment": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/26附件-M1.4-R3工作包B复核与50案状态.json",
+        "sha256": "30ee779c64c063f809f82996e7d86f758aacad3bbe97c9c440f7e698332e30fc"
+      },
+      "sources": [
+        "26-05"
+      ]
+    },
+    "27": {
+      "report": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/27-M1.4-R3并行分工与分组准入.md",
+        "sha256": "e863f2ea2ad7a8e3bd008155013400446938d4ca48d7c9713d7aba939956f5f8"
+      },
+      "attachment": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/27附件-M1.4-R3并行任务与交付索引.json",
+        "sha256": "03ec8a7a7abfbf2ba220c0301b08a8cdc5592f52d2f5819c69561db1dfdd83e4"
+      },
+      "sources": []
+    },
+    "28": {
+      "report": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/28-M1.4-R3工作包C五组离线独立复核与差集退回.md",
+        "sha256": "e69e1a876492d978a1b5c804d1dc83ec13a27f36bcb559e62a8b8e038f36235f"
+      },
+      "attachment": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/28附件-M1.4-R3五组复算与续作轮次.json",
+        "sha256": "145ab7a775ca38420ef5a8f0e377938b8217873c5860a90eeb5726f9cd514a72"
+      },
+      "sources": [
+        "28-02",
+        "28-03",
+        "28-06",
+        "28-07",
+        "28-08"
+      ]
+    },
+    "29": {
+      "report": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/29-M1.4-R3固定批回执与跨窗公式裁定及G3准入.md",
+        "sha256": "598567cb3703b15778e37db0f39bdce75733d8c318e2585be267b9a34b62e3c4"
+      },
+      "attachment": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/29附件-M1.4-R3同链复算与50案状态.json",
+        "sha256": "ffd977bddbcfe34ebc0862c5f62b07b47a6ec89c2073093cf2b191d258406edc"
+      },
+      "sources": [
+        "29-01",
+        "29-05"
+      ]
+    },
+    "30": {
+      "report": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/30-M1.4-R3五组二次复核及G4隔离准入.md",
+        "sha256": "628e292de544f2f892d85c59c14e92a3c4da486e2e63ca8b09cf481d8c3bdc2e"
+      },
+      "attachment": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/30附件-M1.4-R3二轮审计与调度索引.json",
+        "sha256": "24d25b816da7a1e02ca62644e37f51548db04e05cfccd3a30a57fc3e4cebc4fd"
+      },
+      "sources": [
+        "30-02",
+        "30-03",
+        "30-06",
+        "30-07",
+        "30-08"
+      ]
+    },
+    "31": {
+      "report": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/31-M1.4-R3并发与会话冲突裁定及分组准入.md",
+        "sha256": "69edb259a71a00ae2a118fc93bb4eac04554334ecfa2ee88fb3b38c0cc0e417f"
+      },
+      "attachment": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/31附件-M1.4-R3原证复算与50案调度索引.json",
+        "sha256": "6a8faff38085ae5eab292124c4c7249090c186e7c3c11891511fc78d69b4c929"
+      },
+      "sources": [
+        "31-01",
+        "31-03",
+        "31-07",
+        "31-06",
+        "31-02",
+        "31-08"
+      ]
+    },
+    "32": {
+      "report": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/32-M1.4-R3计量准入与状态实装裁定及并行续作.md",
+        "sha256": "ee4d89d2d4703c532f1df25777a40c0f4b66a480c3de02a4eadcd28edb8e0d7b"
+      },
+      "attachment": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/32附件-M1.4-R3计量准入与状态复算及50案调度索引.json",
+        "sha256": "c07f735c45d673fccfa93ebecba85217156a7d4b3150feb57444ab1fe0fb4812"
+      },
+      "sources": [
+        "32-06",
+        "32-07",
+        "32-08",
+        "32-05"
+      ]
+    },
+    "33": {
+      "report": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/33-M1.4-R3计量与状态差集复核及隔离续作准入.md",
+        "sha256": "08a866292fb683cfa52afa3c445cb6c480f9761d5c98e1dd2d7c1f272f8da511"
+      },
+      "attachment": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/33附件-M1.4-R3差集复核与续作调度索引.json",
+        "sha256": "b2d702eace59e8b573bee15895e82ca3772ffa1a1f3d77467cf7bd19405fac4c"
+      },
+      "sources": [
+        "33-05",
+        "33-03",
+        "33-07",
+        "33-08"
+      ]
+    },
+    "34": {
+      "report": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/34-M1.4-R3授权隔离与故障清理复核裁定.md",
+        "sha256": "119b48e5db3aadca148a7195fe883774d183c3cb4777f3432cdb2c4ae0dca798"
+      },
+      "attachment": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/34附件-M1.4-R3隔离复核与50案调度索引.json",
+        "sha256": "18a6d734a02e8dbca9ba1f23ad52b1a0852a7482b76f7b5d4fa59a00b88266f8"
+      },
+      "sources": [
+        "34-01",
+        "34-03",
+        "34-07",
+        "34-06",
+        "34-08"
+      ]
+    },
+    "35": {
+      "report": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/35-M1.4-R3单库清权复核与G3差集准入裁定.md",
+        "sha256": "1031bfc5308d0f2f418e0d858b7f308b1f0c420333793db4f6cd0ccbef9fb69e"
+      },
+      "attachment": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/35附件-M1.4-R3单库清权与调度索引.json",
+        "sha256": "f61011cb1278a7ca633ed09a593b6a51ba66b4c72e7f681090fb86a8a0b7a465"
+      },
+      "sources": [
+        "35-05",
+        "35-01"
+      ]
+    },
+    "36": {
+      "report": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/36-M1.4-R3回退与撤权差集复核及调度.md",
+        "sha256": "8d6f406f1730cd3e99f2c0dacd34f0ef8fa1207a94abdca06702776cb3bfeda4"
+      },
+      "attachment": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/36附件-M1.4-R3回退与撤权复核及调度索引.json",
+        "sha256": "f0b1c93ceae5b7d42114bd8f309c81003144869fd04f46aafa7be9e0492aacda"
+      },
+      "sources": [
+        "36-06",
+        "36-08"
+      ]
+    },
+    "37": {
+      "report": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/37-M1.4-R3畸形桶与时序回退独立复核.md",
+        "sha256": "6e2c2d0de230cdf11e9cbc43f4dbe63243eacf8b787d184dde142407271da85e"
+      },
+      "attachment": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/37附件-M1.4-R3独立复核与50案调度索引.json",
+        "sha256": "7b073a6d3b0f199d76daaf4c1952f01988f9fb8bc2e38044ba1a567ec9b7759c"
+      },
+      "sources": [
+        "37-05",
+        "37-03",
+        "37-08"
+      ]
+    },
+    "38": {
+      "report": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/38-M1.4-R3计量B包验收及C包差集复核.md",
+        "sha256": "2dcb7301fe0a656bc6af2129f42643495fbfe3586a0157c0bcd0ea8841b56294"
+      },
+      "attachment": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/38附件-M1.4-R3计量B包及50案调度索引.json",
+        "sha256": "091bf4dc66996124fea4ddefb24bb39ce5ba9da415c7ff05fbc6cff6534f655b"
+      },
+      "sources": [
+        "38-05",
+        "38-03",
+        "38-08",
+        "38-06"
+      ]
+    },
+    "39": {
+      "report": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/39-M1.4-R3三组离线复核与隔离实装准入.md",
+        "sha256": "f8cb17915a328ecf186eb7c1f094131122c984dd014d4b3b81c8d939b16ce045"
+      },
+      "attachment": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/39附件-M1.4-R3三组差集与调度索引.json",
+        "sha256": "230556b69c3b636ab78ad25488010c4f01a9c14f383c860d8bc02c9f5c1aa521"
+      },
+      "sources": [
+        "39-05",
+        "39-08",
+        "39-06"
+      ]
+    },
+    "40": {
+      "report": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/40-M1.4-R3已提交趋势恢复与撤权首读复核.md",
+        "sha256": "e05d33a4e5e6b9cd163375500f85a3b81e3e2d21cc14d673d0dc70c88f379e93"
+      },
+      "attachment": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/40附件-M1.4-R3趋势恢复和撤权诊断及调度索引.json",
+        "sha256": "016801f41c9d8dcfbc179a668966f59b1dba48ed1adda15832eeea4936189e8d"
+      },
+      "sources": [
+        "40-08",
+        "40-06"
+      ]
+    },
+    "41": {
+      "report": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/41-M1.4-R3双编码计量与来源确认复核及撤权准入.md",
+        "sha256": "59d9b574931d1aa4d50cec511e34d2bf10c5a10bd92d4964b005ce389e6ba2e8"
+      },
+      "attachment": {
+        "path": "D:/CodexScratch/agent-insight-poc/整改规划/成果/04-跨线评审与总计划/41附件-M1.4-R3双编码来源差集及调度索引.json",
+        "sha256": "8ae1245a4f029540bf5eae8e93e749e703ae4b222aca7fe22685510e2c59e60a"
+      },
+      "sources": [
+        "41-05",
+        "41-03"
+      ]
+    }
+  },
+  "sources": {
+    "15-02": {
+      "path": "D:/m14obs/m14-r3-02-20261224-161224-7e14d9/D/D-manifest.json",
+      "sha256": "b09182fda17f58d973f883ab95344d5d1d6645bf56281f446a72dce67a4dbf20",
+      "pointer": "15#/manifestSHA256",
+      "keys": [
+        "batch",
+        "observedStartUTC",
+        "files",
+        "sourceCommit",
+        "reviewDecision",
+        "checks",
+        "notRun"
+      ],
+      "versions": {
+        "sourceCommit": "7ca1e77b5f01b4d96cffd05eca03e59e81bd4fc2"
+      },
+      "archiveDigestCount": 0,
+      "deltaBindings": {},
+      "topics": [
+        "D"
+      ],
+      "mainFor": [],
+      "relatedViaTopic": [
+        "APP-TC-002",
+        "APP-TC-050",
+        "INT-TC-004",
+        "INT-TC-007",
+        "INT-TC-014"
+      ]
+    },
+    "15-02i": {
+      "path": "D:/m14obs/m14-r3-02-20261224-161224-7e14d9/D/D-input-index.json",
+      "sha256": "a3b2d9c7347a7cf9cdac605ffe84b2090969b97f43dc2737590c50a3a7565689",
+      "pointer": "15#/inputIndexSha256",
+      "keys": [
+        "batch",
+        "sealedUTC",
+        "scope",
+        "buildSource",
+        "caseInputs"
+      ],
+      "versions": {
+        "buildSource": "7ca1e77b5f01b4d96cffd05eca03e59e81bd4fc2"
+      },
+      "archiveDigestCount": 0,
+      "deltaBindings": {},
+      "topics": [
+        "D"
+      ],
+      "mainFor": [
+        "APP-TC-002",
+        "APP-TC-050",
+        "INT-TC-004",
+        "INT-TC-007",
+        "INT-TC-014"
+      ],
+      "relatedViaTopic": [
+        "APP-TC-002",
+        "APP-TC-050",
+        "INT-TC-004",
+        "INT-TC-007",
+        "INT-TC-014"
+      ]
+    },
+    "20-05": {
+      "path": "D:/m14obs/m14-r3-05-20261224-b001-1/B-index.json",
+      "sha256": "9f3423f56453c1d3f3afc4c641980c68da9e82086d6f7f4723d2db5f492b342b",
+      "pointer": "20#/sealedIndex",
+      "keys": [
+        "scope",
+        "evidence",
+        "scripts"
+      ],
+      "versions": {},
+      "archiveDigestCount": 2,
+      "deltaBindings": {},
+      "topics": [
+        "G2"
+      ],
+      "mainFor": [
+        "PLT-TC-001"
+      ],
+      "relatedViaTopic": [
+        "APP-TC-004",
+        "INT-TC-001",
+        "PLT-TC-001",
+        "PLT-TC-006",
+        "PLT-TC-012"
+      ]
+    },
+    "22-05": {
+      "path": "D:/m14obs/m14-r3-05-20261224-bg22/B-index.json",
+      "sha256": "e3f648c6fe18e44588bbf7b59e55e7419f8d59e22268d3c66a95088b485606aa",
+      "pointer": "22#/index",
+      "keys": [
+        "files",
+        "inputs",
+        "attempts",
+        "totalDriverSeconds",
+        "checks",
+        "evidence"
+      ],
+      "versions": {
+        "baseline": "9b6cfc939071b9dd5021373309f2b33d2a6e7fde"
+      },
+      "archiveDigestCount": 7,
+      "deltaBindings": {
+        "m13_runtime.py": "archive"
+      },
+      "topics": [
+        "G2"
+      ],
+      "mainFor": [
+        "PLT-TC-006",
+        "PLT-TC-012",
+        "APP-TC-004"
+      ],
+      "relatedViaTopic": [
+        "APP-TC-004",
+        "INT-TC-001",
+        "PLT-TC-001",
+        "PLT-TC-006",
+        "PLT-TC-012"
+      ]
+    },
+    "23-05": {
+      "path": "D:/m14obs/m14-r3-05-20261224-ag11b/A-index.json",
+      "sha256": "3d7771873a728eabc59c26a592cdb6ecc02ea1c9b2a923d681de58c3b88869cc",
+      "pointer": "23#/index",
+      "keys": [
+        "inputs",
+        "scope",
+        "commands",
+        "exits",
+        "files"
+      ],
+      "versions": {
+        "base": "9bcd12b5e707cae8a5a049cc12fdcd6f10953a4e",
+        "code": "17ce9ec0f0d77b399f13392ecff8d4a8e2c600b8",
+        "delivery": "f658e67e4ca4c53a4e60a3e52c3f3754a71e31f3"
+      },
+      "archiveDigestCount": 10,
+      "deltaBindings": {
+        "m13_runtime.py": "archive"
+      },
+      "topics": [
+        "G1公式",
+        "G1方向"
+      ],
+      "mainFor": [],
+      "relatedViaTopic": [
+        "APP-TC-005",
+        "APP-TC-040",
+        "APP-TC-047",
+        "INT-TC-002",
+        "INT-TC-004",
+        "INT-TC-005",
+        "PLT-TC-003",
+        "PLT-TC-004",
+        "PLT-TC-005",
+        "PLT-TC-007",
+        "PLT-TC-009",
+        "PLT-TC-010"
+      ]
+    },
+    "24-05": {
+      "path": "D:/m14obs/m14-r3-05-20261224-bg11/B-index.json",
+      "sha256": "b27e68f708c8065c37ca8421da018e48b5a1f64539326726fc23d4f118f2f322",
+      "pointer": "24#/index",
+      "keys": [
+        "files",
+        "runs",
+        "exits",
+        "commands"
+      ],
+      "versions": {
+        "base": "f658e67e4ca4c53a4e60a3e52c3f3754a71e31f3",
+        "code": "bf3a84289aa6c69c66d65ee6a4c3b2c65463bb5a",
+        "delivery": "cc5532171c0fecade44da9b57f1f6aaf7566f508"
+      },
+      "archiveDigestCount": 1,
+      "deltaBindings": {},
+      "topics": [
+        "G1公式"
+      ],
+      "mainFor": [
+        "PLT-TC-010"
+      ],
+      "relatedViaTopic": [
+        "APP-TC-005",
+        "INT-TC-002",
+        "INT-TC-005",
+        "PLT-TC-003",
+        "PLT-TC-004",
+        "PLT-TC-005",
+        "PLT-TC-009",
+        "PLT-TC-010"
+      ]
+    },
+    "25-05": {
+      "path": "D:/m14obs/m14-r3-05-20261224-bg12/B-index.json",
+      "sha256": "6b81deb23e698d137a02b50f0e4e1edc5b08014f3162f24e89a835c8ff0446e6",
+      "pointer": "25#/index",
+      "keys": [
+        "files",
+        "runs",
+        "exits",
+        "commands"
+      ],
+      "versions": {
+        "base": "cc5532171c0fecade44da9b57f1f6aaf7566f508",
+        "code": "a0e407e3602b9129168b9af1532da3c805d811d1",
+        "delivery": "784225b3587cd96168dfcad0454632a734b6b497"
+      },
+      "archiveDigestCount": 4,
+      "deltaBindings": {},
+      "topics": [
+        "G1公式"
+      ],
+      "mainFor": [
+        "PLT-TC-003",
+        "PLT-TC-004",
+        "PLT-TC-005",
+        "PLT-TC-009",
+        "APP-TC-005",
+        "INT-TC-002"
+      ],
+      "relatedViaTopic": [
+        "APP-TC-005",
+        "INT-TC-002",
+        "INT-TC-005",
+        "PLT-TC-003",
+        "PLT-TC-004",
+        "PLT-TC-005",
+        "PLT-TC-009",
+        "PLT-TC-010"
+      ]
+    },
+    "26-05": {
+      "path": "D:/m14obs/m14-r3-05-20261224-bg13/B-index.json",
+      "sha256": "9078124934e2a157df3fda4c5cabe62d14a2a124b66412d865a108fa33dd2aad",
+      "pointer": "26#/index",
+      "keys": [
+        "files",
+        "runs",
+        "exits",
+        "commands"
+      ],
+      "versions": {
+        "base": "784225b3587cd96168dfcad0454632a734b6b497",
+        "code": "943baa2360e5906e4582d6f8ac5c83d1f18f93c5",
+        "delivery": "1cce7bf812bf92231de20c2c282f2ca831bb34ed"
+      },
+      "archiveDigestCount": 3,
+      "deltaBindings": {
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "G1方向"
+      ],
+      "mainFor": [
+        "PLT-TC-007",
+        "APP-TC-040",
+        "APP-TC-047"
+      ],
+      "relatedViaTopic": [
+        "APP-TC-040",
+        "APP-TC-047",
+        "INT-TC-004",
+        "INT-TC-005",
+        "PLT-TC-007"
+      ]
+    },
+    "28-02": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/02/index.json",
+      "sha256": "e897d7d0f2360c9624c098808864620c0042e806a27d959ce975cfcd6b2ea0b3",
+      "pointer": "28#/checked/02",
+      "keys": [
+        "decision",
+        "case",
+        "release",
+        "repoStatus",
+        "baseFilesChecked",
+        "firstRecordedClock",
+        "entry",
+        "tests",
+        "report",
+        "inputRoot",
+        "inputs",
+        "commands",
+        "firstFailure",
+        "coverage",
+        "outputs",
+        "excluded",
+        "outputCount"
+      ],
+      "versions": {
+        "baseCommit": "1cce7bf812bf92231de20c2c282f2ca831bb34ed"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "G6字段"
+      ],
+      "modulePointers": {
+        "/commands/0/modules": 1,
+        "/commands/1/modules": 1,
+        "/commands/2/modules": 2,
+        "/commands/3/modules": 2,
+        "/commands/4/modules": 2,
+        "/commands/5/modules": 2,
+        "/commands/6/modules": 2,
+        "/commands/7/modules": 2,
+        "/commands/8/modules": 2,
+        "/commands/9/modules": 2,
+        "/commands/10/modules": 3,
+        "/commands/11/modules": 3,
+        "/commands/12/modules": 3,
+        "/commands/13/modules": 3,
+        "/commands/14/modules": 3,
+        "/commands/15/modules": 3,
+        "/commands/16/modules": 3,
+        "/commands/17/modules": 3,
+        "/commands/18/modules": 3,
+        "/commands/19/modules": 3,
+        "/commands/20/modules": 3,
+        "/commands/21/modules": 3,
+        "/commands/22/modules": 3,
+        "/commands/23/modules": 3
+      },
+      "externalScriptPins": {
+        "/": 3
+      },
+      "mainFor": [],
+      "relatedViaTopic": [
+        "INT-TC-014",
+        "PLT-TC-033"
+      ]
+    },
+    "28-03": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/03/index.json",
+      "sha256": "feb49f62f4523d636f3e4815a5c6215e16f5cb1aedb2e6fea23e606691566e7a",
+      "pointer": "28#/checked/03",
+      "keys": [
+        "baseCheck",
+        "cases",
+        "entry",
+        "fixtureRunId",
+        "inputsSha256",
+        "negativeFirstDifferences",
+        "otherNegatives",
+        "outputsSha256",
+        "preservedNotRun",
+        "release",
+        "report",
+        "runs",
+        "scope",
+        "sealCommand",
+        "selfExclusion",
+        "testEntry",
+        "verifyCommand"
+      ],
+      "versions": {
+        "head": "1cce7bf812bf92231de20c2c282f2ca831bb34ed"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "G4"
+      ],
+      "externalScriptPins": {
+        "/": 4
+      },
+      "mainFor": [],
+      "relatedViaTopic": [
+        "INT-TC-007",
+        "PLT-TC-021",
+        "PLT-TC-022"
+      ]
+    },
+    "28-06": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/06/index.json",
+      "sha256": "ec3879253cc9e1f957281804640fbf31b8b0b549fb369524bb853390342612cd",
+      "pointer": "28#/checked/06",
+      "keys": [
+        "mode",
+        "release",
+        "checkoutObserved",
+        "entry",
+        "tests",
+        "report",
+        "archive",
+        "inputs",
+        "gitObjects",
+        "coverage",
+        "excludes",
+        "singleCommands",
+        "firstUnexpectedTestFailure",
+        "firstFalseAcceptance",
+        "generatedInput",
+        "outputs",
+        "excludedSelf",
+        "startedFiles"
+      ],
+      "versions": {
+        "baseHead": "1cce7bf812bf92231de20c2c282f2ca831bb34ed",
+        "checkoutObserved": "1cce7bf812bf92231de20c2c282f2ca831bb34ed"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "G6域"
+      ],
+      "externalScriptPins": {
+        "/": 2
+      },
+      "mainFor": [],
+      "relatedViaTopic": [
+        "APP-TC-049",
+        "INT-TC-013",
+        "PLT-TC-031",
+        "PLT-TC-032",
+        "PLT-TC-034"
+      ]
+    },
+    "28-07": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/07/index.json",
+      "sha256": "a45bc7e38be3fa95ec290b2277b01798c92f7b84f0f2386e4e5f4cd37a66a598",
+      "pointer": "28#/checked/07",
+      "keys": [
+        "entry",
+        "tests",
+        "report",
+        "releaseId",
+        "sourceLock",
+        "commands",
+        "mode",
+        "inputs",
+        "outputs",
+        "firstFailure",
+        "gaps",
+        "coverage",
+        "cleanup"
+      ],
+      "versions": {
+        "revision": "1cce7bf812bf92231de20c2c282f2ca831bb34ed",
+        "sourceLock": "7ca1e77b5f01b4d96cffd05eca03e59e81bd4fc2"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "G5根"
+      ],
+      "externalScriptPins": {
+        "/": 3
+      },
+      "mainFor": [],
+      "relatedViaTopic": [
+        "PLT-TC-026",
+        "PLT-TC-027"
+      ]
+    },
+    "28-08": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/08/index.json",
+      "sha256": "11cd74b25797b6f154fb043330cded45b34aed8a7218e94baac4ad21b2805267",
+      "pointer": "28#/checked/08",
+      "keys": [
+        "scope",
+        "archiveCount",
+        "archiveFreeze",
+        "entries",
+        "finalRun",
+        "firstDifference",
+        "coverage",
+        "packageEvidence",
+        "blockers",
+        "inputs",
+        "outputs",
+        "excluded",
+        "sealedUTC"
+      ],
+      "versions": {
+        "baseHead": "1cce7bf812bf92231de20c2c282f2ca831bb34ed",
+        "actualHead": "1cce7bf812bf92231de20c2c282f2ca831bb34ed",
+        "appHead": "544180ccc98f16326e23cd26744bfdb6858287a8",
+        "dfHead": "09a69a51d2f7ed251de8e12c8bd30c58e020c84c"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "回退准备"
+      ],
+      "externalScriptPins": {
+        "/": 4
+      },
+      "mainFor": [],
+      "relatedViaTopic": []
+    },
+    "30-02": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/02-r2/index.json",
+      "sha256": "7005dabb76828206218228b2c1c4cb8a49b63668f6e3317a974d0febbb63549d",
+      "pointer": "30#/firstAudit/02",
+      "keys": [
+        "decision",
+        "case",
+        "release",
+        "startObserved",
+        "baseVerified",
+        "gitSourceCheckedAgainstBase",
+        "report",
+        "entry",
+        "tests",
+        "scope",
+        "coverage",
+        "firstFailure",
+        "blocked",
+        "commands",
+        "inputs",
+        "outputs",
+        "inputCount",
+        "outputCount",
+        "excluded"
+      ],
+      "versions": {
+        "base": "1cce7bf812bf92231de20c2c282f2ca831bb34ed"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "G6字段"
+      ],
+      "modulePointers": {
+        "/commands/0/modules": 1,
+        "/commands/1/modules": 3,
+        "/commands/2/modules": 3,
+        "/commands/3/modules": 4,
+        "/commands/4/modules": 5,
+        "/commands/5/modules": 5,
+        "/commands/6/modules": 5,
+        "/commands/7/modules": 5,
+        "/commands/8/modules": 5,
+        "/commands/9/modules": 6,
+        "/commands/10/modules": 6,
+        "/commands/11/modules": 6,
+        "/commands/12/modules": 6,
+        "/commands/13/modules": 6,
+        "/commands/14/modules": 6,
+        "/commands/15/modules": 6,
+        "/commands/16/modules": 6
+      },
+      "externalScriptPins": {
+        "/": 9
+      },
+      "mainFor": [],
+      "relatedViaTopic": [
+        "INT-TC-014",
+        "PLT-TC-033"
+      ]
+    },
+    "30-03": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/03-r2/index.json",
+      "sha256": "84db788324a9ca055b483702c75998b4b3d10582a909f8eed00439e4cd4c4725",
+      "pointer": "30#/firstAudit/03",
+      "keys": [
+        "baseCheck",
+        "cases",
+        "entry",
+        "fixtureRunId",
+        "inputsSha256",
+        "negativeFirstDifferences",
+        "otherNegatives",
+        "outputsSha256",
+        "preservedNotRun",
+        "release",
+        "report",
+        "runs",
+        "scope",
+        "sealCommand",
+        "selfExclusion",
+        "testEntry",
+        "verifyCommand"
+      ],
+      "versions": {
+        "head": "1cce7bf812bf92231de20c2c282f2ca831bb34ed"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "G4"
+      ],
+      "externalScriptPins": {
+        "/": 10
+      },
+      "mainFor": [],
+      "relatedViaTopic": [
+        "INT-TC-007",
+        "PLT-TC-021",
+        "PLT-TC-022"
+      ]
+    },
+    "30-06": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/06-r2/index.json",
+      "sha256": "c65b66eea7b325cec1294d3cc89710115f3bddf02c742dedefed69d54fcb420d",
+      "pointer": "30#/firstAudit/06",
+      "keys": [
+        "mode",
+        "release",
+        "entry",
+        "tests",
+        "report",
+        "archive",
+        "inputs",
+        "gitObjects",
+        "outputs",
+        "excludedSelf",
+        "commands",
+        "originalScope",
+        "coverage",
+        "excludes",
+        "firstFalseAcceptance",
+        "firstUnexpectedTestFailure",
+        "evidence",
+        "gaps"
+      ],
+      "versions": {
+        "baseHead": "1cce7bf812bf92231de20c2c282f2ca831bb34ed"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "G6域"
+      ],
+      "externalScriptPins": {
+        "/": 5
+      },
+      "mainFor": [],
+      "relatedViaTopic": [
+        "APP-TC-049",
+        "INT-TC-013",
+        "PLT-TC-031",
+        "PLT-TC-032",
+        "PLT-TC-034"
+      ]
+    },
+    "30-07": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/07-r2/index.json",
+      "sha256": "5cefb5639a28e282e2d169187cda16119b2def5390013510f997fdeffc4b297f",
+      "pointer": "30#/firstAudit/07",
+      "keys": [
+        "mode",
+        "entry",
+        "tests",
+        "report",
+        "sourceLock",
+        "releaseId",
+        "commands",
+        "inputs",
+        "outputs",
+        "firstFailure",
+        "coverage",
+        "gaps",
+        "cleanup"
+      ],
+      "versions": {
+        "revision": "1cce7bf812bf92231de20c2c282f2ca831bb34ed",
+        "sourceLock": "7ca1e77b5f01b4d96cffd05eca03e59e81bd4fc2"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "G5根"
+      ],
+      "externalScriptPins": {
+        "/": 13
+      },
+      "mainFor": [],
+      "relatedViaTopic": [
+        "PLT-TC-026",
+        "PLT-TC-027"
+      ]
+    },
+    "30-08": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/08-r2/index.json",
+      "sha256": "2d62234196361f3837b853fcbec40ff14b631481e387daea6ba7aa8ef6214ea3",
+      "pointer": "30#/firstAudit/08",
+      "keys": [
+        "scope",
+        "caseDelta",
+        "observedHead",
+        "archiveFreeze",
+        "entries",
+        "firstDifference",
+        "commands",
+        "coverage",
+        "blockers",
+        "notRun",
+        "inputs",
+        "outputs",
+        "excluded",
+        "sealedUTC"
+      ],
+      "versions": {
+        "baseHead": "1cce7bf812bf92231de20c2c282f2ca831bb34ed",
+        "observedHead": "9b6f47e3974297c606a43ba71633e1a577baa0a5",
+        "appHead": "544180ccc98f16326e23cd26744bfdb6858287a8",
+        "dfHead": "09a69a51d2f7ed251de8e12c8bd30c58e020c84c"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "回退准备"
+      ],
+      "externalScriptPins": {
+        "/": 14
+      },
+      "mainFor": [],
+      "relatedViaTopic": []
+    },
+    "29-01": {
+      "path": "D:/m14obs/m14-r3-05-20261224-owner01-p008/index.json",
+      "sha256": "b86ba2d931e13d2b783c1b4b47806b70fc6282eca703708d6c97a8285c0cd9b7",
+      "pointer": "29#/indexSha256",
+      "keys": [
+        "case",
+        "priorFormal",
+        "buildCommand",
+        "archiveRoot",
+        "archiveFiles",
+        "inputs",
+        "release",
+        "testRuns",
+        "firstFailure",
+        "currentRun",
+        "windowsObserved",
+        "evidence",
+        "scripts",
+        "files"
+      ],
+      "versions": {
+        "base": "1cce7bf812bf92231de20c2c282f2ca831bb34ed",
+        "receipt": "f2646db94187"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "G1成员"
+      ],
+      "mainFor": [
+        "PLT-TC-008",
+        "INT-TC-005"
+      ],
+      "relatedViaTopic": [
+        "INT-TC-005",
+        "PLT-TC-008"
+      ]
+    },
+    "29-05": {
+      "path": "D:/m14obs/m14-r3-05-20261224-ag31/A-index.json",
+      "sha256": "4f96170139baca3bcdc64ed5956d759e726a9275c789b38c093edb3519089c08",
+      "pointer": "29#/G3/indexSha256",
+      "keys": [
+        "ledger",
+        "ledgerSha256",
+        "changedFiles",
+        "attempts",
+        "exits",
+        "files",
+        "dependencies",
+        "realResources",
+        "databaseFiles"
+      ],
+      "versions": {
+        "baseline": "1cce7bf812bf92231de20c2c282f2ca831bb34ed",
+        "head": "8ce67fb785eabb571e798c82c7b1de265dbd7844"
+      },
+      "archiveDigestCount": 0,
+      "deltaBindings": {},
+      "topics": [
+        "G3"
+      ],
+      "mainFor": [],
+      "relatedViaTopic": [
+        "APP-TC-001",
+        "APP-TC-003",
+        "INT-TC-001",
+        "INT-TC-006",
+        "PLT-TC-016",
+        "PLT-TC-017",
+        "PLT-TC-018",
+        "PLT-TC-019",
+        "PLT-TC-020",
+        "PLT-TC-023"
+      ]
+    },
+    "31-01": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/01-event/index.json",
+      "sha256": "2377e8f6c105432e600375d753ec8e0dfd7bb71dc0e683f8b3cf4c404945ae44",
+      "pointer": "31#/received/01",
+      "keys": [
+        "case",
+        "scope",
+        "runtime",
+        "release",
+        "pins",
+        "runs",
+        "loaded",
+        "files",
+        "sealCommand"
+      ],
+      "versions": {
+        "base": "1cce7bf812bf92231de20c2c282f2ca831bb34ed"
+      },
+      "archiveDigestCount": 0,
+      "deltaBindings": {},
+      "topics": [
+        "G6字段"
+      ],
+      "externalScriptPins": {
+        "/": 4
+      },
+      "mainFor": [],
+      "relatedViaTopic": [
+        "INT-TC-014",
+        "PLT-TC-033"
+      ]
+    },
+    "31-03": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/03-live1/index.json",
+      "sha256": "0bf511cf847727173fbf89e82c98473c29b2f12238ad2a942a9d1ecdd681adab",
+      "pointer": "31#/received/03",
+      "keys": [
+        "inputsSha256",
+        "runtimeSha256",
+        "cases",
+        "commands",
+        "outputsSha256",
+        "sealExcludes",
+        "entry",
+        "verification"
+      ],
+      "versions": {
+        "head": "1cce7bf812bf92231de20c2c282f2ca831bb34ed"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "G4"
+      ],
+      "modulePointers": {
+        "/cases/PLT-TC-021/sources/g4_tx_collect": 1,
+        "/cases/PLT-TC-021/sources/g4_tx": 1,
+        "/cases/PLT-TC-021/sources/m13_runtime": 1,
+        "/cases/PLT-TC-021/sources/m14_g2_contract": 1,
+        "/cases/PLT-TC-021/sources/m13_checkers": 1,
+        "/cases/PLT-TC-021/sources/test_m13_checkers_negative": 1,
+        "/cases/PLT-TC-021/sources/run_m13_b2_online": 1,
+        "/cases/PLT-TC-021/sources/vectors": 1,
+        "/cases/PLT-TC-022/sources/g4_tx_collect": 1,
+        "/cases/PLT-TC-022/sources/g4_tx": 1,
+        "/cases/PLT-TC-022/sources/m13_runtime": 1,
+        "/cases/PLT-TC-022/sources/m14_g2_contract": 1,
+        "/cases/PLT-TC-022/sources/m13_checkers": 1,
+        "/cases/PLT-TC-022/sources/test_m13_checkers_negative": 1,
+        "/cases/PLT-TC-022/sources/run_m13_b2_online": 1,
+        "/cases/PLT-TC-022/sources/vectors": 1
+      },
+      "externalScriptPins": {
+        "/": 15
+      },
+      "mainFor": [
+        "PLT-TC-021",
+        "PLT-TC-022"
+      ],
+      "relatedViaTopic": [
+        "INT-TC-007",
+        "PLT-TC-021",
+        "PLT-TC-022"
+      ]
+    },
+    "31-07": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/07-r3/index.json",
+      "sha256": "2eb9900263a0c95adea2a3e0dad077eebdaecbbe2fc145007e47250093526a3f",
+      "pointer": "31#/received/07",
+      "keys": [
+        "entry",
+        "driver",
+        "tests",
+        "report",
+        "mode",
+        "releaseId",
+        "inputs",
+        "outputs",
+        "commands",
+        "firstFailure",
+        "coverage",
+        "gaps",
+        "additionalGaps",
+        "cleanup"
+      ],
+      "versions": {
+        "revision": "1cce7bf812bf92231de20c2c282f2ca831bb34ed"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "G5根"
+      ],
+      "externalScriptPins": {
+        "/": 20
+      },
+      "mainFor": [],
+      "relatedViaTopic": [
+        "PLT-TC-026",
+        "PLT-TC-027"
+      ]
+    },
+    "31-06": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/06-r3/index.json",
+      "sha256": "b59b530d841d09fd43eba7cc0d2f2578c464424d898531d4a4b836fd748326de",
+      "pointer": "31#/received/06",
+      "keys": [
+        "mode",
+        "release",
+        "entry",
+        "tests",
+        "report",
+        "archive",
+        "inputs",
+        "gitObjects",
+        "outputs",
+        "excludedSelf",
+        "commands",
+        "cases",
+        "firstFailure",
+        "verified",
+        "coverage",
+        "gaps",
+        "realResourcesCreated"
+      ],
+      "versions": {
+        "baseHead": "1cce7bf812bf92231de20c2c282f2ca831bb34ed"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "G6域"
+      ],
+      "externalScriptPins": {
+        "/": 5
+      },
+      "mainFor": [],
+      "relatedViaTopic": [
+        "APP-TC-049",
+        "INT-TC-013",
+        "PLT-TC-031",
+        "PLT-TC-032",
+        "PLT-TC-034"
+      ]
+    },
+    "31-02": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/02-r3/index.json",
+      "sha256": "158a2364ed69d03aa3f041694ece3db646928a699b9f975997bc3ede7c56c874",
+      "pointer": "31#/received/02",
+      "keys": [
+        "decision",
+        "case",
+        "release",
+        "entry",
+        "test",
+        "report",
+        "commands",
+        "firstFailure",
+        "coverage",
+        "gaps",
+        "inputs",
+        "outputs",
+        "exclude"
+      ],
+      "versions": {
+        "base": "1cce7bf812bf92231de20c2c282f2ca831bb34ed",
+        "platformReadHead": "28399997babd02bde57fec2e2741021d3a26a431"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "G6字段"
+      ],
+      "modulePointers": {
+        "/commands/0/modules": 1,
+        "/commands/1/modules": 2,
+        "/commands/2/modules": 2,
+        "/commands/3/modules": 2,
+        "/commands/4/modules": 2,
+        "/commands/5/modules": 2,
+        "/commands/6/modules": 2,
+        "/commands/7/modules": 2,
+        "/commands/8/modules": 2,
+        "/commands/9/modules": 2
+      },
+      "externalScriptPins": {
+        "/": 4
+      },
+      "mainFor": [],
+      "relatedViaTopic": [
+        "INT-TC-014",
+        "PLT-TC-033"
+      ]
+    },
+    "31-08": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/08-r3/index.json",
+      "sha256": "6e8a3427039f51fc60ed4a9ef1fd77b4a6d6dd1ef9a0bdb30f542c0876adc832",
+      "pointer": "31#/received/08",
+      "keys": [
+        "scope",
+        "caseDelta",
+        "archiveFreeze",
+        "entries",
+        "commands",
+        "firstFailure",
+        "firstUnexpected",
+        "coverage",
+        "blockers",
+        "notRun",
+        "inputs",
+        "outputs",
+        "excluded",
+        "sealedUTC"
+      ],
+      "versions": {
+        "baseHead": "1cce7bf812bf92231de20c2c282f2ca831bb34ed"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "回退准备"
+      ],
+      "externalScriptPins": {
+        "/": 22
+      },
+      "mainFor": [],
+      "relatedViaTopic": []
+    },
+    "32-06": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/06-ready/index.json",
+      "sha256": "33586009f2ab9d5c64f75f7b6196c9e11976917da5798abf5f5bd9da2744e3d4",
+      "pointer": "32#/received/06",
+      "keys": [
+        "mode",
+        "entry",
+        "tests",
+        "report",
+        "release",
+        "archive",
+        "inputs",
+        "gitObjects",
+        "outputs",
+        "commands",
+        "excludedSelf",
+        "coverage",
+        "gaps",
+        "realResourcesCreated",
+        "verified",
+        "firstUnexpectedFailure",
+        "cases",
+        "hostChecks"
+      ],
+      "versions": {
+        "baseHead": "1cce7bf812bf92231de20c2c282f2ca831bb34ed"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "G6域"
+      ],
+      "externalScriptPins": {
+        "/": 7
+      },
+      "mainFor": [],
+      "relatedViaTopic": [
+        "APP-TC-049",
+        "INT-TC-013",
+        "PLT-TC-031",
+        "PLT-TC-032",
+        "PLT-TC-034"
+      ]
+    },
+    "32-07": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/07-live1/index.json",
+      "sha256": "03845407f239dbf2cb87dcae7931470081d928de6d14b57b6daaa0a2e4a206c7",
+      "pointer": "32#/received/07",
+      "keys": [
+        "report",
+        "entry",
+        "observedHead",
+        "releaseId",
+        "inputs",
+        "outputs",
+        "runtimeSha256",
+        "runs",
+        "commands",
+        "firstFailure"
+      ],
+      "versions": {
+        "baseline": "1cce7bf812bf92231de20c2c282f2ca831bb34ed",
+        "observedHead": "28399997babd02bde57fec2e2741021d3a26a431"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "G5根"
+      ],
+      "externalScriptPins": {
+        "/": 26
+      },
+      "mainFor": [
+        "PLT-TC-026",
+        "PLT-TC-027"
+      ],
+      "relatedViaTopic": [
+        "PLT-TC-026",
+        "PLT-TC-027"
+      ]
+    },
+    "32-08": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/08-ready/index.json",
+      "sha256": "d598b3308f5a8eb045a83b0b7da96881a61d3a09f10b103407ee3653f625e3a7",
+      "pointer": "32#/received/08",
+      "keys": [
+        "scope",
+        "caseDelta",
+        "archiveFreeze",
+        "entries",
+        "commands",
+        "firstFailure",
+        "firstSeedIssue",
+        "coverage",
+        "blockers",
+        "notRun",
+        "inputs",
+        "outputs",
+        "excluded",
+        "sealedUTC"
+      ],
+      "versions": {
+        "baseHead": "1cce7bf812bf92231de20c2c282f2ca831bb34ed"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "回退准备"
+      ],
+      "externalScriptPins": {
+        "/": 12
+      },
+      "mainFor": [],
+      "relatedViaTopic": []
+    },
+    "32-05": {
+      "path": "D:/m14obs/m14-r3-05-20261224-cg31/C-index.json",
+      "sha256": "38dba564b7f7ce8f993c522a77a90b98ab2c5c59869d793a3fb31f8b3a407a78",
+      "pointer": "32#/received/05",
+      "keys": [
+        "changedFiles",
+        "ledger",
+        "ledgerSha256",
+        "runs",
+        "files",
+        "exits"
+      ],
+      "versions": {
+        "base": "8ce67fb785eabb571e798c82c7b1de265dbd7844",
+        "head": "736af012f9f9dbf951eefcc05b5bf30ca6222e93"
+      },
+      "archiveDigestCount": 0,
+      "deltaBindings": {},
+      "topics": [
+        "G3"
+      ],
+      "mainFor": [
+        "PLT-TC-016",
+        "PLT-TC-018",
+        "PLT-TC-019",
+        "PLT-TC-020",
+        "PLT-TC-023",
+        "APP-TC-001",
+        "APP-TC-003"
+      ],
+      "relatedViaTopic": [
+        "APP-TC-001",
+        "APP-TC-003",
+        "INT-TC-001",
+        "INT-TC-006",
+        "PLT-TC-016",
+        "PLT-TC-017",
+        "PLT-TC-018",
+        "PLT-TC-019",
+        "PLT-TC-020",
+        "PLT-TC-023"
+      ]
+    },
+    "33-05": {
+      "path": "D:/m14obs/m14-r3-05-20261224-cg32-pre/A-index.json",
+      "sha256": "36216dbd4d8bcc0b6786f69f339da0825aedf14222b53afbb986d85467111bd2",
+      "pointer": "33#/received/05",
+      "keys": [
+        "changedFiles",
+        "files",
+        "exits",
+        "attempts",
+        "release"
+      ],
+      "versions": {
+        "head": "d295a5dcb56fb8e7625861cbbdb1641fff1cf9f0",
+        "base": "736af012f9f9dbf951eefcc05b5bf30ca6222e93"
+      },
+      "archiveDigestCount": 0,
+      "deltaBindings": {},
+      "topics": [
+        "G3畸形桶"
+      ],
+      "mainFor": [],
+      "relatedViaTopic": [
+        "INT-TC-006",
+        "PLT-TC-017"
+      ]
+    },
+    "33-03": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/03-i001/index.json",
+      "sha256": "8aba7b5124784c18d8d0ff46a68833731437612db42dc3a6a7ec0eaa54e7f3ac",
+      "pointer": "33#/received/03",
+      "keys": [
+        "case",
+        "status",
+        "inputsSha256",
+        "checkedAgainstSealedIndex",
+        "runs",
+        "outputsSha256"
+      ],
+      "versions": {},
+      "archiveDigestCount": 3,
+      "deltaBindings": {},
+      "topics": [
+        "G2联合"
+      ],
+      "externalScriptPins": {
+        "/": 0
+      },
+      "mainFor": [],
+      "relatedViaTopic": [
+        "INT-TC-001"
+      ]
+    },
+    "33-07": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/07-gaps/index.json",
+      "sha256": "ff74b16ece75153fa0157967f8fee1b209dd58180cfc981d5e269bf625fe80a0",
+      "pointer": "33#/received/07",
+      "keys": [
+        "report",
+        "entry",
+        "tests",
+        "commands",
+        "inputs",
+        "outputs",
+        "firstFailure",
+        "coverage",
+        "gaps",
+        "cleanup"
+      ],
+      "versions": {
+        "platform": "1cce7bf812bf92231de20c2c282f2ca831bb34ed",
+        "application": "544180ccc98f16326e23cd26744bfdb6858287a8"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "G5会话"
+      ],
+      "externalScriptPins": {
+        "/": 23
+      },
+      "mainFor": [],
+      "relatedViaTopic": [
+        "PLT-TC-028"
+      ]
+    },
+    "33-08": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/08-live1/index.json",
+      "sha256": "0ba7109553f6fddc993af896570b22d756ad65842e424fa6d0c4d0b61730fe9f",
+      "pointer": "33#/received/08",
+      "keys": [
+        "runRoot",
+        "scope",
+        "caseDelta",
+        "observedHead",
+        "archiveFreeze",
+        "entries",
+        "commands",
+        "firstFailure",
+        "coverage",
+        "blockers",
+        "notRun",
+        "inputs",
+        "outputs",
+        "runOutputs",
+        "excluded",
+        "sealedUTC"
+      ],
+      "versions": {
+        "baseHead": "1cce7bf812bf92231de20c2c282f2ca831bb34ed",
+        "observedHead": "736af012f9f9dbf951eefcc05b5bf30ca6222e93"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "回退三态"
+      ],
+      "modulePointers": {
+        "/coverage/imports": 11
+      },
+      "externalScriptPins": {
+        "/": 19
+      },
+      "mainFor": [],
+      "relatedViaTopic": []
+    },
+    "34-01": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/01-field1/index.json",
+      "sha256": "5d7ccfcc75081c43ab5d782300931044985ce25dce1f69f59325380f1451674a",
+      "pointer": "34#/received/01",
+      "keys": [
+        "case",
+        "release",
+        "driverSha",
+        "commands",
+        "files",
+        "sealCommand"
+      ],
+      "versions": {
+        "base": "1cce7bf8"
+      },
+      "archiveDigestCount": 0,
+      "deltaBindings": {},
+      "topics": [
+        "G6字段"
+      ],
+      "externalScriptPins": {
+        "/": 4
+      },
+      "mainFor": [
+        "PLT-TC-033"
+      ],
+      "relatedViaTopic": [
+        "INT-TC-014",
+        "PLT-TC-033"
+      ]
+    },
+    "34-03": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/03-i001-ready/index.json",
+      "sha256": "10f4a13339d681b41e660fb13603d9d305088643b231c957c0085564797d466e",
+      "pointer": "34#/received/03",
+      "keys": [
+        "case",
+        "scope",
+        "status",
+        "release",
+        "sourceHours",
+        "gitSha256",
+        "inputsSha256",
+        "outputsSha256",
+        "entry",
+        "tests",
+        "commands",
+        "runs",
+        "checks"
+      ],
+      "versions": {
+        "headAtReview": "5c03993a3f139f11722f3ecb1e5a3c555069aca5",
+        "base": "1cce7bf812bf92231de20c2c282f2ca831bb34ed",
+        "committed": "28399997babd02bde57fec2e2741021d3a26a431"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "G2联合"
+      ],
+      "externalScriptPins": {
+        "/": 3
+      },
+      "mainFor": [],
+      "relatedViaTopic": [
+        "INT-TC-001"
+      ]
+    },
+    "34-07": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/07-live2/index.json",
+      "sha256": "d4fceb26a878a5a6a2362e42ed7b53cc6d33b6a2c9ca5deb906eff012dc47d9b",
+      "pointer": "34#/received/07",
+      "keys": [
+        "case",
+        "entry",
+        "report",
+        "independent",
+        "runtimeRoot",
+        "release",
+        "inputs",
+        "outputs",
+        "runtimeSha256",
+        "commands",
+        "scopeExit",
+        "driverExit",
+        "firstFailure",
+        "evidence",
+        "cleanup",
+        "status",
+        "decision"
+      ],
+      "versions": {
+        "revision": "1cce7bf812bf92231de20c2c282f2ca831bb34ed",
+        "workspaceHead": "d295a5dcb56fb8e7625861cbbdb1641fff1cf9f0"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "G5会话"
+      ],
+      "externalScriptPins": {
+        "/": 26
+      },
+      "mainFor": [
+        "PLT-TC-028"
+      ],
+      "relatedViaTopic": [
+        "PLT-TC-028"
+      ]
+    },
+    "34-06": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/06-live1/index.json",
+      "sha256": "9e3a9444f64aea7e21a3a398e95478aa2ba0d991b34e5cf5db124cb63da70fad",
+      "pointer": "34#/received/06",
+      "keys": [
+        "gitObjects",
+        "entry",
+        "release",
+        "observedHead",
+        "cases",
+        "inputs",
+        "outputs",
+        "rootFiles",
+        "commands",
+        "actualImports",
+        "dependencies",
+        "observerCommands",
+        "report",
+        "excludedSelf",
+        "formalDecision",
+        "excluded"
+      ],
+      "versions": {
+        "baseHead": "1cce7bf812bf92231de20c2c282f2ca831bb34ed",
+        "observedHead": "833e67682c13a54b0a371e2cf2b86fdc20fd9710"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "importPins": {
+        "D:\\m14obs\\parallel-m1-20261224-2233\\06-ready\\bundle\\g6_ready.py": true,
+        "D:\\m14obs\\parallel-m1-20261224-2233\\06-r3\\bundle\\g6_acl_driver.py": true,
+        "D:\\m14obs\\parallel-m1-20261224-2233\\06-r2\\bundle\\g6_acl_r2.py": true,
+        "D:\\m14obs\\parallel-m1-20261224-2233\\06\\bundle\\g6_acl.py": true,
+        "D:\\m14obs\\parallel-m1-20261224-2233\\base\\test\\fixed_batch\\m13\\m13_runtime.py": true,
+        "D:\\m14obs\\parallel-m1-20261224-2233\\base\\test\\fixed_batch\\m13\\m13_checkers.py": true,
+        "D:\\m14obs\\parallel-m1-20261224-2233\\base\\test\\fixed_batch\\m13\\m14_g2_contract.py": true
+      },
+      "topics": [
+        "G6域"
+      ],
+      "modulePointers": {
+        "/actualImports": 7
+      },
+      "externalScriptPins": {
+        "/": 24
+      },
+      "mainFor": [
+        "PLT-TC-031",
+        "PLT-TC-034"
+      ],
+      "relatedViaTopic": [
+        "APP-TC-049",
+        "INT-TC-013",
+        "PLT-TC-031",
+        "PLT-TC-032",
+        "PLT-TC-034"
+      ]
+    },
+    "34-08": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/08-live2/index.json",
+      "sha256": "5979ae78662c29424f3a97cf20f91a0d2255ceb3706d6056534d596bba6e0616",
+      "pointer": "34#/received/08",
+      "keys": [
+        "runRoot",
+        "scope",
+        "caseDelta",
+        "observedHead",
+        "archiveFreeze",
+        "entries",
+        "commands",
+        "firstFailure",
+        "exit",
+        "driver",
+        "coverage",
+        "blockers",
+        "notRun",
+        "inputs",
+        "outputs",
+        "runOutputs",
+        "excluded",
+        "sealedUTC"
+      ],
+      "versions": {
+        "baseHead": "1cce7bf812bf92231de20c2c282f2ca831bb34ed",
+        "observedHead": "d295a5dcb56fb8e7625861cbbdb1641fff1cf9f0"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "回退三态",
+        "G6空权旁证"
+      ],
+      "modulePointers": {
+        "/coverage/imports": 11
+      },
+      "externalScriptPins": {
+        "/": 27
+      },
+      "mainFor": [],
+      "relatedViaTopic": [
+        "INT-TC-013",
+        "PLT-TC-031"
+      ]
+    },
+    "35-05": {
+      "path": "D:/m14obs/m14-r3-05-20261225-cg34-pre/A-index.json",
+      "sha256": "4a70075c267b10e1a4f209295989462c05451a68115c1d7f76729bb688cbacc4",
+      "pointer": "35#/received/0",
+      "keys": [
+        "changedFiles",
+        "ledger",
+        "ledgerSha256",
+        "files",
+        "exits",
+        "commands"
+      ],
+      "versions": {
+        "base": "833e67682c13a54b0a371e2cf2b86fdc20fd9710",
+        "head": "c2c295b359ddf5fff89e168e5e4cd811b514059b"
+      },
+      "archiveDigestCount": 0,
+      "deltaBindings": {
+        "m13_runtime.py": "+HEAD",
+        "run_m14_g2_006_and_clock.py": "+HEAD"
+      },
+      "topics": [
+        "G3畸形桶"
+      ],
+      "mainFor": [],
+      "relatedViaTopic": [
+        "INT-TC-006",
+        "PLT-TC-017"
+      ]
+    },
+    "35-01": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/01-port-audit/index.json",
+      "sha256": "d252149abdd80d90dae75203def8448fc614c1d2d739f0c881b8a1354fe86a5b",
+      "pointer": "35#/received/1",
+      "keys": [
+        "mode",
+        "sources",
+        "logs",
+        "commands",
+        "seal",
+        "files"
+      ],
+      "versions": {},
+      "archiveDigestCount": 2,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "隔离限制"
+      ],
+      "modulePointers": {
+        "/sources": 13
+      },
+      "externalScriptPins": {
+        "/": 15
+      },
+      "mainFor": [],
+      "relatedViaTopic": [
+        "APP-TC-049",
+        "INT-TC-013",
+        "PLT-TC-031",
+        "PLT-TC-032",
+        "PLT-TC-033",
+        "PLT-TC-034"
+      ]
+    },
+    "36-06": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/06-revoke-ready/index.json",
+      "sha256": "d969f7cd9f3b9ab24eaf3cee061dd6478b8fdfc58b48b02b8bcdd0a36a92e0b3",
+      "pointer": "36#/received/0",
+      "keys": [
+        "entry",
+        "report",
+        "tests",
+        "mode",
+        "formalDecision",
+        "release",
+        "observedHead",
+        "dependencies",
+        "inputs",
+        "outputs",
+        "gitObjects",
+        "actualImports",
+        "cases",
+        "evidence",
+        "commands",
+        "excludes",
+        "first",
+        "cleanup"
+      ],
+      "versions": {
+        "head": "1cce7bf812bf92231de20c2c282f2ca831bb34ed",
+        "observedHead": "aae0fb7bbed20bfd180ed389260a534bf6f93758"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "importPins": {
+        "../06-ready/bundle/g6_ready.py": true,
+        "../06-r3/bundle/g6_acl_driver.py": true,
+        "../06-r2/bundle/g6_acl_r2.py": true,
+        "../06/bundle/g6_acl.py": true,
+        "../base/test/fixed_batch/m13/m13_runtime.py": true,
+        "../base/test/fixed_batch/m13/m13_checkers.py": true,
+        "../base/test/fixed_batch/m13/m14_g2_contract.py": true
+      },
+      "topics": [
+        "G6撤授"
+      ],
+      "modulePointers": {
+        "/actualImports/0": 1,
+        "/actualImports/1": 1,
+        "/actualImports/2": 1,
+        "/actualImports/3": 1,
+        "/actualImports/4": 1,
+        "/actualImports/5": 1,
+        "/actualImports/6": 1
+      },
+      "externalScriptPins": {
+        "/": 18
+      },
+      "mainFor": [],
+      "relatedViaTopic": [
+        "APP-TC-049",
+        "INT-TC-013",
+        "PLT-TC-032"
+      ]
+    },
+    "36-08": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/08-live3/index.json",
+      "sha256": "9597664900b3a3e830488c118c47c72625175b77c91241015bec459ed04a09ce",
+      "pointer": "36#/received/1",
+      "keys": [
+        "runRoot",
+        "scope",
+        "caseDelta",
+        "observedHead",
+        "archiveFreeze",
+        "entries",
+        "commands",
+        "firstFailure",
+        "coverage",
+        "batches",
+        "blockers",
+        "inputs",
+        "outputs",
+        "runOutputs",
+        "excluded",
+        "sealedUTC"
+      ],
+      "versions": {
+        "baseHead": "1cce7bf812bf92231de20c2c282f2ca831bb34ed",
+        "observedHead": "833e67682c13a54b0a371e2cf2b86fdc20fd9710"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "回退三态"
+      ],
+      "modulePointers": {
+        "/batches/03/loaded": 11,
+        "/batches/04/loaded": 11
+      },
+      "externalScriptPins": {
+        "/": 48
+      },
+      "mainFor": [],
+      "relatedViaTopic": []
+    },
+    "37-05": {
+      "path": "D:/m14obs/m14-r3-05-20261225-cg35/C-index.json",
+      "sha256": "2d22ba25985a2e16d3fe1c5fb8b2ff8e4153da642ee8b7ca655d8ba882524e1b",
+      "pointer": "37#/received/0",
+      "keys": [
+        "changedFiles",
+        "ledger",
+        "ledgerSha256",
+        "runs",
+        "files",
+        "exits"
+      ],
+      "versions": {
+        "base": "c2c295b3",
+        "head": "dd708aaabaab5cda0400e70436d600a6c23ba4b8"
+      },
+      "archiveDigestCount": 0,
+      "deltaBindings": {},
+      "topics": [
+        "G3畸形桶"
+      ],
+      "mainFor": [
+        "PLT-TC-017"
+      ],
+      "relatedViaTopic": [
+        "INT-TC-006",
+        "PLT-TC-017"
+      ]
+    },
+    "37-03": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/03-i001-live/index.json",
+      "sha256": "f2cc6d7550f934262b44eabdda5478345be218fc67c35bc427361acec07eeb8d",
+      "pointer": "37#/received/1",
+      "keys": [
+        "case",
+        "scope",
+        "inputsSha256",
+        "outputsSha256",
+        "runs",
+        "commands"
+      ],
+      "versions": {
+        "base": "1cce7bf812bf92231de20c2c282f2ca831bb34ed",
+        "g3": "28399997babd02bde57fec2e2741021d3a26a431"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "G2联合"
+      ],
+      "externalScriptPins": {
+        "/": 9
+      },
+      "mainFor": [],
+      "relatedViaTopic": [
+        "INT-TC-001"
+      ]
+    },
+    "37-08": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/08-live4/index.json",
+      "sha256": "86f119c3777e88d229fe67e97c211e3cc61f4dad9e6e314cd7278bc0f2ac4e02",
+      "pointer": "37#/received/2",
+      "keys": [
+        "runRoot",
+        "runId",
+        "scope",
+        "caseDelta",
+        "observedHead",
+        "archiveFreeze",
+        "entries",
+        "commands",
+        "firstFailure",
+        "exit",
+        "unavailable",
+        "coverage",
+        "blockers",
+        "inputs",
+        "outputs",
+        "runOutputs",
+        "excluded",
+        "sealedUTC"
+      ],
+      "versions": {
+        "baseHead": "1cce7bf812bf92231de20c2c282f2ca831bb34ed",
+        "observedHead": "aae0fb7bbed20bfd180ed389260a534bf6f93758"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "回退三态"
+      ],
+      "modulePointers": {
+        "/coverage/loaded": 11
+      },
+      "externalScriptPins": {
+        "/": 56
+      },
+      "mainFor": [],
+      "relatedViaTopic": []
+    },
+    "38-05": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/05-i006-map/index.json",
+      "sha256": "ee378ef4aec0a775c7e7be9c28a159e4f0cfadc7b5e505fa2d244b265af80235",
+      "pointer": "38#/received/0",
+      "keys": [
+        "scripts",
+        "mode",
+        "files",
+        "sourceSha256",
+        "logColumns",
+        "report",
+        "detail",
+        "gaps"
+      ],
+      "versions": {
+        "head": "dd708aaabaab5cda0400e70436d600a6c23ba4b8"
+      },
+      "archiveDigestCount": 1,
+      "deltaBindings": {},
+      "topics": [
+        "G3双编码"
+      ],
+      "externalScriptPins": {
+        "/": 2
+      },
+      "mainFor": [],
+      "relatedViaTopic": [
+        "INT-TC-006"
+      ]
+    },
+    "38-03": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/03-i001-clock/index.json",
+      "sha256": "612e1465ab28b7ce48972e0b4a7ae431d5d60d8da779c87165aa0c1d0985798a",
+      "pointer": "38#/received/1",
+      "keys": [
+        "case",
+        "status",
+        "release",
+        "excluded",
+        "inputSha256",
+        "outputSha256",
+        "commands",
+        "evidence"
+      ],
+      "versions": {
+        "base": "1cce7bf812bf92231de20c2c282f2ca831bb34ed",
+        "g3": "28399997babd02bde57fec2e2741021d3a26a431"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "G2联合"
+      ],
+      "externalScriptPins": {
+        "/": 15
+      },
+      "mainFor": [
+        "INT-TC-001"
+      ],
+      "relatedViaTopic": [
+        "INT-TC-001"
+      ]
+    },
+    "38-08": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/08-window/index.json",
+      "sha256": "99bb9407832f1c32d449b0ce5f97d7c06e04faa675a838b0a5e824be13c907a9",
+      "pointer": "38#/received/2",
+      "keys": [
+        "mode",
+        "actualRun",
+        "release",
+        "priorIndex",
+        "priorCount",
+        "priorInner",
+        "priorOuter",
+        "priorGaps",
+        "outputs",
+        "excluded"
+      ],
+      "versions": {},
+      "archiveDigestCount": 0,
+      "deltaBindings": {},
+      "topics": [
+        "B5趋势"
+      ],
+      "externalScriptPins": {
+        "/": 3
+      },
+      "mainFor": [],
+      "relatedViaTopic": []
+    },
+    "38-06": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/06-live2/index.json",
+      "sha256": "039f0aa4ef7cb37b52573f51baa1c6a362da17934c9de1d2970f1f76bc80f2ef",
+      "pointer": "38#/received/3",
+      "keys": [
+        "scope",
+        "entry",
+        "report",
+        "seal",
+        "release",
+        "inputs",
+        "outputs",
+        "gitObjects",
+        "actualImports",
+        "dependencies",
+        "commands",
+        "runs",
+        "cases",
+        "formalDecision",
+        "excludes"
+      ],
+      "versions": {
+        "base": "1cce7bf812bf92231de20c2c282f2ca831bb34ed"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "importPins": {
+        "../06-ready/bundle/g6_ready.py": true,
+        "../06-r3/bundle/g6_acl_driver.py": true,
+        "../06-r2/bundle/g6_acl_r2.py": true,
+        "../06/bundle/g6_acl.py": true,
+        "../base/test/fixed_batch/m13/m13_runtime.py": true,
+        "../base/test/fixed_batch/m13/m13_checkers.py": true,
+        "../base/test/fixed_batch/m13/m14_g2_contract.py": true
+      },
+      "topics": [
+        "G6撤授"
+      ],
+      "modulePointers": {
+        "/actualImports/0": 1,
+        "/actualImports/1": 1,
+        "/actualImports/2": 1,
+        "/actualImports/3": 1,
+        "/actualImports/4": 1,
+        "/actualImports/5": 1,
+        "/actualImports/6": 1
+      },
+      "externalScriptPins": {
+        "/": 25
+      },
+      "mainFor": [],
+      "relatedViaTopic": [
+        "APP-TC-049",
+        "INT-TC-013",
+        "PLT-TC-032"
+      ]
+    },
+    "39-05": {
+      "path": "D:/m14obs/m14-r3-05-20261225-i006-ready/A-index.json",
+      "sha256": "ca31c1d320b3f57472e2405cc33840001e11e11b5bb85a7b414f2bd6d27809be",
+      "pointer": "39#/received/0",
+      "keys": [
+        "changedFiles",
+        "ledger",
+        "ledgerSha256",
+        "files",
+        "exits",
+        "commands"
+      ],
+      "versions": {
+        "base": "dd708aaabaab5cda0400e70436d600a6c23ba4b8",
+        "head": "15c990d25515a293227502afa6b424647a2f8095"
+      },
+      "archiveDigestCount": 0,
+      "deltaBindings": {},
+      "topics": [
+        "G3双编码"
+      ],
+      "mainFor": [],
+      "relatedViaTopic": [
+        "INT-TC-006"
+      ]
+    },
+    "39-08": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/08-trend-ready/index.json",
+      "sha256": "9d1e05c7e711dff53eed147564674127e1b835c4604c9a8cf6ad629052eb05cf",
+      "pointer": "39#/received/1",
+      "keys": [
+        "scope",
+        "source",
+        "firstFailure",
+        "entries",
+        "commands",
+        "cases",
+        "inputs",
+        "outputs",
+        "excluded",
+        "sealedUtc"
+      ],
+      "versions": {
+        "source": "7ca1e77b5f01b4d96cffd05eca03e59e81bd4fc2",
+        "baseHead": "1cce7bf812bf92231de20c2c282f2ca831bb34ed"
+      },
+      "archiveDigestCount": 76,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "B5趋势"
+      ],
+      "externalScriptPins": {
+        "/": 49
+      },
+      "mainFor": [],
+      "relatedViaTopic": []
+    },
+    "39-06": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/06-redis-diag/index.json",
+      "sha256": "a197c9c9df529ad8b97724082f2258cdd910b13be8ff38e748863452fae4da91",
+      "pointer": "39#/received/2",
+      "keys": [
+        "case",
+        "status",
+        "entry",
+        "report",
+        "observedHead",
+        "release",
+        "catalogBlockHash",
+        "gitObjects",
+        "inputs",
+        "outputs",
+        "commands",
+        "actualImports",
+        "firstOffline",
+        "checks",
+        "exclusions"
+      ],
+      "versions": {
+        "observedHead": "088d5fa33cc949ba8e6a11ce26a6d9343b66228a",
+        "revision": "1cce7bf812bf92231de20c2c282f2ca831bb34ed"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "importPins": {
+        "../06-revoke-ready/bundle/revoke.py": true,
+        "../06-ready/bundle/g6_ready.py": true,
+        "../06-r3/bundle/g6_acl_driver.py": true,
+        "../06-r2/bundle/g6_acl_r2.py": true,
+        "../06/bundle/g6_acl.py": true,
+        "../base/test/fixed_batch/m13/m13_runtime.py": true,
+        "../base/test/fixed_batch/m13/m13_checkers.py": true,
+        "../base/test/fixed_batch/m13/m14_g2_contract.py": true
+      },
+      "topics": [
+        "G6撤授"
+      ],
+      "modulePointers": {
+        "/actualImports/0": 1,
+        "/actualImports/1": 1,
+        "/actualImports/2": 1,
+        "/actualImports/3": 1,
+        "/actualImports/4": 1,
+        "/actualImports/5": 1,
+        "/actualImports/6": 1,
+        "/actualImports/7": 1
+      },
+      "externalScriptPins": {
+        "/": 17
+      },
+      "mainFor": [],
+      "relatedViaTopic": [
+        "APP-TC-049",
+        "INT-TC-013",
+        "PLT-TC-032"
+      ]
+    },
+    "40-08": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/08-trend-live/index.json",
+      "sha256": "dc724f96b652e1ce718614d3d5cffc901d8dcc79522cebb2043e5f48fde2c7e4",
+      "pointer": "40#/received/0",
+      "keys": [
+        "runRoot",
+        "scope",
+        "caseDelta",
+        "entries",
+        "commands",
+        "exit",
+        "firstFailure",
+        "coverage",
+        "unavailable",
+        "inputs",
+        "outputs",
+        "runOutputs",
+        "excluded",
+        "sealedUTC"
+      ],
+      "versions": {
+        "platform": "7ca1e77b5f01b4d96cffd05eca03e59e81bd4fc2",
+        "baseHead": "1cce7bf812bf92231de20c2c282f2ca831bb34ed"
+      },
+      "archiveDigestCount": 76,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "topics": [
+        "B5趋势"
+      ],
+      "externalScriptPins": {
+        "/": 49
+      },
+      "mainFor": [],
+      "relatedViaTopic": []
+    },
+    "40-06": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/06-diag-live/index.json",
+      "sha256": "d41719ea00939229ac5b51aa25ee3dded0662d39dd292095577b52bdb49b0f9a",
+      "pointer": "40#/received/1",
+      "keys": [
+        "decision",
+        "seal",
+        "entry",
+        "report",
+        "release",
+        "runRoot",
+        "inputs",
+        "outputs",
+        "rootFiles",
+        "actualImports",
+        "gitObjects",
+        "dependencies",
+        "commands",
+        "cases",
+        "first",
+        "cleanup",
+        "resourceRelease",
+        "stages",
+        "exclusions"
+      ],
+      "versions": {
+        "platform": "1cce7bf812bf92231de20c2c282f2ca831bb34ed"
+      },
+      "archiveDigestCount": 77,
+      "deltaBindings": {
+        "m13_runtime.py": "archive",
+        "run_m14_g2_006_and_clock.py": "archive"
+      },
+      "importPins": {
+        "../06-revoke-ready/bundle/revoke.py": true,
+        "../06-ready/bundle/g6_ready.py": true,
+        "../06-r3/bundle/g6_acl_driver.py": true,
+        "../06-r2/bundle/g6_acl_r2.py": true,
+        "../06/bundle/g6_acl.py": true,
+        "../base/test/fixed_batch/m13/m13_runtime.py": true,
+        "../base/test/fixed_batch/m13/m13_checkers.py": true,
+        "../base/test/fixed_batch/m13/m14_g2_contract.py": true
+      },
+      "topics": [
+        "G6撤授"
+      ],
+      "modulePointers": {
+        "/actualImports/0": 1,
+        "/actualImports/1": 1,
+        "/actualImports/2": 1,
+        "/actualImports/3": 1,
+        "/actualImports/4": 1,
+        "/actualImports/5": 1,
+        "/actualImports/6": 1,
+        "/actualImports/7": 1
+      },
+      "externalScriptPins": {
+        "/": 24
+      },
+      "mainFor": [
+        "PLT-TC-032",
+        "APP-TC-049",
+        "INT-TC-013"
+      ],
+      "relatedViaTopic": [
+        "APP-TC-049",
+        "INT-TC-013",
+        "PLT-TC-032"
+      ]
+    },
+    "41-05": {
+      "path": "D:/m14obs/m14-r3-05-20261225-i006-live/index.json",
+      "sha256": "d1c70d7f852f717c0248ebe21bcf969b7d09dc48f0023b26246c57095b4775c6",
+      "pointer": "41#/received/0",
+      "keys": [
+        "changedFiles",
+        "ledger",
+        "ledgerSha256",
+        "files",
+        "exits",
+        "runs"
+      ],
+      "versions": {
+        "base": "15c990d25515a293227502afa6b424647a2f8095",
+        "head": "adba0530b5336ea3ef73fb8140d7c08d56f3dac8"
+      },
+      "archiveDigestCount": 0,
+      "deltaBindings": {},
+      "topics": [
+        "G3双编码"
+      ],
+      "mainFor": [
+        "INT-TC-006"
+      ],
+      "relatedViaTopic": [
+        "INT-TC-006"
+      ]
+    },
+    "41-03": {
+      "path": "D:/m14obs/parallel-m1-20261224-2233/03-i006-source/index.json",
+      "sha256": "a8785e87c16ea1c448badfc2c8f79acaa3c0989b273d36ca60c89b2a0470be27",
+      "pointer": "41#/received/1",
+      "keys": [
+        "case",
+        "scope",
+        "status",
+        "sourceEvidence",
+        "tests",
+        "decision",
+        "excluded",
+        "fixed",
+        "localInputsSha256",
+        "commands",
+        "readOnlyChecksExit",
+        "grepExit",
+        "reportSha256"
+      ],
+      "versions": {},
+      "archiveDigestCount": 1,
+      "deltaBindings": {},
+      "topics": [
+        "G3双编码"
+      ],
+      "externalScriptPins": {
+        "/": 31
+      },
+      "mainFor": [],
+      "relatedViaTopic": [
+        "INT-TC-006"
+      ]
+    }
+  },
+  "archive": {
+    "path": "D:/m14obs/parallel-m1-20261224-2233/base-index.json",
+    "sha256": "9b7d9590891a827a7841f14af9055517c80a697753928bc57a3fa6c33ae74bb6",
+    "commit": "1cce7bf812bf92231de20c2c282f2ca831bb34ed",
+    "entries": 77,
+    "gitMatched": 77,
+    "archiveScriptsChecked": 76,
+    "deltaOldNew": {
+      "test/fixed_batch/m13/m13_runtime.py": [
+        "655929ade31868e6596ef59a8afae57e1b559e9efd372e0a45cceb26a9f4eb80",
+        "7f63d6e46ca48e200bbdcab04e5b80d8d97ad4652adbd6550a8e6145c5395634"
+      ],
+      "test/fixed_batch/m13/run_m14_g2_006_and_clock.py": [
+        "cc9df903559d4d39e2d19be474dfb91becca64577687a49dcb811a5149316e41",
+        "e117e5512aa32db7d959d541e82a721f6cc352aa156b712dbf010244ef85ee8a"
+      ]
+    },
+    "added": [
+      "test/fixed_batch/m13/G3Read.java",
+      "test/fixed_batch/m13/G3Wire.java",
+      "test/fixed_batch/m13/g3_page.cjs",
+      "test/fixed_batch/m13/i006_observe.py",
+      "test/fixed_batch/m13/m14_g3_inputs.py",
+      "test/fixed_batch/m13/m14_g3_io.py",
+      "test/fixed_batch/m13/m14_g3_observe.py",
+      "test/fixed_batch/m13/run_i006.py",
+      "test/fixed_batch/m13/run_m14_g3.py",
+      "test/fixed_batch/m13/run_m14_g3_edge.py",
+      "test/fixed_batch/m13/test_i006.py",
+      "test/fixed_batch/m13/test_m14_g3.py",
+      "test/fixed_batch/m13/test_m14_g3_edge.py",
+      "test/fixed_batch/m13/test_m14_g3_lifecycle.py"
+    ],
+    "meaning": "archiveDigestCount 是原索引出现的归档摘要数，非导入数。39/40号08少writer-mirror.yaml，未推定需要。modulePointers为指定模块/来源键脚本比对数，externalScriptPins为外置根及bundle/src/scripts去重数。只核列名脚本，未现场加载，未列实际导入不认全闭合。05随当批Git绑定。",
+    "impact": "m13_runtime 的 validate_env 默认关闭，run_m14_g2_006_and_clock 仅 G3 注入初始化及校验。旧路径保留旧提交，G3启动隔离有实质差异，禁止用新版本解释旧批。无生产变动。",
+    "drifts": [
+      {
+        "source": "28-02",
+        "script": "02/bundle/g6_field.py",
+        "pin": "6bce1b8bb1229dc3c76fefcffb2d0ea952d3f53935051d99bf627396ff820670",
+        "current": "142aa769db86a52785d87be6cf4928a3bca632c5ef05db8d38cebb30a09e4b05",
+        "pointers": [
+          "/commands/0/modules",
+          "/commands/1/modules"
+        ],
+        "alternateIndexPaths": [
+          "logs/g6_field_v1.py"
+        ],
+        "scriptSnapshotMatched": true
+      },
+      {
+        "source": "28-02",
+        "script": "02/bundle/g6_field.py",
+        "pin": "4338600899e005aaabd944dded1a6c50958965f315db43eb0a794281b28356d1",
+        "current": "142aa769db86a52785d87be6cf4928a3bca632c5ef05db8d38cebb30a09e4b05",
+        "pointers": [
+          "/commands/2/modules",
+          "/commands/3/modules"
+        ],
+        "alternateIndexPaths": [
+          "logs/g6_field_v2.py"
+        ],
+        "scriptSnapshotMatched": true
+      },
+      {
+        "source": "28-02",
+        "script": "02/bundle/test_g6_field.py",
+        "pin": "7f856a563617940dbedd9a09751dddfc8dbe0c0214e1ecb8390e5f17efdb0d73",
+        "current": "d08bd000b7ed63038ec378de92bef24f5c70c83dac6f41e8f1872d1f49d1613a",
+        "pointers": [
+          "/commands/2/modules",
+          "/commands/3/modules"
+        ],
+        "alternateIndexPaths": [
+          "logs/test_g6_field_v2.py"
+        ],
+        "scriptSnapshotMatched": true
+      },
+      {
+        "source": "28-02",
+        "script": "02/bundle/g6_field.py",
+        "pin": "316f4d06f768094d5a0f370916a087bc052fa7eb2c9351b5c12380a1bdff1116",
+        "current": "142aa769db86a52785d87be6cf4928a3bca632c5ef05db8d38cebb30a09e4b05",
+        "pointers": [
+          "/commands/4/modules"
+        ],
+        "alternateIndexPaths": [
+          "logs/g6_field_v3.py.txt"
+        ],
+        "scriptSnapshotMatched": true
+      },
+      {
+        "source": "28-02",
+        "script": "02/bundle/g6_field.py",
+        "pin": "23902c964017831a63f126ca1274947c36d62c164b3b7daccb131c4808a219f1",
+        "current": "142aa769db86a52785d87be6cf4928a3bca632c5ef05db8d38cebb30a09e4b05",
+        "pointers": [
+          "/commands/5/modules",
+          "/commands/6/modules",
+          "/commands/7/modules",
+          "/commands/8/modules",
+          "/commands/9/modules",
+          "/commands/10/modules",
+          "/commands/11/modules",
+          "/commands/12/modules",
+          "/commands/13/modules",
+          "/commands/14/modules",
+          "/commands/15/modules",
+          "/commands/16/modules",
+          "/commands/17/modules",
+          "/commands/18/modules"
+        ],
+        "alternateIndexPaths": [
+          "logs/g6_field_v4.py"
+        ],
+        "scriptSnapshotMatched": true
+      },
+      {
+        "source": "30-02",
+        "script": "02-r2/bundle/g6_field.py",
+        "pin": "fe882eeae22da0dabf153db87373e49a0becbd8ac3a9857ddc78bcffbeb1721d",
+        "current": "e832cc351664b733c0d550e150870f6902a91646c92a6345bc03cc977c0013e9",
+        "pointers": [
+          "/commands/1/modules",
+          "/commands/2/modules"
+        ],
+        "alternateIndexPaths": [
+          "logs/g6_field_first.py.txt"
+        ],
+        "scriptSnapshotMatched": true
+      },
+      {
+        "source": "30-02",
+        "script": "02-r2/bundle/g6_field.py",
+        "pin": "b9764d9f51194511487a35328d92b6230cb3b928c59c978361ab86b2cef2497b",
+        "current": "e832cc351664b733c0d550e150870f6902a91646c92a6345bc03cc977c0013e9",
+        "pointers": [
+          "/commands/3/modules",
+          "/commands/4/modules"
+        ],
+        "alternateIndexPaths": [
+          "logs/g6_field_initial_export.py.txt"
+        ],
+        "scriptSnapshotMatched": true
+      },
+      {
+        "source": "30-02",
+        "script": "02-r2/bundle/g6_field_capture.py",
+        "pin": "60295c6e18c0efc7e5f88ed8eda9d9a1df617bf0550e6394b35485d8b07f5833",
+        "current": "37f8800dff302aef06556d6267e269a529a4650928140d85a6d943a3cf0724a5",
+        "pointers": [
+          "/commands/3/modules"
+        ],
+        "alternateIndexPaths": [
+          "logs/g6_field_capture_initial.py.txt"
+        ],
+        "scriptSnapshotMatched": true
+      },
+      {
+        "source": "30-02",
+        "script": "02-r2/bundle/g6_field_capture.py",
+        "pin": "beb17f56cc3cd519bb8c10c81c8c36e35cc18b96a5fe0e4a4c9d9de8b70e6044",
+        "current": "37f8800dff302aef06556d6267e269a529a4650928140d85a6d943a3cf0724a5",
+        "pointers": [
+          "/commands/4/modules"
+        ],
+        "alternateIndexPaths": [
+          "logs/g6_field_capture_first_export.py.txt"
+        ],
+        "scriptSnapshotMatched": true
+      },
+      {
+        "source": "30-02",
+        "script": "02-r2/bundle/g6_field.py",
+        "pin": "7e343c943927071121c2c460d94660dd2f0a794445ccf04b831524554ee250e9",
+        "current": "e832cc351664b733c0d550e150870f6902a91646c92a6345bc03cc977c0013e9",
+        "pointers": [
+          "/commands/5/modules",
+          "/commands/6/modules",
+          "/commands/7/modules",
+          "/commands/8/modules",
+          "/commands/9/modules",
+          "/commands/10/modules"
+        ],
+        "alternateIndexPaths": [
+          "logs/g6_field_pre_scan.py.txt"
+        ],
+        "scriptSnapshotMatched": true
+      },
+      {
+        "source": "30-08",
+        "script": "06-r2/bundle/g6_acl_r2.py",
+        "pin": "e954d2e5af7d5dfedc188dfb22ed27a775b54e2c63ac0fa9615db0bdc9310109",
+        "current": "8d5049d9e733bd1b7f7d232a6d51dc108c0cd784db26e24ab7940ff55c6e646f",
+        "pointers": [
+          "/inputs/133"
+        ],
+        "alternateIndexPaths": [],
+        "30-06": [
+          "runs/v2/g6_acl_r2.py"
+        ],
+        "31-08": [
+          "../06-r2/runs/v2/g6_acl_r2.py"
+        ]
+      },
+      {
+        "source": "30-08",
+        "script": "06-r2/bundle/test_g6_acl_r2.py",
+        "pin": "d47007f8b066d2cc919cc3ac95a333aab0da65ebece5dd409085eedc2c2f8c4d",
+        "current": "8e0202ecf10845510e8f33de0d069274f08ec4e790cfde5693dfb1c5550b2b82",
+        "pointers": [
+          "/inputs/134"
+        ],
+        "alternateIndexPaths": [],
+        "30-06": [
+          "runs/v2/test_g6_acl_r2.py"
+        ],
+        "31-08": [
+          "../06-r2/runs/v2/test_g6_acl_r2.py"
+        ]
+      },
+      {
+        "source": "31-02",
+        "script": "02-r3/bundle/g6_field_live.py",
+        "pin": "935a12c634dea1542b682503584fde7da024fcd466ec33797d76d08762339353",
+        "current": "629a0517c948345cec85d77512ebd2fdadebe978f7ab5edbabf3d526c9be2758",
+        "pointers": [
+          "/commands/0/modules",
+          "/commands/1/modules"
+        ],
+        "alternateIndexPaths": [
+          "logs/first-driver.txt"
+        ],
+        "scriptSnapshotMatched": true
+      },
+      {
+        "source": "31-02",
+        "script": "02-r3/bundle/test_g6_field_live.py",
+        "pin": "dbd16f9c4d0927ba21da790d270eefeb09315d2e7310a554edae62dff212a304",
+        "current": "aed3c4aaeb2fd473c0d281a77bf74cda6ece5b0b8e63b50e43698eb82b627bdb",
+        "pointers": [
+          "/commands/1/modules"
+        ],
+        "alternateIndexPaths": [
+          "logs/first-test.txt"
+        ],
+        "scriptSnapshotMatched": true
+      },
+      {
+        "source": "31-02",
+        "script": "02-r3/bundle/g6_field_live.py",
+        "pin": "0867772bff731f85285e2e1f5960a84e9fd41d67dd5607363177607d35d08a40",
+        "current": "629a0517c948345cec85d77512ebd2fdadebe978f7ab5edbabf3d526c9be2758",
+        "pointers": [
+          "/commands/2/modules"
+        ],
+        "alternateIndexPaths": [
+          "logs/prior-driver.txt"
+        ],
+        "scriptSnapshotMatched": true
+      },
+      {
+        "source": "31-02",
+        "script": "02-r3/bundle/test_g6_field_live.py",
+        "pin": "ae92a5806cc4e56f1fa3b1a8b77deb2ef792a87662301f2ba7c29cffe0985b2b",
+        "current": "aed3c4aaeb2fd473c0d281a77bf74cda6ece5b0b8e63b50e43698eb82b627bdb",
+        "pointers": [
+          "/commands/2/modules"
+        ],
+        "alternateIndexPaths": [
+          "logs/prior-test.txt"
+        ],
+        "scriptSnapshotMatched": true
+      }
+    ],
+    "reviewNeeded": "02历版命令指向已变的bundle。14组早期绑定在原索引另名单件可还原，核同摘要。直接用末版不能复现早期命令。08首版两项旧摘要在30-06 outputs及31-08 inputs 的06-r2/runs/v2可定位，仅索引交叉引用，见30 L17。保留早期退回，不自动重跑。"
+  }
+}

@@ -49,6 +49,11 @@ class RestrictedSystemsIngestHttpTest {
         jdbc.update("insert into obs_system_producer(producer,system_key,created_at) values (?,?,?)","order_worker","orders_api",Instant.now());
         post("/v1/traces",trace("mbank-demo","mobile-ai-bank-agent","mobile-ai-demo"),200);
         post("/api/v1/traces",trace("orders_api","order_worker","order_worker"),200);
+        post("/v1/traces",trace("orders_api","order_worker","mobile-ai-demo"),403);
+        var forged = trace("orders_api","order_worker","order_worker");
+        ((com.fasterxml.jackson.databind.node.ObjectNode)forged.at("/resourceSpans/0/scopeSpans/0/spans/0"))
+                .putArray("attributes").add(mapper.valueToTree(attr("producer.id","mobile-ai-bank-agent")));
+        post("/v1/traces",forged,403);
         assertThat(jdbc.queryForObject("select count(*) from spans where system_key='orders_api'",Integer.class)).isEqualTo(1);
     }
 

@@ -185,15 +185,28 @@ class RawLlmLifecycleMetricFactTest {
 
     @Test
     void nonMonotonicOtlpSumCountersAreRejectedWithoutFacts() {
-        OtlpMetricPayload payload = payload();
-        payload.getResourceMetrics().get(0).getScopeMetrics().get(0).getMetrics()
+        // 1. Negative group: non-monotonic OTLP Sum counters must be rejected with 0 facts and no raw exception/value leakage (265e45fc).
+        OtlpMetricPayload nonMonotonic = payload();
+        nonMonotonic.getResourceMetrics().get(0).getScopeMetrics().get(0).getMetrics()
                 .forEach(metric -> metric.getSum().setMonotonic(false));
 
-        parser.parseMetrics(payload);
+        parser.parseMetrics(nonMonotonic);
 
         assertThat(facts.findAll()).isEmpty();
-        assertThat(rejections).hasSize(2).allSatisfy(reason ->
-                assertThat(reason).contains("monotonic OTLP Sum counter"));
+        assertThat(rejections).hasSize(2).allSatisfy(entry -> {
+            // 265e45fc intentionally passes cause=null to MetricRejectionLedger.record so raw attribute/unit text never leaks.
+            // Note: OtlpParserService.reasonOf currently classifies non-monotonic Sum IllegalArgumentException under NAME_MISMATCH
+            // (reported separately to 04 for classification contract review; production OtlpParserService is outside M1.4-R2 whitelist).
+            assertThat(entry).endsWith(":");
+            assertThat(entry).doesNotContain("private@example.test", "user.email", "gpt-test", "TimeoutException");
+            assertThat(entry.substring(0, entry.indexOf(':'))).isEqualTo("NAME_MISMATCH");
+        });
+
+        // 2. Positive control: identical payload with monotonic=true is accepted and persists both facts with 0 additional rejections.
+        OtlpMetricPayload monotonic = payload();
+        assertThat(parser.parseMetrics(monotonic)).isEqualTo(2);
+        assertThat(facts.findAll()).hasSize(2);
+        assertThat(rejections).hasSize(2);
     }
 
     @Test

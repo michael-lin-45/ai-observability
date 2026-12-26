@@ -11,7 +11,7 @@ vi.mock('../../utils/nav', () => ({ on: () => () => {}, sw: vi.fn() }));
 vi.mock('../../context/SystemScopeContext', () => ({ useSystemScope: () => scope.value }));
 vi.mock('../../components/TraceTable', () => ({ default: () => <div>Trace list</div> }));
 vi.mock('../../components/trace-detail/TraceDetailDrawer', () => ({
-  default: ({ visible, trace, onClose }) => {
+  default: ({ visible, trace, onClose, graphExportAccess }) => {
     const [tab, setTab] = useState('waterfall');
     return visible && trace ? (
       <div role="dialog" aria-label="Trace detail">
@@ -20,6 +20,7 @@ vi.mock('../../components/trace-detail/TraceDetailDrawer', () => ({
         <button onClick={() => setTab('graph')}>Graph view</button>
         <span>{tab}</span>
         <button onClick={onClose}>Close detail</button>
+        <button onClick={() => { void graphExportAccess?.revalidate(new AbortController().signal); }}>Verify export</button>
       </div>
     ) : null;
   },
@@ -105,6 +106,38 @@ test('scope revocation cancels refresh and prevents later events from reusing it
   act(dispatchGlobalRefresh);
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(api.fetchTraceDetail).toHaveBeenCalledTimes(2);
+});
+
+test('removes an open trace on a new authorization generation even when the list remains ready', async () => {
+  const view = render(<TraceExplorerPage />);
+  await screen.findByRole('dialog');
+  api.fetchTraces.mockResolvedValue({ data: { content: [], totalElements: 0 }, meta: { appliedSystems: ['other'] } });
+  scope.value = { ...scope.value, generation: 2, readableSystemKeys: ['other'] };
+  view.rerender(<TraceExplorerPage />);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+test('export re-reads the opened object in its original scope and closes the drawer on denial', async () => {
+  api.fetchTraceDetail.mockResolvedValueOnce(detail()).mockRejectedValueOnce({ response: { status: 404 } });
+  render(<TraceExplorerPage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Verify export' }));
+  await waitFor(() => expect(api.fetchTraceDetail).toHaveBeenCalledTimes(2));
+  expect(api.fetchTraceDetail.mock.calls[1]).toEqual([
+    'late-trace', { signal: expect.any(AbortSignal), systemKey: 'bank' },
+  ]);
+  await screen.findByText(/链路不存在或无权访问/);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+test('a successful response for a narrower trace cannot authorize the old multi-system image', async () => {
+  window.history.replaceState(null, '', '/trace?traceId=late-trace');
+  scope.value = { ...scope.value, readableSystemKeys: ['bank', 'other'] };
+  api.fetchTraces.mockResolvedValue({ data: { content: [], totalElements: 0 }, meta: { appliedSystems: ['bank', 'other'] } });
+  api.fetchTraceDetail.mockResolvedValueOnce(detail(1, ['bank', 'other'])).mockResolvedValueOnce(detail(1, ['bank']));
+  render(<TraceExplorerPage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Verify export' }));
+  await screen.findByText(/链路不存在或无权访问/);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
 test('overlapping global refresh events share the existing in-flight guard', async () => {

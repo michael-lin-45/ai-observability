@@ -28,8 +28,12 @@ public final class OtlpBodyLimitFilter extends OncePerRequestFilter implements A
     private static final String BODY = OtlpBodyLimitFilter.class.getName()+".receivedBody";
     private static final Set<String> PATHS = Set.of("/v1/traces", "/v1/logs", "/v1/metrics",
             "/api/v1/traces", "/api/v1/logs", "/api/v1/metrics");
+    private static final int MAX_ACTIVE_READS = 8;
+    private static final int DEFAULT_READ_QUEUE_CAPACITY = 8;
+    private static final int MAX_READ_QUEUE_CAPACITY = 12;
     private final MetricRejectionLedger ledger;
     private final long budgetNanos, idleNanos;
+    private final int readQueueCapacity;
     private final boolean boundDemo;
     private final Semaphore demoTraces = new Semaphore(ProcessDemoAdmission.MAX_CONCURRENT_REQUESTS);
     private final Object admission = new Object();
@@ -44,13 +48,20 @@ public final class OtlpBodyLimitFilter extends OncePerRequestFilter implements A
     public OtlpBodyLimitFilter(MetricRejectionLedger ledger, Duration budget) {
         this(ledger,budget,Duration.ofSeconds(10), "");
     }
+    public OtlpBodyLimitFilter(MetricRejectionLedger ledger, Duration budget, Duration idle, String demoDirectory) {
+        this(ledger, budget, idle, demoDirectory, DEFAULT_READ_QUEUE_CAPACITY);
+    }
     @Autowired
     public OtlpBodyLimitFilter(MetricRejectionLedger ledger,
             @Value("${observability.otlp.read-budget:PT30S}") Duration budget,
             @Value("${server.tomcat.connection-timeout:10s}") Duration idle,
-            @Value("${observability.trace-process.p0-directory:}") String demoDirectory) {
+            @Value("${observability.trace-process.p0-directory:}") String demoDirectory,
+            @Value("${observability.otlp.read-queue-capacity:" + DEFAULT_READ_QUEUE_CAPACITY + "}") int readQueueCapacity) {
         if (budget.isNegative() || budget.isZero() || budget.compareTo(Duration.ofSeconds(30))>0
                 || idle.isNegative() || idle.isZero()) throw new IllegalArgumentException("Invalid OTLP read budget");
+        if (readQueueCapacity < 0 || readQueueCapacity > MAX_READ_QUEUE_CAPACITY)
+            throw new IllegalArgumentException("OTLP read queue capacity must be between 0 and " + MAX_READ_QUEUE_CAPACITY);
+        this.readQueueCapacity = readQueueCapacity;
         this.ledger=ledger; budgetNanos=budget.toNanos();
         boundDemo = !demoDirectory.isBlank();
         long containerIdle=Math.min(idle.toNanos(),TimeUnit.SECONDS.toNanos(10));
@@ -94,8 +105,8 @@ public final class OtlpBodyLimitFilter extends OncePerRequestFilter implements A
         boolean start=false, busy=false;
         synchronized(admission) {
             if(closed) busy=true;
-            else if(active<8) { active++; pending.active=true; start=true; }
-            else if(queue.size()<8) queue.addLast(pending);
+            else if(active<MAX_ACTIVE_READS) { active++; pending.active=true; start=true; }
+            else if(queue.size()<readQueueCapacity) queue.addLast(pending);
             else busy=true;
             live.add(pending);
         }
@@ -112,7 +123,7 @@ public final class OtlpBodyLimitFilter extends OncePerRequestFilter implements A
         live.remove(pending); Pending next=null;
         synchronized(admission) {
             if(pending.active) active--; else queue.remove(pending);
-            if(!closed && active<8) while(!queue.isEmpty()) {
+            if(!closed && active<MAX_ACTIVE_READS) while(!queue.isEmpty()) {
                 var candidate=queue.removeFirst();
                 if(candidate.done.get()) continue;
                 active++; candidate.active=true; candidate.lastRead=System.nanoTime(); next=candidate; break;
