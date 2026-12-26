@@ -1,0 +1,843 @@
+{
+  "s2": {
+    "fromUTC": "2026-12-26T15:22:15.693Z",
+    "toUTC": "2026-12-26T15:23:12.652Z",
+    "folder": "evidence-S-1798298535342",
+    "session": "conv-71c4d9fe-2f3d-4ee6-806e-36fe89233d24",
+    "turns": [
+      {
+        "trace": "eaac7be332b224f02833202086e5ebf0",
+        "root": "ce85387adcf5a4b8",
+        "technical": "OK",
+        "modelCalls": 2,
+        "reported": 2,
+        "incoming": 3540,
+        "outgoing": 28,
+        "retrieval": [],
+        "intent": "CARD_RIGHTS_QUERY",
+        "state": "COMPLETED",
+        "spans": 39,
+        "roots": 1,
+        "missing": 0,
+        "graphs": 3,
+        "tokens": 3568,
+        "aux": null,
+        "services": [
+          "card-gateway",
+          "card-intent",
+          "card-mock",
+          "card-rights"
+        ],
+        "logs": 6,
+        "linked": true,
+        "same": true,
+        "traceMatch": true,
+        "gateway": true
+      },
+      {
+        "trace": "ae5119f421f8e2cb527989c3f08269f8",
+        "root": "3e8d40d76abc60d6",
+        "technical": "OK",
+        "modelCalls": 3,
+        "reported": 3,
+        "incoming": 11563,
+        "outgoing": 148,
+        "retrieval": [
+          {
+            "rag.collection": "local_deal_vector",
+            "rag.retriever": "elasticsearch",
+            "rag.outcome": "hit"
+          }
+        ],
+        "intent": "LOCAL_DEAL",
+        "state": "COMPLETED",
+        "spans": 60,
+        "roots": 1,
+        "missing": 0,
+        "graphs": 4,
+        "tokens": 11711,
+        "aux": {
+          "EMBEDDING": {
+            "kind": "EMBEDDING",
+            "logicalCalls": 1,
+            "physicalAttempts": 1,
+            "retryCount": 0,
+            "failedCalls": 0,
+            "degradedEmptyCount": 0,
+            "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+            "failureRate": 0.0,
+            "latencySamples": 1,
+            "latencyP50Ms": 9,
+            "latencyP95Ms": 9,
+            "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+            "usageCoverage": {
+              "reportedCount": 1,
+              "totalCalls": 1,
+              "ratio": 1.0,
+              "label": "1/1",
+              "measuredCount": 0,
+              "partialCount": 1,
+              "unreportedCount": 0,
+              "invalidCount": 0
+            },
+            "inputTokens": 11,
+            "outputTokens": null,
+            "totalTokens": 11,
+            "partialReportedTotalTokens": null,
+            "totalTokensStatus": "COMPLETE",
+            "unit": "tokens"
+          }
+        },
+        "services": [
+          "card-domain-mock",
+          "card-gateway",
+          "card-intent",
+          "card-local-deal"
+        ],
+        "logs": 5,
+        "linked": true,
+        "same": true,
+        "traceMatch": true,
+        "gateway": true
+      },
+      {
+        "trace": "08fa9740fbb0c81e697783320578e4ba",
+        "root": "b99122e9c9614270",
+        "technical": "OK",
+        "modelCalls": 3,
+        "reported": 3,
+        "incoming": 7039,
+        "outgoing": 65,
+        "retrieval": [],
+        "intent": "MARKETING_RECOMMEND",
+        "state": "COMPLETED",
+        "spans": 34,
+        "roots": 1,
+        "missing": 0,
+        "graphs": 2,
+        "tokens": 7104,
+        "aux": null,
+        "services": [
+          "card-domain-mock",
+          "card-gateway",
+          "card-intent",
+          "card-marketing-activities"
+        ],
+        "logs": 5,
+        "linked": true,
+        "same": true,
+        "traceMatch": true,
+        "gateway": true
+      },
+      {
+        "trace": "5a8adfaecf5bb3923618a2b113725d5c",
+        "root": "40d476e56332623d",
+        "technical": "OK",
+        "modelCalls": 1,
+        "reported": 1,
+        "incoming": 614,
+        "outgoing": 22,
+        "retrieval": [],
+        "intent": "POINTS_MALL_BROWSE",
+        "state": "COMPLETED",
+        "spans": 46,
+        "roots": 1,
+        "missing": 0,
+        "graphs": 5,
+        "tokens": 636,
+        "aux": null,
+        "services": [
+          "card-domain-mock",
+          "card-gateway",
+          "card-intent",
+          "card-points-mall"
+        ],
+        "logs": 8,
+        "linked": true,
+        "same": true,
+        "traceMatch": true,
+        "gateway": true
+      },
+      {
+        "trace": "8667c0b6f720c6e85f9490071f870317",
+        "root": "9f2aa9653b02ad6c",
+        "technical": "OK",
+        "modelCalls": 4,
+        "reported": 4,
+        "incoming": 9867,
+        "outgoing": 102,
+        "retrieval": [
+          {
+            "rag.collection": "points_mall_vector",
+            "rag.retriever": "elasticsearch",
+            "rag.outcome": "hit"
+          }
+        ],
+        "intent": "POINTS_MALL_EXTRACT",
+        "state": "COMPLETED",
+        "spans": 51,
+        "roots": 1,
+        "missing": 0,
+        "graphs": 5,
+        "tokens": 9969,
+        "aux": {
+          "EMBEDDING": {
+            "kind": "EMBEDDING",
+            "logicalCalls": 1,
+            "physicalAttempts": 1,
+            "retryCount": 0,
+            "failedCalls": 0,
+            "degradedEmptyCount": 0,
+            "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+            "failureRate": 0.0,
+            "latencySamples": 1,
+            "latencyP50Ms": 17,
+            "latencyP95Ms": 17,
+            "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+            "usageCoverage": {
+              "reportedCount": 1,
+              "totalCalls": 1,
+              "ratio": 1.0,
+              "label": "1/1",
+              "measuredCount": 0,
+              "partialCount": 1,
+              "unreportedCount": 0,
+              "invalidCount": 0
+            },
+            "inputTokens": 28,
+            "outputTokens": null,
+            "totalTokens": 28,
+            "partialReportedTotalTokens": null,
+            "totalTokensStatus": "COMPLETE",
+            "unit": "tokens"
+          }
+        },
+        "services": [
+          "card-domain-mock",
+          "card-gateway",
+          "card-intent",
+          "card-points-mall"
+        ],
+        "logs": 7,
+        "linked": true,
+        "same": true,
+        "traceMatch": true,
+        "gateway": true
+      },
+      {
+        "trace": "485bd74a894f7e6a5ad0d20f1196f72c",
+        "root": "814b8a0a0751f98f",
+        "technical": "OK",
+        "modelCalls": 0,
+        "reported": 0,
+        "incoming": 0,
+        "outgoing": 0,
+        "retrieval": [],
+        "intent": "POINTS_MALL_BALANCE",
+        "state": "COMPLETED",
+        "spans": 38,
+        "roots": 1,
+        "missing": 0,
+        "graphs": 5,
+        "tokens": 0,
+        "aux": null,
+        "services": [
+          "card-domain-mock",
+          "card-gateway",
+          "card-intent",
+          "card-points-mall"
+        ],
+        "logs": 6,
+        "linked": true,
+        "same": true,
+        "traceMatch": true,
+        "gateway": true
+      }
+    ],
+    "requests": [
+      [
+        "eaac7be332b224f02833202086e5ebf0",
+        "completed",
+        "completed",
+        1798298536.9105396
+      ],
+      [
+        "ae5119f421f8e2cb527989c3f08269f8",
+        "completed",
+        "completed",
+        1798298540.866914
+      ],
+      [
+        "08fa9740fbb0c81e697783320578e4ba",
+        "completed",
+        "completed",
+        1798298550.5453894
+      ],
+      [
+        "5a8adfaecf5bb3923618a2b113725d5c",
+        "completed",
+        "completed",
+        1798298559.7039852
+      ],
+      [
+        "8667c0b6f720c6e85f9490071f870317",
+        "completed",
+        "completed",
+        1798298563.5513127
+      ],
+      [
+        "485bd74a894f7e6a5ad0d20f1196f72c",
+        "completed",
+        "completed",
+        1798298590.5898144
+      ]
+    ],
+    "answers": [
+      [
+        "eaac7be332b224f02833202086e5ebf0",
+        "eaac7be332b224f02833202086e5ebf0",
+        1,
+        1,
+        1
+      ],
+      [
+        "ae5119f421f8e2cb527989c3f08269f8",
+        "ae5119f421f8e2cb527989c3f08269f8",
+        1,
+        1,
+        1
+      ],
+      [
+        "08fa9740fbb0c81e697783320578e4ba",
+        "08fa9740fbb0c81e697783320578e4ba",
+        1,
+        1,
+        1
+      ],
+      [
+        "5a8adfaecf5bb3923618a2b113725d5c",
+        "5a8adfaecf5bb3923618a2b113725d5c",
+        1,
+        1,
+        1
+      ],
+      [
+        "8667c0b6f720c6e85f9490071f870317",
+        "8667c0b6f720c6e85f9490071f870317",
+        1,
+        1,
+        1
+      ],
+      [
+        "485bd74a894f7e6a5ad0d20f1196f72c",
+        "485bd74a894f7e6a5ad0d20f1196f72c",
+        1,
+        1,
+        1
+      ]
+    ],
+    "cards": [
+      45,
+      16,
+      0
+    ],
+    "events": {
+      "/api/bank/runtime-info  200": 1,
+      "/api/bank/track mbank_page_view 204": 1,
+      "/api/bank/suggestion-impressions  204": 35,
+      "/api/bank/chat/stream  200": 6,
+      "/api/bank/track mbank_result_card_impression 204": 16,
+      "/api/bank/track mbank_turn_client_timing 204": 6,
+      "/api/bank/track mbank_answer_presented 204": 6
+    }
+  },
+  "d": {
+    "fromUTC": "2026-12-26T15:07:23.534Z",
+    "toUTC": "2026-12-26T15:07:48.733Z",
+    "folder": "evidence-D-1798297643411",
+    "session": "conv-03d93c79-7ae1-4c4d-af24-272c75d6e671",
+    "turns": [
+      {
+        "trace": "aeb836def063cd6df302890e80adbb38",
+        "root": "05dac8e3efee197c",
+        "technical": "OK",
+        "modelCalls": 4,
+        "reported": 4,
+        "incoming": 9577,
+        "outgoing": 79,
+        "retrieval": [],
+        "intent": "POINTS_MALL_EXTRACT",
+        "state": "COMPLETED",
+        "spans": 47,
+        "roots": 1,
+        "missing": 0,
+        "graphs": 5,
+        "tokens": 9656,
+        "aux": null,
+        "services": [
+          "card-domain-mock",
+          "card-gateway",
+          "card-intent",
+          "card-points-mall"
+        ],
+        "logs": 7,
+        "linked": true,
+        "same": true,
+        "traceMatch": true,
+        "gateway": true
+      },
+      {
+        "trace": "bc4f4e03e9ba3bb0b5108810c8e926a2",
+        "root": "edd4c385c4b9b808",
+        "technical": "OK",
+        "modelCalls": 2,
+        "reported": 2,
+        "incoming": 6987,
+        "outgoing": 33,
+        "retrieval": [
+          {
+            "rag.collection": "marketing_vector",
+            "rag.retriever": "elasticsearch",
+            "rag.outcome": "hit"
+          }
+        ],
+        "intent": "MARKETING_RECOMMEND",
+        "state": "COMPLETED",
+        "spans": 31,
+        "roots": 1,
+        "missing": 0,
+        "graphs": 1,
+        "tokens": 7020,
+        "aux": {
+          "EMBEDDING": {
+            "kind": "EMBEDDING",
+            "logicalCalls": 1,
+            "physicalAttempts": 1,
+            "retryCount": 0,
+            "failedCalls": 0,
+            "degradedEmptyCount": 0,
+            "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+            "failureRate": 0.0,
+            "latencySamples": 1,
+            "latencyP50Ms": 22,
+            "latencyP95Ms": 22,
+            "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+            "usageCoverage": {
+              "reportedCount": 1,
+              "totalCalls": 1,
+              "ratio": 1.0,
+              "label": "1/1",
+              "measuredCount": 0,
+              "partialCount": 1,
+              "unreportedCount": 0,
+              "invalidCount": 0
+            },
+            "inputTokens": 18,
+            "outputTokens": null,
+            "totalTokens": 18,
+            "partialReportedTotalTokens": null,
+            "totalTokensStatus": "COMPLETE",
+            "unit": "tokens"
+          }
+        },
+        "services": [
+          "card-domain-mock",
+          "card-gateway",
+          "card-intent",
+          "card-marketing-activities"
+        ],
+        "logs": 5,
+        "linked": true,
+        "same": true,
+        "traceMatch": true,
+        "gateway": true
+      },
+      {
+        "trace": "691ecc8c5e34b6e3732bd892b686983a",
+        "root": "d7ddad9c3ffa48aa",
+        "technical": "OK",
+        "modelCalls": 4,
+        "reported": 4,
+        "incoming": 13683,
+        "outgoing": 319,
+        "retrieval": [
+          {
+            "rag.collection": "local_deal_fallback",
+            "rag.retriever": "elasticsearch",
+            "rag.outcome": "hit"
+          }
+        ],
+        "intent": "LOCAL_DEAL",
+        "state": "COMPLETED",
+        "spans": 92,
+        "roots": 1,
+        "missing": 0,
+        "graphs": 6,
+        "tokens": 14002,
+        "aux": {
+          "EMBEDDING": {
+            "kind": "EMBEDDING",
+            "logicalCalls": 1,
+            "physicalAttempts": 1,
+            "retryCount": 0,
+            "failedCalls": 0,
+            "degradedEmptyCount": 0,
+            "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+            "failureRate": 0.0,
+            "latencySamples": 1,
+            "latencyP50Ms": 3,
+            "latencyP95Ms": 3,
+            "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+            "usageCoverage": {
+              "reportedCount": 1,
+              "totalCalls": 1,
+              "ratio": 1.0,
+              "label": "1/1",
+              "measuredCount": 0,
+              "partialCount": 1,
+              "unreportedCount": 0,
+              "invalidCount": 0
+            },
+            "inputTokens": 8,
+            "outputTokens": null,
+            "totalTokens": 8,
+            "partialReportedTotalTokens": null,
+            "totalTokensStatus": "COMPLETE",
+            "unit": "tokens"
+          },
+          "RECOMMENDATION": {
+            "kind": "RECOMMENDATION",
+            "logicalCalls": 1,
+            "physicalAttempts": 1,
+            "retryCount": 0,
+            "failedCalls": 0,
+            "degradedEmptyCount": 0,
+            "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+            "failureRate": 0.0,
+            "latencySamples": 1,
+            "latencyP50Ms": 3,
+            "latencyP95Ms": 3,
+            "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+            "usageCoverage": {
+              "reportedCount": 1,
+              "totalCalls": 1,
+              "ratio": 1.0,
+              "label": "1/1",
+              "measuredCount": 1,
+              "partialCount": 0,
+              "unreportedCount": 0,
+              "invalidCount": 0
+            },
+            "inputTokens": 42,
+            "outputTokens": 3,
+            "totalTokens": 45,
+            "partialReportedTotalTokens": null,
+            "totalTokensStatus": "COMPLETE",
+            "unit": "tokens"
+          }
+        },
+        "services": [
+          "card-domain-mock",
+          "card-gateway",
+          "card-intent",
+          "card-local-deal"
+        ],
+        "logs": 6,
+        "linked": true,
+        "same": true,
+        "traceMatch": true,
+        "gateway": true
+      }
+    ],
+    "requests": [
+      [
+        "aeb836def063cd6df302890e80adbb38",
+        "completed",
+        "completed",
+        1798297644.1062324
+      ],
+      [
+        "bc4f4e03e9ba3bb0b5108810c8e926a2",
+        "completed",
+        "completed",
+        1798297652.6291568
+      ],
+      [
+        "691ecc8c5e34b6e3732bd892b686983a",
+        "completed",
+        "completed",
+        1798297658.8796167
+      ]
+    ],
+    "answers": [
+      [
+        "aeb836def063cd6df302890e80adbb38",
+        "aeb836def063cd6df302890e80adbb38",
+        1,
+        1,
+        1
+      ],
+      [
+        "bc4f4e03e9ba3bb0b5108810c8e926a2",
+        "bc4f4e03e9ba3bb0b5108810c8e926a2",
+        1,
+        1,
+        1
+      ],
+      [
+        "691ecc8c5e34b6e3732bd892b686983a",
+        "691ecc8c5e34b6e3732bd892b686983a",
+        1,
+        1,
+        1
+      ]
+    ],
+    "cards": [
+      7,
+      6,
+      0
+    ],
+    "events": {
+      "/api/bank/runtime-info  200": 1,
+      "/api/bank/track mbank_page_view 204": 1,
+      "/api/bank/suggestion-impressions  204": 10,
+      "/api/bank/chat/stream  200": 3,
+      "/api/bank/track mbank_result_card_impression 204": 6,
+      "/api/bank/track mbank_turn_client_timing 204": 3,
+      "/api/bank/track mbank_answer_presented 204": 3
+    }
+  },
+  "f2": {
+    "fromUTC": "2026-12-26T15:16:19.925Z",
+    "toUTC": "2026-12-26T15:19:20.236Z",
+    "folder": "evidence-F-1798298179535",
+    "session": "conv-f09f25a3-6df1-422e-94c3-da54ac82777a",
+    "turns": [
+      {
+        "trace": "3b4a4ae13c63866ad73b187c0813a6ab",
+        "root": "b2c88ff1486cd683",
+        "technical": "OK",
+        "modelCalls": 2,
+        "reported": 2,
+        "incoming": 3204,
+        "outgoing": 40,
+        "retrieval": [],
+        "intent": "CARD_RIGHTS_QUERY",
+        "state": "COMPLETED",
+        "spans": 39,
+        "roots": 1,
+        "missing": 0,
+        "graphs": 3,
+        "tokens": 3244,
+        "aux": null,
+        "services": [
+          "card-gateway",
+          "card-intent",
+          "card-mock",
+          "card-rights"
+        ],
+        "logs": 6,
+        "linked": true,
+        "same": true,
+        "traceMatch": true,
+        "gateway": true
+      },
+      {
+        "trace": "d24acd37c6f021e2746448ef2c71cfe6",
+        "root": "48231720e7a67ada",
+        "technical": "OK",
+        "modelCalls": 3,
+        "reported": 3,
+        "incoming": 11223,
+        "outgoing": 159,
+        "retrieval": [
+          {
+            "rag.collection": "local_deal_vector",
+            "rag.retriever": "elasticsearch",
+            "rag.outcome": "hit"
+          }
+        ],
+        "intent": "LOCAL_DEAL",
+        "state": "COMPLETED",
+        "spans": 60,
+        "roots": 1,
+        "missing": 0,
+        "graphs": 4,
+        "tokens": 11382,
+        "aux": {
+          "EMBEDDING": {
+            "kind": "EMBEDDING",
+            "logicalCalls": 1,
+            "physicalAttempts": 1,
+            "retryCount": 0,
+            "failedCalls": 0,
+            "degradedEmptyCount": 0,
+            "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+            "failureRate": 0.0,
+            "latencySamples": 1,
+            "latencyP50Ms": 6,
+            "latencyP95Ms": 6,
+            "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+            "usageCoverage": {
+              "reportedCount": 1,
+              "totalCalls": 1,
+              "ratio": 1.0,
+              "label": "1/1",
+              "measuredCount": 0,
+              "partialCount": 1,
+              "unreportedCount": 0,
+              "invalidCount": 0
+            },
+            "inputTokens": 11,
+            "outputTokens": null,
+            "totalTokens": 11,
+            "partialReportedTotalTokens": null,
+            "totalTokensStatus": "COMPLETE",
+            "unit": "tokens"
+          }
+        },
+        "services": [
+          "card-domain-mock",
+          "card-gateway",
+          "card-intent",
+          "card-local-deal"
+        ],
+        "logs": 5,
+        "linked": true,
+        "same": true,
+        "traceMatch": true,
+        "gateway": true
+      },
+      {
+        "trace": "9ab2dfe3609c8a77dce5bf3261d6b2d1",
+        "root": "3d460037c9fe6f5f",
+        "technical": "OK",
+        "modelCalls": 3,
+        "reported": 3,
+        "incoming": 7081,
+        "outgoing": 70,
+        "retrieval": [],
+        "intent": "MARKETING_RECOMMEND",
+        "state": "COMPLETED",
+        "spans": 33,
+        "roots": 1,
+        "missing": 0,
+        "graphs": 2,
+        "tokens": 7151,
+        "aux": null,
+        "services": [
+          "card-domain-mock",
+          "card-gateway",
+          "card-intent",
+          "card-marketing-activities"
+        ],
+        "logs": 5,
+        "linked": true,
+        "same": true,
+        "traceMatch": true,
+        "gateway": true
+      },
+      {
+        "trace": "e7618e9af65be8c584c4e598c60a1abd",
+        "root": "9b08384d3ea54689",
+        "technical": "OK",
+        "modelCalls": 1,
+        "reported": 1,
+        "incoming": 614,
+        "outgoing": 20,
+        "retrieval": [],
+        "intent": "POINTS_MALL_BROWSE",
+        "state": "COMPLETED",
+        "spans": 46,
+        "roots": 1,
+        "missing": 0,
+        "graphs": 5,
+        "tokens": 634,
+        "aux": null,
+        "services": [
+          "card-domain-mock",
+          "card-gateway",
+          "card-intent",
+          "card-points-mall"
+        ],
+        "logs": 8,
+        "linked": true,
+        "same": true,
+        "traceMatch": true,
+        "gateway": true
+      }
+    ],
+    "requests": [
+      [
+        "3b4a4ae13c63866ad73b187c0813a6ab",
+        "completed",
+        "completed",
+        1798298181.1394892
+      ],
+      [
+        "d24acd37c6f021e2746448ef2c71cfe6",
+        "completed",
+        "completed",
+        1798298188.1093795
+      ],
+      [
+        "9ab2dfe3609c8a77dce5bf3261d6b2d1",
+        "completed",
+        "completed",
+        1798298197.929004
+      ],
+      [
+        "e7618e9af65be8c584c4e598c60a1abd",
+        "completed",
+        "completed",
+        1798298207.1484275
+      ]
+    ],
+    "answers": [
+      [
+        "3b4a4ae13c63866ad73b187c0813a6ab",
+        "3b4a4ae13c63866ad73b187c0813a6ab",
+        1,
+        1,
+        1
+      ],
+      [
+        "d24acd37c6f021e2746448ef2c71cfe6",
+        "d24acd37c6f021e2746448ef2c71cfe6",
+        1,
+        1,
+        1
+      ],
+      [
+        "9ab2dfe3609c8a77dce5bf3261d6b2d1",
+        "9ab2dfe3609c8a77dce5bf3261d6b2d1",
+        1,
+        1,
+        1
+      ],
+      [
+        "e7618e9af65be8c584c4e598c60a1abd",
+        "e7618e9af65be8c584c4e598c60a1abd",
+        1,
+        1,
+        1
+      ]
+    ],
+    "cards": [
+      43,
+      14,
+      1
+    ],
+    "events": {
+      "/api/bank/runtime-info  200": 1,
+      "/api/bank/track mbank_page_view 204": 1,
+      "/api/bank/suggestion-impressions  204": 28,
+      "/api/bank/chat/stream  200": 4,
+      "/api/bank/track mbank_result_card_impression 204": 14,
+      "/api/bank/track mbank_turn_client_timing 204": 4,
+      "/api/bank/track mbank_answer_presented 204": 4,
+      "/api/bank/answer-feedback  200": 4,
+      "/api/bank/track mbank_result_card_click 204": 2
+    }
+  }
+}

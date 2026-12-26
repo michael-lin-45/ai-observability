@@ -85,8 +85,9 @@ def verify_all(start, end, step='5m'):
     active_version = None
     if isinstance(versions, list):
         for v in versions:
-            if v.get('status') == 'ACTIVE':
-                active_version = {k: v.get(k) for k in ('version', 'status', 'sha256', 'contentHash', 'metricCount', 'activatedAt') if k in v}
+            if (v.get('state') or v.get('status')) == 'ACTIVE':
+                active_version = {k: v.get(k) for k in ('version', 'status', 'sha256', 'contentHash', 'metricCount', 'activatedAt',
+                    'versionCode', 'state', 'contentSha256', 'rowCount', 'publishedAt') if k in v}
                 break
     elif isinstance(versions, dict):
         active_version = versions

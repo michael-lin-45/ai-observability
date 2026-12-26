@@ -75,6 +75,18 @@ class CreditCardTraceBusinessProjectionTest {
     }
 
     @Test
+    void streamUsesTheSameExactTerminalButOtherSuffixesDoNot() {
+        var gateway = root("OK", "LOCAL_DEAL");
+        gateway.setOperationName("POST /api/bank/chat/stream");
+        gateway.setAttributes(gateway.getAttributes().replace("/api/bank/chat", "/api/bank/chat/stream"));
+        when(spans.findByTraceIdOrderByStartTimeAsc(TRACE)).thenReturn(List.of(gateway));
+        persisted("TURN_COMPLETED", "COMPLETED", GATEWAY, TURN);
+        assertThat(detail().getBusinessStatus()).isEqualTo("COMPLETED");
+        gateway.setOperationName("POST /api/bank/chat/other");
+        assertThat(detail().getBusinessStatus()).isNotEqualTo("COMPLETED");
+    }
+
+    @Test
     void failureAndCancellationUseThePersistedTerminal() {
         when(spans.findByTraceIdOrderByStartTimeAsc(TRACE)).thenReturn(List.of(root("OK", "POINTS_MALL_EXTRACT")));
         persisted("TURN_FAILED", "FAILED", GATEWAY, TURN);

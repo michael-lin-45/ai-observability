@@ -447,6 +447,21 @@ describe('Auxiliary Model Observability — TraceDetailDrawer (A06)', () => {
     window.location.hash = '';
   });
 
+  it.each([['MEASURED',1],['UNREPORTED',0]])('keeps generation, auxiliary and combined denominators separate (%s)', (state,n) => {
+    const trace = makeTrace(true);
+    const call = {...trace.auxModelCalls[0],usageState:state};
+    trace.auxModelCalls=[call,{...call}];
+    trace.auxModelSummary={
+      groups:{GENERATION:{usageCoverage:{reportedCount:3,totalCalls:3}}},
+      all:{usageCoverage:{reportedCount:3+n,totalCalls:4}},
+    };
+    render(<TraceDetailDrawer trace={trace} visible onClose={()=>{}} />);
+    expect(screen.getByTestId('tvd-aux-coverage')).toHaveTextContent(n+'/1');
+    const header=screen.getByTestId('tvd-aux-toggle');
+    expect(header).toHaveTextContent('3/3');
+    expect(header).toHaveTextContent((3+n)+'/4');
+  });
+
   it('hides aux section when trace has no auxModelCalls', () => {
     render(<TraceDetailDrawer trace={makeTrace(false)} visible onClose={() => {}} />);
     expect(screen.queryByTestId('tvd-aux-section')).not.toBeInTheDocument();

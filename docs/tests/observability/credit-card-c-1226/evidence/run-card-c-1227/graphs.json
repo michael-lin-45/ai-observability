@@ -1,0 +1,397 @@
+{
+  "session": "conv-71c4d9fe-2f3d-4ee6-806e-36fe89233d24",
+  "system": "credit-card-jiuwen-java",
+  "tokens": 32988,
+  "turns": [
+    {
+      "traceId": "eaac7be332b224f02833202086e5ebf0",
+      "intent": "CARD_RIGHTS_QUERY",
+      "graphId": "card_rights",
+      "runId": "409d8af4-2c8a-4b5a-a783-42ebff9d2890",
+      "revision": 1,
+      "modelCalls": 2,
+      "callsMissingUsage": 0,
+      "measuredInputTokens": 3540,
+      "measuredOutputTokens": 28,
+      "tokens": 3568,
+      "steps": [
+        "query_cards",
+        "check_test_mode",
+        "query_benefits",
+        "assemble_full_benefits",
+        "check_error",
+        "check_bind_card",
+        "thinking_reply",
+        "check_has_benefits",
+        "match_benefit_llm",
+        "assemble_specific_reply",
+        "guide_llm",
+        "guide_validate",
+        "guide_reply",
+        "check_ad_insert",
+        "benefit_reply"
+      ],
+      "childRuns": [
+        {
+          "runId": "1d7c16cd-2582-40b3-bbbe-cf4542adb514",
+          "graphId": "get_card_list",
+          "parentRunId": "409d8af4-2c8a-4b5a-a783-42ebff9d2890",
+          "parentExecutionId": "409d8af4-2c8a-4b5a-a783-42ebff9d2890-0",
+          "revision": 1,
+          "steps": [
+            "api_get_card_list",
+            "parse_card_list",
+            "aggregate_card_list"
+          ]
+        },
+        {
+          "runId": "85515214-5469-4326-aff2-6bf5663d30a6",
+          "graphId": "safety_fence_check",
+          "parentRunId": "409d8af4-2c8a-4b5a-a783-42ebff9d2890",
+          "parentExecutionId": "409d8af4-2c8a-4b5a-a783-42ebff9d2890-10",
+          "revision": 1,
+          "steps": [
+            "code_exec_2",
+            "safety_fence_http",
+            "extract_result"
+          ]
+        }
+      ]
+    },
+    {
+      "traceId": "ae5119f421f8e2cb527989c3f08269f8",
+      "intent": "LOCAL_DEAL",
+      "graphId": "local_deal",
+      "runId": "2a20670d-a9d8-4ed5-9cfd-aabd6a3669df",
+      "revision": 1,
+      "modelCalls": 3,
+      "callsMissingUsage": 0,
+      "measuredInputTokens": 11563,
+      "measuredOutputTokens": 148,
+      "tokens": 11711,
+      "steps": [
+        "prepare",
+        "geo_guard",
+        "params",
+        "search_keyword",
+        "search_name_fallback",
+        "search_vector",
+        "search_default",
+        "search_external",
+        "user_profile",
+        "user_interaction",
+        "eligibility_check",
+        "eligibility_filter",
+        "recommend_model",
+        "supplement_recommend",
+        "fallback_recommend",
+        "supplement_fallback_recommend",
+        "merge_results",
+        "recommend_fallback",
+        "assemble_cards",
+        "copywriting"
+      ],
+      "childRuns": [
+        {
+          "runId": "ff2aeb4c-e8fa-42c0-b823-7f103e25baeb",
+          "graphId": "get_user_profile",
+          "parentRunId": "2a20670d-a9d8-4ed5-9cfd-aabd6a3669df",
+          "parentExecutionId": "2a20670d-a9d8-4ed5-9cfd-aabd6a3669df-8",
+          "revision": 1,
+          "steps": [
+            "query_profile",
+            "extract_profile",
+            "query_behavior",
+            "build_sid_query",
+            "behavior_empty_condition",
+            "extract_interaction",
+            "rec_prompt_build"
+          ]
+        },
+        {
+          "runId": "239a5096-e9c4-495e-9ddd-9322346ff828",
+          "graphId": "safety_fence_check",
+          "parentRunId": "2a20670d-a9d8-4ed5-9cfd-aabd6a3669df",
+          "parentExecutionId": "2a20670d-a9d8-4ed5-9cfd-aabd6a3669df-19",
+          "revision": 1,
+          "steps": [
+            "code_exec_2",
+            "safety_fence_http",
+            "extract_result"
+          ]
+        },
+        {
+          "runId": "49938bd8-a049-4c27-b6bc-44554508d8a1",
+          "graphId": "safety_fence_check",
+          "parentRunId": "2a20670d-a9d8-4ed5-9cfd-aabd6a3669df",
+          "parentExecutionId": "2a20670d-a9d8-4ed5-9cfd-aabd6a3669df-19",
+          "revision": 1,
+          "steps": [
+            "code_exec_2",
+            "safety_fence_http",
+            "extract_result"
+          ]
+        }
+      ]
+    },
+    {
+      "traceId": "08fa9740fbb0c81e697783320578e4ba",
+      "intent": "MARKETING_RECOMMEND",
+      "graphId": "marketing",
+      "runId": "d77fecff-7fe6-4caa-8592-325c9829b9fc",
+      "revision": 1,
+      "modelCalls": 3,
+      "callsMissingUsage": 0,
+      "measuredInputTokens": 7039,
+      "measuredOutputTokens": 65,
+      "tokens": 7104,
+      "steps": [
+        "prepare",
+        "params",
+        "search_keyword",
+        "search_vector",
+        "select_llm",
+        "select_parse",
+        "recommend_qualification",
+        "recommend_parse_filter",
+        "recommend_check",
+        "recommend_requery",
+        "recommend_copywriting"
+      ],
+      "childRuns": [
+        {
+          "runId": "c930ffdd-b0cc-4419-bc73-6b566db35baa",
+          "graphId": "safety_fence_check",
+          "parentRunId": "d77fecff-7fe6-4caa-8592-325c9829b9fc",
+          "parentExecutionId": "d77fecff-7fe6-4caa-8592-325c9829b9fc-10",
+          "revision": 1,
+          "steps": [
+            "code_exec_2",
+            "safety_fence_http",
+            "extract_result"
+          ]
+        }
+      ]
+    },
+    {
+      "traceId": "5a8adfaecf5bb3923618a2b113725d5c",
+      "intent": "POINTS_MALL_BROWSE",
+      "graphId": "points_mall",
+      "runId": "99e8ced5-0f5d-42a9-a4dd-033ce5ecfdc0",
+      "revision": 1,
+      "modelCalls": 1,
+      "callsMissingUsage": 0,
+      "measuredInputTokens": 614,
+      "measuredOutputTokens": 22,
+      "tokens": 636,
+      "steps": [
+        "prepare",
+        "sub_intent",
+        "safety_fence",
+        "traditional_cif",
+        "traditional_products",
+        "traditional_copywriting"
+      ],
+      "childRuns": [
+        {
+          "runId": "085ab629-c741-436d-b449-9841dd82040d",
+          "graphId": "safety_fence_check",
+          "parentRunId": "99e8ced5-0f5d-42a9-a4dd-033ce5ecfdc0",
+          "parentExecutionId": "99e8ced5-0f5d-42a9-a4dd-033ce5ecfdc0-2",
+          "revision": 1,
+          "steps": [
+            "code_exec_2",
+            "safety_fence_http",
+            "extract_result"
+          ]
+        },
+        {
+          "runId": "5481ef91-031b-4821-8351-f7315c39ede9",
+          "graphId": "get_user_cif_id",
+          "parentRunId": "99e8ced5-0f5d-42a9-a4dd-033ce5ecfdc0",
+          "parentExecutionId": "99e8ced5-0f5d-42a9-a4dd-033ce5ecfdc0-3",
+          "revision": 1,
+          "steps": [
+            "condition_is_open",
+            "api_get_cert_no",
+            "code_get_cert_no",
+            "condition_cert_exists",
+            "api_get_cif_id",
+            "code_get_cif_id"
+          ]
+        },
+        {
+          "runId": "5623f2d9-bb44-4d47-aec3-c7f5482228dc",
+          "graphId": "traditional_points_rec",
+          "parentRunId": "99e8ced5-0f5d-42a9-a4dd-033ce5ecfdc0",
+          "parentExecutionId": "99e8ced5-0f5d-42a9-a4dd-033ce5ecfdc0-4",
+          "revision": 1,
+          "steps": [
+            "api_traditional_rec",
+            "parse_traditional_rec",
+            "variable_aggregator",
+            "strip_output"
+          ]
+        },
+        {
+          "runId": "518d6979-d2f6-4728-878c-d181c9beb285",
+          "graphId": "safety_fence_check",
+          "parentRunId": "99e8ced5-0f5d-42a9-a4dd-033ce5ecfdc0",
+          "parentExecutionId": "99e8ced5-0f5d-42a9-a4dd-033ce5ecfdc0-5",
+          "revision": 1,
+          "steps": [
+            "code_exec_2",
+            "safety_fence_http",
+            "extract_result"
+          ]
+        }
+      ]
+    },
+    {
+      "traceId": "8667c0b6f720c6e85f9490071f870317",
+      "intent": "POINTS_MALL_EXTRACT",
+      "graphId": "points_mall",
+      "runId": "bd518d92-0758-4eec-a369-4ca6bb7bc33b",
+      "revision": 1,
+      "modelCalls": 4,
+      "callsMissingUsage": 0,
+      "measuredInputTokens": 9867,
+      "measuredOutputTokens": 102,
+      "tokens": 9969,
+      "steps": [
+        "prepare",
+        "sub_intent",
+        "safety_fence",
+        "extract_params",
+        "extract_guard",
+        "extract_retrieve",
+        "extract_copywriting"
+      ],
+      "childRuns": [
+        {
+          "runId": "c7b5497c-3b8b-4306-bc10-0d7121b27eab",
+          "graphId": "safety_fence_check",
+          "parentRunId": "bd518d92-0758-4eec-a369-4ca6bb7bc33b",
+          "parentExecutionId": "bd518d92-0758-4eec-a369-4ca6bb7bc33b-2",
+          "revision": 1,
+          "steps": [
+            "code_exec_2",
+            "safety_fence_http",
+            "extract_result"
+          ]
+        },
+        {
+          "runId": "37c67dd0-ccad-4dfb-abc2-8f041d1d7d98",
+          "graphId": "safety_fence_check",
+          "parentRunId": "bd518d92-0758-4eec-a369-4ca6bb7bc33b",
+          "parentExecutionId": "bd518d92-0758-4eec-a369-4ca6bb7bc33b-6",
+          "revision": 1,
+          "steps": [
+            "code_exec_2",
+            "safety_fence_http",
+            "extract_result"
+          ]
+        },
+        {
+          "runId": "19f508e1-8e6b-41d3-a58b-25e237328a2e",
+          "graphId": "safety_fence_check",
+          "parentRunId": "bd518d92-0758-4eec-a369-4ca6bb7bc33b",
+          "parentExecutionId": "bd518d92-0758-4eec-a369-4ca6bb7bc33b-6",
+          "revision": 1,
+          "steps": [
+            "code_exec_2",
+            "safety_fence_http",
+            "extract_result"
+          ]
+        },
+        {
+          "runId": "c7d21b42-bf10-448b-89ba-0af0f9ac75cd",
+          "graphId": "safety_fence_check",
+          "parentRunId": "bd518d92-0758-4eec-a369-4ca6bb7bc33b",
+          "parentExecutionId": "bd518d92-0758-4eec-a369-4ca6bb7bc33b-6",
+          "revision": 1,
+          "steps": [
+            "code_exec_2",
+            "safety_fence_http",
+            "extract_result"
+          ]
+        }
+      ]
+    },
+    {
+      "traceId": "485bd74a894f7e6a5ad0d20f1196f72c",
+      "intent": "POINTS_MALL_BALANCE",
+      "graphId": "points_mall",
+      "runId": "86472ee9-306b-4c5d-8ae9-a80153200b24",
+      "revision": 1,
+      "modelCalls": 0,
+      "callsMissingUsage": 0,
+      "measuredInputTokens": 0,
+      "measuredOutputTokens": 0,
+      "tokens": 0,
+      "steps": [
+        "prepare",
+        "sub_intent",
+        "safety_fence",
+        "balance_guard",
+        "balance_query",
+        "balance_reply"
+      ],
+      "childRuns": [
+        {
+          "runId": "e2f6bedd-abee-46d1-8f28-28edddda9bc5",
+          "graphId": "safety_fence_check",
+          "parentRunId": "86472ee9-306b-4c5d-8ae9-a80153200b24",
+          "parentExecutionId": "86472ee9-306b-4c5d-8ae9-a80153200b24-2",
+          "revision": 1,
+          "steps": [
+            "code_exec_2",
+            "safety_fence_http",
+            "extract_result"
+          ]
+        },
+        {
+          "runId": "40d05b3e-f83c-458a-af3b-c4a7ce184978",
+          "graphId": "get_card_list",
+          "parentRunId": "86472ee9-306b-4c5d-8ae9-a80153200b24",
+          "parentExecutionId": "86472ee9-306b-4c5d-8ae9-a80153200b24-3",
+          "revision": 1,
+          "steps": [
+            "api_get_card_list",
+            "parse_card_list",
+            "aggregate_card_list"
+          ]
+        },
+        {
+          "runId": "6b16cea2-b2ba-446a-93cf-c06a20594be9",
+          "graphId": "get_card_point_balance",
+          "parentRunId": "86472ee9-306b-4c5d-8ae9-a80153200b24",
+          "parentExecutionId": "86472ee9-306b-4c5d-8ae9-a80153200b24-4",
+          "revision": 1,
+          "steps": [
+            "api_get_card_list",
+            "code_parse_card_list",
+            "loop_card_balance",
+            "code_max_balance"
+          ]
+        },
+        {
+          "runId": "0b98fd69-bfe4-4269-8997-072f562da933",
+          "graphId": "get_card_point_balance_loop",
+          "parentRunId": "6b16cea2-b2ba-446a-93cf-c06a20594be9",
+          "parentExecutionId": "6b16cea2-b2ba-446a-93cf-c06a20594be9-2",
+          "revision": 1,
+          "steps": [
+            "code_get_card_no",
+            "api_get_balance",
+            "code_get_card_balance",
+            "variable_aggregator",
+            "code_merge_variables",
+            "condition_error"
+          ]
+        }
+      ]
+    }
+  ],
+  "verifiedAt": "2026-12-26T15:32:58.551953+00:00"
+}

@@ -767,17 +767,13 @@ export default function TraceDetailDrawer({
   const enabledCount = [...enabledKinds].length;
 
   const hoverModel = hover ? hoverCardModel(hover.span, tvd) : null;
-  const auxCalls = Array.isArray(trace.auxModelCalls) ? trace.auxModelCalls : [];
-  const auxSummary = trace.auxModelSummary && typeof trace.auxModelSummary === 'object' ? trace.auxModelSummary : null;
-  const auxCoverageLabel = (() => {
-    if (auxSummary?.all?.usageCoverage) return formatAuxCoverage(auxSummary.all.usageCoverage);
-    if (!auxCalls.length) return '—';
-    const reported = auxCalls.filter((c) => {
-      const st = String(c?.usageState || '').toUpperCase();
-      return st && st !== 'UNREPORTED' && st !== 'INVALID';
-    }).length;
-    return `${reported}/${auxCalls.length}`;
-  })();
+  const calls = Array.isArray(trace.auxModelCalls) ? trace.auxModelCalls : [];
+  const auxCalls = [...new Map(calls.map((call, i) => [call.spanId || i, call])).values()];
+  const auxSummary = trace.auxModelSummary;
+  const count = (state) => auxCalls.filter(c => c.usageState === state).length;
+  const auxCoverageLabel = formatAuxCoverage({
+    reportedCount: count('MEASURED') + count('PARTIAL'), totalCalls: auxCalls.length,
+  });
 
   return (
     <div
@@ -1031,7 +1027,14 @@ export default function TraceDetailDrawer({
               <span className="tvd-aux-scope" data-testid="tvd-aux-scope">{phrase('已采集调用')}</span>
               <span className="tvd-aux-meta">{phrase('{0} 次逻辑调用', [auxCalls.length])}</span>
               <span className="tvd-aux-meta" data-testid="tvd-aux-coverage">
-                {phrase('用量覆盖 {0}', [auxCoverageLabel])}
+                {phrase('辅助用量覆盖 {0}', [auxCoverageLabel])}
+              </span>
+              <span className="tvd-aux-meta">
+                {phrase('完整 {0} · 部分 {1} · 未报 {2} · 无效 {3}', [count('MEASURED'),count('PARTIAL'),count('UNREPORTED'),count('INVALID')])}
+              </span>
+              <span className="tvd-aux-meta">
+                {phrase('正文 {0} · 全部 {1}', [formatAuxCoverage(auxSummary?.groups?.GENERATION?.usageCoverage),formatAuxCoverage(auxSummary?.all?.usageCoverage)])}
+                {auxSummary?.truncated && phrase('（已截断）')}
               </span>
             </button>
           </div>

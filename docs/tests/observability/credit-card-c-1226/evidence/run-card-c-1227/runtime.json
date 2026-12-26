@@ -1,0 +1,132 @@
+{
+  "processes": {
+    "backend": {
+      "pid": 31764,
+      "created": 1798297953.9026024,
+      "port": 29600
+    },
+    "collector": {
+      "pid": 20032,
+      "created": 1798296735.8219488,
+      "port": 29608
+    },
+    "domain-mock": {
+      "pid": 15516,
+      "created": 1798298506.6727252,
+      "port": 29629
+    },
+    "fixture": {
+      "pid": 23524,
+      "created": 1798296830.2256336,
+      "port": 29630
+    },
+    "intent": {
+      "pid": 9604,
+      "created": 1798296831.2777991,
+      "port": 29611
+    },
+    "local-deal": {
+      "pid": 1776,
+      "created": 1798297481.7211812,
+      "port": 29626
+    },
+    "marketing-activities": {
+      "pid": 10316,
+      "created": 1798297515.8729837,
+      "port": 29627
+    },
+    "mock": {
+      "pid": 31952,
+      "created": 1798296909.3600273,
+      "port": 29613
+    },
+    "observe-ui": {
+      "pid": 20244,
+      "created": 1798296995.22148,
+      "port": 29615
+    },
+    "observe": {
+      "pid": 33620,
+      "created": 1798297924.176916,
+      "port": 29614
+    },
+    "offline-ui": {
+      "pid": 7280,
+      "created": 1798296995.2214773,
+      "port": 29645
+    },
+    "offline": {
+      "pid": 11108,
+      "created": 1798296994.386073,
+      "port": 29644
+    },
+    "platform-ui": {
+      "pid": 25112,
+      "created": 1798296740.8158123,
+      "port": 29605
+    },
+    "points-mall": {
+      "pid": 34604,
+      "created": 1798297532.4623916,
+      "port": 29628
+    },
+    "prometheus": {
+      "pid": 16436,
+      "created": 1798296739.1847887,
+      "port": 29610
+    },
+    "redis": {
+      "pid": 17312,
+      "created": 1798296670.117003,
+      "port": 29601
+    },
+    "rights": {
+      "pid": 24264,
+      "created": 1798297464.0540962,
+      "port": 29612
+    }
+  },
+  "artifacts": {
+    "backend.jar": "84fd895efb7888d082c411d51987aead9d60b8db007efef128c3b532268116a8",
+    "domain-mock.jar": "19fa9c5b8430fe1ec825f8ef42e8d9d0e247539871d5e5df8a36fade66007c74",
+    "intent.jar": "cd85ce8cf207024f0c2965c041263422641b5b6e84d300a1ad1b51eb7dacc20d",
+    "local-deal.jar": "aa12eb0017ec4d39ba41663de984eb75cc0a1f8de6203b38ea0d76c015de9190",
+    "marketing-activities.jar": "d1d327325acf4b4dc910f49dbcf1164b622953cb5f22d85d4768fc5fedd85256",
+    "mock.jar": "19fa9c5b8430fe1ec825f8ef42e8d9d0e247539871d5e5df8a36fade66007c74",
+    "points-mall.jar": "5a046010f5b8bce1ac614100b9f20cfcf1219fa80855a0b450e0614aeb403fab",
+    "rights.jar": "d7e87073299b4a023226e2adf505683cb8300a58bcf2c6eec13da46a8b1de937",
+    "es-fixture.py": "e7e69ce2c4b03418ece1be9367c677585ef1d3b0641c19fc5fef2af7e418d585",
+    "collector.yaml": "e4f9b71f1a8319ac2f8c540c693d5f348a875311e3d8c28792249aa914c0344d"
+  },
+  "screens": {
+    "S1.png": "aa57bf427509e8471f296cfeb33738aa65c0058402e268e6ca335f7d91d798fb",
+    "S2.png": "1a82b4513d437d671c4e5a730a85883b31533895054dc08b491a4e938393d0d6",
+    "S3.png": "c0a3821215de0a902dff3211d2bac2d4813fc0cbbf9778c4c327e41d31f37505",
+    "S4.png": "75d02431b0b3bba27581ab515586c4f969f29a95c586be74fba9b2f2441094a4",
+    "S5.png": "6848e163280d076511aa257f0f1a0304872d8347a0231801ec6c78cb582d3eca",
+    "S6.png": "87e97d4a1d5701b10fc607394bb041f5252ea6bc93639b2fd39d3aa222ccfe73",
+    "Agent 性能.png": "1e6b2370991102886195095081b41fdfdaf213048e17370b6a7862bd5e806b5f",
+    "catalog.png": "e692d077c710fdf6c1894fc2f75e49f7891861f8a5509c43219a0e8e9830c520",
+    "insight.png": "4cab5f5ef96f4d34a9aebda9e05d58694f386aa8de880402097b7e1d2a4bacc0",
+    "logs.png": "33227240cbc9a1afc023a800e96c63adf04bfe4a24650821bf1967630414b4e8",
+    "session.png": "ce0ea4481d7d6cca88c85e82a53af1506ac109ebaacef9aeb5b15449c74948dd",
+    "Token 用量.png": "cd97a112a456789f3bb96d1370a05bdf681b503394cc3ef46b015409763a7a21",
+    "外部调用.png": "fdffeb2741499c79e7496f49f0d8854106e06ac9d54dc2f3afb90f2b408276c0",
+    "用户满意度.png": "d8f8d8cd33db0e2f38bda1fed35f6660bcb739350b20ec9d219ce683a41888c9",
+    "after.png": "168da4d9eb458869819c57652dcc3ceefc922a1658d133603a9164265455cca5",
+    "before.png": "447c9fb8e4491cbbe3dbbe32fa738992f917e57a13543837c66f59abb33d16fd",
+    "price.png": "e831a0c95e6c2adb6a63e1504e2bc006ffc1201b3dd6505f54f2a94ace2dd6a3",
+    "second.png": "be3e68c9cd1d8bc9006f37540e8ff10c1d43162fcf3dd2a24f42466930b26213",
+    "29615-flow.png": "698d6b86b886b2afe48a450936ddcf5bf0e7c87f62c9c5b0086a162ea0c4f481",
+    "offline-balance.png": "ce4c55ec29605caeb59d0840d61d73d7b849a0c0f0324b09fc7cca757dafe36d",
+    "subgraph-child-1536x960.png": "1180287c0e67109d6cae13b30b824d730aa9c00a4b543554cce4840f01149dda",
+    "trace-aux-1536x960.png": "8175419d379699e9422b7a9cfdd6a8d85cb4af06a399d9f19dd9350ea9ace198",
+    "D3.png": "5975e9b4ce5b48ab069f2e0f586b132531abb09afa2052a674ccefc42f2b90da",
+    "F4.png": "80eb42dea53ac08aaec3830942bf0bddf9f4f96b6624299f5fdb4127d31abf0b",
+    "29615-home.png": "cac5983926776e812b6f2ad3c154b5a422a97bffc9bd7e3cac70166e51766d51",
+    "29645-home.png": "61d76719547b0bcb7ae25814effce380e92ef83b6ec2fb977f08d375cd8b7c63",
+    "29647-home.png": "a1511096c4e38945e53e2c59d3b3f29b57cac655e7feca18871346a3b7ed7812",
+    "29649-home.png": "bfbf86ef9cfbc866b0a630a2b56c3f7cb7b7d0a3d08aa7fb97daf39a92e1ee17",
+    "29647-推荐几个热门活动呗.png": "a2075cfa90160705515b9ac2c11a2426693064714aa70333e2833748d5236df7"
+  }
+}

@@ -1,0 +1,463 @@
+{
+  "turns": [
+    [
+      "00001",
+      "conv-b1159d08-16a9-4dfe-b253-ba730ff723ab",
+      "cfa23dab2217995dbd7537648bcadcfc"
+    ],
+    [
+      "00001",
+      "conv-b1159d08-16a9-4dfe-b253-ba730ff723ab",
+      "e6bc9a8b0f369089ebf6dbc4ef6b8028"
+    ],
+    [
+      "00001",
+      "conv-b1159d08-16a9-4dfe-b253-ba730ff723ab",
+      "a163cc34ba1607638dc44a05f47a22ee"
+    ],
+    [
+      "00002",
+      "conv-60bdaa90-6e2d-435c-90c3-3a38fdbb01a6",
+      "f4024e6e5482b2575604a498ea341e2b"
+    ]
+  ],
+  "events": [
+    [
+      "/api/bank/runtime-info",
+      200,
+      null
+    ],
+    [
+      "/api/bank/track",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/chat/stream",
+      200,
+      "00001"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/track",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/track",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/chat/stream",
+      200,
+      "00001"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/track",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/track",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/track",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/track",
+      204,
+      "00001"
+    ],
+    [
+      "/api/points/balance",
+      200,
+      "00001"
+    ],
+    [
+      "/api/points/balance",
+      200,
+      "00001"
+    ],
+    [
+      "/api/bank/track",
+      204,
+      "00001"
+    ],
+    [
+      "/api/exchange",
+      200,
+      "00001"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/chat/stream",
+      200,
+      "00001"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/track",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/track",
+      204,
+      "00001"
+    ],
+    [
+      "/api/bank/runtime-info",
+      200,
+      null
+    ],
+    [
+      "/api/bank/track",
+      204,
+      "00002"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00002"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00002"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00002"
+    ],
+    [
+      "/api/bank/chat/stream",
+      200,
+      "00002"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00002"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00002"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00002"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00002"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00002"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00002"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00002"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00002"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00002"
+    ],
+    [
+      "/api/bank/track",
+      204,
+      "00002"
+    ],
+    [
+      "/api/bank/track",
+      204,
+      "00002"
+    ],
+    [
+      "/api/bank/runtime-info",
+      200,
+      null
+    ],
+    [
+      "/api/bank/track",
+      204,
+      "00003"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00003"
+    ],
+    [
+      "/api/bank/suggestion-impressions",
+      204,
+      "00003"
+    ]
+  ],
+  "users": [
+    "00001",
+    "00001",
+    "00002",
+    "00003",
+    "00001"
+  ],
+  "before": [
+    12000,
+    13000
+  ],
+  "deducted": 2500,
+  "after": [
+    9500,
+    13000
+  ],
+  "platformUsers": {
+    "conv-b1159d08-16a9-4dfe-b253-ba730ff723ab": "00001",
+    "conv-60bdaa90-6e2d-435c-90c3-3a38fdbb01a6": "00002"
+  },
+  "compat": {
+    "29645": [
+      {
+        "q": "我的积分能换什么",
+        "characters": 190,
+        "error": false,
+        "balance": true
+      },
+      {
+        "q": "推荐几个热门活动呗",
+        "characters": 160,
+        "error": false,
+        "details": true
+      },
+      {
+        "q": "帮我找咖啡优惠",
+        "characters": 203,
+        "error": false
+      },
+      {
+        "q": "有没有接送机权益",
+        "characters": 201,
+        "error": false
+      }
+    ],
+    "29647": [
+      {
+        "q": "我的积分能换什么",
+        "characters": 148,
+        "error": false,
+        "balance": true
+      },
+      {
+        "q": "推荐几个热门活动呗",
+        "characters": 221,
+        "error": false,
+        "details": true
+      },
+      {
+        "q": "帮我找咖啡优惠",
+        "characters": 413,
+        "error": false
+      },
+      {
+        "q": "有没有接送机权益",
+        "characters": 147,
+        "error": false
+      },
+      "stop"
+    ],
+    "29649": [
+      {
+        "q": "我的积分能换什么",
+        "characters": 143,
+        "error": false,
+        "balance": true
+      },
+      {
+        "q": "推荐几个热门活动呗",
+        "characters": 216,
+        "error": false,
+        "details": true
+      },
+      {
+        "q": "帮我找咖啡优惠",
+        "characters": 418,
+        "error": false
+      },
+      {
+        "q": "有没有接送机权益",
+        "characters": 144,
+        "error": false
+      },
+      "stop"
+    ]
+  },
+  "follow": [
+    {
+      "sessionId": "conv-4de084e9-ac9a-4a2b-ad26-6c6ee19f720c",
+      "traceId": "8b97fa077182dcf6a3d227e0971bad94",
+      "intent": "POINTS_MALL_BALANCE",
+      "statusCode": "OK",
+      "businessStatus": "COMPLETED"
+    },
+    {
+      "sessionId": "conv-4de084e9-ac9a-4a2b-ad26-6c6ee19f720c",
+      "traceId": "8b1f51203bef9ffdc66f35324a9c7651",
+      "intent": "UNKNOWN",
+      "statusCode": "OK",
+      "businessStatus": "FAILED"
+    }
+  ],
+  "visibility": [
+    [
+      "mbank_result_card_impression",
+      50
+    ],
+    [
+      "mbank_result_card_impression",
+      100
+    ]
+  ]
+}

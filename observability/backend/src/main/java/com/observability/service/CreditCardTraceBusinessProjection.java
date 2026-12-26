@@ -110,7 +110,8 @@ final class CreditCardTraceBusinessProjection {
         if (roots.size() != 1) return null;
         SpanEntity root = roots.get(0);
         if (!GATEWAY.equals(root.getServiceName()) || !"SERVER".equals(root.getKind())
-                || !OPERATION.equals(root.getOperationName()) || root.getAttributes() == null) return null;
+                || !(OPERATION.equals(root.getOperationName()) || (OPERATION + "/stream").equals(root.getOperationName()))
+                || root.getAttributes() == null) return null;
         Set<String> connected = new HashSet<>(Set.of(root.getSpanId()));
         for (SpanEntity span : spans) {
             Set<String> path = new HashSet<>();
