@@ -290,6 +290,46 @@ class SourceTest(unittest.TestCase):
         with self.assertRaisesRegex(Closed, "FRESH_WRITER_REQUIRED"):
             replace(SCOPE, source_epoch=2).validate()
 
+    def test_feedback_complete_empty_manifest_preserves_zero(self):
+        self.replica.messages([1, 2])
+        # The independent reviewer attests that this exact window has no votes.
+        result = self.queue.feedback_snapshot(
+            self.replica, NOW, END, presented={key(1): key(1000), key(2): key(1000)},
+            expected_versions={}, trust_updated=True, page_size=1)
+        self.assertEqual(result["status"], "OK")
+        self.assertEqual((result["presented"], result["rated"], result["coverage"]), (2, 0, 0.0))
+
+    def test_feedback_empty_read_does_not_hide_missing_or_incomplete_evidence(self):
+        self.replica.messages([1, 2])
+        visible = {key(1): key(1000), key(2): key(1000)}
+
+        def snapshot(manifest):
+            return self.queue.feedback_snapshot(self.replica, NOW, END, presented=visible,
+                                                expected_versions=manifest, trust_updated=True, page_size=1)
+
+        for manifest in (None, {key(600): NOW}):
+            with self.subTest(manifest=manifest):
+                result = snapshot(manifest)
+                self.assertEqual(result["status"], "WAITING_SOURCE")
+                self.assertNotIn("coverage", result)
+
+        # The first page has no eligible vote. Losing the continuation is not EOF.
+        self.replica.insert(FEEDBACK, id=key(600), message_id=key(1), conversation_id=key(1000),
+                            rating="like", updated_at=db_instant(NOW), from_end_user_id=None)
+        read_page = self.replica.read_page
+
+        def interrupted(scope, table, clock, lower, upper, after, limit):
+            if after:
+                raise Closed("SOURCE_READ_FAILED")
+            return read_page(scope, table, clock, lower, upper, after, limit)
+
+        with patch.object(self.replica, "read_page", side_effect=interrupted):
+            with self.assertRaisesRegex(Closed, "^SOURCE_READ_FAILED$"):
+                snapshot({})
+        self.approved = False
+        with self.assertRaisesRegex(Closed, "^AUTH_DENIED$"):
+            snapshot({})
+
     def test_full_feedback_snapshot_rechecks_author_and_manifest(self):
         self.replica.messages([1, 2, 3])
         for index, message, user in [(600, 1, key(700)), (601, 3, key(700)),
