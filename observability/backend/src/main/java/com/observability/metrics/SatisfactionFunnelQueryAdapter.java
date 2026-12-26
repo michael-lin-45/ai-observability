@@ -133,6 +133,19 @@ public class SatisfactionFunnelQueryAdapter implements MetricQueryPort {
                 current.feedback(),
                 clock.instant(),
                 catalog.freshnessThreshold(query.metricId(), freshnessThreshold));
+        // Only the isolated projection above resolves every contributing answer to a unique
+        // readable session owner. Keep the normal point-level scope validator in the read path.
+        if (directRead && query.hasResolvedSystemScope() && query.readableSystemKeys().size() == 1
+                && !scopedAnswers.isEmpty() && !result.points().isEmpty()) {
+            String owner = query.readableSystemKeys().get(0);
+            var points = result.points().stream().map(p ->
+                    ScopedMetricQueryResults.extractSystemKey(p) != null ? p :
+                    new MetricPoint(p.timestamp(), p.value(), p.count(), p.sum(), p.p50(), p.p95(), p.p99(),
+                            p.tags(), owner, p.sourceContract())).toList();
+            result = new MetricQueryResult(result.metricId(), result.canonicalName(), result.window(), points,
+                    result.status(), result.sourceUpdatedAt(), result.freshnessSeconds(), result.source(),
+                    result.thresholdStatus(), result.sourceStates(), result.rangeSummary());
+        }
         return withSingleSystemState(query, result);
     }
 

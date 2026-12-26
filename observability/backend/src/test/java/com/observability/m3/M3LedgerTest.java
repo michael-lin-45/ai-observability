@@ -102,8 +102,17 @@ class M3LedgerTest {
     private MetricQueryResult read(String id, long endUs) {
         var from = Instant.ofEpochSecond(UTC / 1_000_000 - 1);
         var to = Instant.ofEpochSecond(UTC / 1_000_000, (UTC % 1_000_000 + endUs) * 1000);
-        return query.query(catalog.governQuery(id, null, from, to, "5m", Map.of())
-                .withSystemKey("df-a").withGrantedSystemKeys(List.of("df-a")));
+        var request = catalog.governQuery(id, null, from, to, "5m", Map.of())
+                .withSystemKey("df-a").withGrantedSystemKeys(List.of("df-a"));
+        var result = ScopedMetricQueryResults.verifyPointsWithinScope(request, query.query(request));
+        assertThat(result.source()).isNotEqualTo(ScopedMetricQueryResults.CONTAMINATED_SYSTEM_SCOPE_SOURCE);
+        var foreign = request.withSystemKey("df-b").withGrantedSystemKeys(List.of("df-b"));
+        assertThat(query.query(foreign).points()).isEmpty();
+        if (!result.points().isEmpty()) {
+            assertThat(ScopedMetricQueryResults.verifyPointsWithinScope(foreign, result).source())
+                    .isEqualTo(ScopedMetricQueryResults.CONTAMINATED_SYSTEM_SCOPE_SOURCE);
+        }
+        return result;
     }
 
     @Test
