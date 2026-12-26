@@ -2,6 +2,7 @@ package com.observability.metrics;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.observability.metrics.history.HistoryRangeQuery;
 import com.observability.model.MetricDailyRollup;
 import com.observability.model.MetricFact;
 import com.observability.repository.MetricDailyRollupRepository;
@@ -639,6 +640,14 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
      * when no pre-aggregated rows exist so the caller falls back transparently to live {@code metric_fact}.
      */
     private MetricQueryResult queryWithDailyRollup(MetricQuery query, List<String> readable) {
+        if (FixedBatchQuery.RAW.contains(query.metricId()) && query.from().isBefore(query.to())) {
+            if (readable.size() == 1) {
+                String system = readable.get(0);
+                var result = additiveHistory(query, system);
+                return result.withSourceStates(Map.of(system, result.status()));
+            }
+            return ScopedMetricQueryResults.queryEachSystem(query, q -> additiveHistory(q, q.systemKey()));
+        }
         BackendMetricCatalog.MetricDescriptor descriptor = catalog.describe(query.metricId());
         Set<String> governedNames = catalog.physicalCanonicalNames(query.metricId());
         Instant todayStart = clock.instant().truncatedTo(ChronoUnit.DAYS);
@@ -741,8 +750,112 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
                 .withSourceStates(sourceStates);
     }
 
+    /** Legacy trend only. No revision or completeness certificate is stored on a daily row.
+     * Reconcile by UTC slice and series, retaining expired whole days as historical observations.
+     * Never synthesize a verified range summary from these rows. */
+    private MetricQueryResult additiveHistory(MetricQuery query, String system) {
+        var scope = new HistoryRangeQuery.Scope(system, query.metricId(), query.tags());
+        var slices = HistoryRangeQuery.slices(scope, query.from(), query.to());
+        Set<String> names = catalog.physicalCanonicalNames(query.metricId());
+        Instant today = clock.instant().truncatedTo(ChronoUnit.DAYS);
+        Instant upper = query.to().isBefore(today) ? query.to() : today;
+        record DaySeries(Instant end, SeriesKey series) {}
+        Map<DaySeries, MetricDailyRollup> closed = new LinkedHashMap<>();
+        if (upper.isAfter(query.from())) {
+            for (var row : dailyRollupRepository.findByMetricIdAndSystemKeyInAndDayEndBetweenOrderByDayEndAsc(
+                    query.metricId(), List.of(system), query.from(), upper)) {
+                if (!system.equals(row.getSystemKey()) || !names.contains(row.getCanonicalName())
+                        || row.getDayStart().isBefore(query.from()) || row.getDayEnd().isAfter(upper)
+                        || !row.getDayStart().equals(row.getDayStart().truncatedTo(ChronoUnit.DAYS))
+                        || !row.getDayStart().plus(Duration.ofDays(1)).equals(row.getDayEnd())) continue;
+                var tags = readTags(row.getTagsJson());
+                if (!matches(tags, query.tags())) continue;
+                var key = new DaySeries(row.getDayEnd(), new SeriesKey(system, tags,
+                        row.getInstrument(), readDoubleList(row.getExplicitBoundsJson())));
+                // Do not add historical aliases to the current canonical series.
+                closed.merge(key, row, (a, b) -> query.canonicalName().equals(b.getCanonicalName()) ? b : a);
+            }
+        }
+        List<MetricPoint> points = new ArrayList<>();
+        Instant latest = null;
+        MetricDataStatus state = MetricDataStatus.FRESH;
+        // Reuse the same predecessor scan within a week. Never load 90 days of detail at once.
+        Map<SeriesKey, SeriesIndex> indexed = Map.of();
+        DecodedFacts decoded = new DecodedFacts();
+        for (int i = 0; i < slices.size(); i++) {
+            var slice = slices.get(i);
+            Instant end = slice.toInclusive();
+            Duration width = Duration.between(slice.fromExclusive(), end);
+            if (i % 7 == 0) {
+                decoded = new DecodedFacts();
+                Instant last = slices.get(Math.min(i + 6, slices.size() - 1)).toInclusive();
+                indexed = historicalSeries(query, system, names, slice.fromExclusive(), last, decoded);
+            }
+            for (var entry : indexed.entrySet()) {
+                var series = entry.getValue();
+                int lo = upperBound(series.ends, slice.fromExclusive()), hi = upperBound(series.ends, end);
+                if (lo == hi) continue;
+                var key = new DaySeries(end, entry.getKey());
+                var day = closed.get(key);
+                var detail = series.facts.subList(lo, hi);
+                // An older partial retention tail must not overwrite a materialized day.
+                if (day != null && day.getRolledUpAt() != null && detail.stream().allMatch(f ->
+                        f.getIngestedAt() != null && !f.getIngestedAt().isAfter(day.getRolledUpAt()))) continue;
+                closed.remove(key);
+                if (mixedCumulativeGenerations(series, end, width)) {
+                    return MetricQueryResult.unavailable(query, "sql-source-series-cutover");
+                }
+                var point = aggregateAt(entry.getKey(), series, end, width, decoded);
+                if (point == null || !point.hasObservation()) continue;
+                points.add(point);
+                for (var fact : detail) {
+                    if (latest == null || fact.getObservedAt().isAfter(latest)) {
+                        latest = fact.getObservedAt();
+                        state = fact.getStatus();
+                    }
+                }
+            }
+            if (decoded.invalidTokenSystems.contains(system)) {
+                return MetricQueryResult.noData(query, "sql-token-safe-integer-range");
+            }
+        }
+        for (var entry : closed.entrySet()) {
+            var row = entry.getValue();
+            var point = new MetricPoint(row.getDayEnd(), row.getValue(), row.getSampleCount(), row.getSampleSum(),
+                    row.getP50(), row.getP95(), row.getP99(), entry.getKey().series().tags(), system);
+            if (!point.hasObservation()) continue;
+            points.add(point);
+            if (row.getLatestObservedAt() != null && (latest == null || row.getLatestObservedAt().isAfter(latest))) {
+                latest = row.getLatestObservedAt();
+                state = row.getStatus() == null ? MetricDataStatus.FRESH : row.getStatus();
+            }
+        }
+        if (points.isEmpty() || latest == null) return noData(query);
+        points.sort(Comparator.comparing(MetricPoint::timestamp).thenComparing(p -> canonicalTags(p.tags())));
+        long age = freshnessSeconds(latest);
+        if (state == MetricDataStatus.FRESH && age > catalog.freshnessThreshold(query.metricId(), freshnessThreshold).toSeconds()) {
+            state = MetricDataStatus.STALE;
+        }
+        return new MetricQueryResult(query.metricId(), query.canonicalName(), query.window(), List.copyOf(points),
+                state, latest, age, closed.isEmpty() ? "sql" : "sql-daily-rollup");
+    }
+
+    private Map<SeriesKey, SeriesIndex> historicalSeries(MetricQuery query, String system, Set<String> names,
+                                                        Instant start, Instant end, DecodedFacts decoded) {
+        var facts = deduplicateFacts(repository.findByMetricIdAndSystemKeyInAndWindowEndBetweenOrderByWindowEndAsc(
+                query.metricId(), List.of(system), start.minus(Duration.ofDays(2)), end).stream()
+                .filter(f -> system.equals(f.getSystemKey()) && names.contains(f.getCanonicalName()))
+                .filter(f -> matches(decoded.tags(f), query.tags())).toList(), query.canonicalName());
+        Map<SeriesKey, List<MetricFact>> groups = new LinkedHashMap<>();
+        for (var fact : facts) {
+            var key = new SeriesKey(system, decoded.tags(fact), fact.getInstrument(), decoded.bounds(fact));
+            groups.computeIfAbsent(key, ignored -> new ArrayList<>()).add(fact);
+        }
+        return indexSeries(groups);
+    }
+
     /**
-     * Aggregates raw {@code metric_fact} rows for a single closed UTC day {@code [dayEnd - 1d, dayEnd]}
+     * Aggregates raw {@code metric_fact} rows for a single closed UTC day {@code (dayEnd - 1d, dayEnd]}
      * (caller passes facts including up to 2d prior baseline for cumulative deltas).
      */
     List<DailyRollupCandidate> aggregateClosedDay(List<MetricFact> rawFacts, Instant dayEnd) {
