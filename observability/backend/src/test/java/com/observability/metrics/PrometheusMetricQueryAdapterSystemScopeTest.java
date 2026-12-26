@@ -132,7 +132,7 @@ class PrometheusMetricQueryAdapterSystemScopeTest {
         assertThatThrownBy(() -> adapter.query(
                 unscoped.withGrantedSystemKeys(List.of(GRANTED_A)).withSystemKey(UNGRANTED)))
                 .isInstanceOf(AccessDeniedException.class)
-                .hasMessageContaining("not granted");
+                .hasMessage("SYSTEM_SCOPE_FORBIDDEN");
         assertThat(issuedPromql).isEmpty();
     }
 

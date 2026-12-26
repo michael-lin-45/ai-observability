@@ -3,7 +3,8 @@ package com.observability.controller;
 import com.observability.metrics.MetricRejectionLedger;
 import com.observability.metrics.ObsMetricRejection;
 import com.observability.metrics.ObsMetricRejectionRepository;
-import com.observability.security.CurrentUserPrincipal;
+import com.observability.security.PermissionCodes;
+import com.observability.security.ScopeBoundaryFixture;
 import com.observability.security.SystemScopeService;
 import org.junit.jupiter.api.Test;
 
@@ -11,14 +12,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -41,7 +40,7 @@ class MetricRejectionControllerTest {
         // The fixture declares its own authorization range: the ledger read is scoped server-side,
         // so an account that is granted nothing would (correctly) see nothing here.
         SystemScopeService scopeService = mock(SystemScopeService.class);
-        com.observability.security.ScopeBoundaryFixture.grant(scopeService, "jiuwen");
+        ScopeBoundaryFixture.grantForOperation(scopeService, PermissionCodes.OBS_ADMIN_DIAGNOSTICS, "jiuwen");
 
         MetricRejectionLedger ledger = new MetricRejectionLedger(repository, 2048);
         ledger.record("jiuwen", "openjiuwen.future.customer_payload", "UNCLASSIFIED_KEY", null);

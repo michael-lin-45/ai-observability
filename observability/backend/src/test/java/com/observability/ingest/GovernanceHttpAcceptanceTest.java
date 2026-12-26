@@ -205,7 +205,7 @@ class GovernanceHttpAcceptanceTest {
         assertThat(get("/api/v1/admin/metric-rejections?systemKey=" + systemA).at("/data/rows").size()).isEqualTo(2049);
     }
 
-    @Test void sys10CrossSystemTraceKeepsBothAttributionsAndScopedLists() throws Exception {
+    @Test void sys10CrossSystemTraceKeepsBothAttributionsAndRequiresBothSystems() throws Exception {
         parsed(post("/v1/traces", trace(serviceA, SPAN)), 1);
         parsed(post("/v1/traces", trace(serviceB, "fedcba0987654321")), 1);
         ledger.flush();
@@ -213,10 +213,24 @@ class GovernanceHttpAcceptanceTest {
         assertThat(jdbc.queryForObject("SELECT SUM(count_value) FROM obs_metric_rejection WHERE reason='CROSS_SYSTEM_TRACE'", Long.class)).isEqualTo(1);
         for (String system : List.of(systemA, systemB)) {
             JsonNode list = get("/api/v1/traces?systemKey=" + system).path("data");
-            assertThat(list.path("totalElements").asInt()).isEqualTo(1);
-            assertThat(list.at("/content/0/systemKey").asText()).isEqualTo(system);
+            assertThat(list.path("totalElements").asInt()).isZero();
+            assertThat(list.path("content")).isEmpty();
             assertThat(list.path("applied_systems").toString()).isEqualTo("[\"" + system + "\"]");
+            send(human, "GET", "/api/v1/traces/" + TRACE + "?systemKey=" + system, null, null, 404);
         }
+
+        // B09's fully authorized subset is readable once this isolated schema is migration-ready.
+        if (jdbc.update("UPDATE obs_migration_state SET state='COMPLETED' WHERE migration_key='session-identity-v1'") == 0) {
+            jdbc.update("INSERT INTO obs_migration_state(migration_key,batch_id,state,started_at,completed_at) "
+                    + "VALUES ('session-identity-v1','governance-test','COMPLETED',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)");
+        }
+        String both = "?systemKeys=" + systemA + "&systemKeys=" + systemB;
+        JsonNode list = get("/api/v1/traces" + both).path("data");
+        assertThat(list.path("totalElements").asInt()).isEqualTo(1);
+        assertThat(list.at("/content/0/traceId").asText()).isEqualTo(TRACE);
+        JsonNode detail = get("/api/v1/traces/" + TRACE + both).path("data");
+        assertThat(mapper.convertValue(detail.path("systemKeys"), String[].class))
+                .containsExactlyInAnyOrder(systemA, systemB);
     }
 
     @Test void skew07And08DefaultDetectionWarnsOnceBeyondTenButDoesNotBlockIngest() throws Exception {

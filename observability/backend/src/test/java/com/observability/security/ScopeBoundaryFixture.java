@@ -18,4 +18,13 @@ public final class ScopeBoundaryFixture {
             return applied;
         }).when(service).requireReadableSystems(any(), any());
     }
+
+    public static void grantForOperation(SystemScopeService service, String permission, String... keys) {
+        Set<String> granted = Set.of(keys);
+        doAnswer(call -> {
+            var applied = new SystemQueryScope(call.getArgument(0), granted).readableSystemKeys();
+            if (applied.isEmpty()) throw new AccessDeniedException("NO_SYSTEM_SCOPE");
+            return applied;
+        }).when(service).requireReadableSystems(any(), org.mockito.ArgumentMatchers.eq(permission), any());
+    }
 }

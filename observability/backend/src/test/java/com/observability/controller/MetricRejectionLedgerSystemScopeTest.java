@@ -4,7 +4,6 @@ import java.lang.reflect.Method;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import com.observability.dto.ApiResponse;
 import com.observability.metrics.MetricRejectionLedger;
@@ -12,6 +11,7 @@ import com.observability.metrics.ObsMetricRejection;
 import com.observability.metrics.ObsMetricRejectionRepository;
 import com.observability.security.CurrentUserPrincipal;
 import com.observability.security.PermissionCodes;
+import com.observability.security.ScopeBoundaryFixture;
 import com.observability.security.SystemScopeService;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
@@ -25,9 +25,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 /**
  * The rejection ledger is a read path like the logs and the metrics: it needs its own method-level
@@ -101,7 +99,7 @@ class MetricRejectionLedgerSystemScopeTest {
 
         assertThatThrownBy(() -> list(UNGRANTED))
                 .isInstanceOf(AccessDeniedException.class)
-                .hasMessageContaining("not granted");
+                .hasMessage("SYSTEM_SCOPE_FORBIDDEN");
     }
 
     @Test
@@ -157,7 +155,7 @@ class MetricRejectionLedgerSystemScopeTest {
     }
 
     private void grant(String... systemKeys) {
-        com.observability.security.ScopeBoundaryFixture.grant(scopeService, systemKeys);
+        ScopeBoundaryFixture.grantForOperation(scopeService, PermissionCodes.OBS_ADMIN_DIAGNOSTICS, systemKeys);
     }
 
     private static ObsMetricRejection rejection(String systemKey, String sourceMetricName) {

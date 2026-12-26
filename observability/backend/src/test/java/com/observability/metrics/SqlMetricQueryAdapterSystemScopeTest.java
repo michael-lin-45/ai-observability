@@ -128,7 +128,7 @@ class SqlMetricQueryAdapterSystemScopeTest {
     void anExplicitSystemKeyOutsideTheGrantIsRefusedRatherThanWidening() {
         assertThatThrownBy(() -> adapter.query(query(List.of(GRANTED_A), UNGRANTED)))
                 .isInstanceOf(AccessDeniedException.class)
-                .hasMessageContaining("not granted");
+                .hasMessage("SYSTEM_SCOPE_FORBIDDEN");
     }
 
     @Test

@@ -68,7 +68,7 @@ class MetricQuerySystemScopeTest {
 
         assertThatThrownBy(() -> granted.withSystemKey("other-tenant").readableSystemKeys())
                 .isInstanceOf(AccessDeniedException.class)
-                .hasMessageContaining("not granted");
+                .hasMessage("SYSTEM_SCOPE_FORBIDDEN");
     }
 
     @Test
