@@ -12,3 +12,7 @@
 |本机归档|D:/CodexArchive/ai-observability/M1/20261226-141401-04715e/restricted/。按 originals/map.json、integration/map.json 的 original → stored、bytes、sha256 定位，stored 相对批根|
 
 正式仓维护入口、脱敏结论和两份独立冻结清单。完整历史材料保留在本机受控目录。原案、归档和本地分支均未向外发布。
+
+## M2 已合并，M3 待启动
+
+[双仓合入与平台复验](../../tests/observability/M2/README.md) · 应用仓 docs/tests/observability/Agent-Insight-M2-双仓集成-20261226.md。上述 77 号及 M2 续作检查点保留为历史基线。当前以 P/04-跨线评审与总计划/79-M2本地合并回归与归档.md 和 P/11-M3-Dify/M3实施基线与续作记录.md 为准。M3 交接单与 21 号提示词仅供下一会话获准后使用。
