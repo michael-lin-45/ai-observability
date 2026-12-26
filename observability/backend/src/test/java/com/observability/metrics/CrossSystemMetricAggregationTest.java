@@ -539,7 +539,7 @@ class CrossSystemMetricAggregationTest {
     void prometheusRecordingRulesIncludeCountDenominatorRulesForDerivedRatios() throws Exception {
         Path rulesPath = Path.of("..", "prometheus", "recording-rules.yml").toAbsolutePath().normalize();
         if (!Files.exists(rulesPath)) {
-            rulesPath = Path.of("D:/obs87/observability/prometheus/recording-rules.yml");
+            rulesPath = Path.of("observability", "prometheus", "recording-rules.yml").toAbsolutePath().normalize();
         }
         String yaml = Files.readString(rulesPath);
         for (String metricId : List.of("AGT-002", "QLT-011", "AGT-019", "REL-003", "REL-006", "BUS-019", "QLT-024")) {

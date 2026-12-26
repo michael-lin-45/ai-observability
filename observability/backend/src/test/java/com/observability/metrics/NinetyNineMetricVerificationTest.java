@@ -38,7 +38,8 @@ import static org.mockito.Mockito.mock;
  * <p>Verifies 1-to-1 alignment between {@code metric-catalog-v1.yaml}, the 99-row verification CSV,
  * and {@link MetricAggregationCatalog}, executes EVERY metric (A, B, A+B, B+A+A, A+C 403, negative case,
  * missing source, real zero), and writes the execution report CSV to
- * {@code D:/obs87/tmp/test/p3-99metrics/99-metric-verification-results.csv}.</p>
+ * {@code obs87.verify.csv.out} when set, otherwise to the checkout's
+ * {@code tmp/test/p3-99metrics/99-metric-verification-results.csv}.</p>
  */
 class NinetyNineMetricVerificationTest {
 
