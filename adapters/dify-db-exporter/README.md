@@ -49,3 +49,12 @@ py -3.14 -B -m pytest --import-mode=importlib -p no:cacheprovider -q tests
 ```
 
 分页、字段准入、隔离、旧反馈改评见 `tests/test_reliable_source.py`。停机、失确认、换租约、重试和混合状态见 `tests/test_dispatch.py`。
+
+## 007 只读来源与宿主接线
+
+批次 20261227-011031-04 仅在本机复核来源适配。用量走 M1，受理后的会话、呈现和反馈走应用 81A 队列，各自保持单写者。不要同时启用旧投影或将反馈快照当作发布入口。
+
+- 由宿主持有专用 PostgreSQL 连接并管理只读事务、超时和退出回滚。每次通过 `PgGateway.read_page` 或下述精确查询读取前，核实专用登录角色、当前及默认只读、UTC、PG15、角色权限和 public 表范围。常规演示库的全表只读账号不适用。源侧仍有 TEMP 权限，四表可读也不等于列已脱敏。禁止输出参数、连接串和原始记录。
+- 在受理簿的精确消息查找中，由服务端先核域、登录主体与原生 EndUser 的对应关系。调用 `pg_reader.terminal(gateway, scope, message_id, end_user_id, completed_us)` 后交受理簿 `reconcile`。只接收同发布、同用户的正常 API 消息和成功结束的运行。宿主要独立提供回答完成时刻，不能用运行结束或采集时刻代填。消息或评价缺父记录时整页停止。节点明细仅覆盖已关联运行的节点。
+- 应用通过 `pg_reader.verify_feedback(gateway, scope, domain, row, resolve_end_user=resolver, trust_updated=verified)` 复查原生身份、消息、会话、版本和评价值。缺少更新时间证明时保持默认关闭。真实呈现、撤评与删除历史不能由当前快照推断。
+- 只读预检只确认元数据、配置和查询返回结构。自动标题关闭仍可能发生检索、向量化、重排及主答模型调用。未接入可信宿主、未核出站权限时不得启动实发。联测入口见 `test/split/test_joint_dify.py`，受控报告按批次查 87、88、89。

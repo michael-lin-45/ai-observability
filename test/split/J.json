@@ -36,6 +36,9 @@
       "A:demo/credit-mall-dify/signal_outbox.py",
       "A:demo/credit-mall-dify/gateway_stub.py",
       "A:demo/credit-mall-dify/docker-compose.dify.yml",
+      "P:adapters/dify-db-exporter/dify_obs_exporter/pg_reader.py",
+      "P:adapters/dify-db-exporter/tests/test_reliable_source.py",
+      "P:adapters/dify-db-exporter/tests/test_d1_schema_frozen.py",
       "P:adapters/dify-db-exporter/requirements.lock"
     ],
     "positive": "case_hit 与 case_miss 对应正确",

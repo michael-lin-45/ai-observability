@@ -72,6 +72,10 @@ class Replica(PgGateway):
         self.insert(RUNS, id=key(400), tenant_id=SCOPE.tenant, workflow_id=SCOPE.release,
                     version=SCOPE.definition_version, status="succeeded", graph=MARKER)
 
+    def _verify_reader(self):
+        # The in-memory SQL fixture has no PostgreSQL roles. Test their guard separately.
+        pass
+
     def cursor(self):
         return Cursor(self)
 
@@ -80,6 +84,8 @@ class Replica(PgGateway):
 
     def insert(self, table, **values):
         data = dict(app_id=SCOPE.app, created_at=db_instant(NOW))
+        if table in (MESSAGES, FEEDBACK):
+            data["from_source"] = "api" if table == MESSAGES else "user"
         data.update(values)
         columns = ",".join(data)
         args = ",".join("?" for _ in data)
@@ -328,3 +334,114 @@ class SourceTest(unittest.TestCase):
             latest_feedback([row, dict(row, rating="dislike")])
         with self.assertRaisesRegex(Closed, "FEEDBACK_PARENT_CONFLICT"):
             latest_feedback([row, dict(edited, message_id=key(2))])
+
+    def test_unresolved_parent_does_not_become_an_empty_finished_page(self):
+        self.replica.messages([1, 2, 3])
+        self.replica.db.execute("UPDATE public.messages SET workflow_run_id=NULL WHERE id=?", (key(2),))
+        with self.assertRaisesRegex(Closed, "PARENT_UNVERIFIED"):
+            self.page()
+        self.assertEqual(self.queue.snapshot()["positions"], [])
+        self.assertEqual(self.queue.snapshot()["cursors"], [])
+        self.replica.db.execute("UPDATE public.messages SET workflow_run_id=? WHERE id=?", (key(400), key(2)))
+        self.assertEqual(self.drain(), [(3, 3), (0, 0)])
+
+    def test_orphan_feedback_stops_before_persisting_cursor(self):
+        self.replica.insert(FEEDBACK, id=key(600), message_id=key(1), conversation_id=key(1000),
+                            rating="like", updated_at=db_instant(NOW), from_end_user_id=key(700))
+        with self.assertRaisesRegex(Closed, "PARENT_UNVERIFIED"):
+            self.page(FEEDBACK)
+        self.assertEqual(self.queue.snapshot()["cursors"], [])
+
+    def test_same_actor_cannot_promote_admin_vote_or_failed_terminal(self):
+        self.replica.messages([1])
+        self.replica.insert(FEEDBACK, id=key(600), message_id=key(1), conversation_id=key(1000),
+                            rating="like", updated_at=db_instant(NOW), from_end_user_id=key(700))
+        for stmt in ("UPDATE public.message_feedbacks SET from_source='admin'",
+                     "UPDATE public.messages SET from_source='console'",
+                     "UPDATE public.messages SET status='error'",
+                     "UPDATE public.workflow_runs SET status='failed'"):
+            with self.subTest(stmt=stmt):
+                self.replica.db.execute("SAVEPOINT negative")
+                try:
+                    self.replica.db.execute(stmt)
+                    snapshot = self.queue.feedback_snapshot(
+                        self.replica, NOW, END, presented={key(1): key(1000)},
+                        expected_versions={key(600): NOW}, trust_updated=True)
+                    self.assertEqual(snapshot["status"], "WAITING_SOURCE")
+                    self.assertNotIn("coverage", snapshot)
+                finally:
+                    self.replica.db.execute("ROLLBACK TO negative")
+                    self.replica.db.execute("RELEASE negative")
+
+    def test_pg_reader_guard_cannot_be_replaced_by_a_count_or_wrong_role(self):
+        from unittest.mock import MagicMock
+        from dify_obs_exporter.pg_reader import CHECKS, check_reader
+        conn = MagicMock()
+        cur = conn.cursor.return_value.__enter__.return_value
+        cur.fetchone.return_value = (True,) * len(CHECKS)
+        check_reader(conn)
+        for i, reason in enumerate(CHECKS):
+            flags = [True] * len(CHECKS)
+            flags[i] = False
+            cur.fetchone.return_value = tuple(flags)
+            with self.assertRaisesRegex(Closed, reason):
+                PgGateway(conn).read_page(SCOPE, MESSAGES, "updated_at", db_instant(NOW), db_instant(END), None, 1)
+        for malformed in ((1,), (1,) * len(CHECKS), None):
+            cur.fetchone.return_value = malformed
+            with self.assertRaises(Closed):
+                check_reader(conn)
+        cur.execute.side_effect = RuntimeError(MARKER)
+        with self.assertRaisesRegex(Closed, "^READER_UNAVAILABLE$"):
+            check_reader(conn)
+        cur.fetchall.assert_not_called()
+
+    def test_exact_terminal_and_feedback_bridge(self):
+        from dify_obs_exporter.pg_reader import terminal, verify_feedback
+        self.replica.messages([1])
+        self.replica.db.execute("UPDATE public.workflow_runs SET finished_at=?", (db_instant(NOW),))
+        src = terminal(self.replica, SCOPE, key(1), key(700), NS // 1000)
+        self.assertEqual(src["workflow_run_id"], key(400))
+        self.assertNotIn(key(700), str(src))
+        self.assertNotIn(MARKER, str(src))
+        with self.assertRaisesRegex(Closed, "UNVERIFIED_COMPLETION"):
+            terminal(self.replica, SCOPE, key(1), key(700), NS // 1000 - 1)
+        for scope, user in [(SCOPE,key(701)), (replace(SCOPE, app=key(900)),key(700)),
+                            (replace(SCOPE, definition_version="other"),key(700))]:
+            with self.assertRaisesRegex(Closed, "SOURCE_UNVERIFIED"):
+                terminal(self.replica, scope, key(1), user, NS // 1000)
+        self.replica.insert(FEEDBACK, id=key(600), message_id=key(1), conversation_id=key(1000),
+                            rating="like", updated_at=db_instant(NOW), from_end_user_id=key(700))
+        domain = (SCOPE.tenant, SCOPE.system, SCOPE.app, SCOPE.release, SCOPE.definition_version)
+        row = dict(id=key(600), message_id=key(1), conversation_id=key(1000), actor_id=key(900),
+                   rating="like", version=NS // 1000, occurred_us=NS // 1000)
+        def verify(data, trusted=True):
+            return verify_feedback(self.replica, SCOPE, domain, data,
+                resolve_end_user=lambda d, a: key(700) if d == domain and a == key(900) else None,
+                trust_updated=trusted)
+        self.assertTrue(verify(row))
+        with self.assertRaisesRegex(Closed, "FEEDBACK_CLOCK"):
+            verify(row, False)
+        with self.assertRaisesRegex(Closed, "END_USER_UNVERIFIED"):
+            verify(dict(row, actor_id=key(700)))
+        self.assertFalse(verify(dict(row, rating="dislike")))
+        self.assertFalse(verify(dict(row, occurred_us=row["occurred_us"] + 1)))
+        self.replica.db.execute("UPDATE public.message_feedbacks SET rating='dislike',updated_at=?",
+                                (db_instant(END),))
+        self.assertFalse(verify(row))
+        self.assertTrue(verify(dict(row, rating="dislike", version=row["version"]+10**6,
+                                    occurred_us=row["occurred_us"]+10**6)))
+
+    def test_identity_column_removal_and_non_user_messages_stop_only_that_flow(self):
+        self.replica.messages([1])
+        for name in (MESSAGES, FEEDBACK):
+            for field in ("from_source", "from_end_user_id", "from_account_id"):
+                with self.subTest(name=name, field=field):
+                    self.replica.actual[name].remove(field)
+                    with self.assertRaisesRegex(Closed, "MISSING_COLUMNS_" + name):
+                        self.page(name)
+                    self.replica.actual[name].add(field)
+        self.replica.db.execute("UPDATE public.messages SET from_account_id=?", (key(800),))
+        with self.assertRaisesRegex(Closed, "END_USER_UNVERIFIED"):
+            self.page()
+        self.assertEqual(self.queue.snapshot()["cursors"], [])
+        self.assertEqual(self.page(RUNS)["rows"], 1)

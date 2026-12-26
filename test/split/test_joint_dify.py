@@ -126,3 +126,84 @@ class JointDifyTest(unittest.TestCase):
             self.assertEqual((summary["up"], summary["down"], summary["coverage"]), (0, 1, .5))
             self.assertNotIn("coverage", latest_feedback(rows, expected_versions=versions))
             self.assertNotIn(b"RESTRICTED_", store.path.read_bytes())
+
+    def test_terminal_and_vote_must_match_native_owner_before_signal_intent(self):
+        """Use the D1 four-table fixture, exact scoped SQL and both real private journals."""
+        import secrets
+        import tempfile
+        import time
+        from datetime import datetime, timezone, timedelta
+        from unittest.mock import patch
+        from dify_obs_exporter import Binding, Delivery, Closed
+        from dify_obs_exporter.pg_reader import terminal, verify_feedback
+        from dify_obs_exporter.puller import db_instant
+
+        tests = PLATFORM / "adapters/dify-db-exporter/tests"
+        with patch.object(sys, "path", [str(tests), str(APP / "demo/credit-mall-dify"), *sys.path]):
+            from test_reliable_source import Replica, SCOPE, key, NOW, END
+            from acceptance import Acceptance
+            from gateway_stub import Gateway, SessionMap
+            from signal_outbox import SignalOutbox, SignalError
+
+        class Reply:
+            def chat(self, **kwargs):
+                return dict(event="message", message_id=key(1), conversation_id=key(1000),
+                            answer="PRIVATE_ANSWER")
+
+        replica = Replica()
+        self.addCleanup(replica.db.close)
+        replica.messages([1])
+        actor, native = key(900), key(700)
+        proof = key(123)
+        principal = object()
+        def source(domain, row):
+            return verify_feedback(replica, SCOPE, domain, row, trust_updated=True,
+                resolve_end_user=lambda d, who: native if who == actor else None)
+
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp).resolve()
+            box = SignalOutbox(SCOPE.producer, verify_feedback=source, enabled=True)
+            store = Acceptance(path, tenant=SCOPE.tenant, system=SCOPE.system, app=SCOPE.app,
+                release=SCOPE.release, version=SCOPE.definition_version, key=secrets.token_bytes(32),
+                resolve_actor=lambda d, who: actor if who is principal else None,
+                verify_render=lambda *args: args[-1] == proof, authorized=lambda d: d[1] == SCOPE.system,
+                create=True, signals=box)
+            issued = Gateway(Reply(), SessionMap()).handle_trusted(
+                store, "PRIVATE_QUERY", principal=principal, request_id=key(101))
+            completed = time.time_ns() // 1000
+            epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
+            def stamp(v):
+                return db_instant(epoch + timedelta(microseconds=v))
+            replica.db.execute("UPDATE public.workflow_runs SET finished_at=?", (stamp(completed),))
+            with self.assertRaisesRegex(Closed, "SOURCE_UNVERIFIED"):
+                terminal(replica, SCOPE, key(1), actor, completed)
+            self.assertEqual(box.snapshot("session")["scan"], 0)
+            def lookup(scope, mid):
+                row = terminal(replica, scope, mid, native, completed)
+                return Binding(scope, **store.reconcile(row), model="model-a")
+            queue = Delivery(path, SCOPE, lease=1, authorized=lambda: True, models=("model-a",), create=True)
+            for lane, added in (("live", 2), ("history", 0)):
+                page = queue.scan(replica, "messages", NOW, END, lane=lane, lookup=lookup)
+                self.assertEqual(page["added"], added)
+            self.assertEqual(box.snapshot("session")["scan"], 1)
+            self.assertTrue(store.presented(principal, key(101), issued["biz_session_id"], key(1), proof))
+            vote_us = time.time_ns() // 1000
+            replica.insert("message_feedbacks", id=key(600), message_id=key(1),
+                conversation_id=key(1000), rating="like", from_end_user_id=native,
+                created_at=stamp(vote_us), updated_at=stamp(vote_us))
+            vote = dict(id=key(600), message_id=key(1), conversation_id=key(1000),
+                        actor_id=actor, rating="like", version=vote_us, occurred_us=vote_us)
+            for tampered in (dict(vote, actor_id=native), dict(vote, rating="dislike"),
+                             dict(vote, version=vote_us+1)):
+                with self.assertRaisesRegex(SignalError, "FEEDBACK_SOURCE"):
+                    box.feedback(tampered)
+            self.assertEqual(box.snapshot("feedback")["scan"], 0)
+            self.assertTrue(box.feedback(vote))
+            self.assertFalse(box.feedback(vote))
+            for signal in ("session", "presented", "feedback"):
+                snap = box.snapshot(signal)
+                self.assertEqual((snap["scan"], snap["confirmed"]), (1, 0))
+                self.assertNotIn(native, str(snap))
+            for file in (queue.path, store.path):
+                self.assertNotIn(b"PRIVATE_", file.read_bytes())
+                self.assertNotIn(native.encode(), file.read_bytes())

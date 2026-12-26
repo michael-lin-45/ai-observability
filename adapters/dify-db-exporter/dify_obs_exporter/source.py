@@ -49,10 +49,11 @@ def schema(actual, table, trust_updated):
     dependencies = {table: FIELDS[table]}
     if table != RUNS:
         dependencies[RUNS] = FIELDS[RUNS]
+    if table in (MESSAGES, FEEDBACK):
+        dependencies[table] = (*FIELDS[table], "from_end_user_id", "from_source", "from_account_id")
     if table == FEEDBACK:
-        dependencies[FEEDBACK] = (*FIELDS[FEEDBACK], "from_end_user_id")
         dependencies[MESSAGES] = ("id", "app_id", "workflow_run_id", "conversation_id",
-                                  "from_end_user_id")
+                                  "from_end_user_id", "from_account_id", "from_source", "status")
     for name, fields in dependencies.items():
         if not set(fields).issubset(actual.get(name, ())):
             raise Closed("MISSING_COLUMNS_" + name)
@@ -65,34 +66,47 @@ def schema(actual, table, trust_updated):
 def read_page(conn, scope, table, clock, lower, upper, after, limit):
     """All interpolated identifiers come from the local allowlist. Values are bound."""
     require(table in FIELDS and clock in ("created_at", "updated_at"), "PAGE_FIELDS")
-    columns = [f's."{name}"' for name in FIELDS[table]]
     where = ["s.app_id = %s"]
     params = [scope.app]
     source = f'public."{table}" s'
+    child = table in (MESSAGES, FEEDBACK)
+    # A nullable/missing parent must not turn into a successful empty window.
+    # Return a null sentinel, never the unresolved row's values or identifiers.
+    def project(expr, name):
+        value = f"CASE WHEN r.id IS NOT NULL THEN {expr} END" if child else expr
+        return f'{value} AS "{name}"'
+
+    columns = [project(f's."{name}"', name) for name in FIELDS[table]]
     if table == FEEDBACK:
-        source += (" JOIN public.messages m ON m.id=s.message_id AND m.app_id=s.app_id"
+        source += (" LEFT JOIN public.messages m ON m.id=s.message_id AND m.app_id=s.app_id"
                    " AND m.conversation_id=s.conversation_id")
-        columns.append("CASE WHEN s.from_end_user_id IS NOT NULL "
-                       "AND s.from_end_user_id=m.from_end_user_id "
-                       "THEN 1 ELSE 0 END AS subject_match")
+        columns.append(project(
+            "CASE WHEN s.from_source='user' AND s.from_account_id IS NULL"
+            " AND m.from_source='api' AND m.from_account_id IS NULL"
+            " AND s.from_end_user_id=m.from_end_user_id AND m.status='normal'"
+            " AND r.status='succeeded' THEN 1 ELSE 0 END", "subject_match"))
+    if table == MESSAGES:
+        columns.append(project("CASE WHEN s.from_source='api' AND s.from_account_id IS NULL"
+                               " AND s.from_end_user_id IS NOT NULL THEN 1 ELSE 0 END", "end_user"))
     if table != RUNS:
         parent = "m" if table == FEEDBACK else "s"
-        source += (f" JOIN public.workflow_runs r ON r.id={parent}.workflow_run_id"
+        join = "LEFT JOIN" if child else "JOIN"
+        source += (f" {join} public.workflow_runs r ON r.id={parent}.workflow_run_id"
                    " AND r.app_id=s.app_id")
         if table == NODES:
             where.extend(("s.tenant_id=r.tenant_id", "s.workflow_id=r.workflow_id"))
         columns.extend(("r.tenant_id AS bound_tenant", "r.workflow_id AS bound_workflow",
-                        "r.version AS bound_version",
-                        "r.status AS run_status"))
+                        "r.version AS bound_version", "r.status AS run_status"))
         run = "r"
     else:
         run = "s"
-    where.extend((f"{run}.tenant_id=%s", f"{run}.workflow_id=%s", f"{run}.version=%s"))
+    bound = f"{run}.tenant_id=%s AND {run}.workflow_id=%s AND {run}.version=%s"
+    where.append(f"(r.id IS NULL OR ({bound}))" if child else bound)
     params.extend((scope.tenant, scope.release, scope.definition_version))
     time = 's."created_at"' if clock == "created_at" else 'COALESCE(s."updated_at",s."created_at")'
     if clock == "updated_at":
-        columns.append('s."updated_at" AS source_version')
-    columns.append(time + " AS scan_time")
+        columns.append(project('s."updated_at"', "source_version"))
+    columns.append(project(time, "scan_time"))
     where.append(f"{time} >= %s AND {time} <= %s")
     params.extend((lower, upper))
     if after:
@@ -103,12 +117,15 @@ def read_page(conn, scope, table, clock, lower, upper, after, limit):
     with conn.cursor() as cur:
         cur.execute(sql, (*params, limit))
         names = [desc[0] for desc in cur.description]
-        return [dict(zip(names, values)) for values in cur.fetchall()]
+        rows = [dict(zip(names, values)) for values in cur.fetchall()]
+        require(not child or all(row.get("id") is not None for row in rows), "PARENT_UNVERIFIED")
+        return rows
 
 
 def _messages(delivery, db, row, lookup, directions):
     require(row.get("status") == "normal" and row.get("run_status") == "succeeded",
             "TERMINAL_UNVERIFIED")
+    require(row.get("end_user") == 1, "END_USER_UNVERIFIED")
     mid = uid(row["id"])
     try:
         binding = lookup(delivery.scope, mid)
