@@ -1,0 +1,312 @@
+{
+  "source": "76附件-M1五十案裁定与证据复算.json",
+  "sha256": "1286e68aff8ae3653b6cf84f359c4991d90623ac8548a6757d0b231a91da2bc9",
+  "originalCounts": {
+    "REUSE_PASS": 38,
+    "CARRY_FORWARD": 6,
+    "CORE_ACCEPTED": 6
+  },
+  "netChange": 0,
+  "matrix": [
+    {
+      "id": "PLT-TC-001",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "PLT-TC-002",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "PLT-TC-003",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "PLT-TC-004",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "PLT-TC-005",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "PLT-TC-006",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "PLT-TC-007",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "PLT-TC-008",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "PLT-TC-009",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "PLT-TC-010",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "PLT-TC-011",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "PLT-TC-012",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "PLT-TC-016",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "PLT-TC-017",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "PLT-TC-018",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "PLT-TC-019",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "PLT-TC-020",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "PLT-TC-021",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "PLT-TC-022",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "PLT-TC-023",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "PLT-TC-024",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "PLT-TC-025",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "PLT-TC-026",
+      "review74": "BLOCKED",
+      "external": "BLOCKED",
+      "review76": "CARRY_FORWARD"
+    },
+    {
+      "id": "PLT-TC-027",
+      "review74": "BLOCKED",
+      "external": "BLOCKED",
+      "review76": "CARRY_FORWARD"
+    },
+    {
+      "id": "PLT-TC-028",
+      "review74": "BLOCKED",
+      "external": "BLOCKED",
+      "review76": "CARRY_FORWARD"
+    },
+    {
+      "id": "PLT-TC-031",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "PLT-TC-032",
+      "review74": "BLOCKED",
+      "external": "PASS",
+      "review76": "CORE_ACCEPTED"
+    },
+    {
+      "id": "PLT-TC-033",
+      "review74": "BLOCKED",
+      "external": "PASS",
+      "review76": "CORE_ACCEPTED"
+    },
+    {
+      "id": "PLT-TC-034",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "APP-TC-001",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "APP-TC-002",
+      "review74": "BLOCKED",
+      "external": "PASS",
+      "review76": "CORE_ACCEPTED"
+    },
+    {
+      "id": "APP-TC-003",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "APP-TC-004",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "APP-TC-005",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "APP-TC-019",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "APP-TC-040",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "APP-TC-045",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "APP-TC-047",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "APP-TC-049",
+      "review74": "BLOCKED",
+      "external": "PASS",
+      "review76": "CORE_ACCEPTED"
+    },
+    {
+      "id": "APP-TC-050",
+      "review74": "WAITING_SOURCE",
+      "external": "WAITING_SOURCE",
+      "review76": "CARRY_FORWARD"
+    },
+    {
+      "id": "INT-TC-001",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "INT-TC-002",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "INT-TC-003",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "INT-TC-004",
+      "review74": "BLOCKED",
+      "external": "PASS",
+      "review76": "CARRY_FORWARD"
+    },
+    {
+      "id": "INT-TC-005",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "INT-TC-006",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "INT-TC-007",
+      "review74": "BLOCKED",
+      "external": "PASS",
+      "review76": "CORE_ACCEPTED"
+    },
+    {
+      "id": "INT-TC-008",
+      "review74": "PASS",
+      "external": "PASS",
+      "review76": "REUSE_PASS"
+    },
+    {
+      "id": "INT-TC-013",
+      "review74": "BLOCKED",
+      "external": "PASS",
+      "review76": "CORE_ACCEPTED"
+    },
+    {
+      "id": "INT-TC-014",
+      "review74": "BLOCKED",
+      "external": "BLOCKED",
+      "review76": "CARRY_FORWARD"
+    }
+  ]
+}
