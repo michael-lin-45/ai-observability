@@ -499,6 +499,8 @@ public class OtlpParserService {
 
     @Autowired(required = false)
     private OnlineMetricLedger online;
+    @org.springframework.beans.factory.annotation.Value("#{environment.matchesProfiles('m3-dify')}")
+    private boolean m3Dify;
     @Autowired(required = false)
     private com.observability.metrics.OnlineSignalLedger signals;
 
@@ -1877,6 +1879,8 @@ public class OtlpParserService {
             } catch (NumberFormatException invalidStart) { verifiedStart = false; }
             observation = observation.withNormalizedUnit(metricCatalog.describe(resolved.metricId()).unit(), verifiedStart);
         }
+        if (m3Dify && com.observability.metrics.AnswerFeedbackFunnelQuery.supports(resolved.metricId()))
+            throw new ObservationOnlySource();
         if (online != null && online.governs(systemKey, resolved.metricId())) {
             online.submit(observation, attributeMap(attributes), startTimeUnixNano, timeUnixNano);
             return;

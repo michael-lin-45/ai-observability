@@ -37,6 +37,7 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
     private final JsonSecurityResponseWriter responseWriter;
     private final Set<String> allowedSystems;
     private final com.observability.ingest.NativeDiagnosticIngress diagnostics;
+    private final boolean m3Only;
 
     public IngestTokenFilter(String configuredToken, JsonSecurityResponseWriter responseWriter) {
         this(configuredToken, responseWriter, Set.of(IngestServicePrincipal.ALL_SYSTEMS));
@@ -66,6 +67,13 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
     IngestTokenFilter(String configuredToken, JsonSecurityResponseWriter responseWriter,
                       Set<String> allowedSystems, com.observability.ingest.NativeDiagnosticIngress diagnostics,
                       BooleanSupplier acceptingTraffic, String bindings, String onlineSystem) {
+        this(configuredToken, responseWriter, allowedSystems, diagnostics, acceptingTraffic, bindings, onlineSystem, false);
+    }
+
+    IngestTokenFilter(String configuredToken, JsonSecurityResponseWriter responseWriter,
+                      Set<String> allowedSystems, com.observability.ingest.NativeDiagnosticIngress diagnostics,
+                      BooleanSupplier acceptingTraffic, String bindings, String onlineSystem, boolean m3Only) {
+        this.m3Only = m3Only;
         this.acceptingTraffic = java.util.Objects.requireNonNull(acceptingTraffic);
         this.diagnostics=java.util.Objects.requireNonNull(diagnostics);
         this.configuredToken = configuredToken == null ? "" : configuredToken;
@@ -112,7 +120,8 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
-        if (!isMachinePost(request)) {
+        if (m3Only ? !"POST".equals(request.getMethod()) || !"/v1/m3/events".equals(applicationPath(request))
+                : !isMachinePost(request)) {
             filterChain.doFilter(request, response);
             return;
         }
@@ -120,7 +129,7 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
         request.removeAttribute(com.observability.ingest.NativeDiagnosticIngress.REQUEST_ATTRIBUTE);
         String presented = bearerToken(request.getHeader("Authorization"));
         String route = applicationPath(request);
-        boolean bound = !writers.isEmpty() && (route.endsWith("/metrics") || route.endsWith("/traces")
+        boolean bound = m3Only || !writers.isEmpty() && (route.endsWith("/metrics") || route.endsWith("/traces")
                 || route.endsWith("/logs") || route.startsWith("/api/v1/sessions/events"));
         var writer = bound && presented != null && presented.length() >= 32 ? writers.get(digest(presented)) : null;
         boolean shared=!bound && !configuredToken.isBlank()&&presented!=null&&constantTimeEquals(configuredToken,presented);

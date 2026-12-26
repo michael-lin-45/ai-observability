@@ -37,6 +37,9 @@ public class SatisfactionFunnelQueryAdapter implements MetricQueryPort {
     private final Object snapshotLock = new Object();
     private volatile AnswerSnapshot snapshot;
 
+    @Value("#{environment.matchesProfiles('m3-dify')}")
+    private boolean directRead;
+
     @Autowired
     public SatisfactionFunnelQueryAdapter(
             SessionRepository legacyRepository,
@@ -209,7 +212,7 @@ public class SatisfactionFunnelQueryAdapter implements MetricQueryPort {
                     now,
                     answers == null ? List.of() : List.copyOf(answers),
                     List.copyOf(versions));
-            snapshot = loaded;
+            if (!directRead) snapshot = loaded;
             return loaded;
         }
     }
