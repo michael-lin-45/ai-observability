@@ -812,6 +812,7 @@ public class TraceQueryService {
                 ? auxModelSummaryService
                 : new AuxModelSummaryService(spanRepository, objectMapper);
         AuxModelSummaryService.TraceAuxProjection auxProjection = auxService.summarizeTrace(spans);
+        vo.setModelTokenSplit(ModelTokenSplit.read(spans, objectMapper));
         vo.setAuxModelCalls(auxProjection.auxCalls());
         vo.setAuxModelSummary(auxProjection.summary());
         // Only mark fields that this authorized projection actually resolved. In

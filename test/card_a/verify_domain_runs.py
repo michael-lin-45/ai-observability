@@ -139,8 +139,13 @@ def verify(turns, allow_incomplete=False):
                 revision=crun['definitionRef']['revision'], steps=csteps))
 
         models = [span for span in spans if span['spanKind'] == 'GEN_AI']
-        assert bool(models) == (intent != 'POINTS_MALL_BALANCE'), tid
-        for model in models:
+        control = [m for m in models if m['attributes'].get('ai.model.role') == 'control']
+        business = [m for m in models if m not in control]
+        assert bool(business) == (intent != 'POINTS_MALL_BALANCE'), tid
+        for model in control:
+            assert model['parentSpanId'] in by_id and model['attributes'].get('ai.control.layer'), tid
+            assert model['attributes']['turn.id'] == tid and model['attributes']['session.id'] == session, tid
+        for model in business:
             parent = by_id.get(model['parentSpanId'])
             while parent and parent['spanKind'] != 'GRAPH_NODE':
                 parent = by_id.get(parent['parentSpanId'])
@@ -155,7 +160,20 @@ def verify(turns, allow_incomplete=False):
         outgoing = sum(usage['outputTokens'] for usage in measured)
         expected = None if missing else incoming + outgoing
         assert recorded['tokens'] == expected, (intent, recorded['tokens'], expected)
+        def subtotal(items):
+            if any(m['tokenBreakdown'] is None for m in items):
+                return None
+            return sum(m['tokenBreakdown']['inputTokens'] + m['tokenBreakdown']['outputTokens'] for m in items)
+        split = trace.get('modelTokenSplit')
+        if control or split or recorded.get('modelTokenSplit'):
+            if not missing:
+                assert split == recorded.get('modelTokenSplit') == dict(control=subtotal(control),
+                    business=subtotal(business), total=expected, control_calls=len(control)), tid
+            else:
+                assert not split and not recorded.get('modelTokenSplit'), tid
         results.append(dict(traceId=tid, intent=intent, graphId=domain, runId=run['runId'],
+                            controlLayers=[m['attributes']['ai.control.layer'] for m in control],
+                            businessModelCalls=len(business), modelTokenSplit=split,
                             revision=run['definitionRef']['revision'], modelCalls=len(models),
                             callsMissingUsage=missing, measuredInputTokens=incoming, measuredOutputTokens=outgoing,
                             tokens=recorded['tokens'], steps=steps, childRuns=child_summaries))

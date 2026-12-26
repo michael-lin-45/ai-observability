@@ -4,6 +4,7 @@ import ExecutionStatusBadge from './ExecutionStatusBadge';
 import SessionContextChain from './SessionContextChain';
 import SessionBusinessResult from './SessionBusinessResult';
 import SessionPresentation from './SessionPresentation';
+import ModelTokenSplit, { sessionSplit } from './ModelTokenSplit';
 import EvidenceValue from './EvidenceValue';
 import { maskSensitiveText } from '../utils/observabilityView';
 import { useI18n } from '../i18n/I18nProvider';
@@ -175,6 +176,7 @@ function SessionDetailModal({
                 <MetaItem icon="🪙" label={<EvidenceValue field="session.tokens" value={session.tokens}
                   evidence={session.fieldEvidence?.tokens} missingLabel={phrase('Token 缺数')}
                   format={v => `${Number(v).toLocaleString()} tokens${session.tokensSource === 'span' ? phrase('（链路合计）') : ''}`} />} />
+                <ModelTokenSplit scope="session" value={sessionSplit(turns, session.tokens)} />
               </div>
             </div>
 
@@ -267,6 +269,7 @@ function SessionDetailModal({
                 <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
                   <SessionBusinessResult turn={turn} />
                   <SessionPresentation turn={turn} />
+                  <ModelTokenSplit scope="turn" value={turn.modelTokenSplit} />
                   {turn.auxModelGroups && (
                     <div data-testid="turn-aux" style={{ color:'#355979', fontSize:13, margin:'6px 0' }}>
                       <strong>{phrase('辅助模型 · 已采集调用')}</strong>

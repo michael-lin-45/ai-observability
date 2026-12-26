@@ -4,6 +4,9 @@ import { getActiveLocale } from './locale'
 /** 系统界面文案。中文是既有界面原文，英文只替换这一层，不改记录正文。 */
 const EN = {
   ...additionalPhrases,
+  '中控': 'Router',
+  '业务模型': 'Business model',
+  '整轮': 'Turn total',
   '监控': 'Monitor',
   '管理': 'Admin',
   '总览大屏': 'Overview',

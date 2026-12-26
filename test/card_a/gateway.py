@@ -1,6 +1,7 @@
 """Loopback-only adapter for the credit-card demo. Emit one session settlement per observed turn."""
 import card_events as events
 import card_graph
+import turn_usage
 import hashlib, json, re, secrets, sqlite3, threading, time, urllib.error, urllib.request, urllib.parse
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -412,8 +413,9 @@ def observe(session,trace,span,start,end,question,answer,intent,ok,count,usage,v
     if ok and not cancelled:
         if domain or intent == 'CARD_RIGHTS_QUERY':
             projection['agent_path']='L2:'+(domain or 'card_rights')
-        if len(usage) == 1 and usage[0][0] == domain:
-            projection['tokens'] = usage[0][1]
+    split = receipt.get('_turn_usage', {})
+    if 'total' in split:
+        projection['tokens'] = split['total']
     event=dict(schema_version='1.0',producer=producer,event_id=trace,event_type='SESSION_CANCELLED' if cancelled else 'TURN_'+status,status=status,
                occurred_at=datetime.fromtimestamp(end/1e9,timezone.utc).isoformat(),session_id=session,
                turn_id=trace,trace_id=trace,safe_projection=projection)
@@ -423,6 +425,7 @@ def observe(session,trace,span,start,end,question,answer,intent,ok,count,usage,v
           'card.result':status,'business.result.count':count,'business_type':domain}
     if domain == 'card_rights':
         meta['card.benefit.count']=count
+    meta.update(turn_usage.attributes(split))
     root=dict(traceId=trace,spanId=span,name='POST /api/bank/chat',kind=2,startTimeUnixNano=str(start),
               endTimeUnixNano=str(end),status={'code':1 if ok else 2},attributes=attrs(meta))
     log=dict(timeUnixNano=str(end),traceId=trace,spanId=span,severityText='INFO' if ok else 'ERROR',
@@ -570,11 +573,14 @@ class Handler(BaseHTTPRequestHandler):
         recommendations={}
         balance=None
         usage=[]
+        control=[]
+        expected=False
         try:
             req=urllib.request.Request('http://127.0.0.1:29611/api/bank/chat/stream',
                 json.dumps(dict(session_id=session,message=question,userId=events.USER)).encode(),
-                headers={'Content-Type':'application/json','Accept':'text/event-stream','traceparent':f'00-{trace}-{span}-01'})
+                headers={'Content-Type':'application/json','Accept':'text/event-stream','X-Card-Usage-Version':'1','traceparent':f'00-{trace}-{span}-01'})
             with http.open(req,timeout=165) as resp:
+                expected=resp.headers.get('X-Card-Usage-Version')=='1'
                 for line in resp:
                     if not line.startswith(b'data:'):continue
                     raw=line[5:].strip()
@@ -583,6 +589,8 @@ class Handler(BaseHTTPRequestHandler):
                     kind=event.get('type')
                     if kind=='DONE':done=True;break
                     if kind=='message':answer+=str(event.get('content') or '')
+                    elif kind=='info' and 'card_control_usage' in event:
+                        control.append(event['card_control_usage'])
                     elif kind=='info' and type(event.get('card_llm_tokens')) is int and 0<=event['card_llm_tokens']<=2147483647:
                         # Legacy receipts without an explicit domain were emitted only by card rights.
                         usage.append((event.get('card_llm_domain', 'card_rights'), event['card_llm_tokens']))
@@ -617,6 +625,7 @@ class Handler(BaseHTTPRequestHandler):
             group=balance if intent == 'POINTS_MALL_BALANCE' else recommendations.get(domain)
             benefits=[group] if group and group['items'] and done and not failed else []
         count=sum(len(g['items']) for g in benefits)
+        receipt['_turn_usage']=turn_usage.reconcile(domain, usage, control, expected, done)
         result,reason=events.classify(done,failed,intent,receipt,answer,count)
         if done and not failed and domain and domain != 'card_rights':
             if count or (domain == 'marketing' and answer and intent in (

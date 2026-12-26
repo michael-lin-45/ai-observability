@@ -11,6 +11,7 @@ import { getObsRedactUserData } from '../../lib/obsSettings';
 import { openTraceLogs } from '../../utils/nav';
 import { useOptionalAuth } from '../../security/AuthContext';
 import { hasPermissions } from '../../security/permissionModel';
+import ModelTokenSplit from '../ModelTokenSplit';
 import { TVD_KIND, TVD_KIND_GROUPS, ic, fmtD } from './tvdTokens';
 import WaterfallView, { computeKindHidden, computeDimSets, computeSlowMarks, hoverCardModel } from './WaterfallView';
 import GraphRunView, { GRAPH_ZOOM_DEFAULT } from './GraphRunView';
@@ -827,6 +828,7 @@ export default function TraceDetailDrawer({
           </span>
         )}
         {trace.telemetryCompleteness === 'PARTIAL' && <span className="tvd-chip warn" data-testid="tvd-completeness">{phrase('部分链路：缺少 {0} 个父Span', [trace.missingParentCount || 0])}</span>}
+        <ModelTokenSplit scope="trace" value={trace.modelTokenSplit} />
         <div className="tvd-stats" id="tvd-stats" aria-label={phrase('Trace 核心指标')}>
           <span className="tvd-primary-fact" data-testid="tvd-stat-total">
             <span dangerouslySetInnerHTML={ic('clock')} />

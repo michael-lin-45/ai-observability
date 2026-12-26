@@ -254,6 +254,7 @@ function StructureCell({ span, tvd, expanded, hasChildren, rank, agg, loopExpand
   const isLoopRep = !!span.loopRep;
   const loopOpen = !!loopExpanded;
   const compactLlm = span.type === 'llm';
+  const control = compactLlm && span.attributes?.['ai.model.role'] === 'control';
   const badgeTok = span.loopRep && span.loopTokens > 0
     ? fmtTok(span.loopTokens)
     : (span.tok ? fmtTok((span.tok[0] || 0) + (span.tok[1] || 0)) : null);
@@ -273,7 +274,7 @@ function StructureCell({ span, tvd, expanded, hasChildren, rank, agg, loopExpand
         <span dangerouslySetInnerHTML={ic('chevron')} />
       </span>
       <span className="tvd-kbadge" title={k.en} style={{ '--kind': k.c, '--kind-ink': k.ink, '--kind-rgb': k.rgb }}>
-        {phrase(k.label)}
+        {control ? [phrase('中控'), span.attributes['ai.control.layer']].filter(Boolean).join(' ') : phrase(k.label)}
       </span>
       {(!compactLlm || (!span.model && !span.attributes?.['display.name'])) && (
         <span className={`tvd-name${span.id === tvd.rootId ? ' rootname' : ''}`} title={span.name}>{span.name}</span>

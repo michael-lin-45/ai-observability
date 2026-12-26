@@ -98,6 +98,9 @@ public class TraceDetailVO {
     /** Deduplicated logical auxiliary model calls (EMBEDDING / RERANK / RECOMMENDATION). */
     private List<AuxModelCallVO> auxModelCalls = List.of();
     /** Optional separated summary across model kinds (null when trace has zero aux calls). */
+    private java.util.Map<String, Long> modelTokenSplit;
+    public java.util.Map<String, Long> getModelTokenSplit() { return modelTokenSplit; }
+    public void setModelTokenSplit(java.util.Map<String, Long> value) { modelTokenSplit = value; }
     private AuxModelSummaryVO auxModelSummary;
 
     public TraceDetailVO() {}

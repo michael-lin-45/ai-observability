@@ -463,6 +463,10 @@ public class SessionService {
             var trace = byTrace.getOrDefault(turn.getTraceId(), List.of());
             Map<String, Object> view = toTurnVO(turn, trace);
             if (hasMatchingRoot(turn, trace)) {
+                var split = ModelTokenSplit.read(trace, attributeMapper);
+                if (split != null && turn.getTokens() != null && split.get("total").equals(turn.getTokens().longValue())) {
+                    view.put("modelTokenSplit", split);
+                }
                 var projection = aux.summarizeTrace(trace);
                 if (!projection.auxCalls().isEmpty() && projection.summary() != null) {
                     var groups = new LinkedHashMap<String,Object>();
