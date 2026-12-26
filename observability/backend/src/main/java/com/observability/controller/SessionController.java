@@ -60,7 +60,7 @@ public class SessionController {
             String from, String to, String intent, String agentLevel, String status,
             String sessionId, String userId, String channel, String page, String size,
             String systemKey, com.observability.security.CurrentUserPrincipal principal) {
-        return listSessions(from, to, intent, agentLevel, status, sessionId, userId, channel, page, size, systemKey, principal, null);
+        return listSessions(from, to, intent, agentLevel, status, sessionId, userId, channel, page, size, systemKey, principal, null).getBody();
     }
 
     /**
@@ -68,7 +68,7 @@ public class SessionController {
      */
     @GetMapping
     @PreAuthorize("hasAuthority('OBS_SESSION_READ')")
-    public ApiResponse<Map<String, Object>> listSessions(
+    public ResponseEntity<ApiResponse<Map<String, Object>>> listSessions(
             @RequestParam(required = false) String from,
             @RequestParam(required = false) String to,
             @RequestParam(required = false) String intent,
@@ -89,20 +89,29 @@ public class SessionController {
         var scope = com.observability.security.ScopedReadResponse.scope(
                 systemScopeService, parsed, com.observability.security.PermissionCodes.OBS_SESSION_READ,
                 principal, httpRequest);
+        Instant fromInstant;
+        Instant toInstant;
         try {
-            Instant fromInstant = parseInstantOrNull(from);
-            Instant toInstant = parseInstantOrNull(to);
+            fromInstant = parseInstantOrNull(from);
+            toInstant = parseInstantOrNull(to);
+        } catch (java.time.format.DateTimeParseException invalid) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(400, "Invalid session date range"));
+        }
+        if (fromInstant != null && toInstant != null && fromInstant.isAfter(toInstant)) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(400, "Invalid session date range"));
+        }
+        try {
             Map<String, Object> result = sessionService.listSessions(
                     fromInstant, toInstant, intent, agentLevel, status,
                     sessionId, userId, channel,
                     parseNonNegativeInt(page, 0), parseNonNegativeInt(size, 10),
                     scope);
-            return com.observability.security.ScopedReadResponse.withScope(ApiResponse.ok(result), scope);
+            return ResponseEntity.ok(com.observability.security.ScopedReadResponse.withScope(ApiResponse.ok(result), scope));
         } catch (com.observability.security.ScopeRequestException | org.springframework.security.access.AccessDeniedException propagated) {
             // 原样上抛：下面的 catch (Exception) 会把越权压成 200 错误体，既丢 403 也丢审计。
             throw propagated;
         } catch (Exception e) {
-            return ApiResponse.error(500, "Failed to list sessions: " + e.getMessage());
+            return ResponseEntity.ok(ApiResponse.error(500, "Failed to list sessions: " + e.getMessage()));
         }
     }
 
@@ -309,11 +318,7 @@ public class SessionController {
 
     private Instant parseInstantOrNull(String value) {
         if (value == null || value.isBlank()) return null;
-        try {
-            return Instant.parse(value);
-        } catch (Exception e) {
-            return null;
-        }
+        return Instant.parse(value.trim());
     }
 
     static int parseNonNegativeInt(String raw, int fallback) {

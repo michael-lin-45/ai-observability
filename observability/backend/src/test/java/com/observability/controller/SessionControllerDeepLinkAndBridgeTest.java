@@ -36,6 +36,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -81,6 +82,35 @@ class SessionControllerDeepLinkAndBridgeTest {
     @AfterEach
     void clearSecurityContext() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void invalidOrReversedTimeRangeCannotBecomeAnUnboundedQuery() throws Exception {
+        for (var bounds : List.of(
+                List.of("invalid", ""),
+                List.of("", "invalid"),
+                List.of("2026-09-04T00:00:00Z", "2026-09-03T23:59:59Z"))) {
+            mockMvc.perform(get("/api/v1/sessions").param("systemKey", "system-a")
+                            .param("from", bounds.get(0)).param("to", bounds.get(1)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value(400));
+        }
+        verifyNoInteractions(sessionService);
+    }
+
+    @Test
+    void omittedDatesStayUnboundedAndEqualInstantsAreValid() throws Exception {
+        mockMvc.perform(get("/api/v1/sessions").param("systemKey", "system-a").param("from", "  "))
+                .andExpect(status().isOk());
+        verify(sessionService).listSessions(null, null, null, null, null, null, null, null, 0, 10,
+                new com.observability.security.SystemQueryScope("system-a", java.util.Set.of("system-a")));
+
+        mockMvc.perform(get("/api/v1/sessions").param("systemKey", "system-a")
+                        .param("from", " 2026-09-04T00:00:00+08:00 ").param("to", "2026-09-03T16:00:00Z"))
+                .andExpect(status().isOk());
+        var instant = java.time.Instant.parse("2026-09-03T16:00:00Z");
+        verify(sessionService).listSessions(instant, instant, null, null, null, null, null, null, 0, 10,
+                new com.observability.security.SystemQueryScope("system-a", java.util.Set.of("system-a")));
     }
 
     @Test
