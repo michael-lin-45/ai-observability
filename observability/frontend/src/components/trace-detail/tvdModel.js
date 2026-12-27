@@ -866,6 +866,10 @@ function selectChatRoutingPath(trace) {
 }
 
 /** 已采集调用：只连原始 parentSpanId，孤儿并排，不补时间边。 */
+function hasCollectedParentReference(parent) {
+  return typeof parent === 'string' && parent.trim() !== '' && !/^0+$/.test(parent.trim());
+}
+
 function collectedKind(span) {
   const kind = String(span?.spanKind || span?.attributes?.['ai.span.kind'] || '').toUpperCase();
   if (kind === 'EMBEDDING') return 'embedding';
@@ -897,7 +901,7 @@ export function layoutCollectedForest(spans) {
   const roots = [];
   for (const span of nodes) {
     const parent = span.parentSpanId;
-    if (parent && parent !== span.spanId && ids.has(parent)) {
+    if (hasCollectedParentReference(parent) && parent !== span.spanId && ids.has(parent)) {
       if (!children.has(parent)) children.set(parent, []);
       children.get(parent).push(span);
     } else {
@@ -925,7 +929,7 @@ export function layoutCollectedForest(spans) {
       placed.push({
         defNode: { id: span.spanId, label: maskSensitiveText(String(label)) }, span: record,
         executed: true, isRouter: false, folded: [], loopCount: 1, llmBranches: [], nested: [],
-        unresolvedParent: Boolean(span.parentSpanId) && span.parentSpanId !== span.spanId && !ids.has(span.parentSpanId),
+        unresolvedParent: hasCollectedParentReference(span.parentSpanId) && !ids.has(span.parentSpanId),
         idx: placed.length,
       });
       const kids = children.get(span.spanId) || [];

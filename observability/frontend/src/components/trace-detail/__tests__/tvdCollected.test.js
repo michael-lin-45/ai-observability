@@ -81,9 +81,11 @@ describe('已采集调用', () => {
     const laid = layoutCollectedForest([
       { spanId: 'root', parentSpanId: null, operationName: 'root' },
       { spanId: 'lost', parentSpanId: 'missing', operationName: 'lost' },
+      { spanId: 'zero', parentSpanId: '0000000000000000', operationName: 'zero' },
     ]);
     expect(laid.edges).toEqual([]);
     expect(laid.nodes.find((node) => node.span.id === 'lost').unresolvedParent).toBe(true);
+    expect(laid.nodes.find((node) => node.span.id === 'zero').unresolvedParent).toBe(false);
   });
 
   test('AC-27 重复 span id 只画一份，另一份记冲突', () => {
