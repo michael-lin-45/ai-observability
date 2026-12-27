@@ -38,6 +38,8 @@ state = delivery.snapshot()
 - 仅在来源可证明更新时间语义时开启 `trust_updated`。否则按创建时间回扫，调用方须重叠窗口并用 `lane="history"` 全量复扫可保留区间，比对空页返回的 16 组 `shards`。已归档、未保留、未复扫的区间均未核实。四表准入以 D1 实测字段为基线，实际 PG 版本、权限、UTC 墙钟和发布定义另核。
 - `tick` 单次最多发一个点。宿主按 `resume_at` 调度，不要另加发送重试。仅匹配的提交或有原提交支持的同文重复可推进 `confirmed`。未知、暂存或失确认先用 `reconcile(route)` 查原键。拒绝、冲突、耗尽和缺值保留原位待核，禁止跳过。401/403 停用租约。生产调度使用真实时钟，`now` 只供故障测试。
 - `feedback_snapshot(source, utc_start, utc_end, presented=..., expected_versions=..., trust_updated=True)` 通过 `delivery` 调用，每次从头只读完整窗口。可信呈现清单按消息 UUID 映射会话 UUID，独立审核过的反馈清单按反馈 UUID 映射带时区的更新时间。SQL 只比较非空相同用户，用户标识不出库。缺清单、缺版本或版本不齐只返明细，不计算覆盖率。此结果只供本地核对，无远程反馈发布。035 由应用私有宿主 `Acceptance._feedback_snapshot` 先核对独立来源的域、发布、呈现、时间窗、全量完成状态与当前水位。底层助手无法从空映射还原来源状态，禁止将缺源转换为空映射。分页结果类型异常即拒绝，版本时钟缺失或不可信时即使空页也不计算覆盖率。
+- 035 独立只读核账供已授权的进程内宿主调用 `dify_obs_exporter.feedback_audit._audit_feedback(delivery, gateway, host, start, end)`。传入独占空闲的 autocommit PgGateway 和同域受理簿。它在同一只读可重复读事务内核对原分页结果与从已呈现回答反查的当前评价，退出回滚。后者不使用反馈时间游标。每批最多 250 个回答，核对主体、会话、发布、成功终态、评价 ID、版本及值。无权、父项不齐、同答多条当前评价、取数中断或呈现变动即拒绝。
+  start 和 end 仅限定原始分页扫描。独立反查覆盖当前受理簿的整域已核呈现集合，适用于单独隔离核对。窄窗外仍有效的评价可能引起 MISMATCH，应回查来源。MATCH 也只表示这次可见内容相同，两路都看不到的历史变更无法恢复。结果一律保留 WAITING_SOURCE，不生成完整水位或审核凭据，不写点、不撤回旧事实。禁止把它当作 read_review 或 current_watermark。
 
 ## 开发自测
 

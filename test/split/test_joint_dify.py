@@ -372,3 +372,138 @@ class HostReviewTest(unittest.TestCase):
             with self.assertRaisesRegex(OSError, "PAGE_INTERRUPTED"):
                 self.read(self.review)
         self.assertEqual(self.state(), saved)
+
+    def audit_connection(self):
+        from contextlib import nullcontext
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        # SQLite runs the two real SELECTs. The PG driver boundary is an explicit stub.
+        conn = SimpleNamespace(autocommit=True, info=SimpleNamespace(
+            transaction_status=SimpleNamespace(name="IDLE")), cursor=self.replica.cursor,
+            transaction=Mock(return_value=nullcontext()), execute=Mock())
+        self.replica._conn = conn
+        return conn
+
+    def audit(self, start=None):
+        from dify_obs_exporter.feedback_audit import _audit_feedback
+        return _audit_feedback(self.delivery, self.replica, self.host, start or self.start,
+                               self.end, page_size=1)
+
+    def insert_vote(self, actor=700, origin="user", index=600):
+        from dify_obs_exporter.puller import db_instant
+        key = self.key
+        self.replica.insert("message_feedbacks", id=key(index), message_id=key(1),
+            conversation_id=key(1000), rating="like", from_source=origin,
+            from_end_user_id=key(actor), updated_at=db_instant(self.start))
+
+    def test_manifest_matching_snapshot_never_certifies_a_window(self):
+        from unittest.mock import patch
+        conn = self.audit_connection()
+        saved = self.state()
+        with patch.object(self.delivery, "feedback_snapshot", wraps=self.delivery.feedback_snapshot) as read:
+            self.assertEqual(self.audit(), dict(status="WAITING_SOURCE", comparison="MATCH"))
+            self.assertIsNone(read.call_args.kwargs["expected_versions"])
+        conn.transaction.assert_called_once_with(force_rollback=True)
+        conn.execute.assert_called_once_with("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        self.insert_vote(origin="admin", index=601)
+        self.assertEqual(self.audit(), dict(status="WAITING_SOURCE", comparison="MATCH"))
+        self.insert_vote()
+        self.assertEqual(self.audit(), dict(status="WAITING_SOURCE", comparison="MATCH"))
+        self.assertEqual(self.state(), saved)
+
+    def test_manifest_detects_omissions_and_same_version_disagreement(self):
+        from unittest.mock import patch
+        self.audit_connection()
+        self.insert_vote()
+        saved = self.state()
+        mismatch = dict(status="WAITING_SOURCE", comparison="MISMATCH")
+        # A current vote outside the narrow scan is still in the independent answer lookup.
+        self.assertEqual(self.audit(start=self.end), mismatch)
+        with patch.object(self.replica, "read_page", return_value=[]):
+            self.assertEqual(self.audit(), mismatch)
+        page = self.replica.read_page
+        def wrong_vote(*args):
+            return [dict(r, rating="dislike") for r in page(*args)]
+        with patch.object(self.replica, "read_page", side_effect=wrong_vote):
+            self.assertEqual(self.audit(), mismatch)
+        self.assertEqual(self.state(), saved)
+
+    def test_manifest_requires_verified_owner_and_exact_current_answer(self):
+        from dify_obs_exporter import Closed
+        self.audit_connection()
+        saved = self.state()
+        self.insert_vote(actor=999)
+        with self.assertRaisesRegex(Closed, "FEEDBACK_REVIEW_OWNER"):
+            self.audit()
+        self.insert_vote(index=602)
+        with self.assertRaisesRegex(Closed, "FEEDBACK_REVIEW_SET"):
+            self.audit()
+        self.replica.db.execute("UPDATE public.workflow_runs SET finished_at=NULL")
+        with self.assertRaisesRegex(Closed, "FEEDBACK_REVIEW_SET"):
+            self.audit()
+        self.assertEqual(self.state(), saved)
+
+    def test_manifest_fails_closed_on_partial_review_and_stale_lease(self):
+        from unittest.mock import patch
+        from dify_obs_exporter import Closed
+        conn = self.audit_connection()
+        saved = self.state()
+        cursor = self.replica.cursor
+        def broken():
+            c = cursor()
+            original = c.fetchall
+            def fetchall():
+                if "m.id IN (" in self.replica.calls[-1][0]:
+                    raise OSError("private detail")
+                return original()
+            c.fetchall = fetchall
+            return c
+        with patch.object(conn, "cursor", side_effect=broken):
+            with self.assertRaisesRegex(Closed, "^FEEDBACK_REVIEW_READ$"):
+                self.audit()
+        self.assertEqual(self.state(), saved)
+        conn.info.transaction_status.name = "INTRANS"
+        with self.assertRaisesRegex(Closed, "FEEDBACK_REVIEW_CONNECTION"):
+            self.audit()
+        conn.info.transaction_status.name = "IDLE"
+        self.delivery.handover(2)
+        with self.assertRaisesRegex(Closed, "LEASE_REVOKED"):
+            self.audit()
+
+    def test_manifest_rechecks_authorization_and_visible_set(self):
+        from unittest.mock import patch
+        from dify_obs_exporter import Closed
+        self.audit_connection()
+        saved = self.state()
+        with patch.object(self.host, "visible", side_effect=[self.review["presented"], {}]):
+            with self.assertRaisesRegex(Closed, "FEEDBACK_REVIEW_CHANGED"):
+                self.audit()
+        page = self.replica.read_page
+        def revoke(*args):
+            self.allowed = False
+            return page(*args)
+        with patch.object(self.replica, "read_page", side_effect=revoke):
+            with self.assertRaisesRegex(self.refused, "DOMAIN_REVOKED"):
+                self.audit()
+        self.allowed = True
+        self.assertEqual(self.state(), saved)
+
+    def test_manifest_two_empty_reads_do_not_retract_a_known_vote(self):
+        from dify_obs_exporter.puller import db_instant
+        self.audit_connection()
+        self.insert_vote()
+        key = self.key
+        stamp = int(self.start.timestamp()) * 1000000
+        self.assertTrue(self.box.feedback(dict(id=key(600), message_id=key(1),
+            conversation_id=key(1000), actor_id=key(900), rating="like",
+            version=stamp, occurred_us=stamp)))
+        saved = self.state()
+        # A second fixture lacks the vote. Both queries now agree, but neither
+        # can explain whether the source is delayed or a withdrawal occurred.
+        self.replica = type(self.replica)()
+        self.addCleanup(self.replica.db.close)
+        self.replica.messages([1])
+        self.replica.db.execute("UPDATE public.workflow_runs SET finished_at=?", (db_instant(self.start),))
+        self.audit_connection()
+        self.assertEqual(self.audit(), dict(status="WAITING_SOURCE", comparison="MATCH"))
+        self.assertEqual(self.state(), saved)
