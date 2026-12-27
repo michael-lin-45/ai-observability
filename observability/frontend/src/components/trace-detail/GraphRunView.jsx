@@ -436,6 +436,10 @@ export default function GraphRunView({
       const spanByDefId = new Map(raw.map((it) => [it.defNode.id, it.span]));
       const compactedDef = compactBoundaryNodesInDef(tvd.graphDef, spanByDefId);
       const executedSet = new Set(tvd.occ || []);
+      // Received business nodes can lack a Span. Include them without inventing a visit.
+      for (const node of sourceRun(tvd)?.nodes || []) {
+        if (node.state === 'OBSERVED') executedSet.add(node.nodeId);
+      }
       let effectiveDef = executedOnly ? filterDefinitionToExecuted(compactedDef, executedSet) : compactedDef;
       let foldMeta = {
         foldedClusters: [],
@@ -842,6 +846,7 @@ export default function GraphRunView({
           </span>
         </div>
       </div>
+      {isDefinition && <RunEvidenceSummary tvd={tvd} />}
       <div className="tvd-gbody">
         <GraphCanvas
           items={items}
@@ -870,7 +875,34 @@ export default function GraphRunView({
   );
 }
 
-/** 节点显示 kind：条件出边节点 → router（金色菱形）；其余用 span kind / 定义缺省 node。 */
+function sourceRun(tvd) {
+  const runs = matchedBusinessRuns(tvd);
+  if (runs.length !== 1) return null;
+  const { sourceStatus, totalSteps } = runs[0];
+  return sourceStatus === 'succeeded' || sourceStatus === 'partial-succeeded'
+    || (Number.isSafeInteger(totalSteps) && totalSteps >= 0) ? runs[0] : null;
+}
+
+function RunEvidenceSummary({ tvd }) {
+  const run = sourceRun(tvd);
+  if (!run) return null;
+  const { sourceStatus, totalSteps, executions } = run;
+  const partial = sourceStatus === 'partial-succeeded';
+  const hasSteps = Number.isSafeInteger(totalSteps) && totalSteps >= 0;
+
+  // A source step can produce multiple rows. Neither count measures business success.
+  const status = partial ? '部分成功' : sourceStatus === 'succeeded' ? '成功' : '未知';
+  return (
+    <dl className="tvd-run-evidence" aria-label={phrase('工作流运行概况')}>
+      <div><dt>{phrase('原生运行状态')}</dt>
+        <dd className={partial ? 'tvd-run-partial' : undefined}>{phrase(status)}</dd>
+      </div>
+      <div><dt>{phrase('原生步骤数')}</dt><dd>{hasSteps ? totalSteps : phrase('未知')}</dd></div>
+      <div><dt>{phrase('已收到执行条数')}</dt><dd>{Array.isArray(executions) ? executions.length : phrase('未知')}</dd></div>
+    </dl>
+  );
+}
+
 function matchedBusinessRuns(tvd, owner) {
   const graph = owner || graphOverviewSpan(tvd);
   const ownerSystem = resolveGraphSystemKey(graph, tvd);
@@ -974,6 +1006,7 @@ function GraphCanvas({
   const [minimapOpen, setMinimapOpen] = useState(true);
   const [vpRect, setVpRect] = useState({ sl: 0, st: 0, cw: 0, ch: 0 });
   const graphPaths = edges.map(({ d }) => d);
+  const sourceEvidence = graphMode && sourceRun(tvd);
 
   const syncViewport = React.useCallback(() => {
     const el = scrollRef && scrollRef.current;
@@ -1130,15 +1163,14 @@ function GraphCanvas({
             const a = items[e.from];
             const b = items[e.to];
             if (!a || !b) return null;
-            const condHit = e.cond ? edgeCondHit(e) : null;
             const fromId = canvasEndpointId(a);
             const toId = canvasEndpointId(b);
             const proofIds = businessEdgeProofIds(tvd, a, b);
             const observed = proofIds.length > 0;
             const inferred = !collectedMode && !observed && e.inferred === true;
-            const unused = observed ? false : e.cond
-              ? condHit === false
-              : (a.executed === false || b.executed === false);
+            const unused = !observed && (!!sourceEvidence || (e.cond
+              ? edgeCondHit(e) === false
+              : a.executed === false || b.executed === false));
             return (
               <g key={`edge-${i}`}>
                 <path
