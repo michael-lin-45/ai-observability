@@ -1,0 +1,39 @@
+import React from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import TraceDetailDrawer from '../TraceDetailDrawer';
+
+test('gateway visibility preserves business children and recorded parent edges', () => {
+  const collectedSpans = [
+    ['root', null, 'HTTP', 'POST /support'],
+    ['forward', 'root', 'OTHER', 'gateway.forward'],
+    ['inner', 'forward', 'HTTP', 'POST /support'],
+    ['call', 'inner', 'GEN_AI', 'gateway.forward'],
+    ['rag', 'forward', 'RAG', 'retrieve'],
+    ['audit', 'root', 'INTERNAL', 'custom'],
+    ['failed', 'root', 'OTHER', 'gateway.finish'],
+  ].map(([spanId, parentSpanId, spanKind, operationName]) => ({
+    spanId, parentSpanId, spanKind, operationName, durationMs: 10,
+    attributes: spanId === 'audit' ? { 'obs.component.role': 'gateway' } : {},
+    statusCode: spanId === 'failed' ? 'ERROR' : 'OK',
+  }));
+  const tree = s => ({ ...s, children: collectedSpans.filter(c => c.parentSpanId === s.spanId).map(tree) });
+  const trace = { traceId: 'generic', durationMs: 10, spanTree: [tree(collectedSpans[0])], collectedSpans };
+  window.history.replaceState(null, '', '/trace');
+  const {container} = render(<TraceDetailDrawer visible trace={trace} onClose={() => {}} />);
+  const rows = () => [...container.querySelectorAll('.tvd-row:not(.kind-hidden)')].map(n => n.dataset.id);
+  expect(rows()).toEqual(['root','call','rag','failed']);
+  fireEvent.click(screen.getByTestId('tvd-gateway'));
+  expect(rows()).toContain('forward');
+  fireEvent.click(container.querySelector('[data-tw="forward"]'));
+  fireEvent.click(screen.getByTestId('tvd-gateway'));
+  expect(rows()).toEqual(['root','call','rag','failed']);
+  fireEvent.click(screen.getByTestId('tvd-tabgraph'));
+  const ids = () => [...container.querySelectorAll('#tvd-gsvg .g-node')].map(n => n.dataset.spanId);
+  expect(ids()).toEqual(['call','rag','failed']);
+  fireEvent.click(screen.getByTestId('tvd-mode-compact'));
+  expect(ids()).toEqual(['root','call','rag','failed']);
+  expect(container.querySelector('[data-from="root"][data-to="call"]')).toHaveAttribute('data-skipped-gateway','1');
+  fireEvent.click(screen.getByTestId('tvd-mode-full'));
+  expect(ids()).toHaveLength(7);
+  expect(container.querySelector('[data-from="inner"][data-to="call"]')).toBeTruthy();
+});

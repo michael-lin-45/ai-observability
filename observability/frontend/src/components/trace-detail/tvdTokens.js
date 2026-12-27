@@ -22,6 +22,7 @@ export const TVD_KIND = {
   agent: { label: 'Agent', en: 'AGENT', c: '#2f54eb', rgb: '47,84,235', bar: '#5f7bb5', ink: '#2643bc' },
   http: { label: 'HTTP', en: 'HTTP', c: '#389e0d', rgb: '56,158,13', bar: '#729c50', ink: '#2d7e0a' },
   db: { label: 'DB', en: 'DB', c: '#595959', rgb: '89,89,89', bar: '#75808c', ink: '#474747' },
+  gateway: { label: '网关', en: 'GATEWAY', c: '#64748b', rgb: '100,116,139', bar: '#8494aa', ink: '#475569' },
   other: { label: '类型未识别', en: 'OTHER', c: '#8c8c8c', rgb: '140,140,140', bar: '#9a9fab', ink: '#707070' },
 };
 
@@ -29,7 +30,7 @@ export const TVD_KIND = {
 export const TVD_KIND_GROUPS = [
   { title: '编排', kinds: ['graph', 'node'] },
   { title: 'AI 调用', kinds: ['llm', 'embedding', 'rerank', 'recommendation', 'retrieval', 'skill'] },
-  { title: '外部与系统', kinds: ['mcp', 'tool', 'guardrail', 'agent', 'http', 'db', 'other'] },
+  { title: '外部与系统', kinds: ['mcp', 'tool', 'guardrail', 'agent', 'http', 'db', 'gateway', 'other'] },
 ];
 
 /* ── V25.9 SVG 图标集：16 viewBox · currentColor 描边（规格 §2.3 十枚） ── */

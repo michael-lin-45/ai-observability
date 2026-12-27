@@ -843,7 +843,7 @@ function RunModeCanvas({
             {collectedStatusText}
           </span>}
           {collectedMode && edges.some(e => e.skipped) && (
-            <span className="tvd-call-bridge">{phrase('虚线跨过已隐藏的 HTTP 调用')}</span>
+            <span className="tvd-call-bridge">{phrase('虚线跨过已隐藏的系统调用')}</span>
           )}
           {missingDefinition && !collectedMode && <span data-testid="tvd-graph-no-definition">{phrase('无图定义')}</span>}
           {composite && <span data-testid="tvd-inference-note">{phrase('虚线为推断展示关系，不计事实路径')}</span>}
@@ -1073,7 +1073,7 @@ function canvasEndpointId(it) {
   return canvasNodeId(it) || it.span?.name;
 }
 
-const KIND_CHIP_ORDER = ['graph', 'node', 'layer', 'router', 'agent', 'llm', 'embedding', 'rerank', 'recommendation', 'retrieval', 'mcp', 'tool', 'skill', 'guardrail', 'http', 'db', 'other'];
+const KIND_CHIP_ORDER = ['graph', 'node', 'layer', 'router', 'agent', 'llm', 'embedding', 'rerank', 'recommendation', 'retrieval', 'mcp', 'tool', 'skill', 'guardrail', 'http', 'db', 'gateway', 'other'];
 
 function presentKinds(kinds) {
   return KIND_CHIP_ORDER
@@ -1343,7 +1343,8 @@ function GraphCanvas({
                   data-from={fromId || undefined}
                   data-to={toId || undefined}
                   data-edge-state={e.routingOrder ? 'ROUTING_ORDER' : e.skipped ? 'COLLECTED_ANCESTOR' : collectedMode ? 'COLLECTED_PARENT' : observed ? 'OBSERVED' : inferred ? 'INFERRED' : 'UNKNOWN'}
-                  data-skipped-http={e.skipped || undefined}
+                  data-skipped-http={(e.skipped - (e.gateways || 0)) || undefined}
+                  data-skipped-gateway={e.gateways || undefined}
                   strokeDasharray={inferred || e.routingOrder || e.skipped ? '5 4' : undefined}
                   data-evidence-count={proofIds.length || undefined}
                   data-skip={e.skip || undefined}
@@ -1351,7 +1352,7 @@ function GraphCanvas({
                   className={`g-edge${observed ? ' observed' : ''}${e.cond ? ' cond' : ''}${unused ? ' unused' : ''}${e.backedge ? ' back' : ''}${e.skip ? ' skip' : ''}${itemHidden(a) || itemHidden(b) ? ' legend-hide' : ''}`}
                   d={e.d}
                   markerEnd={e.backedge && !unused ? 'url(#tvdarr-back)' : 'url(#tvdarr)'}
-                ><title>{e.routingOrder ? phrase('同一请求的路由阶段顺序') : e.skipped ? phrase('跨过 {0} 个 HTTP 调用，仅表示祖先关系', [e.skipped]) : collectedMode ? '原始 parentSpanId 关系，非业务步骤证据' : observed ? `已观测业务转移；证据 ${proofIds.join(', ')}` : inferred ? '推断展示关系；不计事实路径，不参与业务边回放' : '定义关系；尚无业务转移证据'}</title></path>
+                ><title>{e.routingOrder ? phrase('同一请求的路由阶段顺序') : e.skipped ? phrase('跨过 {0} 个系统调用，仅表示祖先关系', [e.skipped]) : collectedMode ? '原始 parentSpanId 关系，非业务步骤证据' : observed ? `已观测业务转移；证据 ${proofIds.join(', ')}` : inferred ? '推断展示关系；不计事实路径，不参与业务边回放' : '定义关系；尚无业务转移证据'}</title></path>
               </g>
             );
           })}

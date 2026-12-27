@@ -106,6 +106,7 @@ export default function TraceDetailDrawer({
     setGraphZoom(next);
   }, []);
   // P0-4 业务步骤过滤（隐藏 HTTP/DB 系统噪声）
+  const [gatewayDetails, setGatewayDetails] = useState(false);
   const [businessFilterOn, setBusinessFilterOn] = useState(true);
   // C-2 循环组默认折叠（保存展开的 grp key）
   const [loopExpanded, setLoopExpanded] = useState(new Set());
@@ -207,6 +208,7 @@ export default function TraceDetailDrawer({
     setLocateNote(requestedSpan && !hasRequestedSpan ? '此 Trace 未采集所请求的 Span' : '');
     setView(nextView);
     setSelectedId(nextSel);
+    setGatewayDetails(tvd.byId.get(requestedSpan)?.type === 'gateway');
     setActiveTab('in');
     setCurRound(0);
     setExpanded(new Set(tvd.spans.filter((sp) => sp.children.length > 0).map((sp) => sp.id)));
@@ -442,8 +444,8 @@ export default function TraceDetailDrawer({
   // 行隐藏集合（对象筛选 + 业务步骤过滤；demo kind-hidden 逐行语义）
   const hiddenSet = useMemo(() => {
     if (!tvd) return new Set();
-    return computeKindHidden(tvd, kindFilter || new Set(Object.keys(TVD_KIND)), businessFilterOn);
-  }, [tvd, kindFilter, businessFilterOn]);
+    return computeKindHidden(tvd, kindFilter || new Set(Object.keys(TVD_KIND)), businessFilterOn, gatewayDetails);
+  }, [tvd, kindFilter, businessFilterOn, gatewayDetails]);
 
   // 灰显分层（demo applyDim）：仅看错误=dim；关键路径/搜索=half
   const { dim: dimSet, half: halfSet } = useMemo(() => {
@@ -545,6 +547,9 @@ export default function TraceDetailDrawer({
     }
     setLocateNote('');
     setView('wf');
+    const target = tvd.byId.get(selectedId);
+    if (target?.type === 'gateway') setGatewayDetails(true);
+    if (target?.type === 'http' || target?.type === 'db') setBusinessFilterOn(false);
     // 展开祖先链
     setExpanded((prev) => {
       const next = new Set(prev || []);
@@ -1170,7 +1175,12 @@ export default function TraceDetailDrawer({
               onCollapseAll={collapseAllToggle}
               onHoverSpan={onHoverSpan}
               businessFilterOn={businessFilterOn}
-              onToggleBusinessFilter={() => setBusinessFilterOn((v) => !v)}
+              gatewayDetails={gatewayDetails}
+              onToggleGateway={() => setGatewayDetails(value => !value)}
+              onToggleBusinessFilter={() => {
+                setGatewayDetails(false);
+                setBusinessFilterOn(value => !value);
+              }}
             />
           ) : (
             <GraphRunView

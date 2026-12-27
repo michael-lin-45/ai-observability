@@ -46,6 +46,10 @@ export function toTvdType(spanKind, attributes = {}, operationName = '') {
   if (kind === 'AGENT') return 'agent';
   if (kind === 'HTTP') return 'http';
   if (kind === 'DB') return 'db';
+  // Explicit infrastructure role takes precedence only for internal, untyped spans.
+  // Older producers emitted gateway.<phase> without a role.
+  if (kind === 'GATEWAY' || (['', 'INTERNAL', 'OTHER'].includes(kind) &&
+      (attributes['obs.component.role'] === 'gateway' || /^gateway\.(?:admit|db\.[\w.-]+|activity|forward|finish)$/.test(op)))) return 'gateway';
   if (/^agent\.router/i.test(operationName || '') || /^L\d+-[A-Za-z0-9_]+/.test(operationName || '')) return 'agent';
   if (/retrieve|search|vector/.test(op)) return 'retrieval';
   if (/guardrail|safety|moderat/.test(op)) return 'guardrail';
@@ -750,7 +754,7 @@ export function parseTvdHash(hash) {
 const AI_CALL_KINDS = ['llm', 'embedding', 'rerank', 'recommendation', 'retrieval', 'mcp', 'tool', 'skill', 'guardrail'];
 export const BUSINESS_CHAIN_KINDS = [...MAIN_PATH_KINDS, ...AI_CALL_KINDS];
 /** 降级链/拓扑图上被折叠为父节点徽章的系统 kind */
-export const FOLDED_KINDS = ['http', 'db'];
+export const FOLDED_KINDS = ['http', 'db', 'gateway'];
 
 function readStringAliases(source, keys) {
   const present = keys.filter((key) => Object.prototype.hasOwnProperty.call(source || {}, key) && source[key] != null);
@@ -975,6 +979,7 @@ export function collectedSpanRecord(raw) {
   return {
     id: raw.spanId,
     parentId: raw.parentSpanId || null,
+    err: isErrSpan(raw),
     name: model || raw.operationName || raw.spanId,
     type,
     model,

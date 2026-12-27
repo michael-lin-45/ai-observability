@@ -2,7 +2,7 @@ import { phrase } from '../../i18n/phrases';
 import { useI18n } from '../../i18n/I18nProvider';
 import React, { useMemo, useRef } from 'react';
 import { TVD_KIND, ic, fmtD, fmtSpanDuration, fmtTok } from './tvdTokens';
-import { barGeom, selfDuration, SLOW_MS, displayDuration, isChatHttpHat } from './tvdModel';
+import { barGeom, selfDuration, SLOW_MS, displayDuration } from './tvdModel';
 
 /**
  * WaterfallView — 瀑布分析（规格 §4）：结构树列 × 时间条列。
@@ -12,16 +12,15 @@ import { barGeom, selfDuration, SLOW_MS, displayDuration, isChatHttpHat } from '
  */
 
 /**
- * 对象筛选 → 隐藏集合（demo kind-hidden 语义：逐行 display:none，子行不受父隐藏影响）。
+ * 过滤只作用于当前行，后代投影到可见祖先。
  * systemFilterOn=true 时额外隐藏 HTTP/DB 系统噪声（P0-4 业务步骤过滤）。
  */
-export function computeKindHidden(tvd, kindFilter, systemFilterOn) {
+export function computeKindHidden(tvd, kindFilter, systemFilterOn, gatewayDetails = false) {
   const hidden = new Set();
   for (const sp of tvd.spans) {
     if (!kindFilter.has(sp.type)) hidden.add(sp.id);
-    else if (systemFilterOn && (sp.type === 'http' || sp.type === 'db')) {
-      if (!(sp.type === 'http' && isChatHttpHat(sp))) hidden.add(sp.id);
-    }
+    else if (systemFilterOn && !sp.err &&
+      ((sp.type === 'gateway' && !gatewayDetails) || sp.type === 'db' || (sp.type === 'http' && sp.parentId))) hidden.add(sp.id);
   }
   return hidden;
 }
@@ -82,6 +81,7 @@ export default function WaterfallView({
   onCollapseAll,
   onHoverSpan,
   businessFilterOn,
+  gatewayDetails, onToggleGateway,
   onToggleBusinessFilter,
 }) {
   useI18n();
@@ -101,11 +101,29 @@ export default function WaterfallView({
   }, [tvd.totalDurationMs]);
 
   // 行渲染集合：祖先展开 ∪ 循环组展开；对象筛选/灰显按行叠加（demo 语义）
-  const visibleSpans = tvd.spans.filter((sp) => {
-    if (sp.grp && sp.roundIndex > 1 && !loopExpanded.has(sp.grp)) return false; // C-2 循环默认折叠
-    return ancestorsOpen(sp, tvd.byId, expanded);
-  });
-  const shownCount = visibleSpans.filter((sp) => !hiddenSet.has(sp.id)).length;
+  const gatewayCount = tvd.spans.filter(sp => sp.type === 'gateway' && !sp.err).length;
+  const { visibleSpans, parents } = useMemo(() => {
+    const parents = new Set();
+    const visibleSpans = [];
+    // Flattened spans are in tree preorder. A filtered row passes its visible parent
+    // down to its children, independently of that row's own expansion state.
+    const nearest = new Map();
+    for (const span of tvd.spans) {
+      const parent = nearest.get(span.parentId);
+      if (hiddenSet.has(span.id)) {
+        nearest.set(span.id, parent);
+        continue;
+      }
+      if (parent) parents.add(parent.id);
+      const depth = parent ? parent.depth + 1 : 0;
+      const open = (!parent || (parent.open && expanded.has(parent.id)))
+        && !(span.grp && span.roundIndex > 1 && !loopExpanded.has(span.grp));
+      nearest.set(span.id, { id: span.id, depth, open });
+      if (open) visibleSpans.push(depth === span.depth ? span : { ...span, depth });
+    }
+    return { visibleSpans, parents };
+  }, [tvd, expanded, hiddenSet, loopExpanded]);
+  const shownCount = visibleSpans.length;
 
   return (
     <div className="tvd-scroller" id="tvd-wfview" data-testid="tvd-wfview">
@@ -118,12 +136,18 @@ export default function WaterfallView({
             id="tvd-bizfilter"
             type="button"
             aria-pressed={businessFilterOn}
-            title={businessFilterOn ? '显示全部 span，含 HTTP/DB 系统调用' : '隐藏 HTTP/DB 等系统调用行，只看业务步骤'}
+            title={businessFilterOn ? phrase('显示网关、HTTP 和数据库调用') : phrase('仅业务步骤')}
             onClick={onToggleBusinessFilter}
             data-testid="tvd-bizfilter"
           >
             {businessFilterOn ? phrase('显示全部') : phrase('仅业务步骤')}
           </button>
+          {businessFilterOn && gatewayCount > 0 && (
+            <button type="button" className="tvd-column-action" data-testid="tvd-gateway"
+              aria-pressed={gatewayDetails} onClick={onToggleGateway}>
+              {gatewayDetails ? phrase('收起网关') : phrase('网关明细 ({0})', [gatewayCount])}
+            </button>
+          )}
           <button className="tvd-column-action" id="tvd-collapseall" type="button" onClick={onCollapseAll}>
             {collapseAll ? phrase('全部展开') : phrase('全部折叠')}
           </button>
@@ -133,7 +157,10 @@ export default function WaterfallView({
             <span>{phrase('时长分布')}</span>
             <span className="tvd-column-count" data-testid="tvd-waterfall-duration">{tvd.durationReason === 'BUSINESS_ENVELOPE' ? phrase('业务网络时长') : 'E2E'} {tvd.totalDurationMs == null ? phrase("不可用") : fmtD(tvd.totalDurationMs)}</span>
             {tvd.spans.some(sp => sp.coverage?.childCount && sp.coverage.selfMs > 0) &&
-              <span className="tvd-column-count tvd-gap-key">{phrase('斜纹 · 自身或未归因')}</span>}
+              <span className="tvd-column-count tvd-gap-key"
+                title={phrase('斜纹表示直接子调用未覆盖的时间，可能包含自身处理、等待或未采集的调用。实色表示有子调用覆盖。')}>
+                {phrase('斜纹 · 子调用未覆盖')}
+              </span>}
           </div>
           <div className="tvd-axis" id="tvd-axis">
             {!timeScaleAvailable && <span className="tvd-column-count" data-testid="tvd-time-scale-unavailable">{phrase('无可信时间尺度')}</span>}
@@ -170,11 +197,10 @@ export default function WaterfallView({
               total={total}
               timeScaleAvailable={timeScaleAvailable}
               expanded={expanded.has(sp.id)}
-              hasChildren={sp.children.length > 0}
+              hasChildren={parents.has(sp.id)}
               selected={sp.id === selectedId}
               rank={slowMarks.rankOf.get(sp.id)}
               agg={slowMarks.aggCount.get(sp.id)}
-              kindHidden={hiddenSet.has(sp.id)}
               dim={dimSet.has(sp.id)}
               half={halfSet.has(sp.id) && !dimSet.has(sp.id)}
               loopExpanded={loopExpanded.has(sp.grp)}
@@ -192,17 +218,7 @@ export default function WaterfallView({
   );
 }
 
-/** 行显隐：祖先被折叠 → 隐藏（对象筛选为逐行隐藏，不影响子行——demo 语义）。 */
-function ancestorsOpen(sp, byId, expanded) {
-  let cur = sp;
-  while (cur.parentId && byId.has(cur.parentId)) {
-    cur = byId.get(cur.parentId);
-    if (!expanded.has(cur.id)) return false;
-  }
-  return true;
-}
-
-function Row({ span, tvd, total, timeScaleAvailable, expanded, hasChildren, selected, rank, agg, kindHidden, dim, half, loopExpanded, onToggle, onSelect, onHoverSpan, onToggleLoop }) {
+function Row({ span, tvd, total, timeScaleAvailable, expanded, hasChildren, selected, rank, agg, dim, half, loopExpanded, onToggle, onSelect, onHoverSpan, onToggleLoop }) {
   const k = TVD_KIND[span.type];
   const dShow = displayDuration(span, tvd);
   const geom = barGeom({ ...span, d: dShow }, total);
@@ -210,16 +226,15 @@ function Row({ span, tvd, total, timeScaleAvailable, expanded, hasChildren, sele
 
   return (
     <div
-      className={`tvd-row${sel ? ' selrow' : ''}${kindHidden ? ' kind-hidden' : ''}${dim ? ' dim' : ''}${half ? ' half' : ''}`}
+      className={`tvd-row${sel ? ' selrow' : ''}${dim ? ' dim' : ''}${half ? ' half' : ''}`}
       data-id={span.id}
       data-type={span.type}
       role="option"
       aria-selected={sel}
-      aria-hidden={kindHidden || undefined}
-      tabIndex={kindHidden ? -1 : 0}
+      tabIndex={0}
       aria-label={`${phrase(k.label)} ${span.name} ${fmtD(dShow)}`}
-      onClick={() => { if (!kindHidden) onSelect(span.id); }}
-      onKeyDown={(e) => { if (e.key === 'Enter' && !kindHidden) onSelect(span.id); }}
+      onClick={() => { onSelect(span.id); }}
+      onKeyDown={(e) => { if (e.key === 'Enter') onSelect(span.id); }}
       onMouseEnter={(e) => onHoverSpan(span, e)}
       onMouseLeave={() => onHoverSpan(null)}
     >
