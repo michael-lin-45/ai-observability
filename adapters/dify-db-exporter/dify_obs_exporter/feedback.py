@@ -141,10 +141,14 @@ def feedback_snapshot(delivery, gateway, start, end, *, presented=None, expected
     require(lower <= upper and number(page_size, 1, 10000), "SNAPSHOT_WINDOW")
     with delivery._transaction():
         clock, _ = schema(gateway.column_map(FIELDS), FEEDBACK, trust_updated)
+        if clock != "updated_at":
+            # Even an empty page needs a verified version clock for coverage.
+            expected_versions = None
         after, rows = None, []
         while True:
             delivery._grant()
             page = gateway.read_page(delivery.scope, FEEDBACK, clock, lower, upper, after, page_size)
+            require(isinstance(page, (list, tuple)), "SOURCE_READ_FAILED")
             require(len(page) <= page_size, "PAGE_OVERFLOW")
             if not page:
                 break

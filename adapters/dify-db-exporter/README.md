@@ -37,7 +37,7 @@ state = delivery.snapshot()
 - `scan` 一次一页，重复调用至空页 `done=True`。分页窗口是带时区的 UTC 起止时刻，续页固定首次上界，按时间和 UUID 排序。按表和 live/history 分开保存游标。队列容量按点计，双向默认占两点。每条流首次扫描后固定方向，续页或重开时改变方向将拒绝推进。仅在来源明确允许单方向时选择 `directions=("input",)` 或 `("output",)`。容量不足的 `full=True` 必须先排空可交付项。缺值隔离，缺少明确测得零证据的哨兵零同样隔离。
 - 仅在来源可证明更新时间语义时开启 `trust_updated`。否则按创建时间回扫，调用方须重叠窗口并用 `lane="history"` 全量复扫可保留区间，比对空页返回的 16 组 `shards`。已归档、未保留、未复扫的区间均未核实。四表准入以 D1 实测字段为基线，实际 PG 版本、权限、UTC 墙钟和发布定义另核。
 - `tick` 单次最多发一个点。宿主按 `resume_at` 调度，不要另加发送重试。仅匹配的提交或有原提交支持的同文重复可推进 `confirmed`。未知、暂存或失确认先用 `reconcile(route)` 查原键。拒绝、冲突、耗尽和缺值保留原位待核，禁止跳过。401/403 停用租约。生产调度使用真实时钟，`now` 只供故障测试。
-- `feedback_snapshot(source, utc_start, utc_end, presented=..., expected_versions=..., trust_updated=True)` 通过 `delivery` 调用，每次从头只读完整窗口。可信呈现清单按消息 UUID 映射会话 UUID，独立审核过的反馈清单按反馈 UUID 映射带时区的更新时间。SQL 只比较非空相同用户，用户标识不出库。缺清单、缺版本或版本不齐只返明细，不计算覆盖率。此结果只供本地核对，无远程反馈发布。
+- `feedback_snapshot(source, utc_start, utc_end, presented=..., expected_versions=..., trust_updated=True)` 通过 `delivery` 调用，每次从头只读完整窗口。可信呈现清单按消息 UUID 映射会话 UUID，独立审核过的反馈清单按反馈 UUID 映射带时区的更新时间。SQL 只比较非空相同用户，用户标识不出库。缺清单、缺版本或版本不齐只返明细，不计算覆盖率。此结果只供本地核对，无远程反馈发布。035 由应用私有宿主 `Acceptance._feedback_snapshot` 先核对独立来源的域、发布、呈现、时间窗、全量完成状态与当前水位。底层助手无法从空映射还原来源状态，禁止将缺源转换为空映射。分页结果类型异常即拒绝，版本时钟缺失或不可信时即使空页也不计算覆盖率。
 
 ## 开发自测
 

@@ -207,3 +207,168 @@ class JointDifyTest(unittest.TestCase):
             for file in (queue.path, store.path):
                 self.assertNotIn(b"PRIVATE_", file.read_bytes())
                 self.assertNotIn(native.encode(), file.read_bytes())
+
+
+class HostReviewTest(unittest.TestCase):
+    """APP-TC-035. Synthetic independent review, actual host journal and paged SQL."""
+
+    def setUp(self):
+        import secrets
+        import tempfile
+        from unittest.mock import patch
+        from dify_obs_exporter import Delivery
+        from dify_obs_exporter.pg_reader import verify_feedback
+        from dify_obs_exporter.puller import db_instant
+
+        tests = PLATFORM / "adapters/dify-db-exporter/tests"
+        with patch.object(sys, "path", [str(tests), str(APP / "demo/credit-mall-dify"), *sys.path]):
+            from test_reliable_source import Replica, SCOPE, key, NOW, END, NS
+            from acceptance import Acceptance, Refused
+            from gateway_stub import Gateway, SessionMap
+            from signal_outbox import SignalOutbox
+
+        class Reply:
+            def chat(self, **kwargs):
+                return dict(event="message", message_id=key(1), conversation_id=key(1000),
+                            answer="PRIVATE_ANSWER")
+
+        self.refused, self.key, self.start, self.end = Refused, key, NOW, END
+        self.allowed = True
+        self.replica = Replica()
+        self.addCleanup(self.replica.db.close)
+        self.replica.messages([1])
+        self.replica.db.execute("UPDATE public.workflow_runs SET finished_at=?", (db_instant(NOW),))
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.delivery = Delivery(path, SCOPE, lease=1, authorized=lambda: True,
+                                 models=("model-a",), create=True)
+        self.box = SignalOutbox(SCOPE.producer, enabled=True, verify_feedback=lambda d, row:
+            verify_feedback(self.replica, SCOPE, d, row, trust_updated=True,
+                            resolve_end_user=lambda domain, actor: key(700) if actor == key(900) else None))
+        principal = object()
+        self.host = Acceptance(path, tenant=SCOPE.tenant, system=SCOPE.system, app=SCOPE.app,
+            release=SCOPE.release, version=SCOPE.definition_version, key=secrets.token_bytes(32),
+            resolve_actor=lambda d, who: key(900) if who is principal else None,
+            verify_render=lambda *args: args[-1] == key(123), authorized=lambda d: self.allowed,
+            create=True, signals=self.box)
+        with patch("acceptance.time.time_ns", return_value=NS):
+            answer = Gateway(Reply(), SessionMap()).handle_trusted(
+                self.host, "PRIVATE_QUERY", principal=principal, request_id=key(101))
+            self.host.reconcile(dict(tenant_id=SCOPE.tenant, system=SCOPE.system, app_id=SCOPE.app,
+                workflow_id=SCOPE.release, version=SCOPE.definition_version, status="normal",
+                run_status="succeeded", workflow_run_id=key(400), id=key(1),
+                conversation_id=key(1000), completed_us=NS // 1000))
+            self.host.presented(principal, key(101), answer["biz_session_id"], key(1), key(123))
+        self.review = dict(scope=SCOPE, start=NOW, end=END, watermark=END, complete=True,
+                           trust_updated=True, presented={key(1): key(1000)}, versions={})
+
+    def read(self, review, watermark=None):
+        return self.host._feedback_snapshot(self.delivery, self.replica, self.start, self.end,
+            current_watermark=watermark if watermark is not None else lambda *args: self.end,
+            read_review=lambda *args: review)
+
+    def state(self):
+        return self.delivery.snapshot(), self.box.snapshot("feedback"), self.host.path.read_bytes()
+
+    def waiting(self, result):
+        self.assertEqual(result["status"], "WAITING_SOURCE")
+        self.assertTrue(result.keys().isdisjoint({"up", "down", "coverage", "rated", "points"}))
+
+    def test_complete_empty_then_verified_vote(self):
+        from dify_obs_exporter.puller import db_instant
+        from types import MappingProxyType
+        result = self.read(dict(self.review, versions=MappingProxyType({})))
+        self.assertEqual((result["status"], result["presented"], result["rated"], result["coverage"]),
+                         ("OK", 1, 0, 0.0))
+        key = self.key
+        self.replica.insert("message_feedbacks", id=key(600), message_id=key(1),
+            conversation_id=key(1000), rating="like", from_end_user_id=key(700),
+            updated_at=db_instant(self.end))
+        self.waiting(self.read(self.review))
+        result = self.read(dict(self.review, versions={key(600): self.end}))
+        self.assertEqual((result["status"], result["rated"], result["coverage"]), ("OK", 1, 1.0))
+        stamp = int(self.end.timestamp()) * 1000000
+        self.assertTrue(self.box.feedback(dict(id=key(600), message_id=key(1), conversation_id=key(1000),
+            actor_id=key(900), rating="like", version=stamp, occurred_us=stamp)))
+        saved = self.state()
+        self.waiting(self.read(dict(self.review, complete=False)))
+        self.waiting(self.read(None))
+        self.assertEqual(self.state(), saved)
+
+    def test_missing_or_unbound_review_never_becomes_empty(self):
+        from dataclasses import replace
+        from unittest.mock import patch
+        scope = self.delivery.scope
+        saved = self.state()
+        with patch.object(self.delivery, "feedback_snapshot") as snapshot:
+            for label, change in (
+                ("absent", None), ("partial", dict(complete=False)), ("flag", dict(complete=1)),
+                ("unknown", dict(versions=None)), ("list", dict(versions=[])),
+                ("stale", dict(watermark=self.start)), ("other start", dict(start=self.end)),
+                ("other end", dict(end=self.start)), ("untrusted clock", dict(trust_updated=False)),
+                ("other app", dict(scope=replace(scope, app=self.key(99)))),
+                ("other release", dict(scope=replace(scope, release=self.key(99)))),
+                ("other version", dict(scope=replace(scope, definition_version="2"))),
+                ("wrong parent", dict(presented={self.key(1): self.key(99)}))):
+                with self.subTest(label):
+                    self.waiting(self.read(None if change is None else dict(self.review, **change)))
+            self.waiting(self.read(self.review, lambda *args: None))
+            self.waiting(self.read(dict(self.review, watermark=self.start), lambda *args: self.start))
+            snapshot.assert_not_called()
+        self.assertEqual(self.state(), saved)
+
+    def test_wrong_delivery_domain_stops_before_source_access(self):
+        from dataclasses import replace
+        from unittest.mock import Mock, patch
+        wrong = replace(self.delivery.scope, app=self.key(88))
+        watermark = Mock(return_value=self.end)
+        with patch.object(self.delivery, "scope", wrong):
+            with self.assertRaisesRegex(self.refused, "FEEDBACK_DOMAIN"):
+                self.read(self.review, watermark)
+        watermark.assert_not_called()
+
+    def test_expiry_or_revocation_during_read_discards_zero(self):
+        from unittest.mock import Mock, patch
+        saved = self.state()
+        self.waiting(self.read(self.review, Mock(side_effect=[self.end, None])))
+        with patch.object(self.host, "visible", side_effect=[self.review["presented"], {}]):
+            self.waiting(self.read(self.review))
+
+        def revoke(*args):
+            self.allowed = False
+            return []
+
+        with patch.object(self.replica, "read_page", side_effect=revoke):
+            with self.assertRaisesRegex(self.refused, "DOMAIN_REVOKED"):
+                self.read(self.review)
+        self.allowed = True
+        self.assertEqual(self.state(), saved)
+
+    def test_interrupted_read_and_degraded_clock_never_return_zero(self):
+        from unittest.mock import Mock, patch
+        from dify_obs_exporter import Closed
+        from dify_obs_exporter.puller import db_instant
+        saved = self.state()
+        with self.assertRaisesRegex(OSError, "REVIEW_INTERRUPTED"):
+            self.host._feedback_snapshot(self.delivery, self.replica, self.start, self.end,
+                current_watermark=lambda *args: self.end,
+                read_review=Mock(side_effect=OSError("REVIEW_INTERRUPTED")))
+        with patch.object(self.replica, "read_page", return_value={}):
+            with self.assertRaisesRegex(Closed, "SOURCE_READ_FAILED"):
+                self.read(self.review)
+        fields = self.replica.actual["message_feedbacks"]
+        fields.remove("updated_at")
+        self.waiting(self.read(self.review))
+        fields.add("updated_at")
+        key = self.key
+        self.replica.insert("message_feedbacks", id=key(600), message_id=key(1),
+            conversation_id=key(1000), rating="like", from_end_user_id=key(999),
+            updated_at=db_instant(self.start))
+        page = self.replica.read_page
+        def interrupted(*args):
+            if args[-2] is not None:
+                raise OSError("PAGE_INTERRUPTED")
+            return page(*args)
+        with patch.object(self.replica, "read_page", side_effect=interrupted):
+            with self.assertRaisesRegex(OSError, "PAGE_INTERRUPTED"):
+                self.read(self.review)
+        self.assertEqual(self.state(), saved)
