@@ -280,9 +280,9 @@ public class MetricsQueryService {
         // First positive scrape is a baseline for question counters. Scraped five-minute
         // gauge maxima also need not be the instantaneous in-flight count. Prefer the
         // scoped persisted input when available; retain the hot route for other producers.
-        // For first-visible latency the initial scrape can also omit a full timer sample.
+        // For first-visible and vector latency the initial scrape can omit a full timer sample.
         if (("USG-003".equals(query.metricId()) || "RUN-017".equals(query.metricId())
-                || "RUN-003".equals(query.metricId()))
+                || "RUN-003".equals(query.metricId()) || "RUN-006".equals(query.metricId()))
                 && query.hasResolvedSystemScope() && query.readableSystemKeys().size() == 1 && sqlMetricQueryPort != null
                 && "5m".equals(query.window()) && "prometheus".equalsIgnoreCase(governedQuerySource)) {
             MetricQueryResult facts = sqlMetricQueryPort.query(query);

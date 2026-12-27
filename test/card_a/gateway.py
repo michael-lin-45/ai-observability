@@ -593,7 +593,7 @@ class Handler(BaseHTTPRequestHandler):
                         control.append(event['card_control_usage'])
                     elif kind=='info' and type(event.get('card_llm_tokens')) is int and 0<=event['card_llm_tokens']<=2147483647:
                         # Legacy receipts without an explicit domain were emitted only by card rights.
-                        usage.append((event.get('card_llm_domain', 'card_rights'), event['card_llm_tokens']))
+                        usage.append((event.get('card_llm_domain', None if expected else 'card_rights'), event['card_llm_tokens']))
                     elif kind=='info' and 'card_graph' in event:
                         try:
                             validated, rejections = card_graph.validate_envelope_with_report(event['card_graph'])
@@ -625,7 +625,10 @@ class Handler(BaseHTTPRequestHandler):
             group=balance if intent == 'POINTS_MALL_BALANCE' else recommendations.get(domain)
             benefits=[group] if group and group['items'] and done and not failed else []
         count=sum(len(g['items']) for g in benefits)
-        receipt['_turn_usage']=turn_usage.reconcile(domain, usage, control, expected, done)
+        receipt['_turn_usage']=turn_usage.reconcile(
+            domain, usage, control, expected, done,
+            failed_domains={'card_rights', *(r[0] for r in RECOMMENDATIONS.values())}
+            if failed and intent == 'UNKNOWN' else ())
         result,reason=events.classify(done,failed,intent,receipt,answer,count)
         if done and not failed and domain and domain != 'card_rights':
             if count or (domain == 'marketing' and answer and intent in (

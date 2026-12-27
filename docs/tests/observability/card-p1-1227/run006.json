@@ -1,0 +1,157 @@
+{
+  "historical": [
+    {
+      "start": "2026-12-27T03:35:00Z",
+      "end": "2026-12-27T03:50:00Z",
+      "source": "sql-first-export",
+      "status": "STALE",
+      "points": [
+        {
+          "at": "2026-12-27T03:45:00Z",
+          "ms": 604.2481,
+          "count": 1.0,
+          "key": "marketing_activities_1025_nosec"
+        },
+        {
+          "at": "2026-12-27T03:45:00Z",
+          "ms": 155.5651,
+          "count": 1.0,
+          "key": "point_products_embed_new"
+        }
+      ]
+    },
+    {
+      "start": "2026-12-27T03:37:42Z",
+      "end": "2026-12-27T03:42:42Z",
+      "source": "sql",
+      "status": "STALE",
+      "points": [
+        {
+          "at": "2026-12-27T03:42:42Z",
+          "ms": 604.2481,
+          "count": 1.0,
+          "key": "marketing_activities_1025_nosec"
+        },
+        {
+          "at": "2026-12-27T03:42:42Z",
+          "ms": 155.5651,
+          "count": 1.0,
+          "key": "point_products_embed_new"
+        }
+      ]
+    },
+    {
+      "start": "2026-12-27T03:35:00Z",
+      "end": "2026-12-27T03:55:00Z",
+      "source": "sql-first-export",
+      "status": "STALE",
+      "points": [
+        {
+          "at": "2026-12-27T03:45:00Z",
+          "ms": 604.2481,
+          "count": 1.0,
+          "key": "marketing_activities_1025_nosec"
+        },
+        {
+          "at": "2026-12-27T03:45:00Z",
+          "ms": 155.5651,
+          "count": 1.0,
+          "key": "point_products_embed_new"
+        },
+        {
+          "at": "2026-12-27T03:55:00Z",
+          "ms": 760.3832,
+          "count": 1.0,
+          "key": "marketing_activities_1025_nosec"
+        },
+        {
+          "at": "2026-12-27T03:55:00Z",
+          "ms": 150.79760000000002,
+          "count": 1.0,
+          "key": "point_products_embed_new"
+        }
+      ]
+    },
+    {
+      "start": "2026-12-27T03:50:00Z",
+      "end": "2026-12-27T03:55:00Z",
+      "source": "sql",
+      "status": "STALE",
+      "points": [
+        {
+          "at": "2026-12-27T03:55:00Z",
+          "ms": 760.3832,
+          "count": 1.0,
+          "key": "marketing_activities_1025_nosec"
+        },
+        {
+          "at": "2026-12-27T03:55:00Z",
+          "ms": 150.79760000000002,
+          "count": 1.0,
+          "key": "point_products_embed_new"
+        }
+      ]
+    },
+    {
+      "start": "2026-12-27T03:30:00Z",
+      "end": "2026-12-27T03:35:00Z",
+      "source": "prometheus",
+      "status": "NO_DATA",
+      "points": []
+    }
+  ],
+  "newFirst": {
+    "start": "2026-12-27T05:01:55Z",
+    "end": "2026-12-27T05:06:55Z",
+    "source": "sql",
+    "status": "FRESH",
+    "points": [
+      {
+        "at": "2026-12-27T05:06:55Z",
+        "ms": 9.2848,
+        "count": 1.0,
+        "key": "item_profiles1023_v2"
+      }
+    ]
+  },
+  "ui": {
+    "history": {
+      "start": "2026-12-27T03:35:00Z",
+      "end": "2026-12-27T03:50:00Z",
+      "tile": "RUN-006\n数据陈旧\n知识库向量检索平均耗时\n379.9\nms\n无前值\n目标 待按业务SLO/评估基线设定\nD2_运行性能",
+      "label": "洞察证据窗 2026-12-27 03:35 – 2026-12-27 03:50 UTC \n切回全局周期"
+    },
+    "aligned": {
+      "start": "2026-12-27T05:05:00Z",
+      "end": "2026-12-27T05:10:00Z",
+      "tile": "RUN-006\n正常\n知识库向量检索平均耗时\n9.3\nms\n无前值\n目标 待按业务SLO/评估基线设定\nD2_运行性能",
+      "label": "洞察证据窗 2026-12-27 05:05 – 2026-12-27 05:10 UTC \n切回全局周期"
+    }
+  },
+  "alignedLater": {
+    "start": "2026-12-27T05:05:00Z",
+    "end": "2026-12-27T05:10:00Z",
+    "source": "sql",
+    "status": "FRESH",
+    "points": [
+      {
+        "at": "2026-12-27T05:10:00Z",
+        "ms": 9.2848,
+        "count": 1.0,
+        "key": "item_profiles1023_v2"
+      },
+      {
+        "at": "2026-12-27T05:10:00Z",
+        "ms": 3.1241,
+        "count": 1.0,
+        "key": "marketing_activities_1025_nosec"
+      },
+      {
+        "at": "2026-12-27T05:10:00Z",
+        "ms": 4.2748,
+        "count": 1.0,
+        "key": "point_products_embed_new"
+      }
+    ]
+  }
+}

@@ -175,6 +175,10 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
             }
         }
         DecodedFacts decoded = new DecodedFacts();
+        // Opt in by governed signal, independent of producer, system, vector store or index.
+        if ("RUN-006".equals(query.metricId()) && "5m".equals(query.window())) {
+            decoded.firstExportFrom = query.from();
+        }
         java.util.function.Function<MetricQuery, MetricQueryResult> scopedRead = scoped -> {
             List<MetricFact> scopedFacts = bySystem.getOrDefault(scoped.readableSystemKeys().get(0), List.of());
             if (privateLlmOperand) {
@@ -387,7 +391,8 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
                 : latestStatus;
         return new MetricQueryResult(
                 query.metricId(), query.canonicalName(), query.window(), points,
-                status, latestObservedAt, freshness, "sql");
+                status, latestObservedAt, freshness,
+                decoded.firstExportSystems.contains(readable.get(0)) ? "sql-first-export" : "sql");
     }
 
     /**
@@ -534,7 +539,8 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
             if (current.getTemporality() == MetricAggregationTemporality.DELTA) {
                 aggregate.addRaw(current, decoded.buckets(current));
             } else if (current.getTemporality() == MetricAggregationTemporality.CUMULATIVE) {
-                if (previous == null && current.getWindowStart().isBefore(windowStart)) {
+                if (previous == null && current.getWindowStart().isBefore(windowStart)
+                        && !decoded.acceptFirstExport(current, window)) {
                     if (key.instrument() == MetricInstrument.TIMER
                             && ((current.getSampleCount() != null && current.getSampleCount() > 0)
                             || (current.getSampleSum() != null && current.getSampleSum() != 0)
@@ -759,6 +765,25 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
 
     /** Owned only by a single query; neither entities nor decoded values survive into another request. */
     private final class DecodedFacts {
+        private Instant firstExportFrom;
+        private final Set<String> firstExportSystems = new java.util.HashSet<>();
+
+        // The first OTLP interval may straddle an internal step. Attribute it once
+        // to its export end, never split it or assume a baseline outside the request.
+        boolean acceptFirstExport(MetricFact row, Duration step) {
+            if (firstExportFrom == null || row.getInstrument() != MetricInstrument.TIMER
+                    || !"otlp".equals(row.getSource()) || row.getSourceSeriesKey() == null
+                    || !row.getSourceSeriesKey().matches("[0-9a-f]{64}")
+                    || row.getWindowStart().isBefore(firstExportFrom)
+                    || row.getWindowStart().isBefore(row.getWindowEnd().minus(step))
+                    || row.getSampleCount() == null || !Double.isFinite(row.getSampleCount())
+                    || row.getSampleCount() <= 0 || row.getSampleCount() != Math.rint(row.getSampleCount())
+                    || row.getSampleSum() == null || !Double.isFinite(row.getSampleSum())
+                    || row.getSampleSum() < 0) return false;
+            firstExportSystems.add(row.getSystemKey());
+            return true;
+        }
+
         // Request-local, partitioned by authorized system: never poison another system's read.
         private final Set<String> incompleteTimerSystems = new java.util.HashSet<>();
         private final Set<String> invalidTokenSystems = new java.util.HashSet<>();

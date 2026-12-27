@@ -137,7 +137,7 @@ class MetricsQueryServiceGovernedQueryTest {
         MetricQueryPort sql = mock(MetricQueryPort.class);
         service.configureGovernedMetricPorts(hot, sql, "prometheus");
         Instant end = Instant.parse("2026-12-02T05:05:00Z");
-        for (String id : List.of("USG-003", "RUN-017", "RUN-003")) {
+        for (String id : List.of("USG-003", "RUN-017", "RUN-003", "RUN-006")) {
             MetricQuery query = catalog.governQuery(id, null, end.minusSeconds(300), end, "5m", Map.of())
                     .withGrantedSystemKeys(List.of("demo-a", "demo-b"));
             MetricQuery a = query.withSystemKey("demo-a");
