@@ -322,6 +322,17 @@ public class AuxModelSummaryService {
 
     private record SpanIdentityKey(String systemKey, String traceId, String spanId) {}
 
+    /** Repository BETWEEN includes the right endpoint. Adjacent call windows must not overlap. */
+    static List<SpanEntity> inWindow(List<SpanEntity> spans, Instant from, Instant to) {
+        if (spans == null) return List.of();
+        return spans.stream().filter(Objects::nonNull).filter(s -> s.getStartTime() == null
+                || (!s.getStartTime().isBefore(from) && s.getStartTime().isBefore(to))).toList();
+    }
+
+    static List<SpanEntity> windowSpans(List<SpanEntity> spans, Instant from, Instant to) {
+        return deduplicateByIdentity(inWindow(spans, from, to)).spans();
+    }
+
     public record DeduplicatedSpans(List<SpanEntity> spans, int replayedCount) {}
 
     /**
@@ -435,7 +446,7 @@ public class AuxModelSummaryService {
     // ==================== Window Query API (GET /api/v1/ai/model-calls/summary) ====================
 
     /**
-     * Queries persisted spans within {@code [from, to]} for the authorized {@code readableSystems}
+     * Queries persisted spans within {@code [from, to)} for the authorized {@code readableSystems}
      * and returns a collected-calls summary separated strictly by model kind.
      */
     public AuxModelSummaryVO queryModelCallsSummary(List<String> readableSystems,
@@ -456,9 +467,8 @@ public class AuxModelSummaryService {
         List<SpanEntity> rawSpans = spanRepository.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(
                 readableSystems, effectiveFrom, effectiveTo);
         boolean truncated = false;
-        if (rawSpans == null) {
-            rawSpans = List.of();
-        } else if (rawSpans.size() > MAX_SCANNED_SPANS) {
+        rawSpans = inWindow(rawSpans, effectiveFrom, effectiveTo);
+        if (rawSpans.size() > MAX_SCANNED_SPANS) {
             rawSpans = rawSpans.subList(0, MAX_SCANNED_SPANS);
             truncated = true;
         }

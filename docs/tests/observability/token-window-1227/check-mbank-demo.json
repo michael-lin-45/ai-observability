@@ -1,0 +1,131 @@
+{
+  "system": "mbank-demo",
+  "session": "s76ac08a968fa",
+  "window": {
+    "from": "2026-12-27T04:31:21.486Z",
+    "to": "2026-12-27T04:31:41.706Z"
+  },
+  "turns": [
+    {
+      "trace": "06cd0c010c547203b6efc263303bb694",
+      "intent": "BILL",
+      "sessionTokens": 2028,
+      "technical": "OK",
+      "state": "COMPLETED",
+      "split": null,
+      "models": [
+        {
+          "span": "9c70c2ff69571be6",
+          "input": 1957,
+          "output": 71
+        }
+      ],
+      "spans": 9,
+      "missingParentCount": 0
+    },
+    {
+      "trace": "32363e2759611e8c0d8329b6bdaa2f75",
+      "intent": "TRANSFER",
+      "sessionTokens": 2358,
+      "technical": "OK",
+      "state": "UNKNOWN",
+      "split": null,
+      "models": [
+        {
+          "span": "501b83105fe839a4",
+          "input": 1918,
+          "output": 102
+        },
+        {
+          "span": "9375cbc48aeb2ce7",
+          "input": 300,
+          "output": 38
+        }
+      ],
+      "spans": 12,
+      "missingParentCount": 0
+    },
+    {
+      "trace": "cfb2ba6147677e3a03287a5e4877a5a8",
+      "intent": "TRANSFER",
+      "sessionTokens": 428,
+      "technical": "OK",
+      "state": "UNKNOWN",
+      "split": null,
+      "models": [
+        {
+          "span": "6649ffe774ecd61c",
+          "input": 300,
+          "output": 128
+        }
+      ],
+      "spans": 8,
+      "missingParentCount": 0
+    }
+  ],
+  "sessionTokens": 4814,
+  "generation": {
+    "logicalCalls": 4,
+    "inputTokens": 4475,
+    "outputTokens": 339,
+    "totalTokens": 4814,
+    "totalTokensStatus": "COMPLETE"
+  },
+  "aux": {},
+  "agent": {
+    "kpis": {
+      "totalCalls": 4,
+      "avgLatency": 1973.25,
+      "errorRate": 0.0,
+      "totalTokens": 4814,
+      "inputTokens": 4475,
+      "outputTokens": 339
+    },
+    "rows": [
+      {
+        "agent": "mbank-demo/askReceiver",
+        "calls": 1,
+        "inputTokens": 300,
+        "outputTokens": 128,
+        "totalTokens": 428,
+        "tokenSource": "COLLECTED_CALLS"
+      },
+      {
+        "agent": "mbank-demo/extractParams",
+        "calls": 1,
+        "inputTokens": 300,
+        "outputTokens": 38,
+        "totalTokens": 338,
+        "tokenSource": "COLLECTED_CALLS"
+      },
+      {
+        "agent": "mbank-demo/SubGraphRouter",
+        "calls": 2,
+        "inputTokens": 3875,
+        "outputTokens": 173,
+        "totalTokens": 4048,
+        "tokenSource": "COLLECTED_CALLS"
+      }
+    ]
+  },
+  "llm": {
+    "kpis": {
+      "totalCalls": 4,
+      "avgLatency": 1973.25,
+      "errorRate": 0.0,
+      "totalTokens": 4814,
+      "inputTokens": 4475,
+      "outputTokens": 339
+    },
+    "rows": [
+      {
+        "agent": "mbank-demo/sensenova-6.8-flash-lite",
+        "calls": 4,
+        "inputTokens": 4475,
+        "outputTokens": 339,
+        "totalTokens": 4814,
+        "tokenSource": "COLLECTED_CALLS"
+      }
+    ]
+  }
+}

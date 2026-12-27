@@ -17,9 +17,6 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Agent 性能查询服务 — 实时从 Span + metrics_agg 聚合。
@@ -39,7 +36,6 @@ public class AgentPerformanceService {
 
     // 保留构造参数以兼容 Controller（agent_performance 表已弃用，改为实时聚合）
     private static final Duration CACHE_TTL = Duration.ofMinutes(5);
-    private static final Duration STALE_HORIZON = Duration.ofMinutes(30);
     private static final int MAX_CACHE_ENTRIES = 64;
 
     private final AgentPerformanceRepository agentPerformanceRepository;
@@ -49,17 +45,9 @@ public class AgentPerformanceService {
     @org.springframework.beans.factory.annotation.Autowired private ScopedAuxiliaryMetrics scopedMetrics;
     @org.springframework.beans.factory.annotation.Autowired private SessionTurnRepository sessionTurns;
 
-    private final ConcurrentHashMap<String, CacheEntry> perfCache = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, CacheEntry> latestByLogical = new ConcurrentHashMap<>();
-    private final ExecutorService swrExecutor = Executors.newFixedThreadPool(2, new java.util.concurrent.ThreadFactory() {
-        private final AtomicInteger seq = new AtomicInteger();
-        @Override
-        public Thread newThread(Runnable r) {
-            Thread t = new Thread(r, "agent-perf-swr-" + seq.incrementAndGet());
-            t.setDaemon(true);
-            return t;
-        }
-    });
+    // A duration is not a time range. Never return a different window, even on a cold miss.
+    private record WindowKey(Instant from, Instant to, String dimension, List<String> systems) {}
+    private final ConcurrentHashMap<WindowKey, CacheEntry> perfCache = new ConcurrentHashMap<>();
 
     private static final class CacheEntry {
         final CompletableFuture<Map<String, Object>> future = new CompletableFuture<>();
@@ -69,7 +57,6 @@ public class AgentPerformanceService {
     /** 主动清缓存（供强制刷新 / 测试调用）。 */
     public void invalidateCache() {
         perfCache.clear();
-        latestByLogical.clear();
     }
 
     public AgentPerformanceService(AgentPerformanceRepository agentPerformanceRepository,
@@ -95,10 +82,7 @@ public class AgentPerformanceService {
 
     private Map<String, Object> resolveCachedPerformance(
             Instant from, Instant to, String dimension, com.observability.security.SystemQueryScope scope) {
-        String scopePart = String.join(",", scope.readableSystemKeys().stream().sorted().distinct().toList());
-        String key = from + "|" + to + "|" + dimension + "|" + scopePart;
-        long spanSeconds = Math.max(0L, Duration.between(from, to).toSeconds());
-        String logicalKey = spanSeconds + "|" + dimension + "|" + scopePart;
+        WindowKey key = new WindowKey(from, to, dimension, scope.readableSystemKeys());
         Instant now = Instant.now();
 
         CacheEntry existing = perfCache.get(key);
@@ -114,49 +98,15 @@ public class AgentPerformanceService {
             perfCache.remove(key, existing);
         }
 
-        // SWR: 若内存中有同一范围+维度的近期结果（30 分钟内），立即返回并异步刷新新窗口
-        CacheEntry stale = latestByLogical.get(logicalKey);
-        if (stale != null) {
-            Map<String, Object> staleData = stale.future.getNow(null);
-            if (staleData != null && stale.storedAt != null
-                    && Duration.between(stale.storedAt, now).compareTo(STALE_HORIZON) < 0) {
-                triggerAsyncCompute(key, logicalKey, from, to, dimension, scope);
-                return staleData;
-            }
-        }
-
-        return computeAndCache(key, logicalKey, from, to, dimension, scope);
-    }
-
-    private void triggerAsyncCompute(
-            String key, String logicalKey, Instant from, Instant to, String dimension,
-            com.observability.security.SystemQueryScope scope) {
-        CacheEntry candidate = new CacheEntry();
-        if (perfCache.putIfAbsent(key, candidate) != null) {
-            return; // 已有线程在刷新
-        }
-        swrExecutor.submit(() -> completeEntry(key, logicalKey, candidate, from, to, dimension, scope));
-    }
-
-    private Map<String, Object> computeAndCache(
-            String key, String logicalKey, Instant from, Instant to, String dimension,
-            com.observability.security.SystemQueryScope scope) {
-        CacheEntry candidate = new CacheEntry();
-        CacheEntry prior = perfCache.putIfAbsent(key, candidate);
+        CacheEntry entry = new CacheEntry();
+        CacheEntry prior = perfCache.putIfAbsent(key, entry);
         if (prior != null) {
             return joinEntry(prior);
         }
-        return completeEntry(key, logicalKey, candidate, from, to, dimension, scope);
-    }
-
-    private Map<String, Object> completeEntry(
-            String key, String logicalKey, CacheEntry entry, Instant from, Instant to, String dimension,
-            com.observability.security.SystemQueryScope scope) {
         try {
             Map<String, Object> result = getPerformanceInternal(from, to, dimension, scope);
             entry.storedAt = Instant.now();
             entry.future.complete(result);
-            latestByLogical.put(logicalKey, entry);
             evictPerfCacheIfNeeded();
             return result;
         } catch (RuntimeException ex) {
@@ -279,6 +229,7 @@ public class AgentPerformanceService {
     private Aggregates computeAggregates(Instant from, Instant to, com.observability.security.SystemQueryScope scope,
                                           boolean includeIntent) {
         Aggregates agg = new Aggregates();
+        Set<String> callSystems = new HashSet<>();
         Map<List<String>, Set<String>> traceIntents = includeIntent && scope != null && sessionTurns != null
                 ? traceIntents(scope.readableSystemKeys(), from, to) : Map.of();
 
@@ -289,6 +240,7 @@ public class AgentPerformanceService {
         try {
             List<SpanEntity> spans = scope==null ? spanRepository.findByStartTimeBetweenOrderByStartTimeDesc(from,to)
                     : spanRepository.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(scope.readableSystemKeys(),from,to);
+            if (scope != null) spans = AuxModelSummaryService.windowSpans(spans, from, to);
             Map<String, SpanEntity> bySpan = new LinkedHashMap<>();
             for (SpanEntity span : spans) {
                 bySpan.put(spanKey(span, span.getSpanId()), span);
@@ -296,9 +248,7 @@ public class AgentPerformanceService {
             List<SpanEntity> springIntentSpans = new ArrayList<>();
             Set<String> measuredIntentSpans = new HashSet<>();
             for (SpanEntity s : spans) {
-                if (scope != null && s.getStartTime() != null && !s.getStartTime().isBefore(to)) {
-                    continue;
-                }
+                if (scope != null && isAuxiliary(s)) continue;
                 if (!isLlmSpan(s)) {
                     if (scope != null && isSpringBusinessModelSpan(s)) springIntentSpans.add(s);
                     continue;
@@ -308,15 +258,19 @@ public class AgentPerformanceService {
                 String agent = scopedAgent(s, bySpan);
                 String level = extractLevel(s);
                 if (model == null) model = "unknown";
-                if(scope!=null) { model=s.getSystemKey()+"/"+model; if(agent!=null) agent=s.getSystemKey()+"/"+agent; }
+                if (scope != null) {
+                    callSystems.add(s.getSystemKey());
+                    model = s.getSystemKey() + "/" + model;
+                    agent = s.getSystemKey() + "/" + Objects.requireNonNullElse(agent, "unknown");
+                }
 
                 Agg modelAgg = agg.byModel.computeIfAbsent(model, k -> new Agg());
                 modelAgg.calls++;
                 StreamingLatency streaming = scope == null ? null : streamingLatency(s);
                 addStreamingSample(modelAgg, streaming);
-                Double input = scope == null ? null : numericAttribute(s, "gen_ai.usage.input_tokens", "ai.token.input");
-                Double output = scope == null ? null : numericAttribute(s, "gen_ai.usage.output_tokens", "ai.token.output");
-                addSpanTokens(modelAgg, input, output);
+                var tokens = scope == null ? null : usageOf(s);
+                addSpanTokens(modelAgg, tokens);
+                if (tokens != null && tokens.isReported()) measuredIntentSpans.add(spanKey(s, s.getSpanId()));
                 if (includeIntent && scope != null && measuredModel != null) {
                     String intent = firstAttribute(s, "business.intent", "ai.intent", "intent", "intent_id");
                     if (intent == null && s.getTraceId() != null) {
@@ -326,10 +280,7 @@ public class AgentPerformanceService {
                     if (intent != null) {
                         Agg usage = agg.byIntent.computeIfAbsent(new IntentKey(s.getSystemKey(), intent, measuredModel), ignored -> new Agg());
                         usage.calls++;
-                        addSpanTokens(usage, input, output);
-                        if (isTokenCount(input) || isTokenCount(output)) {
-                            measuredIntentSpans.add(spanKey(s, s.getSpanId()));
-                        }
+                        addSpanTokens(usage, tokens);
                     }
                 }
                 boolean isError = "ERROR".equalsIgnoreCase(s.getStatusCode());
@@ -342,7 +293,7 @@ public class AgentPerformanceService {
                     agentAgg.level = level;
                     agentAgg.calls++;
                     addStreamingSample(agentAgg, streaming);
-                    addSpanTokens(agentAgg, input, output);
+                    addSpanTokens(agentAgg, tokens);
                     agentAgg.knownOutcomes++;
                     if (s.getDurationMs() != null && s.getDurationMs() >= 0 && s.getClockSkewReason() == null) agentAgg.durations.add(s.getDurationMs().doubleValue());
                     if (isError) agentAgg.errors++;
@@ -355,7 +306,9 @@ public class AgentPerformanceService {
                 }
                 for (SpanEntity s : springIntentSpans) {
                     String sk = spanKey(s, s.getSpanId());
-                    if (measuredLlmAncestors.contains(sk)) continue;
+                    if (measuredLlmAncestors.contains(sk)
+                            || !Collections.disjoint(measuredIntentSpans, ancestorSpanKeys(s, bySpan))) continue;
+                    callSystems.add(s.getSystemKey());
                     String model = firstAttribute(s, "model.name", "gen_ai.request.model", "gen_ai.response.model");
                     if (model == null || model.isBlank()) continue;
                     String modelKey = scope != null ? s.getSystemKey() + "/" + model : model;
@@ -366,10 +319,9 @@ public class AgentPerformanceService {
                     if (s.getDurationMs() != null && s.getDurationMs() >= 0 && s.getClockSkewReason() == null) {
                         modelAgg.durations.add(s.getDurationMs().doubleValue());
                     }
-                    Double inTok = numericAttribute(s, "gen_ai.usage.input_tokens", "ai.token.input");
-                    Double outTok = numericAttribute(s, "gen_ai.usage.output_tokens", "ai.token.output");
+                    var tokens = usageOf(s);
                     StreamingLatency streaming = scope == null ? null : streamingLatency(s);
-                    addSpanTokens(modelAgg, inTok, outTok);
+                    addSpanTokens(modelAgg, tokens);
                     addStreamingSample(modelAgg, streaming);
                     String agent = scopedAgent(s, bySpan);
                     if (agent != null) {
@@ -382,7 +334,7 @@ public class AgentPerformanceService {
                         if (s.getDurationMs() != null && s.getDurationMs() >= 0 && s.getClockSkewReason() == null) {
                             agentAgg.durations.add(s.getDurationMs().doubleValue());
                         }
-                        addSpanTokens(agentAgg, inTok, outTok);
+                        addSpanTokens(agentAgg, tokens);
                         addStreamingSample(agentAgg, streaming);
                     }
                 }
@@ -406,6 +358,12 @@ public class AgentPerformanceService {
             var sourceResult=scopedMetrics.query(id,from,to,"5m",scope);agg.sourceStates.put(id,sourceResult.status().name());
             agg.systemSourceStates.put(id,sourceResult.sourceStates());
             for(MetricsAgg row:scopedMetrics.rows(sourceResult)) {
+                // A rolling metric bucket cannot identify an individual call. Choose the source
+                // once per system, before grouping: a label alias must not create a second bill.
+                if (callSystems.contains(row.getSystemKey())) continue;
+                // A point at 'from' describes the preceding five minutes, outside the request.
+                if (row.getTimestamp() == null || row.getTimestamp().minus(Duration.ofMinutes(5)).isBefore(from)
+                        || row.getTimestamp().isAfter(to)) continue;
                 String model = extractTagValue(row.getTags(), "model");
                 String agent = extractTagValue(row.getTags(), "agent.name");
                 if (agent == null || agent.isBlank()) agent = extractTagValue(row.getTags(), "agent_id");
@@ -465,13 +423,12 @@ public class AgentPerformanceService {
             String intent = span.getTraceId() == null ? null : intents.get(List.of(span.getSystemKey(), span.getTraceId()));
             if (intent == null || ancestorsOfMeasuredSpans.contains(spanKey(span, span.getSpanId()))
                     || !Collections.disjoint(measuredIntentSpans, ancestorSpanKeys(span, bySpan))) continue;
-            Double input = numericAttribute(span, "gen_ai.usage.input_tokens", "ai.token.input");
-            Double output = numericAttribute(span, "gen_ai.usage.output_tokens", "ai.token.output");
-            if (!isTokenCount(input) && !isTokenCount(output)) continue;
+            var tokens = usageOf(span);
+            if (!tokens.isReported()) continue;
             String model = firstAttribute(span, "model.name");
             Agg usage = aggregates.byIntent.computeIfAbsent(new IntentKey(span.getSystemKey(), intent, model), ignored -> new Agg());
             usage.calls++;
-            addSpanTokens(usage, input, output);
+            addSpanTokens(usage, tokens);
         }
     }
 
@@ -515,19 +472,47 @@ public class AgentPerformanceService {
                        long calls, long inputSamples, long outputSamples) {}
     private record IntentKey(String system, String intent, String model) {}
 
-    private void addSpanTokens(Agg group, Double input, Double output) {
-        if (isTokenCount(input)) {
-            group.spanInputTotal += input.longValue();
-            group.spanInputSamples++;
-        }
-        if (isTokenCount(output)) {
-            group.spanOutputTotal += output.longValue();
-            group.spanOutputSamples++;
+    private boolean isAuxiliary(SpanEntity span) {
+        if (span.getAttributes() == null) return false;
+        try {
+            return AuxModelSummaryService.isAuxModelSpan(objectMapper.readTree(span.getAttributes()));
+        } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) {
+            return false;
         }
     }
 
-    private static boolean isTokenCount(Double value) {
-        return value != null && value >= 0 && value <= Integer.MAX_VALUE && value == Math.rint(value);
+    private AuxModelSummaryService.ParsedUsage usageOf(SpanEntity span) {
+        Map<String, String> values = new HashMap<>();
+        try {
+            var attrs = objectMapper.readTree(Objects.toString(span.getAttributes(), "{}"));
+            if (attrs != null) attrs.fields().forEachRemaining(field -> {
+                if (!field.getValue().isNull() && (field.getKey().startsWith("ai.token.")
+                        || field.getKey().startsWith("gen_ai.usage."))) {
+                    values.put(field.getKey(), field.getValue().asText());
+                }
+            });
+        } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) {
+            return AuxModelSummaryService.parseGenerationUsage(null);
+        }
+        return AuxModelSummaryService.parseGenerationUsage(values);
+    }
+
+    private static void addSpanTokens(Agg group, AuxModelSummaryService.ParsedUsage usage) {
+        if (usage == null || !usage.isReported()) return;
+        Long input = usage.inputTokens(), output = usage.outputTokens(), total = usage.totalTokens();
+        if (input != null) {
+            group.spanInputTotal += input;
+            group.spanInputSamples++;
+        }
+        if (output != null) {
+            group.spanOutputTotal += output;
+            group.spanOutputSamples++;
+        }
+        if (total == null && input != null && output != null) total = input + output;
+        if (total != null) {
+            group.spanTotal += total;
+            group.spanTotalSamples++;
+        }
     }
 
     private void addStreamingSample(Agg group, StreamingLatency sample) {
@@ -655,7 +640,18 @@ public class AgentPerformanceService {
             boolean anyOut = groups.values().stream().anyMatch(g -> g.tokenOutObserved || g.spanOutputSamples > 0);
             kpis.put("inputTokens", anyIn ? sumIn : null);
             kpis.put("outputTokens", anyOut ? sumOut : null);
-            kpis.put("totalTokens", (anyIn || anyOut) ? (sumIn + sumOut) : null);
+            long total = 0;
+            boolean complete = false;
+            for (Agg g : groups.values()) {
+                if (g.calls == 0 && !g.tokenObserved) continue;
+                if (g.reportedTotal() == null) {
+                    complete = false;
+                    break;
+                }
+                total += g.reportedTotal();
+                complete = true;
+            }
+            kpis.put("totalTokens", complete ? total : null);
         }
         return kpis;
     }
@@ -703,7 +699,11 @@ public class AgentPerformanceService {
                 row.put("pairedTtftP95", g.pairedTtft.isEmpty() ? null : percentile(g.pairedTtft, 0.95));
                 row.put("pairedTtftP99", g.pairedTtft.isEmpty() ? null : percentile(g.pairedTtft, 0.99));
                 row.put("pairedSamples", g.tpot.size());
-                if(!g.tokenInObserved || !g.tokenOutObserved) {row.put("totalTokens",null);row.put("tokenDesc",null);}
+                row.put("tokenSource", g.calls > 0 ? "COLLECTED_CALLS" : g.tokenObserved ? "METRIC" : null);
+                row.put("totalTokens", g.reportedTotal());
+                boolean paired = g.tokenInObserved && g.tokenOutObserved
+                        || g.calls > 0 && g.spanInputSamples == g.calls && g.spanOutputSamples == g.calls;
+                row.put("tokenDesc", paired ? row.get("inputTokens") + "/" + row.get("outputTokens") : null);
             }
             rows.add(row);
         }
@@ -884,6 +884,12 @@ public class AgentPerformanceService {
         long tokensIn = 0;
         long tokensOut = 0;
         long spanInputTotal, spanInputSamples, spanOutputTotal, spanOutputSamples;
+        long spanTotal, spanTotalSamples;
+        Long reportedTotal() {
+            if (calls > 0) return spanTotalSamples == calls ? spanTotal : null;
+            // Native-only counters keep their published subtotal, including single-sided series.
+            return tokenObserved ? tokensIn + tokensOut : null;
+        }
         boolean scoped,tokenObserved,tokenInObserved,tokenOutObserved;
         long knownOutcomes;
         Double scopedTtftP50,scopedTtftP95,scopedTtftP99;
