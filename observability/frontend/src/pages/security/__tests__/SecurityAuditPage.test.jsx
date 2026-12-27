@@ -2,6 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import SecurityAuditPage from '../SecurityAuditPage';
+import { getActiveLocale, setActiveLocale } from '../../../i18n/locale';
 
 const api = vi.hoisted(() => ({ fetchSecurityAuditEvents: vi.fn() }));
 vi.mock('../../../api/security', () => api);
@@ -133,4 +134,21 @@ test('loading, empty, and error states are visible and retry recovers the table'
   api.fetchSecurityAuditEvents.mockResolvedValueOnce(page([auditEvent]));
   fireEvent.click(screen.getByRole('button', { name: '重试' }));
   expect(await screen.findByText('USER_DISABLE')).toBeInTheDocument();
+});
+
+test('English audit labels preserve identifiers and structured record values', async () => {
+  const previous = getActiveLocale();
+  try {
+    setActiveLocale('en-US');
+    render(<SecurityAuditPage />);
+    expect(screen.getByRole('button', { name: 'Search audit events' })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'View details for evt-1' }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('Audit details · evt-1');
+    expect(dialog).toHaveTextContent('USER_DISABLE');
+    expect(dialog).toHaveTextContent('req-1');
+    expect(dialog.querySelector('pre')).toHaveTextContent('form-login');
+  } finally {
+    setActiveLocale(previous);
+  }
 });
