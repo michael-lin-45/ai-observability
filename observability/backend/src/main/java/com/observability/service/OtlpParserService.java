@@ -47,6 +47,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -1028,6 +1030,7 @@ public class OtlpParserService {
         }
 
         int parsed = 0;
+        LogReceiptBatch receipts = LogReceiptBatch.current();
         for (var resourceLog : payload.getResourceLogs()) {
             if (resourceLog.getScopeLogs() == null) continue;
 
@@ -1087,7 +1090,19 @@ public class OtlpParserService {
                         entity.setAttributes(com.observability.ingest.BankInputExecutionIdentity.attach(objectMapper,ordinaryAttributes,inputExecution,true));
 
                         try {
-                            logRepository.save(entity);
+                            if (receipts == null) {
+                                logRepository.save(entity);
+                            } else {
+                                var result = receipts.store(record, entity, logRepository);
+                                if (result == LogReceiptBatch.Result.REPLAY) {
+                                    parsed++; // acknowledged, with no second storage or publication
+                                    continue;
+                                }
+                                if (result == LogReceiptBatch.Result.CONFLICT) {
+                                    rejectionLedger.record(systemKey, "logs", "LOG_EVENT_ID_CONFLICT", null);
+                                    continue;
+                                }
+                            }
                         } catch (RuntimeException failed) {
                             rejectionLedger.record(systemKey, "logs", "LOG_WRITE_FAILED", null);
                             log.warn("[OtlpParser] Log write failed, errorType={}", failed.getClass().getSimpleName());
@@ -1106,7 +1121,7 @@ public class OtlpParserService {
                                     "serviceName", entity.getServiceName(),
                                     "timestamp", entity.getTimestamp().toString()
                             ));
-                            redisMetricsService.pushRecentLog(logJson);
+                            publishRecentWhenCommitted(logJson);
                         } catch (JsonProcessingException e) {
                             log.debug("[OtlpParser] Failed to serialize log for Redis, errorType={}",
                                     e.getClass().getSimpleName());
@@ -1127,6 +1142,27 @@ public class OtlpParserService {
 
         log.info("[OtlpParser] Parsed {} log records", parsed);
         return parsed;
+    }
+
+    private void publishRecentWhenCommitted(String logJson) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            redisMetricsService.pushRecentLog(logJson);
+            return;
+        }
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            log.warn("[OtlpParser] Active transaction without synchronization, skipping recent log");
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void afterCommit() {
+                try {
+                    redisMetricsService.pushRecentLog(logJson);
+                } catch (RuntimeException failure) {
+                    log.warn("[OtlpParser] Post-commit recent log submission failed, errorType={}",
+                            failure.getClass().getSimpleName());
+                }
+            }
+        });
     }
 
     /** Zero means absent (including the protobuf default), -1 means malformed or outside signed nanos. */
