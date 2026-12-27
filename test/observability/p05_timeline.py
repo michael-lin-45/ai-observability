@@ -38,6 +38,8 @@ PARENT_KEYS = ("session_id", "turn_id", "request_id", "trace_id")
 AUX_KEYS = ("trace_sampled",)
 LAYERS = ("model_stream_end", "root_decision", "gateway_write", "ui_arrival", "ui_render")
 COMPLETION_WORDS = ("已完成", "完成", "成功", "success", "completed")
+# Deterministic purchase failure messages contain these negated completion phrases.
+NEGATED_COMPLETION = ("未完成", "未成功", "未生成成功订单", "not completed", "no successful order")
 SEVERITY = {PASS: 0, WAITING_SOURCE: 1, UNDECIDED: 2, FAIL: 3, RED: 4}
 
 # 身份不符与 attempt 解析失败的固定原因码（用例按这些码断言，不靠自然语言）。
@@ -254,7 +256,10 @@ def _bind_layer(record: dict, turn: dict, session, attempt_id,
 def _is_completion_text(text) -> bool:
     if not isinstance(text, str):
         return False
-    return any(word in text for word in COMPLETION_WORDS)
+    claim = text.casefold()
+    for phrase in NEGATED_COMPLETION:
+        claim = claim.replace(phrase, " ")
+    return any(word in claim for word in COMPLETION_WORDS)
 
 
 def _monotonic(record: dict):
@@ -471,7 +476,7 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
             reasons.append("missing_source")
             window["missing"].append({"layer": "ui_render", "keys": []})
             verdict = _worst(verdict, UNDECIDED)
-    elif render.get("rendered") is not True or render.get("rendered_at_ms") is None:
+    elif render.get("rendered") is not True or not _finite_ms(render.get("rendered_at_ms")):
         reasons.append("missing_render")
         window["missing"].append({"layer": "ui_render", "keys": ["rendered_at_ms"]})
         verdict = _worst(verdict, FAIL)
@@ -545,9 +550,9 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
 
     # ---- 辅助完成信号：不是根终态 ----
     selected_ctrls = [event for event in ctrls if attempt_id and event.get("attempt_id") == attempt_id]
-    if len(ctrls) > 1:
+    if len(selected_ctrls) > 1:
         reasons.append("optional_signal_duplicated")
-        window["observations"].append({"ctrl_signals": len(ctrls),
+        window["observations"].append({"ctrl_signals": len(selected_ctrls),
                                        "controller": [c.get("controller") for c in selected_ctrls],
                                        "scheduler": [c.get("scheduler") for c in selected_ctrls]})
     unbound_ctrls = [event for event in ctrls if event not in selected_ctrls]
@@ -580,17 +585,27 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
             verdict = _worst(verdict, RED)
 
     # ---- 顺序：事件因果 + 时钟误差，不按墙钟重排 ----
-    ordering = "CAUSAL"
-    server_times = [_monotonic(model_end), _monotonic(root_event), _monotonic(gateway)]
-    if all(value is not None for value in server_times) and server_times != sorted(server_times):
-        ordering = "VIOLATION"
-        reasons.append("causality_violation")
-        verdict = _worst(verdict, RED)
-    client_times = [_monotonic(arrival), _monotonic(render)]
-    if all(value is not None for value in client_times) and client_times != sorted(client_times):
-        ordering = "VIOLATION"
-        reasons.append("causality_violation")
-        verdict = _worst(verdict, RED)
+    local_chains = (
+        ("model_stream_end", "root_decision", "gateway_write"),
+        ("ui_arrival", "ui_render"),
+    )
+    local_times = {layer: _monotonic(window["layers"][layer])
+                   for chain in local_chains for layer in chain}
+    missing_clock = [layer for layer, value in local_times.items()
+                     if value is None and window["layers"][layer] is not None]
+    if missing_clock:
+        reasons.append("missing_source")
+        for layer in missing_clock:
+            window["missing"].append({"layer": layer, "keys": ["monotonic_ms"]})
+        verdict = _worst(verdict, UNDECIDED)
+
+    ordering = "UNDETERMINED" if None in local_times.values() else "CAUSAL"
+    for chain in local_chains:
+        known_times = [local_times[layer] for layer in chain if local_times[layer] is not None]
+        if known_times != sorted(known_times):
+            ordering = "VIOLATION"
+            reasons.append("causality_violation")
+            verdict = _worst(verdict, RED)
 
     cross_machine = any((record or {}).get("clock_domain") == "client"
                         for record in (arrival, render))
@@ -631,7 +646,7 @@ def _evaluate_turn(turn: dict, root_events: list[dict], ctrl_events: list[dict],
                 window["missing"].append({"layer": "cross_clock", "keys": ["event_time"]})
             verdict = _worst(verdict, UNDECIDED)
 
-    window["ordering"] = ordering if ordering == "VIOLATION" else cross_ordering
+    window["ordering"] = cross_ordering if ordering == "CAUSAL" else ordering
     return {"turn_id": turn.get("turn_id"), "verdict": verdict,
             "reasons": sorted(set(reasons)), "success": success, "window": window}
 

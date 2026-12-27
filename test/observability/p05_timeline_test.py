@@ -582,6 +582,34 @@ def case_clock_local_violation(tmp):
     return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
 
 
+def case_missing_monotonic(tmp, layer, *, inverted_gateway=False):
+    ev = healthy_evidence()
+    selected = ev["turns"][0]["attempts"][0]
+    event = {
+        "ui_render": ev["renders"][0],
+        "root_decision": ev["roots"][0],
+        "model_stream_end": selected["model_stream_end"],
+    }[layer]
+    event.pop("monotonic_ms")
+    if inverted_gateway:
+        selected["gateway_write"]["monotonic_ms"] = 50 if layer == "root_decision" else 150
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_invalid_render_time(tmp, value):
+    ev = healthy_evidence()
+    ev["renders"][0]["rendered_at_ms"] = value
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
+def case_purchase_failure_text(tmp, text):
+    ev = healthy_evidence()
+    ev["roots"] = [root_event(status="rejected", at_ms=210)]
+    ev["turns"] = [healthy_turn(cancel={"kind": "business_rejected", "at_ms": 220})]
+    ev["renders"] = [ui_event("render", text=text)]
+    return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
+
+
 def case_duplicate_attempt_id(tmp):
     ev = healthy_evidence()
     ev["turns"][0]["attempts"].append(attempt(aid="a1", status="failed"))
@@ -639,13 +667,15 @@ def case_p05a_a06(tmp):
     return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
 
 
-def case_p05a_prior_attempt(tmp):
+def case_p05a_prior_attempt(tmp, *, include_selected=False):
     ev = healthy_evidence()
     ev["turns"][0]["attempts"] = [attempt(aid="a1", status="failed"), attempt(aid="a2")]
     ev["roots"] = [root_event(aid="a2")]
     ev["arrivals"] = [ui_event("arrival", aid="a2")]
     ev["renders"] = [ui_event("render", aid="a2")]
     ev["ctrls"] = [ctrl_event(status="failed", aid="a1")]
+    if include_selected:
+        ev["ctrls"].append(ctrl_event(status="completed", aid="a2"))
     return evaluate_run_dict(write_run(tmp, **ev), [0, 0])
 
 
@@ -781,6 +811,35 @@ CASES = [
      case_clock_missing_gateway, lambda r: _turn(r)["window"]["ordering"] == "UNDETERMINED"),
     ("P05-C-CLOCK-LOCAL-VIOLATION", "negative", RED, {"causality_violation"},
      case_clock_local_violation, lambda r: _turn(r)["window"]["ordering"] == "VIOLATION"),
+    ("P05-C-MISSING-MODEL-CLOCK", "negative", UNDECIDED, {"missing_source"},
+     lambda tmp: case_missing_monotonic(tmp, "model_stream_end"),
+     lambda r: _turn(r)["window"]["ordering"] == "UNDETERMINED"
+     and {"layer": "model_stream_end", "keys": ["monotonic_ms"]} in _turn(r)["window"]["missing"]),
+    ("P05-C-MISSING-UI-CLOCK", "negative", UNDECIDED, {"missing_source"},
+     lambda tmp: case_missing_monotonic(tmp, "ui_render"),
+     lambda r: _turn(r)["window"]["ordering"] == "UNDETERMINED"
+     and {"layer": "ui_render", "keys": ["monotonic_ms"]} in _turn(r)["window"]["missing"]),
+    ("P05-C-INVERSION-WITH-MISSING-CLOCK", "negative", RED, {"missing_source", "causality_violation"},
+     lambda tmp: case_missing_monotonic(tmp, "model_stream_end", inverted_gateway=True),
+     lambda r: _turn(r)["window"]["ordering"] == "VIOLATION"),
+    ("P05-C-INVERSION-ACROSS-MISSING-CLOCK", "negative", RED, {"missing_source", "causality_violation"},
+     lambda tmp: case_missing_monotonic(tmp, "root_decision", inverted_gateway=True),
+     lambda r: _turn(r)["window"]["ordering"] == "VIOLATION"),
+    ("P05-C-BOOLEAN-RENDER-TIME", "negative", FAIL, {"missing_render"},
+     lambda tmp: case_invalid_render_time(tmp, True),
+     lambda r: {"layer": "ui_render", "keys": ["rendered_at_ms"]} in _turn(r)["window"]["missing"]),
+    ("P05-C-NONFINITE-RENDER-TIME", "negative", FAIL, {"missing_render"},
+     lambda tmp: case_invalid_render_time(tmp, float("inf")),
+     lambda r: {"layer": "ui_render", "keys": ["rendered_at_ms"]} in _turn(r)["window"]["missing"]),
+    ("P05-C-PURCHASE-FAILURE-TEXT-ZH", "negative", PASS, {"business_rejected"},
+     lambda tmp: case_purchase_failure_text(tmp, "本次基金购买未完成，未生成成功订单。"),
+     lambda r: not _turn(r)["success"] and "ui_text_conflict" not in _reasons(r)),
+    ("P05-C-PURCHASE-FAILURE-TEXT-EN", "negative", PASS, {"business_rejected"},
+     lambda tmp: case_purchase_failure_text(tmp, "Your fund purchase was not completed and no successful order was generated."),
+     lambda r: not _turn(r)["success"] and "ui_text_conflict" not in _reasons(r)),
+    ("P05-C-PURCHASE-MIXED-COMPLETION-CLAIM", "negative", RED, {"ui_text_conflict"},
+     lambda tmp: case_purchase_failure_text(tmp, "本次基金购买未完成。稍后提示：购买已完成。"),
+     lambda r: not _turn(r)["success"]),
     ("P05-C-DUPLICATE-ATTEMPT", "negative", UNDECIDED, {"ambiguous_attempt"}, case_duplicate_attempt_id,
      lambda r: _turn(r)["success"] is False and "fallback_success" not in _reasons(r)),
     ("P05-C-DUPLICATE-ROOT", "negative", RED, {"terminal_conflict", "unknown_attempt"},
@@ -802,6 +861,10 @@ CASES = [
      lambda r: _turn(r)["success"] is True),
     ("P05a-A06-prior-attempt", "negative", PASS, {"optional_signal_missing"}, case_p05a_prior_attempt,
      lambda r: "terminal_conflict" not in _reasons(r) and _turn(r)["success"] is True),
+    ("P05a-A04-cross-attempt", "negative", PASS, set(),
+     lambda tmp: case_p05a_prior_attempt(tmp, include_selected=True),
+     lambda r: _turn(r)["success"] and _reasons(r).isdisjoint(
+         {"optional_signal_duplicated", "optional_signal_missing", "terminal_conflict"})),
     ("P05a-A01-unbound", "negative", PASS, {"optional_signal_missing"}, case_p05a_unknown_attempt,
      lambda r: not any("controller" in item for item in _turn(r)["window"]["observations"])),
 ]
