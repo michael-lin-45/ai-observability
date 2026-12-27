@@ -377,6 +377,16 @@ function LogViewerPage() {
                 {formatBeijingTime(log.timestamp) || '-'}
               </span>
 
+              {log.id != null && (
+                <span
+                  aria-label={`日志记录 ID ${log.id}`}
+                  title="日志记录 ID"
+                  style={{ color: '#595959', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}
+                >
+                  #{log.id}
+                </span>
+              )}
+
               <span
                 aria-label={log.systemKey ? `日志所属系统 ${log.systemKey}` : '日志所属系统未提供'}
                 style={{ color: '#595959', background: '#f5f5f5', padding: '1px 6px', borderRadius: 3 }}
