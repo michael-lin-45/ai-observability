@@ -60,3 +60,11 @@ py -3.14 -B -m pytest --import-mode=importlib -p no:cacheprovider -q tests
 - 在受理簿的精确消息查找中，由服务端先核域、登录主体与原生 EndUser 的对应关系。调用 `pg_reader.terminal(gateway, scope, message_id, end_user_id, completed_us)` 后交受理簿 `reconcile`。只接收同发布、同用户的正常 API 消息和成功结束的运行。宿主要独立提供回答完成时刻，不能用运行结束或采集时刻代填。消息或评价缺父记录时整页停止。节点明细仅覆盖已关联运行的节点。
 - 应用通过 `pg_reader.verify_feedback(gateway, scope, domain, row, resolve_end_user=resolver, trust_updated=verified)` 复查原生身份、消息、会话、版本和评价值。缺少更新时间证明时保持默认关闭。真实呈现、撤评与删除历史不能由当前快照推断。
 - 只读预检只确认元数据、配置和查询返回结构。自动标题关闭仍可能发生检索、向量化、重排及主答模型调用。未接入可信宿主、未核出站权限时不得启动实发。联测入口见 `test/split/test_joint_dify.py`，受控报告按批次查 87、88、89。
+
+### 本地耗尽告警（默认关闭）
+
+只有可信宿主显式向 `Delivery` 传入 `exhaustion_alerts` 接收器才启用。新耗尽记录提交后处理该键，重新打开队列时扫描持久耗尽记录。没有后台线程、默认接收地址或外部通知。接收器须在本机有界返回，按键幂等持久收件，不能接触用量写权限。超时由注入方限定。调用期间不持有队列事务。
+
+接收器的 `lookup(key)` 只有明确返回 `{"key": key, "status": "ABSENT"}` 才允许调用一次 `submit(notice)`。随后按键查账，包括提交返回异常时。成功凭据须含相同的 `key`、`status="FOUND"`、`body=notice.fingerprint` 和正整数 `receipt`。键绑定完整来源作用域、事件和版本，不随租约变化。当前耗尽为终态，未定义同键重新开启耗尽轮次。以上仅为进程内测试接线，不新增平台接口。
+
+`exhaustion_results` 仅反映最近一批检查的键与收件号，收件号为 `None` 表示未核实。整批无法检查时该属性为 `None`，关闭或无记录时为空元组。异常不回滚已提交的业务状态。未核实项等待下一次获权重开时再查，告警收件不能推进业务确认、批准替代或更改封账。停用时以原配置重新打开队列，保留旧记录。

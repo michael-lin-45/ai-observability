@@ -111,7 +111,8 @@ CREATE TABLE cursor (
 
 
 class Delivery:
-    def __init__(self, directory, scope, *, lease, authorized, models, capacity=20, create=False):
+    def __init__(self, directory, scope, *, lease, authorized, models, capacity=20, create=False,
+                 exhaustion_alerts=None):
         require(type(scope) is Scope and callable(authorized), "AUTH_REQUIRED")
         scope.validate()
         require(number(lease) and number(capacity, 1, 10000), "INVALID_LIMIT")
@@ -134,6 +135,22 @@ class Delivery:
                         db.execute(sql)
                 db.execute("INSERT INTO lease(singleton, binding, epoch) VALUES(1,?,?)",
                            (self._binding, lease))
+
+        self._exhaustion_alerts = exhaustion_alerts
+        self.exhaustion_results = ()
+        if not create:
+            self._report_exhaustion()
+
+    def _report_exhaustion(self, seq=None):
+        if self._exhaustion_alerts is None:
+            return
+        try:
+            from ._exhaustion import report
+            self.exhaustion_results = report(self, seq)
+        except Exception:
+            # The usage transaction has already committed. Leave the terminal
+            # row available for a subsequent authorized startup scan.
+            self.exhaustion_results = None
 
     def _grant(self):
         try:

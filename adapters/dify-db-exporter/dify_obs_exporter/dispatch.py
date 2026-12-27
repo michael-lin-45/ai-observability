@@ -184,6 +184,8 @@ def tick(delivery, gateway, *, now=None):
             summary, _, _ = wire_library().classify(status, body, "json", 1)
         db.execute("UPDATE queue SET state=?,reason=?,transport=? WHERE seq=?",
                    (state, summary, summary, row["seq"]))
+    if state == "EXHAUSTED":
+        delivery._report_exhaustion(row["seq"])
     if state == "VERIFY" and summary != "AUTH_DENIED":
         reconcile(delivery, gateway)
     return summary
