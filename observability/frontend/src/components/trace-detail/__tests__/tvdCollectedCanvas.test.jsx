@@ -136,6 +136,16 @@ describe('无业务图的银行请求路由顺序', () => {
     expect(screen.getByTestId('tvd-span-id')).toHaveTextContent('call');
   });
 
+  test('无图路由保留嵌套检索调用，且不伪造路由边', () => {
+    const retrieval = { ...llm, spanId: 'rag', parentSpanId: 'call', operationName: 'lookup', spanKind: 'RAG' };
+    const container = openRoute(input, [domain, context, subgraph], [llm, retrieval]);
+    expect(routingEdges(container)).toHaveLength(3);
+    const node = container.querySelector('#tvd-gsvg [data-span-id="rag"]');
+    expect(node).toHaveAttribute('data-kind', 'retrieval');
+    fireEvent.click(node);
+    expect(screen.getByTestId('tvd-span-id')).toHaveTextContent('rag');
+  });
+
   test('Spring 显式转人工可直接从领域路由到指引处理，按已采集阶段绘制', () => {
     const request = { ...input, operationName: 'POST /api/bank/chat', spanKind: 'HTTP' };
     const handler = { ...context, spanId: 'handoff', operationName: 'L1-ChatService',

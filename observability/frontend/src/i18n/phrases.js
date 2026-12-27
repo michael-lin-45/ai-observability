@@ -5,6 +5,7 @@ import { getActiveLocale } from './locale'
 const EN = {
   ...additionalPhrases,
   '中控': 'Router',
+  '未挂接到当前图节点的调用': 'Calls outside the displayed workflow nodes',
   '业务模型': 'Business model',
   '整轮': 'Turn total',
   '监控': 'Monitor',

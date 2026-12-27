@@ -1,0 +1,82 @@
+import React from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import GraphRunView from '../GraphRunView';
+import account from './fixtures/routing-account-actual.json';
+import spring from './fixtures/routing-spring-actual.json';
+import { buildTvdTrace, unplacedAiCalls } from '../tvdModel';
+
+const kinds = {
+  GEN_AI: 'llm', SPRING_AI_CALL: 'llm', LLM: 'llm', RAG: 'retrieval', EMBEDDING: 'embedding',
+  RECOMMENDATION: 'recommendation', RERANK: 'rerank', TOOL: 'tool', SKILL: 'skill',
+  MCP: 'mcp', GUARDRAIL: 'guardrail',
+};
+
+function sample() {
+  const span = (spanId, spanKind, parentSpanId, props = {}) => ({
+    spanId, spanKind, parentSpanId, operationName: spanId, durationMs: 12, children: [], ...props,
+  });
+  const calls = Object.keys(kinds).map(kind => span(kind, kind, 'fetch'));
+  const node = span('fetch', 'GRAPH_NODE', 'flow', { nodeId: 'fetch', children: calls });
+  const flow = span('flow', 'GRAPH_RUN', 'http', { graphId: 'catalog', graphRunId: 'r', children: [node] });
+  const router = span('dispatch', 'GEN_AI', 'http', {
+    attributes: { 'ai.model.role': 'control', 'ai.control.layer': 'L1', 'gen_ai.request.model': 'model-x' },
+  });
+  const http = span('http', 'HTTP', null, { children: [router, flow] });
+  return buildTvdTrace({
+    traceId: 'example', durationMs: 120, systemKey: 'demo',
+    graphDefinition: JSON.stringify({ graphId: 'catalog', nodes: [{ id: 'fetch' }], edges: [] }),
+    spanTree: [http], collectedSpans: [http, router, flow, node, ...calls],
+  });
+}
+
+test('all three modes preserve AI kinds and exact IDs without inventing workflow edges', () => {
+  const onSelect = vi.fn();
+  const { container } = render(<GraphRunView tvd={sample()} onSelect={onSelect} />);
+  const extra = screen.getByTestId('tvd-extra-calls');
+  expect(extra.querySelectorAll('[data-span-id]')).toHaveLength(1);
+  expect(extra.querySelector('path')).toBeNull();
+  expect(extra).toHaveTextContent('中控 L1');
+  fireEvent.click(extra.querySelector('[role="button"]'));
+  expect(onSelect).toHaveBeenCalledWith('dispatch');
+  const verify = () => {
+    for (const [id, kind] of Object.entries({ ...kinds, dispatch: 'llm' })) {
+      const nodes = container.querySelectorAll(`#tvd-gsvg [data-span-id="${id}"]`);
+      expect(nodes).toHaveLength(1);
+      expect(nodes[0]).toHaveAttribute('data-kind', kind);
+      expect(screen.getByTestId(`tvd-gkind-${kind}`)).toBeInTheDocument();
+    }
+  };
+  verify();
+  fireEvent.click(screen.getByTestId('tvd-gkind-llm'));
+  expect(extra.querySelector('[role="button"]')).toHaveClass('legend-hide');
+  for (const mode of ['compact', 'full']) {
+    fireEvent.click(screen.getByTestId(`tvd-mode-${mode}`));
+    expect(screen.queryByTestId('tvd-extra-calls')).toBeNull();
+    verify();
+  }
+});
+
+test('collapsed subflows keep their calls, and the atomic toggle controls unplaced calls', () => {
+  const tvd = sample();
+  const nested = { type: 'graph', id: 'nested', parentId: 'fetch' };
+  const call = { type: 'llm', id: 'child-call', parentId: 'nested' };
+  tvd.byId.set(nested.id, nested);
+  tvd.spans.push(nested, call);
+  expect(unplacedAiCalls(tvd, []).map(s => s.id)).not.toContain(call.id);
+  expect(unplacedAiCalls({ spans: [nested, call], byId: new Map([[nested.id, nested]]) }, [])).toEqual([call]);
+  expect(unplacedAiCalls({ spans: [nested], byId: tvd.byId }, [])).toEqual([]);
+  render(<GraphRunView tvd={sample()} expandAtomic={false} />);
+  expect(screen.queryByTestId('tvd-extra-calls')).toBeNull();
+});
+
+test.each([account, spring])('recorded $systemKey calls survive each mode switch', (trace) => {
+  const tvd = buildTvdTrace(trace);
+  const { container } = render(<GraphRunView tvd={tvd} />);
+  const models = trace.collectedSpans.filter(s => s.spanKind === 'GEN_AI');
+  expect(models.length).toBeGreaterThan(0);
+  for (const mode of ['business', 'compact', 'full', 'business']) {
+    fireEvent.click(screen.getByTestId(`tvd-mode-${mode}`));
+    const nodes = container.querySelectorAll('#tvd-gsvg [data-kind="llm"]');
+    expect([...nodes].map(n => n.dataset.spanId).sort()).toEqual(models.map(m => m.spanId).sort());
+  }
+});

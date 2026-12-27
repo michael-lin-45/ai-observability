@@ -747,7 +747,8 @@ export function parseTvdHash(hash) {
 
 /* ══════════ P1/P0-6：图定义层与 09-A 降级业务步骤链（0906 整合方案） ══════════ */
 
-export const BUSINESS_CHAIN_KINDS = ['graph', 'node', 'agent', 'llm', 'embedding', 'retrieval', 'mcp', 'tool', 'skill', 'guardrail'];
+const AI_CALL_KINDS = ['llm', 'embedding', 'rerank', 'recommendation', 'retrieval', 'mcp', 'tool', 'skill', 'guardrail'];
+export const BUSINESS_CHAIN_KINDS = [...MAIN_PATH_KINDS, ...AI_CALL_KINDS];
 /** 降级链/拓扑图上被折叠为父节点徽章的系统 kind */
 export const FOLDED_KINDS = ['http', 'db'];
 
@@ -904,15 +905,10 @@ function selectChatRoutingPath(trace) {
 /** 已采集调用：只连原始 parentSpanId，孤儿并排，不补时间边。 */
 function collectedKind(span) {
   const kind = String(span?.spanKind || span?.attributes?.['ai.span.kind'] || '').toUpperCase();
-  if (kind === 'EMBEDDING') return 'embedding';
-  if (kind === 'RERANK') return 'rerank';
-  if (kind === 'RECOMMENDATION') return 'recommendation';
-  if (kind.includes('LLM') || kind === 'GEN_AI' || kind === 'SPRING_AI_CALL') return 'llm';
-  if (kind === 'SERVER' || kind === 'CLIENT' || kind === 'HTTP'
-      || /^workflow\.input$/i.test(span?.operationName || '')) return 'http';
-  if (kind === 'TOOL') return 'tool';
-  if (kind === 'AGENT') return 'agent';
-  return 'node';
+  if (kind === 'SERVER' || kind === 'CLIENT') return 'http';
+  const type = toTvdType(kind, span?.attributes || {}, span?.operationName);
+  if (type !== 'other') return type;
+  return kind.includes('LLM') ? 'llm' : 'node';
 }
 
 export function layoutCollectedForest(spans) {
@@ -1086,10 +1082,26 @@ export function buildMainPathChain(tvd) {
   return buildBusinessChain(tvd);
 }
 
-/** 节点正下方竖向附属的 LLM / embedding，不进水平主链。 */
+/** 节点附属的 AI 调用，不进水平主链。 */
 export function llmSatellitesOf(span) {
   if (!span || !Array.isArray(span.children)) return [];
-  return span.children.filter((c) => c.type === 'llm' || c.type === 'embedding');
+  return span.children.filter((c) => AI_CALL_KINDS.includes(c.type));
+}
+
+// 仅补充当前画布未挂接的真实调用。子图在逐层下钻时自行展示，不把父子关系推断成业务转移。
+export function unplacedAiCalls(tvd, items) {
+  const shown = new Set();
+  for (const item of items) {
+    if (item.span) shown.add(item.span.id);
+    for (const call of item.llmBranches || []) shown.add(call.id);
+  }
+  return (tvd.spans || []).filter((span) => {
+    if (!AI_CALL_KINDS.includes(span.type) || !span.id || span.id.startsWith('virt:') || shown.has(span.id)) return false;
+    const owner = nearestGraphRun(span, tvd);
+    if (owner && isNestedGraphRun(owner, tvd)) return false;
+    shown.add(span.id);
+    return true;
+  });
 }
 
 export const TREE_ROW_PX = 38;

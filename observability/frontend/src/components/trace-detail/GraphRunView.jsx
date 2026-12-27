@@ -12,7 +12,7 @@ import { phrase } from '../../i18n/phrases';
 import {
   buildBusinessChain, spanForNodeId, layoutDefinitionGraph,
   layoutCompositeRunPath, isCompositeRunPath, layoutCollectedForest, collectedSpanRecord,
-  llmSatellitesOf, collectLayerEntries, GRAPH_NODE_W, GRAPH_NODE_H, GRAPH_END_GAP,
+  llmSatellitesOf, unplacedAiCalls, collectLayerEntries, GRAPH_NODE_W, GRAPH_NODE_H, GRAPH_END_GAP,
   satelliteBoxForAttach, pickSatelliteAttach, satelliteStackH, atomicExtraBelow,
   partitionSerialStub, serialStubGroup, serialStubPad, stubGroupRoundTrip, stubSerialPath,
   atomicSatelliteRects, orderAtomicSatellites, atomicSatellitesOf,
@@ -555,7 +555,17 @@ function RunModeCanvas({
     () => layoutCanvasPaths(items, edges, endAnchor, collectedMode),
     [items, edges, endAnchor, collectedMode],
   );
-  const viewBox = useMemo(() => computeGraphViewBox(canvas, clusters), [canvas, clusters]);
+  const showExtraCalls = routingMode || (graphMode && expandAtomic);
+  const extraCalls = useMemo(() => showExtraCalls ? unplacedAiCalls(tvd, items) : [],
+    [showExtraCalls, tvd, items]);
+  const viewBox = useMemo(() => {
+    const bounds = computeGraphViewBox(canvas, clusters);
+    if (!extraCalls.length) return bounds;
+    // 在原画布上方留出独立区域，原有节点、边和回放步骤的坐标不变。
+    const columns = Math.max(1, Math.floor((bounds.vbW - 12) / EXTRA_CALL_PITCH));
+    const height = 32 + Math.ceil(extraCalls.length / columns) * EXTRA_ROW_PITCH;
+    return { ...bounds, columns, minY: bounds.minY - height, vbH: bounds.vbH + height };
+  }, [canvas, clusters, extraCalls]);
 
   const applyFitZoom = React.useCallback(() => {
     if (userZoomed) return;
@@ -719,7 +729,7 @@ function RunModeCanvas({
     }
   };
 
-  if (items.length === 0) {
+  if (items.length === 0 && extraCalls.length === 0) {
     return (
       <div className="tvd-gwrap" id="tvd-graphview" data-testid="tvd-graphview"
         data-graph-id={canvasGraphId} data-graph-run-id={canvasGraphRunId}
@@ -767,6 +777,7 @@ function RunModeCanvas({
   }
 
   const kindsInCanvas = [...new Set([
+    ...extraCalls.map((s) => s.type),
     ...items.map((it) => nodeKind(it)),
     ...items.flatMap((it) => (it.llmBranches || []).map((s) => s.type)),
   ])];
@@ -954,6 +965,7 @@ function RunModeCanvas({
       </div>
       <div className="tvd-gbody">
         <GraphCanvas
+          extraCalls={extraCalls}
           items={items}
           edges={canvas.routedEdges}
           tvd={tvd}
@@ -1061,7 +1073,7 @@ function canvasEndpointId(it) {
   return canvasNodeId(it) || it.span?.name;
 }
 
-const KIND_CHIP_ORDER = ['graph', 'node', 'layer', 'router', 'agent', 'llm', 'embedding', 'retrieval', 'mcp', 'tool', 'skill', 'guardrail', 'http', 'db', 'other'];
+const KIND_CHIP_ORDER = ['graph', 'node', 'layer', 'router', 'agent', 'llm', 'embedding', 'rerank', 'recommendation', 'retrieval', 'mcp', 'tool', 'skill', 'guardrail', 'http', 'db', 'other'];
 
 function presentKinds(kinds) {
   return KIND_CHIP_ORDER
@@ -1073,7 +1085,11 @@ function presentKinds(kinds) {
     });
 }
 
+const EXTRA_CALL_PITCH = 208;
+const EXTRA_ROW_PITCH = 52;
+
 function GraphCanvas({
+  extraCalls,
   items, edges, tvd, sourceTvd, total, selectedId, selIdx, onSelect,
   onDrillIntoRun, onNavigateRun, subflowMenu, onOpenSubflowMenu, onCloseSubflowMenu,
   onHoverSpan, onExpandCluster, colorMode, hiddenKinds,
@@ -1229,6 +1245,35 @@ function GraphCanvas({
             </marker>
           </defs>
 
+          {extraCalls.length > 0 && (
+            <g data-testid="tvd-extra-calls" transform={`translate(12 ${minY + 16})`}>
+              <text className="g-elabel">{phrase('未挂接到当前图节点的调用')}</text>
+              {extraCalls.map((call, i) => {
+                const kind = TVD_KIND[call.type];
+                const control = call.attributes?.['ai.model.role'] === 'control'
+                  ? [phrase('中控'), call.attributes['ai.control.layer']].filter(Boolean).join(' ') : null;
+                const label = call.model || call.name;
+                const sub = [control, phrase(kind.label), fmtD(displayDuration(call, tvd))].filter(Boolean).join(' · ');
+                const off = hidden.has(call.type);
+                return (
+                  <g key={call.id} role="button" tabIndex={off ? -1 : 0} aria-label={`${sub} ${label}`}
+                    className={`g-node gnodedata${selectedId === call.id ? ' selg' : ''}${off ? ' legend-hide' : ''}`}
+                    data-kind={call.type} data-span-id={call.id}
+                    transform={`translate(${(i % viewBox.columns) * EXTRA_CALL_PITCH} ${10 + Math.floor(i / viewBox.columns) * EXTRA_ROW_PITCH})`}
+                    onClick={() => onSelect(call.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(call.id); }
+                    }}
+                    onMouseEnter={(e) => onHoverSpan(call, e)} onMouseLeave={() => onHoverSpan(null)}>
+                    <title>{`${label} · ${sub}`}</title>
+                    <rect className="g-box" width={EXTRA_CALL_PITCH - 12} height="42" rx="8" stroke={kind.c} fill="#fff" />
+                    <text className="g-nlabel" x="9" y="17">{fitText(label, EXTRA_CALL_PITCH - 30, 12)}</text>
+                    <text className="g-nsub" x="9" y="33" fill={kind.c}>{fitText(sub, EXTRA_CALL_PITCH - 30, 10.5)}</text>
+                  </g>
+                );
+              })}
+            </g>
+          )}
           {/* GRAPH_RUN 虚线框（定义节点或复合路径的已执行图，不含 L0/L1/编排） */}
           {(clusters || []).map((cluster, ci) => (
             <g key={`cluster-${ci}-${cluster.label || ci}`} data-testid="tvd-g-cluster" pointerEvents="none">
@@ -1460,6 +1505,7 @@ function GraphCanvas({
                 className={`g-node gnodedata${selected ? ' selg' : ''}${kindHidden ? ' legend-hide' : ''}`}
                 data-kind={kindKey}
                 data-nodeid={nodeIdAttr}
+                data-span-id={sp?.id}
                 data-unknown={absent && absent.attr === 'unknown' ? '' : undefined}
                 data-observed={absent && absent.attr === 'observed' ? '' : undefined}
                 data-unexecuted={absent && absent.attr === 'unexecuted' ? '' : undefined}
@@ -1776,6 +1822,7 @@ function renderSatellite({ it, llm, i, box, trips, attach, tvd, hidden, itemHidd
       key={`llm-${llm.id}`}
       className={`g-node gnodedata${satHidden ? ' legend-hide' : ''}`}
       data-kind={llm.type}
+      data-span-id={llm.id}
       data-llm-branch="true"
       data-llm-attach={stub ? 'stub' : attach.mode}
       data-llm-side={attach.side}
