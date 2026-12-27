@@ -1,8 +1,11 @@
+import { useI18n } from '../i18n/I18nProvider';
+import { phrase } from '../i18n/phrases';
 import React, { useState } from 'react';
 import { useAuth } from '../security/AuthContext';
 import AuthShell from './AuthShell';
 
 export default function ChangePasswordPage() {
+  useI18n();
   const auth = useAuth();
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -35,11 +38,11 @@ export default function ChangePasswordPage() {
 
   const field = (id, label, value, onChange, autoComplete) => (
     <div className="obs-auth__field">
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id}>{phrase(label)}</label>
       <div className="obs-auth__control">
         <input
           id={id}
-          aria-label={label}
+          aria-label={phrase(label)}
           type="password"
           autoComplete={autoComplete}
           value={value}
@@ -54,16 +57,16 @@ export default function ChangePasswordPage() {
   return (
     <AuthShell>
       <section className="obs-auth__card" aria-labelledby="change-password-title">
-        <h1 className="obs-auth__title" id="change-password-title">修改初始密码</h1>
-        <p className="obs-auth__lede">当前账号需要先设置新密码才能进入管理台。改密成功后所有会话会失效，请用新密码重新登录。</p>
+        <h1 className="obs-auth__title" id="change-password-title">{phrase("修改初始密码")}</h1>
+        <p className="obs-auth__lede">{phrase("当前账号需要先设置新密码才能进入管理台。改密成功后所有会话会失效，请用新密码重新登录。")}</p>
         <form className="obs-auth__form" onSubmit={submit} noValidate>
           {field('old-password', '当前密码', oldPassword, setOldPassword, 'current-password')}
           {field('new-password', '新密码', newPassword, setNewPassword, 'new-password')}
           {field('confirm-password', '确认新密码', confirmPassword, setConfirmPassword, 'new-password')}
-          <p className="obs-auth__hint">新密码至少 8 个字符，且不得与用户名相同。</p>
+          <p className="obs-auth__hint">{phrase("新密码至少 8 个字符，且不得与用户名相同。")}</p>
 
           {error && (
-            <div className="obs-auth__alert" id="change-password-error" role="alert">{error}</div>
+            <div className="obs-auth__alert" id="change-password-error" role="alert">{phrase(error)}</div>
           )}
 
           <button
@@ -71,11 +74,11 @@ export default function ChangePasswordPage() {
             type="submit"
             disabled={submitting || !oldPassword || !newPassword || !confirmPassword}
           >
-            {submitting ? '提交中…' : '修改密码'}
+            {submitting ? phrase("提交中…") : phrase("修改密码")}
           </button>
         </form>
         <p className="obs-auth__meta">
-          新密码由你本人设定，管理员与你都看不到它；如遗忘请让超级管理员重置。
+          {phrase("新密码由你本人设定，管理员与你都看不到它；如遗忘请让超级管理员重置。")}
         </p>
       </section>
     </AuthShell>

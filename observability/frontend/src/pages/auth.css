@@ -125,8 +125,24 @@
   min-width: 0;
 }
 
-.obs-auth__card {
+.obs-auth__content {
   width: min(100%, 400px);
+  display: grid;
+  gap: 12px;
+}
+
+.obs-auth__locale {
+  justify-self: end;
+  min-height: 32px;
+  border: 1px solid #d9d9d9;
+  border-radius: 6px;
+  padding-inline: 8px;
+  background: #fff;
+  color: #1f2937;
+}
+
+.obs-auth__card {
+  width: 100%;
   background: #fff;
   border: 1px solid #f0f0f0;
   border-radius: 12px;

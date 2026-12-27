@@ -1,3 +1,5 @@
+import { useI18n } from '../i18n/I18nProvider';
+import { phrase } from '../i18n/phrases';
 import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../security/AuthContext';
@@ -21,6 +23,7 @@ function statusMessage(error) {
 }
 
 export default function LoginPage() {
+  useI18n();
   const auth = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -63,18 +66,18 @@ export default function LoginPage() {
   return (
     <AuthShell>
       <section className="obs-auth__card" aria-labelledby="login-title">
-        <h1 className="obs-auth__title" id="login-title">登录管理台</h1>
-        <p className="obs-auth__lede">请使用已分配的企业账号登录。账号无权限的页面不会出现在菜单中，直接访问会被后端拒绝。</p>
+        <h1 className="obs-auth__title" id="login-title">{phrase("登录管理台")}</h1>
+        <p className="obs-auth__lede">{phrase("请使用已分配的企业账号登录。账号无权限的页面不会出现在菜单中，直接访问会被后端拒绝。")}</p>
         <form className="obs-auth__form" onSubmit={handleSubmit} noValidate>
           <div className="obs-auth__field">
-            <label htmlFor="login-username">用户名</label>
+            <label htmlFor="login-username">{phrase("用户名")}</label>
             <div className="obs-auth__control">
               <input
                 id="login-username"
-                aria-label="用户名"
+                aria-label={phrase("用户名")}
                 name="username"
                 autoComplete="username"
-                placeholder="登录账号"
+                placeholder={phrase("登录账号")}
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
                 disabled={submitting}
@@ -84,15 +87,15 @@ export default function LoginPage() {
           </div>
 
           <div className="obs-auth__field">
-            <label htmlFor="login-password">密码</label>
+            <label htmlFor="login-password">{phrase("密码")}</label>
             <div className="obs-auth__control obs-auth__control--with-action">
               <input
                 id="login-password"
-                aria-label="密码"
+                aria-label={phrase("密码")}
                 name="password"
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
-                placeholder="登录密码"
+                placeholder={phrase("登录密码")}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 disabled={submitting}
@@ -102,7 +105,7 @@ export default function LoginPage() {
               <button
                 type="button"
                 className="obs-auth__reveal"
-                aria-label={showPassword ? '隐藏密码' : '显示密码'}
+                aria-label={showPassword ? phrase("隐藏密码") : phrase("显示密码")}
                 aria-pressed={showPassword}
                 onClick={() => setShowPassword((visible) => !visible)}
               >
@@ -126,15 +129,15 @@ export default function LoginPage() {
           </div>
 
           {error && (
-            <div className="obs-auth__alert" id="login-error" role="alert">{error}</div>
+            <div className="obs-auth__alert" id="login-error" role="alert">{phrase(error)}</div>
           )}
 
           <button className="obs-auth__submit" type="submit" disabled={submitting || !username || !password}>
-            {submitting ? '登录中…' : '登录'}
+            {submitting ? phrase("登录中…") : phrase("登录")}
           </button>
         </form>
         <p className="obs-auth__meta">
-          首次登录或管理员重置密码后需先修改密码。忘记或锁定时联系超级管理员，在「用户管理」中解锁或重置。
+          {phrase("首次登录或管理员重置密码后需先修改密码。忘记或锁定时联系超级管理员，在「用户管理」中解锁或重置。")}
         </p>
       </section>
     </AuthShell>
