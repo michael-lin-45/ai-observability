@@ -69,11 +69,18 @@ public class DisplayConfigService {
                 nextVersion,
                 incoming.dashboard(),
                 incoming.monitor());
+        boolean creating = record.getId() == null;
         record.setId(SINGLETON_ID);
         record.setPayloadJson(write(stored));
         record.setVersion(nextVersion);
         record.setUpdatedAt(Instant.now());
-        repository.save(record);
+        if (creating) {
+            if (!repository.insertIfAbsent(record)) {
+                throw new DisplayConfigConflictException();
+            }
+        } else {
+            repository.save(record);
+        }
         return stored;
     }
 
@@ -355,8 +362,12 @@ public class DisplayConfigService {
         record.setPayloadJson(write(def));
         record.setVersion(def.version());
         record.setUpdatedAt(Instant.now());
-        repository.save(record);
-        return def;
+        if (repository.insertIfAbsent(record)) {
+            return def;
+        }
+        return repository.findByIdForUpdate(SINGLETON_ID)
+                .map(this::readAndMigrate)
+                .orElseThrow(() -> new IllegalStateException("display config missing after concurrent insert"));
     }
 
     private DisplayConfigDocument.DashboardSpec readDefaultDashboard() {

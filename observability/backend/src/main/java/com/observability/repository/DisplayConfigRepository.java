@@ -8,7 +8,7 @@ import org.springframework.data.repository.query.Param;
 import jakarta.persistence.LockModeType;
 import java.util.Optional;
 
-public interface DisplayConfigRepository extends JpaRepository<DisplayConfigRecord, Long> {
+public interface DisplayConfigRepository extends JpaRepository<DisplayConfigRecord, Long>, DisplayConfigInsert {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from DisplayConfigRecord c where c.id = :id")
     Optional<DisplayConfigRecord> findByIdForUpdate(@Param("id") Long id);

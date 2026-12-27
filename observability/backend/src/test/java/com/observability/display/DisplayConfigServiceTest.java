@@ -30,6 +30,8 @@ class DisplayConfigServiceTest {
                 .thenAnswer(inv -> Optional.ofNullable(stored.get()));
         when(repo.findByIdForUpdate(DisplayConfigService.SINGLETON_ID))
                 .thenAnswer(inv -> Optional.ofNullable(stored.get()));
+        when(repo.insertIfAbsent(any(DisplayConfigRecord.class)))
+                .thenAnswer(inv -> stored.compareAndSet(null, inv.getArgument(0)));
         when(repo.save(any(DisplayConfigRecord.class))).thenAnswer(inv -> {
             DisplayConfigRecord record = inv.getArgument(0);
             stored.set(record);
