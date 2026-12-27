@@ -20,6 +20,7 @@ test('gateway visibility preserves business children and recorded parent edges',
   const trace = { traceId: 'generic', durationMs: 10, spanTree: [tree(collectedSpans[0])], collectedSpans };
   window.history.replaceState(null, '', '/trace');
   const {container} = render(<TraceDetailDrawer visible trace={trace} onClose={() => {}} />);
+  expect(container.querySelector('.tvd-uncovered,.tvd-gap-key,.tvd-coverage')).toBeNull();
   const rows = () => [...container.querySelectorAll('.tvd-row:not(.kind-hidden)')].map(n => n.dataset.id);
   expect(rows()).toEqual(['root','call','rag','failed']);
   fireEvent.click(screen.getByTestId('tvd-gateway'));

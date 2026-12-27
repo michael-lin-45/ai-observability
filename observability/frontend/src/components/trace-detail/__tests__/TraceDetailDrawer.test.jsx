@@ -596,11 +596,12 @@ describe('TC-TVD-050~052 运行视图', () => {
     render(<TraceDetailDrawer visible trace={withDef} onClose={() => {}} />);
     fireEvent.click(screen.getByTestId('tvd-tabgraph'));
     const execBtn = screen.getByTestId('tvd-gexecuted-only');
-    expect(execBtn).toHaveAttribute('aria-pressed', 'true');
-    // 默认「仅看已执行」开启，隐藏未执行的静态定义分支，与结构树对齐
-    expect(screen.getByTestId('tvd-gsvg').querySelector('[data-nodeid="humanReview"]')).toBeNull();
-    // 关闭「仅看已执行」后展开完整静态图定义，缺记录节点标未知
+    expect(screen.getByTestId('tvd-gfull')).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(execBtn);
+    expect(execBtn).toHaveAttribute('aria-pressed', 'true');
+
+    expect(screen.getByTestId('tvd-gsvg').querySelector('[data-nodeid="humanReview"]')).toBeNull();
+    fireEvent.click(screen.getByTestId('tvd-gfull'));
     expect(execBtn).toHaveAttribute('aria-pressed', 'false');
     const svg = screen.getByTestId('tvd-gsvg');
     // 清单未证明完整时，缺记录节点标未知；不再画已触发/未触发
@@ -950,8 +951,7 @@ describe('0906 五轮 定义拓扑单 END / 条件边 / 前置层', () => {
   test('UT-TOPO-02 条件边不含 ASK_RECEIVER；单一 END；L0/L1 在 extractParams 前', () => {
     render(<TraceDetailDrawer visible trace={transferDefTrace()} onClose={() => {}} />);
     fireEvent.click(screen.getByTestId('tvd-tabgraph'));
-    // 关闭「仅看已执行」以校验完整静态图定义的分支、菱形路由与回边
-    fireEvent.click(screen.getByTestId('tvd-gexecuted-only'));
+    expect(screen.getByTestId('tvd-gfull')).toHaveAttribute('aria-pressed', 'true');
     const svg = screen.getByTestId('tvd-gsvg');
     expect(svg.textContent).not.toContain('已触发');
     expect(svg.textContent).not.toContain('未触发');
@@ -999,19 +999,14 @@ describe('0906 五轮 定义拓扑单 END / 条件边 / 前置层', () => {
     expect(screen.queryByTestId('tvd-gcolor')).toBeNull();
     const extract = screen.getByTestId('tvd-gsvg').querySelector('[data-nodeid="extractParams"] .g-box');
     expect(extract?.style.fill || extract?.getAttribute('fill') || '').toMatch(/240,\s*253,\s*244|#f0fdf4|#fafafa/);
-    const expandBtn = screen.getByTestId('tvd-gexpand');
-    expect(expandBtn).toHaveClass('on');
-    expect(expandBtn).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(expandBtn);
-    expect(expandBtn).toHaveClass('off');
-    expect(expandBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByTestId('tvd-gexpand')).toBeNull();
   });
 
   test('UT-KIND-01 类型芯片独立显隐，隐藏而非变淡', () => {
     render(<TraceDetailDrawer visible trace={transferDefTrace()} onClose={() => {}} />);
     fireEvent.click(screen.getByTestId('tvd-tabgraph'));
     // 展开完整静态图定义，确保 3 分支路由节点 paramRouter 以菱形 router 类型呈现
-    fireEvent.click(screen.getByTestId('tvd-gexecuted-only'));
+    fireEvent.click(screen.getByTestId('tvd-gfull'));
     const nodeChip = screen.getByTestId('tvd-gkind-node');
     expect(nodeChip).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(nodeChip);
@@ -1083,14 +1078,14 @@ describe('0906 五轮 定义拓扑单 END / 条件边 / 前置层', () => {
     fireEvent.click(screen.getByTestId('tvd-tabgraph'));
     fireEvent.click(screen.getByTestId('tvd-gzoom-in'));
     fireEvent.click(screen.getByTestId('tvd-gzoom-in'));
-    fireEvent.click(screen.getByTestId('tvd-gexpand')); // 默认开 → 关
+    fireEvent.click(screen.getByTestId('tvd-gexecuted-only'));
     expect(screen.getByTestId('tvd-gzoom-pct')).toHaveTextContent('120%');
-    expect(screen.getByTestId('tvd-gexpand')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('tvd-gfull')).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(screen.getByTestId('tvd-tabwf'));
     expect(screen.queryByTestId('tvd-graphview')).toBeNull();
     fireEvent.click(screen.getByTestId('tvd-tabgraph'));
     expect(screen.getByTestId('tvd-gzoom-pct')).toHaveTextContent('120%');
-    expect(screen.getByTestId('tvd-gexpand')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('tvd-gfull')).toHaveAttribute('aria-pressed', 'false');
   });
 
   test('UT-GSET-02 会话边界：换 trace 后缩放/展开回默认', () => {
@@ -1098,12 +1093,12 @@ describe('0906 五轮 定义拓扑单 END / 条件边 / 前置层', () => {
     fireEvent.click(screen.getByTestId('tvd-tabgraph'));
     fireEvent.click(screen.getByTestId('tvd-gzoom-in'));
     fireEvent.click(screen.getByTestId('tvd-gzoom-in'));
-    fireEvent.click(screen.getByTestId('tvd-gexpand'));
+    fireEvent.click(screen.getByTestId('tvd-gexecuted-only'));
     expect(screen.getByTestId('tvd-gzoom-pct')).toHaveTextContent('120%');
     rerender(<TraceDetailDrawer visible trace={{ ...transferDefTrace(), traceId: 'next-trace' }} onClose={() => {}} />);
     // hash 仍为 view=graph → 停留运行视图，但设置恢复默认
     expect(screen.getByTestId('tvd-gzoom-pct')).toHaveTextContent('100%');
-    expect(screen.getByTestId('tvd-gexpand')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('tvd-gfull')).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('画布左键拖动进入平移态', () => {

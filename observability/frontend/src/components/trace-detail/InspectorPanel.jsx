@@ -1,3 +1,4 @@
+import { SHOW_COVERAGE_OVERLAY } from './tvdModel';
 import { useI18n } from '../../i18n/I18nProvider';
 import { phrase } from '../../i18n/phrases';
 import React, { useEffect, useRef, useState } from 'react';
@@ -107,7 +108,7 @@ export default function InspectorPanel({
             {isOverview && <span>{phrase('Trace 概览')} · </span>}
             {isOverview && tvd.totalDurationMs == null && !(shown.rawDurationMs < 0) ? phrase('不可用') : fmtD(isOverview && wall ? wall.durationMs : displayDuration(shown, tvd))}
           </span>
-          {shown.coverage?.childCount > 0 && shown.coverage.selfMs > 0 && shown.d > 0 && (
+          {SHOW_COVERAGE_OVERLAY && shown.coverage?.childCount > 0 && shown.coverage.selfMs > 0 && shown.d > 0 && (
             <span className="tvd-tag tvd-coverage" data-testid="tvd-coverage"
               title={phrase('斜纹表示未被直接子调用覆盖的时间，可能包含自身执行、等待或未采集的调用。')}>
               {phrase('自身或未归因 {0}', [fmtD(shown.coverage.selfMs)])} · {(100 * shown.coverage.selfMs / shown.d).toFixed(1)}%

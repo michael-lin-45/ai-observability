@@ -29,7 +29,7 @@ function sample() {
   });
 }
 
-test('all three modes preserve AI kinds and exact IDs without inventing workflow edges', () => {
+test('workflow views preserve AI kinds and exact IDs without inventing workflow edges', () => {
   const onSelect = vi.fn();
   const { container } = render(<GraphRunView tvd={sample()} onSelect={onSelect} />);
   const extra = screen.getByTestId('tvd-extra-calls');
@@ -49,11 +49,9 @@ test('all three modes preserve AI kinds and exact IDs without inventing workflow
   verify();
   fireEvent.click(screen.getByTestId('tvd-gkind-llm'));
   expect(extra.querySelector('[role="button"]')).toHaveClass('legend-hide');
-  for (const mode of ['compact', 'full']) {
-    fireEvent.click(screen.getByTestId(`tvd-mode-${mode}`));
-    expect(screen.queryByTestId('tvd-extra-calls')).toBeNull();
-    verify();
-  }
+  expect(screen.queryByTestId('tvd-mode-compact')).toBeNull();
+  fireEvent.click(screen.getByTestId('tvd-gkind-llm'));
+  verify();
 });
 
 test('collapsed subflows keep their calls, and the atomic toggle controls unplaced calls', () => {
@@ -71,11 +69,11 @@ test('collapsed subflows keep their calls, and the atomic toggle controls unplac
 
 test.each([account, spring])('recorded $systemKey calls survive each mode switch', (trace) => {
   const tvd = buildTvdTrace(trace);
-  const { container } = render(<GraphRunView tvd={tvd} />);
+  const { container, rerender } = render(<GraphRunView tvd={tvd} />);
   const models = trace.collectedSpans.filter(s => s.spanKind === 'GEN_AI');
   expect(models.length).toBeGreaterThan(0);
-  for (const mode of ['business', 'compact', 'full', 'business']) {
-    fireEvent.click(screen.getByTestId(`tvd-mode-${mode}`));
+  for (const executedOnly of [false, true, false]) {
+    rerender(<GraphRunView tvd={tvd} executedOnly={executedOnly} />);
     const nodes = container.querySelectorAll('#tvd-gsvg [data-kind="llm"]');
     expect([...nodes].map(n => n.dataset.spanId).sort()).toEqual(models.map(m => m.spanId).sort());
   }

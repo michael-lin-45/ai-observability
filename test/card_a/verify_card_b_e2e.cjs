@@ -336,7 +336,7 @@ async function runPlatformViews(browser, targetInfo) {
     if (subTraceId) {
       await page.goto(`${obsBase}/trace?systemKey=${system}#trace=${subTraceId}&view=graph`, { waitUntil: 'networkidle' });
       await page.getByTestId('tvd-tabgraph').click();
-      await page.getByTestId('tvd-mode-business').waitFor({ timeout: 20000 });
+      await page.getByTestId('tvd-gfull').waitFor({ timeout: 20000 });
       await page.waitForTimeout(800);
       await page.screenshot({ path: path.join(outDir, `subgraph-root-${vp.tag}.png`) });
 
@@ -361,12 +361,12 @@ async function runPlatformViews(browser, targetInfo) {
         await page.screenshot({ path: path.join(outDir, `subgraph-child-${vp.tag}.png`) });
 
         // Test view modes
-        for (const modeKey of ['compact', 'full', 'business']) {
-          const btn = page.getByTestId(`tvd-mode-${modeKey}`);
+        for (const modeKey of ['gexecuted-only', 'gfull']) {
+          const btn = page.getByTestId(`tvd-${modeKey}`);
           if (await btn.isVisible().catch(() => false)) {
             await btn.click();
             await page.waitForTimeout(400);
-            subInfo.modes[modeKey] = true;
+            subInfo.modes[modeKey] = await btn.getAttribute('aria-pressed') === 'true';
           }
         }
         await page.screenshot({ path: path.join(outDir, `subgraph-child-modes-${vp.tag}.png`) });

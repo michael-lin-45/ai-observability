@@ -719,3 +719,14 @@
 #traceDrawerV2 .tvd-tag.tvd-coverage{color:#805014;background:#fff8eb;border-color:#edcf94}
 #traceDrawerV2 .tvd-gap-key{margin-left:auto;white-space:nowrap}
 #traceDrawerV2 .tvd-gap-key::before{content:"";display:inline-block;width:16px;height:9px;margin-right:4px;background:repeating-linear-gradient(120deg,#94a3b8 0 3px,#e2e8f0 3px 5px);border-radius:2px}
+
+#traceDrawerV2 .tvd-gcommands{flex:1 1 100%;gap:8px}
+#traceDrawerV2 .tvd-gcommands #tvd-save-wrap{margin-left:auto}
+#traceDrawerV2 .tvd-gcommands .tvd-save-menu{right:12px;left:auto}
+#traceDrawerV2 #tvd-gsave{color:#164da5;background:#eff6ff;border-color:#93b9ed}
+#traceDrawerV2 #tvd-gfold-branches.on{background:#e7f7f3;border-color:#8dd5c9;color:#08675c}
+#traceDrawerV2 #tvd-gfold-branches.on::before{content:'✓'}
+#traceDrawerV2 #tvd-gfold-branches.off{background:white;color:#475569}
+#traceDrawerV2 #tvd-replay .tvd-ic{stroke:#1761ad}
+#traceDrawerV2 .tvd-gcommands .tvd-tgl:hover{filter:brightness(.95)}
+#traceDrawerV2 .tvd-gguide .tvd-gcrumb-ver{margin-left:auto;background:none;border:0;color:#66758a}

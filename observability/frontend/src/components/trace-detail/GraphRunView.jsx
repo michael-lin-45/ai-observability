@@ -199,21 +199,21 @@ function filterDefinitionToExecuted(def, executedIds) {
 
 /**
  * Props（zoom/expandAtomic/executedOnly/userZoomed 由 TraceDetailDrawer 持有，切 TAB 不丢；11-开发设计 `13）：
- * - expandAtomic / onToggleExpandAtomic：P2-1 展开原子步骤（默认开）
- * - executedOnly / onToggleExecutedOnly：仅看已执行节点（抽屉默认开，与结构树对齐；关则看完整静态图定义）
+ * - expandAtomic：P2-1 展开原子步骤（默认开）
+ * - executedOnly / onToggleExecutedOnly：仅看已执行节点（默认关）
  * - zoom / userZoomed / onZoomChange(next, isUser)：画布缩放；isUser=true 标记手动缩放（fit 不再覆盖）
  */
 const CALL_MODES = [
-  ['business', '业务视图', '优先展示业务路径，无图定义时隐藏所有 HTTP 调用'],
-  ['compact', '精简视图', '保留入口和中间 HTTP，折叠末端 HTTP'],
-  ['full', '完整视图', '显示所有已采集调用和原始父子关系'],
+  ['business', '隐藏 HTTP', '隐藏系统转发和 HTTP 调用'],
+  ['compact', '关键 HTTP', '保留入口和中间 HTTP，折叠末端 HTTP'],
+  ['full', '全部调用', '显示所有已采集调用和原始父子关系'],
 ];
 
 export default function GraphRunView({ tvd, callMode, onCallModeChange, ...props }) {
   useI18n();
   const [localMode, setLocalMode] = useState('business');
   React.useLayoutEffect(() => setLocalMode('business'), [tvd.traceId]);
-  const canSwitch = tvd.collectedSpans?.length > 0;
+  const canSwitch = tvd.runCanvas === 'collected' && tvd.collectedSpans?.length > 0;
   const mode = canSwitch ? callMode ?? localMode : 'business';
   const canvas = useMemo(() => mode === 'business' || tvd.runCanvas === 'collected'
     ? tvd : { ...tvd, runCanvas: 'collected' }, [tvd, mode]);
@@ -243,7 +243,6 @@ function RunModeCanvas({
   graphColorMode,
   onHoverSpan,
   expandAtomic = true,
-  onToggleExpandAtomic,
   executedOnly = false,
   onToggleExecutedOnly,
   zoom = GRAPH_ZOOM_DEFAULT,
@@ -764,7 +763,7 @@ function RunModeCanvas({
           {collectedMode && missingSource && <span data-testid="tvd-business-graph-status">{collectedStatusText}</span>}
           <div className="tvd-empty" data-testid="tvd-graph-empty">
             {collectedMode && mode === 'business' && tvd.collectedSpans?.length
-              ? phrase('当前仅有 HTTP 调用，请切换到精简视图或完整视图')
+              ? phrase('当前仅有 HTTP 调用，请选择全部调用')
               : defStatus === 'loading'
                 ? phrase('正在按版本哈希加载图定义…')
                 : childGraphDefinitionUnavailable
@@ -818,7 +817,7 @@ function RunModeCanvas({
               <span
                 className="tvd-gcrumb-ver"
                 data-testid="tvd-g-def-version"
-                title={`contentHash: ${defMeta.contentHash}`}
+                title={phrase('图定义修订号与内容哈希') + ' · ' + defMeta.contentHash}
               >
                 {defMeta.revision != null ? `rev ${defMeta.revision}` : 'hash'} · {defMeta.contentHash.slice(0, 8)}
               </span>
@@ -827,15 +826,6 @@ function RunModeCanvas({
         )}
         <div className="tvd-gcommands">
           {modes}
-          {breadcrumbs.length <= 1 && defMeta?.contentHash && (
-            <span
-              className="tvd-gcrumb-ver"
-              data-testid="tvd-g-def-version"
-              title={`contentHash: ${defMeta.contentHash}`}
-            >
-              {defMeta.revision != null ? `rev ${defMeta.revision}` : 'hash'} · {defMeta.contentHash.slice(0, 8)}
-            </span>
-          )}
           {routingMode && <span data-testid="tvd-routing-path-title">{phrase('本次路由顺序')}</span>}
           {routingMode && tvd.routingPath.handoff && <span>{phrase('人工客服指引')}</span>}
           {collectedMode && <span data-testid="tvd-collected-title">{phrase('已采集调用')}</span>}
@@ -847,45 +837,20 @@ function RunModeCanvas({
           )}
           {missingDefinition && !collectedMode && <span data-testid="tvd-graph-no-definition">{phrase('无图定义')}</span>}
           {composite && <span data-testid="tvd-inference-note">{phrase('虚线为推断展示关系，不计事实路径')}</span>}
-          {graphMode && <button className="tvd-tgl primary" id="tvd-replay" type="button" onClick={playAll} data-testid="tvd-replay">
-            <span dangerouslySetInnerHTML={{ __html: '<svg class="tvd-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.5l9 5.5-9 5.5z"/></svg>' }} />
-            {phrase('观测回放')}
-          </button>}
-          {graphMode && <button className="tvd-tgl" id="tvd-gstep" type="button" title={phrase('按展示顺序浏览已采集节点；仅高亮有业务证据的边，不表示串行因果')} onClick={playStep} data-testid="tvd-gstep">
-            {phrase('单步回放')}
-          </button>}
-          {(isDefinition || composite) && (
-            <button
-              className={`tvd-tgl${expandAtomic ? ' on' : ' off'}`}
-              id="tvd-gexpand"
-              type="button"
-              title={phrase('把已执行节点内的 LLM/RAG/MCP 子调用画进图（P2-1，默认开）')}
-              aria-pressed={expandAtomic}
-              onClick={onToggleExpandAtomic}
-              data-testid="tvd-gexpand"
-            >
-              {phrase('展开原子步骤')}
-            </button>
-          )}
           {isDefinition && onToggleExecutedOnly && (
-            <button
-              className={`tvd-tgl${executedOnly ? ' on' : ' off'}`}
-              id="tvd-gexecuted-only"
-              type="button"
-              title={phrase('隐藏未执行的静态图定义分支，与结构树对齐；关闭可查看完整图定义')}
-              aria-pressed={executedOnly}
-              onClick={onToggleExecutedOnly}
-              data-testid="tvd-gexecuted-only"
-            >
-              {phrase('仅看已执行')}
-            </button>
+            <div className="tvd-call-modes" role="group" aria-label={phrase('运行视图模式')}>
+              <button type="button" data-testid="tvd-gfull" aria-pressed={!executedOnly}
+                onClick={() => { if (executedOnly) onToggleExecutedOnly(); }}>{phrase('完整视图')}</button>
+              <button type="button" data-testid="tvd-gexecuted-only" aria-pressed={executedOnly}
+                onClick={() => { if (!executedOnly) onToggleExecutedOnly(); }}>{phrase('仅当前分支视图')}</button>
+            </div>
           )}
           {isDefinition && !executedOnly && (hasFoldableClusters || (prunedErrorHubs && prunedErrorHubs.length > 0)) && (
             <button
               className={`tvd-tgl${foldBranches ? ' on' : ' off'}`}
               id="tvd-gfold-branches"
               type="button"
-              title={phrase('折叠未执行的连续子分支并简化未触发异常汇合连线；点击单个分支胶囊也可原地展开')}
+              title={phrase('折叠未执行的连续子分支并简化未触发异常汇合连线；点击未执行分支可原地展开')}
               aria-pressed={foldBranches}
               onClick={() => {
                 setFoldBranches((v) => !v);
@@ -896,6 +861,13 @@ function RunModeCanvas({
               {phrase('智能折叠分支')}
             </button>
           )}
+          {graphMode && <button className="tvd-tgl" id="tvd-replay" type="button" onClick={playAll} data-testid="tvd-replay">
+            <span dangerouslySetInnerHTML={{ __html: '<svg class="tvd-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.5l9 5.5-9 5.5z"/></svg>' }} />
+            {phrase('观测回放')}
+          </button>}
+          {graphMode && <button className="tvd-tgl" id="tvd-gstep" type="button" title={phrase('按展示顺序浏览已采集节点；仅高亮有业务证据的边，不表示串行因果')} onClick={playStep} data-testid="tvd-gstep">
+            {phrase('单步回放')}
+          </button>}
           <div className="tvd-menu-wrap" id="tvd-save-wrap">
             <button
               className="tvd-tgl"
@@ -938,6 +910,15 @@ function RunModeCanvas({
               );
             })}
           </span>
+          {breadcrumbs.length <= 1 && defMeta?.contentHash && (
+            <span
+              className="tvd-gcrumb-ver"
+              data-testid="tvd-g-def-version"
+              title={phrase('图定义修订号与内容哈希') + ' · ' + defMeta.contentHash}
+            >
+              {defMeta.revision != null ? `rev ${defMeta.revision}` : 'hash'} · {defMeta.contentHash.slice(0, 8)}
+            </span>
+          )}
           <span className="tvd-gzoom" role="group" aria-label={phrase('画布缩放')}>
             <button
               className="tvd-tgl tvd-gzoom-btn"
@@ -1247,7 +1228,9 @@ function GraphCanvas({
 
           {extraCalls.length > 0 && (
             <g data-testid="tvd-extra-calls" transform={`translate(12 ${minY + 16})`}>
-              <text className="g-elabel">{phrase('未挂接到当前图节点的调用')}</text>
+              <text className="g-elabel">{phrase('图外调用')}
+                <title>{phrase('同一链路中的独立调用，未关联到当前工作流节点')}</title>
+              </text>
               {extraCalls.map((call, i) => {
                 const kind = TVD_KIND[call.type];
                 const control = call.attributes?.['ai.model.role'] === 'control'
@@ -1471,7 +1454,7 @@ function GraphCanvas({
               : [];
             const hasSubflows = childRuns.length > 0 && !collectedMode;
             const subflowLabel = childRuns.length === 1
-              ? phrase('展开子流程')
+              ? phrase('进入子流程')
               : phrase('子流程 ×{0}', [childRuns.length]);
             const subflowBadgeW = childRuns.length === 1 ? 68 : Math.max(66, Math.ceil(textWidthPx(subflowLabel, 10) + 14));
             const triggerSubflow = (e) => {
@@ -1578,7 +1561,7 @@ function GraphCanvas({
                     aria-haspopup={childRuns.length > 1 ? 'menu' : undefined}
                     aria-expanded={childRuns.length > 1 ? isMenuOpen : undefined}
                     aria-label={childRuns.length === 1
-                      ? phrase('展开子流程 {0}', [childRuns[0].label])
+                      ? phrase('进入子流程 {0}', [childRuns[0].label])
                       : phrase('选择子流程实例（共 {0} 次）', [childRuns.length])}
                     onClick={triggerSubflow}
                     onKeyDown={(e) => {

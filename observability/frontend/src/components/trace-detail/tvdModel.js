@@ -3399,3 +3399,6 @@ function appendUnexecutedCompletePath(tvd, columnNodes, x, y) {
   }
   return extras;
 }
+
+// Presentation only. Keep raw coverage for timing diagnostics.
+export const SHOW_COVERAGE_OVERLAY = false;
