@@ -143,7 +143,7 @@ public class InsightSnapshotService {
      * 再同步重算一份并发布。其它范围的快照不受影响。
      */
     public InsightSnapshot buildFresh(String range, InsightScopeContext scope) {
-        cache.invalidateForScopeSuffix(scope.cacheScopeSuffix());
+        scope.refreshCacheSuffixes().forEach(cache::invalidateForScopeSuffix);
         if (agentPerformanceService != null) {
             agentPerformanceService.invalidateCache();
         }

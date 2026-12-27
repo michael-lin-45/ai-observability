@@ -175,6 +175,26 @@ class InsightScopeIsolationTest {
     }
 
     @Test
+    void actionRefreshEvictsOnlyTheMatchingReadScopeAndNeverReusesItsSnapshot() {
+        var action = new InsightScopeContext(SCOPE_A.appliedSystems(), SCOPE_A.scopeKind(),
+                SCOPE_A.scopeFingerprint(), SCOPE_A.authorizationVersion(),
+                com.observability.security.PermissionCodes.OBS_INSIGHT_ACTION,
+                SCOPE_A.accessRevision(), SCOPE_A.rollupRevision(), "action-revision", SCOPE_A.queryRevision());
+        String range = InsightWindow.RANGE_6H;
+        var oldRead = service.build(range, SCOPE_A);
+        var other = service.build(range, SCOPE_B);
+        var newAuthorization = service.build(range, SCOPE_A_REVOKED);
+        var refreshed = service.buildFresh(range, action);
+        var nextRead = service.build(range, SCOPE_A);
+
+        assertThat(nextRead).isNotSameAs(oldRead).isNotSameAs(refreshed);
+        assertThat(service.build(range, SCOPE_A)).isSameAs(nextRead);
+        assertThat(service.build(range, action)).isSameAs(refreshed);
+        assertThat(service.build(range, SCOPE_B)).isSameAs(other);
+        assertThat(service.build(range, SCOPE_A_REVOKED)).isSameAs(newAuthorization);
+    }
+
+    @Test
     void cacheDiagnosticsNeverLeakAnotherScopesKeys() {
         service.build(InsightWindow.RANGE_6H, SCOPE_A);
         service.build(InsightWindow.RANGE_6H, SCOPE_B);

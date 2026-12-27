@@ -106,7 +106,18 @@ public record InsightScopeContext(
 
     /** 供 InsightSnapshotCache 精确按范围失效与过滤诊断的键尾后缀。 */
     public String cacheScopeSuffix() {
-        return "|" + operation + "|" + scopeKind + "|" + scopeFingerprint + "|"
+        return cacheScopeSuffix(operation);
+    }
+
+    /** A refresh evicts a matching read entry without ever sharing the action snapshot with readers. */
+    List<String> refreshCacheSuffixes() {
+        return PermissionCodes.OBS_INSIGHT_ACTION.equals(operation)
+                ? List.of(cacheScopeSuffix(), cacheScopeSuffix(PermissionCodes.OBS_INSIGHT_READ))
+                : List.of(cacheScopeSuffix());
+    }
+
+    private String cacheScopeSuffix(String cacheOperation) {
+        return "|" + cacheOperation + "|" + scopeKind + "|" + scopeFingerprint + "|"
                 + (authorizationVersion == null ? "" : authorizationVersion)
                 + "|a" + accessRevision + ":r" + rollupRevision;
     }
