@@ -198,6 +198,42 @@ public class LogMaskingBoundaryTest {
                 () -> assertTrue(stored.getBytes(StandardCharsets.UTF_8).length <= 8192));
     }
 
+    @Test void truncationCannotExposeANewNumericBoundary() throws Exception {
+        String digits = "1" + "3" + "0".repeat(9);
+        var attrs = mapper.createArrayNode();
+        add(attrs, "long", "界".repeat(501) + digits + "0");
+        attrs.addObject().put("key", "numeric").putObject("value").put("intValue", Long.parseLong(digits));
+        String stored = commit("boundary", attrs);
+        var json = mapper.readTree(stored);
+        assertAll(() -> assertTrue(json.path("long").isTextual()),
+                () -> assertTrue(json.path("numeric").isTextual()),
+                () -> assertFalse(stored.contains(digits)),
+                () -> assertTrue(json.path("__truncated__").asBoolean()));
+    }
+
+    @Test void utf8BudgetUsesTheFinalEncodedShapeIncludingTheTruncationFlag() throws Exception {
+        for (int budget : List.of(8191, 8192, 8193)) {
+            var attrs = mapper.createArrayNode();
+            var expected = mapper.createObjectNode().put("__truncated__", true);
+            for (int n = 0; n < 5; n++) {
+                add(attrs, "p" + n, "界".repeat(n == 0 ? 513 : 512));
+                expected.put("p" + n, "界".repeat(512));
+            }
+            expected.put("z", "");
+            int remaining = budget - mapper.writeValueAsBytes(expected).length;
+            assertTrue(remaining > 0 && remaining < 512);
+            add(attrs, "z", "x".repeat(remaining));
+            String stored = commit("bytes-" + budget, attrs);
+            var result = mapper.readTree(stored);
+            assertTrue(result.path("__truncated__").asBoolean());
+            assertEquals(budget <= 8192, result.has("z"));
+            if (budget <= 8192) assertEquals(budget, stored.getBytes(StandardCharsets.UTF_8).length);
+            else assertTrue(stored.getBytes(StandardCharsets.UTF_8).length < 8192);
+        }
+        assertEquals(3, inserts.get());
+        assertEquals(0, unsafe.get());
+    }
+
     @Test void rejectionSourceSafeAtInsertCommitAndReadWithCountsPreserved() throws Exception {
         var attrs = mapper.createArrayNode();
         add(attrs, "obs.process." + FIRST, "one");

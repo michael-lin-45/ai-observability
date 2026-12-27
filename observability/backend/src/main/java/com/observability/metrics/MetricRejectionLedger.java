@@ -1,5 +1,6 @@
 package com.observability.metrics;
 
+import com.observability.ingest.IngestMaskingPolicy;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -28,6 +29,7 @@ public class MetricRejectionLedger {
 
     public static final String OVERFLOW = "__overflow__";
 
+    private static final int SOURCE_LIMIT = 192;
     private final ObsMetricRejectionRepository repository;
     private final int maxKeys;
     private final ConcurrentHashMap<Key, AtomicLong> pending = new ConcurrentHashMap<>();
@@ -60,11 +62,7 @@ public class MetricRejectionLedger {
         if ("UNMAPPED".equals(reason) && unmappedCounter != null) {
             unmappedCounter.increment();
         }
-        String safeName = name == null || name.isBlank() ? "(blank)" : name;
-        if (safeName.length() > 192) {
-            safeName = safeName.substring(0, 192);
-        }
-        Key key = new Key(systemKey == null ? "UNKNOWN" : systemKey, safeName, reason);
+        Key key = sourceKey(systemKey, name, reason);
         if (!pending.containsKey(key) && pending.size() >= maxKeys) {
             key = new Key(key.systemKey, OVERFLOW, reason);
         }
@@ -88,8 +86,23 @@ public class MetricRejectionLedger {
         this.clockSkewThresholdWindow = new ClockSkewThresholdWindow(threshold);
     }
 
+    private static Key sourceKey(String systemKey, String name, String reason) {
+        String system = systemKey == null ? "UNKNOWN" : systemKey;
+        String source = name == null || name.isBlank() ? "(blank)" : name;
+        // Check the whole source before the column limit can split a sensitive value.
+        // Distinct redacted names must not collapse into one counter for the same system/reason.
+        boolean sensitive = IngestMaskingPolicy.wouldMaskText(source);
+        int end = Math.min(SOURCE_LIMIT, source.length());
+        if (end < source.length() && Character.isHighSurrogate(source.charAt(end - 1))) end--;
+        String bounded = source.substring(0, end);
+        if (sensitive || (end < source.length() && IngestMaskingPolicy.wouldMaskText(bounded))) {
+            bounded = "[REDACTED]#" + sha256(system + "|" + bounded + "|" + reason);
+        }
+        return new Key(system, bounded, reason);
+    }
+
     public long pendingCount(String systemKey, String name, String reason) {
-        AtomicLong value = pending.get(new Key(systemKey, name, reason));
+        AtomicLong value = pending.get(sourceKey(systemKey, name, reason));
         return value == null ? 0 : value.get();
     }
 

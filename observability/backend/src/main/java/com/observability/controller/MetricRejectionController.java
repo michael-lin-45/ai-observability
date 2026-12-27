@@ -1,6 +1,7 @@
 package com.observability.controller;
 
 import com.observability.dto.ApiResponse;
+import com.observability.ingest.IngestMaskingPolicy;
 import com.observability.metrics.MetricRejectionLedger;
 import com.observability.metrics.ObsMetricRejection;
 import com.observability.metrics.ObsMetricRejectionRepository;
@@ -34,6 +35,7 @@ import java.util.Map;
 @RequestMapping("/api/v1/admin/metric-rejections")
 public class MetricRejectionController {
 
+    private static final IngestMaskingPolicy MASKING = new IngestMaskingPolicy();
     private final ObsMetricRejectionRepository repository;
     private final MetricRejectionLedger ledger;
     private final SystemScopeService systemScopeService;
@@ -66,7 +68,8 @@ public class MetricRejectionController {
         List<Map<String, Object>> body = rows.stream().map(row -> {
             Map<String, Object> one = new LinkedHashMap<>();
             one.put("system_key", row.getSystemKey());
-            one.put("source_metric_name", row.getSourceMetricName());
+            // Historical rows may predate write-side masking. Never mutate the managed entity.
+            one.put("source_metric_name", MASKING.maskText(row.getSourceMetricName()));
             one.put("reason", row.getReason());
             one.put("detail", row.getDetail());
             one.put("count_value", row.getCountValue());

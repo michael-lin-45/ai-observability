@@ -1080,8 +1080,10 @@ public class OtlpParserService {
                         String message = record.getMessage() == null ? "" : maskingPolicy.maskText(record.getMessage());
                         entity.setMessage(message);
                         entity.setTimestamp(Instant.ofEpochMilli(eventNanos / 1_000_000L));
-                        String ordinaryAttributes=maskingPolicy.maskText(boundedLogAttributes.serialize(sanitizeAttributes(
-                                inputExecution==null?record.getAttributes():com.observability.ingest.BankInputExecutionIdentity.without(record.getAttributes()),entity.getSystemKey())));
+                        var attributes = inputExecution == null ? record.getAttributes()
+                                : com.observability.ingest.BankInputExecutionIdentity.without(record.getAttributes());
+                        String ordinaryAttributes = boundedLogAttributes.serialize(
+                                sanitizeAttributes(attributes, entity.getSystemKey()), maskingPolicy::maskText);
                         entity.setAttributes(com.observability.ingest.BankInputExecutionIdentity.attach(objectMapper,ordinaryAttributes,inputExecution,true));
 
                         try {
