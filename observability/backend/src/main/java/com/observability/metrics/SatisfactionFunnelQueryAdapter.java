@@ -40,6 +40,9 @@ public class SatisfactionFunnelQueryAdapter implements MetricQueryPort {
     @Value("#{environment.matchesProfiles('m3-dify')}")
     private boolean directRead;
 
+    @Autowired(required=false)
+    private com.observability.m3.M3DualProjection dual;
+
     @Autowired
     public SatisfactionFunnelQueryAdapter(
             SessionRepository legacyRepository,
@@ -108,6 +111,10 @@ public class SatisfactionFunnelQueryAdapter implements MetricQueryPort {
                     legacyRepository.findAllByLastActivityBetween(query.from(), query.to()),
                     clock.instant(), catalog.freshnessThreshold(query.metricId(), freshnessThreshold));
             return withSingleSystemState(query, result);
+        }
+        if (dual != null) {
+            return withSingleSystemState(query, dual.query(query,clock.instant(),
+                    catalog.freshnessThreshold(query.metricId(),freshnessThreshold)));
         }
         Instant lookbackStart = query.from().minus(Duration.ofDays(40));
         if (sessionTurnRepository == null || answerFeedbackRepository == null

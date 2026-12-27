@@ -19,7 +19,7 @@ import java.util.Set;
 
 /** A single machine endpoint. Only the listed unrelated operations fall through to normal security. */
 @Configuration(proxyBeanMethods = false)
-@Profile("m3-dify")
+@Profile({"m3-dify", "m3-dify-dual"})
 class M3Security {
     private static final Set<String> NORMAL_POSTS = Set.of(
             "/v1/metrics", "/api/v1/metrics", "/api/v1/metrics/query/batch", "/api/v1/metrics/export",

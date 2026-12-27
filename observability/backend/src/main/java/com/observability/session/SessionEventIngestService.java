@@ -99,7 +99,7 @@ public class SessionEventIngestService {
     private boolean springProductReceiptEnabled;
     @org.springframework.beans.factory.annotation.Value("${observability.session.spring-transfer-receipt.enabled:false}")
     private boolean springTransferReceiptEnabled;
-    @org.springframework.beans.factory.annotation.Value("#{environment.matchesProfiles('m3-dify')}")
+    @org.springframework.beans.factory.annotation.Value("#{environment.matchesProfiles('m3-dify | m3-dify-dual')}")
     private boolean m3Dify;
 
     private final TransactionTemplate transactionTemplate;

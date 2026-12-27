@@ -17,8 +17,10 @@ import java.util.Map;
 
 /** Called only inside the locked event transaction. Existing projections remain the QLT authority. */
 @Component
-@Profile("m3-dify")
+@Profile({"m3-dify", "m3-dify-dual"})
 final class M3Facts {
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private M3DualProjection dual;
     private final JdbcTemplate db;
     private final IngestMutationCoordinator locks;
     private final SessionEventIngestService sessions;
@@ -37,6 +39,7 @@ final class M3Facts {
     }
 
     long project(M3Event e) {
+        if (dual != null && !"session".equals(e.signal())) return dual.project(e);
         return switch (e.signal()) {
             case "session" -> complete(e);
             case "presented" -> presented.saveAndFlush(AnswerPresented.builder()
@@ -76,6 +79,7 @@ final class M3Facts {
     }
 
     boolean matches(M3Event e, long ref) {
+        if (dual != null && !"session".equals(e.signal())) return dual.matches(e, ref);
         return switch (e.signal()) {
             case "session" -> facts.findById(ref).filter(f -> e.event().equals(f.getEventId())
                     && e.system().equals(f.getSystemKey()) && e.producer().equals(f.getProducer())
@@ -104,8 +108,8 @@ final class M3Facts {
                 where s.system_key=? and s.producer=? and s.session_id=? and s.user_id=?
                   and t.turn_id=? and t.sequence_no=? and t.status='completed'
                   and i.event_id=? and i.sequence_no=t.sequence_no and i.status='PROCESSED'
-                  and (select count(*) from sessions where session_id=s.session_id)=1
+                  and (? or (select count(*) from sessions where session_id=s.session_id)=1)
                 """, Long.class, e.system(), e.producer(), e.session(), e.actor(),
-                e.turn(), e.sequence(), e.event()) == 1;
+                e.turn(), e.sequence(), e.event(), dual != null) == 1;
     }
 }

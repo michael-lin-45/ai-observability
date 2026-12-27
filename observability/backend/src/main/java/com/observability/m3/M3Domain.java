@@ -19,12 +19,37 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
-/** One pre-registered, immutable authority per private H2. OnlineMetricLedger checks loopback and file mode. */
+/** One immutable set of registered authorities per private H2. OnlineMetricLedger checks loopback and file mode. */
 @Component
-@Profile("m3-dify")
+@Profile({"m3-dify", "m3-dify-dual"})
 final class M3Domain implements ApplicationRunner {
     final String tenant, app, release, system, producer, rollback;
     private final JdbcTemplate db;
+    final boolean dual;
+    private final List<Binding> members;
+    record Binding(String tenant, String app, String release, String system, String producer, String version) {
+        boolean owns(M3Event e) {
+            return system.equals(e.system()) && producer.equals(e.producer()) && tenant.equals(e.tenant())
+                    && app.equals(e.app()) && release.equals(e.release());
+        }
+        String fingerprint() {
+            return CanonicalJson.sha256Hex(String.join(":", tenant, app, release, system, producer, version));
+        }
+    }
+
+    Binding select(String key) {
+        return members.stream().filter(b -> b.system().equals(key)).findFirst()
+                .orElseThrow(() -> new AccessDeniedException("M3_DOMAIN_DENIED"));
+    }
+
+    private static Binding registered(Environment env, String prefix, String system, String producer) {
+        var b = new Binding(env.getRequiredProperty(prefix + "tenant"), env.getRequiredProperty(prefix + "app"),
+                env.getRequiredProperty(prefix + "release"), system, producer, env.getRequiredProperty(prefix + "version"));
+        if (!b.tenant.matches(M3Event.UUID) || !b.app.matches(M3Event.UUID) || !b.release.matches(M3Event.UUID)
+                || !b.version.matches("[ -~]{1,128}") || b.version.isBlank() || b.version.equals("draft"))
+            throw new IllegalStateException("M3_DEFINITION_REQUIRED");
+        return b;
+    }
 
     M3Domain(JdbcTemplate db, Environment env, OnlineMetricLedger online) {
         this.db = db;
@@ -34,6 +59,28 @@ final class M3Domain implements ApplicationRunner {
         app = env.getRequiredProperty("observability.m3.app");
         release = env.getRequiredProperty("observability.m3.release");
         rollback = env.matchesProfiles("m1-isolated-test") ? env.getProperty("observability.m3.rollback", "") : "";
+        dual = env.matchesProfiles("m3-dify-dual");
+        if (dual) {
+            if (env.matchesProfiles("m3-dify") || !env.matchesProfiles("m1-online & m1-committed")
+                    || !"df-a".equals(system) || !"dfa".equals(producer)
+                    || !"df-a,df-b".equals(env.getProperty("OBS_INGEST_SYSTEMS"))
+                    || !env.getProperty("OBS_INGEST_TOKEN", "").isBlank()
+                    || env.getProperty("spring.h2.console.enabled", Boolean.class, false)
+                    || env.getProperty("observability.demo.seed-business-events", Boolean.class, false)
+                    || !rollback.isEmpty() && !rollback.matches(M3Event.KEY))
+                throw new IllegalStateException("M3_DUAL_ISOLATION_REQUIRED");
+            String[] writers = env.getRequiredProperty("OBS_INGEST_WRITERS").split(",", -1);
+            if (writers.length != 2 || !writers[0].matches(M3Event.KEY + ":df-a:dfa")
+                    || !writers[1].matches(M3Event.KEY + ":df-b:dfb")
+                    || writers[0].substring(0,64).equals(writers[1].substring(0,64)))
+                throw new IllegalStateException("M3_WRITER_BINDINGS");
+            var a = registered(env, "observability.m3.", system, producer);
+            var b = registered(env, "observability.m3.second.", "df-b", "dfb");
+            if (a.app.equals(b.app) || a.release.equals(b.release)) throw new IllegalStateException("M3_DUPLICATE_APP");
+            members = List.of(a,b);
+            return;
+        }
+        members = List.of(new Binding(tenant,app,release,system,producer,""));
         String[] binding = env.getRequiredProperty("OBS_INGEST_WRITERS").split(":", -1);
         if (!env.matchesProfiles("m1-online & m1-committed")
                 || !tenant.matches(M3Event.UUID) || !app.matches(M3Event.UUID) || !release.matches(M3Event.UUID)
@@ -50,8 +97,9 @@ final class M3Domain implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        requireRegistered(false);
+        members.forEach(b -> requireRegistered(b, false));
         String domainHash = CanonicalJson.sha256Hex(String.join(":", "81A-v1", tenant, app, system, producer, release));
+        if (dual) domainHash = CanonicalJson.sha256Hex("C3A-v1:" + members.get(0).fingerprint() + ":" + members.get(1).fingerprint());
         var existing = db.queryForList("select remarks from information_schema.tables where table_schema=current_schema "
                 + "and lower(table_name)='m3_event_receipt'", String.class);
         if (existing.isEmpty()) {
@@ -61,14 +109,26 @@ final class M3Domain implements ApplicationRunner {
                     throw new IllegalStateException("M3_FRESH_FACT_STORE_REQUIRED");
             }
             new ResourceDatabasePopulator(new ClassPathResource("m3-dify.sql")).execute(Objects.requireNonNull(db.getDataSource()));
+            if (dual) {
+                new ResourceDatabasePopulator(new ClassPathResource("m3-dual.sql")).execute(Objects.requireNonNull(db.getDataSource()));
+                for (Binding b : members) db.update("insert into m3_binding(domain_key,producer,identity_hash) values(?,?,?)",
+                        b.system,b.producer,b.fingerprint());
+            }
             // A table comment freezes even a domain that has not yet received its first event.
             db.execute("comment on table m3_event_receipt is '" + domainHash + "'");
         } else if (!existing.equals(List.of(domainHash))) {
             throw new IllegalStateException("M3_DOMAIN_CHANGED");
         }
+        if (dual) {
+            if (db.queryForObject("select count(*) from m3_binding", Integer.class) != 2)
+                throw new IllegalStateException("M3_BINDING_CHANGED");
+            for (Binding b : members) generation(b, false);
+        }
     }
 
-    void requireRegistered(boolean lock) {
+    void requireRegistered(Binding b, boolean lock) {
+        String system = b.system;
+        String producer = b.producer;
         String suffix = lock ? " for update" : "";
         if (!db.queryForList("select status from obs_system where system_key=?" + suffix,
                 String.class, system).equals(List.of("ACTIVE"))
@@ -76,10 +136,16 @@ final class M3Domain implements ApplicationRunner {
                 String.class, producer).equals(List.of(system))) throw new AccessDeniedException("M3_WRITER_REVOKED");
     }
 
-    void requireWriter(IngestServicePrincipal writer, M3Event event) {
-        if (writer == null || !writer.allowedSystems().equals(Set.of(system)) || !producer.equals(writer.writer())
-                || !tenant.equals(event.tenant()) || !app.equals(event.app()) || !release.equals(event.release())
-                || !system.equals(event.system()) || !producer.equals(event.producer()))
+    long generation(Binding b, boolean lock) {
+        return db.queryForObject("select generation from m3_binding where domain_key=? and producer=? and identity_hash=?"
+                        + (lock ? " for update" : ""), Long.class,b.system,b.producer,b.fingerprint());
+    }
+
+    Binding requireWriter(IngestServicePrincipal writer, M3Event event) {
+        if (writer == null || writer.allowedSystems().size() != 1)
             throw new AccessDeniedException("M3_WRITER_SCOPE");
+        Binding b = select(writer.allowedSystems().iterator().next());
+        if (!b.producer.equals(writer.writer()) || !b.owns(event)) throw new AccessDeniedException("M3_WRITER_SCOPE");
+        return b;
     }
 }

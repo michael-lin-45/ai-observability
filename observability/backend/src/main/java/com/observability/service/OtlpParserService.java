@@ -499,7 +499,7 @@ public class OtlpParserService {
 
     @Autowired(required = false)
     private OnlineMetricLedger online;
-    @org.springframework.beans.factory.annotation.Value("#{environment.matchesProfiles('m3-dify')}")
+    @org.springframework.beans.factory.annotation.Value("#{environment.matchesProfiles('m3-dify | m3-dify-dual')}")
     private boolean m3Dify;
     @Autowired(required = false)
     private com.observability.metrics.OnlineSignalLedger signals;

@@ -21,7 +21,7 @@ import java.util.Map;
 import java.util.Set;
 
 @RestController
-@Profile("m3-dify")
+@Profile({"m3-dify", "m3-dify-dual"})
 class M3Controller {
     private final M3Ledger ledger;
     private final M3Domain domain;
@@ -74,13 +74,14 @@ class M3Controller {
         String permission = PermissionCodes.OBS_ADMIN_DIAGNOSTICS;
         var fresh = users.findByUsername(principal.getUsername()).map(CurrentUserPrincipal::from)
                 .orElseThrow(() -> new AccessDeniedException("M3_REVOKED"));
-        if (!domain.system.equals(request.getParameter("system")) || !domain.producer.equals(request.getParameter("producer"))
+        var selected = domain.select(request.getParameter("system"));
+        if (!selected.producer().equals(request.getParameter("producer"))
                 || !principal.equals(fresh) || fresh.getAuthVersion() != principal.getAuthVersion()
                 || !fresh.isEnabled() || fresh.isMustChangePassword() || !fresh.isAccountNonLocked()
                 || !fresh.getPermissionCodes().contains(permission)
-                || !scopes.requireReadableSystems(domain.system, permission, fresh).contains(domain.system))
+                || !scopes.requireReadableSystems(selected.system(), permission, fresh).contains(selected.system()))
             throw new AccessDeniedException("M3_REVOKED");
-        return ResponseEntity.ok(Map.of("data", ledger.lookup(signal, event)));
+        return ResponseEntity.ok(Map.of("data", domain.dual ? ledger.lookup(selected, signal, event) : ledger.lookup(signal, event)));
     }
 
     @ExceptionHandler(AccessDeniedException.class)
