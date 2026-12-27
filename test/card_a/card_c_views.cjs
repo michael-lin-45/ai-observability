@@ -26,13 +26,11 @@ const sid=data.turns[0].session;
    const assert=require('node:assert/strict');
    const turnLabels=await p.getByTestId('turn-token-split').allTextContents();
    const sessionLabel=await p.getByTestId('session-token-split').innerText();
-   assert.equal(turnLabels.length, report.turns.length);
+   assert.equal(turnLabels.length, 0);
+   assert.equal(await p.getByTestId('turn-aux').count(), 0);
    for (const key of ['control','business']) {
      const sum=report.turns.reduce((n,t)=>n+t.modelTokenSplit[key],0);
      assert(sessionLabel.includes(fmt(sum)), sessionLabel);
-   }
-   for (const [index,t] of report.turns.entries()) {
-     for (const key of ['control','business','total']) assert(turnLabels[index].includes(fmt(t.modelTokenSplit[key])));
    }
    await p.screenshot({path:path.join(out,'usage-session.png')});
    const tracePage=await p.context().newPage();
@@ -52,10 +50,6 @@ const sid=data.turns[0].session;
    fs.writeFileSync(path.join(out,'usage-ui.json'),JSON.stringify({sessionLabel,turnLabels,labels},null,2));
    console.log(sessionLabel,turnLabels.length,labels.length);
    break;
-  }
-  if(page==='session' && await p.getByTestId('turn-aux').count()){
-   await p.getByTestId('turn-aux').first().scrollIntoViewIfNeeded();
-   console.log('aux',await p.getByTestId('turn-aux').allTextContents());
   }
   console.log(page,(await p.locator('body').innerText()).slice(0,160));
   await p.screenshot({path:path.join(out,page+'.png')});

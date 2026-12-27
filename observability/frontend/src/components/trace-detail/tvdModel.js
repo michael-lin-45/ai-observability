@@ -43,7 +43,7 @@ export function toTvdType(spanKind, attributes = {}, operationName = '') {
   if (kind === 'TOOL') return 'tool';
   if (kind === 'SKILL') return 'skill';
   if (kind === 'GUARDRAIL') return 'guardrail';
-  if (kind === 'AGENT') return 'agent';
+  if (kind === 'AGENT' || (['', 'OTHER', 'INTERNAL'].includes(kind) && attributes['ai.orchestration.stage'])) return 'agent';
   if (kind === 'HTTP') return 'http';
   if (kind === 'DB') return 'db';
   // Explicit infrastructure role takes precedence only for internal, untyped spans.
@@ -1440,8 +1440,35 @@ export function resolveGraphSystemKey(graphSpan, tvd) {
 }
 
 /** 定义拓扑左侧前置的层入口，按时间序。09-A 链不要调用。 */
+// Anchor the chain to the dispatch that actually owns the selected workflow.
+// Never use names, timestamps or a sibling LLM to infer a decision.
+export function orchestrationEntries(tvd) {
+  if (tvd?.canvasParentGraphRunId || !tvd?.byId) return [];
+  const roots = topLevelGraphRuns(tvd);
+  if (roots.length !== 1) return [];
+  const stage = span => span?.attributes?.['ai.orchestration.stage'];
+  const dispatch = spanAncestors(roots[0], tvd.byId).find(s => stage(s) === 'dispatch');
+  if (!dispatch || dispatch.type !== 'agent') return [];
+  const seen = new Set();
+  const chain = [];
+  let current = dispatch;
+  while (current) {
+    if (seen.has(current.id) || current.type !== 'agent' || !stage(current)
+        || current.parentId !== dispatch.parentId || !tvd.spans.includes(current)) return [];
+    seen.add(current.id);
+    chain.push(current);
+    const prev = current.attributes['ai.orchestration.previous_span_id'];
+    if (!prev) break;
+    current = tvd.byId.get(prev);
+    if (!current || stage(current) === 'dispatch') return [];
+  }
+  return chain.reverse();
+}
+
 export function collectLayerEntries(tvd) {
   if (!tvd || !Array.isArray(tvd.spans)) return [];
+  const chain = orchestrationEntries(tvd);
+  if (chain.length) return chain;
   return tvd.spans
     .filter(isLayerEntrySpan)
     .sort(compareObservedSpanOrder);
@@ -2430,7 +2457,7 @@ function sideBlocked(item, side, items = [], edges = []) {
  * 3. 侧挂选边：嵌套子图在右 → 左；右边已被主路径/END 占用或会撞节点 → 左；否则右。
  */
 export function pickSatelliteAttach(item, items = [], edges = []) {
-  if (item.wrappedStep) return { mode: 'below', side: 'bottom' };
+  if (item.wrappedStep || item.wrappedRoute) return { mode: 'below', side: 'bottom' };
   if ((item?.nested || []).length) {
     if (!sideBlocked(item, 'left', items, edges)) return { mode: 'side', side: 'left' };
     if (!belowBlocked(item, items, edges)) return { mode: 'below', side: 'bottom' };

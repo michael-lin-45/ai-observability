@@ -409,8 +409,10 @@ function RunModeCanvas({
     }
     if (isDefinition) {
       const layerEntries = collectLayerEntries(tvd);
+      const hasChain = layerEntries.at(-1)?.attributes?.['ai.orchestration.stage'] === 'dispatch';
       const rawAgents = layerEntries.map((span) => ({
-        defNode: { id: `__layer:${span.id}`, label: span.name },
+        defNode: { id: `__layer:${span.id}`, label: span.attributes?.['ai.orchestration.stage'] === 'dispatch'
+          ? [phrase('业务分发'), span.attributes['ai.agent.name'] || span.name].join(' · ') : span.name },
         span,
         executed: true,
         isRouter: false,
@@ -459,13 +461,13 @@ function RunModeCanvas({
         });
         effectiveDef = foldMeta.def;
       }
-      if (executedOnly && tvd.graphDef.wrapObserved && !rawAgents.length) {
+      if (executedOnly && tvd.graphDef.wrapObserved && (!rawAgents.length || hasChain)) {
         const runs = matchedBusinessRuns(tvd);
         const active = rawNodes.filter(it => it.executed);
         if (runs.length === 1 && active.length === tvd.occ.length) {
           const wrapped = wrapObservedPath(tvd.graphDef, runs[0], active.map(it => ({
             ...it, llmBranches: it.span ? pickSat(it.span) : [],
-          })), callWidth);
+          })), callWidth, rawAgents.map(it => ({ ...it, llmBranches: pickSat(it.span) })));
           if (wrapped) return wrapped;
         }
       }
@@ -506,6 +508,7 @@ function RunModeCanvas({
           return {
             from,
             to,
+            routingOrder: hasChain && items[from].isLayerEntry && (items[to].isLayerEntry || items[to].executed),
             cond: e.cond,
             label: e.label,
             d: e.d,
@@ -1026,6 +1029,7 @@ function absentNodeLabel(tvd, nodeId, owner) {
 function nodeKind(item) {
   if (item.isRouter) return 'router';
   if (item.isOrch) return 'agent';
+  if (item.span?.attributes?.['ai.orchestration.stage'] === 'dispatch') return 'agent';
   if (item.isLayerEntry || (item.span && isLayerEntrySpan(item.span))) return 'layer';
   if (item.atomic) return item.span.type;
   if (item.defNode) return item.span ? item.span.type : 'node';
@@ -1034,6 +1038,7 @@ function nodeKind(item) {
 
 function canvasNodeLabel(it) {
   if (it.isOrch) return it.defNode?.label || phrase('编排');
+  if (it.isLayerEntry && it.span?.attributes?.['ai.orchestration.stage'] === 'dispatch') return it.defNode.label;
   if (it.isLayerEntry) return it.span?.name || it.defNode?.label || it.defNode?.id;
   if (it.span?.type === 'llm') return it.span.model || it.span.name;
   if (it.span?.nodeId) return it.span.nodeId;
@@ -1800,7 +1805,9 @@ function renderSatellite({ it, llm, i, box, trips, attach, tvd, hidden, itemHidd
   const satHidden = itemHidden(it) || hidden.has(llm.type);
   const label = llm.type === 'llm' ? llm.model || llm.name : llm.name;
   const llmDur = displayDuration(llm, tvd);
-  const llmSub = `${phrase(k.label)} · ${fmtD(llmDur)}`;
+  const role = llm.attributes?.['ai.model.role'] === 'control'
+    ? [phrase('中控'), llm.attributes['ai.control.layer']].filter(Boolean).join(' ') : phrase(k.label);
+  const llmSub = `${role} · ${fmtD(llmDur)}`;
   return (
     <g
       key={`llm-${llm.id}`}

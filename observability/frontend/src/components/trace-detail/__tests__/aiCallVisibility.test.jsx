@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import GraphRunView from '../GraphRunView';
 import account from './fixtures/routing-account-actual.json';
 import spring from './fixtures/routing-spring-actual.json';
-import { buildTvdTrace, unplacedAiCalls } from '../tvdModel';
+import { buildTvdTrace, unplacedAiCalls, orchestrationEntries } from '../tvdModel';
 
 const kinds = {
   GEN_AI: 'llm', SPRING_AI_CALL: 'llm', LLM: 'llm', RAG: 'retrieval', EMBEDDING: 'embedding',
@@ -77,4 +77,30 @@ test.each([account, spring])('recorded $systemKey calls survive each mode switch
     const nodes = container.querySelectorAll('#tvd-gsvg [data-kind="llm"]');
     expect([...nodes].map(n => n.dataset.spanId).sort()).toEqual(models.map(m => m.spanId).sort());
   }
+});
+
+test('only explicit predecessor IDs connect decisions to the dispatch owning this graph', () => {
+  const tvd = sample();
+  const make = (id, stage, prev) => ({ id, name: id, type: 'agent', parentId: 'http', children: [],
+    attributes: { 'ai.orchestration.stage': stage, 'ai.orchestration.previous_span_id': prev } });
+  const entry = make('classify', 'decision');
+  const send = make('send', 'dispatch', entry.id);
+  const model = tvd.byId.get('dispatch');
+  entry.children.push(model);
+  model.parentId = entry.id;
+  tvd.byId.get('flow').parentId = send.id;
+  for (const sp of [send, make('other', 'decision'), entry]) {
+    tvd.spans.push(sp);
+    tvd.byId.set(sp.id, sp);
+  }
+  expect(orchestrationEntries(tvd).map(s => s.id)).toEqual(['classify', 'send']);
+  const {container} = render(<GraphRunView tvd={tvd} />);
+  expect(screen.queryByTestId('tvd-extra-calls')).toBeNull();
+  expect(container.querySelectorAll('[data-edge-state="ROUTING_ORDER"]')).toHaveLength(2);
+  expect(container.querySelectorAll('#tvd-gsvg [data-span-id="dispatch"]')).toHaveLength(1);
+  expect(orchestrationEntries({...tvd,canvasParentGraphRunId:'parent'})).toEqual([]);
+  entry.attributes['ai.orchestration.previous_span_id'] = entry.id;
+  expect(orchestrationEntries(tvd)).toEqual([]);
+  entry.attributes['ai.orchestration.previous_span_id'] = 'missing';
+  expect(orchestrationEntries(tvd)).toEqual([]);
 });

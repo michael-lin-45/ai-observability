@@ -2,7 +2,7 @@ import { GRAPH_NODE_W as W, GRAPH_NODE_H as H, satelliteStackH } from './tvdMode
 
 // Only an explicitly requested, fully linked, single-visit path can be folded into rows.
 // Alternative definition branches are never displayed as transitions in this view.
-export function wrapObservedPath(def, run, candidates, width) {
+export function wrapObservedPath(def, run, candidates, width, prefix = []) {
   const rows = run?.executions;
   if (!def?.wrapObserved || !run?.runId || !Array.isArray(rows) || !rows.length || rows.length !== candidates.length
       || (run.edges || []).length !== rows.length - 1) return null;
@@ -35,6 +35,10 @@ export function wrapObservedPath(def, run, candidates, width) {
     available.delete(nodeId);
     items.push({ ...item, wrappedStep: items.length + 1, idx: items.length });
   }
+  // Keep the verified execution list separate from the routing prefix.
+  if (prefix.some(it => it.llmBranches.some(call => call.type !== 'llm'))) return null;
+  items.unshift(...prefix.map(it => ({ ...it, wrappedRoute: true })));
+  items.forEach((it, idx) => { it.idx = idx; });
   const gap = 54;
   const left = 122;
   const cols = Math.max(1, Math.min(6, Math.floor((width - left - 120 + gap) / (W + gap))));
@@ -62,7 +66,7 @@ export function wrapObservedPath(def, run, candidates, width) {
       } else {
         d = `M ${a.x + W/2},${a.y + H} L ${item.x + W/2},${y - 6}`;
       }
-      edges.push({ from: item.idx - 1, to: item.idx, d });
+      edges.push({ from: item.idx - 1, to: item.idx, d, routingOrder: item.idx <= prefix.length });
     }
     y += H + 44 + Math.max(...group.map(it => satelliteStackH(it.llmBranches.length)));
   }
@@ -73,6 +77,6 @@ export function wrapObservedPath(def, run, candidates, width) {
   const cy = last.y + H/2;
   const path = backwards ? `M ${last.x},${cy} L ${endX + 62},${cy}` : `M ${last.x + W},${cy} L ${endX - 6},${cy}`;
   return { items, edges, endAnchor: { wrapped: true, x: endX, cy, paths: [path] },
-    clusters: [{ x: left - 32, y: 14, w: right - left + 64, h: y - 38, label: def.name || def.graphId }],
+    clusters: prefix.length ? [] : [{ x: left - 32, y: 14, w: right - left + 64, h: y - 38, label: def.name || def.graphId }],
     missingDefinition: false };
 }
