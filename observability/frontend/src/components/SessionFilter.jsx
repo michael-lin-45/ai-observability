@@ -49,7 +49,7 @@ function SessionFilter({ filters = {}, onChange, onSearch }) {
   };
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'nowrap', overflowX: 'auto' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: filters.timeRange === 'custom' ? 'wrap' : 'nowrap', overflowX: 'auto' }}>
       <input
         style={{ ...inputStyle, flex: '0 1 128px', minWidth: 100, maxWidth: 148, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}
         placeholder="session.id"
@@ -105,7 +105,7 @@ function SessionFilter({ filters = {}, onChange, onSearch }) {
         <select
           aria-label={phrase("时间范围")}
           data-testid="session-time-range"
-          style={{ ...selectStyle, flex: '0 0 auto', minWidth: 88, width: 96 }}
+          style={{ ...selectStyle, flex: '0 0 auto', minWidth: 88, width: filters.timeRange === 'custom' ? 202 : 96 }}
           value={filters.timeRange || ''}
           onChange={handleChange('timeRange')}
         >
@@ -114,8 +114,18 @@ function SessionFilter({ filters = {}, onChange, onSearch }) {
               {phrase(opt.label)}
             </option>
           ))}
+          <option value="custom">{phrase("自定义日期（北京时间）")}</option>
         </select>
       </label>
+      {filters.timeRange === 'custom' && (
+        <>
+          <input aria-label={phrase('起始日期')} type="date" value={filters.fromDate || ''}
+            onChange={handleChange('fromDate')} style={{ ...inputStyle, flex: '0 0 152px', maxWidth: 152 }} />
+          <span>–</span>
+          <input aria-label={phrase('结束日期')} type="date" value={filters.toDate || ''}
+            onChange={handleChange('toDate')} style={{ ...inputStyle, flex: '0 0 152px', maxWidth: 152 }} />
+        </>
+      )}
       <button
         onClick={onSearch}
         style={{

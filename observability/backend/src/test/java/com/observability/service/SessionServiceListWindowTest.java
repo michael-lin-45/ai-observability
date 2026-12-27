@@ -139,6 +139,22 @@ class SessionServiceListWindowTest {
         assertThat(last90dPage.get("totalElements")).isEqualTo(2L);
     }
 
+    @Test
+    void beijingDayIncludesLastMicrosecondButNotNextMidnightOrOtherSystems() {
+        Instant start = Instant.parse("2026-09-03T16:00:00Z");
+        Instant end = Instant.parse("2026-09-04T15:59:59.999999Z");
+        sessionRepository.save(session("last", start, end));
+        sessionRepository.save(session("next", start, end.plusNanos(1000)));
+        Session other = session("hidden", start, end);
+        other.setSystemKey("unrelated");
+        sessionRepository.save(other);
+        var service = new SessionService(sessionRepository, sessionTurnRepository, mock(SpanRepository.class));
+        var page = service.listSessions(start, end, null, null, null, null, null, null, 0, 10,
+                new com.observability.security.SystemQueryScope("mbank-demo", java.util.Set.of("mbank-demo")));
+        assertThat(page.get("totalElements")).isEqualTo(1L);
+        assertThat(((Map<?, ?>) ((List<?>) page.get("content")).get(0)).get("sessionId")).isEqualTo("last");
+    }
+
     private static Session session(String sessionId, Instant start, Instant end) {
         return Session.builder().systemKey("mbank-demo").producer("mobile-ai-bank-agent")
                 .sessionId(sessionId)

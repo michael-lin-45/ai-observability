@@ -58,7 +58,7 @@ test('SessionViewerPage defaults to All (no from) and passes ISO from when a tim
   const select = screen.getByTestId('session-time-range');
   expect(select.value).toBe('');
   expect(Array.from(select.options).map((o) => o.textContent)).toEqual([
-    '全部', '1小时内', '6小时内', '12小时内', '1天内', '7天内', '30天内', '90天内',
+    '全部', '1小时内', '6小时内', '12小时内', '1天内', '7天内', '30天内', '90天内', '自定义日期（北京时间）',
   ]);
 
   fireEvent.change(select, { target: { value: '7d' } });

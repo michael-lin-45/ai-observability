@@ -163,3 +163,50 @@ test('ordinary list refresh has no detail request', async () => {
   await waitFor(() => expect(api.fetchTraces).toHaveBeenCalledTimes(2));
   expect(api.fetchTraceDetail).not.toHaveBeenCalled();
 });
+
+test('refresh reuses an identical list request that is already loading the first page', async () => {
+  window.history.replaceState(null, '', '/trace');
+  let complete;
+  api.fetchTraces.mockImplementationOnce(() => new Promise((resolve) => {
+    complete = resolve;
+  }));
+  render(<TraceExplorerPage />);
+  await waitFor(() => expect(api.fetchTraces).toHaveBeenCalledTimes(1));
+  const [{ signal }] = api.fetchTraces.mock.calls[0];
+
+  act(dispatchGlobalRefresh);
+  expect(api.fetchTraces).toHaveBeenCalledTimes(1);
+  expect(signal.aborted).toBe(false);
+  expect(api.fetchTraceDetail).not.toHaveBeenCalled();
+
+  await act(async () => complete({
+    data: { content: [], totalElements: 0 },
+    meta: { appliedSystems: ['bank'] },
+  }));
+  act(dispatchGlobalRefresh);
+  await waitFor(() => expect(api.fetchTraces).toHaveBeenCalledTimes(2));
+});
+
+test('a changed query or authorization generation supersedes the pending list request', async () => {
+  window.history.replaceState(null, '', '/trace');
+  const pending = [];
+  api.fetchTraces.mockImplementation(() => new Promise(resolve => pending.push(resolve)));
+  const view = render(<TraceExplorerPage />);
+  await waitFor(() => expect(api.fetchTraces).toHaveBeenCalledTimes(1));
+  fireEvent.change(screen.getByPlaceholderText('user.id'), { target: { value: 'another-user' } });
+  fireEvent.click(screen.getByRole('button', { name: '查询' }));
+  await waitFor(() => expect(api.fetchTraces).toHaveBeenCalledTimes(2));
+  expect(api.fetchTraces.mock.calls[0][0].signal.aborted).toBe(true);
+  expect(api.fetchTraces.mock.calls[1][0].userId).toBe('another-user');
+
+  scope.value = { ...scope.value, generation: 2 };
+  view.rerender(<TraceExplorerPage />);
+  await waitFor(() => expect(api.fetchTraces).toHaveBeenCalledTimes(3));
+  expect(api.fetchTraces.mock.calls[1][0].signal.aborted).toBe(true);
+  expect(api.fetchTraces.mock.calls[2][0].signal.aborted).toBe(false);
+  await act(async () => {
+    for (const resolve of pending) {
+      resolve({ data: { content: [], totalElements: 0 }, meta: { appliedSystems: ['bank'] } });
+    }
+  });
+});

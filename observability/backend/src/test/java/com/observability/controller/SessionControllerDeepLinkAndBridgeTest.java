@@ -79,6 +79,16 @@ class SessionControllerDeepLinkAndBridgeTest {
                 .build();
     }
 
+    @Test
+    void forwardsScopedBeijingDayBoundsAndPage() throws Exception {
+        mockMvc.perform(get("/api/v1/sessions").param("systemKey", "system-a").param("page", "1")
+                        .param("from", "2026-09-04T00:00:00+08:00").param("to", "2026-09-04T23:59:59.999999+08:00"))
+                .andExpect(jsonPath("$.code").value(0));
+        verify(sessionService).listSessions(java.time.Instant.parse("2026-09-03T16:00:00Z"),
+                java.time.Instant.parse("2026-09-04T15:59:59.999999Z"), null, null, null, null, null, null,
+                1, 10, new com.observability.security.SystemQueryScope("system-a", java.util.Set.of("system-a")));
+    }
+
     @AfterEach
     void clearSecurityContext() {
         SecurityContextHolder.clearContext();

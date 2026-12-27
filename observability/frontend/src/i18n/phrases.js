@@ -4,6 +4,11 @@ import { getActiveLocale } from './locale'
 /** 系统界面文案。中文是既有界面原文，英文只替换这一层，不改记录正文。 */
 const EN = {
   ...additionalPhrases,
+  '自定义日期（北京时间）': 'Custom dates (Beijing time)',
+  '起始日期': 'Start date',
+  '结束日期': 'End date',
+  '请选择有效的起止日期。': 'Select valid start and end dates.',
+  '开始日期不得晚于结束日期。': 'Start date must not be after end date.',
   '中控': 'Router',
   '业务模型': 'Business model',
   '整轮': 'Turn total',

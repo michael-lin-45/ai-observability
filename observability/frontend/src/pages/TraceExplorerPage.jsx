@@ -78,6 +78,7 @@ function TraceExplorerPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const listAbortRef = useRef(null);
+  const listRequestRef = useRef(null);
   /** L8：新代请求开始前先取消旧代在途请求 */
   const beginScopedFetch = useCallback(() => {
     listAbortRef.current?.abort();
@@ -111,16 +112,10 @@ function TraceExplorerPage() {
     setDetailSnapshot(null);
   }, []);
 
-  const handleSearch = useCallback(async (pageNum = 0, traceIdOverride = null) => {
-    if (!ready) return; // L8：范围未就绪时停业务查询（提示由挂载 effect 设置）
-    const page = resolveListPage(pageNum);
-    const controller = beginScopedFetch();
+  const loadPage = useCallback(async (page, effectiveFilters, controller) => {
     setLoading(true);
     setError(null);
     try {
-      const effectiveFilters = typeof traceIdOverride === 'string'
-        ? { ...filters, traceId: traceIdOverride }
-        : { ...filters, ...(traceIdOverride || {}) };
       const { timeRange, ...restFilters } = effectiveFilters;
       const from = resolveTimeRangeFrom(timeRange);
       const result = await fetchWithScopeValidation(() => fetchTraces({
@@ -165,7 +160,26 @@ function TraceExplorerPage() {
     } finally {
       if (!controller.signal.aborted && isCurrent(scopeGeneration)) setLoading(false);
     }
-  }, [filters, pageSize, ready, scopeParams, scopeGeneration, beginScopedFetch, expectedSystems, expectedAccessRevision, expectedRollupRevision, validateScope, scope.refreshScope, isCurrent]);
+  }, [pageSize, scopeParams, scopeGeneration, expectedSystems, expectedAccessRevision, expectedRollupRevision, validateScope, scope.refreshScope, isCurrent]);
+
+  const handleSearch = useCallback((pageNum = 0, traceIdOverride = null) => {
+    if (!ready) return;
+    const page = resolveListPage(pageNum);
+    const effectiveFilters = typeof traceIdOverride === 'string'
+      ? { ...filters, traceId: traceIdOverride }
+      : { ...filters, ...(traceIdOverride || {}) };
+    const key = JSON.stringify([scopeGeneration, scopeParams, expectedSystems, expectedAccessRevision, expectedRollupRevision, page, pageSize, effectiveFilters]);
+    const active = listRequestRef.current;
+    if (active?.key === key && !active.controller.signal.aborted) return active.promise;
+
+    const controller = beginScopedFetch();
+    const request = { key, controller };
+    request.promise = loadPage(page, effectiveFilters, controller).finally(() => {
+      if (listRequestRef.current === request) listRequestRef.current = null;
+    });
+    listRequestRef.current = request;
+    return request.promise;
+  }, [ready, filters, scopeGeneration, scopeParams, expectedSystems, expectedAccessRevision, expectedRollupRevision, pageSize, beginScopedFetch, loadPage]);
 
   // B11：切换范围立即清空旧列表与抽屉状态，加载期间不闪回旧数据
   useEffect(() => {

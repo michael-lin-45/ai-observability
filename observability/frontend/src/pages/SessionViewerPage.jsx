@@ -15,6 +15,21 @@ import { fetchWithScopeValidation, useScopedQuery } from '../hooks/useScopedQuer
 import { normalizeScopeMeta } from '../api/normalizers';
 import { openTraceDetail } from '../utils/nav';
 
+function validCalendarDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().startsWith(`${value}T`);
+}
+
+function dateSearchParams(fromDate, toDate) {
+  if (!validCalendarDate(fromDate) || !validCalendarDate(toDate)) return null;
+  // The list and the chosen calendar dates both use Beijing time.
+  return {
+    from: `${fromDate}T00:00:00+08:00`,
+    to: `${toDate}T23:59:59.999999+08:00`,
+  };
+}
+
 /**
  * 会话回放页 — 筛选栏 + 列表 + 全屏 Modal
  *
@@ -39,7 +54,11 @@ function SessionViewerPage() {
     agent: '',
     status: '',
     timeRange: '',
+    fromDate: '',
+    toDate: '',
   });
+  const appliedFiltersRef = useRef({});
+  const [dateError, setDateError] = useState(null);
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -63,6 +82,7 @@ function SessionViewerPage() {
   const detailAbortRef = useRef(null);
 
   const handleFilterChange = useCallback((name, value) => {
+    setDateError(null);
     setFilters(prev => ({ ...prev, [name]: value }));
   }, []);
 
@@ -77,7 +97,7 @@ function SessionViewerPage() {
     setError(null);
     setAppliedSystems([]);
     try {
-      const { timeRange, ...restFilters } = filters;
+      const { timeRange, ...restFilters } = appliedFiltersRef.current;
       const from = resolveTimeRangeFrom(timeRange);
       const result = await fetchWithScopeValidation(() => fetchSessions({
         ...restFilters,
@@ -122,7 +142,7 @@ function SessionViewerPage() {
     } finally {
       if (!controller.signal.aborted && isCurrent(scopeGeneration)) setLoading(false);
     }
-  }, [filters, pageSize, ready, scopeParams, scopeGeneration, expectedSystems, expectedAccessRevision, expectedRollupRevision, validateScope, scope.refreshScope, isCurrent]);
+  }, [pageSize, ready, scopeParams, scopeGeneration, expectedSystems, expectedAccessRevision, expectedRollupRevision, validateScope, scope.refreshScope, isCurrent]);
 
   useEffect(() => () => {
     searchAbortRef.current?.abort();
@@ -139,6 +159,21 @@ function SessionViewerPage() {
     setDetailNotice(null);
     setError(null);
   }, [scopeGeneration]);
+
+  const submitFilters = () => {
+    const { timeRange, fromDate, toDate, ...criteria } = filters;
+    if (timeRange === 'custom') {
+      const bounds = dateSearchParams(fromDate, toDate);
+      if (!bounds) return setDateError('请选择有效的起止日期。');
+      if (fromDate > toDate) return setDateError('开始日期不得晚于结束日期。');
+      appliedFiltersRef.current = { ...criteria, ...bounds };
+    } else {
+      appliedFiltersRef.current = { ...criteria, timeRange };
+    }
+    setDateError(null);
+    setDetailNotice(null);
+    void handleSearch(0);
+  };
 
   // L8：首次挂载与 generation 变化（切系统/切账户/授权变更）时自动加载；
   // 筛选条件变化仍由用户点「查询」触发，避免输入即查询。
@@ -340,11 +375,9 @@ function SessionViewerPage() {
       <SessionFilter
         filters={filters}
         onChange={handleFilterChange}
-        onSearch={() => {
-          setDetailNotice(null);
-          handleSearch(0);
-        }}
+        onSearch={submitFilters}
       />
+      {dateError && <div role="alert" style={{ color: '#b42318' }}>{phrase(dateError)}</div>}
 
       {/* 会话列表 */}
       <div style={{
