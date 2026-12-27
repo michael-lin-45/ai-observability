@@ -63,6 +63,21 @@ class OpenJiuwenCatalogBoundaryTest {
     }
 
     @Test
+    void agentDurationRequiresItsOwnApprovedCatalogEntry() {
+        String source = "bank.jiuwen.agent.execution.duration";
+        assertThat(profile.resolve(source, Map.of()).mapped()).isFalse();
+
+        // The historical D03 draft used AGT-021. An explicit tag cannot authorize that draft
+        // or relabel an agent measurement as model latency or tool count.
+        assertThatThrownBy(() -> ingest(source, MetricInstrument.TIMER, "ms", Map.of("ai.metric.id", "AGT-021")))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Unknown metric ID");
+        for (String unrelated : java.util.List.of("RUN-005", "AGT-020")) {
+            assertThatThrownBy(() -> ingest(source, MetricInstrument.TIMER, "ms", Map.of("ai.metric.id", unrelated)))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("canonical name");
+        }
+    }
+
+    @Test
     void requestErrorCountCannotClaimTheTurnDurationId() {
         assertThat(profile.resolve("jiuwenclaw.request.error.count", Map.of()).mapped()).isFalse();
         assertThatThrownBy(() -> catalog.resolveForIngest("ai.agent.turn.server.duration", "RUN-002",
