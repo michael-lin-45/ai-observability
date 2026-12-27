@@ -112,7 +112,7 @@ CREATE TABLE cursor (
 
 class Delivery:
     def __init__(self, directory, scope, *, lease, authorized, models, capacity=20, create=False,
-                 exhaustion_alerts=None):
+                 exhaustion_alerts=None, usage_lookup=None):
         require(type(scope) is Scope and callable(authorized), "AUTH_REQUIRED")
         scope.validate()
         require(number(lease) and number(capacity, 1, 10000), "INVALID_LIMIT")
@@ -120,7 +120,11 @@ class Delivery:
                 "MODEL_POLICY")
         self.scope, self.lease, self.capacity = scope, lease, capacity
         self._models, self._authorized = models, authorized
-        self._binding = digest([astuple(scope), models, capacity])
+        require(usage_lookup is None or callable(usage_lookup), "USAGE_LOOKUP")
+        self._usage_lookup = usage_lookup
+        # A verified scanner must never inherit pre-gate READY rows or a manual queue.
+        mode = "verified-usage-v1" if usage_lookup is not None else "manual-v1"
+        self._binding = digest([astuple(scope), models, capacity, mode])
         self._grant()
         self.path = Path(directory) / "dify.sqlite3"
         self._check_path(create)
@@ -247,6 +251,7 @@ class Delivery:
     def enqueue(self, points):
         """One atomic group. A different payload for an existing key fails the transaction."""
         with self._transaction() as db:
+            require(self._usage_lookup is None, "SCAN_REQUIRED")
             return sum(self._append(db, p) for p in points)
 
     def scan(self, *args, **kwargs):

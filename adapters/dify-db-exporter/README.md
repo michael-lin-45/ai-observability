@@ -15,7 +15,7 @@ scope = Scope(tenant_id, system_key, app_id, producer, partition, 1,
               workflow_id, definition_version)
 delivery = Delivery(private_directory, scope, lease=lease_epoch,
                     models=("model-a",), capacity=20, create=first_start,
-                    authorized=check_current_grant)
+                    authorized=check_current_grant, usage_lookup=read_original_usage)
 source = PgGateway(read_only_connection)
 
 def lookup(scope, message_id):
@@ -31,6 +31,14 @@ route = Loopback(scope, send_port, read_port, credentials=credentials, enabled=s
 outcome = delivery.tick(route)
 state = delivery.snapshot()
 ```
+
+### 032 本地来源校验候选
+
+此候选仅供新私库验证。已验证扫描与手工入队使用独立的队列绑定，两者都拒绝打开旧版库。不要用旧生产者新建队列续写，也不要改写旧库的租约或水位。回退时停用候选，按原绑定和原授权恢复旧版私库。
+
+受理簿须给出不可变的 `call_id` 和 `attempt_id`（规范 UUID）、版本及独立留存的 `usage_sha256`。宿主函数 `read_original_usage(scope, message_id, version)` 只读该版本唯一的封存记录，返回内部类型 `dify_obs_exporter.source.UsageReceipt`。多次调用归属不唯一时停止该页。摘要覆盖插件处理前原始 usage 对象的 UTF-8 字节。禁止根据数据库列、插件输出、调用方自报或总量反推原报文。来源真实性与绑定不可变性由可信宿主保证，导出器不能检出两路记录同时被篡改。
+
+暂不可查时返回 `None` 或抛错，整页回滚。已证实无来源时返回 `UsageReceipt(binding, "missing", b"")`。只有 `pre_plugin` 来源且原字段与消息列逐方向整数相符才可投递，零也须独立证明。`measured_zero` 单独无效。缺侧、补算、冲突方向隔离，不以另一方向或合计补齐。已隔离的键不能通过后补回执原地改写。未配置来源读取器时，消息扫描直接拒绝。
 
 - 默认不创建网关。仅显式传入 `enabled=True` 才能建立回环路由。分别向本机受控端口提交 OTLP JSON 和查询 M1 收据。凭证、源正文、节点输入输出及原始响应不进本地库。
 - `create=True` 只用于新写者首次建库。重启须用原目录、原域和 `create=False`。交接先调用 `delivery.handover(更高代次)`，再用新租约重开。仅支持初始源代次 1。M1 序号按写者唯一，禁止同写者新建库重置序号、增加分区或更换源代次。没有已获批的跨库序号交接流程。

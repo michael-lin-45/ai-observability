@@ -1,5 +1,7 @@
 """Developer checks for APP-TC-032/034/037/038. SQLite is not a PG acceptance run."""
 from dataclasses import replace
+from hashlib import sha256
+import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sqlite3
@@ -14,7 +16,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent))
 from dify_obs_exporter.puller import PgGateway, db_instant
 from dify_obs_exporter.reliable import Closed, Delivery, Point, Scope
-from dify_obs_exporter.source import Binding, FEEDBACK, FIELDS, MESSAGES, NODES, RUNS
+from dify_obs_exporter.source import Binding, FEEDBACK, FIELDS, MESSAGES, NODES, RUNS, UsageReceipt
 from test_d1_schema_frozen import D1_ACTUAL
 
 NOW = datetime(2026, 12, 26, 12, 0, tzinfo=timezone.utc)
@@ -34,8 +36,20 @@ def point(index, **kwargs):
     return replace(Point(key(index), key(index+100), "input", index, "model-a", NS-1, NS), **kwargs)
 
 
-def accept(scope, mid):
-    return Binding(scope, key(UUID(mid).int + 100), key(1000), mid, key(400), NS, "model-a")
+def raw_for(mid):
+    i = UUID(mid).int
+    return json.dumps(dict(prompt_tokens=i, completion_tokens=i+1)).encode()
+
+
+def accept(scope, mid, raw=None):
+    i = UUID(mid).int
+    return Binding(scope, key(i + 100), key(1000), mid, key(400), NS, "model-a",
+                   call_id=key(i+2000), attempt_id=key(i+3000),
+                   usage_sha256=sha256(raw_for(mid) if raw is None else raw).hexdigest())
+
+
+def receipt(scope, mid, version):
+    return UsageReceipt(accept(scope, mid), "pre_plugin", raw_for(mid))
 
 
 class Cursor:
@@ -109,9 +123,9 @@ class SourceTest(unittest.TestCase):
         self.approved = True
         self.queue = self.open(create=True)
 
-    def open(self, scope=SCOPE, lease=1, create=False):
+    def open(self, scope=SCOPE, lease=1, create=False, usage_lookup=receipt):
         return Delivery(self.directory, scope, lease=lease, models=("model-a",), capacity=20,
-                        authorized=lambda: self.approved, create=create)
+                        authorized=lambda: self.approved, create=create, usage_lookup=usage_lookup)
 
     def page(self, table=MESSAGES, **kwargs):
         options = dict(page_size=3, directions=("input",), trust_updated=True, lookup=accept)
@@ -271,6 +285,9 @@ class SourceTest(unittest.TestCase):
             self.open(lease=2)
 
     def test_content_conflict_and_untrusted_fields_do_not_write(self):
+        self.directory = self.directory / "manual"
+        self.directory.mkdir()
+        self.queue = self.open(create=True, usage_lookup=None)
         self.assertEqual(self.queue.enqueue([point(1), point(1)]), 1)
         for change in (dict(value=2), dict(version=2), dict(request_id=MARKER),
                        dict(value=MARKER), dict(model=MARKER)):
@@ -282,8 +299,10 @@ class SourceTest(unittest.TestCase):
     def test_default_zero_is_missing_and_measured_zero_requires_evidence(self):
         self.replica.messages([1])
         self.replica.db.execute("UPDATE public.messages SET message_tokens=0, answer_tokens=0")
-        self.page(directions=("input", "output"),
-                  lookup=lambda scope, mid: replace(accept(scope, mid), measured_zero=("output",)))
+        raw = b'{"completion_tokens":0}'
+        bound = replace(accept(SCOPE, key(1), raw), measured_zero=("output",))
+        self.queue = self.open(usage_lookup=lambda *args: UsageReceipt(bound, "pre_plugin", raw))
+        self.page(directions=("input", "output"), lookup=lambda *args: bound)
         self.assertEqual([row["state"] for row in self.queue.snapshot()["positions"]],
                          ["QUARANTINED", "READY"])
         replace(SCOPE, definition_version="2026-12-26 21:31:00.123456").validate()

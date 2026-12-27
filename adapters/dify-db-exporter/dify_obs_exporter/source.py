@@ -1,7 +1,8 @@
 """Dify CE four-table read side. Raw messages, answers and node I/O never enter this path."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from hashlib import sha256
 from datetime import datetime, timezone
 import json
 
@@ -42,6 +43,67 @@ class Binding:
     model: str
     version: int = 1
     measured_zero: tuple[str, ...] = ()
+    call_id: str = ""
+    attempt_id: str = ""
+    usage_sha256: str = ""
+
+
+@dataclass(frozen=True)
+class UsageReceipt:
+    """Trusted host only. Bind the original usage object before plugin fallback.
+
+    The acceptance digest must come from an independent capture. A digest alone
+    cannot authenticate the issuer. Never derive a receipt from the Dify row.
+    Resolve one immutable original by (scope, message, version), never by a
+    caller-selected attempt. Return None on temporary unavailability (retry
+    the page), or an explicit missing origin for definitive lack of proof.
+    """
+    binding: Binding
+    origin: str
+    raw_usage: bytes = field(repr=False)
+
+
+def _unique_fields(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("duplicate usage field")
+    return result
+
+
+def _invalid_constant(_):
+    raise ValueError("non-finite usage")
+
+
+def _measured(lookup, binding):
+    try:
+        if any(type(k) is not str or uid(k) != k for k in (binding.call_id, binding.attempt_id)):
+            return {}
+    except Closed:
+        return {}
+    try:
+        receipt = lookup(binding.scope, binding.message_id, binding.version)
+    except Exception:
+        raise Closed("USAGE_LOOKUP") from None
+    require(receipt is not None, "USAGE_UNAVAILABLE")
+    if (type(receipt) is not UsageReceipt or receipt.origin != "pre_plugin"
+            or type(receipt.binding) is not Binding or receipt.binding != binding
+            or not number(receipt.binding.version) or not number(receipt.binding.accepted_ns)
+            or not number(receipt.binding.scope.source_epoch)):
+        return {}
+    raw = receipt.raw_usage
+    if (type(raw) is not bytes or not 0 < len(raw) <= 16384
+            or sha256(raw).hexdigest() != binding.usage_sha256):
+        return {}
+    try:
+        usage = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_fields,
+                           parse_constant=_invalid_constant)
+    except (ValueError, RecursionError):
+        return {}
+    if type(usage) is not dict or "input_tokens" in usage or "output_tokens" in usage:
+        return {}
+    return {direction: usage[key] for direction, key in
+            (("input", "prompt_tokens"), ("output", "completion_tokens"))
+            if number(usage.get(key), 0, 9999999)}
 
 
 def schema(actual, table, trust_updated):
@@ -138,10 +200,11 @@ def _messages(delivery, db, row, lookup, directions):
             and number(binding.accepted_ns, 2), "ACCEPTANCE_BINDING")
     require(type(binding.measured_zero) is tuple and all(
         d in ("input", "output") for d in binding.measured_zero), "ZERO_EVIDENCE")
+    measured = _measured(delivery._usage_lookup, binding)
     added = 0
     for direction in directions:
         value = row.get("message_tokens" if direction == "input" else "answer_tokens")
-        if type(value) is int and value == 0 and direction not in binding.measured_zero:
+        if type(value) is not int or measured.get(direction) != value:
             value = None
         added += delivery._append(db, Point(
             mid, binding.request_id, direction, value, binding.model,
@@ -178,6 +241,7 @@ def scan(delivery, gateway, table, start, end, *, page_size=500, lane="live", lo
     """
     require(lane in ("live", "history") and number(page_size, 1, 10000), "SCAN_POLICY")
     if table == MESSAGES:
+        require(delivery._usage_lookup is not None, "USAGE_LOOKUP")
         require(callable(lookup) and directions in (("input",), ("output",), ("input", "output")),
                 "MESSAGE_POLICY")
     lower, upper = _bound(start), _bound(end)
