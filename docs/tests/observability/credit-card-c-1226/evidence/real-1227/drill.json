@@ -1,0 +1,185 @@
+{
+  "queries": [],
+  "tiles": [],
+  "insight": [],
+  "jumps": [
+    [
+      "S2",
+      1,
+      "f4afa9d1313e78fc255a9cc514d5c3dd"
+    ],
+    [
+      "S2",
+      2,
+      "2facdf3134a2b6534c9bdb59dd2b927f",
+      "▾\n辅助模型调用\n已采集调用\n1 次逻辑调用\n辅助用量覆盖 1/1\n完整 1 · 部分 0 · 未报 0 · 无效 0\n正文 3/3 · 全部 4/4\n类型\t模型 / 版本\t规模\t耗时\t尝试 / 重试\t结果\t用量与 Token\t定位\n推荐模型\tqwen2.5-0.5b\t候选 789→30\t493ms\t1 / 0\nHTTP 1\n\tSUCCESS\t65 / 90 / 155 tokens\t\nSpan\n父节点\n辅助模型独立统计，不计入正文 LLM 的 TTFT 与总 Token。"
+    ],
+    [
+      "S2",
+      3,
+      "9915932ab2e49865b27654068b6103b7"
+    ],
+    [
+      "S2",
+      4,
+      "deaf9426c9099e9a7da00ff028731c6e"
+    ],
+    [
+      "S2",
+      5,
+      "c542db0f5e31610e344c6a7beff1ba0e"
+    ],
+    [
+      "S2",
+      6,
+      "f0b4f09b7f04ead6e0d54eb349a9407d"
+    ],
+    [
+      "D",
+      1,
+      "cd2092f61e17cc3ff8e4cb83b78b681f",
+      "▾\n辅助模型调用\n已采集调用\n1 次逻辑调用\n辅助用量覆盖 1/1\n完整 1 · 部分 0 · 未报 0 · 无效 0\n正文 5/5 · 全部 6/6\n类型\t模型 / 版本\t规模\t耗时\t尝试 / 重试\t结果\t用量与 Token\t定位\n向量模型\tqwen3-embedding\t项 1 · 结果 1\t532ms\t1 / 0\nHTTP 1\n\tSUCCESS\t11 / 0 / 11 tokens\t\nSpan\n父节点\n辅助模型独立统计，不计入正文 LLM 的 TTFT 与总 Token。"
+    ],
+    [
+      "D",
+      3,
+      "b3c61b7412d6a87fe6987191fc2a0ec4",
+      "▾\n辅助模型调用\n已采集调用\n1 次逻辑调用\n辅助用量覆盖 1/1\n完整 1 · 部分 0 · 未报 0 · 无效 0\n正文 3/3 · 全部 4/4\n类型\t模型 / 版本\t规模\t耗时\t尝试 / 重试\t结果\t用量与 Token\t定位\n推荐模型\tqwen2.5-0.5b\t候选 98→30\t544ms\t1 / 0\nHTTP 1\n\tSUCCESS\t65 / 90 / 155 tokens\t\nSpan\n父节点\n辅助模型独立统计，不计入正文 LLM 的 TTFT 与总 Token。"
+    ]
+  ],
+  "drill": [
+    {
+      "trace": "f0b4f09b7f04ead6e0d54eb349a9407d",
+      "list": [
+        [
+          "safety_fence",
+          1
+        ],
+        [
+          "balance_guard",
+          1
+        ],
+        [
+          "balance_query",
+          1
+        ]
+      ],
+      "opened": [
+        [
+          "安全围栏判定"
+        ],
+        [
+          "获取信用卡列表"
+        ],
+        [
+          "获取卡积分余额",
+          "单卡积分余额查询"
+        ]
+      ]
+    },
+    {
+      "trace": "c542db0f5e31610e344c6a7beff1ba0e",
+      "list": [
+        [
+          "safety_fence",
+          1
+        ],
+        [
+          "extract_copywriting",
+          2
+        ]
+      ],
+      "opened": [
+        [
+          "安全围栏判定"
+        ],
+        [
+          "安全围栏判定 #1"
+        ],
+        [
+          "安全围栏判定 #2"
+        ]
+      ]
+    },
+    {
+      "trace": "f4afa9d1313e78fc255a9cc514d5c3dd",
+      "list": [
+        [
+          "query_cards",
+          1
+        ],
+        [
+          "guide_llm",
+          1
+        ]
+      ],
+      "opened": [
+        [
+          "获取信用卡列表"
+        ]
+      ]
+    },
+    {
+      "trace": "2facdf3134a2b6534c9bdb59dd2b927f",
+      "list": [
+        [
+          "user_profile",
+          1
+        ],
+        [
+          "eligibility_check",
+          1
+        ],
+        [
+          "copywriting",
+          2
+        ]
+      ],
+      "opened": [
+        [
+          "获取用户画像"
+        ]
+      ]
+    },
+    {
+      "trace": "9915932ab2e49865b27654068b6103b7",
+      "list": [
+        [
+          "recommend_copywriting",
+          1
+        ]
+      ],
+      "opened": [
+        [
+          "安全围栏判定"
+        ]
+      ]
+    },
+    {
+      "trace": "deaf9426c9099e9a7da00ff028731c6e",
+      "list": [
+        [
+          "safety_fence",
+          1
+        ],
+        [
+          "traditional_cif",
+          1
+        ],
+        [
+          "traditional_products",
+          1
+        ],
+        [
+          "traditional_copywriting",
+          1
+        ]
+      ],
+      "opened": [
+        [
+          "安全围栏判定"
+        ]
+      ]
+    }
+  ]
+}

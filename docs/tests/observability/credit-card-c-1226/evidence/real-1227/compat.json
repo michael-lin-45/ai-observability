@@ -1,0 +1,176 @@
+{
+  "baseline": {
+    "checks": [
+      {
+        "q": "我的积分能换什么",
+        "characters": 222,
+        "error": false,
+        "balance": false
+      },
+      {
+        "q": "推荐几个热门活动呗",
+        "characters": 401,
+        "error": false,
+        "details": true
+      },
+      {
+        "q": "帮我找咖啡优惠",
+        "characters": 1094,
+        "error": false
+      },
+      {
+        "q": "有没有接送机权益",
+        "characters": 153,
+        "error": false
+      },
+      "stop"
+    ],
+    "errors": [],
+    "requests": [
+      "/api/bank/chat/stream",
+      "/api/points/balance"
+    ]
+  },
+  "intent": {
+    "checks": [
+      {
+        "q": "我的积分能换什么",
+        "characters": 222,
+        "error": false,
+        "balance": false
+      },
+      {
+        "q": "推荐几个热门活动呗",
+        "characters": 414,
+        "error": false,
+        "details": true
+      },
+      {
+        "q": "帮我找咖啡优惠",
+        "characters": 1089,
+        "error": false
+      },
+      {
+        "q": "有没有接送机权益",
+        "characters": 142,
+        "error": false
+      },
+      "stop"
+    ],
+    "errors": [],
+    "requests": [
+      "/api/bank/chat/stream",
+      "/api/points/balance"
+    ]
+  },
+  "offline": {
+    "checks": [
+      {
+        "q": "我的积分能换什么",
+        "characters": 190,
+        "error": false,
+        "balance": true
+      },
+      {
+        "q": "推荐几个热门活动呗",
+        "characters": 160,
+        "error": false,
+        "details": true
+      },
+      {
+        "q": "帮我找咖啡优惠",
+        "characters": 203,
+        "error": false
+      },
+      {
+        "q": "有没有接送机权益",
+        "characters": 201,
+        "error": false
+      }
+    ],
+    "errors": [],
+    "requests": [
+      "/api/bank/chat/stream",
+      "/api/bank/runtime-info"
+    ]
+  },
+  "jw-option": {
+    "mode": "jw-option",
+    "events": [
+      [
+        "/api/jiuwen/workflow-bank/chat",
+        200
+      ],
+      [
+        "/api/jiuwen/workflow-bank/chat",
+        200
+      ]
+    ],
+    "checks": [
+      {
+        "query": "我想转账",
+        "status": 200,
+        "chars": 306
+      },
+      {
+        "query": "李小白",
+        "status": 200,
+        "chars": 459
+      }
+    ]
+  },
+  "spring-option": {
+    "mode": "spring-option",
+    "events": [
+      [
+        "/api/bank/chat",
+        200
+      ],
+      [
+        "/api/bank/chat",
+        200
+      ]
+    ],
+    "checks": [
+      {
+        "query": "我想转账",
+        "status": 200,
+        "chars": 293
+      },
+      {
+        "query": "李小白",
+        "status": 200,
+        "chars": 442
+      }
+    ]
+  },
+  "u": {
+    "mode": "u",
+    "events": [
+      [
+        "/api/bank/chat",
+        200
+      ],
+      [
+        "/api/bank/chat",
+        200
+      ]
+    ],
+    "checks": [
+      {
+        "query": "我的信用卡有哪些权益？",
+        "status": 200,
+        "chars": 311
+      },
+      {
+        "query": "帮我查一下信用卡积分余额",
+        "status": 200,
+        "chars": 398
+      }
+    ]
+  },
+  "account": {
+    "jw": true,
+    "spring": true
+  }
+}

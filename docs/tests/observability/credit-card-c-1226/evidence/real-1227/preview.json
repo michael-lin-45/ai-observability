@@ -1,0 +1,1323 @@
+{
+  "runs": [
+    {
+      "trace": "d957fb5aeede0fdffdf3d213d11b4797",
+      "intent": "CARD_RIGHTS_QUERY",
+      "session": "conv-21d9ba80-c43e-46b3-b0d4-5ce746bb7881",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 0,
+        "business": 3355
+      },
+      "billed": 3355,
+      "calls": [
+        {
+          "id": "b7f2ba4c677dcb5a",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 1429,
+          "output": 16
+        },
+        {
+          "id": "fee6a407ce7f5b09",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 1889,
+          "output": 21
+        }
+      ],
+      "aux": [],
+      "endpoints": [
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "b7f2ba4c677dcb5a",
+          "id": "602ccdb68c9f65a3"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "fee6a407ce7f5b09",
+          "id": "c8cd341e6f703634"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "query_cards",
+        "api_get_card_list",
+        "parse_card_list",
+        "aggregate_card_list",
+        "check_test_mode",
+        "query_benefits",
+        "assemble_full_benefits",
+        "check_error",
+        "check_bind_card",
+        "thinking_reply",
+        "check_has_benefits",
+        "match_benefit_llm",
+        "assemble_specific_reply",
+        "guide_llm",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "guide_validate",
+        "guide_reply",
+        "check_ad_insert",
+        "benefit_reply"
+      ],
+      "results": {
+        "CARD_RIGHTS": 36
+      },
+      "positionPresent": true,
+      "detail": true,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    },
+    {
+      "trace": "093ad9dca6f1273ad625697203fb5951",
+      "intent": "LOCAL_DEAL",
+      "session": "conv-21d9ba80-c43e-46b3-b0d4-5ce746bb7881",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 0,
+        "business": 12026
+      },
+      "billed": 12026,
+      "calls": [
+        {
+          "id": "0dec8bea7d5e401d",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 4087,
+          "output": 121
+        },
+        {
+          "id": "6a67b70307abf008",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 2811,
+          "output": 12
+        },
+        {
+          "id": "37297e723716cc6d",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 4972,
+          "output": 23
+        }
+      ],
+      "aux": [
+        {
+          "spanId": "626754c22973b575",
+          "kind": "RECOMMENDATION",
+          "operation": "beam_recommend",
+          "model": "qwen2.5-0.5b",
+          "outcome": "SUCCESS",
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "candidateCount": 789,
+          "itemCount": null,
+          "resultCount": 30,
+          "totalTokens": 155,
+          "inputTokens": 65,
+          "outputTokens": 90,
+          "usageState": "MEASURED",
+          "durationMs": 682
+        }
+      ],
+      "endpoints": [
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "0dec8bea7d5e401d",
+          "id": "06d2052ef21f7ee5"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "a752582646efc793",
+          "id": "5b24d2e91f083005"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "92fb28ef6892240d",
+          "id": "f8141cb37c5eb35a"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "e5192cda1eca3573",
+          "id": "49dfed56727ae339"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "cfb267d0ce65df3b",
+          "id": "a3bf45669910643b"
+        },
+        {
+          "endpoint": "recommend",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "626754c22973b575",
+          "id": "d6250913586d1943"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "6a67b70307abf008",
+          "id": "7d4abfbdfb9a4db2"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "37297e723716cc6d",
+          "id": "ffb7cf6678b9e1ff"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "prepare",
+        "geo_guard",
+        "params",
+        "search_keyword",
+        "search_name_fallback",
+        "search_vector",
+        "search_default",
+        "search_external",
+        "user_profile",
+        "query_profile",
+        "extract_profile",
+        "query_behavior",
+        "build_sid_query",
+        "behavior_empty_condition",
+        "extract_interaction",
+        "rec_prompt_build",
+        "user_interaction",
+        "eligibility_check",
+        "condition_is_open",
+        "api_query_user_info",
+        "code_cert_no",
+        "policy_ids_process",
+        "check_key_info",
+        "iteration_query_policies",
+        "iteration_start",
+        "query_policy_http",
+        "collect_policy_info",
+        "eligibility_filter",
+        "recommend_model",
+        "supplement_recommend",
+        "fallback_recommend",
+        "supplement_fallback_recommend",
+        "merge_results",
+        "recommend_fallback",
+        "assemble_cards",
+        "copywriting",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result"
+      ],
+      "results": {
+        "CARD_RIGHTS": 36,
+        "LOCAL_DEAL": 10
+      },
+      "positionPresent": true,
+      "detail": null,
+      "scroll": true,
+      "internalLeak": false,
+      "done": true
+    },
+    {
+      "trace": "5f67d9f158ed7f23e3036256269add8e",
+      "intent": "MARKETING_RECOMMEND",
+      "session": "conv-21d9ba80-c43e-46b3-b0d4-5ce746bb7881",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 2186,
+        "business": 10002
+      },
+      "billed": 12188,
+      "calls": [
+        {
+          "id": "8267131d71584f7e",
+          "role": "control",
+          "layer": "L1b",
+          "model": "sensenova-6.8-flash-lite",
+          "input": 2100,
+          "output": 86
+        },
+        {
+          "id": "0bd4bfbbc920fe73",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 5766,
+          "output": 15
+        },
+        {
+          "id": "a9f03615d09eab3f",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 3675,
+          "output": 46
+        },
+        {
+          "id": "128ae202431fa1a3",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 483,
+          "output": 17
+        }
+      ],
+      "aux": [],
+      "endpoints": [
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "8267131d71584f7e",
+          "id": "2e19789752b55362"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "0bd4bfbbc920fe73",
+          "id": "ff70da58c1a36dbb"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "ee9024e9a12ae08e",
+          "id": "0e29423d528dec99"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "a9f03615d09eab3f",
+          "id": "6571a691f0ab3bb5"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "041c7255391a5d73",
+          "id": "ec4f2c286107f5b5"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "128ae202431fa1a3",
+          "id": "2e14b9d26c6ff649"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "prepare",
+        "params",
+        "search_keyword",
+        "search_vector",
+        "select_llm",
+        "select_parse",
+        "recommend_qualification",
+        "recommend_parse_filter",
+        "recommend_check",
+        "recommend_requery",
+        "recommend_copywriting",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result"
+      ],
+      "results": {
+        "CARD_RIGHTS": 36,
+        "LOCAL_DEAL": 10,
+        "MARKETING_ACTIVITY": 3
+      },
+      "positionPresent": true,
+      "detail": true,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    },
+    {
+      "trace": "547a72dc71d6563eedd1576ec5161479",
+      "intent": "POINTS_MALL_BROWSE",
+      "session": "conv-21d9ba80-c43e-46b3-b0d4-5ce746bb7881",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 0,
+        "business": 636
+      },
+      "billed": 636,
+      "calls": [
+        {
+          "id": "613d86e267329166",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 614,
+          "output": 22
+        }
+      ],
+      "aux": [],
+      "endpoints": [
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "4109312e7dc02928",
+          "id": "ceca7f6e0c184b83"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_mget",
+          "http": "200",
+          "error": null,
+          "parent": "28726f4ec235e2b3",
+          "id": "5588d9ce5ea35f3a"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "613d86e267329166",
+          "id": "131aea7da2ceb072"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "prepare",
+        "sub_intent",
+        "safety_fence",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "traditional_cif",
+        "condition_is_open",
+        "api_get_cert_no",
+        "code_get_cert_no",
+        "condition_cert_exists",
+        "api_get_cif_id",
+        "code_get_cif_id",
+        "traditional_products",
+        "api_traditional_rec",
+        "parse_traditional_rec",
+        "variable_aggregator",
+        "strip_output",
+        "traditional_copywriting",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result"
+      ],
+      "results": {
+        "CARD_RIGHTS": 36,
+        "LOCAL_DEAL": 10,
+        "MARKETING_ACTIVITY": 3,
+        "POINTS_PRODUCT": 5
+      },
+      "positionPresent": true,
+      "detail": true,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    },
+    {
+      "trace": "131074a68c7ff50145d7d57232f13943",
+      "intent": "POINTS_MALL_EXTRACT",
+      "session": "conv-21d9ba80-c43e-46b3-b0d4-5ce746bb7881",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 2210,
+        "business": 8790
+      },
+      "billed": 11000,
+      "calls": [
+        {
+          "id": "df25b95b97207728",
+          "role": "control",
+          "layer": "L1b",
+          "model": "sensenova-6.8-flash-lite",
+          "input": 2117,
+          "output": 93
+        },
+        {
+          "id": "ed6d93231b6e3236",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 4896,
+          "output": 45
+        },
+        {
+          "id": "c52e91344c5e8b8e",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 2229,
+          "output": 24
+        },
+        {
+          "id": "377fa01d4a6ecffd",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 1580,
+          "output": 16
+        }
+      ],
+      "aux": [],
+      "endpoints": [
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "df25b95b97207728",
+          "id": "1ff6b81e62be4567"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "ed6d93231b6e3236",
+          "id": "bafe6bcb2ff64305"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_msearch",
+          "http": "200",
+          "error": null,
+          "parent": "58238258531af710",
+          "id": "ed232e4f420ea639"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "c52e91344c5e8b8e",
+          "id": "07119ff0a48548b7"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "377fa01d4a6ecffd",
+          "id": "82e05a9a892d7443"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "prepare",
+        "sub_intent",
+        "safety_fence",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "extract_params",
+        "extract_guard",
+        "extract_retrieve",
+        "extract_copywriting",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result"
+      ],
+      "results": {
+        "CARD_RIGHTS": 36,
+        "LOCAL_DEAL": 10,
+        "MARKETING_ACTIVITY": 3,
+        "POINTS_PRODUCT": 6
+      },
+      "positionPresent": true,
+      "detail": null,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    },
+    {
+      "trace": "fd651615cde44dcc65be54c07574a7ba",
+      "intent": "POINTS_MALL_BALANCE",
+      "session": "conv-21d9ba80-c43e-46b3-b0d4-5ce746bb7881",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 0,
+        "business": 0
+      },
+      "billed": 0,
+      "calls": [],
+      "aux": [],
+      "endpoints": [],
+      "errors": [],
+      "steps": [
+        "prepare",
+        "sub_intent",
+        "safety_fence",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "balance_guard",
+        "api_get_card_list",
+        "parse_card_list",
+        "aggregate_card_list",
+        "balance_query",
+        "api_get_card_list",
+        "code_parse_card_list",
+        "loop_card_balance",
+        "code_get_card_no",
+        "api_get_balance",
+        "code_get_card_balance",
+        "variable_aggregator",
+        "code_merge_variables",
+        "condition_error",
+        "code_max_balance",
+        "balance_reply"
+      ],
+      "results": {
+        "CARD_RIGHTS": 36,
+        "LOCAL_DEAL": 10,
+        "MARKETING_ACTIVITY": 3,
+        "POINTS_PRODUCT": 6
+      },
+      "positionPresent": true,
+      "detail": null,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    }
+  ],
+  "graph": {
+    "session": "conv-21d9ba80-c43e-46b3-b0d4-5ce746bb7881",
+    "system": "credit-card-jiuwen-java",
+    "tokens": 39205,
+    "turns": [
+      {
+        "traceId": "d957fb5aeede0fdffdf3d213d11b4797",
+        "intent": "CARD_RIGHTS_QUERY",
+        "graphId": "card_rights",
+        "runId": "1b2ae281-5009-4143-be02-5df4debb3396",
+        "controlLayers": [],
+        "businessModelCalls": 2,
+        "modelTokenSplit": {
+          "business": 3355,
+          "control_calls": 0,
+          "total": 3355,
+          "control": 0
+        },
+        "revision": 1,
+        "modelCalls": 2,
+        "callsMissingUsage": 0,
+        "measuredInputTokens": 3318,
+        "measuredOutputTokens": 37,
+        "tokens": 3355,
+        "steps": [
+          "query_cards",
+          "check_test_mode",
+          "query_benefits",
+          "assemble_full_benefits",
+          "check_error",
+          "check_bind_card",
+          "thinking_reply",
+          "check_has_benefits",
+          "match_benefit_llm",
+          "assemble_specific_reply",
+          "guide_llm",
+          "guide_validate",
+          "guide_reply",
+          "check_ad_insert",
+          "benefit_reply"
+        ],
+        "childRuns": [
+          {
+            "runId": "35459f76-5217-4951-b2bd-ec43a2afd9b1",
+            "graphId": "get_card_list",
+            "parentRunId": "1b2ae281-5009-4143-be02-5df4debb3396",
+            "parentExecutionId": "1b2ae281-5009-4143-be02-5df4debb3396-0",
+            "revision": 1,
+            "steps": [
+              "api_get_card_list",
+              "parse_card_list",
+              "aggregate_card_list"
+            ]
+          },
+          {
+            "runId": "26c5dd46-d189-4bee-8848-219be5c91a89",
+            "graphId": "safety_fence_check",
+            "parentRunId": "1b2ae281-5009-4143-be02-5df4debb3396",
+            "parentExecutionId": "1b2ae281-5009-4143-be02-5df4debb3396-10",
+            "revision": 1,
+            "steps": [
+              "code_exec_2",
+              "safety_fence_http",
+              "extract_result"
+            ]
+          }
+        ]
+      },
+      {
+        "traceId": "093ad9dca6f1273ad625697203fb5951",
+        "intent": "LOCAL_DEAL",
+        "graphId": "local_deal",
+        "runId": "ed917877-7bf0-4f94-a162-8be481edb029",
+        "controlLayers": [],
+        "businessModelCalls": 3,
+        "modelTokenSplit": {
+          "business": 12026,
+          "control_calls": 0,
+          "total": 12026,
+          "control": 0
+        },
+        "revision": 1,
+        "modelCalls": 3,
+        "callsMissingUsage": 0,
+        "measuredInputTokens": 11870,
+        "measuredOutputTokens": 156,
+        "tokens": 12026,
+        "steps": [
+          "prepare",
+          "geo_guard",
+          "params",
+          "search_keyword",
+          "search_name_fallback",
+          "search_vector",
+          "search_default",
+          "search_external",
+          "user_profile",
+          "user_interaction",
+          "eligibility_check",
+          "eligibility_filter",
+          "recommend_model",
+          "supplement_recommend",
+          "fallback_recommend",
+          "supplement_fallback_recommend",
+          "merge_results",
+          "recommend_fallback",
+          "assemble_cards",
+          "copywriting"
+        ],
+        "childRuns": [
+          {
+            "runId": "1423bb32-a975-45cd-8cf3-a429149e2040",
+            "graphId": "get_user_profile",
+            "parentRunId": "ed917877-7bf0-4f94-a162-8be481edb029",
+            "parentExecutionId": "ed917877-7bf0-4f94-a162-8be481edb029-8",
+            "revision": 1,
+            "steps": [
+              "query_profile",
+              "extract_profile",
+              "query_behavior",
+              "build_sid_query",
+              "behavior_empty_condition",
+              "extract_interaction",
+              "rec_prompt_build"
+            ]
+          },
+          {
+            "runId": "51812fb4-d3ad-4ef9-9032-ae52c1cbbc32",
+            "graphId": "check_user_coupon_eligibility",
+            "parentRunId": "ed917877-7bf0-4f94-a162-8be481edb029",
+            "parentExecutionId": "ed917877-7bf0-4f94-a162-8be481edb029-10",
+            "revision": 1,
+            "steps": [
+              "condition_is_open",
+              "api_query_user_info",
+              "code_cert_no",
+              "policy_ids_process",
+              "check_key_info",
+              "iteration_query_policies",
+              "iteration_start",
+              "query_policy_http",
+              "collect_policy_info"
+            ]
+          },
+          {
+            "runId": "3123afb9-1072-4267-a836-57f5a36ffb17",
+            "graphId": "safety_fence_check",
+            "parentRunId": "ed917877-7bf0-4f94-a162-8be481edb029",
+            "parentExecutionId": "ed917877-7bf0-4f94-a162-8be481edb029-19",
+            "revision": 1,
+            "steps": [
+              "code_exec_2",
+              "safety_fence_http",
+              "extract_result"
+            ]
+          },
+          {
+            "runId": "4b1a1525-a836-4594-9263-5c0e5e8e09db",
+            "graphId": "safety_fence_check",
+            "parentRunId": "ed917877-7bf0-4f94-a162-8be481edb029",
+            "parentExecutionId": "ed917877-7bf0-4f94-a162-8be481edb029-19",
+            "revision": 1,
+            "steps": [
+              "code_exec_2",
+              "safety_fence_http",
+              "extract_result"
+            ]
+          }
+        ]
+      },
+      {
+        "traceId": "5f67d9f158ed7f23e3036256269add8e",
+        "intent": "MARKETING_RECOMMEND",
+        "graphId": "marketing",
+        "runId": "7878fa7a-6b54-4a60-a2bc-7515fc694882",
+        "controlLayers": [
+          "L1b"
+        ],
+        "businessModelCalls": 3,
+        "modelTokenSplit": {
+          "business": 10002,
+          "control_calls": 1,
+          "total": 12188,
+          "control": 2186
+        },
+        "revision": 1,
+        "modelCalls": 4,
+        "callsMissingUsage": 0,
+        "measuredInputTokens": 12024,
+        "measuredOutputTokens": 164,
+        "tokens": 12188,
+        "steps": [
+          "prepare",
+          "params",
+          "search_keyword",
+          "search_vector",
+          "select_llm",
+          "select_parse",
+          "recommend_qualification",
+          "recommend_parse_filter",
+          "recommend_check",
+          "recommend_requery",
+          "recommend_copywriting"
+        ],
+        "childRuns": [
+          {
+            "runId": "a4010687-17d9-405f-bfeb-e277cc81ff8e",
+            "graphId": "safety_fence_check",
+            "parentRunId": "7878fa7a-6b54-4a60-a2bc-7515fc694882",
+            "parentExecutionId": "7878fa7a-6b54-4a60-a2bc-7515fc694882-10",
+            "revision": 1,
+            "steps": [
+              "code_exec_2",
+              "safety_fence_http",
+              "extract_result"
+            ]
+          }
+        ]
+      },
+      {
+        "traceId": "547a72dc71d6563eedd1576ec5161479",
+        "intent": "POINTS_MALL_BROWSE",
+        "graphId": "points_mall",
+        "runId": "cb77ccb0-bd03-4123-ad26-cefea26aab70",
+        "controlLayers": [],
+        "businessModelCalls": 1,
+        "modelTokenSplit": {
+          "business": 636,
+          "control_calls": 0,
+          "total": 636,
+          "control": 0
+        },
+        "revision": 1,
+        "modelCalls": 1,
+        "callsMissingUsage": 0,
+        "measuredInputTokens": 614,
+        "measuredOutputTokens": 22,
+        "tokens": 636,
+        "steps": [
+          "prepare",
+          "sub_intent",
+          "safety_fence",
+          "traditional_cif",
+          "traditional_products",
+          "traditional_copywriting"
+        ],
+        "childRuns": [
+          {
+            "runId": "cba57c0e-eb62-4a80-a3f8-1f24e11d5985",
+            "graphId": "safety_fence_check",
+            "parentRunId": "cb77ccb0-bd03-4123-ad26-cefea26aab70",
+            "parentExecutionId": "cb77ccb0-bd03-4123-ad26-cefea26aab70-2",
+            "revision": 1,
+            "steps": [
+              "code_exec_2",
+              "safety_fence_http",
+              "extract_result"
+            ]
+          },
+          {
+            "runId": "c8ca39fc-dc03-47dc-8ccb-45b3433da117",
+            "graphId": "get_user_cif_id",
+            "parentRunId": "cb77ccb0-bd03-4123-ad26-cefea26aab70",
+            "parentExecutionId": "cb77ccb0-bd03-4123-ad26-cefea26aab70-3",
+            "revision": 1,
+            "steps": [
+              "condition_is_open",
+              "api_get_cert_no",
+              "code_get_cert_no",
+              "condition_cert_exists",
+              "api_get_cif_id",
+              "code_get_cif_id"
+            ]
+          },
+          {
+            "runId": "82f3cb79-5ed1-4b99-8849-d153fb1a6389",
+            "graphId": "traditional_points_rec",
+            "parentRunId": "cb77ccb0-bd03-4123-ad26-cefea26aab70",
+            "parentExecutionId": "cb77ccb0-bd03-4123-ad26-cefea26aab70-4",
+            "revision": 1,
+            "steps": [
+              "api_traditional_rec",
+              "parse_traditional_rec",
+              "variable_aggregator",
+              "strip_output"
+            ]
+          },
+          {
+            "runId": "d42706ee-9b65-44b0-b999-7508ebe42947",
+            "graphId": "safety_fence_check",
+            "parentRunId": "cb77ccb0-bd03-4123-ad26-cefea26aab70",
+            "parentExecutionId": "cb77ccb0-bd03-4123-ad26-cefea26aab70-5",
+            "revision": 1,
+            "steps": [
+              "code_exec_2",
+              "safety_fence_http",
+              "extract_result"
+            ]
+          }
+        ]
+      },
+      {
+        "traceId": "131074a68c7ff50145d7d57232f13943",
+        "intent": "POINTS_MALL_EXTRACT",
+        "graphId": "points_mall",
+        "runId": "43c8e3a8-8b22-45d3-9d91-ce2799f12aa9",
+        "controlLayers": [
+          "L1b"
+        ],
+        "businessModelCalls": 3,
+        "modelTokenSplit": {
+          "business": 8790,
+          "control_calls": 1,
+          "total": 11000,
+          "control": 2210
+        },
+        "revision": 1,
+        "modelCalls": 4,
+        "callsMissingUsage": 0,
+        "measuredInputTokens": 10822,
+        "measuredOutputTokens": 178,
+        "tokens": 11000,
+        "steps": [
+          "prepare",
+          "sub_intent",
+          "safety_fence",
+          "extract_params",
+          "extract_guard",
+          "extract_retrieve",
+          "extract_copywriting"
+        ],
+        "childRuns": [
+          {
+            "runId": "89df25f0-cc64-4db6-a588-bf837c7d0067",
+            "graphId": "safety_fence_check",
+            "parentRunId": "43c8e3a8-8b22-45d3-9d91-ce2799f12aa9",
+            "parentExecutionId": "43c8e3a8-8b22-45d3-9d91-ce2799f12aa9-2",
+            "revision": 1,
+            "steps": [
+              "code_exec_2",
+              "safety_fence_http",
+              "extract_result"
+            ]
+          },
+          {
+            "runId": "52542268-9f9f-44f5-957c-cd1acbc6aa47",
+            "graphId": "safety_fence_check",
+            "parentRunId": "43c8e3a8-8b22-45d3-9d91-ce2799f12aa9",
+            "parentExecutionId": "43c8e3a8-8b22-45d3-9d91-ce2799f12aa9-6",
+            "revision": 1,
+            "steps": [
+              "code_exec_2",
+              "safety_fence_http",
+              "extract_result"
+            ]
+          },
+          {
+            "runId": "622dc378-29c8-4998-aee9-968e935335c7",
+            "graphId": "safety_fence_check",
+            "parentRunId": "43c8e3a8-8b22-45d3-9d91-ce2799f12aa9",
+            "parentExecutionId": "43c8e3a8-8b22-45d3-9d91-ce2799f12aa9-6",
+            "revision": 1,
+            "steps": [
+              "code_exec_2",
+              "safety_fence_http",
+              "extract_result"
+            ]
+          }
+        ]
+      },
+      {
+        "traceId": "fd651615cde44dcc65be54c07574a7ba",
+        "intent": "POINTS_MALL_BALANCE",
+        "graphId": "points_mall",
+        "runId": "9d610714-8c1e-47bd-ae42-c2301f02efdf",
+        "controlLayers": [],
+        "businessModelCalls": 0,
+        "modelTokenSplit": {
+          "business": 0,
+          "control_calls": 0,
+          "total": 0,
+          "control": 0
+        },
+        "revision": 1,
+        "modelCalls": 0,
+        "callsMissingUsage": 0,
+        "measuredInputTokens": 0,
+        "measuredOutputTokens": 0,
+        "tokens": 0,
+        "steps": [
+          "prepare",
+          "sub_intent",
+          "safety_fence",
+          "balance_guard",
+          "balance_query",
+          "balance_reply"
+        ],
+        "childRuns": [
+          {
+            "runId": "85a7e399-3dd3-42ee-b4ce-48ebbc24f0fb",
+            "graphId": "safety_fence_check",
+            "parentRunId": "9d610714-8c1e-47bd-ae42-c2301f02efdf",
+            "parentExecutionId": "9d610714-8c1e-47bd-ae42-c2301f02efdf-2",
+            "revision": 1,
+            "steps": [
+              "code_exec_2",
+              "safety_fence_http",
+              "extract_result"
+            ]
+          },
+          {
+            "runId": "306e5efb-60dc-4a9f-a6fd-70a8bde7e50f",
+            "graphId": "get_card_list",
+            "parentRunId": "9d610714-8c1e-47bd-ae42-c2301f02efdf",
+            "parentExecutionId": "9d610714-8c1e-47bd-ae42-c2301f02efdf-3",
+            "revision": 1,
+            "steps": [
+              "api_get_card_list",
+              "parse_card_list",
+              "aggregate_card_list"
+            ]
+          },
+          {
+            "runId": "56f3098e-c480-47af-afbc-0755e25c2784",
+            "graphId": "get_card_point_balance",
+            "parentRunId": "9d610714-8c1e-47bd-ae42-c2301f02efdf",
+            "parentExecutionId": "9d610714-8c1e-47bd-ae42-c2301f02efdf-4",
+            "revision": 1,
+            "steps": [
+              "api_get_card_list",
+              "code_parse_card_list",
+              "loop_card_balance",
+              "code_max_balance"
+            ]
+          },
+          {
+            "runId": "78e957d3-93d3-4e47-a324-1b275cc6e19f",
+            "graphId": "get_card_point_balance_loop",
+            "parentRunId": "56f3098e-c480-47af-afbc-0755e25c2784",
+            "parentExecutionId": "56f3098e-c480-47af-afbc-0755e25c2784-2",
+            "revision": 1,
+            "steps": [
+              "code_get_card_no",
+              "api_get_balance",
+              "code_get_card_balance",
+              "variable_aggregator",
+              "code_merge_variables",
+              "condition_error"
+            ]
+          }
+        ]
+      }
+    ],
+    "verifiedAt": "2026-12-27T04:05:18.222395+00:00"
+  },
+  "ui": {
+    "sessionLabel": "中控 4,396\n业务模型 34,809",
+    "turnLabels": [
+      "整轮 3,355 Token中控 0业务模型 3,355",
+      "整轮 12,026 Token中控 0业务模型 12,026",
+      "整轮 12,188 Token中控 2,186业务模型 10,002",
+      "整轮 636 Token中控 0业务模型 636",
+      "整轮 11,000 Token中控 2,210业务模型 8,790",
+      "整轮 0 Token中控 0业务模型 0"
+    ],
+    "labels": [
+      "整轮 3,355 Token\n中控 0\n业务模型 3,355",
+      "整轮 12,026 Token\n中控 0\n业务模型 12,026",
+      "整轮 12,188 Token\n中控 2,186\n业务模型 10,002",
+      "整轮 636 Token\n中控 0\n业务模型 636",
+      "整轮 11,000 Token\n中控 2,210\n业务模型 8,790",
+      "整轮 0 Token\n中控 0\n业务模型 0"
+    ]
+  },
+  "readback": [
+    {
+      "trace": "d957fb5aeede0fdffdf3d213d11b4797",
+      "root": "4b75b02dc0acb3f7",
+      "technical": "OK",
+      "modelCalls": 2,
+      "reported": 2,
+      "incoming": 3318,
+      "outgoing": 37,
+      "retrieval": [],
+      "intent": "CARD_RIGHTS_QUERY",
+      "state": "COMPLETED",
+      "spans": 39,
+      "roots": 1,
+      "missing": 0,
+      "graphs": 3,
+      "tokens": 3355,
+      "aux": null,
+      "services": [
+        "card-gateway",
+        "card-intent",
+        "card-mock",
+        "card-rights"
+      ],
+      "logs": 6,
+      "linked": true,
+      "same": true,
+      "traceMatch": true,
+      "gateway": true
+    },
+    {
+      "trace": "093ad9dca6f1273ad625697203fb5951",
+      "root": "fc4448985f47106f",
+      "technical": "OK",
+      "modelCalls": 3,
+      "reported": 3,
+      "incoming": 11870,
+      "outgoing": 156,
+      "retrieval": [],
+      "intent": "LOCAL_DEAL",
+      "state": "COMPLETED",
+      "spans": 190,
+      "roots": 1,
+      "missing": 0,
+      "graphs": 5,
+      "tokens": 12026,
+      "aux": {
+        "RECOMMENDATION": {
+          "kind": "RECOMMENDATION",
+          "logicalCalls": 1,
+          "physicalAttempts": 1,
+          "retryCount": 0,
+          "failedCalls": 0,
+          "degradedEmptyCount": 0,
+          "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+          "failureRate": 0.0,
+          "latencySamples": 1,
+          "latencyP50Ms": 682,
+          "latencyP95Ms": 682,
+          "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+          "usageCoverage": {
+            "reportedCount": 1,
+            "totalCalls": 1,
+            "ratio": 1.0,
+            "label": "1/1",
+            "measuredCount": 1,
+            "partialCount": 0,
+            "unreportedCount": 0,
+            "invalidCount": 0
+          },
+          "inputTokens": 65,
+          "outputTokens": 90,
+          "totalTokens": 155,
+          "partialReportedTotalTokens": null,
+          "totalTokensStatus": "COMPLETE",
+          "unit": "tokens"
+        }
+      },
+      "services": [
+        "card-domain-mock",
+        "card-gateway",
+        "card-intent",
+        "card-local-deal"
+      ],
+      "logs": 66,
+      "linked": true,
+      "same": true,
+      "traceMatch": true,
+      "gateway": true
+    },
+    {
+      "trace": "5f67d9f158ed7f23e3036256269add8e",
+      "root": "e8206550d4cc4e35",
+      "technical": "OK",
+      "modelCalls": 4,
+      "reported": 4,
+      "incoming": 12024,
+      "outgoing": 164,
+      "retrieval": [],
+      "intent": "MARKETING_RECOMMEND",
+      "state": "COMPLETED",
+      "spans": 35,
+      "roots": 1,
+      "missing": 0,
+      "graphs": 2,
+      "tokens": 12188,
+      "aux": null,
+      "services": [
+        "card-domain-mock",
+        "card-gateway",
+        "card-intent",
+        "card-marketing-activities"
+      ],
+      "logs": 5,
+      "linked": true,
+      "same": true,
+      "traceMatch": true,
+      "gateway": true
+    },
+    {
+      "trace": "547a72dc71d6563eedd1576ec5161479",
+      "root": "dffbebc0b4bc9e66",
+      "technical": "OK",
+      "modelCalls": 1,
+      "reported": 1,
+      "incoming": 614,
+      "outgoing": 22,
+      "retrieval": [],
+      "intent": "POINTS_MALL_BROWSE",
+      "state": "COMPLETED",
+      "spans": 46,
+      "roots": 1,
+      "missing": 0,
+      "graphs": 5,
+      "tokens": 636,
+      "aux": null,
+      "services": [
+        "card-domain-mock",
+        "card-gateway",
+        "card-intent",
+        "card-points-mall"
+      ],
+      "logs": 8,
+      "linked": true,
+      "same": true,
+      "traceMatch": true,
+      "gateway": true
+    },
+    {
+      "trace": "131074a68c7ff50145d7d57232f13943",
+      "root": "28232fda741724a5",
+      "technical": "OK",
+      "modelCalls": 4,
+      "reported": 4,
+      "incoming": 10822,
+      "outgoing": 178,
+      "retrieval": [],
+      "intent": "POINTS_MALL_EXTRACT",
+      "state": "COMPLETED",
+      "spans": 40,
+      "roots": 1,
+      "missing": 0,
+      "graphs": 4,
+      "tokens": 11000,
+      "aux": null,
+      "services": [
+        "card-domain-mock",
+        "card-gateway",
+        "card-intent",
+        "card-points-mall"
+      ],
+      "logs": 6,
+      "linked": true,
+      "same": true,
+      "traceMatch": true,
+      "gateway": true
+    },
+    {
+      "trace": "fd651615cde44dcc65be54c07574a7ba",
+      "root": "29881fe4bc224e3b",
+      "technical": "OK",
+      "modelCalls": 0,
+      "reported": 0,
+      "incoming": 0,
+      "outgoing": 0,
+      "retrieval": [],
+      "intent": "POINTS_MALL_BALANCE",
+      "state": "COMPLETED",
+      "spans": 38,
+      "roots": 1,
+      "missing": 0,
+      "graphs": 5,
+      "tokens": 0,
+      "aux": null,
+      "services": [
+        "card-domain-mock",
+        "card-gateway",
+        "card-intent",
+        "card-points-mall"
+      ],
+      "logs": 6,
+      "linked": true,
+      "same": true,
+      "traceMatch": true,
+      "gateway": true
+    }
+  ]
+}

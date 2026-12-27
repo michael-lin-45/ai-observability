@@ -1,0 +1,51 @@
+{
+  "startedAt": "2026-12-27T03:42:01.202Z",
+  "viewports": {
+    "1536x960": {
+      "subflow": {
+        "traceId": "f0b4f09b7f04ead6e0d54eb349a9407d",
+        "triggerCount": 3,
+        "drilled": true,
+        "returned": true,
+        "modes": {
+          "compact": true,
+          "full": true,
+          "business": true
+        },
+        "exportMenuOpened": true,
+        "triggerText": "",
+        "crumbsCountAfterDrill": 2,
+        "childDefVersion": "rev 1 · 8ad5f45c"
+      },
+      "auxTrace": {
+        "traceId": "2facdf3134a2b6534c9bdb59dd2b927f",
+        "auxSectionVisible": true,
+        "scopeText": "已采集调用",
+        "expandedText": "▾\n辅助模型调用\n已采集调用\n1 次逻辑调用\n辅助用量覆盖 1/1\n完整 1 · 部分 0 · 未报 0 · 无效 0\n正文 3/3 · 全部 4/4\n类型\t模型 / 版本\t规模\t耗时\t尝试 / 重试\t结果\t用量与 Token\t定位\n推荐模型\tqwen2.5-0.5b\t候选 789→30\t493ms\t1 / 0\nHTTP 1\n\tSUCCESS\t65 / 90 / 155 tokens\t\nSpan\n父节点\n辅助模型独立统计，不计入正文 LLM 的 TTFT 与总 Token。"
+      }
+    },
+    "1150x900": {
+      "subflow": {
+        "traceId": "f0b4f09b7f04ead6e0d54eb349a9407d",
+        "triggerCount": 3,
+        "drilled": true,
+        "returned": true,
+        "modes": {
+          "compact": true,
+          "full": true,
+          "business": true
+        },
+        "exportMenuOpened": true,
+        "triggerText": "",
+        "crumbsCountAfterDrill": 2,
+        "childDefVersion": "rev 1 · 8ad5f45c"
+      },
+      "auxTrace": {
+        "traceId": "2facdf3134a2b6534c9bdb59dd2b927f",
+        "auxSectionVisible": true,
+        "scopeText": "已采集调用",
+        "expandedText": "▾\n辅助模型调用\n已采集调用\n1 次逻辑调用\n辅助用量覆盖 1/1\n完整 1 · 部分 0 · 未报 0 · 无效 0\n正文 3/3 · 全部 4/4\n类型\t模型 / 版本\t规模\t耗时\t尝试 / 重试\t结果\t用量与 Token\t定位\n推荐模型\tqwen2.5-0.5b\t候选 789→30\t493ms\t1 / 0\nHTTP 1\n\tSUCCESS\t65 / 90 / 155 tokens\t\nSpan\n父节点\n辅助模型独立统计，不计入正文 LLM 的 TTFT 与总 Token。"
+      }
+    }
+  }
+}

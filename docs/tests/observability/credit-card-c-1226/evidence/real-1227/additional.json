@@ -1,0 +1,74 @@
+{
+  "follow": [
+    {
+      "trace": "920f0f8638232d574cdf5a24b601da9c",
+      "session": "conv-24ea4d2f-01da-46df-b022-2ba6851eee16",
+      "status": "COMPLETED",
+      "intent": "POINTS_MALL_BALANCE",
+      "split": {
+        "business": 0,
+        "control_calls": 0,
+        "total": 0,
+        "control": 0
+      }
+    },
+    {
+      "trace": "96d88df153cc5ceef3fe51b5ec3b9ed2",
+      "session": "conv-24ea4d2f-01da-46df-b022-2ba6851eee16",
+      "status": "COMPLETED",
+      "intent": "POINTS_MALL_BROWSE",
+      "split": {
+        "business": 635,
+        "control_calls": 1,
+        "total": 3177,
+        "control": 2542
+      }
+    }
+  ],
+  "pool": {
+    "price": 7000,
+    "users": [
+      "00001",
+      "00001",
+      "00002",
+      "00003",
+      "00001"
+    ],
+    "before": [
+      12000,
+      13000
+    ],
+    "after": [
+      5000,
+      13000
+    ],
+    "deducted": 7000,
+    "turns": [
+      [
+        "00001",
+        "conv-057647ed-3437-4a2d-a515-e5137ae6fe4f",
+        "b9c31977f7a0dc6b4187cced6fac8c94"
+      ],
+      [
+        "00001",
+        "conv-057647ed-3437-4a2d-a515-e5137ae6fe4f",
+        "0b5e8c1b8dedb63db558c467129e14a4"
+      ],
+      [
+        "00001",
+        "conv-057647ed-3437-4a2d-a515-e5137ae6fe4f",
+        "24b9cd848cc82b2eb328555d66d55c96"
+      ],
+      [
+        "00002",
+        "conv-40e4fd64-3703-4d1e-8be1-411d15942f0f",
+        "c5b53cc052d013dd8fe26fc3b0adbe2c"
+      ]
+    ]
+  },
+  "legacy": {
+    "session": "conv-71c4d9fe-2f3d-4ee6-806e-36fe89233d24",
+    "tokens": 32988,
+    "split": false
+  }
+}

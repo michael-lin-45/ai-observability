@@ -1,0 +1,360 @@
+{
+  "first": {
+    "QLT-021": {
+      "metricId": "QLT-021",
+      "status": "FRESH",
+      "source": "answer-feedback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:48:00Z",
+          "value": 2.0,
+          "tags": {}
+        }
+      ]
+    },
+    "QLT-022": {
+      "metricId": "QLT-022",
+      "status": "FRESH",
+      "source": "answer-feedback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:48:00Z",
+          "value": 1.0,
+          "tags": {}
+        }
+      ]
+    },
+    "QLT-023": {
+      "metricId": "QLT-023",
+      "status": "FRESH",
+      "source": "answer-feedback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:48:00Z",
+          "value": 0.75,
+          "count": 4.0,
+          "tags": {}
+        }
+      ]
+    },
+    "QLT-031": {
+      "metricId": "QLT-031",
+      "status": "FRESH",
+      "source": "answer-feedback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:48:00Z",
+          "value": 0.6666666666666666,
+          "count": 3.0,
+          "sum": 2.0,
+          "tags": {}
+        }
+      ]
+    },
+    "BUS-017": {
+      "metricId": "BUS-017",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:48:00Z",
+          "value": 0.0625,
+          "count": 16.0,
+          "sum": 1.0,
+          "tags": {}
+        }
+      ]
+    }
+  },
+  "second": {
+    "QLT-011": {
+      "metricId": "QLT-011",
+      "status": "FRESH",
+      "source": "prometheus",
+      "unit": null,
+      "reason": null,
+      "pointCount": 5,
+      "totalRawPoints": 5,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:44:00Z",
+          "value": 0.0,
+          "tags": {
+            "process_runtime_version": "21.0.13.1+2-LTS",
+            "telemetry_distro_version": "2.28.1",
+            "exported_instance": "fb218645-823c-4d80-b691-9088a9df98d5",
+            "business_type": "local_deal",
+            "service_instance_id": "fb218645-823c-4d80-b691-9088a9df98d5",
+            "telemetry_sdk_name": "opentelemetry",
+            "process_runtime_name": "OpenJDK Runtime Environment",
+            "telemetry_sdk_language": "java",
+            "os_type": "windows",
+            "telemetry_distro_name": "opentelemetry-java-instrumentation",
+            "host_arch": "amd64",
+            "telemetry_sdk_version": "1.62.0",
+            "os_version": "10.0"
+          }
+        },
+        {
+          "timestamp": "2026-12-27T03:44:00Z",
+          "value": 0.02409333333333319,
+          "tags": {
+            "process_runtime_version": "21.0.13.1+2-LTS",
+            "telemetry_distro_version": "2.28.1",
+            "exported_instance": "bbb2cb66-081c-4a2f-9775-87b070a901c9",
+            "business_type": "marketing",
+            "service_instance_id": "bbb2cb66-081c-4a2f-9775-87b070a901c9",
+            "telemetry_sdk_name": "opentelemetry",
+            "process_runtime_name": "OpenJDK Runtime Environment",
+            "telemetry_sdk_language": "java",
+            "os_type": "windows",
+            "telemetry_distro_name": "opentelemetry-java-instrumentation",
+            "host_arch": "amd64",
+            "telemetry_sdk_version": "1.62.0",
+            "os_version": "10.0"
+          }
+        },
+        {
+          "timestamp": "2026-12-27T03:44:00Z",
+          "value": 0.0,
+          "tags": {
+            "process_runtime_version": "21.0.13.1+2-LTS",
+            "telemetry_distro_version": "2.28.1",
+            "exported_instance": "33e95ce3-5968-4b7c-b739-e509ba8fcf6a",
+            "business_type": "points_mall",
+            "service_instance_id": "33e95ce3-5968-4b7c-b739-e509ba8fcf6a",
+            "telemetry_sdk_name": "opentelemetry",
+            "process_runtime_name": "OpenJDK Runtime Environment",
+            "telemetry_sdk_language": "java",
+            "os_type": "windows",
+            "telemetry_distro_name": "opentelemetry-java-instrumentation",
+            "host_arch": "amd64",
+            "telemetry_sdk_version": "1.62.0",
+            "os_version": "10.0"
+          }
+        },
+        {
+          "timestamp": "2026-12-27T03:49:00Z",
+          "value": 0.0,
+          "tags": {
+            "process_runtime_version": "21.0.13.1+2-LTS",
+            "telemetry_distro_version": "2.28.1",
+            "exported_instance": "fb218645-823c-4d80-b691-9088a9df98d5",
+            "business_type": "local_deal",
+            "service_instance_id": "fb218645-823c-4d80-b691-9088a9df98d5",
+            "telemetry_sdk_name": "opentelemetry",
+            "process_runtime_name": "OpenJDK Runtime Environment",
+            "telemetry_sdk_language": "java",
+            "os_type": "windows",
+            "telemetry_distro_name": "opentelemetry-java-instrumentation",
+            "host_arch": "amd64",
+            "telemetry_sdk_version": "1.62.0",
+            "os_version": "10.0"
+          }
+        },
+        {
+          "timestamp": "2026-12-27T03:49:00Z",
+          "value": 0.0,
+          "tags": {
+            "process_runtime_version": "21.0.13.1+2-LTS",
+            "telemetry_distro_version": "2.28.1",
+            "exported_instance": "bbb2cb66-081c-4a2f-9775-87b070a901c9",
+            "business_type": "marketing",
+            "service_instance_id": "bbb2cb66-081c-4a2f-9775-87b070a901c9",
+            "telemetry_sdk_name": "opentelemetry",
+            "process_runtime_name": "OpenJDK Runtime Environment",
+            "telemetry_sdk_language": "java",
+            "os_type": "windows",
+            "telemetry_distro_name": "opentelemetry-java-instrumentation",
+            "host_arch": "amd64",
+            "telemetry_sdk_version": "1.62.0",
+            "os_version": "10.0"
+          }
+        }
+      ]
+    },
+    "RUN-006": {
+      "metricId": "RUN-006",
+      "status": "FRESH",
+      "source": "sql-fallback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 2,
+      "totalRawPoints": 2,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:44:00Z",
+          "value": 604.2481,
+          "count": 1.0,
+          "sum": 604.2481,
+          "p95": 737.5,
+          "tags": {
+            "top_k": "10",
+            "index": "marketing_activities_1025_nosec",
+            "query_type": "knn",
+            "vector_store": "elasticsearch"
+          }
+        },
+        {
+          "timestamp": "2026-12-27T03:44:00Z",
+          "value": 155.5651,
+          "count": 1.0,
+          "sum": 155.5651,
+          "p95": 242.5,
+          "tags": {
+            "top_k": "10",
+            "index": "point_products_embed_new",
+            "query_type": "knn",
+            "vector_store": "elasticsearch"
+          }
+        }
+      ]
+    },
+    "RUN-007": {
+      "metricId": "RUN-007",
+      "status": "NO_DATA",
+      "source": "prometheus",
+      "unit": null,
+      "reason": null,
+      "pointCount": 0,
+      "totalRawPoints": 0,
+      "points": []
+    },
+    "RUN-008": {
+      "metricId": "RUN-008",
+      "status": "NO_DATA",
+      "source": "prometheus",
+      "unit": null,
+      "reason": null,
+      "pointCount": 0,
+      "totalRawPoints": 0,
+      "points": []
+    },
+    "AGT-020": {
+      "metricId": "AGT-020",
+      "status": "NO_DATA",
+      "source": "prometheus",
+      "unit": null,
+      "reason": null,
+      "pointCount": 0,
+      "totalRawPoints": 0,
+      "points": []
+    },
+    "QLT-024": {
+      "metricId": "QLT-024",
+      "status": "NO_DATA",
+      "source": "prometheus",
+      "unit": null,
+      "reason": null,
+      "pointCount": 0,
+      "totalRawPoints": 0,
+      "points": []
+    },
+    "BUS-017": {
+      "metricId": "BUS-017",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:49:00Z",
+          "value": 0.0625,
+          "count": 16.0,
+          "sum": 1.0,
+          "tags": {}
+        }
+      ]
+    },
+    "QLT-021": {
+      "metricId": "QLT-021",
+      "status": "FRESH",
+      "source": "answer-feedback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:49:00Z",
+          "value": 1.0,
+          "tags": {}
+        }
+      ]
+    },
+    "QLT-022": {
+      "metricId": "QLT-022",
+      "status": "FRESH",
+      "source": "answer-feedback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:49:00Z",
+          "value": 2.0,
+          "tags": {}
+        }
+      ]
+    },
+    "QLT-023": {
+      "metricId": "QLT-023",
+      "status": "FRESH",
+      "source": "answer-feedback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:49:00Z",
+          "value": 0.75,
+          "count": 4.0,
+          "tags": {}
+        }
+      ]
+    },
+    "QLT-031": {
+      "metricId": "QLT-031",
+      "status": "FRESH",
+      "source": "answer-feedback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:49:00Z",
+          "value": 0.3333333333333333,
+          "count": 3.0,
+          "sum": 1.0,
+          "tags": {}
+        }
+      ]
+    }
+  },
+  "after": "2026-12-27T03:48:20.139Z"
+}

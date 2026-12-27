@@ -1,0 +1,365 @@
+{
+  "window": {
+    "from": "2026-12-27T04:01:00Z",
+    "to": "2026-12-27T04:06:00Z",
+    "step": "5m"
+  },
+  "capturedAt": "2026-12-27T04:06:05.428610+00:00",
+  "groups": {
+    "GENERATION": {
+      "kind": "GENERATION",
+      "logicalCalls": 14,
+      "physicalAttempts": 14,
+      "retryCount": 0,
+      "failedCalls": 0,
+      "degradedEmptyCount": 0,
+      "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+      "failureRate": 0.0,
+      "latencySamples": 14,
+      "latencyP50Ms": 2094,
+      "latencyP95Ms": 4517,
+      "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+      "usageCoverage": {
+        "reportedCount": 14,
+        "totalCalls": 14,
+        "ratio": 1.0,
+        "label": "14/14",
+        "measuredCount": 14,
+        "partialCount": 0,
+        "unreportedCount": 0,
+        "invalidCount": 0
+      },
+      "inputTokens": 38648,
+      "outputTokens": 557,
+      "totalTokens": 39205,
+      "partialReportedTotalTokens": null,
+      "totalTokensStatus": "COMPLETE",
+      "unit": "tokens"
+    },
+    "EMBEDDING": {
+      "kind": "EMBEDDING",
+      "logicalCalls": 0,
+      "physicalAttempts": 0,
+      "retryCount": 0,
+      "failedCalls": 0,
+      "degradedEmptyCount": 0,
+      "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+      "failureRate": null,
+      "latencySamples": 0,
+      "latencyP50Ms": null,
+      "latencyP95Ms": null,
+      "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+      "usageCoverage": {
+        "reportedCount": 0,
+        "totalCalls": 0,
+        "ratio": null,
+        "label": "0/0",
+        "measuredCount": 0,
+        "partialCount": 0,
+        "unreportedCount": 0,
+        "invalidCount": 0
+      },
+      "inputTokens": null,
+      "outputTokens": null,
+      "totalTokens": null,
+      "partialReportedTotalTokens": null,
+      "totalTokensStatus": "UNREPORTED",
+      "unit": null
+    },
+    "RERANK": {
+      "kind": "RERANK",
+      "logicalCalls": 0,
+      "physicalAttempts": 0,
+      "retryCount": 0,
+      "failedCalls": 0,
+      "degradedEmptyCount": 0,
+      "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+      "failureRate": null,
+      "latencySamples": 0,
+      "latencyP50Ms": null,
+      "latencyP95Ms": null,
+      "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+      "usageCoverage": {
+        "reportedCount": 0,
+        "totalCalls": 0,
+        "ratio": null,
+        "label": "0/0",
+        "measuredCount": 0,
+        "partialCount": 0,
+        "unreportedCount": 0,
+        "invalidCount": 0
+      },
+      "inputTokens": null,
+      "outputTokens": null,
+      "totalTokens": null,
+      "partialReportedTotalTokens": null,
+      "totalTokensStatus": "UNREPORTED",
+      "unit": null
+    },
+    "RECOMMENDATION": {
+      "kind": "RECOMMENDATION",
+      "logicalCalls": 1,
+      "physicalAttempts": 1,
+      "retryCount": 0,
+      "failedCalls": 0,
+      "degradedEmptyCount": 0,
+      "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+      "failureRate": 0.0,
+      "latencySamples": 1,
+      "latencyP50Ms": 682,
+      "latencyP95Ms": 682,
+      "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+      "usageCoverage": {
+        "reportedCount": 1,
+        "totalCalls": 1,
+        "ratio": 1.0,
+        "label": "1/1",
+        "measuredCount": 1,
+        "partialCount": 0,
+        "unreportedCount": 0,
+        "invalidCount": 0
+      },
+      "inputTokens": 65,
+      "outputTokens": 90,
+      "totalTokens": 155,
+      "partialReportedTotalTokens": null,
+      "totalTokensStatus": "COMPLETE",
+      "unit": "tokens"
+    }
+  },
+  "metrics": {
+    "USG-001": [
+      "FRESH",
+      "business-event",
+      [
+        1.0
+      ]
+    ],
+    "USG-002": [
+      "FRESH",
+      "sql-fallback",
+      [
+        1.0
+      ]
+    ],
+    "USG-003": [
+      "FRESH",
+      "sql",
+      [
+        6.0
+      ]
+    ],
+    "USG-006": [
+      "FRESH",
+      "business-event",
+      [
+        1.0
+      ]
+    ],
+    "USG-011": [
+      "FRESH",
+      "business-event",
+      [
+        1.0
+      ]
+    ],
+    "USG-014": [
+      "FRESH",
+      "business-event",
+      [
+        1.0
+      ]
+    ],
+    "USG-015": [
+      "FRESH",
+      "business-event",
+      [
+        0.0
+      ]
+    ],
+    "USG-016": [
+      "FRESH",
+      "business-event",
+      [
+        1.0
+      ]
+    ],
+    "USG-017": [
+      "FRESH",
+      "business-event",
+      [
+        6.0
+      ]
+    ],
+    "RUN-001": [
+      "FRESH",
+      "sql-fallback",
+      [
+        8064.166666666667
+      ]
+    ],
+    "RUN-003": [
+      "FRESH",
+      "sql",
+      [
+        7310.266683333332
+      ]
+    ],
+    "RUN-016": [
+      "FRESH",
+      "settled-turn-push-v1",
+      [
+        0.0
+      ]
+    ],
+    "RUN-017": [
+      "FRESH",
+      "sql",
+      [
+        0.0
+      ]
+    ],
+    "RUN-025": [
+      "FRESH",
+      "sql-fallback",
+      [
+        8064.166666666667
+      ]
+    ],
+    "AGT-002": [
+      "FRESH",
+      "settled-turn-push-v1",
+      [
+        1.0
+      ]
+    ],
+    "BUS-001": [
+      "NO_DATA",
+      "sql",
+      []
+    ],
+    "BUS-002": [
+      "FRESH",
+      "business-event",
+      [
+        0.0
+      ]
+    ],
+    "BUS-003": [
+      "FRESH",
+      "business-event",
+      [
+        0.0
+      ]
+    ],
+    "BUS-007": [
+      "FRESH",
+      "business-event",
+      [
+        0.0
+      ]
+    ],
+    "BUS-008": [
+      "FRESH",
+      "business-event",
+      [
+        0.0
+      ]
+    ],
+    "BUS-019": [
+      "FRESH",
+      "sql-derived:private-raw",
+      [
+        0.0
+      ]
+    ],
+    "QLT-027": [
+      "FRESH",
+      "business-event",
+      [
+        0.0
+      ]
+    ],
+    "QLT-011": [
+      "FRESH",
+      "sql-fallback",
+      [
+        0.0
+      ]
+    ],
+    "RUN-006": [
+      "NO_DATA",
+      "prometheus",
+      []
+    ],
+    "RUN-007": [
+      "NO_DATA",
+      "prometheus",
+      []
+    ],
+    "RUN-008": [
+      "NO_DATA",
+      "prometheus",
+      []
+    ],
+    "AGT-020": [
+      "NO_DATA",
+      "prometheus",
+      []
+    ],
+    "QLT-024": [
+      "NO_DATA",
+      "prometheus",
+      []
+    ],
+    "BUS-017": [
+      "FRESH",
+      "business-event",
+      [
+        0.08695652173913043
+      ]
+    ],
+    "QLT-021": [
+      "FRESH",
+      "answer-feedback",
+      [
+        0.0
+      ]
+    ],
+    "QLT-022": [
+      "FRESH",
+      "answer-feedback",
+      [
+        0.0
+      ]
+    ],
+    "QLT-023": [
+      "FRESH",
+      "answer-feedback",
+      [
+        0.0
+      ]
+    ],
+    "QLT-031": [
+      "NO_DATA",
+      "answer-feedback",
+      []
+    ]
+  },
+  "agent": {
+    "totalCalls": 14,
+    "avgLatency": 2517.43,
+    "errorRate": 0.0,
+    "totalTokens": 39205,
+    "inputTokens": 38648,
+    "outputTokens": 557
+  },
+  "llm": {
+    "totalCalls": 14,
+    "avgLatency": 2517.43,
+    "errorRate": 0.0,
+    "totalTokens": 39205,
+    "inputTokens": 38648,
+    "outputTokens": 557
+  }
+}

@@ -1,0 +1,155 @@
+{
+  "legacy": {
+    "from": "2026-12-26T16:05:00Z",
+    "to": "2026-12-26T16:10:00Z",
+    "summary": {
+      "kind": "GENERATION",
+      "logicalCalls": 2,
+      "physicalAttempts": 2,
+      "retryCount": 0,
+      "failedCalls": 0,
+      "degradedEmptyCount": 0,
+      "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+      "failureRate": 0.0,
+      "latencySamples": 2,
+      "latencyP50Ms": 1302,
+      "latencyP95Ms": 4895,
+      "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+      "usageCoverage": {
+        "reportedCount": 2,
+        "totalCalls": 2,
+        "ratio": 1.0,
+        "label": "2/2",
+        "measuredCount": 2,
+        "partialCount": 0,
+        "unreportedCount": 0,
+        "invalidCount": 0
+      },
+      "inputTokens": 2781,
+      "outputTokens": 281,
+      "totalTokens": 3062,
+      "partialReportedTotalTokens": null,
+      "totalTokensStatus": "COMPLETE",
+      "unit": "tokens"
+    },
+    "llm": {
+      "totalCalls": 2,
+      "avgLatency": 3098.5,
+      "errorRate": 0.0,
+      "totalTokens": 638,
+      "inputTokens": 616,
+      "outputTokens": 22
+    },
+    "agent": {
+      "totalCalls": 2,
+      "avgLatency": 3098.5,
+      "errorRate": 0.0,
+      "totalTokens": 3062,
+      "inputTokens": 2781,
+      "outputTokens": 281
+    },
+    "traces": [
+      "51f4bbbbae00190ddb5701a8301c635b"
+    ]
+  },
+  "after": {
+    "from": "2026-12-26T16:10:00Z",
+    "to": "2026-12-27T03:55:00Z",
+    "summary": {
+      "kind": "GENERATION",
+      "logicalCalls": 123,
+      "physicalAttempts": 123,
+      "retryCount": 0,
+      "failedCalls": 0,
+      "degradedEmptyCount": 0,
+      "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+      "failureRate": 0.0,
+      "latencySamples": 123,
+      "latencyP50Ms": 1748,
+      "latencyP95Ms": 4978,
+      "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+      "usageCoverage": {
+        "reportedCount": 123,
+        "totalCalls": 123,
+        "ratio": 1.0,
+        "label": "123/123",
+        "measuredCount": 123,
+        "partialCount": 0,
+        "unreportedCount": 0,
+        "invalidCount": 0
+      },
+      "inputTokens": 342498,
+      "outputTokens": 6891,
+      "totalTokens": 349389,
+      "partialReportedTotalTokens": null,
+      "totalTokensStatus": "COMPLETE",
+      "unit": "tokens"
+    },
+    "llm": {
+      "totalCalls": 123,
+      "avgLatency": 2336.85,
+      "errorRate": 0.0,
+      "totalTokens": 350027,
+      "inputTokens": 343114,
+      "outputTokens": 6913
+    },
+    "agent": {
+      "totalCalls": 123,
+      "avgLatency": 2336.85,
+      "errorRate": 0.0,
+      "totalTokens": 349389,
+      "inputTokens": 342498,
+      "outputTokens": 6891
+    }
+  },
+  "before": {
+    "from": "2026-12-26T03:55:00Z",
+    "to": "2026-12-26T16:05:00Z",
+    "summary": {
+      "kind": "GENERATION",
+      "logicalCalls": 86,
+      "physicalAttempts": 86,
+      "retryCount": 0,
+      "failedCalls": 0,
+      "degradedEmptyCount": 0,
+      "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+      "failureRate": 0.0,
+      "latencySamples": 86,
+      "latencyP50Ms": 1407,
+      "latencyP95Ms": 3997,
+      "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+      "usageCoverage": {
+        "reportedCount": 86,
+        "totalCalls": 86,
+        "ratio": 1.0,
+        "label": "86/86",
+        "measuredCount": 86,
+        "partialCount": 0,
+        "unreportedCount": 0,
+        "invalidCount": 0
+      },
+      "inputTokens": 208859,
+      "outputTokens": 2516,
+      "totalTokens": 211375,
+      "partialReportedTotalTokens": null,
+      "totalTokensStatus": "COMPLETE",
+      "unit": "tokens"
+    },
+    "llm": {
+      "totalCalls": 86,
+      "avgLatency": 2068.74,
+      "errorRate": 0.0,
+      "totalTokens": 211375,
+      "inputTokens": 208859,
+      "outputTokens": 2516
+    },
+    "agent": {
+      "totalCalls": 86,
+      "avgLatency": 2068.74,
+      "errorRate": 0.0,
+      "totalTokens": 211375,
+      "inputTokens": 208859,
+      "outputTokens": 2516
+    }
+  }
+}
