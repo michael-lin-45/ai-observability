@@ -404,6 +404,56 @@ public class TraceQueryService {
         }
     }
 
+    /** A multi-service trace may join only through an explicitly registered entry producer. */
+    com.observability.model.SessionTurn exactEntryTurn(List<SpanEntity> spans, String traceId, String sessionId) {
+        if (systemDirectory == null || isBlank(sessionId) || "未采集".equals(sessionId) || isBlank(traceId)) return null;
+        Map<String, SpanEntity> indexed = new HashMap<>();
+        SpanEntity entry = null;
+        for (SpanEntity span : spans) {
+            if (!traceId.equals(span.getTraceId()) || isBlank(span.getSpanId())
+                    || indexed.put(span.getSpanId(), span) != null) return null;
+            if (isBlank(span.getParentSpanId()) || span.getParentSpanId().chars().allMatch(c -> c == '0')) {
+                if (entry != null) return null;
+                entry = span;
+            }
+        }
+        if (entry == null || !"SERVER".equals(entry.getKind())) return null;
+        String producer = entry.getServiceName(), system = entry.getSystemKey();
+        var root = parseAttributes(entry.getAttributes());
+        String turnId = root.get("turn.id");
+        if (isBlank(producer) || isBlank(system) || isBlank(turnId) || !producer.equals(root.get("obs.producer"))
+                || !sessionId.equals(root.get("session.id"))
+                || systemDirectory.systemKeyForProducer(producer).filter(system::equals).isEmpty()) return null;
+        var owners = systemDirectory.systems().stream().filter(s -> s.resourceServiceNames().contains(producer)).toList();
+        if (owners.size() != 1 || !system.equals(owners.get(0).systemKey()) || !"ACTIVE".equals(owners.get(0).status())) return null;
+        Set<String> connected = new LinkedHashSet<>(Set.of(entry.getSpanId()));
+        for (SpanEntity span : spans) {
+            if (!system.equals(span.getSystemKey())) return null;
+            Set<String> path = new LinkedHashSet<>();
+            for (SpanEntity cursor = span; !connected.contains(cursor.getSpanId()); ) {
+                if (!path.add(cursor.getSpanId())) return null;
+                cursor = indexed.get(cursor.getParentSpanId());
+                if (cursor == null) return null;
+            }
+            connected.addAll(path);
+            if (isBlank(span.getAttributes())) continue;
+            try {
+                var data = objectMapper.readTree(span.getAttributes());
+                if (!data.isObject()) return null;
+                for (String key : List.of("session.id", "session_id", "sessionId", "openjiuwen.session_id",
+                        "turn.id", "turn_id", "turnId", "obs.producer")) {
+                    String expected = key.equals("obs.producer") ? producer : key.startsWith("turn") ? turnId : sessionId;
+                    if (data.has(key) && !expected.equals(data.get(key).textValue())) return null;
+                }
+            } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) { return null; }
+        }
+        var turns = sessionTurnRepository.findBySystemKeyAndProducerAndSessionIdAndTraceId(system, producer, sessionId, traceId);
+        if (turns == null || turns.size() != 1) return null;
+        var turn = turns.get(0);
+        return turnId.equals(turn.getTurnId()) && sessionId.equals(turn.getSessionId()) && traceId.equals(turn.getTraceId())
+                && producer.equals(turn.getProducer()) && system.equals(turn.getSystemKey()) ? turn : null;
+    }
+
     private com.observability.session.SessionIdentity trustedSessionIdentity(List<SpanEntity> spans,String sessionId) {
         if(systemDirectory==null || sessionId==null || sessionId.isBlank() || "未采集".equals(sessionId)) return null;
         Set<String> systems=systemKeysOf(spans);
@@ -704,6 +754,9 @@ public class TraceQueryService {
             }
             if (matchedTurn != null) {
                 enrichBusinessSpans(spanTree, matchedTurn);
+            } else if (!boundRootDomain && sessionIdentity == null) {
+                // Only the overview may read this turn. Never enrich downstream nodes, tokens or identity.
+                matchedTurn = exactEntryTurn(spans, traceId, sessionId);
             }
         } catch (Exception e) {
             log.debug("[TraceQuery] Failed to enrich business spans from SessionTurn: {}", e.getMessage());
@@ -732,7 +785,9 @@ public class TraceQueryService {
         boolean needInput = (vo.getInputText() == null || vo.getInputText().isBlank());
         boolean needOutput = (vo.getOutputText() == null || vo.getOutputText().isBlank());
         if (needInput || needOutput) {
-            SpanNodeVO finalSpan = findL2OrLastSpanWithIO(spanTree);
+            // An internal model's messages are not a request/answer pair at the service boundary.
+            SpanNodeVO finalSpan = spans.size() > 1 && spans.stream().anyMatch(s -> "SERVER".equals(s.getKind()))
+                    ? null : findL2OrLastSpanWithIO(spanTree);
             if (finalSpan != null) {
                 if (needInput && finalSpan.getIoPrompt() != null && !finalSpan.getIoPrompt().isBlank()) {
                     Map<String, String> ioInput = new LinkedHashMap<>();
@@ -1899,6 +1954,7 @@ public class TraceQueryService {
     private SpanNodeVO entityToVO(SpanEntity entity) {
         SpanNodeVO vo = new SpanNodeVO();
         vo.setSpanId(entity.getSpanId());
+        if (entity.getStartTime() != null) vo.setStartEpochMs(entity.getStartTime().toEpochMilli());
         vo.setParentSpanId(entity.getParentSpanId());
         vo.setOperationName(entity.getOperationName());
         vo.setKind(entity.getKind());

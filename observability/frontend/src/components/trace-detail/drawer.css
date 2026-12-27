@@ -714,3 +714,8 @@
 #traceDrawerV2 .tvd-aux-link{border:1px solid #91caff;background:#e6f4ff;color:#0958d9;border-radius:4px;padding:1px 7px;font-size:11px;cursor:pointer}
 #traceDrawerV2 .tvd-aux-link:hover{background:#1677ff;border-color:#1677ff;color:#fff}
 #traceDrawerV2 .tvd-aux-note{margin-top:5px;font-size:11px;color:rgba(0,0,0,.48)}
+
+#traceDrawerV2 .tvd-uncovered{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(120deg,transparent 0 4px,rgba(255,255,255,.52) 4px 6px);border-radius:2px}
+#traceDrawerV2 .tvd-tag.tvd-coverage{color:#805014;background:#fff8eb;border-color:#edcf94}
+#traceDrawerV2 .tvd-gap-key{margin-left:auto;white-space:nowrap}
+#traceDrawerV2 .tvd-gap-key::before{content:"";display:inline-block;width:16px;height:9px;margin-right:4px;background:repeating-linear-gradient(120deg,#94a3b8 0 3px,#e2e8f0 3px 5px);border-radius:2px}

@@ -793,12 +793,12 @@ describe('AI Insights framework-agnostic behavior', () => {
 
     act(() => emit('ai-insights:tab', { tabKey: 'rag' }));
     await waitFor(() => {
-      expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('外部调用');
+      expect(screen.getByRole('tab', { name: '外部调用', selected: true })).toHaveTextContent('外部调用');
     });
 
     act(() => emit('ai-insights:tab', { tabKey: 'agent' }));
     await waitFor(() => {
-      expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('Agent 性能');
+      expect(screen.getByRole('tab', { name: 'Agent 性能', selected: true })).toHaveTextContent('Agent 性能');
     });
   });
 

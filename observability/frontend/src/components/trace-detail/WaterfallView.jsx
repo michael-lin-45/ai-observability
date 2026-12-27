@@ -132,6 +132,8 @@ export default function WaterfallView({
           <div className="tvd-time-heading">
             <span>{phrase('时长分布')}</span>
             <span className="tvd-column-count" data-testid="tvd-waterfall-duration">{tvd.durationReason === 'BUSINESS_ENVELOPE' ? phrase('业务网络时长') : 'E2E'} {tvd.totalDurationMs == null ? phrase("不可用") : fmtD(tvd.totalDurationMs)}</span>
+            {tvd.spans.some(sp => sp.coverage?.childCount && sp.coverage.selfMs > 0) &&
+              <span className="tvd-column-count tvd-gap-key">{phrase('斜纹 · 自身或未归因')}</span>}
           </div>
           <div className="tvd-axis" id="tvd-axis">
             {!timeScaleAvailable && <span className="tvd-column-count" data-testid="tvd-time-scale-unavailable">{phrase('无可信时间尺度')}</span>}
@@ -233,7 +235,8 @@ function Row({ span, tvd, total, timeScaleAvailable, expanded, hasChildren, sele
         onToggle={onToggle}
       />
       <div className="tvd-cr tvd-time-cell">
-        {timeScaleAvailable && <div
+        {timeScaleAvailable && span.timingKnown === false && <span className="tvd-column-count">{phrase('未采集起点')}</span>}
+        {timeScaleAvailable && span.timingKnown !== false && <div
           className={`tvd-bar${span.grp ? ' grp' : ''}${span.err ? ' errbar errtick' : ''}${sel ? ' selpill' : ''}`}
           data-id={span.id}
           data-start={span.s || 0}
@@ -241,6 +244,10 @@ function Row({ span, tvd, total, timeScaleAvailable, expanded, hasChildren, sele
           style={geom}
           title={span.name}
         >
+          {span.coverage?.childCount > 0 && span.d > 0 && dShow === span.d && span.coverage.gaps.map(g =>
+            <i key={g.start} className="tvd-uncovered" data-gap-ms={g.duration}
+              title={phrase('自身或未归因 {0}', [fmtD(g.duration)])}
+              style={{ left: (100 * g.start / span.d) + '%', width: (100 * g.duration / span.d) + '%' }} />)}
           {rank != null && <span className="tvd-topn">{rank}</span>}
         </div>}
       </div>
@@ -323,7 +330,7 @@ export function hoverCardModel(span, tvd) {
     model: span.model,
     stream: span.stream,
     ttft: span.ttft,
-    selfT: negative ? '—' : fmtD(selfDuration(span, children)),
+    selfT: negative || span.coverage === null ? '—' : fmtD(selfDuration(span, children)),
     subT: fmtD(displayDuration(span, tvd)),
   };
 }

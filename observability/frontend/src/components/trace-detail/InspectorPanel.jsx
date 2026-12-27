@@ -107,6 +107,12 @@ export default function InspectorPanel({
             {isOverview && <span>{phrase('Trace 概览')} · </span>}
             {isOverview && tvd.totalDurationMs == null && !(shown.rawDurationMs < 0) ? phrase('不可用') : fmtD(isOverview && wall ? wall.durationMs : displayDuration(shown, tvd))}
           </span>
+          {shown.coverage?.childCount > 0 && shown.coverage.selfMs > 0 && shown.d > 0 && (
+            <span className="tvd-tag tvd-coverage" data-testid="tvd-coverage"
+              title={phrase('斜纹表示未被直接子调用覆盖的时间，可能包含自身执行、等待或未采集的调用。')}>
+              {phrase('自身或未归因 {0}', [fmtD(shown.coverage.selfMs)])} · {(100 * shown.coverage.selfMs / shown.d).toFixed(1)}%
+            </span>
+          )}
           {isOverview && shown.type === 'graph' && (
             <span className="tvd-tag" data-testid="tvd-selected-span-duration">{phrase('当前图运行')} {fmtD(displayDuration(shown, tvd))}</span>
           )}
@@ -127,7 +133,7 @@ export default function InspectorPanel({
           {isOverview && wallEnd && tvd.totalDurationMs != null && (
             <span className="tvd-tag" data-testid="tvd-wall-end">{phrase('Trace 结束')} {wallEnd}</span>
           )}
-          {!isRoot && !isOverview && <span className="tvd-tag">{phrase('起点 +')}{fmtD(shown.s || 0)}</span>}
+          {!isRoot && !isOverview && <span className="tvd-tag">{shown.timingKnown === false ? phrase('未采集起点') : phrase('起点 +') + fmtD(shown.s || 0)}</span>}
           {shown.type === 'llm' && !shown.model && <span className="tvd-tag">{phrase('模型未采集')}</span>}
           {!isOverview && shown.model && shown.model !== title && <span className="tvd-tag">{shown.model}</span>}
           {!isOverview && shown.tok && (
@@ -236,7 +242,7 @@ function IoTab({ tvd, span, isRoot, isOverview, tone, onOpenReader }) {
   const deterministic = span && span.attributes && span.attributes['routing.mode'] === 'deterministic';
   const redactOn = getObsRedactUserData();
 
-  if (!io || !io.text) {
+  if (!io || !io.text || (io.text.trim() === 'null' && (span.type === 'http' || isOverview))) {
     const hasErrorBanner = tone === 'out' && span && span.errInfo;
     return (
       <div>
@@ -264,6 +270,10 @@ function IoTab({ tvd, span, isRoot, isOverview, tone, onOpenReader }) {
 
   return (
     <div className="tvd-sec" data-testid={`tvd-io-${tone}`}>
+      {span.attributes?.[tone === 'in' ? 'ai.io.input.status' : 'ai.io.output.status'] === 'summary'
+        && <div className="tvd-io-note">{phrase('状态摘要 · 仅展示已采集的字段变化、数量和标志')}</div>}
+      {span.attributes?.[tone === 'in' ? 'ai.io.input.status' : 'ai.io.output.status'] === 'truncated'
+        && <div className="tvd-io-note">{phrase('采集时已截断')}</div>}
       {io.valueStatus && (
         <div className="tvd-io-note" data-testid={`tvd-io-format-${tone}`} role="status">
           {io.valueStatus === 'PARSED'
@@ -404,6 +414,8 @@ function MsgSection({ title, messages, onOpenReader, testid }) {
   return (
     <div data-testid={testid}>
       <div className="tvd-sect">{title}</div>
+      {messages.some(m => m.role === 'USER' && m.text.trim() === 'null') &&
+        <div className="tvd-io-note">{phrase('模型收到的 USER 消息是字面值 null，其他上下文请查看同次调用的消息。')}</div>}
       {messages.map((m, i) => (
         <MessageCard key={i} text={m.text} role={m.role.toLowerCase()} onOpenReader={onOpenReader} compact />
       ))}
@@ -534,14 +546,14 @@ function MetricsTab({ tvd, span, isOverview, childrenList }) {
   return (
     <div className="tvd-sec" data-testid="tvd-tab-mt">
       <div className="tvd-sect">{phrase('时间分解')}</div>
-      {!negative && <div className="tvd-tbreak" data-testid="tvd-tbreak">
+      {!negative && selfMs != null && <div className="tvd-tbreak" data-testid="tvd-tbreak">
         <i style={{ width: `${(selfMs / total) * 100}%`, background: k.c }} title={phrase('自身执行 {0}', [fmtD(selfMs)])} />
         <i style={{ width: `${(childSum / total) * 100}%`, background: '#e5e5e5' }} title={phrase('子级调用 {0}', [fmtD(childSum)])} />
       </div>}
       <span style={{ fontFamily: 'var(--tvd-font-mono)', fontSize: 11.5, color: 'rgba(0,0,0,.55)' }} data-testid="tvd-tbreak-text">
-        {negative ? `${phrase('时钟偏移：原始时长')} ${fmtD(displayDuration(span, tvd))}${phrase('，时间分解不可用')}` : <>
+        {negative ? `${phrase('时钟偏移：原始时长')} ${fmtD(displayDuration(span, tvd))}${phrase('，时间分解不可用')}` : selfMs == null ? phrase('起止时间不完整，时间分解不可用') : <>
           {isOverview ? '' : phrase('起点偏移 +{0}（相对 Trace 起点，不计入本段时长）｜ ', [fmtD(span.s || 0)])}
-          {phrase('自身 ')}<b style={{ color: k.c }}>{fmtD(selfMs)}</b>{phrase(' ｜ 子级 ')}{fmtD(childSum)}
+          {phrase('自身或未归因 ')}<b style={{ color: k.c }}>{fmtD(selfMs)}</b>{phrase(' ｜ 子级 ')}{fmtD(childSum)}
         </>}
       </span>
 

@@ -6,7 +6,7 @@
  *
  * 设计约束（见 docs/design/observability/08-…开发设计）：
  * - kind 语义/标题推导/脱敏沿用 utils/observabilityView.js 老代码口径；
- * - span 起点取 waterfallSpans.startOffsetMs（spanId 关联），缺失时回退父 span 起点；
+ * - span 起点优先使用原始时间戳，旧接口取 waterfallSpans.startOffsetMs；
  * - E2E 首响 = 后端 e2eFirstMs（RUN-003）；缺失则 null，不回退 ttftMs
  * - IO 三层投影：脱敏（maskSensitiveText）→ 32768 截断（与 Agent 治理通道对齐）→ rawReserve 关闭（ioRawEnabled=false）。
  */
@@ -408,9 +408,9 @@ function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, s
     const resolvedParentId = parentId != null
       ? parentId
       : (node.parentSpanId && node.parentSpanId !== node.spanId ? node.parentSpanId : null);
-    const s = Object.prototype.hasOwnProperty.call(startMap, node.spanId)
-      ? startMap[node.spanId]
-      : (resolvedParentId ? null : 0); // 缺失起点：待父级回退（第二遍填充）；根缺省 0
+    const observed = node.startEpochMs != null && traceStartEpochMs != null && Number.isFinite(Number(node.startEpochMs));
+    const s = observed ? Number(node.startEpochMs) - traceStartEpochMs
+      : Object.prototype.hasOwnProperty.call(startMap, node.spanId) ? startMap[node.spanId] : null;
     const startOffset = s != null ? s : 0;
     // RUN-004 口径：llm.first_token_time 为首 token 绝对 epoch ms（ObsChatModel 写入），
     // 减去 span 起点即「模型首 token」时延；仅流式/存在该属性时有效
@@ -427,6 +427,8 @@ function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, s
     const span = {
       id: node.spanId,
       parentId: resolvedParentId,
+      timingKnown: s != null && node.durationMs != null,
+      recordedParent: node.parentSpanId || parentId,
       depth,
       type,
       name: (type === 'llm' && model) || presentation.title,
@@ -482,7 +484,7 @@ export function buildTvdTrace(trace, opts = {}) {
   const e2eFirstMs = trace.e2eFirstMs != null ? toNum(trace.e2eFirstMs) : null;
   const traceStartEpochMs = trace.traceStartEpochMs != null ? toNum(trace.traceStartEpochMs) : null;
 
-  // spanId → startOffsetMs（waterfallSpans 是后端唯一携带起点的列表）
+  // spanId → startOffsetMs（兼容旧版服务端）
   const startMap = {};
   for (const ws of trace.waterfallSpans || []) {
     if (ws && ws.spanId != null && ws.startOffsetMs != null) {
@@ -501,6 +503,20 @@ export function buildTvdTrace(trace, opts = {}) {
       sp.s = parent && parent.s != null ? parent.s : 0;
     }
   }
+  // Compute before display reparenting. Include recorded transport children hidden by the business view.
+  const recorded = new Map(flat.map(sp => [sp.id, sp]));
+  for (const node of trace.collectedSpans || []) {
+    if (node?.spanId && !recorded.has(node.spanId) && node.startEpochMs != null && traceStartEpochMs != null) {
+      recorded.set(node.spanId, { recordedParent: node.parentSpanId, s: node.startEpochMs - traceStartEpochMs,
+        d: node.durationMs, clockSkewReason: node.clockSkewReason, timingKnown: node.durationMs != null });
+    }
+  }
+  const direct = new Map();
+  for (const item of recorded.values()) {
+    if (!direct.has(item.recordedParent)) direct.set(item.recordedParent, []);
+    direct.get(item.recordedParent).push(item);
+  }
+  for (const sp of flat) sp.coverage = childCoverage(sp, direct.get(sp.id) || []);
   wrapAgentLayers(flat, byId);
   flattenLayerSiblings(flat);
   for (const sp of flat) sp.children = [];
@@ -640,11 +656,31 @@ export function buildTvdTrace(trace, opts = {}) {
   return tvd;
 }
 
-/** 含子级耗时（selfT，规格 §4.7 拆解）：自身 = 总 - 直接子级时长之和（下限 0）。 */
+/** Complement of the union of measured direct-child intervals, clipped to the parent. */
+export function childCoverage(parent, children) {
+  const valid = sp => sp && sp.timingKnown !== false && Number.isFinite(sp.s) && Number.isFinite(sp.d)
+    && sp.d >= 0 && !(sp.rawDurationMs < 0) && !sp.clockSkewReason;
+  if (!valid(parent) || !children.every(valid)) return null;
+  const ranges = children.map(c => [Math.max(0, c.s - parent.s), Math.min(parent.d, c.s + c.d - parent.s)])
+    .filter(([left, right]) => left < right).sort((a, b) => a[0] - b[0]);
+  let cursor = 0;
+  const gaps = [];
+  for (const [left, right] of ranges) {
+    if (left > cursor) gaps.push({ start: cursor, duration: left - cursor });
+    cursor = Math.max(cursor, right);
+  }
+  if (cursor < parent.d) gaps.push({ start: cursor, duration: parent.d - cursor });
+  return { gaps, childCount: children.length, selfMs: gaps.reduce((sum, g) => sum + g.duration, 0) };
+}
+
 export function selfDuration(span, childrenList) {
   if (!span) return 0;
-  const childSum = (childrenList || []).reduce((a, c) => a + (c ? c.d : 0), 0);
-  return Math.max(0, span.d - childSum);
+  if ('coverage' in span) return span.coverage?.selfMs ?? null;
+  const measured = childCoverage(span, childrenList || []);
+  if (measured) return measured.selfMs;
+  // Legacy callers passing durations only (no recorded start coordinates).
+  if (span.s != null) return null;
+  return Math.max(0, span.d - (childrenList || []).reduce((a, c) => a + (c?.d || 0), 0));
 }
 
 /** 时间条几何（规格 §4.3）：s/d 相对 Trace E2E；left ≥ -4%、width ≥ 0.2%。 */
@@ -1068,12 +1104,17 @@ export function shouldCompactTree(rowCount, viewportHeight, headerPx = TREE_HEAD
 
 export function ioEmptyReason(span, tone = 'in') {
   const side = tone === 'in' ? '输入' : '输出';
+  const status = span?.attributes?.[tone === 'in' ? 'ai.io.input.status' : 'ai.io.output.status'];
+  const messages = { disabled: '采集已关闭', redacted: '内容已脱敏隐藏', not_applicable: '此节点无适用的 IO',
+    empty: '采集内容为空', no_change: '状态摘要无变化', not_collected: '未采集到内容' };
+  if (Object.hasOwn(messages, status)) return messages[status];
+  if (span?.type === 'http') return tone === 'in' ? '未采集 HTTP 请求体' : '未采集 HTTP 响应体';
   const errType = span && span.attributes ? span.attributes['error.type'] : null;
   if (span && span.type === 'llm' && tone === 'out' && errType === 'empty_response') {
     return '模型没有返回文本（error.type=empty_response）。ReAct 调工具的那一轮正文常为空；若结构树随后有 L2 子图，说明工具已执行，不是采集漏了。';
   }
   if (span && span.type === 'node') {
-    return `该图节点未采集到状态${side}（旧 trace 无 graph.node.input/output）`;
+    return `该图节点未采集到状态${side}（无对应的 graph.node.input/output）`;
   }
   if (span && span.type === 'agent' && /^L2-/.test(String(span.name || ''))) {
     return `L2 层信封，${side}在子图节点或 LLM 上`;
@@ -1293,7 +1334,7 @@ export function isChatHttpHat(span) {
 export function isTraceOverviewSpan(span, tvd) {
   if (!span || !tvd) return false;
   if (span.id === tvd.rootId) return true;
-  if (isChatHttpHat(span)) return true;
+  if (span.type === 'http') return !span.recordedParent && tvd.order?.[0] === span.id;
   if (Array.isArray(tvd.order) && tvd.order[0] === span.id) return true;
   if (span.type === 'graph') {
     const first = (tvd.spans || []).find((s) => s.type === 'graph');
@@ -1323,6 +1364,7 @@ export function wallClockWindow(tvd, span) {
   const origin = tvd && tvd.traceStartEpochMs != null ? Number(tvd.traceStartEpochMs) : NaN;
   if (!Number.isFinite(origin)) return null;
   const overview = isTraceOverviewSpan(span, tvd);
+  if (!overview && span?.timingKnown === false) return null;
   const negative = span && Number.isFinite(span.rawDurationMs) && span.rawDurationMs < 0;
   const startMs = overview && !negative ? origin : origin + ((span && span.s) || 0);
   const durationMs = negative ? span.rawDurationMs : overview
