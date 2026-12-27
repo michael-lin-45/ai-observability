@@ -44,22 +44,24 @@ def test_failed_and_cancelled_turns_keep_distinct_events(tmp_path, monkeypatch):
     assert by_session["s-cancel"] == ["SESSION_CANCELLED"]
 
 
-def test_root_boundary_does_not_invent_model_attributes(tmp_path, monkeypatch):
+def test_root_boundary_does_not_invent_model_attributes(tmp_path, monkeypatch, legacy_telemetry):
     monkeypatch.setenv("BANK_OBS_OUTBOX_PATH", str(tmp_path / "outbox.db"))
     monkeypatch.setenv("OTEL_ENABLED", "false")
     monkeypatch.setenv("MODEL_NAME", "native-local-model")
     rail = BankGovernedRail()
     root = _Span()
-    llm = _Span()
-    registry = SimpleNamespace(find_latest=lambda trace_id, name=None: llm if name == "llm.call" else None)
-    runtime = SimpleNamespace(span_registry=registry)
-    import jiuwenswarm.telemetry as telemetry
-    monkeypatch.setattr(telemetry, "get_telemetry_runtime", lambda: runtime)
-    rail._stamp_semantics(root)
-    assert root.attributes["gen_ai.operation.name"] == "invoke_agent"
-    assert "gen_ai.request.model" not in root.attributes
-    assert llm.attributes == {}
-    rail._sink.close()
+    try:
+        if legacy_telemetry is not None:
+            llm = _Span()
+            registry = SimpleNamespace(find_latest=lambda trace_id, name=None: llm if name == "llm.call" else None)
+            runtime = SimpleNamespace(span_registry=registry)
+            monkeypatch.setattr(legacy_telemetry, "get_telemetry_runtime", lambda: runtime)
+        rail._stamp_semantics(root)
+        assert root.attributes == {"gen_ai.operation.name": "invoke_agent"}
+        if legacy_telemetry is not None:
+            assert llm.attributes == {}
+    finally:
+        rail._sink.close()
 
 
 def test_sample_zero_keeps_the_durable_event_and_skips_the_log(tmp_path, monkeypatch):

@@ -269,22 +269,23 @@ def test_current_core_roots_are_resolved_by_exact_session_across_tasks(tmp_path,
         provider.shutdown()
 
 
-def test_root_stamping_cannot_replace_request_model_or_search_latest_model(tmp_path, monkeypatch):
+def test_root_stamping_cannot_replace_request_model_or_search_latest_model(tmp_path, monkeypatch, legacy_telemetry):
     from opentelemetry.sdk.trace import TracerProvider
-    import jiuwenswarm.telemetry as telemetry
     monkeypatch.setenv('MODEL_NAME', 'different-process-default')
     lookups = []
     def latest(*args, **kwargs):
         lookups.append((args, kwargs))
         raise AssertionError('model ownership cannot be inferred by latest span name')
-    monkeypatch.setattr(telemetry, 'get_telemetry_runtime', lambda: SimpleNamespace(
-        span_registry=SimpleNamespace(find_latest=latest)))
+    if legacy_telemetry is not None:
+        monkeypatch.setattr(legacy_telemetry, 'get_telemetry_runtime', lambda: SimpleNamespace(
+            span_registry=SimpleNamespace(find_latest=latest)))
     provider = TracerProvider()
     root = provider.get_tracer('source-contract').start_span('observed-root', attributes={
         'gen_ai.request.model': 'actual-request-model'})
     rail = _rail(tmp_path, monkeypatch)
     try:
         rail._stamp_semantics(root)
+        assert root.attributes['gen_ai.operation.name'] == 'invoke_agent'
         assert root.attributes['gen_ai.request.model'] == 'actual-request-model'
         assert lookups == []
     finally:
@@ -293,24 +294,35 @@ def test_root_stamping_cannot_replace_request_model_or_search_latest_model(tmp_p
         provider.shutdown()
 
 
-def test_legacy_host_binding_remains_available_when_new_registry_has_no_owner(tmp_path, monkeypatch):
+def test_unowned_session_uses_only_its_own_host_binding(tmp_path, monkeypatch, legacy_telemetry):
+    from opentelemetry.context import Context
     from opentelemetry.sdk.trace import TracerProvider
-    from jiuwenswarm.telemetry.request_context import TraceBindingRegistry
-    import jiuwenswarm.telemetry as telemetry
     provider = TracerProvider()
-    root = provider.get_tracer('source-contract').start_span('legacy-bound-owner')
-    registry = TraceBindingRegistry(max_bindings=4, ttl_seconds=30)
+    tracer = provider.get_tracer('source-contract')
     sid = 'legacy-' + uuid.uuid4().hex
-    registry.bind(sid, 'exact-legacy-request', root)
-    monkeypatch.setattr(telemetry, 'get_telemetry_runtime', lambda: SimpleNamespace(trace_bindings=registry))
     rail = _rail(tmp_path, monkeypatch)
     try:
-        ctx = SimpleNamespace(session=SimpleNamespace(get_session_id=lambda: sid), inputs={})
-        asyncio.run(rail.before_invoke(ctx))
-        assert _stored(rail)[0]['trace_id'] == format(root.get_span_context().trace_id, '032x')
+        with tracer.start_as_current_span('foreign-owner') as foreign:
+            ctx = SimpleNamespace(session_id=sid, inputs={})
+            assert rail._root_span(ctx) is None
+            asyncio.run(rail.before_invoke(ctx))
+            assert _stored(rail)[0]['trace_id'] is None
+            assert 'agent.layer' not in foreign.attributes
+            if legacy_telemetry is not None:
+                from jiuwenswarm.telemetry.request_context import TraceBindingRegistry
+
+                registry = TraceBindingRegistry(max_bindings=4, ttl_seconds=30)
+                with tracer.start_span('legacy-bound-owner', context=Context()) as root:
+                    sid = 'bound-' + uuid.uuid4().hex
+                    ctx = SimpleNamespace(session=SimpleNamespace(get_session_id=lambda: sid), inputs={})
+                    registry.bind(sid, 'exact-legacy-request', root)
+                    monkeypatch.setattr(legacy_telemetry, 'get_telemetry_runtime',
+                                        lambda: SimpleNamespace(trace_bindings=registry))
+                    assert rail._root_span(ctx) is root
+                    asyncio.run(rail.before_invoke(ctx))
+                    assert _stored(rail)[-1]['trace_id'] == format(root.get_span_context().trace_id, '032x')
     finally:
         rail._sink.close()
-        root.end()
         provider.shutdown()
 
 

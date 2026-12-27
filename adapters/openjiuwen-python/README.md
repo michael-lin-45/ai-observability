@@ -1,10 +1,18 @@
 # OpenJiuwen Python observability adapter
 
-This package is installed alongside the existing `jiuwenswarm` runtime. The
-`bank_obs` directory is both a `RailManager.import_extension` rail folder and
-an `ExtensionLoader` provider-extension root (`extension.yaml` + `extension.py`).
-It does not fork or patch upstream source. Upstream `TelemetryConfig` continues
-to own OTLP exporter creation.
+Install this package alongside the existing `jiuwenswarm` runtime. Import
+`bank_obs` with `RailManager.import_extension` for session events and span
+attribution. Provider registration depends on the host API.
+
+| Host capability | Provider behavior |
+| --- | --- |
+| JiuwenSwarm with `register_telemetry_provider` and the provider SDK | Load `extension.yaml` and `extension.py` through `ExtensionLoader`. Host `TelemetryConfig` owns OTLP exporter creation. |
+| WorkSwarm 0.2.10 and 0.2.11 with Gateway | With telemetry off, the loader returns no provider and the Rail works independently. With telemetry requested, registration raises `ProviderUnavailable` and `bank_obs.preflight.assess()` blocks even when the switches look valid. |
+
+Treat a blocked preflight as a deployment failure for three-signal workloads.
+Gateway tracing alone cannot verify metrics or logs. Use a host with the
+provider API for those workloads. The adapter never installs a second global
+provider or silently enables data export.
 
 Telemetry remains opt-in. Enable `OTEL_ENABLED` and configure all three signal
 pipelines, sampling, and content policy through the runtime's supported
@@ -41,8 +49,9 @@ The pinned host provider uses protocol value `http` for OTLP/HTTP protobuf;
 do not substitute the SDK-wide spelling `http/protobuf` for this host enum.
 
 Build from this directory with `uv build`. Install the built wheel into the
-JiuwenSwarm environment and configure its `extensions.extension_dirs` to
-include the parent directory containing `bank_obs`; import the same directory
-as the `bank_obs` Rail extension. Do not install an OpenJiuwen runtime
+JiuwenSwarm environment. On a provider-capable host configure
+`extensions.extension_dirs` to include the parent directory containing
+`bank_obs`. Import the `bank_obs` folder itself as the Rail extension.
+Do not install an OpenJiuwen runtime
 dependency from this package; the host runtime provides its own compatible
 SDK.
