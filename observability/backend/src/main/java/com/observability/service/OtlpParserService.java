@@ -1028,8 +1028,6 @@ public class OtlpParserService {
         }
 
         int parsed = 0;
-        String serviceName = payload.extractServiceName();
-
         for (var resourceLog : payload.getResourceLogs()) {
             if (resourceLog.getScopeLogs() == null) continue;
 
@@ -1039,6 +1037,7 @@ public class OtlpParserService {
                         ? Map.of() : resourceLog.getResource().attributeMap();
 
                 for (var record : scopeLog.getLogRecords()) {
+                    String systemKey = SystemResolution.UNKNOWN;
                     try {
                         // Never accept a record-level producer or tenant as a replacement for the resource.
                         Map<String, String> identity = new LinkedHashMap<>(resourceAttributes);
@@ -1059,21 +1058,40 @@ public class OtlpParserService {
                             if(projection==null) executionIdentity.authorizeAppLogTyped(resourceLog.getResource()==null?null:resourceLog.getResource().getAttributes(),scopeLog.getScope(),record);
                             else executionIdentity.authorizeNormalizedLog(projection,payload,resourceLog,scopeLog,record,objectMapper);
                         }
+                        systemKey = inputExecution == null ? resolution.systemKey()
+                                : com.observability.ingest.BankInputExecutionIdentity.SYSTEM;
+                        // No trusted fallback clock. An observation is never the event itself.
+                        long eventNanos = logClockNanos(record.getTimeUnixNano());
+                        if (eventNanos <= 0) {
+                            rejectionLedger.record(systemKey, "logs",
+                                    eventNanos == 0 ? "LOG_EVENT_TIME_MISSING" : "LOG_EVENT_TIME_INVALID", null);
+                            continue;
+                        }
+                        if (logClockNanos(record.getObservedTimeUnixNano()) < 0) {
+                            rejectionLedger.record(systemKey, "logs", "LOG_OBSERVED_TIME_INVALID", null);
+                            continue;
+                        }
                         LogEntity entity = new LogEntity();
                         entity.setTraceId(record.getTraceId());
                         entity.setSpanId(record.getSpanId());
                         entity.setLevel(record.getNormalizedLevel());
                         entity.setServiceName(resourceLog.getServiceName());
-                        entity.setSystemKey(inputExecution==null?resolution.systemKey():com.observability.ingest.BankInputExecutionIdentity.SYSTEM);
+                        entity.setSystemKey(systemKey);
                         String message = record.getMessage() == null ? "" : maskingPolicy.maskText(record.getMessage());
                         entity.setMessage(message);
-                        entity.setTimestamp(Instant.ofEpochMilli(
-                                OtlpLogPayload.LogRecord.nanoToMillis(record.getTimeUnixNano())));
+                        entity.setTimestamp(Instant.ofEpochMilli(eventNanos / 1_000_000L));
                         String ordinaryAttributes=maskingPolicy.maskText(boundedLogAttributes.serialize(sanitizeAttributes(
                                 inputExecution==null?record.getAttributes():com.observability.ingest.BankInputExecutionIdentity.without(record.getAttributes()),entity.getSystemKey())));
                         entity.setAttributes(com.observability.ingest.BankInputExecutionIdentity.attach(objectMapper,ordinaryAttributes,inputExecution,true));
 
-                        logRepository.save(entity);
+                        try {
+                            logRepository.save(entity);
+                        } catch (RuntimeException failed) {
+                            rejectionLedger.record(systemKey, "logs", "LOG_WRITE_FAILED", null);
+                            log.warn("[OtlpParser] Log write failed, errorType={}", failed.getClass().getSimpleName());
+                            continue;
+                        }
+                        // Legacy parsed count tracks save returns, not transaction commits or replay identity.
                         parsed++;
 
                         // 推送到 Redis recent list
@@ -1090,9 +1108,14 @@ public class OtlpParserService {
                         } catch (JsonProcessingException e) {
                             log.debug("[OtlpParser] Failed to serialize log for Redis, errorType={}",
                                     e.getClass().getSimpleName());
+                        } catch (RuntimeException e) {
+                            log.warn("[OtlpParser] Recent log submission failed, errorType={}", e.getClass().getSimpleName());
                         }
 
+                    } catch (com.observability.ingest.BankInputExecutionIdentity.ScopeDenied denied) {
+                        rejectionLedger.record(SystemResolution.UNKNOWN, "logs", "INPUT_EXECUTION_SCOPE_DENIED", null);
                     } catch (Exception e) {
+                        rejectionLedger.record(systemKey, "logs", "LOG_PARSE_FAILED", null);
                         log.warn("[OtlpParser] Failed to process log record, errorType={}",
                                 e.getClass().getSimpleName());
                     }
@@ -1102,6 +1125,21 @@ public class OtlpParserService {
 
         log.info("[OtlpParser] Parsed {} log records", parsed);
         return parsed;
+    }
+
+    /** Zero means absent (including the protobuf default), -1 means malformed or outside signed nanos. */
+    private static long logClockNanos(String value) {
+        if (value == null) return 0;
+        if (value.isEmpty() || value.length() > 19) return -1;
+        for (int i = 0; i < value.length(); i++) {
+            char digit = value.charAt(i);
+            if (digit < '0' || digit > '9') return -1;
+        }
+        try {
+            return Long.parseLong(value);
+        } catch (NumberFormatException overflow) {
+            return -1;
+        }
     }
 
     // ==================== Helpers ====================
