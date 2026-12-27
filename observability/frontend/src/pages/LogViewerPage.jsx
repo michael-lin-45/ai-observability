@@ -317,6 +317,12 @@ function LogViewerPage() {
         {phrase('展示层会对手机号、卡号、证件号、邮箱和密钥做二次脱敏；原始留底仅允许通过受审计的授权流程访问。')}
       </div>
 
+      {!isLoading && logs.length > 0 && (
+        <div style={{ fontSize: 12, color: '#595959' }}>
+          {phrase('当前列表未提供来源事件序号，无法逐条核验源事件。')}
+        </div>
+      )}
+
       {/* 日志列表 */}
       <div style={{
         background: '#fff',
