@@ -1,6 +1,7 @@
 package com.observability.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.observability.ingest.DifySourceDomain;
 import com.observability.ingest.GraphIngestRejected;
 import com.observability.ingest.GraphRunIngestService;
 import com.observability.ingest.GraphTopologyIngestService;
@@ -38,7 +39,7 @@ public class GraphIngestController {
 
     public record RunRequest(String systemKey, String graphId, String runId, String contentHash,
                              String difyWorkflowVersion, Instant finishedAt, Integer totalSteps,
-                             List<GraphRunIngestService.ExecutionInput> executions, String sourceStatus) {
+                             List<GraphRunIngestService.ExecutionInput> executions, String sourceStatus, DifySourceDomain difySource) {
     }
 
     @PostMapping("/api/v1/graph-topologies")
@@ -61,12 +62,12 @@ public class GraphIngestController {
     public ResponseEntity<?> runs(@RequestBody RunRequest request) {
         try {
             RunRequest body = request == null
-                    ? new RunRequest(null, null, null, null, null, null, null, List.of(), null)
+                    ? new RunRequest(null, null, null, null, null, null, null, List.of(), null, null)
                     : request;
             var actor = principal();
-            writers.require(actor, body.systemKey(), body.sourceStatus() != null);
+            writers.require(actor, body.systemKey(), body.sourceStatus() != null || body.difySource() != null);
             runs.submit(actor, body.systemKey(), body.graphId(), body.runId(), body.contentHash(),
-                    body.difyWorkflowVersion(), body.finishedAt(), body.totalSteps(), body.executions(), body.sourceStatus());
+                    body.difyWorkflowVersion(), body.finishedAt(), body.totalSteps(), body.executions(), body.sourceStatus(), body.difySource());
             return ResponseEntity.ok(Map.of("accepted", true));
         } catch (GraphIngestRejected ex) {
             return ResponseEntity.status(ex.status()).body(Map.of("code", ex.code()));

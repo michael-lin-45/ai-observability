@@ -93,6 +93,36 @@ class DeliveryTest(unittest.TestCase):
                 self.send()
         self.assertEqual(self.paths, [])
 
+    def test_native_source_opt_in_is_authoritative_and_reconciled(self):
+        self.client = GraphDelivery(SCOPE, self.gateway, self.source, port=18080,
+                                    credentials=lambda: self.token, enabled=True, bind_native_source=True)
+        self.seed()
+        self.assertEqual(self.stored["difySource"], dict(
+            tenant=SCOPE.tenant, app=SCOPE.app, release=SCOPE.release))
+        self.assertEqual(self.send()["outcome"], "UNCHANGED")
+        self.paths.clear()
+        self.stored["difySource"]["tenant"] = key(999)
+        with self.assertRaisesRegex(Closed, "GRAPH_SOURCE_CONFLICT"):
+            self.send()
+        self.assertEqual(self.paths, [LOOKUP])
+
+    def test_opt_in_can_bind_a_legacy_authoritative_run(self):
+        self.seed()
+        self.assertNotIn("difySource", self.stored)
+        self.client = GraphDelivery(SCOPE, self.gateway, self.source, port=18080,
+                                    credentials=lambda: self.token, enabled=True, bind_native_source=True)
+        self.seed()
+        self.assertEqual(self.stored["difySource"]["release"], SCOPE.release)
+
+    def test_native_source_cannot_attest_a_legacy_extra_execution(self):
+        self.seed()
+        self.stored["executions"].append(dict(executionId=key(998), nodeId="c", index=9, predecessorNodeId=None))
+        self.client = GraphDelivery(SCOPE, self.gateway, self.source, port=18080,
+                                    credentials=lambda: self.token, enabled=True, bind_native_source=True)
+        with self.assertRaisesRegex(Closed, "GRAPH_SOURCE_EXECUTION_SET_CONFLICT"):
+            self.send()
+        self.assertEqual(self.paths, [LOOKUP])
+
     def test_success_replay_and_time_equivalence(self):
         result = self.seed()
         self.assertNotIn(self.token, repr(result))

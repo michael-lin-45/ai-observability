@@ -16,7 +16,7 @@ from .reliable import Closed, Scope, number, require, uid
 _DOMAIN = ("tenant", "system", "app", "release", "definition_version")
 _REQUIRED = {"enabled", "scope", "catalog", "writer", "port", "token_file",
              "pg_dsn_file", "lock_dir", "allow_observed"}
-_OPTIONAL = {"journal", "key_file", "signal_producer"}
+_OPTIONAL = {"journal", "key_file", "signal_producer", "bind_native_source"}
 
 
 def _unique(pairs):
@@ -66,6 +66,7 @@ def _config(raw):
     require(("journal" in c) == ("key_file" in c)
             and ("journal" in c or c["allow_observed"])
             and ("signal_producer" not in c or "journal" in c), "GRAPH_SOURCE_CONFIG")
+    require(type(c.get("bind_native_source", False)) is bool, "GRAPH_CONFIG")
     scope = Scope(**c["scope"], producer=c["writer"], partition="graph", source_epoch=1)
     scope.validate()
     for field in ("tenant", "app", "release"):
@@ -131,7 +132,8 @@ def export(config, open_source, *, run_id=None):
         source = open_source(**options)
         with closing(_reader(c["pg_dsn_file"])) as conn:
             writer = GraphDelivery(scope, PgGateway(conn), source, port=c["port"],
-                                   credentials=credentials, enabled=True)
+                                   credentials=credentials, enabled=True,
+                                   **({"bind_native_source": True} if c.get("bind_native_source") else {}))
             runs = source.pending() if run_id is None else (uid(run_id),)
             for run in runs:
                 require(allowed(domain), "GRAPH_CONFIG_CHANGED")

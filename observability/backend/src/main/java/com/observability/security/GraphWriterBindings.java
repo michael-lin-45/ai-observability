@@ -28,6 +28,12 @@ public final class GraphWriterBindings {
         owners = Map.copyOf(result);
     }
 
+    void requireDifyOwner(String system) {
+        if (!system.isEmpty() && !"df-agent".equals(owners.get(system))) {
+            throw new IllegalStateException("DIFY_GRAPH_WRITER_NOT_REGISTERED");
+        }
+    }
+
     void validate(Collection<IngestServicePrincipal> writers) {
         owners.forEach((system, owner) -> {
             if (writers.stream().noneMatch(p -> p.allowsSystem(system) && owner.equals(p.writer()))) {

@@ -237,6 +237,7 @@ public class SecurityConfig {
             @Value("${OBS_INGEST_SYSTEMS:ALL}") String ingestSystems,
             @Value("${OBS_INGEST_WRITERS:}") String ingestWriters,
             GraphWriterBindings graphWriters,
+            com.observability.ingest.DifyNativeAdmission difyNativeAdmission,
             org.springframework.beans.factory.ObjectProvider<com.observability.metrics.OnlineMetricLedger> ledger,
             ApplicationAvailability availability,
             com.observability.ingest.NativeDiagnosticIngress nativeDiagnosticIngress,
@@ -497,7 +498,8 @@ public class SecurityConfig {
                 UsernamePasswordAuthenticationFilter.class);
         http.addFilterBefore(new IngestTokenFilter(ingestToken, writer, parseIngestSystems(ingestSystems),
                         nativeDiagnosticIngress, () -> availability.getReadinessState() == ReadinessState.ACCEPTING_TRAFFIC, ingestWriters,
-                        ledger.getIfAvailable() == null ? "" : ledger.getObject().system(), false, graphWriters),
+                        ledger.getIfAvailable() == null ? "" : ledger.getObject().system(), false, graphWriters,
+                        difyNativeAdmission.system()),
                 AuthorizationFilter.class);
         http.addFilterAfter(new AuthVersionFilter(authUserRepository, sessionRegistry, writer),
                 org.springframework.security.web.context.SecurityContextHolderFilter.class);

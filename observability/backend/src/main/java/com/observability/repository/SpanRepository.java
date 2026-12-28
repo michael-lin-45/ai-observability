@@ -45,6 +45,9 @@ import java.util.List;
  */
 @Repository
 public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
+    // Ingest-only check for immutable Dify replay. Scope crossing is evaluated by the caller.
+    List<SpanEntity> findTop2ByTraceIdAndSpanId(String traceId, String spanId);
+
     // Keep semantic keys case-sensitive and match their values case-insensitively, as InsightActivity does.
     @Query("""
             SELECT s FROM SpanEntity s

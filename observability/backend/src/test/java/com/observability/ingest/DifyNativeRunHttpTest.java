@@ -1,0 +1,344 @@
+package com.observability.ingest;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.observability.ObservabilityBackendApplication;
+import com.observability.model.AuthUser;
+import com.observability.repository.AuthRoleRepository;
+import com.observability.repository.AuthUserRepository;
+import com.observability.service.RedisMetricsService;
+import com.google.protobuf.ByteString;
+import io.opentelemetry.proto.collector.trace.v1.ExportTraceServiceRequest;
+import io.opentelemetry.proto.collector.trace.v1.ExportTraceServiceResponse;
+import io.opentelemetry.proto.common.v1.AnyValue;
+import io.opentelemetry.proto.common.v1.InstrumentationScope;
+import io.opentelemetry.proto.common.v1.KeyValue;
+import io.opentelemetry.proto.resource.v1.Resource;
+import io.opentelemetry.proto.trace.v1.ResourceSpans;
+import io.opentelemetry.proto.trace.v1.ScopeSpans;
+import io.opentelemetry.proto.trace.v1.Span;
+import io.opentelemetry.proto.trace.v1.Status;
+import java.net.CookieManager;
+import java.net.CookiePolicy;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.time.Instant;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest(classes=ObservabilityBackendApplication.class, webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties={"observability.demo.seed-systems=true", "server.address=127.0.0.1", "management.server.port=-1",
+                "spring.jpa.hibernate.ddl-auto=none", "spring.sql.init.mode=never",
+                "observability.demo.seed-business-events=false", "observability.alerts.scheduler-enabled=false",
+                "observability.metrics.cache.enabled=false", "observability.metrics.query-source=sql",
+                "spring.task.scheduling.enabled=false"})
+class DifyNativeRunHttpTest {
+    private static final String SYSTEM = "m7-dify-native-test";
+    private static final String TENANT = "10000000-0000-0000-0000-000000000001";
+    private static final String APP = "10000000-0000-0000-0000-000000000002";
+    private static final String RELEASE = "10000000-0000-0000-0000-000000000003";
+    private static final String NEXT_RELEASE = "10000000-0000-0000-0000-000000000004";
+    private static final String TRACE = "10000000000000000000000000000001";
+    private static final String FORGED = "10000000000000000000000000000002";
+    private static final String WRONG_PARENT = "10000000000000000000000000000003";
+    private static final String WRONG_SCOPE = "10000000000000000000000000000004";
+    private static final String LEGACY = "10000000000000000000000000000005";
+    private static final String RUNS = "/api/v1/graph-runs";
+    private static final String NATIVE = newSecret(), GRAPH = newSecret(), SHARED = newSecret();
+    private static final String VIEWER = newSecret(), BOOT = newSecret();
+    private static final String DATABASE = "jdbc:h2:mem:dflink2-" + UUID.randomUUID()
+            + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
+
+    @DynamicPropertySource static void props(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", () -> DATABASE);
+        registry.add("OBS_INGEST_SYSTEMS", () -> SYSTEM);
+        registry.add("OBS_INGEST_TOKEN", () -> SHARED);
+        registry.add("OBS_INGEST_WRITERS", () -> fingerprint(NATIVE) + ":" + SYSTEM + ":df-native,"
+                + fingerprint(GRAPH) + ":" + SYSTEM + ":df-agent");
+        registry.add("obs.graph.writer-bindings", () -> SYSTEM + ":df-agent");
+        registry.add("obs.dify.native-source", () -> String.join(",", SYSTEM, TENANT, APP, RELEASE + "+" + NEXT_RELEASE, "fixture-a", "dify-native-export", "-", "-"));
+        registry.add("OBS_BOOTSTRAP_ADMIN_USERNAME", () -> "dflink2-admin");
+        registry.add("OBS_BOOTSTRAP_ADMIN_PASSWORD", () -> BOOT);
+    }
+
+    @LocalServerPort int port;
+    @Autowired ObjectMapper mapper;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired AuthUserRepository users;
+    @Autowired AuthRoleRepository roles;
+    @Autowired PasswordEncoder encoder;
+    @MockBean RedisMetricsService redis;
+    private final HttpClient human = HttpClient.newBuilder()
+            .cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL)).build();
+    private final HttpClient machine = HttpClient.newHttpClient();
+
+    @Test void resolvesOnlyWriterScopedExactTraceAndUniqueAuthoritativeRun() throws Exception {
+        assertThat(jdbc.getDataSource()).isNotNull();
+        register();
+        var user = users.saveAndFlush(AuthUser.builder().username("dflink2-viewer").displayName("Dify viewer")
+                .enabled(true).mustChangePassword(false).passwordHash(encoder.encode(VIEWER))
+                .createdAt(Instant.now()).updatedAt(Instant.now())
+                .roles(Set.of(roles.findByCode("VIEWER").orElseThrow())).build());
+        jdbc.update("insert into obs_user_system_scope(user_id,system_key,granted_by,created_at) values(?,?,?,?)",
+                user.getId(), SYSTEM, "dflink2", Instant.now());
+        var csrf = get("/api/v1/auth/csrf", 200);
+        var incoming = HttpRequest.newBuilder(uri("/api/v1/auth/login")).header("X-XSRF-TOKEN", csrf.path("token").asText())
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString("username=dflink2-viewer&password="
+                        + URLEncoder.encode(VIEWER, StandardCharsets.UTF_8))).build();
+        assertThat(human.send(incoming, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200);
+
+        var rows = mapper.createArrayNode();
+        rows.addObject().put("executionId", "execution-1").put("nodeId", "start").put("index", 1)
+                .putNull("predecessorNodeId");
+        var body = publish("fixture-graph", "definition-a", "fixture-run", "succeeded", 1, rows);
+        var lookup = Map.of("systemKey", SYSTEM, "runId", "fixture-run");
+        assertThat(post(RUNS + "/lookup", lookup, SHARED, 403).path("found").isMissingNode()).isTrue();
+        assertThat(post(RUNS + "/lookup", lookup, GRAPH, 200).path("run").path("difySource"))
+                .isEqualTo(body.path("difySource"));
+        var conflict = body.deepCopy();
+        ((ObjectNode) conflict.path("difySource")).put("tenant", APP);
+        post(RUNS, conflict, GRAPH, 409);
+        conflict.put("runId", "wrong-domain-new-run");
+        post(RUNS, conflict, GRAPH, 403);
+
+        post("/v1/traces", controlled(FORGED, "df-agent", TENANT, "0000000000000003"), GRAPH, 200);
+        assertThat(detail(FORGED, 200).path("businessRuns").size()).isZero();
+        var legacy = body.deepCopy();
+        legacy.put("runId", "legacy-run").remove("difySource");
+        post(RUNS, legacy, GRAPH, 200);
+        post("/v1/traces", envelope("df-agent", List.of(span(LEGACY, "0000000000000001", "", 1,
+                List.of(attr("graph.run.id", "legacy-run"))))), GRAPH, 200);
+        assertThat(detail(LEGACY, 200).at("/businessRuns/0/runId").asText()).isEqualTo("legacy-run");
+        post("/v1/traces", controlled(WRONG_PARENT, "df-native", TENANT, "0000000000000002"), NATIVE, 200);
+        assertThat(detail(WRONG_PARENT, 200).path("businessRuns").size()).isZero();
+        post("/v1/traces", controlled(WRONG_SCOPE, "df-native", APP, "0000000000000003"), NATIVE, 200);
+        assertThat(detail(WRONG_SCOPE, 200).path("businessRuns").size()).isZero();
+        var nativePacket = controlled(TRACE, "df-native", TENANT, "0000000000000003");
+        assertThat(postWire(nativePacket).getPartialSuccess().getRejectedSpans()).isZero();
+        assertThat(postWire(nativePacket).getPartialSuccess().getRejectedSpans()).isZero();
+        assertThat(postWire(controlled(TRACE, "df-native", TENANT, "0000000000000002"))
+                .getPartialSuccess().getRejectedSpans()).isPositive();
+        var detail = detail(TRACE, 200);
+        assertThat(detail.path("businessRuns").size()).isEqualTo(1);
+        assertThat(detail.at("/businessRuns/0/runId").asText()).isEqualTo("fixture-run");
+        assertThat(detail.toString()).doesNotContain("graph.run.id", "fixture-a");
+        jdbc.update("delete from obs_system_producer where producer=?", "df-native");
+        assertThat(detail(TRACE, 200).path("businessRuns").size()).isZero();
+        producer("df-native");
+
+        verifySharedSample();
+        verifyOrdinarySamples();
+        publish("competing-graph", "definition-b", "competing-run", "succeeded", 1, rows);
+        assertThat(detail(TRACE, 200).path("businessRuns").size()).isZero();
+        jdbc.update("delete from obs_user_system_scope where user_id=? and system_key=?", user.getId(), SYSTEM);
+        detail(TRACE, 404);
+    }
+
+    private void verifySharedSample() throws Exception {
+        String file = System.getProperty("dflink2.sample");
+        if (file == null) return;
+        JsonNode sample = mapper.readTree(Path.of(file).toFile());
+        var body = publish("shared-graph", sample.path("version").asText(), "shared-run", "partial-succeeded", 3,
+                (ArrayNode) sample.path("rows"));
+        var stored = post(RUNS + "/lookup", Map.of("systemKey", SYSTEM, "runId", "shared-run"), GRAPH, 200).path("run");
+        assertThat(stored.path("totalSteps").asInt()).isEqualTo(3);
+        assertThat(stored.path("executions").size()).isEqualTo(6);
+        assertThat(stored.path("sourceStatus").asText()).isEqualTo("partial-succeeded");
+        assertThat(postWire(sample.path("otlp")).getPartialSuccess().getRejectedSpans()).isZero();
+        var detail = detail(sample.path("traceId").asText(), 200);
+        assertThat(detail.at("/businessRuns/0/runId").asText()).isEqualTo("shared-run");
+        assertThat(detail.toString()).doesNotContain("graph.run.id");
+        assertThat(body.path("difySource")).isEqualTo(stored.path("difySource"));
+    }
+
+    private void verifyOrdinarySamples() throws Exception {
+        String file = System.getProperty("dflink2.ordinary");
+        if (file == null) return;
+        JsonNode cases = mapper.readTree(Path.of(file).toFile());
+        assertThat(cases.size()).isEqualTo(2);
+        for (var sample : cases) {
+            String run = sample.path("run").asText();
+            String version = sample.path("version").asText();
+            publish(run + "-graph", version, run, "succeeded", 5,
+                    (ArrayNode) sample.path("rows"), sample.path("release").asText());
+            var lookup = post(RUNS + "/lookup", Map.of("systemKey", SYSTEM, "runId", run), GRAPH, 200).path("run");
+            assertThat(lookup.path("difyWorkflowVersion").asText()).isEqualTo(version);
+            assertThat(lookup.path("executions").size()).isEqualTo(5);
+            assertThat(postWire(sample.path("otlp")).getPartialSuccess().getRejectedSpans()).isZero();
+            var detail = detail(sample.path("traceId").asText(), 200);
+            assertThat(detail.path("businessRuns").size()).isEqualTo(1);
+            assertThat(detail.at("/businessRuns/0/runId").asText()).isEqualTo(run);
+        }
+    }
+
+    private void register() {
+        jdbc.update("insert into obs_system(system_key,display_name,status,mapping_profile,resource_service_names,"
+                + "created_at,updated_at) values(?,?,?,?,?,?,?)", SYSTEM, "M7 private", "ACTIVE",
+                "dify-v1", "[\"dify-native-export\",\"df-agent\"]", Instant.now(), Instant.now());
+        producer("df-native");
+        producer("df-agent");
+    }
+
+    private void producer(String name) {
+        jdbc.update("insert into obs_system_producer(producer,system_key,created_at) values(?,?,?)", name,
+                SYSTEM, Instant.now());
+    }
+
+    private ObjectNode publish(String graph, String version, String run, String status, int steps, ArrayNode rows)
+            throws Exception {
+        return publish(graph, version, run, status, steps, rows, RELEASE);
+    }
+
+    private ObjectNode publish(String graph, String version, String run, String status, int steps, ArrayNode rows,
+                               String release) throws Exception {
+        var definition = mapper.createObjectNode().put("graphId", graph);
+        var nodes = definition.putArray("nodes");
+        var seen = new java.util.HashSet<String>();
+        for (var row : rows) {
+            String node = row.path("nodeId").asText();
+            if (seen.add(node)) nodes.addObject().put("id", node).put("label", node);
+        }
+        definition.putArray("edges");
+        var topology = Map.of("systemKey", SYSTEM, "graphId", graph, "difyWorkflowVersion", version,
+                "source", "workflow_snapshot", "definition", definition);
+        var receipt = post("/api/v1/graph-topologies", topology, GRAPH, 200);
+        var body = mapper.createObjectNode().put("systemKey", SYSTEM).put("graphId", graph).put("runId", run)
+                .put("sourceStatus", status).put("totalSteps", steps).put("finishedAt", "2026-01-02T00:00:00Z")
+                .put("difyWorkflowVersion", version).put("contentHash", receipt.path("contentHash").asText());
+        body.set("executions", rows);
+        body.putObject("difySource").put("tenant", TENANT).put("app", APP).put("release", release);
+        post(RUNS, body, GRAPH, 200);
+        return body;
+    }
+
+    private Map<String, Object> controlled(String trace, String writer, String tenant, String nodeParent) {
+        var producer = span(trace, "0000000000000001", "", 4, List.of());
+        var consumer = span(trace, "0000000000000002", "0000000000000001", 5, List.of(
+                attr("dify.tenant_id", tenant), attr("dify.app_id", APP), attr("dify.workflow_id", RELEASE)));
+        var workflow = span(trace, "0000000000000003", "0000000000000002", 1, List.of(
+                attr("dify.tenant_id", tenant), attr("dify.app_id", APP), attr("dify.workflow_id", RELEASE)));
+        var node = span(trace, "0000000000000004", nodeParent, 1, List.of(attr("node.id", "start"),
+                attr("node.type", "start"), attr("node.execution_id", "execution-1")));
+        if (trace.equals(WRONG_PARENT)) {
+            return envelope(writer, List.of(producer, consumer, workflow, node, span(trace, "0000000000000005",
+                    "0000000000000003", 1, List.of(attr("node.id", "start"), attr("node.type", "start"),
+                            attr("node.execution_id", "execution-1")))));
+        }
+        if (trace.equals(FORGED)) {
+            producer = span(trace, "0000000000000001", "", 4, List.of(attr("graph.run.id", "fixture-run"),
+                    attr("dify_native_registration", "fixture-a")));
+        }
+        return envelope(writer, List.of(producer, consumer, workflow, node));
+    }
+
+    private static Map<String, Object> span(String trace, String id, String parent, int kind, List<?> attrs) {
+        return Map.of("traceId", trace, "spanId", id, "parentSpanId", parent, "name", "controlled",
+                "kind", kind, "attributes", attrs, "startTimeUnixNano", "1767312000000000000",
+                "endTimeUnixNano", "1767312001000000000", "status", Map.of("code", 1));
+    }
+
+    private static Map<String, Object> envelope(String writer, List<?> spans) {
+        return Map.of("resourceSpans", List.of(Map.of(
+                "resource", Map.of("attributes", ("df-native".equals(writer) ? List.of(attr("service.name", "dify-native-export"))
+                        : List.of(attr("service.name", writer), attr("producer.id", writer)))),
+                "scopeSpans", List.of(Map.of("scope", Map.of("name", "native-fixture"), "spans", spans)))));
+    }
+
+    private static Map<String, Object> attr(String key, String value) {
+        return Map.of("key", key, "value", Map.of("stringValue", value));
+    }
+
+    private URI uri(String path) {
+        return URI.create("http://127.0.0.1:" + port + path);
+    }
+
+    private JsonNode detail(String id, int expected) throws Exception {
+        return get("/api/v1/traces/" + id + "?systemKey=" + SYSTEM, expected);
+    }
+
+    private JsonNode get(String path, int expected) throws Exception {
+        var response = human.send(HttpRequest.newBuilder(uri(path)).GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).as(path).isEqualTo(expected);
+        return mapper.readTree(response.body()).path("data");
+    }
+
+    private JsonNode post(String path, Object body, String credential, int expected) throws Exception {
+        var req = HttpRequest.newBuilder(uri(path)).header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + credential)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(mapper.writeValueAsBytes(body))).build();
+        var response = machine.send(req, HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).as(path + " " + response.body()).isEqualTo(expected);
+        return mapper.readTree(response.body());
+    }
+
+    private ExportTraceServiceResponse postWire(Object packet) throws Exception {
+        JsonNode resource = mapper.valueToTree(packet);
+        resource = resource.at("/resourceSpans/0");
+        var resourceBuilder = Resource.newBuilder();
+        for (var attr : resource.at("/resource/attributes")) resourceBuilder.addAttributes(wireAttr(attr));
+        var scope = resource.at("/scopeSpans/0");
+        var scopeBuilder = ScopeSpans.newBuilder().setScope(
+                InstrumentationScope.newBuilder().setName(scope.at("/scope/name").asText()));
+        for (var row : scope.path("spans")) {
+            var span = Span.newBuilder().setTraceId(hex(row.path("traceId"))).setSpanId(hex(row.path("spanId")))
+                    .setParentSpanId(hex(row.path("parentSpanId"))).setName(row.path("name").asText())
+                    .setKindValue(row.path("kind").asInt()).setStatus(Status.newBuilder()
+                            .setCodeValue(row.at("/status/code").asInt()))
+                    .setStartTimeUnixNano(row.path("startTimeUnixNano").asLong())
+                    .setEndTimeUnixNano(row.path("endTimeUnixNano").asLong());
+            for (var attr : row.path("attributes")) span.addAttributes(wireAttr(attr));
+            scopeBuilder.addSpans(span);
+        }
+        var request = ExportTraceServiceRequest.newBuilder().addResourceSpans(
+                ResourceSpans.newBuilder().setResource(resourceBuilder).addScopeSpans(scopeBuilder)).build();
+        var response = machine.send(HttpRequest.newBuilder(uri("/v1/traces"))
+                .header("Authorization", "Bearer " + NATIVE).header("Content-Type", "application/x-protobuf")
+                .POST(HttpRequest.BodyPublishers.ofByteArray(request.toByteArray())).build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(response.statusCode()).isEqualTo(200);
+        return ExportTraceServiceResponse.parseFrom(response.body());
+    }
+
+    private static ByteString hex(JsonNode value) {
+        return ByteString.copyFrom(HexFormat.of().parseHex(value.asText()));
+    }
+
+    private static KeyValue wireAttr(JsonNode attr) {
+        return KeyValue.newBuilder().setKey(attr.path("key").asText()).setValue(
+                AnyValue.newBuilder().setStringValue(attr.at("/value/stringValue").asText())).build();
+    }
+
+    private static String newSecret() {
+        return "M7!a-" + UUID.randomUUID();
+    }
+
+    private static String fingerprint(String secret) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(secret.getBytes(StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new AssertionError(impossible);
+        }
+    }
+}

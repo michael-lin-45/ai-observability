@@ -81,14 +81,23 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
                       Set<String> allowedSystems, com.observability.ingest.NativeDiagnosticIngress diagnostics,
                       BooleanSupplier acceptingTraffic, String bindings, String onlineSystem, boolean m3Only,
                       GraphWriterBindings graphWriters) {
+        this(configuredToken, responseWriter, allowedSystems, diagnostics, acceptingTraffic,
+                bindings, onlineSystem, m3Only, graphWriters, "");
+    }
+
+    IngestTokenFilter(String configuredToken, JsonSecurityResponseWriter responseWriter,
+                      Set<String> allowedSystems, com.observability.ingest.NativeDiagnosticIngress diagnostics,
+                      BooleanSupplier acceptingTraffic, String bindings, String onlineSystem, boolean m3Only,
+                      GraphWriterBindings graphWriters, String difySystem) {
         this.m3Only = m3Only;
         this.acceptingTraffic = java.util.Objects.requireNonNull(acceptingTraffic);
         this.diagnostics=java.util.Objects.requireNonNull(diagnostics);
         this.configuredToken = configuredToken == null ? "" : configuredToken;
         this.responseWriter = responseWriter;
         this.allowedSystems = allowedSystems == null ? Set.of() : Set.copyOf(allowedSystems);
-        writers = parseBindings(bindings, this.allowedSystems, this.configuredToken, onlineSystem);
+        writers = parseBindings(bindings, this.allowedSystems, this.configuredToken, onlineSystem, difySystem);
         graphWriters.validate(writers.values());
+        graphWriters.requireDifyOwner(difySystem);
     }
 
     // One high-entropy bearer per registered writer. A configured route never falls back
@@ -99,17 +108,29 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
 
     static java.util.Map<String, IngestServicePrincipal> parseBindings(String bindings, Set<String> systems,
                                                                        String shared, String onlineSystem) {
-        if (bindings.isEmpty()) return java.util.Map.of();
+        return parseBindings(bindings, systems, shared, onlineSystem, "");
+    }
+
+    private static java.util.Map<String, IngestServicePrincipal> parseBindings(String bindings, Set<String> systems,
+            String shared, String onlineSystem, String difySystem) {
+        if (bindings.isEmpty() && difySystem.isEmpty()) return java.util.Map.of();
         var result = new java.util.HashMap<String, IngestServicePrincipal>();
         var owners = new java.util.HashSet<String>();
         for (String entry : bindings.split(",", -1)) {
             String[] fields = entry.split(":", -1);
             if (fields.length != 3 || !fields[0].matches("[a-f0-9]{64}") || fields[0].equals(digest(shared))
-                    || !owners.add(fields[1].equals(onlineSystem) ? fields[1] + ":" + fields[2] : fields[1]) || !systems.contains(fields[1]) || !fields[1].matches("[a-zA-Z0-9_.-]{1,128}")
+                    || (fields[1].equals(difySystem) && !Set.of("df-agent", "df-native").contains(fields[2]))
+                    || !owners.add(fields[1].equals(onlineSystem) || fields[1].equals(difySystem)
+                            ? fields[1] + ":" + fields[2] : fields[1])
+                    || !systems.contains(fields[1]) || !fields[1].matches("[a-zA-Z0-9_.-]{1,128}")
                     || !fields[2].matches("[a-zA-Z0-9_.-]{1,128}") || result.containsKey(fields[0])) {
                 throw new IllegalStateException("INVALID_INGEST_WRITER_BINDING");
             }
             result.put(fields[0], new IngestServicePrincipal("telemetry-ingest", Set.of(fields[1]), fields[2]));
+        }
+        if (!difySystem.isEmpty() && !(owners.contains(difySystem + ":df-agent")
+                && owners.contains(difySystem + ":df-native"))) {
+            throw new IllegalStateException("DIFY_NATIVE_WRITERS_NOT_REGISTERED");
         }
         return java.util.Map.copyOf(result);
     }
@@ -145,6 +166,10 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
         var writer = (bound || graph) && presented != null && presented.length() >= 32 ? writers.get(digest(presented)) : null;
         boolean shared=!bound && !configuredToken.isBlank()&&presented!=null&&constantTimeEquals(configuredToken,presented);
         boolean tracePost=Set.of("/v1/traces","/api/v1/traces").contains(applicationPath(request));
+        if (writer != null && "df-native".equals(writer.writer()) && !tracePost) {
+            responseWriter.write(response, HttpServletResponse.SC_FORBIDDEN, 403001, "INGEST_WRITER_DENIED");
+            return;
+        }
         var diagnostic=(!bound && !shared && tracePost)?diagnostics.authenticate(presented):java.util.Optional.<com.observability.ingest.NativeDiagnosticIngress.RequestContext>empty();
         if (writer == null && !shared && diagnostic.isEmpty()) {
             String path = applicationPath(request);

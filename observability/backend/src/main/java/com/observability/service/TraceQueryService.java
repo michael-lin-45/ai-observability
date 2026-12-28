@@ -889,7 +889,9 @@ public class TraceQueryService {
         vo.setE2eFirstMs(computeE2eFirstMs(spans, traceStartMs));
 
         // 内联快照：跳过非法 JSON、重复节点 id 和身份不一致的定义，取第一份匹配的。
-        vo.setGraphDefinition(selectInlineGraphDefinition(spans, vo));
+        if (difyNativeRuns == null || !difyNativeRuns.nativeTrace(spans)) {
+            vo.setGraphDefinition(selectInlineGraphDefinition(spans, vo));
+        }
 
         // ── 重路由 (reRoute) 检测 ──
         // 新流量：routing.reroute_count > 0（整轮共用一个 L0-DomainRouter）。
@@ -950,6 +952,9 @@ public class TraceQueryService {
         return vo;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private DifyNativeRunResolver difyNativeRuns;
+
     private void attachBusinessRuns(TraceDetailVO vo, List<SpanEntity> spans) {
         if (hasUnsafeSpanIdentity(spans)) {
             vo.setGraphDefinition(null);
@@ -962,26 +967,34 @@ public class TraceQueryService {
         // The public detail path authorizes the complete Span set first. A mixed
         // trace correctly has no global systemKey; each run retains its own owner.
         var runIdsBySystem = new java.util.LinkedHashMap<String, java.util.LinkedHashSet<String>>();
-        for (SpanEntity span : spans) {
-            String system = span.getSystemKey();
-            if (system == null || system.isBlank()
-                    || com.observability.ingest.SystemResolution.UNKNOWN.equals(system)) continue;
-            var runIds = runIdsBySystem.computeIfAbsent(system, ignored -> new java.util.LinkedHashSet<>());
-            String runId = parseAttributes(span.getAttributes()).get("graph.run.id");
-            if (runId != null && !runId.isBlank() && !"CHAT_ONLY".equals(runId)) runIds.add(runId);
-        }
-        if (sessionFactEvents != null) {
-            for (var owner : runIdsBySystem.entrySet()) {
-                for (var event : sessionFactEvents.findByTraceIdAndSystemKey(vo.getTraceId(), owner.getKey())) {
-                    if (!owner.getKey().equals(event.getSystemKey()) || !vo.getTraceId().equals(event.getTraceId())) continue;
-                    String runId = event.getGraphRunId();
-                    if (com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(runId)
-                            || com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(event.getGraphId())) {
-                        vo.setGraphDefinitionUnavailableReason(
-                                com.observability.ingest.GraphIdentitySafety.SENSITIVE_ID_REDACTED);
-                        continue;
+        boolean nativeTrace = difyNativeRuns != null && difyNativeRuns.nativeTrace(spans);
+        var nativeLink = nativeTrace ? difyNativeRuns.resolve(vo.getTraceId(), spans) : Optional.<DifyNativeRunResolver.Link>empty();
+        if (nativeTrace) {
+            nativeLink.ifPresent(link ->
+                    runIdsBySystem.computeIfAbsent(link.system(), ignored -> new java.util.LinkedHashSet<>())
+                            .add(link.run()));
+        } else {
+            for (SpanEntity span : spans) {
+                String system = span.getSystemKey();
+                if (system == null || system.isBlank()
+                        || com.observability.ingest.SystemResolution.UNKNOWN.equals(system)) continue;
+                var runIds = runIdsBySystem.computeIfAbsent(system, ignored -> new java.util.LinkedHashSet<>());
+                String runId = parseAttributes(span.getAttributes()).get("graph.run.id");
+                if (runId != null && !runId.isBlank() && !"CHAT_ONLY".equals(runId)) runIds.add(runId);
+            }
+            if (sessionFactEvents != null) {
+                for (var owner : runIdsBySystem.entrySet()) {
+                    for (var event : sessionFactEvents.findByTraceIdAndSystemKey(vo.getTraceId(), owner.getKey())) {
+                        if (!owner.getKey().equals(event.getSystemKey()) || !vo.getTraceId().equals(event.getTraceId())) continue;
+                        String runId = event.getGraphRunId();
+                        if (com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(runId)
+                                || com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(event.getGraphId())) {
+                            vo.setGraphDefinitionUnavailableReason(
+                                    com.observability.ingest.GraphIdentitySafety.SENSITIVE_ID_REDACTED);
+                            continue;
+                        }
+                        if (runId != null && !runId.isBlank() && !"CHAT_ONLY".equals(runId)) owner.getValue().add(runId);
                     }
-                    if (runId != null && !runId.isBlank() && !"CHAT_ONLY".equals(runId)) owner.getValue().add(runId);
                 }
             }
         }
@@ -991,7 +1004,9 @@ public class TraceQueryService {
             String system = owner.getKey();
             var runIds = owner.getValue();
             for (String runId : runIds) {
-                var binding = graphRunBindings.findBySystemKeyAndRunId(system, runId);
+                var binding = nativeLink.isPresent() ? nativeLink.map(DifyNativeRunResolver.Link::binding)
+                        : graphRunBindings.findBySystemKeyAndRunId(system, runId);
+                if (nativeLink.isEmpty() && binding.isPresent() && binding.get().sourceDomain() != null) continue;
                 if (binding.isEmpty() || !system.equals(binding.get().getSystemKey())
                         || !runId.equals(binding.get().getRunId())) continue;
                 if (com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(binding.get().getGraphId())
@@ -1023,7 +1038,8 @@ public class TraceQueryService {
                         boundDefinition = definitionJson;
                     }
                 }
-                var executionRows = graphRunExecutions.findBySystemKeyAndRunIdOrderByStepIndexAsc(system, runId);
+                var executionRows = nativeLink.isPresent() ? nativeLink.get().rows()
+                        : graphRunExecutions.findBySystemKeyAndRunIdOrderByStepIndexAsc(system, runId);
                 if (executionRows.stream().anyMatch(row ->
                         com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(row.getExecutionId())
                                 || com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(row.getNodeId())
@@ -2013,8 +2029,10 @@ public class TraceQueryService {
         vo.setIoResponse(maybeMaskIo(firstNonBlank(
                 attrs.get("ai.io.response"), attrs.get("graph.node.output"))));
         vo.setSpanKind(normalizeSpanKind(entity.getOperationName(), attrs));
-        vo.setGraphId(attrs.get("graph.id"));
-        vo.setGraphRunId(attrs.get("graph.run.id"));
+        if (difyNativeRuns == null || !difyNativeRuns.nativeTrace(List.of(entity))) {
+            vo.setGraphId(attrs.get("graph.id"));
+            vo.setGraphRunId(attrs.get("graph.run.id"));
+        }
         vo.setNodeId(attrs.get("graph.node.id"));
         vo.setOutcome(attrs.containsKey("graph.node.outcome")
                 ? attrs.get("graph.node.outcome")

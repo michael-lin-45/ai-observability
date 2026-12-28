@@ -49,7 +49,7 @@ def _ledger(data, system, run_id):
     if data["found"] is False and set(data) == {"found"}:
         return Prior.ABSENT
     run = data.get("run")
-    if not (data["found"] and set(data) == {"found", "run"} and type(run) is dict and set(run) == _FIELDS):
+    if not (data["found"] and set(data) == {"found", "run"} and type(run) is dict and (set(run) == _FIELDS or set(run) == _FIELDS | {"difySource"})):
         raise _Unknown
     if not (run["systemKey"] == system and run["runId"] == run_id and alias(run["graphId"])
             and type(run["contentHash"]) is str and _HEX.fullmatch(run["contentHash"])
@@ -59,6 +59,12 @@ def _ledger(data, system, run_id):
                  and 0 < len(run["difyWorkflowVersion"]) <= 128)
             and type(run["executions"]) is list):
         raise _Unknown
+    if "difySource" in run:
+        source = run["difySource"]
+        if not (type(source) is dict and set(source) == {"tenant", "app", "release"}
+                and all(type(v) is str and re.fullmatch(
+                    r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", v) for v in source.values())):
+            raise _Unknown
     seen = set()
     for e in run["executions"]:
         if not (type(e) is dict and set(e) == _ROW and alias(e["nodeId"]) and alias(e["executionId"])
@@ -74,6 +80,8 @@ def _ledger(data, system, run_id):
 def _merged(prior, incoming):
     if prior is Prior.ABSENT:
         return incoming
+    require("difySource" not in prior or prior["difySource"] == incoming.get("difySource"),
+            "GRAPH_SOURCE_CONFLICT")
     for k in _FIELDS - {"executions"}:
         require(prior[k] is None or prior[k] == incoming[k], "GRAPH_BINDING_CONFLICT")
     rows = {r["executionId"]: r for r in prior["executions"]}
@@ -100,11 +108,13 @@ def _same(left, right):
 class GraphDelivery:
     """One explicit call per run. The host owns the system's sole writer and grants."""
 
-    def __init__(self, scope, gateway, source, *, port, credentials, enabled=False):
+    def __init__(self, scope, gateway, source, *, port, credentials, enabled=False, bind_native_source=False):
         require(enabled is True, "GRAPH_DISABLED")
         require(type(scope) is Scope and number(port, 1024, 65535) and callable(credentials),
                 "GRAPH_CONFIG")
         scope.validate()
+        require(type(bind_native_source) is bool, "GRAPH_CONFIG")
+        self._bind_native_source = bind_native_source
         self._scope, self._gateway, self._source = scope, gateway, source
         self._port, self._credentials = port, credentials
         self._active = Lock()
@@ -196,8 +206,12 @@ class GraphDelivery:
                        contentHash=_sha(top["definition"]), difyWorkflowVersion=scope.definition_version,
                        finishedAt=facts.finished_at, totalSteps=facts.total_steps, sourceStatus=facts.source_status,
                        executions=[e.wire() for e in facts.executions])
+        if self._bind_native_source:
+            desired["difySource"] = dict(tenant=uid(scope.tenant), app=uid(scope.app), release=uid(scope.release))
         prior = self._lookup(run, pub)
         expected = _merged(prior, desired)
+        if self._bind_native_source:
+            require(_same(expected, desired), "GRAPH_SOURCE_EXECUTION_SET_CONFLICT")
         if _same(prior, expected):
             result["outcome"] = "UNCHANGED"
             return
@@ -223,6 +237,8 @@ class GraphDelivery:
             previous = {k: desired[k] if v is None else v for k, v in prior.items()}
         body = facts.run_request(scope, self._authorize, top, receipt, previous=previous)
         body["sourceStatus"] = facts.source_status
+        if "difySource" in desired:
+            body["difySource"] = desired["difySource"]
         require(body == desired, "GRAPH_REQUEST_DRIFT")
         try:
             ack = self._post(_RUN, body, run, pub)
