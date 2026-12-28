@@ -9,7 +9,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
-/** Single deployment-owned source. A new authorization requires a new registration ID. */
+/** Deployment-owned sources. Each app/release pair shares one registration; a new authorization requires a new registration ID. */
 @Component
 public final class DifyNativeAdmission {
     private final SystemResolver resolver;
@@ -42,10 +42,15 @@ public final class DifyNativeAdmission {
                 || !fields[7].matches("[A-Za-z0-9_./:-]{1,128}")) {
             throw new IllegalStateException("INVALID_DIFY_NATIVE_SOURCE");
         }
+        var apps = fields[2].split("\\+", -1);
+        var releases = fields[3].split("\\+", -1);
+        if ((apps.length != 1 && apps.length != releases.length) || releases.length > 32) {
+            throw new IllegalStateException("INVALID_DIFY_NATIVE_SOURCE");
+        }
         var allowed = new HashSet<DifySourceDomain>();
-        for (String release : fields[3].split("\\+", -1)) {
-            var candidate = new DifySourceDomain(fields[1], fields[2], release);
-            if (!candidate.valid() || !allowed.add(candidate) || allowed.size() > 32) {
+        for (int i = 0; i < releases.length; i++) {
+            var candidate = new DifySourceDomain(fields[1], apps[apps.length == 1 ? 0 : i], releases[i]);
+            if (!candidate.valid() || !allowed.add(candidate)) {
                 throw new IllegalStateException("INVALID_DIFY_NATIVE_SOURCE");
             }
         }
