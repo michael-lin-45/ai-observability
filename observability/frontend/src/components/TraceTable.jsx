@@ -1,6 +1,7 @@
 import React from 'react';
 import { formatBeijingTime } from '../utils/time';
 import { useI18n } from '../i18n/I18nProvider';
+import { difySourceStatus, difyWorkflowLabel } from '../utils/difyPresentation';
 import { phrase } from '../i18n/phrases';
 
 /**
@@ -70,6 +71,11 @@ function cellText(value) {
   return String(value);
 }
 
+function TraceMeasure({ value, unavailable, reason, children }) {
+  return value != null ? children
+    : <span title={reason || phrase('未采集')}>{phrase(unavailable ? '不可用' : '未采集')}</span>;
+}
+
 function TraceTable({ traces = [], onViewDetail, loading }) {
   useI18n();
   if (loading && traces.length === 0) {
@@ -87,6 +93,12 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
       </div>
     );
   }
+
+  const hasWorkflows = traces.some(trace => trace.difyWorkflow === true);
+  const onlyWorkflows = hasWorkflows && traces.every(trace => trace.difyWorkflow === true);
+  const category = phrase(onlyWorkflows ? '来源' : hasWorkflows ? '意图 / 来源' : '意图');
+  const subject = onlyWorkflows ? phrase('工作流') : hasWorkflows ? phrase('Agents / 工作流') : 'Agents';
+  const firstTiming = phrase(onlyWorkflows ? '模型首 Token 时延' : hasWorkflows ? '首响应 / 首 Token' : '首响应耗时');
 
   return (
     <div style={{ position: 'relative', overflowX: 'hidden', width: '100%' }}>
@@ -128,17 +140,21 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
             <th style={TH_STYLE}>{phrase('时间')}</th>
             <th style={TH_STYLE}>Session</th>
             <th style={TH_STYLE}>User</th>
-            <th style={TH_STYLE}>{phrase('意图')}</th>
-            <th style={TH_STYLE}>Agents</th>
+            <th style={TH_STYLE}>{category}</th>
+            <th style={TH_STYLE}>{subject}</th>
             <th style={TH_STYLE}>{phrase('耗时')}</th>
-            <th style={TH_STYLE}>{phrase('首响应耗时')}</th>
+            <th style={TH_STYLE} title={firstTiming}>{firstTiming}</th>
             <th style={TH_STYLE}>Token</th>
-            <th style={TH_STYLE}>{phrase('状态')}</th>
+            <th style={TH_STYLE}>{phrase(onlyWorkflows ? '技术状态' : '状态')}</th>
             <th style={TH_STYLE}>{phrase('操作')}</th>
           </tr>
         </thead>
         <tbody>
-          {traces.map((t, idx) => (
+          {traces.map((t, idx) => {
+            const isDify = t.difyWorkflow === true;
+            const name = isDify ? difyWorkflowLabel(t) : formatAgentChain(t.agentChain);
+            const source = isDify ? difySourceStatus(t.workflowStatus) : null;
+            return (
             <tr
               key={t.traceId || idx}
               style={{ cursor: 'pointer' }}
@@ -163,31 +179,44 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
                 {formatBeijingTime(t.timestamp)}
               </td>
               <td style={TD_STYLE} title={cellText(t.sessionId)}>
-                <span style={{ ...MONO_STYLE, fontSize: 11 }}>{cellText(t.sessionId)}</span>
+                <span style={{ ...MONO_STYLE, fontSize: 11 }}>{isDify && !t.sessionId ? phrase('未提供') : cellText(t.sessionId)}</span>
               </td>
               <td style={TD_STYLE} title={cellText(t.userId)}>
-                <span style={{ ...MONO_STYLE, fontSize: 11 }}>{cellText(t.userId)}</span>
+                <span style={{ ...MONO_STYLE, fontSize: 11 }}>{isDify && !t.userId ? phrase('未提供') : cellText(t.userId)}</span>
               </td>
               <td style={TD_STYLE}>
-                <IntentBadge intent={t.intentSequence || t.intent} />
+                <IntentBadge intent={isDify ? phrase('Dify 工作流') : t.intentSequence || t.intent} />
               </td>
-              <td style={TD_STYLE} title={formatAgentChain(t.agentChain)}>
+              <td style={TD_STYLE} title={name}>
                 {/* 整行可点开链路详情：Agents 用蓝色示意可交互（与 TraceID 链接同色） */}
-                <span style={{ ...MONO_STYLE, fontSize: 11, color: '#1677ff' }}>{formatAgentChain(t.agentChain)}</span>
+                <span style={{ ...MONO_STYLE, fontSize: 11, color: '#1677ff' }}>{name}</span>
               </td>
               <td style={{ ...TD_STYLE, ...MONO_STYLE, fontSize: 11 }}>
-                {t.durationStatus === 'UNAVAILABLE'
-                  ? <span title={t.durationReason || 'WAITING_SOURCE'}>{phrase('不可用')}</span>
-                  : formatMs(t.durationMs)}
+                {isDify
+                  ? <TraceMeasure value={t.durationStatus === 'UNAVAILABLE' ? null : t.durationMs}
+                      unavailable={t.durationStatus === 'UNAVAILABLE'} reason={t.durationReason}>
+                      {formatMs(t.durationMs)}
+                    </TraceMeasure>
+                  : t.durationStatus === 'UNAVAILABLE'
+                    ? <span title={t.durationReason || 'WAITING_SOURCE'}>{phrase('不可用')}</span>
+                    : formatMs(t.durationMs)}
               </td>
               <td style={{ ...TD_STYLE, ...MONO_STYLE, fontSize: 11, color: '#722ed1' }}>
-                {formatMs(t.ttftMs)}
+                {isDify
+                  ? <TraceMeasure value={t.ttftMs}>{formatMs(t.ttftMs)}</TraceMeasure>
+                  : formatMs(t.ttftMs)}
               </td>
               <td style={{ ...TD_STYLE, ...MONO_STYLE, fontSize: 11 }}>
-                {t.tokenTotal != null ? formatK(t.tokenTotal) : '-'}
+                {t.tokenTotal != null ? formatK(t.tokenTotal) : isDify ? phrase('未采集') : '-'}
               </td>
               <td style={TD_STYLE}>
-                <StatusBadge status={t.statusCode} retryRecovered={t.retryRecovered === true} />
+                <StatusBadge status={t.statusCode} retryRecovered={t.retryRecovered === true}
+                  label={isDify ? phrase('技术状态') : undefined} />
+                {source && (
+                  <div title={source.raw} aria-label={`${phrase('原生运行状态')} · ${source.label}`}>
+                    {source.label}
+                  </div>
+                )}
               </td>
               <td style={TD_STYLE}>
                 <button type="button"
@@ -200,7 +229,8 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
                 </button>
               </td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -259,13 +289,15 @@ function IntentBadge({ intent }) {
   );
 }
 
-function StatusBadge({ status, retryRecovered = false }) {
+function StatusBadge({ status, retryRecovered = false, label }) {
   useI18n();
   const meta = STATUS_META[status] || STATUS_META.UNSET;
   const recovered = retryRecovered && status === 'OK';
   return (
     <span
-      title={recovered ? phrase('最终请求成功，但存在失败重试') : phrase(meta.label)}
+      aria-label={label ? `${label} · ${phrase(meta.label)}` : undefined}
+      title={label ? `${label} · ${phrase(meta.label)}`
+        : recovered ? phrase('最终请求成功，但存在失败重试') : phrase(meta.label)}
       style={{
         display: 'inline-flex',
         alignItems: 'center',

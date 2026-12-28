@@ -1,4 +1,5 @@
 import { useI18n } from '../../i18n/I18nProvider';
+import { difySourceStatus } from '../../utils/difyPresentation';
 import { phrase } from '../../i18n/phrases';
 import React, { useEffect, useRef, useState } from 'react';
 import { TVD_KIND, ic, fmtD, fmtTok, fmtInt } from './tvdTokens';
@@ -83,6 +84,8 @@ export default function InspectorPanel({
   const chip = statusChipOf(shown, tvd);
   const runs = shown.type === 'graph' || shown.id === tvd.workflowOwnerId ? matchedBusinessRuns(tvd, shown) : [];
   const hasSourceStatus = runs.length === 1 && ['succeeded', 'partial-succeeded'].includes(runs[0].sourceStatus);
+  const sourceStatus = tvd.difyWorkflow && shown.id === tvd.workflowOwnerId
+    ? difySourceStatus(tvd.workflowStatus) : null;
   const children = tvd.childrenOf.get(shown.id) || [];
   const isAttrsTab = activeTab === 'at';
 
@@ -104,19 +107,27 @@ export default function InspectorPanel({
         <div className="tvd-dmeta" data-testid="tvd-dmeta">
           <span className={`tvd-chip ${chip.cls}`}>
             <span dangerouslySetInnerHTML={ic('check')} />
-            {hasSourceStatus && <span>{phrase('Span 状态')} · </span>}
-            {phrase(chip.label)}
+            {(hasSourceStatus || sourceStatus) && <span>{phrase('Span 状态')} · </span>}
+            {tvd.difyWorkflow && shown.statusCode === 'UNSET' ? phrase('未提供') : phrase(chip.label)}
           </span>
+          {sourceStatus && (
+            <span className={`tvd-chip ${sourceStatus.cls}`} title={sourceStatus.raw}>
+              {phrase('原生运行状态')} · {sourceStatus.label}
+            </span>
+          )}
           {shown.orphanReason === 'PARENT_SPAN_MISSING' && (
             <span className="tvd-chip warn" data-testid="tvd-missing-parent-inspector">{phrase('父 Span 缺失')}</span>
           )}
           <span className="tvd-tag">
             <span dangerouslySetInnerHTML={ic('clock')} />
             {isOverview && <span>{phrase('Trace 概览')} · </span>}
-            {isOverview && tvd.totalDurationMs == null && !(shown.rawDurationMs < 0) ? phrase('不可用') : fmtD(isOverview && wall ? wall.durationMs : displayDuration(shown, tvd))}
+            {isOverview && tvd.totalDurationMs == null && !(shown.rawDurationMs < 0) ? phrase('不可用')
+              : shown.durationMissing && !isOverview ? phrase('耗时未提供')
+              : fmtD(isOverview && (wall || tvd.difyWorkflow)
+                ? (wall?.durationMs ?? tvd.totalDurationMs) : displayDuration(shown, tvd))}
           </span>
           {isOverview && shown.type === 'graph' && (
-            <span className="tvd-tag" data-testid="tvd-selected-span-duration">{phrase('当前图运行')} {fmtD(displayDuration(shown, tvd))}</span>
+            <span className="tvd-tag" data-testid="tvd-selected-span-duration">{phrase('当前图运行')} {shown.durationMissing ? phrase('耗时未提供') : fmtD(displayDuration(shown, tvd))}</span>
           )}
           {isOverview && tvd.durationReason === 'BUSINESS_ENVELOPE' && <span className="tvd-tag" data-testid="tvd-duration-source">{phrase('Trace 时长来源：业务网络')}</span>}
           {shown.clockSkewReason && (
@@ -147,6 +158,9 @@ export default function InspectorPanel({
           {!isOverview && shown.stream && shown.ttft != null && <span className="tvd-tag">{phrase('首 token')} {fmtD(shown.ttft)}</span>}
           <span className="tvd-tag" data-testid="tvd-span-id">{shown.id}</span>
           {!isOverview && shown.nodeId && <span className="tvd-tag">node_id={shown.nodeId}</span>}
+          {tvd.difyWorkflow && shown.attributes?.['node.execution_id'] && (
+            <span className="tvd-tag">{phrase('执行ID')} {shown.attributes['node.execution_id']}</span>
+          )}
           {!isOverview && shown.loopCount > 1 && <span className="tvd-tag">{phrase('循环组 ×')}{shown.loopCount}</span>}
           {isOverview && (
             <>

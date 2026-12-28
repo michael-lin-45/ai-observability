@@ -11,6 +11,7 @@
  * - IO 三层投影：脱敏（maskSensitiveText）→ 32768 截断（与 Agent 治理通道对齐）→ rawReserve 关闭（ioRawEnabled=false）。
  */
 import { maskSensitiveText, getSpanPresentation } from '../../utils/observabilityView';
+import { difyNodeLabel, difyWorkflowLabel, localizeDifyArchiveLabel } from '../../utils/difyPresentation';
 import { TVD_KIND } from './tvdTokens';
 import { projectJiuwenMessage } from './jiuwenMessageValue';
 import { minimizeLayerCrossings, computeLayerYPositions } from './graphSmartLayout';
@@ -434,7 +435,8 @@ function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, s
       rawKind: String(node.spanKind || '').toUpperCase(),
       s,
       d: Math.max(0, toNum(node.durationMs)),
-      rawDurationMs: toNum(node.durationMs),
+      rawDurationMs: node.durationMs == null && ioOpts.difyWorkflow ? null : toNum(node.durationMs),
+      durationMissing: ioOpts.difyWorkflow && node.durationMs == null,
       clockSkewReason: node.clockSkewReason || null,
       orphanReason: node.orphanReason || null,
       tok: tokenPair(attributes, node.tokenBreakdown),
@@ -443,7 +445,7 @@ function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, s
       stream: attributes['gen_ai.response.stream'] === 'true' || ttft != null,
       ttft,
       model,
-      nodeId: node.nodeId || null,
+      nodeId: node.nodeId || (ioOpts.difyWorkflow && attributes['node.id']) || null,
       graphId: node.graphId || attributes['graph.id'] || null,
       graphRunId: node.graphRunId || attributes['graph.run.id'] || null,
       systemKey: node.systemKey || attributes['system.key'] || null,
@@ -473,7 +475,8 @@ function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, s
  */
 export function buildTvdTrace(trace, opts = {}) {
   if (!trace) return null;
-  const ioOpts = { redactUserData: opts.redactUserData === true };
+  const difyWorkflow = trace.difyWorkflow === true;
+  const ioOpts = { redactUserData: opts.redactUserData === true, difyWorkflow };
   const rawTotal = trace.totalDurationMs ?? trace.durationMs;
   const totalDurationMs = trace.durationStatus !== 'UNAVAILABLE'
     && rawTotal != null && rawTotal !== '' && Number.isFinite(Number(rawTotal)) && Number(rawTotal) >= 0
@@ -573,6 +576,9 @@ export function buildTvdTrace(trace, opts = {}) {
   let graphDefinitionStatus = null;
   const tvd = {
     traceId: trace.traceId,
+    difyWorkflow,
+    workflowStatus: difyWorkflow ? trace.workflowStatus : null,
+    workflowName: difyWorkflow ? difyWorkflowLabel(trace) : null,
     systemKey: trace.systemKey || null,
     fieldEvidence: trace.fieldEvidence || {},
     totalMs,
@@ -635,12 +641,114 @@ export function buildTvdTrace(trace, opts = {}) {
     }
   }
 
-  const routingPath = !workflow && runCanvas === 'collected' ? selectChatRoutingPath(trace) : null;
+  tvd.workflowNodeSpans = collectWorkflowNodeSpans(tvd);
+  if (difyWorkflow) decorateDifyWorkflow(tvd, trace);
+  const routingPath = !difyWorkflow && !workflow && runCanvas === 'collected' ? selectChatRoutingPath(trace) : null;
   if (routingPath) {
     tvd.runCanvas = 'routing';
     tvd.routingPath = routingPath;
   }
   return tvd;
+}
+
+// Native attempts are direct children of the verified owner and share an exact
+// execution-key and node-key pair with the current run. Missing matches stay absent.
+function collectWorkflowNodeSpans(tvd) {
+  const groups = new Map();
+  if (!tvd.workflowOwnerId) return groups;
+  const [run] = tvd.businessRuns;
+  const rows = new Map();
+  for (const row of run?.executions || []) {
+    if (!row.executionId || !row.nodeId) continue;
+    rows.set(row.executionId, rows.has(row.executionId) ? null : row.nodeId);
+  }
+  for (const raw of tvd.collectedSpans) {
+    const node = raw?.attributes?.['node.id'];
+    const execution = raw?.attributes?.['node.execution_id'];
+    if (!node || !execution || !raw.spanId || raw.parentSpanId !== tvd.workflowOwnerId
+      || rows.get(execution) !== node || (raw.nodeId && raw.nodeId !== node)) continue;
+    if (!groups.has(node)) groups.set(node, []);
+    groups.get(node).push(raw);
+  }
+  return groups;
+}
+
+function decorateDifyWorkflow(tvd, trace) {
+  const [run] = tvd.businessRuns;
+  const def = tvd.graphDef;
+  const key = tvd.workflowOwnerId && graphDefinitionCacheKey(run?.systemKey, def?.graphId, run?.definitionRef?.contentHash);
+  const archived = key ? tvd.graphDefinitions?.[key] : null;
+  const suppliedLabels = tvd.workflowOwnerId ? {
+    ...trace.nodeLabels,
+    ...(archived?.status === 'ready' ? archived.nodeLabels : null),
+  } : null;
+  const labels = new Map();
+  const rawById = new Map(tvd.collectedSpans.map(raw => [raw.spanId, raw]));
+  const counters = new Map();
+  const addLabel = (id, type, supplied) => {
+    const base = typeof supplied === 'string' && supplied.trim() && supplied !== id
+      ? localizeDifyArchiveLabel(supplied) || maskSensitiveText(supplied.trim())
+      : difyNodeLabel(type);
+    const index = (counters.get(base) || 0) + 1;
+    counters.set(base, index);
+    labels.set(id, index > 1 ? `${base} · ${index}` : base);
+  };
+  for (const node of def?.nodes || []) {
+    const matches = tvd.workflowNodeSpans.get(node.id);
+    const type = matches?.[0]?.attributes?.['node.type'];
+    const supplied = suppliedLabels && Object.hasOwn(suppliedLabels, node.id) ? suppliedLabels[node.id] : node.label;
+    addLabel(node.id, type, supplied);
+  }
+  // Some observed nodes (for example internal iteration steps) do not appear in the definition.
+  for (const [nodeId, raws] of tvd.workflowNodeSpans.entries()) {
+    if (!labels.has(nodeId)) addLabel(nodeId, raws[0]?.attributes?.['node.type']);
+  }
+
+  if (def && tvd.workflowOwnerId) {
+    tvd.graphDef = { ...def, nodes: def.nodes.map(node => ({ ...node, label: labels.get(node.id) })) };
+  }
+  const names = new Map();
+  for (const [node, raws] of tvd.workflowNodeSpans.entries()) {
+    for (const raw of raws) names.set(raw.spanId, labels.get(node));
+  }
+
+  // The collected fallback is useful even without a business-run binding.
+  // Its identities are scoped by the actual parent and node key in the span forest.
+  const byParent = new Map();
+  for (const span of [...tvd.spans, ...tvd.collectedSpans.map(raw => ({
+    id: raw.spanId, parentId: raw.parentSpanId, type: collectedKind(raw),
+    nodeId: raw.nodeId, attributes: raw.attributes,
+  }))]) {
+    if (names.has(span.id)) continue;
+    const raw = rawById.get(span.id);
+    if (span.id === tvd.workflowOwnerId || (span.type === 'graph' && !tvd.workflowOwnerId)) {
+      names.set(span.id, tvd.workflowName);
+      continue;
+    }
+    const type = span.attributes?.['node.type'];
+    if (span.type !== 'node' && !type) continue;
+    const parentId = raw?.parentSpanId ?? span.parentId;
+    if (!byParent.has(parentId)) byParent.set(parentId, { labels: new Map(), counts: new Map() });
+    const siblings = byParent.get(parentId);
+    const id = span.attributes?.['node.id'] || span.nodeId || span.id;
+    if (!siblings.labels.has(id)) {
+      const base = difyNodeLabel(type);
+      const count = (siblings.counts.get(base) || 0) + 1;
+      siblings.counts.set(base, count);
+      siblings.labels.set(id, count > 1 ? `${base} · ${count}` : base);
+    }
+    names.set(span.id, siblings.labels.get(id));
+  }
+  for (const span of tvd.spans) {
+    if (names.has(span.id)) span.name = names.get(span.id);
+  }
+  tvd.difySpanNames = names;
+  if (tvd.workflowOwnerId) {
+    const executionIds = new Set([...tvd.workflowNodeSpans.values()].flat().map(raw => raw.spanId));
+    const scoped = { spans: tvd.spans.filter(span => executionIds.has(span.id)) };
+    tvd.occ = executedNodeSequence(scoped);
+    tvd.visits = executedNodeVisits(scoped);
+  }
 }
 
 /** 含子级耗时（selfT，规格 §4.7 拆解）：自身 = 总 - 直接子级时长之和（下限 0）。 */
@@ -804,7 +912,7 @@ function workflowProjection(trace) {
   const spans = trace?.collectedSpans;
   if (!Array.isArray(spans) || !Array.isArray(runs) || !runs.some(r =>
     r?.definitionRef?.spanId != null && r.definitionRef.contentHash
-    && ['succeeded', 'partial-succeeded'].includes(r.sourceStatus))) return null;
+    && (trace.difyWorkflow === true || ['succeeded', 'partial-succeeded'].includes(r.sourceStatus)))) return null;
   const [run] = runs;
   const ownerId = run?.definitionRef?.spanId;
   const unavailable = { definition: null, ownerId: null };
@@ -911,7 +1019,7 @@ function collectedKind(span) {
   return 'node';
 }
 
-export function layoutCollectedForest(spans) {
+export function layoutCollectedForest(spans, tvd) {
   const incoming = (spans || []).filter((s) => s && s.spanId && !String(s.spanId).startsWith('virt:'));
   const nodes = [];
   const conflicts = [];
@@ -948,11 +1056,12 @@ export function layoutCollectedForest(spans) {
       if (seen.has(span.spanId)) continue;
       seen.add(span.spanId);
       if (parent) edges.push({ from: parent, to: span.spanId });
-      const record = collectedSpanRecord(span);
+      const record = collectedSpanRecord(span, tvd);
       const attrs = record.attributes;
       if (span.spanKind === 'GRAPH_RUN') record.type = 'graph';
       record.err = record.status === 'ERROR';
-      const label = (record.type === 'node' && attrs['graph.node.name'])
+      const label = tvd?.difySpanNames?.get(record.id)
+        || (record.type === 'node' && attrs['graph.node.name'])
         || (record.type === 'graph' && attrs['graph.name']) || record.nodeId || record.name;
       placed.push({
         defNode: { id: span.spanId, label: maskSensitiveText(String(label)) }, span: record,
@@ -967,7 +1076,7 @@ export function layoutCollectedForest(spans) {
   return { nodes: placed, edges, conflicts };
 }
 
-export function collectedSpanRecord(raw) {
+export function collectedSpanRecord(raw, tvd) {
   if (!raw || !raw.spanId) return null;
   const attributes = raw.attributes || {};
   const type = collectedKind(raw);
@@ -976,17 +1085,18 @@ export function collectedSpanRecord(raw) {
     id: raw.spanId,
     parentId: raw.parentSpanId || null,
     orphanReason: raw.orphanReason || null,
-    name: model || raw.operationName || raw.spanId,
+    name: tvd?.difySpanNames?.get(raw.spanId) || model || raw.operationName || raw.spanId,
     type,
     model,
     status: raw.statusCode || 'UNSET',
+    statusCode: raw.statusCode || 'UNSET',
     d: Math.max(0, raw.durationMs ?? 0),
     rawDurationMs: raw.durationMs ?? null,
     durationMissing: raw.durationMs == null,
     s: 0,
     io: { in: null, out: null },
     attributes: raw.attributes || {},
-    nodeId: raw.nodeId || null,
+    nodeId: raw.nodeId || (tvd?.difyWorkflow && attributes['node.id']) || null,
     children: [],
   };
 }
@@ -1340,7 +1450,7 @@ export function graphOverviewSpan(tvd) {
   if (!tvd) return null;
   if (tvd.workflowOwnerId) {
     return tvd.byId.get(tvd.workflowOwnerId)
-      || collectedSpanRecord(tvd.collectedSpans.find(span => span?.spanId === tvd.workflowOwnerId));
+      || collectedSpanRecord(tvd.collectedSpans.find(span => span?.spanId === tvd.workflowOwnerId), tvd);
   }
   if (isCompositeRunPath(tvd)) {
     const hat = (tvd.spans || []).find(isChatHttpHat);
@@ -1653,6 +1763,17 @@ export function missingGraphDefinitionRequests(tvd) {
   const source = tvd.sourceTvd || tvd;
   const seen = new Set();
   const requests = [];
+  if (source.difyWorkflow && source.workflowOwnerId && source.graphDef?.graphId) {
+    const [run] = matchedBusinessRuns(source);
+    const { systemKey, definitionRef, runId } = run || {};
+    const graphId = source.graphDef.graphId;
+    const contentHash = definitionRef?.contentHash;
+    const key = graphDefinitionCacheKey(systemKey, graphId, contentHash);
+    if (key && (!run.graphId || run.graphId === graphId)) {
+      seen.add(key);
+      requests.push({ key, systemKey, graphId, contentHash, runId, spanId: source.workflowOwnerId });
+    }
+  }
   for (const runSpan of graphRunSpans(source)) {
     const hasInline = runSpan?.attributes && Object.prototype.hasOwnProperty.call(runSpan.attributes, 'graph.definition')
       && runSpan.attributes['graph.definition'] != null && runSpan.attributes['graph.definition'] !== '';

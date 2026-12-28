@@ -8,6 +8,8 @@ import {
   separateReversedGraphPorts,
 } from './graphPathLayout';
 import { useI18n } from '../../i18n/I18nProvider';
+import { difySourceStatus } from '../../utils/difyPresentation';
+import { getExecutionStatusMeta } from '../../utils/observabilityView';
 import { phrase } from '../../i18n/phrases';
 import {
   buildBusinessChain, spanForNodeId, layoutDefinitionGraph,
@@ -355,7 +357,7 @@ function RunModeCanvas({
       return { items, edges, endAnchor: null, clusters: [], missingDefinition: false };
     }
     if (collectedMode) {
-      const { items, edges } = projectCalls(layoutCollectedForest(tvd.collectedSpans), mode);
+      const { items, edges } = projectCalls(layoutCollectedForest(tvd.collectedSpans, tvd), mode);
       return { items, edges: packCalls(items, edges, callWidth), endAnchor: null,
         clusters: [], missingDefinition: false };
     }
@@ -423,8 +425,11 @@ function RunModeCanvas({
         isLayerEntry: true,
       }));
       const rawNodes = tvd.graphDef.nodes.map((dn) => {
-        const span = spanForNodeId(tvd, dn.id);
-        const executed = tvd.occ.includes(dn.id);
+        const native = tvd.difyWorkflow && tvd.workflowNodeSpans?.get(dn.id)?.[0];
+        const span = tvd.difyWorkflow
+          ? native && (tvd.byId.get(native.spanId) || collectedSpanRecord(native, tvd))
+          : spanForNodeId(tvd, dn.id);
+        const executed = tvd.difyWorkflow ? Boolean(span) : tvd.occ.includes(dn.id);
         return {
           defNode: dn,
           span: executed ? span : null,
@@ -480,7 +485,7 @@ function RunModeCanvas({
       const laid = layoutDefinitionGraph(effectiveDef, {
         layerEntries: rawAgents.map((a) => ({ id: a.defNode.id, label: a.defNode.label })),
         executedNodeIds: tvd.occ,
-        graphLabel: effectiveDef.graphId || effectiveDef.name
+        graphLabel: tvd.workflowName || effectiveDef.graphId || effectiveDef.name
           || (tvd.spans.find((sp) => sp.type === 'graph') || {}).name,
         extraBelowById,
         satPadById,
@@ -1017,7 +1022,7 @@ function sourceRun(tvd) {
   const runs = matchedBusinessRuns(tvd);
   if (runs.length !== 1) return null;
   const { sourceStatus, totalSteps } = runs[0];
-  return sourceStatus === 'succeeded' || sourceStatus === 'partial-succeeded'
+  return tvd.difyWorkflow || sourceStatus === 'succeeded' || sourceStatus === 'partial-succeeded'
     || (Number.isSafeInteger(totalSteps) && totalSteps >= 0) ? runs[0] : null;
 }
 
@@ -1029,11 +1034,12 @@ function RunEvidenceSummary({ tvd }) {
   const hasSteps = Number.isSafeInteger(totalSteps) && totalSteps >= 0;
 
   // A source step can produce multiple rows. Neither count measures business success.
-  const status = partial ? '部分成功' : sourceStatus === 'succeeded' ? '成功' : '未知';
+  const status = tvd.difyWorkflow ? difySourceStatus(sourceStatus).label
+    : phrase(partial ? '部分成功' : sourceStatus === 'succeeded' ? '成功' : '未知');
   return (
     <dl className="tvd-run-evidence" aria-label={phrase('工作流运行概况')}>
       <div><dt>{phrase('原生运行状态')}</dt>
-        <dd className={partial ? 'tvd-run-partial' : undefined}>{phrase(status)}</dd>
+        <dd className={partial ? 'tvd-run-partial' : undefined}>{status}</dd>
       </div>
       <div><dt>{phrase('原生步骤数')}</dt><dd>{hasSteps ? totalSteps : phrase('未知')}</dd></div>
       <div><dt>{phrase('已收到执行条数')}</dt><dd>{Array.isArray(executions) ? executions.length : phrase('未知')}</dd></div>
@@ -1062,6 +1068,13 @@ function observedNodeExecutions(tvd, item) {
     .map(row => row.executionId))];
   if (!ids.length) return null;
   return { ids, complete: runs[0].executionListComplete === true };
+}
+
+function difyCallSubtitle(span) {
+  const duration = span.durationMissing ? phrase('耗时未提供') : fmtSpanDuration(span.rawDurationMs, { subMs: true });
+  const status = span.statusCode && span.statusCode !== 'UNSET'
+    ? getExecutionStatusMeta(span.statusCode).label : phrase('未提供');
+  return `${duration} · ${status}`;
 }
 
 function absentNodeLabel(tvd, nodeId, owner) {
@@ -1163,22 +1176,10 @@ function GraphCanvas({
   // A retried execution may have multiple native Spans. Keep every exact
   // child and let the viewer choose, without inferring a retry sequence.
   const [choice, setChoice] = useState(null);
-  const nativeSpans = useMemo(() => {
-    const groups = new Map();
-    if (!sourceEvidence || !tvd.workflowOwnerId) return groups;
-    const rows = new Map(sourceEvidence.executions?.map(row => [row.executionId, row.nodeId]));
-    for (const span of tvd.collectedSpans) {
-      const id = span?.attributes?.['node.id'];
-      const execution = span?.attributes?.['node.execution_id'];
-      if (!id || !execution || !span.spanId || span.parentSpanId !== tvd.workflowOwnerId
-        || rows.get(execution) !== id) continue;
-      if (!groups.has(id)) groups.set(id, []);
-      groups.get(id).push(span.spanId);
-    }
-    return groups;
-  }, [tvd, sourceEvidence]);
+  const nativeSpans = sourceEvidence ? tvd.workflowNodeSpans : null;
+  const nativeCall = (raw) => tvd.byId.get(raw.spanId) || collectedSpanRecord(raw, tvd);
   const choices = choice && choice.trace === tvd.traceId && choice.owner === tvd.workflowOwnerId
-    ? nativeSpans.get(choice.node) : null;
+    ? nativeSpans?.get(choice.node) : null;
 
   const syncViewport = React.useCallback(() => {
     const el = scrollRef && scrollRef.current;
@@ -1254,10 +1255,16 @@ function GraphCanvas({
     {choices?.length > 1 && (
       <label className="tvd-gtools">
         {phrase('选择节点调用')}
-        <select autoFocus value={choices.includes(selectedId) ? selectedId : ''}
+        <select autoFocus value={choices.some(raw => raw.spanId === selectedId) ? selectedId : ''}
           onChange={e => onSelect(e.target.value)}>
           <option value="" disabled>{phrase('按 Span ID 查看')}</option>
-          {choices.map(id => <option key={id} value={id}>{id}</option>)}
+          {choices.map((raw, index) => (
+            <option key={raw.spanId} value={raw.spanId}>
+              {tvd.difyWorkflow
+                ? `#${index + 1} · ${difyCallSubtitle(nativeCall(raw))} · ${raw.spanId}`
+                : raw.spanId}
+            </option>
+          ))}
         </select>
       </label>
     )}
@@ -1421,7 +1428,8 @@ function GraphCanvas({
                 ? { label: phrase('层路由'), en: 'LAYER', c: '#2f54eb', ink: '#2643bc', rgb: '47,84,235' }
                 : (TVD_KIND[kindKey] || TVD_KIND.other);
             const sp = it.span;
-            const nativeIds = nativeSpans.get(canvasNodeId(it));
+            const calls = nativeSpans?.get(canvasNodeId(it));
+            const nativeIds = calls?.map(raw => raw.spanId);
             const selected = selIdx === it.idx || nativeIds?.includes(selectedId);
             const canInspect = Boolean((sp && it.executed !== false) || nativeIds?.length);
             const inspect = () => {
@@ -1438,7 +1446,7 @@ function GraphCanvas({
             const isRouter = kindKey === 'router';
             const cx = it.x + nodeWidth / 2;
             const cy = it.y + NODE_H / 2;
-            const displayName = collectedMode || (tvd.graphDef?.wrapObserved && it.defNode?.label)
+            const displayName = collectedMode || ((tvd.difyWorkflow || tvd.graphDef?.wrapObserved) && it.defNode?.label)
               ? it.defNode.label : canvasNodeLabel(it);
             const nodeIdAttr = collectedMode ? sp.id : canvasNodeId(it);
             const dur = graphMode ? displayDuration(it.span, tvd) : sp?.rawDurationMs;
@@ -1447,7 +1455,13 @@ function GraphCanvas({
               : fmtSpanDuration(dur, { subMs: (tvd.totalDurationMs || 0) > 0 && !unexecuted });
             let subLabel = unexecuted ? `${phrase(k.label)} · ${phrase(absent.text)}` : `${phrase(k.label)} · ${durationLabel}`;
             const executions = observedNodeExecutions(tvd, it);
-            if (it.wrappedStep) {
+            if (tvd.difyWorkflow) {
+              const current = calls?.find(raw => raw.spanId === selectedId) || (calls?.length === 1 ? calls[0] : null);
+              if (current) subLabel = difyCallSubtitle(nativeCall(current));
+              else if (calls?.length > 1) subLabel = phrase('已收到 {0} 次调用', [calls.length]);
+              else if (!unexecuted && sp) subLabel = difyCallSubtitle(sp);
+              else subLabel = phrase(absent.text);
+            } else if (it.wrappedStep) {
               subLabel = `${String(it.wrappedStep).padStart(2, '0')} · ${durationLabel}`;
             } else if (executions) {
               subLabel += unexecuted && absent.attr === 'observed'
@@ -1558,7 +1572,8 @@ function GraphCanvas({
                 onMouseLeave={() => onHoverSpan(null)}
                 style={{ cursor: canInspect ? 'pointer' : 'default' }}
               >
-                <title>{(unexecuted ? phrase(absent.title) : `${phrase(k.label)} ${displayName} · ${fmtD(displayDuration(it.span, tvd))}`) + executionTitle + (it.prunedErrorExits ? `；${phrase('可达未触发出口')}：${it.prunedErrorExits.join('、')}` : '')}</title>
+                <title>{(tvd.difyWorkflow ? `${displayName} · ${subTitle}`
+                  : unexecuted ? phrase(absent.title) : `${phrase(k.label)} ${displayName} · ${fmtD(displayDuration(it.span, tvd))}`) + executionTitle + (it.prunedErrorExits ? `；${phrase('可达未触发出口')}：${it.prunedErrorExits.join('、')}` : '')}</title>
                 {isRouter ? (
                   <path
                     className="g-box"

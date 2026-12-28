@@ -263,10 +263,15 @@ export function normalizeSessionDetail(payload) {
 }
 
 export function normalizeSpanNode(span = {}) {
+  return normalizeSpan(span, false);
+}
+
+function normalizeSpan(span, difyWorkflow) {
   const attributes = span.attributes && typeof span.attributes === 'object' ? span.attributes : {};
   // Preserve the collected sample, including clock-skew negatives. Only drawing
   // geometry may clamp it; normalizing transport data must not repair evidence.
-  const durationMs = toFiniteNumber(firstDefined(span.durationMs, span.duration_ms, span.duration), 0);
+  const rawDuration = firstDefined(span.durationMs, span.duration_ms, span.duration);
+  const durationMs = toFiniteNumber(rawDuration, difyWorkflow ? null : 0);
   const spanKind = toUpperStatus(firstDefined(
     span.spanKind,
     span.span_kind,
@@ -288,10 +293,11 @@ export function normalizeSpanNode(span = {}) {
       attributes['graph_run_id'],
       null,
     ),
-    nodeId: firstDefined(span.nodeId, span.node_id, attributes['graph.node.id'], null),
+    nodeId: firstDefined(span.nodeId, span.node_id, attributes['graph.node.id'],
+      difyWorkflow ? attributes['node.id'] : null, null),
     outcome: toUpperStatus(firstDefined(span.outcome, attributes['graph.node.outcome'], span.statusCode), 'UNSET'),
     attributes,
-    children: normalizeArray(span.children).map(normalizeSpanNode),
+    children: normalizeArray(span.children).map(child => normalizeSpan(child, difyWorkflow)),
   };
 }
 
@@ -384,7 +390,9 @@ export function normalizeTraceDetail(payload) {
   if (!payload) return null;
   const durationMs = payload.durationStatus === 'UNAVAILABLE' ? null
     : optionalMeasure(firstPresent(payload, ['durationMs', 'totalDurationMs', 'duration']));
-  const ttftMs = Math.max(0, toFiniteNumber(firstDefined(payload.ttftMs, payload.ttft), 0));
+  const ttftMs = payload.difyWorkflow === true
+    ? optionalMeasure(firstPresent(payload, ['ttftMs', 'ttft']))
+    : Math.max(0, toFiniteNumber(firstDefined(payload.ttftMs, payload.ttft), 0));
 
   return {
     ...payload,
@@ -393,7 +401,7 @@ export function normalizeTraceDetail(payload) {
     ttftMs,
     ttft: ttftMs,
     statusCode: toUpperStatus(firstDefined(payload.statusCode, payload.status), 'UNSET'),
-    spanTree: normalizeArray(payload.spanTree).map(normalizeSpanNode),
+    spanTree: normalizeArray(payload.spanTree).map(span => normalizeSpan(span, payload.difyWorkflow === true)),
     waterfallSpans: normalizeArray(payload.waterfallSpans),
     processEvidence: normalizeProcessEvidence(payload.processEvidence),
   };

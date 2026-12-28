@@ -1,4 +1,5 @@
 import { useI18n } from '../../i18n/I18nProvider';
+import { difySourceStatus } from '../../utils/difyPresentation';
 import { phrase } from '../../i18n/phrases';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './drawer.css';
@@ -13,7 +14,7 @@ import { useOptionalAuth } from '../../security/AuthContext';
 import { hasPermissions } from '../../security/permissionModel';
 import ModelTokenSplit from '../ModelTokenSplit';
 import { TVD_KIND, TVD_KIND_GROUPS, ic, fmtD } from './tvdTokens';
-import WaterfallView, { computeKindHidden, computeDimSets, computeSlowMarks, hoverCardModel } from './WaterfallView';
+import WaterfallView, { computeKindHidden, computeDimSets, computeSlowMarks, hoverCardModel, spanMatchesSearch } from './WaterfallView';
 import GraphRunView, { GRAPH_ZOOM_DEFAULT } from './GraphRunView';
 import InspectorPanel from './InspectorPanel';
 import {
@@ -61,7 +62,7 @@ export default function TraceDetailDrawer({
   trace, traces, visible, onClose, onNavigate,
   navCanPrev, navCanNext, onNavigateAdjacent, graphExportAccess,
 }) {
-  useI18n();
+  const { locale } = useI18n();
   const auth = useOptionalAuth();
   const canViewLogs = auth ? hasPermissions(auth.user, 'OBS_LOG_READ') : true;
   const [redactUserData, setRedactUserData] = useState(getObsRedactUserData);
@@ -75,7 +76,7 @@ export default function TraceDetailDrawer({
   const activeDefTraceIdRef = useRef(null);
   const tvd = useMemo(
     () => (trace ? buildTvdTrace(trace, { redactUserData, graphDefinitions: fetchedGraphDefs }) : null),
-    [trace, redactUserData, fetchedGraphDefs],
+    [trace, redactUserData, fetchedGraphDefs, locale],
   );
 
   const [view, setView] = useState('wf');
@@ -339,7 +340,7 @@ export default function TraceDetailDrawer({
   const collectedIndex = useMemo(() => {
     const map = new Map();
     for (const raw of tvd?.collectedSpans || []) {
-      const rec = collectedSpanRecord(raw);
+      const rec = collectedSpanRecord(raw, tvd);
       if (rec) map.set(rec.id, rec);
     }
     return map;
@@ -462,17 +463,30 @@ export default function TraceDetailDrawer({
 
   /* ── 搜索 Enter 循环命中（§7.5） ── */
   const matchSeq = useMemo(
-    () => (q ? tvd.spans.filter((sp) => !hiddenSet.has(sp.id)).map((sp) => sp.id) : []),
+    () => (tvd && q.trim() ? tvd.spans.filter(sp => !hiddenSet.has(sp.id) && spanMatchesSearch(sp, q)).map(sp => sp.id) : []),
     [tvd, q, hiddenSet],
   );
   const matchCursor = useRef(-1);
+  useEffect(() => { matchCursor.current = -1; }, [matchSeq]);
   const onSearchKey = (e) => {
     if (e.key !== 'Enter' || matchSeq.length === 0) return;
     e.preventDefault();
     matchCursor.current = e.shiftKey
-      ? (matchCursor.current - 1 + matchSeq.length) % matchSeq.length
+      ? (matchCursor.current < 0 ? matchSeq.length - 1 : (matchCursor.current - 1 + matchSeq.length) % matchSeq.length)
       : (matchCursor.current + 1) % matchSeq.length;
-    setSelectedId(matchSeq[matchCursor.current]);
+    const id = matchSeq[matchCursor.current];
+    select(id);
+    if (view === 'wf') {
+      setExpanded((previous) => {
+        const next = new Set(previous || []);
+        let span = tvd.byId.get(id);
+        while (span?.parentId) {
+          next.add(span.parentId);
+          span = tvd.byId.get(span.parentId);
+        }
+        return next;
+      });
+    }
   };
 
   /* ── 选中（§7.1 单一入口） ── */
@@ -739,6 +753,7 @@ export default function TraceDetailDrawer({
       showHeadChip = false;
     }
   }
+  const workflowStatus = tvd.difyWorkflow ? difySourceStatus(tvd.workflowStatus) : null;
   const techStatus = String(trace.statusCode || '').toUpperCase();
   const techChipCls = ['ERROR', 'FAILED', 'ERR'].includes(techStatus) ? 'tvd-chip-err'
     : techStatus === 'OK' ? 'ok' : '';
@@ -803,6 +818,7 @@ export default function TraceDetailDrawer({
       {/* ── 头部（§3.2）：深海军蓝 + 金线 + 双指标 ── */}
       <div className="tvd-head">
         <div className="tvd-title" id="tvd-dialog-title">
+          {tvd.difyWorkflow && <span className="tvd-workflow-name" title={tvd.workflowName}>{tvd.workflowName}</span>}
           <span className="tvd-title-label">{phrase('链路详情')}</span>
           <span
             className="tvd-mono"
@@ -818,13 +834,18 @@ export default function TraceDetailDrawer({
           </span>
           {trace.systemKey && <span className="tvd-mono" aria-label={phrase('系统归属：{0}', [trace.systemKey])} title={trace.systemKey}>{trace.systemKey}</span>}
         </div>
-        {showHeadChip && <span className={`tvd-chip ${headChipCls}`} data-testid="tvd-status-chip">{headChipLabel}</span>}
-        {trace.businessStatus != null && (
+        {workflowStatus && (
+          <span className={`tvd-chip ${workflowStatus.cls}`} title={workflowStatus.raw} data-testid="tvd-workflow-status">
+            {phrase('原生运行状态')} · {workflowStatus.label}
+          </span>
+        )}
+        {showHeadChip && !tvd.difyWorkflow && <span className={`tvd-chip ${headChipCls}`} data-testid="tvd-status-chip">{headChipLabel}</span>}
+        {(tvd.difyWorkflow || trace.businessStatus != null) && (
           <span
             className={`tvd-chip${techChipCls ? ` ${techChipCls}` : ''}`}
             data-testid="tvd-technical-status"
           >
-            {phrase('技术状态')} {trace.statusCode || phrase('未提供')}
+            {phrase('技术状态')} {techStatus && (!tvd.difyWorkflow || techStatus !== 'UNSET') ? techStatus : phrase('未提供')}
           </span>
         )}
         {trace.telemetryCompleteness === 'PARTIAL' && <span className="tvd-chip warn" data-testid="tvd-completeness">{phrase('部分链路：缺少 {0} 个父Span', [trace.missingParentCount || 0])}</span>}
@@ -832,14 +853,29 @@ export default function TraceDetailDrawer({
         <div className="tvd-stats" id="tvd-stats" aria-label={phrase('Trace 核心指标')}>
           <span className="tvd-primary-fact" data-testid="tvd-stat-total">
             <span dangerouslySetInnerHTML={ic('clock')} />
-            <span className="tvd-pf-label">{trace.durationReason === 'BUSINESS_ENVELOPE' ? phrase('业务网络时长') : phrase('E2E 总耗时')}</span>
+            <span className="tvd-pf-label">{phrase(tvd.difyWorkflow ? '工作流耗时'
+              : trace.durationReason === 'BUSINESS_ENVELOPE' ? '业务网络时长' : 'E2E 总耗时')}</span>
             <b title={trace.durationReason || undefined}>{tvd.totalDurationMs == null ? phrase('不可用') : fmtD(tvd.totalDurationMs)}</b>
           </span>
-          <span className="tvd-primary-fact emphasis" title={phrase('Agent 入口收到请求至首次返回用户')} data-testid="tvd-stat-e2e">
-            <span dangerouslySetInnerHTML={ic('zap')} />
-            <span className="tvd-pf-label">{phrase('E2E 首响')}</span>
-            <b>{tvd.e2eFirstMs != null ? fmtD(tvd.e2eFirstMs) : '—'}</b>
-          </span>
+          {tvd.difyWorkflow ? (
+            <>
+              <span className="tvd-primary-fact emphasis" data-testid="tvd-stat-dify-ttft">
+                <span dangerouslySetInnerHTML={ic('zap')} />
+                <span className="tvd-pf-label">{phrase('模型首 Token 时延')}</span>
+                <b>{trace.ttftMs != null ? fmtD(trace.ttftMs) : phrase('未采集')}</b>
+              </span>
+              <span className="tvd-primary-fact" data-testid="tvd-stat-dify-tokens">
+                <span className="tvd-pf-label">{phrase('总 Token')}</span>
+                <b>{trace.tokenTotal != null ? trace.tokenTotal.toLocaleString(locale) : phrase('未采集')}</b>
+              </span>
+            </>
+          ) : (
+            <span className="tvd-primary-fact emphasis" title={phrase('Agent 入口收到请求至首次返回用户')} data-testid="tvd-stat-e2e">
+              <span dangerouslySetInnerHTML={ic('zap')} />
+              <span className="tvd-pf-label">{phrase('E2E 首响')}</span>
+              <b>{tvd.e2eFirstMs != null ? fmtD(tvd.e2eFirstMs) : '—'}</b>
+            </span>
+          )}
         </div>
         {tvd.totalDurationMs != null && tvd.e2eFirstMs != null && tvd.e2eFirstMs > tvd.totalDurationMs && (
           <span className="tvd-chip warn" data-testid="tvd-timing-interval-mismatch">{phrase('首响超过时长区间，计时口径待核')}</span>

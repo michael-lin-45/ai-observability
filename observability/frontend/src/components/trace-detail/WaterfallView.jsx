@@ -26,18 +26,23 @@ export function computeKindHidden(tvd, kindFilter, systemFilterOn) {
   return hidden;
 }
 
+export function spanMatchesSearch(span, query) {
+  const needle = String(query || '').trim().toLowerCase();
+  return [span.name, span.id, span.model, span.nodeId, span.operationName, span.attributes?.['node.type'],
+    span.attributes?.['node.execution_id'], phrase(TVD_KIND[span.type].label), TVD_KIND[span.type].en]
+    .some(value => value != null && String(value).toLowerCase().includes(needle));
+}
+
 /** 灰显分层（demo applyDim 语义）：仅看错误 → dim（含错误子树外全部）；关键路径/搜索 → half。dim 优先级高于 half。 */
 export function computeDimSets(tvd, visibleSet, { errorClosureSet, criticalSet, q }) {
   const dim = new Set();
   const half = new Set();
-  const needle = String(q || '').toLowerCase();
-  const hit = (sp) => !needle
-    || `${sp.name}${sp.model || ''}${TVD_KIND[sp.type].label}${sp.nodeId || ''}`.toLowerCase().includes(needle);
+  const needle = String(q || '').trim();
   for (const sp of tvd.spans) {
     if (!visibleSet.has(sp.id)) continue; // 被对象筛选隐藏的行不再叠加灰显
     if (errorClosureSet && !errorClosureSet.has(sp.id)) { dim.add(sp.id); continue; }
     if (criticalSet && !criticalSet.has(sp.id)) half.add(sp.id);
-    else if (needle && !hit(sp)) half.add(sp.id);
+    else if (needle && !spanMatchesSearch(sp, needle)) half.add(sp.id);
   }
   return { dim, half };
 }
@@ -131,7 +136,7 @@ export default function WaterfallView({
         <div className="tvd-column-head time" role="columnheader">
           <div className="tvd-time-heading">
             <span>{phrase('时长分布')}</span>
-            <span className="tvd-column-count" data-testid="tvd-waterfall-duration">{tvd.durationReason === 'BUSINESS_ENVELOPE' ? phrase('业务网络时长') : 'E2E'} {tvd.totalDurationMs == null ? phrase("不可用") : fmtD(tvd.totalDurationMs)}</span>
+            <span className="tvd-column-count" data-testid="tvd-waterfall-duration">{tvd.difyWorkflow ? phrase('工作流耗时') : tvd.durationReason === 'BUSINESS_ENVELOPE' ? phrase('业务网络时长') : 'E2E'} {tvd.totalDurationMs == null ? phrase("不可用") : fmtD(tvd.totalDurationMs)}</span>
           </div>
           <div className="tvd-axis" id="tvd-axis">
             {!timeScaleAvailable && <span className="tvd-column-count" data-testid="tvd-time-scale-unavailable">{phrase('无可信时间尺度')}</span>}
@@ -215,7 +220,7 @@ function Row({ span, tvd, total, timeScaleAvailable, expanded, hasChildren, sele
       aria-selected={sel}
       aria-hidden={kindHidden || undefined}
       tabIndex={kindHidden ? -1 : 0}
-      aria-label={`${phrase(k.label)} ${span.name} ${fmtD(dShow)}`}
+      aria-label={`${phrase(k.label)} ${span.name} ${span.durationMissing ? phrase('耗时未提供') : fmtD(dShow)}`}
       onClick={() => { if (!kindHidden) onSelect(span.id); }}
       onKeyDown={(e) => { if (e.key === 'Enter' && !kindHidden) onSelect(span.id); }}
       onMouseEnter={(e) => onHoverSpan(span, e)}
@@ -303,7 +308,8 @@ function StructureCell({ span, tvd, expanded, hasChildren, rank, agg, loopExpand
         {!compactLlm && badgeTok && <span className="tvd-tok">{badgeTok}</span>}
         {!compactLlm && span.model && <span className="tvd-modeltag">{span.model}</span>}
         {!compactLlm && span.cache != null && span.cache > 0 && <span className="tvd-cachetag">{phrase('缓存')} {fmtTok(span.cache)}</span>}
-        <span className="du">{fmtSpanDuration(displayDuration(span, tvd), { subMs: (tvd.totalDurationMs || 0) > 0 && span.id !== tvd.rootId })}</span>
+        <span className="du">{span.durationMissing ? phrase('耗时未提供')
+          : fmtSpanDuration(displayDuration(span, tvd), { subMs: (tvd.totalDurationMs || 0) > 0 && span.id !== tvd.rootId })}</span>
       </span>
     </div>
   );
@@ -319,14 +325,14 @@ export function hoverCardModel(span, tvd) {
     kind: TVD_KIND[span.type],
     name: span.name,
     start: fmtD(span.s || 0),
-    dur: fmtD(displayDuration(span, tvd)),
+    dur: span.durationMissing ? phrase('耗时未提供') : fmtD(displayDuration(span, tvd)),
     e2ePct: e2ePct != null ? `${e2ePct}%` : null,
     tokens: span.tok ? `${(span.tok[0] || 0) + (span.tok[1] || 0)}` : null,
     cache: span.cache,
     model: span.model,
     stream: span.stream,
     ttft: span.ttft,
-    selfT: negative ? '—' : fmtD(selfDuration(span, children)),
-    subT: fmtD(displayDuration(span, tvd)),
+    selfT: negative || span.durationMissing ? '—' : fmtD(selfDuration(span, children)),
+    subT: span.durationMissing ? phrase('耗时未提供') : fmtD(displayDuration(span, tvd)),
   };
 }

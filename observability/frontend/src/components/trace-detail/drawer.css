@@ -293,6 +293,7 @@
    完整 id 悬停可见）——双状态徽章等多 ~90px 内容不再把「查看日志/上一条/下一条」挤到第二行。 */
 #traceDrawerV2 .tvd-title{font-size:16px;min-width:0;flex:0 1 auto;overflow:hidden}
 #traceDrawerV2 .tvd-title-label{white-space:nowrap;flex:none}
+#traceDrawerV2 .tvd-workflow-name{min-width:0;max-width:16em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #traceDrawerV2 .tvd-title .tvd-mono{font-size:11px;margin-left:4px;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #traceDrawerV2 .tvd-head .tvd-chip{flex:none}
 #traceDrawerV2 .tvd-head .tvd-stats{flex:none}
