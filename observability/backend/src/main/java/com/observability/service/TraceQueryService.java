@@ -1042,7 +1042,7 @@ public class TraceQueryService {
                             && topology.isPresent() && binding.get().getRevision() > 0 && "workflow_snapshot".equals(topologySource)
                             && java.util.Objects.equals(binding.get().getDifyWorkflowVersion(),
                                     topology.get().getDifyWorkflowVersion())
-                            && matchesCanonicalDefinition(binding.get(), definitionJson)) {
+                            && matchesNativeDefinition(binding.get(), definitionJson)) {
                         nativeDefinitionSpan = nativeLink.get().workflowSpanId();
                     }
                 }
@@ -1090,6 +1090,25 @@ public class TraceQueryService {
         } catch (Exception ignored) {
             return false;
         }
+    }
+
+    private boolean matchesNativeDefinition(com.observability.ingest.GraphRunBinding binding, String definition) {
+        if (!matchesCanonicalDefinition(binding, definition)) return false;
+        try {
+            JsonNode root = objectMapper.readTree(definition);
+            return root != null && root.isObject()
+                    && matchesDeclaredIdentity(root, "system", binding.getSystemKey())
+                    && matchesDeclaredIdentity(root, "systemKey", binding.getSystemKey())
+                    && matchesDeclaredIdentity(root, "graphId", binding.getGraphId())
+                    && matchesDeclaredIdentity(root, "graph_id", binding.getGraphId());
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private static boolean matchesDeclaredIdentity(JsonNode root, String field, String expected) {
+        JsonNode value = root.get(field);
+        return value == null || (value.isTextual() && expected.equals(value.textValue()));
     }
 
     private boolean matchesCanonicalDefinition(com.observability.ingest.GraphRunBinding binding, String definition) {

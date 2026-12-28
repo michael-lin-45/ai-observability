@@ -162,6 +162,19 @@ class DifyNativeRunHttpTest {
         assertThat(invalidVersion.at("/businessRuns/0/definitionRef/spanId").isTextual()).isFalse();
         jdbc.update("update graph_topology set dify_workflow_version=? where system_key=? and graph_id=?",
                 "definition-a", SYSTEM, "fixture-graph");
+        String wrongOwner = definition.replace("fixture-graph", "other-graph");
+        String wrongOwnerHash = CanonicalJson.sha256Hex(CanonicalJson.canonicalize(mapper.readTree(wrongOwner)));
+        jdbc.update("update graph_topology set definition_json=?,content_hash=? where system_key=? and graph_id=?",
+                wrongOwner, wrongOwnerHash, SYSTEM, "fixture-graph");
+        jdbc.update("update graph_run_binding set content_hash=? where system_key=? and run_id=?",
+                wrongOwnerHash, SYSTEM, "fixture-run");
+        var inconsistentOwner = detail(TRACE, 200);
+        assertThat(inconsistentOwner.path("graphDefinition").isTextual()).isFalse();
+        assertThat(inconsistentOwner.at("/businessRuns/0/definitionRef/spanId").isTextual()).isFalse();
+        jdbc.update("update graph_topology set definition_json=?,content_hash=? where system_key=? and graph_id=?",
+                definition, body.path("contentHash").asText(), SYSTEM, "fixture-graph");
+        jdbc.update("update graph_run_binding set content_hash=? where system_key=? and run_id=?",
+                body.path("contentHash").asText(), SYSTEM, "fixture-run");
         assertThat(detail.toString()).doesNotContain("graph.run.id", "fixture-a");
         jdbc.update("delete from obs_system_producer where producer=?", "df-native");
         assertThat(detail(TRACE, 200).path("businessRuns").size()).isZero();
