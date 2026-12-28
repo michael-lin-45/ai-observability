@@ -5,6 +5,7 @@ import { getActiveLocale } from './locale'
 const EN = {
   ...additionalPhrases,
   'Dify 工作流': 'Dify workflow',
+  'Dify 原生链路未保留输入输出正文。可查看用量、时延和属性。': 'Native Dify traces omit input and output content. See usage, latency and attributes.',
   '工作流节点': 'Workflow node',
   '全链路耗时': 'Trace duration',
   '意图 / 来源': 'Intent / source',

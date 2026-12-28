@@ -269,7 +269,9 @@ function IoTab({ tvd, span, isRoot, isOverview, tone, onOpenReader }) {
           </div>
         )}
         {/* 失败 span 已有原始错误框时，"无输出内容"占位是噪音，不再渲染 */}
-        {!hasErrorBanner && <div className="tvd-empty">{phrase(ioEmptyReason(span, tone))}</div>}
+        {!hasErrorBanner && <div className="tvd-empty">{phrase(tvd.difyWorkflow
+          ? 'Dify 原生链路未保留输入输出正文。可查看用量、时延和属性。'
+          : ioEmptyReason(span, tone))}</div>}
       </div>
     );
   }

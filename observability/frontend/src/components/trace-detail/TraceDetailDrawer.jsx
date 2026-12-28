@@ -208,7 +208,7 @@ export default function TraceDetailDrawer({
     setLocateNote(requestedSpan && !hasRequestedSpan ? '此 Trace 未采集所请求的 Span' : '');
     setView(nextView);
     setSelectedId(nextSel);
-    setActiveTab('in');
+    setActiveTab(tvd.difyWorkflow ? 'mt' : 'in');
     setCurRound(0);
     setExpanded(new Set(tvd.spans.filter((sp) => sp.children.length > 0).map((sp) => sp.id)));
     setCollapseAll(false);

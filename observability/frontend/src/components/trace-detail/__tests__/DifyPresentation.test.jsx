@@ -145,6 +145,7 @@ test('presents localized labels, durations and statuses, and drills into the exa
   });
   render(<TraceDetailDrawer visible trace={trace} onClose={vi.fn()} />);
   expect(screen.getByTestId('tvd-workflow-status')).toHaveTextContent('Source run status · Partial success');
+  expect(screen.getByTestId('tvd-tab-mt')).toBeInTheDocument();
   expect(screen.getByTestId('tvd-technical-status')).toHaveTextContent('ERROR');
   const search = screen.getByTestId('tvd-search');
   fireEvent.change(search, { target: { value: 'attempt-3' } });
