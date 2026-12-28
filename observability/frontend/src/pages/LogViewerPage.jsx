@@ -317,6 +317,12 @@ function LogViewerPage() {
         {phrase('展示层会对手机号、卡号、证件号、邮箱和密钥做二次脱敏；原始留底仅允许通过受审计的授权流程访问。')}
       </div>
 
+      {!isLoading && logs.length > 0 && (
+        <div style={{ fontSize: 12, color: '#595959' }}>
+          {phrase('当前列表未提供来源事件序号，无法逐条核验源事件。')}
+        </div>
+      )}
+
       {/* 日志列表 */}
       <div style={{
         background: '#fff',
@@ -376,6 +382,16 @@ function LogViewerPage() {
               <span style={{ color: 'rgba(0,0,0,.45)', whiteSpace: 'nowrap' }}>
                 {formatBeijingTime(log.timestamp) || '-'}
               </span>
+
+              {log.id != null && (
+                <span
+                  aria-label={`日志记录 ID ${log.id}`}
+                  title="日志记录 ID"
+                  style={{ color: '#595959', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}
+                >
+                  #{log.id}
+                </span>
+              )}
 
               <span
                 aria-label={log.systemKey ? `日志所属系统 ${log.systemKey}` : '日志所属系统未提供'}

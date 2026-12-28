@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 
@@ -17,6 +18,7 @@ import java.util.*;
 @Component
 @ConditionalOnProperty(name = "observability.metrics.fixed-batch.enabled", havingValue = "true")
 public class FixedBatchQuery implements MetricQueryPort {
+    private static final Duration MAX_DIRECT_WINDOW = Duration.ofDays(31);
     static final Set<String> RAW = Set.of("REL-016", "RUN-011", "RUN-012");
     private static final Set<String> IDS = Set.of("REL-016", "REL-001", "RUN-011", "RUN-012", "RUN-014", "RUN-024");
     private static final TypeReference<Map<String,String>> TAGS = new TypeReference<>() {};
@@ -63,7 +65,16 @@ public class FixedBatchQuery implements MetricQueryPort {
 
     /** One statement and one catalog publication for all operands of a request. */
     public Map<String, MetricQueryResult> queryAll(List<MetricQuery> queries) {
-        return catalog.withStablePublication(() -> read(queries));
+        // Preflight the entire batch before selecting a ledger or loading an offline snapshot.
+        // This bounds a single exact read, never the age of a fact or the ordinary trend route.
+        var batch = List.copyOf(queries);
+        batch.forEach(MetricQuery::readableSystemKeys);
+        for (var q : batch) {
+            if (supports(q) && Duration.between(q.from(), q.to()).compareTo(MAX_DIRECT_WINDOW) > 0) {
+                throw new IllegalArgumentException("Exact 5m metric queries are limited to 31 days per window");
+            }
+        }
+        return catalog.withStablePublication(() -> read(batch));
     }
 
     private Map<String, MetricQueryResult> read(List<MetricQuery> queries) {

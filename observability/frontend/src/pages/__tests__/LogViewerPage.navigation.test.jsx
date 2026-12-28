@@ -20,6 +20,28 @@ beforeEach(() => {
   auth.value = { user: { id: 'log-viewer', readableSystemKeys: ['a', 'b'], systemScopeRevision: 'r1' }, refreshMe: vi.fn() };
 });
 
+test('a persisted row ID cannot establish the source event sequence', async () => {
+  show([{ id: 83, level: 'INFO', message: 'no-sequence', systemKey: 'a' }]);
+  expect(await screen.findByLabelText('日志记录 ID 83')).toHaveTextContent('#83');
+  expect(screen.getByText('当前列表未提供来源事件序号，无法逐条核验源事件。')).toBeInTheDocument();
+});
+
+test('an empty result has no missing sequence notice', async () => {
+  show([]);
+  await screen.findByText('暂无日志数据');
+  expect(screen.queryByText(/未提供来源事件序号/)).not.toBeInTheDocument();
+});
+
+test('identical logs display their own persisted row IDs without inventing missing ones', async () => {
+  const same = { timestamp: '2025-10-09T08:53:20.000Z', level: 'INFO', message: 'same-body', systemKey: 'a' };
+  show([{ ...same, id: 41 }, { ...same, id: 42 }, same]);
+  expect(await screen.findAllByText(/same-body/)).toHaveLength(3);
+  expect(screen.getByLabelText('日志记录 ID 41')).toHaveTextContent('#41');
+  expect(screen.getByLabelText('日志记录 ID 42')).toHaveTextContent('#42');
+  expect(screen.getAllByLabelText(/^日志记录 ID /)).toHaveLength(2);
+  expect(screen.queryByRole('button', { name: /查看Trace/ })).not.toBeInTheDocument();
+});
+
 test('log Trace navigation preserves the row identity in a merged scope', async () => {
   show([{ id: 1, message: 'row-b', systemKey: 'b', traceId: 'trace/with?chars' }]);
   fireEvent.click(await screen.findByRole('button', { name: '查看Trace trace/with?chars' }));

@@ -8,6 +8,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 
 import java.sql.SQLException;
 import java.sql.SQLNonTransientConnectionException;
@@ -66,7 +67,9 @@ final class OnlineSnapshot {
             Instant asOf = test && state.get("test_time") instanceof Long ms ? Instant.ofEpochMilli(ms) : Instant.now();
             Instant through = Instant.ofEpochMilli((long)state.get("watermark"));
             String label = "online-r" + state.get("revision") + "-g" + stamp;
-            Map<List<Instant>,Window> windows = new HashMap<>();
+            // Local to this generation attempt and this one authorized system. The SQL
+            // uses only the bounds; tags are applied later to each metric independently.
+            Map<List<Instant>,Optional<FixedBatchFormula.Prepared>> windows = new HashMap<>();
             Set<List<Instant>> unavailableWindows = new HashSet<>();
             for (var q : queries) {
                 var value = MetricQueryResult.waitingEvaluation(q, "fixed-batch/incomplete");
@@ -76,10 +79,19 @@ final class OnlineSnapshot {
                         value = MetricQueryResult.unavailable(q, "fixed-batch/unavailable");
                     } else {
                         try {
-                            Window w = windows.computeIfAbsent(winKey, key -> load(q));
-                            var batch = new Batch(system,label,catalog.catalogVersion(),catalog.contentSha256(),
-                                    q.from(),q.to(),asOf,through,Map.of(),List.of(),w.coverage);
-                            value = FixedBatchFormula.evaluate(q,batch,w.rows);
+                            var prepared = windows.computeIfAbsent(winKey, key -> {
+                                Window w = load(q);
+                                var batch = new Batch(system,label,catalog.catalogVersion(),catalog.contentSha256(),
+                                        q.from(),q.to(),asOf,through,Map.of(),List.of(),w.coverage);
+                                try {
+                                    return Optional.of(FixedBatchFormula.prepare(batch,w.rows));
+                                } catch (Incomplete invalidCoverage) {
+                                    // Retain this loaded window's failure without a second SQL read.
+                                    return Optional.empty();
+                                }
+                            });
+                            value = prepared.isPresent() ? FixedBatchFormula.evaluate(q,prepared.get())
+                                    : MetricQueryResult.waitingSource(q, "fixed-batch/unverified");
                         } catch (Incomplete missing) {
                             value = MetricQueryResult.waitingSource(q, "fixed-batch/unverified");
                         } catch (DataAccessException ex) {
@@ -159,36 +171,56 @@ final class OnlineSnapshot {
     }
 
     private record Window(List<Delta> rows, List<Coverage> coverage) {}
+    private record DecodedTags(String json, Map<String,String> tags) {}
+    private static final int ACCEPTED = 1, INPUT = 2, OUTPUT = 4;
 
     private Window load(MetricQuery q) {
-        Map<Instant,Map<String,Set<String>>> keys = new HashMap<>();
+        // One membership mask per request replaces three sets. Preserve request order and
+        // set semantics for coverage, while retaining every delta for the formula checks.
+        Map<Instant,Map<String,Integer>> keys = new HashMap<>();
+        Map<String,DecodedTags> previous = new HashMap<>();
         List<Delta> rows = new ArrayList<>();
-        var data = db.queryForList("select a.request_id,a.metric_id,a.end_ns,f.metric_value,f.tags_json "
+        db.query("select a.request_id,a.metric_id,a.end_ns,f.metric_value,f.tags_json "
                 + "from m1_entry a left join metric_fact f on a.domain_key=f.system_key and a.fact_key=f.fingerprint "
                 + "and a.metric_id=f.metric_id where a.domain_key=? and a.effective=true and a.metric_id in "
                 + "('REL-016','RUN-011','RUN-012') and a.end_ns>? and a.end_ns<=? order by a.revision",
-                system,Math.multiplyExact(q.from().getEpochSecond(),1_000_000_000L),
+                (RowCallbackHandler) rs -> {
+                    String id = rs.getString(2);
+                    Instant end = Instant.ofEpochSecond(0,rs.getLong(3));
+                    Object value = rs.getObject(4);
+                    String json = rs.getString(5);
+                    require(value instanceof Number && json != null);
+                    // Only the preceding encoding for each operand lives within this read.
+                    DecodedTags decoded = previous.get(id);
+                    if (decoded == null || !json.equals(decoded.json())) {
+                        try {
+                            decoded = new DecodedTags(json, mapper.readValue(json,new TypeReference<>() {}));
+                        } catch (java.io.IOException invalid) { throw new Incomplete(); }
+                        require(decoded.tags() != null);
+                        previous.put(id,decoded);
+                    }
+                    rows.add(new Delta(id,end,((Number)value).longValue(),decoded.tags()));
+                    int bit = switch (id) {
+                        case "REL-016" -> ACCEPTED;
+                        case "RUN-011" -> INPUT;
+                        case "RUN-012" -> OUTPUT;
+                        default -> throw new Incomplete();
+                    };
+                    keys.computeIfAbsent(FixedBatchFormula.end(end), k -> new TreeMap<>())
+                            .merge(rs.getString(1),bit,(a,b) -> a | b);
+                }, system,Math.multiplyExact(q.from().getEpochSecond(),1_000_000_000L),
                 Math.multiplyExact(q.to().getEpochSecond(),1_000_000_000L));
-        for (var item : data) {
-            String id = (String)item.get("metric_id");
-            Instant end = Instant.ofEpochSecond(0,(long)item.get("end_ns"));
-            require(item.get("metric_value") instanceof Number && item.get("tags_json") != null);
-            Map<String,String> tags;
-            try {
-                tags = mapper.readValue(item.get("tags_json").toString(),new TypeReference<>() {});
-            } catch (java.io.IOException invalid) { throw new Incomplete(); }
-            rows.add(new Delta(id,end,((Number)item.get("metric_value")).longValue(),tags));
-            keys.computeIfAbsent(FixedBatchFormula.end(end), k -> new TreeMap<>())
-                    .computeIfAbsent(id,k -> new TreeSet<>()).add((String)item.get("request_id"));
-        }
         List<Coverage> coverage = new ArrayList<>();
         for (Instant at=q.from().plusSeconds(300); !at.isAfter(q.to()); at=at.plusSeconds(300)) {
             var group = keys.getOrDefault(at,Map.of());
-            var accepted = group.getOrDefault("REL-016",Set.of());
-            var input = group.getOrDefault("RUN-011",Set.of());
-            var output = group.getOrDefault("RUN-012",Set.of());
-            coverage.add(new Coverage(at,accepted.isEmpty()?null:List.copyOf(accepted),List.copyOf(accepted),
-                    input.equals(output) && input.equals(accepted),true));
+            List<String> accepted = new ArrayList<>();
+            boolean verified = true;
+            for (var entry : group.entrySet()) {
+                if ((entry.getValue() & ACCEPTED) != 0) accepted.add(entry.getKey());
+                if (entry.getValue() != (ACCEPTED | INPUT | OUTPUT)) verified = false;
+            }
+            var effective = List.copyOf(accepted);
+            coverage.add(new Coverage(at,effective.isEmpty()?null:effective,effective,verified,true));
         }
         return new Window(rows,coverage);
     }

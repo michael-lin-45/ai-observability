@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import java.util.function.UnaryOperator;
 
 /** Serializes OTLP attributes as deterministic, valid JSON within a strict UTF-8 budget. */
 public final class BoundedJsonAttributes {
@@ -27,6 +28,11 @@ public final class BoundedJsonAttributes {
     }
 
     public String serialize(List<OtlpMetricPayload.Attribute> attributes) {
+        return serialize(attributes, UnaryOperator.identity());
+    }
+
+    /** Transform complete keys and scalars before shortening or measuring the encoded JSON. */
+    public String serialize(List<OtlpMetricPayload.Attribute> attributes, UnaryOperator<String> mask) {
         if (attributes == null || attributes.isEmpty()) {
             return "{}";
         }
@@ -49,11 +55,24 @@ public final class BoundedJsonAttributes {
                 continue;
             }
 
-            Object value = scalarValue(attribute.getValue());
-            if (value instanceof String text
-                    && text.codePointCount(0, text.length()) > MAX_VALUE_CODE_POINTS) {
-                value = firstCodePoints(text, MAX_VALUE_CODE_POINTS);
+            key = mask.apply(key);
+            if (key.codePointCount(0, key.length()) > MAX_KEY_CODE_POINTS) {
                 truncated = true;
+                continue;
+            }
+            Object value = scalarValue(attribute.getValue());
+            String text = value.toString();
+            String safe = mask.apply(text);
+            // A masked number must be quoted. Keep normal numbers and booleans typed.
+            if (value instanceof String || !safe.equals(text)) {
+                value = safe;
+                if (safe.codePointCount(0, safe.length()) > MAX_VALUE_CODE_POINTS) {
+                    // Shortening may create a new numeric boundary. Recheck before JSON sizing.
+                    String prefix = mask.apply(firstCodePoints(safe, MAX_VALUE_CODE_POINTS));
+                    value = prefix.codePointCount(0, prefix.length()) > MAX_VALUE_CODE_POINTS
+                            ? firstCodePoints(prefix, MAX_VALUE_CODE_POINTS) : prefix;
+                    truncated = true;
+                }
             }
             if (normalized.put(key, value) != null) {
                 truncated = true;
