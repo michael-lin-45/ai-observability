@@ -272,12 +272,17 @@ function TokenCostTab({ active = true } = {}) {
       <Spin spinning={pending}>
         {/* ★ UI 重设计第三阶段（§10.7）：纵向节奏由 `.ix-stack` 统一给出 */}
         <div className="ix-stack">
+          {performance.loading && !modelTotals && <section aria-busy="true">
+            <h3 className="ix-perf-overview-title">{phrase('所选时段模型用量')}</h3>
+            <InsightOverviewCards entries={['输入 Token', '输出 Token', '合计 Token'].map(label => [label, null, '#dae4ee'])} />
+          </section>}
           {modelTotals && <section data-testid="insight-token-window-total">
             <h3 className="ix-perf-overview-title">{phrase('所选时段模型用量')}</h3>
             <InsightOverviewCards entries={[
               ['输入 Token', modelTotals.inputTokens, '#3975b7'],
               ['输出 Token', modelTotals.outputTokens, '#16877f'],
-              ['合计 Token', modelTotals.totalTokens, '#7754bc'],
+              [partialModelTotals && modelTotals.reportedTokens != null ? '已记录合计 Token' : '合计 Token',
+                modelTotals.totalTokens ?? modelTotals.reportedTokens, '#7754bc'],
             ]} />
             {modelTotals.totalTokens === modelTotals.inputTokens + modelTotals.outputTokens && (
               <InsightComposition title="输入与输出占比" testId="insight-token-direction-mix" showCounts={false} parts={[
@@ -285,7 +290,9 @@ function TokenCostTab({ active = true } = {}) {
                 { label: '输出 Token', value: modelTotals.outputTokens, color: '#16877f' },
               ]} />
             )}
-            <p className="ix-chart-note">{phrase(partialModelTotals
+            <p className="ix-chart-note">{partialModelTotals && modelTotals.reportedTokens != null
+              ? phrase('已记录 {0}/{1} 次调用的完整用量，缺失调用未计入合计。', [modelTotals.reportedTokenCalls, modelTotals.totalCalls])
+              : phrase(partialModelTotals
               ? '模型调用仅记录了部分用量，合计暂不可用。'
               : '按模型调用记录累计')}</p>
           </section>}
@@ -318,11 +325,13 @@ function TokenCostTab({ active = true } = {}) {
           {/* ── ③ 按模型切片 ── */}
           {/* ★ 卡头只留名字；「仅列出当前确有 model 标签的行」是这张表的**取值域声明**，
               下沉到卡体首行（§10.7.1 #2）—— 原实现把它塞在标题括号里，与名字同处一行。 */}
-          <div className="ix-report-grid ix-token-charts">
+          <div className="ix-report-grid ix-token-charts" aria-busy={performance.loading && !usageByIntent.length}>
             <InsightTrend title="Token 用量趋势" testId="insight-token-trend" unit=" Token" plotSinglePoint
               window={tokenWindow} observations={slice?.observations?.trend}
               labels={{ 'RUN-014': '总 Token', 'RUN-011': '输入 Token', 'RUN-012': '输出 Token' }} />
-            <InsightTokenDistribution rows={usageByIntent} sourceNote="统计带意图归属的观测用量，覆盖范围以明细为准。" />
+            {performance.loading && !usageByIntent.length
+              ? <Panel title="已归属 Token 分布"><div className="ix-muted-empty" aria-busy="true">{phrase('加载中…')}</div></Panel>
+              : <InsightTokenDistribution rows={usageByIntent} sourceNote="统计带意图归属的观测用量，覆盖范围以明细为准。" />}
           </div>
           {tokenSources && (
             <p className="ix-chart-note" data-testid="token-source-reconciliation">

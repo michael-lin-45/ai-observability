@@ -94,9 +94,25 @@ class AgentPerformanceWindowTest {
             var kpis = (Map<?,?>)s.getPerformance(null,end,dim,scope).get("kpis");
             assertThat(kpis.get("totalCalls")).isEqualTo(2L);
             assertThat(kpis.get("totalTokens")).isNull();
+            assertThat(kpis.get("reportedTokens")).isNull();
             assertThat(kpis.get("inputTokens")).isEqualTo(9L);
             assertThat(kpis.get("outputTokens")).isEqualTo(2L);
         }
+    }
+
+    @Test void reportedSubtotalIncludesFailedCallsWithUsageButNeverGuessesMissingTokens() {
+        var a = modelSpan("a", """
+                {"gen_ai.operation.name":"chat","ai.token.input":9,"ai.token.output":2}
+                """);
+        a.setStatusCode("ERROR");
+        var b = modelSpan("b", """
+                {"gen_ai.operation.name":"chat"}
+                """);
+        when(spans.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(any(),any(),any())).thenReturn(List.of(a,b));
+        var kpis = (Map<?,?>)service().getPerformance(null,end,"llm",scope).get("kpis");
+        assertThat(kpis.get("totalTokens")).isNull();
+        assertThat(kpis.get("reportedTokens")).isEqualTo(11L);
+        assertThat(kpis.get("reportedTokenCalls")).isEqualTo(1L);
     }
 
     @Test void aNativeRollingPointAtTheLeftEdgeBelongsToThePreviousWindow() {

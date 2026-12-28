@@ -10,6 +10,7 @@ import SessionViewerPage from '../SessionViewerPage';
  */
 
 const api = vi.hoisted(() => ({
+  fetchTraceDetail: vi.fn(async traceId => ({traceId})),
   fetchSessions: vi.fn(),
   fetchSessionDetail: vi.fn(),
 }));

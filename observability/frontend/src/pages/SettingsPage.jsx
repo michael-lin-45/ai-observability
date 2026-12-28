@@ -148,11 +148,11 @@ function SettingsPage() {
               </PermissionGate>
             </div>
             <Paragraph type="secondary" style={{margin: '8px 0 12px', fontSize: 13}}>
-              {phrase('开启后，查询结果进一步隐藏金额和余额。关闭后，已掩码的数据不会还原。')}
+              {phrase('基础保护在采集入库时生效。开启增强保护后，查询时还会隐藏识别到的金额、余额及额度。关闭后，已掩码的数据不会还原。')}
             </Paragraph>
             <details>
               <summary style={{cursor:'pointer', color:'var(--ant-color-primary, #245ba0)'}}>{phrase('查看保护规则')}</summary>
-              {['密码、令牌与密钥不予展示', '手机号、证件号与银行卡号始终掩码', '保留可识别的商品与活动目录编号'].map(rule =>
+              {['密码、令牌与密钥不予展示', '手机号、证件号与银行卡号始终掩码', '客户标识按规则匿名化，姓名和邮箱等按字段保护', '保留可识别的商品与活动目录编号'].map(rule =>
                 <div key={rule} style={{marginTop: 8, fontSize:13}}>{phrase(rule)}</div>)}
             </details>
           </Card>

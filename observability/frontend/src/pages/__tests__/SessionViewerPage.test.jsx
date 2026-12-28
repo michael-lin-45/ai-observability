@@ -6,6 +6,7 @@ import SessionViewerPage from '../SessionViewerPage';
 const openTraceDetail = vi.hoisted(() => vi.fn());
 
 vi.mock('../../api/client', () => ({
+  fetchTraceDetail: vi.fn(async traceId => ({traceId})),
   fetchSessions: vi.fn().mockResolvedValue({
     content: [{ sessionId: 'session-1', traceId: 'trace-1', turns: [] }],
     totalElements: 1,

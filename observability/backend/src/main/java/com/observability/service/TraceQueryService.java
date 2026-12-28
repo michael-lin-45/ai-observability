@@ -3242,6 +3242,7 @@ public class TraceQueryService {
         switch (kind) {
             case "BUSINESS_NODE": return "GRAPH_NODE";
             case "SPRING_AI_CALL":
+            case "LLM":
             case "LLM_CALL": return "GEN_AI";
             case "BUSINESS_RUN": return "GRAPH_RUN";
             default: return kind;

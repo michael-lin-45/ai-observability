@@ -664,6 +664,12 @@ public class AgentPerformanceService {
                 total += g.reportedTotal();
                 complete = true;
             }
+            // Keep the completeness contract. Partial sums use only same-call
+            // totals, never an input from one span plus an output from another.
+            long recordedCalls = groups.values().stream().mapToLong(g -> g.spanTotalSamples).sum();
+            long recordedTokens = groups.values().stream().mapToLong(g -> g.spanTotal).sum();
+            kpis.put("reportedTokenCalls", recordedCalls);
+            kpis.put("reportedTokens", recordedCalls > 0 ? recordedTokens : null);
             kpis.put("totalTokens", complete ? total : null);
         }
         return kpis;

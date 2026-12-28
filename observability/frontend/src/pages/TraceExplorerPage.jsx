@@ -10,7 +10,8 @@ import { EXECUTING_AGENT_OPTIONS } from '../components/agentFilterOptions';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
 import { fetchWithScopeValidation, useScopedQuery } from '../hooks/useScopedQuery';
 import { normalizeScopeMeta } from '../api/normalizers';
-import TraceDrawerLoadBoundary, { TraceDrawerFallback } from '../components/trace-detail/TraceDrawerLoadBoundary';
+import TraceTransition, { takeTrace, traceKey } from '../components/trace-detail/TraceTransition';
+import TraceDrawerLoadBoundary from '../components/trace-detail/TraceDrawerLoadBoundary';
 
 // A closed drawer must not delay the list query behind the three heavy detail views.
 const TraceDetailDrawer = lazy(() => import('../components/trace-detail/TraceDetailDrawer'));
@@ -80,8 +81,6 @@ function TraceExplorerPage() {
   const detailOpenerRef = useRef(null);
   const [selectedTrace, setSelectedTrace] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const openingLink = ready && !drawerRequested && !error &&
-    (Boolean(new URLSearchParams(window.location.search).get('traceId')) || /^#trace=.+/.test(window.location.hash));
   const initialLoadStartedRef = useRef(false);
   const transientTraceRef = useRef(false);
   const returnContextRef = useRef(null);
@@ -235,7 +234,10 @@ function TraceExplorerPage() {
 
     try {
       // 仅用户打开选定 Trace 的详情时请求过程子对象；列表/会话预取保持 false。
-      const detail = await fetchTraceDetail(trace.traceId, {
+      const staged = !refreshing && returnContextRef.current?.sessionId
+        ? takeTrace(traceKey(scopeGeneration, systemKey || trace.sourceSystemKey, trace.traceId, returnContextRef.current.sessionId))
+        : null;
+      const detail = staged || await fetchTraceDetail(trace.traceId, {
         signal: controller.signal, includeProcess: true, systemKey: systemKey || trace.sourceSystemKey || undefined,
       });
       if (!current()) return;
@@ -558,9 +560,9 @@ function TraceExplorerPage() {
       </div>
 
       {/* Trace 详情 TVD 抽屉（v2.0） */}
-      {(openingLink || detailLoading) && !modalVisible && <TraceDrawerFallback visible onClose={handleCloseModal} />}
+      <TraceTransition active={detailLoading && !modalVisible} />
       {drawerRequested && <TraceDrawerLoadBoundary visible={modalVisible} onClose={handleCloseModal}>
-      <Suspense fallback={<TraceDrawerFallback visible={modalVisible} onClose={handleCloseModal} />}><TraceDetailDrawer
+      <Suspense fallback={null}><TraceDetailDrawer
         trace={selectedTrace}
         traces={traces}
         visible={modalVisible}

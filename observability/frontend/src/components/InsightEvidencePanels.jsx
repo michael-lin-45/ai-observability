@@ -76,10 +76,15 @@ export function InsightTrafficEvidence({ rows }) {
     const only = ranked[0];
     const visitors = rows.reduce((sum, row) => sum + (row.knownVisitors || 0), 0);
     return <Panel title="页面访问分布" testId="insight-traffic" extra={counts}>
-      <p className="ix-inline-status" data-testid="insight-traffic-compact" data-page-count="1">
-        {phrase('所选时段仅记录到 1 类页面：{0} · {1} 次访问', [displayPage(only.name), formatMetricValue(only.value)])}
-        {visitors > 0 && phrase(' · 可识别访客 {0} 人', [formatMetricValue(visitors)])}
-      </p>
+      <div className="ix-kpis ix-kpis--compact ix-kpis--3col" data-testid="insight-traffic-compact" data-page-count="1">
+        {[[phrase('访问页面'), displayPage(only.name), '#3975b7'],
+          [phrase('访问次数'), formatMetricValue(only.value), '#16877f'],
+          [phrase('可识别访客'), rows.every(r => Number.isFinite(r.knownVisitors)) ? formatMetricValue(visitors) : '—', '#7754bc']
+        ].map(([label,value,color]) => <div className="ix-kpi" key={label} style={{'--ix-accent':color}}>
+          <div className="ix-kpi__top"><span className="ix-kpi__label">{label}</span></div>
+          <div className="ix-kpi__value">{value}</div>
+        </div>)}
+      </div>
     </Panel>;
   }
   const displayed = ranked.slice(0, DISTRIBUTION_LIMIT);

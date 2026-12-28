@@ -45,7 +45,7 @@ export default function InsightReferenceSection({
   useI18n();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const rows = Array.isArray(references) ? references : [];
-  if (!diagnostics && rows.length === 0) return null;
+  if (!diagnostics) return null;
   return (
     <Card
       data-testid={`${testIdPrefix}-references`}

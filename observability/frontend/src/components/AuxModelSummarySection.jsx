@@ -137,15 +137,26 @@ function DataScopeBadge({ dataScope }) {
   );
 }
 
-function GapBadges({ gaps }) {
+function GapBadges({ gaps, calls = [], truncated = false }) {
+  const missing = calls.filter(c => c.usageState === 'UNREPORTED');
+  const generation = missing.filter(c => c.kind === 'GENERATION');
+  const failures = generation.filter(c => c.failed).length;
+  const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const list = Array.isArray(gaps) ? gaps : [];
+  const detailed = !truncated && missing.length > 0 && list.some(g => g.code === 'UNREPORTED_USAGE' && g.count === missing.length);
   if (list.length === 0) return null;
   return (
     <div
       data-testid="aux-gap-badges"
       style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}
     >
+      {detailed && <span className="ix-chart-note" data-testid="aux-gap-unreported_usage">
+        {generation.length > 0 && phrase('正文模型 {0} 次未返回用量，其中 {1} 次调用失败。', [generation.length, failures])}
+        {missing.length > generation.length && phrase('辅助模型 {0} 次未返回用量，独立统计。', [missing.length - generation.length])}
+      </span>}
       {list.map((gap, index) => {
+        if (detailed && (gap.code === 'UNREPORTED_USAGE' ||
+            (gap.code === 'TOKEN_TOTAL_INCOMPLETE' && gap.count === generation.length))) return null;
         const code = String(gap?.code || 'GAP');
         const label = phrase(GAP_LABELS[code] || code);
         const kindLabel = gap?.kind ? phrase(getKindMeta(gap.kind).label) : null;
@@ -170,7 +181,7 @@ function GapBadges({ gaps }) {
             }}
           >
             <strong>{kindLabel ? `${kindLabel} · ` : ''}{label}{countText}</strong>
-            {gap?.message ? <span style={{ opacity: 0.85 }}>· {gap.message}</span> : null}
+            {diagnostics && gap?.message ? <span style={{ opacity: 0.85 }}>· {gap.message}</span> : null}
           </span>
         );
       })}
@@ -280,24 +291,11 @@ function formatGroupTokenDisplay(group, field) {
 }
 
 function SummaryStatCard({ label, value, sub, testId }) {
-  return (
-    <div
-      data-testid={testId}
-      style={{
-        padding: '10px 12px',
-        borderRadius: 6,
-        border: '1px solid #f0f0f0',
-        background: '#fafafa',
-        minWidth: 0,
-      }}
-    >
-      <div style={{ fontSize: 11, color: 'rgba(0,0,0,.55)', marginBottom: 4 }}>{phrase(label)}</div>
-      <div style={{ fontSize: 18, fontWeight: 600, fontFamily: 'monospace', color: 'rgba(0,0,0,.88)', overflowWrap: 'anywhere' }}>
-        {value}
-      </div>
-      {sub ? <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)', marginTop: 2 }}>{sub}</div> : null}
-    </div>
-  );
+  return <div className="ix-kpi" data-testid={testId}>
+    <div className="ix-kpi__top"><span className="ix-kpi__label">{phrase(label)}</span></div>
+    <div className="ix-kpi__value">{value}</div>
+    {sub && <small className="ix-chart-note">{sub}</small>}
+  </div>;
 }
 
 /**
@@ -460,7 +458,7 @@ export default function AuxModelSummarySection({
                   {phrase('跨类型混合总 Token：未合并（不与正文 LLM 混算总 Token）')}
                 </div>
               )}
-              <GapBadges gaps={filteredGaps} />
+              <GapBadges gaps={filteredGaps} calls={filteredCalls} truncated={data?.truncated} />
             </div>
           )}
         </Spin>
@@ -503,13 +501,13 @@ export default function AuxModelSummarySection({
               image={Empty.PRESENTED_IMAGE_SIMPLE}
               description={phrase('所选时间窗内暂无已采集调用记录')}
             />
-            <GapBadges gaps={filteredGaps} />
+            <GapBadges gaps={filteredGaps} calls={filteredCalls} truncated={data?.truncated} />
           </div>
         ) : (
           <div className="ix-stack ix-stack--tight">
             {showOverallCard && (
               <div
-                data-testid="aux-perf-overall"
+                className="ix-kpis ix-kpis--compact ix-model-overview" data-testid="aux-perf-overall"
                 style={{
                   display: 'grid',
                   gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))',
@@ -607,7 +605,7 @@ export default function AuxModelSummarySection({
               </table>
             </div>
 
-            <GapBadges gaps={filteredGaps} />
+            <GapBadges gaps={filteredGaps} calls={filteredCalls} truncated={data?.truncated} />
 
             {data?.truncated && (
               <div style={{ fontSize: 11, color: '#ad6800' }}>

@@ -18,6 +18,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 class AuxModelIoSummaryTest {
+    @Test void explicitLlmKindRetainsUsageInGenerationSummary() {
+        assertThat(TraceQueryService.classifySpanKind("example.model",
+                Map.of("ai.span.kind", "LLM", "gen_ai.operation.name", "chat"))).isEqualTo("GEN_AI");
+    }
+
+    @Test void verifiedRerankingIsCountedOnlyOnceAndDoesNotMutateTrace() {
+        var attrs = Map.of("rag.reranker", "model-v1", "rag.candidate_count", "8");
+        var projected = AuxModelSummaryService.summaryAttributes("RAG:rerank", attrs, List.of(), Map.of());
+        assertThat(projected).containsEntry("ai.aux.kind", "RERANK").containsEntry("ai.aux.model", "model-v1");
+        assertThat(attrs).doesNotContainKey("ai.aux.kind");
+        assertThat(AuxModelSummaryService.summaryAttributes("RAG:retrieve", attrs, List.of(), Map.of())).isSameAs(attrs);
+        var child = new com.observability.model.SpanEntity();
+        child.setSpanId("rank");
+        assertThat(AuxModelSummaryService.summaryAttributes("RAG:rerank", attrs, List.of(child),
+                Map.of("rank", Map.of("ai.aux.kind", "RERANK")))).isSameAs(attrs);
+    }
+
     @Test
     void exposesOnlySupportedVersionedAuxiliarySummaries() {
         var rec = Map.of("ai.aux.kind", "RECOMMENDATION", "ai.aux.io.schema", "summary.v1");

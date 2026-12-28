@@ -1727,3 +1727,21 @@
 .ix-token-share i { width:9px; height:9px; border-radius:50%; }
 .ix-token-share span { overflow-wrap:anywhere; font-size:13px; }
 .ix-token-share small { text-align:right; color:#536b86; font-size:12px; }
+
+.ix-model-overview .ix-kpi { --ix-accent:#3975b7; }
+.ix-model-overview .ix-kpi:nth-child(2) { --ix-accent:#16877f; }
+.ix-model-overview .ix-kpi:nth-child(3) { --ix-accent:#7754bc; }
+.ix-model-overview .ix-kpi:nth-child(4) { --ix-accent:#cb721e; }
+.ix-model-overview .ix-kpi:nth-child(5) { --ix-accent:#148b9d; }
+.ix-model-overview .ix-kpi__value { font-size:clamp(16px,1.24vw,22px); overflow-wrap:anywhere; }
+[data-testid="perf-latency-panels"] { align-items:stretch; }
+[data-testid="perf-latency-panels"] .ix-card { display:flex; flex-direction:column; min-width:0; }
+[data-testid="perf-latency-panels"] .ix-card__body { flex:1; min-height:240px; max-height:clamp(320px,46vh,520px); overflow:auto; scrollbar-gutter:stable; }
+[data-testid="perf-latency-panels"] .ix-latency-bars { max-height:none; overflow:visible; }
+[data-testid="perf-latency-panels"] .ant-table-cell:not(:first-child) { white-space:nowrap; }
+[data-testid="perf-latency-panels"] .ant-table-cell:first-child { overflow-wrap:anywhere; }
+[data-testid="perf-latency-panels"] .ix-latency-source { white-space:normal; overflow-wrap:anywhere; }
+
+.ix-token-charts[aria-busy=true] > .ix-card { min-height:340px; }
+.ix-token-charts[aria-busy=true] .ix-card__body { visibility:hidden; }
+.ix-token-charts[aria-busy=true] > .ix-card { background:linear-gradient(110deg,#fff,#f6f9fc,#fff); }

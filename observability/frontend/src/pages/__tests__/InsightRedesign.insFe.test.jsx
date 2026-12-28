@@ -48,7 +48,7 @@ test('INS-FE-04 单类页面降级为紧凑摘要行，多类页面才画水平�
 
   const compact = screen.getByTestId('insight-traffic-compact');
   expect(compact).toHaveAttribute('data-page-count', '1');
-  expect(compact).toHaveTextContent('仅记录到 1 类页面');
+  expect(compact.querySelectorAll('.ix-kpi')).toHaveLength(3);
   expect(screen.getByTestId('insight-traffic')).toHaveTextContent('共 13 次访问');
   // 不再有满屏进度条
   expect(screen.getByTestId('insight-traffic').querySelector('.ix-evidence-count')).toBeNull();
@@ -86,16 +86,18 @@ test('INS-FE-08 就绪详情默认隐藏，按诊断选项展示', () => {
   expect(screen.getByTestId('perf-readiness-detail')).toBeVisible();
 });
 
-test('INS-FE-08 历史参考分区默认收拢为单行计数', () => {
+test('INS-FE-08 历史参考默认隐藏，诊断模式保留明细', () => {
   render(<InsightReferenceSection testIdPrefix="perf" references={[
     { metricId: 'RUN-024', displayName: 'Token 消耗', ageText: '21 小时前', thresholdStatus: 'RISK',
       referenceSeverity: 'WARN', conclusion: '越阈但过期', ownerDomain: '平台工程',
       evidence: [{ value: 13, unit: 'Token' }] },
   ]} />);
 
-  expect(screen.getByTestId('perf-reference-compact')).toHaveTextContent('历史参考 1 项');
-  expect(screen.getByTestId('perf-reference-details')).not.toHaveAttribute('open');
+  expect(screen.queryByTestId('perf-references')).not.toBeInTheDocument();
+  act(() => setObsDisplayOptions({showInsightDiagnostics:true}));
+  expect(screen.getByTestId('perf-reference-details')).toHaveAttribute('open');
   expect(screen.getByTestId('perf-references').getAttribute('data-count')).toBe('1');
+  act(() => setObsDisplayOptions({}));
 });
 
 test('INS-FE-09 趋势图 2 个点用柱状、6 个点用折线', () => {
@@ -165,7 +167,7 @@ test('中英文切换后新增词条无缺译', () => {
     setActiveLocale('en-US');
     render(<InsightTrafficEvidence rows={[{ system: 'bank', page: 'chat', visits: 3, knownVisitors: 1 }]} />);
     expect(screen.getByTestId('insight-traffic')).toHaveTextContent('Page visit distribution');
-    expect(screen.getByTestId('insight-traffic-compact')).toHaveTextContent('Only one page type recorded');
+    expect(screen.getByTestId('insight-traffic-compact')).toHaveTextContent('Page visited');
   } finally {
     setActiveLocale(previous);
   }
