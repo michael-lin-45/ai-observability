@@ -13,19 +13,7 @@ import { phrase } from '../i18n/phrases';
  * - onViewDetail: (trace) => void
  * - loading: boolean
  */
-const INTENT_BADGE = {
-  TRANSFER: { bg: '#f9f0ff', color: '#722ed1', border: '#d3adf7' },
-  WEALTH: { bg: '#fffbe6', color: '#faad14', border: '#ffe58f' },
-  BILL_QUERY: { bg: '#e6f4ff', color: '#1677ff', border: '#91caff' },
-  BILL: { bg: '#e6f4ff', color: '#1677ff', border: '#91caff' },
-  CHAT: { bg: '#e6f4ff', color: '#1677ff', border: '#91caff' },
-  SWITCH: { bg: '#fff7e6', color: '#d46b08', border: '#ffd591' },
-  FOLLOW: { bg: '#e6fffb', color: '#08979c', border: '#87e8de' },
-  FOLLOW_UP: { bg: '#e6fffb', color: '#08979c', border: '#87e8de' },
-  CANCEL: { bg: '#fff1f0', color: '#cf1322', border: '#ffa39e' },
-  UNSUPPORTED: { bg: '#f5f5f5', color: 'rgba(0,0,0,.65)', border: '#d9d9d9' },
-  ORCHESTRATION: { bg: '#fff0f6', color: '#c41d7f', border: '#ffadd2' },
-};
+const INTENT_BADGE = { bg: '#f6ffed', color: '#237804', border: '#b7eb8f' };
 
 const STATUS_META = {
   OK: { label: '正常', color: '#52c41a', bg: '#f6ffed', border: '#b7eb8f' },
@@ -206,9 +194,10 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
 
 function IntentBadge({ intent }) {
   const raw = intent == null || intent === '' ? '-' : String(intent);
+  if (raw === '-' || raw === '未识别') return <span>{raw}</span>;
   const parts = raw.split(/\s*->\s*/).filter(Boolean);
   if (parts.length <= 1) {
-    const meta = INTENT_BADGE[raw] || { bg: '#f5f5f5', color: 'rgba(0,0,0,.65)', border: '#d9d9d9' };
+    const meta = INTENT_BADGE;
     return (
       <span
         title={raw}
@@ -216,8 +205,8 @@ function IntentBadge({ intent }) {
           display: 'inline-block',
           padding: '2px 8px',
           borderRadius: 4,
-          fontSize: 10,
-          fontWeight: 600,
+          fontSize: 11,
+          fontWeight: 500,
           background: meta.bg,
           color: meta.color,
           border: `1px solid ${meta.border}`,
@@ -231,7 +220,7 @@ function IntentBadge({ intent }) {
   return (
     <span title={raw} style={{ display: 'inline-flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', justifyContent: 'center' }}>
       {parts.map((p, i) => {
-        const meta = INTENT_BADGE[p] || { bg: '#f5f5f5', color: 'rgba(0,0,0,.65)', border: '#d9d9d9' };
+        const meta = INTENT_BADGE;
         return (
           <span key={`${p}-${i}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
             {i > 0 && <span style={{ color: 'rgba(0,0,0,.35)', fontSize: 10 }}>→</span>}

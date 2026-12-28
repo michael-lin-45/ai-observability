@@ -42,15 +42,6 @@ import { localizeColumns, phrase } from '../i18n/phrases';
  */
 const modelName = key => typeof key === 'string' ? key.slice(key.indexOf('/') + 1) : '';
 
-const MODEL_VIEW_TABS = [
-  { key: 'GENERATION', label: '正文 LLM' },
-  { key: 'AUX', label: '辅助模型' },
-  { key: 'EMBEDDING', label: 'Embedding' },
-  { key: 'RERANK', label: 'Rerank' },
-  { key: 'RECOMMENDATION', label: '推荐模型' },
-  { key: 'ALL', label: '全部调用' },
-];
-
 function AgentPerfTab({ active = true, selectedDimension, selectedModelFilter, onDimensionChange, onModelChange } = {}) {
   useI18n();
   const diagnostics = useObsDisplayOption('showInsightDiagnostics');
@@ -58,9 +49,10 @@ function AgentPerfTab({ active = true, selectedDimension, selectedModelFilter, o
   const { pending, slice, error, windowMismatch, metrics, sliceMetrics, reload } = useInsightTabSlice('perf');
   const [localDimension, setLocalDimension] = useState('agent');
   const [localModel, setLocalModel] = useState('');
-  const [modelView, setModelView] = useState('GENERATION');
-  const isGenerationView = modelView === 'GENERATION';
-  const dimension = selectedDimension ?? localDimension;
+  const currentView = selectedDimension ?? localDimension;
+  const dimension = currentView === 'llm' ? 'llm' : 'agent';
+  const showCalls = currentView === 'aux' || currentView === 'all';
+  const selectView = onDimensionChange ?? setLocalDimension;
   const modelFilter = selectedModelFilter ?? localModel;
   const isAgent = dimension === 'agent';
   const tabWindow = resolveInsightTabWindow(slice, snapshot);
@@ -273,46 +265,22 @@ function AgentPerfTab({ active = true, selectedDimension, selectedModelFilter, o
             </div>
           </section>}
 
-          <div
-            data-testid="perf-model-view-bar"
-            role="tablist"
-            aria-label={phrase('模型类型筛选')}
-            style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}
-          >
-            {MODEL_VIEW_TABS.map((tab) => {
-              const selected = modelView === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  data-testid={`perf-model-tab-${tab.key.toLowerCase()}`}
-                  data-active={selected ? '1' : '0'}
-                  onClick={() => setModelView(tab.key)}
-                  className={`ix-subtab${selected ? ' ix-subtab--active' : ''}`}
-                  style={{ borderRadius: 6 }}
-                >
-                  {phrase(tab.label)}
-                </button>
-              );
-            })}
+          <div className="ix-subtabs ix-dimension-toolbar" data-testid="perf-model-view-bar">
+            <DimensionTab testId="perf-dim-agent" active={currentView === 'agent'} onClick={() => selectView('agent')} label="Agent 维度" />
+            <DimensionTab testId="perf-dim-llm" active={currentView === 'llm'} onClick={() => selectView('llm')} label="LLM 维度" />
+            <DimensionTab testId="perf-model-tab-aux" active={currentView === 'aux'} onClick={() => selectView('aux')} label="辅助模型" />
+            <DimensionTab testId="perf-model-tab-all" active={currentView === 'all'} onClick={() => selectView('all')} label="全部调用" />
           </div>
-
-          {!isGenerationView ? (
+          {showCalls ? (
             <AuxModelSummarySection
               mode="performance"
-              modelView={modelView}
+              modelView={currentView === 'aux' ? 'AUX' : 'ALL'}
               windowRange={performanceWindow || tabWindow}
-              enabled={active && !isGenerationView}
-              refreshVersion={`${snapshot.readVersion || 0}-${refreshVersion}`}
+              enabled={active}
+              refreshVersion={String(snapshot.readVersion || 0) + '-' + refreshVersion}
             />
           ) : (
             <>
-          <div className="ix-subtabs ix-dimension-toolbar">
-            <DimensionTab testId="perf-dim-agent" active={isAgent} onClick={() => (onDimensionChange ?? setLocalDimension)('agent')} label="Agent 维度" />
-            <DimensionTab testId="perf-dim-llm" active={!isAgent} onClick={() => (onDimensionChange ?? setLocalDimension)('llm')} label="LLM 维度" />
-          </div>
           <Panel title="维度明细">
             {!isAgent && performance.kpis && <p className="ix-perf-overview-title">{phrase('全部模型汇总')}</p>}
             <p className="ix-chart-note" data-testid="perf-error-rate-source">

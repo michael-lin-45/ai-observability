@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
 import { getActiveLocale, setActiveLocale } from '../../i18n/locale';
@@ -9,9 +9,9 @@ import { getActiveLocale, setActiveLocale } from '../../i18n/locale';
  *
  * 这些用例只钉"读者会怎么理解"，不钉实现细节：
  *   - 1 类页面不得画满屏 100% 进度条；
- *   - 壳子默认收拢成一行，正文不再裸露 120 字符 snapshotId；
+ *   - 就绪详情随诊断开关显示；
  *   - 稀疏时间线用柱状而不是空荡的折线；
- *   - Agent 散点必须有象限参考线；
+ *   - Agent 图仅保留错误率参考线；
  *   - Agent 性能页不得重复堆 Token 列。
  */
 
@@ -66,9 +66,9 @@ test('INS-FE-04 单类页面降级为紧凑摘要行，多类页面才画水平�
   expect(screen.getByTestId('insight-traffic').querySelector('details')).not.toHaveAttribute('open');
 });
 
-test('INS-FE-08 就绪条默认收拢为一行，正文不再裸露 snapshotId', () => {
+test('INS-FE-08 就绪详情默认隐藏，按诊断选项展示', () => {
   const snapshotId = 'snap-' + 'x'.repeat(120);
-  const { container } = render(<InsightSliceReadiness
+  render(<InsightSliceReadiness
     testIdPrefix="perf"
     counts={{ slice: 10, governed: 2, withValue: 6, waiting: 3, unavailable: 1, noData: 0, observationOnly: 4, stale: 2, undefinedRule: 1 }}
     unruledIds={['RUN-099']}
@@ -77,13 +77,13 @@ test('INS-FE-08 就绪条默认收拢为一行，正文不再裸露 snapshotId',
     snapshot={{ snapshotId, range: '24h', catalogVersion: 'v1', ruleVersion: 'r1' }}
   />);
 
-  const compact = screen.getByTestId('perf-readiness-compact');
-  expect(compact).toHaveTextContent('指标有值 6 项 / 缺口 4');
-  expect(compact).toHaveTextContent('展开快照与历史参考');
-  // 计数筹码与结论行默认隐藏，但 data-* 挂点仍在，供测试精确比对。
+  expect(screen.queryByTestId('perf-readiness-compact')).toBeNull();
+  expect(screen.getByTestId('perf-readiness')).not.toBeVisible();
   expect(screen.getByTestId('perf-readiness-detail')).toHaveAttribute('hidden');
   expect(screen.getByTestId('perf-readiness').getAttribute('data-with-value')).toBe('6');
   expect(screen.getByTestId('perf-readiness').getAttribute('data-verdict')).toBe('auto');
+  act(() => setObsDisplayOptions({ showInsightDiagnostics: true }));
+  expect(screen.getByTestId('perf-readiness-detail')).toBeVisible();
 });
 
 test('INS-FE-08 历史参考分区默认收拢为单行计数', () => {
@@ -119,20 +119,24 @@ test('INS-FE-09 趋势图 2 个点用柱状、6 个点用折线', () => {
   expect(dense.series[0].type).toBe('line');
 });
 
-test('INS-FE-09 Agent 散点带 P95 与错误率象限参考线', () => {
+test('INS-FE-09 Agent 散点只保留错误率参考线', () => {
   setObsDisplayOptions({ showInsightDiagnostics: true });
   render(<InsightAgentComparison rows={[
     { agent: 'bank/Slow', calls: 4, latencySampleCount: 4, latencyP95: 5200, errorRate: 3 },
     { agent: 'bank/Fast', calls: 6, latencySampleCount: 6, latencyP95: 900, errorRate: 0.2 },
   ]} />);
 
+  const bar = mocks.captureChartOption.mock.calls
+    .map(([option]) => option.series[0]).find(series => series.type === 'bar');
+  expect(bar).toBeDefined();
+  expect(bar.markLine).toBeUndefined();
+  expect(new Set(bar.data.map(item => item.itemStyle.color)).size).toBe(1);
   const scatterOption = mocks.captureChartOption.mock.calls
     .map(([option]) => option)
     .find(option => option?.series?.[0]?.type === 'scatter');
   expect(scatterOption).toBeTruthy();
   const markLine = scatterOption.series[0].markLine;
   expect(markLine.data).toEqual([
-    expect.objectContaining({ xAxis: 3000 }),
     expect.objectContaining({ yAxis: 1 }),
   ]);
 });

@@ -1692,3 +1692,29 @@
 .ix-slow-preview strong { font-variant-numeric: tabular-nums; }
 .ix-link-button { border: 0; padding: 2px 0; background: none; color: #1763a6; cursor: pointer; }
 .ix-link-button:hover { text-decoration: underline; }
+
+.ix-readiness[hidden] { display: none; }
+.ix-model-table { overflow-x: auto; }
+.ix-model-table table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--ix-text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ix-model-table th, .ix-model-table td {
+  padding: 12px 16px;
+  text-align: right;
+  border-bottom: 1px solid var(--ix-line);
+}
+.ix-model-table th {
+  background: #f6f8fc;
+  color: #536178;
+  font-weight: 500;
+}
+.ix-model-table th:first-child, .ix-model-table td:first-child,
+.ix-model-table--calls :is(th, td):nth-child(2) { text-align: left; }
+.ix-model-table tbody tr:hover { background: #f5f9ff; }
+.ix-model-table--calls { margin-top: 10px; }
+.ix-model-table .ix-model-name { white-space: normal; overflow-wrap: anywhere; min-width: 135px; }

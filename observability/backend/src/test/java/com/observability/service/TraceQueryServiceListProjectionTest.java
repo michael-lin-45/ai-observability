@@ -163,6 +163,20 @@ class TraceQueryServiceListProjectionTest {
     }
 
     @Test
+    void dispatchOwnsWorkflowAndNestedGraphsButNotSiblingAgents() throws Exception {
+        long t = 1_000_000L;
+        var root = span("http", null, "SERVER", "POST /chat", t, 800);
+        var agent = span("agent", "http", "AGENT", "L2:Router catalog", t, 500,
+                "{\"ai.agent.name\":\"catalog_search\"}");
+        var run = span("graph", "agent", "GRAPH_RUN", "agent.graph.run Catalog", t, 450);
+        var node = span("step", "graph", "GRAPH_NODE", "step", t, 50);
+        var child = span("child", "step", "GRAPH_RUN", "agent.graph.run Profile", t, 20);
+        assertEquals("CatalogSearch", listVo(List.of(root, agent, run, node, child)).getAgentChain());
+        var other = span("other", "http", "AGENT", "L2-Transfer", t + 520, 70);
+        assertEquals("CatalogSearch+Transfer", listVo(List.of(root, agent, run, node, child, other)).getAgentChain());
+    }
+
+    @Test
     void listAgentsIsGraphRunName() throws Exception {
         long t0 = 1_000_000L;
         List<SpanEntity> spans = List.of(

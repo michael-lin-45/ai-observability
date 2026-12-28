@@ -14,6 +14,7 @@ export const TVD_KIND = {
   embedding: { label: '向量化', en: 'GEN_AI·EMBED', c: '#13a8a8', rgb: '19,168,168', bar: '#4d9d9b', ink: '#0f8686' },
   rerank: { label: '精排模型', en: 'RERANK', c: '#531dab', rgb: '83,29,171', bar: '#8d74c2', ink: '#391085' },
   recommendation: { label: '推荐模型', en: 'RECOMMENDATION', c: '#ad6800', rgb: '173,104,0', bar: '#c19a45', ink: '#874d00' },
+  knowledge: { label: '知识检索流程', en: 'Knowledge workflow', c: '#93336b', rgb: '147,51,107', bar: '#a55986', ink: '#81245c' },
   retrieval: { label: 'RAG 检索', en: 'RAG', c: '#c41d7f', rgb: '196,29,127', bar: '#b56e92', ink: '#9d1766' },
   mcp: { label: 'MCP 工具', en: 'MCP', c: '#0e7490', rgb: '14,116,144', bar: '#47808f', ink: '#0b5d73' },
   tool: { label: '工具调用', en: 'TOOL', c: '#d46b08', rgb: '212,107,8', bar: '#c08548', ink: '#aa5606' },
@@ -28,7 +29,7 @@ export const TVD_KIND = {
 
 /* 对象筛选菜单分组（demo renderObjectMenu 分组标题同源） */
 export const TVD_KIND_GROUPS = [
-  { title: '编排', kinds: ['graph', 'node'] },
+  { title: '编排', kinds: ['graph', 'node', 'knowledge'] },
   { title: 'AI 调用', kinds: ['llm', 'embedding', 'rerank', 'recommendation', 'retrieval', 'skill'] },
   { title: '外部与系统', kinds: ['mcp', 'tool', 'guardrail', 'agent', 'http', 'db', 'gateway', 'other'] },
 ];

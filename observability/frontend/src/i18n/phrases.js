@@ -224,6 +224,7 @@ const EN = {
   '回到整次图运行概览': 'Return to the whole graph-run overview',
   'LLM 调用': 'LLM call',
   '工具调用': 'Tool call',
+  '知识检索流程': 'Knowledge workflow',
   'RAG 检索': 'RAG retrieval',
   'MCP 工具': 'MCP tool',
   'SKILL 执行': 'Skill run',

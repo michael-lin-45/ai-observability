@@ -117,7 +117,10 @@ describe('TC-TVD-001 kind 映射', () => {
       expect(TVD_KIND.guardrail.label).toBe('安全校验');
       expect(TVD_KIND.agent.label).toBe('Agent');
       expect(TVD_KIND.gateway.label).toBe('网关');
-      expect(Object.keys(TVD_KIND)).toHaveLength(16);
+      expect(TVD_KIND.knowledge.label).toBe('知识检索流程');
+      expect(toTvdType('OTHER', { 'rag.source': 'catalog', 'rag.retrieval.outcome': 'hit' })).toBe('knowledge');
+      expect(toTvdType('RAG', { 'rag.source': 'catalog', 'rag.retrieval.outcome': 'hit' })).toBe('retrieval');
+      expect(Object.keys(TVD_KIND)).toHaveLength(17);
     });
   });
 });

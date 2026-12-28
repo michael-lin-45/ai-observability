@@ -729,7 +729,7 @@ function LatencyBars({ rows, group }) {
       data: reversed.map((row) => ({
         value: Math.round(row.latencyP95),
         itemStyle: {
-          color: row.latencyP95 > 3000 ? '#1677ff' : '#13c2c2',
+          color: '#1677ff',
           borderRadius: [0, 4, 4, 0],
         },
       })),
@@ -739,13 +739,6 @@ function LatencyBars({ rows, group }) {
         fontSize: 11,
         color: '#344054',
         formatter: ({ value }) => formatMetricValue(value, undefined, ' ms'),
-      },
-      markLine: {
-        silent: true,
-        symbol: 'none',
-        lineStyle: { type: 'dashed', color: '#faad14' },
-        label: { show: true, position: 'end', rotate: 0, distance: 4, fontSize: 11, color: '#ad6800', formatter: '3,000 ms' },
-        data: [{ xAxis: 3000 }],
       },
     }],
   };
@@ -789,12 +782,10 @@ export function InsightAgentComparison({ rows }) {
     series: [{ type: 'scatter', symbolSize: 12, data: paired.map((row, index) => ({
       name: row.agent, value: [row.latencyP95, row.errorRate], itemStyle: { color: palette[index % palette.length] },
     })),
-      // 象限参考线：右上角 = 又慢又易错，优先排查。
       markLine: {
         silent: true, symbol: 'none', label: { show: true, position: 'insideEndTop', formatter: ({ name }) => name, fontSize: 10 },
         lineStyle: { type: 'dashed', color: '#98a2b3' },
         data: [
-          { name: phrase('P95 3000ms'), xAxis: 3000 },
           { name: phrase('错误率 1%'), yAxis: 1 },
         ],
       },

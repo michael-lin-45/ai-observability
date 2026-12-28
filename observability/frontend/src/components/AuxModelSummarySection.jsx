@@ -5,6 +5,7 @@ import Empty from 'antd/es/empty';
 import Spin from 'antd/es/spin';
 import { fetchModelCallsSummary } from '../api/client';
 import { fetchWithScopeValidation, useScopedQuery } from '../hooks/useScopedQuery';
+import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import { Panel } from './insightPresentation';
 import { phrase } from '../i18n/phrases';
 
@@ -312,6 +313,7 @@ export default function AuxModelSummarySection({
   enabled = true,
   refreshVersion = 0,
 }) {
+  const diagnostics = useObsDisplayOption('showInsightDiagnostics');
   const [retryCount, setRetryCount] = useState(0);
   const requestKind = mode === 'tokens' || modelView === 'AUX' ? 'ALL' : modelView;
   const { data, loading, error } = useModelCallsSummary({
@@ -482,10 +484,9 @@ export default function AuxModelSummarySection({
       testId="aux-perf-panel"
       extra={<DataScopeBadge dataScope={data?.dataScope} />}
     >
-      <p className="ix-chart-note" style={{ marginBottom: 10 }}>
+      {diagnostics && <p className="ix-chart-note" style={{ marginBottom: 10 }}>
         {phrase('数据口径：已采集调用，非受治理目录指标。P50/P95 由原始调用样本计算，不对分组均值二次平均；缺少或无效用量不会补 0。')}
-      </p>
-
+      </p>}
       <Spin spinning={loading}>
         {error ? (
           <Alert
@@ -548,20 +549,29 @@ export default function AuxModelSummarySection({
               </div>
             )}
 
-            <div style={{ overflowX: 'auto' }}>
+            {modelView === 'AUX' && (
+              <dl className="ix-perf-summary">
+                <div><dt>{phrase('逻辑调用')}</dt><dd>{totalLogicalCalls.toLocaleString()}</dd></div>
+                {activeGroupRows.map(({ kind, group }) => (
+                  <div key={kind}><dt>{phrase(MODEL_KIND_META[kind].label)}</dt>
+                    <dd>{group?.logicalCalls?.toLocaleString() ?? '—'}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            <div className="ix-model-table">
               <table
                 data-testid="aux-perf-groups-table"
-                style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}
               >
                 <thead>
-                  <tr style={{ background: '#fafafa', borderBottom: '1px solid #f0f0f0', textAlign: 'left' }}>
-                    <th style={{ padding: '7px 10px' }}>{phrase('模型类型')}</th>
-                    <th style={{ padding: '7px 10px', textAlign: 'right' }}>{phrase('逻辑调用')}</th>
-                    <th style={{ padding: '7px 10px', textAlign: 'right' }}>{phrase('物理尝试 / 重试')}</th>
-                    <th style={{ padding: '7px 10px', textAlign: 'right' }}>{phrase('失败 / 降级空')}</th>
-                    <th style={{ padding: '7px 10px', textAlign: 'right' }}>{phrase('失败率')}</th>
-                    <th style={{ padding: '7px 10px', textAlign: 'right' }}>{phrase('P50 / P95（样本）')}</th>
-                    <th style={{ padding: '7px 10px', textAlign: 'right' }}>{phrase('用量覆盖')}</th>
+                  <tr>
+                    <th>{phrase('模型类型')}</th>
+                    <th>{phrase('逻辑调用')}</th>
+                    <th>{phrase('物理尝试 / 重试')}</th>
+                    <th>{phrase('失败 / 降级空')}</th>
+                    <th>{phrase('失败率')}</th>
+                    <th>{phrase('P50 / P95（样本）')}</th>
+                    <th>{phrase('用量覆盖')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -569,27 +579,26 @@ export default function AuxModelSummarySection({
                     <tr
                       key={kind}
                       data-testid={`aux-perf-row-${kind.toLowerCase()}`}
-                      style={{ borderBottom: '1px solid #f5f5f5' }}
                     >
-                      <td style={{ padding: '7px 10px' }}><KindBadge kind={kind} /></td>
-                      <td style={{ padding: '7px 10px', textAlign: 'right', fontFamily: 'monospace' }}>
+                      <td><KindBadge kind={kind} /></td>
+                      <td>
                         {group ? group.logicalCalls : '—'}
                       </td>
-                      <td style={{ padding: '7px 10px', textAlign: 'right', fontFamily: 'monospace' }}>
+                      <td>
                         {group ? `${group.physicalAttempts} / ${group.retryCount}` : '—'}
                       </td>
-                      <td style={{ padding: '7px 10px', textAlign: 'right', fontFamily: 'monospace' }}>
+                      <td>
                         {group ? `${group.failedCalls} / ${group.degradedEmptyCount}` : '—'}
                       </td>
-                      <td style={{ padding: '7px 10px', textAlign: 'right', fontFamily: 'monospace' }}>
+                      <td>
                         {group ? formatFailureRate(group.failureRate, true) : '—'}
                       </td>
-                      <td style={{ padding: '7px 10px', textAlign: 'right', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
+                      <td>
                         {group && group.latencySamples > 0
                           ? `${formatDurationMs(group.latencyP50Ms)} / ${formatDurationMs(group.latencyP95Ms)} (${group.latencySamples})`
                           : '—'}
                       </td>
-                      <td style={{ padding: '7px 10px', textAlign: 'right', fontFamily: 'monospace' }}>
+                      <td>
                         {group ? formatCoverage(group.usageCoverage) : '—'}
                       </td>
                     </tr>
@@ -609,49 +618,48 @@ export default function AuxModelSummarySection({
             {filteredCalls.length > 0 && (
               <details className="ix-business-details" data-testid="aux-perf-calls-details">
                 <summary>{phrase('已采集逻辑调用明细（{0} 条）', [filteredCalls.length])}</summary>
-                <div style={{ overflowX: 'auto', marginTop: 6 }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.5 }}>
+                <div className="ix-model-table ix-model-table--calls">
+                  <table>
                     <thead>
-                      <tr style={{ background: '#fafafa', borderBottom: '1px solid #f0f0f0', textAlign: 'left' }}>
-                        <th style={{ padding: '6px 8px' }}>{phrase('类型')}</th>
-                        <th style={{ padding: '6px 8px' }}>{phrase('模型 / 版本')}</th>
-                        <th style={{ padding: '6px 8px' }}>{phrase('规模')}</th>
-                        <th style={{ padding: '6px 8px', textAlign: 'right' }}>{phrase('耗时')}</th>
-                        <th style={{ padding: '6px 8px', textAlign: 'right' }}>{phrase('尝试 / 重试')}</th>
-                        <th style={{ padding: '6px 8px' }}>{phrase('结果')}</th>
-                        <th style={{ padding: '6px 8px' }}>{phrase('用量状态')}</th>
-                        <th style={{ padding: '6px 8px', textAlign: 'right' }}>{phrase('输入 / 输出 / 合计')}</th>
+                      <tr>
+                        <th>{phrase('类型')}</th>
+                        <th>{phrase('模型 / 版本')}</th>
+                        <th>{phrase('规模')}</th>
+                        <th>{phrase('耗时')}</th>
+                        <th>{phrase('尝试 / 重试')}</th>
+                        <th>{phrase('结果')}</th>
+                        <th>{phrase('用量状态')}</th>
+                        <th>{phrase('输入 / 输出 / 合计')}</th>
                       </tr>
                     </thead>
                     <tbody>
                       {filteredCalls.map((call, idx) => (
                         <tr
                           key={`${call.traceId || 't'}-${call.spanId || idx}`}
-                          style={{ borderBottom: '1px solid #f5f5f5' }}
                         >
-                          <td style={{ padding: '6px 8px' }}><KindBadge kind={call.kind} /></td>
-                          <td style={{ padding: '6px 8px', fontFamily: 'monospace', maxWidth: 220, overflowWrap: 'anywhere' }}>
+                          <td><KindBadge kind={call.kind} /></td>
+                          <td className="ix-model-name">
                             {call.model || call.operation || '—'}
                             {call.version ? <span style={{ color: 'rgba(0,0,0,.45)' }}> ({call.version})</span> : null}
                           </td>
-                          <td style={{ padding: '6px 8px', whiteSpace: 'nowrap' }}>{formatModelScale(call)}</td>
-                          <td style={{ padding: '6px 8px', textAlign: 'right', fontFamily: 'monospace' }}>
+                          <td>{formatModelScale(call)}</td>
+                          <td>
                             {formatDurationMs(call.durationMs)}
                           </td>
-                          <td style={{ padding: '6px 8px', textAlign: 'right', fontFamily: 'monospace' }}>
+                          <td>
                             {call.attemptCount ?? 1} / {call.retryCount ?? 0}
                           </td>
-                          <td style={{ padding: '6px 8px', whiteSpace: 'nowrap' }}>
+                          <td>
                             <span style={{ color: call.failed ? '#cf1322' : call.degradedEmpty ? '#ad6800' : '#237804' }}>
                               {call.outcome || call.statusCode || '—'}
                             </span>
                             {call.degradedEmpty ? <span style={{ marginLeft: 4, color: '#ad6800' }}>{phrase('降级空')}</span> : null}
                             {call.errorCode ? <span style={{ marginLeft: 4, color: '#cf1322' }}>{call.errorCode}</span> : null}
                           </td>
-                          <td style={{ padding: '6px 8px', whiteSpace: 'nowrap' }}>
+                          <td>
                             {getUsageStateLabel(call.usageState)}
                           </td>
-                          <td style={{ padding: '6px 8px', textAlign: 'right', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
+                          <td>
                             {formatUsageCount(call.inputTokens, call.usageState)}
                             {' / '}
                             {formatUsageCount(call.outputTokens, call.usageState)}

@@ -2278,7 +2278,14 @@ public class TraceQueryService {
      */
     private String extractFinalL2Agent(List<SpanEntity> spans) {
         LinkedHashSet<String> names = new LinkedHashSet<>();
+        Map<String, SpanEntity> byId = new java.util.HashMap<>();
+        for (SpanEntity span : spans) {
+            if (span.getSpanId() != null) byId.put(span.getSpanId(), span);
+        }
         for (SpanEntity s : spans) {
+            // A workflow under an L2 dispatch or another workflow belongs to that
+            // owner. Independent root workflows remain valid legacy agent evidence.
+            if (isWorkflowRun(s) && hasAgentOrWorkflowAncestor(s, byId)) continue;
             String label = listL2Label(s);
             if (label != null && !label.isBlank()) {
                 names.add(label);
@@ -2290,15 +2297,30 @@ public class TraceQueryService {
         return String.join("+", names);
     }
 
+    private static boolean isWorkflowRun(SpanEntity span) {
+        String op = span.getOperationName();
+        return "GRAPH_RUN".equalsIgnoreCase(span.getKind())
+                || (op != null && op.toLowerCase(Locale.ROOT).startsWith("agent.graph.run"));
+    }
+
+    private boolean hasAgentOrWorkflowAncestor(SpanEntity span, Map<String, SpanEntity> byId) {
+        String id = span.getParentSpanId();
+        Set<String> visited = new java.util.HashSet<>();
+        while (id != null && visited.add(id)) {
+            SpanEntity parent = byId.get(id);
+            if (parent == null) break;
+            if (listL2Label(parent) != null) return true;
+            id = parent.getParentSpanId();
+        }
+        return false;
+    }
+
     private String listL2Label(SpanEntity s) {
         String op = s.getOperationName();
         if (op == null || op.isBlank()) {
             return null;
         }
-        String kind = s.getKind();
-        boolean graphRun = "GRAPH_RUN".equalsIgnoreCase(kind)
-                || op.toLowerCase(Locale.ROOT).startsWith("agent.graph.run");
-        if (graphRun) {
+        if (isWorkflowRun(s)) {
             String name = op.replaceFirst("(?i)^agent\\.graph\\.run[:\\s]*", "").trim();
             if (name.isBlank() || name.equalsIgnoreCase(op)) {
                 Map<String, String> attrs = parseAttributes(s.getAttributes());
@@ -2316,6 +2338,10 @@ public class TraceQueryService {
             return "Chat";
         }
         if (op.startsWith("L2-") || op.startsWith("L2:")) {
+            Map<String, String> attrs = parseAttributes(s.getAttributes());
+            String agent = attrs.get("ai.agent.name");
+            if (agent == null || agent.isBlank()) agent = attrs.get("agent.name");
+            if (agent != null && !agent.isBlank()) return shortL2DisplayName(agent);
             return shortL2DisplayName(op);
         }
         return null;

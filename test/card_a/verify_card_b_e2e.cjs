@@ -415,13 +415,13 @@ async function runPlatformViews(browser, targetInfo) {
     await page.getByText('Agent 性能', { exact: true }).first().click({ timeout: 15000 });
     await page.getByTestId('agent-perf-tab').waitFor({ timeout: 20000 });
     await page.waitForTimeout(1000);
-    const defaultActive = await page.getByTestId('perf-model-tab-generation').getAttribute('aria-pressed')
-      || await page.getByTestId('perf-model-tab-generation').getAttribute('data-active')
-      || await page.getByTestId('perf-model-tab-generation').getAttribute('aria-selected');
+    const defaultActive = await page.getByTestId('perf-dim-agent').getAttribute('aria-pressed')
+      || await page.getByTestId('perf-dim-agent').getAttribute('data-active')
+      || await page.getByTestId('perf-dim-agent').getAttribute('aria-selected');
     const perfInfo = { defaultGenAttr: defaultActive, tabs: {} };
     await page.screenshot({ path: path.join(outDir, `insight-perf-gen-${vp.tag}.png`) });
 
-    for (const tabKey of ['aux', 'embedding', 'recommendation', 'all']) {
+    for (const tabKey of ['aux', 'all']) {
       const tab = page.getByTestId(`perf-model-tab-${tabKey}`);
       if (await tab.isVisible().catch(() => false)) {
         await tab.click();

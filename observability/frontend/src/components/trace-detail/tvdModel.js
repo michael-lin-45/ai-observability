@@ -39,6 +39,8 @@ export function toTvdType(spanKind, attributes = {}, operationName = '') {
     return /embed/i.test(opName) ? 'embedding' : 'llm';
   }
   if (kind === 'RAG') return 'retrieval';
+  if (['', 'OTHER', 'INTERNAL'].includes(kind) && attributes['rag.source']
+      && (attributes['rag.retrieval.outcome'] || attributes['rag.knowledge.version'])) return 'knowledge';
   if (kind === 'MCP') return 'mcp';
   if (kind === 'TOOL') return 'tool';
   if (kind === 'SKILL') return 'skill';
@@ -2222,7 +2224,7 @@ export function atomicSatellitesOf(span) {
     if (FOLDED_KINDS.includes(c.type) || MAIN_PATH_KINDS.includes(c.type)) return [];
     // Project a transparent internal wrapper only when its direct children are
     // verified AI calls. Keep the original trace tree and graph boundaries intact.
-    if (c.type === 'other' && c.id && c.parentId === span.id && c.children?.length &&
+    if (['other', 'knowledge'].includes(c.type) && c.id && c.parentId === span.id && c.children?.length &&
         c.children.every(child => child.parentId === c.id && AI_CALL_KINDS.includes(child.type))) {
       return c.children;
     }

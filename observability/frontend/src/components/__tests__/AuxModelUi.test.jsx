@@ -523,7 +523,7 @@ describe('Auxiliary Model Observability — AgentPerfTab & TokenCostTab (A05/A08
     mocks.fetchModelCallsSummary.mockResolvedValue({ data: makeSummary(), meta: { applied_systems: ['demo-sys'], scope_kind: 'SINGLE' } });
   });
 
-  it('AgentPerfTab defaults to GENERATION and does not fetch aux summary until switched', async () => {
+  it('AgentPerfTab uses one dimension row and loads auxiliary calls on demand', async () => {
     render(
       <InsightSnapshotProvider range="24h">
         <AgentPerfTab />
@@ -531,10 +531,16 @@ describe('Auxiliary Model Observability — AgentPerfTab & TokenCostTab (A05/A08
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId('perf-model-tab-generation').getAttribute('data-active')).toBe('1');
+      expect(screen.getByTestId('perf-dim-agent').getAttribute('data-active')).toBe('1');
     });
     expect(mocks.fetchModelCallsSummary).not.toHaveBeenCalled();
 
+    for (const key of ['generation', 'embedding', 'rerank', 'recommendation']) {
+      expect(screen.queryByTestId('perf-model-tab-' + key)).toBeNull();
+    }
+    fireEvent.click(screen.getByTestId('perf-model-tab-aux'));
+    await screen.findByTestId('aux-perf-groups-table');
+    expect(screen.queryByTestId('aux-perf-row-generation')).toBeNull();
     // Switch to ALL calls
     fireEvent.click(screen.getByTestId('perf-model-tab-all'));
     await waitFor(() => {
