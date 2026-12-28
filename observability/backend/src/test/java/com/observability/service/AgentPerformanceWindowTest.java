@@ -270,6 +270,22 @@ class AgentPerformanceWindowTest {
         }
     }
 
+    @Test void retrievalAndToolsDoNotInflateModelCallsEvenWithGenAiKind() {
+        var samples = new java.util.ArrayList<SpanEntity>();
+        for (String op : List.of("embed", "embedding", "embeddings", "RERANK", "chat")) {
+            samples.add(modelSpan(op, "{\"agent.name\":\"bank\",\"gen_ai.operation.name\":\"" + op + "\"}"));
+        }
+        samples.add(modelSpan("search", "{\"agent.name\":\"bank\",\"ai.span.kind\":\"RAG\"}"));
+        samples.add(modelSpan("lookup", "{\"agent.name\":\"bank\",\"ai.span.kind\":\"TOOL\"}"));
+        samples.forEach(span -> span.setKind("GEN_AI"));
+        when(spans.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(any(), any(), any()))
+                .thenReturn(samples);
+        for (String dimension : List.of("agent", "llm")) {
+            var kpis = (Map<?, ?>) service().getPerformance(null, end, dimension, scope).get("kpis");
+            assertThat(kpis.get("totalCalls")).isEqualTo(1L);
+        }
+    }
+
     private SpanEntity modelSpan(String id, String attrs) {
         var span = new SpanEntity();
         span.setSystemKey("mbank-demo");
