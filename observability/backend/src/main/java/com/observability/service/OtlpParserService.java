@@ -1044,10 +1044,10 @@ public class OtlpParserService {
             if (span.getKind() == 4) entity.setKind("PRODUCER");
             if (span.getKind() == 5) entity.setKind("CONSUMER");
             if (difyNativeAdmission.validIdentityFields(raw)) entity.setDifyNativeRegistration(difyRegistration);
-            var allowed = raw == null ? List.<OtlpMetricPayload.Attribute>of() : raw.stream()
-                    .filter(a -> a != null && difyNativeAdmission.retainAttribute(a.getKey())).toList();
-            applySpanAttributes(entity, allowed, List.of(), null, null);
-            if (!difyNativeAdmission.workflowRole(span.getName(), scope)) entity.setOperationName("");
+            var projected = com.observability.ingest.DifySpanProjection.from(
+                    difyNativeAdmission, span.getName(), entity.getKind(), raw);
+            applySpanAttributes(entity, projected.attributes(), List.of(), null, null);
+            if (!difyNativeAdmission.workflowRole(span.getName(), scope)) entity.setOperationName(projected.operation());
             return entity;
         }
         applySpanAttributes(entity, span.getAttributes(), span.getEvents(), processProducer, scope);
