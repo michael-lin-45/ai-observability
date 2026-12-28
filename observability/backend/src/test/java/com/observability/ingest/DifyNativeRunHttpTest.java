@@ -191,6 +191,34 @@ class DifyNativeRunHttpTest {
         detail(TRACE, 404);
     }
 
+    @Test
+    void identicalTopologyReusesRevisionButCannotProveAnotherRelease() throws Exception {
+        register();
+        var rows = mapper.createArrayNode();
+        rows.addObject().put("executionId", "same-skeleton-step").put("nodeId", "start").put("index", 1);
+        var original = publish("stable-flow", "version-first", "run-first", "succeeded", 1, rows, RELEASE);
+        var definition = mapper.createObjectNode().put("graphId", "stable-flow");
+        definition.putArray("nodes").addObject().put("id", "start").put("label", "start");
+        definition.putArray("edges");
+        var second = post("/api/v1/graph-topologies",
+                Map.of("systemKey", SYSTEM, "graphId", "stable-flow", "difyWorkflowVersion", "version-next",
+                        "source", "workflow_snapshot", "definition", definition), GRAPH, 200);
+        assertThat(second.path("created").asBoolean()).isFalse();
+        assertThat(second.path("revision").asLong()).isEqualTo(1);
+        assertThat(second.path("contentHash").asText()).isEqualTo(original.path("contentHash").asText());
+        var replay = original.deepCopy().put("difyWorkflowVersion", "wrong-version");
+        post(RUNS, replay, GRAPH, 409);
+        var next = original.deepCopy().put("difyWorkflowVersion", "version-next").put("runId", "run-next");
+        ((ObjectNode) next.path("difySource")).put("release", NEXT_RELEASE);
+        var receipt = post(RUNS, next, GRAPH, 409);
+        assertThat(receipt.path("code").asText()).isEqualTo("DIFY_SOURCE_TOPOLOGY_CONFLICT");
+        assertThat(post(RUNS + "/lookup", Map.of("systemKey", SYSTEM, "runId", "run-next"), GRAPH, 200)
+                .path("found").asBoolean()).isFalse();
+        var old = post(RUNS + "/lookup", Map.of("systemKey", SYSTEM, "runId", "run-first"), GRAPH, 200).path("run");
+        assertThat(old.path("difyWorkflowVersion").asText()).isEqualTo("version-first");
+        assertThat(old.path("difySource")).isEqualTo(original.path("difySource"));
+    }
+
     private void verifySharedSample() throws Exception {
         String file = System.getProperty("dflink2.sample");
         if (file == null) return;
@@ -229,6 +257,7 @@ class DifyNativeRunHttpTest {
     }
 
     private void register() {
+        if (jdbc.queryForObject("select count(*) from obs_system where system_key=?", Integer.class, SYSTEM) != 0) return;
         jdbc.update("insert into obs_system(system_key,display_name,status,mapping_profile,resource_service_names,"
                 + "created_at,updated_at) values(?,?,?,?,?,?,?)", SYSTEM, "M7 private", "ACTIVE",
                 "dify-v1", "[\"dify-native-export\",\"df-agent\"]", Instant.now(), Instant.now());
