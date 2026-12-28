@@ -1,7 +1,7 @@
 """IF17. Immutable execution evidence and request builders for the existing writer."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from hashlib import sha256
 import json
@@ -9,6 +9,9 @@ from uuid import UUID
 
 from . import topology
 from .reliable import Closed, Scope, alias, number, require, uid
+
+RUN_TERMINAL_STATUSES = frozenset({"succeeded", "partial-succeeded", "failed", "stopped"})
+NODE_TERMINAL_STATUSES = frozenset({"succeeded", "failed", "exception", "stopped"})
 
 
 def _unique(items):
@@ -70,7 +73,7 @@ def _executions(rows):
         require(alias(key) and alias(node) and alias(kind), "GRAPH_NODE_ID")
         require(predecessor is None or alias(predecessor), "GRAPH_PARENT_ID")
         require(number(index, 0, 2**31 - 1), "GRAPH_INDEX")
-        require(status in ("succeeded", "failed"), "GRAPH_NODE_TERMINAL")
+        require(status in NODE_TERMINAL_STATUSES, "GRAPH_NODE_TERMINAL")
         fact = Execution(key, node, kind, predecessor, index, status)
         require(facts.setdefault(key, fact) == fact, "GRAPH_EXECUTION_CONFLICT")
     require(facts, "GRAPH_NO_EXECUTIONS")
@@ -100,16 +103,38 @@ def _definition(raw, publication, executions):
     branches = {node for node, _ in handles}
     require(all(kind not in topology.CONDITIONAL_NODE_TYPES or node in branches
                 for node, kind in nodes.items()), "GRAPH_NO_BRANCH")
+    containers = {}
+    for node in document["nodes"]:
+        explicit, *memberships = node["containers"]
+        parents = {p for p in memberships if alias(p) and nodes.get(p) in ("loop", "iteration")}
+        if alias(explicit) and nodes.get(explicit) in ("loop", "iteration"):
+            parents = {explicit}
+        if len(parents) == 1 and node["id"] not in parents:
+            containers[node["id"]] = parents.pop()
+    first_index = {}
+    validated = []
     for fact in executions:
         require(nodes.get(fact.node_id) == fact.node_type, "GRAPH_UNDECLARED_NODE")
-        require(fact.predecessor is None or (fact.predecessor, fact.node_id) in edges,
-                "GRAPH_UNDECLARED_EDGE")
+        node, parent = fact.node_id, fact.predecessor
+        if parent is not None and (parent, node) not in edges:
+            repeated = parent == node and first_index.get(node, fact.index) < fact.index
+            boundary = containers.get(node) == parent or containers.get(parent) == node
+            restart = (nodes[node] in ("loop-start", "iteration-start") and node in containers
+                       and containers.get(parent) == containers[node])
+            require(repeated or boundary or restart, "GRAPH_UNDECLARED_EDGE")
+            # Keep the exact execution key. A runtime container transition or
+            # a repeated execution does not establish a declared business edge.
+            fact = replace(fact, predecessor=None)
+        first_index.setdefault(node, fact.index)
+        validated.append(fact)
     # Titles, inputs and configuration must not leave the reader.
     skeleton = {"nodes": [{"id": k, "data": {"type": v}} for k, v in nodes.items()],
                 "edges": document["edges"]}
     payload = topology.graph_definition_json(skeleton, publication.graph_id)
     dropped = topology.to_graph_definition(skeleton, publication.graph_id)["dropped"]
-    return payload, tuple(dropped) + ("node title",)
+    display_types = tuple((node, kind if kind in topology.DISPLAY_NODE_TYPES else "other")
+                          for node, kind in nodes.items())
+    return payload, display_types, tuple(dropped), tuple(validated)
 
 
 class Prior(Enum):
@@ -128,6 +153,7 @@ class GraphFacts:
     definition_json: str | None
     dropped: tuple[str, ...]
     gaps: tuple[str, ...]
+    display_types: tuple[tuple[str, str], ...] = ()
 
     def _check(self, scope, authorize):
         require(scope == self.scope and self.publication is not None
@@ -139,7 +165,7 @@ class GraphFacts:
         self._check(scope, authorize)
         return dict(systemKey=scope.system, graphId=self.publication.graph_id,
                     difyWorkflowVersion=scope.definition_version, source="workflow_snapshot",
-                    definition=json.loads(self.definition_json))
+                    definition=json.loads(self.definition_json), difyNodeTypes=dict(self.display_types))
 
     def run_request(self, scope, authorize, submitted, receipt, *, previous):
         """Use only the synchronous reply for this exact submitted topology."""

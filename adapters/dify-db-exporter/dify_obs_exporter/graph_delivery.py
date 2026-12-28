@@ -7,7 +7,7 @@ import json
 import re
 from threading import Lock
 
-from .graph_facts import Publication, Prior, _sha, _unique
+from .graph_facts import Publication, Prior, RUN_TERMINAL_STATUSES, _sha, _unique
 from .graph_reader import read_graph
 from .loopback import CREDENTIAL, MAX_RESPONSE, Loopback
 from .reliable import Closed, Scope, alias, number, require, uid
@@ -53,7 +53,8 @@ def _ledger(data, system, run_id):
         raise _Unknown
     if not (run["systemKey"] == system and run["runId"] == run_id and alias(run["graphId"])
             and type(run["contentHash"]) is str and _HEX.fullmatch(run["contentHash"])
-            and run["sourceStatus"] in (None, "succeeded", "partial-succeeded")
+            and (run["sourceStatus"] is None or type(run["sourceStatus"]) is str
+                 and run["sourceStatus"] in RUN_TERMINAL_STATUSES)
             and (run["totalSteps"] is None or number(run["totalSteps"], 0, 2**31 - 1))
             and (run["difyWorkflowVersion"] is None or type(run["difyWorkflowVersion"]) is str
                  and 0 < len(run["difyWorkflowVersion"]) <= 128)

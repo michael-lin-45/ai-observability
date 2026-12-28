@@ -491,9 +491,10 @@ class TopologyTest(unittest.TestCase):
         converted = to_graph_definition(self._dsl(), "chatflow-1")
         definition = converted["definition"]
         self.assertEqual(definition["graphId"], "chatflow-1")
-        self.assertEqual(definition["nodes"][0], {"id": "start", "label": "开始"})
+        self.assertEqual(definition["nodes"][0], {"id": "start", "label": "start"})
         self.assertEqual(definition["edges"][1]["cond"], {"true": "end"})
-        self.assertIn("node.data except title", converted["dropped"])
+        self.assertIn("node title", converted["dropped"])
+        self.assertNotIn("开始", json.dumps(definition, ensure_ascii=False))
         self.assertNotIn("prompt", json.dumps(definition))
 
     def test_merge_paths_marks_walked_and_undeclared(self):

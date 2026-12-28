@@ -17,6 +17,13 @@ from __future__ import annotations
 import json
 
 CONDITIONAL_NODE_TYPES = {"if-else", "question-classifier", "condition"}
+DISPLAY_NODE_TYPES = frozenset({
+    "start", "end", "answer", "llm", "knowledge-retrieval", "if-else", "code",
+    "template-transform", "question-classifier", "http-request", "tool", "datasource",
+    "variable-aggregator", "variable-assigner", "loop", "loop-start", "loop-end",
+    "iteration", "iteration-start", "parameter-extractor", "assigner",
+    "document-extractor", "list-operator", "agent", "human-input", "condition",
+})
 
 
 class ConditionalEdgeUndeclared(RuntimeError):
@@ -31,7 +38,8 @@ class GraphDefinitionTooLarge(RuntimeError):
 MAX_GRAPH_DEFINITION_CHARS = 8192
 DROPPED_FIELDS = (
     "node.type",
-    "node.data except title",
+    "node.data except type",
+    "node title",
     "node position and viewport",
     "edge id, targetHandle, and edge data",
 )
@@ -49,8 +57,8 @@ def dsl_to_document(dsl: dict) -> dict:
         nodes.append(
             {
                 "id": node.get("id"),
-                "title": data.get("title") or node.get("id"),
                 "type": data.get("type") or node.get("type"),
+                "containers": (node.get("parentId"), data.get("loop_id"), data.get("iteration_id")),
             }
         )
     conditional_ids = {n["id"] for n in nodes if n["type"] in CONDITIONAL_NODE_TYPES}
@@ -78,7 +86,7 @@ def to_graph_definition(dsl: dict, graph_id: str | None = None) -> dict:
     """
     document = dsl_to_document(dsl)
     nodes = [
-        {"id": node["id"], "label": node.get("title") or node["id"]}
+        {"id": node["id"], "label": node["id"]}
         for node in document["nodes"]
         if node.get("id")
     ]

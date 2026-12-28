@@ -855,6 +855,7 @@ CREATE TABLE IF NOT EXISTS graph_topology (
 );
 ALTER TABLE graph_topology ADD COLUMN IF NOT EXISTS content_hash VARCHAR(64);
 ALTER TABLE graph_topology ADD COLUMN IF NOT EXISTS dify_workflow_version VARCHAR(64);
+ALTER TABLE graph_topology ADD COLUMN IF NOT EXISTS dify_node_types_json CLOB;
 CREATE UNIQUE INDEX IF NOT EXISTS uk_graph_topology_content
     ON graph_topology(system_key, graph_id, content_hash);
 

@@ -44,6 +44,11 @@ public class GraphTopologyIngestService {
                           String source,
                           String difyWorkflowVersion,
                           JsonNode definition) {
+        return publish(principal, systemKey, graphId, source, difyWorkflowVersion, definition, null);
+    }
+
+    public Result publish(IngestServicePrincipal principal, String systemKey, String graphId, String source,
+                          String difyWorkflowVersion, JsonNode definition, JsonNode difyNodeTypes) {
         IngestSystemGuard.requireAllowed(principal, systemKey, directory);
         if (graphId == null || graphId.isBlank() || source == null || !SOURCES.contains(source)) {
             throw new GraphIngestRejected(400, "GRAPH_TOPOLOGY_INVALID");
@@ -52,24 +57,47 @@ public class GraphTopologyIngestService {
             throw new GraphIngestRejected(422, "GRAPH_IDENTIFIER_SENSITIVE");
         }
         requireDefinition(definition);
+        String types = null;
+        if (difyNodeTypes != null) {
+            if (principal.writer() == null || !"workflow_snapshot".equals(source)
+                    || difyWorkflowVersion == null || difyWorkflowVersion.isBlank()) {
+                throw new GraphIngestRejected(400, "DIFY_NODE_TYPES_INVALID");
+            }
+            types = DifyGraphNodeLabels.validate(definition, difyNodeTypes);
+        }
         String canonical = CanonicalJson.canonicalize(definition);
         String hash = CanonicalJson.sha256Hex(canonical);
+        String validatedTypes = types;
         if (coordinator != null) {
             return coordinator.execute("topology", systemKey, graphId,
-                    () -> publishLocked(systemKey, graphId, source, difyWorkflowVersion, definition, hash));
+                    () -> publishLocked(systemKey, graphId, source, difyWorkflowVersion, definition, hash, validatedTypes));
         }
-        return publishLocked(systemKey, graphId, source, difyWorkflowVersion, definition, hash);
+        return publishLocked(systemKey, graphId, source, difyWorkflowVersion, definition, hash, validatedTypes);
     }
 
     private Result publishLocked(String systemKey, String graphId, String source, String difyWorkflowVersion,
-                                 JsonNode definition, String hash) {
-        return repository.findBySystemKeyAndGraphIdAndContentHash(systemKey, graphId, hash)
-                .map(existing -> new Result(existing.getRevision(), hash, false))
-                .orElseGet(() -> insert(systemKey, graphId, source, difyWorkflowVersion, definition, hash));
+                                 JsonNode definition, String hash, String types) {
+        GraphTopology existing = repository.findBySystemKeyAndGraphIdAndContentHash(systemKey, graphId, hash)
+                .orElse(null);
+        if (existing == null) {
+            return insert(systemKey, graphId, source, difyWorkflowVersion, definition, hash, types);
+        }
+        if (types != null) {
+            String priorTypes = existing.getDifyNodeTypesJson();
+            if (priorTypes != null && !types.equals(priorTypes)) {
+                throw new GraphIngestRejected(409, "DIFY_NODE_TYPES_CONFLICT");
+            }
+            if (priorTypes == null && source.equals(existing.getTopologySource())
+                    && difyWorkflowVersion.equals(existing.getDifyWorkflowVersion())) {
+                existing.setDifyNodeTypesJson(types);
+                repository.saveAndFlush(existing);
+            }
+        }
+        return new Result(existing.getRevision(), hash, false);
     }
 
     private Result insert(String systemKey, String graphId, String source, String difyWorkflowVersion,
-                          JsonNode definition, String hash) {
+                          JsonNode definition, String hash, String types) {
         long next = repository.findFirstBySystemKeyAndGraphIdOrderByRevisionDesc(systemKey, graphId)
                 .map(row -> row.getRevision() + 1)
                 .orElse(1L);
@@ -82,6 +110,7 @@ public class GraphTopologyIngestService {
         row.setCapturedAt(Instant.now());
         row.setContentHash(hash);
         row.setDifyWorkflowVersion(difyWorkflowVersion);
+        row.setDifyNodeTypesJson(types);
         repository.saveAndFlush(row);
         return new Result(next, hash, true);
     }

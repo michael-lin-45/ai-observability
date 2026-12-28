@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observability.dto.ApiResponse;
 import com.observability.ingest.CanonicalJson;
+import com.observability.ingest.DifyGraphNodeLabels;
 import com.observability.ingest.GraphIdentitySafety;
 import com.observability.ingest.GraphTopologyRepository;
 import com.observability.ingest.IngestMaskingPolicy;
@@ -16,6 +17,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import java.util.HashSet;
+import java.util.Map;
 
 /** Exact, authorized archive lookup; no global hash fallback or cache repair. */
 @RestController
@@ -27,7 +29,9 @@ public class GraphDefinitionQueryController {
     public GraphDefinitionQueryController(GraphTopologyRepository repository, SystemScopeService scopes, ObjectMapper mapper) {
         this.repository=repository;this.scopes=scopes;this.mapper=mapper;
     }
-    public record Definition(String systemKey,String graphId,String contentHash,long revision,String source,String definitionJson) {}
+    public record Definition(String systemKey,String graphId,String contentHash,long revision,String source,String definitionJson,
+                             @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+                             Map<String,String> nodeLabels) {}
 
     @GetMapping
     @PreAuthorize("hasAuthority('OBS_TRACE_READ')")
@@ -65,7 +69,16 @@ public class GraphDefinitionQueryController {
             String matched=CanonicalJson.sha256Hex(raw).equals(contentHash)?raw:canonical;
             if(!CanonicalJson.sha256Hex(matched).equals(contentHash))return missing();
             mapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(matched);
-            return ResponseEntity.ok(ApiResponse.ok(new Definition(systemKey,graphId,contentHash,row.getRevision(),row.getTopologySource(),matched)));
+            Map<String,String> nodeLabels = Map.of();
+            if ("workflow_snapshot".equals(row.getTopologySource()) && row.getDifyNodeTypesJson() != null) {
+                try {
+                    nodeLabels = DifyGraphNodeLabels.project(json.path("nodes"), mapper.reader()
+                            .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(row.getDifyNodeTypesJson()));
+                } catch (Exception invalidDisplayMetadata) {
+                    // The independently verified definition remains readable.
+                }
+            }
+            return ResponseEntity.ok(ApiResponse.ok(new Definition(systemKey,graphId,contentHash,row.getRevision(),row.getTopologySource(),matched,nodeLabels)));
         }catch(Exception invalidDefinition){return missing();}
     }
     private static ResponseEntity<ApiResponse<Definition>> missing(){

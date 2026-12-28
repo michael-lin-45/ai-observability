@@ -133,12 +133,18 @@ class DeliveryTest(unittest.TestCase):
         self.assertEqual(self.send()["outcome"], "UNCHANGED")
         self.assertEqual(self.paths, [LOOKUP])
 
-    def test_partial_is_not_success(self):
-        self.gateway.db.execute("UPDATE public.workflow_runs SET status='partial-succeeded',total_steps=1")
-        self.gateway.db.commit()
-        self.seed()
-        self.assertEqual((self.stored["sourceStatus"], self.stored["totalSteps"],
-                          len(self.stored["executions"])), ("partial-succeeded", 1, 3))
+    def test_non_success_terminal_status_and_replay(self):
+        for status in ("partial-succeeded", "failed", "stopped"):
+            with self.subTest(status=status):
+                self.stored = None
+                self.gateway.db.execute("UPDATE public.workflow_runs SET status=?,total_steps=1", (status,))
+                self.gateway.db.commit()
+                self.seed()
+                self.assertEqual((self.stored["sourceStatus"], self.stored["totalSteps"],
+                                  len(self.stored["executions"])), (status, 1, 3))
+                self.assertEqual(self.send()["outcome"], "UNCHANGED")
+                self.assertEqual(self.paths, [LOOKUP])
+                self.paths.clear()
 
     def test_wrong_resolver_fields_and_domain(self):
         for k in tuple(self.source.ref):

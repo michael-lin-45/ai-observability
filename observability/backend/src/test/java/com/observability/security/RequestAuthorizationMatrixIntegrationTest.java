@@ -149,6 +149,7 @@ class RequestAuthorizationMatrixIntegrationTest {
         var row=new com.observability.ingest.GraphTopology();
         row.setSystemKey("mbank-demo");row.setGraphId(graph);row.setContentHash(hash);
         row.setDefinitionJson(definition);row.setTopologySource("workflow_snapshot");row.setRevision(1);row.setCapturedAt(Instant.now());
+        row.setDifyNodeTypesJson("{\"a\":\"llm\"}");
         graphTopologies.saveAndFlush(row);
         String path="/api/v1/graph-definitions";
         mockMvc.perform(get(path).param("systemKey","mbank-demo").param("graphId",graph).param("contentHash",hash))
@@ -165,6 +166,12 @@ class RequestAuthorizationMatrixIntegrationTest {
         MvcResult found=mockMvc.perform(get(path).session(session).param("systemKey","mbank-demo").param("graphId",graph).param("contentHash",hash))
                 .andExpect(status().isOk()).andReturn();
         assertThat(json(found).path("data").path("definitionJson").asText()).isEqualTo(definition);
+        assertThat(json(found).at("/data/nodeLabels/a").asText()).isEqualTo("LLM 1");
+        row.setDifyNodeTypesJson("{\"a\":\"Private custom title\"}");
+        graphTopologies.saveAndFlush(row);
+        MvcResult invalidLabels=mockMvc.perform(get(path).session(session).param("systemKey","mbank-demo")
+                .param("graphId",graph).param("contentHash",hash)).andExpect(status().isOk()).andReturn();
+        assertThat(json(invalidLabels).at("/data/nodeLabels").isMissingNode()).isTrue();
         for(String[] tuple:List.of(new String[]{"foreign-system",graph,hash},new String[]{"mbank-demo",graph+"-missing",hash},new String[]{"mbank-demo",graph,"0".repeat(64)}))
             mockMvc.perform(get(path).session(session).param("systemKey",tuple[0]).param("graphId",tuple[1]).param("contentHash",tuple[2]))
                     .andExpect(status().isNotFound());

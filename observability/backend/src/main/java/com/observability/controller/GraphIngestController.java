@@ -34,7 +34,7 @@ public class GraphIngestController {
     }
 
     public record TopologyRequest(String systemKey, String graphId, String source,
-                                  String difyWorkflowVersion, JsonNode definition) {
+                                  String difyWorkflowVersion, JsonNode definition, JsonNode difyNodeTypes) {
     }
 
     public record RunRequest(String systemKey, String graphId, String runId, String contentHash,
@@ -46,13 +46,13 @@ public class GraphIngestController {
     public ResponseEntity<?> topologies(@RequestBody TopologyRequest request) {
         try {
             TopologyRequest body = request == null
-                    ? new TopologyRequest(null, null, null, null, null)
+                    ? new TopologyRequest(null, null, null, null, null, null)
                     : request;
             var actor = principal();
-            writers.require(actor, body.systemKey(), false);
+            writers.require(actor, body.systemKey(), body.difyNodeTypes() != null);
             return ResponseEntity.ok(topologies.publish(
                     actor, body.systemKey(), body.graphId(), body.source(),
-                    body.difyWorkflowVersion(), body.definition()));
+                    body.difyWorkflowVersion(), body.definition(), body.difyNodeTypes()));
         } catch (GraphIngestRejected ex) {
             return ResponseEntity.status(ex.status()).body(Map.of("code", ex.code()));
         }

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from . import source, topology
-from .graph_facts import GraphFacts, Publication, _definition, _executions, _grant
+from .graph_facts import GraphFacts, Publication, RUN_TERMINAL_STATUSES, _definition, _executions, _grant
 from .puller import _sort_key
 from .reliable import Closed, Scope, alias, number, require, uid
 
@@ -59,7 +59,7 @@ def read_graph(gateway, scope, run_id, *, authorize, publication=None, enabled=F
                 status, end, steps = runs[0][:3]
                 finish = _sort_key(end)
                 require(finish is not None, "GRAPH_NOT_ENDED")
-                require(status in ("succeeded", "partial-succeeded"), "GRAPH_UNSUPPORTED_STATUS")
+                require(status in RUN_TERMINAL_STATUSES, "GRAPH_UNSUPPORTED_STATUS")
                 require(number(steps, 0, 2**31 - 1), "GRAPH_STEPS")
                 cur.execute(_NODES.format(parent="n.predecessor_node_id" if parent else "NULL"),
                             (*params, max_rows + 1))
@@ -67,7 +67,7 @@ def read_graph(gateway, scope, run_id, *, authorize, publication=None, enabled=F
                 require(len(rows) <= max_rows, "GRAPH_ROW_LIMIT")
         facts = _executions(rows)
         gaps = []
-        definition, dropped = None, ()
+        definition, display_types, dropped = None, (), ()
         if not parent:
             gaps.append("NO_PREDECESSOR_COLUMN")
         _grant(authorize, scope, run_id, "executions")
@@ -78,9 +78,9 @@ def read_graph(gateway, scope, run_id, *, authorize, publication=None, enabled=F
             gaps.append("NO_PUBLICATION" if publication is None else "NO_SNAPSHOT")
             publication = None
         else:
-            definition, dropped = _definition(runs[0][3], publication, facts)
+            definition, display_types, dropped, facts = _definition(runs[0][3], publication, facts)
         return GraphFacts(scope, run_id, status, finish.isoformat(), steps, facts,
-                          publication, definition, dropped, tuple(gaps))
+                          publication, definition, dropped, tuple(gaps), display_types)
     except Closed:
         raise
     except topology.GraphDefinitionTooLarge:

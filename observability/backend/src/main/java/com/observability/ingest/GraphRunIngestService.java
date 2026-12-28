@@ -12,6 +12,8 @@ import java.util.Map;
 @Service
 @org.springframework.context.annotation.Import(IngestMutationCoordinator.class)
 public class GraphRunIngestService {
+    private static final java.util.Set<String> SOURCE_TERMINAL_STATUSES =
+            java.util.Set.of("succeeded", "partial-succeeded", "failed", "stopped");
 
     private final GraphTopologyRepository topologies;
     private final GraphRunBindingRepository bindings;
@@ -103,7 +105,7 @@ public class GraphRunIngestService {
                 throw new GraphIngestRejected(400, "DIFY_SOURCE_INVALID");
             }
         }
-        if (sourceStatus != null && !sourceStatus.equals("succeeded") && !sourceStatus.equals("partial-succeeded")) {
+        if (sourceStatus != null && !SOURCE_TERMINAL_STATUSES.contains(sourceStatus)) {
             throw new GraphIngestRejected(400, "GRAPH_SOURCE_STATUS_INVALID");
         }
         if (graphId == null || graphId.isBlank() || runId == null || runId.isBlank()

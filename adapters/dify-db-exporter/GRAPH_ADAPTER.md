@@ -23,8 +23,8 @@ if facts.definition_json is not None:
 ```
 
 - 读取使用独占空闲的 autocommit PgGateway。入口需要显式 enabled=True。宿主的 authorize(scope, run_id, purpose) 要根据受控主体、租约与完整域返回布尔值，purpose 分为 executions 和 definition。只读事务采用已有 feedback_audit 的 REPEATABLE READ、READ ONLY、强制回滚方式，先核现有角色检查，再取列和同一运行的两组数据。禁止复用忙连接。不同于 007 的消息准入，不调用或改写成功回答门槛。
-- tenant、app、release、run_id 采用 CE 原生 UUID，release 对应 workflow_id。scope.definition_version 是实际发布版本。UTC 由 pg_reader 准入保证。运行需有结束时间、非负整数 total_steps 和真实节点终行。仅开放已有证据的 succeeded、partial-succeeded，其他状态拒绝。执行状态只收 succeeded、failed。status 仅留进程内诊断。缺前驱列或前驱为空时不推导业务边。缺图、缺定义读权或缺发布件只返执行事实和 gaps，禁止生成图请求。查权异常、范围不符、快照冲突或关键字段缺失时停止。
-- 每次只取一条指定运行，节点物理行默认最多 4096，可显式调整到 1–10000。多取一行检出溢出，不截断。按执行 ID 去重，重复冲突拒绝。同一节点的不同执行 ID 均保留。节点类型、标题、配置不随定义发出，保留 dropped 说明。条件句柄缺失或重复、端点不在定义中、定义超出现有 8192 字符限制时停止。不得从节点先后、静态图、父子 Span 或总步数推断执行边或完整性。
+- tenant、app、release、run_id 采用 CE 原生 UUID，release 对应 workflow_id。scope.definition_version 是实际发布版本。UTC 由 pg_reader 准入保证。运行需有结束时间、非负整数 total_steps 和真实节点终行。Dify CE 1.17.1 固定的 Graphon 0.7.0 定义四个运行终态 succeeded、partial-succeeded、failed、stopped。节点接受 succeeded、failed、exception、stopped，节点状态留在进程内诊断。缺前驱时不推导业务边。已声明的容器进出、回跳和同一节点的重复执行可能带有非业务前驱，保留各 executionId 并把无法证明的前驱置空。其余未声明节点或前驱仍拒绝绑定。缺图、缺定义读权或缺发布件只返执行事实和 gaps，禁止生成图请求。查权异常、范围不符、快照冲突或关键字段缺失时停止。
+- 每次只取一条指定运行，节点物理行默认最多 4096，可显式调整到 1–10000。多取一行检出溢出，不截断。按执行 ID 去重，重复冲突拒绝。同一节点的不同执行 ID 均保留。仅在拓扑请求的独立字段发出固定类型，标题和配置留在来源端。条件句柄缺失或重复、端点不在定义中、定义超出现有 8192 字符限制时停止。不得从节点先后、静态图、父子 Span 或总步数推断执行边或完整性。
 - 拓扑请求走既有 /api/v1/graph-topologies。必须核对原请求和回执的 revision、created、contentHash。TopologyReporter 的 skipped 结果没有这些字段，不能据以绑定。宿主必须保证同步回执归属、写者串行化和授权续存。既有 /api/v1/graph-runs 收 8 个字段，执行行仅 executionId、nodeId、predecessorNodeId、index。缺 definition、回执或历史确认时保留待核，不生成假成功，不推进任何游标。
 - previous 必须来自权威合并记录，采用相同请求体和 UTC ISO 格式，不能传只含部分更新的上一次增量。相同运行的图、版本、摘要、结束时间与步数固定。重叠执行的节点和索引固定，允许空前驱补成已有声明的前驱。历史重放遗漏的行由平台保留，不允许用旧载荷覆盖受理簿。超时或结果未知时先查账。未提供受理簿和独占写者的环境保持关闭。
 - 只读事实并不产生 Trace。GraphRunView 另需系统范围内已核验的 Trace 到 runId 关联。图模块不写入原生状态或尝试号，不添加 Span，不替代 IF15 用量、会话、呈现或反馈。既有计量 Delivery 和 dispatch 不提供图投递保证。

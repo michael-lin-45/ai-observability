@@ -119,6 +119,7 @@ class GraphWriterHttpTest {
         // Recreate the previous release's populated table shape without the new optional column.
         try (var dbConn = DriverManager.getConnection(db, "sa", ""); var st = dbConn.createStatement()) {
             st.execute("alter table graph_run_binding drop column source_status");
+            st.execute("alter table graph_topology drop column dify_node_types_json");
         }
         Path file = dir.resolve("graph.mv.db");
         Path backup = java.nio.file.Files.copy(file, dir.resolve("before-upgrade.mv.db"));
@@ -141,7 +142,7 @@ class GraphWriterHttpTest {
             assertThat(prior.at("/run/executions").size()).isEqualTo(2);
             var body = run(SYS, hash, "run-one");
             body.put("finishedAt", "2026-10-01T00:00:00.123456Z");
-            body.put("sourceStatus", "failed");
+            body.put("sourceStatus", "running");
             post(RUN, body, writer, 400);
             body.put("sourceStatus", "partial-succeeded");
             body.put("executions", rows(2, 6));
@@ -176,6 +177,15 @@ class GraphWriterHttpTest {
             assertThat(vo.sourceStatus()).isEqualTo("partial-succeeded");
             assertThat(vo.totalSteps()).isEqualTo(3);
             assertThat(vo.executions()).hasSize(6);
+            for (String status : List.of("failed", "stopped")) {
+                var abnormal = run(SYS, hash, status);
+                abnormal.put("sourceStatus", status);
+                abnormal.put("executions", rows(0, 1));
+                post(RUN, abnormal, writer, 200);
+                assertThat(post(LOOKUP, Map.of("systemKey", SYS, "runId", status), writer, 200)
+                        .at("/run/sourceStatus").asText()).isEqualTo(status);
+            }
+            verifyReadableLabels(ctx);
             var first = run(SYS, hash, "race");
             var second = new HashMap<>(first);
             first.put("sourceStatus", "succeeded");
@@ -213,5 +223,40 @@ class GraphWriterHttpTest {
                 assertThat(result.next()).isFalse();
             }
         }
+    }
+
+    private void verifyReadableLabels(ServletWebServerApplicationContext ctx) throws Exception {
+        var nodes = List.of(Map.of("id", "a", "label", "a"), Map.of("id", "b", "label", "b"));
+        var definition = Map.of("graphId", "safe-labels", "nodes", nodes,
+                "edges", List.of(Map.of("from", "a", "to", "b")));
+        var request = new HashMap<String, Object>(Map.of("systemKey", SYS, "graphId", "safe-labels",
+                "source", "workflow_snapshot", "difyWorkflowVersion", "v1", "definition", definition));
+        var prior = post(TOPO, request, writer, 200);
+        request.put("difyNodeTypes", Map.of("a", "http-request", "b", "http-request"));
+        post(TOPO, request, shared, 403);
+        post(TOPO, request, other, 403);
+        var receipt = post(TOPO, request, writer, 200);
+        assertThat(receipt.path("contentHash")).isEqualTo(prior.path("contentHash"));
+        assertThat(receipt.path("revision")).isEqualTo(prior.path("revision"));
+        assertThat(receipt.path("created").asBoolean()).isFalse();
+        assertThat(post(TOPO, request, writer, 200)).isEqualTo(receipt);
+        request.put("difyWorkflowVersion", "v2");
+        assertThat(post(TOPO, request, writer, 200)).isEqualTo(receipt);
+        request.put("difyWorkflowVersion", "v1");
+
+        request.put("difyNodeTypes", Map.of("a", "private-custom-name", "b", "http-request"));
+        post(TOPO, request, writer, 400);
+        request.put("difyNodeTypes", Map.of("a", "code", "b", "http-request"));
+        post(TOPO, request, writer, 409);
+        request.put("definition", Map.of("nodes", List.of(Map.of("id", "a", "label", "Private title"),
+                nodes.get(1)), "edges", definition.get("edges")));
+        post(TOPO, request, writer, 400);
+
+        var row = ctx.getBean(GraphTopologyRepository.class).findBySystemKeyAndGraphIdAndContentHash(
+                SYS, "safe-labels", receipt.path("contentHash").asText()).orElseThrow();
+        assertThat(json.readTree(row.getDefinitionJson())).isEqualTo(json.valueToTree(definition));
+        assertThat(DifyGraphNodeLabels.project(json.readTree(row.getDefinitionJson()).path("nodes"),
+                json.readTree(row.getDifyNodeTypesJson()))).containsExactly(
+                        Map.entry("a", "HTTP Request 1"), Map.entry("b", "HTTP Request 2"));
     }
 }

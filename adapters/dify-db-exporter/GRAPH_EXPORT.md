@@ -7,7 +7,7 @@
 1. 先按[运行写入与查账](../../docs/specs/observability/design/Dify运行写入与查账.md)备份平台库、登记系统并配置唯一图写者。核对已有具名写者和共享令牌的作用域。确认平台后端就绪，命令仅连接本机 127.0.0.1 的指定端口，禁止重定向。远端平台须由运维提供可信的本地安全通道。
 2. 在应用专用的 Python 3.11 或以上环境安装本目录构建的包及 requirements.lock 中的 psycopg 驱动和兼容的 libpq。应用程序入口为配套 service-app-demo 仓的 `demo/credit-mall-dify/export_graph.py`。运行前核对两仓版本。不要将另一仓的源码复制到发布目录。
 3. PostgreSQL 15 连接使用 UTC、默认只读的 `dify_insight_ro`，无高权限或附属角色，按需仅授予 public.workflow_runs 和 public.workflow_node_executions 的 SELECT。账户核验还允许既有 messages 和 message_feedbacks 的读权。图命令不需要写权限。
-4. 管理员按应用的 GRAPH_SOURCE.md 登记发布时的原图摘要、域、执行权和定义权。成功链用同域受理簿。要独立观测部分成功，还须逐运行执行 observe 并允许核对 PostgreSQL 原生终态。不得从运行快照反推发布授权。
+4. 管理员按应用的 GRAPH_SOURCE.md 登记发布时的原图摘要、域、执行权和定义权。成功链用同域受理簿。独立观测部分成功、失败或停止时，逐运行执行 observe 并允许核对 PostgreSQL 原生终态与结束时间。更新两仓投递组件前先升级平台后端。
 5. 运维在专用目录放置配置、只读连接串和写者凭据。目录禁止无关用户写入。配置只允许运维变更，运行账户只读。凭据文件在 POSIX 仅允许运行账户访问，在 Windows 用 ACL 限定。每个系统的所有版本共用一个本机锁目录，仅运行账户可写。内核锁在进程退出时释放，保留锁文件。禁止多宿主同时调度同一系统。
 
 ## 单版配置

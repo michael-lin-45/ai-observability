@@ -47,6 +47,10 @@ public class GraphTopology {
     @Column(name = "dify_workflow_version", length = 64)
     private String difyWorkflowVersion;
 
+    @Lob
+    @Column(name = "dify_node_types_json")
+    private String difyNodeTypesJson;
+
     public Long getId() { return id; }
     public String getSystemKey() { return systemKey; }
     public void setSystemKey(String systemKey) { this.systemKey = systemKey; }
@@ -64,4 +68,6 @@ public class GraphTopology {
     public void setContentHash(String contentHash) { this.contentHash = contentHash; }
     public String getDifyWorkflowVersion() { return difyWorkflowVersion; }
     public void setDifyWorkflowVersion(String difyWorkflowVersion) { this.difyWorkflowVersion = difyWorkflowVersion; }
+    public String getDifyNodeTypesJson() { return difyNodeTypesJson; }
+    public void setDifyNodeTypesJson(String difyNodeTypesJson) { this.difyNodeTypesJson = difyNodeTypesJson; }
 }

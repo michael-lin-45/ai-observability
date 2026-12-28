@@ -42,6 +42,7 @@ class GraphReplica(Replica):
             yield
         finally:
             self.db.rollback()
+            self.db.execute("PRAGMA query_only=OFF")
             self.steps.append("rollback")
 
     def execute(self, sql):
@@ -60,13 +61,14 @@ class GraphReplica(Replica):
         self.steps.append("schema")
         return super().column_map(tables)
 
-    def add_node(self, i, node, kind, *, eid=None, parent=None, run=key(400), domain=SCOPE):
+    def add_node(self, i, node, kind, *, eid=None, parent=None, run=key(400), domain=SCOPE,
+                 status="succeeded"):
         self.db.execute("""INSERT INTO public.workflow_node_executions
             (id,app_id,tenant_id,workflow_id,workflow_run_id,node_execution_id,node_id,
              node_type,predecessor_node_id,"index",status,created_at)
             VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
             (key(800+i),domain.app,domain.tenant,domain.release,run,eid or key(900+i),
-             node,kind,parent,i,"succeeded","2026-01-02T00:00:00"))
+             node,kind,parent,i,status,"2026-01-02T00:00:00"))
 
 
 class GraphReaderTest(unittest.TestCase):
@@ -107,6 +109,8 @@ class GraphReaderTest(unittest.TestCase):
         self.assertNotIn("PRIVATE",repr(value))
         self.assertEqual(len(self.g.calls),2)
         top = value.topology_request(SCOPE,grant)
+        self.assertEqual(top["difyNodeTypes"], {"route": "if-else", "call": "http-request", "alt": "answer"})
+        self.assertEqual(top["definition"]["nodes"], [dict(id=n, label=n) for n in ("route","call","alt")])
         self.assertEqual(top["definition"]["edges"],[{"from":"route","cond":{"true":"call","false":"alt"}}])
         body = value.run_request(SCOPE,grant,top,reply(top,True),previous=Prior.ABSENT)
         self.assertEqual(set(body),{"systemKey","graphId","runId","contentHash","difyWorkflowVersion",
@@ -156,9 +160,54 @@ class GraphReaderTest(unittest.TestCase):
             self.read(authorize=lambda *_: 1)
 
     def test_unknown_terminal(self):
-        self.update(status="stopped")
-        with self.assertRaisesRegex(Closed,"GRAPH_UNSUPPORTED_STATUS"):
+        for status in ("running", "paused", "scheduled"):
+            with self.subTest(status=status):
+                self.update(status=status)
+                with self.assertRaisesRegex(Closed,"GRAPH_UNSUPPORTED_STATUS"):
+                    self.read()
+
+    def test_failed_and_stopped_preserve_only_terminal_execution_facts(self):
+        self.g.add_node(4,"call","http-request",parent="call",status="exception")
+        self.g.add_node(5,"alt","answer",parent="route",status="stopped")
+        for status in ("failed", "stopped"):
+            self.update(status=status)
+            facts = self.read()
+            self.assertEqual(facts.source_status, status)
+            self.assertEqual([(row.execution_id, row.predecessor, row.status) for row in facts.executions[-2:]],
+                             [(key(904), None, "exception"), (key(905), "route", "stopped")])
+        self.g.add_node(6,"alt","answer",status="running")
+        self.g.db.commit()
+        with self.assertRaisesRegex(Closed,"GRAPH_NODE_TERMINAL"):
             self.read()
+
+    def test_loop_restart_and_container_boundary_do_not_create_business_edges(self):
+        self.graph["nodes"].extend([
+            dict(id="cycle",data=dict(type="loop")),
+            dict(id="loop-start",data=dict(type="loop-start",loop_id="cycle")),
+            dict(id="work",parentId="cycle",data=dict(type="code")),
+        ])
+        self.graph["edges"].append(dict(source="loop-start",target="work"))
+        self.g.add_node(4,"cycle","loop")
+        self.g.add_node(5,"loop-start","loop-start",parent="cycle")
+        self.g.add_node(6,"work","code",parent="loop-start")
+        self.g.add_node(7,"loop-start","loop-start",parent="work")
+        self.g.add_node(8,"work","code",parent="loop-start")
+        self.update()
+        release = Publication.from_graph(SCOPE,"stable",self.graph)
+        facts = self.read(publication=release)
+        self.assertEqual([row.predecessor for row in facts.executions[-4:]],
+                         [None, "loop-start", None, "loop-start"])
+        self.g.add_node(9,"work","code",parent="alt")
+        self.g.db.commit()
+        with self.assertRaisesRegex(Closed,"GRAPH_UNDECLARED_EDGE"):
+            self.read(publication=release)
+
+    def test_unknown_node_type_is_never_exported(self):
+        self.graph["nodes"].append(dict(id="custom",data=dict(type="customer-private-name")))
+        self.update()
+        facts = self.read(publication=Publication.from_graph(SCOPE,"stable",self.graph))
+        self.assertEqual(facts.topology_request(SCOPE,grant)["difyNodeTypes"]["custom"], "other")
+        self.assertNotIn("customer-private-name", repr(facts))
 
     def test_empty_executions(self):
         self.g.db.execute("DELETE FROM public.workflow_node_executions")
