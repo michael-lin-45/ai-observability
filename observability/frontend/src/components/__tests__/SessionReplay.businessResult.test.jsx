@@ -190,3 +190,10 @@ test('product explanation rejects bad binding, missing or extra fields, and unsa
     expect(value.businessResult).toBeNull();
   }
 });
+
+test('enhanced redaction keeps a verified receipt visible without accepting numeric strings', () => {
+  const project = balance => normalizeSessionTurn({ ...turn, businessResult: { ...turn.businessResult,
+    operations: [{ ...operation, receipt: { balance, currency: 'CNY' } }] } });
+  expect(project('[已隐藏]').businessResult.operations[0].receipt.balance).toBe('[已隐藏]');
+  expect(project('1234').businessResult).toBeNull();
+});

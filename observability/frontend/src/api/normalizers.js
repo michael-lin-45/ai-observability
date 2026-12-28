@@ -177,16 +177,17 @@ export function normalizeBusinessResult(turn = {}) {
       } else {
         const query = operation.receiptKind === 'DEMO_QUERY_RESULT';
         const keys = query ? ['balance', 'currency'] : ['amount', 'currency', 'transferId', 'purchaseId'];
-        // Mirror the ingest validator: closed key set, CNY currency, required numeric value.
+        // The query service can suppress a validated numeric receipt. Never coerce other strings.
+        const validMoney = v => Number.isFinite(v) || v === '[已隐藏]';
         if (Object.keys(row.receipt).some((key) => !keys.includes(key))) return invalid();
         if (row.receipt.currency !== 'CNY') return invalid();
-        if (query && !(typeof row.receipt.balance === 'number' && Number.isFinite(row.receipt.balance))) return invalid();
-        if (!query && (!(typeof row.receipt.amount === 'number' && Number.isFinite(row.receipt.amount))
+        if (query && !validMoney(row.receipt.balance)) return invalid();
+        if (!query && (!validMoney(row.receipt.amount)
             || !(typeof row.receipt.transferId === 'string' || typeof row.receipt.purchaseId === 'string'))) return invalid();
         for (const key of keys) {
           const value = row.receipt[key];
           if (value === undefined || value === null) continue;
-          if ((key === 'balance' || key === 'amount') && (typeof value !== 'number' || !Number.isFinite(value))) return invalid();
+          if ((key === 'balance' || key === 'amount') && !validMoney(value)) return invalid();
           if (!['balance', 'amount'].includes(key) && typeof value !== 'string') return invalid();
           operation.receipt[key] = value;
         }
