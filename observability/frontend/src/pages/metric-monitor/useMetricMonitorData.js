@@ -45,6 +45,8 @@ export default function useMetricMonitorData(rangeKey, fixedWindow = null) {
   const [error, setError] = useState(null);
   const [refreshToken, setRefreshToken] = useState(0);
   const batchAbortRef = useRef(null);
+  // Share only the catalog promise within this mount, never metric data across scopes.
+  const catalogRequest = useRef(null);
   const queryKey = `${scopeGeneration}:${fixedWindow ? `${fixedWindow.from}/${fixedWindow.to}/${fixedWindow.step}` : rangeKey}`;
   const visibleBatch = ready && batch?.queryKey === queryKey ? batch : null;
 
@@ -53,7 +55,8 @@ export default function useMetricMonitorData(rangeKey, fixedWindow = null) {
   useEffect(() => {
     let active = true;
     setLoading(true);
-    fetchMetricCatalog({ includeLow: true, envelope: true })
+    catalogRequest.current ??= fetchMetricCatalog({ includeLow: true, envelope: true });
+    catalogRequest.current
       .then((payload) => {
         if (!active) return;
         setCatalogState(normalizeCatalogPayload(payload));

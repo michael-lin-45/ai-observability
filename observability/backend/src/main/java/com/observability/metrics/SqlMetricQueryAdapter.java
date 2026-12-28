@@ -20,7 +20,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.IdentityHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -42,6 +42,8 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
     private final BackendMetricCatalog catalog;
     private MetricDailyRollupRepository dailyRollupRepository;
     private boolean rangeSummaryV1Enabled;
+    @Autowired(required = false)
+    private MetricFactWindowReader windowReader;
 
     @Autowired(required = false)
     void setDailyRollupRepository(MetricDailyRollupRepository dailyRollupRepository) {
@@ -168,8 +170,12 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         String physicalMetric = RagHitRateProjection.DERIVED_METRIC_ID.equals(query.metricId())
                 ? RagHitRateProjection.RAW_METRIC_ID : query.metricId();
         Map<String, List<MetricFact>> bySystem = new LinkedHashMap<>();
-        for (MetricFact fact : repository.findByMetricIdAndSystemKeyInAndWindowEndBetweenOrderByWindowEndAsc(
-                physicalMetric, readable, query.from().minus(window.multipliedBy(2)), query.to())) {
+        Instant start = query.from().minus(window.multipliedBy(2));
+        List<MetricFact> scopedRows = windowReader == null
+                ? repository.findByMetricIdAndSystemKeyInAndWindowEndBetweenOrderByWindowEndAsc(
+                        physicalMetric, readable, start, query.to())
+                : windowReader.read(physicalMetric, readable, start, query.to());
+        for (MetricFact fact : scopedRows) {
             if (fact.getSystemKey() != null && readable.contains(fact.getSystemKey())) {
                 bySystem.computeIfAbsent(fact.getSystemKey(), ignored -> new ArrayList<>()).add(fact);
             }
@@ -787,17 +793,17 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         // Request-local, partitioned by authorized system: never poison another system's read.
         private final Set<String> incompleteTimerSystems = new java.util.HashSet<>();
         private final Set<String> invalidTokenSystems = new java.util.HashSet<>();
-        private final Map<MetricFact, Map<String, String>> tags = new IdentityHashMap<>();
-        private final Map<MetricFact, List<Double>> bounds = new IdentityHashMap<>();
-        private final Map<MetricFact, List<Long>> buckets = new IdentityHashMap<>();
+        private final Map<String, Map<String, String>> tags = new HashMap<>();
+        private final Map<String, List<Double>> bounds = new HashMap<>();
+        private final Map<String, List<Long>> buckets = new HashMap<>();
         Map<String, String> tags(MetricFact fact) {
-            return tags.computeIfAbsent(fact, row -> readTags(row.getTagsJson()));
+            return tags.computeIfAbsent(fact.getTagsJson(), SqlMetricQueryAdapter.this::readTags);
         }
         List<Double> bounds(MetricFact fact) {
-            return bounds.computeIfAbsent(fact, row -> readDoubleList(row.getExplicitBoundsJson()));
+            return bounds.computeIfAbsent(fact.getExplicitBoundsJson(), SqlMetricQueryAdapter.this::readDoubleList);
         }
         List<Long> buckets(MetricFact fact) {
-            return buckets.computeIfAbsent(fact, row -> readLongList(row.getBucketCountsJson()));
+            return buckets.computeIfAbsent(fact.getBucketCountsJson(), SqlMetricQueryAdapter.this::readLongList);
         }
     }
 
