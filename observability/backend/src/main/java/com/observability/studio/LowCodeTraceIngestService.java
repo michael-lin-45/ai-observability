@@ -182,7 +182,7 @@ public final class LowCodeTraceIngestService {
         }
         try {
             String json = objectMapper.writeValueAsString(attributes);
-            String maskedJson = maskingPolicy.maskText(json);
+            String maskedJson = maskingPolicy.maskContent(json, false);
             return Collections.unmodifiableMap(new LinkedHashMap<>(objectMapper.readValue(maskedJson, ATTRIBUTE_MAP)));
         } catch (Exception invalidAttributes) {
             throw new IllegalArgumentException("STUDIO_ATTRIBUTES_NOT_PROJECTABLE", invalidAttributes);
@@ -190,7 +190,7 @@ public final class LowCodeTraceIngestService {
     }
 
     private String mask(String value) {
-        return value == null ? null : maskingPolicy.maskText(value);
+        return value == null ? null : maskingPolicy.maskContent(value, false);
     }
 
     private static Instant fromMicros(Long micros) {

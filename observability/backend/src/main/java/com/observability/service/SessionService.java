@@ -47,6 +47,9 @@ public class SessionService {
     private final SessionTurnRepository sessionTurnRepository;
     private final SpanRepository spanRepository;
     private final ObjectMapper attributeMapper = new ObjectMapper();
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SettingsService settingsService;
+
     private final com.observability.ingest.IngestMaskingPolicy contextDisplayMasking =
             new com.observability.ingest.IngestMaskingPolicy();
 
@@ -535,7 +538,11 @@ public class SessionService {
                 Map<String,Object> body = springTransferReceipt ? transferBody
                         : com.observability.ingest.BusinessResultProjectionValidator.validate(projection.get("business_result"));
                 Map<String,Object> result = new LinkedHashMap<>(); result.put("schemaVersion", "1");
-                result.put("scope", body.get("scope")); result.put("summary", body.get("summary"));
+                result.put("scope", body.get("scope"));
+                boolean enhanced = settingsService != null && settingsService.isRedactUserData();
+                Object summary = body.get("summary");
+                result.put("summary", summary instanceof String text
+                        ? contextDisplayMasking.maskContent(text, enhanced) : summary);
                 List<Map<String,Object>> operations = new ArrayList<>();
                 for (Object item : (List<?>) body.get("operations")) {
                     Map<?,?> raw = (Map<?,?>) item; Map<String,Object> operation = new LinkedHashMap<>();
@@ -551,7 +558,13 @@ public class SessionService {
                     }
                     if (raw.get("receipt") instanceof Map<?,?> receipt) {
                         Map<String,Object> safe = new LinkedHashMap<>();
-                        receipt.forEach((key,value) -> safe.put((String)key, value));
+                        receipt.forEach((key,value) -> {
+                            if ("amount".equals(key) && enhanced && value != null) {
+                                safe.put("amount", contextDisplayMasking.maskValue("amount", value.toString(), true));
+                            } else {
+                                safe.put((String)key, value);
+                            }
+                        });
                         operation.put("receipt", safe);
                     }
                     operations.add(operation);
@@ -1026,10 +1039,13 @@ public class SessionService {
         vo.put("graphRunId", t.getGraphRunId());
         vo.put("payloadAvailable", Boolean.TRUE.equals(t.getPayloadAvailable()));
         // Frontend SessionDetailModal expects userMessage / aiMessage (NOT userQuery / aiResponse)
-        vo.put("userMessage", t.getUserMessage());
-        vo.put("aiMessage", t.getAiResponse());
-        vo.put("inputProjection", t.getUserMessage());
-        vo.put("outputProjection", t.getAiResponse());
+        boolean enhanced = settingsService != null && settingsService.isRedactUserData();
+        String userMessage = contextDisplayMasking.maskContent(t.getUserMessage(), enhanced);
+        String aiMessage = contextDisplayMasking.maskContent(t.getAiResponse(), enhanced);
+        vo.put("userMessage", userMessage);
+        vo.put("aiMessage", aiMessage);
+        vo.put("inputProjection", userMessage);
+        vo.put("outputProjection", aiMessage);
         vo.put("intent", resolvedIntent);
         vo.put("agentLevel", extractAgentLevel(t.getAgentPath()));
         vo.put("agentPath", t.getAgentPath());

@@ -3,6 +3,7 @@ package com.observability.metrics;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observability.dto.OtlpMetricPayload;
+import com.observability.ingest.IngestMaskingPolicy;
 
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
@@ -21,6 +22,7 @@ public final class BoundedJsonAttributes {
     static final String TRUNCATED_KEY = "__truncated__";
 
     private final ObjectMapper objectMapper;
+    private final IngestMaskingPolicy masking = new IngestMaskingPolicy();
 
     public BoundedJsonAttributes(ObjectMapper objectMapper) {
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper");
@@ -49,7 +51,11 @@ public final class BoundedJsonAttributes {
                 continue;
             }
 
+            if (IngestMaskingPolicy.isCredentialKey(key) || !key.equals(masking.maskContent(key, false))) continue;
             Object value = scalarValue(attribute.getValue());
+            String raw = value.toString();
+            String safe = masking.maskValue(key, raw);
+            if (!raw.equals(safe)) value = safe;
             if (value instanceof String text
                     && text.codePointCount(0, text.length()) > MAX_VALUE_CODE_POINTS) {
                 value = firstCodePoints(text, MAX_VALUE_CODE_POINTS);

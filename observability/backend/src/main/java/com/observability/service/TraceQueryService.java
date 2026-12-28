@@ -75,6 +75,8 @@ public class TraceQueryService {
     private CreditCardTraceBusinessProjection creditCardBusinessProjection;
     @Autowired(required = false)
     private AuxModelSummaryService auxModelSummaryService;
+    private static final com.observability.ingest.IngestMaskingPolicy CONTENT_MASKING =
+            new com.observability.ingest.IngestMaskingPolicy();
     private final RedisMetricsService redisMetrics;
     private final ObjectMapper objectMapper;
     private final SettingsService settingsService;
@@ -1696,6 +1698,7 @@ public class TraceQueryService {
             }
         }
         if (found != null) return found;
+        if (AuxModelSummaryService.isAuxModelSpan(node.getAttributes())) return null;
         boolean hasIo = (node.getIoPrompt() != null && !node.getIoPrompt().isBlank())
                 || (node.getIoResponse() != null && !node.getIoResponse().isBlank());
         return hasIo ? node : null;
@@ -1973,14 +1976,13 @@ public class TraceQueryService {
         if (isAuxSpan) {
             safeAttrs = AuxModelSummaryService.filterSafeAuxAttributes(safeAttrs);
         }
-        Map<String, String> attrs = isAuxSpan
-                ? maybeMaskAttributes(safeAttrs)
-                : overlayGovernedColumns(entity, maybeMaskAttributes(safeAttrs));
+        Map<String, String> attrs = maybeMaskAttributes(isAuxSpan
+                ? safeAttrs : overlayGovernedColumns(entity, safeAttrs));
         vo.setAttributes(attrs);
-        vo.setIoPrompt(isAuxSpan ? null : maybeMaskIo(firstNonBlank(
-                attrs.get("ai.io.prompt"), attrs.get("graph.node.input"))));
-        vo.setIoResponse(isAuxSpan ? null : maybeMaskIo(firstNonBlank(
-                attrs.get("ai.io.response"), attrs.get("graph.node.output"))));
+        vo.setIoPrompt(isAuxSpan ? AuxModelIoSummary.validate(rawAttrs, "ai.io.prompt", entity.getIoPromptMasked())
+                : firstNonBlank(attrs.get("ai.io.prompt"), attrs.get("graph.node.input")));
+        vo.setIoResponse(isAuxSpan ? AuxModelIoSummary.validate(rawAttrs, "ai.io.response", entity.getIoResponseMasked())
+                : firstNonBlank(attrs.get("ai.io.response"), attrs.get("graph.node.output")));
         vo.setSpanKind(normalizeSpanKind(entity.getOperationName(), attrs));
         vo.setGraphId(attrs.get("graph.id"));
         vo.setGraphRunId(attrs.get("graph.run.id"));
@@ -2032,48 +2034,22 @@ public class TraceQueryService {
         if (attrs == null || attrs.isEmpty()) {
             return attrs;
         }
-        if (settingsService == null || !settingsService.isRedactUserData()) {
-            return attrs;
-        }
+        boolean enhanced = settingsService != null && settingsService.isRedactUserData();
         Map<String, String> masked = new LinkedHashMap<>();
-        for (Map.Entry<String, String> entry : attrs.entrySet()) {
-            masked.put(entry.getKey(), com.observability.ingest.IngestMaskingPolicy
-                    .isTechnicalNanosecondValue(entry.getKey(), entry.getValue())
-                    ? entry.getValue() : maybeMaskIo(entry.getValue()));
-        }
+        attrs.forEach((key, value) -> {
+            if (!com.observability.ingest.IngestMaskingPolicy.isCredentialKey(key)) {
+                masked.put(key, CONTENT_MASKING.maskValue(key, value, enhanced));
+            }
+        });
         return masked;
     }
 
-    private String maybeMaskIo(String text) {
-        if (text == null) {
-            return null;
-        }
-        if (settingsService == null || !settingsService.isRedactUserData()) {
-            return text;
-        }
-        return maskSensitiveText(text);
+    private String maybeMaskIo(String value) {
+        return CONTENT_MASKING.maskContent(value, settingsService != null && settingsService.isRedactUserData());
     }
 
-    /** Align with frontend maskSensitiveText: key / email / phone / id card / bank card. */
     static String maskSensitiveText(String value) {
-        if (value == null || value.isEmpty()) {
-            return value;
-        }
-        String text = value.replaceAll("(?i)\\b(?:sk|ak)-[A-Za-z0-9_-]{8,}\\b", "[REDACTED_KEY]");
-        text = text.replaceAll("(?i)([A-Z0-9._%+-]{1,2})[A-Z0-9._%+-]*(@[A-Z0-9.-]+\\.[A-Z]{2,})", "$1***$2");
-        text = text.replaceAll("\\b(1[3-9]\\d)\\d{4}(\\d{4})\\b", "$1****$2");
-        text = text.replaceAll("\\b(\\d{6})\\d{8}(\\d{3}[0-9Xx])\\b", "$1********$2");
-        java.util.regex.Matcher card = java.util.regex.Pattern
-                .compile("\\b(\\d{4})(\\d{4,11})(\\d{4})\\b")
-                .matcher(text);
-        StringBuilder cards = new StringBuilder();
-        while (card.find()) {
-            card.appendReplacement(cards,
-                    java.util.regex.Matcher.quoteReplacement(
-                            card.group(1) + "*".repeat(card.group(2).length()) + card.group(3)));
-        }
-        card.appendTail(cards);
-        return cards.toString();
+        return CONTENT_MASKING.maskContent(value, true);
     }
 
     private static Map<String, String> overlayGovernedColumns(SpanEntity entity, Map<String, String> attrs) {

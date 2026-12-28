@@ -28,7 +28,7 @@ class TechnicalTimingMaskingTest {
   assertEquals(SYNTHETIC_PHONE_LIKE_NS,stored.path(ELAPSED).asText());assertEquals("194****9700",stored.path("ordinary.counter").asText());
  }
  @ParameterizedTest @ValueSource(strings={"value=19412349700","19412349700.0","19412349700e0"," 19412349700 ","-19412349700","[19412349700]"})
- void malformedTechnicalValuesStillMaskPhoneMaterial(String value)throws Exception{assertFalse(IngestMaskingPolicy.isTechnicalNanosecondValue(ELAPSED,value));assertEquals(policy.maskText(value),policy.maskValue(ELAPSED,value));assertEquals(TraceQueryService.maskSensitiveText(value),read(Map.of(ELAPSED,value)).get(ELAPSED));}
+ void malformedTechnicalValuesStillMaskPhoneMaterial(String value)throws Exception{assertFalse(IngestMaskingPolicy.isTechnicalNanosecondValue(ELAPSED,value));String expected = value.startsWith("[") ? "[\"194****9700\"]" : policy.maskText(value);assertEquals(expected,policy.maskValue(ELAPSED,value));assertEquals(TraceQueryService.maskSensitiveText(value),read(Map.of(ELAPSED,value)).get(ELAPSED));}
  @Test void bodyUnknownSimilarKeyAndIdentityStayProtected()throws Exception{
   for(var key:List.of("plain","bank.model.other_ns","bank.model.time_to_first_output_ns.extra","BANK.MODEL.TIME_TO_FIRST_OUTPUT_NS","bank.model.execution_id")){assertEquals("194****9700",policy.maskValue(key,SYNTHETIC_PHONE_LIKE_NS));assertEquals("194****9700",read(Map.of(key,SYNTHETIC_PHONE_LIKE_NS)).get(key));}
   assertEquals("call 194****9700",policy.maskText("call "+SYNTHETIC_PHONE_LIKE_NS));assertNotEquals(SYNTHETIC_PHONE_LIKE_NS,policy.maskValue("user.id",SYNTHETIC_PHONE_LIKE_NS));

@@ -8,9 +8,9 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Tier-4 value masking. Only phone, national id, bank card and API key material
- * is rewritten. Names, addresses, emails and long order numbers stay intact.
- * Java boundaries are explicit; Collector RE2 rules require separate engine verification.
+ * Shared server-side observation privacy policy.
+ * The legacy text recognizers also serve the exact-shape guards for technical identity.
+ * Structured observation payloads use the contextual policy in ObservationContentMasking.
  */
 @Component
 public class IngestMaskingPolicy {
@@ -72,14 +72,25 @@ public class IngestMaskingPolicy {
         return raw != null && !raw.isEmpty() && ORDER.stream().anyMatch(pattern -> pattern.matcher(raw).find());
     }
 
+    public static boolean isCredentialKey(String key) {
+        return ObservationContentMasking.isCredentialKey(key);
+    }
+
+    public String maskContent(String raw, boolean enhanced) {
+        return maskValue(null, raw, enhanced);
+    }
+
+    public String maskValue(String key, String rawValue, boolean enhanced) {
+        return ObservationContentMasking.value(this, key, rawValue, enhanced);
+    }
+
+    public com.fasterxml.jackson.databind.JsonNode maskTree(
+            String key, com.fasterxml.jackson.databind.JsonNode raw, boolean enhanced) {
+        return ObservationContentMasking.tree(this, key, raw, enhanced);
+    }
+
     public String maskValue(String key, String rawValue) {
-        if (isTechnicalNanosecondValue(key, rawValue)) {
-            return rawValue;
-        }
-        if ("user.id".equals(key) || "user_id".equals(key) || "userId".equals(key)) {
-            return stableUserToken(rawValue);
-        }
-        return maskText(rawValue);
+        return maskValue(key, rawValue, false);
     }
 
     /** Same pseudonymous namespace/16-byte SHA-256 contract as the existing producer stableToken.
