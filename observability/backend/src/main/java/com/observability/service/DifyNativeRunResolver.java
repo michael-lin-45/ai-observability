@@ -40,7 +40,7 @@ public class DifyNativeRunResolver {
     }
 
     record Link(com.observability.ingest.GraphRunBinding binding,
-                List<com.observability.ingest.GraphRunExecution> rows) {
+                List<com.observability.ingest.GraphRunExecution> rows, String workflowSpanId) {
         String system() { return binding.getSystemKey(); }
         String run() { return binding.getRunId(); }
     }
@@ -146,7 +146,7 @@ public class DifyNativeRunResolver {
             }
             if (!consistent || !stored.keySet().containsAll(terminalKeys.keySet())) continue;
             if (answer != null) return Optional.empty();
-            answer = new Link(candidate, List.copyOf(rows));
+            answer = new Link(candidate, List.copyOf(rows), workflow.getSpanId());
         }
         return Optional.ofNullable(answer);
     }

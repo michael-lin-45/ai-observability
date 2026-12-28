@@ -25,6 +25,12 @@ public final class BusinessRunAssembler {
     public static BusinessRunVO external(GraphRunBinding binding, String definitionJson,
                                          List<GraphRunExecution> executions, ObjectMapper objectMapper,
                                          String topologySource) {
+        return external(binding, definitionJson, executions, objectMapper, topologySource, null);
+    }
+
+    public static BusinessRunVO external(GraphRunBinding binding, String definitionJson,
+                                         List<GraphRunExecution> executions, ObjectMapper objectMapper,
+                                         String topologySource, String definitionSpanId) {
         List<String> defined = nodeIds(definitionJson, objectMapper);
         boolean complete = completeCoreExecutionList(binding, definitionJson, defined, executions, objectMapper, topologySource);
         Set<String> observed = new LinkedHashSet<>();
@@ -61,7 +67,7 @@ public final class BusinessRunAssembler {
         return new BusinessRunVO(
                 binding.getRunId(),
                 binding.getSystemKey(),
-                new BusinessRunVO.DefinitionRef(null, binding.getRevision(), binding.getContentHash()),
+                new BusinessRunVO.DefinitionRef(definitionSpanId, binding.getRevision(), binding.getContentHash()),
                 complete,
                 List.copyOf(nodes),
                 List.copyOf(edges),

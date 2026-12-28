@@ -38,6 +38,7 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
     private final Set<String> allowedSystems;
     private final com.observability.ingest.NativeDiagnosticIngress diagnostics;
     private final boolean m3Only;
+    private final String difySystem;
 
     public IngestTokenFilter(String configuredToken, JsonSecurityResponseWriter responseWriter) {
         this(configuredToken, responseWriter, Set.of(IngestServicePrincipal.ALL_SYSTEMS));
@@ -90,6 +91,7 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
                       BooleanSupplier acceptingTraffic, String bindings, String onlineSystem, boolean m3Only,
                       GraphWriterBindings graphWriters, String difySystem) {
         this.m3Only = m3Only;
+        this.difySystem = difySystem;
         this.acceptingTraffic = java.util.Objects.requireNonNull(acceptingTraffic);
         this.diagnostics=java.util.Objects.requireNonNull(diagnostics);
         this.configuredToken = configuredToken == null ? "" : configuredToken;
@@ -166,7 +168,8 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
         var writer = (bound || graph) && presented != null && presented.length() >= 32 ? writers.get(digest(presented)) : null;
         boolean shared=!bound && !configuredToken.isBlank()&&presented!=null&&constantTimeEquals(configuredToken,presented);
         boolean tracePost=Set.of("/v1/traces","/api/v1/traces").contains(applicationPath(request));
-        if (writer != null && "df-native".equals(writer.writer()) && !tracePost) {
+        if (writer != null && !difySystem.isEmpty() && writer.allowedSystems().equals(Set.of(difySystem))
+                && "df-native".equals(writer.writer()) && !tracePost) {
             responseWriter.write(response, HttpServletResponse.SC_FORBIDDEN, 403001, "INGEST_WRITER_DENIED");
             return;
         }

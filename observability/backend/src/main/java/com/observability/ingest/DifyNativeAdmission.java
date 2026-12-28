@@ -80,12 +80,13 @@ public final class DifyNativeAdmission {
     }
 
     public boolean nativePrincipal(IngestServicePrincipal actor) {
-        return actor != null && "df-native".equals(actor.writer());
+        return system != null && actor != null && "df-native".equals(actor.writer())
+                && actor.allowedSystems().equals(Set.of(system));
     }
 
     public boolean resourceAllowed(IngestServicePrincipal actor, String serviceName, String claimedProducer) {
         return nativePrincipal(actor) && service != null && service.equals(serviceName)
-                && actor.allowedSystems().equals(Set.of(system)) && (claimedProducer == null || "df-native".equals(claimedProducer))
+                && (claimedProducer == null || "df-native".equals(claimedProducer))
                 && current(system, registration);
     }
 

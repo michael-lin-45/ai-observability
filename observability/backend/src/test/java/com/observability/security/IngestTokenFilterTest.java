@@ -32,6 +32,29 @@ class IngestTokenFilterTest {
     }
 
 
+    @Test
+    void nativeWriterNameInAnUnrelatedSystemKeepsItsExistingRoutes() throws Exception {
+        for (String deployment : new String[] {"", "dify"}) {
+            String token = UUID.randomUUID().toString();
+            String bindings = IngestTokenFilter.digest(token) + ":other:df-native";
+            if (!deployment.isEmpty()) {
+                bindings += "," + IngestTokenFilter.digest(UUID.randomUUID().toString()) + ":dify:df-agent"
+                        + "," + IngestTokenFilter.digest(UUID.randomUUID().toString()) + ":dify:df-native";
+            }
+            var filter = new IngestTokenFilter("", new JsonSecurityResponseWriter(new ObjectMapper()),
+                    java.util.Set.of("other", "dify"), com.observability.ingest.NativeDiagnosticIngress.disabled(),
+                    () -> true, bindings, "", false,
+                    new GraphWriterBindings(deployment.isEmpty() ? "" : "dify:df-agent"), deployment);
+            var req = new MockHttpServletRequest("POST", "/v1/logs");
+            req.addHeader("Authorization", "Bearer " + token);
+            var res = new MockHttpServletResponse();
+            AtomicBoolean called = new AtomicBoolean();
+            filter.doFilter(req, res, (ignored, response) -> called.set(true));
+            assertThat(res.getStatus()).isEqualTo(200);
+            assertThat(called.get()).isTrue();
+        }
+    }
+
     @AfterEach
     void clearContext() {
         SecurityContextHolder.clearContext();

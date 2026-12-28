@@ -1017,6 +1017,7 @@ public class TraceQueryService {
                 }
                 String definitionJson = null;
                 String topologySource = null;
+                String nativeDefinitionSpan = null;
                 if (graphTopologies != null) {
                     var topology = graphTopologies.findBySystemKeyAndGraphIdAndContentHash(
                             system, binding.get().getGraphId(), binding.get().getContentHash())
@@ -1034,9 +1035,20 @@ public class TraceQueryService {
                     // Preserve the legacy single-system definition policy. A single
                     // run in a mixed trace does not become a global definition.
                     if (runIds.size() == 1 && systemKeysOf(spans).size() == 1 && topology.isPresent()
-                            && matchesBoundDefinition(binding.get(), definitionJson, spans)) {
+                            && !nativeTrace && matchesBoundDefinition(binding.get(), definitionJson, spans)) {
                         boundDefinition = definitionJson;
                     }
+                    if (nativeLink.isPresent() && runIds.size() == 1 && systemKeysOf(spans).size() == 1
+                            && topology.isPresent() && binding.get().getRevision() > 0 && "workflow_snapshot".equals(topologySource)
+                            && java.util.Objects.equals(binding.get().getDifyWorkflowVersion(),
+                                    topology.get().getDifyWorkflowVersion())
+                            && matchesCanonicalDefinition(binding.get(), definitionJson)) {
+                        nativeDefinitionSpan = nativeLink.get().workflowSpanId();
+                    }
+                }
+                if (nativeTrace && nativeDefinitionSpan == null) {
+                    definitionJson = null;
+                    topologySource = null;
                 }
                 var executionRows = nativeLink.isPresent() ? nativeLink.get().rows()
                         : graphRunExecutions.findBySystemKeyAndRunIdOrderByStepIndexAsc(system, runId);
@@ -1048,8 +1060,9 @@ public class TraceQueryService {
                             com.observability.ingest.GraphIdentitySafety.SENSITIVE_ID_REDACTED);
                     continue;
                 }
+                if (nativeDefinitionSpan != null) boundDefinition = definitionJson;
                 runs.add(com.observability.ingest.BusinessRunAssembler.external(
-                        binding.get(), definitionJson, executionRows, objectMapper, topologySource));
+                        binding.get(), definitionJson, executionRows, objectMapper, topologySource, nativeDefinitionSpan));
             }
         }
         vo.setBusinessRuns(runs);
@@ -1062,9 +1075,8 @@ public class TraceQueryService {
                 || com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(binding.getGraphId())
                 || com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(binding.getRunId())
                 || com.observability.ingest.GraphIdentitySafety.hasUnsafeDefinition(definition, objectMapper)) return false;
+        if (!matchesCanonicalDefinition(binding, definition)) return false;
         try {
-            String canonical = com.observability.ingest.CanonicalJson.canonicalize(objectMapper.readTree(definition));
-            if (!binding.getContentHash().equals(com.observability.ingest.CanonicalJson.sha256Hex(canonical))) return false;
             boolean hasOwner = false;
             for (SpanEntity span : spans) {
                 Map<String, String> attrs = parseAttributes(span.getAttributes());
@@ -1075,6 +1087,16 @@ public class TraceQueryService {
                         || !acceptableInlineDefinition(definition, span)) return false;
             }
             return hasOwner;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private boolean matchesCanonicalDefinition(com.observability.ingest.GraphRunBinding binding, String definition) {
+        if (definition == null || binding.getContentHash() == null) return false;
+        try {
+            String canonical = com.observability.ingest.CanonicalJson.canonicalize(objectMapper.readTree(definition));
+            return binding.getContentHash().equals(com.observability.ingest.CanonicalJson.sha256Hex(canonical));
         } catch (Exception ignored) {
             return false;
         }

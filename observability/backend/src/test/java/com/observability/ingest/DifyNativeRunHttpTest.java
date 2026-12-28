@@ -143,15 +143,37 @@ class DifyNativeRunHttpTest {
         var detail = detail(TRACE, 200);
         assertThat(detail.path("businessRuns").size()).isEqualTo(1);
         assertThat(detail.at("/businessRuns/0/runId").asText()).isEqualTo("fixture-run");
+        assertThat(detail.at("/businessRuns/0/definitionRef/spanId").asText()).isEqualTo("0000000000000003");
+        assertThat(mapper.readTree(detail.path("graphDefinition").asText()).path("graphId").asText())
+                .isEqualTo("fixture-graph");
+        String definition = jdbc.queryForObject("select definition_json from graph_topology where system_key=? and graph_id=?",
+                String.class, SYSTEM, "fixture-graph");
+        jdbc.update("update graph_topology set definition_json=? where system_key=? and graph_id=?",
+                definition.replace("fixture-graph", "changed-graph"), SYSTEM, "fixture-graph");
+        var invalidDefinition = detail(TRACE, 200);
+        assertThat(invalidDefinition.path("graphDefinition").isTextual()).isFalse();
+        assertThat(invalidDefinition.at("/businessRuns/0/definitionRef/spanId").isTextual()).isFalse();
+        jdbc.update("update graph_topology set definition_json=? where system_key=? and graph_id=?",
+                definition, SYSTEM, "fixture-graph");
+        jdbc.update("update graph_topology set dify_workflow_version=? where system_key=? and graph_id=?",
+                "wrong-version", SYSTEM, "fixture-graph");
+        var invalidVersion = detail(TRACE, 200);
+        assertThat(invalidVersion.path("graphDefinition").isTextual()).isFalse();
+        assertThat(invalidVersion.at("/businessRuns/0/definitionRef/spanId").isTextual()).isFalse();
+        jdbc.update("update graph_topology set dify_workflow_version=? where system_key=? and graph_id=?",
+                "definition-a", SYSTEM, "fixture-graph");
         assertThat(detail.toString()).doesNotContain("graph.run.id", "fixture-a");
         jdbc.update("delete from obs_system_producer where producer=?", "df-native");
         assertThat(detail(TRACE, 200).path("businessRuns").size()).isZero();
+        assertThat(detail(TRACE, 200).path("graphDefinition").isTextual()).isFalse();
         producer("df-native");
 
         verifySharedSample();
         verifyOrdinarySamples();
         publish("competing-graph", "definition-b", "competing-run", "succeeded", 1, rows);
-        assertThat(detail(TRACE, 200).path("businessRuns").size()).isZero();
+        var ambiguous = detail(TRACE, 200);
+        assertThat(ambiguous.path("businessRuns").size()).isZero();
+        assertThat(ambiguous.path("graphDefinition").isTextual()).isFalse();
         jdbc.update("delete from obs_user_system_scope where user_id=? and system_key=?", user.getId(), SYSTEM);
         detail(TRACE, 404);
     }
