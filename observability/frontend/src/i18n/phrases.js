@@ -24,7 +24,6 @@ const EN = {
   '当前仅有 HTTP 调用，请选择全部调用': 'Only HTTP calls available. Select All calls.',
   '同一链路中的独立调用，未关联到当前工作流节点': 'Calls in this trace without a link to a node in this workflow',
   '调用摘要 · 未展示原始报文': 'Call summary · Raw payload not shown',
-  '未走 {0} 条': '{0} idle',
   '本次未采集 Skill 输入': 'No skill input captured for this call',
   '本次未采集 Skill 输出': 'No skill output captured for this call',
   '未采集辅助模型输入摘要': 'No auxiliary model input summary captured',

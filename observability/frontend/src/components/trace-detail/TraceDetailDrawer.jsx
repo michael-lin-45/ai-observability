@@ -620,12 +620,12 @@ export default function TraceDetailDrawer({
   };
 
   /* ── hover 弹卡（§4.7）：300ms 延迟 + 位置钳位 ── */
-  const onHoverSpan = (span, ev) => {
+  const onHoverSpan = (span, ev, foldedExits = null) => {
     clearTimeout(hoverTimer.current);
     if (!span) { setHover(null); return; }
     const x = ev.clientX;
     const y = ev.clientY;
-    hoverTimer.current = setTimeout(() => setHover({ span, x, y }), 300);
+    hoverTimer.current = setTimeout(() => setHover({ span, x, y, foldedExits }), 300);
   };
 
   /* ── ESC 分层关闭（§7.2）：菜单 → hover 弹卡 → readmodal → 抽屉 ── */
@@ -1238,7 +1238,7 @@ export default function TraceDetailDrawer({
           style={{
             display: 'block',
             left: Math.min(hover.x + 14, (window.innerWidth || 1200) - 330),
-            top: Math.min(hover.y + 12, (window.innerHeight || 800) - 140),
+            top: Math.min(hover.y + 12, (window.innerHeight || 800) - (hover.foldedExits?.length ? 182 : 140)),
           }}
         >
           <h4>
@@ -1250,6 +1250,12 @@ export default function TraceDetailDrawer({
           </h4>
           <div className="tvd-orow"><span>{phrase('起点')}</span><span>{hoverModel.start}</span></div>
           <div className="tvd-orow"><span>{phrase('时长')}</span><span>{hoverModel.dur}{hoverModel.e2ePct ? phrase(' · 占 E2E 首响 {0}', [hoverModel.e2ePct]) : ''}</span></div>
+          {hover.foldedExits?.length > 0 && (
+            <div className="tvd-orow">
+              <span>{phrase('可达未触发出口')}</span>
+              <span style={{ overflowWrap: 'anywhere' }}>{hover.foldedExits.join('、')}</span>
+            </div>
+          )}
           {hoverModel.tokens && <div className="tvd-orow"><span>Tokens</span><span>{hoverModel.tokens}{hoverModel.cache ? phrase(' · 缓存 {0}', [hoverModel.cache]) : ''}</span></div>}
           {hoverModel.model && <div className="tvd-orow"><span>{phrase('模型')}</span><span>{hoverModel.model}</span></div>}
           {hoverModel.stream && hoverModel.ttft != null && (

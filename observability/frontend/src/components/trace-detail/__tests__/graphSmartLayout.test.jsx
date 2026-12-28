@@ -175,6 +175,9 @@ describe('graphSmartLayout (20+ node WealthPurchaseGraph)', () => {
 
     // Folded risk cluster pill is present; askRiskQ1 is hidden until expanded
     const svg = screen.getByTestId('tvd-gsvg');
+    expect(screen.queryByTestId('tvd-g-exit-badge')).toBeNull();
+    expect(svg.querySelector('[data-nodeid="resolveFundNode"] title')).toHaveTextContent('fail_node');
+    expect(svg.querySelector('[data-nodeid="fail_node"]')).toBeNull();
     const foldedPills = svg.querySelectorAll('[data-folded-cluster="true"]');
     expect(foldedPills.length).toBeGreaterThanOrEqual(2);
     expect(svg.querySelector('[data-nodeid="askRiskQ1"]')).toBeNull();
@@ -189,6 +192,10 @@ describe('graphSmartLayout (20+ node WealthPurchaseGraph)', () => {
     fireEvent.click(foldBtn);
     expect(foldBtn).toHaveAttribute('aria-pressed', 'false');
     expect(svg.querySelector('[data-nodeid="fail_node"]')).toBeTruthy();
+    expect(svg.querySelector('[data-nodeid="resolveFundNode"] title')).not.toHaveTextContent('可达未触发出口');
+    fireEvent.click(foldBtn);
+    expect(svg.querySelector('[data-nodeid="fail_node"]')).toBeNull();
+    expect(svg.querySelector('[data-nodeid="resolveFundNode"] title')).toHaveTextContent('fail_node');
   });
 });
 

@@ -1507,7 +1507,7 @@ function GraphCanvas({
                 aria-label={`${phrase(k.label)} ${displayName}`}
                 onClick={unexecuted ? undefined : () => onSelect(it.span.id)}
                 onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && !unexecuted) onSelect(it.span.id); }}
-                onMouseEnter={(e) => { if (sp) onHoverSpan(sp, e); }}
+                onMouseEnter={(e) => { if (sp) onHoverSpan(sp, e, it.prunedErrorExits); }}
                 onMouseLeave={() => onHoverSpan(null)}
                 style={{ cursor: unexecuted ? 'default' : 'pointer' }}
               >
@@ -1549,14 +1549,6 @@ function GraphCanvas({
                       {fitText(subLabel, nodeWidth - 20, 10.5)}
                     </text>
                   </>
-                )}
-                {it.prunedErrorExits && !isRouter && (
-                  <g className="g-exit-badge" data-testid="tvd-g-exit-badge" pointerEvents="none">
-                    <rect x={it.x + NODE_W - 56} y={it.y + NODE_H - 13} width={52} height={14} rx="7" />
-                    <text x={it.x + NODE_W - 30} y={it.y + NODE_H - 3} textAnchor="middle">
-                      {phrase('未走 {0} 条', [it.prunedErrorExits.length])}
-                    </text>
-                  </g>
                 )}
                 {hasSubflows && (
                   <g
