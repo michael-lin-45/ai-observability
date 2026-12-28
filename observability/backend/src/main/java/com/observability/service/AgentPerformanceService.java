@@ -517,6 +517,8 @@ public class AgentPerformanceService {
 
     private void addStreamingSample(Agg group, StreamingLatency sample) {
         if (sample == null) return;
+        group.streamTtft.add(sample.ttft());
+        if (sample.tpot() == null) return;
         group.pairedTtft.add(sample.ttft());
         group.tpot.add(sample.tpot());
     }
@@ -524,9 +526,18 @@ public class AgentPerformanceService {
     private StreamingLatency streamingLatency(SpanEntity span) {
         if ("ERROR".equalsIgnoreCase(span.getStatusCode()) || span.getClockSkewReason() != null) return null;
         Double output = numericAttribute(span, "gen_ai.usage.output_tokens", "ai.token.output");
-        if (output == null || output <= 1 || output != Math.rint(output)) return null;
+        if ("false".equalsIgnoreCase(firstAttribute(span, "streaming", "gen_ai.response.stream"))) return null;
         Double first = numericAttribute(span, "ai.llm.streaming.first_text_ms",
                 "gen_ai.client.operation.time_to_first_chunk_ms", "llm.first_token.latency");
+        // Legacy streaming instrumentation writes the histogram value in ms
+        // on the span without the _ms suffix. Do not infer streaming from a timer alone.
+        if (first == null && "true".equalsIgnoreCase(firstAttribute(span, "streaming"))) {
+            first = numericAttribute(span, "gen_ai.client.operation.time_to_first_chunk");
+            String unit = firstAttribute(span, "gen_ai.client.operation.time_to_first_chunk.unit");
+            if (first != null && "s".equals(unit)) first *= 1000;
+            else if (unit != null && !"ms".equals(unit)) return null;
+        }
+        if (first == null || first < 0 || !Double.isFinite(first)) return null;
         Double total = numericAttribute(span, "ai.llm.streaming.total_ms");
         Double dispatch = numericAttribute(span, "bank.model.dispatch.epoch_ns");
         if (first != null && total == null && span.getEndTime() != null
@@ -538,10 +549,12 @@ public class AgentPerformanceService {
             if (dispatchMs < span.getStartTime().toEpochMilli()) return null;
             total = span.getEndTime().toEpochMilli() - dispatchMs;
         } else if (first != null && total == null && dispatch == null
-                && span.getDurationMs() != null && span.getDurationMs() > first) {
+                && span.getDurationMs() != null) {
             total = span.getDurationMs().doubleValue();
         }
-        if (first == null || total == null || first < 0 || total <= first) return null;
+        if (total != null && total < first) return null;
+        if (total == null || total <= first || output == null || output <= 1 || output != Math.rint(output))
+            return new StreamingLatency(first, null);
         return new StreamingLatency(first, (total - first) / output);
     }
 
@@ -556,7 +569,7 @@ public class AgentPerformanceService {
         }
     }
 
-    private record StreamingLatency(double ttft, double tpot) {}
+    private record StreamingLatency(double ttft, Double tpot) {}
 
     private void addScopedTokens(Agg group,String id,long value) {
         group.tokenObserved=true;
@@ -698,6 +711,12 @@ public class AgentPerformanceService {
                 row.put("pairedTtftP50", g.pairedTtft.isEmpty() ? null : percentile(g.pairedTtft, 0.50));
                 row.put("pairedTtftP95", g.pairedTtft.isEmpty() ? null : percentile(g.pairedTtft, 0.95));
                 row.put("pairedTtftP99", g.pairedTtft.isEmpty() ? null : percentile(g.pairedTtft, 0.99));
+                row.put("streamTtftSamples", g.streamTtft.size());
+                if (!g.streamTtft.isEmpty()) {
+                    row.put("streamTtftP50", percentile(g.streamTtft, 0.50));
+                    row.put("streamTtftP95", percentile(g.streamTtft, 0.95));
+                    row.put("streamTtftP99", percentile(g.streamTtft, 0.99));
+                }
                 row.put("pairedSamples", g.tpot.size());
                 row.put("tokenSource", g.calls > 0 ? "COLLECTED_CALLS" : g.tokenObserved ? "METRIC" : null);
                 row.put("totalTokens", g.reportedTotal());
@@ -880,6 +899,7 @@ public class AgentPerformanceService {
         List<Double> durations = new ArrayList<>();
         List<Double> ttft = new ArrayList<>();
         List<Double> tpot = new ArrayList<>();
+        List<Double> streamTtft = new ArrayList<>();
         List<Double> pairedTtft = new ArrayList<>();
         long tokensIn = 0;
         long tokensOut = 0;

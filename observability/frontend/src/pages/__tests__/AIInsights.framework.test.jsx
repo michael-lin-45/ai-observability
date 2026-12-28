@@ -537,7 +537,7 @@ describe('AI Insights framework-agnostic behavior', () => {
     expect(Boolean(note)).toBe(partial);
   });
 
-  test('已归属 Token 分布用水平降序条形图，标签含完整意图与真实用量', () => {
+  test('已归属 Token 分布用环形图和降序图例，标签含完整意图与真实用量', () => {
     render(<InsightTokenDistribution rows={[
       { intent: 'WEALTH_INTERPRET', inputTokens: 16, outputTokens: 4 },
       { intent: 'WEALTH_FILTER', inputTokens: 3, outputTokens: 0 },
@@ -549,9 +549,11 @@ describe('AI Insights framework-agnostic behavior', () => {
     expect(items[0]).toHaveTextContent('20');
     expect(items[1]).toHaveTextContent('理财筛选');
     expect(items[1]).toHaveTextContent('3');
-    expect(items[0].querySelector('meter')).toHaveAttribute('value', '20');
+    const slices = screen.getByTestId('insight-token-ring').querySelectorAll('circle[stroke-dasharray]');
+    expect(slices).toHaveLength(2);
+    expect(parseFloat(slices[0].getAttribute('stroke-dasharray'))).toBeCloseTo(100 * 20 / 23);
     expect(items[0]).toHaveTextContent('86.96%');
-    // 条形图不需要图例筛选，也不再有"图中显示 X / Y"的隐藏份额提示。
+    // 环形图不需要图例筛选，也不再有"图中显示 X / Y"的隐藏份额提示。
     expect(screen.queryByTestId('insight-token-visible-share')).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: '已归属 Token 分布' })).not.toBeInTheDocument();
   });

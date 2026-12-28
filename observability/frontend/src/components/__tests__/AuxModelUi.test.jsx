@@ -470,13 +470,11 @@ describe('Auxiliary Model Observability — TraceDetailDrawer (A06)', () => {
     expect(header).toHaveTextContent((3+n)+'/4');
   });
 
-  it('shows control and business tokens independently of auxiliary calls', () => {
+  it('keeps token accounting out of the trace header', () => {
     const trace = {...makeTrace(false), modelTokenSplit:{control:2424, business:638, total:3062}};
     render(<TraceDetailDrawer trace={trace} visible onClose={() => {}} />);
-    const label = screen.getByTestId('trace-token-split');
-    expect(label).toHaveTextContent('3,062');
-    expect(label).toHaveTextContent('2,424');
-    expect(label).toHaveTextContent('638');
+    expect(screen.queryByTestId('trace-token-split')).not.toBeInTheDocument();
+    expect(trace.modelTokenSplit.total).toBe(3062);
   });
 
   it('hides aux section when trace has no auxModelCalls', () => {

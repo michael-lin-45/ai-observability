@@ -80,6 +80,8 @@ function TraceExplorerPage() {
   const detailOpenerRef = useRef(null);
   const [selectedTrace, setSelectedTrace] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const openingLink = ready && !drawerRequested && !error &&
+    (Boolean(new URLSearchParams(window.location.search).get('traceId')) || /^#trace=.+/.test(window.location.hash));
   const initialLoadStartedRef = useRef(false);
   const transientTraceRef = useRef(false);
   const returnContextRef = useRef(null);
@@ -152,6 +154,7 @@ function TraceExplorerPage() {
     if (!ready) {
       setTraces([]);
       setTotalElements(0);
+      setDetailLoading(false);
       setSelectedTrace(null);
       setModalVisible(false);
       setError(mode === 'none'
@@ -216,18 +219,19 @@ function TraceExplorerPage() {
     const current = () => !controller.signal.aborted && isCurrent(scopeGeneration);
     setError(null);
     detailTargetRef.current = null;
-    if (!refreshing) {
-      setModalVisible(false);
-      setSelectedTrace(null);
-    }
     if (validateScope && [trace.systemKey, trace.sourceSystemKey, trace.sessionSystemKey]
       .some((key) => key && !expectedSystems.includes(key))) {
+      setModalVisible(false);
+      setSelectedTrace(null);
       setDetailLoading(false);
       setError('链路不存在或无权访问');
       return;
     }
     detailTargetRef.current = trace;
-    setDetailLoading(true);
+    // Start loading the component and the authorized detail in parallel.
+    // Keep the current drawer mounted until its replacement passes validation.
+    setDrawerRequested(true);
+    setDetailLoading(!refreshing);
 
     try {
       // 仅用户打开选定 Trace 的详情时请求过程子对象；列表/会话预取保持 false。
@@ -247,7 +251,6 @@ function TraceExplorerPage() {
         || (validateScope && (!actualSystems.length
           || actualSystems.some((key) => typeof key !== 'string' || !expectedSystems.includes(key))))) throw new Error('链路不存在或无权访问');
       setSelectedTrace(detail);
-      setDrawerRequested(true);
       setModalVisible(true);
     } catch (err) {
       if (!current()) return;
@@ -324,6 +327,7 @@ function TraceExplorerPage() {
   const handleCloseModal = useCallback(() => {
     detailAbortRef.current?.abort();
     detailTargetRef.current = null;
+    setDetailLoading(false);
     setModalVisible(false);
     setSelectedTrace(null);
     const opener = detailOpenerRef.current;
@@ -367,6 +371,8 @@ function TraceExplorerPage() {
 
   const handleNavigateAdjacent = useCallback(async (dir) => {
     const currentId = selectedTrace?.traceId;
+    const origin = detailTargetRef.current;
+    const stillOpen = () => modalVisibleRef.current && detailTargetRef.current === origin && isCurrent(scopeGeneration);
     const idx = traces.findIndex((row) => row && row.traceId === currentId);
     if (dir === 'prev') {
       if (idx > 0) {
@@ -376,7 +382,7 @@ function TraceExplorerPage() {
       if (idx !== 0 || page <= 0) return;
       const data = await handleSearch(page - 1);
       const content = Array.isArray(data) ? data : (data?.content || []);
-      if (isCurrent(scopeGeneration) && content.length) handleViewDetail(content[content.length - 1]);
+      if (stillOpen() && content.length) handleViewDetail(content[content.length - 1]);
       return;
     }
     if (idx >= 0 && idx < traces.length - 1) {
@@ -386,7 +392,7 @@ function TraceExplorerPage() {
     if (idx !== traces.length - 1 || (page + 1) * pageSize >= totalElements) return;
     const data = await handleSearch(page + 1);
     const content = Array.isArray(data) ? data : (data?.content || []);
-    if (isCurrent(scopeGeneration) && content.length) handleViewDetail(content[0]);
+    if (stillOpen() && content.length) handleViewDetail(content[0]);
   }, [selectedTrace, traces, page, pageSize, totalElements, handleViewDetail, handleSearch, scopeGeneration, isCurrent]);
 
   // 接通「会话回放 → 链路详情」入口（nav.openTraceDetail 广播 trace:open，
@@ -552,6 +558,7 @@ function TraceExplorerPage() {
       </div>
 
       {/* Trace 详情 TVD 抽屉（v2.0） */}
+      {(openingLink || detailLoading) && !modalVisible && <TraceDrawerFallback visible onClose={handleCloseModal} />}
       {drawerRequested && <TraceDrawerLoadBoundary visible={modalVisible} onClose={handleCloseModal}>
       <Suspense fallback={<TraceDrawerFallback visible={modalVisible} onClose={handleCloseModal} />}><TraceDetailDrawer
         trace={selectedTrace}
@@ -559,8 +566,9 @@ function TraceExplorerPage() {
         visible={modalVisible}
         onClose={handleCloseModal}
         onNavigate={handleViewDetail}
-        navCanPrev={navCanPrev}
-        navCanNext={navCanNext}
+        navigating={detailLoading}
+        navCanPrev={!detailLoading && navCanPrev}
+        navCanNext={!detailLoading && navCanNext}
         onNavigateAdjacent={handleNavigateAdjacent}
       /></Suspense></TraceDrawerLoadBoundary>}
     </div>

@@ -290,14 +290,26 @@ export function InsightSlowSessions({ measurement, canReplay }) {
   </Panel>;
 }
 
-const tokenBarColors = ['#1677ff', '#52c41a', '#722ed1', '#13c2c2', '#faad14', '#8c8c8c'];
+const tokenColors = ['#2476d8', '#119187', '#735ac6', '#de9120', '#ce5774', '#4689a4', '#839644'];
+function TokenRing({ ranked, total, labelFor }) {
+  let offset = 0;
+  return <svg className="ix-token-ring" viewBox="0 0 160 160" aria-hidden="true" data-testid="insight-token-ring">
+    <circle cx="80" cy="80" r="62" fill="none" stroke="#edf2f7" strokeWidth="26" />
+    {total > 0 && ranked.map(({ intent, value }, index) => {
+      const share = 100 * value / total;
+      const start = offset;
+      offset += share;
+      return value > 0 && <circle key={intent} cx="80" cy="80" r="62" fill="none" pathLength="100"
+        transform="rotate(-90 80 80)" stroke={tokenColors[index % tokenColors.length]} strokeWidth="26"
+        strokeDasharray={`${share} ${100 - share}`} strokeDashoffset={-start}>
+        <title>{labelFor(intent)} · {formatMetricValue(value)} Token · {formatMetricValue(value / total, undefined, '%')}</title>
+      </circle>;
+    })}
+    <text x="80" y="78" textAnchor="middle" fill="#17395f" fontWeight="700" fontSize={String(total).length > 7 ? 11 : 15}>{formatMetricValue(total)}</text>
+    <text x="80" y="96" textAnchor="middle" fill="#61758c" fontSize="11">Token</text>
+  </svg>;
+}
 
-/**
- * 已归属 Token 分布 —— 水平降序条形图。
- *
- * 旧实现是实心饼图：意图一多，扇形角度差异几乎读不出来，越小的意图越像同一条细缝。
- * 条形图共享同一基线，长度可直接比较，排序本身也给出「谁最耗 Token」的结论。
- */
 export function InsightTokenDistribution({ rows, sourceNote }) {
   const fields = [['inputTokens', 'inputSamples'], ['outputTokens', 'outputSamples']];
   const hasCount = value => Number.isFinite(value) && value >= 0;
@@ -330,16 +342,16 @@ export function InsightTokenDistribution({ rows, sourceNote }) {
     extra={<strong className="ix-evidence-total">
       {partialUsage ? phrase('已记录 {0} Token', [formatMetricValue(total)]) : formatMetricValue(total)}
     </strong>}>
-    <div className="ix-stage-list" data-testid="insight-token-bars" role="list">
-      {ranked.map((item, index) => <div className="ix-evidence-count" role="listitem"
-        key={item.intent || 'unrecorded'}>
-        <span title={labelFor(item.intent)}>{labelFor(item.intent)}</span>
-        <meter max={total || 1} value={item.value} aria-hidden="true" />
-        <strong>{formatMetricValue(item.value)}</strong>
-        <small style={{ color: tokenBarColors[index % tokenBarColors.length] }}>
-          {formatMetricValue(total ? item.value / total : null, undefined, '%')}
-        </small>
-      </div>)}
+    <div className="ix-token-distribution">
+      <TokenRing ranked={ranked} total={total} labelFor={labelFor} />
+      <div data-testid="insight-token-bars" role="list">
+        {ranked.map((item, index) => <div className="ix-token-share" role="listitem" key={item.intent}>
+          <i aria-hidden="true" style={{ background: tokenColors[index % tokenColors.length] }} />
+          <span>{labelFor(item.intent)}</span>
+          <strong>{formatMetricValue(item.value)}</strong>
+          <small>{formatMetricValue(total ? item.value / total : null, undefined, '%')}</small>
+        </div>)}
+      </div>
     </div>
     {partialUsage && <p className="ix-chart-note">{phrase('部分输入或输出用量未记录。')}</p>}
     {sourceNote && <p className="ix-chart-note">{phrase(sourceNote)}</p>}

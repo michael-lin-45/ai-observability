@@ -9,16 +9,17 @@ const firstFinite = (...values) => values.find(Number.isFinite);
 
 export default function InsightLatencyPanels({ dimension, performance, model, range }) {
   const timingRows = performance.pairedTimingRows === undefined ? performance.rows : performance.pairedTimingRows;
-  const paired = (Array.isArray(timingRows) ? timingRows : []).filter(row => {
-    if (!(row?.pairedSamples > 0)) return false;
+  const rows = (Array.isArray(timingRows) ? timingRows : []).filter(row => {
+    if (!row) return false;
     if (dimension !== 'llm' || !model) return true;
     return typeof row.model === 'string' && row.model.slice(row.model.indexOf('/') + 1) === model;
   });
-  const ttft = paired.map(row => ({
+  const paired = rows.filter(row => row.pairedSamples > 0);
+  const ttft = rows.filter(row => row.streamTtftSamples > 0 || row.pairedSamples > 0).map(row => ({
     key: dimension === 'agent' ? row.agent : row.model,
-    p50: firstFinite(row.pairedTtftP50, row.ttftP50),
-    p95: firstFinite(row.pairedTtftP95, row.ttftP95),
-    p99: firstFinite(row.pairedTtftP99, row.ttftP99),
+    p50: firstFinite(row.streamTtftP50, row.pairedTtftP50, row.ttftP50),
+    p95: firstFinite(row.streamTtftP95, row.pairedTtftP95, row.ttftP95),
+    p99: firstFinite(row.streamTtftP99, row.pairedTtftP99, row.ttftP99),
   })).filter(row => row.key && [row.p50, row.p95, row.p99].some(Number.isFinite));
   const scale = Math.max(1, ...ttft.flatMap(row => [row.p50 || 0, row.p95 || 0, row.p99 || 0]));
   const pairedColumns = [

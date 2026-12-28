@@ -184,6 +184,22 @@ class AgentPerformanceWindowTest {
         return new MetricPoint(end, value, null, null, null, null, null, tags, system);
     }
 
+    @Test void streamingHistogramAliasRetainsUnpairedFirstTokens() {
+        var attrs = """
+                {"gen_ai.operation.name":"chat","gen_ai.request.model":"example","agent.name":"demo",
+                 "streaming":true,"gen_ai.client.operation.time_to_first_chunk":300.5,"gen_ai.usage.output_tokens":10}
+                """;
+        when(spans.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(any(), any(), any()))
+                .thenReturn(List.of(modelSpan("paired", attrs), modelSpan("single", attrs.replace(":10}", ":1}")),
+                        modelSpan("sync", attrs.replace("true", "false")), modelSpan("invalid", attrs.replace("300.5", "901"))));
+        var response = service().getPerformance(null, end, "agent", scope);
+        @SuppressWarnings("unchecked")
+        var tables = (Map<String, List<Map<String, Object>>>) response.get("tables");
+        assertThat(tables.get("agent")).singleElement().satisfies(row -> assertThat(row)
+                .containsEntry("streamTtftSamples", 2).containsEntry("streamTtftP50", 300.5d)
+                .containsEntry("pairedSamples", 1).containsEntry("tpotP50", 49.95d));
+    }
+
     @Test void onlyPairsStreamingTextWithObservedOutputTokens() {
         var streamed = modelSpan("stream", """
                 {"gen_ai.operation.name":"chat","gen_ai.response.model":"qwen","agent.name":"wealth",

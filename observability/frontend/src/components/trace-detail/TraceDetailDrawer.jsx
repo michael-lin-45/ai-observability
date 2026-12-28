@@ -12,7 +12,6 @@ import { getObsRedactUserData } from '../../lib/obsSettings';
 import { openTraceLogs } from '../../utils/nav';
 import { useOptionalAuth } from '../../security/AuthContext';
 import { hasPermissions } from '../../security/permissionModel';
-import ModelTokenSplit from '../ModelTokenSplit';
 import { TVD_KIND, TVD_KIND_GROUPS, ic, fmtD } from './tvdTokens';
 import WaterfallView, { computeKindHidden, computeDimSets, computeSlowMarks, hoverCardModel } from './WaterfallView';
 import GraphRunView, { GRAPH_ZOOM_DEFAULT } from './GraphRunView';
@@ -60,7 +59,7 @@ function loadLayout() {
 
 export default function TraceDetailDrawer({
   trace, traces, visible, onClose, onNavigate,
-  navCanPrev, navCanNext, onNavigateAdjacent,
+  navCanPrev, navCanNext, onNavigateAdjacent, navigating = false,
 }) {
   useI18n();
   const auth = useOptionalAuth();
@@ -790,6 +789,7 @@ export default function TraceDetailDrawer({
       aria-labelledby="tvd-dialog-title"
       className={`${compact ? 'compact ' : ''}${view === 'graph' ? 'graph-mode' : ''}${inspectorSpan && view === 'graph' ? ' detail-preset' : ''}${preset === 'lean' ? ' tree-only' : ''}`.trim()}
       style={{ '--tvd-pane': `${pane}%` }}
+      aria-busy={navigating}
       data-testid="trace-drawer"
       tabIndex={-1}
       onKeyDown={(e) => {
@@ -833,7 +833,7 @@ export default function TraceDetailDrawer({
           </span>
         )}
         {trace.telemetryCompleteness === 'PARTIAL' && <span className="tvd-chip warn" data-testid="tvd-completeness">{phrase('部分链路：缺少 {0} 个父Span', [trace.missingParentCount || 0])}</span>}
-        <ModelTokenSplit scope="trace" value={trace.modelTokenSplit} />
+        {navigating && <span className="tvd-chip" role="status">{phrase('链路详情加载中')}</span>}
         <div className="tvd-stats" id="tvd-stats" aria-label={phrase('Trace 核心指标')}>
           <span className="tvd-primary-fact" data-testid="tvd-stat-total">
             <span dangerouslySetInnerHTML={ic('clock')} />
