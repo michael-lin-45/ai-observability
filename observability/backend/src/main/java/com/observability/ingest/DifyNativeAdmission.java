@@ -98,6 +98,10 @@ public final class DifyNativeAdmission {
         return system != null && system.equals(systemKey);
     }
 
+    public java.util.Optional<String> currentRegistration() {
+        return current(system, registration) ? java.util.Optional.of(registration) : java.util.Optional.empty();
+    }
+
     public boolean current(String systemKey, String savedRegistration) {
         return registration != null && system.equals(systemKey) && registration.equals(savedRegistration)
                 && system.equals(resolver.resolveResource(service, java.util.Map.of()).systemKey())

@@ -45,6 +45,14 @@ public class DifyNativeRunResolver {
         String run() { return binding.getRunId(); }
     }
 
+    record ListScope(String system, String registration) {}
+
+    Optional<ListScope> listScope(List<String> readable) {
+        String system = admission.system();
+        if (!readable.contains(system)) return Optional.empty();
+        return admission.currentRegistration().map(registration -> new ListScope(system, registration));
+    }
+
     boolean nativeTrace(List<SpanEntity> spans) {
         return spans.stream().anyMatch(s -> s.getDifyNativeRegistration() != null
                 || admission.configuredResource(s.getSystemKey(), s.getServiceName()));

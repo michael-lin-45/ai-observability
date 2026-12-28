@@ -85,6 +85,7 @@ class DifyNativeRunHttpTest {
     @LocalServerPort int port;
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
+    @Autowired com.observability.repository.SpanRepository spanRepository;
     @Autowired AuthUserRepository users;
     @Autowired AuthRoleRepository roles;
     @Autowired PasswordEncoder encoder;
@@ -128,8 +129,10 @@ class DifyNativeRunHttpTest {
         var legacy = body.deepCopy();
         legacy.put("runId", "legacy-run").remove("difySource");
         post(RUNS, legacy, GRAPH, 200);
-        post("/v1/traces", envelope("df-agent", List.of(span(LEGACY, "0000000000000001", "", 1,
-                List.of(attr("graph.run.id", "legacy-run"))))), GRAPH, 200);
+        var legacySpan = new java.util.HashMap<>(span(LEGACY, "0000000000000001", "", 1,
+                List.of(attr("graph.run.id", "legacy-run"))));
+        legacySpan.put("name", "L0:existing-business");
+        post("/v1/traces", envelope("df-agent", List.of(legacySpan)), GRAPH, 200);
         assertThat(detail(LEGACY, 200).at("/businessRuns/0/runId").asText()).isEqualTo("legacy-run");
         post("/v1/traces", controlled(WRONG_PARENT, "df-native", TENANT, "0000000000000002"), NATIVE, 200);
         assertThat(detail(WRONG_PARENT, 200).path("businessRuns").size()).isZero();
@@ -144,6 +147,34 @@ class DifyNativeRunHttpTest {
         assertThat(detail.path("businessRuns").size()).isEqualTo(1);
         assertThat(detail.at("/businessRuns/0/runId").asText()).isEqualTo("fixture-run");
         assertThat(detail.at("/businessRuns/0/definitionRef/spanId").asText()).isEqualTo("0000000000000003");
+        assertListed(TRACE, true);
+        assertListed(FORGED, false);
+        assertListed(WRONG_PARENT, false);
+        assertListed(WRONG_SCOPE, false);
+        var firstPage = get("/api/v1/traces?systemKey=" + SYSTEM + "&size=1&page=0", 200);
+        var secondPage = get("/api/v1/traces?systemKey=" + SYSTEM + "&size=1&page=1", 200);
+        var overflow = get("/api/v1/traces?systemKey=" + SYSTEM + "&size=1&page=2", 200);
+        assertThat(firstPage.path("totalElements").asInt()).isEqualTo(2);
+        assertThat(secondPage.path("totalElements").asInt()).isEqualTo(2);
+        assertThat(overflow.path("totalElements").asInt()).isEqualTo(2);
+        assertThat(overflow.path("content").isEmpty()).isTrue();
+        assertThat(List.of(firstPage.at("/content/0/traceId").asText(), secondPage.at("/content/0/traceId").asText()))
+                .containsExactly(TRACE, LEGACY);
+        var legacyProjection = spanRepository.findLegacyTracePageWithNative(Instant.EPOCH, 1, 1,
+                List.of(SYSTEM), SYSTEM, "fixture-a", Set.of(TRACE), Set.of(""));
+        assertThat(legacyProjection).hasSize(1);
+        assertThat(legacyProjection.get(0)[0]).isEqualTo(LEGACY);
+        assertThat(((Number) legacyProjection.get(0)[1]).longValue()).isEqualTo(2);
+        assertThat(spanRepository.findLegacyTraceIdsWithNative(Instant.EPOCH, 2,
+                List.of(SYSTEM), SYSTEM, "fixture-a", Set.of(TRACE))).containsExactly(TRACE, LEGACY);
+        var exact = get("/api/v1/traces?systemKey=" + SYSTEM + "&traceId=" + TRACE, 200);
+        var status = exact.at("/content/0/statusCode").asText();
+        var filtered = get("/api/v1/traces?systemKey=" + SYSTEM + "&statusCode=" + status, 200);
+        assertThat(filtered.path("content").findValuesAsText("traceId")).contains(TRACE);
+        jdbc.update("update spans set system_key=? where trace_id=? and span_id=?", "mbank-demo", TRACE, "0000000000000004");
+        assertListed(TRACE, false);
+        assertThat(get("/api/v1/traces?systemKey=" + SYSTEM, 200).path("totalElements").asInt()).isEqualTo(1);
+        jdbc.update("update spans set system_key=? where trace_id=? and span_id=?", SYSTEM, TRACE, "0000000000000004");
         assertThat(mapper.readTree(detail.path("graphDefinition").asText()).path("graphId").asText())
                 .isEqualTo("fixture-graph");
         String definition = jdbc.queryForObject("select definition_json from graph_topology where system_key=? and graph_id=?",
@@ -178,6 +209,8 @@ class DifyNativeRunHttpTest {
         assertThat(detail.toString()).doesNotContain("graph.run.id", "fixture-a");
         jdbc.update("delete from obs_system_producer where producer=?", "df-native");
         assertThat(detail(TRACE, 200).path("businessRuns").size()).isZero();
+        assertListed(TRACE, false);
+        assertThat(get("/api/v1/traces?systemKey=" + SYSTEM, 200).path("totalElements").asInt()).isEqualTo(1);
         assertThat(detail(TRACE, 200).path("graphDefinition").isTextual()).isFalse();
         producer("df-native");
 
@@ -189,6 +222,16 @@ class DifyNativeRunHttpTest {
         assertThat(ambiguous.path("graphDefinition").isTextual()).isFalse();
         jdbc.update("delete from obs_user_system_scope where user_id=? and system_key=?", user.getId(), SYSTEM);
         detail(TRACE, 404);
+        get("/api/v1/traces?systemKey=" + SYSTEM + "&traceId=" + TRACE, 403);
+        assertThat(get("/api/v1/traces?traceId=" + TRACE, 200).path("totalElements").asInt()).isZero();
+        assertThat(get("/api/v1/traces", 200).path("totalElements").asInt()).isZero();
+    }
+
+    private void assertListed(String trace, boolean visible) throws Exception {
+        var page = get("/api/v1/traces?systemKey=" + SYSTEM + "&traceId=" + trace, 200);
+        assertThat(page.path("totalElements").asInt()).as("exact Trace list").isEqualTo(visible ? 1 : 0);
+        assertThat(page.path("content").size()).isEqualTo(visible ? 1 : 0);
+        if (visible) assertThat(page.at("/content/0/traceId").asText()).isEqualTo(trace);
     }
 
     @Test

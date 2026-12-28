@@ -878,6 +878,7 @@ ALTER TABLE graph_run_binding ADD COLUMN IF NOT EXISTS dify_app VARCHAR(36);
 ALTER TABLE graph_run_binding ADD COLUMN IF NOT EXISTS dify_release VARCHAR(36);
 CREATE INDEX IF NOT EXISTS idx_graph_run_dify_domain ON graph_run_binding(system_key,dify_tenant,dify_app,dify_release);
 ALTER TABLE spans ADD COLUMN IF NOT EXISTS dify_native_registration VARCHAR(64);
+CREATE INDEX IF NOT EXISTS idx_spans_native_candidates ON spans(system_key,dify_native_registration,start_time,trace_id);
 
 CREATE TABLE IF NOT EXISTS graph_run_execution (
     id                    BIGINT AUTO_INCREMENT,

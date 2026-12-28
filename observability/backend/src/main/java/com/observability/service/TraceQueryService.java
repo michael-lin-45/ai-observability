@@ -105,12 +105,16 @@ public class TraceQueryService {
      *
      * <p>读路径必须带服务端解析出的授权集合：请求参数只能收窄、不能放宽（R-41 / I-14）。
      */
+    @org.springframework.transaction.annotation.Transactional(readOnly = true,
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public List<TraceListVO> listTraces(Instant from, String intent, String sessionId,
                                          String userId, String statusCode, int limit,
                                          SystemQueryScope scope) {
         return listTraces(from, intent, sessionId, userId, statusCode, null, null, limit, scope);
     }
 
+    @org.springframework.transaction.annotation.Transactional(readOnly = true,
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public List<TraceListVO> listTraces(Instant from, String intent, String sessionId,
                                          String userId, String statusCode,
                                          String traceId, String agent, int limit,
@@ -143,6 +147,8 @@ public class TraceQueryService {
      * <p>★ 本切面的 totalElements / totalPages 都是**授权集合内**的业务 trace 数：收窄发生在 SQL 侧，
      * 因此翻页口径与列表内容一致，不会出现「总数是别人的、content 是自己的」。
      */
+    @org.springframework.transaction.annotation.Transactional(readOnly = true,
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Map<String, Object> listTracesPaginated(Instant from, String intent, String sessionId,
                                                     String userId, String statusCode,
                                                     String traceId, String agent, int limit,
@@ -251,10 +257,11 @@ public class TraceQueryService {
         Map<String, Optional<String>> producerSystemCache = new HashMap<>();
         TrustedRootExclusion exclusion = computeExcludedTrustedRoots(from, readable, producerSystemCache);
         Set<String> excluded = exclusion.excludedTraceIds();
-        List<Object[]> pageRows = queryBusinessTracePage(from, size, page * size, readable, excluded);
+        NativeListMatches nativeMatches = findNativeListMatches(from, readable);
+        List<Object[]> pageRows = queryBusinessTracePage(from, size, page * size, readable, excluded, nativeMatches);
         if (pageRows.isEmpty() && page > 0) {
             // 页码越界（前端翻页按钮不会到达）：回查第 0 页仅取真实 total，保持 envelope 契约
-            List<Object[]> firstRows = queryBusinessTracePage(from, 1, 0, readable, excluded);
+            List<Object[]> firstRows = queryBusinessTracePage(from, 1, 0, readable, excluded, nativeMatches);
             if (!firstRows.isEmpty()) {
                 total = ((Number) firstRows.get(0)[1]).longValue();
             }
@@ -292,7 +299,7 @@ public class TraceQueryService {
                 if (spans == null || spans.isEmpty()) continue;
                 spans.sort(Comparator.comparing(SpanEntity::getStartTime,
                         Comparator.nullsLast(Comparator.naturalOrder())));
-                TraceListVO vo = buildTraceListVOFromSpans(spans, ctxSupplier);
+                TraceListVO vo = buildTraceListVOFromSpans(spans, ctxSupplier, nativeMatches);
                 if (vo != null) pageContent.add(vo);
             }
             fillMissingUserIds(pageContent, spansByTrace, producerSystemCache);
@@ -305,7 +312,18 @@ public class TraceQueryService {
     }
 
     private List<Object[]> queryBusinessTracePage(Instant from, int limit, int offset,
-                                                  List<String> readable, Set<String> excluded) {
+                                                  List<String> readable, Set<String> excluded,
+                                                  NativeListMatches nativeMatches) {
+        if (!nativeMatches.owners().isEmpty()) {
+            var scope = nativeMatches.scope();
+            // An empty string cannot be a native trace ID or an existing valid business Trace ID.
+            var exclusions = excluded.isEmpty() ? Set.of("") : excluded;
+            return candidateProjectionEnabled
+                    ? spanRepository.findProjectedTracePageWithNative(from, limit, offset, readable,
+                            scope.system(), scope.registration(), nativeMatches.owners().keySet(), exclusions)
+                    : spanRepository.findLegacyTracePageWithNative(from, limit, offset, readable,
+                            scope.system(), scope.registration(), nativeMatches.owners().keySet(), exclusions);
+        }
         if (excluded == null || excluded.isEmpty()) {
             return candidateProjectionEnabled
                     ? spanRepository.findBusinessTracePageSince(from, limit, offset, readable)
@@ -314,6 +332,49 @@ public class TraceQueryService {
         return candidateProjectionEnabled
                 ? spanRepository.findBusinessTracePageSinceExcluding(from, limit, offset, readable, excluded)
                 : spanRepository.findBusinessTracePageSinceLegacyExcluding(from, limit, offset, readable, excluded);
+    }
+
+    private record NativeListMatches(DifyNativeRunResolver.ListScope scope, Map<String, String> owners) {
+        static NativeListMatches empty() { return new NativeListMatches(null, Map.of()); }
+    }
+
+    private NativeListMatches findNativeListMatches(Instant from, List<String> readable) {
+        if (difyNativeRuns == null) return NativeListMatches.empty();
+        var scopeOpt = difyNativeRuns.listScope(readable);
+        if (scopeOpt.isEmpty()) return NativeListMatches.empty();
+        var scope = scopeOpt.get();
+        var ids = spanRepository.findNativeTraceCandidates(scope.system(), scope.registration(), from);
+        Map<String, String> owners = new HashMap<>();
+        for (int start = 0; start < ids.size(); start += 200) {
+            var spansByTrace = onlyFullyOwnedTraces(groupSpansByTrace(spanRepository.findByTraceIdIn(
+                    ids.subList(start, Math.min(start + 200, ids.size())))), readable);
+            for (var trace : spansByTrace.entrySet()) {
+                var owner = nativeListOwner(trace.getKey(), trace.getValue());
+                if (owner != null) owners.put(trace.getKey(), owner);
+            }
+        }
+        return new NativeListMatches(scope, owners);
+    }
+
+    private String nativeListOwner(String traceId, List<SpanEntity> spans) {
+        if (difyNativeRuns == null || graphTopologies == null || !difyNativeRuns.nativeTrace(spans)) return null;
+        var resolved = difyNativeRuns.resolve(traceId, spans);
+        if (resolved.isEmpty()) return null;
+        var link = resolved.get();
+        var b = link.binding();
+        if (b.getRevision() <= 0 || !safeGraphIdentity(b.getGraphId()) || !safeGraphIdentity(b.getRunId())
+                || link.rows().stream().anyMatch(row -> !safeGraphIdentity(row.getExecutionId())
+                    || !safeGraphIdentity(row.getNodeId()) || !safeGraphIdentity(row.getPredecessorNodeId()))) return null;
+        return graphTopologies.findBySystemKeyAndGraphIdAndContentHash(b.getSystemKey(), b.getGraphId(), b.getContentHash())
+                .filter(t -> t.getRevision() == b.getRevision() && "workflow_snapshot".equals(t.getTopologySource())
+                        && Objects.equals(b.getDifyWorkflowVersion(), t.getDifyWorkflowVersion())
+                        && !com.observability.ingest.GraphIdentitySafety.hasUnsafeDefinition(t.getDefinitionJson(), objectMapper)
+                        && matchesNativeDefinition(b, t.getDefinitionJson()))
+                .map(t -> link.workflowSpanId()).orElse(null);
+    }
+
+    private static boolean safeGraphIdentity(String key) {
+        return !com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(key);
     }
 
     private record TrustedRootExclusion(Set<String> excludedTraceIds,
@@ -2459,6 +2520,7 @@ public class TraceQueryService {
                                                   String traceId, String agent, int limit,
                                                   List<String> readable) {
         List<String> traceIds;
+        NativeListMatches nativeMatches = null;
         if (traceId != null && !traceId.isBlank()) {
             traceIds = resolveTraceIds(traceId, readable);
             if (traceIds.isEmpty()) {
@@ -2470,8 +2532,18 @@ public class TraceQueryService {
             // 列表末页会提前"到底"（点"下一条"卡住/空白）。放开窗口为全表静态分页后，候选池
             // 必须大于全表业务 trace 数，故下限提到 TRACE_COLLECT_CAP_MIN。
             int cap = Math.min(Math.max(limit * 4, TRACE_COLLECT_CAP_MIN), TRACE_COLLECT_CAP_MAX);
-            traceIds = candidateProjectionEnabled ? spanRepository.findBusinessTraceIdsSince(from, cap, readable)
-                    : spanRepository.findBusinessTraceIdsSinceLegacy(from, cap, readable);
+            nativeMatches = findNativeListMatches(from, readable);
+            if (nativeMatches.owners().isEmpty()) {
+                traceIds = candidateProjectionEnabled ? spanRepository.findBusinessTraceIdsSince(from, cap, readable)
+                        : spanRepository.findBusinessTraceIdsSinceLegacy(from, cap, readable);
+            } else {
+                var scope = nativeMatches.scope();
+                traceIds = candidateProjectionEnabled
+                        ? spanRepository.findProjectedTraceIdsWithNative(from, cap, readable,
+                                scope.system(), scope.registration(), nativeMatches.owners().keySet())
+                        : spanRepository.findLegacyTraceIdsWithNative(from, cap, readable,
+                                scope.system(), scope.registration(), nativeMatches.owners().keySet());
+            }
             if (traceIds.isEmpty()) {
                 return new ArrayList<>();
             }
@@ -2498,7 +2570,7 @@ public class TraceQueryService {
                 if (spans == null || spans.isEmpty()) continue;
                 spans.sort(Comparator.comparing(SpanEntity::getStartTime,
                         Comparator.nullsLast(Comparator.naturalOrder())));
-                TraceListVO vo = buildTraceListVOFromSpans(spans, ctxSupplier);
+                TraceListVO vo = buildTraceListVOFromSpans(spans, ctxSupplier, nativeMatches);
                 if (vo == null) continue;
 
                 if (intent != null && !intent.isBlank()) {
@@ -2661,11 +2733,12 @@ public class TraceQueryService {
         return buildTraceListVOFromSpans(spans, () -> buildTrustedRootContext(
                 spans == null || spans.isEmpty() || spans.get(0) == null || !isPresent(spans.get(0).getTraceId())
                         ? List.of() : List.of(spans.get(0).getTraceId()),
-                new HashMap<>()));
+                new HashMap<>()), NativeListMatches.empty());
     }
 
     private TraceListVO buildTraceListVOFromSpans(List<SpanEntity> spans,
-                                                  java.util.function.Supplier<TrustedRootContext> ctxSupplier) {
+                                                  java.util.function.Supplier<TrustedRootContext> ctxSupplier,
+                                                  NativeListMatches nativeMatches) {
         if (spans == null || spans.isEmpty()) return null;
         // 归一化「畸大」span 时长（见 SpanDurationNormalizer），使列表「耗时」展示真实量级。
         SpanDurationNormalizer.normalize(spans);
@@ -2682,7 +2755,12 @@ public class TraceQueryService {
         }
         if (!hasBusiness) {
             firstBiz = resolveTrustedBusinessEntryRoot(spans, ctxSupplier.get());
-            if (firstBiz == null) return null;
+            if (firstBiz == null) {
+                String nativeOwner = nativeMatches == null ? nativeListOwner(traceId, spans) : nativeMatches.owners().get(traceId);
+                if (nativeOwner == null) return null;
+                firstBiz = spans.stream().filter(s -> nativeOwner.equals(s.getSpanId())).findFirst().orElse(null);
+                if (firstBiz == null) return null;
+            }
         }
 
         TraceListVO vo = new TraceListVO();
