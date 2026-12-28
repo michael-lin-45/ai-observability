@@ -1117,6 +1117,8 @@ export const additionalPhrases = {
   '已采集调用': 'Collected calls',
   '执行ID': 'Run ID',
   '工作流运行概况': 'Workflow run summary',
+  '选择节点调用': 'Select a node call',
+  '按 Span ID 查看': 'Inspect by Span ID',
   'Span 状态': 'Span status',
   '原生运行状态': 'Source run status',
   '部分成功': 'Partial success',

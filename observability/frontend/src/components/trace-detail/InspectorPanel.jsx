@@ -81,7 +81,7 @@ export default function InspectorPanel({
   const wallEnd = wall ? formatCalendarDateTime(wall.endMs) : null;
   const k = TVD_KIND[shown.type];
   const chip = statusChipOf(shown, tvd);
-  const runs = shown.type === 'graph' ? matchedBusinessRuns(tvd, shown) : [];
+  const runs = shown.type === 'graph' || shown.id === tvd.workflowOwnerId ? matchedBusinessRuns(tvd, shown) : [];
   const hasSourceStatus = runs.length === 1 && ['succeeded', 'partial-succeeded'].includes(runs[0].sourceStatus);
   const children = tvd.childrenOf.get(shown.id) || [];
   const isAttrsTab = activeTab === 'at';

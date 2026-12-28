@@ -998,6 +998,25 @@ function GraphCanvas({
   const [vpRect, setVpRect] = useState({ sl: 0, st: 0, cw: 0, ch: 0 });
   const graphPaths = edges.map(({ d }) => d);
   const sourceEvidence = graphMode && sourceRun(tvd);
+  // A retried execution may have multiple native Spans. Keep every exact
+  // child and let the viewer choose, without inferring a retry sequence.
+  const [choice, setChoice] = useState(null);
+  const nativeSpans = useMemo(() => {
+    const groups = new Map();
+    if (!sourceEvidence || !tvd.workflowOwnerId) return groups;
+    const rows = new Map(sourceEvidence.executions?.map(row => [row.executionId, row.nodeId]));
+    for (const span of tvd.collectedSpans) {
+      const id = span?.attributes?.['node.id'];
+      const execution = span?.attributes?.['node.execution_id'];
+      if (!id || !execution || !span.spanId || span.parentSpanId !== tvd.workflowOwnerId
+        || rows.get(execution) !== id) continue;
+      if (!groups.has(id)) groups.set(id, []);
+      groups.get(id).push(span.spanId);
+    }
+    return groups;
+  }, [tvd, sourceEvidence]);
+  const choices = choice && choice.trace === tvd.traceId && choice.owner === tvd.workflowOwnerId
+    ? nativeSpans.get(choice.node) : null;
 
   const syncViewport = React.useCallback(() => {
     const el = scrollRef && scrollRef.current;
@@ -1065,6 +1084,17 @@ function GraphCanvas({
   };
 
   return (
+    <>
+    {choices?.length > 1 && (
+      <label className="tvd-gtools">
+        {phrase('选择节点调用')}
+        <select autoFocus value={choices.includes(selectedId) ? selectedId : ''}
+          onChange={e => onSelect(e.target.value)}>
+          <option value="" disabled>{phrase('按 Span ID 查看')}</option>
+          {choices.map(id => <option key={id} value={id}>{id}</option>)}
+        </select>
+      </label>
+    )}
     <div className="tvd-gsvgbox" id="tvd-gbox">
       <div
         className="tvd-gscroll"
@@ -1216,7 +1246,17 @@ function GraphCanvas({
                 ? { label: phrase('层路由'), en: 'LAYER', c: '#2f54eb', ink: '#2643bc', rgb: '47,84,235' }
                 : (TVD_KIND[kindKey] || TVD_KIND.other);
             const sp = it.span;
-            const selected = selIdx === it.idx;
+            const nativeIds = nativeSpans.get(canvasNodeId(it));
+            const selected = selIdx === it.idx || nativeIds?.includes(selectedId);
+            const canInspect = Boolean((sp && it.executed !== false) || nativeIds?.length);
+            const inspect = () => {
+              if (nativeIds?.length > 1) {
+                setChoice({ trace: tvd.traceId, owner: tvd.workflowOwnerId, node: canvasNodeId(it) });
+              } else if (canInspect) {
+                setChoice(null);
+                onSelect(nativeIds?.[0] || sp.id);
+              }
+            };
             const unexecuted = it.executed === false;
             const absent = unexecuted ? absentNodeLabel(tvd, it.defNode && it.defNode.id, it.evidenceGraphSpan) : null;
             const kindHidden = itemHidden(it);
@@ -1298,14 +1338,14 @@ function GraphCanvas({
                 data-observed={absent && absent.attr === 'observed' ? '' : undefined}
                 data-unexecuted={absent && absent.attr === 'unexecuted' ? '' : undefined}
                 data-router={isRouter || undefined}
-                role={unexecuted ? undefined : 'button'}
-                tabIndex={unexecuted ? -1 : 0}
+                role={canInspect ? 'button' : undefined}
+                tabIndex={canInspect ? 0 : -1}
                 aria-label={`${phrase(k.label)} ${displayName}`}
-                onClick={unexecuted ? undefined : () => onSelect(it.span.id)}
-                onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && !unexecuted) onSelect(it.span.id); }}
+                onClick={canInspect ? inspect : undefined}
+                onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && canInspect) { e.preventDefault(); inspect(); } }}
                 onMouseEnter={(e) => { if (sp) onHoverSpan(sp, e); }}
                 onMouseLeave={() => onHoverSpan(null)}
-                style={{ cursor: unexecuted ? 'default' : 'pointer' }}
+                style={{ cursor: canInspect ? 'pointer' : 'default' }}
               >
                 <title>{(unexecuted ? phrase(absent.title) : `${phrase(k.label)} ${displayName} · ${fmtD(displayDuration(it.span, tvd))}`) + executionTitle + (it.prunedErrorExits ? `；${phrase('可达未触发出口')}：${it.prunedErrorExits.join('、')}` : '')}</title>
                 {isRouter ? (
@@ -1484,6 +1524,7 @@ function GraphCanvas({
         </div>
       )}
     </div>
+    </>
   );
 }
 
