@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   metricDisplayName,
+  metricUnitLabel,
   dimensionLabel,
   subDimensionLabel,
   metricTarget,
@@ -460,7 +461,7 @@ export function DetailModalBody({ entry, view, range, onRetry, systemDisplays = 
         <SetRow label={phrase('阈值状态')} value={thresholdLabel} />
         <SetRow label={phrase('数据源')} value={result?.source || metricDataSource(entry)} />
         <SetRow label={phrase('数据更新于')} value={updated} />
-        <SetRow label={phrase('规范单位')} value={entry.unit} />
+        <SetRow label={phrase('规范单位')} value={metricUnitLabel(entry.unit)} />
         <SetRow label={phrase('展示单位')} value={normalizeDisplayUnit(entry.displayUnit)} />
         <SetRow label={phrase('指标类型')} value={entry.semanticType} />
         <SetRow label={phrase('聚合方式')} value={entry.aggregation} />

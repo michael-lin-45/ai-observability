@@ -10,8 +10,17 @@ from .cursor import IncrementalCursor
 from .mask import BodyMasker, mask_text
 from .puller import MessagePuller, PgGateway, PullResult, connect, fingerprint
 from .session_sink import DifySessionSink, SessionMapping
+from .reliable import Closed, Delivery, Point, Scope
+from .loopback import Loopback
+from .source import Binding
 
 __all__ = [
+    "Binding",
+    "Closed",
+    "Delivery",
+    "Loopback",
+    "Point",
+    "Scope",
     "BodyMasker",
     "DifyExporterConfig",
     "DifySessionSink",

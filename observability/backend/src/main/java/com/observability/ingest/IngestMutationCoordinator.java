@@ -52,6 +52,14 @@ public class IngestMutationCoordinator {
         });
     }
 
+    /** Caller already holds the exclusive M3 domain lock. Keep first-slot creation in its transaction. */
+    @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void prepareIsolatedSession(String producer, String sessionId) {
+        int slot = slot("session", producer, sessionId);
+        jdbc.update("insert into obs_ingest_mutation_lock(slot) select ? where not exists "
+                + "(select 1 from obs_ingest_mutation_lock where slot=?)", slot, slot);
+    }
+
     private static int slot(String... pieces) {
         StringBuilder framed = new StringBuilder();
         for (String piece : pieces) {

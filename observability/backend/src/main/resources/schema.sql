@@ -872,6 +872,14 @@ CREATE TABLE IF NOT EXISTS graph_run_binding (
     CONSTRAINT uk_graph_run_binding UNIQUE (system_key, run_id)
 );
 
+ALTER TABLE graph_run_binding ADD COLUMN IF NOT EXISTS source_status VARCHAR(32);
+ALTER TABLE graph_run_binding ADD COLUMN IF NOT EXISTS dify_tenant VARCHAR(36);
+ALTER TABLE graph_run_binding ADD COLUMN IF NOT EXISTS dify_app VARCHAR(36);
+ALTER TABLE graph_run_binding ADD COLUMN IF NOT EXISTS dify_release VARCHAR(36);
+CREATE INDEX IF NOT EXISTS idx_graph_run_dify_domain ON graph_run_binding(system_key,dify_tenant,dify_app,dify_release);
+ALTER TABLE spans ADD COLUMN IF NOT EXISTS dify_native_registration VARCHAR(64);
+CREATE INDEX IF NOT EXISTS idx_spans_native_candidates ON spans(system_key,dify_native_registration,start_time,trace_id);
+
 CREATE TABLE IF NOT EXISTS graph_run_execution (
     id                    BIGINT AUTO_INCREMENT,
     system_key            VARCHAR(64)  NOT NULL,
@@ -883,6 +891,7 @@ CREATE TABLE IF NOT EXISTS graph_run_execution (
     PRIMARY KEY (id),
     CONSTRAINT uk_graph_run_execution UNIQUE (system_key, run_id, execution_id)
 );
+CREATE INDEX IF NOT EXISTS idx_graph_execution_dify_lookup ON graph_run_execution(system_key,execution_id,run_id);
 
 -- Only pre-tenant databases need the historical backfill. Never retain a write default.
 ALTER TABLE metric_fact ADD COLUMN IF NOT EXISTS system_key VARCHAR(64) NOT NULL DEFAULT 'mbank-demo';

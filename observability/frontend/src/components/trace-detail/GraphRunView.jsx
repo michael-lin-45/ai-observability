@@ -17,7 +17,7 @@ import {
   partitionSerialStub, serialStubGroup, serialStubPad, stubGroupRoundTrip, stubSerialPath,
   atomicSatelliteRects, orderAtomicSatellites, atomicSatellitesOf,
   endJoinPathAvoiding, buildReplaySteps, displayDuration, graphOverviewSpan, isLayerEntrySpan,
-  GRAPH_GRID_X0, adjacentVisitHit, resolveGraphSystemKey, compactBoundaryNodesInDef,
+  GRAPH_GRID_X0, adjacentVisitHit, matchedBusinessRuns, compactBoundaryNodesInDef,
   nestedGraphRunsSummary, graphRunBreadcrumbs,
 } from './tvdModel';
 import { foldUnexecutedBranchClusters } from './graphSmartLayout';
@@ -448,6 +448,10 @@ function RunModeCanvas({
       const spanByDefId = new Map(raw.map((it) => [it.defNode.id, it.span]));
       const compactedDef = compactBoundaryNodesInDef(tvd.graphDef, spanByDefId);
       const executedSet = new Set(tvd.occ || []);
+      // Received business nodes can lack a Span. Include them without inventing a visit.
+      for (const node of sourceRun(tvd)?.nodes || []) {
+        if (node.state === 'OBSERVED') executedSet.add(node.nodeId);
+      }
       let effectiveDef = executedOnly ? filterDefinitionToExecuted(compactedDef, executedSet) : compactedDef;
       let foldMeta = {
         foldedClusters: [],
@@ -974,6 +978,7 @@ function RunModeCanvas({
           </span>
         </div>
       </div>
+      {isDefinition && <RunEvidenceSummary tvd={tvd} />}
       <div className="tvd-gbody">
         <GraphCanvas
           items={items}
@@ -1008,14 +1013,32 @@ function RunModeCanvas({
   );
 }
 
-/** 节点显示 kind：条件出边节点 → router（金色菱形）；其余用 span kind / 定义缺省 node。 */
-function matchedBusinessRuns(tvd, owner) {
-  const graph = owner || graphOverviewSpan(tvd);
-  const ownerSystem = resolveGraphSystemKey(graph, tvd);
-  const runId = graph?.graphRunId || graph?.attributes?.['graph.run.id'];
-  return (Array.isArray(tvd?.businessRuns) ? tvd.businessRuns : []).filter(run =>
-    run && ownerSystem && run.systemKey === ownerSystem && graph
-      && (runId ? run.runId === runId : run.definitionRef?.spanId === graph.id));
+function sourceRun(tvd) {
+  const runs = matchedBusinessRuns(tvd);
+  if (runs.length !== 1) return null;
+  const { sourceStatus, totalSteps } = runs[0];
+  return sourceStatus === 'succeeded' || sourceStatus === 'partial-succeeded'
+    || (Number.isSafeInteger(totalSteps) && totalSteps >= 0) ? runs[0] : null;
+}
+
+function RunEvidenceSummary({ tvd }) {
+  const run = sourceRun(tvd);
+  if (!run) return null;
+  const { sourceStatus, totalSteps, executions } = run;
+  const partial = sourceStatus === 'partial-succeeded';
+  const hasSteps = Number.isSafeInteger(totalSteps) && totalSteps >= 0;
+
+  // A source step can produce multiple rows. Neither count measures business success.
+  const status = partial ? '部分成功' : sourceStatus === 'succeeded' ? '成功' : '未知';
+  return (
+    <dl className="tvd-run-evidence" aria-label={phrase('工作流运行概况')}>
+      <div><dt>{phrase('原生运行状态')}</dt>
+        <dd className={partial ? 'tvd-run-partial' : undefined}>{phrase(status)}</dd>
+      </div>
+      <div><dt>{phrase('原生步骤数')}</dt><dd>{hasSteps ? totalSteps : phrase('未知')}</dd></div>
+      <div><dt>{phrase('已收到执行条数')}</dt><dd>{Array.isArray(executions) ? executions.length : phrase('未知')}</dd></div>
+    </dl>
+  );
 }
 
 function businessEdgeProofIds(tvd, a, b) {
@@ -1136,6 +1159,26 @@ function GraphCanvas({
   const nodeWidth = collectedMode ? CALL_WIDTH : NODE_W;
   const [vpRect, setVpRect] = useState({ sl: 0, st: 0, cw: 0, ch: 0 });
   const graphPaths = edges.map(({ d }) => d);
+  const sourceEvidence = graphMode && sourceRun(tvd);
+  // A retried execution may have multiple native Spans. Keep every exact
+  // child and let the viewer choose, without inferring a retry sequence.
+  const [choice, setChoice] = useState(null);
+  const nativeSpans = useMemo(() => {
+    const groups = new Map();
+    if (!sourceEvidence || !tvd.workflowOwnerId) return groups;
+    const rows = new Map(sourceEvidence.executions?.map(row => [row.executionId, row.nodeId]));
+    for (const span of tvd.collectedSpans) {
+      const id = span?.attributes?.['node.id'];
+      const execution = span?.attributes?.['node.execution_id'];
+      if (!id || !execution || !span.spanId || span.parentSpanId !== tvd.workflowOwnerId
+        || rows.get(execution) !== id) continue;
+      if (!groups.has(id)) groups.set(id, []);
+      groups.get(id).push(span.spanId);
+    }
+    return groups;
+  }, [tvd, sourceEvidence]);
+  const choices = choice && choice.trace === tvd.traceId && choice.owner === tvd.workflowOwnerId
+    ? nativeSpans.get(choice.node) : null;
 
   const syncViewport = React.useCallback(() => {
     const el = scrollRef && scrollRef.current;
@@ -1207,6 +1250,17 @@ function GraphCanvas({
   };
 
   return (
+    <>
+    {choices?.length > 1 && (
+      <label className="tvd-gtools">
+        {phrase('选择节点调用')}
+        <select autoFocus value={choices.includes(selectedId) ? selectedId : ''}
+          onChange={e => onSelect(e.target.value)}>
+          <option value="" disabled>{phrase('按 Span ID 查看')}</option>
+          {choices.map(id => <option key={id} value={id}>{id}</option>)}
+        </select>
+      </label>
+    )}
     <div className="tvd-gsvgbox" id="tvd-gbox" ref={svgBoxRef}>
       <div
         className="tvd-gscroll"
@@ -1304,15 +1358,14 @@ function GraphCanvas({
             const a = items[e.from];
             const b = items[e.to];
             if (!a || !b) return null;
-            const condHit = e.cond ? edgeCondHit(e) : null;
             const fromId = collectedMode ? a.span.id : canvasEndpointId(a);
             const toId = collectedMode ? b.span.id : canvasEndpointId(b);
             const proofIds = businessEdgeProofIds(tvd, a, b);
             const observed = proofIds.length > 0;
             const inferred = !collectedMode && !observed && e.inferred === true;
-            const unused = observed ? false : e.cond
-              ? condHit === false
-              : (a.executed === false || b.executed === false);
+            const unused = !observed && (!!sourceEvidence || (e.cond
+              ? edgeCondHit(e) === false
+              : a.executed === false || b.executed === false));
             return (
               <g key={`edge-${i}`}>
                 <path
@@ -1368,7 +1421,17 @@ function GraphCanvas({
                 ? { label: phrase('层路由'), en: 'LAYER', c: '#2f54eb', ink: '#2643bc', rgb: '47,84,235' }
                 : (TVD_KIND[kindKey] || TVD_KIND.other);
             const sp = it.span;
-            const selected = selIdx === it.idx;
+            const nativeIds = nativeSpans.get(canvasNodeId(it));
+            const selected = selIdx === it.idx || nativeIds?.includes(selectedId);
+            const canInspect = Boolean((sp && it.executed !== false) || nativeIds?.length);
+            const inspect = () => {
+              if (nativeIds?.length > 1) {
+                setChoice({ trace: tvd.traceId, owner: tvd.workflowOwnerId, node: canvasNodeId(it) });
+              } else if (canInspect) {
+                setChoice(null);
+                onSelect(nativeIds?.[0] || sp.id);
+              }
+            };
             const unexecuted = it.executed === false;
             const absent = unexecuted ? absentNodeLabel(tvd, it.defNode && it.defNode.id, it.evidenceGraphSpan) : null;
             const kindHidden = itemHidden(it);
@@ -1486,14 +1549,14 @@ function GraphCanvas({
                 data-observed={absent && absent.attr === 'observed' ? '' : undefined}
                 data-unexecuted={absent && absent.attr === 'unexecuted' ? '' : undefined}
                 data-router={isRouter || undefined}
-                role={unexecuted ? undefined : 'button'}
-                tabIndex={unexecuted ? -1 : 0}
+                role={canInspect ? 'button' : undefined}
+                tabIndex={canInspect ? 0 : -1}
                 aria-label={`${phrase(k.label)} ${displayName}`}
-                onClick={unexecuted ? undefined : () => onSelect(it.span.id)}
-                onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && !unexecuted) onSelect(it.span.id); }}
+                onClick={canInspect ? inspect : undefined}
+                onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && canInspect) { e.preventDefault(); inspect(); } }}
                 onMouseEnter={(e) => { if (sp) onHoverSpan(sp, e); }}
                 onMouseLeave={() => onHoverSpan(null)}
-                style={{ cursor: unexecuted ? 'default' : 'pointer' }}
+                style={{ cursor: canInspect ? 'pointer' : 'default' }}
               >
                 <title>{(unexecuted ? phrase(absent.title) : `${phrase(k.label)} ${displayName} · ${fmtD(displayDuration(it.span, tvd))}`) + executionTitle + (it.prunedErrorExits ? `；${phrase('可达未触发出口')}：${it.prunedErrorExits.join('、')}` : '')}</title>
                 {isRouter ? (
@@ -1784,6 +1847,7 @@ function GraphCanvas({
         </div>
       )}
     </div>
+    </>
   );
 }
 

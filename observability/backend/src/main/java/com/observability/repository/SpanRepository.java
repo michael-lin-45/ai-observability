@@ -45,6 +45,9 @@ import java.util.List;
  */
 @Repository
 public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
+    // Ingest-only check for immutable Dify replay. Scope crossing is evaluated by the caller.
+    List<SpanEntity> findTop2ByTraceIdAndSpanId(String traceId, String spanId);
+
     // Keep semantic keys case-sensitive and match their values case-insensitively, as InsightActivity does.
     @Query("""
             SELECT s FROM SpanEntity s
@@ -213,6 +216,46 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
                                               @Param("limit") int limit,
                                               @Param("offset") int offset,
                                               @Param("systemKeys") Collection<String> systemKeys);
+
+    @Query(value = "SELECT DISTINCT trace_id FROM spans WHERE system_key=:system AND dify_native_registration=:registration "
+            + "AND start_time >= :from ORDER BY trace_id", nativeQuery = true)
+    List<String> findNativeTraceCandidates(@Param("system") String system,
+                                            @Param("registration") String registration, @Param("from") Instant from);
+
+    String NATIVE_LIST_ROWS = " UNION ALL SELECT trace_id,start_time FROM spans "
+            + "WHERE system_key=:nativeSystem AND dify_native_registration=:registration "
+            + "AND trace_id IN (:nativeIds) AND start_time >= :from";
+    String LIST_SCOPE = "WHERE NOT EXISTS (SELECT 1 FROM spans foreign_s WHERE foreign_s.trace_id = candidates.trace_id "
+            + "AND (foreign_s.system_key IS NULL OR foreign_s.system_key NOT IN (:systemKeys))) ";
+    String NATIVE_PAGE_END = " AND candidates.trace_id NOT IN (:excluded) "
+            + "GROUP BY trace_id ORDER BY MIN(start_time) DESC, trace_id ASC LIMIT :limit OFFSET :offset";
+    String NATIVE_FILTER_END = "GROUP BY trace_id ORDER BY MAX(start_time) DESC, trace_id ASC LIMIT :cap";
+
+    @Query(value = "SELECT trace_id, COUNT(*) OVER() FROM (" + SpanBusinessCandidate.PROJECTED_ROWS + NATIVE_LIST_ROWS
+            + ") candidates " + LIST_SCOPE + NATIVE_PAGE_END, nativeQuery = true)
+    List<Object[]> findProjectedTracePageWithNative(@Param("from") Instant from, @Param("limit") int limit,
+            @Param("offset") int offset, @Param("systemKeys") Collection<String> systemKeys,
+            @Param("nativeSystem") String nativeSystem, @Param("registration") String registration,
+            @Param("nativeIds") Collection<String> nativeIds, @Param("excluded") Collection<String> excluded);
+
+    @Query(value = "SELECT trace_id, COUNT(*) OVER() FROM (" + SpanBusinessCandidate.SCOPED_LEGACY_ROWS + NATIVE_LIST_ROWS
+            + ") candidates " + LIST_SCOPE + NATIVE_PAGE_END, nativeQuery = true)
+    List<Object[]> findLegacyTracePageWithNative(@Param("from") Instant from, @Param("limit") int limit,
+            @Param("offset") int offset, @Param("systemKeys") Collection<String> systemKeys,
+            @Param("nativeSystem") String nativeSystem, @Param("registration") String registration,
+            @Param("nativeIds") Collection<String> nativeIds, @Param("excluded") Collection<String> excluded);
+
+    @Query(value = "SELECT trace_id FROM (" + SpanBusinessCandidate.PROJECTED_ROWS + NATIVE_LIST_ROWS
+            + ") candidates " + LIST_SCOPE + NATIVE_FILTER_END, nativeQuery = true)
+    List<String> findProjectedTraceIdsWithNative(@Param("from") Instant from, @Param("cap") int cap,
+            @Param("systemKeys") Collection<String> systemKeys, @Param("nativeSystem") String nativeSystem,
+            @Param("registration") String registration, @Param("nativeIds") Collection<String> nativeIds);
+
+    @Query(value = "SELECT trace_id FROM (" + SpanBusinessCandidate.SCOPED_LEGACY_ROWS + NATIVE_LIST_ROWS
+            + ") candidates " + LIST_SCOPE + NATIVE_FILTER_END, nativeQuery = true)
+    List<String> findLegacyTraceIdsWithNative(@Param("from") Instant from, @Param("cap") int cap,
+            @Param("systemKeys") Collection<String> systemKeys, @Param("nativeSystem") String nativeSystem,
+            @Param("registration") String registration, @Param("nativeIds") Collection<String> nativeIds);
 
     /** Explicit rollback ignores the projection, while retaining the same ACL and source facts. */
     @Query(value = "SELECT trace_id FROM (" + SpanBusinessCandidate.SCOPED_LEGACY_ROWS + ") candidates "

@@ -1,0 +1,121 @@
+{
+  "round": "035-C3A",
+  "generatedAt": "2026-12-27T08:03:50.443838+00:00",
+  "artifacts": [
+    {
+      "path": "app/acceptance.py",
+      "sha256": "f5c0b5eae14ee6f7812cc9d56f2be721824a8bc1f943f86438592019a1ea8fe4",
+      "built": false
+    },
+    {
+      "path": "app/feedback_operations.py",
+      "sha256": "b87d4252a35a550e20b8c6872a05a7a4fcef34bd50877ef7884ba9ca61d7e414",
+      "built": false
+    },
+    {
+      "path": "app/gateway_stub.py",
+      "sha256": "fcaa98115cd1803df7f182975b8e24b96c79153351d5362b2e8a208992f5cf23",
+      "built": false
+    },
+    {
+      "path": "app/signal_outbox.py",
+      "sha256": "325ccfb717820b4de460c988696daa730d850d20d1ed774f90e94ca1f065f420",
+      "built": false
+    },
+    {
+      "path": "app/feedback_c2/http_api.py",
+      "sha256": "ca7b39241ebd1a189e44c3d3528cf25437af5b9bc04d566576902a2a778694c3",
+      "built": false
+    },
+    {
+      "path": "app/feedback_c2/tx.py",
+      "sha256": "1b3c6465466ed13284c08817940032554c5656181da6308add1dd73ca1b833e6",
+      "built": false
+    },
+    {
+      "path": "adapter/dify_obs_exporter/__init__.py",
+      "sha256": "7e10675330174e7003dc877fa2376f6c100a4f94ca5f4ff45b2f9db72aaabb19",
+      "built": false
+    },
+    {
+      "path": "adapter/dify_obs_exporter/config.py",
+      "sha256": "16a32df45ecf898c0140100e23f5e980f93a32ee5724caca26b8fbe9949b2484",
+      "built": false
+    },
+    {
+      "path": "adapter/dify_obs_exporter/cursor.py",
+      "sha256": "2370c14f0490e056fe11daaea547051069d09fb7c8c3f9e8f8a479755f579896",
+      "built": false
+    },
+    {
+      "path": "adapter/dify_obs_exporter/dispatch.py",
+      "sha256": "d6cca990ebe233bfc736ecc2c44169fc56ce3dd1a5ba5560127dc30eaf34f1dc",
+      "built": false
+    },
+    {
+      "path": "adapter/dify_obs_exporter/feedback.py",
+      "sha256": "2f131d8d835f54bae92bb8052796ecc88d96e5a65fff6652c36cb02c11e4e63f",
+      "built": false
+    },
+    {
+      "path": "adapter/dify_obs_exporter/feedback_audit.py",
+      "sha256": "d90056645b817652cbb4e4c225250c06dc666961d4bbcc1900e61ac7649cd1ba",
+      "built": false
+    },
+    {
+      "path": "adapter/dify_obs_exporter/loopback.py",
+      "sha256": "cb498ed5edbcb8bde9ffaa9b8239052d820ae5705425edb0db24e5b99dd63aaf",
+      "built": false
+    },
+    {
+      "path": "adapter/dify_obs_exporter/mask.py",
+      "sha256": "6343d4a4508c3792d0e59c79c7577ec485a4ca44eeffd63f81403f55d9f1cf32",
+      "built": false
+    },
+    {
+      "path": "adapter/dify_obs_exporter/otlp_push.py",
+      "sha256": "12851042f88ef7ab124e9d93bfc78806a20bdecf985dcbeaf5235844b1769b11",
+      "built": false
+    },
+    {
+      "path": "adapter/dify_obs_exporter/pg_reader.py",
+      "sha256": "2eeb9a305ea7d22ff65cbe7cc096f8f507b9c6164952a8abec3d632521122568",
+      "built": false
+    },
+    {
+      "path": "adapter/dify_obs_exporter/projector.py",
+      "sha256": "db4fee2943559c8037902a2fdcfcce4e2abcd133d5a72ecb4c34de08c9a3d1f2",
+      "built": false
+    },
+    {
+      "path": "adapter/dify_obs_exporter/puller.py",
+      "sha256": "c1c87dffc7b94e3dba0e2ecb9aac67c65374e01121268470e91d0a5a15a6ad1b",
+      "built": false
+    },
+    {
+      "path": "adapter/dify_obs_exporter/reliable.py",
+      "sha256": "9c73b8e9661814bc597418f9c680c6d823c9e56d2e31749a121be82b070f77b2",
+      "built": false
+    },
+    {
+      "path": "adapter/dify_obs_exporter/schema_check.py",
+      "sha256": "0110c00ab6e72f67bcb434b811b0b7be97452c5181956419f9a8408fc17901a5",
+      "built": false
+    },
+    {
+      "path": "adapter/dify_obs_exporter/session_sink.py",
+      "sha256": "0f0c234aa8d06248cf517fa1b20e5435c6fd7ebbd7ca0f4c58d8a90dcf9c22ff",
+      "built": false
+    },
+    {
+      "path": "adapter/dify_obs_exporter/source.py",
+      "sha256": "920921005963073a0d9b31eb9e743d5e39d022f217e38ee5e1b3e9124873817a",
+      "built": false
+    },
+    {
+      "path": "adapter/dify_obs_exporter/topology.py",
+      "sha256": "6af7779bc9132ba5490ad332ed9ccfcacc8f9f8906b7d432625fbdad35840205",
+      "built": false
+    }
+  ]
+}

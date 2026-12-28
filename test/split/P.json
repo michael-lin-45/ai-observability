@@ -33,10 +33,13 @@
       "adapters/dify-db-exporter/tests/test_g_d0_version_lock.py",
       "adapters/dify-db-exporter/tests/test_otlp_push.py",
       "adapters/dify-db-exporter/tests/test_puller.py",
-      "adapters/dify-db-exporter/tests/test_tool_projection.py"
+      "adapters/dify-db-exporter/tests/test_tool_projection.py",
+      "adapters/dify-db-exporter/tests/test_dispatch.py",
+      "adapters/dify-db-exporter/tests/test_reliable_source.py"
     ],
     "fixtures": [
       "P:adapters/dify-db-exporter/requirements.lock",
+      "P:adapters/external-python/if15_wire.py",
       "P:observability/backend/src/main/resources/observability/metric-catalog-v1.yaml",
       "P:observability/backend/src/main/resources/semantic-mapping/dify-v1.yaml"
     ],

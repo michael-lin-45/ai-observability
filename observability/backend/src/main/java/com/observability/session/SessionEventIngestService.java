@@ -99,6 +99,8 @@ public class SessionEventIngestService {
     private boolean springProductReceiptEnabled;
     @org.springframework.beans.factory.annotation.Value("${observability.session.spring-transfer-receipt.enabled:false}")
     private boolean springTransferReceiptEnabled;
+    @org.springframework.beans.factory.annotation.Value("#{environment.matchesProfiles('m3-dify | m3-dify-dual')}")
+    private boolean m3Dify;
 
     private final TransactionTemplate transactionTemplate;
     private final com.observability.ingest.IngestMutationCoordinator coordinator;
@@ -670,6 +672,9 @@ public class SessionEventIngestService {
         boolean hasAttempt = content.containsKey(SessionRequestAttempt.ID_FIELD);
         Object attemptId = content.remove(SessionRequestAttempt.ID_FIELD);
         var masked = projectionMasking.mask(content);
+        // The isolated writer carries an opaque HMAC. An incidental run of digits is not a phone.
+        if (m3Dify && content.get("user_id_token") instanceof String actor && actor.matches("[a-f0-9]{64}"))
+            masked.put("user_id_token", actor);
         if(hasAttempt) masked.put(SessionRequestAttempt.ID_FIELD,attemptId);
         if(group != null) masked.putAll(group.values(true));
         return masked;

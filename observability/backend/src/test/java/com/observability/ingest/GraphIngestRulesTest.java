@@ -178,12 +178,14 @@ class GraphIngestRulesTest {
         GraphRunBinding binding = new GraphRunBinding();
         binding.setSystemKey("dify");
         binding.setRunId("run-1");
+        binding.setGraphId("g1");
         binding.setContentHash("hash");
         binding.setRevision(1);
         when(bindings.findBySystemKeyAndRunId("dify", "run-1")).thenReturn(Optional.of(binding));
         GraphRunExecution stored = new GraphRunExecution();
         stored.setExecutionId("b");
         stored.setNodeId("B");
+        stored.setStepIndex(1);
         stored.setPredecessorNodeId("A");
         when(executions.findBySystemKeyAndRunIdOrderByStepIndexAsc("dify", "run-1")).thenReturn(List.of(stored));
         GraphRunIngestService service = new GraphRunIngestService(

@@ -125,6 +125,27 @@ test('English metric details project dimension, definition and responsibility fr
   expect(entry.definition).toBe(row.definitionZh);
 });
 
+test.each([
+  ['en-US', 'QLT-022', '条回答', '条回答', 'answers', 'answers'],
+  ['en-US', 'QLT-021', '条回答', '条回答', 'answers', 'answers'],
+  ['zh-CN', 'QLT-022', '条回答', '条回答', '条回答', '条回答'],
+  ['en-US', 'BUS-002', '轮', '轮', 'turns', 'turns'],
+  ['en-US', 'QLT-023', '1', '%', '1', '%'],
+])('%s %s localizes canonical and display units independently', async (locale, metricId, unit, displayUnit, canonical, display) => {
+  const row = metricPresentationResources.metrics[metricId];
+  const entry = Object.freeze({ ...SAMPLE_CATALOG[0], metricId, canonicalMetricId: metricId,
+    dimension: 'D5', displayName: row.displayNameZh, unit, displayUnit });
+  mockOk([entry]);
+  localStorage.setItem('obs.locale', locale);
+  render(<I18nProvider><MetricsMonitorPage /></I18nProvider>);
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(metricId) }));
+  const detail = within(await screen.findByTestId('detail-modal-body'));
+  const english = locale === 'en-US';
+  expect(detail.getByText(english ? 'Canonical unit' : '规范单位').nextElementSibling.textContent).toBe(canonical);
+  expect(detail.getByText(english ? 'Display unit' : '展示单位').nextElementSibling.textContent).toBe(display);
+  expect(entry).toMatchObject({ unit, displayUnit });
+});
+
 function tieredCatalog() {
   const entries = [];
   const d7Tiers = [

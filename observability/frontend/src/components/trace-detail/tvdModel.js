@@ -554,7 +554,8 @@ export function buildTvdTrace(trace, opts = {}) {
 
   // P1：图定义层（Agent 端 governed 属性，随 GRAPH_RUN span 上报）——非法/缺失 → null 降级
   const graphDefinitions = opts.graphDefinitions || null;
-  let graphDef = parseGraphDefinition(trace.graphDefinition);
+  const workflow = workflowProjection(trace);
+  let graphDef = workflow ? workflow.definition : parseGraphDefinition(trace.graphDefinition);
 
   // ROOT 概览的业务原始输入/输出（ioInput/ioOutput 对象或纯文本，均走三层投影）
   const pickIoText = (cardObj, plainText) => {
@@ -566,7 +567,7 @@ export function buildTvdTrace(trace, opts = {}) {
     out: withMessages(projectIo(pickIoText(trace.ioOutput, trace.outputText), ioOpts)),
   };
 
-  let runCanvas = selectRunCanvas(trace);
+  let runCanvas = selectRunCanvas(trace, workflow);
   const businessRuns = Array.isArray(trace.businessRuns) ? trace.businessRuns : [];
   let graphDefinitionMeta = null;
   let graphDefinitionStatus = null;
@@ -594,6 +595,7 @@ export function buildTvdTrace(trace, opts = {}) {
     graphDefinitions,
     graphDefinitionMeta,
     graphDefinitionStatus,
+    workflowOwnerId: workflow?.ownerId,
     graphDefinitionUnavailableReason: trace.graphDefinitionUnavailableReason || null,
     collectedSpans: Array.isArray(trace.collectedSpans) ? trace.collectedSpans : [],
     businessRuns,
@@ -610,7 +612,7 @@ export function buildTvdTrace(trace, opts = {}) {
   // Multi-run traces may omit global trace.graphDefinition while each run carries
   // a versioned definitionRef. Resolve the single top-level root run strictly by
   // (systemKey, graphId, contentHash) without guessing or altering multi-root traces.
-  if (!graphDef && runCanvas !== 'composite' && tvd.graphDefinitionUnavailableReason !== 'SENSITIVE_ID_REDACTED') {
+  if (!workflow && !graphDef && runCanvas !== 'composite' && tvd.graphDefinitionUnavailableReason !== 'SENSITIVE_ID_REDACTED') {
     const topRuns = topLevelGraphRuns(tvd);
     if (topRuns.length === 1) {
       const rootRun = topRuns[0];
@@ -633,7 +635,7 @@ export function buildTvdTrace(trace, opts = {}) {
     }
   }
 
-  const routingPath = runCanvas === 'collected' ? selectChatRoutingPath(trace) : null;
+  const routingPath = !workflow && runCanvas === 'collected' ? selectChatRoutingPath(trace) : null;
   if (routingPath) {
     tvd.runCanvas = 'routing';
     tvd.routingPath = routingPath;
@@ -794,8 +796,33 @@ function inlineDefinitionMatches(raw, graphRun) {
   return true;
 }
 
+// The server owns the run-to-workflow match. Never turn an arbitrary root or
+// a nearby execution into a graph span, or recover a denied definition inline.
+function workflowProjection(trace) {
+  const runs = trace?.businessRuns;
+  // Legacy bank snapshots also carry a span reference, without native workflow status.
+  const spans = trace?.collectedSpans;
+  if (!Array.isArray(spans) || !Array.isArray(runs) || !runs.some(r =>
+    r?.definitionRef?.spanId != null && r.definitionRef.contentHash
+    && ['succeeded', 'partial-succeeded'].includes(r.sourceStatus))) return null;
+  const [run] = runs;
+  const ownerId = run?.definitionRef?.spanId;
+  const unavailable = { definition: null, ownerId: null };
+  if (runs.length !== 1 || !run?.runId || !run.systemKey || trace.graphDefinitionUnavailableReason
+    || typeof ownerId !== 'string' || !ownerId.trim() || ownerId.startsWith('virt:')
+    || (Array.isArray(trace.systemKeys) && trace.systemKeys.some(key => key !== run.systemKey))) return unavailable;
+  const owners = spans.filter(s => s?.spanId === ownerId);
+  if (owners.length !== 1 || resolveGraphSystemKey(owners[0], trace) !== run.systemKey
+    || spans.some(s => s?.systemKey && s.systemKey !== run.systemKey)) return unavailable;
+  const definition = parseGraphDefinition(trace.graphDefinition);
+  if (!definition || !inlineDefinitionMatches(trace.graphDefinition, owners[0])
+    || [owners[0].graphRunId, owners[0].attributes?.['graph.run.id']].some(id => id && id !== run.runId)) return unavailable;
+  return { definition, ownerId };
+}
+
 /** 运行视图分流：composite / definition / collected。没有 collectedSpans 时返回 null，沿用旧画布。 */
-export function selectRunCanvas(trace) {
+export function selectRunCanvas(trace, workflow = workflowProjection(trace)) {
+  if (workflow) return workflow.ownerId ? 'definition' : 'collected';
   if (!trace || !Array.isArray(trace.collectedSpans)) return null;
   const spans = trace.collectedSpans.filter((s) => s && s.spanId && !String(s.spanId).startsWith('virt:'));
   const byId = new Map(spans.map((s) => [s.spanId, s]));
@@ -1311,6 +1338,10 @@ export function isTraceOverviewSpan(span, tvd) {
 /** 路径图 START 绑定的概览对象：优先首个 GRAPH_RUN，否则 ROOT。多图/编排绑 HTTP 帽。 */
 export function graphOverviewSpan(tvd) {
   if (!tvd) return null;
+  if (tvd.workflowOwnerId) {
+    return tvd.byId.get(tvd.workflowOwnerId)
+      || collectedSpanRecord(tvd.collectedSpans.find(span => span?.spanId === tvd.workflowOwnerId));
+  }
   if (isCompositeRunPath(tvd)) {
     const hat = (tvd.spans || []).find(isChatHttpHat);
     if (hat) return hat;
@@ -1372,6 +1403,15 @@ function compareObservedSpanOrder(a, b) {
   const aOrder = Number.isFinite(a._ord) ? a._ord : null;
   const bOrder = Number.isFinite(b._ord) ? b._ord : null;
   return aOrder != null && bOrder != null ? aOrder - bOrder : 0;
+}
+
+export function matchedBusinessRuns(tvd, owner) {
+  const graph = owner || graphOverviewSpan(tvd);
+  const ownerSystem = resolveGraphSystemKey(graph, tvd);
+  const runId = graph?.graphRunId || graph?.attributes?.['graph.run.id'];
+  return (Array.isArray(tvd?.businessRuns) ? tvd.businessRuns : []).filter(run =>
+    run && ownerSystem && run.systemKey === ownerSystem && graph
+      && (runId ? run.runId === runId : run.definitionRef?.spanId === graph.id));
 }
 
 /**

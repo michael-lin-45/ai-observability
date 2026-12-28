@@ -499,6 +499,8 @@ public class OtlpParserService {
 
     @Autowired(required = false)
     private OnlineMetricLedger online;
+    @org.springframework.beans.factory.annotation.Value("#{environment.matchesProfiles('m3-dify | m3-dify-dual')}")
+    private boolean m3Dify;
     @Autowired(required = false)
     private com.observability.metrics.OnlineSignalLedger signals;
 
@@ -729,6 +731,7 @@ public class OtlpParserService {
 
         int parsed = 0;
         int saveFailures = 0;
+        int nativeConflicts = 0;
         List<SpanEntity> all = new ArrayList<>();
         Map<SpanEntity, String> svcOf = new IdentityHashMap<>();
         int resourceOrdinal=-1;
@@ -740,6 +743,8 @@ public class OtlpParserService {
                     ? Map.of() : resourceSpan.getResource().attributeMap();
             SystemResolution resolution = resolutionFor(serviceName, resourceAttributes);
             if (!resolution.matched()) continue;
+            String difyRegistration = difyNativeAdmission == null ? null
+                    : difyNativeAdmission.registrationFor(resolution.systemKey(), serviceName);
             String processProducer = processEventValidator != null
                     && (traceProcessProperties == null || traceProcessProperties.isEnabled())
                     ? processProducer(resourceSpan.getResource(), resolution.systemKey()) : null;
@@ -768,7 +773,7 @@ public class OtlpParserService {
                             for(var refusal:diagnostic.refused().entrySet())if(com.observability.ingest.NativeDiagnosticShapeValidator.KEYS.contains(refusal.getKey()))rejectionLedger.record(resolution.systemKey(),refusal.getKey(),refusal.getValue(),null);
                         }
                         SpanEntity entity = buildSpanEntity(storedSpan, serviceName, inputExecution==null?resolution.systemKey():com.observability.ingest.BankInputExecutionIdentity.SYSTEM,
-                                processProducer, scopeSpan.getScope());
+                                processProducer, scopeSpan.getScope(), difyRegistration);
                         entity.setAttributes(com.observability.ingest.BankInputExecutionIdentity.attach(objectMapper,entity.getAttributes(),inputExecution,false));
                         if(diagnostic!=null&&"SELECTED".equals(diagnostic.status())&&diagnostics.live()){
                             var attributes=(com.fasterxml.jackson.databind.node.ObjectNode)objectMapper.readTree(entity.getAttributes());
@@ -800,7 +805,17 @@ public class OtlpParserService {
                 }
                 try {
                     boolean governed = signals != null && signals.applies(e.getSystemKey());
-                    if (!governed && spanAlreadyStored(e)) {
+                    boolean nativeWriter = difyNativeAdmission != null && difyNativeAdmission.hasNativeCredential();
+                    if (nativeWriter) {
+                        var prior = spanRepository.findTop2ByTraceIdAndSpanId(e.getTraceId(), e.getSpanId());
+                        if (!prior.isEmpty()) {
+                            if (prior.size() != 1 || !sameNativeSpan(prior.get(0), e)) {
+                                nativeConflicts++;
+                                rejectionLedger.record(e.getSystemKey(), "dify-native", "DIFY_NATIVE_SPAN_CONFLICT", null);
+                            }
+                            continue;
+                        }
+                    } else if (!governed && spanAlreadyStored(e)) {
                         continue;
                     }
                     if(diagnostics!=null&&!diagnostics.live()){
@@ -843,7 +858,23 @@ public class OtlpParserService {
         if (saveFailures > 0 && !partialFailureTolerant) {
             throw new IllegalStateException("Failed to persist " + saveFailures + " spans");
         }
-        return new ParseOutcome(parsed, saveFailures, saveFailures > 0);
+        int failures = saveFailures + nativeConflicts;
+        return new ParseOutcome(parsed, failures, failures > 0);
+    }
+
+    private boolean sameNativeSpan(SpanEntity saved, SpanEntity incoming)
+            throws com.fasterxml.jackson.core.JsonProcessingException {
+        return java.util.Objects.equals(saved.getDifyNativeRegistration(), incoming.getDifyNativeRegistration())
+                && java.util.Objects.equals(saved.getSystemKey(), incoming.getSystemKey())
+                && java.util.Objects.equals(saved.getServiceName(), incoming.getServiceName())
+                && java.util.Objects.equals(saved.getParentSpanId(), incoming.getParentSpanId())
+                && java.util.Objects.equals(saved.getOperationName(), incoming.getOperationName())
+                && java.util.Objects.equals(saved.getKind(), incoming.getKind())
+                && java.util.Objects.equals(saved.getStatusCode(), incoming.getStatusCode())
+                && java.util.Objects.equals(saved.getStartTime(), incoming.getStartTime())
+                && java.util.Objects.equals(saved.getEndTime(), incoming.getEndTime())
+                && java.util.Objects.equals(objectMapper.readTree(saved.getAttributes()),
+                    objectMapper.readTree(incoming.getAttributes()));
     }
 
     private boolean spanAlreadyStored(SpanEntity span) {
@@ -976,8 +1007,11 @@ public class OtlpParserService {
      * Parsing and unit conversion strictly follow the OTLP spec:
      * nanoToMillis = ns/1e6, durationMs = endMs - startMs.
      */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.observability.ingest.DifyNativeAdmission difyNativeAdmission;
+
     private SpanEntity buildSpanEntity(OtlpTracePayload.Span span, String serviceName, String systemKey,
-                                       String processProducer, OtlpMetricPayload.Scope scope)
+                                       String processProducer, OtlpMetricPayload.Scope scope, String difyRegistration)
             throws com.fasterxml.jackson.core.JsonProcessingException {
         SpanEntity entity = new SpanEntity();
         entity.setTraceId(span.getTraceId());
@@ -1002,6 +1036,17 @@ public class OtlpParserService {
 
         if ("mobile-bank-jiuwen-java".equals(systemKey)) {
             span.setAttributes(OpenJiuwenCompletionPolicy.project(span.getAttributes(), objectMapper));
+        }
+        if (difyNativeAdmission != null && difyNativeAdmission.hasNativeCredential()) {
+            var raw = span.getAttributes();
+            if (span.getKind() == 4) entity.setKind("PRODUCER");
+            if (span.getKind() == 5) entity.setKind("CONSUMER");
+            if (difyNativeAdmission.validIdentityFields(raw)) entity.setDifyNativeRegistration(difyRegistration);
+            var allowed = raw == null ? List.<OtlpMetricPayload.Attribute>of() : raw.stream()
+                    .filter(a -> a != null && difyNativeAdmission.retainAttribute(a.getKey())).toList();
+            applySpanAttributes(entity, allowed, List.of(), null, null);
+            if (!difyNativeAdmission.workflowRole(span.getName(), scope)) entity.setOperationName("");
+            return entity;
         }
         applySpanAttributes(entity, span.getAttributes(), span.getEvents(), processProducer, scope);
         OtlpSpanSourceEnvelope.store(objectMapper, entity, span, scope, spanSourceV1Enabled, maskingPolicy);
@@ -1877,6 +1922,8 @@ public class OtlpParserService {
             } catch (NumberFormatException invalidStart) { verifiedStart = false; }
             observation = observation.withNormalizedUnit(metricCatalog.describe(resolved.metricId()).unit(), verifiedStart);
         }
+        if (m3Dify && com.observability.metrics.AnswerFeedbackFunnelQuery.supports(resolved.metricId()))
+            throw new ObservationOnlySource();
         if (online != null && online.governs(systemKey, resolved.metricId())) {
             online.submit(observation, attributeMap(attributes), startTimeUnixNano, timeUnixNano);
             return;

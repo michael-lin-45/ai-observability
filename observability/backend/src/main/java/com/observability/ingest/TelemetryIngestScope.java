@@ -19,6 +19,9 @@ public class TelemetryIngestScope {
     private final SystemResolver resolver;
     @org.springframework.beans.factory.annotation.Autowired
     private com.observability.openjiuwen.ObservationIdentityQuarantine quarantine;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private DifyNativeAdmission difyNativeAdmission;
+
     public TelemetryIngestScope(TelemetrySystemDiscovery discovery, SystemResolver resolver) {
         this.discovery = discovery; this.resolver = resolver;
     }
@@ -54,7 +57,12 @@ public class TelemetryIngestScope {
             }
             // A declared resource identity must not override an independently registered service.
             String service = values.get("service.name");
-            if (principal.writer() != null && (!principal.allowsWriter(service)
+            boolean nativeWriter = difyNativeAdmission != null && difyNativeAdmission.nativePrincipal(principal);
+            if (nativeWriter && (!"traces".equals(signal)
+                    || !difyNativeAdmission.resourceAllowed(principal, service, values.get("producer.id")))) {
+                reject(signal, resource, "WRITER_BINDING_DENIED");
+            }
+            if (principal.writer() != null && !nativeWriter && (!principal.allowsWriter(service)
                     || !principal.allowsWriter(values.get("producer.id"))
                     || !principal.allowsSystem(resolver.resolveProducer(principal.writer()).systemKey())
                     || !principal.allowsSystem(resolver.resolveResource(service, Map.of("deployment.environment.name",

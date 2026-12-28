@@ -2,7 +2,7 @@ import { useI18n } from '../../i18n/I18nProvider';
 import { phrase } from '../../i18n/phrases';
 import React, { useEffect, useRef, useState } from 'react';
 import { TVD_KIND, ic, fmtD, fmtTok, fmtInt } from './tvdTokens';
-import { selfDuration, IO_RAW_ENABLED, ioEmptyReason, pairContextTurns, isTraceOverviewSpan, wallClockWindow, parseRagIo, displayDuration } from './tvdModel';
+import { selfDuration, IO_RAW_ENABLED, ioEmptyReason, pairContextTurns, isTraceOverviewSpan, wallClockWindow, parseRagIo, displayDuration, matchedBusinessRuns } from './tvdModel';
 import useObsDisplayOption from '../../hooks/useObsDisplayOption';
 import { getObsRedactUserData } from '../../lib/obsSettings';
 import { maskSensitiveText } from '../../utils/observabilityView';
@@ -81,6 +81,8 @@ export default function InspectorPanel({
   const wallEnd = wall ? formatCalendarDateTime(wall.endMs) : null;
   const k = TVD_KIND[shown.type];
   const chip = statusChipOf(shown, tvd);
+  const runs = shown.type === 'graph' || shown.id === tvd.workflowOwnerId ? matchedBusinessRuns(tvd, shown) : [];
+  const hasSourceStatus = runs.length === 1 && ['succeeded', 'partial-succeeded'].includes(runs[0].sourceStatus);
   const children = tvd.childrenOf.get(shown.id) || [];
   const isAttrsTab = activeTab === 'at';
 
@@ -102,6 +104,7 @@ export default function InspectorPanel({
         <div className="tvd-dmeta" data-testid="tvd-dmeta">
           <span className={`tvd-chip ${chip.cls}`}>
             <span dangerouslySetInnerHTML={ic('check')} />
+            {hasSourceStatus && <span>{phrase('Span 状态')} · </span>}
             {phrase(chip.label)}
           </span>
           {shown.orphanReason === 'PARENT_SPAN_MISSING' && (

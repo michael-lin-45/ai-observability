@@ -1,9 +1,8 @@
 """``MetricPoint`` -> OTLP push —— 拉取主循环的最后一步（74 §A1）。
 
 设计 `74 §A1` 把 OTLP push 放在循环末尾（`→ OTLP push / session_sink flush`）。
-这里用**注入式网关**实现（与 `puller.PgGateway` 同形）：离线契约测试用 fake、
-真机跑用真 exporter，**同一条代码路径**。OpenTelemetry SDK 只在 `connect()` 里惰性导入
-（74 §A0：契约测试从不安装这些 wheel）。
+这里保留无身份的离线投影测试。真实投递使用 Delivery.tick(Loopback(...))，
+由业务受理绑定、持久队列和逐键回执控制。
 
 本模块承担的不变式：
 
@@ -105,49 +104,9 @@ class RecordingPushGateway(PushGateway):
 
 
 def connect(endpoint: str, *, headers: dict | None = None, timeout_seconds: float = 10.0):
-    """真 OTLP/HTTP 网关。惰性导入 SDK（74 §A0：离线核心不装 driver）。
-
-    本函数在 `B-4`（真 OTLP→页面 E2E）才会被实际调用；离线测试走
-    `RecordingPushGateway`，因此这里不需要 SDK 在场就能被 import。
-    """
-    return _OtlpHttpPushGateway(endpoint, headers=headers, timeout_seconds=timeout_seconds)
-
-
-class _OtlpHttpPushGateway(PushGateway):
-    """把点转成 OTLP/HTTP JSON 推送。SDK 由 `connect()` 惰性引入。"""
-
-    def __init__(self, endpoint: str, *, headers: dict | None = None, timeout_seconds: float = 10.0):
-        self._endpoint = endpoint.rstrip("/")
-        self._headers = dict(headers or {})
-        self._timeout = timeout_seconds
-        self._client = None
-
-    def _ensure_client(self):
-        if self._client is None:
-            from opentelemetry.sdk.metrics.export import (  # lazy
-                PeriodicExportingMetricReader,
-            )
-            from opentelemetry.sdk.metrics import MeterProvider  # lazy
-            from opentelemetry.exporter.otlp.proto.http.metric_exporter import (  # lazy
-                OTLPMetricExporter,
-            )
-
-            exporter = OTLPMetricExporter(
-                endpoint=f"{self._endpoint}/v1/metrics",
-                headers=self._headers,
-                timeout=self._timeout,
-            )
-            reader = PeriodicExportingMetricReader(exporter)
-            self._client = MeterProvider(metric_readers=[reader])
-        return self._client
-
-    def push(self, points: list[dict], *, service_name: str, resource: dict) -> int:
-        # 真实传输在 B-4 接线；此处保持与 fake 完全相同的签名与返回语义。
-        self._ensure_client()
-        raise NotImplementedError(
-            "live OTLP transport is wired in B-4 (real Collector E2E); "
-            "offline runs use RecordingPushGateway"
-        )
+    """Unscoped legacy projections lack an authenticated business key. Never send them."""
+    from .reliable import Closed
+    raise Closed("SCOPED_DELIVERY_REQUIRED")
 
 
 class MetricPusher:

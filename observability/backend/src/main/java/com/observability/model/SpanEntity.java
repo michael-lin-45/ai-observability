@@ -29,6 +29,12 @@ public class SpanEntity {
     @Column(name = "parent_span_id", length = 64)
     private String parentSpanId;
 
+    @Column(name = "dify_native_registration", length = 64)
+    private String difyNativeRegistration;
+
+    public String getDifyNativeRegistration() { return difyNativeRegistration; }
+    public void setDifyNativeRegistration(String value) { difyNativeRegistration = value; }
+
     @Column(name = "service_name", length = 64)
     private String serviceName;
 

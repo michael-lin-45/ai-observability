@@ -203,7 +203,7 @@ export default function TraceDetailDrawer({
     const collectedIds = new Set((tvd.collectedSpans || []).map((s) => s.spanId));
     const requestedSpan = st.trace === tvd.traceId ? st.sel : null;
     const hasRequestedSpan = requestedSpan && (tvd.byId.has(requestedSpan) || collectedIds.has(requestedSpan));
-    const nextSel = hasRequestedSpan ? requestedSpan : tvd.rootId;
+    const nextSel = hasRequestedSpan ? requestedSpan : (nextView === 'graph' && tvd.workflowOwnerId) || tvd.rootId;
     setLocateNote(requestedSpan && !hasRequestedSpan ? '此 Trace 未采集所请求的 Span' : '');
     setView(nextView);
     setSelectedId(nextSel);
@@ -912,7 +912,10 @@ export default function TraceDetailDrawer({
             data-v="graph"
             role="tab"
             aria-selected={view === 'graph'}
-            onClick={() => setView('graph')}
+            onClick={() => {
+              if (tvd.workflowOwnerId && selectedId === tvd.rootId) select(tvd.workflowOwnerId);
+              setView('graph');
+            }}
             data-testid="tvd-tabgraph"
           >
             {phrase('运行视图')}

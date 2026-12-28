@@ -180,14 +180,39 @@ public class CachedMetricQueryService {
             accessRevisionService.currentAccessRevision();
             accessRevisionService.currentRollupRevision();
         }
-        String key = keyPrefix + fingerprint(query);
+        return byKey(query, keyPrefix + fingerprint(query), source, false);
+    }
+
+    /** C3-only scoped, versioned projection. Never trust data from the generic query key. */
+    public MetricQueryResult queryProjection(MetricQuery query, String identity, long generation,
+                                             Supplier<MetricQueryResult> source) {
+        if (accessRevisionService == null || !query.hasResolvedSystemScope()
+                || query.readableSystemKeys().size()!=1 || !identity.matches("[0-9a-f]{64}") || generation<0
+                || accessRevisionService.currentAccessRevision()!=query.accessRevision()
+                || accessRevisionService.currentRollupRevision()!=query.rollupRevision())
+            throw new org.springframework.security.access.AccessDeniedException("M3_STALE_SCOPE");
+        String key = keyPrefix + "c3:" + identity + ":" + generation + ":" + fingerprint(query);
+        return byKey(query, key, source, true);
+    }
+
+    private MetricQueryResult byKey(MetricQuery query, String key, Supplier<MetricQueryResult> source,
+                                     boolean projection) {
         if (redisUnavailable()) {
             return loadSingleFlight(key, source, false);
         }
         CacheLookup lookup = read(key, query);
         if (lookup.result() != null) {
+            if (projection) {
+                String owner = query.readableSystemKeys().get(0);
+                if (lookup.result().points().stream().anyMatch(p -> !owner.equals(ScopedMetricQueryResults.extractSystemKey(p))))
+                    return source.get();
+                log.info("M3_PROJECTION_HIT system={} metric={} access={} key={}", owner, query.metricId(),
+                        query.accessRevision(), key.substring(key.lastIndexOf(':')+1));
+            }
             return lookup.result();
         }
+        if (projection) log.info("M3_PROJECTION_MISS system={} metric={} access={} key={}",
+                query.readableSystemKeys().get(0),query.metricId(),query.accessRevision(),key.substring(key.lastIndexOf(':')+1));
         return loadSingleFlight(key, source, lookup.redisAvailable());
     }
 
