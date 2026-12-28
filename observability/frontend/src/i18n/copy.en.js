@@ -1,5 +1,6 @@
 // System-owned UI copy only. Never rewrite stored records or business values.
 export const additionalPhrases = {
+  '质量指标概览': 'Quality metrics overview',
   '模型收到的 USER 消息是字面值 null，其他上下文请查看同次调用的消息。': 'The USER message contains the literal text null. See the other messages in this call for context.',
   '未采集起点': 'Start time unavailable',
   '斜纹 · 自身或未归因': 'Hatched · self or unattributed',

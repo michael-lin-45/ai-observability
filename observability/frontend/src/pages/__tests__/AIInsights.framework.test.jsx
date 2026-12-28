@@ -549,6 +549,7 @@ describe('AI Insights framework-agnostic behavior', () => {
     expect(items[0]).toHaveTextContent('20');
     expect(items[1]).toHaveTextContent('理财筛选');
     expect(items[1]).toHaveTextContent('3');
+    expect(screen.queryByTestId('token-sampling-model')).not.toBeInTheDocument();
     const slices = screen.getByTestId('insight-token-ring').querySelectorAll('circle[stroke-dasharray]');
     expect(slices).toHaveLength(2);
     expect(parseFloat(slices[0].getAttribute('stroke-dasharray'))).toBeCloseTo(100 * 20 / 23);
@@ -761,6 +762,8 @@ describe('AI Insights framework-agnostic behavior', () => {
     renderViewerInsights(`/insight?${params}`);
 
     const report = within(await screen.findByTestId('insight-intent-evidence'));
+    expect(report.getByTestId('insight-route-ring')).toHaveTextContent('3轮');
+    expect(screen.queryByText('所选时段暂无已标注的准确率样本')).not.toBeInTheDocument();
     const selector = report.getByRole('combobox', { name: '执行智能体' });
     expect(report.getByText('共 1 类意图 · 3 轮')).toBeInTheDocument();
     fireEvent.mouseDown(selector);

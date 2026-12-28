@@ -226,14 +226,8 @@ function AccuracyTab({ active = true, routeAgent, onRouteAgentChange } = {}) {
           {hasRealEvalSource && <Panel title="标注评测" dense>
             <InsightSliceTable testId="accuracy-measured-evaluations" rows={measuredEvaluations} columns={SLICE_COMMON_COLUMNS} />
           </Panel>}
-          {!diagnostics && !pending && !error && !hasRealEvalSource &&
-            <p className="ix-inline-status">{phrase('所选时段暂无已标注的准确率样本')}</p>}
-          {!pending && !error && !windowMismatch && slice?.snapshotId === snapshot.snapshotId && (
-            <InsightIntentEvidence rows={slice.observations?.routes} agentRows={slice.observations?.agentRoutes}
-              routeAgent={routeAgent} onRouteAgentChange={onRouteAgentChange} />
-          )}
           {(diagnostics || visibleKpis.length > 0 || visibleFeedbackRows.length > 0) &&
-            <Panel title={diagnostics ? "代理信号（路由置信度与拒答 · 不是准确率）" : "路由置信与拒答"}>
+            <Panel title={diagnostics ? "代理信号（路由置信度与拒答 · 不是准确率）" : "质量指标概览"}>
             <div className="ix-stack ix-stack--tight">
               {diagnostics && allStale && !error && <Alert
                 data-testid="accuracy-stale-banner"
@@ -266,6 +260,11 @@ function AccuracyTab({ active = true, routeAgent, onRouteAgentChange } = {}) {
               />}
             </div>
           </Panel>}
+          {!pending && !error && !windowMismatch && slice?.snapshotId === snapshot.snapshotId && (
+            <InsightIntentEvidence rows={slice.observations?.routes} agentRows={slice.observations?.agentRoutes}
+              routeAgent={routeAgent} onRouteAgentChange={onRouteAgentChange} />
+          )}
+
 
           {/* ── ③ 已移除的分析块：说明为什么不在页面上 ──
               ★ UI 重设计第三阶段：原为**三段以 `·` 开头的段落**堆在一个格子里 ——

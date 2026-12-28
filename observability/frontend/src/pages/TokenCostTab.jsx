@@ -303,9 +303,7 @@ function TokenCostTab({ active = true } = {}) {
             message={phrase('Token 采样指标已过期，仅作历史参考')}
             description={phrase('下列采样数字不是当前时刻的用量。')}
           />}
-          {/* ── ② 受治理采样明细：最近 5 分钟桶，默认收拢 ──
-              首屏主视图是「所选时段模型累计用量」，不再让 4 组不同口径的数字同时争夺注意力。 */}
-          <details className="ix-business-details" data-testid="token-sampling-details">
+          {diagnostics && <details className="ix-business-details" data-testid="token-sampling-details">
             <summary>{phrase('受治理采样明细 · 最近 5 分钟桶')}</summary>
           <div data-testid="token-kpis" className="ix-kpis ix-kpis--sampling">
             {kpis.map((kpi) => (
@@ -320,7 +318,7 @@ function TokenCostTab({ active = true } = {}) {
               />
             ))}
           </div>
-          </details>
+          </details>}
 
           {/* ── ③ 按模型切片 ── */}
           {/* ★ 卡头只留名字；「仅列出当前确有 model 标签的行」是这张表的**取值域声明**，

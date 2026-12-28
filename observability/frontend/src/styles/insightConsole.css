@@ -1340,9 +1340,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  max-height: 64px;
-  overflow-y: auto;
-  flex: 1 1 200px;
+  min-width: 0;
+  flex: 1 1 100%;
 }
 .ix-trend-chip {
   display: inline-flex;
@@ -1763,3 +1762,24 @@
 @media (max-width: 580px) {
   .ix-console .ix-kpis--4col { grid-template-columns: 1fr; }
 }
+
+.ix-trend-legend-bar { margin-top: 12px; align-items: flex-start; }
+.ix-trend-legend-bar .ix-trend-chip { max-width: 100%; }
+.ix-trend-legend-bar .ix-trend-chip__label { white-space: normal; overflow-wrap: anywhere; max-width: none; text-align: left; }
+.ix-route-distribution { gap: clamp(24px, 6vw, 96px); padding: 8px 3%; }
+.ix-route-distribution .ix-token-ring { width: clamp(180px, 32%, 280px); }
+.ix-route-distribution ul { padding: 0; margin: 0; }
+.ix-route-distribution .ix-token-share span { font-weight: 600; }
+.ix-intent-name { color: #203e63; display: inline-flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.ix-intent-name::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--intent-color); flex: none; }
+.ix-aux-usage { min-width: 0; }
+.ix-aux-usage table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.ix-aux-usage th, .ix-aux-usage td { padding: 14px 12px; text-align: right; border-bottom: 1px solid #e5edf7; }
+.ix-aux-usage th { background: #f4f7fc; color: #465f82; font-weight: 600; }
+.ix-aux-usage tr:nth-child(odd) { background: #f8fafd; }
+.ix-aux-usage tbody tr:hover { background: #edf5ff; }
+.ix-aux-usage :is(th,td):first-child { text-align: left; }
+.ix-aux-usage td:nth-child(6) { font-weight: 700; color: #143c70; }
+.ix-aux-usage td:nth-child(3) span { display: block; color: #996112; font-size: 12px; }
+.ix-aux-usage td:last-child { color: #62738b; }
+@media (max-width: 900px) { .ix-aux-usage { overflow-x: auto; } .ix-aux-usage table { min-width: 680px; } }

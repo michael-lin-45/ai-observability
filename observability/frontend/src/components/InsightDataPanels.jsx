@@ -4,7 +4,7 @@ import Dropdown from 'antd/es/dropdown';
 import Select from 'antd/es/select';
 import Checkbox from 'antd/es/checkbox';
 import EChart from './charts/EChart';
-import { InsightComposition, readableIntentLabels } from './InsightEvidencePanels';
+import { InsightComposition, readableIntentLabels, tokenIntentColors } from './InsightEvidencePanels';
 import { Panel } from './insightPresentation';
 import { toIntentLabel } from '../services/confusionStats';
 import { formatMetricValue } from '../services/insightAdapters';
@@ -135,6 +135,9 @@ export function InsightTrend({ title, observations, labels, unit, testId, window
           })}
         </div>
       ) : <>
+        <div className="ix-trend-canvas" role="img" aria-label={distinctLabel ? `${phrase(title)} · ${metricLabel}` : metricLabel}>
+          <EChart option={chart} style={{ height: 248 }} notMerge />
+        </div>
         {!showLegend && allSeries[0].name && (
           <div className="ix-trend-source" style={{ '--ix-trend-color': palette[0] }}>
             {allSeries[0].name}
@@ -189,9 +192,6 @@ export function InsightTrend({ title, observations, labels, unit, testId, window
             />
           </div>
         )}
-        <div className="ix-trend-canvas" role="img" aria-label={distinctLabel ? `${phrase(title)} · ${metricLabel}` : metricLabel}>
-          <EChart option={chart} style={{ height: 248 }} notMerge />
-        </div>
       </>}
       {showChart && scoped && <p className="ix-chart-note">
         {phrase('采样范围 {0} 至 {1}。空白处暂无采样。', [formatBeijingTime(firstPoint), formatBeijingTime(lastPoint)])}
@@ -213,9 +213,13 @@ export function InsightOverviewCards({ entries }) {
 
 export function InsightIntentUsage({ rows }) {
   if (!rows?.length) return null;
+  const colors = tokenIntentColors(rows);
   const intentLabels = readableIntentLabels(rows.map(row => row.intent ?? ''), false);
   const columns = [
-    { title: '意图', dataIndex: 'intent', render: code => intentLabels.get(code ?? '') },
+    { title: '意图', dataIndex: 'intent', render: code => (
+      <strong className="ix-intent-name" style={{ '--intent-color': colors.get(code ?? '') ?? '#73849a' }}>
+        {intentLabels.get(code ?? '')}
+      </strong>) },
     { title: '模型', dataIndex: 'model', render: (value, row) => <><strong>{value}</strong><small className="ix-source-name">{row.system}</small></> },
     ...[['输入 Token', 'inputTokens', 'inputSamples'], ['输出 Token', 'outputTokens', 'outputSamples']]
       .map(([title, dataIndex, samples]) => ({ ...numeric(title, dataIndex), render: (value, row) => (

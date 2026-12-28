@@ -374,7 +374,7 @@ export default function AuxModelSummarySection({
       >
         <p className="ix-chart-note" data-testid="aux-token-separation-note" style={{ marginBottom: 8 }}>
           {phrase('以下为已采集调用的辅助模型独立计量，不与正文 LLM 混算总 Token。暂无批准价格表，不展示费用金额。')}
-          {data?.all?.tokenAggregationNote ? ` ${data.all.tokenAggregationNote}` : ''}
+
         </p>
 
         <Spin spinning={loading}>
@@ -394,20 +394,20 @@ export default function AuxModelSummarySection({
               <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={phrase('所选时间窗内暂无辅助模型已采集调用')} />
             </div>
           ) : (
-            <div style={{ overflowX: 'auto' }}>
+            <div className="ix-aux-usage">
               <table
                 data-testid="aux-token-table"
-                style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}
+
               >
                 <thead>
-                  <tr style={{ background: '#fafafa', borderBottom: '1px solid #f0f0f0', textAlign: 'left' }}>
-                    <th style={{ padding: '7px 10px' }}>{phrase('模型类型')}</th>
-                    <th style={{ padding: '7px 10px', textAlign: 'right' }}>{phrase('逻辑调用')}</th>
-                    <th style={{ padding: '7px 10px', textAlign: 'right' }}>{phrase('用量覆盖')}</th>
-                    <th style={{ padding: '7px 10px', textAlign: 'right' }}>{phrase('输入 Token')}</th>
-                    <th style={{ padding: '7px 10px', textAlign: 'right' }}>{phrase('输出 Token')}</th>
-                    <th style={{ padding: '7px 10px', textAlign: 'right' }}>{phrase('合计 Token')}</th>
-                    <th style={{ padding: '7px 10px' }}>{phrase('单位')}</th>
+                  <tr>
+                    <th>{phrase('模型类型')}</th>
+                    <th>{phrase('逻辑调用')}</th>
+                    <th>{phrase('用量覆盖')}</th>
+                    <th>{phrase('输入 Token')}</th>
+                    <th>{phrase('输出 Token')}</th>
+                    <th>{phrase('合计 Token')}</th>
+                    <th>{phrase('单位')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -417,32 +417,32 @@ export default function AuxModelSummarySection({
                       <tr
                         key={kind}
                         data-testid={`aux-token-row-${kind.toLowerCase()}`}
-                        style={{ borderBottom: '1px solid #f5f5f5' }}
+
                       >
-                        <td style={{ padding: '7px 10px' }}><KindBadge kind={kind} /></td>
-                        <td style={{ padding: '7px 10px', textAlign: 'right', fontFamily: 'monospace' }}>
+                        <td><KindBadge kind={kind} /></td>
+                        <td>
                           {group ? group.logicalCalls : '—'}
                         </td>
-                        <td style={{ padding: '7px 10px', textAlign: 'right', fontFamily: 'monospace' }}>
+                        <td>
                           {formatCoverage(cov)}
                           {cov && (cov.unreportedCount > 0 || cov.invalidCount > 0) ? (
-                            <span style={{ display: 'block', fontSize: 10.5, color: '#ad6800' }}>
+                            <span>
                               {cov.unreportedCount > 0 ? phrase('未上报 {0}', [cov.unreportedCount]) : ''}
                               {cov.unreportedCount > 0 && cov.invalidCount > 0 ? ' · ' : ''}
                               {cov.invalidCount > 0 ? phrase('无效 {0}', [cov.invalidCount]) : ''}
                             </span>
                           ) : null}
                         </td>
-                        <td style={{ padding: '7px 10px', textAlign: 'right', fontFamily: 'monospace' }}>
+                        <td>
                           {formatGroupTokenDisplay(group, 'inputTokens')}
                         </td>
-                        <td style={{ padding: '7px 10px', textAlign: 'right', fontFamily: 'monospace' }}>
+                        <td>
                           {formatGroupTokenDisplay(group, 'outputTokens')}
                         </td>
-                        <td style={{ padding: '7px 10px', textAlign: 'right', fontFamily: 'monospace' }}>
+                        <td>
                           {formatGroupTokenDisplay(group, 'totalTokens')}
                         </td>
-                        <td style={{ padding: '7px 10px', color: 'rgba(0,0,0,.55)' }}>
+                        <td>
                           {group?.unit || '—'}
                         </td>
                       </tr>
