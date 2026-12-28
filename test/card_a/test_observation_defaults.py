@@ -1,8 +1,8 @@
 import unittest
 if __package__:
-    from .observation_defaults import observation_environment
+    from .observation_defaults import direct_model_environment, observation_environment
 else:
-    from observation_defaults import observation_environment
+    from observation_defaults import direct_model_environment, observation_environment
 
 
 class ObservationDefaultsTest(unittest.TestCase):
@@ -30,6 +30,18 @@ class ObservationDefaultsTest(unittest.TestCase):
         card = observation_environment('card', self.origin, {'OTEL_SERVICE_NAME': 'card-domain'})
         self.assertEqual(card['CARD_APP_LOGS'], 'true')
         self.assertEqual(card['OTEL_INSTRUMENTATION_LOGBACK_APPENDER_ENABLED'], 'false')
+
+    def test_process_only_direct_model_access(self):
+        parent = {'http_proxy': 'example', 'HTTPS_PROXY': 'example', 'ALL_PROXY': 'example',
+                  'NO_PROXY': 'localhost', 'JDK_JAVA_OPTIONS': '-Xmx512m', 'PROXY_BASE_URL': 'app'}
+        child = direct_model_environment(parent)
+        self.assertEqual(child['PROXY_BASE_URL'], 'app')
+        self.assertEqual(child['NO_PROXY'], '*')
+        self.assertFalse(set(child).intersection({'http_proxy', 'HTTPS_PROXY', 'ALL_PROXY'}))
+        self.assertIn('-Djava.net.useSystemProxies=false', child['JDK_JAVA_OPTIONS'])
+        self.assertIn('-Xmx512m', child['JDK_JAVA_OPTIONS'])
+        self.assertEqual(child, direct_model_environment(child))
+        self.assertEqual(parent['NO_PROXY'], 'localhost')
 
     def test_invalid_origin_and_explicit_opt_out(self):
         for url in ('', self.origin + '/v1/logs', 'http://user@localhost', 'http://localhost?x=1'):

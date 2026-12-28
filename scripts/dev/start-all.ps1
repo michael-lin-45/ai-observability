@@ -178,6 +178,9 @@ function Get-ObservationEnvironment([string]$Role) {
             $settings[$key] = $value.Replace('@http@', "http://127.0.0.1:$OtelPort")
         }
     }
+    if ($env:JDK_JAVA_OPTIONS) {
+        $settings.JDK_JAVA_OPTIONS = "$env:JDK_JAVA_OPTIONS $($settings.JDK_JAVA_OPTIONS)"
+    }
     if (!$settings.OTEL_SERVICE_NAME) { throw "Missing observation profile: $Role" }
     return $settings
 }

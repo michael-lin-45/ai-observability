@@ -220,9 +220,15 @@ startup_prometheus() {
 }
 load_observation() {
   local role="$1" scope entry
+  unset http_proxy https_proxy all_proxy
+  export no_proxy="*"
   while read -r scope entry || [[ -n "$scope" ]]; do
     [[ "$scope" == all || "$scope" == "$role" ]] || continue
     entry="${entry%$'\r'}"
+    if [[ "$entry" == JDK_JAVA_OPTIONS=* ]]; then
+      export JDK_JAVA_OPTIONS="${JDK_JAVA_OPTIONS:-} ${entry#*=}"
+      continue
+    fi
     export "${entry//@http@/http:\/\/127.0.0.1:$OTEL_HTTP_PORT}" || return 1
   done < "$ROOT/scripts/dev/observation.defaults" || return 1
   [[ -n "${OTEL_SERVICE_NAME:-}" ]]
