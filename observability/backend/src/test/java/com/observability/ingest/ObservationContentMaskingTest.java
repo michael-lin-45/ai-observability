@@ -47,4 +47,11 @@ class ObservationContentMaskingTest {
         assertThat(masking.maskContent(raw, true)).contains("余额 [已隐藏]", "138****8000")
                 .doesNotContain("32,000.00", "samplePrivateToken");
     }
+    @Test
+    void accountDisplayAndDerivedSharesRemainProtectedWhenEnabled() {
+        var text = "{\"available\":\"85300.00\",\"reply\":\"预计份额: 20000.0\",\"options\":{\"available\":true}}";
+        assertThat(masking.maskContent(text, false)).isEqualTo(text);
+        assertThat(masking.maskContent(text, true)).doesNotContain("85300", "20000")
+                .contains("\"available\":true");
+    }
 }

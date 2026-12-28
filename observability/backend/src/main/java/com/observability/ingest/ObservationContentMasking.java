@@ -43,7 +43,7 @@ final class ObservationContentMasking {
     private static final Set<String> SUBJECT_FIELDS = Set.of(
             "userid", "useridtoken", "customerid", "customeridtoken", "clientid", "客户号", "客户编号");
     private static final Set<String> FINANCE_FIELDS = Set.of(
-            "amount", "balance", "availablebalance", "purchaseamount", "creditlimit", "availablecredit",
+            "amount", "balance", "availablebalance", "estimatedshares", "预计份额", "purchaseamount", "creditlimit", "availablecredit",
             "transactionamount", "transferamount", "paymentamount", "income", "assetamount", "debt",
             "金额", "交易金额", "购买金额", "余额", "可用余额", "额度", "收入");
     private static final Pattern EMAIL = Pattern.compile(
@@ -56,7 +56,7 @@ final class ObservationContentMasking {
             + "cookie|otp|cvv2?|cvc2?|pin|支付密码|交易密码|密码|验证码|密钥)[\"']?\\h*[:=：]\\h*)"
             + "(?:\"(?:\\\\.|[^\"\\\\])*+\"|'(?:\\\\.|[^'\\\\])*+'|[^\\r\\n,;}]+)");
     private static final Pattern FINANCE_TEXT = Pattern.compile(
-            "(?i)((?<![A-Za-z])(?:\\p{Sc}|(?:交易金额|购买金额|转账金额|金额|可用余额|余额|额度|"
+            "(?i)((?<![A-Za-z])(?:\\p{Sc}|(?:交易金额|购买金额|转账金额|金额|可用余额|余额|额度|预计份额|"
             + "amount|balance|credit\\s*limit)\\s*[:=：]?\\s*|(?:CNY|RMB)\\s*))"
             + "([+-]?[0-9][0-9,]*(?:\\.[0-9]+)?)"
             + "|([+-]?[0-9][0-9,]*(?:\\.[0-9]+)?)(\\s*元)");
@@ -70,7 +70,7 @@ final class ObservationContentMasking {
 
     private ObservationContentMasking() {}
 
-    private enum Field { GENERAL, SECRET, CONTACT, NAME, EMAIL, PHONE, ID, ACCOUNT, SUBJECT, FINANCE }
+    private enum Field { GENERAL, SECRET, CONTACT, NAME, EMAIL, PHONE, ID, ACCOUNT, SUBJECT, FINANCE, AVAILABLE }
 
     private static Field classify(String key) {
         if (key == null || key.isEmpty()) return Field.GENERAL;
@@ -86,6 +86,7 @@ final class ObservationContentMasking {
         if (PHONE_FIELDS.contains(normalized) || PHONE_FIELDS.contains(suffix)) return Field.PHONE;
         if (ID_FIELDS.contains(normalized) || ID_FIELDS.contains(suffix)) return Field.ID;
         if (ACCOUNT_FIELDS.contains(normalized) || ACCOUNT_FIELDS.contains(suffix)) return Field.ACCOUNT;
+        if ("available".equals(suffix)) return Field.AVAILABLE;
         if (FINANCE_FIELDS.contains(normalized) || FINANCE_FIELDS.contains(suffix)) return Field.FINANCE;
         return Field.GENERAL;
     }
@@ -108,6 +109,9 @@ final class ObservationContentMasking {
     private static JsonNode fieldNode(IngestMaskingPolicy base, Field field, JsonNode raw,
                                       boolean enhanced, int depth) {
         if (raw == null || raw.isNull()) return raw;
+        if (field == Field.AVAILABLE && (!enhanced || raw.isBoolean() || raw.isContainerNode())) {
+            return node(base, raw, enhanced, depth);
+        }
         if (raw.isContainerNode()) return JSON.getNodeFactory().textNode(HIDDEN);
         return JSON.getNodeFactory().textNode(scalar(base, field, raw.asText(), enhanced, depth));
     }
@@ -146,6 +150,8 @@ final class ObservationContentMasking {
         if (depth > MAX_DEPTH) return HIDDEN;
         if (field == Field.SECRET || field == Field.CONTACT || field == Field.FINANCE && enhanced) return HIDDEN;
         if (text.isBlank()) return text;
+        // Some account providers use "available" for a numeric balance. Keep availability flags intact.
+        if (field == Field.AVAILABLE && enhanced && text.strip().matches("[+-]?[0-9][0-9,]*(?:[.][0-9]+)?")) return HIDDEN;
         if (field == Field.SUBJECT) return IngestMaskingPolicy.stableUserToken(text);
         if (field == Field.NAME) return text.matches("(?U)\\p{L}\\*{1,3}") ? text
                 : text.codePoints().allMatch(c -> Character.isLetter(c) || c == ' ')
