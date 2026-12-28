@@ -1,3 +1,4 @@
+import { writeDisplayConfig } from './fixtures/display_config_write.mjs';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { test, expect } from './legacy.auth.setup.mjs';
@@ -11,7 +12,7 @@ const idsIn = value => [...new Set(JSON.stringify(value).match(/\b[A-Z]{3}-\d{3}
 test('TC-UI-06: all 21 pinned IDs retain global fallback and real dashboard consumers in both Jiuwen scopes', async ({ page, request }, testInfo) => {
   test.setTimeout(120000);
   const file = 'observability/backend/src/main/java/com/observability/display/DefaultDisplayConfigFactory.java';
-  const baseline = execFileSync('git', ['show', '92afed9:' + file], { encoding: 'utf8' });
+  const baseline = execFileSync('git', ['show', '83abd394:' + file], { encoding: 'utf8' });
   expect([...new Set(baseline.match(/[A-Z]{3}-\d{3}/g))].sort()).toEqual(IDS);
   expect(fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n')).toBe(baseline.replaceAll('\r\n', '\n'));
   const response = await request.get('/api/v1/display-config');
@@ -25,8 +26,10 @@ test('TC-UI-06: all 21 pinned IDs retain global fallback and real dashboard cons
   const factoryTitles = globalFixture.dashboard.zones.flatMap(z => z.cards || []).map(c => c.title);
   for (const title of ['访问用户量', '请求负载', '运行健康', '模型 TTFT']) expect(factoryTitles).toContain(title);
   expect(JSON.stringify(globalFixture)).not.toContain('\uFFFD');
-  const installed = await request.put('/api/v1/display-config', { data: globalFixture });
-  expect(installed.status()).toBe(200);
+  // Do not downgrade a v2 deployment for a historical v1 fixture.
+  expect(original.schemaVersion).toBe(globalFixture.schemaVersion);
+  const putConfig = data => request.put('/api/v1/display-config', { data });
+  const installedVersion = await writeDisplayConfig(putConfig, globalFixture, original.version);
   try {
   const global = (await (await request.get('/api/v1/display-config')).json()).data;
   expect(idsIn(global.dashboard)).toEqual(IDS);
@@ -60,13 +63,12 @@ test('TC-UI-06: all 21 pinned IDs retain global fallback and real dashboard cons
     results.push({ systemKey: systemKey || 'AUTHORIZED_SET', ids: IDS, renderedCards: cards.length, configurationEqualsGlobal: true });
     await page.screenshot({ path: testInfo.outputPath('dashboard-' + (systemKey || 'all') + '.png'), fullPage: true });
   }
-  fs.writeFileSync(testInfo.outputPath('ui06-21-id-matrix.json'), JSON.stringify({ baselineCommit: '92afed9',
+  fs.writeFileSync(testInfo.outputPath('ui06-21-id-matrix.json'), JSON.stringify({ baselineCommit: '92afed9', splitBaselineCommit: '83abd394',
     criterion: 'User approved actual complete 21-ID inventory; 19 was historical prose error', matrix, results,
     priorCustomInventory: idsIn(original.dashboard), fixtureOrigin: 'Actual DefaultDisplayConfigFactory from fresh validated classes',
     boundary: 'Owned-copy configuration fixture; original restored in finally; not equal business values across systems' }, null, 2));
   } finally {
-    const restored = await request.put('/api/v1/display-config', { data: original });
-    expect(restored.status(), 'owned copy prior configuration restoration').toBe(200);
+    await writeDisplayConfig(putConfig, original, installedVersion);
     const actual = (await (await request.get('/api/v1/display-config')).json()).data;
     expect(actual.dashboard).toEqual(original.dashboard);
     expect(actual.monitor).toEqual(original.monitor);

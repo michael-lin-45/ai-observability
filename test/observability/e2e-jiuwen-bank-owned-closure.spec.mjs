@@ -1,3 +1,4 @@
+import { writeDisplayConfig } from './fixtures/display_config_write.mjs';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -206,10 +207,12 @@ test('EVT-13: owned waiting cards remain missing and excluded from health beside
   ownedOnly(); const owner = await admin(browser);
   const original = (await (await owner.context.request.get('/api/v1/display-config')).json()).data;
   let proof;
+  const putConfig = data => putJson(owner.context.request, '/api/v1/display-config', data);
+  let installedVersion;
   try {
     // Configuration mutation is allowed ONLY in the fresh owned stack, never shared 9090/8765.
     const visible = structuredClone(original); visible.monitor.hiddenMetricIds = [];
-    expect((await putJson(owner.context.request, '/api/v1/display-config', visible)).status()).toBe(200);
+    installedVersion = await writeDisplayConfig(putConfig, visible, original.version);
     const at = Math.floor(Date.now() / 300000) * 300000;
     await postMachineMetrics(process.env.OBS_UI_BASE_URL, process.env.OBS_E2E_INGEST_TOKEN, { resourceMetrics: [{
       resource: { attributes: [attr('service.name', 'balance-agent')] }, scopeMetrics: [{ scope: { name: 'owned-waiting-positive-control' },
@@ -256,10 +259,15 @@ test('EVT-13: owned waiting cards remain missing and excluded from health beside
       sharedDatabaseOrConfigurationChanged: false, nativeBusinessOrReceiptClaimed: false,
     };
   } finally {
-    expect((await putJson(owner.context.request, '/api/v1/display-config', original)).status()).toBe(200);
-    expect((await (await owner.context.request.get('/api/v1/display-config')).json()).data.monitor.hiddenMetricIds)
-      .toEqual(original.monitor.hiddenMetricIds);
-    await owner.context.close();
+    try {
+      if (installedVersion != null) {
+        await writeDisplayConfig(putConfig, original, installedVersion);
+        expect((await (await owner.context.request.get('/api/v1/display-config')).json()).data.monitor.hiddenMetricIds)
+          .toEqual(original.monitor.hiddenMetricIds);
+      }
+    } finally {
+      await owner.context.close();
+    }
   }
   // A failed restore must never leave a successful proof file behind.
   writeFileSync(resolve(process.env.OBS_E2E_OWNED_RUN_ROOT, 'bank-closure/evt13-proof.json'),
