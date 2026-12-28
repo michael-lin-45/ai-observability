@@ -50,7 +50,7 @@ public final class MetricCatalogGenerator {
     /** Bump together with the workbook whenever a new SLO round seeds more threshold pairs. */
     private static final int SLO_SEEDED_METRIC_COUNT = 15;
     private static final String SCHEMA_VERSION = "2.0";
-    private static final String CATALOG_VERSION = "2026-12-28.1";
+    private static final String CATALOG_VERSION = "2026-12-28.2";
     private static final String INSTRUMENT_DESCRIPTION_HEADER = "物理Instrument描述";
 
     private static final List<String> DIMENSION_SHEETS = List.of(
@@ -733,7 +733,7 @@ public final class MetricCatalogGenerator {
             case "RUN-014" -> "PrometheusRecordingRule(RUN-011,RUN-012)";
             case "RUN-024" -> "PrometheusRecordingRule(RUN-014,REL-016)";
             case "REL-005" -> "TurnLifecycleMetrics + PrometheusRecordingRule";
-            case "REL-018" -> "LlmCallLifecycleMetrics + PrometheusRecordingRule";
+            case "REL-018" -> "ModelCallLifecycleMetrics + OTLP Counter Facts";
             default -> "";
         };
         if (!governedCollection.isBlank()) {

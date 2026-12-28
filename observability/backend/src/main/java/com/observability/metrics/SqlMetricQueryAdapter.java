@@ -143,8 +143,7 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         boolean privateWave5Operand = Wave5RawLifecycleProjection.isInternalMetricId(query.metricId());
         if (privateLlmOperand) {
             if (!LlmLifecycleProjection.canonicalNameFor(query.metricId()).equals(query.canonicalName())
-                    || query.tags().keySet().stream().anyMatch(key -> !Set.of(
-                            LlmLifecycleProjection.MODEL_TAG, LlmLifecycleProjection.ERROR_TYPE_TAG).contains(key))) {
+                    || !LlmLifecycleProjection.validFilters(query.tags())) {
                 return MetricQueryResult.noData(query, "sql-private-raw");
             }
         } else if (privateWave5Operand) {
@@ -255,7 +254,9 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
                 .filter(fact -> fact.getSource() != null && fact.getSource().startsWith("otlp-map-"))
                 .filter(fact -> tagProjector.apply(canonicalName, decoded.tags(fact))
                         .equals(decoded.tags(fact)))
-                .filter(fact -> matches(decoded.tags(fact), query.tags()))
+                .filter(fact -> "REL-018".equals(freshnessMetricId)
+                        ? LlmLifecycleProjection.matchesFilters(decoded.tags(fact), query.tags())
+                        : matches(decoded.tags(fact), query.tags()))
                 .toList(), canonicalName);
         if (facts.isEmpty()) return MetricQueryResult.noData(query, "sql-private-raw");
 
@@ -272,8 +273,15 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
             return MetricQueryResult.empty(query, MetricDataStatus.UNAVAILABLE, "sql-private-raw-source-cutover");
         }
         List<MetricPoint> points = new ArrayList<>();
+        decoded.incompleteLlmWindows.clear();
         for (Map.Entry<SeriesKey, SeriesIndex> entry : indexed.entrySet()) {
             evaluateSeriesPoints(entry.getKey(), entry.getValue(), evaluationTimes, window, decoded, true, points);
+        }
+        if ("REL-018".equals(freshnessMetricId)) {
+            // Carry per-window incompleteness to the paired evaluator even when another
+            // series contributed a valid delta in the same window.
+            decoded.incompleteLlmWindows.forEach((timestamp) -> points.add(
+                    new MetricPoint(timestamp, null, null, null, null, null, null, Map.of(), readable.get(0))));
         }
         if (points.isEmpty()) return MetricQueryResult.noData(query, "sql-private-raw");
         points.sort(Comparator.comparing(MetricPoint::timestamp)
@@ -547,6 +555,10 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
             } else if (current.getTemporality() == MetricAggregationTemporality.CUMULATIVE) {
                 if (previous == null && current.getWindowStart().isBefore(windowStart)
                         && !decoded.acceptFirstExport(current, window)) {
+                    if (LlmLifecycleProjection.isInternalMetricId(current.getMetricId())
+                            && current.getValue() != null && current.getValue() > 0d) {
+                        decoded.incompleteLlmWindows.add(evaluationTime);
+                    }
                     if (key.instrument() == MetricInstrument.TIMER
                             && ((current.getSampleCount() != null && current.getSampleCount() > 0)
                             || (current.getSampleSum() != null && current.getSampleSum() != 0)
@@ -792,6 +804,7 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
 
         // Request-local, partitioned by authorized system: never poison another system's read.
         private final Set<String> incompleteTimerSystems = new java.util.HashSet<>();
+        private final Set<Instant> incompleteLlmWindows = new java.util.HashSet<>();
         private final Set<String> invalidTokenSystems = new java.util.HashSet<>();
         private final Map<String, Map<String, String>> tags = new HashMap<>();
         private final Map<String, List<Double>> bounds = new HashMap<>();

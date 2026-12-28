@@ -125,7 +125,7 @@ class MetricCatalogPublishIntegrationTest {
                 .isInstanceOf(CatalogValidationException.class)
                 .hasMessageContaining("RUN-024")
                 .hasMessageContaining("display_config");
-        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-12-28.1");
+        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-12-28.2");
         assertThat(catalog.catalogVersion()).isEqualTo(store.activeVersion().versionCode());
     }
 
@@ -146,7 +146,7 @@ class MetricCatalogPublishIntegrationTest {
                 .isInstanceOf(TechnicalContractChangeException.class)
                 .hasMessageContaining("TECHNICAL_CONTRACT_REQUIRES_DEPLOYMENT")
                 .hasMessageContaining("canonicalName");
-        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-12-28.1");
+        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-12-28.2");
         assertThat(catalog.catalogVersion()).isEqualTo(store.activeVersion().versionCode());
     }
 }

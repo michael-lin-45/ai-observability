@@ -13,6 +13,12 @@ public final class LlmLifecycleProjection {
     public static final String RAW_CALL_FAILED_NAME = "llm.call.failed";
     public static final String MODEL_TAG = "model";
     public static final String ERROR_TYPE_TAG = "error_type";
+    public static final String MODEL_KIND_TAG = "model_kind";
+    public static final String INVOCATION_SCENE_TAG = "invocation_scene";
+    public static final String UNKNOWN = "UNKNOWN";
+    private static final Set<String> MODEL_KINDS = Set.of("GENERATION", "EMBEDDING", "RERANK", "RECOMMENDATION", UNKNOWN);
+    private static final Set<String> SCENES = Set.of("ONLINE", "INDEX", UNKNOWN);
+    private static final Set<String> TAGS = Set.of(MODEL_TAG, ERROR_TYPE_TAG, MODEL_KIND_TAG, INVOCATION_SCENE_TAG);
 
     private static final Set<String> INTERNAL_METRIC_IDS = Set.of(
             RAW_CALL_STARTED_METRIC_ID, RAW_CALL_FAILED_METRIC_ID);
@@ -48,11 +54,38 @@ public final class LlmLifecycleProjection {
         LinkedHashMap<String, String> tags = new LinkedHashMap<>();
         String model = attributes.get(MODEL_TAG);
         if (safe(model)) tags.put(MODEL_TAG, model);
+        copyEnumTag(attributes, tags, MODEL_KIND_TAG, MODEL_KINDS);
+        copyEnumTag(attributes, tags, INVOCATION_SCENE_TAG, SCENES);
         if (RAW_CALL_FAILED_NAME.equals(metricName)) {
             String errorType = attributes.get(ERROR_TYPE_TAG);
             if (safe(errorType)) tags.put(ERROR_TYPE_TAG, errorType);
         }
         return Map.copyOf(tags);
+    }
+
+    public static boolean validFilters(Map<String, String> filters) {
+        return TAGS.containsAll(filters.keySet())
+                && validEnumFilter(filters, MODEL_KIND_TAG, MODEL_KINDS)
+                && validEnumFilter(filters, INVOCATION_SCENE_TAG, SCENES);
+    }
+
+    public static boolean matchesFilters(Map<String, String> tags, Map<String, String> filters) {
+        return filters.entrySet().stream().allMatch(filter -> {
+            String key = filter.getKey();
+            String value = key.equals(MODEL_KIND_TAG) || key.equals(INVOCATION_SCENE_TAG)
+                    ? tags.getOrDefault(key, UNKNOWN) : tags.get(key);
+            return filter.getValue().equals(value);
+        });
+    }
+
+    private static boolean validEnumFilter(Map<String, String> tags, String key, Set<String> values) {
+        return !tags.containsKey(key) || values.contains(tags.get(key));
+    }
+
+    private static void copyEnumTag(Map<String, String> source, Map<String, String> out,
+                                    String key, Set<String> values) {
+        String value = source.get(key);
+        if (value != null) out.put(key, values.contains(value) ? value : UNKNOWN);
     }
 
     private static boolean safe(String value) {

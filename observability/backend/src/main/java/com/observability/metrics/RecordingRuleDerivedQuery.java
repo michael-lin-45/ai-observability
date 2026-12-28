@@ -136,18 +136,73 @@ public final class RecordingRuleDerivedQuery {
         return derivedResult(target, peaks, requests, requests);
     }
 
-    /**
-     * REL-018 = failed/empty LLM calls divided by started calls.  The source
-     * callback is backed by LLM spans when SQL is the selected query source;
-     * Prometheus remains the primary source when its recording rule is fresh.
-     */
+    /** REL-018 uses both persisted counters, with identical cohort filters on both operands. */
     private MetricQueryResult rel018(
             MetricQuery target,
             Function<MetricQuery, MetricQueryResult> sources) {
-        // Span lifecycle is not a counter operand. Both signals must come from persisted source facts.
-        MetricQueryResult started = sources.apply(rawSourceQuery(target, RAW_LLM_CALL_STARTED));
+        if (!LlmLifecycleProjection.validFilters(target.tags())) {
+            return MetricQueryResult.noData(target, "sql-derived:private-raw:unsupported-dimensions");
+        }
+        Map<String, String> cohortFilters = new LinkedHashMap<>(target.tags());
+        cohortFilters.remove(LlmLifecycleProjection.ERROR_TYPE_TAG);
+        MetricQueryResult started = sources.apply(rawSourceQuery(target, RAW_LLM_CALL_STARTED, cohortFilters));
         MetricQueryResult failed = sources.apply(rawSourceQuery(target, RAW_LLM_CALL_FAILED));
-        return ratioSeries(target, failed, started, false, true);
+        if (operandUnavailable(started) || operandUnavailable(failed)) {
+            return MetricQueryResult.empty(target, MetricDataStatus.UNAVAILABLE, "sql-derived:private-raw");
+        }
+        if (!isUsable(started)) return MetricQueryResult.noData(target, "sql-derived:private-raw");
+        Set<Instant> incomplete = new java.util.HashSet<>();
+        Map<Instant, Map<ModelCallCohort, Double>> starts = lifecycleCounts(started, incomplete);
+        Map<Instant, Map<ModelCallCohort, Double>> failures = lifecycleCounts(failed, incomplete);
+        List<MetricPoint> points = new ArrayList<>();
+        for (var window : starts.entrySet()) {
+            Instant timestamp = window.getKey();
+            if (incomplete.contains(timestamp)) continue;
+            Map<ModelCallCohort, Double> counts = failures.getOrDefault(timestamp, Map.of());
+            // A failure overhang from an earlier window or from an uncovered cohort
+            // cannot be offset by unrelated starts in a different model or scene.
+            if (counts.entrySet().stream().anyMatch(entry -> entry.getValue() > window.getValue()
+                    .getOrDefault(entry.getKey(), 0d))) continue;
+            double denominator = window.getValue().values().stream().mapToDouble(Double::doubleValue).sum();
+            double numerator = counts.values().stream().mapToDouble(Double::doubleValue).sum();
+            if (denominator > 0d) {
+                points.add(new MetricPoint(timestamp, numerator / denominator, denominator, null,
+                        null, null, null, Map.of()));
+            }
+        }
+        return points.isEmpty()
+                ? MetricQueryResult.noData(target, incomplete.isEmpty() ? "sql-derived:private-raw"
+                        : "sql-derived:private-raw:incomplete-window")
+                : derivedResult(target, points, failed, started);
+    }
+
+    private static boolean operandUnavailable(MetricQueryResult result) {
+        return result == null || result.status() == MetricDataStatus.UNAVAILABLE
+                || result.status() == MetricDataStatus.WAITING_SOURCE;
+    }
+
+    private record ModelCallCohort(String model, String kind, String scene) {
+        static ModelCallCohort from(Map<String, String> tags) {
+            return new ModelCallCohort(tags.get(LlmLifecycleProjection.MODEL_TAG),
+                    tags.getOrDefault(LlmLifecycleProjection.MODEL_KIND_TAG, LlmLifecycleProjection.UNKNOWN),
+                    tags.getOrDefault(LlmLifecycleProjection.INVOCATION_SCENE_TAG, LlmLifecycleProjection.UNKNOWN));
+        }
+    }
+
+    private static Map<Instant, Map<ModelCallCohort, Double>> lifecycleCounts(
+            MetricQueryResult operand, Set<Instant> incomplete) {
+        Map<Instant, Map<ModelCallCohort, Double>> counts = new java.util.TreeMap<>();
+        if (!isUsable(operand)) return counts;
+        for (MetricPoint point : operand.points()) {
+            if (point.timestamp() == null) continue;
+            if (!finite(point.value()) || point.value() < 0d) {
+                incomplete.add(point.timestamp());
+                continue;
+            }
+            counts.computeIfAbsent(point.timestamp(), ignored -> new LinkedHashMap<>())
+                    .merge(ModelCallCohort.from(point.tags()), point.value(), Double::sum);
+        }
+        return counts;
     }
 
     private MetricQueryResult ratioCountOverValue(

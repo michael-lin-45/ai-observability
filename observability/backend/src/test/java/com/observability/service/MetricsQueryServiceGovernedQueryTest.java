@@ -747,6 +747,30 @@ class MetricsQueryServiceGovernedQueryTest {
     }
 
     @Test
+    void rel018UsesPersistedFactsEvenWhenPrometheusHasAScrapedZero() {
+        BackendMetricCatalog catalog = new BackendMetricCatalog();
+        MetricsQueryService service = service(catalog);
+        Instant to = Instant.now();
+        MetricQuery target = catalog.governQuery("REL-018", null, to.minusSeconds(300), to, "5m", Map.of())
+                .withGrantedSystemKeys(List.of("mbank-demo"));
+        MetricQueryPort hot = mock(MetricQueryPort.class);
+        when(hot.query(any())).thenReturn(new MetricQueryResult("REL-018", target.canonicalName(), "5m",
+                List.of(new MetricPoint(to, 0d, null, null, null, null, null, Map.of())),
+                MetricDataStatus.FRESH, to, 0L, "prometheus"));
+        service.configureGovernedMetricPorts(hot, source -> {
+            double value = com.observability.metrics.LlmLifecycleProjection.RAW_CALL_FAILED_METRIC_ID
+                    .equals(source.metricId()) ? 1d : 3d;
+            return new MetricQueryResult(source.metricId(), source.canonicalName(), "5m",
+                    List.of(new MetricPoint(to, value, null, null, null, null, null, Map.of())),
+                    MetricDataStatus.FRESH, to, 0L, "sql-private-raw");
+        }, "prometheus");
+
+        assertThat(service.queryGoverned(target).points()).singleElement()
+                .satisfies(point -> assertThat(point.value()).isEqualTo(1d / 3d));
+        verifyNoInteractions(hot);
+    }
+
+    @Test
     void sqlModeDoesNotDeriveRel018FromLlmCallSpansWhenRawFactsAreAbsent() {
         BackendMetricCatalog catalog = new BackendMetricCatalog();
         SpanRepository spans = mock(SpanRepository.class);

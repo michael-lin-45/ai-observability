@@ -1818,8 +1818,8 @@ public class OtlpParserService {
         if (sourceUnit != null && !sourceUnit.isBlank() && !"1".equals(sourceUnit.trim())) {
             throw new IllegalArgumentException("LLM lifecycle counter unit must be dimensionless");
         }
-        if (value == null || !Double.isFinite(value) || value < 0d) {
-            throw new IllegalArgumentException("LLM lifecycle counter value must be finite and non-negative");
+        if (value == null || !Double.isFinite(value) || value < 0d || Math.rint(value) != value || value > 9_007_199_254_740_991d) {
+            throw new IllegalArgumentException("LLM lifecycle counter value must be a non-negative safe integer");
         }
         Map<String, String> tags = LlmLifecycleProjection.projectTags(metricName, attributes);
         if (!tags.containsKey(LlmLifecycleProjection.MODEL_TAG)
@@ -1832,10 +1832,9 @@ public class OtlpParserService {
             throw new IllegalArgumentException("LLM lifecycle mapping provenance exceeds storage limit");
         }
         Instant windowEnd = fromUnixNano(timeUnixNano, fallbackNow);
-        Instant windowStart = fromUnixNano(startTimeUnixNano, windowEnd.minusSeconds(60));
-        if (windowStart.isAfter(windowEnd)) {
-            windowStart = windowEnd.minusSeconds(60);
-        }
+        // A missing start time is not evidence of a first nonzero increment in this window.
+        Instant windowStart = fromUnixNano(startTimeUnixNano, Instant.EPOCH);
+        if (windowStart.isAfter(windowEnd) || windowStart.isBefore(Instant.EPOCH)) windowStart = Instant.EPOCH;
         MetricObservation observation = MetricObservation.createRaw(
                 metricId, metricName, windowStart, windowEnd, "raw", value,
                 null, null, null, null, null, List.of(), List.of(), tags,

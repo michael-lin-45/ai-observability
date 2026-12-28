@@ -53,6 +53,32 @@ class RecordingRuleScopeRetentionTest {
     }
 
     @Test
+    void noStartedSystemCannotBorrowAnotherSystemsDenominatorForSameModel() {
+        Instant at = Instant.parse("2026-10-03T02:00:00Z");
+        var catalog = new BackendMetricCatalog();
+        var target = catalog.governQuery("REL-018", null, at.minusSeconds(300), at, "5m", Map.of())
+                .withGrantedSystemKeys(List.of("a", "b"));
+        var rules = new RecordingRuleDerivedQuery(catalog, new DerivedMetricEvaluator());
+        var result = rules.evaluate(target, query -> {
+            boolean failure = RecordingRuleDerivedQuery.RAW_LLM_CALL_FAILED.equals(query.metricId());
+            boolean authorizedStart = "a".equals(query.systemKey()) && !failure;
+            boolean isolatedFailure = "b".equals(query.systemKey()) && failure;
+            if (!authorizedStart && !isolatedFailure) return MetricQueryResult.noData(query, "fixture");
+            var point = new MetricPoint(at, authorizedStart ? 3d : 1d, null, null,
+                    null, null, null, Map.of("model", "same-model", "model_kind", "GENERATION",
+                            "invocation_scene", "ONLINE"));
+            return new MetricQueryResult(query.metricId(), query.canonicalName(), query.window(), List.of(point),
+                    MetricDataStatus.FRESH, at, 0, "fixture");
+        });
+        assertThat(result.points()).singleElement().satisfies(point -> {
+            assertThat(point.value()).isZero();
+            assertThat(point.count()).isEqualTo(3d);
+            assertThat(point.systemKey()).isEqualTo("a");
+        });
+        assertThat(result.sourceStates()).containsEntry("b", MetricDataStatus.NO_DATA);
+    }
+
+    @Test
     void anEmptySystemDoesNotClearAnotherSystemsPoints() {
         Instant at=Instant.parse("2026-10-03T02:00:00Z");
         MetricQuery target=new BackendMetricCatalog().governQuery("RUN-014",null,at.minusSeconds(300),at,"5m",Map.of())

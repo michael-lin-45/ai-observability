@@ -3,7 +3,7 @@
 | Component | Version | Scope |
 | --- | --- | --- |
 | observability-backend | 0.1.0-SNAPSHOT | WP-5. Use the release manifest for binary identity. |
-| metric-catalog | 2026-12-28.1 | 101 entries including low priority |
+| metric-catalog | 2026-12-28.2 | 101 entries including low priority |
 | events-schema | 1.0.0 | Session 1.0, input extension 1.1, trusted v1 business events |
 | adapters/dify-db-exporter | 0.1.0 | Source declaration |
 | adapters/langchain-py | 0.1.0 | Source declaration |

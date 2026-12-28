@@ -166,8 +166,9 @@ class RawLlmLifecycleMetricFactTest {
 
         assertThat(result.status()).as("query=%s facts=%s", result, facts.findAll())
                 .isEqualTo(MetricDataStatus.FRESH);
-        assertThat(result.points()).singleElement().satisfies(point ->
+        assertThat(result.points()).filteredOn(MetricPoint::hasObservation).singleElement().satisfies(point ->
                 assertThat(point.value()).isEqualTo(1.0));
+        assertThat(result.points()).anySatisfy(point -> assertThat(point.hasObservation()).isFalse());
     }
 
     @Test
@@ -221,6 +222,81 @@ class RawLlmLifecycleMetricFactTest {
         assertThat(result.status()).isEqualTo(MetricDataStatus.STALE);
         assertThat(result.points()).singleElement().satisfies(point ->
                 assertThat(point.value()).isEqualTo(3.0));
+    }
+
+    @Test
+    void firstPositiveCumulativeFailureWithKnownInWindowStartIsIncluded() {
+        parser.parseMetrics(payload(SYSTEM, START, END, "3", "1", 2, 2));
+        assertThat(rel018(Map.of()).points()).singleElement().satisfies(point -> {
+            assertThat(point.value()).isEqualTo(1.0 / 3.0);
+            assertThat(point.count()).isEqualTo(3d);
+        });
+    }
+
+    @Test
+    void unknownCumulativeFailureNeverBecomesZeroEvenWithKnownStarts() {
+        parser.parseMetrics(payload(SYSTEM, Instant.EPOCH, END, "3", "1", 1, 2));
+        MetricQueryResult result = rel018(Map.of());
+        assertThat(result.status()).isEqualTo(MetricDataStatus.NO_DATA);
+        assertThat(result.source()).endsWith("incomplete-window");
+        assertThat(result.points()).isEmpty();
+    }
+
+    @Test
+    void aKnownBaselineProvidesExactFailureDeltaForAnOlderEpoch() {
+        Instant epoch = END.minusSeconds(3600);
+        parser.parseMetrics(payload(SYSTEM, epoch, END.minusSeconds(300), "17", "8", 2, 2));
+        parser.parseMetrics(payload(SYSTEM, epoch, END, "20", "9", 2, 2));
+        assertThat(rel018(Map.of()).points()).singleElement().satisfies(point -> {
+            assertThat(point.value()).isEqualTo(1.0 / 3.0);
+            assertThat(point.count()).isEqualTo(3d);
+        });
+    }
+
+    @Test
+    void authorizedTotalIncludesIndexAndOnlineAndExposesUnknownForLegacyDimensions() {
+        parser.parseMetrics(payload(SYSTEM, START, END, "3", "1", 1, 1));
+        parser.parseMetrics(typed(payload(SYSTEM, START, END, "2", "1", 1, 1), "EMBEDDING", "INDEX"));
+        parser.parseMetrics(typed(payload(SYSTEM, START, END, "5", "1", 1, 1), "RECOMMENDATION", "ONLINE"));
+        parser.parseMetrics(typed(payload("other", START, END, "1", "1", 1, 1), "RERANK", "ONLINE"));
+        assertThat(rel018(Map.of()).points()).singleElement()
+                .satisfies(point -> assertThat(point.value()).isEqualTo(3d / 10d));
+        assertThat(rel018(Map.of("invocation_scene", "INDEX", "error_type", "TimeoutException")).points()).singleElement()
+                .satisfies(point -> assertThat(point.value()).isEqualTo(1d / 2d));
+        assertThat(rel018(Map.of("model_kind", "RECOMMENDATION")).points()).singleElement()
+                .satisfies(point -> assertThat(point.value()).isEqualTo(1d / 5d));
+        assertThat(rel018(Map.of("model_kind", "UNKNOWN")).points()).singleElement()
+                .satisfies(point -> assertThat(point.value()).isEqualTo(1d / 3d));
+        assertThat(rel018(Map.of("model_kind", "GENERATION")).status()).isEqualTo(MetricDataStatus.NO_DATA);
+        assertThat(rel018(Map.of("error_type", "DifferentError")).points()).singleElement()
+                .satisfies(point -> assertThat(point.value()).isZero());
+    }
+
+    private static OtlpMetricPayload typed(OtlpMetricPayload payload, String kind, String scene) {
+        payload.getResourceMetrics().get(0).getScopeMetrics().get(0).getMetrics().forEach(metric ->
+                metric.getSum().getDataPoints().forEach(point -> {
+                    List<OtlpMetricPayload.Attribute> tags = new ArrayList<>(point.getAttributes());
+                    tags.add(attribute("model_kind", kind));
+                    tags.add(attribute("invocation_scene", scene));
+                    point.setAttributes(tags);
+                }));
+        return payload;
+    }
+
+    private static OtlpMetricPayload.Attribute attribute(String key, String text) {
+        var attr = new OtlpMetricPayload.Attribute();
+        attr.setKey(key);
+        var value = new OtlpMetricPayload.Value();
+        value.setStringValue(text);
+        attr.setValue(value);
+        return attr;
+    }
+
+    private MetricQueryResult rel018(Map<String, String> tags) {
+        var catalog = new BackendMetricCatalog();
+        var target = catalog.governQuery("REL-018", null, END.minusSeconds(300), END, "5m", tags)
+                .withGrantedSystemKeys(List.of(SYSTEM));
+        return new RecordingRuleDerivedQuery(catalog, new DerivedMetricEvaluator()).evaluate(target, sql::query);
     }
 
     private OtlpMetricPayload payload() {

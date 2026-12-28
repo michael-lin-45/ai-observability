@@ -376,6 +376,13 @@ public class MetricsQueryService {
                 return projected;
             }
         }
+        if ("REL-018".equals(query.metricId())) {
+            // Scrapes cannot distinguish a pre-existing cumulative total from the first
+            // failure in this window. Use the same paired OTLP facts in every query mode.
+            return recordingRuleDerivedQuery == null
+                    ? MetricQueryResult.noData(query, "sql-derived:private-raw")
+                    : recordingRuleDerivedQuery.evaluate(query, source -> queryLlmLifecycle(source.metricId(), source));
+        }
         if ("AGT-018".equals(query.metricId())) {
             // A terminal-only hot series cannot establish the started population.
             var derived = derivedRecordingFallback(query, null, derivationStack, queryWindow);
@@ -502,9 +509,9 @@ public class MetricsQueryService {
         try {
             return sqlMetricQueryPort.query(query);
         } catch (RuntimeException exception) {
-            log.debug("[MetricsQuery] LLM lifecycle raw-fact query failed errorType={}",
+            log.debug("[MetricsQuery] private lifecycle raw-fact query failed errorType={}",
                     exception.getClass().getSimpleName());
-            return MetricQueryResult.noData(query, "sql-private-raw");
+            return MetricQueryResult.empty(query, MetricDataStatus.UNAVAILABLE, "sql-private-raw");
         }
     }
 
