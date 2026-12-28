@@ -100,6 +100,22 @@ class DifyNativeTraceProjectionTest {
     }
 
     @Test
+    void historicalOutOfOrderFlagOnlyRecoversTheExactAsyncPair() {
+        var records = new ArrayList<>(nativeSpans());
+        records.get(0).setClockSkewReason("CLOCK_SKEW_OUT_OF_ORDER");
+        records.get(1).setClockSkewReason("CLOCK_SKEW_OUT_OF_ORDER");
+        when(spans.findByTraceIdOrderByStartTimeAsc(TRACE)).thenReturn(records);
+        assertThat(query.findTraceDetailForRead(TRACE, SCOPE).detail().getDurationMs()).isEqualTo(1380L);
+        records.get(2).setClockSkewReason("CLOCK_SKEW_OUT_OF_ORDER");
+        assertThat(query.findTraceDetailForRead(TRACE, SCOPE).detail().getDurationReason()).isEqualTo("CLOCK_SKEW");
+        records.get(2).setClockSkewReason(null);
+        records.get(1).setStartTime(records.get(0).getStartTime().minusMillis(100));
+        assertThat(query.findTraceDetailForRead(TRACE, SCOPE).detail().getDurationReason()).isEqualTo("CLOCK_SKEW");
+        records.get(1).setDifyNativeRegistration(null);
+        assertThat(DifyAsyncTiming.isDelivery(records.get(1), records.get(0))).isFalse();
+    }
+
+    @Test
     void shortPublisherKeepsTechnicalSpanAndFullWorkflowTimeline() {
         TraceDetailVO detail = query.findTraceDetailForRead(TRACE, SCOPE).detail();
         TraceListVO list = exactList().get(0);

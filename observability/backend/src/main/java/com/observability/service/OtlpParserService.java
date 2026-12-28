@@ -989,9 +989,12 @@ public class OtlpParserService {
 
     private boolean outsideParentInterval(SpanEntity child, SpanEntity parent) {
         long toleranceMs = Math.max(0L, clockSkewParentToleranceMs);
+        // A queued consumer need not finish inside the publisher's lifetime.
+        // Keep the start-order and negative-duration guards for both ends.
+        boolean queued = DifyAsyncTiming.isDelivery(child, parent);
         return child.getStartTime() != null && parent.getStartTime() != null
                 && child.getStartTime().isBefore(parent.getStartTime().minusMillis(toleranceMs))
-                || child.getEndTime() != null && parent.getEndTime() != null
+                || !queued && child.getEndTime() != null && parent.getEndTime() != null
                 && child.getEndTime().isAfter(parent.getEndTime().plusMillis(toleranceMs));
     }
 

@@ -744,6 +744,7 @@ public class TraceQueryService {
 
     /** The publisher can finish before async workflow execution even begins. */
     private static NativeTiming nativeTiming(List<SpanEntity> spans, String workflowSpanId) {
+        var legacyDelivery = DifyAsyncTiming.legacyDelivery(spans, workflowSpanId);
         Long start = null;
         Long end = null;
         boolean clockSkew = false;
@@ -754,6 +755,7 @@ public class TraceQueryService {
                 start = start == null ? millis : Math.min(start, millis);
             }
             if (span.getClockSkewReason() != null && !span.getClockSkewReason().isBlank()
+                    && !legacyDelivery.contains(span.getSpanId())
                     || span.getDurationMs() != null && span.getDurationMs() < 0
                     || span.getStartTime() != null && span.getEndTime() != null
                         && span.getEndTime().isBefore(span.getStartTime())) {
